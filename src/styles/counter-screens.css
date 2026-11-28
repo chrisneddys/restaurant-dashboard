@@ -45,9 +45,11 @@ p.sc-sub { margin: 0; }
 .sc-tv__cap { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; min-width: 0; }
 .sc-tv__name { display: grid; min-width: 0; }
 .sc-tv__name b, .sc-tv__name .sc-sub { overflow-wrap: anywhere; }
+.sc-tv__name .sc-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .sc-badge {
   position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: var(--ct-r-sm);
   background: var(--ct-brand-ink); color: var(--ct-brand-cream); font-size: 11.5px; font-weight: 600;
+  max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .sc-tick {
   position: absolute; top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
@@ -107,7 +109,7 @@ p.sc-sub { margin: 0; }
 }
 
 /* the note after a change */
-.sc-note { position: fixed; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: grid; justify-items: center; padding: 0 16px; pointer-events: none; }
+.sc-note { position: fixed; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 0 16px; pointer-events: none; }
 .sc-note--dlg { position: sticky; bottom: 0; padding: 0; }
 body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
 .sc-note__in {
@@ -115,7 +117,8 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
   background: var(--ct-ink); color: var(--ct-surface); box-shadow: 0 14px 30px -12px var(--ct-raise);
 }
 .sc-note__in[data-bad] { background: var(--ct-bad-wash); color: var(--ct-bad); border: 1px solid var(--ct-bad); }
-.sc-note__in button { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; cursor: pointer; }
+.sc-note__in > span { min-width: 0; overflow-wrap: anywhere; }
+.sc-note__in button { flex: none; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; cursor: pointer; }
 
 /* one TV */
 .sc-dlg {
@@ -123,11 +126,15 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
   border: 1px solid var(--ct-line); border-radius: var(--ct-r); background: var(--ct-surface); color: var(--ct-ink);
 }
 .sc-dlg::backdrop { background: var(--ct-scrim); overflow: hidden; overscroll-behavior: contain; }
-.sc-dlg__in { container: scd / inline-size; display: grid; gap: 14px; padding: 18px; }
+.sc-dlg__in { container: scd / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; }
 .sc-dlg__h, .sc-dlg__row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sc-dlg__h h1 { margin: 0; font-size: var(--ct-t-xl); font-weight: 600; }
-.sc-time { display: grid; gap: 10px; padding: 12px; border-radius: var(--ct-r); background: var(--ct-paper); border: 1px solid var(--ct-line); }
-.sc-clock { display: inline-flex; align-items: center; gap: 8px; }
+/* the name wraps beside Close; Close never drops under it, and stays in reach as the panel scrolls */
+.sc-dlg__h { flex-wrap: nowrap; align-items: flex-start; position: sticky; top: 0; z-index: 3; margin: -18px -18px 0; padding: 14px 18px 10px; background: var(--ct-surface); }
+.sc-dlg__h h1 { margin: 0; min-width: 0; font-size: var(--ct-t-xl); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; align-self: center; }
+.sc-time { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: var(--ct-r); background: var(--ct-paper); border: 1px solid var(--ct-line); }
+.sc-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.sc-clock input { flex: 1 1 120px; }
+.sc-time > .sc-sub, .sc-dlg__row > .sc-sub { min-width: 0; overflow-wrap: anywhere; }
 .sc-slides { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .sc-slide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-width: 0; padding: 6px; border-radius: var(--ct-r); background: var(--ct-paper); border: 1px solid var(--ct-line); }
 .sc-slide[data-sc-hit] { outline: 3px solid var(--ct-accent); }
@@ -161,5 +168,34 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
   .sc-tvs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .sc-tv__cap { display: grid; gap: 2px; }
 }
+/* a narrow panel: a list that takes turns is rows, small picture first, so four pictures are one screen, not four */
+@container scd (max-width: 460px) {
+  .sc-slides { grid-template-columns: minmax(0, 1fr); }
+  .sc-slide:not(:only-child) { grid-template-columns: 104px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+  .sc-slide:not(:only-child) > .sc-slide__pic { grid-row: 1 / span 2; }
+  .sc-slide:not(:only-child) > .sc-slide__n { align-self: end; }
+  .sc-slide:not(:only-child) > .cu-btn { grid-column: 2; grid-row: 2; justify-self: start; align-self: start; }
+  .sc-slide:not(:only-child) > .sc-slide__b { grid-column: 1 / -1; grid-row: 3; }
+  .sc-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .sc-days .sc-chip { padding: 0; min-width: 0; }
+  .sc-dlg__row > .cu-btn--primary { flex: 1 1 100%; }
+}
+/* a thumb, not a mouse: 44px to press, and 16px type in a field so an iPhone doesn't zoom in and leave the page wider than the screen */
+@media (pointer: coarse), (max-width: 760px) {
+  .sc-chip, .sc-note__in button { min-height: 44px; }
+  .sc-icon { width: 44px; height: 44px; }
+  .sc-field input, .sc-field select, .sc-secs input, .sc-clock input { font-size: 16px; min-height: 44px; }
+  .sc-secs input { width: 68px; }
+  .sc-dlg { width: min(720px, calc(100vw - 16px)); max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .sc-dlg__in { padding: 16px; }
+  .sc-dlg__h { margin: -16px -16px 0; padding: 12px 16px 8px; }
+}
 /* above the phone's tab bar */
 @media (max-width: 760px) { .sc-note:not(.sc-note--dlg) { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
+/* On a phone the page scrolls inside the shell, so `sticky` never holds and the header would cover it:
+   while a picture is picked, its bar sits above the tab bar, in reach from the pictures and from every TV. */
+@media (max-width: 760px) {
+  .sc-pick { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 38; }
+  .sc-pick > span { min-width: 0; overflow-wrap: anywhere; }
+  .sc:has(.sc-pick) { padding-bottom: 150px; }
+}

@@ -7,7 +7,7 @@ vi.mock("@/lib/usage/raw-redis", () => ({ rawRedis: () => redis.client }))
 vi.mock("@vercel/functions", () => ({ waitUntil }))
 
 import { count, resetMeterForTest, takePending } from "@/lib/usage/meter"
-import { FLUSH_AFTER_MS, flushNow, maybeFlush, PENDING_KEY, resetFlushForTest } from "@/lib/usage/flush"
+import { FLUSH_AFTER_MS, flushNow, installShutdownFlush, maybeFlush, PENDING_KEY, resetFlushForTest } from "@/lib/usage/flush"
 
 describe("flush", () => {
   beforeEach(() => {
@@ -81,6 +81,18 @@ describe("flush", () => {
     maybeFlush(later)
     maybeFlush(later)
     expect(waitUntil).toHaveBeenCalledTimes(1)
+  })
+
+  it("sends what is pending when the instance is told to stop", async () => {
+    const before = process.listeners("SIGTERM")
+    installShutdownFlush()
+    installShutdownFlush()
+    const added = process.listeners("SIGTERM").filter((l) => !before.includes(l))
+    expect(added).toHaveLength(1)
+    process.off("SIGTERM", added[0])
+    count("tv", "calls")
+    ;(added[0] as () => void)()
+    await vi.waitFor(() => expect(redis.client!.rpush).toHaveBeenCalledTimes(1))
   })
 
   it("survives waitUntil throwing", () => {

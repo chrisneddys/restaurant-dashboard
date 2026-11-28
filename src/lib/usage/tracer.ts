@@ -33,7 +33,7 @@ import {
   type Sampler,
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-base"
-import { maybeFlush } from "./flush"
+import { installShutdownFlush, maybeFlush } from "./flush"
 import { serviceOfHost } from "./hosts"
 import { bindTrace, count, sourceOfTrace, unbindTrace } from "./meter"
 import { sourceOf } from "./source"
@@ -131,5 +131,6 @@ export function registerUsageTracer(): void {
   trace.setGlobalTracerProvider(
     new BasicTracerProvider({ sampler: usageSampler, spanProcessors: [usageProcessor] }),
   )
+  installShutdownFlush()
   if (process.env.VERCEL_ENV === "preview") console.log("[usage] tracer registered")
 }

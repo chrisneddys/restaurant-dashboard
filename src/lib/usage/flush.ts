@@ -65,6 +65,22 @@ export function maybeFlush(now = Date.now()): void {
   }
 }
 
+let shutdownInstalled = false
+
+/**
+ * Sends what is pending when the platform asks the instance to stop. Without
+ * this, an instance that goes quiet for under five minutes and is then
+ * recycled loses everything it counted. Vercel sends SIGTERM and allows a
+ * short grace period; the flush has an 800 ms cap of its own.
+ */
+export function installShutdownFlush(): void {
+  if (shutdownInstalled) return
+  shutdownInstalled = true
+  process.once("SIGTERM", () => {
+    void flushNow()
+  })
+}
+
 export function resetFlushForTest(): void {
   flushing = false
 }

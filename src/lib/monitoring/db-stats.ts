@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache"
 import { prisma } from "@/lib/prisma"
+import { limitFor } from "@/lib/usage/limits"
 
 export type DbSize = {
   totalBytes: number
@@ -18,7 +19,10 @@ export type DbConnections = {
   max: number
 }
 
-const DEFAULT_CAP = 512 * 1024 * 1024 // Neon free tier
+// Production is on Neon Launch, which has no size cap; this was 512 MB,
+// labelled "Neon free tier". The line to be warned at now comes from the one
+// limits list (`NEON_STORAGE_CAP_BYTES` still overrides it).
+const DEFAULT_CAP = limitFor("neon", "storageBytes")?.limit ?? 0
 
 async function getDbSizeUncached(): Promise<DbSize> {
   const rows = await prisma.$queryRaw<{ size: bigint }[]>`

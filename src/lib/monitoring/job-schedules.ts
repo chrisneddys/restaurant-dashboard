@@ -28,6 +28,9 @@ export const JOB_SCHEDULES: Record<string, JobSchedule> = {
   "cogs.stores":            { cadenceMinutes: 60 * 12, description: "twice a day" },
   "monitoring.db-snapshot": { cadenceMinutes: 60 * 24, description: "daily" },
   "monitoring.r2-snapshot": { cadenceMinutes: 60 * 24, description: "daily" },
+  // Rides on otter-hourly-sync.yml, so it has the same longest healthy gap:
+  // the 8h closed window.
+  "usage.rollup":           { cadenceMinutes: 60 * 8,  description: "every 2h during service hours" },
   // The real backup (db-backup.yml: pg_dump to R2), not a size reading.
   "db.backup":              { cadenceMinutes: 60 * 24, description: "nightly" },
   // checks-cron.yml runs every 30 min, but a half-hour in which no check

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { context, ROOT_CONTEXT, trace } from "@opentelemetry/api"
 import { BasicTracerProvider } from "@opentelemetry/sdk-trace-base"
 
-vi.mock("@/lib/usage/flush", () => ({ maybeFlush: vi.fn() }))
+vi.mock("@/lib/usage/flush", () => ({ maybeFlush: vi.fn(), installShutdownFlush: vi.fn() }))
 
 import { resetMeterForTest, sourceOfTrace, takePending } from "@/lib/usage/meter"
 import { maybeFlush } from "@/lib/usage/flush"
