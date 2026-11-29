@@ -1,153 +1,191 @@
-# Restaurant Dashboard
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.svg">
+  <img src=".github/assets/hero-light.svg" alt="Restaurant Dashboard: sales, costs, labor and forecasts for every store, in production at Chris N Eddy's, Los Angeles" width="100%">
+</picture>
 
-Multi-store restaurant analytics, in production at [Chris N Eddy's](https://www.chrisneddys.com) (Los Angeles). One reconciled view of sales, costs, labor, and forecasts — built to replace platform-hopping across Otter, Harri, POS exports, Yelp, and spreadsheets. The goal: a 30-second financial answer without opening five tabs, and books that tie at 11pm.
+<p align="center">
+  <a href="https://github.com/vanyanv/restaurant-dashboard/actions/workflows/ci.yml"><img src="https://github.com/vanyanv/restaurant-dashboard/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-informational" alt="MIT license"></a>
+</p>
 
-This is a real operating system for a real restaurant business, and the source is open under MIT. It is not a SaaS template; the roadmap is driven by what the operator needs next.
-
-![Dashboard overview](docs/screenshots/dashboard.png)
-
-**Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Prisma 7 / Postgres · TanStack Query · Tailwind v4 · Python ML (XGBoost) · Vercel + GitHub Actions
+Restaurant Dashboard is the operating dashboard for [Chris N Eddy's](https://www.chrisneddys.com), a multi-store restaurant in Los Angeles. It pulls sales from Otter, labor from Harri, and vendor invoices from the company mailbox into one Postgres database. Overnight it forecasts the next two weeks, and in the morning it answers the owner's questions on a desk, on a phone, and on the menu-board TVs in each store. It is a working system for a real business, open-sourced under MIT, and its roadmap follows what the restaurant needs next. It is not a SaaS template.
 
 ## What it does
 
-- **Sales & orders** — hourly and daily revenue synced from Otter (first-party POS and DoorDash / UberEats / Grubhub), down to individual order rows.
-- **P&L** — gross sales through bottom line per store: third-party commissions, COGS, labor, fixed costs, ranked store league.
-- **Invoices & COGS** — vendor invoices ingested from email via Microsoft Graph, line items matched to canonical ingredients (embeddings + SKU matching), recipe costing, daily COGS recomputation.
-- **Labor** — Harri integration: actual vs forecast labor, position-level daily breakdowns, timekeeping alerts.
-- **Forecasts** — nightly ML revenue / hourly-order / menu-item forecasts with confidence bands (details below).
-- **Alerts** — anomaly events from the nightly pipeline land in a contextual inbox.
-- **AI chat** — tool-calling assistant over the business data (OpenAI), with evals (`npm run eval:chat`).
-- **Mobile** — a parallel `(mobile)/m/**` route tree for checking the numbers from a phone: a lean glance-and-do companion to the desktop dashboard.
+**Money**
+- **Overview and analytics.** Gross and net sales, orders and tickets by hour, day and channel (house, DoorDash, Uber Eats, Grubhub), for all stores or one.
+- **P&L.** Gross sales down to the bottom line for each store: platform commissions, food cost, labor and fixed costs.
+- **COGS.** Recipe-costed food cost, recomputed from invoice prices, with theoretical vs actual.
+- **Labor.** Hours and cost from Harri, by position and by week, plus time-clock alerts.
 
-| Forecasts | P&L |
+**Planning**
+- **The week ahead.** Nightly forecasts for the next 14 days, ranked by how many dollars each one puts at stake. Each forecast carries a P10–P90 band and a breakdown of what moved it.
+- **Needs you.** One inbox for what's out of line: days with unusual sales, menu items selling far above or below normal, labor, refunds, ingredient prices, and missed store checks.
+- **Ask.** Questions in plain words, typed or spoken, answered from the store data through about thirty lookup tools. Every dollar figure in an answer is checked against what the lookups returned, and any figure that doesn't match is marked as unchecked.
+
+**Menu, stock and suppliers**
+- **Invoices.** Bills arrive by email and are read into line items. An invoice is only marked verified when its lines add up to the printed total. One that doesn't is held, and its prices never reach recipe costs.
+- **Ingredients, recipes and vendors.** Invoice lines are matched to canonical ingredients, with price history, price-change emails, and packaging.
+- **Inventory.** A guided shelf count on the phone, then a draft order, a waste log and a count report.
+- **Menu.** Item profit, product mix, and the catalog.
+
+**In the stores**
+- **Store checks.** Crew open a link or scan a QR poster, enter a PIN, and work through the morning and night checklists in English or Spanish, with photos taken from a live camera view. If a check is missed, the owner gets an email.
+- **Screens.** Menu boards on Samsung TVs, using a [Tizen app](tizen-app/) or any browser on `/tv`. A TV pairs with a 6-digit code and updates the moment its pictures change. The TV app keeps playing when the internet drops.
+
+**Running the app**
+- **Monitoring and Usage.** Job runs, errors, cache, AI spend, model quality, and how much of each outside service the app uses.
+- **Developer portal.** A map of every connection and the keys it needs, plus setup steps for a new computer.
+
+The phone app at `/m` covers the same areas with the same tabs, so it is a full version of the dashboard, not a cut-down one.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
+  <img src=".github/assets/flow-light.svg" alt="Data flow: Otter, Harri, the Microsoft 365 invoice mailbox, PredictHQ and Open-Meteo feed scheduled GitHub Actions jobs, which write into Postgres. A nightly Python job writes forecasts back. OpenAI and Gemini answer questions and read invoices. The desk dashboard, phone, TV menu boards and crew store checks read from Postgres." width="100%">
+</picture>
+
+- **Pages only read.** Twenty-plus scheduled GitHub Actions workflows sync the outside sources into Postgres. Each one either calls a cron route protected by `CRON_SECRET` or runs a sync script, with heavy syncs fanned out one job per store. A page request reads and aggregates rows. It never waits on a third-party API or a model.
+- **Forecasts are rows.** The Python pipeline in [`ml/`](ml/) runs nightly. It trains XGBoost models for daily revenue, hourly orders and menu-item demand, adds conformal intervals (MAPIE), reconciles the forecasts across levels, flags days that land outside their own band, and writes everything back to the database. Models are held against a seasonal-naive baseline, and a daily check scores the forecasts against what actually happened. New stores move from `pre_open` to `warming_up` to `ready`, borrowing from an established store's history until they have their own.
+- **One tenant boundary.** Every query is scoped by `accountId`. Owners see their own account, and a `DEVELOPER` role sits above `OWNER` for the admin pages.
+- **One figure, one function.** A number shown on two pages comes from a single helper in `src/lib/counter/`, and each route has one adapter that streams its sections.
+
+| Service | Used for |
 | --- | --- |
-| ![Forecasts](docs/screenshots/forecasts.png) | ![P&L](docs/screenshots/pnl.png) |
+| Otter | Sales, orders, menu items and ratings |
+| Harri | Labor hours, positions and time-clock alerts |
+| Microsoft 365 (Graph) | Reading the invoice mailbox |
+| OpenAI | Ask, voice notes, ingredient matching, and the first read of each invoice (`gpt-4.1-mini`) |
+| Google Gemini | Fallback and second read for invoices (`gemini-2.5-flash`) |
+| PredictHQ · Open-Meteo | Local events and weather for the forecast |
+| Neon Postgres | The database |
+| Upstash Redis | Cache, rate limits and TV check-ins |
+| Cloudflare R2 | Check photos, TV pictures, invoice files and nightly backups |
+| Pusher | Telling a TV the moment its pictures change |
+| Resend | Missed-check alerts, invites and price-change emails |
+| Vercel · GitHub Actions | Hosting, and every scheduled job |
 
-| Invoices | Labor |
+## Design: Counter
+
+The UI follows a design system called **Counter**. Bricolage Grotesque is used only for page titles and the wordmark, DM Sans tabular figures for every number, and JetBrains Mono for captions and labels. Colours are warm `oklch()` tokens with light and dark themes, and both themes are checked by tests. The rules live in [`DESIGN.md`](DESIGN.md), and `npm run tokens` fails the build when a page breaks them, for example with a colour literal, a generic Tailwind palette class, or a page that imports Prisma directly.
+
+## Tech stack
+
+| Layer | Tools |
 | --- | --- |
-| ![Invoices](docs/screenshots/invoices.png) | ![Labor](docs/screenshots/labor.png) |
-
-<p align="center">
-  <img src="docs/screenshots/mobile.png" alt="Mobile daily edition" width="300">
-</p>
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph sources["External sources"]
-    OTTER["Otter (POS + delivery)"]
-    HARRI["Harri (labor)"]
-    MAIL["Microsoft Graph (invoice email)"]
-    WX["Weather + local events"]
-  end
-  subgraph sync["Scheduled sync"]
-    CRON["13 cron routes — Vercel crons + GitHub Actions matrix fan-out"]
-  end
-  DB[("Postgres — Prisma, ~70 models")]
-  subgraph ml["Nightly ML (Python)"]
-    PIPE["XGBoost training → conformal intervals → hierarchical reconciliation → anomaly detection"]
-  end
-  APP["Next.js dashboard — desktop + mobile"]
-  CHAT["AI chat (tool calls over the data)"]
-
-  OTTER --> CRON
-  HARRI --> CRON
-  MAIL --> CRON
-  WX --> CRON
-  CRON --> DB
-  DB --> PIPE --> DB
-  DB --> APP
-  APP --> CHAT --> DB
-```
-
-Key decisions:
-
-- **Everything is precomputed.** Cron routes (secured by a shared `withCronAuth()` wrapper and `CRON_SECRET`) sync external sources into Postgres; the ML pipeline writes forecast rows back. Request-time work is reads and light aggregation — no third-party API calls or model inference on the hot path.
-- **One tenant boundary.** Every query is scoped through the `Account` model. The dashboard is owner-facing only (`OWNER`, plus `DEVELOPER` as a strict superset); there is no store-manager surface.
-- **Per-store fan-out.** Heavy syncs (Otter, Harri, COGS) run as GitHub Actions matrix jobs — a `*/stores` cron route enumerates active stores, the matrix runs one job per store.
-- **Operational self-monitoring.** The dashboard monitors itself: job runs, AI token spend, error events, cache hit rates, database and R2 storage snapshots all land in the same Postgres and surface on `/dashboard/monitoring`.
-
-More depth: [`SECURITY.md`](SECURITY.md)
-
-## The ML pipeline
-
-A Python pipeline ([`ml/`](ml/)) trains per-store models nightly on GitHub Actions and writes predictions to Postgres; the dashboard only ever reads.
-
-- **Models** — XGBoost for daily revenue, hourly orders, and menu-item demand, with engineered features from sales history, weather, and local event signals.
-- **Uncertainty** — conformal prediction intervals (MAPIE), so forecast bands have coverage guarantees rather than vibes.
-- **Coherence** — hierarchical reconciliation (MinTrace) so menu-item, category, and store-level forecasts sum consistently.
-- **Anomalies** — z-score detection on actuals vs forecast feeds the alerts inbox.
-- **Trust gates** — WAPE-based operator gates decide per store, per day, whether forecasts are good enough to show an operator; verdicts are recorded, not assumed.
-- **Store lifecycle** — a state machine (`pre_open → warming_up → ready`) handles new locations, with transfer learning from the established store's prior until a new store has its own history.
-
-Entry point is `python -m ml.run_nightly`; see [`ml/README.md`](ml/README.md).
-
-## Design system
-
-The UI deliberately avoids stock dashboard chrome. It is an "editorial docket": cream paper, hairline frames instead of card shadows, Fraunces serif for prose, DM Sans tabular figures for every number, JetBrains Mono for captions and SKUs, and a single red reserved for emphasis. The rules live in [`DESIGN.md`](DESIGN.md), and they are enforced in review — generic Tailwind palettes and shadcn `<Card>` composition are rejected on dashboard routes.
+| App | Next.js 16 (App Router, Turbopack, React Compiler) · React 19 · TypeScript |
+| Data | Prisma 7 with `@prisma/adapter-pg` · Postgres with `pgvector` and `pg_trgm` |
+| UI | Tailwind CSS v4 · Counter tokens · `@ui-sdk/react` drawers · lucide icons |
+| AI | Vercel AI SDK 6 · OpenAI · Google Gemini |
+| Auth | NextAuth (credentials, JWT sessions) |
+| ML | Python 3.12 · XGBoost · scikit-learn · MAPIE · hierarchicalforecast · pandas |
+| Tests | Vitest · Testing Library · Playwright with axe · pytest |
+| Hosting | Vercel · GitHub Actions · Neon · Upstash · Cloudflare R2 |
 
 ## Getting started
 
-Prerequisites: Node 20+, a Postgres database ([Neon](https://neon.tech) works well), and optionally Python 3.12 for the ML pipeline.
+You need Node 24 (the version CI uses), Docker or a local Postgres 16 with `pgvector`, and optionally Python 3.12 for the ML pipeline.
 
 ```bash
 git clone https://github.com/vanyanv/restaurant-dashboard.git
 cd restaurant-dashboard
-npm install
+npm install                      # also runs prisma generate
 
-cp .env.example .env.local   # fill in DATABASE_URL and NEXTAUTH_SECRET
-npm run db:reset             # pushes the schema and seeds demo data (destructive — fresh databases only)
+# A local Postgres with pgvector, as CI uses
+docker run -d --name rd-postgres -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=restaurant \
+  pgvector/pgvector:pg16
+
+cp .env.example .env.local
+# In .env.local, uncomment and set:
+#   DATABASE_URL=postgres://postgres:postgres@localhost:5432/restaurant
+#   NEXTAUTH_SECRET=<output of: openssl rand -base64 32>
+#   NEXTAUTH_URL=http://localhost:3000
+
+export DATABASE_URL=postgres://postgres:postgres@localhost:5432/restaurant
+npm run db:reset                 # prisma db push + demo seed; refuses any non-local database
 npm run dev
 ```
 
-Seeding creates a local demo owner account with sample stores (the seed script prints the credentials), so the dashboard renders without any integration keys. The production deployment is private and is not linked here.
+The seed creates a demo owner with two placeholder stores and prints the login. You don't need any integration keys to run the app locally. Until a source is connected and synced, its pages show empty states.
 
-### Environment variables
+> [!IMPORTANT]
+> Schema changes use `prisma db push` plus a hand-written SQL file in `prisma/manual-migrations/`. Never run `prisma migrate dev`, because it resets the database. Run `npm run db:drift` first. The full rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Postgres connection (required) |
-| `NEXTAUTH_SECRET` | JWT session signing (required; `openssl rand -base64 32`) |
-| `CRON_SECRET` | Bearer auth for all cron routes (required in production) |
-| `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Cache and rate limiting (required in production) |
-| `OTTER_*`, `HARRI_*`, `MICROSOFT_*`, `YELP_API_KEY` | Per-integration sync credentials (optional — the matching sync simply doesn't run) |
-| `OPENAI_API_KEY` | AI chat and embeddings (optional) |
-| `R2_*` | Cloudflare R2 for invoice PDFs (optional) |
+For the ML pipeline:
 
-See [`VERCEL_DEPLOYMENT.md`](VERCEL_DEPLOYMENT.md) for the production checklist.
+```bash
+python3.12 -m venv .venv-ml && source .venv-ml/bin/activate
+pip install -r ml/requirements.txt
+pytest                           # ML tests
+python -m ml.run_nightly         # trains and writes forecasts to DATABASE_URL
+```
 
-## Testing
+Production setup: [`docs/deployment.md`](docs/deployment.md).
 
-| Suite | Command | Scope |
+## Quality gate and testing
+
+A change is done when this whole command passes:
+
+```bash
+npm test && npm run tokens && npm run lint:hooks && npx tsc --noEmit && npm run typecheck:scripts && npm run build
+```
+
+| Check | Command | What it covers |
 | --- | --- | --- |
-| Vitest | `npm test` | Unit and contract tests for server actions, aggregation math, cron auth |
-| Playwright | `npm run e2e` (`e2e:smoke` runs on pre-push) | Desktop (1440×900) and mobile (Pixel 7) flows against a real login |
-| pytest | `python -m pytest` | ML pipeline: training, conformal coverage, reconciliation, gates |
+| Unit and contract tests | `npm test` | ~500 Vitest files: money math, adapters with Prisma mocked, cron auth, components, both themes |
+| Design rules | `npm run tokens` | Counter's lint on every dashboard, phone and component file |
+| React rules | `npm run lint:hooks` | Hooks and React Compiler rules, with a warning budget that only goes down |
+| Types | `npx tsc --noEmit` · `npm run typecheck:scripts` | The app, plus `scripts/`, which sits outside the main tsconfig |
+| Browser tests | `npm run e2e` | Playwright desktop, mobile and crew flows with accessibility sweeps, run against a seeded database |
+| Page fidelity | `npm run fidelity -- --grep <pageId>` | One page against its Counter reference, after a visible UI change |
+| ML | `pytest` | Training, intervals, reconciliation and gates |
+
+On pull requests that touch code, CI ([`ci.yml`](.github/workflows/ci.yml)) runs every check in the gate except the build, which Vercel does on each deploy. It also runs the ML tests and the browser tests. The browser tests run against a throwaway Postgres and are report-only for now.
 
 ## Project structure
+
+<details>
+<summary>Top-level layout</summary>
 
 ```
 src/
   app/
-    dashboard/        # Owner dashboard (~20 sections: pnl, forecasts, cogs, labor, ...)
-    (mobile)/m/       # Mobile-first route tree for the same domains
-    api/cron/         # 13 authenticated sync/maintenance jobs
-    actions/          # Server actions
-  lib/                # Domain logic (otter, harri, chat tools, labor math, formatters)
-  components/         # UI components (editorial design system)
-ml/                   # Python: nightly training, reconciliation, anomalies, gates
-prisma/               # Schema (~70 models) + seed
-e2e/                  # Playwright suites
-.github/workflows/    # 19 workflows: scheduled syncs, nightly ML, audits
+    dashboard/(counter)/   desk pages: one folder per rail destination
+    (mobile)/m/            the phone app, same areas and tabs
+    checks/[code]/         the crew's store-check page (PIN, no account)
+    tv/                    the TV player
+    api/                   cron routes, Ask, invoices, screens, telemetry
+  lib/
+    counter/               shared figures and one adapter per route
+    chat/                  Ask: tools, prompt, answer check
+    checks/ screens/ ...   feature logic
+  components/counter/      Counter components
+  styles/counter.css       every colour, size and radius token
+prisma/                    schema, seed, manual migrations
+ml/                        nightly forecasting and anomaly pipeline (Python)
+scripts/                   lint, audits, evals, backfills, maintenance
+tests/                     Vitest suites
+e2e/                       Playwright suites
+tizen-app/                 the Samsung TV app
+docs/                      product, invoices, deployment and engineering notes
+.github/                   CI and scheduled workflows
 ```
 
-Files over 400 lines get split using a documented method ([`docs/refactor-playbook.md`](docs/refactor-playbook.md)): contract tests first, then extraction behind a re-export shim.
+</details>
 
-## Contributing
+## Docs
 
-Issues and PRs are welcome. Keep in mind this codebase runs a live business — changes to money math need contract tests, and dashboard UI must follow the design system. `npm test` and `npm run e2e:smoke` must pass (the pre-push hook runs the smoke suite).
+Start at [`docs/README.md`](docs/README.md). Highlights:
 
-## License
+- [`docs/product.md`](docs/product.md): who it is for and what it does
+- [`docs/invoices.md`](docs/invoices.md): how an emailed bill becomes verified line items
+- [`docs/deployment.md`](docs/deployment.md): Vercel, secrets and scheduled jobs
+- [`DESIGN.md`](DESIGN.md): the Counter design system
 
-[MIT](LICENSE)
+## Contributing, security, license
+
+Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first: this code runs a live business, so money math needs contract tests and the database has rules. Report vulnerabilities privately to the maintainer, not in a public issue. [`SECURITY.md`](SECURITY.md) describes the app's security model.
+
+[MIT](LICENSE) © Vardan Vanyan
