@@ -11,7 +11,7 @@ One audience operating Chris Neddy's multi-store restaurant business:
 Replace platform-hopping (Otter, POS exports, spreadsheets) with one reconciled, truthful view of every store's sales, costs, and operations. The dashboard exists so a 30-second financial answer is possible without opening five tabs. Success looks like the owner closing the books at 11pm with numbers that tie, and getting the same answer from their phone in under 10 seconds.
 
 ## Design system
-This branch (`dashboardv2`) runs on **Counter**, documented in full in [`DESIGN.md`](DESIGN.md) with the tokens in [`src/styles/counter.css`](src/styles/counter.css). The short version, because every design decision on a dashboard page has to land inside it:
+This branch (`dashboardv2`) runs on **Counter**, documented in full in [`DESIGN.md`](../DESIGN.md) with the tokens in [`src/styles/counter.css`](../src/styles/counter.css). The short version, because every design decision on a dashboard page has to land inside it:
 
 - **Three faces, two tiers.** Bricolage Grotesque 600/700/800 for page titles and the wordmark, and nothing else — never at body weight, never on a number. DM Sans 500–600 with `tabular-nums lining-nums` for every figure. DM Sans 400 for prose. JetBrains Mono for captions, folios, SKUs and status labels.
 - **Seven fixed px steps**, ratio ~1.16: `text-ct-micro` (10) through `text-ct-hero` (30). Not fluid, not clamped, never a raw px value that happens to match.
@@ -37,7 +37,7 @@ This product should NOT feel like:
 
 Eight of the rules are a build failure rather than a preference. `npm run tokens` (`scripts/counter-lint.ts`) fails on: a colour literal outside `counter.css`; a generic Tailwind palette class; a page branching on a `SectionData` status; a page importing Prisma or a server action directly; a page importing `framer-motion` directly; a page mounting `AppShell`/`PhoneShell` (a layout owns those); a `(counter)` route directory with a `page.tsx` and no `loading.tsx`; and a `(counter)` `page.tsx` awaiting `get*Sections(...)` instead of the streaming `get*SectionPromises(...)` shape. It is a regex with five documented holes — read the module comment before trusting a clean run.
 
-Two more need judgment and cannot be linted: a figure shown on two pages comes from **one** function in `src/lib/counter/`, and no file over 400 lines gets split without [`docs/refactor-playbook.md`](docs/refactor-playbook.md).
+Two more need judgment and cannot be linted: a figure shown on two pages comes from **one** function in `src/lib/counter/`, and no file over 400 lines gets split without [`docs/refactor-playbook.md`](refactor-playbook.md).
 
 ## Design Principles
 1. **Numbers are typography.** Tabular lining figures, always. Mono for SKU-class labels. The display face never touches a figure.
