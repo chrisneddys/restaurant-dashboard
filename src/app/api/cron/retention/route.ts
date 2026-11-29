@@ -112,9 +112,14 @@ export const POST = withCronAuth(
           })
 
           // Usage counts by the hour are kept 35 days, then added up by day.
-          const usageDays = await rollOldUsageHours(prisma)
-          addRows(usageDays)
-          outcomes.push({ table: "UsageHour (rolled into days)", deleted: usageDays, capped: false })
+          // Last, and unable to fail the job: the purges above have committed.
+          try {
+            const usageDays = await rollOldUsageHours(prisma)
+            addRows(usageDays)
+            outcomes.push({ table: "UsageHour (rolled into days)", deleted: usageDays, capped: false })
+          } catch (err) {
+            logger.warn("[cron/retention] usage hours not rolled into days; next run retries", err)
+          }
 
           return outcomes
         },

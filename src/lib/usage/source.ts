@@ -13,7 +13,9 @@ const under = (path: string, prefix: string): boolean =>
 
 function clean(pathname: string): string {
   const cut = pathname.search(/[?#]/)
-  const path = cut >= 0 ? pathname.slice(0, cut) : pathname
+  let path = cut >= 0 ? pathname.slice(0, cut) : pathname
+  // A client navigation asks for `/m.rsc`; it is the same page as `/m`.
+  if (path.endsWith(".rsc")) path = path.slice(0, -4) || "/"
   return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path
 }
 

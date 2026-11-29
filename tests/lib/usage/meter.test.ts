@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   bindTrace,
+  endTrace,
   count,
   currentSource,
   oldestAgeMs,
@@ -93,6 +94,17 @@ describe("meter", () => {
     count("tv", "calls")
     delete process.env.USAGE_METER
     expect(takePending()).toBeNull()
+  })
+
+  it("forgets a finished request a minute after it ended, not at once", () => {
+    const t0 = 1_800_000_000_000
+    bindTrace("done", "tv")
+    endTrace("done", t0)
+    bindTrace("next", "phone", t0 + 59_000)
+    expect(sourceOfTrace("done")).toBe("tv")
+    bindTrace("later", "phone", t0 + 61_000)
+    expect(sourceOfTrace("done")).toBeUndefined()
+    expect(sourceOfTrace("next")).toBe("phone")
   })
 
   it("falls back to the default source with no active span", () => {

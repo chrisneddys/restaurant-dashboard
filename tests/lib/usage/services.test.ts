@@ -122,6 +122,7 @@ describe("good answers", () => {
       json({
         has_more: true,
         data: [
+          { id: "z", created_at: "2026-11-28T08:00:00Z" },
           { id: "a", created_at: "2026-11-28 07:00:00.000000+00" },
           { id: "b", created_at: "2026-11-28T01:00:00Z" },
           { id: "c", created_at: "2026-11-10T01:00:00Z" },
@@ -132,7 +133,9 @@ describe("good answers", () => {
     const r = await readResend()
     expect(r.ok).toBe(true)
     expect(r.note).toBeUndefined()
-    expect(byMetric(r)).toEqual({ sent: 3, sentToday: 2 })
+    // "Today" is the store day: at 08:00 UTC it is midnight in Los Angeles,
+    // so the two sent earlier in the UTC day were sent yesterday.
+    expect(byMetric(r)).toEqual({ sent: 4, sentToday: 1 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
