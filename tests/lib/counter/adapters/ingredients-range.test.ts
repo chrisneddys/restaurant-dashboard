@@ -32,6 +32,7 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { getIngredientsSectionPromises } from "@/lib/counter/adapters/ingredients"
+import { priceMoveWindows } from "@/lib/counter/price-move"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -151,17 +152,19 @@ describe("ingredients adapter · the date control drives the queries", () => {
     expect(times(call)).not.toContain(startDate.getTime())
   })
 
-  it("keeps the price monitor on a fixed eight weeks", async () => {
+  it("keeps the plain tabs' spend on a fixed twelve weeks, inside the account", async () => {
     const calls = await runAdapter()
-    const call = findQuery(calls, "PERCENTILE_CONT")
+    const call = findQuery(calls, "AS grp")
     const { startDate, endDate } = toQueryBounds(RANGE)
 
-    // It is anchored on `today` and a week count, not on either range bound.
-    expect(textOf(call)).toContain("MAKE_INTERVAL(weeks =>")
-    expect(valuesOf(call)).toContain(7) // WEEKS - 1
-    expect(times(call)).toContain(TODAY.getTime())
+    // Anchored on the price moves' business day and a day count, never on
+    // either end of the reader's range.
+    expect(valuesOf(call)).toContain(84) // PLAIN_WEEKS * 7
+    expect(times(call)).toContain(priceMoveWindows(TODAY).day.getTime())
     expect(times(call)).not.toContain(startDate.getTime())
     expect(times(call)).not.toContain(endDate.getTime())
+    expect(textOf(call)).toContain(`i."accountId" =`)
+    expect(valuesOf(call)).toContain(ACCOUNT)
   })
 
   it("still filters every catalogue query by accountId", async () => {

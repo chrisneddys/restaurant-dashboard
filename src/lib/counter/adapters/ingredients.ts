@@ -5,8 +5,6 @@ import { splitReach, type ReachSplit } from "@/lib/counter/ingredient-reach"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import type { ChartSpec } from "@/lib/counter/chart-geometry"
-import { shortLabels } from "@/lib/counter/short-labels"
 import {
   awaitSections,
   classify,
@@ -14,8 +12,9 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { loadPriceMoves, movePctOf } from "@/lib/counter/price-move"
-import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter"
+import { loadPriceMoves, movePctOf, priceMoveWindows, type PriceMove } from "@/lib/counter/price-move"
+import { ingredientsPlainOf, PLAIN_WEEKS, type IngredientsPlain, type SpendCell } from "@/lib/counter/ingredients-plain"
+import type { FigureProps, QueueItem, Row } from "@/components/counter"
 
 /**
  * Ingredients — `P.ingredients`
@@ -43,7 +42,8 @@ import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter
  * Two windows are deliberately NOT the control's, and each says so where it is
  * printed rather than borrowing the control's authority:
  *
- *   - **The price monitor is a fixed 8 weeks.** See `pricesOf`.
+ *   - **The plain tabs keep their own windows** (30 days, 12 weeks); see
+ *     `@/lib/counter/ingredients-plain`.
  *   - **The catalogue's move column is the latest price against its own
  *     trailing 120-day median**, and its header says "Price move". It is
  *     `@/lib/counter/price-move`'s figure — the same one the ingredient's
@@ -104,25 +104,13 @@ import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter
 const CATALOGUE_ROWS = 10
 const MODIFIER_ROWS = 8
 const INBOX_ROWS = 5
-const PHONE_ROWS = 3
-/** Series on the price monitor — the prototype's own three. */
-const SERIES = 3
-/** Weeks on it — the prototype's own eight. */
+/** The catalogue's tie-break window (`spend_chart`), in weeks. */
 const WEEKS = 8
 /** A price move smaller than this reads "flat". */
 const FLAT_PCT = 2
-/** Characters a legend name is cut to before its price is appended. */
-const LEGEND_CHARS = 22
-
 export interface IngredientHeadline {
   cells: FigureProps[]
   phoneCells: FigureProps[]
-}
-
-export interface IngredientPrices {
-  chart: ChartSpec
-  phoneChart: ChartSpec
-  meta: string
 }
 
 export interface IngredientCatalogue {
@@ -183,20 +171,15 @@ export interface IngredientPantry {
   note: string
 }
 
-export interface IngredientMoving {
-  rows: MListRow[]
-  meta: string
-}
-
 export interface IngredientsSections {
   headline: SectionData<IngredientHeadline>
-  prices: SectionData<IngredientPrices>
+  /** The five Made Plain tabs — `@/lib/counter/ingredients-plain`. */
+  plain: SectionData<IngredientsPlain>
   catalogue: SectionData<IngredientCatalogue>
   inbox: SectionData<IngredientInbox>
   modifiers: SectionData<IngredientModifiers>
   work: SectionData<IngredientWork>
   pantry: SectionData<IngredientPantry>
-  moving: SectionData<IngredientMoving>
 }
 
 export interface IngredientsInput {
@@ -234,12 +217,9 @@ interface CatRow {
    */
   spendChart: number
   costed: boolean
-}
-
-interface WeekPoint {
-  id: string
-  week: string
-  price: number
+  /** Booked cost per recipe unit, and the unit — the pantry cards. */
+  cost: number | null
+  recipeUnit: string | null
 }
 
 interface UnmatchedRow {
@@ -268,7 +248,13 @@ interface IngredientData {
   lines: number
   matched: number
   catalogue: CatRow[]
-  weekly: WeekPoint[]
+  /** Every ingredient's price move — the plain tabs read the readings too. */
+  moves: PriceMove[]
+  /** Invoice-line money by day, store, vendor and group, the last 12 weeks. */
+  spend: SpendCell[]
+  recipeCount: number
+  /** The business day the price-move windows are anchored on. */
+  day: Date
   unmatched: UnmatchedRow[]
   modifiers: ModRow[]
   orphans: ReachSplit
@@ -296,6 +282,9 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
    * can ask — see the module docblock's "The three windows" — and it prints
    * the words "30 days" where the reader can see them.
    */
+  // The plain tabs' day: the same business day the price moves count from.
+  const { day } = priceMoveWindows(today)
+
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
@@ -303,7 +292,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
     catalogueCounts,
     lineCounts,
     catalogue,
-    weekly,
+    spendRows,
     unmatched,
     modifiers,
     orphanRows,
@@ -320,10 +309,11 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
      * `COUNT(col)` is already "rows where col is not null", which is exactly
      * what the third asked for.
      */
-    prisma.$queryRaw<Array<{ total: number; recent: number; costed: number }>>`
+    prisma.$queryRaw<Array<{ total: number; recent: number; costed: number; recipes: number }>>`
       SELECT COUNT(*)::int AS total,
              COUNT(*) FILTER (WHERE "createdAt" >= ${d30})::int AS recent,
-             COUNT("costPerRecipeUnit")::int AS costed
+             COUNT("costPerRecipeUnit")::int AS costed,
+             (SELECT COUNT(*)::int FROM "Recipe" r WHERE r."accountId" = ${accountId}) AS recipes
       FROM "CanonicalIngredient"
       WHERE "accountId" = ${accountId}`,
     prisma.$queryRaw<Array<{ lines: number; matched: number }>>`
@@ -351,6 +341,8 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
         spend30: number | null
         spend_chart: number | null
         costed: boolean
+        cost: number | null
+        recipe_unit: string | null
       }>
     >`
       WITH l AS (
@@ -370,9 +362,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
           -- and an open upper bound would quietly hand them today's spend.
           COALESCE(SUM(l.ep) FILTER (WHERE l.d >= ${startDate} AND l.d <= ${endDate}), 0)::float
             AS spend30,
-          -- The price monitor's own 8 weeks, written with the SAME expression
-          -- the weekly query below uses, so the chart and the thing that picks
-          -- its series cannot disagree about where 8 weeks starts.
+          -- A fixed 8 weeks: the catalogue's tie-break when the range is quiet.
           COALESCE(SUM(l.ep) FILTER (
             WHERE l.d >= DATE_TRUNC('week', ${today}::date) - MAKE_INTERVAL(weeks => ${WEEKS - 1})
           ), 0)::float AS spend_chart
@@ -383,7 +373,8 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
              (SELECT COUNT(*)::int FROM "RecipeIngredient" ri
                WHERE ri."canonicalIngredientId" = ci.id) AS recipes,
              a.spend30, a.spend_chart,
-             (ci."costPerRecipeUnit" IS NOT NULL) AS costed
+             (ci."costPerRecipeUnit" IS NOT NULL) AS costed,
+             ci."costPerRecipeUnit"::float AS cost, ci."recipeUnit" AS recipe_unit
       FROM agg a
       JOIN "CanonicalIngredient" ci ON ci.id = a.cid
       LEFT JOIN newest n ON n.cid = a.cid
@@ -391,15 +382,30 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
       -- quiet range (the default is one day) leaves most of this column at
       -- zero and a table ordered on a field of ties is a table in no order.
       ORDER BY a.spend30 DESC NULLS LAST, a.spend_chart DESC NULLS LAST`,
-    prisma.$queryRaw<Array<{ id: string; wk: Date; px: number }>>`
-      SELECT li."canonicalIngredientId" AS id,
-             DATE_TRUNC('week', i."invoiceDate")::date AS wk,
-             (PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY li."unitPrice"))::float AS px
-      FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-      WHERE i."accountId" = ${accountId} AND li."canonicalIngredientId" IS NOT NULL
-        AND li."unitPrice" > 0
-        AND i."invoiceDate" >= DATE_TRUNC('week', ${today}::date) - MAKE_INTERVAL(weeks => ${WEEKS - 1})
-      GROUP BY 1, 2 ORDER BY 2`,
+    /*
+     * THE PLAIN TABS' MONEY, ONE LOAD. Invoice-line money for the last
+     * `PLAIN_WEEKS` weeks by day, store, vendor and ingredient group; the
+     * builder slices it into 30 days, the 30 before, 12 weeks, groups, stores
+     * and vendors (query rules: the widest span once, sliced). Store-scoped
+     * when the page is; otherwise every invoice on the account, including
+     * ones the sync could not put on a store — the same rule the price move
+     * follows. `ago` is counted from the price-move windows' business day, so
+     * "last 30 days" here and the move's 30-day volume end on the same day.
+     */
+    prisma.$queryRaw<
+      Array<{ ago: number; store: string | null; vendor: string; grp: string | null; matched: boolean; spend: number }>
+    >`
+      SELECT (${day}::date - i."invoiceDate")::int AS ago, s.name AS store, i."vendorName" AS vendor,
+             ci.category AS grp, (li."canonicalIngredientId" IS NOT NULL) AS matched,
+             SUM(li."extendedPrice")::float AS spend
+      FROM "InvoiceLineItem" li
+      JOIN "Invoice" i ON i.id = li."invoiceId"
+      LEFT JOIN "Store" s ON s.id = i."storeId"
+      LEFT JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
+      WHERE i."accountId" = ${accountId}
+        AND i."invoiceDate" > ${day}::date - ${PLAIN_WEEKS * 7}::int AND i."invoiceDate" <= ${day}::date
+        AND (${storeId === null}::boolean OR i."storeId" = ANY(${storeIds}))
+      GROUP BY 1, 2, 3, 4, 5`,
     prisma.$queryRaw<
       Array<{
         product: string
@@ -495,12 +501,20 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
       spend30: c.spend30 ?? 0,
       spendChart: c.spend_chart ?? 0,
       costed: c.costed,
+      cost: c.cost,
+      recipeUnit: c.recipe_unit,
     })),
-    weekly: weekly.map((w) => ({
-      id: w.id,
-      week: w.wk.toISOString().slice(0, 10),
-      price: w.px,
+    moves: [...priceMoves.moves.values()],
+    spend: spendRows.map((r) => ({
+      ago: r.ago,
+      storeName: r.store ? shortStore(r.store) : null,
+      vendor: normalizeVendorName(r.vendor),
+      group: r.matched ? r.grp : null,
+      matched: r.matched,
+      spend: r.spend,
     })),
+    recipeCount: catalogueCounts[0]?.recipes ?? 0,
+    day,
     unmatched: unmatched.map((u) => ({
       productName: u.product,
       vendorName: normalizeVendorName(u.vendor),
@@ -647,112 +661,6 @@ function headlineOf(d: IngredientData): IngredientHeadline {
       unmatchedCell,
     ],
     phoneCells: [orphanCell, unmatchedCell],
-  }
-}
-
-/**
- * The price monitor, drawn as PERCENT CHANGE rather than dollars.
- *
- * The three biggest ingredients here cost $4.39 a pound, $118.71 a case and
- * $28.00 a case. On a shared dollar axis spanning $4 to $125, ground beef —
- * the single largest line in the account — is a flat rule along the bottom and
- * a 5% move in it is invisible. The prototype's fixture dodges this by picking
- * three items that all cost between $2 and $5.
- *
- * So every series is indexed to its own first reading and the axis is percent.
- * That is also the question the section asks: not which ingredient costs more
- * per case — the catalogue beside it answers that, in native units — but which
- * of them is MOVING.
- *
- * ## EIGHT WEEKS, FIXED, AND IT SAYS SO
- *
- * This section does NOT follow the date control, and the decision is
- * deliberate. The series are weekly medians (`loadIngredients`'s `weekly`
- * query), and a median is the whole reason the number is trustworthy: a
- * single reading either side of a window put fries at −40% where eight weekly
- * medians put them at −13%, because "CS" covers two case sizes. A weekly
- * median series needs weeks to mean anything, and the default range on a
- * Counter page is ONE DAY — which is no weeks at all. Following the control
- * would mean redrawing this chart with one point, or two, whenever anybody
- * touched it.
- *
- * The alternative to holding it fixed is not "a shorter chart", it is a chart
- * that lies faster. So it stays eight weeks and the `meta` under the section
- * head states that in words, rather than letting the control above it take
- * credit for a window it does not set.
- *
- * The three drawn are the biggest by spend OVER THOSE EIGHT WEEKS —
- * `spendChart`, not the reader's window — that carry a reading in at least
- * half the weeks. Picking them by the range would let a one-day window choose
- * which lines an eight-week chart draws. A series drawn from two points is a
- * straight line between two invoices and reads as a trend.
- */
-function pricesOf(d: IngredientData): IngredientPrices {
-  const byId = new Map<string, Map<string, number>>()
-  for (const w of d.weekly) {
-    const m = byId.get(w.id) ?? new Map<string, number>()
-    m.set(w.week, w.price)
-    byId.set(w.id, m)
-  }
-
-  const weeks = [...new Set(d.weekly.map((w) => w.week))].sort()
-  const minWeeks = Math.max(2, Math.ceil(weeks.length / 2))
-
-  const picked = d.catalogue
-    .filter((c) => (byId.get(c.id)?.size ?? 0) >= minWeeks)
-    // By the chart's own eight weeks, not by `d.catalogue`'s range-spend order.
-    .sort((a, b) => b.spendChart - a.spendChart)
-    .slice(0, SERIES)
-
-  // `--bad`, `--signal`, `--ink-3` — the prototype's own three, in its order.
-  const COLOURS = ["var(--bad)", "var(--signal)", "var(--ink-3)"]
-
-  // The legend carries the native price, because the axis no longer does. Cut
-  // by `shortLabels` so three names fit one row without a mid-word truncation.
-  const names = shortLabels(
-    picked.map((c) => titleCase(c.name)),
-    LEGEND_CHARS,
-  ).map((short, i) => {
-    const c = picked[i]
-    return c.lastPrice === null
-      ? short
-      : `${short} · ${unitCost(c.lastPrice)}${c.lastUnit ? `/${c.lastUnit.toLowerCase()}` : ""}`
-  })
-
-  const build = (h: number, ticks: boolean): ChartSpec => ({
-    type: "line",
-    h,
-    ticks,
-    legend: true,
-    labels: weeks.map(D),
-    series: picked.map((c, i) => {
-      const readings = weeks.map((w) => byId.get(c.id)?.get(w) ?? null)
-      const base = readings.find((v) => v !== null && v !== 0) ?? null
-      return {
-        name: names[i],
-        color: COLOURS[i % COLOURS.length],
-        // A week with no delivery is a gap, not a zero — the price did not
-        // fall to nothing, nobody bought any. `null` is what `chartScale`
-        // skips.
-        data: readings.map((v) =>
-          v === null || base === null ? null : ((v - base) / base) * 100,
-        ),
-      }
-    }),
-    alt: "Unit price change by week",
-  })
-
-  return {
-    chart: build(158, true),
-    phoneChart: build(116, false),
-    // The window, stated. This chart is the one section on the page that does
-    // not follow the control above it, so its meta says which weeks it is on
-    // instead of leaving the reader to assume the range applies here too.
-    meta:
-      picked.length === 0
-        ? `no ingredient has enough readings · a fixed ${WEEKS} weeks, not the date range`
-        : `${count(picked.length)} biggest over a fixed ${WEEKS} weeks · ` +
-          `change from ${D(weeks[0])} · not the date range`,
   }
 }
 
@@ -994,31 +902,35 @@ function pantryOf(d: IngredientData): IngredientPantry {
   }
 }
 
-function movingOf(d: IngredientData): IngredientMoving {
-  const moved = d.catalogue
-    .filter((c) => c.move !== null && Math.abs(c.move) >= FLAT_PCT)
-    .sort((a, b) => Math.abs(b.move!) - Math.abs(a.move!))
-    .slice(0, PHONE_ROWS)
-
-  return {
-    rows: moved.map((c) => ({
-      key: c.id,
-      href: `/dashboard/ingredients/${c.id}`,
-      title: titleCase(c.name),
-      detail:
-        `${c.lastPrice === null ? "—" : unitCost(c.lastPrice)}` +
-        `${c.lastUnit ? ` / ${c.lastUnit.toLowerCase()}` : ""} · ` +
-        `${count(c.recipes)} ${c.recipes === 1 ? "recipe" : "recipes"}`,
-      value: moveText(c.move),
-      // A price RISE is the bad one — this is what the restaurant pays.
-      noteTone: (c.move ?? 0) > 0 ? "down" : "up",
+function plainOf(d: IngredientData): IngredientsPlain {
+  const clusters = new Set(d.unmatched.map(clusterKey))
+  const biggest = [...d.unmatched].sort((a, b) => b.spend - a.spend)[0]
+  return ingredientsPlainOf({
+    day: d.day,
+    total: d.total,
+    costed: d.costedCount,
+    recipes: d.recipeCount,
+    moves: d.moves,
+    spend: d.spend,
+    pantry: d.catalogue.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      recipes: c.recipes,
+      cost: c.cost,
+      recipeUnit: c.recipeUnit,
     })),
-    // The same comparison the desk's "Price move" column is — see the module
-    // docblock. It is written out here because the phone has no control at
-    // all, so the basis has to come from somewhere.
-    meta: "vs 120-day median",
-  }
+    unmatched: {
+      lines: d.unmatched.reduce((t, u) => t + u.n, 0),
+      spend: d.unmatched.reduce((t, u) => t + u.spend, 0),
+      products: clusters.size,
+      biggest: biggest ? titleCase(biggest.productName) : null,
+    },
+  })
 }
+
+/** "Chris N Eddys - Van Nuys" → "Van Nuys": the store's own part of the name. */
+const shortStore = (name: string) => name.replace(/^.*?\s[-–]\s/, "")
 
 /* -- assembly --------------------------------------------------------- */
 
@@ -1045,13 +957,12 @@ export function getIngredientsSectionPromises(
 
   return {
     headline: s(headlineOf),
-    prices: s(pricesOf),
+    plain: s(plainOf),
     catalogue: s(catalogueOf),
     inbox: s(inboxOf),
     modifiers: s(modifiersOf),
     work: s(workOf),
     pantry: s(pantryOf),
-    moving: s(movingOf),
   }
 }
 

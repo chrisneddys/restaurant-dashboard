@@ -1,21 +1,26 @@
 "use client"
 
-import Link from "next/link"
-import { phoneHref } from "@/lib/phone-routes"
-import { Chart, MList, MStrip, Section, useCounterTransition, SubNav } from "@/components/counter"
+import { Note, Queue, Section, useCounterTransition, SubNav } from "@/components/counter"
+import { PageTabs } from "@/components/counter/ui"
 import { PHONE_INGREDIENT_TABS } from "@/lib/counter/nav"
 import type { IngredientsSections } from "@/lib/counter/adapters/ingredients"
 import type { SectionSources } from "@/lib/counter/adapters/types"
+import { InboxRow } from "@/app/dashboard/(counter)/ingredients/inbox-row"
+import {
+  IngredientsFixList,
+  IngredientsPlainHead,
+  IngredientsSummaryTab,
+} from "@/app/dashboard/(counter)/ingredients/ingredients-plain-ui"
+import { IngredientsPricesTab } from "@/app/dashboard/(counter)/ingredients/ingredients-prices-tab"
+import { IngredientsPantryTab, IngredientsSpendTab } from "@/app/dashboard/(counter)/ingredients/ingredients-pantry-spend"
 
 /**
- * Ingredients, on a phone — `P.ingredients.phone()`
- * (`docs/counter/counter-prototype.html:5828`): the title, a two-cell strip,
- * the price monitor, what moved most, and one button.
- *
- * The prototype's button reads "Match 4 unmatched lines". Here it goes to the
- * bigger of the two gaps — the ingredients that are bought and appear in no
- * recipe — because that is 43 items and $36,589 against 24 lines and $846, and
- * a phone gets one button.
+ * Ingredients, on a phone: the desk's head and its five tabs in the same
+ * order (owner's go 2026-11-28; mock
+ * https://claude.ai/artifact/XKRkNUFwGHJEDV3bZm8REB). The blocks lay
+ * themselves out from their own width, so price rows stack and the map draws
+ * its tall form. The desk's two wide tables (the full catalogue and the
+ * modifiers) stay on the desk: a table has no phone form.
  */
 export function CounterPhoneIngredientsClient({
   sections,
@@ -26,56 +31,82 @@ export function CounterPhoneIngredientsClient({
 
   return (
     <>
-      {/* The design's `VIEWS` bar, first inside `.mscroll` — which is exactly
-          where `phoneFor()` puts a `.seg`. Same destinations as the desk's,
-          on `/m` paths. */}
       <SubNav items={PHONE_INGREDIENT_TABS} label="Ingredients" />
 
-      {/* The page's own NAME is a constant, so it is drawn in every state.
-          Inside the section it was not: a failed headline left this phone
-          page with no title at all, showing "Ingredients unavailable" where
-          its name belongs. Only the sub-line needs the data. Same rule the
-          desk states on /dashboard/decisions — "the head is drawn in every
-          state, including before that data exists". `Section bare` emits no
-          DOM of its own, so the ready-state markup is unchanged. */}
+      {/* The page's own name is drawn in every state, before the data. */}
       <div>
         <h2 className="mtitle">Ingredients</h2>
-        <Section bare title="Ingredients" data={sections.headline} pending={pending}>
-          {(h) => (
-            <p className="msub">
-              {h.cells[0].value} items · {h.cells[2].value} in no recipe
-            </p>
-          )}
-        </Section>
       </div>
 
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
+      <Section bare title="Ingredients in a sentence" data={sections.plain} pending={pending}>
+        {(p) => <IngredientsPlainHead p={p} />}
       </Section>
 
-      <Section
-        title="Price monitor"
-        meta={() => "drag to read"}
-        data={sections.prices}
-        pending={pending}
-      >
-        {(p) => <Chart {...p.phoneChart} fmt={PRICE} />}
-      </Section>
-
-      <Section title="Moving most" meta={(m) => m.meta} data={sections.moving} pending={pending}>
-        {(m) => <MList rows={m.rows} />}
-      </Section>
-
-      <Section bare title="Needs review" data={sections.work} pending={pending}>
-        {(w) => (
-          <Link className="mbtn mbtn--primary" href={phoneHref(w.items[0]?.href ?? "/dashboard/ingredients")}>
-            {w.items[0] ? `${w.items[0].lead} bought into no recipe` : "The catalogue"}
-          </Link>
-        )}
-      </Section>
+      <PageTabs
+        label="Ingredient views"
+        tabs={[
+          {
+            key: "summary",
+            label: "Summary",
+            content: (
+              <Section bare title="Summary" data={sections.plain} pending={pending}>
+                {(p) => <IngredientsSummaryTab p={p} />}
+              </Section>
+            ),
+          },
+          {
+            key: "prices",
+            label: "Prices",
+            content: (
+              <Section bare title="Prices" data={sections.plain} pending={pending}>
+                {(p) => <IngredientsPricesTab p={p} />}
+              </Section>
+            ),
+          },
+          {
+            key: "pantry",
+            label: "Pantry",
+            content: (
+              <Section bare title="Pantry" data={sections.plain} pending={pending}>
+                {(p) => <IngredientsPantryTab p={p} />}
+              </Section>
+            ),
+          },
+          {
+            key: "spend",
+            label: "Spend",
+            content: (
+              <Section bare title="Spend" data={sections.plain} pending={pending}>
+                {(p) => <IngredientsSpendTab p={p} />}
+              </Section>
+            ),
+          },
+          {
+            key: "fix",
+            label: "Fix",
+            content: (
+              <>
+                <Section bare title="To fix" data={sections.plain} pending={pending}>
+                  {(p) => <IngredientsFixList p={p} />}
+                </Section>
+                <Section title="Match invoice lines" meta={(i) => i.meta} data={sections.inbox} pending={pending}>
+                  {(i) => (
+                    <>
+                      {i.clusters.map((c) => (
+                        <InboxRow key={c.key} cluster={c} candidates={i.candidates} />
+                      ))}
+                      <Note>{i.note}</Note>
+                    </>
+                  )}
+                </Section>
+                <Section title="Bought, and in no recipe" meta={(w) => w.meta} data={sections.work} pending={pending}>
+                  {(w) => <Queue items={w.items} />}
+                </Section>
+              </>
+            ),
+          },
+        ]}
+      />
     </>
   )
 }
-
-/** Percent change, matching the desk client — see its comment. */
-const PRICE = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`
