@@ -310,9 +310,13 @@ function metersOf(d: UsageData, s: Sums): UsageMeter[] {
     } else if (key === "vercel:calls:month") {
       const n = s.monthOf(null, "calls") + s.monthOf(null, "proxyCalls")
       add(limit, n > 0 ? n : null, sinceNote)
-    } else if (key === "resend:sent:day") {
-      const r = own("sentToday")
+    } else if (key === "resend:sent:day" || key === "resend:sent:month") {
+      const r = own(limit.period === "day" ? "sentToday" : "sent")
+      const counted = r ? null : resendCounted(s)
       if (r) add(limit, r.used, r.note)
+      else if (counted && limit.period === "day")
+        add(limit, counted.today, `Counted by the app, for the store day (Resend's own day runs on UTC). ${RESEND_COUNT_NOTE}`)
+      else if (counted) add(limit, counted.month, `${sinceNote} ${RESEND_COUNT_NOTE}`)
     } else if (key === "upstash:commands:month") {
       const r = own("commands")
       const counted = s.monthOf(null, "redisCommands")
@@ -345,6 +349,28 @@ function metersOf(d: UsageData, s: Sums): UsageMeter[] {
 
 const nameOf = (service: string): string => SERVICES.find((x) => x.id === service)?.name ?? service
 
+/**
+ * Resend's emails as the app counted them, for when Resend's own total cannot
+ * be read (its list-emails API wants a full-access key, which is not kept in
+ * GitHub). Every call the app makes to Resend's host is `POST /emails` from
+ * `sendEmail` in `src/lib/checks/email.ts`, so a call that was not refused
+ * (429 or 5xx) is taken as one email. Resend counts each address as an email,
+ * and a check report goes to every owner in one call, so this can read low.
+ * Null before counting began, and when Resend's own figure is there to use.
+ */
+function resendCounted(s: Sums): { today: number; month: number } | null {
+  if (s.byDay.size === 0) return null
+  if (s.reading("resend", "sent") || s.reading("resend", "sentToday")) return null
+  const sent = (n: number, refused: number) => Math.max(0, n - refused)
+  return {
+    today: sent(s.dayAll(s.today, "out:resend"), s.dayAll(s.today, "out:resend:refused")),
+    month: sent(s.monthOf(null, "out:resend"), s.monthOf(null, "out:resend:refused")),
+  }
+}
+
+const RESEND_COUNT_NOTE =
+  "Each call to Resend that was not refused is taken as one email. Resend counts one email per address, and a check report to several owners is one call, so this can read low."
+
 /** How complete today's app counts are, in words. */
 function pendingWords(d: UsageData): string {
   if (!d.pendingSeen) return "App counts leave out what is still waiting in Redis: it did not answer."
@@ -371,7 +397,11 @@ function headOf(d: UsageData): UsageHead {
   const watch = meters.filter((m) => m.status === "watch")
   const top = meters[0] ?? null
   const started = s.byDay.size > 0
-  const notConnected = SERVICES.filter((x) => s.failedRead(x.id)?.note === "not connected").map((x) => x.name)
+  const resendByApp = resendCounted(s) !== null
+  // Resend's limits carry the app's own count then, so it is not "missing" a figure.
+  const notConnected = SERVICES.filter(
+    (x) => s.failedRead(x.id)?.note === "not connected" && !(x.id === "resend" && resendByApp),
+  ).map((x) => x.name)
 
   let sentence: string
   if (meters.length === 0) {
@@ -388,6 +418,7 @@ function headOf(d: UsageData): UsageHead {
   if (notConnected.length > 0) {
     sentence += ` ${notConnected.length} ${notConnected.length === 1 ? "service is" : "services are"} not connected yet, so ${notConnected.length === 1 ? "its" : "their"} own totals are missing.`
   }
+  if (resendByApp) sentence += " Emails are the app's own count of what it sent through Resend."
 
   const newest = d.readings.reduce<Date | null>((a, r) => (!a || r.capturedAt > a ? r.capturedAt : a), null)
   const status: UsageHead["status"] =
@@ -672,6 +703,7 @@ function servicesOf(d: UsageData): UsageServices {
     const callsToday = s.dayAll(s.today, `out:${svc.id}`)
     const refused = s.dayAll(s.today, `out:${svc.id}:refused`)
     const failed = s.failedRead(svc.id)
+    const byApp = svc.id === "resend" && resendCounted(s) !== null
     const keys = d.keys.filter((k) => k.service === svc.id)
     const keyWorst = keys.reduce<LimitStatus>((w, k) => (RANK[keyStatus(k.endsAt, d.now)] > RANK[w] ? keyStatus(k.endsAt, d.now) : w), "ok")
     const worst = mine.reduce<LimitStatus>((w, m) => (RANK[m.status] > RANK[w] ? m.status : w), keyWorst)
@@ -690,7 +722,12 @@ function servicesOf(d: UsageData): UsageServices {
     if (failed) {
       facts.push({
         k: "Its own total",
-        v: failed.note === "not connected" ? "Not connected: its read key is not set" : `Last read failed ${clock(failed.capturedAt)}: ${failed.note ?? "no reason given"}`,
+        v:
+          failed.note === "not connected"
+            ? byApp
+              ? "Not read from Resend; the emails figures are the app's own count"
+              : "Not connected: its read key is not set"
+            : `Last read failed ${clock(failed.capturedAt)}: ${failed.note ?? "no reason given"}`,
       })
     }
     for (const k of keys) {

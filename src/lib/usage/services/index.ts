@@ -2,7 +2,6 @@ import { readGithub } from "./github"
 import { readNeon } from "./neon"
 import { readPusher } from "./pusher"
 import { readR2 } from "./r2"
-import { readResend } from "./resend"
 import { readUpstash } from "./upstash"
 import { failed, type ReadResult } from "./types"
 
@@ -11,7 +10,11 @@ export type { Reading, ReadResult } from "./types"
 const READERS: [service: string, read: () => Promise<ReadResult>][] = [
   ["neon", readNeon],
   ["upstash", readUpstash],
-  ["resend", readResend],
+  // Not Resend: its list-emails API takes only a full-access key, which is
+  // not kept in GitHub, and the app's sending key cannot read. The Usage page
+  // counts Resend's emails from the app's own calls instead
+  // (`resendCounted` in monitoring-usage.ts). `./resend` stays for the day a
+  // full-access key is added: list it here and set it on the roll-up step.
   ["r2", readR2],
   ["pusher", readPusher],
   ["github", readGithub],

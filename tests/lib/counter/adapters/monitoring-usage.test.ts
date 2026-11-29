@@ -149,6 +149,82 @@ describe("usage page views", () => {
   })
 })
 
+describe("Resend's emails without Resend's own figure", () => {
+  const notConnected = reading("resend", "read", 0, false, "not connected")
+  // Counting began on the 28th; sends from two sources, one refused.
+  const sends = [
+    { day: "2026-11-28", source: "crew", metric: "out:resend", value: 4 },
+    { day: "2026-11-28", source: "dashboard", metric: "out:resend", value: 3 },
+    { day: "2026-11-28", source: "crew", metric: "out:resend:refused", value: 1 },
+    { day: "2026-11-28", source: "tv", metric: "calls", value: 50 },
+  ]
+  const meterOf = (d: UsageData, key: string) =>
+    usageViews.servicesOf(d).rows.find((r) => r.key === "resend")!.meters.find((m) => m.key === key)
+
+  it("fills both limits from the app's own count, leaving refused calls out", () => {
+    const d = data({ readings: [notConnected], days: sends })
+    const day = meterOf(d, "resend:sent:day")!
+    const month = meterOf(d, "resend:sent:month")!
+    expect(day.value).toBe("6 of 100")
+    expect(month.value).toBe("6 of 3,000")
+    for (const m of [day, month]) {
+      expect(m.note).toContain("Counted by the app")
+      expect(m.note).toContain("one email")
+    }
+    expect(month.note).toContain("since 11/28, so not the whole month")
+  })
+
+  it("counts the store day for today and the whole month for the month", () => {
+    const d = data({
+      readings: [notConnected],
+      days: [...sends, { day: "2026-11-27", source: "crew", metric: "out:resend", value: 10 }],
+    })
+    expect(meterOf(d, "resend:sent:day")!.value).toBe("6 of 100")
+    expect(meterOf(d, "resend:sent:month")!.value).toBe("16 of 3,000")
+  })
+
+  it("lets a real Resend reading win", () => {
+    const d = data({
+      readings: [reading("resend", "sent", 286), reading("resend", "sentToday", 12), reading("resend", "read", 1)],
+      days: sends,
+    })
+    expect(meterOf(d, "resend:sent:day")!.value).toBe("12 of 100")
+    expect(meterOf(d, "resend:sent:month")!.value).toBe("286 of 3,000")
+    expect(meterOf(d, "resend:sent:month")!.note).toContain("Resend's own figure")
+  })
+
+  it("no longer calls Resend not connected when the app's count is shown, and says whose figure it is", () => {
+    const d = data({ readings: [notConnected], days: sends })
+    const head = usageViews.headOf(d)
+    expect(head.sentence).not.toContain("not connected")
+    expect(head.sentence).toContain("app's own count")
+    const row = usageViews.servicesOf(d).rows.find((r) => r.key === "resend")!
+    expect(row.line).not.toContain("Not connected")
+    const fact = row.facts.find((f) => f.k === "Its own total")
+    expect(fact?.v).not.toMatch(/^Not connected/)
+    expect(fact?.v).toContain("app's own count")
+  })
+
+  it("still shows a failed read of a configured key", () => {
+    const d = data({ readings: [reading("resend", "read", 0, false, "answered 401")], days: sends })
+    const row = usageViews.servicesOf(d).rows.find((r) => r.key === "resend")!
+    expect(row.facts.find((f) => f.k === "Its own total")?.v).toMatch(/^Last read failed .*answered 401$/)
+    expect(meterOf(d, "resend:sent:day")!.value).toBe("6 of 100")
+  })
+
+  it("shows zero on a quiet day once counting has begun, and nothing before it", () => {
+    const quiet = data({ readings: [notConnected], days: [{ day: "2026-11-28", source: "tv", metric: "calls", value: 5 }] })
+    expect(meterOf(quiet, "resend:sent:day")).toMatchObject({ value: "0 of 100", pct: "0%" })
+    const empty = data({ readings: [notConnected] })
+    expect(meterOf(empty, "resend:sent:day")).toBeUndefined()
+    expect(usageViews.headOf(empty).sentence).toContain("1 service is not connected yet")
+    for (const d of [quiet, empty]) {
+      const all = [usageViews.headOf(d), usageViews.servicesOf(d), usageViews.summaryOf(d)]
+      for (const text of all.flatMap(everyString)) expect(text).not.toMatch(/NaN|Infinity|undefined/)
+    }
+  })
+})
+
 describe("loadUsage", () => {
   beforeEach(() => {
     db.$queryRaw.mockReset().mockResolvedValue([])
