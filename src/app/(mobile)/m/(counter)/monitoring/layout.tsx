@@ -1,8 +1,7 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
-import { SubNav } from "@/components/counter"
-import { PHONE_MONITORING_TABS } from "@/lib/counter/nav"
+import { PhoneMonitoringSubNav } from "./monitoring-sub-nav"
 
 /**
  * The phone's monitoring bridge, gated the same way the desk's is.
@@ -36,7 +35,7 @@ export default async function PhoneMonitoringLayout({
   if (session.user.role !== "DEVELOPER") redirect("/m/forbidden")
   return (
     <>
-      <SubNav items={PHONE_MONITORING_TABS} label="Monitoring" />
+      <PhoneMonitoringSubNav />
       {children}
     </>
   )

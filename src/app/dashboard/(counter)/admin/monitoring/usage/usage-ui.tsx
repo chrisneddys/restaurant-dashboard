@@ -8,6 +8,7 @@ import {
   BigNumber,
   BigNumbers,
   Button,
+  ButtonLink,
   Card,
   Fold,
   Status,
@@ -253,5 +254,43 @@ export function UsageView({
         </Section>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * The Usage page's answer and its "Closest to a limit" bars, for the
+ * Monitoring page's Spending tab. The same sections and words as this page's
+ * Summary tab, so the two cannot disagree; the rest of Usage is one link away.
+ */
+export function UsageLimits({
+  sections,
+  href,
+  pending,
+}: {
+  sections: Pick<SectionSources<UsageSections>, "head" | "summary">
+  href: string
+  pending: boolean
+}) {
+  return (
+    <>
+      <Section bare title="Is anything close to a limit?" data={sections.head} pending={pending}>
+        {(h) => (
+          <Card label="Is anything close to a limit?" caption="Is anything close to a limit?">
+            <Note>{h.sentence}</Note>
+            <Statuses>
+              <Status tone={h.status.tone}>{h.status.word}</Status>
+            </Statuses>
+          </Card>
+        )}
+      </Section>
+      <Section title="Closest to a limit" data={sections.summary} pending={pending}>
+        {(s) => (
+          <div className="cu-stack">
+            {s.limits.length > 0 ? <BarRows rows={meterRows(s.limits)} /> : <Note>{NOT_STARTED}</Note>}
+            <ButtonLink href={href}>See every outside service</ButtonLink>
+          </div>
+        )}
+      </Section>
+    </>
   )
 }

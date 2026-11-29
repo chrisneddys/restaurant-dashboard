@@ -32,6 +32,7 @@ const PAGE_SHEETS = [
   "counter-people.css",
   "counter-week.css",
   "counter-developer.css",
+  "counter-monitoring.css",
   "counter-ui.css",
 ]
 

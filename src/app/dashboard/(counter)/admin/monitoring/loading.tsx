@@ -3,20 +3,17 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** Monitoring's loading boundary — the four sections the client renders. */
-export default function MonitoringLoading() {
+/** Mirrors the top of the real page's first tab: same sections and order. */
+export default function Loading() {
   return (
     <>
-      <Section bare title="The figures" data={loading()}>
+      <Section bare title="Is everything running?" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Subsystems" data={loading()} pad={false}>
+      <Section title="Where your data comes from" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Sync duration" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Recent events" data={loading()}>
+      <Section title="Is my data fresh?" data={loading()}>
         {() => null}
       </Section>
     </>
