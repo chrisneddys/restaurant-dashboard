@@ -6,6 +6,7 @@ import { z } from "zod"
 import { randomUUID } from "node:crypto"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { withScopedWrites } from "@/lib/cache/closed-range"
 import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
 import { checkThumbKey, deleteScreenMedia, screenFhdKey } from "@/lib/blob"
@@ -42,6 +43,20 @@ async function refresh(accountId: string) {
   revalidatePath("/dashboard/screens")
   revalidatePath("/m/screens")
   await pingAccountTvs(accountId)
+}
+
+/**
+ * Only this TV's answer changed, so only it hears of it; the others keep their
+ * saved answers instead of each reading the database again. Used only where the
+ * change provably reaches no other screen (a rename, a pairing, a time window,
+ * which belongs to one screen). Without the token (the screen went away at the
+ * same moment), every TV hears of it, as `refresh` does.
+ */
+async function refreshOne(accountId: string, tokenHash: string | null | undefined) {
+  if (!tokenHash) return refresh(accountId)
+  revalidatePath("/dashboard/screens")
+  revalidatePath("/m/screens")
+  await pingTvs([tokenHash])
 }
 
 function fail(err: unknown): ScreensResult {
@@ -128,7 +143,8 @@ export async function claimScreen(raw: z.input<typeof ClaimInput>): Promise<Scre
       device: pairing.device,
       userId,
     })
-    await refresh(accountId)
+    // The TV being paired is the only one whose answer changed (its code becomes its pictures).
+    await refreshOne(accountId, pairing.tokenHash)
     return { ok: true, id: screen.id }
   } catch (err) {
     return fail(err)
@@ -148,7 +164,8 @@ export async function updateScreen(raw: z.input<typeof ScreenInput>): Promise<Sc
       data: { name: input.name, storeId: input.storeId },
     })
     if (count === 0) return { ok: false, error: "That screen is gone. Reload the page." }
-    await refresh(accountId)
+    const s = await prisma.screen.findFirst({ where: { id: input.screenId, accountId }, select: { tokenHash: true } })
+    await refreshOne(accountId, s?.tokenHash)
     return { ok: true }
   } catch (err) {
     return fail(err)
@@ -222,7 +239,10 @@ export async function setPictures(raw: z.input<typeof SetInput>): Promise<Screen
     const media = await prisma.screenMedia.findMany({ where: { id: { in: mediaIds }, accountId }, select: { id: true, storeId: true } })
     const mediaById = new Map(media.map((m) => [m.id, m]))
 
-    await prisma.$transaction(async (tx) => {
+    // Screens feed no dashboard figure, but the raw UPDATE below names no
+    // model, so on its own it would count as a figure write and drop every
+    // saved past-day figure (closed-range.ts). Scoped to no days: no bump.
+    await withScopedWrites(() => [], () => prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Screen" WHERE "id" IN (${Prisma.join(screenIds)}) AND "accountId" = ${accountId} ORDER BY "id" FOR UPDATE`
       const list = { orderBy: { position: "asc" }, select: { mediaId: true } } as const
       const screens = await tx.screen.findMany({
@@ -279,7 +299,7 @@ export async function setPictures(raw: z.input<typeof SetInput>): Promise<Screen
           t.slides.map((s, i) => ({ playlistId: t.playlistId, mediaId: s.mediaId, position: i, seconds: clampSeconds(s.seconds) })),
         ),
       })
-    })
+    }))
     await refresh(accountId)
     return { ok: true }
   } catch (err) {
@@ -298,7 +318,7 @@ export async function addTime(raw: z.input<typeof AddTimeInput>): Promise<Screen
     const accountId = await ownerAccount()
     const screen = await prisma.screen.findFirst({
       where: { id: input.screenId, accountId },
-      select: { id: true, _count: { select: { times: true } } },
+      select: { id: true, tokenHash: true, _count: { select: { times: true } } },
     })
     if (!screen) return { ok: false, error: "That screen is gone. Reload the page." }
     if (screen._count.times >= TIMES_MAX) return { ok: false, error: `A screen holds up to ${TIMES_MAX} times` }
@@ -313,7 +333,7 @@ export async function addTime(raw: z.input<typeof AddTimeInput>): Promise<Screen
       },
       select: { id: true },
     })
-    await refresh(accountId)
+    await refreshOne(accountId, screen.tokenHash)
     return { ok: true, id: time.id }
   } catch (err) {
     return fail(err)
@@ -331,7 +351,8 @@ export async function updateTime(raw: z.input<typeof UpdateTimeInput>): Promise<
       data: { name: input.name, days: input.days, startMinute: input.start, endMinute: input.end },
     })
     if (count === 0) return { ok: false, error: "That time is gone. Reload the page." }
-    await refresh(accountId)
+    const t = await prisma.screenTime.findFirst({ where: { id: input.timeId, screen: { accountId } }, select: { screen: { select: { tokenHash: true } } } })
+    await refreshOne(accountId, t?.screen.tokenHash)
     return { ok: true }
   } catch (err) {
     return fail(err)
@@ -344,14 +365,14 @@ export async function removeTime(timeId: string): Promise<ScreensResult> {
     const accountId = await ownerAccount()
     const time = await prisma.screenTime.findFirst({
       where: { id: id.parse(timeId), screen: { accountId } },
-      select: { id: true, playlistId: true },
+      select: { id: true, playlistId: true, screen: { select: { tokenHash: true } } },
     })
     if (!time) return { ok: false, error: "That time is gone. Reload the page." }
     await prisma.$transaction([
       prisma.screenTime.delete({ where: { id: time.id }, select: { id: true } }),
       prisma.screenPlaylist.deleteMany({ where: { id: time.playlistId, accountId, screens: { none: {} }, times: { none: {} } } }),
     ])
-    await refresh(accountId)
+    await refreshOne(accountId, time.screen.tokenHash)
     return { ok: true }
   } catch (err) {
     return fail(err)

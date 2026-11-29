@@ -1,4 +1,5 @@
 import { playerHtml } from "@/lib/screens/player-html"
+import { tvShutDown } from "@/lib/screens/core"
 
 /**
  * What a browser or a Samsung display's URL Launcher opens. The Samsung app
@@ -8,6 +9,8 @@ import { playerHtml } from "@/lib/screens/player-html"
 const HTML = playerHtml({ base: "", app: false })
 
 export function GET() {
+  const shut = tvShutDown()
+  if (shut) return shut
   return new Response(HTML, {
     headers: {
       "content-type": "text/html; charset=utf-8",

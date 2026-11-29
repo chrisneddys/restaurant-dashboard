@@ -40,7 +40,7 @@ describe("TV player page", () => {
     const js = script(playerHtml({ base: "", app: false }))
     expect(js).not.toMatch(/RELOAD_AFTER/)
     expect(js.match(/location\.reload/g)).toHaveLength(1)
-    expect(js).toContain('ask(BASE + "/api/tv/content", "json"')
+    expect(js).toContain('ask(BASE + "/api/tv/content" + (sockUp ? "?live=1" : ""), "json"')
     expect(js).toContain("x.timeout = ms")
   })
 
