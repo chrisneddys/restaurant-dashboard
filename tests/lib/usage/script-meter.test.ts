@@ -58,6 +58,7 @@ describe("script meter", () => {
   it("sends the counts with one blocking command as the process exits", () => {
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://thing.upstash.io")
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", 'tok"en')
+    vi.stubEnv("GITHUB_ACTIONS", "true")
     expect(process.listeners("exit")).toContain(flushAtExitSync)
     count("sync", "dbQueries", 4)
     flushAtExitSync()
@@ -71,10 +72,20 @@ describe("script meter", () => {
     const data = /data-raw = "(.*)"$/m.exec(opts.input)![1].replace(/\\(["\\])/g, "$1")
     const [verb, key, value] = JSON.parse(data)
     expect([verb, key]).toEqual(["RPUSH", "usage:pending"])
-    expect(JSON.parse(value).rows[0].slice(1)).toEqual(["sync", "dbQueries", 4])
+    expect(JSON.parse(value).rows.map((r: unknown[]) => r.slice(1))).toEqual([["sync", "dbQueries", 4]])
+  })
+
+  it("sends only from GitHub Actions", () => {
+    vi.stubEnv("GITHUB_ACTIONS", "")
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://thing.upstash.io")
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "t")
+    count("sync", "dbQueries")
+    flushAtExitSync()
+    expect(spawnSync).not.toHaveBeenCalled()
   })
 
   it("sends nothing without Redis, and never throws", () => {
+    vi.stubEnv("GITHUB_ACTIONS", "true")
     count("sync", "dbQueries")
     flushAtExitSync()
     expect(spawnSync).not.toHaveBeenCalled()

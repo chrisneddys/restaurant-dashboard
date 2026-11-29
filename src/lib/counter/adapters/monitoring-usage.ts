@@ -268,7 +268,7 @@ function sumsOf(d: UsageData): Sums {
   const reading = (service: string, metric: string) =>
     d.readings.find((r) => r.service === service && r.metric === metric && r.ok) ?? null
   const failedRead = (service: string) =>
-    d.readings.find((r) => r.service === service && r.metric === "read" && !r.ok) ?? null
+    d.readings.find((r) => r.service === service && r.metric === "read" && !r.ok) ?? null // newest `read` row only: the load keeps one per service and metric
   return { today, yesterday, month, firstDay, byDay, day, monthOf, dayAll, reading, failedRead }
 }
 
@@ -319,7 +319,9 @@ function metersOf(d: UsageData, s: Sums): UsageMeter[] {
   for (const limit of LIMITS) {
     const own = (metric: string) => {
       const r = s.reading(limit.service, metric)
-      return r ? { used: r.value, note: `${nameOf(limit.service)}'s own figure, read ${clock(r.capturedAt)}.` } : null
+      if (!r) return null
+      const caveat = r.note ? ` ${r.note.charAt(0).toUpperCase()}${r.note.slice(1)}.` : ""
+      return { used: r.value, note: `${nameOf(limit.service)}'s own figure, read ${clock(r.capturedAt)}.${caveat}` }
     }
     const key = `${limit.service}:${limit.metric}:${limit.period}`
     if (key === "vercel:cpuSeconds:month") {

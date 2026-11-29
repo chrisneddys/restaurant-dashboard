@@ -11,6 +11,7 @@ import { FLUSH_AFTER_MS, flushNow, installShutdownFlush, maybeFlush, PENDING_KEY
 
 describe("flush", () => {
   beforeEach(() => {
+    vi.stubEnv("VERCEL_ENV", "production")
     resetMeterForTest()
     resetFlushForTest()
     waitUntil.mockReset()
@@ -93,6 +94,17 @@ describe("flush", () => {
     count("tv", "calls")
     ;(added[0] as () => void)()
     await vi.waitFor(() => expect(redis.client!.rpush).toHaveBeenCalledTimes(1))
+  })
+
+  it("sends nothing from a preview deploy or a developer's machine, and keeps the counts", async () => {
+    for (const env of ["preview", "development", ""]) {
+      vi.stubEnv("VERCEL_ENV", env)
+      count("tv", "calls")
+      await flushNow()
+      maybeFlush(Date.now() + FLUSH_AFTER_MS + 1000)
+    }
+    expect(redis.client!.rpush).not.toHaveBeenCalled()
+    expect(waitUntil).not.toHaveBeenCalled()
   })
 
   it("survives waitUntil throwing", () => {

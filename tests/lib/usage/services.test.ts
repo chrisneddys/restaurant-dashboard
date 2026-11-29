@@ -143,9 +143,9 @@ describe("good answers", () => {
       json({ has_more: true, data: Array.from({ length: 100 }, () => ({ id: `e${n++}`, created_at: "2026-11-20T00:00:00Z" })) }),
     )
     const r = await readResend()
-    expect(fetchMock).toHaveBeenCalledTimes(10)
+    expect(fetchMock).toHaveBeenCalledTimes(35)
     expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get("after")).toBe("e99")
-    expect(byMetric(r).sent).toBe(1000)
+    expect(byMetric(r).sent).toBe(3500)
     expect(r.note).toContain("at least")
   })
 
@@ -219,8 +219,10 @@ describe("readAllServices", () => {
     expect(results.map((r) => [r.service, r.ok])).toEqual([["a", true], ["b", false], ["c", true]])
     expect(toServiceUsageRows(results)).toEqual([
       { service: "a", metric: "m", value: 1, ok: true, note: null },
+      { service: "a", metric: "read", value: 1, ok: true, note: null },
       { service: "b", metric: "read", value: 0, ok: false, note: "broken" },
       { service: "c", metric: "m", value: 1, ok: true, note: null },
+      { service: "c", metric: "read", value: 1, ok: true, note: null },
     ])
   })
 })

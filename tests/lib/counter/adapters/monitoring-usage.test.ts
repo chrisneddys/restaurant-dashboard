@@ -119,6 +119,20 @@ describe("usage page views", () => {
     expect(usageViews.headOf(d).sentence).toContain("1 service is not connected yet")
   })
 
+  it("believes the newest read: a service that was once not connected and now reads is connected", () => {
+    const d = data({
+      readings: [reading("neon", "read", 1, true), reading("neon", "computeSeconds", 3600)],
+    })
+    expect(usageViews.headOf(d).sentence).not.toContain("not connected")
+    expect(usageViews.servicesOf(d).rows.find((r) => r.key === "neon")!.facts.find((f) => f.k === "Its own total")).toBeUndefined()
+  })
+
+  it("says so when a service's own count is only a floor", () => {
+    const d = data({ readings: [reading("resend", "sent", 3500, true, "at least; stopped after 3500")] })
+    const m = usageViews.servicesOf(d).rows.find((r) => r.key === "resend")!.meters.find((x) => x.key === "resend:sent:month")!
+    expect(m.note).toContain("At least; stopped after 3500.")
+  })
+
   it("watches a key that ends within 60 days", () => {
     const d = data({ keys: [{ service: "microsoft", label: "Sign-in secret", endsAt: new Date("2027-01-12"), note: null }] })
     const ms = usageViews.servicesOf(d).rows.find((r) => r.key === "microsoft")!

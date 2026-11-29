@@ -75,6 +75,26 @@ describe("meter", () => {
     expect(sourceOfTrace("t5000")).toBe("tv")
   })
 
+  it("shares its counts between copies of the module (the bundler makes one per layer)", async () => {
+    const { vi } = await import("vitest")
+    vi.resetModules()
+    const copy = await import("@/lib/usage/meter")
+    expect(copy.count).not.toBe(count)
+    copy.bindTrace("shared-trace", "crew")
+    expect(sourceOfTrace("shared-trace")).toBe("crew")
+    copy.count("tv", "dbQueries", 3, H1)
+    expect(rowsWithoutCpu()).toEqual([["2026-11-28T08:00:00.000Z", "tv", "dbQueries", 3]])
+  })
+
+  it("leaves the CPU row out when asked, and counts nothing when switched off", () => {
+    count("sync", "dbQueries", 1, H1)
+    expect(takePending({ cpu: false })?.rows).toEqual([["2026-11-28T08:00:00.000Z", "sync", "dbQueries", 1]])
+    process.env.USAGE_METER = "0"
+    count("tv", "calls")
+    delete process.env.USAGE_METER
+    expect(takePending()).toBeNull()
+  })
+
   it("falls back to the default source with no active span", () => {
     expect(currentSource()).toBe("other")
     setDefaultSource("sync")

@@ -16,20 +16,19 @@ export const FLUSH_AFTER_MS = 300_000
 const REDIS_WAIT_MS = 800
 
 /**
- * A preview deploy flushes after 15 seconds and logs one line per flush, so a
- * change to this file can be proved on a preview without waiting five minutes
- * or guessing. Production never logs and keeps the five minutes.
+ * Only production sends. A preview deploy and a developer's machine usually
+ * share production's Redis, and their requests and CPU are not production's
+ * usage. Read at call time so a test can set it.
  */
-const PREVIEW = process.env.VERCEL_ENV === "preview"
-const flushAfterMs = PREVIEW ? 15_000 : FLUSH_AFTER_MS
+const sends = (): boolean => process.env.VERCEL_ENV === "production"
 
 let flushing = false
 
 export async function flushNow(): Promise<void> {
   try {
+    if (!sends()) return
     const redis = rawRedis()
     const payload = takePending()
-    if (PREVIEW) console.log(`[usage] flush redis=${Boolean(redis)} rows=${payload?.rows.length ?? 0}`)
     if (!redis || !payload) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<never>((_, reject) => {
@@ -38,13 +37,11 @@ export async function flushNow(): Promise<void> {
     try {
       await Promise.race([redis.rpush(PENDING_KEY, JSON.stringify(payload)), late])
       count("other", "redisCommands")
-      if (PREVIEW) console.log("[usage] flush sent")
     } finally {
       clearTimeout(timer)
     }
-  } catch (error) {
+  } catch {
     // Dropped. Counting never fails a request.
-    if (PREVIEW) console.log(`[usage] flush dropped: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -54,7 +51,12 @@ export async function flushNow(): Promise<void> {
  */
 export function maybeFlush(now = Date.now()): void {
   try {
-    if (flushing || oldestAgeMs(now) <= flushAfterMs) return
+    if (flushing || oldestAgeMs(now) <= FLUSH_AFTER_MS) return
+    if (!sends()) {
+      // Nothing will ever be sent from here; drop the counts so they cannot pile up.
+      takePending()
+      return
+    }
     flushing = true
     const done = flushNow().finally(() => {
       flushing = false

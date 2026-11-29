@@ -4,7 +4,8 @@
 // newest first, 100 a page, stopping at the first one from before this month.
 import { dayStart, failed, monthStart, notConnected, readJson, safely, type ReadResult } from "./types"
 
-const MAX_PAGES = 10
+// 3,500, past the plan's 3,000 a month, so the count can reach the limit.
+const MAX_PAGES = 35
 
 type Page = { data?: { id?: string; created_at?: string }[]; has_more?: boolean }
 
@@ -43,7 +44,7 @@ export const readResend = safely("resend", async (): Promise<ReadResult> => {
   return {
     service: "resend",
     ok: true,
-    // Past 1,000 emails in a month the count stops early; say so.
+    // Past that the count stops early; the page shows this note.
     note: complete ? undefined : `at least; stopped after ${MAX_PAGES * 100}`,
     readings: [
       { service: "resend", metric: "sent", value: sentMonth },

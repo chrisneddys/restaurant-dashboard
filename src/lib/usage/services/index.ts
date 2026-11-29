@@ -39,7 +39,13 @@ export type ServiceUsageRow = { service: string; metric: string; value: number; 
 export function toServiceUsageRows(results: ReadResult[]): ServiceUsageRow[] {
   return results.flatMap((r): ServiceUsageRow[] =>
     r.ok
-      ? r.readings.map((x) => ({ service: x.service, metric: x.metric, value: x.value, ok: true, note: r.note ?? null }))
+      ? [
+          ...r.readings.map((x) => ({ service: x.service, metric: x.metric, value: x.value, ok: true, note: r.note ?? null })),
+          // A good read is recorded too, so the newest `read` row always says
+          // how the last attempt went. Without it an old "not connected" row
+          // stayed the newest of its kind for as long as it was kept.
+          { service: r.service, metric: "read", value: 1, ok: true, note: null },
+        ]
       : [{ service: r.service, metric: "read", value: 0, ok: false, note: r.note ?? "failed" }],
   )
 }

@@ -41,7 +41,10 @@ export function flushAtExitSync(): void {
     const url = process.env.UPSTASH_REDIS_REST_URL
     const token = process.env.UPSTASH_REDIS_REST_TOKEN
     if (!url || !token) return
-    const payload = takePending()
+    // Only a real scheduled run counts. A script run by hand on a developer's
+    // machine shares production's Redis and is not production's usage.
+    if (process.env.GITHUB_ACTIONS !== "true") return
+    const payload = takePending({ cpu: false })
     if (!payload) return
     const body = JSON.stringify(["RPUSH", PENDING_KEY, JSON.stringify(payload)])
     const config = [
