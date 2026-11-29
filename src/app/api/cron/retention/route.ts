@@ -6,6 +6,7 @@ import { withJobRun } from "@/lib/monitoring/job-run"
 import { logger } from "@/lib/logger"
 import { anomalyHorizon } from "@/lib/anomaly-window"
 import { purgeOldCheckPhotos } from "@/lib/checks/photo-retention"
+import { rollOldUsageHours } from "@/lib/usage/retention"
 
 export const maxDuration = 60
 
@@ -18,6 +19,9 @@ const POLICIES = [
   // Highest-volume writer here: one row per page view, written from the client
   // on every navigation. 90 days is what the engagement surfaces actually read.
   { table: "PageView", dateColumn: "enteredAt", retentionDays: 90 },
+  // One row per service metric every two hours. Thirteen months keeps a
+  // year-on-year comparison possible.
+  { table: "ServiceUsage", dateColumn: "capturedAt", retentionDays: 400 },
 ] as const
 
 const BATCH_SIZE = 5000
@@ -120,6 +124,11 @@ export const POST = withCronAuth(
               logger.error("[cron/retention] some check photos could not be deleted", { failed: r.failed, error: r.error })
             }
           }
+
+          // Usage counts by the hour are kept 35 days, then added up by day.
+          const usageDays = await rollOldUsageHours(prisma)
+          addRows(usageDays)
+          outcomes.push({ table: "UsageHour (rolled into days)", deleted: usageDays, capped: false })
 
           return outcomes
         },

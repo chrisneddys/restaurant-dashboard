@@ -1,4 +1,5 @@
 import { getRedis } from "@/lib/cache/redis"
+import { limitFor } from "@/lib/usage/limits"
 
 /**
  * What the live Cache panel can show.
@@ -25,17 +26,22 @@ export type RedisLive = {
   memoryMaxBytes: number | null
   memoryPct: number | null
   commandsToday: number | null
+  /** A month's allowance, not a day's. */
   commandsLimit: number | null
   commandsPct: number | null
 }
 
-const DEFAULT_DAILY_CMD_LIMIT = Number(process.env.UPSTASH_DAILY_COMMAND_LIMIT ?? 500_000)
+// Upstash's free plan allows 500,000 commands a MONTH. This constant used to
+// be named and treated as a daily limit, which made the plan look thirty times
+// roomier than it is. The figure now comes from the one limits list; the
+// command count against it is on the Usage page, read from Upstash itself.
+const MONTHLY_CMD_LIMIT = limitFor("upstash", "commands", "month")?.limit ?? null
 
 const UNAVAILABLE: RedisLive = {
   available: { keys: false, memory: false, commands: false },
   keys: 0,
   memoryBytes: null, memoryMaxBytes: null, memoryPct: null,
-  commandsToday: null, commandsLimit: DEFAULT_DAILY_CMD_LIMIT, commandsPct: null,
+  commandsToday: null, commandsLimit: MONTHLY_CMD_LIMIT, commandsPct: null,
 }
 
 export async function getRedisLive(): Promise<RedisLive> {
@@ -49,6 +55,6 @@ export async function getRedisLive(): Promise<RedisLive> {
     available: { keys: true, memory: false, commands: false },
     keys: Number(keys),
     memoryBytes: null, memoryMaxBytes: null, memoryPct: null,
-    commandsToday: null, commandsLimit: DEFAULT_DAILY_CMD_LIMIT, commandsPct: null,
+    commandsToday: null, commandsLimit: MONTHLY_CMD_LIMIT, commandsPct: null,
   }
 }

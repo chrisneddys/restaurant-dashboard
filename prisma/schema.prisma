@@ -1367,6 +1367,57 @@ model R2BucketSnapshot {
 }
 
 // =============================================================================
+// Usage monitoring (docs/superpowers/specs/2026-11-27-usage-monitoring-design.md)
+// App-wide, not per account: one deployment, one set of limits. Developer-only.
+// =============================================================================
+
+/// What each part of the app used in one UTC hour, counted by the app itself
+/// (src/lib/usage/meter.ts) and added up by scripts/usage-rollup.ts.
+model UsageHour {
+  hour   DateTime
+  source String
+  metric String
+  value  Float
+
+  @@id([hour, source, metric])
+}
+
+/// UsageHour older than 35 days, summed by store-local day.
+model UsageDay {
+  date   DateTime @db.Date
+  source String
+  metric String
+  value  Float
+
+  @@id([date, source, metric])
+}
+
+/// A service's own figure for its usage, read by the roll-up. `ok` false with
+/// a `note` records a read that failed.
+model ServiceUsage {
+  id         String   @id @default(cuid())
+  capturedAt DateTime @default(now())
+  service    String
+  metric     String
+  value      Float
+  ok         Boolean  @default(true)
+  note       String?
+
+  @@index([service, metric, capturedAt(sort: Desc)])
+}
+
+/// When a service's key or token ends. Holds no secret, only the date.
+model ServiceKey {
+  id      String    @id @default(cuid())
+  service String
+  label   String
+  endsAt  DateTime? @db.Date
+  note    String?
+
+  @@unique([service, label])
+}
+
+// =============================================================================
 // Inventory: stock counts, adjustments, vendor lead-time cache
 // (Phase 1 of the inventory + reorder + waste roadmap — see docs/backlog-mapping.md)
 // =============================================================================
@@ -2434,6 +2485,15 @@ model CheckTemplate {
   /// Past that the check is missed.
   graceMin     Int       @default(30)
   enabled      Boolean   @default(true)
+  /// Thanksgiving (fourth Thursday of November): the check is off that day.
+  /// The owner sets it per store and check in Store checks > Checklists.
+  thanksgivingOff      Boolean @default(false)
+  /// Thanksgiving hours: crew can see the list (and submit) from here.
+  /// Null means the usual open time.
+  thanksgivingOpensMin Int?
+  /// Thanksgiving hours: the check closes itself here. Null means the usual
+  /// hours apply on Thanksgiving.
+  thanksgivingDueMin   Int?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
