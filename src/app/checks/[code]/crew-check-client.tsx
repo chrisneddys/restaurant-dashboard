@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react"
 import { deletePhoto, loadPhotos, savePhoto } from "./offline-photos"
 import { nextPollDelay } from "./poll-delay"
+import { toJpeg } from "./jpeg"
 import type { ActiveCheck, CrewItem, CrewMarkState, CrewView } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
 import dynamic from "next/dynamic"
@@ -16,6 +17,7 @@ const TaskMenu = dynamic(() => loadSheets().then((m) => m.TaskMenu), { ssr: fals
 const PhotoSheet = dynamic(() => loadSheets().then((m) => m.PhotoSheet), { ssr: false })
 const DoneSheet = dynamic(() => loadSheets().then((m) => m.DoneSheet), { ssr: false })
 const FlagSheet = dynamic(() => loadSheets().then((m) => m.FlagSheet), { ssr: false })
+const CameraSheet = dynamic(() => loadSheets().then((m) => m.CameraSheet), { ssr: false })
 
 /**
  * The crew flow, one job per screen: store page -> PIN -> shared checklist ->
@@ -50,7 +52,7 @@ type Receipt = {
 type Screen = "home" | "pin" | "list" | "done"
 
 
-const T = {
+export const T = {
   en: {
     openUntil: (from: string, to: string) => `Open · submit ${from} – ${to}`,
     submitNow: (to: string, left: string) => `Submit now · closes ${to} · ${left} left`,
@@ -140,6 +142,12 @@ const T = {
     photoUse: "Looks good, mark done",
     retake: "Retake",
     uploading: "Saving photo…",
+    cameraTitle: "Take the photo",
+    shutter: "Take photo",
+    cameraStarting: "Opening the camera…",
+    cameraBlocked: "The camera is blocked. Allow the camera for this page in your phone's settings, then tap Try again.",
+    cameraNone: "No camera found. Open this page on your phone.",
+    tryAgain: "Try again",
     doneTitle: (c: string) => `${c} check sent`,
     thanks: (n: string) => `Thanks, ${n}. It's saved and locked.`,
     store: "Tasks",
@@ -249,6 +257,12 @@ const T = {
     photoUse: "Se ve bien, marcar hecha",
     retake: "Repetir",
     uploading: "Guardando foto…",
+    cameraTitle: "Toma la foto",
+    shutter: "Tomar foto",
+    cameraStarting: "Abriendo la cámara…",
+    cameraBlocked: "La cámara está bloqueada. Permite la cámara para esta página en los ajustes del teléfono y toca Intentar otra vez.",
+    cameraNone: "No se encontró cámara. Abre esta página en tu teléfono.",
+    tryAgain: "Intentar otra vez",
     doneTitle: (c: string) => `Revisión de ${c.toLowerCase()} enviada`,
     thanks: (n: string) => `Gracias, ${n}. Quedó guardada y cerrada.`,
     store: "Tareas",
@@ -303,15 +317,21 @@ function useClock(serverNow: number): number {
 async function compress(file: File): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(file)
-    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.round(bmp.width * scale)
-    canvas.height = Math.round(bmp.height * scale)
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.72))
+    const blob = await toJpeg(bmp, bmp.width, bmp.height)
     if (blob) return blob
   } catch {}
   return file
+}
+
+/**
+ * Task photos come from a live camera view inside the page (`CameraSheet`),
+ * so there is no way to pick a saved picture from the camera roll or a
+ * computer's files. Only a browser with no camera API at all falls back to
+ * the file input, which carries capture="environment" and opens the camera
+ * on phones.
+ */
+function hasLiveCamera(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function"
 }
 
 /**
@@ -870,6 +890,8 @@ function Checklist({
   /** Kept apart from howFor so the sheet slides out with its content still in it. */
   const [howOpen, setHowOpen] = useState(false)
   const [photoFor, setPhotoFor] = useState<{ item: CrewItem; blob: Blob; url: string } | null>(null)
+  /** The task the live camera is open for. */
+  const [shootFor, setShootFor] = useState<CrewItem | null>(null)
   /** Sections folded or unfolded by hand; untouched ones fold when they are all done. */
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   const [error, setError] = useState("")
@@ -1046,6 +1068,10 @@ function Checklist({
   }
 
   const openCamera = (item: CrewItem) => {
+    if (hasLiveCamera()) {
+      setShootFor(item)
+      return
+    }
     cameraFor.current = item
     camera.current?.click()
   }
@@ -1282,6 +1308,19 @@ function Checklist({
             setHowOpen(false)
             tap(howFor)
           }}
+        />
+      )}
+      {/* Rises once the sheet that opened it has slid away, so two drawers never overlap. */}
+      {shootFor && !menuFor && !photoFor && !doneFor && !howOpen && (
+        <CameraSheet
+          key={shootFor.id}
+          t={t}
+          title={txt(shootFor.en, shootFor.es)}
+          onShot={(blob) => {
+            setShootFor(null)
+            setPhotoFor({ item: shootFor, blob, url: URL.createObjectURL(blob) })
+          }}
+          onClosed={() => setShootFor((s) => (s === shootFor ? null : s))}
         />
       )}
       {photoFor && (

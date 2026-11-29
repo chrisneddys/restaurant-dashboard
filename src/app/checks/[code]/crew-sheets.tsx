@@ -1,9 +1,10 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer"
 import type { CrewMarkState } from "@/lib/checks/crew"
 import type { Tx } from "./crew-check-client"
+import { toJpeg } from "./jpeg"
 
 /**
  * The crew page's small sheets (the ⋯ menu, the photo check, a done task, a
@@ -17,9 +18,10 @@ import type { Tx } from "./crew-check-client"
  *
  * The page mounts a sheet while it has something to show and unmounts it in
  * `onClosed`, after the slide-out. A button that ends the sheet calls `close`,
- * optionally with what to do once it is gone; opening the camera is the one
- * thing done straight away, because the browser only opens the file picker
- * inside the tap itself.
+ * optionally with what to do once it is gone. Opening the camera is done
+ * straight away: the page holds the live camera sheet back until this one
+ * has slid away, and the old file input (only for a browser with no camera
+ * API) opens only inside the tap itself.
  */
 function CrewDrawer({
   label,
@@ -305,6 +307,127 @@ export function FlagSheet({
               {t.cancel}
             </button>
           )}
+        </>
+      )}
+    </CrewDrawer>
+  )
+}
+
+/**
+ * A live view of the back camera with a shutter button, so a task photo is
+ * always taken now: there is no camera roll or file to pick from. Blocked or
+ * missing camera says so with Try again, and never falls back to a picker.
+ * The camera stops as soon as the shot is taken or the sheet closes.
+ */
+export function CameraSheet({
+  t,
+  title,
+  onShot,
+  onClosed,
+}: {
+  t: Tx
+  title: string
+  /** Runs once the sheet has slid away, with the photo just taken. */
+  onShot: (blob: Blob) => void
+  onClosed: () => void
+}) {
+  const video = useRef<HTMLVideoElement>(null)
+  const stream = useRef<MediaStream | null>(null)
+  const [state, setState] = useState<"starting" | "live" | "blocked" | "none">("starting")
+  const [attempt, setAttempt] = useState(0)
+  const [busy, setBusy] = useState(false)
+
+  const stop = () => {
+    stream.current?.getTracks().forEach((tr) => tr.stop())
+    stream.current = null
+  }
+
+  useEffect(() => {
+    let stopped = false
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+      })
+      .then((s) => {
+        if (stopped) {
+          s.getTracks().forEach((tr) => tr.stop())
+          return
+        }
+        stream.current = s
+        const v = video.current
+        if (v) {
+          v.srcObject = s
+          void v.play().catch(() => {})
+        }
+        setState("live")
+      })
+      .catch((err: unknown) => {
+        if (stopped) return
+        const name = err instanceof DOMException ? err.name : ""
+        setState(name === "NotFoundError" || name === "OverconstrainedError" ? "none" : "blocked")
+      })
+    return () => {
+      stopped = true
+      stream.current?.getTracks().forEach((tr) => tr.stop())
+      stream.current = null
+    }
+  }, [attempt])
+
+  const message =
+    state === "starting" ? t.cameraStarting : state === "blocked" ? t.cameraBlocked : state === "none" ? t.cameraNone : ""
+
+  return (
+    <CrewDrawer label={t.cameraTitle} onClosed={onClosed} dismissible={!busy}>
+      {(close) => (
+        <>
+          <span className="ck-mono">{t.cameraTitle}</span>
+          <DrawerTitle>{title}</DrawerTitle>
+          <video ref={video} className="ckb__preview ckb__preview--live" playsInline muted autoPlay />
+          <div className="ckc__err" role="alert">
+            {message}
+          </div>
+          {state === "blocked" || state === "none" ? (
+            <button
+              type="button"
+              className="ckc__btn"
+              onClick={() => {
+                setState("starting")
+                setAttempt((n) => n + 1)
+              }}
+            >
+              {t.tryAgain}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ckc__btn"
+              disabled={state !== "live" || busy}
+              onClick={async () => {
+                const v = video.current
+                if (!v || !v.videoWidth) return
+                setBusy(true)
+                const blob = await toJpeg(v, v.videoWidth, v.videoHeight)
+                setBusy(false)
+                if (!blob) return
+                stop()
+                close(() => onShot(blob))
+              }}
+            >
+              <CameraIcon /> {t.shutter}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ckc__btn ckc__btn--ghost"
+            disabled={busy}
+            onClick={() => {
+              stop()
+              close()
+            }}
+          >
+            {t.cancel}
+          </button>
         </>
       )}
     </CrewDrawer>
