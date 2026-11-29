@@ -41,12 +41,19 @@ The phone app at `/m` covers the same areas with the same tabs, so it is a full 
 
 ## How it works
 
+Two drawings, both made from the code: how a request is served, and how data gets into the database before anyone asks for it.
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
-  <img src=".github/assets/flow-light.svg" alt="Data flow: Otter, Harri, the Microsoft 365 invoice mailbox, PredictHQ and Open-Meteo feed scheduled GitHub Actions jobs, which write into Postgres. A nightly Python job writes forecasts back. OpenAI and Gemini answer questions and read invoices. The desk dashboard, phone, TV menu boards and crew store checks read from Postgres." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-runtime-dark.svg">
+  <img src=".github/assets/arch-runtime-light.svg" alt="How a request is served. The desk browser at /dashboard, the phone at /m, crew checklists at /checks/<code> and the TV menu boards (a Samsung Tizen app or /tv) send HTTPS requests to Vercel. src/proxy.ts checks the NextAuth session, sends phones to /m and redirects old paths. Pages are server components: each route has one adapter in src/lib/counter/adapters that streams one promise per section, every query scoped by accountId. Route handlers under /api serve Ask, invoices, TV content, store checks and the CRON_SECRET-signed cron routes. Both use Neon Postgres through Prisma 7, Upstash Redis for cache, rate limits and TV check-ins, and Cloudflare R2 for files. Route handlers call OpenAI, Google Gemini, Resend and the shop site, and Pusher pings a TV when its pictures change." width="100%">
 </picture>
 
-- **Pages only read.** Twenty-plus scheduled GitHub Actions workflows sync the outside sources into Postgres. Each one either calls a cron route protected by `CRON_SECRET` or runs a sync script, with heavy syncs fanned out one job per store. A page request reads and aggregates rows. It never waits on a third-party API or a model.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-pipeline-dark.svg">
+  <img src=".github/assets/arch-pipeline-light.svg" alt="The background pipeline. GitHub Actions runs 22 scheduled workflows, kept on time by sync-ticker.yml: a nightly pg_dump to Cloudflare R2; Node sync scripts that pull Otter and Harri and write rows to Postgres; the nightly Python job in ml/, which pulls PredictHQ events and Open-Meteo weather, reads history and writes forecasts and anomaly flags back; and curl calls to the app's cron routes, signed with CRON_SECRET. The invoice sync route reads the Microsoft 365 mailbox; OpenAI gpt-4.1-mini reads each invoice first and Gemini 2.5 Flash is the backup and second read." width="100%">
+</picture>
+
+- **Pages only read.** Twenty-two scheduled GitHub Actions workflows keep the database current. Each one either calls a cron route protected by `CRON_SECRET` or runs a script, with heavy syncs fanned out one job per store. A page request reads and aggregates rows. It never waits on a third-party API or a model.
 - **Forecasts are rows.** The Python pipeline in [`ml/`](ml/) runs nightly. It trains XGBoost models for daily revenue, hourly orders and menu-item demand, adds conformal intervals (MAPIE), reconciles the forecasts across levels, flags days that land outside their own band, and writes everything back to the database. Models are held against a seasonal-naive baseline, and a daily check scores the forecasts against what actually happened. New stores move from `pre_open` to `warming_up` to `ready`, borrowing from an established store's history until they have their own.
 - **One tenant boundary.** Every query is scoped by `accountId`. Owners see their own account, and a `DEVELOPER` role sits above `OWNER` for the admin pages.
 - **One figure, one function.** A number shown on two pages comes from a single helper in `src/lib/counter/`, and each route has one adapter that streams its sections.
@@ -64,6 +71,7 @@ The phone app at `/m` covers the same areas with the same tabs, so it is a full 
 | Cloudflare R2 | Check photos, TV pictures, invoice files and nightly backups |
 | Pusher | Telling a TV the moment its pictures change |
 | Resend | Missed-check alerts, invites and price-change emails |
+| Shop site | Shop orders and refunds, through the site's signed API |
 | Vercel · GitHub Actions | Hosting, and every scheduled job |
 
 ## Design: Counter
@@ -72,15 +80,20 @@ The UI follows a design system called **Counter**. Bricolage Grotesque is used o
 
 ## Tech stack
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/stack-dark.svg">
+  <img src=".github/assets/stack-light.svg" alt="The technology stack in six groups: frontend, backend and data, AI, jobs and ML, infrastructure, and quality. The same list is in the table below." width="100%">
+</picture>
+
 | Layer | Tools |
 | --- | --- |
-| App | Next.js 16 (App Router, Turbopack, React Compiler) · React 19 · TypeScript |
+| App | Next.js 16 (App Router, Turbopack, React Compiler) · React 19 · TypeScript 7 |
 | Data | Prisma 7 with `@prisma/adapter-pg` · Postgres with `pgvector` and `pg_trgm` |
-| UI | Tailwind CSS v4 · Counter tokens · `@ui-sdk/react` drawers · lucide icons |
+| UI | Tailwind CSS 4 · Counter tokens · `@ui-sdk/react` drawers · lucide icons |
 | AI | Vercel AI SDK 6 · OpenAI · Google Gemini |
-| Auth | NextAuth (credentials, JWT sessions) |
-| ML | Python 3.12 · XGBoost · scikit-learn · MAPIE · hierarchicalforecast · pandas |
-| Tests | Vitest · Testing Library · Playwright with axe · pytest |
+| Auth | NextAuth 4 (credentials, JWT sessions) · Zod 4 for input validation |
+| ML | Python 3.12 · XGBoost 2 · scikit-learn · MAPIE · hierarchicalforecast · pandas |
+| Tests | Vitest 4 · Testing Library · Playwright with axe · pytest |
 | Hosting | Vercel · GitHub Actions · Neon · Upstash · Cloudflare R2 |
 
 ## Getting started
