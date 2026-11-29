@@ -35,7 +35,7 @@ import {
 } from "@opentelemetry/sdk-trace-base"
 import { installShutdownFlush, maybeFlush } from "./flush"
 import { serviceOfHost } from "./hosts"
-import { bindTrace, count, sourceOfTrace, unbindTrace } from "./meter"
+import { bindTrace, count, endTrace, sourceOfTrace } from "./meter"
 import { sourceOf } from "./source"
 
 const REFERER = createContextKey("usage.referer")
@@ -93,7 +93,7 @@ export const usageProcessor: SpanProcessor = {
       const traceId = span.spanContext().traceId
       const source = sourceOfTrace(traceId) ?? "other"
       if (a["next.span_type"] === REQUEST) {
-        unbindTrace(traceId)
+        endTrace(traceId)
         // With `next start` a request passes through twice: once for the proxy
         // (no route yet), once for the route. On Vercel those are two
         // functions. Only the second is a request to the app.

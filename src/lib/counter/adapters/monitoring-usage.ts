@@ -5,7 +5,9 @@ import { CHAT_DAILY_BUDGET_USD } from "@/lib/chat/spend-cap"
 import { openTvChannels } from "@/lib/screens/push"
 import { PENDING_KEY } from "@/lib/usage/flush"
 import { keyStatus, LIMITS, statusOf, type Limit, type LimitStatus } from "@/lib/usage/limits"
-import { USAGE_TIME_ZONE } from "@/lib/usage/retention"
+import { storeDay, USAGE_TIME_ZONE } from "@/lib/usage/store-day"
+
+export { storeDay }
 import { parsePending } from "@/lib/usage/rollup"
 import type { SectionData } from "@/lib/counter/section-data"
 import { mapReady } from "@/lib/counter/section-data"
@@ -113,16 +115,6 @@ function clock(at: Date): string {
     minute: "2-digit",
     month: "short",
     day: "numeric",
-  }).format(at)
-}
-
-/** The store day (YYYY-MM-DD) an instant falls in. */
-export function storeDay(at: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: USAGE_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
   }).format(at)
 }
 

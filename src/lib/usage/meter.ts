@@ -37,6 +37,8 @@ type MeterState = {
   oldest: number
   lastCpu: NodeJS.CpuUsage
   traces: Map<string, UsageSource>
+  /** Finished requests, oldest first, with when each ended. */
+  ended: Map<string, number>
   defaultSource: UsageSource
 }
 const KEY = Symbol.for("chrisneddys.usage.meter")
@@ -47,8 +49,11 @@ const state: MeterState = (holder[KEY] ??= {
   oldest: 0,
   lastCpu: process.cpuUsage(),
   traces: new Map(),
+  ended: new Map(),
   defaultSource: "other",
 })
+state.ended ??= new Map()
+const KEEP_ENDED_MS = 60_000
 
 export function count(source: MeterSource, metric: string, value = 1, at?: Date): void {
   try {
@@ -68,17 +73,37 @@ export function count(source: MeterSource, metric: string, value = 1, at?: Date)
   }
 }
 
-export function bindTrace(traceId: string, source: UsageSource): void {
+export function bindTrace(traceId: string, source: UsageSource, now = Date.now()): void {
   const { traces } = state
+  // Forget requests that ended over a minute ago. Oldest first, so this stops
+  // at the first one still inside the minute.
+  for (const [id, endedAt] of state.ended) {
+    if (now - endedAt < KEEP_ENDED_MS) break
+    state.ended.delete(id)
+    traces.delete(id)
+  }
   if (traces.size >= MAX_TRACES) {
     // A request whose span never ended. Maps iterate oldest first.
     const first = traces.keys().next()
-    if (!first.done) traces.delete(first.value)
+    if (!first.done) {
+      traces.delete(first.value)
+      state.ended.delete(first.value)
+    }
   }
   traces.set(traceId, source)
 }
 
+/**
+ * The request has answered. Its source is kept for another minute, because
+ * work it left for after the response (`after()`, e.g. a TV check-in telling
+ * Pusher) still runs in its trace and belongs to it, not to "other".
+ */
+export function endTrace(traceId: string, now = Date.now()): void {
+  if (state.traces.has(traceId)) state.ended.set(traceId, now)
+}
+
 export function unbindTrace(traceId: string): void {
+  state.ended.delete(traceId)
   state.traces.delete(traceId)
 }
 
@@ -141,5 +166,6 @@ export function resetMeterForTest(): void {
   state.oldest = 0
   state.lastCpu = process.cpuUsage()
   state.traces.clear()
+  state.ended.clear()
   state.defaultSource = "other"
 }

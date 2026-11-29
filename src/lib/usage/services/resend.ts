@@ -2,7 +2,8 @@
 // https://resend.com/docs/api-reference/emails/list-emails
 // Resend has no usage endpoint on the REST API, so this counts sent emails:
 // newest first, 100 a page, stopping at the first one from before this month.
-import { dayStart, failed, monthStart, notConnected, readJson, safely, type ReadResult } from "./types"
+import { storeDay } from "../store-day"
+import { failed, monthStart, notConnected, readJson, safely, type ReadResult } from "./types"
 
 // 3,500, past the plan's 3,000 a month, so the count can reach the limit.
 const MAX_PAGES = 35
@@ -15,7 +16,8 @@ export const readResend = safely("resend", async (): Promise<ReadResult> => {
 
   const now = new Date()
   const month = monthStart(now).getTime()
-  const day = dayStart(now).getTime()
+  // The store day, like every other "today" on the Usage page.
+  const today = storeDay(now)
   let sentMonth = 0
   let sentToday = 0
   let after: string | undefined
@@ -35,7 +37,7 @@ export const readResend = safely("resend", async (): Promise<ReadResult> => {
         break
       }
       sentMonth++
-      if (at >= day) sentToday++
+      if (storeDay(new Date(at)) === today) sentToday++
     }
     after = body.data.at(-1)?.id
     if (!body.has_more || !after) complete = true

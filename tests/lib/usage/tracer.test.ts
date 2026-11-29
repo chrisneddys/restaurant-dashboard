@@ -48,7 +48,8 @@ describe("usage tracer", () => {
     const got = taken()
     expect(got["tv/calls"]).toBe(1)
     expect(got["tv/wallMs"]).toBeGreaterThanOrEqual(0)
-    expect(sourceOfTrace(traceId)).toBeUndefined()
+    // Still known: work the request left for after the response belongs to it.
+    expect(sourceOfTrace(traceId)).toBe("tv")
     expect(maybeFlush).toHaveBeenCalledTimes(1)
   })
 
@@ -82,6 +83,15 @@ describe("usage tracer", () => {
     expect(got["tv/out:resend:refused"]).toBe(1)
     expect(got["tv/out:github"]).toBe(1)
     expect(Object.keys(got).some((k) => k.includes("upstash"))).toBe(false)
+  })
+
+  it("counts an outside call made after the response under the request that asked for it", () => {
+    const { root, ctx } = request("/api/tv/content", { route: "/api/tv/content" })
+    root.end()
+    outside(ctx, "api-us3.pusher.com", 200)
+    const got = taken()
+    expect(got["tv/out:pusher"]).toBe(1)
+    expect(got["other/out:pusher"]).toBeUndefined()
   })
 
   it("does not record Next's other spans", () => {
