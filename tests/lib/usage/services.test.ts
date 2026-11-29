@@ -99,7 +99,7 @@ describe("good answers", () => {
     )
     const r = await readNeon()
     expect(r.ok).toBe(true)
-    expect(byMetric(r)).toEqual({ computeSeconds: 350, transferBytes: 40, storageByteMonthsLatestDay: 700 })
+    expect(byMetric(r)).toEqual({ computeSeconds: 350, transferBytes: 40, storageBytes: 700 })
     const url = new URL(fetchMock.mock.calls[0][0])
     expect(url.searchParams.get("org_id")).toBe("org-1")
     expect(url.searchParams.get("from")).toBe("2026-11-01T00:00:00.000Z")

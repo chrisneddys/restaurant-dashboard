@@ -35,8 +35,8 @@ export const readNeon = safely("neon", async (): Promise<ReadResult> => {
   if (!mine || !Array.isArray(mine.periods)) return failed("neon", "answer had no figures for the project")
 
   // Compute and transfer add up across the month's days. Storage is reported
-  // in byte-months per day, so a day's value divided by the fraction of a
-  // month a day is gives the size held that day; the latest day is the size now.
+  // per day as the bytes held that day (Neon calls the unit byte-months and
+  // bills its average); the latest day is the size now.
   let compute = 0
   let transfer = 0
   let latestStorage: { at: string; byteMonths: number } | null = null
@@ -59,7 +59,7 @@ export const readNeon = safely("neon", async (): Promise<ReadResult> => {
     { service: "neon", metric: "transferBytes", value: transfer },
   ]
   if (latestStorage) {
-    readings.push({ service: "neon", metric: "storageByteMonthsLatestDay", value: latestStorage.byteMonths })
+    readings.push({ service: "neon", metric: "storageBytes", value: latestStorage.byteMonths })
   }
   return { service: "neon", ok: true, readings }
 })

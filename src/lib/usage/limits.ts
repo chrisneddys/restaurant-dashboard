@@ -44,8 +44,8 @@ export const LIMITS: readonly Limit[] = [
   { service: "upstash", metric: "storageBytes", label: "Redis size", limit: 256 * MB, unit: "bytes", period: "total", plan: "Free", basis: "plan" },
 
   // Resend, free.
-  { service: "resend", metric: "sent", label: "Emails today", limit: 100, unit: "count", period: "day", plan: "Free", basis: "plan" },
-  { service: "resend", metric: "sent", label: "Emails this month", limit: 3_000, unit: "count", period: "month", plan: "Free", basis: "plan" },
+  { service: "resend", metric: "sent", label: "Emails", limit: 100, unit: "count", period: "day", plan: "Free", basis: "plan" },
+  { service: "resend", metric: "sent", label: "Emails", limit: 3_000, unit: "count", period: "month", plan: "Free", basis: "plan" },
 
   // Cloudflare R2. The free allowance; whether the account pays for R2 could
   // not be read (billing is not open to the API token).
