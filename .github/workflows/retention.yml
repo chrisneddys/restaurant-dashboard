@@ -1,10 +1,14 @@
 name: Data Retention (daily)
 on:
   schedule:
-    # 08:30 UTC = 04:30 America/New_York — quiet time, after the COGS refresh
-    # (07:00 UTC) so cleanup never races a fresh write. Trims unbounded audit
+    # 11:00 UTC = 3 AM LA, dispatched by sync-ticker.yml — quiet time, after
+    # the Monday COGS refresh (07:00 UTC) so cleanup never races a fresh write. Trims unbounded audit
     # and forecast tables (JobRun/ErrorEvent 90d, AiForecastRun 365d).
-    - cron: '30 8 * * *'
+    # sync-ticker.yml dispatches this at 11:00 UTC (3 AM LA) with the food-cost
+    # sweep and the other nightly jobs, so one database wake serves them all
+    # (moved 2026-11-29 to cut Neon compute). The schedule below is only the
+    # backup: the gate job skips it when the ticker's run already happened.
+    - cron: '30 13 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +20,35 @@ permissions:
   issues: write
 
 jobs:
+  # A scheduled run is the backup for sync-ticker.yml's dispatch. Skip it when
+  # the ticker's run already started in the last 1200 minutes, so a late
+  # GitHub schedule doesn't wake the database again for work already done.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.recent.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WINDOW_MIN: '1200'
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/ran-recently.sh
+
   retention:
+    needs: gate
+    # Runs when the gate was skipped (not a scheduled run) or said run.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

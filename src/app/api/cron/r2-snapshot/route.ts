@@ -10,7 +10,7 @@ export const maxDuration = 60
 /**
  * Daily R2 bucket snapshot. Lists every object via paginated
  * ListObjectsV2, sums sizes, groups by top-level prefix.
- * Schedule: 04:00 UTC.
+ * Schedule: daily, dispatched by sync-ticker.yml at 10:00 UTC.
  *
  * Records a `monitoring.r2-snapshot` JobRun like the DB snapshot does, so
  * the monitoring page and the staleness detector can see it stop.
