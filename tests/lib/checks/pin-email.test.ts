@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { pinEmailContent, shortStoreName } from "@/lib/checks/email"
+import { pinEmailContent } from "@/lib/checks/email"
 
 const base = {
   to: "crew@example.com",
@@ -41,9 +41,9 @@ describe("pinEmailContent", () => {
   })
 })
 
-describe("shortStoreName", () => {
-  it("drops the brand prefix", () => {
-    expect(shortStoreName("Chris N Eddys - Glendale")).toBe("Glendale")
-    expect(shortStoreName("Hollywood")).toBe("Hollywood")
+describe("store label", () => {
+  it("drops the brand with any separator the check pages accept", () => {
+    expect(pinEmailContent({ ...base, storeName: "Chris N Eddys · Glendale" }).subject).toMatch(/· Glendale$/)
+    expect(pinEmailContent({ ...base, storeName: "Hollywood" }).subject).toMatch(/· Hollywood$/)
   })
 })

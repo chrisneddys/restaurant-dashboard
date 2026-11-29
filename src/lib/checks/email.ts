@@ -8,6 +8,8 @@
  * PINs page and hand it over.
  */
 
+import { shortStoreName } from "./names"
+
 export type PinEmail = {
   to: string
   firstName: string
@@ -24,12 +26,6 @@ export function emailConfigured(): boolean {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-}
-
-/** "Chris N Eddys - Van Nuys" -> "Van Nuys"; a name without a dash stays whole. */
-export function shortStoreName(storeName: string): string {
-  const i = storeName.lastIndexOf(" - ")
-  return i >= 0 ? storeName.slice(i + 3).trim() || storeName : storeName
 }
 
 const STEPS_EN = [
