@@ -1,5 +1,5 @@
 // The schedule sync was never wired into a cron — `runHarriScheduleSync` had
-// exactly one caller, `scripts/backfill-harri-schedule.ts`. So HarriShift only
+// exactly one caller, `scripts/backfill/backfill-harri-schedule.ts`. So HarriShift only
 // moved when someone ran that script by hand, and on 2026-08-19 it held nothing
 // past Aug 23 even though Harri had the week of Aug 24 published and available.
 //

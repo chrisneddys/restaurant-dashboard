@@ -1,0 +1,35 @@
+# Weekly dependency updates, grouped so a week's minor and patch bumps arrive
+# as one PR per ecosystem. Majors still come one by one, since they are the
+# ones that need reading. Every PR runs the CI gate like any other.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned to an exact beta on purpose: the API still moves between betas
+      # (CLAUDE.md, "ui-sdk"). Bump these by hand after reading the changelog.
+      - dependency-name: "@ui-sdk/*"
+
+  - package-ecosystem: pip
+    directory: /ml
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      pip-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

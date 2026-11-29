@@ -120,18 +120,19 @@ Consumers across `src/app/dashboard/*`, `src/app/m/*`, and lib code keep their e
 
 ### 8. Verify
 
-The repo's `package.json` defines 33 npm scripts, including `typecheck` (`tsc --noEmit`) — there is still no `lint` script (Next 16 dropped `next lint` and this repo has no ESLint installed; see the root `CLAUDE.md`). The lockfile is `package-lock.json`. Run the actual gates:
+Next 16 dropped `next lint`. ESLint is installed for one job only, React's hooks and React Compiler rules (`npm run lint:hooks`, see the root `CLAUDE.md`). The lockfile is `package-lock.json`. Run the whole gate from `CLAUDE.md`:
 
 ```
 npm test                   # vitest: contract + helper tests + existing tests
-npm run typecheck          # tsc --noEmit
+npm run tokens             # Counter design-system lint (scripts/lint/counter-lint.ts)
+npm run lint:hooks         # ESLint, hooks + React Compiler rules only
+npx tsc --noEmit           # app typecheck
+npm run typecheck:scripts  # scripts/ is outside the main tsconfig
 npm run build              # next build also runs Next.js compile-time checks
 graphify update .          # AGENTS.md / CLAUDE.md require this after any code change
 ```
 
 Then **manually** smoke the routes the consumer map flagged. For mobile, that means actually loading each `(mobile)/m/*` route in a phone-sized viewport — not just confirming the page returns 200.
-
-If the project later gains a real `lint` script, update this step to use it.
 
 ### 9. Settle, then optionally codemod imports & drop the shim
 
@@ -268,7 +269,7 @@ total, and a second rollup call for the single-store scope.
 Some artifacts produced by following this playbook are local-only and do not belong in the PR:
 
 - **Local Claude memory** at `~/.claude/projects/-home-vardan-restaurant-dashboard/memory/` — useful for future sessions but not reviewable repo state. Update memory after the PR merges, not as part of it.
-- **Graphify graph** at `graphify-out/` — committed in this repo, so the `graphify update .` run *does* belong in the PR's verify step. (Distinct from local memory.)
+- **Graphify graph** at `graphify-out/` — gitignored (see `.gitignore`), so it is local like memory. Still run `graphify update .` after the split so the next session's graph matches the new layout, but its output never goes in the PR.
 
 ---
 

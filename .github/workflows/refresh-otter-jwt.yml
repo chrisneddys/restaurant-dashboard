@@ -23,7 +23,7 @@ jobs:
         id: cron
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/refresh-otter-jwt.ts
+            npx tsx scripts/sync/refresh-otter-jwt.ts
         env:
           CI: 'true'
           OTTER_EMAIL: ${{ secrets.OTTER_EMAIL }}

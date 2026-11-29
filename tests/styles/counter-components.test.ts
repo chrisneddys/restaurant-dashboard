@@ -27,7 +27,7 @@ const FILE = readFileSync(join(ROOT, "src", "styles", "counter-components.css"),
  * counter-components.css (repairs)) are hand-written on top and deliberately do things the
  * port must not (e.g. `html[data-theme-switching] body`), so the port's
  * safety checks below read Part 1 only. Colour rules for the whole file are
- * enforced by `npm run tokens` (scripts/counter-lint.ts).
+ * enforced by `npm run tokens` (scripts/lint/counter-lint.ts).
  */
 const PART_2 = "/* ════════ Part 2."
 const CSS = FILE.slice(0, FILE.indexOf(PART_2) === -1 ? FILE.length : FILE.indexOf(PART_2))
@@ -160,7 +160,7 @@ function customPropertyDeclarations(css: string): Array<{ name: string; value: s
   return out
 }
 
-/** Same shape as scripts/counter-lint.ts's COLOUR_LITERAL. */
+/** Same shape as scripts/lint/counter-lint.ts's COLOUR_LITERAL. */
 const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\boklch\(|\brgba?\(|\bhsla?\(|\bcolor-mix\(/
 
 const DOC_CHROME = [

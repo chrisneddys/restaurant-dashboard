@@ -48,7 +48,7 @@ jobs:
             exit 1
           fi
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/backfill-harri.ts --store="$STORE" --start="$START" --end="$END"
+            npx tsx scripts/backfill/backfill-harri.ts --store="$STORE" --start="$START" --end="$END"
         env:
           STORE: ${{ inputs.backfill_store }}
           START: ${{ inputs.backfill_start }}
@@ -67,7 +67,7 @@ jobs:
         id: cron
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/sync-harri-hourly.ts
+            npx tsx scripts/sync/sync-harri-hourly.ts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Cache busts and closed-range version bumps (src/lib/cache). Without

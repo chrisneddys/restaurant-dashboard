@@ -129,7 +129,7 @@ export const CONNECTIONS: readonly Connection[] = [
     onMap: true,
     keys: [
       { name: "DATABASE_URL", secret: true, github: true },
-      // Read by the usage roll-up (scripts/usage-rollup.ts) for Neon's own totals.
+      // Read by the usage roll-up (scripts/cron/usage-rollup.ts) for Neon's own totals.
       { name: "NEON_API_KEY", secret: true, github: true, where: "github" },
       { name: "NEON_ORG_ID", secret: false, github: true, where: "github" },
       { name: "NEON_PROJECT_ID", secret: false, github: true, where: "github" },

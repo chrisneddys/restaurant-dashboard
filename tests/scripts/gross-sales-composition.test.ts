@@ -1,6 +1,6 @@
 // Does the gross-sales composition audit actually discriminate?
 //
-// `scripts/audit-gross-sales-composition.ts` settles two questions the
+// `scripts/audit/audit-gross-sales-composition.ts` settles two questions the
 // 2026-09-19 calculation audit left open — whether Otter's gross sales carry
 // tax, and whether they carry service charges — by asking which combination
 // of five in-or-out components reconciles `gross` to `net` across every
@@ -42,7 +42,7 @@ import {
   taxRateVerdict,
   type Composition,
   type Row,
-} from "../../scripts/audit-gross-sales-composition"
+} from "../../scripts/audit/audit-gross-sales-composition"
 
 const TAX_RATE = 0.095
 

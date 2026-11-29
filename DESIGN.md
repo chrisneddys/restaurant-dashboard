@@ -3,9 +3,9 @@ name: Chris Neddy's Restaurant Dashboard
 description: Counter — one system across the desk and the phone.
 tokens: src/styles/counter.css
 prototype: docs/counter/counter-prototype.html
-spec: docs/superpowers/specs/2026-08-23-counter-design-system-design.md
+spec: docs/counter/design-system-spec.md
 tokenTests: tests/styles/counter-tokens.test.ts
-lint: scripts/counter-lint.ts (npm run tokens)
+lint: scripts/lint/counter-lint.ts (npm run tokens)
 ---
 
 # Counter
@@ -214,7 +214,7 @@ retesting explicit theme selection across the build output, not just in dev.
 
 ## The rules, and where they're enforced
 
-Run `npm run tokens` (`scripts/counter-lint.ts`). It's a regex-over-text
+Run `npm run tokens` (`scripts/lint/counter-lint.ts`). It's a regex-over-text
 check, not an AST, and fails the build on:
 
 1. **`no-colour-literal`** — a hex, `oklch()`, `rgb()`/`rgba()`, or
@@ -278,7 +278,7 @@ check, not an AST, and fails the build on:
    a hole in the pattern, not an exemption any of them needed to earn. They
    stay listed regardless: the exemption rests on the single-load argument
    above, not on whichever shape happens to trip the regex. See
-   `scripts/counter-lint.ts`'s `AWAITED_SECTIONS_ALLOWED` for exactly which
+   `scripts/lint/counter-lint.ts`'s `AWAITED_SECTIONS_ALLOWED` for exactly which
    two of the six still write the awaited-bare shape.
 
 9. **`page-too-long`** and **`fold-holds-a-page`** — the page layout rules
@@ -286,7 +286,7 @@ check, not an AST, and fails the build on:
    stacks more than five `<Section>`/`<Card>` blocks outside a fold with no
    shared `<Tabs>`, or a `<Fold>` wrapping more than two, fails. The 40 files
    that broke this on 2026-11-20 are listed in `KNOWN` in
-   `scripts/page-layout-lint.ts`; a listed file that gets fixed fails as
+   `scripts/lint/page-layout-lint.ts`; a listed file that gets fixed fails as
    `page-layout-known-stale` until its line is deleted, so the list only
    shrinks. Never add to it. Holes (regex, not AST) are in that module's
    comment: blocks rendered from another file count there, a `.map()` of
@@ -319,7 +319,7 @@ to cover and no `get*Sections` call for rule 8 to catch. Revisit this if
 consequence of what the page is, not a hole in the rule.
 
 It's a regex, so it has known, documented holes — five of them, recorded in
-`scripts/counter-lint.ts`'s module comment rather than only in a report: a
+`scripts/lint/counter-lint.ts`'s module comment rather than only in a report: a
 dynamic Tailwind class built from a template string or `cn()` concatenation
 (`` `bg-${color}-500` ``) has no literal palette name to match;
 a destructured `const { status } = section` bypasses the literal `.status`
@@ -893,7 +893,7 @@ for what was measured at the time (route manifest, browser screenshots, ⌘K on
 each kind of route, console errors, bundle size).
 
 While `(editorial)/` existed, a legacy page moved into it without being
-rewritten kept its `npm run tokens` LEGACY exemption: `scripts/counter-lint.ts`'s
+rewritten kept its `npm run tokens` LEGACY exemption: `scripts/lint/counter-lint.ts`'s
 baseline comparison tolerated the route-group segment in the file path and
 the mechanical `@/app/dashboard/(editorial)/...` import-path rewrite the move
 itself forced on the handful of files that reached a moved sibling by
@@ -904,7 +904,7 @@ lookup (a dynamic-route folder like `[id]` is valid pathspec glob syntax, and
 `git show <rev>:<path>` silently returns an empty, successful result for a
 non-existent bracketed path instead of failing). Both the `src/app/dashboard`
 and `src/app/(mobile)/m` LEGACY entries described here are themselves gone
-from `scripts/counter-lint.ts` now, for the reason given in that file's
+from `scripts/lint/counter-lint.ts` now, for the reason given in that file's
 module comment: an entry that suppresses no real violation fails a test built
 to catch exactly that.
 

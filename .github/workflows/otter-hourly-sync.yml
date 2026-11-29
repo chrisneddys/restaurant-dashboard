@@ -68,7 +68,7 @@ jobs:
         id: cron
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/sync-otter-hourly.ts --skip-if-recent
+            npx tsx scripts/sync/sync-otter-hourly.ts --skip-if-recent
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Cache busts and closed-range version bumps (src/lib/cache). Without
@@ -80,14 +80,14 @@ jobs:
           OTTER_PASSWORD: ${{ secrets.OTTER_PASSWORD }}
           LOG_FILE: logs/otter-hourly-sync.log
           CRON_RETRIES: "2"
-      # Usage monitoring (scripts/usage-rollup.ts). Rides on this job because it
+      # Usage monitoring (scripts/cron/usage-rollup.ts). Rides on this job because it
       # is the one regular job that already has the database awake. It must
       # never fail the sync: continue-on-error, and its own JobRun row
       # (`usage.rollup`) is what the staleness check watches.
       - name: Roll up usage counts
         if: always()
         continue-on-error: true
-        run: npx tsx scripts/usage-rollup.ts
+        run: npx tsx scripts/cron/usage-rollup.ts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}

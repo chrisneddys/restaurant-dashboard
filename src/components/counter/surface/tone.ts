@@ -15,7 +15,7 @@
  * colour from counter.css like everything else — nothing is decided here.
  * `npm run tokens`' no-colour-literal rule matches `#hex`, `oklch(`, `rgb(`
  * and `hsl(`; a `var(--…)` is none of those, so this is allowed. (Verified
- * against COLOUR_LITERAL in scripts/counter-lint.ts, not assumed.)
+ * against COLOUR_LITERAL in scripts/lint/counter-lint.ts, not assumed.)
  */
 export type Tone = "good" | "warn" | "bad"
 

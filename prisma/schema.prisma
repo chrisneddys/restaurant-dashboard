@@ -1372,7 +1372,7 @@ model R2BucketSnapshot {
 // =============================================================================
 
 /// What each part of the app used in one UTC hour, counted by the app itself
-/// (src/lib/usage/meter.ts) and added up by scripts/usage-rollup.ts.
+/// (src/lib/usage/meter.ts) and added up by scripts/cron/usage-rollup.ts.
 model UsageHour {
   hour   DateTime
   source String

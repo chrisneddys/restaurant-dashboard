@@ -1,5 +1,5 @@
 // Keeps CanonicalIngredientEmbedding in sync with CanonicalIngredient writes
-// that happen outside the hand-run backfill script (scripts/backfill-embeddings.ts).
+// that happen outside the hand-run backfill script (scripts/backfill/backfill-embeddings.ts).
 // Both paths must produce byte-identical text for the same ingredient —
 // buildCanonicalIngredientText is the single shared source for that text so
 // the backfill script and the live write path can never drift.

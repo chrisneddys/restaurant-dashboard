@@ -1,6 +1,6 @@
 /**
  * The COGS sweep job, moved out of its two API routes so the GitHub Actions
- * runner can run it (`scripts/sweep-cogs.ts`). These pin what the routes did
+ * runner can run it (`scripts/cron/sweep-cogs.ts`). These pin what the routes did
  * before the move: which stores are listed, the source-change skip, the
  * JobRun rows, and that saved figures are retired only for days a sweep
  * actually rewrote.

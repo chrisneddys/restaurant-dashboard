@@ -8,7 +8,7 @@ import {
   sweepStores,
   type SweepDeps,
   type SweepStoreOutcome,
-} from "../../scripts/sweep-cogs"
+} from "../../scripts/cron/sweep-cogs"
 
 describe("parseArgs", () => {
   it("defaults to the 3-day sweep, not forced, every store", () => {
@@ -175,7 +175,7 @@ describe("the COGS workflows", () => {
   ] as const) {
     it(`${file} runs the script on the runner and never calls the app`, () => {
       const yml = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows", file), "utf8")
-      expect(yml).toContain('npx tsx scripts/sweep-cogs.ts "$LOOKBACK" "--force=$FORCE"')
+      expect(yml).toContain('npx tsx scripts/cron/sweep-cogs.ts "$LOOKBACK" "--force=$FORCE"')
       expect(yml).toContain(`LOOKBACK: \${{ github.event.inputs.lookbackDays || '${days}' }}`)
       expect(yml).toContain("DATABASE_URL: ${{ secrets.DATABASE_URL }}")
       expect(yml).toContain("UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}")

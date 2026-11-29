@@ -82,7 +82,7 @@ jobs:
           skip=""
           if [ -z "$DAYS_INPUT" ]; then skip="--skip-if-recent"; fi
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/sync-otter-orders.ts --days="$DAYS" $skip
+            npx tsx scripts/sync/sync-otter-orders.ts --days="$DAYS" $skip
       - name: Upload failure log
         if: failure()
         uses: actions/upload-artifact@v4

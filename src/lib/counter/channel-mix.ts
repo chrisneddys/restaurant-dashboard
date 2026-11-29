@@ -113,7 +113,7 @@ export const CHANNEL_FOR_PLATFORM: Record<string, ChannelId> = {
  * takes its house slugs from `FIRST_PARTY_PLATFORMS`
  * (`@/lib/first-party-platforms`) — the one list. `pnl.ts`, the Otter sync
  * (`otter-analytics-aggregation.ts`, `otter-metrics-sync.ts`), the legacy
- * `dashboard-analytics-actions.ts` and `scripts/reconcile-weekly-sheet.ts`
+ * `dashboard-analytics-actions.ts` and `scripts/audit/reconcile-weekly-sheet.ts`
  * read that list too, so a first-party slug is added in one place.
  */
 export const HOUSE_PLATFORMS: readonly string[] = Object.entries(

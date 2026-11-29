@@ -108,3 +108,9 @@ ml/.venv/
 
 # store check photos written locally when R2 is not configured (dev only)
 /.check-photos
+
+# AI-session plans, specs and task reports (superpowers skills). Working notes,
+# not project docs: they stay local. Removed from the tree 2026-11-28; git
+# history keeps the old ones, and comments citing them are historical.
+/.superpowers/
+/docs/superpowers/

@@ -129,4 +129,4 @@ be green.
 | `e2e/fidelity/extract.ts` | the half that runs inside the page |
 | `e2e/fidelity/fidelity.spec.ts` | the three passes |
 | `tests/e2e/landmarks.test.ts` | the harness's own tests |
-| `scripts/fidelity-report.ts` | `.fidelity/*.json` → `docs/counter/fidelity/*.md` |
+| `scripts/shots/fidelity-report.ts` | `.fidelity/*.json` → `docs/counter/fidelity/*.md` |

@@ -34,7 +34,7 @@ record:
 Roughly ten minutes, all of it read-only against Otter. Requires
 `OTTER_EMAIL`/`OTTER_PASSWORD` in `.env.local`; `OTTER_JWT` may be months
 expired and it does not matter — `getOtterJwt()` signs in when the env token is
-past its `exp`. **Do not run `scripts/refresh-otter-jwt.ts` for this**: it
+past its `exp`. **Do not run `scripts/sync/refresh-otter-jwt.ts` for this**: it
 pushes the new token to Vercel and GitHub secrets, which is a production change
 you did not intend to make.
 
@@ -44,11 +44,11 @@ you did not intend to make.
    and writes nothing, silently and successfully. Set one store `ready`, leave
    the others `pre_open` (that IS the real account: Hollywood trades, Glendale
    and Van Nuys are under construction), and create the `OtterStore` rows.
-2. `npx tsx scripts/backfill-otter.ts 120 --daily-only` — ~1 min, 820 rows.
-3. `npx tsx scripts/backfill-otter-hourly.ts 120` — ~2 min, 1,884 buckets.
-4. `npx tsx scripts/backfill-otter.ts 30 --no-ratings` — ~3 min, the menu
+2. `npx tsx scripts/backfill/backfill-otter.ts 120 --daily-only` — ~1 min, 820 rows.
+3. `npx tsx scripts/backfill/backfill-otter-hourly.ts 120` — ~2 min, 1,884 buckets.
+4. `npx tsx scripts/backfill/backfill-otter.ts 30 --no-ratings` — ~3 min, the menu
    categories, items and modifiers the `--daily-only` run skips (3,009 rows).
-5. `npx tsx scripts/sync-otter-orders.ts --days=14` — ~6 min, 4,312 orders,
+5. `npx tsx scripts/sync/sync-otter-orders.ts --days=14` — ~6 min, 4,312 orders,
    2,000 of them with line-item details drained.
 
 Keep the windows bounded. `restaurant_dev` is on the same free Neon tier that
@@ -58,7 +58,7 @@ table that grows without bound.
 
 ## Hollywood is TWO Otter facilities, not one
 
-This is the trap in step 1, and `scripts/seed-otter-store.ts` falls into it.
+This is the trap in step 1, and `scripts/seed/seed-otter-store.ts` falls into it.
 
 Measured over the 15 days to 2026-09-07:
 
@@ -86,7 +86,7 @@ verification, and the answer is that neither UUID alone is.
 | `Recipe` | hand-entered in the product | Recipes, menu margin |
 | `DailyCogsItem` | the COGS sweep derives it from recipes × sales | COGS, Menu profit |
 | `ForecastDailyRevenue` | the nightly Python ML pipeline | Forecasts, the 13 ML tools |
-| `HarriDailyLabor` | the Harri API (`scripts/backfill-harri.ts` — not run here) | Labor |
+| `HarriDailyLabor` | the Harri API (`scripts/backfill/backfill-harri.ts` — not run here) | Labor |
 
 Those pages render their EMPTY STATES, which is correct behaviour and passes
 fidelity. Do not read a `no_match` panel on COGS as a bug until there are

@@ -16,7 +16,7 @@ import { actMarks, useAct } from "@/components/counter/ui"
 /**
  * The poster wears the restaurant's display face, as the crew page does
  * (src/app/checks/layout.tsx). Not preloaded: only this page and /checks use
- * it (see the next/font rule in scripts/counter-lint.ts).
+ * it (see the next/font rule in scripts/lint/counter-lint.ts).
  */
 const bowlby = localFont({
   src: "../../../../../fonts/bowlby-one-latin.woff2",

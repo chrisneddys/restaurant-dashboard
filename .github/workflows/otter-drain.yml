@@ -104,7 +104,7 @@ jobs:
           LOG_FILE: logs/otter-drain-${{ matrix.storeId }}.log
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/drain-otter-order-details.ts \
+            npx tsx scripts/sync/drain-otter-order-details.ts \
             --store-id="$STORE_ID" \
             --limit="$LIMIT" \
             --older-than-days="$OLDER_THAN_DAYS"

@@ -3,7 +3,7 @@ import {
   isLocalDatabaseUrl,
   refuseNonLocal,
   refuseRealUsers,
-} from "../../scripts/db-guard"
+} from "../../scripts/lint/db-guard"
 
 const PROD = "postgresql://user:secret@ep-quiet-sun-123-pooler.us-west-2.aws.neon.tech/neondb?sslmode=require"
 

@@ -64,7 +64,7 @@ setup("authenticate", async ({ page }) => {
   // pays for a full Turbopack compile, which routinely outruns 15 seconds.
   // That surfaced as an `auth.setup.ts` timeout in three separate tasks and
   // was misread each time as broken credentials — the same misdiagnosis
-  // `scripts/shot-page.ts`'s module comment was written to stop. A warm
+  // `scripts/shots/shot-page.ts`'s module comment was written to stop. A warm
   // server reaches /dashboard in well under a second, so this ceiling only
   // ever costs time on a run that was going to be slow anyway.
   await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 60_000 })

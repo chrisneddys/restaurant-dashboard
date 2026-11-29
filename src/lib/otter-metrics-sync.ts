@@ -2,7 +2,7 @@
 // menu items, modifiers, and (optionally) ratings for ONE internal store
 // from the Otter metrics API and upserts them into Postgres.
 //
-// Used by both the API route (POST /api/otter/sync) and scripts/backfill-otter.ts
+// Used by both the API route (POST /api/otter/sync) and scripts/backfill/backfill-otter.ts
 // — keep all sync logic here so the two callers don't drift.
 //
 // The runner wraps in `withJobRun("otter.metrics.sync", { storeId, ... })`,

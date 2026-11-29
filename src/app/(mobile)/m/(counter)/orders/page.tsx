@@ -74,7 +74,7 @@ export default async function MobileOrdersPage({
     <>
       <CounterPhoneOrdersClient sections={sections} />
       {/*
-       * The perf harness's marker (`scripts/mobile-transition-perf.ts`), which
+       * The perf harness's marker (`scripts/perf/mobile-transition-perf.ts`), which
        * used to be a `<div>` WRAPPING the island. The island no longer brings
        * its own `.mscroll` — that is the `(counter)` layout's now — so a
        * wrapper here would land INSIDE `.mscroll`, whose `display:grid` +

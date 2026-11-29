@@ -120,7 +120,7 @@ function writeHowToReadSection(lines: string[]): void {
       "came from `embedBatch()`, the same function this round's `embedBatch` misalignment fix touched.** " +
       "`CanonicalIngredientEmbedding.createdAt` clusters into exactly 3 timestamps (72 rows / 3 rows / 1 row). " +
       "Rows sharing an identical timestamp were written inside one Postgres transaction (`NOW()` is transaction-start " +
-      "time), which matches `scripts/backfill-embeddings.ts`'s chunked `BEGIN`/`COMMIT` loop (uses `embedBatch`) — " +
+      "time), which matches `scripts/backfill/backfill-embeddings.ts`'s chunked `BEGIN`/`COMMIT` loop (uses `embedBatch`) — " +
       "not the live per-canonical `syncCanonicalEmbedding()` path (uses single `embed()` calls, which would produce " +
       "76 distinct timestamps, not 3). So **75 of 76 pantry rows (98.7%) were written via `embedBatch`**, and only " +
       "the single most recent row came from `embed()`. This eval's own `embedBatch` fix therefore does not fully " +

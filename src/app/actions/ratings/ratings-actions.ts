@@ -17,7 +17,7 @@ import { parseOrderItems } from "@/lib/ratings/order-items"
  * Note the collection side was half-dead too: `includeRatings` was only ever
  * passed by the manual sync-button route, so the scheduled job never refreshed
  * them and the newest review on record was three months old. That is fixed in
- * scripts/backfill-otter.ts; this reader stays tolerant of a stale table.
+ * scripts/backfill/backfill-otter.ts; this reader stays tolerant of a stale table.
  */
 
 export interface RatingsSummary {

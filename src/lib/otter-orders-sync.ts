@@ -170,7 +170,7 @@ async function fetchAndPersistDetails(
 }
 
 export type OrdersSyncOpts = {
-  // Same union runOrdersSyncForStore accepts. scripts/sync-otter-orders.ts
+  // Same union runOrdersSyncForStore accepts. scripts/sync/sync-otter-orders.ts
   // has always passed "github-actions"; the narrower union here only ever
   // meant the call didn't typecheck, and scripts/ wasn't typechecked.
   triggeredBy?: "cron" | "manual" | "github-actions" | "internal"

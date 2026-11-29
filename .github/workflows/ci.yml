@@ -25,7 +25,11 @@ on:
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
       - 'e2e/**'
-      - '.github/workflows/ci.yml'
+      - '.github/workflows/**'
+      - '.github/assets/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/README.md'
   # Work reaches main by direct push here as often as by PR, and a
   # pull_request-only trigger means those commits are never checked at all.
   push:
@@ -46,7 +50,11 @@ on:
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
       - 'e2e/**'
-      - '.github/workflows/ci.yml'
+      - '.github/workflows/**'
+      - '.github/assets/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/README.md'
   workflow_dispatch:
 
 concurrency:
@@ -62,14 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # Full history, not just the tip commit. scripts/counter-lint.ts's
+          # Full history, not just the tip commit. scripts/lint/counter-lint.ts's
           # LEGACY exemption diffs each legacy file against its content at a
           # fixed baseline commit (`git show <baseline>:<path>`); at the
           # default fetch-depth: 1 that commit is unreachable and the check
           # fails identically for every legacy file, which used to flood
           # `npm run tokens` (and tests/styles/counter-lint.test.ts, which
           # runs under `npm test`) with false violations. See
-          # BaselineUnreachableError in scripts/counter-lint.ts.
+          # BaselineUnreachableError in scripts/lint/counter-lint.ts.
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
@@ -102,6 +110,11 @@ jobs:
         # the build" -- it needs the full-history checkout above (C2 fix) or
         # it fails loudly for the wrong reason instead.
         run: npm run tokens
+      - name: README and diagrams
+        # Local links resolve, every outside service is in README.md and the
+        # architecture drawings, docs/README.md lists every scheduled workflow,
+        # and the stack's major versions match package.json.
+        run: npm run readme:check
 
   e2e:
     # The click-through suite under e2e/ (desktop + mobile, including the axe

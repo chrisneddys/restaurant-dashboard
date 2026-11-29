@@ -82,7 +82,7 @@ export interface NavGroup {
  *
  * An href here is not checked by anything — `npm run tokens` reads Counter
  * design rules, not route existence, and a `<Link>` to a missing route is
- * valid TypeScript. The check is `scripts/counter-lint.ts`' job only if
+ * valid TypeScript. The check is `scripts/lint/counter-lint.ts`' job only if
  * somebody teaches it; until then, changing one of these means loading it.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [

@@ -836,6 +836,8 @@ async function main(): Promise<void> {
     const impactCsv = path.join(OUT_DIR, `${stamp}-impact-estimates.csv`)
     const cogsCsv = path.join(OUT_DIR, `${stamp}-cogs-over-revenue.csv`)
     const mdPath = path.join(process.cwd(), "docs", "audits", `${stamp}-ingredient-cost-deep-dive.md`)
+    // docs/audits/ is no longer committed; create it on first write.
+    fs.mkdirSync(path.dirname(mdPath), { recursive: true })
 
     fs.writeFileSync(jsonPath, JSON.stringify(artifact, null, 2))
     writeCsv(outlierCsv, outlierRows)

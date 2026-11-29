@@ -9,7 +9,7 @@ import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
  * the history the next delivery is checked against — three of them would
  * otherwise turn a misread into the "accepted" shape.
  *
- * Shared by the sync route and `scripts/reverify-review-invoices.ts`, so the
+ * Shared by the sync route and `scripts/maintenance/reverify-review-invoices.ts`, so the
  * two judge an invoice against the same history.
  */
 export async function loadPackShapePriors(

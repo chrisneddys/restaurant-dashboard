@@ -14,7 +14,7 @@ export const maxDuration = 300
  * Per-store COGS materialization, by hand.
  *
  * The scheduled sweeps no longer come through here: since 2026-11-26
- * `scripts/sweep-cogs.ts` runs them on the GitHub Actions runner (see
+ * `scripts/cron/sweep-cogs.ts` runs them on the GitHub Actions runner (see
  * `@/lib/cogs-sweep-job` for why). This endpoint stays for a sweep someone
  * triggers themselves, and does exactly what the scheduled one does.
  */

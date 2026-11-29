@@ -1,6 +1,6 @@
 /**
  * The two halves of draining `usage:pending` into `UsageHour`: reading what
- * the instances flushed, and adding it to the table. `scripts/usage-rollup.ts`
+ * the instances flushed, and adding it to the table. `scripts/cron/usage-rollup.ts`
  * is the only caller that writes; the Usage page uses `parsePending` to add
  * the counts still waiting in Redis to today's figures.
  */

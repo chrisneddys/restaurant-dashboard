@@ -1,6 +1,6 @@
 
 > restaurant-dashboard@0.1.0 bundle:check
-> tsx scripts/check-bundle-size.ts
+> tsx scripts/lint/check-bundle-size.ts
 
 route                                         uncompressed  gzipped     budget        status
 ────────────────────────────────────────────────────────────────────────────────────────────────────

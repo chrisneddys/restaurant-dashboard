@@ -1,13 +1,13 @@
 import { PrismaClient } from '../src/generated/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import bcrypt from 'bcryptjs'
-import { DEMO_USER_EMAIL, refuseNonLocal, refuseRealUsers } from '../scripts/db-guard'
+import { DEMO_USER_EMAIL, refuseNonLocal, refuseRealUsers } from '../scripts/lint/db-guard'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required')
 
 // Never seed production by accident: local Postgres only, unless
-// ALLOW_DB_RESET=I_UNDERSTAND (scripts/db-guard.ts).
+// ALLOW_DB_RESET=I_UNDERSTAND (scripts/lint/db-guard.ts).
 const hostRefusal = refuseNonLocal(databaseUrl)
 if (hostRefusal) {
   console.error(hostRefusal)

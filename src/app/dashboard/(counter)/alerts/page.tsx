@@ -34,7 +34,7 @@ import { counterToday } from "@/lib/counter/today"
  * queries, which is why that page hands its client one promise per section and
  * needs no exemption. Splitting one result into seven promises that settle in
  * the same tick would be a picture of streaming rather than streaming, so this
- * path is named in `AWAITED_SECTIONS_ALLOWED` (`scripts/counter-lint.ts`)
+ * path is named in `AWAITED_SECTIONS_ALLOWED` (`scripts/lint/counter-lint.ts`)
  * alongside the two order-detail routes. The distinguishing question is how
  * many INDEPENDENT QUERIES sit behind the sections, not how many sections
  * there are, and not how many loaders were written.
