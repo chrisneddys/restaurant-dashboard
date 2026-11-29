@@ -47,13 +47,13 @@ describe("usage page views", () => {
     expect(usageViews.summaryOf(d).started).toBe(false)
     expect(usageViews.summaryOf(d).resources.every((r) => r.rows.length === 0)).toBe(true)
     expect(usageViews.daysOf(d).days).toEqual([])
-    expect(usageViews.sourcesOf(d).cards.map((c) => c.calls)).toEqual(Array(6).fill("0 calls today"))
+    expect(usageViews.sourcesOf(d).cards.map((c) => c.calls)).toEqual(Array(6).fill("0"))
   })
 
   it("names the limit that needs action", () => {
     const head = usageViews.headOf(data({ readings: [reading("upstash", "commands", 460_000), reading("resend", "sent", 300)] }))
     expect(head.status).toEqual({ tone: "bad", word: "Act now" })
-    expect(head.sentence).toContain("One limit needs action: redis commands, this month is at 92%")
+    expect(head.sentence).toContain("One limit needs action: Redis commands, this month is at 92%")
     expect(head.big.value).toBe("92%")
     expect(head.big.sub).toBe("460,000 of 500,000")
     expect(head.chips[0]).toEqual({ tone: "bad", text: "1 to act on" })
@@ -64,7 +64,7 @@ describe("usage page views", () => {
       data({ readings: [reading("upstash", "commands", 355_000), reading("resend", "sent", 2_250)] }),
     )
     expect(head.status.word).toBe("Watch")
-    expect(head.sentence).toContain("2 limits are worth watching: emails, this month is at 75%")
+    expect(head.sentence).toContain("2 limits are worth watching: Emails, this month is at 75%")
   })
 
   it("marks a guessed limit and our own measure in words", () => {
@@ -100,7 +100,7 @@ describe("usage page views", () => {
     const calls = summary.resources.find((r) => r.key === "calls")!
     expect(calls.total).toBe("400 calls today")
     const tv = usageViews.sourcesOf(d).cards.find((c) => c.key === "tv")!
-    expect(tv.calls).toBe("300 calls today")
+    expect(tv.calls).toBe("300")
     expect(tv.vs).toBe("50 all of yesterday")
     expect(tv.bars[0]).toMatchObject({ title: "Vercel CPU (estimated)", value: "25%" })
     const days = usageViews.daysOf(d).days
@@ -155,7 +155,7 @@ describe("loadUsage", () => {
     ])
     const d = await usageViews.loadUsage(NOW)
     expect(d.pendingSeen).toBe(true)
-    expect(usageViews.sourcesOf(d).cards.find((c) => c.key === "tv")!.calls).toBe("40 calls today")
+    expect(usageViews.sourcesOf(d).cards.find((c) => c.key === "tv")!.calls).toBe("40")
     expect(usageViews.summaryOf(d).hours.at(-2)?.value).toBe(40)
   })
 

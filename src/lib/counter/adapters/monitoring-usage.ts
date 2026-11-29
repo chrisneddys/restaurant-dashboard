@@ -389,11 +389,11 @@ function headOf(d: UsageData): UsageHead {
       ? "Counting has started, but no limit has a figure against it yet. The first roll-up fills this in."
       : "Counting has not started yet. Figures appear after the first roll-up, within two hours of going live."
   } else if (act.length > 0) {
-    sentence = `${act.length === 1 ? "One limit needs" : `${act.length} limits need`} action: ${act[0].label.toLowerCase()} is at ${act[0].pct}.${watch.length > 0 ? ` ${watch.length} more to watch.` : " Nothing else is past 70%."}`
+    sentence = `${act.length === 1 ? "One limit needs" : `${act.length} limits need`} action: ${act[0].label} is at ${act[0].pct}.${watch.length > 0 ? ` ${watch.length} more to watch.` : " Nothing else is past 70%."}`
   } else if (watch.length > 0) {
-    sentence = `Nothing needs action. ${watch.length === 1 ? "One limit is" : `${watch.length} limits are`} worth watching: ${watch[0].label.toLowerCase()} is at ${watch[0].pct}.`
+    sentence = `Nothing needs action. ${watch.length === 1 ? "One limit is" : `${watch.length} limits are`} worth watching: ${watch[0].label} is at ${watch[0].pct}.`
   } else {
-    sentence = `Nothing is close to a limit. The closest is ${top!.label.toLowerCase()} at ${top!.pct}.`
+    sentence = `Nothing is close to a limit. The closest is ${top!.label} at ${top!.pct}.`
   }
   if (notConnected.length > 0) {
     sentence += ` ${notConnected.length} ${notConnected.length === 1 ? "service is" : "services are"} not connected yet, so ${notConnected.length === 1 ? "its" : "their"} own totals are missing.`
@@ -528,7 +528,7 @@ function sourcesOf(d: UsageData): UsageSources {
       key: source,
       name: SOURCE_NAME[source],
       how: SOURCE_HOW[source],
-      calls: `${int(today)} calls today`,
+      calls: int(today),
       vs: !hadYesterday ? "No count for yesterday" : before > 0 ? `${int(before)} all of yesterday` : "None yesterday",
       bars: RESOURCES.filter((r) => r.key !== "calls").map((r) => {
         const row = shares[r.key].rows.find((x) => x.source === source)

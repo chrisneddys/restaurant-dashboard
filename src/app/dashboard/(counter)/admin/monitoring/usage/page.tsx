@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
 import { getUsageSectionPromises } from "@/lib/counter/adapters/monitoring-usage"
-import { usageTabOf } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
+import { usageTabOf } from "@/lib/counter/usage-tabs"
 import { CounterUsageClient } from "./counter-usage-client"
 
 export const dynamic = "force-dynamic"

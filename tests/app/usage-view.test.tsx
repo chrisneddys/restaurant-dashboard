@@ -15,7 +15,8 @@ vi.mock("@/lib/chat/spend-cap", () => ({ CHAT_DAILY_BUDGET_USD: 25 }))
 
 import { ready } from "@/lib/counter/section-data"
 import { usageViews, type UsageData } from "@/lib/counter/adapters/monitoring-usage"
-import { UsageView, usageTabOf, USAGE_TABS } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
+import { UsageView } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
+import { usageTabOf, USAGE_TABS } from "@/lib/counter/usage-tabs"
 
 const day = "2026-11-28"
 const full: UsageData = {

@@ -3,7 +3,8 @@
 import { useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { UsageSections } from "@/lib/counter/adapters/monitoring-usage"
-import { UsageView, type UsageTab } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
+import type { UsageTab } from "@/lib/counter/usage-tabs"
+import { UsageView } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
 
 /** The phone's Usage page: the same five tabs and the same blocks, stacked. */
 export function CounterPhoneUsageClient({

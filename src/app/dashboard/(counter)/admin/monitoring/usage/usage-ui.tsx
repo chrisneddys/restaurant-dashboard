@@ -18,6 +18,7 @@ import {
   type BarRow,
 } from "@/components/counter/ui"
 import { Kv, Note, Section } from "@/components/counter"
+import { USAGE_TABS, type UsageTab } from "@/lib/counter/usage-tabs"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   UsageBar,
@@ -35,20 +36,6 @@ import type {
  * The head answers it; five tabs as links with `?tab=`; lists stop at eight
  * with "Show all"; one Fold, for how the figures are worked out.
  */
-export const USAGE_TABS = [
-  { key: "summary", label: "Summary" },
-  { key: "sources", label: "Sources" },
-  { key: "services", label: "Services" },
-  { key: "live", label: "Live" },
-  { key: "days", label: "Days" },
-] as const
-export type UsageTab = (typeof USAGE_TABS)[number]["key"]
-
-export function usageTabOf(value: string | string[] | undefined): UsageTab {
-  const v = Array.isArray(value) ? value[0] : value
-  return USAGE_TABS.some((t) => t.key === v) ? (v as UsageTab) : "summary"
-}
-
 const bars = (rows: UsageBar[]): BarRow[] =>
   rows.map((r) => ({ key: r.key, title: r.title, sub: r.sub, value: r.value, fill: Math.round(r.fill * 100) }))
 
@@ -67,7 +54,8 @@ const NOT_STARTED = "Counting has not started yet. Figures appear after the firs
 
 function ServiceCard({ s }: { s: UsageService }) {
   return (
-    <Card label={s.name} caption={s.use}>
+    <Card label={s.name} caption={s.name}>
+      <Note>{s.use}</Note>
       <Statuses>
         <Status tone={s.tone}>{s.statusWord}</Status>
       </Statuses>
@@ -133,7 +121,7 @@ export function UsageView({
               s.started ? (
                 <div className="cu-stack">
                   {s.resources.map((r) => (
-                    <Card key={r.key} label={r.estimated ? `${r.title} · split estimated` : r.title} caption={r.total}>
+                    <Card key={r.key} label={r.title} caption={`${r.title} · ${r.total}${r.estimated ? " · split by source is estimated" : ""}`}>
                       {r.rows.length > 0 ? <BarRows rows={bars(r.rows)} /> : <Note>Nothing counted yet today.</Note>}
                     </Card>
                   ))}
@@ -175,9 +163,10 @@ export function UsageView({
           {(s) => (
             <div className="cu-stack">
               {s.cards.map((c) => (
-                <Card key={c.key} label={c.name} caption={c.how}>
+                <Card key={c.key} label={c.name} caption={c.name}>
+                  <Note>{c.how}</Note>
                   <BigNumbers>
-                    <BigNumber label="Server calls" value={c.calls} sub={c.vs} />
+                    <BigNumber label="Server calls today" value={c.calls} sub={c.vs} />
                   </BigNumbers>
                   <BarRows rows={bars(c.bars)} />
                 </Card>
@@ -236,7 +225,7 @@ export function UsageView({
             const picked = d.days.find((x) => x.key === day) ?? d.days.at(-1)!
             return (
               <div className="cu-stack">
-                <Card label={d.title} caption="Server calls, newest first">
+                <Card label={d.title} caption={`${d.title} · server calls, newest first`}>
                   <BarRows
                     rows={recent.map((x) => ({
                       key: x.key,
@@ -254,7 +243,7 @@ export function UsageView({
                     ))}
                   </Statuses>
                 </Card>
-                <Card label={picked.ariaLabel.split(":")[0]} caption={`${picked.total}, by source`}>
+                <Card label={picked.ariaLabel.split(":")[0]} caption={`${picked.ariaLabel.split(":")[0]} · ${picked.total}, by source`}>
                   <BarRows rows={bars(picked.rows).map((r) => ({ ...r, fill: r.fill }))} />
                 </Card>
                 <Note>{d.note}</Note>

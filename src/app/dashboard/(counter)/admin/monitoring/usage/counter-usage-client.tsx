@@ -4,7 +4,8 @@ import { PageHead, SubNav, useCounterTransition, usePageChrome } from "@/compone
 import { MONITORING_TABS } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { UsageSections } from "@/lib/counter/adapters/monitoring-usage"
-import { UsageView, type UsageTab } from "./usage-ui"
+import type { UsageTab } from "@/lib/counter/usage-tabs"
+import { UsageView } from "./usage-ui"
 
 export function CounterUsageClient({
   sections,
