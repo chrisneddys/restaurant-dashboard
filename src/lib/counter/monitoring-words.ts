@@ -282,6 +282,15 @@ export function causeOf(source: string, message: string, route?: string | null):
       job,
     }
   }
+  // Before the page checks below: a job error that mentions the network is still a job error.
+  if (src.startsWith("cron") || src.startsWith("job")) {
+    return {
+      key: `job:${src}`,
+      title: "An automatic job had a problem",
+      hint: "See Syncs for which job and whether it works now.",
+      icon: "sync",
+    }
+  }
   if (/is on the client|from the server but/i.test(msg)) {
     // The desk and phone copies of one page are one problem.
     const page = pageName(route).replace(/ on the phone$/, "")
@@ -306,14 +315,6 @@ export function causeOf(source: string, message: string, route?: string | null):
       title: "Part of a page could not load",
       hint: "The rest of the page showed; that part offered a Try again.",
       icon: "page",
-    }
-  }
-  if (src.startsWith("cron") || src.startsWith("job")) {
-    return {
-      key: `job:${src}`,
-      title: "An automatic job had a problem",
-      hint: "See Syncs for which job and whether it works now.",
-      icon: "sync",
     }
   }
   return {

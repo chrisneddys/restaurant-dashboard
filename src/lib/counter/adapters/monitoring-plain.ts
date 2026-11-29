@@ -134,7 +134,10 @@ export interface JobsData {
 
 export interface ErrorsData {
   now: Date
+  /** The newest 1000 errors, for grouping by cause. */
   rows: Array<{ source: string; route: string | null; message: string; at: Date }>
+  /** Every error per Pacific day, counted in SQL so a storm past the row cap still adds up. */
+  perDay?: Array<{ day: string; n: number }>
 }
 
 export interface AiData {
@@ -161,7 +164,8 @@ export interface ForecastData {
 
 async function loadJobs(now: Date): Promise<JobsData> {
   const since8 = new Date(now.getTime() - 8 * DAY)
-  const since30 = new Date(now.getTime() - 30 * DAY)
+  // A year back, so a job that stopped more than a month ago still shows as stopped.
+  const sinceYear = new Date(now.getTime() - 365 * DAY)
   const [days, lastDone, spans] = await Promise.all([
     prisma.$queryRaw<Array<{ job: string; day: string; runs: number; bad: number; partial: number }>>`
       SELECT "jobName" AS job,
@@ -175,14 +179,14 @@ async function loadJobs(now: Date): Promise<JobsData> {
     prisma.$queryRaw<Array<{ job: string; status: string; startedAt: Date; error: string | null }>>`
       SELECT DISTINCT ON ("jobName") "jobName" AS job, status::text AS status, "startedAt", "errorMessage" AS error
       FROM "JobRun"
-      WHERE "startedAt" >= ${since30} AND status <> 'RUNNING'
+      WHERE "startedAt" >= ${sinceYear} AND status <> 'RUNNING'
       ORDER BY "jobName", "startedAt" DESC`,
     prisma.$queryRaw<Array<{ job: string; lastAt: Date; lastOk: Date | null }>>`
       SELECT "jobName" AS job,
              MAX("startedAt") AS "lastAt",
              MAX("startedAt") FILTER (WHERE status = 'SUCCESS') AS "lastOk"
       FROM "JobRun"
-      WHERE "startedAt" >= ${since30}
+      WHERE "startedAt" >= ${sinceYear}
       GROUP BY 1`,
   ])
   return { now, days, lastDone, spans }
@@ -190,13 +194,21 @@ async function loadJobs(now: Date): Promise<JobsData> {
 
 async function loadErrors(now: Date): Promise<ErrorsData> {
   const since = new Date(now.getTime() - 7 * DAY)
-  const rows = await prisma.$queryRaw<ErrorsData["rows"]>`
-    SELECT source, route, message, "occurredAt" AS at
-    FROM "ErrorEvent"
-    WHERE "occurredAt" >= ${since}
-    ORDER BY "occurredAt" DESC
-    LIMIT 1000`
-  return { now, rows }
+  const [rows, perDay] = await Promise.all([
+    prisma.$queryRaw<ErrorsData["rows"]>`
+      SELECT source, route, message, "occurredAt" AS at
+      FROM "ErrorEvent"
+      WHERE "occurredAt" >= ${since}
+      ORDER BY "occurredAt" DESC
+      LIMIT 1000`,
+    prisma.$queryRaw<NonNullable<ErrorsData["perDay"]>>`
+      SELECT to_char(("occurredAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TIME_ZONE}, 'YYYY-MM-DD') AS day,
+             COUNT(*)::int AS n
+      FROM "ErrorEvent"
+      WHERE "occurredAt" >= ${since}
+      GROUP BY 1`,
+  ])
+  return { now, rows, perDay }
 }
 
 async function loadAi(now: Date): Promise<AiData> {
@@ -330,7 +342,7 @@ export function jobStates(d: JobsData): JobState[] {
     const cells = days.map((day): CellState => {
       const r = mine.find((x) => x.day === day.key)
       if (!r || r.runs === 0) return "none"
-      if (r.bad === 0) return "ok"
+      if (r.bad === 0 && r.partial === 0) return "ok"
       return r.bad >= r.runs ? "bad" : "mixed"
     })
     const inWeek = mine.filter((r) => days.some((x) => x.key === r.day))
@@ -473,7 +485,7 @@ function summaryOf(j: JobsData, p: PeopleData, a: AiData): MonSummary {
       line: s.lastOk ? `${f.via} · ${whenText(at, j.now)}` : `${f.via} · no good run in 30 days`,
       icon: f.icon,
       tone: s.lastOk ? s.tone : "bad",
-      word: s.tone === "good" ? "Fresh" : s.word,
+      word: s.tone === "good" ? (s.lastOk ? "Fresh" : "No good run yet") : s.word,
     }
   })
   const needs: NeedsGroup[] = []
@@ -631,8 +643,12 @@ function problemsOf(e: ErrorsData, j: JobsData): MonProblems {
       }
     })
   const labels = lastDays(e.now)
-  const days = labels.map((l) => ({ ...l, n: e.rows.filter((r) => dayKey(r.at) === l.key).length }))
-  const total = e.rows.length
+  const counted = e.perDay ? new Map(e.perDay.map((x) => [x.day, x.n])) : null
+  const days = labels.map((l) => ({
+    ...l,
+    n: counted ? (counted.get(l.key) ?? 0) : e.rows.filter((r) => dayKey(r.at) === l.key).length,
+  }))
+  const total = counted ? e.perDay!.reduce((t, x) => t + x.n, 0) : e.rows.length
   let sentence: string
   if (total === 0) sentence = "No problems in the last 7 days."
   else {
@@ -738,7 +754,7 @@ export function runKind(status: string, error: string | null): RunKind {
   if (status === "SUCCEEDED") return "updated"
   if (status === "RUNNING") return "running"
   const e = error ?? ""
-  if (/insufficient_history|not enough history/i.test(e)) return "history"
+  if (/insufficient(_hourly)?_history|not enough history/i.test(e)) return "history"
   if (/gate_rejected|fails gate|not better|promotion decision/i.test(e)) return "kept"
   return "failed"
 }
@@ -757,13 +773,16 @@ function forecastsOf(d: ForecastData): MonForecasts {
       const newest = runs[0]
       const ok = runs.find((r) => r.status === "SUCCEEDED")
       if (ok && (!lastUpdate || ok.startedAt > lastUpdate)) lastUpdate = ok.startedAt
-      per.set(s.id, { kind: runKind(newest.status, newest.error), at: newest.startedAt, hasModel: !!ok })
+      let kind = runKind(newest.status, newest.error)
+      // A run still "running" hours later died without saying so.
+      if (kind === "running" && d.now.getTime() - newest.startedAt.getTime() > 6 * 60 * 60 * 1000) kind = "failed"
+      per.set(s.id, { kind, at: newest.startedAt, hasModel: !!ok })
     }
     const bucket = new Map<string, string[]>()
     const put = (k: string, id: string) => bucket.set(k, [...(bucket.get(k) ?? []), id])
     for (const [id, v] of per) {
       if (v.kind === "history" && !v.hasModel) put("wait", id)
-      else if (v.kind === "failed") put(v.hasModel ? "kept-failed" : "failed", id)
+      else if (v.kind === "failed" || (v.kind === "kept" && !v.hasModel)) put(v.hasModel ? "kept-failed" : "failed", id)
       else put(v.kind === "history" ? "kept-history" : v.kind, id)
     }
     const missing = d.stores.filter((s) => !per.has(s.id)).map((s) => s.id)

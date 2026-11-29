@@ -127,6 +127,10 @@ describe("monitoring words", () => {
     expect(runKind("FAILED", "seasonal-naive promotion decision — gate_rejected: enriched WAPE fails gate")).toBe("kept")
     expect(runKind("FAILED", "insufficient_history (30 items under 60 days)")).toBe("history")
     expect(runKind("FAILED", "boom")).toBe("failed")
+    expect(runKind("FAILED", "insufficient_hourly_history")).toBe("history")
+  })
+  it("keeps a job error that mentions the network a job error", () => {
+    expect(causeOf("cron.otter", "network timeout").title).toBe("An automatic job had a problem")
   })
 })
 
@@ -160,6 +164,15 @@ describe("monitoring views", () => {
     ])
     expect(p.rows[2].word).toBe("Working again")
     expect(p.days.at(-1)!.n).toBe(2)
+  })
+  it("counts every error, past the 1000 rows kept for grouping", () => {
+    const p = v.problemsOf({ ...errors, perDay: [{ day: "2026-11-28", n: 1500 }, { day: "2026-11-23", n: 2 }] }, jobs)
+    expect(p.total).toBe(1502)
+    expect(p.days.at(-1)!.n).toBe(1500)
+  })
+  it("shows a day with only part-worked runs as mixed", () => {
+    const part: JobsData = { ...jobs, days: [{ job: "db.backup", day: "2026-11-28", runs: 1, bad: 0, partial: 1 }] }
+    expect(jobStates(part).find((s) => s.code === "db.backup")!.cells.at(-1)).toBe("mixed")
   })
   it("adds up AI cost over 30 days and the 30 before", () => {
     const s = v.spendingOf(ai)
