@@ -22,7 +22,6 @@ Start with the root files: [`README.md`](../README.md) for what the project is,
 | [`counter/`](counter/) | Counter rebuild records: the [design-system spec](counter/design-system-spec.md), the [prototype](counter/counter-prototype.html) every page is measured against, browser verification notes, spikes, and the deferred dependency upgrades |
 | [`counter/fidelity/`](counter/fidelity/README.md) | The fidelity gate, with one generated report per page (`npm run fidelity:report`) |
 | [`counter/measurements/`](counter/measurements/) | Per-page measurements of the prototype against the live page, cited by the adapters |
-| [`screenshots/`](screenshots/) | Screenshots used by the root README (`npm run shots:readme`) |
 
 ## Scripts
 

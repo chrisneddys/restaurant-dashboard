@@ -18,7 +18,6 @@
     "db:reset": "tsx scripts/lint/db-guard.ts && prisma db push --force-reset && npm run db:seed",
     "shots:auth": "tsx scripts/shots/mobile-auth.ts",
     "shots": "tsx scripts/shots/mobile-shots.ts",
-    "shots:readme": "tsx scripts/shots/readme-shots.ts",
     "perf:audit": "tsx scripts/perf/perf-audit.ts",
     "perf:sweep": "tsx scripts/perf/perf-sweep.ts",
     "perf:queries": "tsx scripts/perf/perf-queries.ts",
