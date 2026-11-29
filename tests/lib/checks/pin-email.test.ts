@@ -47,3 +47,29 @@ describe("store label", () => {
     expect(pinEmailContent({ ...base, storeName: "Hollywood" }).subject).toMatch(/· Hollywood$/)
   })
 })
+
+describe("sendPinEmails", () => {
+  it("sends everyone in one batch call, 100 at a time", async () => {
+    const { sendPinEmails } = await import("@/lib/checks/email")
+    process.env.RESEND_API_KEY = "k"
+    process.env.CHECKS_EMAIL_FROM = "Checks <checks@example.com>"
+    const calls: unknown[][] = []
+    const orig = globalThis.fetch
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      calls.push([url, JSON.parse(String(init.body))])
+      return new Response("{}", { status: 200 })
+    }) as typeof fetch
+    try {
+      const list = Array.from({ length: 101 }, (_, i) => ({ ...base, to: `c${i}@example.com` }))
+      expect(await sendPinEmails(list)).toEqual({ ok: true })
+      expect(calls).toHaveLength(2)
+      expect(calls[0][0]).toBe("https://api.resend.com/emails/batch")
+      expect((calls[0][1] as unknown[]).length).toBe(100)
+      expect((calls[1][1] as { to: string[] }[])[0].to).toEqual(["c100@example.com"])
+    } finally {
+      globalThis.fetch = orig
+      delete process.env.RESEND_API_KEY
+      delete process.env.CHECKS_EMAIL_FROM
+    }
+  })
+})

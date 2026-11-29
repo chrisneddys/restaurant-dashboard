@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Section, useCounterTransition, usePageChrome } from "@/components/counter"
 import {
   addCrewMember,
+  emailAllCrewPins,
   emailCrewPin,
   setCrewActive,
   syncStoreCrew,
@@ -68,7 +69,9 @@ function Crew({ data }: { data: CrewData }) {
   const { busy, outcome, run, marks } = useAction()
   const [showAll, setShowAll] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [confirmAll, setConfirmAll] = useState(false)
   const active = data.crew.filter((c) => c.active).length
+  const emailable = data.crew.filter((c) => c.active && c.pin && c.email).length
 
   return (
     <div style={{ display: "grid" }}>
@@ -84,6 +87,28 @@ function Crew({ data }: { data: CrewData }) {
           <button {...marks()} type="button" className="btn" disabled={busy} onClick={() => run(() => syncStoreCrew({ storeId: data.store.id }))}>
             Sync from Harri
           </button>
+          {data.emailReady && emailable > 0 && !confirmAll && (
+            <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(true)}>
+              Email all PINs
+            </button>
+          )}
+          {confirmAll && (
+            <>
+              <span className="ck-meta">Email {emailable} {emailable === 1 ? "person" : "people"} their PIN and link?</span>
+              <button
+                {...marks("emailAll")}
+                type="button"
+                className="btn btn--primary"
+                disabled={busy}
+                onClick={() => run(() => emailAllCrewPins({ storeId: data.store.id }), () => setConfirmAll(false), "emailAll")}
+              >
+                Send
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAll(false)}>
+                Cancel
+              </button>
+            </>
+          )}
           <button type="button" className="btn" onClick={() => setShowAll((v) => !v)}>
             {showAll ? "Hide all PINs" : "Show all PINs"}
           </button>

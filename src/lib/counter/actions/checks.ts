@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { hasOwnerAccess } from "@/lib/auth"
 import { requireOwnerStore, getSession } from "@/lib/auth-scope"
 import { checkLink } from "@/lib/checks/crew"
-import { sendPinEmail } from "@/lib/checks/email"
+import { sendPinEmail, sendPinEmails } from "@/lib/checks/email"
 import { normalizeUsPhone } from "@/lib/checks/text"
 import {
   isUniqueViolation,
@@ -505,6 +505,34 @@ export async function emailCrewPin(input: { crewId: string }): Promise<ActionRes
     await prisma.crewMember.update({ where: { id: crew.id }, data: { pinEmailedAt: new Date() } })
     await revalidateChecks()
     return { ok: true, message: `Sent to ${crew.email}.` }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+/**
+ * "Email all PINs": the PIN email to everyone at the store who has a PIN and
+ * an email, in one batch. One read, one send, one write, one revalidate.
+ */
+export async function emailAllCrewPins(input: { storeId: string }): Promise<ActionResult> {
+  try {
+    await requireOwnerStore(input.storeId)
+    const store = await prisma.store.findUnique({ where: { id: input.storeId }, select: { name: true, checkCode: true } })
+    if (!store) return { ok: false, error: "Store not found" }
+    const crew = await prisma.crewMember.findMany({
+      where: { storeId: input.storeId, active: true, pin: { not: null }, email: { not: null } },
+      select: { id: true, firstName: true, email: true, pin: true },
+    })
+    const list = crew.filter((c) => c.email && c.email.trim() && c.pin)
+    if (list.length === 0) return { ok: false, error: "Nobody here has both a PIN and an email" }
+    const link = store.checkCode ? checkLink(store.checkCode) : ""
+    const sent = await sendPinEmails(
+      list.map((c) => ({ to: c.email!, firstName: c.firstName, storeName: store.name, pin: c.pin!, link })),
+    )
+    if (!sent.ok) return { ok: false, error: sent.reason }
+    await prisma.crewMember.updateMany({ where: { id: { in: list.map((c) => c.id) } }, data: { pinEmailedAt: new Date() } })
+    await revalidateChecks()
+    return { ok: true, message: `Sent to ${list.length} ${list.length === 1 ? "person" : "people"}.` }
   } catch (err) {
     return fail(err)
   }
