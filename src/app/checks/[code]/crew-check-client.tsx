@@ -6,6 +6,7 @@ import { nextPollDelay } from "./poll-delay"
 import { toJpeg } from "./jpeg"
 import type { ActiveCheck, CrewItem, CrewMarkState, CrewView } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
+import { crewHelpPhotoUrl } from "@/lib/checks/help"
 import dynamic from "next/dynamic"
 
 /** Loaded on the first tap of a How button, so the drawer and carousel are not in the page's first load. */
@@ -378,6 +379,28 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   const [who, setWho] = useState<Who | null>(null)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const active = view.active
+
+  // The how-to photos of the open check, fetched and decoded while the phone
+  // still has the signal that loaded the page, for the same reason as the
+  // sheets above: a crew member opens a how-to a PIN and a walk later, and
+  // waiting on the photo then is the second it used to take. A handful per
+  // store (the owner adds them by hand), so all of them, not just the first.
+  const helpKeys = (active?.sections ?? []).flatMap((s) => s.items.flatMap((i) => i.help?.photos ?? [])).join("\n")
+  const warmPhotos = useRef<HTMLImageElement[]>([])
+  useEffect(() => {
+    if (!helpKeys) return
+    const keys = helpKeys.split("\n")
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200))
+    idle(() => {
+      warmPhotos.current = keys.map((key) => {
+        const img = new Image()
+        img.decoding = "async"
+        img.src = crewHelpPhotoUrl(code, key)
+        img.decode().catch(() => {})
+        return img
+      })
+    })
+  }, [code, helpKeys])
 
   // Keeps every phone on the check in step: others' ticks, the window
   // opening or locking, someone else submitting. With the version of the

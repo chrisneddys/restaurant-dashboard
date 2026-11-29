@@ -7,7 +7,7 @@
   same major version of `pg_dump` as the server.
 - **Where:** the private R2 bucket the app already uses (`R2_BUCKET_NAME`),
   under `backups/db/YYYY-MM-DD.dump` (UTC date).
-- **How often:** nightly at 09:10 UTC, by `.github/workflows/db-backup.yml`
+- **How often:** nightly at 11:00 UTC (3 AM LA), by `.github/workflows/db-backup.yml`, dispatched by `sync-ticker.yml` (its own schedule at 13:30 UTC is the backup)
   (`.github/scripts/db-backup.sh`). It can also be run by hand from the Actions
   tab (`workflow_dispatch`).
 - **Kept:** the newest 30. Each run deletes older `backups/db/*.dump` objects.

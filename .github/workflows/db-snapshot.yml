@@ -1,11 +1,13 @@
 name: DB Snapshot
 on:
   schedule:
-    # Daily at 04:00 UTC — captures pg_database_size + top tables so storage
-    # growth and cost projections have real history. On the hour, with the
-    # Otter hourly sync and r2-snapshot, so one database wake serves all three
-    # (was 03:40, a wake of its own; moved 2026-11-27).
-    - cron: '0 4 * * *'
+    # Daily — captures pg_database_size + top tables so storage growth and
+    # cost projections have real history.
+    # sync-ticker.yml dispatches this at 10:00 UTC (2 AM LA, after close) with
+    # the 2 AM Otter sync, so one database wake serves the night's jobs (moved
+    # 2026-11-29 to cut Neon compute). The schedule below is only the backup:
+    # the gate job skips it when the ticker's run already happened.
+    - cron: '30 12 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +19,35 @@ permissions:
   issues: write
 
 jobs:
+  # A scheduled run is the backup for sync-ticker.yml's dispatch. Skip it when
+  # the ticker's run already started in the last 1200 minutes, so a late
+  # GitHub schedule doesn't wake the database again for work already done.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.recent.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WINDOW_MIN: '1200'
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/ran-recently.sh
+
   snapshot:
+    needs: gate
+    # Runs when the gate was skipped (not a scheduled run) or said run.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

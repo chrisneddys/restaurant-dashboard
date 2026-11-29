@@ -276,6 +276,11 @@ export const config = {
     // `splash/` holds the iOS launch images (`@/lib/apple-startup-images`),
     // fetched when the icon is added to the home screen; like `icons/` they
     // must load without a sign-in redirect.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/).*)",
+    // `menu-photos/`, `ingredient-photos/` and the logo files at the root are
+    // stock pictures with nothing private in them (the food shots are the
+    // public site's own). Running the sign-in check on each one cost a
+    // function call per picture on every page view, and a cold one is most
+    // of a second on a phone, so they skip it like `icons/` does.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|[^/]+\\.(?:png|svg)$).*)",
   ],
 }
