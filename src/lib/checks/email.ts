@@ -26,29 +26,115 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
+/** "Chris N Eddys - Van Nuys" -> "Van Nuys"; a name without a dash stays whole. */
+export function shortStoreName(storeName: string): string {
+  const i = storeName.lastIndexOf(" - ")
+  return i >= 0 ? storeName.slice(i + 3).trim() || storeName : storeName
+}
+
+const STEPS_EN = [
+  "Tap <b>Open store checks</b> (or scan the poster).",
+  "Type your PIN.",
+  "Tap each task when it's done. Take a photo when it asks.",
+  "Something wrong? Tap <b>⋯</b> on the task and leave a note.",
+  "Tap <b>Submit</b> at the bottom when you finish.",
+]
+const STEPS_ES = [
+  "Toca <b>Abrir revisiones</b> abajo (o escanea el póster QR).",
+  "Escribe tu PIN.",
+  "Toca cada tarea cuando esté hecha. Toma una foto cuando lo pida.",
+  "¿Algo mal? Toca <b>⋯</b> en la tarea y deja una nota.",
+  "Toca <b>Submit</b> al final cuando termines.",
+]
+const plain = (s: string) => s.replace(/<\/?b>/g, "")
+
+/**
+ * The crew PIN email (owner-approved layout 2026-11-29): PIN shown big, one
+ * button to the check page, five steps, the forgot-PIN tip, then the same in
+ * Spanish. Email clients ignore <style>, so everything is inline on tables.
+ * Without a link (store has no check code yet) the buttons are left out and
+ * step 1 points at the poster alone.
+ */
 export function pinEmailContent(e: PinEmail): { subject: string; text: string; html: string } {
-  const subject = `Your store check PIN for ${e.storeName}`
+  const place = shortStoreName(e.storeName)
+  const subject = `Your PIN and link for store checks · ${place}`
+  const stepsEn = e.link ? STEPS_EN : ["Scan the QR poster in the store.", ...STEPS_EN.slice(1)]
+  const stepsEs = e.link ? STEPS_ES : ["Escanea el póster QR en la tienda.", ...STEPS_ES.slice(1)]
+
   const text = [
     `Hi ${e.firstName},`,
     "",
-    `Your PIN for store checks at ${e.storeName} is ${e.pin}.`,
-    "Scan the QR poster in the store, enter this PIN, and complete the check.",
+    `Your PIN for store checks at ${e.storeName}: ${e.pin}`,
+    "Only for you. Your name goes on every check you send.",
+    ...(e.link ? ["", `Open store checks: ${e.link}`] : []),
     "",
-    `Tu PIN para las revisiones de ${e.storeName} es ${e.pin}.`,
-    "Escanea el código QR en la tienda, escribe este PIN y completa la revisión.",
+    "How it works:",
+    ...stepsEn.map((s, i) => `${i + 1}. ${plain(s)}`),
     "",
-    `Link: ${e.link}`,
+    `Forgot your PIN? Tap "Forgot?" on the check page and we'll email it to you again.`,
     "",
-    "Keep it to yourself. Your name goes on every check you submit.",
+    "— En español —",
+    `Tu PIN es ${e.pin}`,
+    ...stepsEs.map((s, i) => `${i + 1}. ${plain(s)}`),
+    "",
+    `¿Olvidaste tu PIN? Toca "¿Lo olvidaste?" en la página y te lo enviamos otra vez. Tu PIN es solo para ti.`,
+    ...(e.link ? ["", `Abrir revisiones: ${e.link}`] : []),
   ].join("\n")
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">
-<p>Hi ${escapeHtml(e.firstName)},</p>
-<p>Your PIN for store checks at <b>${escapeHtml(e.storeName)}</b> is</p>
-<p style="font-size:32px;letter-spacing:8px;font-weight:bold">${escapeHtml(e.pin)}</p>
-<p>Scan the QR poster in the store, enter this PIN, and complete the check.</p>
-<p>Tu PIN para las revisiones de ${escapeHtml(e.storeName)} es <b>${escapeHtml(e.pin)}</b>. Escanea el código QR en la tienda, escribe este PIN y completa la revisión.</p>
-<p>Keep it to yourself. Your name goes on every check you submit.</p>
-</div>`
+
+  const ink = "#1d1b18"
+  const muted = "#8a837a"
+  const paper = "#f4f1ec"
+  const red = "#b5382c"
+  const eyebrow = `font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:${muted}`
+  const link = escapeHtml(e.link)
+  const button = (label: string) =>
+    `<a href="${link}" style="display:block;background:${ink};color:#ffffff;text-decoration:none;font-weight:bold;font-size:17px;padding:15px;border-radius:8px;text-align:center">${label}</a>`
+  const steps = (list: string[]) =>
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:15px;line-height:1.45">${list
+      .map(
+        (s, i) =>
+          `<tr><td valign="top" style="padding:4px 10px 4px 0;font-weight:bold;color:${red}">${i + 1}</td><td style="padding:4px 0">${s}</td></tr>`,
+      )
+      .join("")}</table>`
+  const pin = escapeHtml(e.pin)
+
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${paper};padding:16px 0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:10px;font-family:Arial,Helvetica,sans-serif;color:${ink}">
+<tr><td style="padding:22px 22px 6px">
+<div style="${eyebrow}">Chris N Eddy's · ${escapeHtml(place)}</div>
+<div style="font-size:22px;font-weight:bold;margin-top:6px">Hi ${escapeHtml(e.firstName)}, here's how to do store checks</div>
+</td></tr>
+<tr><td style="padding:14px 22px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${paper};border-radius:8px"><tr><td align="center" style="padding:16px">
+<div style="${eyebrow}">Your PIN</div>
+<div style="font-size:38px;font-weight:bold;letter-spacing:10px;margin-top:4px">${pin}</div>
+<div style="font-size:13px;color:${muted}">Only for you. Your name goes on every check you send.</div>
+</td></tr></table>
+</td></tr>
+${
+  e.link
+    ? `<tr><td align="center" style="padding:4px 22px 6px">${button("Open store checks")}<div style="font-size:12px;color:${muted};margin-top:8px">or scan the QR poster in the store</div></td></tr>`
+    : ""
+}
+<tr><td style="padding:12px 22px 4px;font-size:15px;line-height:1.5">
+<div style="font-weight:bold;margin-bottom:6px">How it works</div>
+${steps(stepsEn)}
+<div style="font-size:13px;color:${muted};margin-top:8px">Forgot your PIN? Tap "Forgot?" on the check page and we'll email it to you again.</div>
+</td></tr>
+<tr><td style="padding:14px 22px"><div style="border-top:1px solid #e6e1d8"></div></td></tr>
+<tr><td style="padding:0 22px 4px;font-size:15px;line-height:1.5">
+<div style="${eyebrow}">En español</div>
+<div style="font-size:19px;font-weight:bold;margin:4px 0 8px">Tu PIN es <span style="letter-spacing:4px">${pin}</span></div>
+${steps(stepsEs)}
+<div style="font-size:13px;color:${muted};margin-top:8px">¿Olvidaste tu PIN? Toca "¿Lo olvidaste?" en la página y te lo enviamos otra vez. Tu PIN es solo para ti.</div>
+</td></tr>
+${
+  e.link
+    ? `<tr><td align="center" style="padding:14px 22px 22px">${button("Abrir revisiones")}<div style="font-size:12px;color:${muted};margin-top:10px;word-break:break-all">${escapeHtml(e.link.replace(/^https?:\/\//, ""))}</div></td></tr>`
+    : `<tr><td style="padding:0 0 18px"></td></tr>`
+}
+</table>
+</td></tr></table>`
   return { subject, text, html }
 }
 
