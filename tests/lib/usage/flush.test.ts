@@ -7,7 +7,7 @@ vi.mock("@/lib/usage/raw-redis", () => ({ rawRedis: () => redis.client }))
 vi.mock("@vercel/functions", () => ({ waitUntil }))
 
 import { count, resetMeterForTest, takePending } from "@/lib/usage/meter"
-import { FLUSH_AFTER_MS, flushNow, installShutdownFlush, maybeFlush, PENDING_KEY, resetFlushForTest } from "@/lib/usage/flush"
+import { FLUSH_AFTER_MS, flushNow, installShutdownFlush, maybeFlush, PENDING_KEY, resetFlushForTest, SHUTDOWN_WAIT_MS } from "@/lib/usage/flush"
 
 describe("flush", () => {
   beforeEach(() => {
@@ -94,6 +94,31 @@ describe("flush", () => {
     count("tv", "calls")
     ;(added[0] as () => void)()
     await vi.waitFor(() => expect(redis.client!.rpush).toHaveBeenCalledTimes(1))
+  })
+
+  it("gives up on stopping inside Vercel's 500 ms grace, and never exits the process itself", async () => {
+    vi.useFakeTimers()
+    try {
+      const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never)
+      const before = process.listeners("SIGTERM")
+      resetFlushForTest()
+      installShutdownFlush()
+      const added = process.listeners("SIGTERM").filter((l) => !before.includes(l))
+      process.off("SIGTERM", added[0])
+      redis.client!.rpush.mockReturnValue(new Promise(() => {}))
+      count("tv", "calls")
+      let settled = false
+      void flushNow(SHUTDOWN_WAIT_MS).then(() => (settled = true))
+      await vi.advanceTimersByTimeAsync(SHUTDOWN_WAIT_MS + 1)
+      expect(settled).toBe(true)
+      expect(SHUTDOWN_WAIT_MS).toBeLessThan(500)
+      ;(added[0] as () => void)()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(exit).not.toHaveBeenCalled()
+      exit.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("sends nothing from a preview deploy or a developer's machine, and keeps the counts", async () => {

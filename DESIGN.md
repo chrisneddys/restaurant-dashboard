@@ -125,6 +125,15 @@ channel rather than to its rank in a given chart. **Overshoot causes**
 made a number go over" — colour the overshoot, not the whole measure: only
 the distance past a reference point gets coloured.
 
+**Usage sources** (`ct-src-dash`, `-sync`, `-tv`, `-phone`, `-crew`, `-ask`)
+colour the Usage page's six parts of the app in its flow drawing, stacked
+bars and hour chart. Every pair is at least 8 lightness points apart in both
+themes and under all three colour-vision models, so two sources are told
+apart by lightness, not hue alone. **Busy-day shades** (`ct-heat-1…4`) step
+toward the ink (darker in light, brighter in dark) for the Usage calendar, so
+its key shows the ramp rather than saying "darker". Both are asserted in
+`tests/styles/counter-tokens.test.ts`.
+
 ### Both themes are asserted, not assumed
 
 [`tests/styles/counter-tokens.test.ts`](tests/styles/counter-tokens.test.ts)
