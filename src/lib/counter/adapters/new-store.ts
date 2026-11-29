@@ -153,7 +153,7 @@ function switchesOf(d: NewStoreData): NewStoreSwitches {
           `Coordinates are what let the nightly model use temperature, and ` +
           `${count(geocoded)} of ${count(d.stores.length)} stores have them — ` +
           `${count(d.weatherRows)} weather rows are written against those. Creating a store ` +
-          `does NOT geocode it: that is scripts/geocode-stores.ts, run by hand, on no ` +
+          `does NOT geocode it: that is scripts/seed/geocode-stores.ts, run by hand, on no ` +
           `schedule. So a new store's address sits inert until someone runs it. The events ` +
           `half of the signal is dead for a separate reason — the provider has failed every ` +
           `run since 10 August — which the model health page reports.`,

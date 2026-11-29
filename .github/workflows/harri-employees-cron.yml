@@ -34,7 +34,7 @@ jobs:
         # failed refresh read green.
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/backfill-harri-employees.ts
+            npx tsx scripts/backfill/backfill-harri-employees.ts
         env:
           LOG_FILE: logs/harri-employees-cron.log
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

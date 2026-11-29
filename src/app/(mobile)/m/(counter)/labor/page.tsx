@@ -82,7 +82,7 @@ export default async function MobileLaborPage({
         sections={sections}
       />
       {/*
-       * The perf harness's marker (`scripts/mobile-transition-perf.ts`). See
+       * The perf harness's marker (`scripts/perf/mobile-transition-perf.ts`). See
        * `(mobile)/m/(counter)/pnl/page.tsx`'s own note on why this is a
        * hidden sibling and not a wrapper around the island.
        */}

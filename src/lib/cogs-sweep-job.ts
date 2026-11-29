@@ -5,7 +5,7 @@
  * `/api/cron/cogs/stores`, and GitHub Actions called those endpoints once per
  * store. The recompute is the most processor-heavy background job the app
  * has, and every second of it counted against the Vercel Hobby plan's 4 hours
- * of Active CPU a month (3.5 of 4 used by 2026-11-23). `scripts/sweep-cogs.ts`
+ * of Active CPU a month (3.5 of 4 used by 2026-11-23). `scripts/cron/sweep-cogs.ts`
  * now runs the same two functions on the GitHub Actions runner, the way the
  * Otter syncs already run, so the sweep costs Vercel nothing.
  *

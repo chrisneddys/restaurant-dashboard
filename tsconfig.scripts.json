@@ -1,7 +1,7 @@
 {
   // scripts/ is excluded from the main tsconfig, so `npx tsc --noEmit` never
   // saw it — that's how `includeRatings is not defined` reached prod in
-  // scripts/backfill-otter.ts and killed the daily Otter sync for 24h while
+  // scripts/backfill/backfill-otter.ts and killed the daily Otter sync for 24h while
   // the workflow stayed green (tsx doesn't typecheck).
   //
   // This config typechecks scripts/ so cron entrypoints can't ship a
@@ -13,11 +13,10 @@
   "include": ["scripts/**/*.ts"],
   "exclude": [
     "scripts/audit/db-performance.ts",
-    "scripts/backfill-embeddings.ts",
-    "scripts/dedupe-canonicals-by-sku.ts",
+    "scripts/backfill/backfill-embeddings.ts",
+    "scripts/maintenance/dedupe-canonicals-by-sku.ts",
     "scripts/eval-chat/run.ts",
-    "scripts/fix-flagged-ingredient-costs.ts",
-    "scripts/seed-r365-recipes.ts",
-    "scripts/smoke-vector-db.ts"
+    "scripts/seed/seed-r365-recipes.ts",
+    "scripts/smoke/smoke-vector-db.ts"
   ]
 }

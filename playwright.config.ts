@@ -78,7 +78,7 @@ export default defineConfig({
      * The fidelity gate — e2e/fidelity/. Same authentication and the same two
      * device profiles as the suite above, deliberately: a fidelity script
      * would have had to reimplement sign-in, which is the mistake
-     * scripts/shot-page.ts's module comment records getting made repeatedly
+     * scripts/shots/shot-page.ts's module comment records getting made repeatedly
      * and written off as "the credentials don't work."
      *
      * reducedMotion is set on both. The prototype animates its figures from

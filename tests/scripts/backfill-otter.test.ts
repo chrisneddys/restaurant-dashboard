@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { parseArgs, summarizeBackfill } from "../../scripts/backfill-otter"
+import { parseArgs, summarizeBackfill } from "../../scripts/backfill/backfill-otter"
 
 const REAL_ARGV = process.argv
 
@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 function withArgv<T>(args: string[], fn: () => T): T {
-  process.argv = ["node", "scripts/backfill-otter.ts", ...args]
+  process.argv = ["node", "scripts/backfill/backfill-otter.ts", ...args]
   return fn()
 }
 

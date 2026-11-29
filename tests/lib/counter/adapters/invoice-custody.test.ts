@@ -4,7 +4,7 @@
 // `Invoice.rawExtractionJson` is `JSON.stringify(extraction)`, the same object
 // whose `lineItems` the sync writes out as `InvoiceLineItem` rows, carrying
 // `lineNumber` across verbatim (`src/app/api/invoices/sync/route.ts`, and again
-// in `scripts/reprocess-invoices.ts`). So a line number in the raw output with
+// in `scripts/maintenance/reprocess-invoices.ts`). So a line number in the raw output with
 // no line item behind it is a row that was read and never persisted.
 //
 // The adapter already counted those rows. It never said what they were WORTH,

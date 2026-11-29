@@ -1,7 +1,7 @@
 /**
  * Sends the in-memory usage counts to Redis: one command, at most once every
  * five minutes per server instance. The roll-up job drains the list into the
- * database (`scripts/usage-rollup.ts`).
+ * database (`scripts/cron/usage-rollup.ts`).
  *
  * An instance recycled before it flushes loses at most five minutes of its own
  * counts. Redis missing, slow or failing: the counts are dropped and the

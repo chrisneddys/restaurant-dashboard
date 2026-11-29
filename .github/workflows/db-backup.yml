@@ -10,7 +10,7 @@ name: DB Backup (nightly pg_dump to R2)
 # not the log (the failure step's incident issue quotes the log, which
 # db-backup.sh scrubs). Do not add an upload-artifact step to this workflow.
 #
-# Records a `db.backup` JobRun (scripts/run-as-job.ts) so the monitoring page
+# Records a `db.backup` JobRun (scripts/cron/run-as-job.ts) so the monitoring page
 # and the staleness check notice when it stops.
 on:
   schedule:
@@ -58,7 +58,7 @@ jobs:
           CRON_RETRIES: "0"
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/run-as-job.ts db.backup -- bash .github/scripts/db-backup.sh
+            npx tsx scripts/cron/run-as-job.ts db.backup -- bash .github/scripts/db-backup.sh
       - name: Open or update incident issue
         if: failure()
         env:

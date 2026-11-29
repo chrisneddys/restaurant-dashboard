@@ -4,7 +4,7 @@ import { listCogsSweepStores } from "@/lib/cogs-sweep-job"
 
 /**
  * The active store ids a COGS sweep would visit. The scheduled sweeps read
- * this list on the GitHub Actions runner now (`scripts/sweep-cogs.ts`); the
+ * this list on the GitHub Actions runner now (`scripts/cron/sweep-cogs.ts`); the
  * endpoint stays for a sweep triggered by hand.
  */
 export const GET = withCronAuth(async (request) => {

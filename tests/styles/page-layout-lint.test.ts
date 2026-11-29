@@ -8,8 +8,8 @@ import {
   measureLayout,
   KNOWN,
   MAX_OPEN_BLOCKS,
-} from "../../scripts/page-layout-lint"
-import { COUNTER_ROUTE_GROUPS } from "../../scripts/counter-lint"
+} from "../../scripts/lint/page-layout-lint"
+import { COUNTER_ROUTE_GROUPS } from "../../scripts/lint/counter-lint"
 
 const blocks = (n: number) => Array.from({ length: n }, (_, i) => `<Section title="s${i}" />`).join("\n")
 const FIXTURES = join(process.cwd(), "tests", "styles", "fixtures", "page-layout")

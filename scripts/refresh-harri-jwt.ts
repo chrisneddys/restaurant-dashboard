@@ -1,6 +1,6 @@
 // scripts/refresh-harri-jwt.ts
 // MANUAL rotation tool for HARRI_REFRESH_TOKEN. Run on your laptop when the
-// daily heartbeat (scripts/heartbeat-harri-jwt.ts) opens an incident issue.
+// daily heartbeat (scripts/sync/heartbeat-harri-jwt.ts) opens an incident issue.
 //
 // Why not CI? Harri's Cognito pool has a Lambda pre-authentication trigger
 // requiring a valid Google reCAPTCHA token — direct USER_PASSWORD_AUTH
@@ -596,7 +596,7 @@ async function main() {
   // diagnostics only; will trip the Lambda reCAPTCHA gate.
   //
   // --auto: headed but submit programmatically (no human click). Proven to pass
-  // reCAPTCHA v3 from a residential IP (see scripts/probe-harri-recaptcha.ts),
+  // reCAPTCHA v3 from a residential IP (see scripts/sync/probe-harri-recaptcha.ts),
   // so the whole rotation can run unattended on a machine with a residential IP.
   const headless = process.argv.includes("--headless")
   const autoClick = headless || process.argv.includes("--auto")

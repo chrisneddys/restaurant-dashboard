@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseArgs } from "../../scripts/run-as-job"
+import { parseArgs } from "../../scripts/cron/run-as-job"
 
 describe("run-as-job parseArgs", () => {
   it("splits the job name from the command at --", () => {

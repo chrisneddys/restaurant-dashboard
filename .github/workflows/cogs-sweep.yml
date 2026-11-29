@@ -28,7 +28,7 @@ jobs:
   # called the Vercel app: GET /api/cron/cogs/stores, then a matrix of
   # POST /api/cron/cogs/sweep, one per store. The recompute is the app's most
   # processor-heavy background job and all of it counted against the Vercel
-  # Hobby plan's 4 hours of Active CPU a month. scripts/sweep-cogs.ts runs the
+  # Hobby plan's 4 hours of Active CPU a month. scripts/cron/sweep-cogs.ts runs the
   # same code here instead (src/lib/cogs-sweep-job.ts): same store list, same
   # source-change skip, same cogs.stores and cogs.sweep JobRun rows. Stores go
   # one after another; a store that fails does not stop the rest, and the step
@@ -48,7 +48,7 @@ jobs:
         id: cron
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/sweep-cogs.ts "$LOOKBACK" "--force=$FORCE"
+            npx tsx scripts/cron/sweep-cogs.ts "$LOOKBACK" "--force=$FORCE"
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # The sweep retires the saved figures of the days it rewrote

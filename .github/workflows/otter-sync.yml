@@ -114,7 +114,7 @@ jobs:
           CRON_RETRIES: "2"
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/backfill-otter.ts "$LOOKBACK" --store-id="$STORE_ID"
+            npx tsx scripts/backfill/backfill-otter.ts "$LOOKBACK" --store-id="$STORE_ID"
       - name: Upload failure log
         if: failure()
         uses: actions/upload-artifact@v4

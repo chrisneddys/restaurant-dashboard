@@ -4,7 +4,7 @@
 // Ranks existing RecipeEmbedding rows against precomputed MenuItemEmbedding
 // rows by cosine similarity in a single SQL round-trip. No OpenAI call happens
 // at request time; both embedding tables are populated offline by
-// scripts/backfill-embeddings.ts. Items with no MenuItemEmbedding row yet
+// scripts/backfill/backfill-embeddings.ts. Items with no MenuItemEmbedding row yet
 // (sold after the last backfill) are simply absent from the result — callers
 // fall back to token-Jaccard for those.
 

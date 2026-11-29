@@ -19,7 +19,7 @@ the MinTrace hierarchical writer (ml/reconciliation/reconcile.py) stamps
 reconciledRevenue freshness marker, which would starve these rows of
 actuals forever.
 
-Column-mapping mirrors `scripts/backfill-reconciliation.ts`; see that
+Column-mapping mirrors `scripts/backfill/backfill-reconciliation.ts`; see that
 script for the rationale on which Otter columns feed which forecast
 table.
 """
@@ -45,7 +45,7 @@ def reconcile_past_forecasts(store_id: str) -> dict:
     is re-read from source each run, so a day reconciled while Otter was still
     syncing is corrected on later nights. Outside the window the actual* IS NULL
     guard still backfills anything that never got a value (`reconciledAt` is not
-    a usable marker here; see module docstring). Mirrors `scripts/backfill-reconciliation.ts`
+    a usable marker here; see module docstring). Mirrors `scripts/backfill/backfill-reconciliation.ts`
     so the nightly pipeline keeps reconciliation current after each forecast
     write. See that script for column-mapping rationale.
 

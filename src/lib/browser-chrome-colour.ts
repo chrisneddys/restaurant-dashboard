@@ -8,7 +8,7 @@
  * to the browser default. So this is one of the few colours in the product
  * that genuinely cannot come from `counter.css`.
  *
- * `scripts/counter-lint.ts` bans colour literals under `src/app/(mobile)/m/**`
+ * `scripts/lint/counter-lint.ts` bans colour literals under `src/app/(mobile)/m/**`
  * and cannot tell "raw colour bypassing the token system" from "raw colour
  * because the domain needs one" — its own docblock says so, and says the
  * honest fixes are a narrow allowlist or an inline suppression. This is a

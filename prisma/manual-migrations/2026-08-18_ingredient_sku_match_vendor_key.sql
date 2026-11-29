@@ -10,7 +10,7 @@
 -- against the bulk ingredient, and 5 caps-spelled 15726 lines ($2,971.70)
 -- never matched at all because no caps-spelled row existed for that SKU.
 --
--- IMPORTANT — ordering. Run scripts/fix-vendor-sku-collisions.ts --apply
+-- IMPORTANT — ordering. Run scripts/maintenance/fix-vendor-sku-collisions.ts --apply
 -- FIRST. It adds the column, backfills it, and collapses the rows that would
 -- violate the new unique indexes. Creating the indexes on un-deduplicated
 -- data fails.

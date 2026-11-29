@@ -88,7 +88,7 @@ export default async function MobileAlertsPage({
         sections={sections}
       />
       {/*
-       * The perf harness's marker (`scripts/mobile-transition-perf.ts`). Kept
+       * The perf harness's marker (`scripts/perf/mobile-transition-perf.ts`). Kept
        * OUT of `.mscroll`'s grid with `hidden` and placed LAST, so no block's
        * `nth-child` entry delay moves — see `/m/pnl`'s own note.
        */}

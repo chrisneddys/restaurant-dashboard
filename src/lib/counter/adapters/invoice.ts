@@ -52,8 +52,8 @@ export interface InvoiceHead {
  * `Invoice.rawExtractionJson` is `JSON.stringify(extraction)` and
  * `InvoiceLineItem` is written from `extraction.lineItems` in the same call,
  * carrying `lineNumber` across verbatim. All three writers do it that way —
- * `src/app/api/invoices/sync/route.ts`, `scripts/reprocess-invoices.ts` and
- * `scripts/fix-bad-invoices.ts` — and the second of them additionally DROPS
+ * `src/app/api/invoices/sync/route.ts`, `scripts/maintenance/reprocess-invoices.ts` and
+ * `scripts/maintenance/fix-bad-invoices.ts` — and the second of them additionally DROPS
  * any row whose `lineNumber` is null. So the two collections are the same rows
  * before and after persistence, keyed the same way, and a difference between
  * them is a row that was read and not stored (or stored and not read back).

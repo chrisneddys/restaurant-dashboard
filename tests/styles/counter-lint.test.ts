@@ -6,7 +6,7 @@ import {
   LEGACY,
   ROOTS,
   isCommitReachable,
-} from "../../scripts/counter-lint"
+} from "../../scripts/lint/counter-lint"
 
 /** A syntactically valid SHA-1 that no repository contains. Deliberately
  * unreachable, so the shallow-checkout failure mode can be exercised
@@ -287,7 +287,7 @@ describe("C2: shallow-checkout resilience", () => {
   })
 
   it("the real LEGACY_BASELINE_COMMIT is reachable in this checkout", () => {
-    // Same commit scripts/counter-lint.ts pins as LEGACY_BASELINE_COMMIT —
+    // Same commit scripts/lint/counter-lint.ts pins as LEGACY_BASELINE_COMMIT —
     // duplicated here deliberately (it isn't exported) so this assertion
     // exercises isCommitReachable exactly as the real exemption check does.
     // True in a full clone; CI is fixed (fetch-depth: 0) to always be one.

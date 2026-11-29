@@ -12,7 +12,7 @@ import {
   redactUrl,
   secondsLeft,
   type OtterLegs,
-} from "../../scripts/refresh-otter-jwt"
+} from "../../scripts/sync/refresh-otter-jwt"
 
 /**
  * Which legs a run is allowed to fail. Pinned because these are judgment calls,

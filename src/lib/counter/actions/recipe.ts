@@ -18,7 +18,7 @@ import { typedCostError } from "@/lib/cost-input"
  * All 22 Counter pages built before this one are read-only. Reads already
  * have a shape: a page calls `src/lib/counter/adapters/*`, and the adapter —
  * not the page — is what imports `@/app/actions/*` and Prisma. That is
- * enforced, not conventional: `scripts/counter-lint.ts`' `no-direct-data-import`
+ * enforced, not conventional: `scripts/lint/counter-lint.ts`' `no-direct-data-import`
  * fails any `.tsx` under a Counter path that imports `@/lib/prisma`,
  * `@prisma/client` or `@/app/actions/…`, and exempts only
  * `lib/counter/adapters/`.

@@ -30,7 +30,7 @@ registration) has to be listed there, or an optimized build may drop it. The
 only bare non-CSS import in `src/` today is `import "server-only"`, which is a
 build-time export condition, not a runtime side effect.
 
-Budgets in `scripts/check-bundle-size.ts` were re-tightened to the new
+Budgets in `scripts/lint/check-bundle-size.ts` were re-tightened to the new
 baseline + ~5% (auth 800→600 KB, mobile 700→680 KB, desk 1600→750 KB, chat
 1750→750 KB, AI routes 1250→1230 KB, default 1500→600 KB), so the win cannot
 silently erode. The old budget comment blaming framer-motion in the

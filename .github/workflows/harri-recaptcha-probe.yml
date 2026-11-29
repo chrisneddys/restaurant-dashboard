@@ -25,7 +25,7 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run reCAPTCHA harvest probe
-        run: xvfb-run -a npx tsx scripts/probe-harri-recaptcha.ts --ci
+        run: xvfb-run -a npx tsx scripts/sync/probe-harri-recaptcha.ts --ci
         env:
           HARRI_EMAIL: ${{ secrets.HARRI_EMAIL }}
           HARRI_PASSWORD: ${{ secrets.HARRI_PASSWORD }}

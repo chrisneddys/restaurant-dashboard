@@ -8,7 +8,7 @@ import type { ReactNode } from "react"
  * should see Chris N Eddy's.
  *
  * Bowlby One is self-hosted from the site's file. Not preloaded: no page
- * outside /checks uses it (see the next/font rule in scripts/counter-lint.ts).
+ * outside /checks uses it (see the next/font rule in scripts/lint/counter-lint.ts).
  */
 const bowlby = localFont({
   src: "../../fonts/bowlby-one-latin.woff2",

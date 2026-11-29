@@ -55,7 +55,7 @@ system — neither is what a rebuilt page should look like.
 than four blocks under the answer means tabs; a `Fold` holds one thing, never
 "the rest of the page"; lists stop at 5–8 rows with "Show all"; phone gets the
 same tabs. Pages kept being built as one long scroll until this was written
-down (40 files are on the `KNOWN` ratchet in `scripts/page-layout-lint.ts`;
+down (40 files are on the `KNOWN` ratchet in `scripts/lint/page-layout-lint.ts`;
 it only shrinks).
 
 **The rules are a build failure, not prose to remember. Run `npm run tokens`.**
@@ -75,8 +75,8 @@ directory under a `(counter)` route group holding a `page.tsx` without a
 `get*SectionPromises(...)` streaming shape (six routes are exempted by name —
 the order-detail, alerts and menu-item pairs, each because all of its sections
 come from a single load; the list and the reason for each are in
-`scripts/counter-lint.ts`). It has documented holes (regex, not an AST) — see
-`DESIGN.md` and the module comment in `scripts/counter-lint.ts`.
+`scripts/lint/counter-lint.ts`). It has documented holes (regex, not an AST) — see
+`DESIGN.md` and the module comment in `scripts/lint/counter-lint.ts`.
 
 Two things the linter cannot check, because they need judgment:
 

@@ -50,7 +50,7 @@ building. The owner reviews mocks before builds.
 ## Check
 
 - `npm run tokens`. `page-too-long` and `fold-holds-a-page` fail the build.
-  Never add a file to `KNOWN` in `scripts/page-layout-lint.ts` to get
+  Never add a file to `KNOWN` in `scripts/lint/page-layout-lint.ts` to get
   green. If you fixed a listed page, delete its line (the check tells you
   with `page-layout-known-stale`).
 - `no-raw-suspense` and `no-empty-dynamic-loading` fail the build if a

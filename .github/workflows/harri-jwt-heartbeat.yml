@@ -28,7 +28,7 @@ jobs:
         id: cron
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
-            npx tsx scripts/heartbeat-harri-jwt.ts
+            npx tsx scripts/sync/heartbeat-harri-jwt.ts
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           HARRI_COGNITO_CLIENT_ID: ${{ secrets.HARRI_COGNITO_CLIENT_ID }}

@@ -16,7 +16,7 @@ on:
       - 'next.config.ts'
       - 'tailwind.config.ts'
       - 'postcss.config.mjs'
-      - 'scripts/check-bundle-size.ts'
+      - 'scripts/lint/check-bundle-size.ts'
       - '.github/workflows/bundle-budget.yml'
   pull_request:
     branches: [main]
@@ -28,7 +28,7 @@ on:
       - 'next.config.ts'
       - 'tailwind.config.ts'
       - 'postcss.config.mjs'
-      - 'scripts/check-bundle-size.ts'
+      - 'scripts/lint/check-bundle-size.ts'
       - '.github/workflows/bundle-budget.yml'
   workflow_dispatch:
 
