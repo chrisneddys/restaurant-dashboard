@@ -5,7 +5,9 @@ name: ML Operator Gate Check
 
 on:
   schedule:
-    - cron: '0 14 * * *'
+    # sync-ticker.yml dispatches this at 14:00 UTC with the 6 AM invoice sync,
+    # so they share one database wake. The schedule is only the backup.
+    - cron: '30 15 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +19,35 @@ permissions:
   issues: write
 
 jobs:
+  # A scheduled run is the backup for sync-ticker.yml's dispatch. Skip it when
+  # the ticker's run already started in the last 1200 minutes, so a late
+  # GitHub schedule doesn't wake the database again for work already done.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.recent.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WINDOW_MIN: '1200'
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/ran-recently.sh
+
   gate-check:
+    needs: gate
+    # Runs when the gate was skipped (not a scheduled run) or said run.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

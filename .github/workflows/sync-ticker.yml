@@ -99,8 +99,21 @@ jobs:
               if [ "$h" -eq 14 ] || [ "$h" -eq 20 ] || [ "$h" -eq 2 ]; then
                 pending="$pending invoices-sync.yml"
               fi
-              # Same cadence as staleness-check.yml's cron: every 2 hours.
-              if [ $((h % 2)) -eq 0 ]; then
+              # The nightly jobs, bunched so the database wakes once for them
+              # instead of once each at scattered hours (2026-11-29, Neon
+              # compute). 10:00 UTC (2 AM LA, after close) rides on the Otter
+              # sync above; 11:00 rides on the food-cost sweep, an hour after
+              # that sync lands, which the forecast needs. Each workflow keeps a
+              # later backup schedule that skips itself once this run exists.
+              case "$h" in
+                10) pending="$pending external-signals-sync.yml harri-jwt-heartbeat.yml db-snapshot.yml r2-snapshot.yml" ;;
+                11) pending="$pending ml-nightly.yml cogs-audit.yml retention.yml db-backup.yml" ;;
+                14) pending="$pending ml-operator-gate-check.yml" ;;
+              esac
+              # Every 2 hours, except 12 and 16 UTC (4 and 8 AM LA): every store
+              # is closed and no sync runs then, so those two probes only woke
+              # the database to re-read the 10:00 and 14:00 results.
+              if [ $((h % 2)) -eq 0 ] && [ "$h" -ne 12 ] && [ "$h" -ne 16 ]; then
                 pending="$pending staleness-check.yml"
               fi
             fi

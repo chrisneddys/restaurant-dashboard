@@ -9,14 +9,18 @@ name: ML Nightly (revenue forecast)
 
 on:
   schedule:
-    # 10:00 UTC = 03:00 PT. The Pacific business day ends at 07:00 UTC (PDT) and
-    # otter-sync runs at 08:00, so day D-1 is complete and synced by the time we
-    # train. At 06:00 UTC it was not: the last sync before it was 04:00 UTC =
+    # 11:00 UTC = 03:00 PST, dispatched by sync-ticker.yml an hour after the
+    # 10:00 UTC Otter sync (2 AM LA, after close), so day D-1 is complete and
+    # synced by the time we train. At 06:00 UTC it was not: the last sync before it was 04:00 UTC =
     # 21:00 PT, and this store takes 31.9% of daily net sales after 21:00, so
     # the newest day arrived ~68% written and dragged lag_1 down with it.
     # `trim_incomplete_trailing_days` guards the winter edge, when PST pushes
     # the close to 08:00 UTC and the 08:00 sync can just miss it.
-    - cron: '0 10 * * *'
+    # sync-ticker.yml dispatches this at 11:00 UTC (3 AM LA) with the food-cost
+    # sweep and the other nightly jobs, so one database wake serves them all
+    # (moved 2026-11-29 to cut Neon compute). The schedule below is only the
+    # backup: the gate job skips it when the ticker's run already happened.
+    - cron: '30 13 * * *'
   workflow_dispatch:
     inputs:
       lookbackDays:
@@ -32,7 +36,35 @@ permissions:
   issues: write
 
 jobs:
+  # A scheduled run is the backup for sync-ticker.yml's dispatch. Skip it when
+  # the ticker's run already started in the last 1200 minutes, so a late
+  # GitHub schedule doesn't wake the database again for work already done.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.recent.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WINDOW_MIN: '1200'
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/ran-recently.sh
+
   forecast:
+    needs: gate
+    # Runs when the gate was skipped (not a scheduled run) or said run.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

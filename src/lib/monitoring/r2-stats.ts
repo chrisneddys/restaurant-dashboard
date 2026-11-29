@@ -69,7 +69,7 @@ export async function collectR2Stats(): Promise<R2BucketStats> {
   return { totalBytes, objectCount, byPrefix }
 }
 
-// Daily cron writes one snapshot at 04:00 UTC, so a 5-minute cache is
+// Daily cron writes one snapshot (sync-ticker, 10:00 UTC), so a 5-minute cache is
 // invisible while collapsing the per-request roundtrip.
 async function getLatestR2SnapshotUncached() {
   const row = await prisma.r2BucketSnapshot.findFirst({ orderBy: { capturedAt: "desc" } })
