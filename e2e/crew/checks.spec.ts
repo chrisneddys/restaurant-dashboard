@@ -30,30 +30,12 @@ async function signIn(page: Page, pin = CREW_PIN) {
   for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click()
 }
 
-/** A real JPEG, drawn in the page, so the app's resize step has something to decode. */
-async function jpeg(page: Page): Promise<Buffer> {
-  const b64 = await page.evaluate(async () => {
-    const c = document.createElement("canvas")
-    c.width = 64
-    c.height = 48
-    const g = c.getContext("2d")!
-    g.fillStyle = "#c33"
-    g.fillRect(0, 0, 64, 48)
-    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), "image/jpeg", 0.9))
-    const bytes = new Uint8Array(await blob.arrayBuffer())
-    let s = ""
-    for (const x of bytes) s += String.fromCharCode(x)
-    return btoa(s)
-  })
-  return Buffer.from(b64, "base64")
-}
-
+/** A photo task through the live camera: Chromium's fake camera stands in for the phone's. */
 async function takePhoto(page: Page) {
-  const task = photoTask(page)
-  const file = await jpeg(page)
-  const chooser = page.waitForEvent("filechooser")
-  await task.click()
-  await (await chooser).setFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: file })
+  await photoTask(page).click()
+  const shutter = page.getByRole("button", { name: "Take photo", exact: true })
+  await expect(shutter).toBeEnabled()
+  await shutter.click()
   await page.getByRole("button", { name: "Looks good, mark done" }).click()
 }
 
