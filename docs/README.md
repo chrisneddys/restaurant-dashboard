@@ -30,7 +30,7 @@ and the module comment at the top of each one says what it does and how to run i
 
 | Folder | What is in it |
 | --- | --- |
-| `lint/` | Build-time checks: Counter rules (`npm run tokens`), page layout, bundle budget, branch drift, and the guard that stops `db:reset` running against a non-local database |
+| `lint/` | Build-time checks: Counter rules (`npm run tokens`), README and diagram drift (`npm run readme:check`), page layout, bundle budget, branch drift, and the guard that stops `db:reset` running against a non-local database |
 | `sync/` | Otter and Harri syncs, the Otter order-details drain, and token refresh and heartbeat jobs (most run from workflows) |
 | `cron/` | Workflow support: the COGS sweep, the usage roll-up, `run-as-job`, and the failure and recovery reporters |
 | `backfill/` | One-time and repeatable backfills (Otter, Harri, COGS, invoices, embeddings, forecasts) |
@@ -39,6 +39,7 @@ and the module comment at the top of each one says what it does and how to run i
 | `maintenance/` | Data repairs and reprocessing for invoices, SKUs and canonical ingredient costs. Dry-run by default |
 | `perf/` | Route timing, query counts and phone navigation measurements |
 | `shots/` | Screenshot helpers and the fidelity report renderer |
+| `readme-art/` | The generator for the README's drawings in `.github/assets/` (`node scripts/readme-art/gen.mjs`) |
 | `smoke/` | Live smoke tests for R2, the vector database, and Ask's answer block |
 | `eval-chat/`, `eval-llm/`, `eval-ingredient-match/` | Model evaluation harnesses and their recorded runs |
 | `harri-rotation/` | systemd units and notes for the machine that rotates the Harri token |

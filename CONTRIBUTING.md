@@ -12,7 +12,7 @@ Thanks for your interest. This code runs a live restaurant business, so a few ru
 ## Quality gate
 
 ```bash
-npm test && npm run tokens && npm run lint:hooks && npx tsc --noEmit && npm run typecheck:scripts && npm run build
+npm test && npm run tokens && npm run readme:check && npm run lint:hooks && npx tsc --noEmit && npm run typecheck:scripts && npm run build
 ```
 
 - `npm run typecheck:scripts` is part of the gate on purpose: `scripts/` sits outside the main tsconfig, so `tsc --noEmit` alone misses a broken import there.

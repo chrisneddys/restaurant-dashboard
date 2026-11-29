@@ -53,7 +53,7 @@ Two drawings, both made from the code: how a request is served, and how data get
   <img src=".github/assets/arch-pipeline-light.svg" alt="The background pipeline. GitHub Actions runs 22 scheduled workflows, kept on time by sync-ticker.yml: a nightly pg_dump to Cloudflare R2; Node sync scripts that pull Otter and Harri and write rows to Postgres; the nightly Python job in ml/, which pulls PredictHQ events and Open-Meteo weather, reads history and writes forecasts and anomaly flags back; and curl calls to the app's cron routes, signed with CRON_SECRET. The invoice sync route reads the Microsoft 365 mailbox; OpenAI gpt-4.1-mini reads each invoice first and Gemini 2.5 Flash is the backup and second read." width="100%">
 </picture>
 
-- **Pages only read.** Twenty-two scheduled GitHub Actions workflows keep the database current. Each one either calls a cron route protected by `CRON_SECRET` or runs a script, with heavy syncs fanned out one job per store. A page request reads and aggregates rows. It never waits on a third-party API or a model.
+- **Pages only read.** GitHub Actions runs 22 scheduled workflows that keep the database current. Each one either calls a cron route protected by `CRON_SECRET` or runs a script, with heavy syncs fanned out one job per store. A page request reads and aggregates rows. It never waits on a third-party API or a model.
 - **Forecasts are rows.** The Python pipeline in [`ml/`](ml/) runs nightly. It trains XGBoost models for daily revenue, hourly orders and menu-item demand, adds conformal intervals (MAPIE), reconciles the forecasts across levels, flags days that land outside their own band, and writes everything back to the database. Models are held against a seasonal-naive baseline, and a daily check scores the forecasts against what actually happened. New stores move from `pre_open` to `warming_up` to `ready`, borrowing from an established store's history until they have their own.
 - **One tenant boundary.** Every query is scoped by `accountId`. Owners see their own account, and a `DEVELOPER` role sits above `OWNER` for the admin pages.
 - **One figure, one function.** A number shown on two pages comes from a single helper in `src/lib/counter/`, and each route has one adapter that streams its sections.
@@ -142,13 +142,14 @@ Production setup: [`docs/deployment.md`](docs/deployment.md).
 A change is done when this whole command passes:
 
 ```bash
-npm test && npm run tokens && npm run lint:hooks && npx tsc --noEmit && npm run typecheck:scripts && npm run build
+npm test && npm run tokens && npm run readme:check && npm run lint:hooks && npx tsc --noEmit && npm run typecheck:scripts && npm run build
 ```
 
 | Check | Command | What it covers |
 | --- | --- | --- |
 | Unit and contract tests | `npm test` | ~500 Vitest files: money math, adapters with Prisma mocked, cron auth, components, both themes |
 | Design rules | `npm run tokens` | Counter's lint on every dashboard, phone and component file |
+| README and diagrams | `npm run readme:check` | Local links resolve, every service and scheduled workflow is documented, and the stack's versions match `package.json` |
 | React rules | `npm run lint:hooks` | Hooks and React Compiler rules, with a warning budget that only goes down |
 | Types | `npx tsc --noEmit` · `npm run typecheck:scripts` | The app, plus `scripts/`, which sits outside the main tsconfig |
 | Browser tests | `npm run e2e` | Playwright desktop, mobile and crew flows with accessibility sweeps, run against a seeded database |

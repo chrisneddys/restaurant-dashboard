@@ -25,7 +25,11 @@ on:
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
       - 'e2e/**'
-      - '.github/workflows/ci.yml'
+      - '.github/workflows/**'
+      - '.github/assets/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/README.md'
   # Work reaches main by direct push here as often as by PR, and a
   # pull_request-only trigger means those commits are never checked at all.
   push:
@@ -46,7 +50,11 @@ on:
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
       - 'e2e/**'
-      - '.github/workflows/ci.yml'
+      - '.github/workflows/**'
+      - '.github/assets/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/README.md'
   workflow_dispatch:
 
 concurrency:
@@ -102,6 +110,11 @@ jobs:
         # the build" -- it needs the full-history checkout above (C2 fix) or
         # it fails loudly for the wrong reason instead.
         run: npm run tokens
+      - name: README and diagrams
+        # Local links resolve, every outside service is in README.md and the
+        # architecture drawings, docs/README.md lists every scheduled workflow,
+        # and the stack's major versions match package.json.
+        run: npm run readme:check
 
   e2e:
     # The click-through suite under e2e/ (desktop + mobile, including the axe

@@ -26,6 +26,7 @@
     "eval:llm": "DOTENV_CONFIG_PATH=.env.local tsx -r dotenv/config -r ./scripts/lib/server-only-shim.cjs scripts/eval-llm/run.ts",
     "eval:ingredient-match": "tsx scripts/eval-ingredient-match/run.ts",
     "tokens": "tsx scripts/lint/counter-lint.ts",
+    "readme:check": "tsx scripts/lint/readme-check.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "lint:hooks": "eslint src --max-warnings 59",
