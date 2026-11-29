@@ -133,7 +133,7 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
 .sc-dlg__h h1 { margin: 0; min-width: 0; font-size: var(--ct-t-xl); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; align-self: center; }
 .sc-time { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: var(--ct-r); background: var(--ct-paper); border: 1px solid var(--ct-line); }
 .sc-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.sc-clock input { flex: 1 1 120px; }
+.sc-clock input { flex: 1 1 132px; }
 .sc-time > .sc-sub, .sc-dlg__row > .sc-sub { min-width: 0; overflow-wrap: anywhere; }
 .sc-slides { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .sc-slide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-width: 0; padding: 6px; border-radius: var(--ct-r); background: var(--ct-paper); border: 1px solid var(--ct-line); }
@@ -183,6 +183,7 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
 /* a thumb, not a mouse: 44px to press, and 16px type in a field so an iPhone doesn't zoom in and leave the page wider than the screen */
 @media (pointer: coarse), (max-width: 760px) {
   .sc-chip, .sc-note__in button { min-height: 44px; }
+  .sc-note__in button { min-width: 44px; }
   .sc-icon { width: 44px; height: 44px; }
   .sc-field input, .sc-field select, .sc-secs input, .sc-clock input { font-size: 16px; min-height: 44px; }
   .sc-secs input { width: 68px; }
@@ -196,6 +197,7 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
    while a picture is picked, its bar sits above the tab bar, in reach from the pictures and from every TV. */
 @media (max-width: 760px) {
   .sc-pick { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 38; }
-  .sc-pick > span { min-width: 0; overflow-wrap: anywhere; }
-  .sc:has(.sc-pick) { padding-bottom: 150px; }
+  /* two lines at most, so the bar keeps one height and the room left under the page always clears it */
+  .sc-pick > span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .sc:has(.sc-pick) { padding-bottom: 220px; }
 }
