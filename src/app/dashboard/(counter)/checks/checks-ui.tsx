@@ -137,11 +137,20 @@ export function Thumbs({ photos, caption }: { photos: PhotoRef[]; caption: strin
   )
 }
 
+/**
+ * One photo large. It opens on the small copy the tile just drew (already in
+ * the browser's cache, so it shows at once) and swaps to the full photo when
+ * that has arrived, instead of an empty box for the second the full one takes.
+ */
 export function Lightbox({ photo, caption, onClose, src }: { photo: PhotoRef; caption: string; onClose: () => void; src?: string }) {
+  const full = src ?? photoSrc(photo.id)
+  const small = `${full}${full.includes("?") ? "&" : "?"}size=thumb`
+  const [sharp, setSharp] = useState(false)
   return (
     <ModalDialog className="ck-lightbox" aria-label={`${photo.section} photo`} onClose={onClose} onClick={onClose}>
       <figure onClick={(e) => e.stopPropagation()}>
-        <img src={src ?? photoSrc(photo.id)} alt={`${photo.section} photo, ${caption}`} />
+        <img src={sharp ? full : small} alt={`${photo.section} photo, ${caption}`} />
+        {!sharp && <img src={full} alt="" hidden onLoad={() => setSharp(true)} />}
         <figcaption>
           <span>
             <b>{photo.section}</b> <span className="ck-meta">· {caption}</span>
