@@ -33,6 +33,19 @@ const nextConfig: NextConfig = {
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     remotePatterns: [],
   },
+  // Files in `public/` get Vercel's default `max-age=0, must-revalidate`, so a
+  // phone asked again for every picture on every page view and waited a round
+  // trip before drawing it. These are stock pictures that change only with a
+  // deploy: keep them a week, and for a month after that show the copy on
+  // hand at once while checking for a new one in the background.
+  async headers() {
+    const keep = [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }]
+    return [
+      { source: "/menu-photos/:file*", headers: keep },
+      { source: "/ingredient-photos/:file*", headers: keep },
+      { source: "/:file(checks-logo|logo|logo-stacked|logo-wordmark).png", headers: keep },
+    ]
+  },
   compress: true,
   generateEtags: true,
   poweredByHeader: false,
