@@ -6,7 +6,7 @@
 export const MIN_PHOTO_KEEP_DAYS = 3
 export const MAX_PHOTO_KEEP_DAYS = 365
 /** What a new account starts with, and what the setting suggests. */
-export const DEFAULT_PHOTO_KEEP_DAYS = 7
+export const DEFAULT_PHOTO_KEEP_DAYS = 90
 
 /**
  * Mark rows with any photo the cleanup already deleted treated as having no

@@ -44,7 +44,7 @@ model Account {
   /// Days a crew check photo (and its small copy) is kept in storage before
   /// the nightly retention job deletes it; the check record stays. Null keeps
   /// photos forever. Edited on Store checks > Links & email.
-  checkPhotoKeepDays Int? @default(7)
+  checkPhotoKeepDays Int? @default(90)
 
   users                         User[]
   stores                        Store[]
