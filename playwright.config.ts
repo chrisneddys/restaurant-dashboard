@@ -94,7 +94,13 @@ export default defineConfig({
     {
       name: "crew",
       testDir: "./e2e/crew",
-      use: { ...devices["Pixel 7"] },
+      // Task photos come from a live camera view (getUserMedia), so the
+      // phone gets Chromium's fake camera with permission already granted.
+      use: {
+        ...devices["Pixel 7"],
+        permissions: ["camera"],
+        launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+      },
     },
     {
       name: "fidelity",
