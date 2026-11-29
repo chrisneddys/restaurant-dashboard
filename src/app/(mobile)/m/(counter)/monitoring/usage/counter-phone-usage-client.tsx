@@ -10,9 +10,12 @@ import { UsageView } from "@/app/dashboard/(counter)/admin/monitoring/usage/usag
 export function CounterPhoneUsageClient({
   sections,
   tab,
+  canEdit,
 }: {
   sections: SectionSources<UsageSections>
   tab: UsageTab
+  /** A developer may type key end dates and Vercel's own CPU figure. */
+  canEdit: boolean
 }) {
   const { pending } = useCounterTransition()
   return (
@@ -21,7 +24,7 @@ export function CounterPhoneUsageClient({
         <h2 className="mtitle">Usage</h2>
         <p className="msub">Limits, sources and outside services</p>
       </div>
-      <UsageView sections={sections} tab={tab} base="/m/monitoring/usage" pending={pending} />
+      <UsageView sections={sections} tab={tab} base="/m/monitoring/usage" pending={pending} canEdit={canEdit} />
     </>
   )
 }

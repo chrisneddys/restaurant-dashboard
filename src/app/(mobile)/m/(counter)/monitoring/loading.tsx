@@ -3,17 +3,17 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** The phone's monitoring loading boundary — the three entries the client renders. */
+/** Mirrors the top of the real page's first tab: same sections and order. */
 export default function MobileMonitoringLoading() {
   return (
     <>
-      <Section bare title="Monitoring" data={loading()}>
+      <Section bare title="Is everything running?" data={loading()}>
         {() => null}
       </Section>
-      <Section bare title="The figures" data={loading()}>
+      <Section title="Where your data comes from" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Subsystems" data={loading()}>
+      <Section title="Is my data fresh?" data={loading()}>
         {() => null}
       </Section>
     </>

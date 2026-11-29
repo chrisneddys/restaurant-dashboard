@@ -10,9 +10,12 @@ import { UsageView } from "./usage-ui"
 export function CounterUsageClient({
   sections,
   tab,
+  canEdit,
 }: {
   sections: SectionSources<UsageSections>
   tab: UsageTab
+  /** A developer may type key end dates and Vercel's own CPU figure. */
+  canEdit: boolean
 }) {
   usePageChrome({
     leaf: "Usage",
@@ -24,7 +27,7 @@ export function CounterUsageClient({
       <PageHead title="Usage" sub="Developer-facing · limits, sources, outside services">
         <SubNav items={MONITORING_TABS} label="Monitoring" />
       </PageHead>
-      <UsageView sections={sections} tab={tab} base="/dashboard/admin/monitoring/usage" pending={pending} />
+      <UsageView sections={sections} tab={tab} base="/dashboard/admin/monitoring/usage" pending={pending} canEdit={canEdit} />
     </>
   )
 }

@@ -4,8 +4,9 @@
  * Called from the nightly retention job (`/api/cron/retention`).
  */
 export const USAGE_HOUR_DAYS = 35
-/** The stores' time zone: a "day" on the Usage page is a store day. */
-export const USAGE_TIME_ZONE = "America/Los_Angeles"
+import { USAGE_TIME_ZONE } from "./store-day"
+
+export { USAGE_TIME_ZONE }
 
 type RawClient = {
   $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<number>

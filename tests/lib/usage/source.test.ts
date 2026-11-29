@@ -26,6 +26,10 @@ const CASES: [string, string | null, string][] = [
   ["/dashboard/checks", null, "dashboard"],
   ["/m/checks/today", null, "phone"],
   ["/television", null, "other"],
+  ["/m.rsc", null, "phone"],
+  ["/tv.rsc", null, "tv"],
+  ["/checks/XY12.rsc", null, "crew"],
+  ["/dashboard.rsc?_rsc=abc", null, "dashboard"],
 ]
 
 describe("sourceOf", () => {

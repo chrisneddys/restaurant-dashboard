@@ -634,3 +634,47 @@ describe.each(THEMES)("counter tokens — %s", (theme) => {
     expect(CSS).not.toMatch(/prefers-color-scheme/)
   })
 })
+
+/**
+ * The Usage page's six source colours (`--ct-src-*`). They sit side by side in
+ * one stacked bar and one flow drawing, so every pair must differ in
+ * lightness — not hue alone — in both themes and under every vision model,
+ * and none may vanish into the card it is drawn on.
+ */
+describe.each(THEMES)("usage source colours — %s", (theme) => {
+  const SOURCES = ["--ct-src-dash", "--ct-src-sync", "--ct-src-tv", "--ct-src-phone", "--ct-src-crew", "--ct-src-ask"]
+  const toOklch = converter("oklch")
+
+  it.each(["normal", "protanopia", "deuteranopia", "tritanopia"] as const)(
+    "every pair is at least 8 lightness points apart (%s)",
+    (vision) => {
+      const t = parseTokens(CSS, theme)
+      const l = SOURCES.map((n) => toOklch(DEFICIENCIES[vision](colorOf(t, n))).l ?? 0)
+      for (let i = 0; i < l.length; i++)
+        for (let j = i + 1; j < l.length; j++)
+          expect(Math.abs(l[i] - l[j]), `${SOURCES[i]} vs ${SOURCES[j]}`).toBeGreaterThanOrEqual(0.08)
+    },
+  )
+
+  it("the calendar's four shades step clearly toward the ink, and the day's number reads on each", () => {
+    const t = parseTokens(CSS, theme)
+    const heat = [1, 2, 3, 4].map((n) => colorOf(t, `--ct-heat-${n}`))
+    const ink = toOklch(colorOf(t, "--ct-ink")).l ?? 0
+    const l = heat.map((c) => toOklch(c).l ?? 0)
+    for (let i = 1; i < l.length; i++) {
+      // Each step lies further toward the ink than the one before.
+      expect(Math.abs(ink - l[i]), `heat-${i + 1}`).toBeLessThan(Math.abs(ink - l[i - 1]) - 0.12)
+    }
+    heat.forEach((c, i) => {
+      const text = colorOf(t, i < 2 ? "--ct-ink" : "--ct-surface")
+      expect(wcagContrast(c, text), `heat-${i + 1}`).toBeGreaterThanOrEqual(4.5)
+    })
+  })
+
+  it("each clears 1.5:1 against the card it is drawn on", () => {
+    const t = parseTokens(CSS, theme)
+    for (const n of SOURCES) {
+      expect(wcagContrast(colorOf(t, n), colorOf(t, "--ct-surface")), n).toBeGreaterThanOrEqual(1.5)
+    }
+  })
+})
