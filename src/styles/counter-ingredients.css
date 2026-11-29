@@ -1,0 +1,185 @@
+/*
+ * Ingredients made plain (desk and phone): the head with its costed ring,
+ * the price-move photo cards, the price lines, the pantry cards, the spend
+ * ring and the invoice-to-plate map.
+ *
+ * Colours are Counter tokens only (the alias layer in counter.css). A price
+ * that went UP is the bad one, because this is what the restaurant pays.
+ * Each block lays itself out from its own width (container queries), so the
+ * same markup is right on the desk and the phone.
+ *
+ * Motion: rings fill, lines draw, bars and cards rise once, chips fade the
+ * cards that do not match; transform, opacity and stroke offsets only,
+ * timed by the --ct-dur-* tokens that the reduced-motion rule zeroes. The
+ * map's dots loop, so they run only under no-preference as well.
+ */
+
+.ig-photo{border-radius:6px}
+
+/* ---- head ---- */
+.cu-card.ig-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;container:ig-head/inline-size}
+.ig-head__body{display:grid;gap:10px;min-width:0}
+@container ig-head (max-width:460px){
+  .cu-card.ig-head{grid-template-columns:minmax(0,1fr)}
+  .ig-ring{width:84px;height:84px}
+}
+.ig-ring{flex:none}
+.ig-ring__trk{fill:none;stroke:var(--line);stroke-width:9}
+.ig-ring__v{fill:none;stroke-width:9;stroke-linecap:round;stroke-dashoffset:var(--ig-to);animation:ig-ring calc(var(--ct-dur-rise)*3) var(--ease) both}
+.ig-ring--good .ig-ring__v{stroke:var(--good)}
+.ig-ring--warn .ig-ring__v{stroke:var(--warn)}
+.ig-ring--bad .ig-ring__v{stroke:var(--bad)}
+@keyframes ig-ring{from{stroke-dashoffset:var(--ig-c)}}
+.ig-ring__n{fill:var(--ink);font-weight:700;text-anchor:middle;dominant-baseline:middle;font-variant-numeric:tabular-nums}
+.ig-ring__sub{fill:var(--ink-2);text-anchor:middle}
+
+/* ---- layout helpers ---- */
+.ig-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px;align-items:start;min-width:0}
+.ig-stack{display:grid;gap:8px;min-width:0}
+.ig-note{margin:0;font-size:var(--t-cap);color:var(--ink-3)}
+.ig-more{all:unset;cursor:pointer;justify-self:start;font-weight:600;font-size:var(--t-body);color:var(--accent)}
+.ig-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.is-up{color:var(--bad)}
+.is-down{color:var(--good)}
+
+/* ---- price-move cards ---- */
+.ig-movers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;container:ig-movers/inline-size}
+@media (max-width:1100px){.ig-movers{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,46%);overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:2px}}
+.ig-mv{all:unset;box-sizing:border-box;cursor:pointer;display:grid;align-content:start;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;scroll-snap-align:start;min-width:0;
+  animation:ct-entry var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--i,0)*var(--ct-dur-step));transition:transform var(--ct-dur-tap) var(--ct-ease-spring),border-color var(--ct-dur-quick) var(--ease)}
+@media (hover:hover){.ig-mv:hover{transform:translateY(-2px);border-color:var(--line-strong)}}
+.ig-mv:active{transform:scale(.97)}
+.ig-mv:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ig-mv__ph{position:relative;display:block}
+.ig-mv__ph .mi-photo{border-radius:0;box-shadow:none}
+.ig-chip{position:absolute;top:8px;left:8px;font-size:var(--t-cap);font-weight:600;padding:2px 7px;border-radius:5px;background:var(--surface)}
+.ig-chip.is-up{background:var(--bad-wash)}
+.ig-chip.is-down{background:var(--good-wash)}
+.ig-mv__b{display:grid;gap:3px;padding:9px 10px 11px;min-width:0}
+.ig-mv__nm{font-weight:600;line-height:1.2}
+.ig-mv__money{font-size:var(--t-lg);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.ig-mv__money small{font-size:var(--t-cap);font-weight:400;color:var(--ink-2)}
+.ig-mv__sub{font-size:var(--t-cap);color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+/* ---- price lines ---- */
+.ig-spark{display:block;width:100%;max-width:140px;height:auto;overflow:visible}
+.ig-spark__area{opacity:.12;animation:ig-fade var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise)*1.5)}
+.ig-spark__line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0;animation:ig-draw calc(var(--ct-dur-rise)*2.4) var(--ease) both}
+.ig-spark.is-up .ig-spark__line,.ig-line.is-up .ig-line__path{stroke:var(--bad)}
+.ig-spark.is-down .ig-spark__line,.ig-line.is-down .ig-line__path{stroke:var(--good)}
+.ig-spark.is-up .ig-spark__area,.ig-spark.is-up .ig-spark__end,.ig-line.is-up .ig-line__area,.ig-line.is-up .ig-line__end{fill:var(--bad)}
+.ig-spark.is-down .ig-spark__area,.ig-spark.is-down .ig-spark__end,.ig-line.is-down .ig-line__area,.ig-line.is-down .ig-line__end{fill:var(--good)}
+@keyframes ig-draw{from{stroke-dashoffset:1}}
+@keyframes ig-fade{from{opacity:0}}
+
+.cu-card.ig-detail{grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:start;container:ig-detail/inline-size;animation:ct-entry var(--ct-dur-rise) var(--ease) both}
+@container ig-detail (max-width:560px){.cu-card.ig-detail{grid-template-columns:minmax(0,1fr)}}
+.ig-detail__body{display:grid;gap:10px;min-width:0}
+.ig-detail__nm{margin:0;font-family:var(--display);font-size:var(--t-lg)}
+.ig-detail__sub{margin:0;font-size:var(--t-cap);color:var(--ink-2)}
+.ig-detail__sub a{color:var(--accent);font-weight:600}
+.ig-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ig-facts>div{background:var(--paper);border-radius:var(--r-sm);padding:8px 10px;min-width:0}
+.ig-facts b{display:block;font-size:var(--t-mid);font-variant-numeric:tabular-nums}
+.ig-facts small{display:block;color:var(--ink-2);font-size:var(--t-cap)}
+.ig-line{display:block;width:100%;height:auto;overflow:visible}
+.ig-line__grid{stroke:var(--line);stroke-width:1}
+.ig-line__axis{fill:var(--ink-3);font-family:var(--mono);font-size:11px}
+.ig-line__usual{stroke:var(--ink-3);stroke-width:1.2;stroke-dasharray:4 4}
+.ig-line__area{opacity:.09;animation:ig-fade var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise)*2)}
+.ig-line__path{fill:none;stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:0;animation:ig-draw calc(var(--ct-dur-rise)*3) var(--ease) both}
+.ig-line__end{animation:ig-fade var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise)*2.5)}
+
+/* Going up / Coming down: the picked side's knob slides under it. */
+.ig-listhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.ig-seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:2px}
+.ig-seg button{all:unset;cursor:pointer;position:relative;z-index:1;padding:6px 12px;min-height:32px;box-sizing:border-box;text-align:center;font-size:var(--t-body);font-weight:600;color:var(--ink-2);border-radius:4px;transition:color var(--ct-dur-quick) var(--ease)}
+.ig-seg button[aria-pressed="true"]{color:var(--ink)}
+.ig-seg button:focus-visible{outline:2px solid var(--accent)}
+.ig-seg__knob{position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);background:var(--surface);border:1px solid var(--line);border-radius:4px;transition:transform var(--ct-dur-spring) var(--ct-ease-spring)}
+.ig-seg[data-dir="down"] .ig-seg__knob{transform:translateX(100%)}
+
+.ig-prices{list-style:none;margin:0;padding:0;display:grid;container:ig-prices/inline-size}
+.ig-prices>li{border-bottom:1px solid var(--line)}
+.ig-prices>li:last-child{border-bottom:0}
+.ig-pr{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:56px minmax(0,1fr) 120px 84px 92px;gap:4px 14px;align-items:center;padding:9px 6px;border-radius:6px;
+  animation:ct-entry var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--i,0)*var(--ct-dur-step));transition:background var(--ct-dur-quick) var(--ease)}
+@media (hover:hover){.ig-pr:hover{background:var(--paper)}}
+.ig-pr[aria-pressed="true"]{background:var(--accent-wash)}
+.ig-pr:focus-visible{outline:2px solid var(--accent)}
+.ig-pr__ph.mi-photo{width:56px}
+.ig-pr__nm{font-weight:600;min-width:0}
+.ig-pr__nm small,.ig-pr__now small,.ig-pr__mo small{display:block;font-weight:400;font-size:var(--t-cap);color:var(--ink-2)}
+.ig-pr__now,.ig-pr__mo{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+@container ig-prices (max-width:520px){
+  .ig-pr{grid-template-columns:48px minmax(0,1fr) auto}
+  .ig-pr__ph.mi-photo{width:48px;grid-row:span 2}
+  .ig-pr__sp{grid-column:2/-1;grid-row:3}
+  .ig-pr__sp .ig-spark{max-width:none}
+  .ig-pr__now{grid-column:3;grid-row:1}
+  .ig-pr__mo{grid-column:2/-1;grid-row:2;text-align:left}
+  .ig-pr__mo small{display:inline;margin-left:4px}
+}
+
+/* ---- pantry ---- */
+.ig-chips{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:640px){.ig-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}}
+.ig-chips button{all:unset;cursor:pointer;white-space:nowrap;font-size:var(--t-body);font-weight:600;padding:6px 12px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);background:var(--surface);
+  transition:background var(--ct-dur-quick) var(--ease),color var(--ct-dur-quick) var(--ease),transform var(--ct-dur-tap) var(--ease)}
+.ig-chips button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.ig-chips button:active{transform:scale(.95)}
+.ig-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ig-pantry{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+@media (max-width:640px){.ig-pantry{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+.ig-pi{min-width:0;animation:ct-entry var(--ct-dur-rise) var(--ease) both;animation-delay:calc(min(var(--i,0),12)*var(--ct-dur-step)*.6);transition:opacity var(--ct-dur-step) var(--ease),transform var(--ct-dur-step) var(--ease),filter var(--ct-dur-step) var(--ease)}
+.ig-pi[data-dim="true"]{opacity:.2;transform:scale(.96);filter:grayscale(1)}
+.ig-pi__a{display:grid;height:100%;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;color:inherit;text-decoration:none}
+.ig-pi__a .mi-photo{border-radius:0;box-shadow:none}
+.ig-pi__a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover){.ig-pi__a:hover{border-color:var(--line-strong)}}
+.ig-pi__b{display:grid;gap:2px;padding:8px 10px 10px}
+.ig-pi__nm{font-weight:600;line-height:1.25}
+.ig-pi__c{font-size:var(--t-body);font-variant-numeric:tabular-nums}
+.ig-pi__u{display:flex;gap:3px;margin-top:4px}
+.ig-pi__u i{height:5px;flex:1;border-radius:2px;background:var(--line)}
+.ig-pi__u i[data-on="true"]{background:var(--accent);transform-origin:left;animation:ct-bar-grow var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise) + var(--j,0)*var(--ct-dur-step)*.5)}
+.ig-pi__r{font-size:var(--t-micro);color:var(--ink-3)}
+
+/* ---- spend ring ---- */
+.ig-mix{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;container:ig-mix/inline-size}
+.ig-mix__arc{fill:none;stroke-width:16;animation:ig-fade var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--i,0)*var(--ct-dur-step)*1.5)}
+.ig-mix__key{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:var(--t-body);min-width:0}
+.ig-mix__key li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center}
+.ig-mix__key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ig-mix__key b{font-weight:600;font-variant-numeric:tabular-nums}
+.ig-mix__key i{width:10px;height:10px;border-radius:3px;background:var(--ig-t)}
+.ig-mix__arc{stroke:var(--ig-t)}
+.ig-t--1{--ig-t:var(--ct-mx-1)}
+.ig-t--2{--ig-t:var(--ct-mx-2)}
+.ig-t--3{--ig-t:var(--ct-mx-3)}
+.ig-t--4{--ig-t:var(--ct-mx-4)}
+.ig-t--5{--ig-t:var(--ct-gp-2)}
+.ig-t--warn{--ig-t:var(--warn)}
+.ig-t--rest{--ig-t:var(--line-strong)}
+
+/* ---- invoice-to-plate map: wide on a desk, tall in a narrow block ---- */
+.ig-flow{container:ig-flow/inline-size;min-width:0}
+.ig-flow svg{display:block;width:100%;height:auto;overflow:visible}
+.ig-flow__tall{display:none}
+@container ig-flow (max-width:560px){.ig-flow__wide{display:none}.ig-flow svg.ig-flow__tall{display:block;max-width:360px;margin:0 auto}}
+.ig-flow__pipe{fill:none;stroke:var(--line-strong);stroke-width:2}
+.ig-flow__box{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.ig-flow__hub{fill:var(--accent-wash);stroke:var(--accent);stroke-width:1.2}
+.ig-flow__lbl{fill:var(--ink);font-weight:600;font-size:13px}
+.ig-flow__sub{fill:var(--ink-2);font-size:12px}
+.ig-flow__lbl--sm{font-size:11px}
+.ig-flow__dot{fill:var(--accent);display:none}
+@media (prefers-reduced-motion:no-preference){.ig-flow__dot{display:inline}}
+
+/* ---- fix ---- */
+.ig-fixes{list-style:none;margin:0;padding:0;display:grid}
+.ig-fixes li{display:grid;gap:2px;padding:10px 0 10px 14px;border-top:1px solid var(--line);position:relative}
+.ig-fixes li:first-child{border-top:0}
+.ig-fixes li::before{content:"";position:absolute;left:0;top:16px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.ig-fixes li[data-tone="bad"]::before{background:var(--bad)}
+.ig-fixes span{font-size:var(--t-body);color:var(--ink-2)}
