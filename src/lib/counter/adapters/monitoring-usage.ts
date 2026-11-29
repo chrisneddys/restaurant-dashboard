@@ -9,6 +9,7 @@ import { storeDay, USAGE_TIME_ZONE } from "@/lib/usage/store-day"
 
 export { storeDay }
 import { parsePending } from "@/lib/usage/rollup"
+import { SERVICES } from "@/lib/usage/service-list"
 import type { SectionData } from "@/lib/counter/section-data"
 import { mapReady } from "@/lib/counter/section-data"
 import { awaitSections, classify, guardSection, type StreamedSections } from "./types"
@@ -64,25 +65,6 @@ const SOURCE_HOW: Record<Src, string> = {
   ask: "Questions typed or spoken into Ask.",
 }
 
-/** The outside services the app calls. `out` is the meter's name for it. */
-const SERVICES: { id: string; name: string; use: string; billed?: boolean }[] = [
-  { id: "vercel", name: "Vercel", use: "Runs the app: every page, sync and TV check-in." },
-  { id: "neon", name: "Neon", use: "The database.", billed: true },
-  { id: "upstash", name: "Upstash Redis", use: "Saved answers, request limits and TV check-ins." },
-  { id: "r2", name: "Cloudflare R2", use: "Check photos, TV pictures, invoice files and nightly backups." },
-  { id: "openai", name: "OpenAI", use: "Ask, thread titles, voice notes and ingredient matching.", billed: true },
-  { id: "gemini", name: "Google Gemini", use: "Reads invoice PDFs into line items.", billed: true },
-  { id: "resend", name: "Resend", use: "Missed-check alerts, invites and price alerts by email." },
-  { id: "pusher", name: "Pusher", use: "Tells each TV the moment its pictures change." },
-  { id: "github", name: "GitHub Actions", use: "Runs every scheduled sync and the nightly forecast." },
-  { id: "microsoft", name: "Microsoft 365", use: "Reads the invoice mailbox." },
-  { id: "otter", name: "Otter", use: "Sales, orders, menu items and ratings." },
-  { id: "harri", name: "Harri", use: "Labor hours, positions and time-clock alerts." },
-  { id: "predicthq", name: "PredictHQ", use: "Local events that feed the sales forecast." },
-  { id: "open-meteo", name: "Open-Meteo", use: "Weather for the forecast." },
-  { id: "shop", name: "Shop site", use: "Shop orders and refunds." },
-]
-
 const STATUS_WORD: Record<LimitStatus, string> = { ok: "Fine", watch: "Watch", act: "Act now" }
 const STATUS_TONE: Record<LimitStatus, "good" | "warn" | "bad"> = { ok: "good", watch: "warn", act: "bad" }
 const RANK: Record<LimitStatus, number> = { ok: 0, watch: 1, act: 2 }
@@ -126,7 +108,7 @@ const storeHour = (at: Date): number =>
 type DayRow = { day: string; source: string; metric: string; value: number }
 type HourRow = { hour: Date; source: string; value: number }
 type ReadingRow = { service: string; metric: string; value: number; ok: boolean; note: string | null; capturedAt: Date }
-type KeyRow = { service: string; label: string; endsAt: Date | null; note: string | null }
+type KeyRow = { id: string; service: string; label: string; endsAt: Date | null; note: string | null }
 
 interface UsageData {
   now: Date
@@ -139,7 +121,12 @@ interface UsageData {
   connections: number | null
   tvSockets: number | "off" | null
   pendingSeen: boolean
+  /** Redis held more waiting flushes than one read takes, so today is short by the oldest of them. */
+  pendingCapped?: boolean
 }
+
+/** Waiting flushes read per page view: the newest ones, in one command. */
+export const PENDING_READ = 1000
 
 async function loadUsage(now = new Date()): Promise<UsageData> {
   const today = storeDay(now)
@@ -172,7 +159,7 @@ async function loadUsage(now = new Date()): Promise<UsageData> {
       FROM "ServiceUsage"
       ORDER BY "service", "metric", "capturedAt" DESC
     `),
-    prisma.serviceKey.findMany({ select: { service: true, label: true, endsAt: true, note: true } }),
+    prisma.serviceKey.findMany({ select: { id: true, service: true, label: true, endsAt: true, note: true } }),
     prisma.$queryRaw<{ today: number | null; month: number | null }[]>(Prisma.sql`
       SELECT
         sum("estimatedCostUsd") FILTER (WHERE ("occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE ${USAGE_TIME_ZONE})::date = ${today}::date)::float8 AS today,
@@ -183,7 +170,7 @@ async function loadUsage(now = new Date()): Promise<UsageData> {
     prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
       SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database()
     `).catch(() => null),
-    redis ? redis.lrange(PENDING_KEY, 0, 999).catch(() => null) : Promise.resolve(null),
+    redis ? redis.lrange(PENDING_KEY, -PENDING_READ, -1).catch(() => null) : Promise.resolve(null),
     openTvChannels().catch(() => null),
   ])
 
@@ -208,6 +195,7 @@ async function loadUsage(now = new Date()): Promise<UsageData> {
     connections: conn?.[0]?.n ?? null,
     tvSockets,
     pendingSeen: pending !== null,
+    pendingCapped: pending !== null && pending.length >= PENDING_READ,
   }
 }
 
@@ -322,9 +310,13 @@ function metersOf(d: UsageData, s: Sums): UsageMeter[] {
     } else if (key === "vercel:calls:month") {
       const n = s.monthOf(null, "calls") + s.monthOf(null, "proxyCalls")
       add(limit, n > 0 ? n : null, sinceNote)
-    } else if (key === "resend:sent:day") {
-      const r = own("sentToday")
+    } else if (key === "resend:sent:day" || key === "resend:sent:month") {
+      const r = own(limit.period === "day" ? "sentToday" : "sent")
+      const counted = r ? null : resendCounted(s)
       if (r) add(limit, r.used, r.note)
+      else if (counted && limit.period === "day")
+        add(limit, counted.today, `Counted by the app, for the store day (Resend's own day runs on UTC). ${RESEND_COUNT_NOTE}`)
+      else if (counted) add(limit, counted.month, `${sinceNote} ${RESEND_COUNT_NOTE}`)
     } else if (key === "upstash:commands:month") {
       const r = own("commands")
       const counted = s.monthOf(null, "redisCommands")
@@ -357,6 +349,36 @@ function metersOf(d: UsageData, s: Sums): UsageMeter[] {
 
 const nameOf = (service: string): string => SERVICES.find((x) => x.id === service)?.name ?? service
 
+/**
+ * Resend's emails as the app counted them, for when Resend's own total cannot
+ * be read (its list-emails API wants a full-access key, which is not kept in
+ * GitHub). Every call the app makes to Resend's host is `POST /emails` from
+ * `sendEmail` in `src/lib/checks/email.ts`, so a call that was not refused
+ * (429 or 5xx) is taken as one email. Resend counts each address as an email,
+ * and a check report goes to every owner in one call, so this can read low.
+ * Null before counting began, and when Resend's own figure is there to use.
+ */
+function resendCounted(s: Sums): { today: number; month: number } | null {
+  if (s.byDay.size === 0) return null
+  if (s.reading("resend", "sent") || s.reading("resend", "sentToday")) return null
+  const sent = (n: number, refused: number) => Math.max(0, n - refused)
+  return {
+    today: sent(s.dayAll(s.today, "out:resend"), s.dayAll(s.today, "out:resend:refused")),
+    month: sent(s.monthOf(null, "out:resend"), s.monthOf(null, "out:resend:refused")),
+  }
+}
+
+const RESEND_COUNT_NOTE =
+  "Each call to Resend that was not refused is taken as one email. Resend counts one email per address, and a check report to several owners is one call, so this can read low."
+
+/** How complete today's app counts are, in words. */
+function pendingWords(d: UsageData): string {
+  if (!d.pendingSeen) return "App counts leave out what is still waiting in Redis: it did not answer."
+  if (d.pendingCapped)
+    return `App counts are short: more than ${int(PENDING_READ)} flushes are waiting for the roll-up and only the newest ${int(PENDING_READ)} are added in here.`
+  return "App counts are within 5 minutes."
+}
+
 /* ── Head ─────────────────────────────────────────────────────────────── */
 
 export interface UsageHead {
@@ -375,7 +397,11 @@ function headOf(d: UsageData): UsageHead {
   const watch = meters.filter((m) => m.status === "watch")
   const top = meters[0] ?? null
   const started = s.byDay.size > 0
-  const notConnected = SERVICES.filter((x) => s.failedRead(x.id)?.note === "not connected").map((x) => x.name)
+  const resendByApp = resendCounted(s) !== null
+  // Resend's limits carry the app's own count then, so it is not "missing" a figure.
+  const notConnected = SERVICES.filter(
+    (x) => s.failedRead(x.id)?.note === "not connected" && !(x.id === "resend" && resendByApp),
+  ).map((x) => x.name)
 
   let sentence: string
   if (meters.length === 0) {
@@ -392,6 +418,7 @@ function headOf(d: UsageData): UsageHead {
   if (notConnected.length > 0) {
     sentence += ` ${notConnected.length} ${notConnected.length === 1 ? "service is" : "services are"} not connected yet, so ${notConnected.length === 1 ? "its" : "their"} own totals are missing.`
   }
+  if (resendByApp) sentence += " Emails are the app's own count of what it sent through Resend."
 
   const newest = d.readings.reduce<Date | null>((a, r) => (!a || r.capturedAt > a ? r.capturedAt : a), null)
   const status: UsageHead["status"] =
@@ -408,9 +435,11 @@ function headOf(d: UsageData): UsageHead {
       ...(watch.length > 0 ? [{ tone: "warn" as const, text: `${watch.length} to watch` }] : []),
       { tone: "off" as const, text: `${meters.length} of ${LIMITS.length + 1} limits have a figure` },
     ],
-    fresh: newest
-      ? `Service totals read ${clock(newest)}. App counts are within 5 minutes${d.pendingSeen ? "" : ", less what is still waiting in Redis (it did not answer)"}.`
-      : "No service totals read yet.",
+    // A long note keeps only its first sentence in view (`Note` folds the
+    // rest), so a warning that today's counts are short goes first.
+    fresh: ((read: string) => (d.pendingSeen && !d.pendingCapped ? `${read} ${pendingWords(d)}` : `${pendingWords(d)} ${read}`))(
+      newest ? `Service totals read ${clock(newest)}.` : "No service totals read yet.",
+    ),
     started,
   }
 }
@@ -425,20 +454,46 @@ export interface UsageBar {
   fill: number
 }
 
+export interface UsageHour {
+  key: string
+  /** "2 pm" under every sixth bar and the last, else "" */
+  label: string
+  /** The hour has begun (store time); later hours are drawn faint. */
+  reached: boolean
+  /** The current hour, still filling. */
+  partial: boolean
+  /** Calls from the six drawn sources. */
+  total: number
+  segs: { source: string; value: number }[]
+  ariaLabel: string
+}
+
 export interface UsageSummary {
   started: boolean
   /** Four resources, each split by source. */
   resources: { key: string; title: string; total: string; estimated: boolean; rows: UsageBar[] }[]
+  /** The six sources, in drawing order, with today's calls under each name. */
+  sources: { key: string; name: string; calls: string }[]
+  /** What the drawing shows, with nothing picked. */
+  flowNote: string
+  /** What one source used, in words, for when its chip is picked. */
+  picked: Record<string, string>
   limits: UsageMeter[]
-  hours: { key: string; label: string; value: number; top: string; partial: boolean; ariaLabel: string }[]
+  /** All 24 hours of today, store time. */
+  hours: UsageHour[]
   hoursNote: string
 }
 
+/**
+ * The four things a request spends. `dbQueries` counts Prisma operations (one
+ * model call or one raw query), not SQL statements, so the page calls them
+ * database requests and says one can run several statements.
+ */
 const RESOURCES: { key: string; title: string; metric: string; unit: (n: number) => string; estimated: boolean }[] = [
   { key: "cpu", title: "Vercel CPU", metric: "wallMs", unit: () => "", estimated: true },
-  { key: "db", title: "Database queries", metric: "dbQueries", unit: (n) => `${int(n)} queries`, estimated: false },
-  { key: "redis", title: "Redis commands", metric: "redisCommands", unit: (n) => `${int(n)} commands`, estimated: false },
-  { key: "calls", title: "Server calls", metric: "calls", unit: (n) => `${int(n)} calls`, estimated: false },
+  { key: "db", title: "Database requests", metric: "dbQueries", unit: (n) => `${int(n)} ${n === 1 ? "request" : "requests"}`, estimated: false },
+  { key: "redis", title: "Redis commands", metric: "redisCommands", unit: (n) => `${int(n)} ${n === 1 ? "command" : "commands"}`, estimated: false },
+  { key: "calls", title: "Server calls", metric: "calls", unit: (n) => `${int(n)} ${n === 1 ? "call" : "calls"}`, estimated: false },
 ]
 
 function sharesOf(s: Sums, dayKey: string, metric: string): { total: number; rows: { source: string; value: number; share: number }[] } {
@@ -447,50 +502,97 @@ function sharesOf(s: Sums, dayKey: string, metric: string): { total: number; row
   return { total, rows: rows.map((r) => ({ ...r, share: total > 0 ? r.value / total : 0 })) }
 }
 
+const hourName = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`
+
 function summaryOf(d: UsageData): UsageSummary {
   const s = sumsOf(d)
   const cpuMs = s.day(s.today, "all", "cpuMs")
-  const resources = RESOURCES.map((res) => {
-    const { total, rows } = sharesOf(s, s.today, res.metric)
-    return {
-      key: res.key,
-      title: res.title,
-      estimated: res.estimated,
-      total: res.key === "cpu" ? (cpuMs > 0 ? `${duration(cpuMs / 1000)} today` : "No figure yet") : total > 0 ? `${res.unit(total)} today` : "None yet today",
-      rows: rows
-        .filter((r) => r.value > 0)
-        .sort((a, b) => b.value - a.value)
-        .map((r) => ({
-          key: r.source,
-          title: SOURCE_NAME[r.source] ?? r.source,
-          value: pctText(r.share),
-          fill: r.share,
-          sub: res.key === "cpu" ? (cpuMs > 0 ? `about ${duration((cpuMs / 1000) * r.share)}` : undefined) : res.unit(r.value),
-        })),
-    }
+  const shares = RESOURCES.map((res) => ({ res, ...sharesOf(s, s.today, res.metric) }))
+  const resources = shares.map(({ res, total, rows }) => ({
+    key: res.key,
+    title: res.title,
+    estimated: res.estimated,
+    total: res.key === "cpu" ? (cpuMs > 0 ? `${duration(cpuMs / 1000)} today` : "No figure yet") : total > 0 ? `${res.unit(total)} today` : "None yet today",
+    rows: rows
+      .filter((r) => r.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .map((r) => ({
+        key: r.source,
+        title: SOURCE_NAME[r.source] ?? r.source,
+        value: pctText(r.share),
+        fill: r.share,
+        sub: res.key === "cpu" ? (cpuMs > 0 ? `about ${duration((cpuMs / 1000) * r.share)}` : undefined) : res.unit(r.value),
+      })),
+  }))
+
+  const sources = SOURCE_ORDER.map((key) => {
+    const n = s.day(s.today, key, "calls")
+    return { key, name: SOURCE_NAME[key], calls: n > 0 ? `${int(n)} ${n === 1 ? "call" : "calls"}` : "None today" }
   })
+  const totalOf = (key: string) => shares.find((x) => x.res.key === key)!.total
+  const shareOf = (key: string, source: string) => shares.find((x) => x.res.key === key)!.rows.find((r) => r.source === source)!
+  const picked = Object.fromEntries(
+    SOURCE_ORDER.map((source) => {
+      const part = (key: string, what: string) =>
+        totalOf(key) > 0 ? `${pctText(shareOf(key, source).share)} of ${what}` : `none of ${what} (none counted yet)`
+      const verb = source === "tv" || source === "sync" ? "use" : "uses"
+      return [
+        source,
+        `Today ${SOURCE_NAME[source]} ${verb} ${part("cpu", "Vercel CPU (estimated)")}, ${part("db", "database requests")}, ${part("redis", "Redis commands")} and ${part("calls", "server calls")}.`,
+      ]
+    }),
+  )
+  const other = shareOf("calls", "other")
+  const flowNote = [
+    "Each band is as thick as the source's share of what it flows into.",
+    other.value > 0 ? `Sign-in and other pages, ${pctText(other.share)} of server calls, are the gap at the foot of each.` : "",
+    "Vercel CPU's split is estimated from time spent in requests. A database request is one call through Prisma, and one can run several SQL statements.",
+  ]
+    .filter(Boolean)
+    .join(" ")
 
   const nowHour = storeHour(d.now)
-  const byHour = new Array<number>(24).fill(0)
+  const byHour = Array.from({ length: 24 }, () => new Map<string, number>())
   for (const h of d.hours) {
-    if (storeDay(h.hour) === s.today) byHour[storeHour(h.hour)] += h.value
+    if (storeDay(h.hour) !== s.today) continue
+    const m = byHour[storeHour(h.hour)]
+    m.set(h.source, (m.get(h.source) ?? 0) + h.value)
   }
-  const label = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`
-  const hours = byHour.map((value, h) => ({
-    key: String(h),
-    label: h % 6 === 0 || h === 23 ? label(h) : "",
-    value,
-    top: value > 0 ? int(value) : "",
-    partial: h === nowHour,
-    ariaLabel: `${label(h)}: ${int(value)} calls`,
-  }))
+  let otherCalls = 0
+  const drawn = new Set<string>(SOURCE_ORDER)
+  const hours = byHour.map((m, h): UsageHour => {
+    const segs = SOURCE_ORDER.map((source) => ({ source, value: m.get(source) ?? 0 }))
+    const total = segs.reduce((n, x) => n + x.value, 0)
+    for (const [source, v] of m) if (!drawn.has(source)) otherCalls += v
+    const reached = h <= nowHour
+    const parts = segs.filter((x) => x.value > 0).map((x) => `${SOURCE_NAME[x.source]} ${int(x.value)}`)
+    return {
+      key: String(h),
+      label: h % 6 === 0 || h === 23 ? hourName(h) : "",
+      reached,
+      partial: h === nowHour,
+      total,
+      segs,
+      ariaLabel: !reached
+        ? `${hourName(h)}: not yet`
+        : `${hourName(h)}${h === nowHour ? ", so far" : ""}: ${int(total)} calls${parts.length > 0 ? ` (${parts.join(", ")})` : ""}`,
+    }
+  })
 
   return {
     started: s.byDay.size > 0,
     resources,
+    sources,
+    flowNote,
+    picked,
     limits: metersOf(d, s).slice(0, 4),
-    hours: hours.slice(0, nowHour + 1),
-    hoursNote: "Server calls each hour today, store time. The current hour is still filling.",
+    hours,
+    hoursNote: [
+      "Server calls each hour today, store time. The current hour is still filling; hours not yet reached are faint.",
+      otherCalls > 0 ? `Sign-in and other pages, ${int(otherCalls)} calls, are left out of the bars.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   }
 }
 
@@ -557,10 +659,39 @@ export interface UsageService {
   facts: { k: string; v: string }[]
 }
 
+export interface UsageKey {
+  id: string
+  service: string
+  serviceName: string
+  label: string
+  /** "2027-01-12", or "" with no end date: the value a date field takes. */
+  endsAt: string
+  note: string
+  /** "Ends 2027-01-12, in 45 days" */
+  when: string
+  status: LimitStatus
+  statusWord: string
+  tone: "good" | "warn" | "bad"
+}
+
+export interface UsageCpuCheck {
+  /** The app's own measure this month, labelled on the page "measured by the app". */
+  app: string
+  /** Vercel's dashboard figure as typed, with when; null before anyone has. */
+  vercel: string | null
+  /** The gap between them, in words. */
+  gap: string
+}
+
 export interface UsageServices {
   rows: UsageService[]
   /** How many to show before "Show all". */
   first: number
+  /** Every key end date, soonest first. */
+  keys: UsageKey[]
+  keysFirst: number
+  serviceOptions: { id: string; name: string }[]
+  cpuCheck: UsageCpuCheck
   how: string
 }
 
@@ -572,6 +703,7 @@ function servicesOf(d: UsageData): UsageServices {
     const callsToday = s.dayAll(s.today, `out:${svc.id}`)
     const refused = s.dayAll(s.today, `out:${svc.id}:refused`)
     const failed = s.failedRead(svc.id)
+    const byApp = svc.id === "resend" && resendCounted(s) !== null
     const keys = d.keys.filter((k) => k.service === svc.id)
     const keyWorst = keys.reduce<LimitStatus>((w, k) => (RANK[keyStatus(k.endsAt, d.now)] > RANK[w] ? keyStatus(k.endsAt, d.now) : w), "ok")
     const worst = mine.reduce<LimitStatus>((w, m) => (RANK[m.status] > RANK[w] ? m.status : w), keyWorst)
@@ -590,7 +722,12 @@ function servicesOf(d: UsageData): UsageServices {
     if (failed) {
       facts.push({
         k: "Its own total",
-        v: failed.note === "not connected" ? "Not connected: its read key is not set" : `Last read failed ${clock(failed.capturedAt)}: ${failed.note ?? "no reason given"}`,
+        v:
+          failed.note === "not connected"
+            ? byApp
+              ? "Not read from Resend; the emails figures are the app's own count"
+              : "Not connected: its read key is not set"
+            : `Last read failed ${clock(failed.capturedAt)}: ${failed.note ?? "no reason given"}`,
       })
     }
     for (const k of keys) {
@@ -609,19 +746,85 @@ function servicesOf(d: UsageData): UsageServices {
       status: hasAnything ? worst : "off",
       statusWord: hasAnything ? STATUS_WORD[worst] : "No figures yet",
       tone: hasAnything ? STATUS_TONE[worst] : "off",
-      line: top ? `${top.label}: ${top.value} (${top.pct})` : callsToday > 0 ? `${int(callsToday)} calls today, no published limit` : failed?.note === "not connected" ? "Not connected yet" : "Nothing counted yet today",
+      line: top ? `${top.label}: ${top.value} (${top.pct})` : callsToday > 0 ? `${int(callsToday)} ${callsToday === 1 ? "call" : "calls"} today, no published limit` : failed?.note === "not connected" ? "Not connected yet" : "Nothing counted yet today",
       meters: mine,
       facts,
     }
   })
   rows.sort((a, b) => (RANK[b.status as LimitStatus] ?? -1) - (RANK[a.status as LimitStatus] ?? -1) || (b.meters[0]?.fill ?? -1) - (a.meters[0]?.fill ?? -1))
+  const keys = [...d.keys]
+    .sort((a, b) => (a.endsAt?.getTime() ?? Infinity) - (b.endsAt?.getTime() ?? Infinity) || a.label.localeCompare(b.label))
+    .map((k): UsageKey => {
+      const status = keyStatus(k.endsAt, d.now)
+      const left = k.endsAt ? Math.ceil((k.endsAt.getTime() - d.now.getTime()) / 86_400_000) : null
+      return {
+        id: k.id,
+        service: k.service,
+        serviceName: nameOf(k.service),
+        label: k.label,
+        endsAt: k.endsAt ? k.endsAt.toISOString().slice(0, 10) : "",
+        note: k.note ?? "",
+        when:
+          left === null
+            ? "No end date"
+            : left < 0
+              ? `Ended ${k.endsAt!.toISOString().slice(0, 10)}`
+              : left === 0
+                ? "Ends today"
+                : `Ends ${k.endsAt!.toISOString().slice(0, 10)}, in ${int(left)} ${left === 1 ? "day" : "days"}`,
+        status,
+        statusWord: status === "ok" ? "Fine" : status === "watch" ? "Watch" : "Act now",
+        tone: STATUS_TONE[status],
+      }
+    })
   return {
     rows,
     first: 8,
+    keys,
+    keysFirst: 6,
+    serviceOptions: SERVICES.map((x) => ({ id: x.id, name: x.name })),
+    cpuCheck: cpuCheckOf(d, s),
     how: "Every call the app makes to an outside service is counted with the part of the app that caused it. Where a service reports its own usage, that figure is read every two hours while the stores are open and shown instead of the count. A limit goes to Watch at 70% and to Act now at 90%, and a key goes to Watch 60 days before it ends.",
   }
 }
 
+/**
+ * The app's own CPU measure beside the figure a developer typed in from
+ * Vercel's dashboard. The app's figure is compared through the end of the
+ * store day the dashboard figure was typed, so both cover the same days.
+ */
+function cpuCheckOf(d: UsageData, s: Sums): UsageCpuCheck {
+  const appSeconds = s.monthOf("all", "cpuMs") / 1000
+  const app = appSeconds > 0 ? `${duration(appSeconds)} this month` : "Nothing measured yet this month"
+  const typed = d.readings.find((r) => r.service === "vercel" && r.metric === "cpuDashboard" && r.ok) ?? null
+  const late = s.firstDay && s.firstDay > `${s.month}-01`
+  const since = late
+    ? ` The app began counting on ${Number(s.firstDay!.slice(5, 7))}/${Number(s.firstDay!.slice(8))}, so it reads lower than Vercel until it has counted a whole month.`
+    : ""
+  if (!typed) {
+    return { app, vercel: null, gap: `No figure from Vercel's dashboard yet. Type it in to see how far the app's measure is from Vercel's own.${since}` }
+  }
+  const typedDay = storeDay(typed.capturedAt)
+  const vercel = `${duration(typed.value)}, typed in ${clock(typed.capturedAt)}`
+  if (!typedDay.startsWith(s.month)) {
+    return { app, vercel, gap: "That figure is from an earlier month. Type this month's to compare." }
+  }
+  let ms = 0
+  for (const [dayKey, sources] of s.byDay) {
+    if (dayKey.startsWith(s.month) && dayKey <= typedDay) ms += sources.get("all")?.get("cpuMs") ?? 0
+  }
+  const measured = ms / 1000
+  if (!(typed.value > 0) || measured <= 0) {
+    return { app, vercel, gap: `The app had measured nothing by the end of that day, so there is nothing to compare yet.${since}` }
+  }
+  const diff = measured - typed.value
+  const share = Math.abs(diff) / typed.value
+  const gap =
+    share < 0.02
+      ? `By the end of that day the app had measured ${duration(measured)}: within 2% of Vercel's figure.`
+      : `By the end of that day the app had measured ${duration(measured)}, ${pctText(share)} ${diff < 0 ? "less" : "more"} than Vercel's figure (${duration(Math.abs(diff))} ${diff < 0 ? "short" : "over"}).`
+  return { app, vercel, gap: `${gap}${diff < 0 ? since : ""}` }
+}
 /* ── Live ─────────────────────────────────────────────────────────────── */
 
 export interface UsageLive {
@@ -631,7 +834,6 @@ export interface UsageLive {
 
 function liveOf(d: UsageData): UsageLive {
   const s = sumsOf(d)
-  const waiting = d.pendingSeen ? "read" : "Redis did not answer"
   return {
     tiles: [
       {
@@ -650,7 +852,7 @@ function liveOf(d: UsageData): UsageLive {
         key: "calls",
         label: "Server calls so far today",
         value: int(s.dayAll(s.today, "calls")),
-        sub: `Includes counts still waiting in Redis (${waiting}).`,
+        sub: `Includes the counts still waiting in Redis. ${pendingWords(d)}`,
       },
     ],
     note: "This page does not refresh itself. Press Refresh to read these again.",
@@ -659,39 +861,85 @@ function liveOf(d: UsageData): UsageLive {
 
 /* ── Days ─────────────────────────────────────────────────────────────── */
 
+export interface UsageDay {
+  key: string
+  /** Day of the month, "5" */
+  n: string
+  /** counted: has app counts. none: before counting began, or nothing came in. future: not yet. */
+  state: "counted" | "none" | "future"
+  /** 0 for none and future; 1 (quiet) to 4 (busiest of the month) for a counted day. */
+  level: 0 | 1 | 2 | 3 | 4
+  partial: boolean
+  /** "Friday, November 28" */
+  title: string
+  /** "November 28, so far: 9,200 calls" */
+  ariaLabel: string
+  total: string
+  value: number
+  rows: (UsageBar & { source: string })[]
+}
+
 export interface UsageDays {
   started: boolean
   title: string
-  days: { key: string; label: string; value: number; top: string; partial: boolean; ariaLabel: string; rows: UsageBar[]; total: string }[]
+  /** Blank cells before the 1st, Sunday first. */
+  lead: number
+  weekdays: string[]
+  days: UsageDay[]
+  /** The day opened when nothing is picked: today, or the last counted day. */
+  initial: string | null
   note: string
 }
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
 function daysOf(d: UsageData): UsageDays {
   const s = sumsOf(d)
-  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" }).format(new Date(`${s.month}-01T00:00:00Z`))
-  const keys = [...s.byDay.keys()].filter((k) => k.startsWith(s.month)).sort()
-  const days = keys.map((key) => {
-    const { total, rows } = sharesOf(s, key, "calls")
-    const n = Number(key.slice(8))
+  const [y, m] = s.month.split("-").map(Number)
+  const first = new Date(Date.UTC(y, m - 1, 1))
+  const inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" }).format(first)
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" })
+  const totals = Array.from({ length: inMonth }, (_, i) => {
+    const key = `${s.month}-${String(i + 1).padStart(2, "0")}`
+    return { key, ...sharesOf(s, key, "calls") }
+  })
+  const max = Math.max(0, ...totals.map((t) => t.total))
+  const days = totals.map(({ key, total, rows }, i): UsageDay => {
+    const n = i + 1
+    const future = key > s.today
+    const counted = !future && total > 0
+    const partial = key === s.today
+    const title = `${weekday.format(new Date(Date.UTC(y, m - 1, n)))}, ${monthName} ${n}`
     return {
       key,
-      label: String(n),
+      n: String(n),
+      state: future ? "future" : counted ? "counted" : "none",
+      level: counted && max > 0 ? (Math.max(1, Math.ceil((total / max) * 4)) as 1 | 2 | 3 | 4) : 0,
+      partial,
+      title,
+      ariaLabel: future
+        ? `${monthName} ${n}: not yet`
+        : counted
+          ? `${monthName} ${n}${partial ? ", so far" : ""}: ${int(total)} calls`
+          : `${monthName} ${n}: no count${s.firstDay === null || key < s.firstDay ? ", counting had not begun" : ""}`,
+      total: counted ? `${int(total)} calls` : "No count",
       value: total,
-      top: total >= 1000 ? `${(total / 1000).toFixed(1)}k` : int(total),
-      partial: key === s.today,
-      ariaLabel: `${monthName} ${n}: ${int(total)} calls`,
-      total: `${int(total)} calls`,
       rows: rows
         .filter((r) => r.value > 0)
         .sort((a, b) => b.value - a.value)
-        .map((r) => ({ key: r.source, title: SOURCE_NAME[r.source] ?? r.source, value: int(r.value), fill: r.share, sub: pctText(r.share) })),
+        .map((r) => ({ key: r.source, source: r.source, title: SOURCE_NAME[r.source] ?? r.source, value: int(r.value), fill: r.share, sub: pctText(r.share) })),
     }
   })
+  const counted = days.filter((x) => x.state === "counted")
   return {
-    started: days.length > 0,
+    started: counted.length > 0,
     title: `${monthName}, day by day`,
+    lead: first.getUTCDay(),
+    weekdays: WEEKDAYS,
     days,
-    note: "Store days. Hours are kept for 35 days, then added up by day.",
+    initial: days.find((x) => x.partial && x.state === "counted")?.key ?? counted.at(-1)?.key ?? null,
+    note: `Store days. A day with no count is one before counting began on ${s.firstDay ? `${monthName} ${Number(s.firstDay.slice(8))}` : "the first roll-up"}, not a quiet one. Hours are kept for 35 days, then added up by day.`,
   }
 }
 

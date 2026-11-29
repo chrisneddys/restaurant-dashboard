@@ -21,7 +21,7 @@ export default async function Page({
 
   return (
     <>
-      <CounterUsageClient sections={sections} tab={tab} />
+      <CounterUsageClient sections={sections} tab={tab} canEdit={session.user?.role === "DEVELOPER"} />
       <span hidden data-perf-ready="/dashboard/admin/monitoring/usage" />
     </>
   )

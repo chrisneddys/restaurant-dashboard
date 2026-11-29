@@ -21,7 +21,7 @@ export default async function Page({
 
   return (
     <>
-      <CounterPhoneUsageClient sections={sections} tab={tab} />
+      <CounterPhoneUsageClient sections={sections} tab={tab} canEdit={session.user?.role === "DEVELOPER"} />
       <span hidden data-perf-ready="/m/monitoring/usage" />
     </>
   )

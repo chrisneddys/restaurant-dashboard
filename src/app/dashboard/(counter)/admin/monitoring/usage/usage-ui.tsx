@@ -19,6 +19,7 @@ import {
   type BarRow,
 } from "@/components/counter/ui"
 import { Kv, Note, Section } from "@/components/counter"
+import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
 import { USAGE_TABS, type UsageTab } from "@/lib/counter/usage-tabs"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -27,6 +28,8 @@ import type {
   UsageSections,
   UsageService,
 } from "@/lib/counter/adapters/monitoring-usage"
+import { FlowDrawing, HourBars, MonthGrid, SourceChips, SourceKey, SourceRows, StackedShares } from "./usage-charts"
+import { CpuCheck, KeyDates } from "./usage-forms"
 
 /**
  * Usage, shared by the desk and the phone (mock
@@ -36,6 +39,11 @@ import type {
  * Page layout (DESIGN.md): the question is "is anything close to a limit?".
  * The head answers it; five tabs as links with `?tab=`; lists stop at eight
  * with "Show all"; one Fold, for how the figures are worked out.
+ *
+ * The flow drawing and the stacked bars are the same split. Which one shows
+ * is decided by the block's own width (a container query in
+ * `counter-usage.css`): the drawing on a desk, stacked bars on a phone, as the
+ * spec asks.
  */
 const bars = (rows: UsageBar[]): BarRow[] =>
   rows.map((r) => ({ key: r.key, title: r.title, sub: r.sub, value: r.value, fill: Math.round(r.fill * 100) }))
@@ -73,16 +81,22 @@ export function UsageView({
   tab,
   base,
   pending,
+  canEdit = false,
 }: {
   sections: SectionSources<UsageSections>
   tab: UsageTab
   /** The page's own path, for the tab links. */
   base: string
   pending: boolean
+  /** A developer may type key end dates and Vercel's own figure. The actions check again. */
+  canEdit?: boolean
 }) {
   const router = useRouter()
+  const reduced = useReducedMotion()
   const [allServices, setAllServices] = useState(false)
   const [day, setDay] = useState<string | null>(null)
+  const [source, setSource] = useState<string | null>(null)
+  const [paused, setPaused] = useState(false)
 
   return (
     <div className="cu-stack">
@@ -114,48 +128,51 @@ export function UsageView({
 
       {tab === "summary" ? (
         <>
-          <Section title="Closest to a limit" data={sections.summary} pending={pending}>
-            {(s) => (s.limits.length > 0 ? <BarRows rows={meterRows(s.limits)} /> : <Note>{NOT_STARTED}</Note>)}
-          </Section>
           <Section title="Where today's load goes" data={sections.summary} pending={pending}>
             {(s) =>
               s.started ? (
-                <div className="cu-stack">
-                  {s.resources.map((r) => (
-                    <Card key={r.key} label={r.title} caption={`${r.title} · ${r.total}${r.estimated ? " · split by source is estimated" : ""}`}>
-                      {r.rows.length > 0 ? <BarRows rows={bars(r.rows)} /> : <Note>Nothing counted yet today.</Note>}
-                    </Card>
-                  ))}
+                <div className="us-load">
+                  <div className="us-load__top">
+                    <SourceChips sources={s.sources} picked={source} onPick={setSource} />
+                    {/* Anything that loops has a way to stop it. Left out when the
+                        device already asks for less motion: nothing moves to pause. */}
+                    {reduced ? null : (
+                      <button type="button" className="us-link" onClick={() => setPaused((v) => !v)}>
+                        {paused ? "Resume live view" : "Pause live view"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="us-flow">
+                    <FlowDrawing summary={s} picked={source} moving={!reduced && !paused} />
+                  </div>
+                  <StackedShares summary={s} picked={source} />
+                  <Note live measure>
+                    {source ? s.picked[source] : s.flowNote}
+                  </Note>
                 </div>
               ) : (
                 <Note>{NOT_STARTED}</Note>
               )
             }
           </Section>
-          <Section title="Today, hour by hour" data={sections.summary} pending={pending}>
-            {(s) => {
-              const max = Math.max(1, ...s.hours.map((h) => h.value))
-              return s.started ? (
-                <>
-                  <BarRows
-                    rows={s.hours
-                      .filter((h) => h.value > 0)
-                      .slice(-8)
-                      .map((h) => ({
-                        key: h.key,
-                        title: h.ariaLabel.split(":")[0],
-                        value: h.top,
-                        fill: Math.round((h.value / max) * 100),
-                        tag: h.partial ? "so far" : undefined,
-                      }))}
-                  />
-                  <Note>{s.hoursNote} The last eight hours with calls are shown.</Note>
-                </>
-              ) : (
-                <Note>{NOT_STARTED}</Note>
-              )
-            }}
-          </Section>
+          <div className="us-pair">
+            <Section title="Closest to a limit" data={sections.summary} pending={pending}>
+              {(s) => (s.limits.length > 0 ? <BarRows rows={meterRows(s.limits)} /> : <Note>{NOT_STARTED}</Note>)}
+            </Section>
+            <Section title="Today, hour by hour" data={sections.summary} pending={pending}>
+              {(s) =>
+                s.started ? (
+                  <div className="cu-stack">
+                    <HourBars hours={s.hours} />
+                    <SourceKey sources={s.sources} />
+                    <Note>{s.hoursNote}</Note>
+                  </div>
+                ) : (
+                  <Note>{NOT_STARTED}</Note>
+                )
+              }
+            </Section>
+          </div>
         </>
       ) : null}
 
@@ -192,6 +209,12 @@ export function UsageView({
                     {allServices ? "Show fewer" : `Show all ${s.rows.length}`}
                   </Button>
                 ) : null}
+                <Card label="Vercel CPU, the app against Vercel" caption="Vercel CPU: the app's measure against Vercel's own">
+                  <CpuCheck check={s.cpuCheck} canEdit={canEdit} />
+                </Card>
+                <Card label="Key end dates" caption="Key end dates">
+                  <KeyDates services={s} canEdit={canEdit} />
+                </Card>
                 <Fold summary="How this is worked out">
                   <Note>{s.how}</Note>
                 </Fold>
@@ -221,33 +244,22 @@ export function UsageView({
         <Section title="Day by day" data={sections.days} pending={pending}>
           {(d) => {
             if (!d.started) return <Note>{NOT_STARTED}</Note>
-            const max = Math.max(1, ...d.days.map((x) => x.value))
-            const recent = d.days.slice(-8).reverse()
-            const picked = d.days.find((x) => x.key === day) ?? d.days.at(-1)!
+            const picked = d.days.find((x) => x.key === (day ?? d.initial)) ?? null
             return (
-              <div className="cu-stack">
-                <Card label={d.title} caption={`${d.title} · server calls, newest first`}>
-                  <BarRows
-                    rows={recent.map((x) => ({
-                      key: x.key,
-                      title: x.ariaLabel.split(":")[0],
-                      value: x.total,
-                      fill: Math.round((x.value / max) * 100),
-                      tag: x.partial ? "so far" : undefined,
-                    }))}
-                  />
-                  <Statuses>
-                    {recent.map((x) => (
-                      <Button key={x.key} onClick={() => setDay(x.key)} aria-pressed={picked.key === x.key}>
-                        {x.label}
-                      </Button>
-                    ))}
-                  </Statuses>
+              <div className="us-pair">
+                <Card label={d.title} caption={d.title}>
+                  <MonthGrid days={d} picked={picked?.key ?? null} onPick={setDay} />
                 </Card>
-                <Card label={picked.ariaLabel.split(":")[0]} caption={`${picked.ariaLabel.split(":")[0]} · ${picked.total}, by source`}>
-                  <BarRows rows={bars(picked.rows).map((r) => ({ ...r, fill: r.fill }))} />
-                </Card>
-                <Note>{d.note}</Note>
+                {picked ? (
+                  <Card label={picked.title} caption={`${picked.title}${picked.partial ? ", so far" : ""} · ${picked.total}`}>
+                    {picked.rows.length > 0 ? (
+                      <SourceRows rows={picked.rows} />
+                    ) : (
+                      <Note>Nothing was counted this day.</Note>
+                    )}
+                    <Note>{d.note}</Note>
+                  </Card>
+                ) : null}
               </div>
             )
           }}

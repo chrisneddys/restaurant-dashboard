@@ -291,6 +291,27 @@
   --ct-pl-labor: light-dark(oklch(58% 0.09 300), oklch(66% 0.09 300));
   --ct-pl-fixed: light-dark(oklch(60% 0.02 55),  oklch(55% 0.02 55));
 
+  /* which part of the app used it (Usage page): one per source, the mock's
+     hues, each a clear step of lightness from every other so two sources are
+     told apart by lightness and not by hue alone, in both themes and to every
+     colour-vision model. Light runs dark to pale; dark runs pale to dark, the
+     same order flipped, so the busiest-looking band is never the faintest. */
+  --ct-src-dash:  light-dark(oklch(29.5% 0.020 45), oklch(91% 0.020 45));
+  --ct-src-sync:  light-dark(oklch(40% 0.090 300),  oklch(57.5% 0.090 300));
+  --ct-src-tv:    light-dark(oklch(49% 0.080 250),  oklch(67% 0.070 250));
+  --ct-src-phone: light-dark(oklch(60% 0.031 50),   oklch(47.5% 0.031 50));
+  --ct-src-crew:  light-dark(oklch(72% 0.110 70),   oklch(81% 0.100 70));
+  --ct-src-ask:   light-dark(oklch(82% 0.030 58),   oklch(38% 0.030 58));
+
+  /* how busy a day was (Usage calendar), quiet to busiest: one warm neutral
+     stepping toward the ink, so busier is darker in light and brighter in
+     dark. The day's number sits on it: ink on the first two, surface on the
+     last two, each clearing 4.5:1. */
+  --ct-heat-1: light-dark(oklch(84% 0.020 58),   oklch(32% 0.020 58));
+  --ct-heat-2: light-dark(oklch(68% 0.030 50),   oklch(49% 0.030 50));
+  --ct-heat-3: light-dark(oklch(45.5% 0.027 45), oklch(68% 0.027 45));
+  --ct-heat-4: light-dark(oklch(29.5% 0.020 45), oklch(86% 0.020 45));
+
   /* type scale, fixed px, ratio ~1.16 */
   --ct-t-micro: 10px;
   --ct-t-cap:   11.5px;

@@ -252,7 +252,7 @@ export const CONNECTIONS: readonly Connection[] = [
     icon: "send",
     onMap: true,
     keys: [
-      { name: "RESEND_API_KEY", secret: true, github: true },
+      { name: "RESEND_API_KEY", secret: true },
       { name: "CHECKS_EMAIL_FROM", secret: false, alt: ["EMAIL_FROM"] },
       opt("EMAIL_FROM"),
       opt("PRICE_ALERT_EMAIL"),
