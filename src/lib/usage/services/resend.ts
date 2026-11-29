@@ -2,6 +2,10 @@
 // https://resend.com/docs/api-reference/emails/list-emails
 // Resend has no usage endpoint on the REST API, so this counts sent emails:
 // newest first, 100 a page, stopping at the first one from before this month.
+//
+// Not on the roll-up's reader list (services/index.ts): this endpoint takes a
+// full-access key, and only a sending key is kept. Kept so it can be listed
+// again if a full-access key is ever set on the roll-up step.
 import { storeDay } from "../store-day"
 import { failed, monthStart, notConnected, readJson, safely, type ReadResult } from "./types"
 
