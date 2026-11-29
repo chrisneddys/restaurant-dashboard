@@ -3,7 +3,7 @@ name: Chris Neddy's Restaurant Dashboard
 description: Counter — one system across the desk and the phone.
 tokens: src/styles/counter.css
 prototype: docs/counter/counter-prototype.html
-spec: docs/superpowers/specs/2026-08-23-counter-design-system-design.md
+spec: docs/counter/design-system-spec.md
 tokenTests: tests/styles/counter-tokens.test.ts
 lint: scripts/counter-lint.ts (npm run tokens)
 ---

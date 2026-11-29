@@ -3,7 +3,7 @@
 Status: implemented (dashboardv2, Phase 0b onward); see §2.4 for one amendment against what was originally specced here
 Branch: `dashboardv2`
 Date: 2026-08-23
-Prototype: [`docs/counter/counter-prototype.html`](../../counter/counter-prototype.html) (open directly in a browser)
+Prototype: [`docs/counter/counter-prototype.html`](counter-prototype.html) (open directly in a browser)
 
 ---
 
