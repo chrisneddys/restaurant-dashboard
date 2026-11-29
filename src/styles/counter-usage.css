@@ -1,0 +1,160 @@
+/*
+ * Monitoring > Usage (desk and phone): the flow drawing, its stacked-bar
+ * form, today hour by hour, the month calendar and the two small forms.
+ *
+ * Colours are Counter tokens only. Each source's colour is one
+ * `--ct-src-*` token, set as `--us-c` by a `us-c--<source>` class so the
+ * same markup colours a band, a bar segment or a swatch. "other" (sign-in
+ * and other pages) is the strong line colour: it is never one of the six.
+ *
+ * The flow drawing shows on a block wider than 620px; below that the same
+ * split shows as stacked bars (the phone's form, per the spec). Both themes
+ * read through the tokens; nothing here names a theme.
+ *
+ * Motion: bars grow once (transform only, tokens only, zeroed by reduced
+ * motion through the tokens). The dashes along the bands loop, so they are
+ * drawn only when the page passes `moving` (reduced motion off and "Pause
+ * live view" not pressed) and run only under `prefers-reduced-motion:
+ * no-preference` as well.
+ */
+
+.us-c--tv{--us-c:var(--ct-src-tv)}
+.us-c--dashboard{--us-c:var(--ct-src-dash)}
+.us-c--phone{--us-c:var(--ct-src-phone)}
+.us-c--crew{--us-c:var(--ct-src-crew)}
+.us-c--sync{--us-c:var(--ct-src-sync)}
+.us-c--ask{--us-c:var(--ct-src-ask)}
+.us-c--other{--us-c:var(--ct-line-strong)}
+
+.us-sw{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--us-c);flex:none}
+.us-sw--all{background:var(--ct-ink-3)}
+.us-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--t-cap);color:var(--ink-2)}
+.us-key > span{display:inline-flex;align-items:center;gap:6px}
+
+/* Two blocks side by side on a wide page, stacked on a narrow one. */
+.us-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:18px;align-items:start}
+
+/* ---- Where today's load goes ---- */
+.us-load{container:us-load/inline-size;display:grid;gap:14px;min-width:0}
+.us-load__top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.us-chips{display:flex;flex-wrap:wrap;gap:8px}
+.us-chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:5px 11px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink-2);font:inherit;font-size:var(--t-body);cursor:pointer;transition:background-color var(--ct-dur-quick) var(--ease),border-color var(--ct-dur-quick) var(--ease),color var(--ct-dur-quick) var(--ease)}
+.us-chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);background:var(--sunk)}
+.us-link{border:0;background:none;padding:6px 2px;font:inherit;font-size:var(--t-body);color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (hover:hover){
+  .us-chip:hover{background:var(--sunk)}
+  .us-link:hover{color:var(--ink)}
+}
+
+.us-flow{min-width:0}
+/* Capped so the labels stay near body size: the viewBox is 760 wide and
+   12px names, so past ~840px wide the words would grow past the page's own. */
+.us-flow__svg{display:block;width:100%;max-width:840px;height:auto;margin-inline:auto;overflow:visible}
+.us-band{fill:var(--us-c);opacity:.6;transition:opacity var(--ct-dur-rise) var(--ease)}
+.us-flow__svg[data-picked] .us-band[data-on="false"]{opacity:.08}
+.us-flow__svg[data-picked] .us-band[data-on="true"]{opacity:.92}
+.us-flow__nodes rect{fill:var(--ink)}
+.us-flow__name{font-family:inherit;font-size:12px;font-weight:600;fill:var(--ink)}
+.us-flow__sub{font-family:inherit;font-size:11px;fill:var(--ink-2);font-variant-numeric:tabular-nums lining-nums}
+.us-flow__label{transition:opacity var(--ct-dur-quick) var(--ease)}
+.us-flow__svg[data-picked] .us-flow__label[data-on="false"]{opacity:.45}
+.us-dash{fill:none;stroke:var(--surface);stroke-width:1.4;stroke-linecap:round;stroke-dasharray:3 13;opacity:.85;pointer-events:none;transition:opacity var(--ct-dur-rise) var(--ease)}
+.us-flow__svg[data-picked] .us-dash[data-on="false"]{opacity:0}
+@keyframes us-flow{to{stroke-dashoffset:-32}}
+@media (prefers-reduced-motion: no-preference){
+  .us-dash{animation:us-flow calc(var(--ct-dur-leave)*6) linear infinite}
+}
+
+/* The same split as stacked bars: the phone's form. */
+.us-stacks{display:none;margin:0;padding:0;list-style:none;gap:12px}
+.us-stacks li{display:grid;gap:6px}
+.us-stacks__top{display:flex;justify-content:space-between;gap:10px;font-size:var(--t-body)}
+.us-stacks__top b{font-weight:600}
+.us-stacks__top span{color:var(--ink-2);font-variant-numeric:tabular-nums lining-nums;text-align:right}
+.us-stacks__bar{display:flex;gap:1px;height:18px;border-radius:var(--r-sm);overflow:hidden;background:var(--line)}
+.us-stacks__bar i{display:block;flex-basis:0;min-width:0;background:var(--us-c);transform-origin:left;animation:us-grow-x calc(var(--ct-dur-rise)*2) var(--ease) backwards;transition:opacity var(--ct-dur-rise) var(--ease)}
+.us-stacks__bar i.us-stacks__rest{background:none;animation:none}
+.us-stacks[data-picked] .us-stacks__bar i[data-on="false"]{opacity:.15}
+.us-stacks__none{font-size:var(--t-cap);color:var(--ink-3)}
+@container us-load (max-width:620px){
+  .us-flow{display:none}
+  /* Nothing moves in the stacked form, so there is nothing to pause. */
+  .us-load__top .us-link{display:none}
+  .us-stacks{display:grid}
+}
+
+/* ---- Today, hour by hour ---- */
+.us-hours{display:grid;gap:6px;min-width:0}
+.us-hours__bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:170px;border-bottom:1px solid var(--line-strong)}
+.us-hours__col{display:flex;flex-direction:column-reverse;height:100%;min-width:0;transform-origin:bottom;animation:us-grow-y calc(var(--ct-dur-rise)*2) var(--ease) backwards;animation-delay:calc(var(--i,0)*var(--ct-dur-step)/3)}
+.us-hours__col i{display:block;background:var(--us-c);min-height:0}
+.us-hours__col[data-ahead="true"]{opacity:.22}
+.us-hours__col[data-ahead="true"]::before{content:"";display:block;height:2px;background:var(--line-strong)}
+.us-hours__col[data-now="true"] i:last-child{border-top:2px solid var(--ink)}
+.us-hours__axis{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);white-space:nowrap}
+.us-hours__axis span{display:flex;min-width:0;overflow:visible}
+/* The last label ("11 pm") is wider than its column: end-aligned in a flex
+   box it overflows to the left, inside the chart, not off its right edge. */
+.us-hours__axis span:last-child{justify-content:flex-end}
+
+/* ---- Days: the month as a calendar ---- */
+.us-month{display:grid;gap:8px;min-width:0}
+.us-month__head,.us-month__grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.us-month__head{font-family:var(--mono);font-size:var(--t-cap);color:var(--ink-3);text-transform:uppercase;letter-spacing:.02em}
+.us-day{aspect-ratio:1.4;min-height:36px;display:flex;align-items:flex-start;justify-content:flex-start;padding:5px 7px;border:1px solid transparent;border-radius:var(--r-sm);background:var(--sunk);color:var(--ink);font:inherit;font-size:var(--t-body);font-variant-numeric:tabular-nums lining-nums;cursor:pointer;transition:background-color var(--ct-dur-quick) var(--ease)}
+/* --ct-heat-1..4: darker is busier in light; in dark busier is brighter. The
+   key under the grid shows the ramp in whichever theme is on, so the page
+   never says "darker" in words. */
+.us-day[data-level="1"],.us-day__sw[data-level="1"]{background:var(--ct-heat-1)}
+.us-day[data-level="2"],.us-day__sw[data-level="2"]{background:var(--ct-heat-2)}
+.us-day[data-level="3"],.us-day__sw[data-level="3"]{background:var(--ct-heat-3)}
+.us-day[data-level="4"],.us-day__sw[data-level="4"]{background:var(--ct-heat-4)}
+.us-day[data-level="3"],.us-day[data-level="4"]{color:var(--surface)}
+.us-day[data-state="none"],.us-day__sw[data-state="none"]{background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 7px);border-color:var(--line);color:var(--ink-3)}
+.us-day[data-state="future"]{background:none;border-color:var(--line);color:var(--ink-3);cursor:default}
+.us-day[data-today="true"]{border-color:var(--ink)}
+.us-day[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:2px}
+.us-month__key{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--t-cap);color:var(--ink-2)}
+.us-day__sw{display:inline-block;width:14px;height:12px;border-radius:2px;background:var(--sunk);border:1px solid transparent}
+.us-day__sw[data-state="none"]{margin-left:10px}
+@media (hover:hover){
+  .us-day:not(:disabled):hover{border-color:var(--line-strong)}
+}
+
+/* A day's split: one colour per source. */
+.us-rows{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.us-rows li{display:grid;grid-template-columns:minmax(96px,128px) minmax(0,1fr) auto;align-items:center;gap:12px;font-size:var(--t-body)}
+.us-rows__trk{position:relative;height:10px;border-radius:var(--r-sm);background:var(--sunk);overflow:hidden}
+.us-rows__trk i{position:absolute;inset:0;background:var(--us-c);border-radius:var(--r-sm);transform-origin:left;transition:transform var(--ct-dur-rise) var(--ease)}
+.us-rows__v{font-weight:600;font-variant-numeric:tabular-nums lining-nums;text-align:right;white-space:nowrap}
+.us-rows__v small{margin-left:6px;font-family:var(--mono);font-weight:400;font-size:var(--t-micro);color:var(--ink-3)}
+
+/* ---- Services: Vercel's own figure, key end dates ---- */
+.us-cpu,.us-keys{display:grid;gap:12px;min-width:0}
+.us-cpu__pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:0}
+.us-cpu__pair div{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.us-cpu__pair dt{font-family:var(--mono);font-size:var(--t-cap);color:var(--ink-3);text-transform:uppercase;letter-spacing:.02em}
+.us-cpu__pair dd{margin:0;font-size:var(--t-mid);font-weight:600;font-variant-numeric:tabular-nums lining-nums}
+.us-keys__list{display:grid;margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.us-keys__list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.us-keys__what{display:grid;gap:2px;min-width:0}
+.us-keys__what b{font-weight:600}
+.us-keys__what span{font-size:var(--t-cap);color:var(--ink-2);font-variant-numeric:tabular-nums lining-nums;overflow-wrap:anywhere}
+.us-keys__act{display:flex;gap:4px}
+.us-form{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper)}
+.us-form__h{margin:0;font-weight:600;font-size:var(--t-body)}
+.us-form__row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.us-field{display:grid;gap:4px;min-width:0}
+.us-field label{font-size:var(--t-cap);font-weight:600;color:var(--ink-2)}
+.us-field small{font-size:var(--t-cap);color:var(--ink-3)}
+.us-field input,.us-field select{min-height:40px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:max(16px,1em);color-scheme:inherit}
+.us-form__row .us-field input{width:7em}
+.us-field input:user-invalid,.us-field select:user-invalid{border-color:var(--bad)}
+@container us-keys (max-width:520px){
+  .us-keys__list li{grid-template-columns:minmax(0,1fr) auto}
+  .us-keys__act{grid-column:1 / -1}
+}
+.us-keys{container:us-keys/inline-size}
+
+@keyframes us-grow-x{from{transform:scaleX(0)}}
+@keyframes us-grow-y{from{transform:scaleY(0)}}

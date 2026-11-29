@@ -10,15 +10,17 @@ export default function Loading() {
       <Section bare title="Is anything close to a limit?" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Closest to a limit" data={loading()}>
-        {() => null}
-      </Section>
       <Section title="Where today's load goes" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Today, hour by hour" data={loading()}>
-        {() => null}
-      </Section>
+      <div className="us-pair">
+        <Section title="Closest to a limit" data={loading()}>
+          {() => null}
+        </Section>
+        <Section title="Today, hour by hour" data={loading()}>
+          {() => null}
+        </Section>
+      </div>
     </>
   )
 }

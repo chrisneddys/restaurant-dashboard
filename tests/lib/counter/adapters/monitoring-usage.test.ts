@@ -10,6 +10,7 @@ vi.mock("@/lib/screens/push", () => ({ openTvChannels }))
 vi.mock("@/lib/chat/spend-cap", () => ({ CHAT_DAILY_BUDGET_USD: 25 }))
 
 import { storeDay, usageViews, type UsageData } from "@/lib/counter/adapters/monitoring-usage"
+import { usageSnapshot } from "../../../fixtures/usage-snapshot"
 
 const NOW = new Date("2026-11-28T22:10:00Z") // 2:10 pm in Los Angeles
 const READ_AT = new Date("2026-11-28T20:00:00Z")
@@ -46,7 +47,8 @@ describe("usage page views", () => {
     }
     expect(usageViews.summaryOf(d).started).toBe(false)
     expect(usageViews.summaryOf(d).resources.every((r) => r.rows.length === 0)).toBe(true)
-    expect(usageViews.daysOf(d).days).toEqual([])
+    expect(usageViews.daysOf(d).days.filter((x) => x.state === "counted")).toEqual([])
+    expect(usageViews.daysOf(d).initial).toBeNull()
     expect(usageViews.sourcesOf(d).cards.map((c) => c.calls)).toEqual(Array(6).fill("0"))
   })
 
@@ -103,8 +105,8 @@ describe("usage page views", () => {
     expect(tv.calls).toBe("300")
     expect(tv.vs).toBe("50 all of yesterday")
     expect(tv.bars[0]).toMatchObject({ title: "Vercel CPU (estimated)", value: "25%" })
-    const days = usageViews.daysOf(d).days
-    expect(days.map((x) => [x.label, x.total, x.partial])).toEqual([["27", "50 calls", false], ["28", "400 calls", true]])
+    const days = usageViews.daysOf(d).days.filter((x) => x.state === "counted")
+    expect(days.map((x) => [x.n, x.total, x.partial])).toEqual([["27", "50 calls", false], ["28", "400 calls", true]])
   })
 
   it("shows a failed read with its time, and leaves that service out of the ranking", () => {
@@ -134,7 +136,7 @@ describe("usage page views", () => {
   })
 
   it("watches a key that ends within 60 days", () => {
-    const d = data({ keys: [{ service: "microsoft", label: "Sign-in secret", endsAt: new Date("2027-01-12"), note: null }] })
+    const d = data({ keys: [{ id: "k1", service: "microsoft", label: "Sign-in secret", endsAt: new Date("2027-01-12"), note: null }] })
     const ms = usageViews.servicesOf(d).rows.find((r) => r.key === "microsoft")!
     expect(ms.statusWord).toBe("Watch")
     expect(ms.facts.at(-1)).toEqual({ k: "Key · Sign-in secret", v: "ends 2027-01-12" })
@@ -170,7 +172,8 @@ describe("loadUsage", () => {
     const d = await usageViews.loadUsage(NOW)
     expect(d.pendingSeen).toBe(true)
     expect(usageViews.sourcesOf(d).cards.find((c) => c.key === "tv")!.calls).toBe("40")
-    expect(usageViews.summaryOf(d).hours.at(-2)?.value).toBe(40)
+    // 21:00 UTC is 1 pm in Los Angeles.
+    expect(usageViews.summaryOf(d).hours[13].total).toBe(40)
   })
 
   it("still loads when Redis and Pusher fail", async () => {
@@ -180,5 +183,107 @@ describe("loadUsage", () => {
     expect(d.pendingSeen).toBe(false)
     expect(usageViews.liveOf(d).tiles.find((t) => t.key === "tv")!.value).toBe("Pusher did not answer")
     expect(usageViews.headOf(d).fresh).toContain("No service totals read yet")
+  })
+
+  it("reads the newest thousand waiting flushes and marks the figure short when that is all it could take", async () => {
+    redis.client!.lrange.mockResolvedValue(Array(1000).fill("garbage"))
+    const d = await usageViews.loadUsage(NOW)
+    expect(redis.client!.lrange).toHaveBeenCalledWith("usage:pending", -1000, -1)
+    expect(d.pendingCapped).toBe(true)
+    // First, because a long note keeps only its first sentence in view.
+    expect(usageViews.headOf(d).fresh).toMatch(/^App counts are short: more than 1,000 flushes are waiting/)
+    redis.client!.lrange.mockResolvedValue(["garbage"])
+    expect((await usageViews.loadUsage(NOW)).pendingCapped).toBe(false)
+  })
+})
+
+describe("usage page views over a fuller month", () => {
+  it("names database requests for what they are", () => {
+    const s = usageViews.summaryOf(usageSnapshot())
+    const db = s.resources.find((r) => r.key === "db")!
+    expect(db.title).toBe("Database requests")
+    expect(db.total).toMatch(/^[\d,]+ requests today$/)
+    expect(s.flowNote).toContain("one can run several SQL statements")
+  })
+
+  it("gives the flow its six sources, a sentence per picked source, and the gap for other pages", () => {
+    const s = usageViews.summaryOf(usageSnapshot())
+    expect(s.sources.map((x) => x.key)).toEqual(["tv", "dashboard", "phone", "crew", "sync", "ask"])
+    expect(s.sources.find((x) => x.key === "crew")!.calls).toMatch(/^[\d,]+ calls$/)
+    expect(s.picked.crew).toMatch(
+      /^Today Crew checks uses \d+% of Vercel CPU \(estimated\), \d+% of database requests, \d+% of Redis commands and 40% of server calls\.$/,
+    )
+    expect(s.picked.tv).toContain("TV screens use ")
+    expect(s.flowNote).toContain("Sign-in and other pages, 2% of server calls")
+  })
+
+  it("draws all 24 hours by source, later ones not yet reached", () => {
+    const s = usageViews.summaryOf(usageSnapshot())
+    expect(s.hours).toHaveLength(24)
+    expect(s.hours.filter((h) => h.reached)).toHaveLength(15)
+    expect(s.hours[14].partial).toBe(true)
+    expect(s.hours[15]).toMatchObject({ reached: false, total: 0, ariaLabel: "3 pm: not yet" })
+    expect(s.hours[12].segs.map((x) => x.source)).toEqual(["tv", "dashboard", "phone", "crew", "sync", "ask"])
+    // "other" is left out of the bars and said in words.
+    expect(s.hours[12].total).toBe(s.hours[12].segs.reduce((n, x) => n + x.value, 0))
+    expect(s.hours[12].ariaLabel).toMatch(/^12 pm: [\d,]+ calls \(TV screens \d+, /)
+    expect(s.hoursNote).toMatch(/Sign-in and other pages, [\d,]+ calls, are left out of the bars\./)
+    expect(s.hours.map((h) => h.label).filter(Boolean)).toEqual(["12 am", "6 am", "12 pm", "6 pm", "11 pm"])
+  })
+
+  it("lays the month out as a calendar: blanks before the 1st, a shade per day, no count before counting began", () => {
+    const d = usageViews.daysOf(usageSnapshot())
+    expect(d.lead).toBe(0) // November 1, 2026 is a Sunday
+    expect(d.days).toHaveLength(30)
+    expect(d.days[0]).toMatchObject({ state: "none", level: 0, total: "No count" })
+    expect(d.days[0].ariaLabel).toBe("November 1: no count, counting had not begun")
+    expect(d.days[29]).toMatchObject({ state: "future", level: 0, ariaLabel: "November 30: not yet" })
+    const counted = d.days.filter((x) => x.state === "counted")
+    expect(counted).toHaveLength(26)
+    expect(Math.max(...counted.map((x) => x.level))).toBe(4)
+    expect(counted.every((x) => x.level >= 1)).toBe(true)
+    expect(d.days[27]).toMatchObject({ partial: true, title: "Saturday, November 28" })
+    expect(d.days[27].ariaLabel).toMatch(/^November 28, so far: [\d,]+ calls$/)
+    expect(d.initial).toBe("2026-11-28")
+    expect(d.note).toContain("before counting began on November 3")
+    expect(d.days[27].rows[0]).toMatchObject({ source: "crew", sub: "40%" })
+  })
+
+  it("lists key end dates soonest first, watching one that ends within 60 days", () => {
+    const s = usageViews.servicesOf(usageSnapshot())
+    expect(s.keys.map((k) => [k.label, k.when, k.statusWord])).toEqual([
+      ["Sign-in secret", "Ends 2027-01-08, in 41 days", "Watch"],
+      ["Deploy token", "No end date", "Fine"],
+    ])
+    expect(s.keys[0]).toMatchObject({ id: "k1", serviceName: "Microsoft 365", endsAt: "2027-01-08", note: "" })
+    expect(s.serviceOptions).toHaveLength(15)
+  })
+
+  it("puts Vercel's typed figure beside the app's measure, with the gap in words", () => {
+    const c = usageViews.servicesOf(usageSnapshot()).cpuCheck
+    // 26 days of 10 min each.
+    expect(c.app).toBe("4 h 20 min this month")
+    expect(c.vercel).toMatch(/^4 h 30 min, typed in Nov 28/)
+    expect(c.gap).toBe(
+      "By the end of that day the app had measured 4 h 20 min, 4% less than Vercel's figure (10 min short). The app began counting on 11/3, so it reads lower than Vercel until it has counted a whole month.",
+    )
+  })
+
+  it("asks for Vercel's figure when none is typed, and says when one is from an earlier month", () => {
+    const base = usageSnapshot()
+    const none = usageViews.servicesOf({ ...base, readings: [] }).cpuCheck
+    expect(none.vercel).toBeNull()
+    expect(none.gap).toMatch(/^No figure from Vercel's dashboard yet\./)
+    const old = usageViews.servicesOf({
+      ...base,
+      readings: [{ service: "vercel", metric: "cpuDashboard", value: 3600, ok: true, note: null, capturedAt: new Date("2026-10-20T20:00:00Z") }],
+    }).cpuCheck
+    expect(old.gap).toBe("That figure is from an earlier month. Type this month's to compare.")
+  })
+
+  it("has no NaN, undefined or Infinity in any view", () => {
+    const d = usageSnapshot()
+    const all = [usageViews.headOf(d), usageViews.summaryOf(d), usageViews.sourcesOf(d), usageViews.servicesOf(d), usageViews.liveOf(d), usageViews.daysOf(d)]
+    for (const text of all.flatMap(everyString)) expect(text).not.toMatch(/NaN|Infinity|undefined/)
   })
 })
