@@ -1,42 +1,40 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
-import { getMonitoringSectionPromises } from "@/lib/counter/adapters/monitoring"
+import { chooseSections } from "@/lib/counter/adapters/types"
+import { getMonitoringPlainSectionPromises } from "@/lib/counter/adapters/monitoring-plain"
+import { getUsageSectionPromises } from "@/lib/counter/adapters/monitoring-usage"
+import { monitoringTabOf } from "@/lib/counter/monitoring-words"
 import { CounterMonitoringClient } from "./counter-monitoring-client"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Monitoring — `P.monitoring` (`docs/counter/counter-prototype.html`).
+ * Monitoring, made plain — see `adapters/monitoring-plain.ts`.
  *
- * No date control: `P.monitoring` has no `nodate` flag but every figure on it
- * is a fixed trailing window (24 hours, 7 days) chosen by what the underlying
- * tables retain, not by a reader. A control that narrowed nothing would be a
- * control that lies.
+ * The owner gate is one directory up: `src/app/dashboard/(counter)/admin/layout.tsx`
+ * sends anyone who is not a DEVELOPER to `/dashboard/forbidden`, so this page
+ * keeps only its session check.
  *
- * THE OWNER GATE IS REAL NOW, and it is one directory up. This docblock used
- * to argue that no gate in this product could deliver the prototype's
- * "Developer only · not visible to the owner", because `Role` holds only OWNER
- * and DEVELOPER and every access helper accepts both. That was half right:
- * `hasOwnerAccess` accepts both, so it is the wrong helper — but a direct
- * `role !== "DEVELOPER"` is not, and `/api/monitoring/summary` has been making
- * exactly that comparison all along. The API was developer-only and this page
- * was not.
- *
- * `src/app/dashboard/(counter)/admin/layout.tsx` makes the comparison for the
- * whole segment and sends an owner to `/dashboard/forbidden`. This page keeps
- * only its session check, because a layout that has already refused everyone
- * who should be refused does not need the page to refuse them again.
+ * Only the picked tab's sections start (`chooseSections`), so a tab runs the
+ * queries it shows and no others. The Spending tab also carries the Usage
+ * page's answer and limits, from the Usage page's own adapter.
  */
-export default async function MonitoringPage() {
+export default async function MonitoringPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
 
-  const sections = getMonitoringSectionPromises({ accountId: session.user.accountId })
+  const tab = monitoringTabOf((await searchParams).tab)
+  const sections = chooseSections(getMonitoringPlainSectionPromises({ accountId: session.user.accountId }), ["head", tab])
+  const usage = tab === "spending" ? chooseSections(getUsageSectionPromises(), ["head", "summary"]) : undefined
 
   return (
     <>
-      <CounterMonitoringClient sections={sections} />
+      <CounterMonitoringClient sections={sections} usage={usage} tab={tab} />
       <span hidden data-perf-ready="/dashboard/admin/monitoring" />
     </>
   )

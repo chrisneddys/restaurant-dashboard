@@ -259,7 +259,7 @@ export const SHOP_TABS: readonly SubNavItem[] = [
 ] as const
 
 export const MONITORING_TABS: readonly SubNavItem[] = [
-  { label: "Bridge", href: "/dashboard/admin/monitoring" },
+  { label: "Summary", href: "/dashboard/admin/monitoring" },
   { label: "Usage", href: "/dashboard/admin/monitoring/usage" },
   { label: "Infra", href: "/dashboard/admin/monitoring/infrastructure" },
   { label: "People", href: "/dashboard/admin/monitoring/people" },
