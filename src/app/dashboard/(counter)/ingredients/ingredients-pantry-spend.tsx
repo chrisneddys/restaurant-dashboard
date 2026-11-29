@@ -14,7 +14,10 @@ export function IngredientsPantryTab({ p }: { p: IngredientsPlain }) {
   const [group, setGroup] = useState("All")
   const [all, setAll] = useState(false)
   const href = useSurfaceHref()
-  const shown = all ? p.pantry : p.pantry.slice(0, PANTRY_CARDS)
+  // The picked group's cards come first, so a group past the first 16 is not
+  // hidden behind "Show all"; the rest stay, faded.
+  const ordered = group === "All" ? p.pantry : [...p.pantry.filter((x) => x.group === group), ...p.pantry.filter((x) => x.group !== group)]
+  const shown = all ? ordered : ordered.slice(0, PANTRY_CARDS)
   return (
     <Card caption="What each ingredient costs per use · bars show how many recipes use it">
       <div className="ig-chips" role="group" aria-label="Group">

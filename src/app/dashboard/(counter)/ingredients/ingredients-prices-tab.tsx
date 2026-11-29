@@ -17,8 +17,13 @@ import { showPrice } from "./ingredients-plain-ui"
  * its usual price, 8 rows before "Show all".
  */
 export function IngredientsPricesTab({ p }: { p: IngredientsPlain }) {
-  const search = useSearchParams()
-  const asked = search.get("item")
+  // Keyed on the asked item: the panel mounts hidden before anything is
+  // picked, so a pick from Summary must reset the side and "Show all".
+  const asked = useSearchParams().get("item")
+  return <PricesBody key={asked ?? ""} p={p} asked={asked} />
+}
+
+function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null }) {
   const all = [...p.up, ...p.down]
   const chosen = all.find((m) => m.id === asked) ?? p.movers[0] ?? all[0]
   const [dir, setDir] = useState<"up" | "down">(chosen && !chosen.up ? "down" : "up")

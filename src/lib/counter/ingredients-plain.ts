@@ -345,7 +345,7 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const groups = [
     ...new Set(
       d.pantry
-        .filter((p) => p.cost !== null && p.recipes > 0)
+        .filter((p) => p.cost !== null && p.recipeUnit)
         .map((p) => p.category ?? "No group yet"),
     ),
   ].sort()
@@ -362,7 +362,10 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
     }))
 
   const uncosted = d.total - d.costed
-  const odd = d.moves.filter((m) => m.held || m.packVaries)
+  const held = d.moves.filter((m) => m.held)
+  const packs = d.moves.filter((m) => !m.held && m.packVaries)
+  const odd = [...held, ...packs]
+  const names = (ms: PriceMove[]) => ms.slice(0, 3).map((m) => plainName(m.name)).join(", ")
   const fixes: PlainFix[] = []
   if (d.unmatched.lines > 0)
     fixes.push({
@@ -385,9 +388,16 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
       key: "odd",
       tone: "bad",
       what: `${plural(odd.length, "price")} ${odd.length === 1 ? "looks" : "look"} wrong`,
-      why:
-        `${odd.slice(0, 3).map((m) => plainName(m.name)).join(", ")}: ` +
-        `the same product came in under more than one pack size or at a price far from usual, so its move is left out.`,
+      why: [
+        held.length > 0
+          ? `${names(held)}: a price far from usual, so its move is left out.`
+          : null,
+        packs.length > 0
+          ? `${names(packs)}: the same product came in under more than one pack size, so check its move before trusting it.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
     })
 
   const statuses: IngredientsPlain["statuses"] = []
