@@ -18,7 +18,6 @@ Start with the root files: [`README.md`](../README.md) for what the project is,
 | [`harri-api-notes.md`](harri-api-notes.md) | Reverse-engineered notes on the Harri (LiveWire) labor API |
 | [`ask-baseline.md`](ask-baseline.md) | What an Ask (chat) answer costs and how accurate it is, measured |
 | [`backlog-mapping.md`](backlog-mapping.md) | Inventory and ML roadmap feature IDs mapped to GitHub issues and milestones |
-| [`invoices.md`](invoices.md) | Invoice 2026-001 for the dashboard's engineering work |
 | [`design.json`](design.json) | Design tokens exported 2026-04-27 from the pre-Counter design system, kept for reference |
 | [`counter/`](counter/) | Counter rebuild records: the [design-system spec](counter/design-system-spec.md), the [prototype](counter/counter-prototype.html) every page is measured against, browser verification notes, spikes, and the deferred dependency upgrades |
 | [`counter/fidelity/`](counter/fidelity/README.md) | The fidelity gate, with one generated report per page (`npm run fidelity:report`) |

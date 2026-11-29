@@ -180,7 +180,6 @@ docs/                      product, invoices, deployment and engineering notes
 Start at [`docs/README.md`](docs/README.md). Highlights:
 
 - [`docs/product.md`](docs/product.md): who it is for and what it does
-- [`docs/invoices.md`](docs/invoices.md): how an emailed bill becomes verified line items
 - [`docs/deployment.md`](docs/deployment.md): Vercel, secrets and scheduled jobs
 - [`DESIGN.md`](DESIGN.md): the Counter design system
 
