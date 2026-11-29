@@ -82,6 +82,25 @@ export async function liveTvs(tokenHashes: string[]): Promise<Set<string> | null
   }
 }
 
+/**
+ * How many TV channels are open right now, for the Usage page. "off" when push
+ * is not configured; null when Pusher did not answer.
+ */
+export async function openTvChannels(): Promise<number | "off" | null> {
+  const c = pushConfig()
+  if (!c) return "off"
+  try {
+    const res = await fetch(signedUrl(c, "GET", `/apps/${c.appId}/channels`, { filter_by_prefix: "tv-" }), {
+      signal: AbortSignal.timeout(2000),
+      cache: "no-store",
+    })
+    if (!res.ok) return null
+    return Object.keys(((await res.json()) as { channels?: Record<string, unknown> }).channels ?? {}).length
+  } catch {
+    return null
+  }
+}
+
 /** Whether this one TV's socket is open; null when push is off or Pusher did not answer. */
 export async function tvIsLive(tokenHash: string): Promise<boolean | null> {
   const c = pushConfig()

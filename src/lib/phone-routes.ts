@@ -91,6 +91,7 @@ export const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard/admin/monitoring/ingredient-audit": "/m/monitoring/ingredient-audit",
   "/dashboard/admin/monitoring/ml": "/m/monitoring/ml",
   "/dashboard/admin/monitoring/people": "/m/monitoring/people",
+  "/dashboard/admin/monitoring/usage": "/m/monitoring/usage",
   "/dashboard/admin/people": "/m/admin/people",
   // The developer portal. Its phone page carries its own developer gate
   // (`m/(counter)/developer/layout.tsx`), like the monitoring pages above.

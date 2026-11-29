@@ -129,6 +129,10 @@ export const CONNECTIONS: readonly Connection[] = [
     onMap: true,
     keys: [
       { name: "DATABASE_URL", secret: true, github: true },
+      // Read by the usage roll-up (scripts/usage-rollup.ts) for Neon's own totals.
+      { name: "NEON_API_KEY", secret: true, github: true, where: "github" },
+      { name: "NEON_ORG_ID", secret: false, github: true, where: "github" },
+      { name: "NEON_PROJECT_ID", secret: false, github: true, where: "github" },
       opt("DATABASE_POOL_MAX"),
       opt("DATABASE_POOL_IDLE_MS"),
       opt("NEON_STORAGE_CAP_BYTES"),
@@ -146,6 +150,10 @@ export const CONNECTIONS: readonly Connection[] = [
       { name: "UPSTASH_REDIS_REST_URL", secret: false, github: true },
       { name: "UPSTASH_REDIS_REST_TOKEN", secret: true, github: true },
       opt("UPSTASH_DAILY_COMMAND_LIMIT"),
+      // Upstash's management API, for the month's command total on the Usage page.
+      { name: "UPSTASH_EMAIL", secret: false, github: true, where: "github" },
+      { name: "UPSTASH_API_KEY", secret: true, github: true, where: "github" },
+      { name: "UPSTASH_REDIS_ID", secret: false, github: true, where: "github" },
     ],
   },
   {
@@ -162,6 +170,8 @@ export const CONNECTIONS: readonly Connection[] = [
       { name: "R2_SECRET_ACCESS_KEY", secret: true, github: true },
       { name: "R2_BUCKET_NAME", secret: false, github: true },
       { name: "R2_ENDPOINT", secret: false, github: true, where: "optional" },
+      // Reads R2's size and operation counts; it cannot read or write objects.
+      { name: "CLOUDFLARE_ANALYTICS_TOKEN", secret: true, github: true, where: "github" },
       opt("R2_REGION"),
     ],
   },
@@ -242,7 +252,7 @@ export const CONNECTIONS: readonly Connection[] = [
     icon: "send",
     onMap: true,
     keys: [
-      { name: "RESEND_API_KEY", secret: true },
+      { name: "RESEND_API_KEY", secret: true, github: true },
       { name: "CHECKS_EMAIL_FROM", secret: false, alt: ["EMAIL_FROM"] },
       opt("EMAIL_FROM"),
       opt("PRICE_ALERT_EMAIL"),
@@ -335,10 +345,10 @@ export const CONNECTIONS: readonly Connection[] = [
     icon: "tv",
     onMap: true,
     keys: [
-      { name: "PUSHER_APP_ID", secret: true },
-      { name: "PUSHER_KEY", secret: true },
-      { name: "PUSHER_SECRET", secret: true },
-      { name: "PUSHER_CLUSTER", secret: false },
+      { name: "PUSHER_APP_ID", secret: true, github: true },
+      { name: "PUSHER_KEY", secret: true, github: true },
+      { name: "PUSHER_SECRET", secret: true, github: true },
+      { name: "PUSHER_CLUSTER", secret: false, github: true },
     ],
   },
 
@@ -382,6 +392,8 @@ export const CONNECTIONS: readonly Connection[] = [
       opt("INGREDIENT_AUTO_MATCH"),
       opt("TRACK_DEVELOPER_PAGE_VIEWS"),
       opt("ML_USE_RECONCILED"),
+      // "0" turns usage counting off (src/lib/usage).
+      opt("USAGE_METER"),
       opt("CHECKS_BASE_URL"),
       tool("COGS_BACKFILL_STORE_CONCURRENCY"),
       tool("COGS_BACKFILL_DAY_CONCURRENCY"),
