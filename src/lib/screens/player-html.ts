@@ -563,6 +563,20 @@ p b { color: #ede6e1; }
     sockWait = Math.min(sockWait * 2, 300000);
   }
 
+  // A TV left showing a code for an hour (never claimed, or its screen was
+  // removed while it stayed on) checks once a minute, or every 3 minutes with
+  // the socket, which hears a claim at once. Still always just after its code
+  // runs out, so the new code is up on time.
+  var UNPAIRED_SLOW_AFTER = 3600000, UNPAIRED_SLOW = 60000, unpairedSince = 0;
+  // BEGIN nextWait
+  function nextWait(paired) {
+    if (paired) return sockUp ? PUSHED_POLL : PAIRED_POLL;
+    if (!unpairedSince || Date.now() - unpairedSince < UNPAIRED_SLOW_AFTER) return sockUp ? PAIRED_POLL : UNPAIRED_POLL;
+    var slow = sockUp ? PUSHED_POLL : UNPAIRED_SLOW;
+    var ends = now && !now.paired ? Date.parse(now.expiresAt) - (Date.now() + skew) : NaN;
+    return ends > 0 ? Math.min(slow, ends + 1500) : slow;
+  }
+  // END nextWait
   var pollTimer = null, polling = false, again = false;
   function poll() {
     // A change heard while a check is on its way may be newer than that check's answer.
@@ -571,9 +585,11 @@ p b { color: #ede6e1; }
     again = false;
     if (pollTimer) clearTimeout(pollTimer);
     var paired = now ? now.paired : true;
-    ask(BASE + "/api/tv/content", "json", { authorization: "Bearer " + token, "x-screen-device": device }, TIMEOUT).then(function (c) {
+    // ?live=1 while the socket is up: the server then asks Pusher nothing (see savedContentFor).
+    ask(BASE + "/api/tv/content" + (sockUp ? "?live=1" : ""), "json", { authorization: "Bearer " + token, "x-screen-device": device }, TIMEOUT).then(function (c) {
       paired = c.paired;
       seenAt = Date.now();
+      unpairedSince = c.paired ? 0 : unpairedSince || Date.now();
       if (!c.paired) { keepAnswer(c); storing = stored = null; }
       setOffline(false, paired);
       listen(c.push);
@@ -585,7 +601,7 @@ p b { color: #ede6e1; }
       polling = false;
       if (menu.className === "on") drawMenu();
       if (again) { poll(); return; }
-      pollTimer = setTimeout(poll, !paired ? (sockUp ? PAIRED_POLL : UNPAIRED_POLL) : sockUp ? PUSHED_POLL : PAIRED_POLL);
+      pollTimer = setTimeout(poll, nextWait(paired));
     });
   }
   // Once per version, so a page that can't be replaced never reloads in a circle.

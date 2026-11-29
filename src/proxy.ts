@@ -276,11 +276,16 @@ export const config = {
     // `splash/` holds the iOS launch images (`@/lib/apple-startup-images`),
     // fetched when the icon is added to the home screen; like `icons/` they
     // must load without a sign-in redirect.
+    // `api/tv/` and `/tv` are the TVs: a check-in every 3 minutes per TV all
+    // day, and every picture they download. This ran on each one (a second
+    // function call per request, seen in the request logs on 2026-11-29) to
+    // do nothing but `NextResponse.next()`. Those routes check the shutdown
+    // gate themselves (`tvShutDown` in src/lib/screens/core.ts).
     // `menu-photos/`, `ingredient-photos/` and the logo files at the root are
     // stock pictures with nothing private in them (the food shots are the
     // public site's own). Running the sign-in check on each one cost a
     // function call per picture on every page view, and a cold one is most
     // of a second on a phone, so they skip it like `icons/` does.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|[^/]+\\.(?:png|svg)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|api/tv/|tv$|[^/]+\\.(?:png|svg)$).*)",
   ],
 }

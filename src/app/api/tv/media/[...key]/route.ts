@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { checkThumbKey, getScreenMediaStream, screenFhdKey } from "@/lib/blob"
 import { logger } from "@/lib/logger"
+import { tvShutDown } from "@/lib/screens/core"
 
 /**
  * A screen image, for the TV and for the dashboard's thumbnails. No sign-in:
@@ -12,6 +13,8 @@ import { logger } from "@/lib/logger"
  * can save it for offline play.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ key: string[] }> }) {
+  const shut = tvShutDown({ "Access-Control-Allow-Origin": "*" })
+  if (shut) return shut
   const { key } = await params
   let blobKey: string
   try {

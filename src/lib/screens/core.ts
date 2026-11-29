@@ -69,6 +69,16 @@ export function clampSeconds(n: number): number {
 }
 
 /** Where the TV and the dashboard load an image from. The key's uuid is what makes it unguessable. */
+/**
+ * The shutdown gate for the TV routes, which the proxy does not run on (see
+ * its matcher). Same answer the proxy gives any other API route.
+ */
+export function tvShutDown(headers?: Record<string, string>): Response | null {
+  const since = process.env.SERVICE_SHUTDOWN_AT
+  if (!since) return null
+  return Response.json({ error: "Service shut down", since }, { status: 503, headers })
+}
+
 export function screenMediaUrl(blobKey: string, fit?: "fhd"): string {
   return `/api/tv/media/${blobKey.split("/").map(encodeURIComponent).join("/")}${fit ? `?fit=${fit}` : ""}`
 }

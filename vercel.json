@@ -6,6 +6,9 @@
     "src/app/api/**/*.ts": {
       "maxDuration": 10
     },
+    "src/app/api/tv/media/**/route.ts": {
+      "maxDuration": 60
+    },
     "src/app/api/otter/sync/route.ts": {
       "maxDuration": 60
     },

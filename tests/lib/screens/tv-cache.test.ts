@@ -245,4 +245,28 @@ describe("TV check-in without the database", () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it("asks Pusher nothing and notes nothing when the TV says its socket is up", async () => {
+    vi.stubEnv("PUSHER_APP_ID", "3")
+    vi.stubEnv("PUSHER_KEY", "k")
+    vi.stubEnv("PUSHER_SECRET", "s")
+    vi.stubEnv("PUSHER_CLUSTER", "us3")
+    try {
+      const f = vi.fn(async () => new Response(JSON.stringify({ occupied: true }), { status: 200 }))
+      vi.stubGlobal("fetch", f)
+      vi.useFakeTimers({ now: new Date("2026-11-26T20:00:00Z"), toFake: ["Date"] })
+      await contentFor("h1", null)
+      // Check-ins 3 minutes apart, each past the seen-note interval: one Redis read each, no Pusher.
+      for (let m = 3; m <= 12; m += 3) {
+        vi.setSystemTime(new Date(`2026-11-26T20:${String(m).padStart(2, "0")}:00Z`))
+        redis.calls = 0
+        await contentFor("h1", null, true)
+        expect(redis.calls).toBe(1)
+      }
+      expect(f).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    }
+  })
 })

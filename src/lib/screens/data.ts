@@ -96,8 +96,8 @@ type SavedPaired = Omit<Paired, "clock">
  * (tv-cache.ts), so a check-in does not wake the database; from the database
  * otherwise, noting there that the TV was seen, at most once a minute.
  */
-export async function contentFor(tokenHash: string, device: string | null): Promise<TvContent> {
-  const saved = await savedContentFor(tokenHash, device)
+export async function contentFor(tokenHash: string, device: string | null, live = false): Promise<TvContent> {
+  const saved = await savedContentFor(tokenHash, device, live)
   if (!saved.content) return freshContentFor(tokenHash, device, saved.gen)
   await saved.afterwards?.()
   return saved.content
@@ -111,15 +111,22 @@ export async function contentFor(tokenHash: string, device: string | null): Prom
  * If it is, the dashboard reads it as On from Pusher (`liveTvs`) and nothing is
  * written; only a TV without a socket notes "seen" in Redis. That runs after
  * the answer is sent (`after` in the route), so the TV never waits on Pusher.
+ *
+ * `live`: the TV says its socket is up (`?live=1`), so neither is needed: the
+ * dashboard finds it On from Pusher. Before the TV said so, a live TV never
+ * noted "seen", so every one of its check-ins was due and asked Pusher (490 of
+ * 577 check-ins in 12 hours on 2026-11-29). Trusting it is safe: a TV that
+ * claims a socket it does not have only shows itself as Off.
  */
 export async function savedContentFor(
   tokenHash: string,
   device: string | null,
+  live = false,
 ): Promise<{ content: TvContent | null; gen: number | null; afterwards?: () => Promise<void> }> {
   const { hit, gen, seenAt } = await readTv<TvContent | SavedPaired>(tokenHash, device)
   if (!hit) return { content: null, gen }
   if (!hit.paired) return { content: hit, gen }
-  const due = seenAt === null || Date.now() - seenAt >= SEEN_NOTE_EVERY_MS
+  const due = !live && (seenAt === null || Date.now() - seenAt >= SEEN_NOTE_EVERY_MS)
   const afterwards = due ? () => noteUnlessLive(tokenHash) : undefined
   return { content: serve(hit), gen, afterwards }
 }

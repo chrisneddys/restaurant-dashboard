@@ -1,5 +1,5 @@
 import { after, NextRequest, NextResponse } from "next/server"
-import { cleanDevice, hashToken, tokenFromHeader } from "@/lib/screens/core"
+import { cleanDevice, hashToken, tokenFromHeader, tvShutDown } from "@/lib/screens/core"
 import { freshContentFor, savedContentFor } from "@/lib/screens/data"
 import { rateLimit, rateLimitKey, rateLimitLocal } from "@/lib/rate-limit"
 
@@ -24,6 +24,8 @@ export function OPTIONS() {
 }
 
 export async function GET(request: NextRequest) {
+  const shut = tvShutDown(CORS)
+  if (shut) return shut
   const token = tokenFromHeader(request.headers.get("authorization"))
   if (!token) return NextResponse.json({ error: "Missing token" }, { status: 401, headers: CORS })
   const tokenHash = hashToken(token)
@@ -37,7 +39,10 @@ export async function GET(request: NextRequest) {
   if (local) return withCors(local)
 
   // Answered from Redis: one command, and nothing in the database.
-  const saved = await savedContentFor(tokenHash, device)
+  // `?live=1`: the TV's Pusher socket is up, so the dashboard reads it as On
+  // from Pusher and this check-in asks Pusher nothing and notes nothing.
+  const live = request.nextUrl.searchParams.get("live") === "1"
+  const saved = await savedContentFor(tokenHash, device, live)
   if (saved.content) {
     if (saved.afterwards) after(saved.afterwards)
     return NextResponse.json(saved.content, { headers: { ...CORS, "Cache-Control": "no-store" } })
