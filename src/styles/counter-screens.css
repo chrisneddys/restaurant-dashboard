@@ -201,3 +201,23 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
   .sc-pick > span { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .sc:has(.sc-pick) { padding-bottom: 220px; }
 }
+
+/* The TVs tab: which app and player each TV runs (tvs-tab.tsx). */
+.sc-pictures, .sc-tvs-tab { display: grid; gap: 16px; min-width: 0; }
+.sc-tvrows { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--ct-line); border-radius: var(--ct-r); background: var(--ct-surface); overflow: hidden; }
+.sc-tvrows > li + li { border-top: 1px solid var(--ct-line); }
+.sc-tvrow { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; min-height: 56px; cursor: pointer; }
+@media (hover:hover){ .sc-tvrow:hover { background: var(--ct-paper); } }
+.sc-tvrow:focus-visible { outline: 2px solid var(--ct-accent); outline-offset: -2px; }
+.sc-tvrow__name { display: grid; gap: 2px; min-width: 0; }
+.sc-tvrow__name b { overflow-wrap: anywhere; }
+.sc-tvv__note { margin: 0; padding: 10px 12px; border-radius: var(--ct-r-sm); background: var(--ct-signal-wash); border: 1px solid var(--ct-signal-line); color: var(--ct-signal-ink); }
+.sc-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 0; }
+.sc-kv dt { color: var(--ct-ink-3); font-family: var(--font-ct-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; }
+.sc-kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sc-tvv__h2 { font-size: 13px; margin: 0 0 6px; }
+.sc-hist { list-style: none; margin: 0; padding: 0; display: grid; }
+.sc-hist li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--ct-line); }
+.sc-hold { touch-action: none; user-select: none; -webkit-user-select: none; }
+.sc-hold[data-holding] { background: var(--ct-accent-hi); border-color: var(--ct-accent-hi); }
+@container scd (max-width: 420px) { .sc-kv { grid-template-columns: minmax(0, 1fr); } .sc-hist li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

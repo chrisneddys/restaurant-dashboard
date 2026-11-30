@@ -3,7 +3,7 @@
 import { createContext, startTransition, useContext, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHead, Section, usePageChrome } from "@/components/counter"
-import { Answer, BigNumber, Button, ButtonRow, Status, useAct, type StatusTone } from "@/components/counter/ui"
+import { Answer, BigNumber, Button, ButtonRow, PageTabs, Status, useAct, type StatusTone } from "@/components/counter/ui"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MediaRow, ScreenRow, ScreensData, ScreensSections, SlideRow } from "@/lib/counter/adapters/screens"
@@ -12,6 +12,7 @@ import { IDENTIFY_MS, SLIDE_SECONDS_DEFAULT } from "@/lib/screens/limits"
 import { AddTv } from "./add-tv"
 import { uploadPicture } from "./prepare-upload"
 import { TvPanel } from "./tv-panel"
+import { TvsTab } from "./tvs-tab"
 import { useTvDrag } from "./use-tv-drag"
 
 /**
@@ -253,6 +254,14 @@ function Body({ data: saved }: { data: ScreensData }) {
         </div>
       ) : null}
 
+      <PageTabs
+        label="Screens views"
+        tabs={[
+          {
+            key: "pictures",
+            label: "Pictures",
+            content: (
+              <div className="sc-pictures">
       <Answer>{sentence}</Answer>
       <div className="sc-head">
         {inView.length ? <BigNumber label="TVs on" value={`${on} of ${inView.length}`} /> : <span />}
@@ -312,6 +321,12 @@ function Body({ data: saved }: { data: ScreensData }) {
         </div>
         <Tray data={data} pick={pick} onPick={(id) => { setChosen([]); setPick(pick === id ? null : id) }} onFiles={(l) => void addFiles(l)} />
       </div>
+              </div>
+            ),
+          },
+          { key: "tvs", label: "TVs", content: <TvsTab screens={inView} latest={data.latest} fullName={fullName} /> },
+        ]}
+      />
 
       {open ? (
         <TvPanel

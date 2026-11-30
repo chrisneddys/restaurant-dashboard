@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+/**
+ * The Screens page's TVs tab: which TV runs which app and player, which are
+ * behind, and Update now for one TV.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import "../setup/dialog-shim"
+
+vi.mock("@/lib/counter/actions/screens", () => ({
+  updateTvNow: vi.fn(async () => ({ ok: true })),
+  identifyScreen: vi.fn(async () => ({ ok: true })),
+}))
+
+import { identifyScreen, updateTvNow } from "@/lib/counter/actions/screens"
+import type { ScreenRow } from "@/lib/counter/adapters/screens"
+import { TvsTab } from "@/app/dashboard/(counter)/screens/tvs-tab"
+
+const tv = (name: string, over: Partial<ScreenRow> = {}): ScreenRow => ({
+  id: name.toLowerCase(),
+  name,
+  storeId: "st1",
+  slides: [],
+  times: [],
+  onNow: null,
+  device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6",
+  state: "on",
+  lastSeenAt: new Date().toISOString(),
+  app: "3.3.0",
+  player: "6",
+  skipped: null,
+  history: [],
+  ...over,
+})
+const latest = { player: "6", app: "3.3.0" }
+const named = (s: ScreenRow) => `Main St, ${s.name}`
+
+beforeEach(() => vi.clearAllMocks())
+afterEach(cleanup)
+
+describe("the TVs tab", () => {
+  it("says nothing needs you when every TV is on the newest player", () => {
+    render(<TvsTab screens={[tv("Left"), tv("Right")]} latest={latest} fullName={named} />)
+    expect(screen.getByText(/Every TV is on the newest version/)).toBeTruthy()
+    expect(screen.getByText("2 of 2")).toBeTruthy()
+  })
+
+  it("names a TV that is behind, and Update now tells that TV", async () => {
+    const right = tv("Right", { player: "5", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 5" })
+    render(<TvsTab screens={[tv("Left"), right]} latest={latest} fullName={named} />)
+    expect(screen.getByText(/Main St, Right is on player 5/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Right/ }))
+    const dlg = await screen.findByRole("dialog")
+    fireEvent.click(within(dlg).getByRole("button", { name: "Update now" }))
+    await waitFor(() => expect(updateTvNow).toHaveBeenCalledWith("right"))
+  })
+
+  it("a TV on the app from before says it needs the new app once, and offers no Update now", async () => {
+    const old = tv("Old", { app: null, player: null, device: "Tizen 7.0 · 1920x1080" })
+    render(<TvsTab screens={[tv("Left"), old]} latest={latest} fullName={named} />)
+    expect(screen.getByText(/needs the new app installed once/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Old/ }))
+    const dlg = await screen.findByRole("dialog")
+    expect(within(dlg).queryByRole("button", { name: "Update now" })).toBeNull()
+  })
+
+  it("a TV that undid an update says so, and offers no Update now", async () => {
+    const back = tv("Right", { player: "5", skipped: "6", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 5 · skipped 6" })
+    render(<TvsTab screens={[back]} latest={latest} fullName={named} />)
+    fireEvent.click(screen.getByRole("button", { name: /Right/ }))
+    const dlg = await screen.findByRole("dialog")
+    expect(within(dlg).getByText(/Player 6 didn't start on this TV/)).toBeTruthy()
+    expect(within(dlg).queryByRole("button", { name: "Update now" })).toBeNull()
+  })
+
+  it("shows a TV's update history and can put its name up on it", async () => {
+    const left = tv("Left", { history: [{ at: "2026-11-30T18:00:00.000Z", app: "3.3.0", player: "6" }] })
+    render(<TvsTab screens={[left]} latest={latest} fullName={named} />)
+    fireEvent.click(screen.getByRole("button", { name: /Left/ }))
+    const dlg = await screen.findByRole("dialog")
+    expect(within(dlg).getByText(/Updated to app 3\.3\.0 · player 6/)).toBeTruthy()
+    fireEvent.click(within(dlg).getByRole("button", { name: "Show its name on the TV" }))
+    await waitFor(() => expect(identifyScreen).toHaveBeenCalledWith("left"))
+  })
+
+  it("lists at most 8 TVs until Show all", () => {
+    const many = Array.from({ length: 10 }, (_, i) => tv(`TV ${i + 1}`))
+    render(<TvsTab screens={many} latest={latest} fullName={named} />)
+    expect(screen.getAllByRole("button", { name: /^Main St, TV/ })).toHaveLength(8)
+    fireEvent.click(screen.getByRole("button", { name: "Show all 10" }))
+    expect(screen.getAllByRole("button", { name: /^Main St, TV/ })).toHaveLength(10)
+  })
+})
