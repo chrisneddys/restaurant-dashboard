@@ -107,7 +107,13 @@ jobs:
 
   sync:
     needs: list-stores
-    if: needs.list-stores.outputs.ids != '[]'
+    # `!cancelled()` is required, not decoration. The gate above is skipped on
+    # every dispatched run, and GitHub skips any job with a skipped job
+    # anywhere upstream unless its own `if:` calls a status function. Without
+    # it this job was skipped on every ticker dispatch (2026-11-29/30: no
+    # daily sales for two days). The result check restores what the implicit
+    # success() did. tests/scripts/workflow-skipped-gate.test.ts holds this.
+    if: ${{ !cancelled() && needs.list-stores.result == 'success' && needs.list-stores.outputs.ids != '[]' }}
     runs-on: ubuntu-latest
     strategy:
       # max-parallel: 2 keeps Otter rate-limit pressure low (a fresh shard
@@ -183,6 +189,8 @@ jobs:
   # is exactly the one worth filing, so it files now.
   generate-proposals:
     needs: sync
+    # Same reason as `sync` above: the skipped gate is upstream of this too.
+    if: ${{ !cancelled() && needs.sync.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
