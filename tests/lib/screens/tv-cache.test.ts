@@ -299,7 +299,7 @@ describe("a TV hears of a new player at once, and its updates are kept", () => {
     prisma.screen.findUnique.mockResolvedValueOnce({ ...structuredClone(screenRow), device: "Tizen 7.0 · 1920x1080 · app 3.2.1 · player 5" })
     await contentFor("h1", "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6")
     expect(prisma.screenEvent.create).toHaveBeenCalledTimes(1)
-    expect(prisma.screenEvent.create.mock.calls[0][0]).toMatchObject({
+    expect((prisma.screenEvent.create.mock.calls[0] as unknown[])[0]).toMatchObject({
       data: { kind: "updated", accountId: "acc1", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6" },
     })
   })
