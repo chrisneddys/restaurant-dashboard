@@ -103,6 +103,32 @@ Two things the linter cannot check, because they need judgment:
   `src/lib/mobile/**`). New patterns discovered during a split get added back
   to the playbook.
 
+## Going live
+
+**Merging to `main` does not deploy. `npm run ship` does.** Production is
+built from the `release` branch; `vercel.json` (`git.deploymentEnabled`) tells
+Vercel to build no other branch, so a pull request, a push and a merge each
+cost nothing there. `npm run ship` moves `release` forward to `main`
+(`scripts/ship.sh`, never a force push), and that one push is one production
+build for everything merged since the last ship. Set up 2026-11-30: `main`
+was taking 5 to 19 commits a day, each one a production build of 8
+CPU-minutes, with a preview build for every push before it.
+
+- Finished work is not live until someone ships. Say so when reporting a
+  merge, and never ship on your own: it is the owner's call, like a push.
+- A change that needs its database change first (`prisma db push`) ships after
+  that, as before; the gap between merge and live is now wider, so check the
+  order rather than assume it.
+- Shipping a new `PLAYER_VERSION` restarts every menu board for a few seconds.
+  Ship those outside 10am–2am where it can wait.
+- A ship that changed only docs, tests, `scripts/`, `tizen-app/` or
+  `.github/` is skipped by `scripts/vercel-ignore.sh` (`ignoreCommand`), which
+  builds whenever it cannot tell. `tests/scripts/vercel-ignore.test.ts` pins
+  both rules. Add a folder to its list only if `next build` never reads it.
+- No preview links by default. For one, run `vercel` in the branch's folder.
+- The production branch itself is a Vercel project setting (Settings →
+  Environments → Production → Branch Tracking), not in this repo.
+
 ## Database queries
 
 **Read [`docs/query-rules.md`](docs/query-rules.md) before adding or changing
