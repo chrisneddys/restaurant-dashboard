@@ -17,14 +17,14 @@ import { PLAYER_VERSION } from "@/lib/screens/limits"
  * new number, so a change without a bump never reaches the TVs.
  */
 const FINGERPRINTS: Record<string, string> = {
-  "6": "f2ed1871326fb2f4c416fef722b47c0cae2952bc",
+  "6": "f5d9b1e129078e83f5ed104d2039151531998b2f",
 }
 
-type Shell = { app: string; player: string; skipped: string | null; healthy: () => void; update: (v: string) => void }
+type Shell = { app: string; player: string; skipped: string | null; healthy: () => void; update: (v: string) => void; retry?: () => void }
 
 type Net = "ok" | "offline" | "garbled" | "error"
 
-async function start(opts: { shell?: Shell | null; player: string; net?: Net }) {
+async function start(opts: { shell?: Shell | null; player: string; net?: Net | Net[] }) {
   const sent: Record<string, string>[] = []
   const dom = new JSDOM(playerHtml({ base: DASHBOARD_ORIGIN, app: true }), {
     runScripts: "dangerously",
@@ -49,7 +49,7 @@ async function start(opts: { shell?: Shell | null; player: string; net?: Net }) 
         send() {
           sent.push(this.headers)
           setTimeout(() => {
-            const net = opts.net ?? "ok"
+            const net = Array.isArray(opts.net) ? (opts.net[sent.length - 1] ?? "ok") : (opts.net ?? "ok")
             if (net === "offline") return this.onerror?.()
             this.status = net === "error" ? 500 : 200
             this.responseText = net === "garbled" ? "<html>not an answer" : JSON.stringify({ paired: false, code: "123456", expiresAt: new Date(Date.now() + 600_000).toISOString(), player: opts.player, qr: [], push: null })
@@ -91,6 +91,19 @@ describe("the player and the app's shell", () => {
       await start({ shell: s, player: PLAYER_VERSION, net })
       expect(s.healthy, net).not.toHaveBeenCalled()
     }
+  })
+
+  it("before it has said it started, tries a failed check-in again within seconds, not 30", async () => {
+    const s = shell()
+    const { sent } = await start({ shell: s, player: PLAYER_VERSION, net: ["error", "ok"] })
+    expect(s.healthy).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(sent.length).toBe(2), { timeout: 4500 })
+    await vi.waitFor(() => expect(s.healthy).toHaveBeenCalledTimes(1))
+  })
+
+  it("Check for changes now clears a skipped version, then checks", () => {
+    const js = /<script>([\s\S]*?)<\/script>/.exec(playerHtml({ base: DASHBOARD_ORIGIN, app: true }))![1]
+    expect(js).toMatch(/\["Check for changes now", function \(\) \{ if \(SHELL && SHELL\.retry\) try \{ SHELL\.retry\(\); \} catch \(e\) \{\} poll\(\); \}\]/)
   })
 
   it("asks the shell for the deployed player when a check-in names another", async () => {

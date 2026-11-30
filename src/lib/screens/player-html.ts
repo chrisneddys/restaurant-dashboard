@@ -592,6 +592,7 @@ p b { color: #ede6e1; }
     if (polling) { again = true; return; }
     polling = true;
     again = false;
+    var failed = false;
     if (pollTimer) clearTimeout(pollTimer);
     var paired = now ? now.paired : true;
     // ?live=1 while the socket is up: the server then asks Pusher nothing (see savedContentFor).
@@ -611,11 +612,13 @@ p b { color: #ede6e1; }
       setOffline(true, paired && !!now);
       // No network is no fault of this player; an answer it got and could not use is.
       if (e && (e.message === "network" || e.message === "timeout")) started();
+      else failed = true;
     }).then(function () {
       polling = false;
       if (menu.className === "on") drawMenu();
       if (again) { poll(); return; }
-      pollTimer = setTimeout(poll, nextWait(paired));
+      // On trial in the shell, a server blip gets several tries before the trial runs out.
+      pollTimer = setTimeout(poll, SHELL && !said && failed ? 3000 : nextWait(paired));
     });
   }
   // The first check-in has been answered and shown (or there is no network):
@@ -639,7 +642,7 @@ p b { color: #ede6e1; }
 
   var focus = 0, menuTimer = null;
   function options() {
-    var o = [["Keep playing", closeMenu], ["Check for changes now", function () { poll(); }]];
+    var o = [["Keep playing", closeMenu], ["Check for changes now", function () { if (SHELL && SHELL.retry) try { SHELL.retry(); } catch (e) {} poll(); }]];
     if (APP) o.push(["Close the app", function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { closeMenu(); } }]);
     return o;
   }

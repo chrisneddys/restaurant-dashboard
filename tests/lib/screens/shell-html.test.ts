@@ -17,13 +17,14 @@ const player = (v: string) => `<!doctype html><html><head><title>p</title></head
 
 type Req = { url: string; respond: (status: number, body?: string) => void; fail: () => void }
 
-function tv(storage = new Map<string, string>()) {
+function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) {
   const requests: Req[] = []
   const timers: { at: number; fn: () => void }[] = []
   let clock = 1_000_000
   let written = ""
   const reload = vi.fn()
   const banners: string[] = []
+  const bootEl = { textContent: "Starting the menu" }
 
   class XHR {
     status = 0
@@ -51,7 +52,10 @@ function tv(storage = new Map<string, string>()) {
     const ctx: Record<string, unknown> = {
       localStorage: {
         getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
-        setItem: (k: string, v: string) => void storage.set(k, String(v)),
+        setItem: (k: string, v: string) => {
+          if (opts.full && String(v).length > 200 && k !== SHELL_KEYS.pendingHtml) throw new Error("QuotaExceededError")
+          storage.set(k, String(v))
+        },
         removeItem: (k: string) => void storage.delete(k),
       },
       XMLHttpRequest: XHR,
@@ -66,7 +70,7 @@ function tv(storage = new Map<string, string>()) {
         write: (h: string) => { written += h },
         close: () => {},
         createElement: el,
-        getElementById: () => el(),
+        getElementById: (id: string) => (id === "boot" ? bootEl : el()),
         addEventListener: () => {},
       },
     }
@@ -75,7 +79,7 @@ function tv(storage = new Map<string, string>()) {
   }
   const script = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
   return {
-    storage, requests, reload, banners,
+    storage, requests, reload, banners, bootEl,
     get written() { return written },
     /** Start the app: run the shell page. */
     boot(app = "3.3.0") {
@@ -86,7 +90,7 @@ function tv(storage = new Map<string, string>()) {
     runWritten() {
       const ctx = context()
       for (const js of script(written)) if (js.includes("cneShell")) vm.runInContext(js, ctx)
-      return ctx.cneShell as { app: string; player: string; skipped: string | null; healthy(): void; update(v: string): void }
+      return ctx.cneShell as { app: string; player: string; skipped: string | null; healthy(): void; update(v: string): void; retry(): void }
     },
     advance(ms: number) {
       clock += ms
@@ -122,8 +126,8 @@ describe("the app's shell", () => {
     t.boot()
     t.runWritten().update("7")
     expect(t.requests[0].url).toBe(`${BASE}/api/tv/player/7`)
-    expect(t.banners.join()).toContain("Updating the menu")
     t.requests[0].respond(200, player("7"))
+    expect(t.banners.join()).toContain("Updating the menu")
     expect(t.storage.get(SHELL_KEYS.pending)).toBe("7")
     t.advance(3000)
     expect(t.reload).toHaveBeenCalledTimes(1)
@@ -133,7 +137,7 @@ describe("the app's shell", () => {
     const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]))
     t.boot()
     expect(t.written).toContain('PLAYER = "7"')
-    expect(t.storage.get(SHELL_KEYS.trying)).toBe("7")
+    expect(t.storage.get(SHELL_KEYS.trying)).toBe("7|1")
     t.runWritten().healthy()
     expect(t.storage.get(SHELL_KEYS.good)).toBe("7")
     expect(t.storage.get(SHELL_KEYS.goodHtml)).toBe(player("7"))
@@ -155,6 +159,67 @@ describe("the app's shell", () => {
     const s = t.runWritten()
     expect(s.skipped).toBe("7")
     expect(t.banners.join()).toContain("didn't start")
+    expect(t.banners.join()).toContain("until the next version")
+    expect(t.banners.join()).not.toContain("try again")
+  })
+
+  it("a trial cut short by a power cut or a closed app is tried again, not skipped; a second cut counts as a failure", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]))
+    t.boot()
+    t.boot()
+    expect(t.written).toContain('PLAYER = "7"')
+    expect(t.storage.has(SHELL_KEYS.skip)).toBe(false)
+    t.boot()
+    expect(t.written).toContain('PLAYER = "6"')
+    expect(t.storage.get(SHELL_KEYS.skip)).toBe("7")
+  })
+
+  it("a power cut half way through keeping a new player still starts it, not the packaged copy", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("7")]]))
+    t.boot()
+    expect(t.requests).toEqual([])
+    expect(t.written).toContain('PLAYER = "7"')
+  })
+
+  it("with storage full, a player that started is tried again next start, never skipped", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]), { full: true })
+    t.boot()
+    t.runWritten().healthy()
+    t.boot()
+    expect(t.written).toContain('PLAYER = "7"')
+    expect(t.storage.has(SHELL_KEYS.skip)).toBe(false)
+  })
+
+  it("Check for changes now on the remote lets a skipped version be tried again", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.skip, "7"]]))
+    t.boot()
+    const s = t.runWritten()
+    s.retry()
+    s.update("7")
+    expect(t.requests.map((r) => r.url)).toEqual([`${BASE}/api/tv/player/7`])
+  })
+
+  it("says the player is missing when the packaged copy can't be read", () => {
+    const t = tv()
+    t.boot()
+    t.requests[0].fail()
+    expect(t.bootEl.textContent).toContain("missing")
+  })
+
+  it("after a bad download, leaves that version alone for 10 minutes, and shows nothing on screen until a download is in hand", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    const s = t.runWritten()
+    s.update("7")
+    expect(t.banners).toEqual([])
+    t.requests[0].respond(500)
+    s.update("7")
+    expect(t.requests).toHaveLength(1)
+    t.advance(10 * 60_000 + 1)
+    s.update("7")
+    expect(t.requests).toHaveLength(2)
+    t.requests[1].respond(200, player("7"))
+    expect(t.banners.join()).toContain("Updating the menu")
   })
 
   it("starts with no network straight after an update, and keeps it", () => {
@@ -169,12 +234,15 @@ describe("the app's shell", () => {
     const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
     t.boot()
     const s = t.runWritten()
+    const wait = () => t.advance(10 * 60_000 + 1)
     s.update("7")
     t.requests[0].respond(200, player("6"))
     expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
+    wait()
     s.update("7")
     t.requests[1].respond(200, player("7").slice(0, 60))
     expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
+    wait()
     s.update("7")
     t.requests[2].respond(404)
     t.advance(10_000)

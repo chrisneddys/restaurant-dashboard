@@ -4,7 +4,7 @@ const { prisma, session, pingTvs } = vi.hoisted(() => ({
   session: { current: { user: { accountId: "acc1", role: "OWNER" } } as unknown },
   pingTvs: vi.fn(async () => {}),
   prisma: {
-    screen: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(async () => ({ id: "s1" })) },
+    screen: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(async (_a: unknown) => ({ id: "s1" })) },
     screenMedia: { findMany: vi.fn(async () => []) },
     screenEvent: { findMany: vi.fn() },
   },

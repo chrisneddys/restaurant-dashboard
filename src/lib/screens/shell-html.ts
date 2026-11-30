@@ -20,7 +20,9 @@
  * - A version that has not said it started within HEALTH_MS is restarted out
  *   of; the next start goes back to the good one and leaves that version alone
  *   until another is released (a version never changes, so trying it again
- *   would only darken the screen again). The player says it started once its
+ *   would only darken the screen again), or until someone picks "Check for
+ *   changes now" on the remote. A trial cut short (the TV switched off, the app
+ *   closed) is simply tried again, up to TRIAL_STARTS starts. The player says it started once its
  *   first check-in is answered and shown, or fails for want of a network, so a
  *   player that cannot check in is undone (it would never hear of a fix), and a
  *   TV that restarts offline straight after an update keeps it.
@@ -33,9 +35,17 @@ export const SHELL_KEYS = {
   goodHtml: "shell.good.html",
   pending: "shell.pending",
   pendingHtml: "shell.pending.html",
+  /** "<version>|<starts>": the version on trial, and how many starts it has had. */
   trying: "shell.trying",
+  /** Written by the trial timer just before it restarts out of a version that never said it started. */
+  failed: "shell.failed",
   skip: "shell.skip",
 } as const
+
+/** A trial cut short this many times (power cut, app closed) counts as a failure, so a player that freezes the TV can't loop. */
+const TRIAL_STARTS = 2
+/** A download that failed is not asked for again this soon. */
+const RETRY_DOWNLOAD_MS = 10 * 60_000
 
 /** A new player has this long to say it started: its first check-in gives up after about 21 s. */
 export const HEALTH_MS = 30_000
@@ -59,12 +69,12 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
 <script>
 (function () {
   "use strict";
-  var CFG = { base: "${base}", app: "${app}", keys: ${JSON.stringify(SHELL_KEYS)}, healthMs: ${HEALTH_MS} };
+  var CFG = { base: "${base}", app: "${app}", keys: ${JSON.stringify(SHELL_KEYS)}, healthMs: ${HEALTH_MS}, trialStarts: ${TRIAL_STARTS}, retryMs: ${RETRY_DOWNLOAD_MS} };
   var K = CFG.keys;
 
   // Put in before the player's own script. Self-contained: it runs in the page the player replaces this one with.
   function runtime(cfg) {
-    var K = cfg.keys, busy = false, started = false, box = null;
+    var K = cfg.keys, busy = false, started = false, box = null, badAt = {};
     function get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
     function put(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
     function del(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
@@ -86,9 +96,9 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
       if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
     }
 
-    if (cfg.note === "fail") banner("That update didn't start", "Back on the last menu. It will try again later.", 10000);
+    if (cfg.note === "fail") banner("That update didn't start", "Back on the last menu until the next version is out.", 10000);
     // A version on trial is restarted out of unless it says it started; the next start undoes it.
-    if (cfg.trial) setTimeout(function () { if (!started) window.location.reload(); }, cfg.healthMs);
+    if (cfg.trial) setTimeout(function () { if (started) return; put(K.failed, cfg.player); window.location.reload(); }, cfg.healthMs);
 
     window.cneShell = {
       app: cfg.app,
@@ -98,24 +108,27 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
         if (started) return;
         started = true;
         if (!cfg.trial || get(K.pending) !== cfg.player) return;
-        if (!put(K.goodHtml, get(K.pendingHtml))) return;
+        var h = get(K.pendingHtml);
+        // No room: drop the old copy and try again; failing that, try this version again next start rather than skip it.
+        if (!put(K.goodHtml, h)) { del(K.goodHtml); if (!put(K.goodHtml, h)) { del(K.trying); return; } }
         put(K.good, cfg.player);
-        del(K.pending); del(K.pendingHtml); del(K.trying); del(K.skip);
+        del(K.pending); del(K.pendingHtml); del(K.trying); del(K.failed); del(K.skip);
         banner("Menu updated", "It's on the newest version.", 6000);
       },
+      retry: function () { del(K.skip); badAt = {}; },
       update: function (v) {
         if (busy || !v || v === cfg.player || v === skipped()) return;
+        if (badAt[v] && Date.now() - badAt[v] < cfg.retryMs) return;
         busy = true;
-        banner("Updating the menu", "Getting the new version.", 0);
         var x = new XMLHttpRequest();
-        function give() { busy = false; if (box && box.parentNode) box.parentNode.removeChild(box); }
+        function give() { busy = false; badAt[v] = Date.now(); }
         x.open("GET", cfg.base + "/api/tv/player/" + encodeURIComponent(v), true);
         x.timeout = 60000;
         x.onload = function () {
           var h = x.responseText;
           if (x.status !== 200 || !isPlayer(h, v) || !put(K.pendingHtml, h)) { del(K.pendingHtml); give(); return; }
           put(K.pending, v);
-          del(K.trying);
+          del(K.trying); del(K.failed);
           banner("Updating the menu", "Back in a moment.", 0);
           setTimeout(function () { window.location.reload(); }, 2500);
         };
@@ -132,7 +145,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
   function whole(h, v) { return !!h && !!v && h.indexOf("</html>") > 0 && h.indexOf("var BASE =") > 0 && versionOf(h) === v; }
 
   function run(html, v, note, trial) {
-    var cfg = { base: CFG.base, app: CFG.app, keys: K, healthMs: CFG.healthMs, player: v, note: note, trial: trial };
+    var cfg = { base: CFG.base, app: CFG.app, keys: K, healthMs: CFG.healthMs, retryMs: CFG.retryMs, player: v, note: note, trial: trial };
     var tag = "<script>(" + runtime.toString() + ")(" + JSON.stringify(cfg) + ");</" + "script>";
     var at = html.indexOf("<head>");
     html = at >= 0 ? html.slice(0, at + 6) + tag + html.slice(at + 6) : tag + html;
@@ -141,32 +154,36 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
     document.close();
   }
 
+  function missing() { document.getElementById("boot").textContent = "The menu player is missing. Reinstall ChrisnEddysTV."; }
   function packaged(note) {
     var x = new XMLHttpRequest();
     x.open("GET", "player.html", true);
     x.onload = function () {
       var h = x.responseText, v = versionOf(h);
       if (whole(h, v)) run(h, v, note, false);
-      else document.getElementById("boot").textContent = "The menu player is missing. Reinstall ChrisnEddysTV.";
+      else missing();
     };
+    x.onerror = missing;
     x.send();
   }
 
-  var note = null, pending = get(K.pending);
-  if (pending && get(K.trying) === pending) {
-    // Tried last start and never said it started: undo, and leave that version alone.
+  var note = null, pending = get(K.pending), tried = (get(K.trying) || "").split("|");
+  var starts = tried[0] === pending ? Number(tried[1]) || 0 : 0;
+  if (pending && starts > 0 && (get(K.failed) === pending || starts >= CFG.trialStarts)) {
+    // It never said it started: undo, and leave that version alone.
     put(K.skip, pending);
-    del(K.pending); del(K.pendingHtml); del(K.trying);
+    del(K.pending); del(K.pendingHtml); del(K.trying); del(K.failed);
     note = "fail";
     pending = null;
   }
   if (pending && whole(get(K.pendingHtml), pending)) {
-    put(K.trying, pending);
+    put(K.trying, pending + "|" + (starts + 1));
     run(get(K.pendingHtml), pending, null, true);
     return;
   }
-  var good = get(K.good), goodHtml = get(K.goodHtml);
-  if (good && whole(goodHtml, good)) run(goodHtml, good, note, false);
+  // The copy's own version, so a power cut between keeping a copy and noting its version still starts it.
+  var goodHtml = get(K.goodHtml), good = versionOf(goodHtml);
+  if (whole(goodHtml, good)) run(goodHtml, good, note, false);
   else packaged(note);
 })();
 </script>
