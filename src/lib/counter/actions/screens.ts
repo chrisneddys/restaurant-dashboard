@@ -394,6 +394,42 @@ export async function identifyScreens(on: boolean): Promise<ScreensResult> {
   }
 }
 
+/** One of this account's TVs, by id, or a refusal. */
+async function ownScreen(accountId: string, screenId: string) {
+  const screen = await prisma.screen.findFirst({ where: { id: id.parse(screenId), accountId }, select: { id: true, tokenHash: true } })
+  if (!screen) throw new Refused("That TV is gone. Reload the page.")
+  return screen
+}
+
+/**
+ * Tell one TV to check in now. A TV running an older player then downloads
+ * the deployed one and restarts into it (shell-html.ts); one already on it
+ * just checks in.
+ */
+export async function updateTvNow(screenId: string): Promise<ScreensResult> {
+  try {
+    const accountId = await ownerAccount()
+    const screen = await ownScreen(accountId, screenId)
+    await pingTvs([screen.tokenHash])
+    return { ok: true }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+/** Put one TV's name and store up on that TV for a moment. */
+export async function identifyScreen(screenId: string): Promise<ScreensResult> {
+  try {
+    const accountId = await ownerAccount()
+    const screen = await ownScreen(accountId, screenId)
+    await prisma.screen.update({ where: { id: screen.id }, data: { identifyUntil: new Date(Date.now() + IDENTIFY_MS) }, select: { id: true } })
+    await pingTvs([screen.tokenHash])
+    return { ok: true }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
 /** Delete a picture, from storage and from every screen that had it. */
 export async function deleteMedia(mediaId: string): Promise<ScreensResult> {
   try {
