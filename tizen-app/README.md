@@ -72,6 +72,14 @@ re-signing; ask Samsung Tech Sales before signing for many displays.
    firmware calls it **URL Launcher**). It asks for the display's PIN.
 3. Set **Play via** to that app so it opens at power on.
 
+To have the display install new packages by itself, set Custom App's
+address to `https://dashboard.chrisneddys.com/tv-app/stable/` instead of
+installing from USB (`test` in place of `stable` for the one display that
+gets a package first). A release is `./build.sh ChrisnEddysTV stable`, then
+commit `public/tv-app/stable/` and deploy; the display installs it the next
+time it starts, if the version in `config.xml` went up. Not yet tried end to
+end on our displays (2026-11-30); until it is, install with `sdb`.
+
 To try the player with no certificate, set Custom App's address to
 `https://dashboard.chrisneddys.com/tv`.
 

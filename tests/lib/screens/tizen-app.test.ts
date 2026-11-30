@@ -25,4 +25,10 @@ describe("ChrisnEddysTV package", () => {
     expect(sh).toContain("<webtype>tizen</webtype>")
     expect(sh).toContain("usb/SSSP")
   })
+  it("a release puts the package where a display's Custom App downloads it, stable or test", () => {
+    const sh = read("build.sh")
+    expect(sh).toMatch(/channel="\$\{2:-\}"/)
+    expect(sh).toContain('public/tv-app/$channel')
+    expect(sh).toMatch(/stable\|test/)
+  })
 })

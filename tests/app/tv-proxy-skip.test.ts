@@ -36,6 +36,8 @@ describe("the proxy skips the TVs, and nothing else changed", () => {
       "/api/tv/content",
       "/api/tv/content?live=1",
       "/api/tv/player/6",
+      "/tv-app/stable/sssp_config.xml",
+      "/tv-app/test/ChrisnEddysTV.wgt",
       "/api/tv/media/screens/acc/11111111-1111-1111-1111-111111111111.png",
       "/api/tv/media/screens/acc/11111111-1111-1111-1111-111111111111.png?fit=fhd",
       "/tv",
