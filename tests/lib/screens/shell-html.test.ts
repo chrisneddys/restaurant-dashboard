@@ -72,9 +72,10 @@ function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) 
         close: () => {},
         createElement: el,
         getElementById: (id: string) => (id === "boot" ? bootEl : el()),
-        addEventListener: (type: string, fn: () => void) => { if (type === "DOMContentLoaded") loaded.push(fn) },
+        addEventListener: () => {},
         readyState: "loading",
       },
+      addEventListener: (type: string, fn: () => void) => { if (type === "load") loaded.push(fn) },
     }
     ctx.window = ctx
     return vm.createContext(ctx)
@@ -121,7 +122,7 @@ describe("the app's shell", () => {
     expect(s).toMatchObject({ app: "3.3.0", player: "6", skipped: null })
   })
 
-  it("puts the player in only once the shell's own page has loaded, so it replaces the page", () => {
+  it("puts the player in only once the shell's page has fully loaded, so it replaces the page", () => {
     const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
     t.boot("3.3.0", { finishLoading: false })
     expect(t.written).toBe("")

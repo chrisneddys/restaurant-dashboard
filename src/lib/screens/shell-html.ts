@@ -150,11 +150,12 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
     var tag = "<script>(" + runtime.toString() + ")(" + JSON.stringify(cfg) + ");</" + "script>";
     var at = html.indexOf("<head>");
     html = at >= 0 ? html.slice(0, at + 6) + tag + html.slice(at + 6) : tag + html;
-    // Only once this page has loaded: document.open() while a page is still loading does nothing, and the
-    // player would be written into this page instead of replacing it.
+    // Only once this page has fully loaded: document.open() while a page is loading does nothing, and the
+    // player would be written into this page. Not DOMContentLoaded: on a QM50C (Tizen 7) a player put in
+    // from there never ran (2026-11-30); from "load" it does.
     function go() { document.open(); document.write(html); document.close(); }
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
-    else go();
+    if (document.readyState === "complete") go();
+    else window.addEventListener("load", go);
   }
 
   function missing() { document.getElementById("boot").textContent = "The menu player is missing. Reinstall ChrisnEddysTV."; }
