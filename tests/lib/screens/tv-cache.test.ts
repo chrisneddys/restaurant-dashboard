@@ -57,6 +57,8 @@ const screenRow = {
   name: "Left",
   lastSeenAt: null as Date | null,
   device: "Tizen 7.0",
+  accountId: "acc1",
+  storeId: "st1",
   store: { name: "Main St" },
   playlist: { name: "Menu", slides: [{ id: "sl1", seconds: 10, media: { name: "a.png", blobKey: "screens/x/11111111-1111-1111-1111-111111111111.png" } }] },
   identifyUntil: null as Date | null,
@@ -87,7 +89,7 @@ vi.mock("@/lib/prisma", () => ({ prisma }))
 import { contentFor } from "@/lib/screens/data"
 import { forgetTvs, seenAt } from "@/lib/screens/tv-cache"
 import { pingAccountTvs, pingTvs, tvChannel } from "@/lib/screens/push"
-import { ONLINE_WINDOW_MS, SEEN_NOTE_EVERY_MS, TV_PUSHED_POLL_MS } from "@/lib/screens/limits"
+import { ONLINE_WINDOW_MS, PLAYER_VERSION, SEEN_NOTE_EVERY_MS, TV_PUSHED_POLL_MS } from "@/lib/screens/limits"
 
 const dbReads = () => prisma.screen.findUnique.mock.calls.length
 
@@ -268,5 +270,43 @@ describe("TV check-in without the database", () => {
       vi.unstubAllEnvs()
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe("a TV hears of a new player at once, and its updates are kept", () => {
+  const saved = (h: string) => store.get(`screens:tv:${h}`)!.v as { body: { player: string } }
+
+  it("tells a TV the deployed player, even from an answer saved before the deploy", async () => {
+    await contentFor("h1", null)
+    saved("h1").body.player = "old"
+    const again = await contentFor("h1", null)
+    expect(dbReads()).toBe(1)
+    expect(again.player).toBe(PLAYER_VERSION)
+  })
+
+  it("does the same for a TV still showing its pairing code", async () => {
+    prisma.screen.findUnique.mockResolvedValue(null)
+    prisma.screenPairing.findUnique.mockResolvedValue({ code: "123456", expiresAt: new Date(Date.now() + 60_000) })
+    await contentFor("h2", null)
+    saved("h2").body.player = "old"
+    const again = await contentFor("h2", null)
+    expect(again.player).toBe(PLAYER_VERSION)
+    prisma.screen.findUnique.mockResolvedValue(structuredClone(screenRow))
+    prisma.screenPairing.findUnique.mockResolvedValue(null)
+  })
+
+  it("records an update when the TV reports a different app or player", async () => {
+    prisma.screen.findUnique.mockResolvedValueOnce({ ...structuredClone(screenRow), device: "Tizen 7.0 · 1920x1080 · app 3.2.1 · player 5" })
+    await contentFor("h1", "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6")
+    expect(prisma.screenEvent.create).toHaveBeenCalledTimes(1)
+    expect(prisma.screenEvent.create.mock.calls[0][0]).toMatchObject({
+      data: { kind: "updated", accountId: "acc1", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6" },
+    })
+  })
+
+  it("records nothing when only the screen size changed", async () => {
+    prisma.screen.findUnique.mockResolvedValueOnce({ ...structuredClone(screenRow), device: "Tizen 7.0 · 3840x2160 · app 3.3.0 · player 6" })
+    await contentFor("h1", "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6")
+    expect(prisma.screenEvent.create).not.toHaveBeenCalled()
   })
 })
