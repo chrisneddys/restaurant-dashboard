@@ -13,11 +13,16 @@ import { DASHBOARD_ORIGIN, playerHtml } from "@/lib/screens/player-html"
  */
 
 const BASE = "https://dash.test"
-const player = (v: string) => `<!doctype html><html><head><title>p</title></head><body><script>var BASE = "${BASE}", APP = true, PLAYER = "${v}";</script></body></html>`
+/** A player from 6 on: it talks to the shell. */
+const player = (v: string) => `<!doctype html><html><head><title>p</title></head><body><script>var BASE = "${BASE}", APP = true, PLAYER = "${v}", SHELL = window.cneShell;</script></body></html>`
+/** A player from before the shell (5 and the 2026-11-29 test copies): it never asks the shell for an update. */
+const prePlayer = (v: string) => `<!doctype html><html><head><title>p</title></head><body><script>var BASE = "${BASE}", APP = true, PLAYER = "${v}";</script></body></html>`
 
 type Req = { url: string; respond: (status: number, body?: string) => void; fail: () => void }
 
-function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) {
+/** `packaged`: the player.html inside the app (null: missing). It is read from the package, not the network. */
+function tv(storage = new Map<string, string>(), opts: { full?: boolean; packaged?: string | null } = {}) {
+  const packaged = opts.packaged === undefined ? player("6") : opts.packaged
   const requests: Req[] = []
   const timers: { at: number; fn: () => void }[] = []
   let clock = 1_000_000
@@ -37,6 +42,11 @@ function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) 
     ontimeout: (() => void) | null = null
     open(_m: string, url: string) { this.url = url }
     send() {
+      if (this.url === "player.html") {
+        if (packaged === null) this.onerror?.()
+        else { this.status = 200; this.responseText = packaged; this.onload?.() }
+        return
+      }
       requests.push({
         url: this.url,
         respond: (status, body = "") => { this.status = status; this.responseText = body; this.onload?.() },
@@ -114,12 +124,33 @@ describe("the app's shell", () => {
   it("first start: runs the player packaged with it, with the shell's handle put in before the player's script", () => {
     const t = tv()
     t.boot()
-    expect(t.requests.map((r) => r.url)).toEqual(["player.html"])
-    t.requests[0].respond(200, player("6"))
+    expect(t.requests).toEqual([])
     expect(t.written.indexOf("cneShell")).toBeGreaterThan(-1)
     expect(t.written.indexOf("cneShell")).toBeLessThan(t.written.indexOf('PLAYER = "6"'))
     const s = t.runWritten()
     expect(s).toMatchObject({ app: "3.3.0", player: "6", skipped: null })
+  })
+
+  it("drops a saved player from before the shell, which would never update, and runs the packaged one", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "5"], [SHELL_KEYS.goodHtml, prePlayer("5")]]))
+    t.boot()
+    expect(t.written).toContain('PLAYER = "6"')
+    expect(t.storage.has(SHELL_KEYS.goodHtml)).toBe(false)
+  })
+
+  it("runs the packaged player when it is newer than the saved one, and the saved one when it is newer", () => {
+    const older = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]), { packaged: player("7") })
+    older.boot()
+    expect(older.written).toContain('PLAYER = "7"')
+    const newer = tv(new Map([[SHELL_KEYS.good, "8"], [SHELL_KEYS.goodHtml, player("8")]]), { packaged: player("7") })
+    newer.boot()
+    expect(newer.written).toContain('PLAYER = "8"')
+  })
+
+  it("still starts the saved player when the packaged copy can't be read", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]), { packaged: null })
+    t.boot()
+    expect(t.written).toContain('PLAYER = "6"')
   })
 
   it("puts the player in only once the shell's page has fully loaded, so it replaces the page", () => {
@@ -214,9 +245,8 @@ describe("the app's shell", () => {
   })
 
   it("says the player is missing when the packaged copy can't be read", () => {
-    const t = tv()
+    const t = tv(new Map(), { packaged: null })
     t.boot()
-    t.requests[0].fail()
     expect(t.bootEl.textContent).toContain("missing")
   })
 

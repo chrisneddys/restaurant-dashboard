@@ -9,7 +9,9 @@
  *
  * - Start: the player being tried, else the last good one, else the copy
  *   packaged with the app (player.html), so the very first start and a TV
- *   whose storage was wiped still play.
+ *   whose storage was wiped still play. The packaged copy also wins when it is
+ *   newer, and a saved copy that can't talk to the shell (one from before it)
+ *   is dropped, since it would never ask for an update.
  * - A player runs in this same page (document.open/write), so it keeps the
  *   app's storage, and with it the TV's pairing. A small script put in before
  *   the player's own defines `window.cneShell`:
@@ -144,6 +146,9 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
   function del(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
   function versionOf(h) { var m = /PLAYER = "([^"]+)"/.exec(h || ""); return m ? m[1] : null; }
   function whole(h, v) { return !!h && !!v && h.indexOf("</html>") > 0 && h.indexOf("var BASE =") > 0 && versionOf(h) === v; }
+  // A player from before the shell (5, and the 2026-11-29 test copies on the .245) never asks it for an
+  // update: run one and the TV stays on it for good.
+  function talks(h) { return !!h && h.indexOf("cneShell") > 0; }
 
   function run(html, v, note, trial) {
     var cfg = { base: CFG.base, app: CFG.app, keys: K, healthMs: CFG.healthMs, retryMs: CFG.retryMs, player: v, note: note, trial: trial };
@@ -159,15 +164,13 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
   }
 
   function missing() { document.getElementById("boot").textContent = "The menu player is missing. Reinstall ChrisnEddysTV."; }
-  function packaged(note) {
-    var x = new XMLHttpRequest();
+  // The copy inside the package, read from the TV itself; null when it can't be read.
+  function packaged(then) {
+    var x = new XMLHttpRequest(), done = false;
+    function give(h) { if (done) return; done = true; then(h && whole(h, versionOf(h)) ? h : null); }
     x.open("GET", "player.html", true);
-    x.onload = function () {
-      var h = x.responseText, v = versionOf(h);
-      if (whole(h, v)) run(h, v, note, false);
-      else missing();
-    };
-    x.onerror = missing;
+    x.onload = function () { give(x.responseText); };
+    x.onerror = function () { give(null); };
     x.send();
   }
 
@@ -180,15 +183,21 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
     note = "fail";
     pending = null;
   }
-  if (pending && whole(get(K.pendingHtml), pending)) {
+  if (pending && whole(get(K.pendingHtml), pending) && talks(get(K.pendingHtml))) {
     put(K.trying, pending + "|" + (starts + 1));
     run(get(K.pendingHtml), pending, null, true);
     return;
   }
-  // The copy's own version, so a power cut between keeping a copy and noting its version still starts it.
-  var goodHtml = get(K.goodHtml), good = versionOf(goodHtml);
-  if (whole(goodHtml, good)) run(goodHtml, good, note, false);
-  else packaged(note);
+  // The saved copy, by its own version (a power cut between keeping a copy and noting its version still
+  // starts it), unless it can't talk to this shell or the package carries a newer one.
+  var goodHtml = get(K.goodHtml), good = versionOf(goodHtml), saved = whole(goodHtml, good) && talks(goodHtml);
+  if (goodHtml && !saved) { del(K.goodHtml); del(K.good); }
+  packaged(function (h) {
+    var v = h ? versionOf(h) : null;
+    if (saved && (!h || Number(good) >= Number(v))) run(goodHtml, good, note, false);
+    else if (h) run(h, v, note, false);
+    else missing();
+  });
 })();
 </script>
 </body>
