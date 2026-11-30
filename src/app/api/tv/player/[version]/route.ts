@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ vers
   if (shut) return shut
   const { version } = await params
   if (version !== PLAYER_VERSION) return new Response("No such player", { status: 404, headers: { ...CORS, "cache-control": "no-store" } })
-  return new Response(playerHtml({ base: new URL(request.url).origin, app: true }), {
+  return new Response(playerHtml({ base: askedOn(request), app: true }), {
     headers: {
       ...CORS,
       "content-type": "text/html; charset=utf-8",
@@ -32,4 +32,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ vers
       "x-robots-tag": "noindex, nofollow",
     },
   })
+}
+
+/**
+ * The address the TV used, which its player must call back on. Not
+ * `request.url`: behind \`next start\` that is the server's own listening
+ * address (http://0.0.0.0:3000 on 2026-11-30, which a TV can't reach).
+ */
+function askedOn(request: Request): string {
+  const url = new URL(request.url)
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
+  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
+  return `${proto.split(",")[0].trim()}://${host.split(",")[0].trim()}`
 }

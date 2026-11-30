@@ -21,7 +21,8 @@ type Kind = "current" | "behind" | "old-app" | "undone" | "off"
 
 function kindOf(s: ScreenRow, latest: ScreensData["latest"]): Kind {
   if (s.state === "off") return "off"
-  if (!s.app) return "old-app"
+  // A browser showing /tv has a player and no app; only a Samsung app from before reports neither.
+  if (!s.app && !s.player) return "old-app"
   if (s.skipped) return "undone"
   return s.player === latest.player ? "current" : "behind"
 }
@@ -35,7 +36,7 @@ const LOOK: Record<Kind, { tone: StatusTone; words: string }> = {
 }
 
 function versions(s: ScreenRow): string {
-  if (!s.app) return "Old app, no versions reported"
+  if (!s.app) return s.player ? `Player ${s.player}, in a browser` : "Old app, no versions reported"
   return `App ${s.app} · player ${s.player ?? "?"}`
 }
 

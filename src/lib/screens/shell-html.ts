@@ -78,7 +78,8 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
     function get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
     function put(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
     function del(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
-    function isPlayer(h, v) { return !!h && h.indexOf("</html>") > 0 && h.indexOf("var BASE =") > 0 && h.indexOf('PLAYER = "' + v + '"') > 0; }
+    // Whole, that version, and calling this app's own dashboard: a player pointed elsewhere could never check in or hear of a fix.
+    function isPlayer(h, v) { return !!h && h.indexOf("</html>") > 0 && h.indexOf('var BASE = "' + cfg.base + '"') > 0 && h.indexOf('PLAYER = "' + v + '"') > 0; }
     function skipped() { return get(K.skip) || null; }
     function banner(title, line, ms) {
       function show() {
@@ -149,9 +150,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
     var tag = "<script>(" + runtime.toString() + ")(" + JSON.stringify(cfg) + ");</" + "script>";
     var at = html.indexOf("<head>");
     html = at >= 0 ? html.slice(0, at + 6) + tag + html.slice(at + 6) : tag + html;
-    document.open();
-    document.write(html);
-    document.close();
+    // Only once this page has loaded: document.open() while a page is still loading does nothing, and the
+    // player would be written into this page instead of replacing it.
+    function go() { document.open(); document.write(html); document.close(); }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+    else go();
   }
 
   function missing() { document.getElementById("boot").textContent = "The menu player is missing. Reinstall ChrisnEddysTV."; }

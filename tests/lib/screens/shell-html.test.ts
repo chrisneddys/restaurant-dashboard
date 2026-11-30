@@ -25,6 +25,7 @@ function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) 
   const reload = vi.fn()
   const banners: string[] = []
   const bootEl = { textContent: "Starting the menu" }
+  let loaded: (() => void)[] = []
 
   class XHR {
     status = 0
@@ -71,7 +72,8 @@ function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) 
         close: () => {},
         createElement: el,
         getElementById: (id: string) => (id === "boot" ? bootEl : el()),
-        addEventListener: () => {},
+        addEventListener: (type: string, fn: () => void) => { if (type === "DOMContentLoaded") loaded.push(fn) },
+        readyState: "loading",
       },
     }
     ctx.window = ctx
@@ -82,9 +84,14 @@ function tv(storage = new Map<string, string>(), opts: { full?: boolean } = {}) 
     storage, requests, reload, banners, bootEl,
     get written() { return written },
     /** Start the app: run the shell page. */
-    boot(app = "3.3.0") {
+    boot(app = "3.3.0", { finishLoading = true } = {}) {
       written = ""
-      vm.runInContext(script(shellHtml({ base: BASE, app }))[0], context())
+      loaded = []
+      const ctx = context()
+      vm.runInContext(script(shellHtml({ base: BASE, app }))[0], ctx)
+      if (!finishLoading) return
+      ;(ctx.document as { readyState: string }).readyState = "complete"
+      for (const fn of loaded.splice(0)) fn()
     },
     /** Run what the shell wrote (its injected script), as the TV would. Returns window.cneShell. */
     runWritten() {
@@ -112,6 +119,12 @@ describe("the app's shell", () => {
     expect(t.written.indexOf("cneShell")).toBeLessThan(t.written.indexOf('PLAYER = "6"'))
     const s = t.runWritten()
     expect(s).toMatchObject({ app: "3.3.0", player: "6", skipped: null })
+  })
+
+  it("puts the player in only once the shell's own page has loaded, so it replaces the page", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot("3.3.0", { finishLoading: false })
+    expect(t.written).toBe("")
   })
 
   it("runs the saved good player without asking the network", () => {
@@ -245,6 +258,16 @@ describe("the app's shell", () => {
     wait()
     s.update("7")
     t.requests[2].respond(404)
+    t.advance(10_000)
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+
+  it("refuses a player pointed at another dashboard, which could never check in or hear of a fix", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    t.runWritten().update("7")
+    t.requests[0].respond(200, player("7").replace(`var BASE = "${BASE}"`, 'var BASE = "http://0.0.0.0:3000"'))
+    expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
     t.advance(10_000)
     expect(t.reload).not.toHaveBeenCalled()
   })

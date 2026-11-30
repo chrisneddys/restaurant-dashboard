@@ -18,6 +18,13 @@ describe("the player a TV's app downloads", () => {
     expect(html).toContain('var BASE = "https://dashboard.chrisneddys.com"')
     expect(html).toContain("$WEBAPIS/webapis/webapis.js")
   })
+  it("points the player at the address the TV asked on, not the server's own", async () => {
+    const req = new Request(`http://0.0.0.0:3000/api/tv/player/${PLAYER_VERSION}`, { headers: { host: "192.168.1.246:3001" } })
+    const html = await (await GET(req, { params: Promise.resolve({ version: PLAYER_VERSION }) })).text()
+    expect(html).toContain('var BASE = "http://192.168.1.246:3001"')
+    const proxied = new Request(`http://internal/api/tv/player/${PLAYER_VERSION}`, { headers: { host: "internal", "x-forwarded-host": "dashboard.chrisneddys.com", "x-forwarded-proto": "https" } })
+    expect(await (await GET(proxied, { params: Promise.resolve({ version: PLAYER_VERSION }) })).text()).toContain('var BASE = "https://dashboard.chrisneddys.com"')
+  })
   it("has nothing for any other version", async () => {
     expect((await call("0")).status).toBe(404)
   })

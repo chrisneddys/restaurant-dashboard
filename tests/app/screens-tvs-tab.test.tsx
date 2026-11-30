@@ -64,6 +64,13 @@ describe("the TVs tab", () => {
     expect(within(dlg).queryByRole("button", { name: "Update now" })).toBeNull()
   })
 
+  it("a browser showing /tv has a player but no app, and is judged by its player", () => {
+    const browser = tv("Office", { app: null, player: "6", device: "Browser · 1920x1080 · player 6" })
+    render(<TvsTab screens={[browser]} latest={latest} fullName={named} />)
+    expect(screen.queryByText(/needs the new app/)).toBeNull()
+    expect(screen.getByText(/Every TV is on the newest version/)).toBeTruthy()
+  })
+
   it("a TV that undid an update says so, and offers no Update now", async () => {
     const back = tv("Right", { player: "5", skipped: "6", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 5 · skipped 6" })
     render(<TvsTab screens={[back]} latest={latest} fullName={named} />)
