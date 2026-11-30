@@ -64,6 +64,32 @@ describe("the TVs tab", () => {
     expect(within(dlg).queryByRole("button", { name: "Update now" })).toBeNull()
   })
 
+  it("names several TVs on the old app in plain words", () => {
+    const old = (n: string) => tv(n, { app: null, player: null, device: "Tizen 7.0 · 1920x1080" })
+    render(<TvsTab screens={[old("Left"), old("Right")]} latest={latest} fullName={named} />)
+    expect(screen.getByText("2 TVs need the new app installed once. After that, they update themselves.")).toBeTruthy()
+  })
+
+  it("a TV that has never checked in is waiting, not on the old app", () => {
+    const fresh = tv("New", { app: null, player: null, device: null, state: "waiting", lastSeenAt: null })
+    render(<TvsTab screens={[fresh]} latest={latest} fullName={named} />)
+    expect(screen.queryByText(/needs the new app/)).toBeNull()
+    expect(screen.getByRole("button", { name: /New, Not seen yet/ })).toBeTruthy()
+  })
+
+  it("Update now still works from the keyboard after a touch", async () => {
+    const right = tv("Right", { player: "5" })
+    render(<TvsTab screens={[right]} latest={latest} fullName={named} />)
+    fireEvent.click(screen.getByRole("button", { name: /Right/ }))
+    const btn = within(await screen.findByRole("dialog")).getByRole("button", { name: "Update now" })
+    fireEvent.pointerDown(btn, { pointerType: "touch" })
+    fireEvent.pointerUp(btn, { pointerType: "touch" })
+    fireEvent.click(btn)
+    expect(updateTvNow).not.toHaveBeenCalled()
+    fireEvent.click(btn)
+    await waitFor(() => expect(updateTvNow).toHaveBeenCalledWith("right"))
+  })
+
   it("a browser showing /tv has a player but no app, and is judged by its player", () => {
     const browser = tv("Office", { app: null, player: "6", device: "Browser · 1920x1080 · player 6" })
     render(<TvsTab screens={[browser]} latest={latest} fullName={named} />)

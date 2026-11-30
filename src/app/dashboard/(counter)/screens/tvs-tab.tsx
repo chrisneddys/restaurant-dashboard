@@ -17,10 +17,12 @@ import { plural } from "./screens-client"
 
 const SHOWN = 8
 
-type Kind = "current" | "behind" | "old-app" | "undone" | "off"
+type Kind = "current" | "behind" | "old-app" | "undone" | "off" | "waiting"
 
 function kindOf(s: ScreenRow, latest: ScreensData["latest"]): Kind {
   if (s.state === "off") return "off"
+  // Paired but never checked in: it has said nothing yet, old app or new.
+  if (s.state === "waiting") return "waiting"
   // A browser showing /tv has a player and no app; only a Samsung app from before reports neither.
   if (!s.app && !s.player) return "old-app"
   if (s.skipped) return "undone"
@@ -33,6 +35,7 @@ const LOOK: Record<Kind, { tone: StatusTone; words: string }> = {
   "old-app": { tone: "wait", words: "Old app" },
   undone: { tone: "bad", words: "Update undone" },
   off: { tone: "bad", words: "Off" },
+  waiting: { tone: "wait", words: "Not seen yet" },
 }
 
 function versions(s: ScreenRow): string {
@@ -61,11 +64,12 @@ export function TvsTab({ screens, latest, fullName }: {
 
   let sentence: string
   if (screens.length === 0) sentence = "No TVs yet."
-  else if (old.length) sentence = `${old.length === 1 ? fullName(old[0].s) : plural(old.length, "TV")} needs the new app installed once. After that, ${old.length === 1 ? "it updates" : "they update"} by itself.`
+  else if (old.length === 1) sentence = `${fullName(old[0].s)} needs the new app installed once. After that, it updates itself.`
+  else if (old.length) sentence = `${plural(old.length, "TV")} need the new app installed once. After that, they update themselves.`
   else if (behind.length) sentence = `${fullName(behind[0].s)} is on player ${behind[0].s.player}; the newest is ${latest.player}.${behind.length > 1 ? ` ${behind.length - 1} more ${behind.length === 2 ? "is" : "are"} behind.` : ""}`
   else if (undone.length) sentence = `An update didn't start on ${fullName(undone[0].s)}. It's back on the last menu.`
   else if (current === screens.length) sentence = `Every TV is on the newest version (player ${latest.player}). Nothing needs you.`
-  else sentence = `${current} of ${plural(screens.length, "TV")} on the newest version. The rest are off.`
+  else sentence = `${current} of ${plural(screens.length, "TV")} on the newest version. The rest are off or haven't checked in yet.`
 
   return (
     <div className="sc-tvs-tab">
@@ -201,7 +205,12 @@ function HoldButton({ children, onFire, state }: { children: string; onFire: () 
       onPointerLeave={stop}
       onPointerCancel={stop}
       onClick={() => {
-        if (touched.current) return
+        // The click a touch makes is not a press: the hold is. A click with no touch before it
+        // (mouse, keyboard, screen reader) is.
+        if (touched.current) {
+          touched.current = false
+          return
+        }
         onFire()
       }}
     >

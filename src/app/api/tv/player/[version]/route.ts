@@ -1,4 +1,4 @@
-import { playerHtml } from "@/lib/screens/player-html"
+import { DASHBOARD_ORIGIN, playerHtml } from "@/lib/screens/player-html"
 import { PLAYER_VERSION } from "@/lib/screens/limits"
 import { tvShutDown } from "@/lib/screens/core"
 
@@ -24,24 +24,32 @@ export async function GET(request: Request, { params }: { params: Promise<{ vers
   if (shut) return shut
   const { version } = await params
   if (version !== PLAYER_VERSION) return new Response("No such player", { status: 404, headers: { ...CORS, "cache-control": "no-store" } })
-  return new Response(playerHtml({ base: askedOn(request), app: true }), {
+  const base = baseFor(request)
+  if (!base) return new Response("Bad host", { status: 400, headers: { ...CORS, "cache-control": "no-store" } })
+  return new Response(playerHtml({ base, app: true }), {
     headers: {
       ...CORS,
       "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable",
+      // Kept for good only where it always says the same: production, pointed at the dashboard.
+      "cache-control": base === DASHBOARD_ORIGIN ? "public, max-age=31536000, s-maxage=31536000, immutable" : "no-store",
       "x-robots-tag": "noindex, nofollow",
     },
   })
 }
 
 /**
- * The address the TV used, which its player must call back on. Not
- * `request.url`: behind \`next start\` that is the server's own listening
- * address (http://0.0.0.0:3000 on 2026-11-30, which a TV can't reach).
+ * Where the player calls back. In production always the dashboard: the host
+ * header names whatever alias reached the deployment, and this page is cached
+ * for good and runs on every TV with its token. Elsewhere (a preview, \`next
+ * start\` on a laptop for a test TV) the address the TV used, if it is a plain
+ * host name; not \`request.url\`, which behind \`next start\` is the server's own
+ * listening address (http://0.0.0.0:3000 on 2026-11-30, which a TV can't reach).
  */
-function askedOn(request: Request): string {
+function baseFor(request: Request): string | null {
+  if (process.env.VERCEL_ENV === "production") return DASHBOARD_ORIGIN
   const url = new URL(request.url)
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
-  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
-  return `${proto.split(",")[0].trim()}://${host.split(",")[0].trim()}`
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host).split(",")[0].trim()
+  const proto = (request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")).split(",")[0].trim()
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) || !/^https?$/.test(proto)) return null
+  return `${proto}://${host}`
 }

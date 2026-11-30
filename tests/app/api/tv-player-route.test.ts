@@ -8,6 +8,7 @@ afterEach(() => vi.unstubAllEnvs())
 
 describe("the player a TV's app downloads", () => {
   it("serves the deployed player for its own version, cached for good, to any origin", async () => {
+    vi.stubEnv("VERCEL_ENV", "production")
     const res = await call(PLAYER_VERSION)
     expect(res.status).toBe(200)
     expect(res.headers.get("content-type")).toContain("text/html")
@@ -18,6 +19,21 @@ describe("the player a TV's app downloads", () => {
     expect(html).toContain('var BASE = "https://dashboard.chrisneddys.com"')
     expect(html).toContain("$WEBAPIS/webapis/webapis.js")
   })
+  it("in production always points the player at the dashboard, whatever host the request names", async () => {
+    vi.stubEnv("VERCEL_ENV", "production")
+    const req = new Request(`https://x.vercel.app/api/tv/player/${PLAYER_VERSION}`, { headers: { host: "x.vercel.app", "x-forwarded-host": "evil.example" } })
+    const res = await GET(req, { params: Promise.resolve({ version: PLAYER_VERSION }) })
+    expect(await res.text()).toContain('var BASE = "https://dashboard.chrisneddys.com"')
+    expect(res.headers.get("cache-control")).toContain("immutable")
+  })
+
+  it("away from production, refuses a host that isn't a plain host name, and caches nothing", async () => {
+    const bad = new Request(`http://0.0.0.0:3000/api/tv/player/${PLAYER_VERSION}`, { headers: { host: 'a"; alert(1); var BASE = "x' } })
+    expect((await GET(bad, { params: Promise.resolve({ version: PLAYER_VERSION }) })).status).toBe(400)
+    const ok = new Request(`http://0.0.0.0:3000/api/tv/player/${PLAYER_VERSION}`, { headers: { host: "192.168.1.246:3001" } })
+    expect((await GET(ok, { params: Promise.resolve({ version: PLAYER_VERSION }) })).headers.get("cache-control")).toBe("no-store")
+  })
+
   it("points the player at the address the TV asked on, not the server's own", async () => {
     const req = new Request(`http://0.0.0.0:3000/api/tv/player/${PLAYER_VERSION}`, { headers: { host: "192.168.1.246:3001" } })
     const html = await (await GET(req, { params: Promise.resolve({ version: PLAYER_VERSION }) })).text()
