@@ -2,6 +2,14 @@
   "buildCommand": "prisma generate && next build",
   "framework": "nextjs",
   "installCommand": "npm ci",
+  "ignoreCommand": "bash scripts/vercel-ignore.sh",
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "**": false,
+      "release": true
+    }
+  },
   "functions": {
     "src/app/api/**/*.ts": {
       "maxDuration": 10

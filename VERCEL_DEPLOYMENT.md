@@ -1,5 +1,7 @@
 # Vercel Deployment Guide
 
+> **Going live (since 2026-11-30):** merging to `main` does not deploy. Production is built from the `release` branch; run `npm run ship` to put `main` live. See `CLAUDE.md`, "Going live".
+
 This guide covers deploying your restaurant dashboard to Vercel and fixing the "provider type credentials not supported" error.
 
 ## 🚀 Quick Vercel Setup

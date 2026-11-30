@@ -1,3 +1,14 @@
+## Going live
+
+Merging to `main` does not deploy. Production is built from the `release` branch, and Vercel builds no other branch (`vercel.json`). `npm run ship` moves `release` forward to `main` and starts one production build for everything merged since the last ship.
+
+Rules:
+- After a merge, say that the work is on `main` and not live yet. Never run `npm run ship` or push to `release` yourself: shipping is the owner's call.
+- Never force-push `release`, and never commit to it directly. It only ever moves forward to a commit on `main`.
+- Don't push a branch to get a preview link: no branch but `release` builds. For a preview, run `vercel` in the branch's folder, and only when asked.
+- Don't remove or loosen `git.deploymentEnabled` or `ignoreCommand` in `vercel.json` to "fix" a missing deployment. A missing deployment means nobody has shipped.
+- The full reasons and edge cases (database changes, menu-board restarts, what a skipped build means) are in `CLAUDE.md`, "Going live".
+
 ## graphify
 
 This project has a graphify knowledge graph at graphify-out/.
