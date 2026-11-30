@@ -7,7 +7,11 @@
 // "recovered" and closes it. No-ops (exit 0) when there's nothing to close, so
 // it's safe to wire into every cron workflow's `if: success()` path.
 
-import "../src/lib/usage/script-meter-register" // usage counts; keep first
+// No usage meter here, unlike the other scripts. The workflows run this file as
+// `npx --yes tsx` in jobs that never run `npm ci`, so it may import only Node
+// built-ins and repo files that do the same (the meter reaches
+// `@vercel/functions`). It calls nothing but `gh`, so there is nothing to
+// count. tests/scripts/reporter-no-packages.test.ts holds this.
 import { execFileSync } from "node:child_process"
 import {
   findExistingIncidentIssue,
