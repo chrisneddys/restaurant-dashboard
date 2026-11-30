@@ -55,6 +55,32 @@ export function cleanDevice(raw: string | null | undefined): string | null {
   return s || null
 }
 
+/**
+ * What a TV runs, from the label its player sends: "Tizen 7.0 · 1920x1080 ·
+ * app 3.3.0 · player 6", with "· skipped 7" while it is waiting out a player
+ * that did not start. A label from before the app reported versions gives nulls.
+ */
+export function tvVersions(device: string | null | undefined): { app: string | null; player: string | null; skipped: string | null } {
+  const d = device ?? ""
+  const pick = (re: RegExp) => re.exec(d)?.[1] ?? null
+  return {
+    app: pick(/·\s*app\s+(\d+(?:\.\d+)*)/),
+    player: pick(/·\s*player\s+([\w.-]+)/),
+    skipped: pick(/·\s*skipped\s+([\w.-]+)/),
+  }
+}
+
+/** Dotted version numbers, compared as numbers: 3.10.0 is after 3.9.1. Missing parts count as 0. */
+export function compareVersions(a: string, b: string): number {
+  const x = a.split(".").map(Number)
+  const y = b.split(".").map(Number)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
 export type ScreenState = "on" | "off" | "waiting"
 
 /** On, off, or never heard from since pairing. */

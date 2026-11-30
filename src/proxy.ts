@@ -281,11 +281,13 @@ export const config = {
     // function call per request, seen in the request logs on 2026-11-29) to
     // do nothing but `NextResponse.next()`. Those routes check the shutdown
     // gate themselves (`tvShutDown` in src/lib/screens/core.ts).
+    // `tv-app/` is the Samsung app's package, which a display's Custom App
+    // downloads with no sign-in (tizen-app/build.sh puts it there).
     // `menu-photos/`, `ingredient-photos/` and the logo files at the root are
     // stock pictures with nothing private in them (the food shots are the
     // public site's own). Running the sign-in check on each one cost a
     // function call per picture on every page view, and a cold one is most
     // of a second on a phone, so they skip it like `icons/` does.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|api/tv/|tv$|[^/]+\\.(?:png|svg)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|api/tv/|tv-app/|tv$|[^/]+\\.(?:png|svg)$).*)",
   ],
 }

@@ -2,7 +2,8 @@ import { getAccountStores } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { seenAt } from "@/lib/screens/tv-cache"
 import { liveTvs } from "@/lib/screens/push"
-import { activeTime, screenMediaUrl, screenState, storeOffsetMinutes, type ScreenState } from "@/lib/screens/core"
+import { activeTime, compareVersions, screenMediaUrl, screenState, storeOffsetMinutes, tvVersions, PLAYER_VERSION, type ScreenState } from "@/lib/screens/core"
+import { tvTag } from "@/lib/screens/events"
 import { classify, guardSection, lazy, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -35,6 +36,13 @@ export type ScreenRow = {
   device: string | null
   state: ScreenState
   lastSeenAt: string | null
+  /** What it runs, from its label; null on an app from before the TVs reported it. */
+  app: string | null
+  player: string | null
+  /** A player that didn't start on this TV; it waits for the next one. */
+  skipped: string | null
+  /** Its last updates, newest first. */
+  history: { at: string; app: string | null; player: string | null }[]
 }
 
 export type MediaRow = {
@@ -54,14 +62,19 @@ export type ScreensData = {
   stores: { id: string; name: string }[]
   screens: ScreenRow[]
   media: MediaRow[]
+  /** The deployed player, and the newest app any TV reports (the server has no other record of the package). */
+  latest: { player: string; app: string | null }
 }
+
+/** Update history kept per TV on the tab. */
+const HISTORY_SHOWN = 5
 
 export type ScreensSections = { screens: SectionData<ScreensData> }
 
 const SLIDES = { orderBy: { position: "asc" }, select: { mediaId: true, seconds: true } } as const
 
 export async function loadScreens(accountId: string): Promise<ScreensData> {
-  const [stores, screens, media] = await Promise.all([
+  const [stores, screens, media, updates] = await Promise.all([
     getAccountStores(accountId),
     prisma.screen.findMany({
       where: { accountId },
@@ -85,7 +98,20 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       orderBy: { createdAt: "desc" },
       select: { id: true, name: true, storeId: true, blobKey: true, width: true, height: true },
     }),
+    // The TVs tab's history: a TV records one when its app or player moves (data.ts), so this stays small.
+    prisma.screenEvent.findMany({
+      where: { accountId, kind: "updated" },
+      orderBy: { at: "desc" },
+      take: 100,
+      select: { tv: true, at: true, device: true },
+    }),
   ])
+  const historyOf = new Map<string, ScreenRow["history"]>()
+  for (const e of updates) {
+    const list = historyOf.get(e.tv) ?? []
+    if (list.length < HISTORY_SHOWN) list.push({ at: e.at.toISOString(), ...pick(tvVersions(e.device)) })
+    historyOf.set(e.tv, list)
+  }
 
   // A TV served from Redis notes its check-in there, not on the row; take the later of the two.
   // On: its Pusher socket is open now (the player is running and online), or
@@ -118,13 +144,17 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       device: s.device,
       state: screenState(lastSeen(s), now),
       lastSeenAt: lastSeen(s)?.toISOString() ?? null,
+      ...tvVersions(s.device),
+      history: historyOf.get(tvTag(s.tokenHash)) ?? [],
     }
   })
+  const apps = rows.map((r) => r.app).filter((a): a is string => a !== null)
 
   return {
     stores: stores.map((s) => ({ id: s.id, name: s.name })),
     // Left, Middle, Right, the way they hang; anything else after, oldest first.
     screens: rows.sort((a, b) => spotOrder(a.name) - spotOrder(b.name)),
+    latest: { player: PLAYER_VERSION, app: apps.length ? apps.reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b)) : null },
     media: media.map((m) => ({
       id: m.id,
       name: m.name,
@@ -135,6 +165,10 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       screens: used.get(m.id) ?? 0,
     })),
   }
+}
+
+function pick(v: { app: string | null; player: string | null }) {
+  return { app: v.app, player: v.player }
 }
 
 /** Pure, for the test: where a screen's name puts it in its row. */

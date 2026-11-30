@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { pairLink, qrRows } from "./pair-link"
 import { tvIsLive, tvPush } from "./push"
-import { noteCodeShown } from "./events"
+import { noteCodeShown, tvTag } from "./events"
 import { noteSeen, readTv, saveTv } from "./tv-cache"
 import {
   PAIR_CODE_TTL_MS,
@@ -10,6 +10,7 @@ import {
   SEEN_NOTE_EVERY_MS,
   newPairCode,
   playlistVersion,
+  tvVersions,
   drawsFullHd,
   screenMediaUrl,
   storeOffsetMinutes,
@@ -125,7 +126,8 @@ export async function savedContentFor(
 ): Promise<{ content: TvContent | null; gen: number | null; afterwards?: () => Promise<void> }> {
   const { hit, gen, seenAt } = await readTv<TvContent | SavedPaired>(tokenHash, device)
   if (!hit) return { content: null, gen }
-  if (!hit.paired) return { content: hit, gen }
+  // The answer may have been saved before a deploy: the player is always the one deployed now.
+  if (!hit.paired) return { content: { ...hit, player: PLAYER_VERSION }, gen }
   const due = !live && (seenAt === null || Date.now() - seenAt >= SEEN_NOTE_EVERY_MS)
   const afterwards = due ? () => noteUnlessLive(tokenHash) : undefined
   return { content: serve(hit), gen, afterwards }
@@ -152,6 +154,7 @@ export async function freshContentFor(tokenHash: string, device: string | null, 
 function serve(saved: SavedPaired, now = new Date()): Paired {
   return {
     ...saved,
+    player: PLAYER_VERSION,
     clock: { now: now.toISOString(), offsetMinutes: storeOffsetMinutes(now) },
     identifyUntil: saved.identifyUntil && Date.parse(saved.identifyUntil) > now.getTime() ? saved.identifyUntil : null,
   }
@@ -162,6 +165,8 @@ async function readContent(tokenHash: string, device: string | null): Promise<Tv
     where: { tokenHash },
     select: {
       id: true,
+      accountId: true,
+      storeId: true,
       name: true,
       lastSeenAt: true,
       device: true,
@@ -195,6 +200,15 @@ async function readContent(tokenHash: string, device: string | null): Promise<Tv
       }),
       // A code made for this TV while it was being paired is no use any more.
       prisma.screenPairing.deleteMany({ where: { tokenHash } }),
+      // The TVs tab's update history: kept only when the app or player it reports moved.
+      ...(updated(screen.device, device)
+        ? [
+            prisma.screenEvent.create({
+              data: { kind: "updated", tv: tvTag(tokenHash), accountId: screen.accountId, screenName: screen.name, storeId: screen.storeId, device },
+              select: { id: true },
+            }),
+          ]
+        : []),
     ])
   }
 
@@ -219,4 +233,13 @@ async function readContent(tokenHash: string, device: string | null): Promise<Tv
     clock: { now: now.toISOString(), offsetMinutes: storeOffsetMinutes(now) },
     identifyUntil: screen.identifyUntil && screen.identifyUntil > now ? screen.identifyUntil.toISOString() : null,
   }
+}
+
+/** Whether the TV now reports a different app or player than the label saved for it. */
+function updated(before: string | null, now: string | null): boolean {
+  if (!now) return false
+  const a = tvVersions(before)
+  const b = tvVersions(now)
+  if (!b.app && !b.player) return false
+  return a.app !== b.app || a.player !== b.player
 }

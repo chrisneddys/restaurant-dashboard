@@ -36,7 +36,12 @@ import { TV_LOGO } from "./tv-logo"
  *   answer replaced, only once everything in the new one is on the TV, so a
  *   power cut half way through a change comes back to a full board.
  * - Back on the remote opens a small panel: keep playing, check now, close.
- * - The hosted page (not the app) reloads itself once when PLAYER_VERSION moves.
+ * - The hosted page reloads itself once when PLAYER_VERSION moves. In the app,
+ *   a shell runs this page (shell-html.ts) and keeps the last good copy: the
+ *   player tells it when its first check-in is done (\`cneShell.healthy()\`) and asks it for
+ *   the deployed player when a check-in names another (\`cneShell.update\`).
+ *   An app from before the shell has no \`cneShell\` and carries on as before.
+ * - Says what it is in a header: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6".
  */
 export const DASHBOARD_ORIGIN = "https://dashboard.chrisneddys.com"
 
@@ -103,7 +108,7 @@ p b { color: #ede6e1; }
 <script>
 (function () {
   "use strict";
-  var BASE = "${base}", APP = ${app}, PLAYER = "${PLAYER_VERSION}";
+  var BASE = "${base}", APP = ${app}, PLAYER = "${PLAYER_VERSION}", SHELL = APP && window.cneShell ? window.cneShell : null;
   var TOKEN_KEY = "screens.token", LAST_KEY = "screens.last", CACHE = "screens-media-v1";
   var PAIRED_POLL = ${TV_POLL_MS}, UNPAIRED_POLL = 5000, TIMEOUT = 20000, FADE = 900;
   var stage = el("stage"), badge = el("badge"), menu = el("menu"), msg = el("msg"), ident = el("ident");
@@ -165,7 +170,11 @@ p b { color: #ede6e1; }
     var ua = navigator.userAgent, t = /Tizen\\s?([\\d.]+)/i.exec(ua);
     var kind = t ? "Tizen " + t[1] : /Web0S|webOS/i.test(ua) ? "webOS" : /Android/i.test(ua) ? "Android" : "Browser";
     var r = window.devicePixelRatio || 1;
-    return kind + " · " + Math.round(screen.width * r) + "x" + Math.round(screen.height * r);
+    var label = kind + " · " + Math.round(screen.width * r) + "x" + Math.round(screen.height * r);
+    if (SHELL && SHELL.app) label += " · app " + SHELL.app;
+    label += " · player " + PLAYER;
+    if (SHELL && SHELL.skipped) label += " · skipped " + SHELL.skipped;
+    return label;
   }
   function readLast() { try { var raw = get(LAST_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 
@@ -583,6 +592,7 @@ p b { color: #ede6e1; }
     if (polling) { again = true; return; }
     polling = true;
     again = false;
+    var failed = false;
     if (pollTimer) clearTimeout(pollTimer);
     var paired = now ? now.paired : true;
     // ?live=1 while the socket is up: the server then asks Pusher nothing (see savedContentFor).
@@ -594,15 +604,30 @@ p b { color: #ede6e1; }
       setOffline(false, paired);
       listen(c.push);
       if (!APP && c.player && c.player !== PLAYER && reloadOnce(c.player)) return;
+      // The shell downloads it, shows that it is updating, and restarts into it.
+      if (SHELL && c.player && c.player !== PLAYER) try { SHELL.update(c.player); } catch (e) {}
       apply(c, true);
-    }).then(null, function () {
+      started();
+    }).then(null, function (e) {
       setOffline(true, paired && !!now);
+      // No network is no fault of this player; an answer it got and could not use is.
+      if (e && (e.message === "network" || e.message === "timeout")) started();
+      else failed = true;
     }).then(function () {
       polling = false;
       if (menu.className === "on") drawMenu();
       if (again) { poll(); return; }
-      pollTimer = setTimeout(poll, nextWait(paired));
+      // On trial in the shell, a server blip gets several tries before the trial runs out.
+      pollTimer = setTimeout(poll, SHELL && !said && failed ? 3000 : nextWait(paired));
     });
+  }
+  // The first check-in has been answered and shown (or there is no network):
+  // the shell keeps this version as the good one. See shell-html.ts.
+  var said = false;
+  function started() {
+    if (said || !SHELL) return;
+    said = true;
+    try { SHELL.healthy(); } catch (e) {}
   }
   // Once per version, so a page that can't be replaced never reloads in a circle.
   function reloadOnce(version) {
@@ -617,7 +642,7 @@ p b { color: #ede6e1; }
 
   var focus = 0, menuTimer = null;
   function options() {
-    var o = [["Keep playing", closeMenu], ["Check for changes now", function () { poll(); }]];
+    var o = [["Keep playing", closeMenu], ["Check for changes now", function () { if (SHELL && SHELL.retry) try { SHELL.retry(); } catch (e) {} poll(); }]];
     if (APP) o.push(["Close the app", function () { try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { closeMenu(); } }]);
     return o;
   }
