@@ -57,7 +57,7 @@ p b { color: #ede6e1; }
 <script>
 (function () {
   "use strict";
-  var BASE = "https://dashboard.chrisneddys.com", APP = true, PLAYER = "5";
+  var BASE = "https://dashboard.chrisneddys.com", APP = true, PLAYER = "6", SHELL = APP && window.cneShell ? window.cneShell : null;
   var TOKEN_KEY = "screens.token", LAST_KEY = "screens.last", CACHE = "screens-media-v1";
   var PAIRED_POLL = 30000, UNPAIRED_POLL = 5000, TIMEOUT = 20000, FADE = 900;
   var stage = el("stage"), badge = el("badge"), menu = el("menu"), msg = el("msg"), ident = el("ident");
@@ -119,7 +119,11 @@ p b { color: #ede6e1; }
     var ua = navigator.userAgent, t = /Tizen\s?([\d.]+)/i.exec(ua);
     var kind = t ? "Tizen " + t[1] : /Web0S|webOS/i.test(ua) ? "webOS" : /Android/i.test(ua) ? "Android" : "Browser";
     var r = window.devicePixelRatio || 1;
-    return kind + " · " + Math.round(screen.width * r) + "x" + Math.round(screen.height * r);
+    var label = kind + " · " + Math.round(screen.width * r) + "x" + Math.round(screen.height * r);
+    if (SHELL && SHELL.app) label += " · app " + SHELL.app;
+    label += " · player " + PLAYER;
+    if (SHELL && SHELL.skipped) label += " · skipped " + SHELL.skipped;
+    return label;
   }
   function readLast() { try { var raw = get(LAST_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 
@@ -548,6 +552,8 @@ p b { color: #ede6e1; }
       setOffline(false, paired);
       listen(c.push);
       if (!APP && c.player && c.player !== PLAYER && reloadOnce(c.player)) return;
+      // The shell downloads it, shows that it is updating, and restarts into it.
+      if (SHELL && c.player && c.player !== PLAYER) try { SHELL.update(c.player); } catch (e) {}
       apply(c, true);
     }).then(null, function () {
       setOffline(true, paired && !!now);
@@ -617,6 +623,8 @@ p b { color: #ede6e1; }
   if (last && last.paired) apply(last, false);
   setInterval(draw, 10000);
   poll();
+  // Started without an error: the shell keeps this version as the good one.
+  if (SHELL) try { SHELL.healthy(); } catch (e) {}
 })();
 </script>
 </body>
