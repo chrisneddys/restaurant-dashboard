@@ -1,0 +1,225 @@
+import { describe, expect, it, vi } from "vitest"
+import vm from "node:vm"
+import { parse } from "acorn"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { SHELL_KEYS, HEALTH_MS, shellHtml } from "@/lib/screens/shell-html"
+import { DASHBOARD_ORIGIN, playerHtml } from "@/lib/screens/player-html"
+
+/**
+ * The Samsung app is this shell: it runs the last good player saved on the TV
+ * and swaps in newer ones. Run here in a sandbox standing in for a TV: its
+ * storage, its network and its timers.
+ */
+
+const BASE = "https://dash.test"
+const player = (v: string) => `<!doctype html><html><head><title>p</title></head><body><script>var BASE = "${BASE}", APP = true, PLAYER = "${v}";</script></body></html>`
+
+type Req = { url: string; respond: (status: number, body?: string) => void; fail: () => void }
+
+function tv(storage = new Map<string, string>()) {
+  const requests: Req[] = []
+  const timers: { at: number; fn: () => void }[] = []
+  let clock = 1_000_000
+  let written = ""
+  const reload = vi.fn()
+  const banners: string[] = []
+
+  class XHR {
+    status = 0
+    responseText = ""
+    timeout = 0
+    url = ""
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    ontimeout: (() => void) | null = null
+    open(_m: string, url: string) { this.url = url }
+    send() {
+      requests.push({
+        url: this.url,
+        respond: (status, body = "") => { this.status = status; this.responseText = body; this.onload?.() },
+        fail: () => this.onerror?.(),
+      })
+    }
+  }
+  function context() {
+    const el = () => {
+      const node = { style: {} as Record<string, string>, innerHTML: "", textContent: "", setAttribute() {}, appendChild() {}, get text() { return node.innerHTML + node.textContent } }
+      return node
+    }
+    const body = { appendChild: (n: { innerHTML: string }) => banners.push(n.innerHTML) }
+    const ctx: Record<string, unknown> = {
+      localStorage: {
+        getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
+        setItem: (k: string, v: string) => void storage.set(k, String(v)),
+        removeItem: (k: string) => void storage.delete(k),
+      },
+      XMLHttpRequest: XHR,
+      setTimeout: (fn: () => void, ms: number) => timers.push({ at: clock + ms, fn }),
+      clearTimeout: () => {},
+      Date: { now: () => clock },
+      JSON,
+      location: { reload },
+      document: {
+        body,
+        open: () => { written = "" },
+        write: (h: string) => { written += h },
+        close: () => {},
+        createElement: el,
+        getElementById: () => el(),
+        addEventListener: () => {},
+      },
+    }
+    ctx.window = ctx
+    return vm.createContext(ctx)
+  }
+  const script = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
+  return {
+    storage, requests, reload, banners,
+    get written() { return written },
+    /** Start the app: run the shell page. */
+    boot(app = "3.3.0") {
+      written = ""
+      vm.runInContext(script(shellHtml({ base: BASE, app }))[0], context())
+    },
+    /** Run what the shell wrote (its injected script), as the TV would. Returns window.cneShell. */
+    runWritten() {
+      const ctx = context()
+      for (const js of script(written)) if (js.includes("cneShell")) vm.runInContext(js, ctx)
+      return ctx.cneShell as { app: string; player: string; skipped: string | null; healthy(): void; update(v: string): void }
+    },
+    advance(ms: number) {
+      clock += ms
+      for (const t of timers.splice(0).sort((a, b) => a.at - b.at)) {
+        if (t.at <= clock) t.fn()
+        else timers.push(t)
+      }
+    },
+  }
+}
+
+describe("the app's shell", () => {
+  it("first start: runs the player packaged with it, with the shell's handle put in before the player's script", () => {
+    const t = tv()
+    t.boot()
+    expect(t.requests.map((r) => r.url)).toEqual(["player.html"])
+    t.requests[0].respond(200, player("6"))
+    expect(t.written.indexOf("cneShell")).toBeGreaterThan(-1)
+    expect(t.written.indexOf("cneShell")).toBeLessThan(t.written.indexOf('PLAYER = "6"'))
+    const s = t.runWritten()
+    expect(s).toMatchObject({ app: "3.3.0", player: "6", skipped: null })
+  })
+
+  it("runs the saved good player without asking the network", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    expect(t.requests).toEqual([])
+    expect(t.written).toContain('PLAYER = "6"')
+  })
+
+  it("downloads a newer player, says so on screen, and restarts into it", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    t.runWritten().update("7")
+    expect(t.requests[0].url).toBe(`${BASE}/api/tv/player/7`)
+    expect(t.banners.join()).toContain("Updating the menu")
+    t.requests[0].respond(200, player("7"))
+    expect(t.storage.get(SHELL_KEYS.pending)).toBe("7")
+    t.advance(3000)
+    expect(t.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it("a restart tries the new player once; when it starts, it becomes the good one", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]))
+    t.boot()
+    expect(t.written).toContain('PLAYER = "7"')
+    expect(t.storage.get(SHELL_KEYS.trying)).toBe("7")
+    t.runWritten().healthy()
+    expect(t.storage.get(SHELL_KEYS.good)).toBe("7")
+    expect(t.storage.get(SHELL_KEYS.goodHtml)).toBe(player("7"))
+    expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
+    expect(t.storage.has(SHELL_KEYS.trying)).toBe(false)
+    expect(t.banners.join()).toContain("Menu updated")
+  })
+
+  it("a new player that never says it started is restarted out of, and undone", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]))
+    t.boot()
+    t.runWritten()
+    t.advance(HEALTH_MS + 1)
+    expect(t.reload).toHaveBeenCalled()
+    // The restart:
+    t.boot()
+    expect(t.written).toContain('PLAYER = "6"')
+    expect(t.storage.get(SHELL_KEYS.skip)).toBe("7")
+    const s = t.runWritten()
+    expect(s.skipped).toBe("7")
+    expect(t.banners.join()).toContain("didn't start")
+  })
+
+  it("starts with no network straight after an update, and keeps it", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.pending, "7"], [SHELL_KEYS.pendingHtml, player("7")]]))
+    t.boot()
+    expect(t.requests).toEqual([])
+    t.runWritten().healthy()
+    expect(t.storage.get(SHELL_KEYS.good)).toBe("7")
+  })
+
+  it("refuses a download that is another version or cut short, and stays put", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    const s = t.runWritten()
+    s.update("7")
+    t.requests[0].respond(200, player("6"))
+    expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
+    s.update("7")
+    t.requests[1].respond(200, player("7").slice(0, 60))
+    expect(t.storage.has(SHELL_KEYS.pending)).toBe(false)
+    s.update("7")
+    t.requests[2].respond(404)
+    t.advance(10_000)
+    expect(t.reload).not.toHaveBeenCalled()
+  })
+
+  it("leaves a version that didn't start alone until another is released, then takes that one", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")], [SHELL_KEYS.skip, "7"]]))
+    t.boot()
+    const s = t.runWritten()
+    expect(s.skipped).toBe("7")
+    s.update("7")
+    t.advance(24 * 60 * 60_000)
+    s.update("7")
+    expect(t.requests).toEqual([])
+    s.update("8")
+    expect(t.requests.map((r) => r.url)).toEqual([`${BASE}/api/tv/player/8`])
+  })
+
+  it("gives a new player 30 seconds to say it started", () => {
+    expect(HEALTH_MS).toBe(30_000)
+  })
+
+  it("asks for nothing when told to update to what it runs", () => {
+    const t = tv(new Map([[SHELL_KEYS.good, "6"], [SHELL_KEYS.goodHtml, player("6")]]))
+    t.boot()
+    t.runWritten().update("6")
+    expect(t.requests).toEqual([])
+  })
+
+  it("is plain ES5 an old Samsung engine can run", () => {
+    const html = shellHtml({ base: DASHBOARD_ORIGIN, app: "3.3.0" })
+    for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      expect(() => parse(m[1], { ecmaVersion: 5 })).not.toThrow()
+      expect(m[1]).not.toMatch(/\bfetch\(|\?\.|\?\?|=>|\blet\b|\bconst\b|`/)
+    }
+  })
+
+  it("the Samsung app is the current shell, and carries the current player", () => {
+    const read = (f: string) => readFileSync(join(process.cwd(), "tizen-app", f), "utf8")
+    const version = /\sversion="([\d.]+)"\s+viewmodes/.exec(read("config.xml"))![1]
+    expect(version).toBe("3.3.0")
+    // If either fails: npx tsx scripts/tizen-player.ts
+    expect(read("index.html")).toBe(shellHtml({ base: DASHBOARD_ORIGIN, app: version }))
+    expect(read("player.html")).toBe(playerHtml({ base: DASHBOARD_ORIGIN, app: true }))
+    expect(read("build.sh")).toMatch(/cp config\.xml index\.html player\.html icon\.png/)
+  })
+})

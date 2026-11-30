@@ -38,7 +38,7 @@ import { TV_LOGO } from "./tv-logo"
  * - Back on the remote opens a small panel: keep playing, check now, close.
  * - The hosted page reloads itself once when PLAYER_VERSION moves. In the app,
  *   a shell runs this page (shell-html.ts) and keeps the last good copy: the
- *   player tells it when it has started (\`cneShell.healthy()\`) and asks it for
+ *   player tells it when its first check-in is done (\`cneShell.healthy()\`) and asks it for
  *   the deployed player when a check-in names another (\`cneShell.update\`).
  *   An app from before the shell has no \`cneShell\` and carries on as before.
  * - Says what it is in a header: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 6".
@@ -606,14 +606,25 @@ p b { color: #ede6e1; }
       // The shell downloads it, shows that it is updating, and restarts into it.
       if (SHELL && c.player && c.player !== PLAYER) try { SHELL.update(c.player); } catch (e) {}
       apply(c, true);
-    }).then(null, function () {
+      started();
+    }).then(null, function (e) {
       setOffline(true, paired && !!now);
+      // No network is no fault of this player; an answer it got and could not use is.
+      if (e && (e.message === "network" || e.message === "timeout")) started();
     }).then(function () {
       polling = false;
       if (menu.className === "on") drawMenu();
       if (again) { poll(); return; }
       pollTimer = setTimeout(poll, nextWait(paired));
     });
+  }
+  // The first check-in has been answered and shown (or there is no network):
+  // the shell keeps this version as the good one. See shell-html.ts.
+  var said = false;
+  function started() {
+    if (said || !SHELL) return;
+    said = true;
+    try { SHELL.healthy(); } catch (e) {}
   }
   // Once per version, so a page that can't be replaced never reloads in a circle.
   function reloadOnce(version) {
@@ -674,8 +685,6 @@ p b { color: #ede6e1; }
   if (last && last.paired) apply(last, false);
   setInterval(draw, 10000);
   poll();
-  // Started without an error: the shell keeps this version as the good one.
-  if (SHELL) try { SHELL.healthy(); } catch (e) {}
 })();
 </script>
 </body>

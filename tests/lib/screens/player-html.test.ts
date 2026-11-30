@@ -12,7 +12,7 @@ const script = (html: string) => /<script>([\s\S]*?)<\/script>/.exec(html)![1]
 
 describe("TV player page", () => {
   it("the Samsung app's copy is the current player", () => {
-    const committed = readFileSync(join(process.cwd(), "tizen-app/index.html"), "utf8")
+    const committed = readFileSync(join(process.cwd(), "tizen-app/player.html"), "utf8")
     // If this fails: npx tsx scripts/tizen-player.ts
     expect(committed).toBe(playerHtml({ base: DASHBOARD_ORIGIN, app: true }))
   })

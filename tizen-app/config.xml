@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   ChrisnEddysTV: the menu board app for Samsung TVs and Samsung business displays (Tizen).
-  The player is inside the app (index.html, written by scripts/tizen-player.ts);
+  The app is a shell (index.html) that runs the player (player.html) and updates it from the
+  dashboard; both are written by scripts/tizen-player.ts.
   it talks to https://dashboard.chrisneddys.com for its pairing code, pictures and times.
   See README.md for how to install it.
 -->
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
-        id="https://dashboard.chrisneddys.com/tv" version="3.2.2" viewmodes="maximized">
+        id="https://dashboard.chrisneddys.com/tv" version="3.3.0" viewmodes="maximized">
     <access origin="https://dashboard.chrisneddys.com" subdomains="false"/>
     <!-- Pusher's socket, which tells the TV the moment a picture changes (ws-<cluster>.pusher.com). -->
     <access origin="wss://pusher.com" subdomains="true"/>

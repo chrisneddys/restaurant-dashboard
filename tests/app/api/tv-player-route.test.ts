@@ -12,7 +12,7 @@ describe("the player a TV's app downloads", () => {
     expect(res.status).toBe(200)
     expect(res.headers.get("content-type")).toContain("text/html")
     expect(res.headers.get("access-control-allow-origin")).toBe("*")
-    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, s-maxage=31536000, immutable")
     const html = await res.text()
     expect(html).toContain(`PLAYER = "${PLAYER_VERSION}"`)
     expect(html).toContain('var BASE = "https://dashboard.chrisneddys.com"')

@@ -17,12 +17,14 @@ import { PLAYER_VERSION } from "@/lib/screens/limits"
  * new number, so a change without a bump never reaches the TVs.
  */
 const FINGERPRINTS: Record<string, string> = {
-  "6": "0cdd80425ec3d2819af5d65464f191ebe98f661a",
+  "6": "f2ed1871326fb2f4c416fef722b47c0cae2952bc",
 }
 
 type Shell = { app: string; player: string; skipped: string | null; healthy: () => void; update: (v: string) => void }
 
-async function start(opts: { shell?: Shell | null; player: string }) {
+type Net = "ok" | "offline" | "garbled" | "error"
+
+async function start(opts: { shell?: Shell | null; player: string; net?: Net }) {
   const sent: Record<string, string>[] = []
   const dom = new JSDOM(playerHtml({ base: DASHBOARD_ORIGIN, app: true }), {
     runScripts: "dangerously",
@@ -47,8 +49,10 @@ async function start(opts: { shell?: Shell | null; player: string }) {
         send() {
           sent.push(this.headers)
           setTimeout(() => {
-            this.status = 200
-            this.responseText = JSON.stringify({ paired: false, code: "123456", expiresAt: new Date(Date.now() + 600_000).toISOString(), player: opts.player, qr: [], push: null })
+            const net = opts.net ?? "ok"
+            if (net === "offline") return this.onerror?.()
+            this.status = net === "error" ? 500 : 200
+            this.responseText = net === "garbled" ? "<html>not an answer" : JSON.stringify({ paired: false, code: "123456", expiresAt: new Date(Date.now() + 600_000).toISOString(), player: opts.player, qr: [], push: null })
             this.onload?.()
           }, 0)
         }
@@ -69,10 +73,24 @@ describe("the player and the app's shell", () => {
     expect(FINGERPRINTS[PLAYER_VERSION]).toBe(sum)
   })
 
-  it("tells the shell it started, once", async () => {
+  it("tells the shell it started once its first check-in is answered and shown", async () => {
     const s = shell()
     await start({ shell: s, player: PLAYER_VERSION })
     expect(s.healthy).toHaveBeenCalledTimes(1)
+  })
+
+  it("tells the shell it started when the TV has no internet, so an offline restart keeps an update", async () => {
+    const s = shell()
+    await start({ shell: s, player: PLAYER_VERSION, net: "offline" })
+    expect(s.healthy).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not, when its check-in reaches the dashboard and fails, so a player that can't check in is undone", async () => {
+    for (const net of ["garbled", "error"] as const) {
+      const s = shell()
+      await start({ shell: s, player: PLAYER_VERSION, net })
+      expect(s.healthy, net).not.toHaveBeenCalled()
+    }
   })
 
   it("asks the shell for the deployed player when a check-in names another", async () => {
@@ -95,7 +113,7 @@ describe("the player and the app's shell", () => {
   it("an app from before the shell keeps working, and still says which player it is", async () => {
     const errors: unknown[] = []
     const { dom, sent } = await start({ shell: null, player: "99" })
-    dom.window.addEventListener("error", (e) => errors.push(e))
+    dom.window.addEventListener("error", (e: unknown) => errors.push(e))
     await new Promise((r) => setTimeout(r, 20))
     expect(errors).toEqual([])
     expect(sent[0]["x-screen-device"]).toMatch(/ · player 6$/)

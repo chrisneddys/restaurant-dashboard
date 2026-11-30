@@ -12,7 +12,7 @@ command -v tizen >/dev/null || { echo "The Tizen SDK isn't installed. See README
 
 (cd .. && npx tsx scripts/tizen-player.ts)
 rm -rf .build usb && mkdir -p .build usb/SSSP
-cp config.xml index.html icon.png .build/
+cp config.xml index.html player.html icon.png .build/
 tizen package -t wgt -s "$profile" -- .build
 wgt=$(find .build -maxdepth 1 -name '*.wgt' | head -1)
 [ -n "$wgt" ] || { echo "tizen made no package (is \"$profile\" a signing profile? tizen security-profiles list)" >&2; exit 1; }

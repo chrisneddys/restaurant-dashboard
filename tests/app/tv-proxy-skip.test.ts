@@ -35,6 +35,7 @@ describe("the proxy skips the TVs, and nothing else changed", () => {
     for (const url of [
       "/api/tv/content",
       "/api/tv/content?live=1",
+      "/api/tv/player/6",
       "/api/tv/media/screens/acc/11111111-1111-1111-1111-111111111111.png",
       "/api/tv/media/screens/acc/11111111-1111-1111-1111-111111111111.png?fit=fhd",
       "/tv",
@@ -48,7 +49,7 @@ describe("the proxy skips the TVs, and nothing else changed", () => {
     const routes = everyRoute()
     expect(routes.length).toBeGreaterThan(50)
     const changed = routes.filter((u) => runs(BEFORE, u) !== runs(config, u))
-    expect(changed.sort()).toEqual(["/api/tv/content", "/api/tv/media/a/b", "/tv"])
+    expect(changed.sort()).toEqual(["/api/tv/content", "/api/tv/media/a/b", "/api/tv/player/x1", "/tv"])
   })
 
   it("still runs on paths that only look like the TV ones", () => {
