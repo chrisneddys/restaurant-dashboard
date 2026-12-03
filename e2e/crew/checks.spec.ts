@@ -47,7 +47,9 @@ test("a wrong PIN is refused and the right one opens the list", async ({ page })
   await expect(page.locator(".ckc__dots.shake")).toHaveCount(0)
   await expect(page.getByRole("status")).toHaveAttribute("aria-label", "0 of 4 digits entered")
   for (const d of CREW_PIN) await page.getByRole("button", { name: d, exact: true }).click()
-  await expect(page.getByText(`Hi ${CREW_NAME}`)).toBeVisible()
+  // The greeting lives in the list's top-bar menu.
+  await page.getByRole("button", { name: "Menu", exact: true }).click()
+  await expect(page.locator("#ckb-menu").getByText(`Hi ${CREW_NAME}`)).toBeVisible()
 })
 
 test("a tick is saved and still there after a reload", async ({ page }) => {
