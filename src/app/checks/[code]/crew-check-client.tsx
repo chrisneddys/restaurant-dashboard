@@ -62,7 +62,10 @@ export const T = {
     missed: "Missed",
     closedItself: (at: string, a: number, b: number) =>
       a === b ? `Closed ${at} · all ${b} tasks done` : a === 0 ? `Closed ${at} · nothing was ticked` : `Closed ${at} · ${a} of ${b} done, ${b - a} missed`,
-    closesItself: (at: string, left: string) => `Closes by itself at ${at} · ${left} left`,
+    timeLeft: (left: string) => `${left} left`,
+    closesAt: (at: string) => `Closes by itself at ${at}`,
+    menu: "Menu",
+    jumpTo: "Jump to",
     closedNow: "Closed",
     off: "Switched off",
     progress: (a: number, b: number) => `${a} of ${b} tasks done`,
@@ -177,7 +180,10 @@ export const T = {
     missed: "No se hizo",
     closedItself: (at: string, a: number, b: number) =>
       a === b ? `Cerrada ${at} · las ${b} tareas hechas` : a === 0 ? `Cerrada ${at} · no se marcó nada` : `Cerrada ${at} · ${a} de ${b} hechas, faltaron ${b - a}`,
-    closesItself: (at: string, left: string) => `Se cierra sola a las ${at} · quedan ${left}`,
+    timeLeft: (left: string) => `Quedan ${left}`,
+    closesAt: (at: string) => `Se cierra sola a las ${at}`,
+    menu: "Menú",
+    jumpTo: "Ir a",
     closedNow: "Cerrada",
     off: "Apagada",
     progress: (a: number, b: number) => `${a} de ${b} tareas hechas`,
@@ -301,6 +307,15 @@ function durationLabel(ms: number): string {
   const m = total % 60
   if (h === 0) return `${m} min`
   return m === 0 ? `${h} hr` : `${h} hr ${m} min`
+}
+
+/** "2h 43m", for the top bar where every character counts. */
+function shortDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 60_000))
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (h === 0) return `${m}m`
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
 }
 
 function useClock(serverNow: number): number {
@@ -502,6 +517,7 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
             code={code}
             t={t}
             lang={lang}
+            setLang={setLang}
             active={active}
             who={who}
             now={now}
@@ -868,6 +884,7 @@ function Checklist({
   code,
   t,
   lang,
+  setLang,
   active,
   who,
   now,
@@ -878,6 +895,7 @@ function Checklist({
   code: string
   t: Tx
   lang: Lang
+  setLang: (l: Lang) => void
   active: ActiveCheck
   who: Who
   now: number
@@ -917,6 +935,29 @@ function Checklist({
   const [shootFor, setShootFor] = useState<CrewItem | null>(null)
   /** Sections folded or unfolded by hand; untouched ones fold when they are all done. */
   const [folded, setFolded] = useState<Record<string, boolean>>({})
+  /** The top bar's dropdown: sign out, language, close time, jump to a section. */
+  const [menuOpen, setMenuOpen] = useState(false)
+  const head = useRef<HTMLDivElement>(null)
+  const menuBtn = useRef<HTMLButtonElement>(null)
+  // A tap anywhere outside the bar and its menu closes it, and Escape closes
+  // it and hands focus back to the button that opened it.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = (e: PointerEvent) => {
+      if (!head.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      setMenuOpen(false)
+      menuBtn.current?.focus()
+    }
+    document.addEventListener("pointerdown", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("pointerdown", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [menuOpen])
   const [error, setError] = useState("")
   const [sending, setSending] = useState(false)
   const camera = useRef<HTMLInputElement>(null)
@@ -1141,6 +1182,18 @@ function Checklist({
   }
 
   const label = active.label[lang]
+  /** From the menu: opens the section if it was folded, and brings its heading under the bar. */
+  const jumpTo = (id: string) => {
+    setMenuOpen(false)
+    setFolded((f) => ({ ...f, [id]: false }))
+    window.requestAnimationFrame(() => {
+      const sec = document.getElementById(`ckb-sec-${id}`)
+      if (!sec) return
+      const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+      sec.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })
+      sec.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true })
+    })
+  }
   const leftText = t.left(tasksLeft, photosLeft)
   const closeAt = new Date(active.closesAt).toLocaleTimeString(lang === "es" ? "es-US" : "en-US", {
     hour: "numeric",
@@ -1150,41 +1203,66 @@ function Checklist({
 
   return (
     <>
-      <div className={`ckc__head${closingSoon ? " ckb__head--soon" : ""}`} style={{ marginTop: 0, padding: "12px 16px", top: 0 }}>
-        <div className="ckc__top">
-          <span>
-            <b style={{ fontFamily: "var(--display)", fontSize: 19, fontWeight: 400 }}>{label}</b>{" "}
-            <span className="ckc__dim" style={{ fontSize: 13 }}>
-              · {t.hi(who.firstName)}
+      <div ref={head} className={`ckc__head ckb__head${closingSoon ? " ckb__head--soon" : ""}`}>
+        <div className="ckb__bar">
+          <b className="ckb__barname">{label}</b>
+          <div className="ckb__prog">
+            <i aria-hidden>
+              <s style={{ width: `${base.total ? (done / base.total) * 100 : 0}%` }} />
+            </i>
+            <span>
+              <span>{t.doneOf(done, base.total)}</span>
+              {!active.practice && leftMs > 0 && <span role="timer">{t.timeLeft(shortDuration(leftMs))}</span>}
             </span>
-          </span>
-          <button type="button" className="ckc__flagbtn" onClick={onSignedOut}>
-            {t.notYou}
+          </div>
+          <button
+            ref={menuBtn}
+            type="button"
+            className="ckb__menubtn"
+            aria-label={t.menu}
+            aria-expanded={menuOpen}
+            aria-controls="ckb-menu"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            <span aria-hidden>▾</span>
           </button>
-        </div>
-        <div className="ckb__segs" aria-hidden>
-          {active.sections.flatMap((s) => s.items).map((i) => (
-            <i key={i.id} className={stateOf(i.id).done ? "f" : ""} />
-          ))}
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13.5, flexWrap: "wrap" }}>
-          <b>{t.doneOf(done, base.total)}</b>
-          {!active.practice && leftMs > 0 && (
-            <span className="ckb__count" role="timer">
-              {t.closesItself(closeAt, durationLabel(leftMs))}
-            </span>
-          )}
         </div>
         {closingSoon && (
           <div className="ckb__soon" role="alert">
             {t.closingSoon(durationLabel(leftMs))}
           </div>
         )}
-        {others.length > 0 && (
-          <span className="ckb__who" style={{ fontSize: 13 }}>
-            <i />
-            {t.alsoOn(others.join(", "))}
-          </span>
+        {menuOpen && (
+          <div id="ckb-menu" className="ckb__menu">
+            <div className="ckb__menurow">
+              <span>{t.hi(who.firstName)}</span>
+              <button type="button" className="ckc__flagbtn" onClick={onSignedOut}>
+                {t.notYou}
+              </button>
+            </div>
+            <div className="ckb__menurow">
+              <span>{!active.practice && t.closesAt(closeAt)}</span>
+              <LangToggle lang={lang} setLang={setLang} />
+            </div>
+            {others.length > 0 && (
+              <span className="ckb__who">
+                <i />
+                {t.alsoOn(others.join(", "))}
+              </span>
+            )}
+            <span className="ckb__menulabel">{t.jumpTo}</span>
+            {active.sections.map((s) => {
+              const left = s.items.filter((i) => !stateOf(i.id).done).length
+              return (
+                <button key={s.id} type="button" className={`ckb__jump${left === 0 ? " done" : ""}`} onClick={() => jumpTo(s.id)}>
+                  <span>{txt(s.en, s.es)}</span>
+                  <span className="ck-mono">
+                    {s.items.length - left} / {s.items.length}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         )}
       </div>
 
@@ -1206,7 +1284,7 @@ function Checklist({
         const isFolded = folded[s.id] ?? left === 0
         const name = txt(s.en, s.es)
         return (
-          <section key={s.id} className="ckb__sec" aria-label={name}>
+          <section key={s.id} id={`ckb-sec-${s.id}`} className="ckb__sec" aria-label={name}>
             <button
               type="button"
               className={`ckb__sechead${left === 0 ? " done" : ""}`}
