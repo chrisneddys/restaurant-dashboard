@@ -77,9 +77,6 @@
 .ckb__stamp { display: block; font-family: var(--mono); font-size: 11px; color: var(--good); margin-top: 2px }
 .ckb__thumb { width: 44px; height: 44px; object-fit: cover; background: var(--sunk); flex: none }
 .ckb .ckc__row.has-thumb { grid-template-columns: 34px 1fr 44px }
-.ckb__segs { display: flex; gap: 3px }
-.ckb__segs i { flex: 1; height: 6px; background: var(--line) }
-.ckb__segs i.f { background: var(--good) }
 .ckb__preview { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--ink) }
 /* The live camera shows the whole frame the shutter will keep, not a crop. */
 .ckb__preview--live { object-fit: contain }
@@ -100,10 +97,37 @@
 .ckb__back { width: auto; justify-self: start; min-height: 44px; font-family: var(--sans); font-size: 14px; font-weight: 600; letter-spacing: 0 }
 .ckb .ckc__btn.ckb__back { font-family: var(--sans); font-size: 14px; font-weight: 600; letter-spacing: 0 }
 
-/* The countdown in the sticky header, and its last 15 minutes in yellow. */
-.ckb__count { font-family: var(--mono); font-size: 12px; color: var(--ink-2) }
+/* The sticky header's last 15 minutes, in yellow. */
 .ckb .ckc__head.ckb__head--soon { background: var(--accent-wash); border-bottom: 3px solid var(--accent) }
 .ckb__soon { background: var(--accent); color: var(--ink); padding: 8px 10px; font-size: 14px; font-weight: 700; line-height: 1.3 }
+/* The list's top bar: one line (name, progress, time left, menu) so the tasks
+   get the screen. The red band above it scrolls away; this stays. */
+.ckb .ckc__head.ckb__head { margin-top: 0; padding: 0; gap: 0; top: 0; padding-top: env(safe-area-inset-top, 0px) }
+.ckb__bar { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 6px 6px 16px }
+.ckb__barname { font-family: var(--display); font-weight: 400; font-size: 19px; line-height: 1; flex: none }
+.ckb__prog { flex: 1; min-width: 0; display: grid; gap: 4px }
+.ckb__prog > i { display: block; height: 6px; background: var(--line); overflow: hidden }
+.ckb__prog > i > s { display: block; height: 100%; background: var(--good); text-decoration: none; transition: width .3s }
+.ckb__prog > span { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); white-space: nowrap }
+.ckb__menubtn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1.5px solid var(--line-strong); background: var(--surface);
+  color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation }
+.ckb__menubtn span { transition: transform .15s }
+.ckb__menubtn[aria-expanded="true"] { background: var(--sunk) }
+.ckb__menubtn[aria-expanded="true"] span { transform: rotate(180deg) }
+.ckb .ckc__head .ckb__soon { margin: 0 16px 8px }
+/* The bar's dropdown: opens over the list, never pushes it down. */
+.ckb__menu { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; display: grid; padding: 4px 16px 12px; background: var(--surface);
+  border-bottom: 1px solid var(--line-strong); box-shadow: 0 18px 28px -16px var(--scrim); max-height: calc(100dvh - 140px); overflow-y: auto }
+.ckb__menurow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); font-size: 14.5px }
+.ckb__menu .ckb__who { padding: 10px 0; border-bottom: 1px solid var(--line) }
+.ckb__menulabel { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); padding: 12px 0 2px }
+.ckb__jump { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 0; border: 0;
+  border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer }
+.ckb__jump:last-child { border-bottom: 0 }
+.ckb__jump .ck-mono { font-weight: 500; color: var(--ink-2); white-space: nowrap }
+.ckb__jump.done, .ckb__jump.done .ck-mono { color: var(--good) }
+.ckb__sec { scroll-margin-top: 72px }
+@media (prefers-reduced-motion: reduce) { .ckb__prog > i > s, .ckb__menubtn span { transition: none } }
 /* Ticks kept on the phone while there is no signal. */
 .ckb__queued { background: var(--ink); color: var(--surface); padding: 10px 14px; font-size: 14px; font-weight: 600 }
 /* A section folds once it is done; tap the bar to open it again. */
