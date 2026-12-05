@@ -24,6 +24,16 @@ describe("invoiceIdentityKey", () => {
     expect(a).toBe(invoiceIdentityKey({ ...bill, vendorName: "Sysco Los Angeles, Inc." }))
   })
 
+  it("is the same for one Premier bill read under two spellings of the vendor", () => {
+    // Premier 2357685 (2026-11-19, $2,199.31) was stored twice, 80 ms apart,
+    // from two emails whose PDFs were read with different vendor names.
+    const premier = { ...bill, invoiceNumber: "2357685", totalAmount: 2199.31 }
+    const a = invoiceIdentityKey({ ...premier, vendorName: "Premier Meat Company" })
+    expect(a).toBe(invoiceIdentityKey({ ...premier, vendorName: "Premier Meats & Crystal Bay" }))
+    expect(a).toBe(invoiceIdentityKey({ ...premier, vendorName: "Wayne Provision Co. dba Premier" }))
+    expect(a).not.toBe(invoiceIdentityKey({ ...premier, vendorName: "Premier Deli Services, Inc." }))
+  })
+
   it("keeps a credit memo that reuses the bill's number apart", () => {
     expect(invoiceIdentityKey({ ...bill, totalAmount: -40 })).not.toBe(invoiceIdentityKey(bill))
     expect(invoiceIdentityKey({ ...bill, isReturn: true })).not.toBe(invoiceIdentityKey(bill))
