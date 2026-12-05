@@ -20,6 +20,15 @@ describe("vendorMatchKey", () => {
     expect(vendorMatchKey("Premier Meats")).toBe(vendorMatchKey("Premier Meats & Crystal Bay"))
   })
 
+  it("gives every spelling of Premier Meats one key, and keeps Premier Deli apart", () => {
+    const premier = vendorMatchKey("Premier Meats & Crystal Bay")
+    expect(vendorMatchKey("Premier Meat Company")).toBe(premier)
+    expect(vendorMatchKey("PREMIER MEAT COMPANY")).toBe(premier)
+    expect(vendorMatchKey("Wayne Provision Co. dba Premier")).toBe(premier)
+    expect(vendorMatchKey("Premier Deli Services, Inc.")).not.toBe(premier)
+    expect(vendorMatchKey("Premier Deli Services Inc.")).not.toBe(premier)
+  })
+
   it("gives casing variants of an UNKNOWN vendor one key too", () => {
     // normalizeVendorName cannot do this — it is why the key exists.
     expect(normalizeVendorName("BEAR STATE KITCHEN")).not.toBe(

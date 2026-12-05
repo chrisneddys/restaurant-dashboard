@@ -22,6 +22,13 @@ const VENDOR_ALIASES: Record<string, string> = {
   "vitco foodservice": "Vitco Foodservice",
   "vitco": "Vitco Foodservice",
   "premier meats": "Premier Meats & Crystal Bay",
+  // Two more renderings of the same meat supplier, both first seen in
+  // November 2026. Same item codes (0014046-01 beef, 0014157-01 halal beef)
+  // and the same invoice number run (2357685, 2357686, 2357704) as the
+  // spelling above. Under separate keys the duplicate-bill check let invoice
+  // 2357685 ($2,199.31) be stored twice, once under each name.
+  "premier meat company": "Premier Meats & Crystal Bay",
+  "wayne provision": "Premier Meats & Crystal Bay",
   // NOT here on purpose: "Premier Deli Services, Inc." ($3,031, one invoice,
   // subject "Fw: Boar's Head 4/8/26 Invoices") and "Bear State Kitchen"
   // ($3,398, one AR statement). Sharing a word with Premier Meats is not
