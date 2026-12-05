@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import type { CrewStore } from "./crew"
+import { stableUntil } from "./state-gate"
 import { addDays, CHECK_KINDS, todayLA, windowPhase, type CheckKindName, type CheckWindow } from "./time"
 
 /**
@@ -26,7 +27,8 @@ import { addDays, CHECK_KINDS, todayLA, windowPhase, type CheckKindName, type Ch
  * view load, a missing one leaves a phone stale.
  */
 
-export type CheckStateFingerprint = { store: CrewStore; version: string }
+/** `until`: the next moment the clock half of `version` can move (state-gate.ts). */
+export type CheckStateFingerprint = { store: CrewStore; version: string; until: Date }
 
 type Row = {
   id: string
@@ -122,7 +124,11 @@ export async function checkStateByCode(code: string, now: Date): Promise<CheckSt
   const { fromDay, toDay } = dayRange(now)
   const row = await fingerprintRow(Prisma.sql`s."checkCode" = ${code}`, fromDay, toDay)
   if (!row) return null
-  return { store: { id: row.id, name: row.name, accountId: row.accountId }, version: versionOf(row, now) }
+  return {
+    store: { id: row.id, name: row.name, accountId: row.accountId },
+    version: versionOf(row, now),
+    until: stableUntil(row.templates, now),
+  }
 }
 
 /** The version of a store already found, filtered by its account. Empty when the store is gone. */

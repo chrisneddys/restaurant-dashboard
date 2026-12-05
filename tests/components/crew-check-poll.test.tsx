@@ -6,12 +6,12 @@ import type { CrewView } from "@/lib/checks/crew"
 import { nextPollDelay } from "@/app/checks/[code]/poll-delay"
 
 /**
- * The crew page's refresh (since 2026-11-23, to cut Vercel active CPU): on
- * the store and PIN screens it asks right when the next window event is due
- * and at least every 5 minutes, every 15 minutes with nothing on the clock,
- * every 30 s on a list; nothing while the phone is locked or the tab hidden,
- * one check straight away when it comes back, and always with the version of
- * the view on screen so the server can answer "unchanged".
+ * The crew page's refresh (since 2026-12-05, most answers come from Redis):
+ * every 15 s while someone uses the screen, every 60 s once nobody has
+ * touched it for 30 minutes, and right when the next window event is due if
+ * sooner; nothing while the phone is locked or the tab hidden, one check
+ * straight away when it comes back, and always with the version of the view
+ * on screen so the server can answer "unchanged".
  */
 
 const view = (version: string, over: Partial<CrewView> = {}): CrewView => ({
@@ -54,20 +54,39 @@ const setHidden = async (h: boolean) => {
 }
 
 describe("crew page refresh", () => {
-  it("with nothing on the clock today, asks every 15 minutes, sending the view's version", async () => {
+  it("asks every 15 s, sending the view's version", async () => {
     render(<CrewCheckClient code="van-nuys-abc123" initial={view("v1")} />)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(14 * 60_000)
+      await vi.advanceTimersByTimeAsync(14_000)
     })
     expect(stateCalls()).toHaveLength(0)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(1_000)
     })
     expect(stateCalls()).toEqual(["/api/checks/van-nuys-abc123/state?v=v1"])
   })
 
+  it("slows to once a minute when nobody has touched the screen for 30 minutes, and speeds up on a touch", async () => {
+    render(<CrewCheckClient code="van-nuys-abc123" initial={view("v1")} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+    })
+    const n = stateCalls().length
+    expect(n).toBe(120)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(stateCalls().length - n).toBeLessThanOrEqual(2)
+    const m = stateCalls().length
+    await act(async () => {
+      document.dispatchEvent(new Event("pointerdown"))
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(stateCalls().length - m).toBe(1)
+  })
+
   it("asks right when the next window opens", async () => {
-    const opensAt = Date.now() + 90_000
+    const opensAt = Date.now() + 10_000
     render(
       <CrewCheckClient
         code="van-nuys-abc123"
@@ -75,7 +94,7 @@ describe("crew page refresh", () => {
       />,
     )
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(91_000)
+      await vi.advanceTimersByTimeAsync(11_000)
     })
     expect(stateCalls()).toHaveLength(0)
     await act(async () => {
@@ -88,10 +107,10 @@ describe("crew page refresh", () => {
     fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ view: view("v2") }), { status: 200 }))
     render(<CrewCheckClient code="van-nuys-abc123" initial={view("v1")} />)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      await vi.advanceTimersByTimeAsync(15_000)
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      await vi.advanceTimersByTimeAsync(15_000)
     })
     expect(stateCalls()).toEqual(["/api/checks/van-nuys-abc123/state?v=v1", "/api/checks/van-nuys-abc123/state?v=v2"])
   })
@@ -106,7 +125,7 @@ describe("crew page refresh", () => {
     await setHidden(false)
     expect(stateCalls()).toHaveLength(1)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      await vi.advanceTimersByTimeAsync(15_000)
     })
     expect(stateCalls()).toHaveLength(2)
   })
@@ -117,20 +136,19 @@ describe("nextPollDelay", () => {
   const active = (o: { submitFrom: number; dueAt: number; closesAt: number }) =>
     ({ kind: "MORNING", day: "2026-11-20", label: { en: "", es: "" }, canSubmit: false, submitFromLabel: "", dueLabel: "", sections: [], marks: [], people: [], practice: false, ...o }) as unknown as CrewView["active"]
 
-  it("is 30 s on a list", () => {
-    expect(nextPollDelay(view("v"), true, now)).toBe(30_000)
+  it("is 15 s while the screen is in use and 60 s once left alone", () => {
+    expect(nextPollDelay(view("v"), false, now)).toBe(15_000)
+    expect(nextPollDelay(view("v"), true, now)).toBe(60_000)
   })
-  it("waits for the next event, capped at 5 minutes", () => {
-    const a = active({ submitFrom: now + 60_000, dueAt: now + 3_600_000, closesAt: now + 4_000_000 })
-    expect(nextPollDelay(view("v", { active: a }), false, now)).toBe(62_000)
+  it("waits for the next event when that is sooner", () => {
+    const a = active({ submitFrom: now + 8_000, dueAt: now + 3_600_000, closesAt: now + 4_000_000 })
+    expect(nextPollDelay(view("v", { active: a }), false, now)).toBe(10_000)
+    expect(nextPollDelay(view("v", { active: a }), true, now)).toBe(10_000)
     const later = active({ submitFrom: now - 600_000, dueAt: now + 3_600_000, closesAt: now + 4_000_000 })
-    expect(nextPollDelay(view("v", { active: later }), false, now)).toBe(300_000)
+    expect(nextPollDelay(view("v", { active: later }), false, now)).toBe(15_000)
   })
   it("retries shortly just after an event", () => {
     const a = active({ submitFrom: now - 5_000, dueAt: now + 3_600_000, closesAt: now + 4_000_000 })
-    expect(nextPollDelay(view("v", { active: a }), false, now)).toBe(10_000)
-  })
-  it("is 15 minutes with nothing on the clock", () => {
-    expect(nextPollDelay(view("v"), false, now)).toBe(900_000)
+    expect(nextPollDelay(view("v", { active: a }), true, now)).toBe(10_000)
   })
 })

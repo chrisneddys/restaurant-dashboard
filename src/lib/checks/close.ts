@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger"
 import type { CrewSection } from "./crew"
 import { currentMarks, type SubmissionContent } from "./data"
 import { loadSections } from "./sections"
+import { bumpChecksGen } from "./state-gate"
 import { isUniqueViolation } from "./setup"
 import { dayToDb, lateMinutes, windowBounds, type CheckKindName, type CheckWindow } from "./time"
 
@@ -156,6 +157,7 @@ export async function autoCloseChecks(opts: {
     written += 1
     if (opts.now.getTime() - closes.getTime() <= AUTO_CLOSE_EMAIL_MS) afterResponse(() => emailReport(id))
   }
+  if (written > 0) await bumpChecksGen()
   return written
 }
 

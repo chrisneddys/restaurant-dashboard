@@ -5,6 +5,7 @@ import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { crewFromPass, loadMarkRows, snapshotForm } from "@/lib/checks/marks"
 import { sendCheckReport } from "@/lib/checks/report"
 import { isUniqueViolation } from "@/lib/checks/setup"
+import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { clockLabel, dayToDb, lateMinutes, WINDOW_SELECT } from "@/lib/checks/time"
 import { logger } from "@/lib/logger"
 
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         where: { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), startedAt: { gte: since }, store: { accountId: store.accountId } },
       }),
     ])
+    await bumpChecksGen()
     return NextResponse.json({
       ok: true,
       receipt: {
@@ -119,6 +121,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       select: { id: true },
     })
     submissionId = created.id
+    await bumpChecksGen()
   } catch (err) {
     if (isUniqueViolation(err)) {
       return NextResponse.json({ error: "Someone else just submitted this check." }, { status: 409 })
