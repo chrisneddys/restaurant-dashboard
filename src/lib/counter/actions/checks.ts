@@ -20,6 +20,7 @@ import { dayToDb } from "@/lib/checks/time"
 import { setChecksQuietUntil } from "@/lib/checks/quiet"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
+import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { helpText, isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
 
 /**
@@ -88,11 +89,15 @@ const ChecklistInput = z.object({
     "Every section is off, so crew would see nothing. Switch one on, or turn the whole check off.",
   )
 
-/** The pages show the change, and the checks cron reads the database on its next run (checks/quiet.ts). */
+/**
+ * The pages show the change, the checks cron reads the database on its next
+ * run (checks/quiet.ts), and every open crew phone on its next refresh
+ * (checks/state-gate.ts).
+ */
 async function revalidateChecks() {
   revalidatePath("/dashboard/checks", "layout")
   revalidatePath("/m/checks", "layout")
-  await setChecksQuietUntil(null)
+  await Promise.all([setChecksQuietUntil(null), bumpChecksGen()])
 }
 
 function fail(err: unknown): ActionResult {

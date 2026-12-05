@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react"
 import { deletePhoto, loadPhotos, savePhoto } from "./offline-photos"
-import { nextPollDelay } from "./poll-delay"
+import { IDLE_AFTER_MS, nextPollDelay } from "./poll-delay"
 import { toJpeg } from "./jpeg"
 import type { ActiveCheck, CrewItem, CrewMarkState, CrewView } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
@@ -440,8 +440,16 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   }, [initial.serverNow])
   // The version of the view on screen when the timer fires, not when it started.
   const poll = useEffectEvent(() => void refresh(view.version))
+  // The last tap or key on the page: a screen nobody has touched for a while
+  // asks less often (poll-delay.ts).
+  const lastTouch = useRef(0)
+  useEffect(() => {
+    lastTouch.current = Date.now()
+  }, [])
   // Waits are worked out from the view on screen each time: see poll-delay.ts.
-  const delay = useEffectEvent(() => nextPollDelay(view, screen === "list", Date.now() + clockOffset.current))
+  const delay = useEffectEvent(() =>
+    nextPollDelay(view, Date.now() - lastTouch.current >= IDLE_AFTER_MS, Date.now() + clockOffset.current),
+  )
   useEffect(() => {
     if (screen === "done") return
     // Nothing while the phone is locked or the tab is in the background; one
@@ -460,14 +468,27 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
     }
     const onVisibility = () => {
       if (document.hidden) return stop()
+      // Someone just unlocked the phone or came back to the tab.
+      lastTouch.current = Date.now()
       poll()
       start()
     }
+    // The first touch on a screen left alone goes back to the short wait now,
+    // not after the long one runs out.
+    const onTouch = () => {
+      const wasIdle = Date.now() - lastTouch.current >= IDLE_AFTER_MS
+      lastTouch.current = Date.now()
+      if (wasIdle && !document.hidden) start()
+    }
     if (!document.hidden) start()
     document.addEventListener("visibilitychange", onVisibility)
+    document.addEventListener("pointerdown", onTouch, { passive: true })
+    document.addEventListener("keydown", onTouch)
     return () => {
       stop()
       document.removeEventListener("visibilitychange", onVisibility)
+      document.removeEventListener("pointerdown", onTouch)
+      document.removeEventListener("keydown", onTouch)
     }
     // A new view (a window opened, a list changed) re-plans the wait from it.
   }, [screen, view.version])

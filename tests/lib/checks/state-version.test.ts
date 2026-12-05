@@ -25,7 +25,7 @@ const setup = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock("@/lib/checks/setup", async (orig) => ({ ...(await orig<typeof import("@/lib/checks/setup")>()), ensureCheckSetup: setup }))
 const autoClose = vi.hoisted(() => vi.fn(async () => 0))
 vi.mock("@/lib/checks/close", async (orig) => ({ ...(await orig<typeof import("@/lib/checks/close")>()), autoCloseChecks: autoClose }))
-vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn(async () => null) }))
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn(async () => null), rateLimitLocal: vi.fn(() => null), clientIp: () => "1.2.3.4" }))
 
 import { NextRequest } from "next/server"
 import { clockKey, checkStateByCode, checkStateVersion } from "@/lib/checks/version"

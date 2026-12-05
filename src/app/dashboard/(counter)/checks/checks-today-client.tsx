@@ -1,7 +1,8 @@
 "use client"
 
 import { CheckDetail, PlainHead } from "./checks-plain-ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import { setChecksPaused, setStoreClosed } from "@/lib/counter/actions/checks"
@@ -25,6 +26,7 @@ export function ChecksTodayClient({ sections }: { sections: SectionSources<Today
     askSuggestions: ["Which store misses the most checks?", "Who did last night's check?"],
   })
   const { pending } = useCounterTransition()
+  useRefreshOnCheckChanges()
 
   return (
     <>
@@ -48,6 +50,55 @@ export function ChecksTodayClient({ sections }: { sections: SectionSources<Today
       </Section>
     </>
   )
+}
+
+/** How often the page asks whether any check changed, while it is on screen. */
+const CHANGES_POLL_MS = 30_000
+
+/**
+ * Crew ticks and submits show without a reload: while the page is on screen
+ * it asks /api/checks/changes (one Redis read, no database) every 30 s, and
+ * reloads its figures only when the answer moved. Nothing while the tab is
+ * hidden; one ask straight away when it comes back.
+ */
+function useRefreshOnCheckChanges() {
+  const router = useRouter()
+  useEffect(() => {
+    let seen: number | null | undefined
+    let id: number | undefined
+    const ask = async () => {
+      try {
+        const res = await fetch("/api/checks/changes", { cache: "no-store" })
+        if (!res.ok) return
+        const { gen } = (await res.json()) as { gen: number | null }
+        if (gen === null) return
+        if (seen !== undefined && seen !== null && gen !== seen) router.refresh()
+        seen = gen
+      } catch {}
+    }
+    const stop = () => {
+      if (id !== undefined) window.clearInterval(id)
+      id = undefined
+    }
+    const start = () => {
+      stop()
+      id = window.setInterval(() => void ask(), CHANGES_POLL_MS)
+    }
+    const onVisibility = () => {
+      if (document.hidden) return stop()
+      void ask()
+      start()
+    }
+    if (!document.hidden) {
+      void ask()
+      start()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [router])
 }
 
 export function Missed({ data }: { data: TodayData }) {

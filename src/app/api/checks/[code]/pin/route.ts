@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { prisma } from "@/lib/prisma"
 import { clientIp, rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
@@ -94,6 +95,7 @@ async function handle(
   }).catch((err) => {
     if (!isUniqueViolation(err)) throw err
   })
+  await bumpChecksGen()
 
   return NextResponse.json({
     pass: issueCrewPass({ storeId: store.id, crewMemberId: crew.id, kind: view.active.kind, day: view.active.day }),

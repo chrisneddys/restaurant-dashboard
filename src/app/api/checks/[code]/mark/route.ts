@@ -5,6 +5,7 @@ import { isProductPhotoContentType, putCheckPhoto, putCheckPhotoThumb } from "@/
 import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { crewFromPass, markDecision } from "@/lib/checks/marks"
 import { dayToDb } from "@/lib/checks/time"
+import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { looksLikeImage, MAX_PHOTO_BYTES, MAX_THUMB_BYTES } from "@/lib/checks/photo"
 
 /**
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       photoSize: photo?.size ?? null,
     },
   })
+  await bumpChecksGen()
 
   // The form after this tick, with its version, so this phone's next refresh
   // finds nothing new. Setup already ran in the load above.
