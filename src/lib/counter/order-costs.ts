@@ -19,6 +19,12 @@ export interface LineCostInput {
     /** NULL for a POS "Open item" — a typed price with no catalogue entry. */
     skuId: string | null
     quantity: number
+    /**
+     * How many of the line's recipe were really used, when that is not its
+     * quantity: a topping rung once on a delivery pack goes on every slider
+     * (`pack-toppings.ts`). Absent means `quantity`.
+     */
+    uses?: number
     /** What the channel charged for this line. */
     price: number
   }>
@@ -170,7 +176,7 @@ export function resolveLineCosts(input: LineCostInput): LineCost[] {
       price: line.price,
       charged,
       keep,
-      cost: recipeCost.totalCost * line.quantity,
+      cost: recipeCost.totalCost * (line.uses ?? line.quantity),
       uncostedReason: null,
     }
   })

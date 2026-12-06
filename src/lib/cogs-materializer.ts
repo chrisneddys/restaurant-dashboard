@@ -19,6 +19,7 @@ import {
   type ContainerGroup,
 } from "@/lib/container-packaging"
 import { CogsStatus, Prisma } from "@/generated/prisma/client"
+import { packToppingMultiplier } from "@/lib/pack-toppings"
 
 /** One day's modifier usage, aggregated by parent item name. */
 export type ModifierUsage = {
@@ -312,6 +313,7 @@ async function recomputeDailyCogsForDay(input: {
         skuId: true,
         name: true,
         quantity: true,
+        subHeader: true,
         orderItem: {
           select: { name: true, quantity: true },
         },
@@ -372,13 +374,18 @@ export type SubItemUsageRow = {
   skuId: string | null
   name: string
   quantity: number | null
+  /** Otter's group header ("Upgrade Your Fries"). Tells a pack's fries upgrade from a slider topping. */
+  subHeader?: string | null
   orderItem: { name: string | null; quantity: number | null } | null
 }
 
 /**
  * Bucket one day's order sub-items (modifiers) by parent item name.
  * uses = subItem.quantity × orderItem.quantity ("2× burger + 1× add cheese"
- * = 2 cheese uses); each mapped SKU adds modifierRecipeCost × uses.
+ * = 2 cheese uses) × the pack multiplier: a delivery pack rings a topping once
+ * for all of its sliders, so it counts once per slider (`pack-toppings.ts`).
+ * Each mapped SKU adds modifierRecipeCost × uses, and a removal credits one
+ * slider's worth × uses.
  *
  * `missingMappings` flags dollars that are genuinely unaccounted for: an
  * unmapped SKU, a failed cost walk, or a partial one (some ingredient lines
@@ -398,7 +405,10 @@ export async function buildModifierUsage(input: {
   for (const s of subItems) {
     if (!s.orderItem?.name) continue
     const itemName = s.orderItem.name
-    const uses = (s.quantity ?? 1) * (s.orderItem.quantity ?? 1)
+    const uses =
+      (s.quantity ?? 1) *
+      (s.orderItem.quantity ?? 1) *
+      packToppingMultiplier(itemName, s.name, s.subHeader)
     if (!isFinite(uses) || uses <= 0) continue
 
     let bucket = modifierUsageByItem.get(itemName)

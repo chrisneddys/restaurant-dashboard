@@ -454,6 +454,32 @@ describe("flattenOrderLines", () => {
   })
 })
 
+describe("flattenOrderLines on a delivery pack", () => {
+  it("gives a pack topping one use per slider and leaves its quantity alone", () => {
+    const o = order()
+    o.items = [
+      {
+        ...o.items[0],
+        name: "The Triple Pack",
+        subItems: [
+          { ...o.items[0].subItems[0], name: "Add Sauce", quantity: 1, subHeader: "Add Toppings (Meat & Cheese Base)" },
+          { ...o.items[0].subItems[0], id: "s-loaded", name: "Loaded", quantity: 1, subHeader: "Upgrade Your Fries" },
+        ],
+      },
+    ]
+    const subs = flattenOrderLines(o).filter((l) => l.modifier)
+    expect(subs.map((l) => [l.name, l.quantity, l.uses])).toEqual([
+      ["Add Sauce", 1, 3],
+      ["Loaded", 1, 1],
+    ])
+  })
+
+  it("leaves an ordinary item's add-on at its quantity", () => {
+    const [, sub] = flattenOrderLines(order())
+    expect(sub.uses).toBe(sub.quantity)
+  })
+})
+
 describe("buildRecipeBySku", () => {
   it("falls back to the item NAME when OtterItemMapping.skuId is null", () => {
     const lines: OrderLine[] = flattenOrderLines(order())

@@ -422,6 +422,31 @@ describe("buildModifierUsage — order sub-item bucketing", () => {
     expect(unmapped).toHaveLength(3)
   })
 
+  it("counts a topping on a delivery pack once per slider, a fries upgrade once per fries", async () => {
+    const usage = await buildModifierUsage({
+      subItems: [
+        // Two Family Boxes on one line: 4 sliders each, 2 fries each.
+        { ...sub({ name: "Add Sauce", parentName: "The Family Box", parentQty: 2 }), subHeader: "Add Toppings (Meat & Cheese Base)" },
+        { ...sub({ skuId: "sku-loaded", name: "Loaded", parentName: "The Family Box", parentQty: 2 }), subHeader: "Upgrade Your Fries" },
+        // Older rows carry no header.
+        { ...sub({ name: "Add Sauce", parentName: "The Triple Pack" }), subHeader: null },
+        // In store the combo already rings one line per slider.
+        { ...sub({ name: "Add Sauce", parentName: "2 Slider Combo" }), subHeader: null },
+      ],
+      subRecipeBySku: new Map([
+        ["sku-1", "r-sauce"],
+        ["sku-loaded", "r-loaded"],
+      ]),
+      costFor: async (id) => costResult({ totalCost: id === "r-loaded" ? 1 : 0.1 }),
+    })
+
+    const box = usage.get("The Family Box")!
+    expect(box.breakdown.map((b) => b.uses)).toEqual([8, 4])
+    expect(box.extraLineCost).toBeCloseTo(8 * 0.1 + 4 * 1)
+    expect(usage.get("The Triple Pack")!.breakdown[0].uses).toBe(3)
+    expect(usage.get("2 Slider Combo")!.breakdown[0].uses).toBe(1)
+  })
+
   it("skips sub-items with no parent name or non-positive uses", async () => {
     const usage = await buildModifierUsage({
       subItems: [
@@ -534,6 +559,40 @@ describe("removal modifiers — Remove Cheese takes the parent's cheese off", ()
     // 10 × $0.93, less two sliders' cheese (2 × $0.24).
     expect(row.lineCost).toBeCloseTo(9.3 - 0.48)
     expect(row.partialCost).toBe(false)
+  })
+
+  it("credits a removal on a delivery pack once per slider", async () => {
+    // The Triple Pack is three doubles; "Remove Cheese" is rung once for all.
+    const pack = costResult({
+      recipeId: "r-pack",
+      itemName: "The Triple Pack",
+      totalCost: 2.79,
+      lines: [costLine({ kind: "component", refId: "r-double", name: "Double Slider", quantity: 3, lineCost: 2.79 })],
+    })
+    const usage = await buildModifierUsage({
+      subItems: [
+        {
+          skuId: "sku-rc",
+          name: "Remove Cheese",
+          quantity: 1,
+          subHeader: "Add Toppings (Meat & Cheese Base)",
+          orderItem: { name: "The Triple Pack", quantity: 1 },
+        },
+      ],
+      subRecipeBySku: new Map([["sku-rc", "r-remove-cheese"]]),
+      costFor,
+    })
+    expect(usage.get("The Triple Pack")!.removals).toEqual([
+      expect.objectContaining({ uses: 3 }),
+    ])
+    const [row] = await compute({
+      menuRows: [menuRow({ itemName: "The Triple Pack", tpQuantitySold: 1, tpTotalSales: 30 })],
+      mappingByName: new Map([["The Triple Pack", "r-pack"]]),
+      modifierUsageByItem: usage,
+      costFor: async (id) => (id === "r-pack" ? pack : costFor(id)),
+    })
+    // $2.79, less three sliders' cheese (3 × $0.24).
+    expect(row.lineCost).toBeCloseTo(2.79 - 0.72)
   })
 
   it("keeps a negative modifier fallback as a credit", async () => {
