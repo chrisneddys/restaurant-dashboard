@@ -375,7 +375,7 @@ export type SubItemUsageRow = {
   name: string
   quantity: number | null
   /** Otter's group header ("Upgrade Your Fries"). Tells a pack's fries upgrade from a slider topping. */
-  subHeader?: string | null
+  subHeader: string | null
   orderItem: { name: string | null; quantity: number | null } | null
 }
 

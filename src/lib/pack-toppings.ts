@@ -19,7 +19,9 @@ import { Prisma } from "@/generated/prisma/client"
  *
  * The counts are stated here, not read off the recipe: the recipe nests
  * (Family Box = two 2 Slider Combos) and this is also needed in SQL. A new pack
- * is one line. "2 Grilled Cheeses and Fries" is deliberately absent: the owner
+ * is one line (`container-packaging.ts` keeps its own list of what each item
+ * holds, for boxes; it covers in-store combos too, so the two are not merged).
+ * "2 Grilled Cheeses and Fries" is deliberately absent: the owner
  * confirmed (2026-12-06) grilled cheeses do not get slider toppings.
  *
  * Every reader of order add-ons that turns a rung line into uses goes through
@@ -44,7 +46,10 @@ export const SLIDER_TOPPINGS_HEADER = "Add Toppings (Meat & Cheese Base)"
  * the same eleven names the headed lines carry, and only these are fries
  * upgrades; every other headerless line on a pack is a slider topping.
  */
-const FRIES_UPGRADE_NAME = /^(?:loaded\b.*|add cheese)$/i
+const FRIES_UPGRADE_PATTERN = "^(?:loaded\\b.*|add cheese)$"
+const FRIES_UPGRADE_NAME = new RegExp(FRIES_UPGRADE_PATTERN, "i")
+/** The same pattern in Postgres's dialect: its word end is `\M`, and it has no `(?:`. */
+const FRIES_UPGRADE_PATTERN_SQL = FRIES_UPGRADE_PATTERN.replace("(?:", "(").replace("\\b", "\\M")
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
 
@@ -89,8 +94,8 @@ export function packToppingMultiplierSql(cols: {
   const parent = Prisma.sql`lower(btrim(${cols.parentName}))`
   const header = Prisma.sql`lower(btrim(coalesce(${cols.subHeader}, '')))`
   const name = Prisma.sql`btrim(${cols.subName})`
-  const isFries = Prisma.sql`(${header} = ${norm(FRIES_UPGRADE_HEADER)} OR (${header} = '' AND ${name} ~* '^(loaded\\M.*|add cheese)$'))`
-  const isSlider = Prisma.sql`(${header} = ${norm(SLIDER_TOPPINGS_HEADER)} OR (${header} = '' AND NOT ${name} ~* '^(loaded\\M.*|add cheese)$'))`
+  const isFries = Prisma.sql`(${header} = ${norm(FRIES_UPGRADE_HEADER)} OR (${header} = '' AND ${name} ~* ${FRIES_UPGRADE_PATTERN_SQL}))`
+  const isSlider = Prisma.sql`(${header} = ${norm(SLIDER_TOPPINGS_HEADER)} OR (${header} = '' AND NOT ${name} ~* ${FRIES_UPGRADE_PATTERN_SQL}))`
   const whens = PACKS.map(
     (p) => Prisma.sql`WHEN ${parent} = ${norm(p.name)} THEN (CASE WHEN ${isFries} THEN ${p.fries}::int WHEN ${isSlider} THEN ${p.sliders}::int ELSE 1 END)`,
   )

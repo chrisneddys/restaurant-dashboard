@@ -474,9 +474,15 @@ describe("flattenOrderLines on a delivery pack", () => {
     ])
   })
 
-  it("leaves an ordinary item's add-on at its quantity", () => {
-    const [, sub] = flattenOrderLines(order())
-    expect(sub.uses).toBe(sub.quantity)
+  it("counts an ordinary item's add-on once per one of the item", () => {
+    const o = order()
+    const [, one] = flattenOrderLines(o)
+    expect(one.uses).toBe(one.quantity * o.items[0].quantity)
+
+    o.items = [{ ...o.items[0], name: "The Family Box", quantity: 2 }, ...o.items.slice(1)]
+    o.items[0].subItems = [{ ...o.items[0].subItems[0], name: "Add Sauce", quantity: 1, subHeader: null }]
+    const [, sauce] = flattenOrderLines(o)
+    expect(sauce.uses).toBe(8) // two boxes, four sliders each
   })
 })
 

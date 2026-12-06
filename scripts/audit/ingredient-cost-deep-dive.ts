@@ -358,6 +358,7 @@ async function modifierImpact(input: {
     })
     if (mappings.length === 0) continue
 
+    const { packToppingMultiplier } = await import("../../src/lib/pack-toppings")
     for (const mapping of mappings) {
       const subItems = await prisma.otterOrderSubItem.findMany({
         where: {
@@ -370,9 +371,12 @@ async function modifierImpact(input: {
           },
         },
         select: {
+          name: true,
           quantity: true,
+          subHeader: true,
           orderItem: {
             select: {
+              name: true,
               quantity: true,
               order: { select: { referenceTimeLocal: true } },
             },
@@ -384,7 +388,10 @@ async function modifierImpact(input: {
       let first: Date | null = null
       let last: Date | null = null
       for (const s of subItems) {
-        uses += (s.quantity ?? 1) * (s.orderItem?.quantity ?? 1)
+        uses +=
+          (s.quantity ?? 1) *
+          (s.orderItem?.quantity ?? 1) *
+          packToppingMultiplier(s.orderItem?.name, s.name, s.subHeader)
         const d = s.orderItem?.order?.referenceTimeLocal ?? null
         if (d && (!first || d < first)) first = d
         if (d && (!last || d > last)) last = d

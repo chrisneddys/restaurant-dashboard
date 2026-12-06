@@ -9,7 +9,9 @@ import {
   SLIDER_TOPPINGS_HEADER,
   packAddOnKind,
   packToppingMultiplier,
+  packToppingMultiplierSql,
 } from "@/lib/pack-toppings"
+import { Prisma } from "@/generated/prisma/client"
 
 describe("packToppingMultiplier", () => {
   it("counts a slider topping once per slider on each pack", () => {
@@ -73,5 +75,39 @@ describe("packToppingMultiplier", () => {
       expect(p.sliders).toBeGreaterThanOrEqual(2)
       expect(p.fries).toBeGreaterThanOrEqual(1)
     }
+  })
+})
+
+describe("packToppingMultiplierSql", () => {
+  const q = packToppingMultiplierSql({
+    parentName: Prisma.sql`i."name"`,
+    subName: Prisma.sql`s."name"`,
+    subHeader: Prisma.sql`s."subHeader"`,
+  })
+  const PATTERN = "^(loaded\\M.*|add cheese)$"
+
+  it("is built from the same table: one branch per pack, with its counts", () => {
+    expect(q.sql.match(/WHEN lower\(btrim\(i\."name"\)\) = /g)).toHaveLength(PACKS.length)
+    for (const p of PACKS) {
+      const at = q.values.indexOf(p.name.toLowerCase())
+      expect(at).toBeGreaterThanOrEqual(0)
+      // One branch's values, in order.
+      expect(q.values.slice(at, at + 7)).toEqual([
+        p.name.toLowerCase(),
+        FRIES_UPGRADE_HEADER.toLowerCase(),
+        PATTERN,
+        p.fries,
+        SLIDER_TOPPINGS_HEADER.toLowerCase(),
+        PATTERN,
+        p.sliders,
+      ])
+    }
+  })
+
+  it("tests a headerless name with the code's own pattern, in Postgres's dialect", () => {
+    // \\M is Postgres's word end, where the code's pattern has \\b.
+    expect(PATTERN).toBe("^(loaded\\M.*|add cheese)$")
+    expect(q.sql).toContain("~* ")
+    expect(q.sql.trimEnd().endsWith("ELSE 1 END)")).toBe(true)
   })
 })

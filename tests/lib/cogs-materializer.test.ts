@@ -365,6 +365,7 @@ describe("buildModifierUsage — order sub-item bucketing", () => {
     skuId: over.skuId === undefined ? "sku-1" : over.skuId,
     name: over.name ?? "Add Cheese",
     quantity: over.quantity === undefined ? 1 : over.quantity,
+    subHeader: null as string | null,
     orderItem: {
       name: over.parentName === undefined ? "Burger" : over.parentName,
       quantity: over.parentQty === undefined ? 1 : over.parentQty,
@@ -539,6 +540,7 @@ describe("removal modifiers — Remove Cheese takes the parent's cheese off", ()
           skuId: "sku-rc",
           name: "Remove Cheese",
           quantity: 1,
+          subHeader: null,
           orderItem: { name: "Signature Slider", quantity: 2 },
         },
       ],
@@ -598,7 +600,7 @@ describe("removal modifiers — Remove Cheese takes the parent's cheese off", ()
   it("keeps a negative modifier fallback as a credit", async () => {
     const usage = await buildModifierUsage({
       subItems: [
-        { skuId: "sku-lp", name: "Loaded Plain", quantity: 1, orderItem: { name: "Fries", quantity: 1 } },
+        { skuId: "sku-lp", name: "Loaded Plain", quantity: 1, subHeader: null, orderItem: { name: "Fries", quantity: 1 } },
       ],
       subRecipeBySku: new Map([["sku-lp", "r-lp"]]),
       costFor: async () => costResult({ itemName: "Mod: Loaded Plain", totalCost: -0.07, lines: [] }),

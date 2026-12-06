@@ -505,6 +505,7 @@ async function main(): Promise<void> {
         skuId: true,
         name: true,
         quantity: true,
+        subHeader: true,
         orderItem: {
           select: {
             name: true,

@@ -13,8 +13,8 @@ export interface AddOnUses {
  * How often each modifier recipe was rung over the range. Joined on (store,
  * SKU), the same key the COGS materializer prices modifiers by, and counted
  * the same way: a topping on a delivery pack is one use per slider
- * (`pack-toppings.ts`). Measured on prod 2026-12-06: 470 ms for 30 days of
- * three stores.
+ * (`pack-toppings.ts`). Measured on prod 2026-12-06, 30 days of three stores:
+ * 296 ms before the pack rule, 383 ms with it.
  */
 const PACK_MULTIPLIER = packToppingMultiplierSql({
   parentName: Prisma.sql`i."name"`,
