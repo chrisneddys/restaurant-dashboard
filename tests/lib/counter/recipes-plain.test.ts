@@ -4,7 +4,7 @@ vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {} }))
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
-import { plainOf, type RecipeData, type RecipeRow } from "@/lib/counter/adapters/recipes"
+import { plainOf, toppingsOf, type RecipeData, type RecipeRow } from "@/lib/counter/adapters/recipes"
 
 const row = (id: string, o: Partial<RecipeRow> = {}): RecipeRow => ({
   id,
@@ -24,6 +24,9 @@ const row = (id: string, o: Partial<RecipeRow> = {}): RecipeRow => ({
   soldQty: 100,
   revenue: 799,
   partialDays: 0,
+  topping: false,
+  removal: false,
+  uses: 0,
   ...o,
 })
 const data = (rows: RecipeRow[]): RecipeData =>
@@ -60,5 +63,51 @@ describe("recipes made plain", () => {
     expect(p.sentence).toBe("1 recipe. All are confirmed.")
     expect(p.needs).toEqual([])
     expect(p.big.sub).toBe("every recipe is confirmed")
+  })
+})
+
+describe("recipes toppings tab", () => {
+  const topping = (id: string, o: Partial<RecipeRow> = {}) =>
+    row(id, { category: "Modifier", sellable: false, topping: true, soldQty: 0, revenue: 0, ...o })
+
+  it("costs each topping at today's price times how often it was rung, biggest first", () => {
+    const t = toppingsOf(
+      data([
+        row("Double Slider", { bookedCost: 1000 }),
+        topping("Mod: Add Lettuce", { cost: 0.15, uses: 1000 }),
+        topping("Mod: Add Tomato", { cost: 0.16, uses: 2000 }),
+        topping("Mod: Remove Cheese", { removal: true, cost: 0, uses: 50 }),
+        topping("Mod: Add Pickles", { cost: null, partial: true, uses: 10 }),
+        topping("Mod: Extra Crispy", { cost: 0, uses: 0, lines: 0, emptyWalk: true }),
+      ]),
+    )
+    expect(t.rows.map((r) => r.name)).toEqual([
+      "Add Tomato",
+      "Add Lettuce",
+      "Remove Cheese",
+      "Add Pickles",
+      "Extra Crispy",
+    ])
+    expect(t.big.value).toBe("$470")
+    expect(t.rows[0]).toMatchObject({ each: "$0.16", total: "$320", detail: "2,000 rung" })
+    expect(t.rows[2]).toMatchObject({ each: "Taken off the plate", total: "—" })
+    expect(t.rows[3]).toMatchObject({ each: "Missing a price", tone: "bad" })
+    expect(t.rows[4]).toMatchObject({ detail: "not rung in range", each: "Adds nothing" })
+    expect(t.unpriced).toBe(1)
+    expect(t.sentence).toContain("47.0% of the food cost booked")
+  })
+
+  it("labels a hand-set credit and says the total is a floor when add-ons have no recipe", () => {
+    const t = toppingsOf({
+      ...data([topping("Mod: Loaded Plain", { cost: -0.0701, uses: 10, lines: 0, emptyWalk: true })]),
+      unmappedModifierUses: 130,
+    })
+    expect(t.rows[0].each).toBe("$0.07 credit, set by hand")
+    expect(t.sentence).toContain("130 more were rung on add-ons with no recipe yet")
+  })
+
+  it("says so when nothing was rung", () => {
+    const t = toppingsOf(data([topping("Mod: Add Lettuce", { cost: 0.15, uses: 0 })]))
+    expect(t.sentence).toBe("No topping or add-on was rung over Nov 9 – 15.")
   })
 })

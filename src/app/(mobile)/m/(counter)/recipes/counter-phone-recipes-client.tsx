@@ -7,6 +7,7 @@ import type { RecipesSections } from "@/lib/counter/adapters/recipes"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { PageTabs } from "@/components/counter/ui"
 import { RecipesPlainView } from "@/app/dashboard/(counter)/recipes/recipes-plain-ui"
+import { RecipesToppingsView } from "@/app/dashboard/(counter)/recipes/recipes-toppings-ui"
 
 /**
  * Recipes, on a phone — `P.recipes.phone()`
@@ -75,6 +76,15 @@ export function CounterPhoneRecipesClient({
                   {(r) => <MList rows={r.rows} />}
                 </Section>
               </>
+            ),
+          },
+          {
+            key: "toppings",
+            label: "Toppings",
+            content: (
+              <Section bare title="Toppings and add-ons" data={sections.toppings} pending={pending}>
+                {(t) => <RecipesToppingsView t={t} />}
+              </Section>
             ),
           },
           {

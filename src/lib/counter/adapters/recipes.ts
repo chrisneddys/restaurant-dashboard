@@ -48,6 +48,8 @@ const COMPONENT_ROWS = 6
 const PHONE_ROWS = 4
 /** A recipe costing less than this per serving is treated as costing nothing. */
 const ZERO_COST = 0.005
+/** "Mod: Remove Cheese", "Mod: No Pickles" — the materializer prices these off the parent plate. */
+const REMOVAL_NAME = /^\s*mod:\s*(?:remove|no)\s+/i
 
 export interface RecipeHeadline {
   cells: FigureProps[]
@@ -98,6 +100,23 @@ export interface RecipesPlain {
   categories: string[]
 }
 
+/** Toppings and add-ons: the modifier recipes rung on top of a plate. */
+export interface RecipeToppings {
+  sentence: string
+  big: { label: string; value: string; sub: string }
+  rows: Array<{
+    key: string
+    name: string
+    detail: string
+    each: string
+    total: string
+    href: string
+    tone: "good" | "warn" | "bad"
+  }>
+  /** Rung over the range with no price behind them. */
+  unpriced: number
+}
+
 export interface RecipesSections {
   /** The page made plain: how much of food cost rests on unchecked or $0 recipes. */
   plain: SectionData<RecipesPlain>
@@ -106,6 +125,7 @@ export interface RecipesSections {
   work: SectionData<RecipeWork>
   components: SectionData<RecipeComponents>
   recent: SectionData<RecipeRecent>
+  toppings: SectionData<RecipeToppings>
 }
 
 export interface RecipesInput {
@@ -146,11 +166,19 @@ export interface RecipeRow {
   revenue: number
   /** Days in the range on which the cost walk flagged this recipe as an understatement. */
   partialDays: number
+  /** A POS modifier recipe (category "Modifier"): a topping or add-on rung on top of a plate. */
+  topping: boolean
+  /** "Mod: Remove X" / "Mod: No X": priced off the parent plate, never on its own. */
+  removal: boolean
+  /** Times the POS rang a modifier mapped to this recipe over the range, per plate. */
+  uses: number
 }
 
 export interface RecipeData {
   rows: RecipeRow[]
   addedRecently: number
+  /** Modifier uses over the range with no recipe mapped — costed at nothing by COGS. */
+  unmappedModifierUses?: number
   rangeLabel: string
   today: Date
 }
@@ -165,7 +193,7 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
-  const [recipes, costs, addedRecently, economics, partialDays] = await Promise.all([
+  const [recipes, costs, addedRecently, economics, partialDays, modifierUses] = await Promise.all([
     prisma.recipe.findMany({
       where: { accountId },
       select: {
@@ -199,7 +227,32 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
             AND "storeId" = ANY(${storeIds})
             AND "date" >= ${startDate} AND "date" <= ${endDate}
           GROUP BY 1`,
+    // How often each modifier recipe was rung over the range — what the
+    // Toppings tab multiplies its cost by. Joined on (store, SKU), the same key
+    // the COGS materializer prices modifiers by, and counted per plate
+    // (sub-item qty x item qty) the way it does. Measured on prod 2026-12-06:
+    // 470 ms for 30 days of three stores, running beside the 0.8 s cost walk.
+    storeIds.length === 0
+      ? Promise.resolve([] as Array<{ recipe_id: string | null; uses: number }>)
+      : prisma.$queryRaw<Array<{ recipe_id: string | null; uses: number }>>`
+          SELECT m."recipeId" AS recipe_id, SUM(s."quantity" * i."quantity")::float AS uses
+          FROM "OtterOrderSubItem" s
+          JOIN "OtterOrderItem" i ON i."id" = s."orderItemId"
+          JOIN "OtterOrder" o ON o."id" = i."orderId"
+          LEFT JOIN "OtterSubItemMapping" m ON m."storeId" = o."storeId" AND m."skuId" = s."skuId"
+          WHERE o."storeId" = ANY(${storeIds})
+            AND o."referenceTimeLocal" >= ${startDate} AND o."referenceTimeLocal" <= ${endDate}
+          GROUP BY 1`,
   ])
+
+  // A null recipe is the uses rung on a modifier no recipe is mapped to: the
+  // materializer books nothing for them, so the Toppings total is a floor.
+  const usesById = new Map(
+    modifierUses.flatMap((u) => (u.recipe_id ? [[u.recipe_id, Number(u.uses)] as const] : [])),
+  )
+  const unmappedModifierUses = modifierUses
+    .filter((u) => !u.recipe_id)
+    .reduce((t, u) => t + Number(u.uses), 0)
 
   const soldById = rollUpByRecipe(economics.items.values())
   const partialById = new Map(partialDays.map((p) => [p.recipe_id, p.days]))
@@ -236,9 +289,13 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
         soldQty: s?.units ?? 0,
         revenue: s?.collected ?? 0,
         partialDays: partialById.get(r.id) ?? 0,
+        topping: r.category.trim().toLowerCase() === "modifier",
+        removal: REMOVAL_NAME.test(r.itemName),
+        uses: usesById.get(r.id) ?? 0,
       }
     }),
     addedRecently,
+    unmappedModifierUses,
     // "custom" forces the concrete dates rather than a preset name, which is
     // what the other six adapters do and what a sentence can carry: "sold over
     // Aug 20 – Aug 27" reads; "sold over Yesterday" does not.
@@ -714,6 +771,85 @@ function recentOf(d: RecipeData): RecipeRecent {
   }
 }
 
+/**
+ * Toppings and add-ons. Produce like lettuce, tomato and onion is not in the
+ * burger recipes on this account: it comes in through the modifiers the
+ * register rings on top ("Add Lettuce", "Chris Way"), and the COGS
+ * materializer adds each one's recipe cost to the plate it was rung on. That
+ * cost was in every plate cost and named on no page (owner, 2026-12-06), so
+ * this lists each modifier recipe, what one costs at today's prices, how often
+ * it was rung, and what that came to.
+ *
+ * Removals ("Mod: Remove Cheese") are priced off the plate they come off, so
+ * they carry no cost of their own here. A modifier whose walk could not price
+ * a line says so instead of showing a figure.
+ */
+export function toppingsOf(d: RecipeData): RecipeToppings {
+  const toppings = d.rows.filter((r) => r.topping)
+  // A modifier with no ingredient lines prices from its hand-set figure ("Extra
+  // Crispy" adds nothing; "Loaded Plain" is a credit). That is a real number,
+  // but it is not an ingredient price, so it is labelled as what it is.
+  const handSet = (r: RecipeRow) => r.emptyWalk && r.lines === 0
+  const priced = (r: RecipeRow) => !r.removal && r.cost !== null && !r.partial
+  const spendOf = (r: RecipeRow) => (priced(r) ? r.uses * (r.cost as number) : 0)
+  const spend = toppings.reduce((t, r) => t + spendOf(r), 0)
+  const booked = d.rows.reduce((t, r) => t + r.bookedCost, 0)
+  const rung = toppings.filter((r) => r.uses > 0)
+  const unpriced = rung.filter((r) => !r.removal && !priced(r))
+  const unmapped = Math.round(d.unmappedModifierUses ?? 0)
+
+  const ordered = [...toppings].sort((a, b) => {
+    const diff = spendOf(b) - spendOf(a)
+    return diff !== 0 ? diff : b.uses - a.uses || a.name.localeCompare(b.name)
+  })
+
+  const share = booked > 0 ? spend / booked : null
+  return {
+    sentence:
+      rung.length === 0
+        ? `No topping or add-on was rung over ${d.rangeLabel}.`
+        : `Toppings and add-ons rung on plates came to ${money(spend)} over ${d.rangeLabel} at ` +
+          `today's prices` +
+          (share !== null ? `, ${pct(share)} of the food cost booked` : "") +
+          `. Anything rung as a topping, like lettuce, tomato and onion, is costed here and added ` +
+          `to the plate it was rung on; a bundle like Chris's Way counts once each time it is rung, ` +
+          `apart from the single toppings.` +
+          (unmapped > 0
+            ? ` ${count(unmapped)} more ${unmapped === 1 ? "was" : "were"} rung on add-ons with no ` +
+              `recipe yet, costed at nothing, so this is the least it came to.`
+            : ""),
+    big: {
+      label: "Toppings and add-ons",
+      value: money(spend),
+      sub: `${count(rung.length)} rung over ${d.rangeLabel}`,
+    },
+    rows: ordered.map((r) => {
+      const missing = !r.removal && !priced(r)
+      const each = r.removal
+        ? "Taken off the plate"
+        : missing
+          ? "Missing a price"
+          : handSet(r)
+            ? Math.abs(r.cost as number) < ZERO_COST
+              ? "Adds nothing"
+              : (r.cost as number) < 0
+                ? `${unitCost(-(r.cost as number))} credit, set by hand`
+                : `${unitCost(r.cost)} set by hand`
+            : unitCost(r.cost)
+      return {
+        key: r.id,
+        name: r.name.replace(/^\s*mod:\s*/i, ""),
+        detail: r.uses > 0 ? `${count(Math.round(r.uses))} rung` : "not rung in range",
+        each,
+        total: r.removal || missing ? "—" : money(spendOf(r)),
+        href: `/dashboard/recipes/${r.id}`,
+        tone: missing && r.uses > 0 ? "bad" : "good",
+      }
+    }),
+    unpriced: unpriced.length,
+  }
+}
+
 /* -- assembly --------------------------------------------------------- */
 
 export function getRecipesSectionPromises(
@@ -741,6 +877,7 @@ export function getRecipesSectionPromises(
     work: s(workOf),
     components: s(componentsOf),
     recent: s(recentOf),
+    toppings: s(toppingsOf),
   }
 }
 

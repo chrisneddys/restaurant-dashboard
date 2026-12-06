@@ -318,6 +318,33 @@ export function resolveLineUnitCost(
 }
 
 /**
+ * Drop raw per-invoice-unit readings when the window also holds readings in
+ * the recipe unit.
+ *
+ * `resolveLineUnitCost` falls back to `extendedPrice / quantity` in the
+ * invoice's own unit ("CS") when a line's pack shape will not convert — a
+ * syrup bag-in-box read with no "5 GAL", a water case read in litres against
+ * an `oz` recipe unit. When that line is the newest, it was chosen: the walk
+ * then holds "$124.68 per CS" for a line asking for 2.5 fl oz, cannot convert
+ * it, books $0 for the syrup and flags the plate partial (Orange Fanta, Coke
+ * Zero; found 2026-12-06). And because the spike guard compares the raw
+ * number against per-gallon readings, a raw reading could also be rejected as
+ * a "spike" and flag a correctly priced plate (Water).
+ *
+ * The raw path stays for canonicals where NOTHING in the window converts —
+ * that is what it exists for — but a reading in the recipe unit always wins
+ * over one that is not.
+ */
+export function preferRecipeUnitReadings<T extends { cost: { unit: string } }>(
+  resolved: T[],
+  recipeUnit: string | null | undefined,
+): T[] {
+  if (!recipeUnit) return resolved
+  const inRecipeUnit = resolved.filter((r) => r.cost.unit === recipeUnit)
+  return inRecipeUnit.length > 0 ? inRecipeUnit : resolved
+}
+
+/**
  * Resolve the unit cost of a canonical ingredient.
  *
  * Primary path: direct FK (InvoiceLineItem.canonicalIngredientId). Picks the
@@ -476,15 +503,18 @@ export async function getCanonicalIngredientCost(
         })
       : null
 
-    const resolved = dated
-      .map((line) => ({
-        line,
-        cost: resolveLineUnitCost(line, canonical?.recipeUnit, vendorMatch),
-      }))
-      .filter(
-        (r): r is { line: (typeof dated)[number]; cost: { unitCost: number; unit: string } } =>
-          r.cost !== null
-      )
+    const resolved = preferRecipeUnitReadings(
+      dated
+        .map((line) => ({
+          line,
+          cost: resolveLineUnitCost(line, canonical?.recipeUnit, vendorMatch),
+        }))
+        .filter(
+          (r): r is { line: (typeof dated)[number]; cost: { unitCost: number; unit: string } } =>
+            r.cost !== null
+        ),
+      canonical?.recipeUnit,
+    )
 
     if (resolved.length > 0) {
       const { index, rejectedSpike } = selectNonSpikeCostIndex(

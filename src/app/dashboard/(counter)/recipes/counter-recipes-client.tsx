@@ -21,6 +21,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { RecipesSections } from "@/lib/counter/adapters/recipes"
 import { PageTabs } from "@/components/counter/ui"
 import { RecipesPlainView } from "./recipes-plain-ui"
+import { RecipesToppingsView } from "./recipes-toppings-ui"
 
 /**
  * Recipes, composed from `P.recipes.desk()`
@@ -149,6 +150,15 @@ export function CounterRecipesClient({
                   )}
                 </Section>
               </>
+            ),
+          },
+          {
+            key: "toppings",
+            label: "Toppings",
+            content: (
+              <Section bare title="Toppings and add-ons" data={sections.toppings} pending={pending}>
+                {(t) => <RecipesToppingsView t={t} />}
+              </Section>
             ),
           },
           {

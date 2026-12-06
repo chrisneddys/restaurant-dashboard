@@ -143,3 +143,54 @@ describe("getCanonicalIngredientCost — spike guard integration", () => {
     expect(result?.source).toBe("invoice")
   })
 })
+
+describe("getCanonicalIngredientCost — a newer line that will not convert", () => {
+  // Orange Fanta syrup, 2026-12-06: the newest bag-in-box line was read with no
+  // "5 GAL", so it only priced as "$124.68 per CS". It was chosen over the
+  // older per-gallon readings and the 2.5 fl oz recipe line booked $0.
+  function syrupLine(id: string, invoiceDate: string, gallons: number | null) {
+    return {
+      ...line(124.68, invoiceDate),
+      id,
+      unit: "CS",
+      packSize: 1,
+      unitSize: gallons ?? 1,
+      unitSizeUom: gallons ? "GAL" : null,
+    }
+  }
+
+  it("prices from the older per-gallon line instead of the raw per-case reading", async () => {
+    vi.mocked(prisma.canonicalIngredient.findUnique).mockResolvedValue({
+      ...bareCanonical,
+      recipeUnit: "gal",
+    } as never)
+    vi.mocked(prisma.ingredientSkuMatch.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
+      syrupLine("newest-no-size", "2026-11-19", null),
+      syrupLine("older-5-gal", "2026-11-05", 5),
+    ] as never)
+
+    const result = await getCanonicalIngredientCost(CANONICAL_ID, undefined, { storeId: "store-1" })
+
+    expect(result?.unit).toBe("gal")
+    expect(result?.unitCost).toBeCloseTo(24.936, 3)
+    expect(result?.sourceLineItemId).toBe("older-5-gal")
+    expect(result?.costGuardTriggered).toBe(false)
+  })
+
+  it("keeps the raw reading when no line in the window converts", async () => {
+    vi.mocked(prisma.canonicalIngredient.findUnique).mockResolvedValue({
+      ...bareCanonical,
+      recipeUnit: "gal",
+    } as never)
+    vi.mocked(prisma.ingredientSkuMatch.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
+      syrupLine("only-no-size", "2026-11-19", null),
+    ] as never)
+
+    const result = await getCanonicalIngredientCost(CANONICAL_ID, undefined, { storeId: "store-1" })
+
+    expect(result?.unit).toBe("CS")
+    expect(result?.unitCost).toBeCloseTo(124.68, 2)
+  })
+})

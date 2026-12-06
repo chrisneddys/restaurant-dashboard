@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { COST_HISTORY_WINDOW, selectNonSpikeCostIndex } from "@/lib/invoice-line-shape"
 import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
+  preferRecipeUnitReadings,
   resolveLineUnitCost,
   type CanonicalIngredientCost,
 } from "@/lib/canonical-ingredients"
@@ -169,12 +170,15 @@ export async function batchCanonicalCosts(
     // over the window. The batch used to inline its own version of the first
     // two and skip the third.
     const vendorMatch = c.recipeUnit ? vendorByCanonical.get(c.id) ?? null : null
-    const resolved = window
-      .map((line) => ({ line, cost: resolveLineUnitCost(line, c.recipeUnit, vendorMatch) }))
-      .filter(
-        (r): r is { line: ProvenanceRow; cost: { unitCost: number; unit: string } } =>
-          r.cost !== null,
-      )
+    const resolved = preferRecipeUnitReadings(
+      window
+        .map((line) => ({ line, cost: resolveLineUnitCost(line, c.recipeUnit, vendorMatch) }))
+        .filter(
+          (r): r is { line: ProvenanceRow; cost: { unitCost: number; unit: string } } =>
+            r.cost !== null,
+        ),
+      c.recipeUnit,
+    )
     if (resolved.length === 0) continue
 
     const { index, rejectedSpike } = selectNonSpikeCostIndex(
