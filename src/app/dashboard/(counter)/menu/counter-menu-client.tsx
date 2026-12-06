@@ -21,6 +21,7 @@ import { rangeLabel } from "@/lib/counter/date-range";
 import type { SectionSources } from "@/lib/counter/adapters/types";
 import type { MenuHubSections } from "@/lib/counter/adapters/menu-hub";
 import { PageTabs } from "@/components/counter/ui";
+import { MenuAddOnsBoard } from "./menu-add-ons-ui";
 import { MenuPlainView } from "./menu-plain-ui";
 
 /**
@@ -133,6 +134,15 @@ export function CounterMenuClient({
                   {(p) => <MenuPlainView p={p} />}
                 </Section>
               </>
+            ),
+          },
+          {
+            key: "addons",
+            label: "Add-ons",
+            content: (
+              <Section bare title="Add-ons in a sentence" data={sections.addOns} pending={pending}>
+                {(a) => <MenuAddOnsBoard a={a} />}
+              </Section>
             ),
           },
           {
