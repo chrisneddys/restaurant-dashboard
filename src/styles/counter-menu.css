@@ -97,3 +97,31 @@
   .pickrow--photo>:first-child{grid-row:span 2}
   .pickrow--photo>.pickrow__nm{grid-column:2 / -1}
 }
+
+/* ── add-ons board (owner picked look C, 2026-12-06) ──────────────────── */
+/* Photo tiles like a menu board: price, times rung, total over the range and
+   a bar for that total against the biggest. On a phone the first tile is drawn wide. */
+.mn-board{list-style:none;margin:0 0 10px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+/* Phone: two columns, and the biggest add-on gets the whole first row. */
+@media (max-width:640px){
+  .mn-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .mn-tile--wide{grid-column:span 2}
+  .mn-tile--wide .mn-tile__a{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+}
+.mn-tile{min-width:0;animation:ct-entry var(--ct-dur-rise) var(--ease) both;animation-delay:calc(min(var(--i,0),12)*var(--ct-dur-step)*.6)}
+.mn-tile__a{display:grid;height:100%;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;color:inherit;text-decoration:none}
+.mn-tile__a .mi-photo{border-radius:0;box-shadow:none;width:100%}
+.mn-tile__a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover){.mn-tile__a:hover{border-color:var(--line-strong)}}
+.mn-tile__b{display:grid;gap:3px;padding:8px 10px 10px;min-width:0}
+.mn-tile__row{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.mn-tile__nm{font-weight:600;line-height:1.25;min-width:0}
+.mn-tile__each{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mn-tile__tot{font-size:var(--t-lg);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mn-tile__sub{font-size:var(--t-cap);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.mn-tile__bar{display:block;height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:2px}
+.mn-tile__bar i{display:block;height:100%;background:var(--good);transform-origin:left;animation:ct-bar-grow var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise) + min(var(--i,0),12)*var(--ct-dur-step)*.5)}
+.mn-plain{list-style:none;margin:0;padding:0;display:grid}
+.mn-plain li{display:grid;gap:1px;padding:7px 0;border-bottom:1px solid var(--line)}
+.mn-plain li:last-child{border-bottom:0}
+.mn-plain span{font-size:var(--t-cap);color:var(--ink-2)}

@@ -13,6 +13,9 @@ import { empty, mapReady, ready, type SectionData } from "@/lib/counter/section-
 import type { DonutSlice, FigureProps, MListRow, QueueItem } from "@/components/counter"
 import { getItemEconomics, menuMargin, type ItemEconomics, type MenuMargin } from "@/lib/counter/item-economics"
 import { buildMenuPlain, type MenuPlain } from "@/lib/counter/menu-plain"
+import { batchRecipeCosts } from "@/lib/recipe-cost"
+import { loadAddOnUses } from "@/lib/counter/adapters/add-on-uses"
+import { addOnsOf, type AddOnRecipe, type AddOns } from "@/lib/counter/add-ons"
 
 /**
  * The Menu hub — `P.menuhub` (`docs/counter/counter-prototype.html:7274`).
@@ -94,6 +97,8 @@ export interface MenuHubSections {
   headline: SectionData<MenuHubHeadline>
   work: SectionData<MenuWorkSection>
   categories: SectionData<MenuCategoriesSection>
+  /** The topping board: every add-on with its photo, cost and uses (`add-ons.ts`). */
+  addOns: SectionData<AddOns>
 }
 
 export interface MenuHubInput {
@@ -439,6 +444,45 @@ function categories(c: MenuCounts, rangeLabel: string): MenuCategoriesSection {
   }
 }
 
+/**
+ * What the topping board needs beyond the counts: every recipe's walk at
+ * today's prices and how often each add-on was rung. Its own promise, so the
+ * 0.8 s walk never holds up the sentence or the figures; it shares the
+ * counts' economics for the booked total rather than loading them twice.
+ */
+async function loadAddOnInputs(
+  input: MenuHubInput,
+): Promise<{ recipes: AddOnRecipe[]; unmappedUses: number }> {
+  const { range, storeId, accountId } = input
+  const { startDate, endDate } = toQueryBounds(range)
+  const stores = await getScopedStores(accountId, storeId ?? null)
+  const storeIds = stores.map((s) => s.id)
+  const [recipes, costs, uses] = await Promise.all([
+    prisma.recipe.findMany({
+      where: { accountId },
+      select: { id: true, itemName: true, category: true, _count: { select: { ingredients: true } } },
+    }),
+    batchRecipeCosts(accountId),
+    loadAddOnUses(storeIds, startDate, endDate),
+  ])
+  return {
+    recipes: recipes.map((r) => {
+      const c = costs.get(r.id)
+      return {
+        id: r.id,
+        name: r.itemName,
+        category: r.category,
+        lines: r._count.ingredients,
+        cost: c ? c.totalCost : null,
+        partial: c?.partial ?? false,
+        emptyWalk: c?.emptyWalk ?? false,
+        uses: uses.byRecipe.get(r.id) ?? 0,
+      }
+    }),
+    unmappedUses: uses.unmapped,
+  }
+}
+
 export function getMenuHubSectionPromises(
   input: MenuHubInput,
   rangeLabel: string,
@@ -452,7 +496,26 @@ export function getMenuHubSectionPromises(
     emptyReason: "no_match",
   })
 
+  const addOnInputsP = loadAddOnInputs(input)
+  // Awaited only once the counts land; marked handled so a failure before then
+  // is not an unhandled rejection (guardSection reports it on the board).
+  addOnInputsP.catch(() => {})
+
   return {
+    addOns: guardSection(
+      countsP.then(async (sd) => {
+        const a = await addOnInputsP
+        return mapReady(sd, (c) =>
+          addOnsOf({
+            ...a,
+            booked: c.economics.reduce((t, i) => t + (i.costed?.cost ?? 0), 0),
+            // Concrete dates, as Recipes prints them: "over Nov 6 – Dec 5" reads in a sentence.
+            rangeLabel: labelOf(input.range, "custom"),
+          }),
+        )
+      }),
+      "retryMenu",
+    ),
     plain: guardSection(
       countsP.then((sd) =>
         mapReady(sd, (c) =>
