@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma/client"
 import type { HourlyOrderPoint, OrderPatternsHourlyComparison } from "@/types/analytics"
 import { lineSku, resolveLineCosts, type LineCost } from "@/lib/counter/order-costs"
+import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { CHANNEL_FOR_PLATFORM } from "@/lib/counter/channel-mix"
 import {
   CHANNELS,
@@ -253,6 +254,11 @@ export interface OrderLine {
   /** NULL for a POS "Open item" line — a typed price with no catalogue entry. */
   skuId: string | null
   quantity: number
+  /**
+   * Recipe uses when they differ from `quantity`: an add-on is rung per one of
+   * its item, so two of the item is two uses, and a pack topping is one per slider.
+   */
+  uses?: number
   price: number
 }
 
@@ -804,6 +810,12 @@ export function flattenOrderLines(order: OrderDetail): OrderLine[] {
         modifier: true,
         skuId: sub.skuId,
         quantity: sub.quantity,
+        // The same count daily food cost uses: per one of the item, times
+        // how many of the item, times the pack rule.
+        uses:
+          sub.quantity *
+          item.quantity *
+          packToppingMultiplier(item.name, sub.name, sub.subHeader),
         price: sub.price,
       })
     }

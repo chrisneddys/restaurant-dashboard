@@ -33,6 +33,17 @@ describe("resolveLineCosts", () => {
     expect(l.cost).toBeCloseTo(7.5)
   })
 
+  it("costs a line by its uses when they differ from its quantity", () => {
+    // One "Add Sauce" rung on a Triple Pack goes on all three sliders.
+    const [l] = resolveLineCosts({
+      ...base,
+      ticket: 1,
+      lines: [{ key: "a", name: "Add Sauce", modifier: true, skuId: "SKU-SLIDER", quantity: 1, uses: 3, price: 1 }],
+    })
+    expect(l.cost).toBeCloseTo(7.5)
+    expect(l.quantity).toBe(1)
+  })
+
   it("reports an unmapped sku as not costed rather than as zero", () => {
     const [l] = resolveLineCosts({
       ...base,
