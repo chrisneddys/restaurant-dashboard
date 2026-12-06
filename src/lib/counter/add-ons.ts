@@ -28,13 +28,17 @@ const ZERO_COST = 0.005
  * one: "Loaded" is filed under "Upgrade Your Fries" and "Make it a Triple"
  * under "Slider #1 Mods" (measured 2026-12-06: Loaded was rung 3,344 times in
  * 30 days, about $3.8k). So anything the register rang as a modifier counts,
- * except a drink: the drink picked in a Meal Deal is rung the same way, and it
- * is a drink, listed with the drinks.
+ * except a drink or a shake: the one picked in a Meal Deal is rung the same way
+ * (measured 2026-12-06: the only non-modifier recipes mapped to sub-items are
+ * Loaded, Add Cheese, Make it a Triple and the three 20 oz shakes), and it is
+ * listed with the drinks.
  */
+const NOT_ADD_ONS = new Set(["drinks", "shakes"])
+
 export function isAddOn(category: string, uses: number): boolean {
   const c = category.trim().toLowerCase()
   if (c === "modifier") return true
-  return uses > 0 && c !== "drinks"
+  return uses > 0 && !NOT_ADD_ONS.has(c)
 }
 
 /** A recipe as the add-on builder needs it. */

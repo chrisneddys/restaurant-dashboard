@@ -21,9 +21,10 @@ describe("isAddOn", () => {
     expect(isAddOn("Slider #1 Mods", 255)).toBe(true)
     expect(isAddOn("Modifier", 0)).toBe(true)
   })
-  it("leaves out drinks picked in a deal and dishes never rung on top", () => {
+  it("leaves out drinks and shakes picked in a deal and dishes never rung on top", () => {
     expect(isAddOn("Drinks", 584)).toBe(false)
     expect(isAddOn(" drinks ", 10)).toBe(false)
+    expect(isAddOn("Shakes", 468)).toBe(false)
     expect(isAddOn("A La Carte ", 0)).toBe(false)
   })
 })
