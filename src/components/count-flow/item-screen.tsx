@@ -90,7 +90,8 @@ export function ItemScreen({
   const [ask, setAsk] = useState<Nav | "skip" | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const top = useRef<HTMLDivElement>(null)
-  // The last request sent: tapping again on exactly that is a retry and keeps its id.
+  // A tap that got no answer: tapping again on exactly that is a retry and keeps its id.
+  // Any answer forgets it (`requestIdFor`).
   const attempt = useRef<{ what: string; id: string } | null>(null)
 
   // A new screen: start at its top, and tell a screen reader which item it is.
@@ -164,6 +165,7 @@ export function ItemScreen({
     try {
       attempt.current = requestIdFor(attempt.current, JSON.stringify(["save", values, was]))
       const r = await api.save({ countId, countItemId: item.id, values, ...(was !== undefined ? { was, requestId: attempt.current.id } : {}) })
+      attempt.current = null
       if (r.ok) return onSaved(values, r.countId, then)
       failed(r)
     } catch {
@@ -180,6 +182,7 @@ export function ItemScreen({
     try {
       attempt.current = requestIdFor(attempt.current, JSON.stringify(["change", values, initial, reason]))
       const r = await api.change({ countId: sent.countId, countItemId: item.id, values, was: initial, why: reason, requestId: attempt.current.id })
+      attempt.current = null
       if (r.ok) return onChanged?.(initial, values)
       failed(r)
     } catch {

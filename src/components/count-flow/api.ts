@@ -43,8 +43,10 @@ export function newRequestId(): string {
 }
 
 /**
- * The id for an attempt: the same one when the person taps again on exactly
- * what failed to get through (a retry), a new one for anything else.
+ * The id for a tap. An id names ONE tap: `last` is a tap that got no answer
+ * (no signal, a timeout), and only tapping again on exactly that reuses its
+ * id. The caller forgets `last` the moment any answer arrives, so the next
+ * tap is a new request even when its numbers are the same.
  */
 export function requestIdFor(last: { what: string; id: string } | null, what: string): { what: string; id: string } {
   return last && last.what === what ? last : { what, id: newRequestId() }

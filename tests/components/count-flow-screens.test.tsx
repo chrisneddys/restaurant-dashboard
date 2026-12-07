@@ -205,6 +205,24 @@ describe("an item that is already counted", () => {
     expect(requestIdFor({ what: "a", id: "kept-id-1" }, "a").id).toBe("kept-id-1")
   })
 
+  it("sends two taps of the same numbers under different ids once the first was answered", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    // Answered, with a refusal. That tap is over; the next is a new one.
+    p.api.save.mockResolvedValueOnce({ ok: false, error: "Try again." })
+    fireEvent.click(screen.getByText("Add it"))
+    expect(await screen.findByText("Try again.")).toBeTruthy()
+    fireEvent.click(screen.getByText("Add it"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(2))
+    const [first, second] = p.api.save.mock.calls.map((c) => c[0])
+    expect(second).toMatchObject({ values: first.values, was: first.was })
+    expect(second.requestId).not.toBe(first.requestId)
+  })
+
   it("is told when a second person found the very same amount: equal numbers are not taken for the same request", async () => {
     const p = pretend({ saved: { coke: [2, 4] } })
     show(p)
@@ -294,6 +312,56 @@ describe("Saved, with Undo", () => {
     await heading("Fries")
     expect(p.state.saved.fries).toEqual([2, 0])
     expect(screen.getByText("2 Cases")).toBeTruthy()
+  })
+
+  it("sends each Undo under its own id, even when the numbers are the same as the last one", async () => {
+    const p = pretend({ saved: { fries: [2, 0] } })
+    show(p)
+    const enterTwenty = async () => {
+      fireEvent.click(screen.getByText("Start over for this item"))
+      fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "20" } })
+      fireEvent.click(screen.getByText("Save and next"))
+      await heading("Potato rolls")
+    }
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Fries"))
+    await enterTwenty()
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await heading("Fries")
+    expect(p.state.saved.fries).toEqual([2, 0])
+    // The same again: 20, then Undo. The same item, the same numbers, a new tap.
+    await enterTwenty()
+    expect(p.state.saved.fries).toEqual([20, 0])
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await heading("Fries")
+    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was !== undefined)
+    expect(undos).toHaveLength(2)
+    expect(undos[0]).toMatchObject({ countItemId: "fries", values: [2, 0], was: [20, 0] })
+    expect(undos[1]).toMatchObject({ countItemId: "fries", values: [2, 0], was: [20, 0] })
+    expect(undos[1].requestId).not.toBe(undos[0].requestId)
+    // And it took: the phone and what is saved agree.
+    expect(p.state.saved.fries).toEqual([2, 0])
+    expect(screen.getByText("2 Cases")).toBeTruthy()
+  })
+
+  it("retries an Undo that got no answer under the same id, then a later Undo under a new one", async () => {
+    const p = pretend({ saved: { fries: [2, 0] } })
+    show(p)
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Fries"))
+    fireEvent.click(screen.getByText("Start over for this item"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "20" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await heading("Potato rolls")
+    // The answer to the first Undo is lost.
+    p.api.save.mockRejectedValueOnce(new Error("no signal"))
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await heading("Fries")
+    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was !== undefined)
+    expect(undos).toHaveLength(2)
+    expect(undos[1].requestId).toBe(undos[0].requestId)
   })
 
   it("still offers it from the item itself after leaving the screen", async () => {

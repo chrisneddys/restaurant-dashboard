@@ -47,9 +47,11 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
       // and anything else must land on exactly what the phone saw.
       if (was !== undefined) {
         if (requestId && state.applied.includes(requestId)) return { ok: true, countId: state.countId ?? "count1" }
+        if (values === null && cur === null) return { ok: true, countId: state.countId ?? "count1" }
         if (!same(cur, was)) return { ok: false, error: "moved", moved: true }
-        if (requestId) state.applied.push(requestId)
       }
+      // Only the request that last wrote is remembered; a write without an id clears it.
+      state.applied = was !== undefined && requestId ? [requestId] : []
       state.countId = state.countId ?? "count1"
       if (values === null) delete state.saved[countItemId]
       else state.saved[countItemId] = values
@@ -63,7 +65,7 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
     change: vi.fn<NonNullable<CountApi["change"]>>(async ({ countItemId, values, was, requestId }) => {
       if (requestId && state.applied.includes(requestId)) return { ok: true }
       if (!same(state.saved[countItemId] ?? null, was)) return { ok: false, error: "moved", moved: true }
-      if (requestId) state.applied.push(requestId)
+      state.applied = requestId ? [requestId] : []
       state.saved[countItemId] = values
       state.changed.push(countItemId)
       return { ok: true }

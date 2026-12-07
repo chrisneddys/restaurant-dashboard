@@ -135,6 +135,8 @@ export function CountFlow({
     try {
       undoAttempt.current = requestIdFor(undoAttempt.current, JSON.stringify([id, back, now]))
       const r = await api.save({ countId, countItemId: id, values: back, was: now, requestId: undoAttempt.current.id })
+      // Answered: the next Undo is a new tap, even of the same numbers.
+      undoAttempt.current = null
       if (r.ok) {
         setSaved((s) => {
           const { [id]: _gone, ...rest } = s

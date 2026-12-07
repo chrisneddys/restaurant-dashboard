@@ -19,9 +19,12 @@
  * end.
  *
  * `APPLIED_KEY` sits beside it for the same reason and by the same rule (an
- * object, never a list): the ids of the last few requests applied to the
- * line, so a request that arrives twice is known by its id and not guessed
- * from the numbers it carries.
+ * object, never a list): the id of the request that put the line's stops
+ * where they are now, so that request arriving twice is known by its id and
+ * not guessed from the numbers it carries. It is replaced by every write and
+ * dropped by a write that carries no id: once the stored numbers have moved
+ * on, no earlier request can still be "already applied", and an id left
+ * behind would answer ok to a later request without writing it.
  */
 export const CHANGE_KEY = "__changes"
 
@@ -67,12 +70,10 @@ export function capChanges(log: CountChange[]): CountChange[] {
   return log.length <= CHANGE_LOG_RECENT + 1 ? log : [log[0], ...log.slice(-CHANGE_LOG_RECENT)]
 }
 
-/** Where a line remembers the requests already applied to it: `{ ids: string[] }`, newest last. */
+/** Where a line remembers the request that last wrote it: `{ ids: [id] }`. */
 export const APPLIED_KEY = "__applied"
-/** How many request ids a line remembers. A retry comes seconds after its first try, not eight saves later. */
-export const APPLIED_KEPT = 8
 
-/** The ids of the requests already applied to this line. */
+/** The id of the request that put this line where it is, if that write carried one. */
 export function readApplied(breakdown: unknown): string[] {
   if (!breakdown || typeof breakdown !== "object" || Array.isArray(breakdown)) return []
   const held = (breakdown as Record<string, unknown>)[APPLIED_KEY]
@@ -80,9 +81,9 @@ export function readApplied(breakdown: unknown): string[] {
   return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []
 }
 
-/** The remembered ids with one more, the oldest dropped past `APPLIED_KEPT`. */
-export function withApplied(ids: string[], requestId: string | undefined): string[] {
-  return (requestId ? [...ids.filter((x) => x !== requestId), requestId] : ids).slice(-APPLIED_KEPT)
+/** What a line remembers after a write: that write's id and nothing older; nothing when it had none. */
+export function appliedAfter(requestId: string | undefined): string[] {
+  return requestId ? [requestId] : []
 }
 
 /** What a change is told once the count's week has turned over. */

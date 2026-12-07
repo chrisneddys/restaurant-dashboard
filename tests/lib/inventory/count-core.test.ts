@@ -25,7 +25,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
 }))
 
 import { changeOpen, changeSentCount, closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
-import { APPLIED_KEY, CHANGE_KEY, capChanges, readApplied, readChanges, withApplied, type CountChange } from "@/lib/inventory/count-changes"
+import { APPLIED_KEY, CHANGE_KEY, capChanges, appliedAfter, readApplied, readChanges, type CountChange } from "@/lib/inventory/count-changes"
 import { loadStoreInventoryContext } from "@/lib/inventory/store-inventory-context"
 
 /** What `stockCount.findFirst` answers: a finished count this week, and the open one, asked for separately. */
@@ -214,14 +214,54 @@ describe("a save that names what it replaces", () => {
     expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
   })
 
-  it("without it, replaces whatever is there, as before, and keeps the remembered requests", async () => {
+  it("without it, replaces whatever is there, as before, and forgets the request that wrote what it replaced", async () => {
     onFile({ ci1: [5, 0] })
     expect(await save([1, 0])).toEqual({ ok: true })
     expect(written().update.breakdown).toEqual({ ci1: [1, 0] })
     db.stockCountLine.upsert.mockClear()
     onFile({ ci1: [5, 0], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
     await save([1, 0])
-    expect(written().update.breakdown).toEqual({ ci1: [1, 0], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    // The numbers moved on: no earlier request can still be "already applied".
+    expect(written().update.breakdown).toEqual({ ci1: [1, 0] })
+  })
+
+  it("remembers only the request that last wrote the line", async () => {
+    onFile({ ci1: [2, 4], [APPLIED_KEY]: { ids: ["req-old1", "req-old2"] } })
+    expect(await save([3, 4], [2, 4], "req-new1")).toEqual({ ok: true })
+    expect(written().update.breakdown).toEqual({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-new1"] } })
+  })
+
+  it("answers a retried Undo whose first try already removed the line as done, and writes nothing", async () => {
+    onFile(undefined)
+    expect(await save(null, [20, 0], "req-undo")).toEqual({ ok: true })
+    expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("a second Undo of the same numbers is written, even under the id the first one used", async () => {
+    // The mocked database keeps the line the way Postgres would.
+    let line: { breakdown: Record<string, unknown>; estimatedQtyAtCount: number | null } | null = { breakdown: { ci1: [2, 0] }, estimatedQtyAtCount: 40 }
+    onFile(undefined)
+    open.mockImplementation(async () => ({ id: "k1", storeId: "s1", status: "IN_PROGRESS", startedAt: new Date(), lines: line ? [line] : [] }))
+    db.stockCountLine.upsert.mockImplementation(async (args: { update: { breakdown: Record<string, unknown> } }) => {
+      line = { breakdown: JSON.parse(JSON.stringify(args.update.breakdown)), estimatedQtyAtCount: 40 }
+    })
+    const holds = () => line?.breakdown.ci1
+
+    expect(await save([4, 0])).toEqual({ ok: true }) // enter 4
+    expect(holds()).toEqual([4, 0])
+    expect(await save([2, 0], [4, 0], "req-undo-U")).toEqual({ ok: true }) // Undo, request U
+    expect(holds()).toEqual([2, 0])
+    expect(await save([4, 0])).toEqual({ ok: true }) // enter 4 again, a plain save
+    expect(holds()).toEqual([4, 0])
+    expect(readApplied(line?.breakdown)).toEqual([])
+    // Undo again. Even if a phone sent U a second time, it is not "already applied": it is written.
+    expect(await save([2, 0], [4, 0], "req-undo-U")).toEqual({ ok: true })
+    expect(holds()).toEqual([2, 0])
+    expect(db.stockCountLine.upsert).toHaveBeenCalledTimes(4)
+    // And the true repeat of that last request still writes nothing.
+    expect(await save([2, 0], [4, 0], "req-undo-U")).toEqual({ ok: true })
+    expect(db.stockCountLine.upsert).toHaveBeenCalledTimes(4)
   })
 
   it("takes an item back to not entered: the line goes when it was the only stop", async () => {
@@ -363,6 +403,29 @@ describe("changing an item on an inventory that was sent", () => {
     expect(written().update).not.toHaveProperty("estimatedQtyAtCount")
   })
 
+  it("reads the time once the lock is held, so a wait for the lock that crosses Monday 4:00 am is refused", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-07T11:59:59Z"))
+      sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
+      // The lock is granted a few seconds later, in the new week.
+      db.$executeRaw.mockImplementationOnce(async () => {
+        vi.setSystemTime(new Date("2026-12-07T12:00:03Z"))
+      })
+      const r = await changeSentCount({ accountId: "acc1", storeId: "s1" }, levon, { countId: "k1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more", requestId: "req-late" })
+      expect(r).toEqual({ ok: false, error: "This inventory can no longer be changed. A new week has started." })
+      expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("remembers only the request that made the change", async () => {
+    sent({ breakdown: { ci1: [2, 1], [APPLIED_KEY]: { ids: ["req-old1"] } }, qtyInRecipeUnit: 152 })
+    await change([4, 1], [2, 1], anHourLater, levon, "req-new1")
+    expect(readApplied(written().update.breakdown)).toEqual(["req-new1"])
+  })
+
   it("decides that it is sent and in its week from a read under the store's lock", async () => {
     sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
     await change([4, 1], [2, 1])
@@ -489,11 +552,9 @@ describe("what a line remembers", () => {
     expect(kept[30]).toMatchObject({ by: "Chris", to: [32] })
   })
 
-  it("remembers the last eight request ids, newest last, and reads nothing from a line without them", () => {
-    expect(withApplied([], undefined)).toEqual([])
-    expect(withApplied(["a"], "b")).toEqual(["a", "b"])
-    expect(withApplied(["a", "b"], "a")).toEqual(["b", "a"])
-    expect(withApplied(["1", "2", "3", "4", "5", "6", "7", "8"], "9")).toEqual(["2", "3", "4", "5", "6", "7", "8", "9"])
+  it("remembers one id, the latest write's, and none after a write without one", () => {
+    expect(appliedAfter("req-aaaa")).toEqual(["req-aaaa"])
+    expect(appliedAfter(undefined)).toEqual([])
     expect(readApplied({ ci1: [1] })).toEqual([])
     expect(readApplied({ [APPLIED_KEY]: { ids: ["a", 3, "b"] } })).toEqual(["a", "b"])
     expect(readApplied({ [APPLIED_KEY]: ["a"] })).toEqual([])

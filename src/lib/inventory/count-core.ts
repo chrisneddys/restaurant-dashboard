@@ -8,7 +8,7 @@ import {
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { COUNT_CLOSED, COUNT_MOVED } from "@/lib/inventory/count-closed"
 import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
-import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, readApplied, readChanges, withApplied, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
+import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, appliedAfter, readApplied, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
 import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 
@@ -214,10 +214,12 @@ const lockStore = (tx: Prisma.TransactionClient, storeId: string) =>
  * counted"). With it the save lands only on that: if the stop holds anything
  * else, someone else saved in between and nothing is written (`COUNT_MOVED`),
  * even when what it holds happens to equal `values`. `requestId` names one
- * tap; a request whose id the line already remembers was applied before and
- * is answered ok without writing, so a double tap or a retry of "I found
- * more" adds once. Without `was` the save replaces whatever is there, as it
- * always has.
+ * tap; a request whose id is the one that last wrote the line was applied
+ * before and is answered ok without writing, so a double tap or a retry of
+ * "I found more" adds once. The line remembers only the id of its latest
+ * write, and a write without one clears it: an id from before the numbers
+ * moved on would answer ok to a later request and write nothing. Without
+ * `was` the save replaces whatever is there, as it always has.
  *
  * THE WRITE IS ONE TRANSACTION UNDER THE STORE'S LOCK (`stock-count:<store>`,
  * the key `openCount` and `finishCountInTx` take). Read, compare and write
@@ -293,6 +295,9 @@ export async function saveCountStop(
     const { held, shelf } = plan(existing)
     if (v.was !== undefined) {
       if (v.requestId && applied.includes(v.requestId)) return { ok: true }
+      // An Undo to "not entered" that finds it not entered: its first try
+      // removed the line (and the id with it). What was asked for is so.
+      if (v.values === null && held === null) return { ok: true }
       if (!sameValues(held, v.was)) return { ok: false, error: COUNT_MOVED }
     }
     if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and enter it again" }
@@ -308,7 +313,7 @@ export async function saveCountStop(
       // A partly converted line is kept for the record but never anchors on-hand.
       nativeUnit: partial ? UNCONVERTED_UNIT : unit,
       note: shelf.note,
-      breakdown: breakdownOf(shelf.kept, withApplied(applied, v.was !== undefined ? v.requestId : undefined)),
+      breakdown: breakdownOf(shelf.kept, appliedAfter(v.was !== undefined ? v.requestId : undefined)),
     }
     await tx.stockCountLine.upsert({
       where: { stockCountId_canonicalIngredientId: lineWhere },
@@ -369,7 +374,8 @@ export async function changeSentCount(
   scope: CountScope,
   by: ChangeBy,
   v: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy; requestId?: string },
-  now = new Date(),
+  /** For tests. Left out, "now" is read once the lock is held, so time spent waiting for it counts. */
+  at?: Date,
 ): Promise<CountResult> {
   const [count, item] = await Promise.all([
     prisma.stockCount.findFirst({ where: countWhere(v.countId, scope), select: { id: true, storeId: true } }),
@@ -384,6 +390,7 @@ export async function changeSentCount(
   const lineWhere = { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId }
   return prisma.$transaction(async (tx): Promise<CountResult> => {
     await lockStore(tx, count.storeId)
+    const now = at ?? new Date()
     const locked = await tx.stockCount.findFirst({
       where: { id: count.id },
       select: {
@@ -421,7 +428,7 @@ export async function changeSentCount(
       nativeQty: shelf.total,
       nativeUnit: shelf.partial ? UNCONVERTED_UNIT : unit,
       note: shelf.note,
-      breakdown: breakdownOf(shelf.kept, withApplied(applied, v.requestId), capChanges([...readChanges(existing?.breakdown), change])),
+      breakdown: breakdownOf(shelf.kept, appliedAfter(v.requestId), capChanges([...readChanges(existing?.breakdown), change])),
     }
     await tx.stockCountLine.upsert({
       where: { stockCountId_canonicalIngredientId: lineWhere },
