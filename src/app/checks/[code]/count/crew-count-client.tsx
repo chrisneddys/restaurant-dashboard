@@ -174,7 +174,8 @@ function Pin({
     try {
       const r = await post<{ pass?: string; firstName?: string; view?: CrewCountView }>(code, "pin", { pin })
       if (r.status !== 200 || !r.body.pass || !r.body.view) {
-        setError(r.body.error ?? "That didn't work. Try again.")
+        // A PIN that doesn't open the count is said in the person's language.
+        setError(r.status === 401 ? t.pinWrong : (r.body.error ?? "That didn't work. Try again."))
         setShake(true)
         setDigits("")
         window.setTimeout(() => setShake(false), 400)
