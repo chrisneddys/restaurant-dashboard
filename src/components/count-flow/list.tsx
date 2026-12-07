@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { CountText as Tx } from "./text"
-import { summary } from "./numbers"
+import { nameOf, summary } from "./numbers"
 import { Photo } from "./photo"
 
 /** One item on a list: its picture, its name and what is saved for it. */
@@ -26,6 +26,7 @@ export function ItemRow({
   rowRef?: React.Ref<HTMLButtonElement>
   onOpen: () => void
 }) {
+  const name = nameOf(item, t)
   return (
     <button
       ref={rowRef}
@@ -36,7 +37,8 @@ export function ItemRow({
     >
       <Photo item={item} />
       <span className="ckn__rowtext">
-        <b>{item.name}</b>
+        <b>{name.main}</b>
+        {name.sub && <i className="ckn__sub" lang="en">{name.sub}</i>}
         <small>{values ? summary(item, values, t) : t.notYet}{tag ? ` · ${tag}` : ""}</small>
       </span>
       <span className="ckn__state" aria-hidden="true">{values ? "✓" : "›"}</span>

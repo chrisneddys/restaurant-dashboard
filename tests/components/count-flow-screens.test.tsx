@@ -394,3 +394,26 @@ describe("the last look before sending", () => {
     await heading("Lettuce")
   })
 })
+
+describe("the Spanish page", () => {
+  it("shows the Spanish name first with the English under it, and boxes in Spanish with what one holds", async () => {
+    show(pretend({ saved: { fries: [3, 2] } }), "es")
+    fireEvent.click(tab(/^Congelador/))
+    expect(screen.getByText("Papas fritas")).toBeTruthy()
+    expect(screen.getByText("Fries")).toBeTruthy()
+    expect(screen.getByText("3 Cajas · 2 Bolsas")).toBeTruthy()
+    fireEvent.click(screen.getByText("Pan de papa"))
+    await heading("Pan de papa")
+    expect(screen.getByText("Potato rolls")).toBeTruthy()
+    expect(screen.getByLabelText("Cajas")).toBeTruthy()
+    expect(screen.getByText("1 caja = 9 bolsas")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Volver a Papas fritas" })).toBeTruthy()
+  })
+
+  it("says what one box holds in English too", async () => {
+    show(pretend())
+    fireEvent.click(screen.getByText("Start counting"))
+    await heading("Fries")
+    expect(screen.getByText("1 case = 6 bags")).toBeTruthy()
+  })
+})

@@ -7,6 +7,7 @@ export type Lang = "en" | "es"
 
 export const COUNT_TEXT = {
   en: {
+    code: "en" as Lang,
     title: "Inventory",
     enterPin: "Enter your PIN",
     pinHelp: "The same 4 digits you use for the store checks.",
@@ -20,7 +21,6 @@ export const COUNT_TEXT = {
     notYet: "Not done",
     counted: "Done",
     none: "None",
-    holds: (s: string) => `holds ${s}`,
     howFull: "Open one? How full is it:",
     save: "Save and next",
     saveLast: "Save",
@@ -110,6 +110,7 @@ export const COUNT_TEXT = {
     areas: { frozen: "Frozen", fridge: "Refrigeration", dry: "Dry storage", drinks: "Drinks", packaging: "Packaging", cleaning: "Cleaning & paper" } as Record<string, string>,
   },
   es: {
+    code: "es" as Lang,
     title: "Inventario",
     enterPin: "Escribe tu PIN",
     pinHelp: "Los mismos 4 dígitos que usas para las listas de la tienda.",
@@ -123,7 +124,6 @@ export const COUNT_TEXT = {
     notYet: "Falta",
     counted: "Listo",
     none: "Nada",
-    holds: (s: string) => `trae ${s}`,
     howFull: "¿Hay uno abierto? Qué tan lleno está:",
     save: "Guardar y seguir",
     saveLast: "Guardar",

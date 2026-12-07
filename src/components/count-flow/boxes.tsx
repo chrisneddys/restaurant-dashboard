@@ -2,7 +2,7 @@
 
 import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { CountText as Tx } from "./text"
-import { FRACTIONS, fmt, parseTyped, sayQuarters, splitQuarters } from "./numbers"
+import { FRACTIONS, fmt, holdsOf, parseTyped, sayQuarters, splitQuarters, unitOf } from "./numbers"
 
 /** What is in the boxes of an item's screen: the number typed in each, and the quarter picked for each. */
 export type Typed = { typed: string[]; frac: number[] }
@@ -52,19 +52,26 @@ export function Boxes({
 }) {
   return (
     <>
-      {item.boxes.map((b, i) => (
+      {item.boxes.map((b, i) => {
+        // The box in the page's language, with the owner's English under it when they differ.
+        const label = unitOf(item, b.label, 2, t)
+        const holds = holdsOf(item, b, t)
+        return (
         <div key={i} className="ckn__box ckn-rise" style={{ animationDelay: `${(i + 1) * 36}ms` }}>
           <div className="ckn__boxhead">
-            <b>{b.label}</b>
-            {b.holds && <small>{t.holds(b.holds)}</small>}
+            <b>
+              {label}
+              {label !== b.label && <span className="ckn__sub" lang="en">{b.label}</span>}
+            </b>
+            {holds && <small>{holds}</small>}
           </div>
           <div className="ckn__stepper">
-            <button type="button" aria-label={`− ${b.label}`} onClick={() => onStep(i, -1)}>−</button>
+            <button type="button" aria-label={`− ${label}`} onClick={() => onStep(i, -1)}>−</button>
             <input
               className={bump === i ? "bump" : ""}
               inputMode="decimal"
               enterKeyHint="done"
-              aria-label={b.label}
+              aria-label={label}
               value={now.typed[i] ?? ""}
               // Tapping the number picks all of it, so typing replaces it:
               // a cursor landing mid-number turned a fix of 12 into 22.
@@ -74,12 +81,12 @@ export function Boxes({
               }}
               onChange={(e) => onType(i, e.target.value)}
             />
-            <button type="button" aria-label={`+ ${b.label}`} onClick={() => onStep(i, 1)}>+</button>
+            <button type="button" aria-label={`+ ${label}`} onClick={() => onStep(i, 1)}>+</button>
           </div>
           {b.quarters && (
             <div className="ckn__chips">
               <span>{t.howFull}</span>
-              <div role="group" aria-label={`${b.label}: ${t.howFull}`}>
+              <div role="group" aria-label={`${label}: ${t.howFull}`}>
                 {FRACTIONS.map((f) => (
                   <button key={f.v} type="button" aria-pressed={now.frac[i] === f.v} onClick={() => onFrac(i, f.v)}>
                     {f.label}
@@ -88,13 +95,14 @@ export function Boxes({
               </div>
               {(now.frac[i] ?? 0) > 0 && (
                 <b className="ckn__total">
-                  {t.total} {sayQuarters((parseTyped(now.typed[i]) || 0) + now.frac[i])} {b.label}
+                  {t.total} {sayQuarters((parseTyped(now.typed[i]) || 0) + now.frac[i])} {label}
                 </b>
               )}
             </div>
           )}
         </div>
-      ))}
+        )
+      })}
     </>
   )
 }

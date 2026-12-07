@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import type { CountApi } from "./api"
 import type { CountText as Tx } from "./text"
-import { savedOf, summary } from "./numbers"
+import { nameOf, savedOf, summary } from "./numbers"
 import { ItemScreen } from "./item-screen"
 import { Find } from "./find"
 import { List } from "./list"
@@ -157,7 +157,7 @@ export function CountFlow({
     return (
       <div className="ckn__savedbar" role="status">
         <p>
-          <b>{t.saved}</b> {item.name}: {summary(item, lastSave.values, t)}
+          <b>{t.saved}</b> {nameOf(item, t).main}: {summary(item, lastSave.values, t)}
           {undoError && <span className="ckn__savederr">{undoError}</span>}
         </p>
         <button type="button" disabled={undoing} onClick={() => void undo(item.id)}>{t.undo}</button>
@@ -219,7 +219,7 @@ export function CountFlow({
         api={api}
         countId={countId}
         item={item}
-        prevName={idx > 0 ? items[idx - 1].name : null}
+        prevName={idx > 0 ? nameOf(items[idx - 1], t).main : null}
         position={`${idx + 1} / ${items.length}`}
         last={idx === items.length - 1}
         initial={saved[item.id] ?? null}

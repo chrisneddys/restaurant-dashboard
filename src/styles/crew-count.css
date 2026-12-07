@@ -84,6 +84,9 @@
 .ckn__why button:active { transform: scale(.96) }
 .ckn__why button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
 
+/* The owner's English under the Spanish, small: the label on the box itself is English. */
+.ckn__sub { display: block; font-family: var(--sans); font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.25; color: var(--ink-2) }
+
 .ckn__find { display: grid; gap: 10px }
 .ckn__find p { margin: 0 }
 .ckn__find input { height: 56px; width: 100%; min-width: 0; padding-inline: 14px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink);

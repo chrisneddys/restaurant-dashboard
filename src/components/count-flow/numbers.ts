@@ -1,4 +1,5 @@
 import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
+import { countNameEs, unitEs } from "@/lib/checks/count-words"
 import type { CountText } from "./text"
 
 /**
@@ -60,9 +61,29 @@ export function splitQuarters(v: number): { whole: number; frac: number } {
   return { whole, frac: q - whole }
 }
 
+/** The box's label for `n` of it, in the page's language: "1 Case", "2 Cases", "1 Caja". A label with no Spanish yet stays English. */
+export function unitOf(it: CrewCountItem, label: string, n: number, t: CountText): string {
+  const es = t.code === "es" ? unitEs(label, n, it.boxes.map((b) => b.label)) : null
+  return es ?? unitWord(label, n)
+}
+
+/** The item's name in the page's language, with the English under it when that is not what is shown. */
+export function nameOf(it: CrewCountItem, t: CountText): { main: string; sub: string | null } {
+  const es = t.code === "es" ? countNameEs(it.name) : null
+  return es ? { main: es, sub: it.name } : { main: it.name, sub: null }
+}
+
+/** What one of a box holds, "1 case = 9 bags", when the list says; null otherwise. */
+export function holdsOf(it: CrewCountItem, box: CrewCountItem["boxes"][number], t: CountText): string | null {
+  const m = /^([\d.]+)\s+(.+)$/.exec(box.holds ?? "")
+  if (!m) return null
+  const n = Number(m[1])
+  return `1 ${unitOf(it, box.label, 1, t).toLowerCase()} = ${m[1]} ${unitOf(it, m[2], n, t).toLowerCase()}`
+}
+
 /** "2 Cases · 1.5 Trays", or the word for nothing. */
 export function summary(it: CrewCountItem, values: number[], t: CountText): string {
-  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${unitWord(b.label, values[i])}`] : []))
+  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${unitOf(it, b.label, values[i], t)}`] : []))
   return parts.length ? parts.join(" · ") : t.none
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { ChangeWhy, CountApi } from "./api"
 import type { CountText as Tx } from "./text"
-import { BIG_NUMBER, addValues, cleanTyped, fmt, parseTyped, sameValues, summary, sumInWords } from "./numbers"
+import { BIG_NUMBER, addValues, cleanTyped, fmt, nameOf, parseTyped, sameValues, summary, sumInWords, unitOf } from "./numbers"
 import { Boxes, looseValues, startOf, type Typed } from "./boxes"
 import { Photo } from "./photo"
 
@@ -200,7 +200,7 @@ export function ItemScreen({
     const big = values.findIndex((v) => v >= BIG_NUMBER)
     if (big >= 0 && !bigOk) {
       setBigOk(true)
-      return setError(t.bigNumber(`${fmt(values[big])} ${item.boxes[big].label}`))
+      return setError(t.bigNumber(`${fmt(values[big])} ${unitOf(item, item.boxes[big].label, values[big], t)}`))
     }
     if (mode === "change" && why) return void sendChange(values, why)
     if (mode === "more") return void send(addValues(initial, values), initial, then)
@@ -227,6 +227,7 @@ export function ItemScreen({
   const typedWords = loose.some((v) => v > 0) ? summary(item, loose, t) : ""
   const countedWords = initial ? summary(item, initial, t) : ""
   const message = busy ? t.saving : error
+  const name = nameOf(item, t)
 
   return (
     <>
@@ -247,7 +248,8 @@ export function ItemScreen({
           <span className="ckn__mono">
             {mode === "more" ? t.addingTo : mode === "change" ? t.changing : `${t.areas[item.area] ?? item.areaLabel} · ${position}`}
           </span>
-          <h1 ref={heading} tabIndex={-1}>{item.name}</h1>
+          <h1 ref={heading} tabIndex={-1}>{name.main}</h1>
+          {name.sub && <span className="ckn__sub" lang="en">{name.sub}</span>}
         </div>
       </div>
       {(initial || mode === "change") && (
