@@ -94,7 +94,9 @@ afterEach(cleanup)
 describe("OwnerCount", () => {
   it("shows the count list with plain names and no amount to copy", () => {
     render(<OwnerCount data={data()} base="/dashboard/count" />)
+    // One room at a time: the list opens where there is something to count.
     expect(screen.getByText("Potato rolls")).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: "Fridge: 0 of 1 counted" }))
     expect(screen.getByText("Ground beef")).toBeTruthy()
     expect(screen.getByText("0 of 2 done")).toBeTruthy()
     // The walk it was built from carries last count and cost; the screen does not.
@@ -133,6 +135,7 @@ describe("OwnerCount", () => {
 
   it("asks twice before wiping a number that is already there", async () => {
     render(<OwnerCount data={data({ count: { id: "count1", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [200, 0] }, beef] })} base="/dashboard/count" />)
+    fireEvent.click(screen.getByRole("tab", { name: "Frozen: 1 of 1 counted" }))
     fireEvent.click(screen.getByText("Potato rolls"))
     fireEvent.click(screen.getByText("None on the shelf"))
     expect(saveCountItem).not.toHaveBeenCalled()
@@ -168,6 +171,9 @@ describe("OwnerCount", () => {
   it("picks up an open count and what is saved on it", () => {
     render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [3, 2] }, beef] })} base="/m/count" />)
     expect(screen.getByText("1 of 2 done")).toBeTruthy()
+    // It opens on the room that still has something to count; the counted room is a tab away.
+    expect(screen.getByText("Ground beef")).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: "Frozen: 1 of 1 counted" }))
     expect(screen.getByText("3 Cases · 2 Bags")).toBeTruthy()
     expect(screen.getByText("Continue inventory")).toBeTruthy()
   })

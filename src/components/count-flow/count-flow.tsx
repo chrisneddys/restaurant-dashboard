@@ -6,6 +6,7 @@ import type { CountApi } from "./api"
 import type { CountText as Tx } from "./text"
 import { savedOf } from "./numbers"
 import { ItemScreen } from "./item-screen"
+import { Find } from "./find"
 import { List } from "./list"
 import { Review } from "./review"
 
@@ -29,7 +30,12 @@ export { COUNT_TEXT, type CountText, type Lang } from "./text"
 export { BIG_NUMBER, cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "./numbers"
 export type { CountApi, CountFinishResult, CountSaveResult } from "./api"
 
-type Screen = { kind: "list" } | { kind: "item"; idx: number } | { kind: "review" } | { kind: "done" }
+type Screen =
+  | { kind: "list" }
+  | { kind: "item"; idx: number; from: "list" | "review" }
+  | { kind: "find"; back: Screen }
+  | { kind: "review" }
+  | { kind: "done" }
 
 export function CountFlow({
   t,
@@ -57,6 +63,10 @@ export function CountFlow({
   const [screen, setScreen] = useState<Screen>({ kind: "list" })
   const [notice, setNotice] = useState("")
   const [weekDone, setWeekDone] = useState(initial.weekDone ?? null)
+  // The room whose tab is open, and the item the person was last on: the
+  // list comes back to both.
+  const [room, setRoom] = useState(() => (initial.items.find((i) => !i.values) ?? initial.items[0])?.area ?? "")
+  const [lastId, setLastId] = useState<string | null>(null)
   const held = useRef(initial.countId)
 
   /** What the server holds becomes what this phone shows. */
@@ -79,13 +89,24 @@ export function CountFlow({
     setScreen({ kind: "list" })
     void refresh()
   }
+  const toReview = () => {
+    setScreen({ kind: "review" })
+    void refresh()
+  }
+  const open = (idx: number, from: "list" | "review" = "list") => {
+    const item = items[idx]
+    if (!item) return
+    setRoom(item.area)
+    setLastId(item.id)
+    setScreen({ kind: "item", idx, from })
+  }
 
   const doneCount = items.filter((i) => saved[i.id]).length
 
   /** The next item not yet counted after this one; the list when there is none. */
   const next = (from: number, justSaved?: string) => {
     for (let i = from + 1; i < items.length; i++) {
-      if (!saved[items[i].id] && items[i].id !== justSaved) return setScreen({ kind: "item", idx: i })
+      if (!saved[items[i].id] && items[i].id !== justSaved) return open(i)
     }
     toList()
   }
@@ -120,9 +141,13 @@ export function CountFlow({
       </div>
     )
   }
+  if (screen.kind === "find") {
+    return <Find t={t} items={items} saved={saved} onOpen={(idx) => open(idx)} onBack={() => setScreen(screen.back)} />
+  }
   if (screen.kind === "item" && items[screen.idx]) {
     const item = items[screen.idx]
-    const idx = screen.idx
+    const { idx, from } = screen
+    const back = from === "review" ? toReview : toList
     return (
       <ItemScreen
         key={item.id}
@@ -130,10 +155,15 @@ export function CountFlow({
         api={api}
         countId={countId}
         item={item}
+        prevName={idx > 0 ? items[idx - 1].name : null}
         position={`${idx + 1} / ${items.length}`}
         last={idx === items.length - 1}
         initial={saved[item.id] ?? null}
-        onBack={toList}
+        onNav={(to) => {
+          if (to === "find") return setScreen({ kind: "find", back: screen })
+          if (to === "prev") return open(idx - 1, from)
+          back()
+        }}
         onSignedOut={onSignedOut}
         onClosed={() => {
           setNotice(t.closed)
@@ -147,9 +177,10 @@ export function CountFlow({
           setSaved((s) => ({ ...s, [item.id]: values }))
           held.current = id
           setCountId(id)
+          if (from === "review") return toReview()
           next(idx, item.id)
         }}
-        onSkip={() => next(idx)}
+        onSkip={() => (from === "review" ? toReview() : next(idx))}
       />
     )
   }
@@ -175,16 +206,43 @@ export function CountFlow({
   return (
     <List
       t={t}
-      firstName={firstName}
+      intro={
+        <>
+          <h1>{t.title}</h1>
+          <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
+        </>
+      }
+      under={
+        <>
+          <div
+            className="ckn__bar"
+            role="progressbar"
+            aria-label={t.progress(doneCount, items.length)}
+            aria-valuemin={0}
+            aria-valuemax={items.length}
+            aria-valuenow={doneCount}
+          >
+            <i style={{ transform: `scaleX(${items.length ? doneCount / items.length : 0})` }} />
+          </div>
+          <span className="ckn__mono">{t.progress(doneCount, items.length)}</span>
+        </>
+      }
       notice={notice}
       items={items}
       saved={saved}
-      doneCount={doneCount}
-      onOpen={(idx) => setScreen({ kind: "item", idx })}
-      onReview={() => {
-        setScreen({ kind: "review" })
-        void refresh()
-      }}
+      room={room}
+      lastId={lastId}
+      onRoom={setRoom}
+      onOpen={(idx) => open(idx)}
+      onFind={() => setScreen({ kind: "find", back: { kind: "list" } })}
+      keepCounting={doneCount === 0 ? t.start : t.resume}
+      foot={
+        <div className="ckc__foot ckn__foot">
+          <button type="button" className="ckc__btn" disabled={doneCount === 0} onClick={toReview}>
+            {t.review}
+          </button>
+        </div>
+      }
     />
   )
 }

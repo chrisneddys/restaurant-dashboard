@@ -7,16 +7,20 @@ import type { CountText as Tx } from "./text"
 import { BIG_NUMBER, FRACTIONS, cleanTyped, fmt, parseTyped, sayQuarters, splitQuarters } from "./numbers"
 import { Photo } from "./photo"
 
+/** The ways off an item: the one before it, the whole list, or Find. */
+export type Nav = "prev" | "list" | "find"
+
 /** One item: a box per way it is counted, saved the moment Save is pressed. */
 export function ItemScreen({
   t,
   api,
   countId,
   item,
+  prevName,
   position,
   last,
   initial,
-  onBack,
+  onNav,
   onSaved,
   onSkip,
   onSignedOut,
@@ -26,10 +30,12 @@ export function ItemScreen({
   api: CountApi
   countId: string | null
   item: CrewCountItem
+  /** The item before this one on the list, to step back to; null on the first. */
+  prevName: string | null
   position: string
   last: boolean
   initial: number[] | null
-  onBack: () => void
+  onNav: (to: Nav) => void
   onSaved: (values: number[], countId: string) => void
   onSkip: () => void
   onSignedOut: () => void
@@ -125,14 +131,20 @@ export function ItemScreen({
 
   return (
     <>
-      <div ref={top} className="ckn__itemhead">
-        <button type="button" className="ckc__btn ckc__btn--ghost ckb__back" onClick={onBack}>‹ {t.back}</button>
-        <span className="ckn__mono">{position}</span>
+      <div ref={top} className="ckn__nav">
+        {prevName && (
+          <button type="button" className="ckc__btn ckc__btn--ghost ckn__navbtn ckn__navprev" aria-label={t.prevItem(prevName)} onClick={() => onNav("prev")}>
+            <span aria-hidden="true">‹</span>
+            <span className="ckn__clip">{prevName}</span>
+          </button>
+        )}
+        <button type="button" className={`ckc__btn ckc__btn--ghost ckn__navbtn${prevName ? "" : " ckn__navprev"}`} onClick={() => onNav("list")}>{t.back}</button>
+        <button type="button" className="ckc__btn ckc__btn--ghost ckn__navbtn" onClick={() => onNav("find")}>{t.find}</button>
       </div>
       <div className="ckn__hero ckn-rise">
         <Photo item={item} big />
         <div>
-          <span className="ckn__mono">{t.areas[item.area] ?? item.areaLabel}</span>
+          <span className="ckn__mono">{t.areas[item.area] ?? item.areaLabel} · {position}</span>
           <h1 ref={heading} tabIndex={-1}>{item.name}</h1>
         </div>
       </div>

@@ -34,7 +34,35 @@
 .ckn__photo--big { width: 112px; height: 112px }
 .ckn__photo--big.ckn__photo--none { font-size: 44px }
 
-.ckn__itemhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; scroll-margin-top: 8px }
+/* The ways off a screen: the item before, the whole list, Find. Each is a
+   full 48px target, 8px apart; a long item name is cut, never wrapped. */
+.ckn__nav { display: flex; align-items: stretch; gap: 8px; scroll-margin-top: 8px }
+.ckb .ckc__btn.ckn__navbtn, .ckc__btn.ckn__navbtn { width: auto; flex: none; min-height: 48px; padding-inline: 14px; font-family: var(--sans); font-size: 14px;
+  font-weight: 700; letter-spacing: 0; gap: 6px }
+.ckb .ckc__btn.ckn__navprev, .ckc__btn.ckn__navprev { flex: 1; min-width: 0; justify-content: flex-start }
+.ckn__clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ckn__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px }
+.ckn__titletext { display: grid; gap: 6px; flex: 1; min-width: 0 }
+
+/* A tab per room, with how much of it is counted. They scroll sideways on a
+   narrow phone and never shrink below a thumb. */
+.ckn__tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px }
+.ckn__tabs::-webkit-scrollbar { display: none }
+.ckn__tab { flex: 1 0 auto; min-width: 76px; min-height: 52px; display: grid; gap: 2px; place-content: center; justify-items: center; padding: 6px 10px;
+  border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__tab:active { transform: scale(.97) }
+.ckn__tab b { font-size: 14px; line-height: 1.15 }
+.ckn__tab span { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2) }
+.ckn__tab.done { border-color: var(--good) }
+.ckn__tab.done span { color: var(--good); font-weight: 700 }
+.ckn__tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+.ckn__tab[aria-selected="true"] span { color: var(--surface) }
+
+.ckn__find { display: grid; gap: 10px }
+.ckn__find p { margin: 0 }
+.ckn__find input { height: 56px; width: 100%; min-width: 0; padding-inline: 14px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 20px; font-weight: 600; border-radius: 0; appearance: none }
+.ckn__find input:focus-visible { outline: 3px solid var(--accent-hi); outline-offset: 1px }
 .ckn__hero { display: flex; align-items: center; gap: 14px }
 .ckn__hero h1 { font-size: 26px; margin-top: 4px }
 
@@ -83,7 +111,7 @@
    out from under them, so the owner could not reach it (2026-12-06). */
 .ckn--owner .ckn__foot { position: static; background: none; border-top: 0; padding: 4px 0 24px; margin-top: 0 }
 /* Counter's corners, where the crew page's brand is square. */
-.ckn--owner :is(.ckn__row, .ckn__box, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
+.ckn--owner :is(.ckn__row, .ckn__box, .ckn__tab, .ckn__find input, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
 .ckn--owner .ckn__bar { border-radius: 5px }
 .ckn--owner h1 { font-family: var(--display); margin: 0; font-size: 26px; line-height: 1.1 }
 .ckn__switch { font-size: 13px; color: var(--ink-2); text-decoration: underline; align-self: flex-start }
@@ -96,5 +124,5 @@
 @keyframes ckn-pop { from { transform: scale(.6) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) {
   .ckn-rise, .ckn__tick, .ckn__stepper input.bump { animation: none }
-  .ckn__row, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
+  .ckn__row, .ckn__tab, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
 }
