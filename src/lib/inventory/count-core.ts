@@ -6,6 +6,9 @@ import {
   runningOnHandFromContext,
 } from "@/lib/inventory/store-inventory-context"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
+import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
+import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 
 /**
@@ -19,10 +22,9 @@ import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/
  * differently.
  */
 
-export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
+export { COUNT_CLOSED, WEEK_DONE }
 
-/** What a save or a finish is told when the count was already finished. */
-export const COUNT_CLOSED = "This count is already finished"
+export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
 
 /** Counts left open this long are dropped rather than resumed. */
 export const STALE_OPEN_DAYS = 7
@@ -37,15 +39,63 @@ const countWhere = (id: string, scope: CountScope) => ({
   ...(scope.storeId ? { storeId: scope.storeId } : {}),
 })
 
+export type WeekCount = { id: string; at: Date; by: string | null }
+
+/**
+ * The store's finished count for this week, if there is one. While there is,
+ * no other count can be opened or finished for the store (`count-week.ts`).
+ */
+export async function countDoneThisWeek(
+  scope: { accountId: string; storeId: string },
+  db: Pick<typeof prisma, "stockCount"> = prisma,
+  now = new Date(),
+): Promise<WeekCount | null> {
+  const done = await db.stockCount.findFirst({
+    where: {
+      storeId: scope.storeId,
+      store: { accountId: scope.accountId },
+      status: "COMPLETED",
+      countedAt: { gte: countWeekStart(now) },
+    },
+    orderBy: { countedAt: "desc" },
+    select: {
+      id: true,
+      countedAt: true,
+      countedByCrewMember: { select: { firstName: true, lastName: true } },
+      countedByUser: { select: { name: true } },
+    },
+  })
+  if (!done) return null
+  const crew = done.countedByCrewMember
+  return {
+    id: done.id,
+    at: done.countedAt,
+    by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (done.countedByUser?.name ?? null),
+  }
+}
+
+/**
+ * Who counted and which day, for "This week's count is in". The day is the
+ * count week's own: a count finished at 1:30 am Monday reads Sunday, the
+ * night it counted, the same way the week itself is cut.
+ */
+export function weekDoneView(done: WeekCount): { by: string | null; day: string } {
+  return { by: done.by, day: dayLabel(countDay(done.at)) }
+}
+
 /**
  * Opens this week's count for a store, or picks up the one already open.
  * The caller has already proved the store is theirs.
  */
 export async function openCount(input: {
   storeId: string
+  accountId: string
   userId: string
   crewMemberId?: string
-}): Promise<{ id: string; created: boolean }> {
+}): Promise<{ id: string; created: boolean } | { weekDone: true }> {
+  const scope = { accountId: input.accountId, storeId: input.storeId }
+  // One count a week: with this week's already in, nothing opens or resumes.
+  if (await countDoneThisWeek(scope)) return { weekDone: true }
   const cutoff = new Date(Date.now() - STALE_OPEN_DAYS * DAY_MS)
   const findOpen = (db: Pick<typeof prisma, "stockCount">) =>
     db.stockCount.findFirst({
@@ -61,6 +111,8 @@ export async function openCount(input: {
   // lock makes the second wait, look again, and join the first.
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${input.storeId}`}))`
+    // Someone may have finished the week's count while this waited.
+    if (await countDoneThisWeek(scope, tx)) return { weekDone: true as const }
     const again = await findOpen(tx)
     if (again) return { id: again.id, created: false }
     // A count opened weeks ago and never finished is not this week's count.
@@ -170,29 +222,62 @@ export async function saveCountStop(
   return { ok: true }
 }
 
+export type FinishOutcome = "ok" | "closed" | "week"
+
+/**
+ * The finish itself, inside the caller's transaction. Every path that turns a
+ * count COMPLETED comes through here, so the week's rule has one place:
+ *
+ * - it holds the store's lock, so two counts for one store cannot both finish;
+ * - under the lock it looks once more for a count already finished this week;
+ * - the flip is guarded on IN_PROGRESS and stamps `countedAt` with now, the
+ *   moment the week is judged by, whenever the count was opened;
+ * - any other count still open for the store is dropped, so nothing saves
+ *   into it and next week does not resume it.
+ */
+export async function finishCountInTx(
+  tx: Prisma.TransactionClient,
+  input: { countId: string; storeId: string; accountId: string },
+  now = new Date(),
+): Promise<FinishOutcome> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${input.storeId}`}))`
+  if (await countDoneThisWeek({ accountId: input.accountId, storeId: input.storeId }, tx, now)) return "week"
+  const done = await tx.stockCount.updateMany({
+    where: { id: input.countId, storeId: input.storeId, status: "IN_PROGRESS" },
+    data: { status: "COMPLETED", completedAt: now, countedAt: now },
+  })
+  if (done.count === 0) return "closed"
+  await tx.stockCount.updateMany({
+    where: { storeId: input.storeId, status: "IN_PROGRESS", id: { not: input.countId } },
+    data: { status: "ABANDONED" },
+  })
+  return "ok"
+}
+
 /** Closes the count. This is what makes it the starting point for next week. */
 export async function closeCount(scope: CountScope, countId: string): Promise<CountResult> {
   const owner = scope
     const count = await prisma.stockCount.findFirst({
       where: countWhere(countId, scope),
-      select: { id: true, status: true, _count: { select: { lines: true } } },
+      select: { id: true, storeId: true, status: true, _count: { select: { lines: true } } },
     })
     if (!count) return { ok: false, error: "That count isn't on your account" }
     if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
+    // A second count left open from before the rule cannot become a second
+    // finished count for the same week.
+    if (await countDoneThisWeek({ accountId: scope.accountId, storeId: count.storeId })) return { ok: false, error: WEEK_DONE }
     if (count._count.lines === 0) return { ok: false, error: "Count at least one item first" }
     // Calibration reads the previous COMPLETED count, so its reads run while
     // this one is still IN_PROGRESS. Its writes and the status flip then
     // commit together, flip first and guarded on status: a double tap, or a
     // retry after a crash, finishes nothing twice and calibrates nothing twice.
     // Same shape as `completeStockCount`.
-    const now = new Date()
-    const finished = await applyCalibrationUpdatesForCount(count.id, owner.accountId, async (tx) => {
-      const done = await tx.stockCount.updateMany({
-        where: { id: count.id, status: "IN_PROGRESS" },
-        data: { status: "COMPLETED", completedAt: now, countedAt: now },
-      })
-      return done.count > 0
+    let outcome: FinishOutcome = "closed"
+    await applyCalibrationUpdatesForCount(count.id, owner.accountId, async (tx) => {
+      outcome = await finishCountInTx(tx, { countId: count.id, storeId: count.storeId, accountId: scope.accountId })
+      return outcome === "ok"
     })
-  if (!finished) return { ok: false, error: COUNT_CLOSED }
+    if ((outcome as FinishOutcome) === "week") return { ok: false, error: WEEK_DONE }
+    if ((outcome as FinishOutcome) !== "ok") return { ok: false, error: COUNT_CLOSED }
   return { ok: true, id: count.id }
 }

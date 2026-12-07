@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import path from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /**
@@ -9,6 +11,12 @@ const db = vi.hoisted(() => ({ stockCount: { findFirst: vi.fn() }, crewMember: {
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 const countItems = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems }))
+const countDoneThisWeek = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/inventory/count-core", () => ({
+  STALE_OPEN_DAYS: 7,
+  countDoneThisWeek,
+  weekDoneView: (d: { by: string | null }) => ({ by: d.by, day: "Sun Dec 6" }),
+}))
 
 import { countName, countPhoto, loadCrewCount } from "@/lib/checks/count"
 import { countLink, countTextBody } from "@/lib/checks/text"
@@ -41,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   countItems.mockResolvedValue([rolls, beef])
   db.stockCount.findFirst.mockResolvedValue(null)
+  countDoneThisWeek.mockResolvedValue(null)
 })
 
 describe("loadCrewCount", () => {
@@ -66,6 +75,7 @@ describe("loadCrewCount", () => {
     const view = await loadCrewCount(store)
     const text = JSON.stringify(view)
     expect(text).not.toMatch(/cost|expected|estimat|last|per"|80\.4|19\.125|4\.2/i)
+    expect(Object.keys(view).sort()).toEqual(["countId", "items", "storeName", "weekDone"])
     expect(Object.keys(view.items[0]).sort()).toEqual(["area", "areaLabel", "boxes", "id", "name", "photo", "values"])
   })
 
@@ -83,6 +93,16 @@ describe("loadCrewCount", () => {
     expect(where).toMatchObject({ storeId: "s1", store: { accountId: "acc1" }, status: "IN_PROGRESS" })
   })
 
+  it("says the week's count is in, and offers no count to save into", async () => {
+    db.stockCount.findFirst.mockResolvedValue({ id: "left-open", lines: [] })
+    countDoneThisWeek.mockResolvedValue({ id: "done1", at: new Date("2026-12-06T20:00:00Z"), by: "Levon Gambaryan" })
+    const view = await loadCrewCount(store)
+    expect(view.weekDone?.by).toBe("Levon Gambaryan")
+    expect(view.weekDone?.day).toMatch(/Dec 6/)
+    expect(view.countId).toBeNull()
+    expect(countDoneThisWeek).toHaveBeenCalledWith({ accountId: "acc1", storeId: "s1" })
+  })
+
   it("leaves out an item with no recipe unit", async () => {
     countItems.mockResolvedValue([{ ...rolls, canonicalIngredient: { ...rolls.canonicalIngredient, recipeUnit: null } }])
     expect((await loadCrewCount(store)).items).toEqual([])
@@ -90,12 +110,25 @@ describe("loadCrewCount", () => {
 })
 
 describe("countPhoto", () => {
+  it("names only pictures that exist", () => {
+    for (const name of ["ground beef x", "potato roll", "potato fry", "sauce cup", "house sauce", "american cheese", "pickle chip", "onion", "tomato", "lettuce", "soft serve", "butter", "shortening", "coke mexican", "fanta mexican", "sprite mexican", "cup pet", "paper patty", "peppers whole yellow", "syrup x", "foam hinged white 9x6"]) {
+      const photo = countPhoto(name)
+      expect(photo, name).not.toBeNull()
+      expect(existsSync(path.join(process.cwd(), "public", photo!)), photo!).toBe(true)
+    }
+  })
+
   it("matches the short list by invoice name, and has none for the rest", () => {
     expect(countPhoto("ground beef 73/27 halal creekstone")).toBe("/count-photos/beef.jpg")
     expect(countPhoto("soda sprite mexican glass crv inc")).toBe("/count-photos/sprite.jpg")
     expect(countPhoto("chris & eddy's house sauce cup 1.5 oz")).toBe("/count-photos/saucecup.jpg")
     expect(countPhoto("greeno cup pet 20 oz c&d pet")).toBe("/count-photos/cups.jpg")
-    expect(countPhoto("syrup coca cola classic")).toBeNull()
+    expect(countPhoto("chris & eddy's house sauce")).toBe("/count-photos/sauce.jpg")
+    expect(countPhoto("syrup coca cola classic")).toBe("/count-photos/syrup.jpg")
+    expect(countPhoto("lyon medium syrup strawberry rtu")).toBeNull()
+    expect(countPhoto("peppers whole yellow")).toBe("/count-photos/peppers.jpg")
+    expect(countPhoto("container foam hinged white 9x6.5x2.5")).toBe("/count-photos/foambox.jpg")
+    expect(countPhoto("kosher flake coarse salt")).toBeNull()
   })
 })
 

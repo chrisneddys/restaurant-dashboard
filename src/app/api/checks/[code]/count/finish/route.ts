@@ -4,7 +4,7 @@ import { z } from "zod"
 import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
-import { COUNT_CLOSED, closeCount } from "@/lib/inventory/count-core"
+import { COUNT_CLOSED, WEEK_DONE, closeCount } from "@/lib/inventory/count-core"
 
 /**
  * Finishes the crew count: the same close an owner's "Finish" runs, so it
@@ -31,7 +31,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   try {
     const r = await closeCount({ accountId: store.accountId, storeId: store.id }, parsed.data.countId)
-    if (!r.ok) return NextResponse.json({ error: r.error, closed: r.error === COUNT_CLOSED }, { status: 409 })
+    if (!r.ok) {
+      return NextResponse.json(
+        { error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE },
+        { status: 409 },
+      )
+    }
     revalidatePath("/dashboard/count", "layout")
     revalidatePath("/m/count", "layout")
     return NextResponse.json({ ok: true })

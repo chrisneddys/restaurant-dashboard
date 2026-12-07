@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { CrewCountItem, CrewCountView } from "@/lib/checks/count"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
 
 /**
  * The inventory count, one item per screen: the list with a picture per item,
@@ -52,9 +52,16 @@ export const COUNT_TEXT = {
     sending: "Sending…",
     done: "Count sent",
     doneSub: "Thank you. Your manager can see it now.",
+    doneOwner: "This count is now the starting point for next week.",
+    hiOwner: "Count what is on the shelf.",
     empty: "There is nothing on the count list yet. Ask your manager.",
     timedOut: "Your PIN has timed out. Enter it again.",
-    closed: "This count was already sent. Anything you save now starts a new count.",
+    closed: "This count was already sent.",
+    weekDone: "This week's count is in",
+    weekDoneBy: (who: string, day: string) => `Counted by ${who} on ${day}.`,
+    weekDoneOn: (day: string) => `Counted on ${day}.`,
+    weekNext: "One count a week for each store. The next count opens Monday.",
+    emptyOwner: "There is nothing on the count list yet.",
     needNumber: "Enter how many, or tap None on the shelf.",
     badNumber: "That isn't a number. Check what you typed.",
     signOut: "Sign out",
@@ -90,9 +97,16 @@ export const COUNT_TEXT = {
     sending: "Enviando…",
     done: "Conteo enviado",
     doneSub: "Gracias. Tu gerente ya lo puede ver.",
+    doneOwner: "Este conteo es ahora el punto de partida de la próxima semana.",
+    hiOwner: "Cuenta lo que hay en el estante.",
     empty: "Todavía no hay nada en la lista de conteo. Pregunta a tu gerente.",
     timedOut: "Tu PIN expiró. Escríbelo otra vez.",
-    closed: "Este conteo ya se envió. Lo que guardes ahora empieza un conteo nuevo.",
+    closed: "Este conteo ya se envió.",
+    weekDone: "El conteo de esta semana ya está hecho",
+    weekDoneBy: (who: string, day: string) => `Lo contó ${who} el ${day}.`,
+    weekDoneOn: (day: string) => `Se contó el ${day}.`,
+    weekNext: "Un conteo por semana en cada tienda. El próximo abre el lunes.",
+    emptyOwner: "Todavía no hay nada en la lista de conteo.",
     needNumber: "Escribe cuántos hay, o toca No hay en el estante.",
     badNumber: "Eso no es un número. Revisa lo que escribiste.",
     signOut: "Salir",
@@ -104,8 +118,10 @@ type Tx = CountText
 
 export type CountSaveResult =
   | { ok: true; countId: string }
-  | { ok: false; error: string; closed?: boolean; signedOut?: boolean }
-export type CountFinishResult = { ok: true } | { ok: false; error: string; closed?: boolean; signedOut?: boolean }
+  | { ok: false; error: string; closed?: boolean; weekDone?: boolean; signedOut?: boolean }
+export type CountFinishResult =
+  | { ok: true }
+  | { ok: false; error: string; closed?: boolean; weekDone?: boolean; signedOut?: boolean }
 
 /** The three calls the count needs. `null` from `refresh` means "couldn't reach the server". */
 export type CountApi = {
@@ -166,12 +182,18 @@ export function CountFlow({
   firstName,
   initial,
   api,
+  doneExtra,
+  emptyExtra,
   onSignedOut,
 }: {
   t: Tx
   firstName: string
   initial: CrewCountView
   api: CountApi
+  /** Shown under "Count sent": where an owner goes next. */
+  doneExtra?: ReactNode
+  /** Shown when the count list is empty: an owner's way to set it up. */
+  emptyExtra?: ReactNode
   /** The pass or session no longer works; the caller shows its own sign-in. */
   onSignedOut: () => void
 }) {
@@ -180,6 +202,7 @@ export function CountFlow({
   const [countId, setCountId] = useState<string | null>(initial.countId)
   const [screen, setScreen] = useState<Screen>({ kind: "list" })
   const [notice, setNotice] = useState("")
+  const [weekDone, setWeekDone] = useState(initial.weekDone ?? null)
   const held = useRef(initial.countId)
 
   /** What the server holds becomes what this phone shows. */
@@ -188,6 +211,7 @@ export function CountFlow({
     // it was sent from somewhere else.
     if (held.current && v.countId !== held.current) setNotice(t.closed)
     held.current = v.countId
+    setWeekDone(v.weekDone ?? null)
     setItems(v.items)
     setSaved(savedOf(v))
     setCountId(v.countId)
@@ -217,12 +241,30 @@ export function CountFlow({
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.done}</h1>
-        <p className="ckc__dim">{t.doneSub}</p>
+        <p className="ckc__dim">{doneExtra ? t.doneOwner : t.doneSub}</p>
+        {doneExtra}
+      </div>
+    )
+  }
+  // One count a week: with this week's in, there is nothing to count.
+  if (weekDone) {
+    return (
+      <div className="ckn__done ckn-rise">
+        <span className="ckn__tick" aria-hidden="true">✓</span>
+        <h1>{t.weekDone}</h1>
+        <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, weekDone.day) : t.weekDoneOn(weekDone.day)}</p>
+        <p className="ckc__dim">{t.weekNext}</p>
+        {doneExtra}
       </div>
     )
   }
   if (items.length === 0) {
-    return <p className="ckc__dim" style={{ textAlign: "center", marginTop: 24 }}>{t.empty}</p>
+    return (
+      <div className="ckn__done">
+        <p className="ckc__dim">{emptyExtra ? t.emptyOwner : t.empty}</p>
+        {emptyExtra}
+      </div>
+    )
   }
   if (screen.kind === "item" && items[screen.idx]) {
     const item = items[screen.idx]
@@ -340,7 +382,7 @@ function List({
     <>
       <div className="ckn__intro">
         <h1>{t.title}</h1>
-        <p className="ckc__dim">{t.hi(firstName)}</p>
+        <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
         <div
           className="ckn__bar"
           role="progressbar"
@@ -435,11 +477,16 @@ function ItemScreen({
   const [error, setError] = useState("")
   const [bump, setBump] = useState<number | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const top = useRef<HTMLDivElement>(null)
 
   // A new screen: start at its top, and tell a screen reader which item it is.
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
-    window.scrollTo({ top: 0 })
+    // The crew page scrolls the window and keeps its red band at the top.
+    // Inside the dashboard something else scrolls, so there the item's own
+    // top is brought into view.
+    if (top.current?.closest(".ckn--owner")) top.current.scrollIntoView?.({ block: "start" })
+    else window.scrollTo({ top: 0 })
   }, [])
 
   const step = (i: number, d: number) => {
@@ -462,7 +509,7 @@ function ItemScreen({
       const r = await api.save({ countId, countItemId: item.id, values })
       if (r.ok) return onSaved(values, r.countId)
       if (r.signedOut) return onSignedOut()
-      if (r.closed) return onClosed()
+      if (r.closed || r.weekDone) return onClosed()
       setError(r.error)
     } catch {
       setError(t.offline)
@@ -482,7 +529,7 @@ function ItemScreen({
 
   return (
     <>
-      <div className="ckn__itemhead">
+      <div ref={top} className="ckn__itemhead">
         <button type="button" className="ckc__btn ckc__btn--ghost ckb__back" onClick={onBack}>‹ {t.back}</button>
         <span className="ckn__mono">{position}</span>
       </div>
@@ -584,7 +631,7 @@ function Review({
       const r = await api.finish(countId)
       if (r.ok) return onDone()
       if (r.signedOut) return onSignedOut()
-      if (r.closed) return onClosed()
+      if (r.closed || r.weekDone) return onClosed()
       setError(r.error)
     } catch {
       setError(t.offline)

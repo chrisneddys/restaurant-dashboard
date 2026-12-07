@@ -15,7 +15,9 @@ import {
   storedAreasFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
+import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
 
 /**
@@ -39,7 +41,7 @@ async function requireOwner(): Promise<{ id: string; accountId: string }> {
 function fail(err: unknown): ActionResult {
   if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the form" }
   if (err instanceof Error && ["Unauthorized", "Forbidden", "Store not found"].includes(err.message)) {
-    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : "You need to be signed in as an owner" }
+    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : OWNER_SIGNED_OUT }
   }
   console.error("[count action]", err)
   return { ok: false, error: "That didn't save. Try again." }
@@ -70,7 +72,8 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   try {
     const store = await requireOwnerStore(storeId)
     const owner = await requireOwner()
-    const r = await openCount({ storeId: store.id, userId: owner.id })
+    const r = await openCount({ storeId: store.id, accountId: owner.accountId, userId: owner.id })
+    if ("weekDone" in r) return { ok: false, error: WEEK_DONE }
     if (r.created) revalidateCount()
     return { ok: true, id: r.id }
   } catch (err) {
@@ -103,6 +106,22 @@ export async function finishCount(countId: string): Promise<ActionResult> {
     return r
   } catch (err) {
     return fail(err)
+  }
+}
+
+/**
+ * What is saved on a store's open count, for the owner's count screens to
+ * re-read when they come back to the list (someone else may be counting the
+ * same store with a PIN).
+ */
+export async function loadCountView(storeId: string): Promise<{ ok: true; view: CrewCountView } | { ok: false; error: string }> {
+  try {
+    const store = await requireOwnerStore(storeId)
+    const owner = await requireOwner()
+    return { ok: true, view: await loadCrewCount({ id: store.id, name: store.name, accountId: owner.accountId }) }
+  } catch (err) {
+    const r = fail(err)
+    return { ok: false, error: r.ok ? "" : r.error }
   }
 }
 

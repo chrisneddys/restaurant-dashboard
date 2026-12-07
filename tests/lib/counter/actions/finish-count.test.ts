@@ -12,7 +12,7 @@ vi.mock("@/lib/auth-scope", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: { stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() } },
 }))
-const tx = { stockCount: { updateMany: vi.fn() } }
+const tx = { $executeRaw: vi.fn(), stockCount: { findFirst: vi.fn(), updateMany: vi.fn() } }
 vi.mock("@/lib/inventory/calibration-update", () => ({
   applyCalibrationUpdatesForCount: vi.fn(
     async (_id: string, _acct: string, finish?: (t: unknown) => Promise<boolean>) =>
@@ -28,13 +28,25 @@ import { prisma } from "@/lib/prisma"
 import { applyCalibrationUpdatesForCount } from "@/lib/inventory/calibration-update"
 import { finishCount } from "@/lib/counter/actions/count"
 
+/**
+ * The count being finished. The other lookup `closeCount` makes, for a count
+ * already finished this week (one a week per store), finds none here.
+ */
+function openIs(count: unknown) {
+  vi.mocked(prisma.stockCount.findFirst).mockImplementation((async (args: { where: { status?: string } }) =>
+    args.where.status === "COMPLETED" ? null : count) as never)
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(prisma.stockCount.findFirst).mockResolvedValue({
+  openIs({
     id: "sc-1",
+    storeId: "st-1",
     status: "IN_PROGRESS",
     _count: { lines: 3 },
   } as never)
+  // Under the store's lock: no count finished this week yet.
+  tx.stockCount.findFirst.mockResolvedValue(null)
 })
 
 describe("finishCount", () => {
@@ -43,8 +55,14 @@ describe("finishCount", () => {
     expect(await finishCount("sc-1")).toEqual({ ok: true, id: "sc-1" })
     expect(applyCalibrationUpdatesForCount).toHaveBeenCalledWith("sc-1", "acct-A", expect.any(Function))
     expect(tx.stockCount.updateMany).toHaveBeenCalledWith({
-      where: { id: "sc-1", status: "IN_PROGRESS" },
+      where: { id: "sc-1", storeId: "st-1", status: "IN_PROGRESS" },
       data: { status: "COMPLETED", completedAt: expect.any(Date), countedAt: expect.any(Date) },
+    })
+    // The store's lock is taken first, and any other count left open is dropped.
+    expect(tx.$executeRaw.mock.calls[0][1]).toBe("stock-count:st-1")
+    expect(tx.stockCount.updateMany).toHaveBeenLastCalledWith({
+      where: { storeId: "st-1", status: "IN_PROGRESS", id: { not: "sc-1" } },
+      data: { status: "ABANDONED" },
     })
     // No flip outside the transaction.
     expect(prisma.stockCount.updateMany).not.toHaveBeenCalled()
@@ -56,8 +74,17 @@ describe("finishCount", () => {
     expect(await finishCount("sc-1")).toEqual({ ok: false, error: "This count is already finished" })
   })
 
+  it("refuses when another count for the store was finished this week while this one waited", async () => {
+    tx.stockCount.findFirst.mockResolvedValue({ id: "other", countedAt: new Date(), countedByCrewMember: null, countedByUser: { name: "Owner" } })
+    expect(await finishCount("sc-1")).toEqual({
+      ok: false,
+      error: "This week's count for this store is already in. The next count opens Monday.",
+    })
+    expect(tx.stockCount.updateMany).not.toHaveBeenCalled()
+  })
+
   it("an already finished count never reaches calibration", async () => {
-    vi.mocked(prisma.stockCount.findFirst).mockResolvedValue({
+    openIs({
       id: "sc-1",
       status: "COMPLETED",
       _count: { lines: 3 },

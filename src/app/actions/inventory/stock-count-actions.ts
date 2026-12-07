@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { convertNativeToRecipeQty } from "@/lib/inventory/unit-conversion"
 import { applyCalibrationUpdatesForCount } from "@/lib/inventory/calibration-update"
+import { countDoneThisWeek, finishCountInTx, type FinishOutcome } from "@/lib/inventory/count-core"
 
 async function loadStoreIdsForAccount(accountId: string): Promise<string[]> {
   // The one store query a request makes — `@/lib/account-stores`. This caller
@@ -23,6 +24,8 @@ export type CreateStockCountResult =
   | { ok: true; stockCountId: string }
   | { ok: false; error: "store_not_in_account" }
   | { ok: false; error: "in_progress_count_exists"; existingCountId: string }
+  /** The store's count for this week is already finished (`count-week.ts`). */
+  | { ok: false; error: "count_done_this_week" }
 
 export async function createStockCount(input: {
   storeId: string
@@ -35,6 +38,10 @@ export async function createStockCount(input: {
   const storeIds = await loadStoreIdsForAccount(user.accountId)
   if (!storeIds.includes(input.storeId)) {
     return { ok: false, error: "store_not_in_account" }
+  }
+
+  if (await countDoneThisWeek({ accountId: user.accountId, storeId: input.storeId })) {
+    return { ok: false, error: "count_done_this_week" }
   }
 
   const existing = await prisma.stockCount.findFirst({
@@ -195,6 +202,8 @@ export type CompleteStockCountResult =
   | { ok: false; error: "count_not_found" }
   | { ok: false; error: "count_not_in_account" }
   | { ok: false; error: "count_not_in_progress" }
+  /** The store's count for this week is already finished (`count-week.ts`). */
+  | { ok: false; error: "count_done_this_week" }
 
 export async function completeStockCount(input: {
   stockCountId: string
@@ -204,7 +213,7 @@ export async function completeStockCount(input: {
 
   const count = await prisma.stockCount.findUnique({
     where: { id: input.stockCountId },
-    select: { id: true, status: true, store: { select: { accountId: true } } },
+    select: { id: true, storeId: true, status: true, store: { select: { accountId: true } } },
   })
   if (!count) return { ok: false, error: "count_not_found" }
   if (count.store.accountId !== user.accountId) return { ok: false, error: "count_not_in_account" }
@@ -215,17 +224,18 @@ export async function completeStockCount(input: {
   // the previous count rather than this one. Its WRITES commit in one
   // transaction with the status flip, flip first and guarded on IN_PROGRESS:
   // a concurrent or retried call flips nothing and calibrates nothing twice.
+  // The flip is the count's one shared finish (`finishCountInTx`): the store's
+  // lock, the one-count-a-week check, and `countedAt` stamped with now.
+  let outcome: FinishOutcome = "closed"
   const finished = await applyCalibrationUpdatesForCount(
     input.stockCountId,
     user.accountId,
     async (tx) => {
-      const done = await tx.stockCount.updateMany({
-        where: { id: input.stockCountId, status: "IN_PROGRESS" },
-        data: { status: "COMPLETED", completedAt: new Date() },
-      })
-      return done.count > 0
+      outcome = await finishCountInTx(tx, { countId: count.id, storeId: count.storeId, accountId: user.accountId })
+      return outcome === "ok"
     },
   )
+  if ((outcome as FinishOutcome) === "week") return { ok: false, error: "count_done_this_week" }
   if (!finished) return { ok: false, error: "count_not_in_progress" }
   return { ok: true }
 }
