@@ -37,18 +37,18 @@ import type { StockCountsSections } from "@/lib/counter/adapters/stock-counts"
 export type CounterCountsSections = SectionSources<StockCountsSections>
 
 const SESSION_COLUMNS: Column[] = [
-  { key: "counted", label: "Counted" },
+  { key: "counted", label: "Entered" },
   { key: "store", label: "Store" },
   { key: "by", label: "By" },
   { key: "lines", label: "Lines", numeric: true },
-  { key: "value", label: "Counted stock", numeric: true },
+  { key: "value", label: "Stock on the inventory", numeric: true },
   { key: "status", label: "Status" },
 ]
 
 const ASK_SUGGESTIONS = [
-  "When was the last stock count?",
+  "When was the last inventory?",
   "Why is there no shrink figure?",
-  "What was counted and what is it worth?",
+  "What was entered and what is it worth?",
 ]
 
 export function CounterCountsClient({
@@ -67,7 +67,7 @@ export function CounterCountsClient({
   const params = useMemo(() => new URLSearchParams(paramsString), [paramsString])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
 
-  usePageChrome({ leaf: "Stock counts", askSuggestions: ASK_SUGGESTIONS })
+  usePageChrome({ leaf: "Past inventories", askSuggestions: ASK_SUGGESTIONS })
 
   const { pending, startTransition } = useCounterTransition()
 
@@ -86,7 +86,7 @@ export function CounterCountsClient({
 
   return (
     <>
-      <PageHead title="Stock counts" sub={`${storeName} · every session and what it found`}>
+      <PageHead title="Past inventories" sub={`${storeName} · every session and what it found`}>
         <DateControl
           presetId={presetId}
           comparisonId={comparisonId}
@@ -112,7 +112,7 @@ export function CounterCountsClient({
         data={sections.sessions}
         pending={pending}
         pad={false}
-        askAbout="when was the last stock count"
+        askAbout="when was the last inventory"
       >
         {(s) => (
           <>
@@ -155,7 +155,7 @@ export function CounterCountsClient({
           variance chart; ours states who, when and how far — the three things
           the schema records — and links to the session. */}
       <Section
-        title="The count in progress"
+        title="The inventory in progress"
         meta={(p) => p.meta}
         data={sections.progress}
         pending={pending}
@@ -168,7 +168,7 @@ export function CounterCountsClient({
             {p.href ? (
               <div className="btnrow">
                 <Link className="btn btn--primary" href={p.href}>
-                  Open the count
+                  Open the inventory
                 </Link>
               </div>
             ) : null}

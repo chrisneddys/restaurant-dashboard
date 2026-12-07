@@ -525,6 +525,20 @@ describe("a week", () => {
     expect(beef.gap).toBeNull()
   })
 
+  it("says how much of a four-week surplus was bought in the last week", () => {
+    const four = span({
+      counts: [], sold: 1000, weeks: 4,
+      from: new Date("2026-11-02T12:00:00Z"), to: TO, before: new Date("2026-10-26T11:00:00Z"), last: FROM,
+      bills: [bill("s1", "beef", "2026-11-03", 500), bill("s1", "beef", "2026-11-22", 300), bill("s1", "beef", "2026-11-23", 400), bill("s2", "beef", "2026-11-28", 80)],
+    })
+    const hw = row(four.stores[0].rows, "beef")
+    expect(hw.diff?.qty).toBe(200)
+    expect(hw.late?.qty).toBe(400)
+    expect(row(four.company.rows, "beef").late?.qty).toBe(480)
+    // A single week has no difference, so nothing to explain.
+    expect(row(span({ counts: [], bills: [bill("s1", "beef", "2026-11-24", 80)] }).stores[0].rows, "beef").late).toBeNull()
+  })
+
   it("a week still running stops at now", () => {
     const now = new Date("2026-11-26T20:00:00Z")
     const s = span({ counts: [], bills: [], now })

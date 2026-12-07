@@ -154,7 +154,7 @@ function dayLabel(d: Date): string {
 }
 
 function countedLabel(at: Date, asOf: Date): string {
-  return `Counted ${countedAgo(at, asOf)}`
+  return `Inventory done ${countedAgo(at, asOf)}`
 }
 
 function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean } {
@@ -352,7 +352,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       notCounted.push(plainName(ing.name))
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: "—", perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
-        runsOut: "Not counted", status: "unknown", statusText: "Count it", counted: "Never counted", stale: false,
+        runsOut: "Not on an inventory", status: "unknown", statusText: "Enter it", counted: "Never on an inventory", stale: false,
       })
       continue
     }
@@ -362,7 +362,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       belowZero.push(plainName(ing.name))
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: `${q(oh.onHand)} ${unit}`, perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
-        runsOut: "Reads below zero", status: "unknown", statusText: "Count again", counted, stale,
+        runsOut: "Reads below zero", status: "unknown", statusText: "Do it again", counted, stale,
       })
       continue
     }

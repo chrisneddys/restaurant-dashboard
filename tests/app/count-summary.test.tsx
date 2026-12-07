@@ -71,7 +71,11 @@ describe("Inventory summary", () => {
     // No figure in dollars on the page at all: not in the head, the list or the stores.
     expect(head().textContent).not.toContain("$")
     expect(list().textContent).not.toContain("$")
-    expect(screen.getByLabelText("Stores").textContent).not.toContain("$")
+    cleanup()
+    nav.search = "view=stores"
+    show(summaryView({ weeks: 1 }))
+    expect(list().textContent).toContain("Hollywood")
+    expect(list().textContent).not.toContain("$")
   })
 
   it("lists five items, then all of them, and says an unknown in words", () => {
@@ -87,9 +91,14 @@ describe("Inventory summary", () => {
     expect(list().textContent).not.toContain("$0")
   })
 
-  it("the stores say what each covers, and why they do not add up to the top", () => {
+  it("by store: what each covers, and why they do not add up to the top", () => {
     show(summaryView({ weeks: 4 }))
-    const stores = screen.getByLabelText("Stores")
+    // One list at a time: the stores are the same block's second view.
+    expect(within(list()).getByRole("link", { name: "By store" }).getAttribute("href")).toBe("/dashboard/count?view=stores")
+    cleanup()
+    nav.search = "view=stores"
+    show(summaryView({ weeks: 4 }))
+    const stores = list()
     const hw = within(stores).getByText("Hollywood").closest("tr")!
     expect(within(hw).getByText("Bought $1,090, sold $480, over this store's 9 items.")).toBeTruthy()
     expect(within(hw).getByText("$610 more")).toBeTruthy()
@@ -103,8 +112,9 @@ describe("Inventory summary", () => {
   })
 
   it("this week on screen: each store's inventory, who did it, and the way to do the one that is not in", () => {
+    nav.search = "view=stores"
     show(summaryView({ weeks: 1, thisWeek: true }))
-    const stores = screen.getByLabelText("Stores")
+    const stores = list()
     expect(stores.textContent).toContain("Done Mon 30 Nov by Maria.")
     expect(stores.textContent).toContain("This week's inventory is not in.")
     const needs = screen.getByLabelText("Needs you")
@@ -120,8 +130,8 @@ describe("Inventory summary", () => {
     // With both inventories in, the delivery-date warning has nothing to warn about.
     expect(head().textContent).not.toContain("Bought is by the date on the bill")
     expect(head().textContent).toContain("Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
-    // The stores block is the company's; a store's page does not repeat it.
-    expect(screen.getByLabelText("Stores").textContent).toBe("")
+    // "By store" is the company's view; one store's page does not offer it.
+    expect(within(list()).queryByRole("link", { name: "By store" })).toBeNull()
     expect(within(list()).getAllByRole("row")[1].textContent).toContain("Soft serve mix")
     fireEvent.click(within(list()).getByRole("button", { name: "Show all 10" }))
     const beef = within(list()).getByText("Ground beef").closest("tr")!

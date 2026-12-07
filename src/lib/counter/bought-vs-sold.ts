@@ -429,6 +429,12 @@ export type BvsRow = {
   diff: Amount | null
   /** `gap` or `diff`: the one difference the row may be ranked by. Null on "week" and "unknown". */
   basis: Amount | null
+  /**
+   * On a "four_weeks" row: how much of `bought` is on bills dated in the
+   * span's last week. Stock bought then is mostly still on the shelf, so a
+   * surplus this covers is a delivery, not a loss. Null elsewhere.
+   */
+  late: Amount | null
 }
 
 export type BoughtRead = {
@@ -438,6 +444,8 @@ export type BoughtRead = {
   spend: number
   /** Bills with a line in a unit that would not convert ("Sysco, 25 Nov"). Any makes bought unknown. */
   unreadable: string[]
+  /** Of `qty`, what is on bills dated in the span's last week. */
+  lateQty?: number
 }
 
 const SHELF_WHY: Record<Exclude<ShelfRead["kind"], "counted">, (which: string) => string> = {
@@ -525,6 +533,7 @@ export function figureRow(input: {
     gap,
     diff,
     basis: gap ?? diff,
+    late: diff && input.bought.lateQty !== undefined ? amount(input.bought.lateQty) : null,
   }
 }
 
@@ -658,7 +667,7 @@ function countIn(counts: ReadonlyArray<CountMark>, storeId: string, from: Date, 
   return best
 }
 
-type BoughtPart = Omit<BoughtRead, "onFile"> & { unchecked: Map<string, number> }
+type BoughtPart = Omit<BoughtRead, "onFile"> & { lateQty: number; unchecked: Map<string, number> }
 
 /**
  * One span of inventory weeks (`from` Monday 4 am to `to` Monday 4 am), for
@@ -713,7 +722,7 @@ export function buildSpan(input: {
   }
 
   const boughtIn = (storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart => {
-    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], unchecked: new Map() }
+    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], lateQty: 0, unchecked: new Map() }
     for (const b of input.bills) {
       if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
       if (!b.checked) {
@@ -723,11 +732,15 @@ export function buildSpan(input: {
       out.spend += b.spend
       if (b.qty == null) {
         if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
-      } else out.qty += b.qty
+      } else {
+        out.qty += b.qty
+        if (b.day >= lastDay) out.lateQty += b.qty
+      }
     }
     return out
   }
   const weekDays = (day: string) => day >= fromDay && day < toDay
+  const lastDay = businessDay(input.last ?? from)
 
   // A store "has bills on file" for an item when one is dated in the span or
   // the eight weeks before it. Rarer than that and "bought nothing this week"
@@ -767,7 +780,7 @@ export function buildSpan(input: {
         item,
         recipe: recipeOf(item.ingredientId),
         recipeWhy: input.recipeWhy?.get(item.ingredientId),
-        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable },
+        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, lateQty: b.lateQty },
         sold: p.use.get(item.ingredientId) ?? 0,
         opening: shelfOf(p.c.opening, item.ingredientId),
         closing: shelfOf(p.c.closing, item.ingredientId),
@@ -794,10 +807,11 @@ export function buildSpan(input: {
   const companyUnchecked = tally()
   const companyRows = items.map((item) => {
     const id = item.ingredientId
-    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [] }
+    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], lateQty: 0 }
     let sold = 0
     const add = (b: BoughtPart) => {
       bought.qty += b.qty
+      bought.lateQty = (bought.lateQty ?? 0) + b.lateQty
       bought.spend += b.spend
       for (const label of b.unreadable) if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
       companyUnchecked.add(b.unchecked)

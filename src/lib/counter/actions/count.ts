@@ -287,7 +287,7 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
       where: { id: v.id, accountId: owner.accountId },
       select: { id: true, area: true, canonicalIngredientId: true, canonicalIngredient: { select: { recipeUnit: true } } },
     })
-    if (!item) return { ok: false, error: "That item isn't on your count list" }
+    if (!item) return { ok: false, error: "That item isn't on your inventory list" }
     const unit = item.canonicalIngredient.recipeUnit
     if (!unit) return { ok: false, error: "This ingredient has no recipe unit yet" }
     const r = resolveLayers(v.layers, unit)
@@ -297,7 +297,7 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
         where: { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, area: v.area, id: { not: item.id } },
         select: { id: true, active: true },
       })
-      if (clash?.active) return { ok: false, error: "It's already counted in that area" }
+      if (clash?.active) return { ok: false, error: "It's already on the list in that area" }
       if (clash) await prisma.countItem.delete({ where: { id: clash.id } })
     }
     await prisma.countItem.update({
@@ -322,7 +322,7 @@ export async function moveCountItem(input: { id: string; dir: "up" | "down" }): 
       where: { id: input.id, accountId: owner.accountId },
       select: { id: true, area: true },
     })
-    if (!item) return { ok: false, error: "That item isn't on your count list" }
+    if (!item) return { ok: false, error: "That item isn't on your inventory list" }
     const list = await prisma.countItem.findMany({
       where: { accountId: owner.accountId, area: { in: storedAreasFor(item.area) }, active: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -344,9 +344,9 @@ export async function removeCountItem(id: string): Promise<ActionResult> {
   try {
     const owner = await requireOwner()
     const res = await prisma.countItem.updateMany({ where: { id, accountId: owner.accountId }, data: { active: false } })
-    if (res.count === 0) return { ok: false, error: "That item isn't on your count list" }
+    if (res.count === 0) return { ok: false, error: "That item isn't on your inventory list" }
     revalidateCount()
-    return { ok: true, message: "Taken off the count" }
+    return { ok: true, message: "Taken off the inventory list" }
   } catch (err) {
     return fail(err)
   }
@@ -405,8 +405,8 @@ export async function setDraftSkipCount(storeId: string, skip: boolean): Promise
     // The whole section, not only Order: the Overview, the Shelf tab and the
     // store switcher read the same draft, so the switch moves their numbers too.
     revalidateCount()
-    return { ok: true, message: skip ? `Skipping this week's count for ${store.name}` : `Using the latest count for ${store.name}` }
+    return { ok: true, message: skip ? `Skipping this week's inventory for ${store.name}` : `Using the latest inventory for ${store.name}` }
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Could not change the count switch" }
+    return { ok: false, error: err instanceof Error ? err.message : "Could not change the inventory switch" }
   }
 }

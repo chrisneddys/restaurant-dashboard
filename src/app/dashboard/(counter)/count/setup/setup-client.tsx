@@ -28,7 +28,7 @@ export function SetupClient({ sections }: { sections: SectionSources<SetupSectio
   const { pending } = useCounterTransition()
   return (
     <>
-      <CountHead sub="What you count, where it lives, and how it comes in" />
+      <CountHead sub="What goes on the inventory, where it lives, and how it comes in" />
       <Section title="Sizes & list" meta={(d) => `${d.items.length} stops`} data={sections.setup} pending={pending} pad={false}>
         {(d) => <Setup data={d} />}
       </Section>
@@ -93,7 +93,7 @@ function Setup({ data }: { data: SetupData }) {
         <OutcomeLine outcome={outcome} />
         {data.items.length > 0 && (
           <p className="cw__sub">
-            New items start counted loose. Press Edit to add how it comes in — a case, then what&apos;s inside — so the count can be done the way the shelf looks.
+            New items start as loose amounts. Press Edit to add how it comes in — a case, then what&apos;s inside — so the inventory can be done the way the shelf looks.
           </p>
         )}
       </div>
@@ -146,7 +146,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             ))}
           </select>
         </label>
-        <span className="cw__sub">Recipes use {item.unit}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: the count is kept as typed and left out of the total.</span>
+        <span className="cw__sub">Recipes use {item.unit}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: what is entered is kept as typed and left out of the total.</span>
       </div>
       {rows.map((r, i) => {
         const lower = rows.slice(i + 1).map((x) => x.label.trim()).filter(Boolean)
@@ -165,7 +165,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             </select>
             <label>
               <input type="checkbox" checked={r.quarters} onChange={(e) => set(i, { quarters: e.target.checked })} />
-              count in quarters
+              enter in quarters
             </label>
             {rows.length > 1 && (
               <button type="button" className="cw__link" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>Remove</button>

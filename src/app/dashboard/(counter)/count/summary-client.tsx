@@ -27,9 +27,9 @@ import { CountHead } from "./count-ui"
  * difference at all, because one delivery's bill date moves it by hundreds of
  * dollars. Nothing is flagged good or bad.
  *
- * Page layout (DESIGN.md): the answer, then four blocks: the items (five, then
- * "Show all"), the stores, what needs you (three groups at most), and one fold
- * for how it is worked out. One client for the desk and the phone. Nothing on
+ * Page layout (DESIGN.md): the answer, then three blocks: one list that is
+ * the items (five, then "Show all") or the stores (`?view=stores`), what needs
+ * you (three groups at most), and one fold for how it is worked out. One client for the desk and the phone. Nothing on
  * this page is pinned: no `position: sticky` or `fixed`.
  */
 
@@ -46,11 +46,8 @@ export function SummaryClient({ sections }: { sections: SectionSources<BoughtVsS
         <Section bare title="Bought against sold" data={sections.summary} pending={pending}>
           {(d) => (d ? <Head view={d} asked={asked} /> : null)}
         </Section>
-        <Section title="Item by item" data={sections.summary} pending={pending}>
-          {(d) => (d ? <Items key={`${d.week}:${scopeOf(d, asked).id}`} scope={scopeOf(d, asked)} /> : null)}
-        </Section>
-        <Section bare title="Stores" data={sections.summary} pending={pending} quietWhenEmpty quietWhenFailed>
-          {(d) => (d ? <Stores view={d} asked={asked} /> : null)}
+        <Section bare title="Item by item" data={sections.summary} pending={pending}>
+          {(d) => (d ? <Lists key={`${d.week}:${scopeOf(d, asked).id}`} view={d} asked={asked} /> : null)}
         </Section>
         <Section bare title="Needs you" data={sections.summary} pending={pending} quietWhenEmpty quietWhenFailed>
           {(d) => (d ? <Needs view={d} asked={asked} /> : null)}
@@ -92,12 +89,14 @@ function useLinks() {
   const pathname = usePathname() ?? ""
   const params = useSearchParams()
   const surface = useSurfaceHref()
-  const here = (next: { week?: string; store?: string | null }) => {
+  const here = (next: { week?: string; store?: string | null; view?: string | null }) => {
     const q = new URLSearchParams()
     const week = next.week ?? params.get("week")
     const store = next.store === undefined ? params.get("store") : next.store
+    const view = next.view === undefined ? params.get("view") : next.view
     if (week) q.set("week", week)
     if (store) q.set("store", store)
+    if (view) q.set("view", view)
     const s = q.toString()
     return s ? `${pathname}?${s}` : pathname
   }
@@ -161,7 +160,9 @@ const isMissingInventory = (r: BvsRow) => r.state === "needs_inventories" && !r.
 /** "Bought 25 cases, sold 21 cases", in one unit, with only what is known; then why the rest is not. */
 function happened(r: BvsRow): string {
   const parts: string[] = []
-  if (r.bought) parts.push(`Bought ${r.bought.kitchen}`)
+  // A surplus that the last week's deliveries cover is mostly stock on the shelf: say how much came then.
+  const late = r.kind === "four_weeks" && r.late && r.diff && r.diff.qty > 0 && r.late.qty >= r.diff.qty / 2 ? ` (${r.late.kitchen} of it in the last week)` : ""
+  if (r.bought) parts.push(`Bought ${r.bought.kitchen}${late}`)
   if (r.used && r.opening && r.closing) parts.push(`shelf went from ${r.opening.kitchen} to ${r.closing.kitchen}`)
   if (r.sold) parts.push(`${parts.length ? "sold" : "Sold"} ${r.sold.kitchen}`)
   const said = parts.length ? `${parts.join(", ")}.` : ""
@@ -192,6 +193,30 @@ const COLUMNS: RowsColumn<BvsRow>[] = [
   // The desk has room for it; on a phone the item's name keeps the width.
   { key: "kind", label: "What this is", slot: "hide", render: (r) => KIND_WORDS[r.kind] },
 ]
+
+/**
+ * The items, or the same figures store by store: two views of one block
+ * (`?view=stores`), so a phone shows one list at a time.
+ */
+function Lists({ view, asked }: { view: BvsView; asked: string | null }) {
+  const { here } = useLinks()
+  const scope = scopeOf(view, asked)
+  const picked = useSearchParams().get("view")
+  const byStore = scope.id === ALL && view.stores.length > 1
+  const stores = byStore && picked === "stores"
+  return (
+    <div className="cu-stack">
+      {byStore ? (
+        <Tabs
+          label="Show"
+          active={stores ? "stores" : "items"}
+          items={[{ key: "items", label: "By item", href: here({ view: null }) }, { key: "stores", label: "By store", href: here({ view: "stores" }) }]}
+        />
+      ) : null}
+      {stores ? <Stores view={view} asked={asked} /> : <Card><Items scope={scope} /></Card>}
+    </div>
+  )
+}
 
 function Items({ scope }: { scope: BvsScope }) {
   const [all, setAll] = useState(false)
@@ -237,10 +262,10 @@ function Stores({ view, asked }: { view: BvsView; asked: string | null }) {
     const inventory = week
       ? week.count ? `${doneSay(week.count)}.` : "This week's inventory is not in."
       : s.cut === "count" ? "Start and end inventory in." : ""
-    return { scope: s, inventory, href: here({ store: s.id }) }
+    return { scope: s, inventory, href: here({ store: s.id, view: null }) }
   })
   return (
-    <Card caption="Each store">
+    <Card>
       <div className="cu-stack">
         <Rows columns={STORE_COLUMNS} rows={rows} rowKey={(r) => r.scope.id} />
         {company.basisDollars !== null ? (

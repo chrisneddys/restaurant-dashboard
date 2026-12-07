@@ -110,7 +110,7 @@ function storeBar(store: { id: string; name: string }, read: StoreLines, ingredi
     typed: typed || null,
     day: saved ? dayLabel(saved.countedAt) : null,
     state: lines[0]?.state ?? "not_counted",
-    stateText: lines[0]?.stateText ?? "Not counted",
+    stateText: lines[0]?.stateText ?? "Not on an inventory",
     why: !saved ? "not_counted" : partial ? "no_size" : null,
     skip: read.skip,
   }

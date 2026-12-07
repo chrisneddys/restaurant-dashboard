@@ -34,7 +34,7 @@ import { useCountEntry } from "@/lib/counter/use-count-entry"
  */
 const LINE_COLUMNS: Column[] = [
   { key: "ingredient", label: "Ingredient" },
-  { key: "native", label: "Counted as", numeric: true },
+  { key: "native", label: "Entered as", numeric: true },
   { key: "qty", label: "In recipe units", numeric: true },
   { key: "cost", label: "Unit cost", numeric: true },
   { key: "value", label: "Value", numeric: true },
@@ -125,7 +125,7 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
             inputMode="decimal"
             disabled={!entry.open || finishing}
             value={values[r.ingredientId] ?? ""}
-            aria-label={`${r.name} counted, in ${r.unit}`}
+            aria-label={`${r.name} entered, in ${r.unit}`}
             placeholder={r.unit}
             onChange={(e) => setValue(r.ingredientId, e.target.value)}
             onBlur={() => commit(r)}
@@ -158,8 +158,8 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
 }
 
 const ASK_SUGGESTIONS = [
-  "What was counted in this session?",
-  "Why does this count have no variance?",
+  "What was entered in this session?",
+  "Why does this inventory have no variance?",
 ]
 
 export function CounterCountSessionClient({
@@ -175,7 +175,7 @@ export function CounterCountSessionClient({
 
   return (
     <>
-      <PageHead title={title} sub="Stock count" />
+      <PageHead title={title} sub="Inventory" />
 
       <Section bare title="The figures" data={sections.head} pending={pending}>
         {(h) => (
@@ -189,12 +189,12 @@ export function CounterCountSessionClient({
       </Section>
 
       <Section
-        title="What was counted"
+        title="What was entered"
         meta={(l) => l.meta}
         data={sections.lines}
         pending={pending}
         pad={false}
-        askAbout="what was counted in this session"
+        askAbout="what was entered in this session"
       >
         {(l) => (
           <>
@@ -237,7 +237,7 @@ export function CounterCountSessionClient({
           count that has already happened — and the manifest carries the
           allowance arguing why this one does. See `CountEntry`. */}
       <Section
-        title="Entering the count"
+        title="Entering the inventory"
         meta={(e) => e.meta}
         data={sections.entry}
         pending={pending}

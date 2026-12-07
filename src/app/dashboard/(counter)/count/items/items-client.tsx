@@ -285,7 +285,7 @@ function AllShelves({ data }: { data: ShelfData }) {
             </table>
           </div>
           <p className="iv-note">
-            &quot;Not counted&quot; is a blank on that store&apos;s last count, never a zero. Amounts use the sizes on file today.
+            &quot;Not on it&quot; is a blank on that store&apos;s last inventory, never a zero. Amounts use the sizes on file today.
           </p>
         </details>
       )}

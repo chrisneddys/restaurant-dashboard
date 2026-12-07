@@ -16,7 +16,7 @@ export default function CountsLoading() {
       <Section title="Variance" data={loading()}>
         {() => null}
       </Section>
-      <Section title="The count in progress" data={loading()}>
+      <Section title="The inventory in progress" data={loading()}>
         {() => null}
       </Section>
     </>

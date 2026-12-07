@@ -253,7 +253,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
               ? <strong className="txt">Not valued yet</strong>
               : <strong>{money(data.extraDollars)}</strong>}
           <span>
-            More counted than the numbers say, often a delivery whose invoice hasn&apos;t come in. Never netted against what went missing.
+            More on the shelf than the numbers say, often a delivery whose invoice hasn&apos;t come in. Never netted against what went missing.
             {h && h.items > 0 && data.extraUnpriced > 0 ? ` ${plural(data.extraUnpriced, "item")} found over with no price ${data.extraUnpriced === 1 ? "is" : "are"} not in the figure.` : ""}
           </span>
         </div>
@@ -265,7 +265,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
               ? <strong className="txt">Not valued yet</strong>
               : <strong>{money(data.thrownDollars)}</strong>}
           <span>
-            {plural(data.thrownEntries, "entry", "entries")} between the counts, on the items compared: everything the Waste tab counts as thrown out.
+            {plural(data.thrownEntries, "entry", "entries")} between the two inventories, on the items compared: everything the Waste tab treats as thrown out.
             {data.thrownUnpriced > 0 && data.thrownUnpriced < data.thrownEntries ? ` ${data.thrownUnpriced} without a price not added in.` : ""}
           </span>
         </div>
@@ -286,7 +286,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
           <summary>Show the working <span>One row per item: last inventory, delivered, sold, logged</span></summary>
           <Working data={data} />
           <p>
-            Every row adds across: last count + delivered − sales used − thrown out − theft and sent back = should have. The figures above are those rows summed{data.offReportEntries > 0 ? `; ${plural(data.offReportEntries, "more entry", "more entries")} (${offReportValue(data)}) ${data.offReportEntries === 1 ? "was" : "were"} logged against items not compared, so ${data.offReportEntries === 1 ? "it is" : "they are"} on no row` : ""}. &quot;Sales used&quot; is every item sold times its recipe. Extras and &quot;no cheese&quot; changes aren&apos;t in it yet, so a small gap on cheese or sauce is expected. Shortages and extras are never netted against each other.
+            Every row adds across: last inventory + delivered − sales used − thrown out − theft and sent back = should have. The figures above are those rows summed{data.offReportEntries > 0 ? `; ${plural(data.offReportEntries, "more entry", "more entries")} (${offReportValue(data)}) ${data.offReportEntries === 1 ? "was" : "were"} logged against items not compared, so ${data.offReportEntries === 1 ? "it is" : "they are"} on no row` : ""}. &quot;Sales used&quot; is every item sold times its recipe. Extras and &quot;no cheese&quot; changes aren&apos;t in it yet, so a small gap on cheese or sauce is expected. Shortages and extras are never netted against each other.
           </p>
         </details>
       )}
@@ -411,7 +411,7 @@ function AllStores({ data }: { data: ReportView }) {
           aside={data.total.dollars !== null ? "nobody logged where it went" : undefined}
         >
           <p className="iv-cover-t">
-            Each store is compared between its own two most recent finished counts, so the dates differ.
+            Each store is compared between its own two most recent finished inventories, so the dates differ.
             {waiting.length > 0 ? ` ${waiting.join(" and ")} ${waiting.length === 1 ? "needs" : "need"} two inventories and ${waiting.length === 1 ? "is" : "are"} not in the figure.` : ""}
           </p>
         </Hero>

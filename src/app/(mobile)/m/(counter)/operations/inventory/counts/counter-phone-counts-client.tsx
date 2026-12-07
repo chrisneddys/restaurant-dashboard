@@ -39,11 +39,11 @@ export function CounterPhoneCountsClient({
           state, including before that data exists". `Section bare` emits no
           DOM of its own, so the ready-state markup is unchanged. */}
       <div>
-        <h2 className="mtitle">Stock counts</h2>
-        <Section bare title="Stock counts" data={sections.headline} pending={pending}>
+        <h2 className="mtitle">Past inventories</h2>
+        <Section bare title="Past inventories" data={sections.headline} pending={pending}>
           {(h) => (
             <p className="msub">
-              Last count {h.cells[0].value} · {h.cells[0].delta}
+              Last inventory {h.cells[0].value} · {h.cells[0].delta}
             </p>
           )}
         </Section>
@@ -75,7 +75,7 @@ export function CounterPhoneCountsClient({
             className="mbtn mbtn--primary"
             href={p.href ?? "/m/count/walk"}
           >
-            {p.href ? "Resume the count" : "Start a count"}
+            {p.href ? "Carry on the inventory" : "Start an inventory"}
           </Link>
         )}
       </Section>

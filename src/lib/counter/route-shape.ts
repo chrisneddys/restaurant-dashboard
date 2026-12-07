@@ -197,7 +197,7 @@ const PHONE_TRAILS: readonly {
   {
     match: /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,
     href: "/m/operations/inventory/counts",
-    label: "Stock counts",
+    label: "Past inventories",
   },
   {
     match: /^\/m\/operations\/vendors\/[^/]+\/?$/,

@@ -49,7 +49,7 @@ function Restock({ data }: { data: DraftData }) {
       <div className="cw-pad rs-lead">
         <p className="rs-lead__say">
           {lines === 0
-            ? `${data.store.name} has enough of everything counted to last ${data.coverDays === DEFAULT_COVER_DAYS ? "until the next order" : `${data.coverDays} days`} after it arrives.`
+            ? `${data.store.name} has enough of everything on the inventory to last ${data.coverDays === DEFAULT_COVER_DAYS ? "until the next order" : `${data.coverDays} days`} after it arrives.`
             : `On the next order, ${data.store.name} needs ${lines} ${lines === 1 ? "item" : "items"} from ${data.vendors.length} ${data.vendors.length === 1 ? "vendor" : "vendors"}${urgent > 0 ? `. ${urgent} can't wait: order ${urgent === 1 ? "it" : "them"} today` : ""}.`}
         </p>
         {lines > 0 && (
@@ -82,12 +82,12 @@ function Restock({ data }: { data: DraftData }) {
           <div className="cw-pad">
             {data.notCounted.length > 0 && (
               <p className="cw__sub">
-                {data.store.skip ? "No count from before the last 7 days, so no draft" : `Not counted at ${data.store.name} yet, so no draft`}: {data.notCounted.join(", ")}.{" "}
+                {data.store.skip ? "No inventory from before the last 7 days, so no draft" : `Not on an inventory at ${data.store.name} yet, so no draft`}: {data.notCounted.join(", ")}.{" "}
                 <CountLink storeId={data.store.id} />
               </p>
             )}
             {data.belowZero.length > 0 && (
-              <p className="cw__sub">On hand reads below zero, so count these again before ordering: {data.belowZero.join(", ")}.</p>
+              <p className="cw__sub">On hand reads below zero, so do these again before ordering: {data.belowZero.join(", ")}.</p>
             )}
           </div>
         </details>
@@ -100,11 +100,11 @@ function Restock({ data }: { data: DraftData }) {
 
 function CountLink({ storeId }: { storeId: string }) {
   const href = useSurfaceHref()
-  return <Link href={href(`/dashboard/count/walk?store=${storeId}`)}>Start a count</Link>
+  return <Link href={href(`/dashboard/count/walk?store=${storeId}`)}>Start an inventory</Link>
 }
 
 function StockList({ rows }: { rows: StockRow[] }) {
-  if (rows.length === 0) return <p className="cw__sub cw-pad">Nothing on the menu uses a counted item yet.</p>
+  if (rows.length === 0) return <p className="cw__sub cw-pad">Nothing on the menu uses an item on the inventory yet.</p>
   return (
     <div className="rs-stock">
       <div className="rs-srow rs-srow--head" aria-hidden>
@@ -165,7 +165,7 @@ function DraftPanel({ data }: { data: DraftData }) {
             </button>
           ))}
         </div>
-        {data.covered > 0 && <p className="cw__sub">{data.covered} counted {data.covered === 1 ? "item has" : "items have"} enough and {data.covered === 1 ? "is" : "are"} left off.</p>}
+        {data.covered > 0 && <p className="cw__sub">{data.covered} {data.covered === 1 ? "item on the inventory has" : "items on the inventory have"} enough and {data.covered === 1 ? "is" : "are"} left off.</p>}
       </div>
       {data.vendors.length === 0 && <p className="cw__sub cw-pad">Nothing to order right now.</p>}
       {data.vendors.map((v) => (
@@ -210,10 +210,10 @@ function VendorCard({ vendor: v, store }: { vendor: DraftVendor; store: string }
             </span>
             <span className={`cd-item__facts ${r.stale ? "cd-item__stale" : ""}`}>
               {r.counted}
-              {r.stale ? ". A count was skipped, so on hand is rolled forward from then using invoices and sales, and may be further off." : ""}
+              {r.stale ? ". An inventory was skipped, so on hand is rolled forward from then using invoices and sales, and may be further off." : ""}
             </span>
             {r.needCaseSize && <span className="cd-item__facts">No case size set, so this is in {r.unit}. Set it on the ingredient page.</span>}
-            {r.partial && <span className="cd-item__facts">Some deliveries since the count need a case size, so on hand may read low.</span>}
+            {r.partial && <span className="cd-item__facts">Some deliveries since the inventory need a case size, so on hand may read low.</span>}
             <details>
               <summary>How this was worked out</summary>
               <p>{r.how}</p>
@@ -238,16 +238,16 @@ function SkipSwitch({ data }: { data: DraftData }) {
   }
   return (
     <details className="rs-fold" open={data.store.skip}>
-      <summary>Test: skip this week&apos;s count · {data.store.skip ? "On" : "Off"}</summary>
+      <summary>Test: skip this week&apos;s inventory · {data.store.skip ? "On" : "Off"}</summary>
       <div className="cw-pad">
         <div className="cd-switch">
           <span>
-            <b>Skip this week&apos;s count at {data.store.name}: {data.store.skip ? "On" : "Off"}</b>
+            <b>Skip this week&apos;s inventory at {data.store.name}: {data.store.skip ? "On" : "Off"}</b>
             <br />
             <small style={{ color: "var(--ink-2)" }}>
               {data.store.skip
-                ? "Counts from the last 7 days are left out. On hand is rolled forward from the count before."
-                : "Using the latest count. Turn on to see what the order would be without it."}
+                ? "Inventories from the last 7 days are left out. On hand is rolled forward from the inventory before."
+                : "Using the latest inventory. Turn on to see what the order would be without it."}
             </small>
           </span>
           <button

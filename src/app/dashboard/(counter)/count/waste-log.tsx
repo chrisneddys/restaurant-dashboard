@@ -90,8 +90,8 @@ export function WasteLog({ data, base }: { data: WasteData; base: "/dashboard/co
   if (data.items.length === 0) {
     return (
       <div className="cw">
-        <p className="cw__sub">Waste is logged against the items on your count list, and that list is empty.</p>
-        <Link className="cw__btn cw__btn--primary" href={href("/dashboard/count/setup")}>Set up the count list</Link>
+        <p className="cw__sub">Waste is logged against the items on your inventory list, and that list is empty.</p>
+        <Link className="cw__btn cw__btn--primary" href={href("/dashboard/count/setup")}>Set up the inventory list</Link>
       </div>
     )
   }
@@ -139,7 +139,7 @@ export function WasteLog({ data, base }: { data: WasteData; base: "/dashboard/co
             </div>
           </div>
           {item.layers.length > 1 && (
-            <div className="cw__chips" role="group" aria-label="Counted in">
+            <div className="cw__chips" role="group" aria-label="Kept in">
               {item.layers.map((l, i) => (
                 <button key={l.label} type="button" className="cw__chip" aria-pressed={layer === i} onClick={() => setLayer(i)}>
                   {l.label}
@@ -164,7 +164,7 @@ export function WasteLog({ data, base }: { data: WasteData; base: "/dashboard/co
 
       <OutcomeLine outcome={outcome} />
       <div className="cw__foot cw__foot--stick cw-item-foot">
-        <Link className="cw__btn" href={`${base}/walk?store=${data.store.id}`}>Back to the count</Link>
+        <Link className="cw__btn" href={`${base}/walk?store=${data.store.id}`}>Back to the inventory</Link>
         <button {...actMarks(stateOf("save"))} type="button" className="cw__btn cw__btn--primary" disabled={busy} onClick={save}>
           {doneOf("save") ? `✓ ${doneOf("save")}` : "Save waste"}
         </button>

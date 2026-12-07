@@ -183,7 +183,7 @@ describe("loadCountEntry · copy", () => {
     const entry = await entrySection()
 
     expect(entry.note).toContain("Nothing here records an expected quantity")
-    expect(entry.note).toContain("finishing this count will not")
+    expect(entry.note).toContain("finishing this inventory will not")
     // The old copy: "Closing the count is what makes it count: the on-hand
     // model calibrates on completed counts" — which reads as "finish this one
     // and you get a variance". You do not; the NEXT one does.
@@ -197,7 +197,7 @@ describe("loadCountEntry · copy", () => {
     const entry = await entrySection()
 
     expect(entry.note).toContain("expected on the shelf")
-    expect(entry.note).toContain("last closed count on this store")
+    expect(entry.note).toContain("last closed inventory on this store")
   })
 })
 
@@ -310,7 +310,7 @@ describe("loadCountEntry · walks that must not be recorded", () => {
 
     const entry = await entrySection()
 
-    expect(entry.note).toContain("not for want of a closed count")
+    expect(entry.note).toContain("not for want of a closed inventory")
     expect(entry.note).toContain("do not all convert to the unit on the shelf")
     // The no-anchor sentence would be a false statement about this store.
     expect(entry.note).not.toContain("and there is none")
