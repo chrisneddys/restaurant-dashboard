@@ -71,14 +71,14 @@ describe("finishCount", () => {
 
   it("a second call that loses the race reports the count finished", async () => {
     tx.stockCount.updateMany.mockResolvedValue({ count: 0 })
-    expect(await finishCount("sc-1")).toEqual({ ok: false, error: "This count is already finished" })
+    expect(await finishCount("sc-1")).toEqual({ ok: false, error: "This inventory is already finished" })
   })
 
   it("refuses when another count for the store was finished this week while this one waited", async () => {
     tx.stockCount.findFirst.mockResolvedValue({ id: "other", countedAt: new Date(), countedByCrewMember: null, countedByUser: { name: "Owner" } })
     expect(await finishCount("sc-1")).toEqual({
       ok: false,
-      error: "This week's count for this store is already in. The next count opens Monday.",
+      error: "This week's inventory for this store is already in. The next one opens Monday.",
     })
     expect(tx.stockCount.updateMany).not.toHaveBeenCalled()
   })
@@ -89,7 +89,7 @@ describe("finishCount", () => {
       status: "COMPLETED",
       _count: { lines: 3 },
     } as never)
-    expect(await finishCount("sc-1")).toEqual({ ok: false, error: "This count is already finished" })
+    expect(await finishCount("sc-1")).toEqual({ ok: false, error: "This inventory is already finished" })
     expect(applyCalibrationUpdatesForCount).not.toHaveBeenCalled()
   })
 })

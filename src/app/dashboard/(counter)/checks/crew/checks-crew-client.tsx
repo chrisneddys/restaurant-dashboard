@@ -176,7 +176,7 @@ function CrewLine({
         <b>{c.name}</b>
         {c.email && <div className="ck-meta">{c.email}</div>}
         {c.phone && <div className="ck-meta">{formatUsPhone(c.phone)}</div>}
-        {c.active && c.canCount && <div className="ck-meta">Counts inventory</div>}
+        {c.active && c.canCount && <div className="ck-meta">Does inventory</div>}
       </td>
       <td>
         {c.active && c.pin ? (
@@ -231,7 +231,7 @@ function CrewLine({
               type="button"
               className="ck-link"
               disabled={busy}
-              title={c.canCount ? "Their PIN stops opening the inventory count." : "Their PIN will open the inventory count link."}
+              title={c.canCount ? "Their PIN stops opening inventory." : "Their PIN will open the inventory link."}
               onClick={() => run(() => setCrewCanCount({ crewId: c.id, canCount: !c.canCount }), undefined, "count")}
             >
               {c.canCount ? "Stop inventory" : "Allow inventory"}
@@ -241,9 +241,9 @@ function CrewLine({
             <a
               className="ck-link"
               href={smsHref(c.phone, countTextBody({ firstName: c.firstName, storeName, pin: c.pin, link: checkLink }))}
-              title="Opens Messages with the inventory count link and their PIN filled in. You press send."
+              title="Opens Messages with the inventory link and their PIN filled in. You press send."
             >
-              Text count link
+              Text inventory link
             </a>
           )}
           <button type="button" className="ck-link" onClick={() => setEditing(true)}>
