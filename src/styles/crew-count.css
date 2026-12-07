@@ -58,6 +58,7 @@
 .ckn__chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
 
 .ckb .ckc__col > .ckn__foot { margin-inline: 0; padding: 10px 16px max(10px, env(safe-area-inset-bottom, 0px)); margin-top: auto }
+.ckb .ckc__btn.ckn__store { min-height: 44px; font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; justify-content: flex-start; padding-inline: 12px }
 .ckn__err { min-height: 0; text-align: left; font-size: 14px; line-height: 1.3; padding: 2px 0 }
 .ckn__total { font-size: 15px }
 .ckb .ckc__btn.ckn__armed, .ckc__btn.ckn__armed { border-color: var(--bad); color: var(--bad) }

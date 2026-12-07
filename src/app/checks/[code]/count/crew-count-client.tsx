@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import { COUNT_TEXT, CountFlow, type CountApi, type CountText, type Lang } from "@/components/count-flow/count-flow"
 
@@ -38,6 +38,8 @@ function subscribeLang(onChange: () => void): () => void {
 }
 
 type Who = { pass: string; firstName: string }
+type OtherStore = { code: string; name: string }
+type PinAnswer = { pass?: string; firstName?: string; view?: CrewCountView; otherStores?: OtherStore[] }
 type Tx = CountText
 
 const FRACTIONS = [
@@ -57,7 +59,18 @@ async function post<R>(code: string, path: string, body: unknown): Promise<{ sta
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
 
-export function CrewCountClient({ code, storeName }: { code: string; storeName: string }) {
+export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code: string; storeName: string }) {
+  // The store being counted. It starts as the link's own store; a manager
+  // switched on at several stores can change it after the PIN.
+  const [at, setAt] = useState({ code: linkCode, storeName: linkStore })
+  const { code, storeName } = at
+  const [others, setOthers] = useState<OtherStore[]>([])
+  const [picking, setPicking] = useState(false)
+  const [switchError, setSwitchError] = useState("")
+  // Held in this page's memory only, like the pass, so changing store does
+  // not ask for the PIN again. Gone when the page closes.
+  const pin = useRef("")
+  const switching = useRef(false)
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang)
   const t = COUNT_TEXT[lang]
   const [who, setWho] = useState<Who | null>(null)
@@ -111,6 +124,33 @@ export function CrewCountClient({ code, storeName }: { code: string; storeName: 
     [code, pass],
   )
 
+  const signedIn = (w: Who, v: CrewCountView, more: OtherStore[], usedPin: string) => {
+    pin.current = usedPin
+    setNotice("")
+    setWho(w)
+    setOpened(v)
+    setOthers(more)
+  }
+
+  /** The same PIN, asked of the other store: it decides for itself whether to let them in. */
+  const goTo = async (to: OtherStore) => {
+    // One store at a time: a second tap while the first is answering is ignored.
+    if (switching.current) return
+    switching.current = true
+    setSwitchError("")
+    try {
+      const r = await post<PinAnswer>(to.code, "pin", { pin: pin.current })
+      if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : (r.body.error ?? t.offline))
+      setAt({ code: to.code, storeName: to.name })
+      signedIn({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin.current)
+      setPicking(false)
+    } catch {
+      setSwitchError(t.offline)
+    } finally {
+      switching.current = false
+    }
+  }
+
   return (
     <main className="ct-root ckc ckb ckn" lang={lang}>
       <div className="ckc__col">
@@ -128,24 +168,55 @@ export function CrewCountClient({ code, storeName }: { code: string; storeName: 
             code={code}
             t={t}
             notice={notice}
-            onOk={(w, v) => {
-              setNotice("")
-              setWho(w)
-              setOpened(v)
+            onOk={(w, v, more, usedPin) => {
+              signedIn(w, v, more, usedPin)
+              // Someone who counts several stores says which one first, so a
+              // count never lands on the wrong store by habit.
+              setPicking(more.length > 0)
             }}
           />
+        ) : picking ? (
+          <div className="ckn__review ckn-rise">
+            <h1>{t.whichStore}</h1>
+            {[{ code, name: storeName }, ...others].map((s) => (
+              <button
+                key={s.code}
+                type="button"
+                className={s.code === code ? "ckc__btn" : "ckc__btn ckc__btn--ghost"}
+                onClick={() => void goTo(s)}
+              >
+                {s.name}
+              </button>
+            ))}
+            <div className="ckc__err" role="alert">{switchError}</div>
+          </div>
         ) : (
-          <CountFlow
+          <>
+            {others.length > 0 && (
+              <button
+                type="button"
+                className="ckc__btn ckc__btn--ghost ckn__store"
+                onClick={() => {
+                  setSwitchError("")
+                  setPicking(true)
+                }}
+              >
+                {t.changeStore(storeName)}
+              </button>
+            )}
+            <CountFlow
             key={who.pass}
             t={t}
             firstName={who.firstName}
             initial={opened}
             api={api}
             onSignedOut={() => {
+              pin.current = ""
               setWho(null)
               setNotice(t.timedOut)
             }}
           />
+          </>
         )}
       </div>
     </main>
@@ -161,7 +232,7 @@ function Pin({
   code: string
   t: Tx
   notice: string
-  onOk: (w: Who, v: CrewCountView) => void
+  onOk: (w: Who, v: CrewCountView, others: OtherStore[], pin: string) => void
 }) {
   const [digits, setDigits] = useState("")
   const [error, setError] = useState("")
@@ -172,7 +243,7 @@ function Pin({
     setBusy(true)
     setError("")
     try {
-      const r = await post<{ pass?: string; firstName?: string; view?: CrewCountView }>(code, "pin", { pin })
+      const r = await post<PinAnswer>(code, "pin", { pin })
       if (r.status !== 200 || !r.body.pass || !r.body.view) {
         // A PIN that doesn't open the count is said in the person's language.
         setError(r.status === 401 ? t.pinWrong : (r.body.error ?? "That didn't work. Try again."))
@@ -181,7 +252,7 @@ function Pin({
         window.setTimeout(() => setShake(false), 400)
         return
       }
-      onOk({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view)
+      onOk({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin)
     } catch {
       setError(t.offline)
       setDigits("")
