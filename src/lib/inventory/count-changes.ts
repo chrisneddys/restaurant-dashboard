@@ -50,8 +50,8 @@ export function readChanges(breakdown: unknown): CountChange[] {
 }
 
 /** What a change is told once the count's week has turned over. */
-export const CHANGE_CLOSED = "This count can no longer be changed. A new week has started."
+export const CHANGE_CLOSED = "This inventory can no longer be changed. A new week has started."
 /** What a change is told when the count is not a sent one. */
-export const CHANGE_NOT_SENT = "Only a count that was sent can be changed this way."
+export const CHANGE_NOT_SENT = "Only an inventory that was sent can be changed this way."
 /** What a change is told when the item was set up differently after the count was sent. */
-export const CHANGE_SETUP = "This item's setup changed after the count was sent. Ask the owner to fix it."
+export const CHANGE_SETUP = "This item's setup changed after the inventory was sent. Ask the owner to fix it."

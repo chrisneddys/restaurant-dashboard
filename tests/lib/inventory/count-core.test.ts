@@ -296,7 +296,7 @@ describe("changing an item on a count that was sent", () => {
   it("is refused once the week has turned over", async () => {
     sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
     const r = await change([4, 1], [2, 1], new Date("2026-12-07T12:00:00Z"))
-    expect(r).toEqual({ ok: false, error: "This count can no longer be changed. A new week has started." })
+    expect(r).toEqual({ ok: false, error: "This inventory can no longer be changed. A new week has started." })
     expect(db.$transaction).not.toHaveBeenCalled()
   })
 
@@ -311,7 +311,7 @@ describe("changing an item on a count that was sent", () => {
   it("reaches the count only through the account, and for crew the store", async () => {
     open.mockResolvedValue(null)
     db.countItem.findFirst.mockResolvedValue(null)
-    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: "That count isn't on your account" })
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: "That inventory isn't on your account" })
     expect(open.mock.calls[0][0].where).toEqual({ id: "k1", store: { accountId: "acc1" }, storeId: "s1" })
     expect(db.countItem.findFirst.mock.calls[0][0].where).toMatchObject({ id: "ci1", accountId: "acc1" })
   })
@@ -327,7 +327,7 @@ describe("changing an item on a count that was sent", () => {
 
   it("refuses rather than drop another stop whose setup changed after sending", async () => {
     sent({ breakdown: { ci1: [2, 1], ci2: [1, 2, 3] }, qtyInRecipeUnit: 300 })
-    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: expect.stringMatching(/setup changed after the count was sent/) })
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: expect.stringMatching(/setup changed after the inventory was sent/) })
     expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
   })
 })

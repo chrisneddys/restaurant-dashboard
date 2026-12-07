@@ -39,7 +39,7 @@ describe("finding an item and getting back", () => {
   it("opens Find from an item, shows what was counted, and opens the item picked", async () => {
     const p = pretend({ saved: { coke: [2, 4] } })
     show(p)
-    fireEvent.click(screen.getByText("Keep counting"))
+    fireEvent.click(screen.getByText("Continue inventory"))
     await heading("Fries")
     fireEvent.click(screen.getByRole("button", { name: "Find" }))
     fireEvent.change(screen.getByLabelText("Find an item"), { target: { value: "co" } })
@@ -52,7 +52,7 @@ describe("finding an item and getting back", () => {
 
   it("goes back from Find to the item it was opened from", async () => {
     show(pretend())
-    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Start inventory"))
     fireEvent.click(screen.getByRole("button", { name: "Find" }))
     fireEvent.change(screen.getByLabelText("Find an item"), { target: { value: "zz" } })
     expect(screen.getByText("Nothing with that name. Check the spelling.")).toBeTruthy()
@@ -62,7 +62,7 @@ describe("finding an item and getting back", () => {
 
   it("steps back to the item before, and the first item has no item before it", async () => {
     show(pretend())
-    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Start inventory"))
     await heading("Fries")
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull()
     fireEvent.click(screen.getByText("Skip for now"))
@@ -120,7 +120,7 @@ describe("counting a room at a time", () => {
   it("keeps counting in the room the person is standing in", async () => {
     show(pretend({ saved: { fries: [3, 2] } }))
     fireEvent.click(tab(/^Drinks/))
-    fireEvent.click(screen.getByText("Keep counting"))
+    fireEvent.click(screen.getByText("Continue inventory"))
     await heading("Mexican Coke")
   })
 
@@ -139,7 +139,7 @@ describe("an item that is already counted", () => {
     fireEvent.click(tab(/^Drinks/))
     fireEvent.click(screen.getByText("Mexican Coke"))
     await heading("Mexican Coke")
-    expect(screen.getByText("You counted:")).toBeTruthy()
+    expect(screen.getByText("You entered:")).toBeTruthy()
     expect(screen.getByText("2 Cases · 4 Bottles")).toBeTruthy()
     // No boxes yet: nothing can be overwritten by a stray tap.
     expect(screen.queryByLabelText("Cases")).toBeNull()
@@ -216,7 +216,7 @@ describe("an item that is already counted", () => {
 
 describe("Saved, with Undo", () => {
   const saveFries = async (cases: string) => {
-    fireEvent.click(screen.getByText(/^(Start|Keep) counting$/))
+    fireEvent.click(screen.getByText(/^(Start|Continue) inventory$/))
     await heading("Fries")
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: cases } })
     fireEvent.click(screen.getByText("Save and next"))
@@ -264,7 +264,7 @@ describe("Saved, with Undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "All items" }))
     fireEvent.click(await screen.findByText("Fries"))
     await heading("Fries")
-    expect(screen.getByText("it was: Not counted")).toBeTruthy()
+    expect(screen.getByText("it was: Not done")).toBeTruthy()
     fireEvent.click(screen.getByText("Put back what it was"))
     await waitFor(() => expect(p.state.saved.fries).toBeUndefined())
       })
@@ -282,7 +282,7 @@ describe("Saved, with Undo", () => {
 
 describe("leaving a typed number unsaved", () => {
   const typeOnFries = async () => {
-    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Start inventory"))
     await heading("Fries")
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "3" } })
   }
@@ -296,7 +296,7 @@ describe("leaving a typed number unsaved", () => {
     expect(p.api.save).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("Save it"))
     await waitFor(() => expect(p.state.saved.fries).toEqual([3, 0]))
-    expect(await screen.findByText("1 of 6 counted")).toBeTruthy()
+    expect(await screen.findByText("1 of 6 done")).toBeTruthy()
   })
 
   it("throws it away only when told to", async () => {
@@ -311,11 +311,11 @@ describe("leaving a typed number unsaved", () => {
 
   it("does not ask when nothing was typed", async () => {
     show(pretend())
-    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Start inventory"))
     await heading("Fries")
     fireEvent.click(screen.getByRole("button", { name: "All items" }))
     expect(screen.queryByText("Save it")).toBeNull()
-    expect(await screen.findByText("0 of 6 counted")).toBeTruthy()
+    expect(await screen.findByText("0 of 6 done")).toBeTruthy()
   })
 })
 
@@ -325,13 +325,13 @@ describe("the last look before sending", () => {
   it("shows what was skipped first, then every counted item with its numbers", () => {
     const { syrup: _syrup, lettuce: _lettuce, ...some } = all
     show(pretend({ saved: some }))
-    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Finish inventory"))
     expect(screen.getByRole("heading", { name: "Check before you send" })).toBeTruthy()
-    expect(screen.getByText("2 items not counted yet")).toBeTruthy()
+    expect(screen.getByText("2 items not done yet")).toBeTruthy()
     const rows = screen.getAllByRole("button").map((b) => b.textContent ?? "")
     const at = (text: string) => rows.findIndex((r) => r.includes(text))
-    expect(screen.getByText("Not counted (2). Tap to count.")).toBeTruthy()
-    expect(screen.getByText("Counted (4). Tap to change.")).toBeTruthy()
+    expect(screen.getByText("Not done (2). Tap to enter.")).toBeTruthy()
+    expect(screen.getByText("Done (4). Tap to change.")).toBeTruthy()
     // Skipped items come before counted ones, whatever room they are in.
     expect(at("Lettuce")).toBeLessThan(at("Fries"))
     expect(at("Coke syrup")).toBeLessThan(at("Fries"))
@@ -344,20 +344,20 @@ describe("the last look before sending", () => {
     const { syrup: _syrup, ...some } = all
     const p = pretend({ saved: some })
     show(p)
-    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Finish inventory"))
     fireEvent.click(screen.getByText("Coke syrup"))
     await heading("Coke syrup")
     fireEvent.click(screen.getByLabelText("+ Boxes"))
     fireEvent.click(screen.getByText("Save"))
-    expect(await screen.findByText("Every item is counted.")).toBeTruthy()
-    expect(screen.getByText("Counted (6). Tap to change.")).toBeTruthy()
-    expect(screen.queryByText(/Not counted \(/)).toBeNull()
+    expect(await screen.findByText("Every item is done.")).toBeTruthy()
+    expect(screen.getByText("Done (6). Tap to change.")).toBeTruthy()
+    expect(screen.queryByText(/Not done \(/)).toBeNull()
   })
 
   it("changes a counted item from there", async () => {
     const p = pretend({ saved: all })
     show(p)
-    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Finish inventory"))
     fireEvent.click(screen.getByText("Mexican Coke"))
     fireEvent.click(screen.getByText("I found more"))
     fireEvent.click(screen.getByLabelText("+ Cases"))
@@ -369,16 +369,16 @@ describe("the last look before sending", () => {
   it("sends in one tap when everything is counted, and in two when something is not", async () => {
     const p = pretend({ saved: all })
     show(p)
-    fireEvent.click(screen.getByText("Finish the count"))
-    fireEvent.click(screen.getByText("Send the count"))
+    fireEvent.click(screen.getByText("Finish inventory"))
+    fireEvent.click(screen.getByText("Send inventory"))
     await waitFor(() => expect(p.api.finish).toHaveBeenCalledWith("count1"))
-    expect(await screen.findByText("Count sent")).toBeTruthy()
+    expect(await screen.findByText("Inventory sent")).toBeTruthy()
     cleanup()
 
     const { syrup: _syrup, ...some } = all
     const q = pretend({ saved: some })
     show(q)
-    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Finish inventory"))
     // The one obvious button is to count what is left.
     fireEvent.click(screen.getByText("Send it anyway"))
     expect(q.api.finish).not.toHaveBeenCalled()
@@ -386,11 +386,11 @@ describe("the last look before sending", () => {
     await waitFor(() => expect(q.api.finish).toHaveBeenCalledTimes(1))
   })
 
-  it("Count the rest opens the first skipped item", async () => {
+  it("Do the rest opens the first skipped item", async () => {
     const { lettuce: _lettuce, syrup: _syrup, ...some } = all
     show(pretend({ saved: some }))
-    fireEvent.click(screen.getByText("Finish the count"))
-    fireEvent.click(screen.getByText("Count the rest"))
+    fireEvent.click(screen.getByText("Finish inventory"))
+    fireEvent.click(screen.getByText("Do the rest"))
     await heading("Lettuce")
   })
 })
@@ -412,7 +412,7 @@ describe("the Spanish page", () => {
 
   it("says what one box holds in English too", async () => {
     show(pretend())
-    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Start inventory"))
     await heading("Fries")
     expect(screen.getByText("1 case = 6 bags")).toBeTruthy()
   })
@@ -429,10 +429,10 @@ describe("changing a count that was sent", () => {
 
   it("offers one button on the week's count, and nothing to count", () => {
     show(sentCount())
-    expect(screen.getByText("This week's count is in")).toBeTruthy()
+    expect(screen.getByText("This week's inventory is in")).toBeTruthy()
     expect(screen.getByText("Change an item")).toBeTruthy()
-    expect(screen.queryByText("Start counting")).toBeNull()
-    expect(screen.queryByText("Keep counting")).toBeNull()
+    expect(screen.queryByText("Start inventory")).toBeNull()
+    expect(screen.queryByText("Continue inventory")).toBeNull()
   })
 
   it("is not offered where changing is not wired", () => {
@@ -472,14 +472,14 @@ describe("changing a count that was sent", () => {
     show(sentCount())
     await openRolls()
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
-    fireEvent.click(screen.getByText("Counted wrong"))
+    fireEvent.click(screen.getByText("Entered it wrong"))
     fireEvent.click(screen.getByText("Save the change"))
     expect(await screen.findByRole("heading", { name: "Changed" })).toBeTruthy()
     expect(screen.getByRole("status").textContent).toBe("Potato rolls2 Cases · 1 Bag4 Cases · 1 Bag")
     fireEvent.click(screen.getByText("Change another item"))
     expect(await screen.findByText("4 Cases · 1 Bag · changed")).toBeTruthy()
     fireEvent.click(screen.getByText("Done"))
-    expect(screen.getByText("This week's count is in")).toBeTruthy()
+    expect(screen.getByText("This week's inventory is in")).toBeTruthy()
   })
 
   it("keeps it as it was on Cancel, and adds an item that was skipped", async () => {
@@ -502,12 +502,12 @@ describe("changing a count that was sent", () => {
   it("offers it straight after sending", async () => {
     const p = pretend({ saved: { fries: [3, 2], rolls: [2, 1], beef: [1, 0], lettuce: [1, 0], coke: [2, 4], syrup: [1] } })
     show(p)
-    fireEvent.click(screen.getByText("Finish the count"))
-    fireEvent.click(screen.getByText("Send the count"))
-    expect(await screen.findByText("Count sent")).toBeTruthy()
+    fireEvent.click(screen.getByText("Finish inventory"))
+    fireEvent.click(screen.getByText("Send inventory"))
+    expect(await screen.findByText("Inventory sent")).toBeTruthy()
     fireEvent.click(screen.getByText("Change an item"))
     expect(await screen.findByRole("heading", { name: "Which item?" })).toBeTruthy()
-    expect(screen.queryByText("This count was already sent.")).toBeNull()
+    expect(screen.queryByText("This inventory was already sent.")).toBeNull()
   })
 
   it("says so, and changes nothing, with no signal", async () => {

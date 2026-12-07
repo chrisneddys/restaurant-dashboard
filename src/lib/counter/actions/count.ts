@@ -81,7 +81,7 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   }
 }
 
-const CountValues = z.array(z.number().min(0, "Counts can't be negative").max(1_000_000)).max(4)
+const CountValues = z.array(z.number().min(0, "A number can't be negative").max(1_000_000)).max(4)
 const SaveItemInput = z.object({
   countId: z.string().min(1),
   countItemId: z.string().min(1),

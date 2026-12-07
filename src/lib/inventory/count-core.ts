@@ -234,7 +234,7 @@ export async function saveCountStop(
   else delete breakdown[item.id]
 
   const shelf = await shelfOf(prisma, { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, recipeUnit: ing.recipeUnit, stops: breakdown })
-  if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and count it again" }
+  if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and enter it again" }
   // Back to "not counted", and no other stop of this ingredient is counted: the line goes.
   if (Object.keys(shelf.kept).length === 0) {
     await prisma.stockCountLine.deleteMany({ where: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } })
@@ -320,10 +320,10 @@ export async function changeSentCount(
       select: { id: true, canonicalIngredientId: true, canonicalIngredient: { select: { name: true, recipeUnit: true } } },
     }),
   ])
-  if (!count) return { ok: false, error: "That count isn't on your account" }
+  if (!count) return { ok: false, error: "That inventory isn't on your account" }
   if (count.status !== "COMPLETED") return { ok: false, error: CHANGE_NOT_SENT }
   if (now.getTime() >= changeOpenUntil(count.countedAt).getTime()) return { ok: false, error: CHANGE_CLOSED }
-  if (!item) return { ok: false, error: "That item isn't on your count list" }
+  if (!item) return { ok: false, error: "That item isn't on your inventory list" }
   const unit = item.canonicalIngredient.recipeUnit
   if (!unit) return { ok: false, error: `${item.canonicalIngredient.name} has no recipe unit yet` }
 

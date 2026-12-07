@@ -25,7 +25,7 @@ const core = vi.hoisted(() => ({
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
   changeSentCount: vi.fn(),
-  CHANGE_CLOSED: "This count can no longer be changed. A new week has started.",
+  CHANGE_CLOSED: "This inventory can no longer be changed. A new week has started.",
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
   COUNT_MOVED: "Someone else just changed this item. Check it and try again.",

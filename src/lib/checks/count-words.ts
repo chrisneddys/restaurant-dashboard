@@ -97,3 +97,8 @@ export function nameMatches(name: string, typed: string): boolean {
   if (!q) return false
   return findKey(name).includes(q) || findKey(countNameEs(name) ?? "").includes(q)
 }
+
+/** Every Spanish word in this file, for the test that reads all of them. */
+export function everyWordEs(): string[] {
+  return [...Object.values(ITEMS), ...Object.values(UNITS).flat(), "Cajita", "Cajitas"]
+}
