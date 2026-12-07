@@ -77,9 +77,11 @@
 /* The owner's count, inside the dashboard: the same screens in a phone-width
    column, on Counter's own palette (the aliases are Counter's there). */
 .ckn--owner { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 480px; margin-inline: auto }
-.ckn--owner .ckn__foot { position: sticky; bottom: 0; background: var(--surface); padding: 10px 0; margin-top: auto }
-/* On a phone the tab bar is fixed over the bottom of the page: the buttons sit above it. */
-.ct-phone .ckn--owner .ckn__foot { bottom: calc(var(--m-bar-h) + env(safe-area-inset-bottom, 0px)); z-index: 30 }
+/* In the dashboard the buttons are NOT pinned: they come after the boxes, in
+   the page's own flow. Pinned above the phone's tab bar they covered the
+   second box (Bags, under Cases) and the page had no room left to scroll it
+   out from under them, so the owner could not reach it (2026-12-06). */
+.ckn--owner .ckn__foot { position: static; background: none; border-top: 0; padding: 4px 0 24px; margin-top: 0 }
 /* Counter's corners, where the crew page's brand is square. */
 .ckn--owner :is(.ckn__row, .ckn__box, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
 .ckn--owner .ckn__bar { border-radius: 5px }
