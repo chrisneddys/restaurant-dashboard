@@ -14,10 +14,8 @@ import {
   type ContextIngredient,
 } from "@/lib/inventory/store-inventory-context"
 import type { FigureProps, KvRow, MListRow, QueueItem, Row } from "@/components/counter"
+import { shortName } from "@/lib/checks/data"
 
-/** A count done with a crew PIN is shown under the crew member's name, not the owner's. */
-const crewName = (c: { firstName: string; lastName: string | null } | null | undefined): string | null =>
-  c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : null
 
 /**
  * Stock counts — `P.counts` and `P.countsession`
@@ -331,7 +329,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
       id: c.id,
       store: c.store?.name ?? "—",
       status: c.status,
-      by: crewName(c.countedByCrewMember) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
+      by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
       startedAt: c.startedAt,
       countedAt: c.countedAt,
       completedAt: c.completedAt,

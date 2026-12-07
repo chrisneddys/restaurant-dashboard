@@ -5,11 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
  * differs is the scope they pass, and a crew scope must pin the store.
  */
 
-const db = vi.hoisted(() => ({
-  stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
-  countItem: { findFirst: vi.fn(), findMany: vi.fn() },
-  stockCountLine: { findUnique: vi.fn(), upsert: vi.fn() },
-}))
+const db = vi.hoisted(() => {
+  const d = {
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
+    stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    countItem: { findFirst: vi.fn(), findMany: vi.fn() },
+    stockCountLine: { findUnique: vi.fn(), upsert: vi.fn() },
+  }
+  return d
+})
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 vi.mock("@/lib/inventory/calibration-update", () => ({ applyCalibrationUpdatesForCount: vi.fn() }))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
@@ -19,7 +24,10 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
 
 import { closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db))
+})
 
 describe("openCount", () => {
   it("joins the count already open this week", async () => {
@@ -39,6 +47,16 @@ describe("openCount", () => {
       countedByCrewMemberId: "c1",
       status: "IN_PROGRESS",
     })
+  })
+
+  it("takes the store's lock, looks again, and joins a count someone opened in between", async () => {
+    // Nothing open on the first look; by the time the lock is held, there is.
+    db.stockCount.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "theirs" })
+    expect(await openCount({ storeId: "s1", userId: "u1" })).toEqual({ id: "theirs", created: false })
+    expect(db.$executeRaw).toHaveBeenCalledTimes(1)
+    expect(db.$executeRaw.mock.calls[0][1]).toBe("stock-count:s1")
+    expect(db.stockCount.create).not.toHaveBeenCalled()
+    expect(db.stockCount.updateMany).not.toHaveBeenCalled()
   })
 
   it("records no crew member on an owner's own count", async () => {

@@ -25,6 +25,7 @@ const core = vi.hoisted(() => ({
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
   STALE_OPEN_DAYS: 7,
+  COUNT_CLOSED: "This count is already finished",
 }))
 vi.mock("@/lib/inventory/count-core", () => core)
 
@@ -74,7 +75,10 @@ beforeEach(() => {
   db.crewMember.findFirst.mockImplementation(
     async ({ where }: { where: { pin?: string; id?: string; canCount?: boolean; storeId: string } }) => {
       if (where.storeId !== store.id) return null
-      if (where.pin) return people[where.pin] ?? null
+      if (where.pin) {
+        const p = people[where.pin]
+        return p && (where.canCount === undefined || p.canCount === where.canCount) ? p : null
+      }
       const p = Object.values(people).find((x) => x.id === where.id)
       return p && (where.canCount === undefined || p.canCount === where.canCount) ? p : null
     },
@@ -99,11 +103,30 @@ describe("POST count/pin", () => {
     expect((await state(req("state", { pass: body.pass }), ctx)).status).toBe(200)
   })
 
-  it("turns away a right PIN that is not switched on, without a pass", async () => {
-    const res = await pin(req("pin", { pin: "1111" }), ctx)
-    expect(res.status).toBe(403)
-    expect((await res.json()).pass).toBeUndefined()
+  it("answers a crew PIN that is not switched on exactly like a wrong PIN", async () => {
+    const off = await pin(req("pin", { pin: "1111" }), ctx)
+    const wrong = await pin(req("pin", { pin: "0000" }), ctx)
+    expect(off.status).toBe(401)
+    expect(await off.json()).toEqual(await wrong.json())
     expect(loadCrewCount).not.toHaveBeenCalled()
+    // The lookup itself only finds people switched on for inventory.
+    expect(db.crewMember.findFirst.mock.calls[0][0].where).toMatchObject({ canCount: true, active: true })
+  })
+
+  it("paces a real PIN that cannot count like any other wrong PIN", async () => {
+    const ip = `10.8.${n}.1`
+    const dev = "00000000-0000-4000-8000-0000000000aa"
+    const call = () =>
+      pin(
+        new NextRequest("https://x.test/api/checks/van-nuys/count/pin", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": ip, cookie: `crew_dev=${dev}` },
+          body: JSON.stringify({ pin: "1111" }),
+        }),
+        ctx,
+      )
+    for (let i = 0; i < 5; i++) expect((await call()).status).toBe(401)
+    expect((await call()).status).toBe(429)
   })
 
   it("refuses a wrong PIN and a malformed one", async () => {
@@ -160,6 +183,22 @@ describe("POST count/save and count/finish", () => {
       { accountId: "acc1", storeId: store.id },
       { countId: "count1", countItemId: "ci1", values: [2, 0.5] },
     )
+  })
+
+  it("saves into the count the phone already holds, and opens nothing", async () => {
+    const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [1] }), ctx)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, countId: "count7" })
+    expect(core.openCount).not.toHaveBeenCalled()
+    expect(core.saveCountStop.mock.calls[0][1]).toMatchObject({ countId: "count7" })
+  })
+
+  it("does not start a new count when the one the phone holds was already sent", async () => {
+    core.saveCountStop.mockResolvedValue({ ok: false, error: "This count is already finished" })
+    const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [1] }), ctx)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ closed: true })
+    expect(core.openCount).not.toHaveBeenCalled()
   })
 
   it("passes a refusal from the count back in words", async () => {

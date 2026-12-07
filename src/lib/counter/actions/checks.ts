@@ -485,7 +485,8 @@ export async function setCrewActive(input: { crewId: string; active: boolean }):
     }
     await prisma.crewMember.update({
       where: { id: crew.id },
-      data: { active: false, inactiveReason: OWNER_OFF, pin: null },
+      // Inventory goes off with the PIN: turning them back on is a new PIN and a new decision.
+      data: { active: false, inactiveReason: OWNER_OFF, pin: null, canCount: false },
     })
     await revalidateChecks()
     return { ok: true, message: "Turned off. Their PIN no longer works." }

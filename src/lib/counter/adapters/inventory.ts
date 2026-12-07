@@ -14,10 +14,8 @@ import {
 } from "@/lib/counter/adapters/types"
 import { empty, mapReady, type SectionData } from "@/lib/counter/section-data"
 import type { CostBand, FigureProps, MoneyLine, Row } from "@/components/counter"
+import { shortName } from "@/lib/checks/data"
 
-/** A count done with a crew PIN is shown under the crew member's name, not the owner's. */
-const crewName = (c: { firstName: string; lastName: string | null } | null | undefined): string | null =>
-  c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : null
 
 /**
  * Inventory — `P.inventory`
@@ -377,7 +375,7 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
       countedAt: c.countedAt,
       status: c.status,
       lines: c._count.lines,
-      by: crewName(c.countedByCrewMember) ?? c.countedByUser.name ?? c.countedByUser.email ?? "someone",
+      by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser.name ?? c.countedByUser.email ?? "someone",
     })),
     anchoredAt: counts.find((c) => c.status === "COMPLETED")?.countedAt ?? null,
     windowFrom,

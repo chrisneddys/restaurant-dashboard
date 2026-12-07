@@ -15,8 +15,7 @@ import { readDevice, setDeviceCookie } from "@/lib/checks/crew-device"
  * the daily check's PIN step (`../../pin/route.ts`): the store's code names
  * the store, only that store's PINs work, and wrong PINs are paced by
  * `pin-guard.ts`. One more condition: the owner has switched this person on to
- * count. A right PIN that may not count is told so plainly, and is not charged
- * as a wrong PIN.
+ * count. A crew PIN that is not switched on is refused exactly like a wrong one.
  *
  * What the PIN buys is a crew pass of kind `inventory-count` and the blind
  * count list. The save and finish routes accept that pass and nothing else.
@@ -53,18 +52,19 @@ async function handle(
   }
 
   const now = new Date()
+  // Only people switched on for inventory are looked for. A crew PIN that is
+  // right but not switched on gets the same answer, and the same charge, as a
+  // wrong one: this route is open at every hour, and a different answer would
+  // tell anyone holding the link which PINs are real.
   const crew = await prisma.crewMember.findFirst({
-    where: { storeId: store.id, pin, active: true, store: { accountId: store.accountId } },
-    select: { id: true, firstName: true, lastName: true, canCount: true },
+    where: { storeId: store.id, pin, active: true, canCount: true, store: { accountId: store.accountId } },
+    select: { id: true, firstName: true, lastName: true },
   })
   if (!crew) {
     await chargeWrongPin(store, ip, device, now)
-    return NextResponse.json({ error: `That PIN isn't set up for ${store.name}.` }, { status: 401 })
-  }
-  if (!crew.canCount) {
     return NextResponse.json(
-      { error: "Your PIN isn't switched on for inventory. Ask your manager to turn it on." },
-      { status: 403 },
+      { error: `That PIN isn't switched on for inventory at ${store.name}. Ask your manager.` },
+      { status: 401 },
     )
   }
 

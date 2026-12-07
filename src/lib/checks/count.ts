@@ -3,7 +3,7 @@ import { countItems } from "@/lib/counter/adapters/count"
 import { STALE_OPEN_DAYS } from "@/lib/inventory/count-core"
 import { areaLabel, layersFor, valuesFit } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
-import { readCrewPass } from "./crew-session"
+import { COUNT_PASS_KIND, readCrewPass } from "./crew-session"
 import { shortName } from "./data"
 import type { CrewStore } from "./crew"
 
@@ -17,7 +17,7 @@ import type { CrewStore } from "./crew"
  * boxes to fill in. No expected amount, no last count, no cost and no totals
  * in recipe units, so there is no number to copy.
  */
-export const COUNT_PASS_KIND = "inventory-count"
+export { COUNT_PASS_KIND }
 
 export type CountCrew = { id: string; name: string; firstName: string }
 

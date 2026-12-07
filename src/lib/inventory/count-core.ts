@@ -21,6 +21,9 @@ import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/
 
 export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
 
+/** What a save or a finish is told when the count was already finished. */
+export const COUNT_CLOSED = "This count is already finished"
+
 /** Counts left open this long are dropped rather than resumed. */
 export const STALE_OPEN_DAYS = 7
 const DAY_MS = 86_400_000
@@ -44,28 +47,39 @@ export async function openCount(input: {
   crewMemberId?: string
 }): Promise<{ id: string; created: boolean }> {
   const cutoff = new Date(Date.now() - STALE_OPEN_DAYS * DAY_MS)
-  const open = await prisma.stockCount.findFirst({
-    where: { storeId: input.storeId, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
-    orderBy: { startedAt: "desc" },
-    select: { id: true },
-  })
+  const findOpen = (db: Pick<typeof prisma, "stockCount">) =>
+    db.stockCount.findFirst({
+      where: { storeId: input.storeId, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
+      orderBy: { startedAt: "desc" },
+      select: { id: true },
+    })
+  // Almost every call: the count is already open, and this is the only query.
+  const open = await findOpen(prisma)
   if (open) return { id: open.id, created: false }
-  // A count opened weeks ago and never finished is not this week's count.
-  await prisma.stockCount.updateMany({
-    where: { storeId: input.storeId, status: "IN_PROGRESS", startedAt: { lt: cutoff } },
-    data: { status: "ABANDONED" },
+  // Two people starting the same store's count at the same moment would each
+  // find none and each create one, splitting the count in two. The store's
+  // lock makes the second wait, look again, and join the first.
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${input.storeId}`}))`
+    const again = await findOpen(tx)
+    if (again) return { id: again.id, created: false }
+    // A count opened weeks ago and never finished is not this week's count.
+    await tx.stockCount.updateMany({
+      where: { storeId: input.storeId, status: "IN_PROGRESS", startedAt: { lt: cutoff } },
+      data: { status: "ABANDONED" },
+    })
+    const created = await tx.stockCount.create({
+      data: {
+        storeId: input.storeId,
+        countedByUserId: input.userId,
+        countedByCrewMemberId: input.crewMemberId ?? null,
+        countedAt: new Date(),
+        status: "IN_PROGRESS",
+      },
+      select: { id: true },
+    })
+    return { id: created.id, created: true }
   })
-  const created = await prisma.stockCount.create({
-    data: {
-      storeId: input.storeId,
-      countedByUserId: input.userId,
-      countedByCrewMemberId: input.crewMemberId ?? null,
-      countedAt: new Date(),
-      status: "IN_PROGRESS",
-    },
-    select: { id: true },
-  })
-  return { id: created.id, created: true }
 }
 
 /**
@@ -89,7 +103,7 @@ export async function saveCountStop(
       }),
     ])
     if (!count) return { ok: false, error: "That count isn't on your account" }
-    if (count.status !== "IN_PROGRESS") return { ok: false, error: "This count is already finished" }
+    if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
     if (!item) return { ok: false, error: "That item isn't on your count list" }
     const ing = item.canonicalIngredient
     if (!ing.recipeUnit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
@@ -164,7 +178,7 @@ export async function closeCount(scope: CountScope, countId: string): Promise<Co
       select: { id: true, status: true, _count: { select: { lines: true } } },
     })
     if (!count) return { ok: false, error: "That count isn't on your account" }
-    if (count.status !== "IN_PROGRESS") return { ok: false, error: "This count is already finished" }
+    if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
     if (count._count.lines === 0) return { ok: false, error: "Count at least one item first" }
     // Calibration reads the previous COMPLETED count, so its reads run while
     // this one is still IN_PROGRESS. Its writes and the status flip then
@@ -179,6 +193,6 @@ export async function closeCount(scope: CountScope, countId: string): Promise<Co
       })
       return done.count > 0
     })
-  if (!finished) return { ok: false, error: "This count is already finished" }
+  if (!finished) return { ok: false, error: COUNT_CLOSED }
   return { ok: true, id: count.id }
 }

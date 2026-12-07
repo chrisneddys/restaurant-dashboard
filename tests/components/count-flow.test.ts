@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest"
+import { cleanTyped, parseTyped, splitQuarters } from "@/components/count-flow/count-flow"
+
+/**
+ * What a typed count becomes. A slip here is stock that was on the shelf
+ * saved as zero, or a tray counted twice, with nothing on screen to show it.
+ */
+
+describe("cleanTyped", () => {
+  it("lets a loose box take one decimal point and reads a comma as one", () => {
+    expect(cleanTyped("2.5", false)).toBe("2.5")
+    expect(cleanTyped("2,5", false)).toBe("2.5")
+    expect(cleanTyped("2..5", false)).toBe("2.5")
+    expect(cleanTyped("1,5,3", false)).toBe("1.53")
+    expect(cleanTyped("12 cases", false)).toBe("12")
+    expect(cleanTyped("-4", false)).toBe("4")
+  })
+
+  it("keeps a box counted in quarters to whole numbers, so the chips are the only fraction", () => {
+    expect(cleanTyped("1.5", true)).toBe("1")
+    expect(cleanTyped("1,5", true)).toBe("1")
+    expect(cleanTyped("3", true)).toBe("3")
+    expect(cleanTyped("2,", true)).toBe("2")
+  })
+})
+
+describe("parseTyped", () => {
+  it("reads an empty box as nothing typed, never as zero", () => {
+    expect(parseTyped("")).toBeNull()
+    expect(parseTyped("  ")).toBeNull()
+    expect(parseTyped(undefined)).toBeNull()
+    expect(parseTyped("0")).toBe(0)
+  })
+
+  it("reads numbers, and flags anything else instead of saving zero", () => {
+    expect(parseTyped("12")).toBe(12)
+    expect(parseTyped("2.5")).toBe(2.5)
+    expect(parseTyped(".5")).toBe(0.5)
+    expect(parseTyped("3.")).toBe(3)
+    expect(parseTyped(".")).toBeNaN()
+    expect(parseTyped("2..5")).toBeNaN()
+    expect(parseTyped("1,000")).toBeNaN()
+  })
+})
+
+describe("splitQuarters", () => {
+  it("puts a saved number back as a whole part and a quarter", () => {
+    expect(splitQuarters(0)).toEqual({ whole: 0, frac: 0 })
+    expect(splitQuarters(3)).toEqual({ whole: 3, frac: 0 })
+    expect(splitQuarters(1.5)).toEqual({ whole: 1, frac: 0.5 })
+    expect(splitQuarters(0.75)).toEqual({ whole: 0, frac: 0.75 })
+  })
+
+  it("rounds a number that is not a quarter to the nearest one, carrying into the whole", () => {
+    expect(splitQuarters(1.9)).toEqual({ whole: 2, frac: 0 })
+    expect(splitQuarters(1.3)).toEqual({ whole: 1, frac: 0.25 })
+  })
+})

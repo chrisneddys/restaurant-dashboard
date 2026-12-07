@@ -236,6 +236,6 @@ export async function syncCrewFromHarri(storeId: string): Promise<CrewSyncResult
 async function deactivate(id: string, reason: string) {
   await prisma.crewMember.update({
     where: { id },
-    data: { active: false, inactiveReason: reason, pin: null },
+    data: { active: false, inactiveReason: reason, pin: null, canCount: false },
   })
 }
