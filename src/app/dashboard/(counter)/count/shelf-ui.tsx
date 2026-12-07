@@ -163,22 +163,22 @@ export function DaysBar({ line, barDays }: { line: ShelfLine; barDays: number })
 export function freshSay(shelf: StoreShelf): string {
   const c = shelf.coverage
   const last = shelf.lastCount
-  if (!last) return shelf.skip ? "No finished count from before the last 7 days." : "No finished count yet."
-  const older = last.older > 0 ? `, ${last.older} from older counts` : ""
-  return `Counted ${last.day}, ${last.ago} · ${c.counted} of ${c.lines} lines${older}`
+  if (!last) return shelf.skip ? "No finished inventory from before the last 7 days." : "No finished inventory yet."
+  const older = last.older > 0 ? `, ${last.older} from older inventories` : ""
+  return `Inventory done ${last.day}, ${last.ago} · ${c.counted} of ${c.lines} lines${older}`
 }
 
 /** The freshness line: how old the count is, and whether this week's is being skipped. */
 export function Fresh({ shelf }: { shelf: StoreShelf }) {
-  const skip = shelf.skip ? <Status tone="warn">Skipping this week&apos;s count</Status> : null
+  const skip = shelf.skip ? <Status tone="warn">Skipping this week&apos;s inventory</Status> : null
   // The skip is a switch on the Order tab; said here because it changes every figure on the page.
-  const skipSay = shelf.skip ? <span>Counts from the last 7 days are left out, here and on the draft order.</span> : null
+  const skipSay = shelf.skip ? <span>Inventories from the last 7 days are left out, here and on the draft order.</span> : null
   if (!shelf.lastCount) {
     return (
       <p className="iv-fresh">
-        <Status tone="off">Not counted</Status>
+        <Status tone="off">No inventory yet</Status>
         {skip}
-        <span>{shelf.skip ? `${shelf.name} has no finished count from before the last 7 days.` : `${shelf.name} has no finished count yet.`}</span>
+        <span>{shelf.skip ? `${shelf.name} has no finished inventory from before the last 7 days.` : `${shelf.name} has no finished inventory yet.`}</span>
         {skipSay}
       </p>
     )
@@ -186,7 +186,7 @@ export function Fresh({ shelf }: { shelf: StoreShelf }) {
   return (
     <p className="iv-fresh">
       {shelf.lastCount.stale
-        ? <Status tone="warn">Old count</Status>
+        ? <Status tone="warn">Old inventory</Status>
         : <Status tone="good">Fresh</Status>}
       {skip}
       <span>{freshSay(shelf)}</span>
@@ -198,10 +198,10 @@ export function Fresh({ shelf }: { shelf: StoreShelf }) {
 /** The "On the shelf" figure and exactly what it covers. */
 export function coverageSay(shelf: StoreShelf): string {
   const c = shelf.coverage
-  if (c.counted === 0) return `None of the ${c.lines} lines are counted yet.`
+  if (c.counted === 0) return `None of the ${c.lines} lines are on an inventory yet.`
   const parts = [`${c.valued} of ${c.lines} lines`]
   if (c.notValued > 0) parts.push(`${c.notValued} not valued yet`)
-  if (c.notCounted > 0) parts.push(`${c.notCounted} not counted`)
+  if (c.notCounted > 0) parts.push(`${c.notCounted} not on an inventory`)
   return `${parts.join(". ")}.`
 }
 
@@ -227,14 +227,14 @@ export function Tiles({ shelf }: { shelf: StoreShelf }) {
     <div className="iv-tri">
       <div className="iv-card iv-tile">
         <span className="iv-mono">On the shelf</span>
-        {c.dollars !== null ? <strong>{money(c.dollars)}</strong> : <strong className="txt">{c.counted === 0 ? "Not counted yet" : "Not valued yet"}</strong>}
+        {c.dollars !== null ? <strong>{money(c.dollars)}</strong> : <strong className="txt">{c.counted === 0 ? "No inventory yet" : "Not valued yet"}</strong>}
         <CoverBar shelf={shelf} />
         <span>
           {coverageSay(shelf)}
           {shelf.lastCount && c.dollars !== null
             ? shelf.lastCount.older > 0
-              ? ` Last counted ${shelf.lastCount.day}; ${shelf.lastCount.older} ${shelf.lastCount.older === 1 ? "line is" : "lines are"} from older counts.`
-              : ` As counted ${shelf.lastCount.day}.`
+              ? ` Last inventory ${shelf.lastCount.day}; ${shelf.lastCount.older} ${shelf.lastCount.older === 1 ? "line is" : "lines are"} from older ones.`
+              : ` As of the ${shelf.lastCount.day} inventory.`
             : ""}
         </span>
       </div>
@@ -242,7 +242,7 @@ export function Tiles({ shelf }: { shelf: StoreShelf }) {
         <span className="iv-mono">Went missing</span>
         {/* A figure only when something was compared and priced; otherwise words, never $0. */}
         {!g
-          ? <strong className="txt">Needs two counts</strong>
+          ? <strong className="txt">Needs two inventories</strong>
           : g.items === 0
             ? <strong className="txt">Nothing to compare</strong>
             : g.missingDollars === null
@@ -250,9 +250,9 @@ export function Tiles({ shelf }: { shelf: StoreShelf }) {
               : <strong>{money(g.missingDollars)}</strong>}
         <span>
           {!g
-            ? "Nothing to compare until this store is counted twice."
+            ? "Nothing to compare until this store has two inventories."
             : g.items === 0
-              ? `No item was counted on both ${g.from} and ${g.to}.`
+              ? `No item was on both the ${g.from} and ${g.to} inventories.`
               : `${g.items} ${g.items === 1 ? "item" : "items"} compared, ${g.from} to ${g.to}.${
                   g.missingDollars === null ? " None has a price yet." : g.unpriced > 0 ? ` ${g.unpriced} without a price not included.` : ""
                 }`}
@@ -283,7 +283,7 @@ export function PinnedActions({ shelf, children }: { shelf: StoreShelf | null; c
   return (
     <div className="iv-foot">
       <Link className="iv-btn iv-btn--ink" href={href(`/dashboard/count/walk${q}`)}>
-        {shelf ? (shelf.openCount !== null ? `Resume count · ${shelf.name}` : `Count ${shelf.name}`) : "Count a store"}
+        {shelf ? (shelf.openCount !== null ? `Resume inventory · ${shelf.name}` : `Do ${shelf.name}'s inventory`) : "Do an inventory"}
       </Link>
       {children ?? <Link className="iv-btn" href={href(`/dashboard/count/waste${log}`)}>Log waste</Link>}
     </div>

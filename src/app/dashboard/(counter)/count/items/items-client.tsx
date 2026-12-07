@@ -28,7 +28,7 @@ export function ItemsClient({ sections }: { sections: SectionSources<ShelfSectio
   const href = useSurfaceHref()
   return (
     <>
-      <CountHead sub="Every item, and what the last count found" />
+      <CountHead sub="Every item, and what the last inventory found" />
       <Section bare title="Items" data={sections.shelf} pending={pending}>
         {(d) =>
           d ? (
@@ -37,7 +37,7 @@ export function ItemsClient({ sections }: { sections: SectionSources<ShelfSectio
               {d.view === ALL_STORES ? <AllShelves data={d} /> : <OneShelf key={d.shelves[0].id} data={d} shelf={d.shelves[0]} />}
               {/* Past counts was a tab of its own until Inventory went to five. */}
               <p className="iv-quiet iv-pad">
-                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past counts, line by line</Link>
+                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
               </p>
             </>
           ) : null
@@ -80,7 +80,7 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
     requestAnimationFrame(() => document.getElementById(`iv-sec-${area}`)?.scrollIntoView({ block: "start", behavior: "smooth" }))
   }
 
-  // A link from the Overview's map names its section in the hash: open it.
+  // A link to a section of the shelf map names it in the hash: open it.
   // Once, for the hash the page arrived with.
   const openFromHash = useEffectEvent(() => {
     const area = window.location.hash.replace(/^#iv-sec-/, "")
@@ -92,9 +92,9 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
     return (
       <div className="iv iv--shelf">
         <section className="iv-card iv-lead" aria-label="Items">
-          <div className="iv-lead__n iv-lead__n--text"><strong>No count list yet</strong></div>
-          <Answer>Pick what you count and how it comes in, once, and it is here every week.</Answer>
-          <Link className="iv-btn iv-btn--primary" href={href("/dashboard/count/setup")}>Set up the count list</Link>
+          <div className="iv-lead__n iv-lead__n--text"><strong>No inventory list yet</strong></div>
+          <Answer>Pick what goes on the inventory and how it comes in, once, and it is here every week.</Answer>
+          <Link className="iv-btn iv-btn--primary" href={href("/dashboard/count/setup")}>Set up the inventory list</Link>
         </section>
       </div>
     )
@@ -139,8 +139,8 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
           const cov = shelfCoverage(all)
           const sub = [
             `${all.length} ${all.length === 1 ? "line" : "lines"}`,
-            cov.counted === 0 ? "not counted" : cov.notValued > 0 ? `${cov.notValued} not valued yet` : "all valued",
-            cov.counted > 0 && cov.notCounted > 0 ? `${cov.notCounted} not counted` : null,
+            cov.counted === 0 ? "not on an inventory" : cov.notValued > 0 ? `${cov.notValued} not valued yet` : "all valued",
+            cov.counted > 0 && cov.notCounted > 0 ? `${cov.notCounted} not on an inventory` : null,
           ].filter(Boolean).join(" · ")
           return (
             <details
@@ -164,7 +164,7 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
         })}
         {show !== "all" && (show === "order" ? toOrder : notValued) === 0 && (
           <p className="iv-quiet iv-card iv-pad">
-            {show === "order" ? "Nothing on the last count has to be ordered." : "Every counted line has a value."}
+            {show === "order" ? "Nothing on the last inventory has to be ordered." : "Every line on the inventory has a value."}
           </p>
         )}
       </div>
@@ -206,8 +206,8 @@ function Row({ line: l, store, barDays }: { line: ShelfLine; store: string; barD
         </p>
       )}
       {l.note && <p className="iv-it__x">{l.note}.</p>}
-      {l.from && <p className="iv-it__x">From the {l.from} count.</p>}
-      {l.last && <p className="iv-it__x">Last count, {l.last.day}: {l.last.typed}.</p>}
+      {l.from && <p className="iv-it__x">From the {l.from} inventory.</p>}
+      {l.last && <p className="iv-it__x">Last inventory, {l.last.day}: {l.last.typed}.</p>}
     </li>
   )
 }
@@ -239,14 +239,14 @@ function AllShelves({ data }: { data: ShelfData }) {
             <div className="iv-store__h">
               <b>{s.name}</b>
               {!s.lastCount
-                ? <Status tone="off">Not counted</Status>
+                ? <Status tone="off">No inventory yet</Status>
                 : s.lastCount.stale
-                  ? <Status tone="warn">Old count</Status>
+                  ? <Status tone="warn">Old inventory</Status>
                   : <Status tone="good">Fresh</Status>}
             </div>
-            {s.lines.length > 0 ? <MiniMap shelf={s} areas={data.areas} /> : <p className="iv-quiet">No count list yet.</p>}
+            {s.lines.length > 0 ? <MiniMap shelf={s} areas={data.areas} /> : <p className="iv-quiet">No inventory list yet.</p>}
             <p className="iv-store__m">
-              {s.skip ? "Skipping this week's count. " : ""}
+              {s.skip ? "Skipping this week's inventory. " : ""}
               {freshSay(s)}{s.lastCount ? "." : ""}
             </p>
             <div className="iv-store__btns">
@@ -296,8 +296,8 @@ function AllShelves({ data }: { data: ShelfData }) {
 }
 
 function SheetCell({ line: l }: { line: ShelfLine | null }) {
-  if (!l || l.state === "not_counted") return <td className="dim">Not counted</td>
-  const shown = l.typed ?? l.amount ?? "Counted"
+  if (!l || l.state === "not_counted") return <td className="dim">Not on it</td>
+  const shown = l.typed ?? l.amount ?? "On it"
   return (
     <td>
       <b>{shown}</b>{" "}

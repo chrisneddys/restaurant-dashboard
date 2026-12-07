@@ -120,9 +120,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "invoices", label: "Invoices", href: "/dashboard/invoices", icon: "FileText" },
       // "Stock on hand" used to sit under this as a second rail item reading
-      // the same counts. It is gone: `/dashboard/operations/inventory` now
-      // redirects to Inventory's Shelf (`src/proxy.ts`), and its past-counts
-      // pages are Inventory's "Past counts" tab.
+      // the same inventories. It is gone: `/dashboard/operations/inventory`
+      // now redirects to Inventory's Items tab (`src/proxy.ts`), and its
+      // past-inventories pages are reached from Items and Missing.
       { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
       { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
       { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck" },
@@ -191,6 +191,8 @@ export function isActive(item: NavItem, pathname: string): boolean {
 export interface SubNavItem {
   label: string
   href: string
+  /** Other paths this tab is lit on: pages reached from it that are not tabs themselves. */
+  also?: readonly string[]
 }
 
 /**
@@ -239,16 +241,17 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
  * Shelf and Count report were tabs until then; their addresses forward to
  * Items and Missing (`src/proxy.ts`).
  */
+/** Every past inventory, open and finished, and each one line by line. A tab until the five-tab rebuild. */
+export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
+
 export const COUNT_TABS: readonly SubNavItem[] = [
   { label: "Summary", href: "/dashboard/count" },
   { label: "Order", href: "/dashboard/count/orders" },
   { label: "Waste", href: "/dashboard/count/waste" },
   { label: "Missing", href: "/dashboard/count/missing" },
-  { label: "Items", href: "/dashboard/count/items" },
+  // Past inventories are reached from Items, so Items is lit on them.
+  { label: "Items", href: "/dashboard/count/items", also: [PAST_COUNTS_HREF] },
 ] as const
-
-/** Every count, open and finished, and each one line by line. A tab until the five-tab rebuild. */
-export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
 
 /** Invoices — the worklist, the full list, and what the prices did. */
 export const INVOICES_TABS: readonly SubNavItem[] = [
@@ -382,7 +385,7 @@ export function menuTab(label: "Catalog" | "Profit" | "Mix"): SubNavItem {
 // (Menu › Items) keeps its desk href rather than pointing at an `/m` route
 // that does not exist.
 const toPhone = (items: readonly SubNavItem[]): readonly SubNavItem[] =>
-  items.map((t) => ({ label: t.label, href: phoneHref(t.href) }))
+  items.map((t) => ({ label: t.label, href: phoneHref(t.href), ...(t.also ? { also: t.also.map(phoneHref) } : {}) }))
 
 export const PHONE_ALERT_TABS = toPhone(ALERT_TABS)
 export const PHONE_INGREDIENT_TABS = toPhone(INGREDIENT_TABS)

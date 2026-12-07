@@ -96,7 +96,7 @@ export const SHELF_STATE_LABEL: Record<ShelfState, string> = {
   ok: "Fine",
   in_stock: "In stock, no run-out date",
   cant_tell: "Can't tell yet",
-  not_counted: "Not counted",
+  not_counted: "No inventory yet",
 }
 
 /** States that belong on today's order. */

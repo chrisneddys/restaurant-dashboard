@@ -36,7 +36,7 @@ export function CountHead({
   return (
     <>
       <PageHead title="Inventory" sub={sub}>
-        <SubNav items={COUNT_TABS.map((t) => ({ ...t, href: href(t.href + q) }))} label="Inventory sections" />
+        <SubNav items={COUNT_TABS.map((t) => ({ ...t, href: href(t.href + q), also: t.also?.map(href) }))} label="Inventory sections" />
         {children}
       </PageHead>
       {switcher !== undefined && (
@@ -87,7 +87,7 @@ export function StoreSwitch({ data, allView = false }: { data: SwitcherData; all
     return `${pathname}?${q}`
   }
   const say = (n: number | null) =>
-    n === null ? <span>not counted</span> : <span><strong>{n}</strong> to order</span>
+    n === null ? <span>no inventory yet</span> : <span><strong>{n}</strong> to order</span>
   return (
     <nav className="iv-sw" aria-label="Store" ref={ref}>
       <Link

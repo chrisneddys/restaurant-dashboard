@@ -243,12 +243,15 @@
 /* Count's five tabs fit in one row on a phone; the caption is dropped there. */
 .ct-phone .pagehead:has(.seg[aria-label="Inventory sections"]) .sub{display:none}
 .ct-phone .pagehead .phactions:has(>.seg[aria-label="Inventory sections"]){width:100%;margin-left:0}
-/* Six sections since "Past counts" joined: two rows of three, like every
-   other phone tab row of five or more. A five-track row put the sixth on a
-   second line and pushed "Count report" past the screen edge at 320px; on
-   Past counts, outside a page head, the row ran 60px off the screen. */
-.ct-phone .seg[aria-label="Inventory sections"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
-.ct-phone .seg[aria-label="Inventory sections"]>*{padding-left:4px;padding-right:4px;text-align:center;justify-content:center}
+/* Five sections (Summary, Order, Waste, Missing, Items), one row of five equal
+   tracks, each a full 44px to tap. The longest labels are seven letters, which
+   fit a 360px screen at this size; a sixth tab would need a second row. Said
+   twice: the second selector outranks the general "five or more tabs sit in
+   two rows of three" rule in counter-components.css. */
+.ct-phone .seg[aria-label="Inventory sections"],
+.ct-phone .pagehead .seg[aria-label="Inventory sections"]:has(> :nth-child(5)){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;box-sizing:border-box}
+.ct-phone .seg[aria-label="Inventory sections"]>*,
+.ct-phone .pagehead .seg[aria-label="Inventory sections"]:has(> :nth-child(5))>*{min-height:44px;padding-left:2px;padding-right:2px;text-align:center;justify-content:center;display:flex;align-items:center;white-space:nowrap}
 
 /* Desk sheet */
 .cw-sheet{display:none}

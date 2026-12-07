@@ -66,6 +66,16 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/dashboard\/ask\/?$/,
   /^\/m\/ask\/?$/,
+  /*
+   * INVENTORY, BOTH SURFACES. Its pages pick their own time: Summary has its
+   * week tabs, Waste is the last 7 days, Missing runs between two
+   * inventories, Order and Items are the shelf as it stands. None reads
+   * `?range=`, so the bar's date chip sat beside Summary's week tabs and
+   * changed nothing. Every route under the section, the inventory walk and
+   * the sizes page included.
+   */
+  /^\/dashboard\/count(\/.*)?$/,
+  /^\/m\/count(\/.*)?$/,
   /^\/m\/more\/?$/,
   /^\/m\/settings\/?$/,
   /*

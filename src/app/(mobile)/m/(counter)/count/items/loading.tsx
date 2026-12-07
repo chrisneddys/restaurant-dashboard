@@ -8,7 +8,7 @@ import { loading } from "@/lib/counter/section-data"
 export default function Loading() {
   return (
     <>
-      <CountHead sub="Every item, and what the last count found" />
+      <CountHead sub="Every item, and what the last inventory found" />
       <Section bare title="Items" data={loading()}>
         {() => null}
       </Section>

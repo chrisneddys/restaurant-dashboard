@@ -43,7 +43,13 @@ export function SubNav({ items, label }: { items: readonly SubNavItem[]; label: 
           // "All stores" and "One store" both have to keep the range they are
           // read in, and comparing a pathname to an href with `?range=d30` on
           // the end would never match, so no tab would ever look pressed.
-          aria-current={pathname === item.href.split("?")[0] ? "page" : undefined}
+          aria-current={
+            pathname === item.href.split("?")[0] ||
+            // A page reached from this tab that is not a tab itself (a past inventory under Items).
+            item.also?.some((p) => pathname === p || pathname?.startsWith(`${p}/`))
+              ? "page"
+              : undefined
+          }
         >
           {item.label}
         </Link>

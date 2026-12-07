@@ -121,17 +121,17 @@ function build(
 describe("buildShelfLines", () => {
   it("says not counted, with no value, when the store has no finished count", () => {
     const [line] = build([item("fries")], [], draft(), { lastCountAt: null })
-    expect(line).toMatchObject({ state: "not_counted", dollars: null, typed: null, amount: null, notValued: null, from: null, note: "No finished count yet" })
+    expect(line).toMatchObject({ state: "not_counted", dollars: null, typed: null, amount: null, notValued: null, from: null, note: "No finished inventory yet" })
   })
 
   it("says not counted only for an item that has never been on a finished count", () => {
     const [line] = build([item("fries")], [])
-    expect(line).toMatchObject({ state: "not_counted", dollars: null, note: "Never on a finished count" })
+    expect(line).toMatchObject({ state: "not_counted", dollars: null, note: "Never on a finished inventory" })
   })
 
   it("says which counts it read when this week's count is being skipped", () => {
     const [line] = build([item("fries")], [], draft(), { skip: true })
-    expect(line).toMatchObject({ state: "not_counted", note: "Not on a count from before the last 7 days" })
+    expect(line).toMatchObject({ state: "not_counted", note: "Not on an inventory from before the last 7 days" })
   })
 
   it("is in stock, valued, with no run-out date when nothing on the menu uses it", () => {
@@ -198,7 +198,7 @@ describe("buildShelfLines", () => {
       }),
     )
     expect(lines[0]).toMatchObject({ state: "in_stock", from: null })
-    // Not "Not counted": the Order tab has it to order today, and so does the shelf.
+    // Not "No inventory yet": the Order tab has it to order today, and so does the shelf.
     expect(lines[1]).toMatchObject({ state: "order_now", from: "Tue, Nov 3", typed: "1 Cases", dollars: 45, order: "2 cases" })
     expect(toOrderNow(lines)).toBe(1)
     expect(shelfCoverage(lines)).toMatchObject({ lines: 2, counted: 2, notCounted: 0 })
@@ -226,7 +226,7 @@ describe("buildShelfLines", () => {
     )
     // Same state as the Order tab; still not valued, and still in "Set sizes".
     expect(line).toMatchObject({ state: "order_now", stateText: "Order today", order: "4 cases", dollars: null, notValuedWhy: "size", daysLeft: 2 })
-    expect(line.note).toBe("Draft order: 4 cases from Sysco. The latest count has a box with no size yet. Read from the Tue, Nov 3 count")
+    expect(line.note).toBe("Draft order: 4 cases from Sysco. The latest inventory has a box with no size yet. Read from the Tue, Nov 3 inventory")
   })
 
   it("points at the other shelf when the box with no size is there", () => {
@@ -239,12 +239,12 @@ describe("buildShelfLines", () => {
   })
 
   it("says to count again, not to set sizes, once every box has been given a size", () => {
-    // Counted with unsized trays; the trays were sized afterwards. The saved line is still a floor.
+    // Its amount is with unsized trays; the trays were sized afterwards. The saved line is still a floor.
     const [line] = build([item("lettuce", { layers: [...CASES, TRAYS_SIZED] })], [counted("lettuce", 30, [1, 3], { nativeUnit: "partial" })])
-    expect(line).toMatchObject({ state: "cant_tell", stateText: "Can't tell yet", typed: "1 Cases + 3 Trays", note: "Sized after this count. Count it again" })
+    expect(line).toMatchObject({ state: "cant_tell", stateText: "Can't tell yet", typed: "1 Cases + 3 Trays", note: "Sized after this inventory. Do it again" })
     // Not valued from today's sizes (1 case of 30 + 3 trays of 5 = 45): the saved line is a floor of 30,
     // and nothing on the page may disagree with it. Not in "Set sizes" either: it is one to count again.
-    expect(line).toMatchObject({ dollars: null, amount: null, notValuedWhy: "boxes", notValued: "A size or a box was changed after this count" })
+    expect(line).toMatchObject({ dollars: null, amount: null, notValuedWhy: "boxes", notValued: "A size or a box was changed after this inventory" })
   })
 
   /* ── On hand reads below zero ────────────────────────────────────────── */
@@ -254,7 +254,7 @@ describe("buildShelfLines", () => {
       stock: [stockRow("beef", "unknown", { daysLeft: null, orderAt: null })],
       reads: new Map([["beef", read(-12)]]),
     }))
-    expect(line).toMatchObject({ state: "cant_tell", belowZero: true, daysLeft: null, runsOut: null, note: "On hand reads below zero. Count it again" })
+    expect(line).toMatchObject({ state: "cant_tell", belowZero: true, daysLeft: null, runsOut: null, note: "On hand reads below zero. Do the inventory again" })
   })
 
   it("keeps a line counted at zero Out when sales since read it below zero, and says the draft has no line for it", () => {
@@ -264,7 +264,7 @@ describe("buildShelfLines", () => {
       reads: new Map([["lettuce", read(-3, { vendor: "Sysco" })]]),
     }))
     expect(line).toMatchObject({ state: "out", belowZero: true, order: null })
-    expect(line.note).toBe("On hand reads below zero since the count. A delivery may not be invoiced yet. Count it again")
+    expect(line.note).toBe("On hand reads below zero since the inventory. A delivery may not be invoiced yet. Do it again")
   })
 
   /* ── Nothing on the menu uses it ─────────────────────────────────────── */
@@ -272,7 +272,7 @@ describe("buildShelfLines", () => {
   it("is out, not in stock, once everything counted has been logged off", () => {
     const [line] = build([item("bags")], [counted("bags", 60, [2])], draft({ reads: new Map([["bags", read(0)]]) }))
     expect(line).toMatchObject({ state: "out", belowZero: false })
-    expect(line.note).toBe("Everything counted has been logged off since. No draft: nothing on the menu uses it, so the app can't size an order")
+    expect(line.note).toBe("Everything on the inventory has been logged off since. No draft: nothing on the menu uses it, so the app can't size an order")
   })
 
   /* ── Counts without boxes, and boxes changed since ───────────────────── */
@@ -280,7 +280,7 @@ describe("buildShelfLines", () => {
   it("hangs a count taken without boxes on the item's first stop, once", () => {
     const lines = build([item("fries", { id: "stop_a" }), item("fries", { id: "stop_b", area: "fridge" })], [counted("fries", 45, null)])
     expect(lines[0]).toMatchObject({ dollars: 67.5, typed: null, note: null })
-    expect(lines[1]).toMatchObject({ dollars: 0, note: "Counted with Frozen" })
+    expect(lines[1]).toMatchObject({ dollars: 0, note: "Its amount is with Frozen" })
     expect(lines.reduce((t, l) => t + (l.dollars ?? 0), 0)).toBe(67.5)
   })
 
@@ -303,7 +303,7 @@ describe("buildShelfLines", () => {
     expect(line).toMatchObject({ state: "ok", typed: "2 Cases", dollars: 90, notValuedWhy: null })
     expect(line.amount).toContain("60")
     expect(line.amount).not.toContain("120")
-    expect(line.note).toBe("A size or a box was changed after this count, so this is the total saved then")
+    expect(line.note).toBe("A size or a box was changed after this inventory, so this is the total saved then")
   })
 
   it("shows that saved total once when the item sits on two shelves", () => {
@@ -314,7 +314,7 @@ describe("buildShelfLines", () => {
     )
     expect(lines.map((l) => [l.typed, l.dollars])).toEqual([["2 Cases", 135], ["1 Cases", 0]])
     expect(lines[1].amount).toBeNull()
-    expect(lines[1].note).toBe("A size or a box was changed after this count: its amount is with Frozen")
+    expect(lines[1].note).toBe("A size or a box was changed after this inventory: its amount is with Frozen")
     expect(shelfCoverage(lines).dollars).toBe(90 * 1.5)
   })
 
@@ -342,7 +342,7 @@ describe("buildShelfLines", () => {
       draft({ reads: new Map([["fries", read(60)]]) }),
     )
     expect(lines[0]).toMatchObject({ state: "in_stock", dollars: 90, note: null })
-    expect(lines[1]).toMatchObject({ state: "in_stock", dollars: 0, typed: null, note: "Not on this count: added or changed since" })
+    expect(lines[1]).toMatchObject({ state: "in_stock", dollars: 0, typed: null, note: "Not on this inventory: added or changed since" })
   })
 
   /* ── The count before: what was typed last time ──────────────────────── */
@@ -575,9 +575,9 @@ describe("lastCountsSay — which stores have a count to trust, on All stores", 
       { name: "Van Nuys", lastCount: at("Nov 12", false) },
       { name: "Burbank", lastCount: at("Sep 3", true) },
       { name: "Glendale", lastCount: null },
-    ])).toBe("Recent count: Van Nuys (Nov 12). Old count: Burbank (Sep 3). Not counted yet: Glendale.")
+    ])).toBe("Recent inventory: Van Nuys (Nov 12). Old inventory: Burbank (Sep 3). No inventory yet: Glendale.")
   })
   it("says only what is true when every store is counted", () => {
-    expect(lastCountsSay([{ name: "Van Nuys", lastCount: at("Nov 12", false) }])).toBe("Recent count: Van Nuys (Nov 12).")
+    expect(lastCountsSay([{ name: "Van Nuys", lastCount: at("Nov 12", false) }])).toBe("Recent inventory: Van Nuys (Nov 12).")
   })
 })

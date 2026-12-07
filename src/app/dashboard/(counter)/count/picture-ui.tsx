@@ -103,7 +103,7 @@ export function TwoBars({ should, counted, unit }: { should: number; counted: nu
         <b>{q(should)} {unit}</b>
       </div>
       <div className="iv-two__r">
-        <span>Counted</span>
+        <span>Found</span>
         <HBar share={s.counted} />
         <b>{q(counted)} {unit}</b>
       </div>

@@ -38,7 +38,7 @@ export function MissingClient({ sections }: { sections: SectionSources<ReportPic
               {d.one ? <OneStore data={d.one} /> : <AllStores data={d} />}
               {/* Past counts was a tab of its own until Inventory went to five. */}
               <p className="iv-quiet iv-pad">
-                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>All counts, line by line</Link>
+                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
               </p>
             </div>
           ) : null
@@ -70,7 +70,7 @@ function OneStore({ data }: { data: ReportData }) {
   return (
     <div className="inv-stack">
       {data.counts.length > 1 && (
-        <nav className="iv-chips" aria-label="Count">
+        <nav className="iv-chips" aria-label="Inventory">
           {data.counts.slice(0, 8).map((c) => (
             <Link
               key={c.id}
@@ -86,20 +86,20 @@ function OneStore({ data }: { data: ReportData }) {
 
       {!data.current || !data.previous ? (
         <section className="iv-card iv-lead" aria-label="Went missing">
-          <div className="iv-lead__n iv-lead__n--text"><strong>Needs two counts</strong></div>
+          <div className="iv-lead__n iv-lead__n--text"><strong>Needs two inventories</strong></div>
           <Answer>
             {!data.current
-              ? `${data.store.name} has no finished count yet.`
+              ? `${data.store.name} has no finished inventory yet.`
               : data.counts.length > 1
-                ? `The ${data.current.label} count is the first one at ${data.store.name}, so it has nothing before it to compare with.`
-                : `${data.store.name} has one finished count, from ${data.current.label}.`}
+                ? `The ${data.current.label} inventory is the first one at ${data.store.name}, so it has nothing before it to compare with.`
+                : `${data.store.name} has one finished inventory, from ${data.current.label}.`}
             <small>
               {!data.current
-                ? "The first count is the starting point. The second one shows what should have been there and what went missing."
-                : "It is the starting point. The next finished count is compared against it, and this page fills in. Until then there is no dollar figure here."}
+                ? "The first inventory is the starting point. The second one shows what should have been there and what went missing."
+                : "It is the starting point. The next finished inventory is compared against it, and this page fills in. Until then there is no dollar figure here."}
             </small>
           </Answer>
-          <Link className="iv-btn iv-btn--ink" href={walk}>Count {data.store.name}</Link>
+          <Link className="iv-btn iv-btn--ink" href={walk}>Do {data.store.name}&apos;s inventory</Link>
         </section>
       ) : (
         <Compared data={data} from={data.previous.label} to={data.current.label} />
@@ -116,8 +116,8 @@ function OneStore({ data }: { data: ReportData }) {
 function coverageSay(c: GapCoverage): string {
   const parts: string[] = []
   if (c.noSize > 0) parts.push(`${c.noSize} ${c.noSize === 1 ? "has" : "have"} a box with no size yet.`)
-  if (c.notOnThis > 0) parts.push(`${c.notOnThis} ${c.notOnThis === 1 ? "was" : "were"} not on this count.`)
-  if (c.notOnLast > 0) parts.push(`${c.notOnLast} had no whole count before this one to start from.`)
+  if (c.notOnThis > 0) parts.push(`${c.notOnThis} ${c.notOnThis === 1 ? "was" : "were"} not on this inventory.`)
+  if (c.notOnLast > 0) parts.push(`${c.notOnLast} had no whole inventory before this one to start from.`)
   return parts.join(" ")
 }
 
@@ -140,12 +140,12 @@ function offRows(rows: GapRow[]): GapRow[] {
  */
 function changeVsBefore(change: GapChange, before: string): ReactNode {
   if (change.kind === "no_items_in_both") {
-    return `Not compared with ${before}: no item was compared both times (a partial recount, or the list changed), so there is no fair comparison.`
+    return `Not compared with ${before}: no item was compared both times (only part of the list was done, or the list changed), so there is no fair comparison.`
   }
   if (change.kind === "cant_tell") return `Not compared with ${before}: the items compared both times have no price on file.`
   const on = change.sameItems
     ? ""
-    : ` on the ${plural(change.items, "item")} compared both times. The two did not cover the same items (a partial recount, or the list changed), so the totals themselves are not compared`
+    : ` on the ${plural(change.items, "item")} compared both times. The two did not cover the same items (only part of the list was done, or the list changed), so the totals themselves are not compared`
   if (change.kind === "same") return <>The same as {before}{on}.</>
   return <><b>{money(change.dollars)} {change.kind}</b> than {before}{on}.</>
 }
@@ -180,15 +180,15 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
           label={`Went missing · ${from} → ${to}`}
           figure={figure}
           words={words}
-          aside={h && h.items > 0 && data.before ? changeVsBefore(data.before.change, `the counts before (${data.before.from} → ${data.before.to})`) : undefined}
+          aside={h && h.items > 0 && data.before ? changeVsBefore(data.before.change, `the inventories before (${data.before.from} → ${data.before.to})`) : undefined}
         >
           <p className="iv-cover-t">
             {!h || h.items === 0
-              ? `No item was counted on both ${from} and ${to}, so there is nothing to compare yet.`
+              ? `No item was on both the ${from} and ${to} inventories, so there is nothing to compare yet.`
               : h.missingDollars === null
                 ? `${plural(h.items, "item")} compared, and none has a price on file yet, so the gap has no dollar figure.`
                 : h.missingDollars > 0
-                  ? `Food that should have been on the shelf and was not, and that nobody logged. ${top.length ? `The biggest: ${top.join(", ")}.` : "It is all small gaps: every item was counted within 5% of what the numbers say, so no single item is short."}`
+                  ? `Food that should have been on the shelf and was not, and that nobody logged. ${top.length ? `The biggest: ${top.join(", ")}.` : "It is all small gaps: every item came in within 5% of what the numbers say, so no single item is short."}`
                   : "Nothing went missing that wasn't logged."}
             {h && h.missingDollars !== null && h.unpriced > 0 ? ` ${plural(h.unpriced, "compared item")} with no price ${h.unpriced === 1 ? "is" : "are"} not in the figure.` : ""}
           </p>
@@ -209,11 +209,11 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
 
         <section className="iv-card iv-rep__items" aria-label="Item by item">
           <div className="iv-card__h">
-            <b>Should have, and counted</b>
+            <b>Should have, and found</b>
             <span className="iv-mono">what is short first</span>
           </div>
           {data.rows.length === 0 ? (
-            <p className="iv-quiet iv-pad">No item was counted both times, so there is nothing to compare yet.</p>
+            <p className="iv-quiet iv-pad">No item was on both inventories, so there is nothing to compare yet.</p>
           ) : (
             <ul className="iv-list iv-list--two">
               {off.map((r) => (
@@ -237,7 +237,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
                     <b>{off.length > 0 ? `${plural(matching, "more item")}` : plural(matching, "item")}</b>
                     <Status tone="good">{matching === 1 ? "Matches" : "Match"}</Status>
                   </div>
-                  <p className="iv-it__x">Counted within 5% of what the numbers say. They are in the working below.</p>
+                  <p className="iv-it__x">Within 5% of what the numbers say. They are in the working below.</p>
                 </li>
               )}
             </ul>
@@ -254,7 +254,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
               : <strong>{money(data.extraDollars)}</strong>}
           <span>
             More counted than the numbers say, often a delivery whose invoice hasn&apos;t come in. Never netted against what went missing.
-            {h && h.items > 0 && data.extraUnpriced > 0 ? ` ${plural(data.extraUnpriced, "item")} counted over with no price ${data.extraUnpriced === 1 ? "is" : "are"} not in the figure.` : ""}
+            {h && h.items > 0 && data.extraUnpriced > 0 ? ` ${plural(data.extraUnpriced, "item")} found over with no price ${data.extraUnpriced === 1 ? "is" : "are"} not in the figure.` : ""}
           </span>
         </div>
         <div className="iv-card iv-tile">
@@ -283,7 +283,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
 
       {data.rows.length > 0 && (
         <details className="iv-card iv-fold">
-          <summary>Show the working <span>One row per item: last count, delivered, sold, logged</span></summary>
+          <summary>Show the working <span>One row per item: last inventory, delivered, sold, logged</span></summary>
           <Working data={data} />
           <p>
             Every row adds across: last count + delivered − sales used − thrown out − theft and sent back = should have. The figures above are those rows summed{data.offReportEntries > 0 ? `; ${plural(data.offReportEntries, "more entry", "more entries")} (${offReportValue(data)}) ${data.offReportEntries === 1 ? "was" : "were"} logged against items not compared, so ${data.offReportEntries === 1 ? "it is" : "they are"} on no row` : ""}. &quot;Sales used&quot; is every item sold times its recipe. Extras and &quot;no cheese&quot; changes aren&apos;t in it yet, so a small gap on cheese or sauce is expected. Shortages and extras are never netted against each other.
@@ -301,13 +301,13 @@ function Working({ data }: { data: ReportData }) {
         <thead>
           <tr>
             <th>Item</th>
-            <th>Last count</th>
+            <th>Last inventory</th>
             <th>+ Delivered</th>
             <th>− Sales used</th>
             <th>− Thrown out</th>
             <th>− Theft, sent back</th>
             <th>= Should have</th>
-            <th>You counted</th>
+            <th>This inventory</th>
             <th>Missing</th>
           </tr>
         </thead>
@@ -320,13 +320,13 @@ function Working({ data }: { data: ReportData }) {
                   <b>{r.name}</b>
                   {r.partial ? <><br /><small style={{ color: "var(--ink-2)" }}>Some deliveries need a case size</small></> : null}
                 </td>
-                <td data-label="Last count">{q(r.last)} {r.unit}</td>
+                <td data-label="Last inventory">{q(r.last)} {r.unit}</td>
                 <td data-label="+ Delivered">{q(r.delivered)}</td>
                 <td data-label="− Sales used">{q(r.used)}</td>
                 <td data-label="− Thrown out">{q(r.thrown)}</td>
                 <td data-label="− Theft, sent back">{q(r.theft + r.returned)}</td>
                 <td data-label="= Should have">{q(r.should)}</td>
-                <td data-label="You counted">{q(r.counted)}</td>
+                <td data-label="This inventory">{q(r.counted)}</td>
                 <td data-label="Missing" className={v === "match" ? "ok" : v === "short" ? "miss" : ""}>
                   {v === "match"
                     ? "✓ matches"
@@ -395,9 +395,9 @@ function AllStores({ data }: { data: ReportView }) {
       label: s.name,
       share: shares[i],
       none: !g || g.missingDollars === null,
-      value: !g ? "Needs two counts" : figure,
+      value: !g ? "Needs two inventories" : figure,
       sub: !g
-        ? "One finished count or none, so there is nothing to compare yet."
+        ? "One finished inventory or none, so there is nothing to compare yet."
         : `${g.from} → ${g.to}, ${plural(g.items, "item")} compared${g.unpriced > 0 && g.missingDollars !== null ? `, ${g.unpriced} without a price not included` : ""}.`,
     }
   })
@@ -405,20 +405,20 @@ function AllStores({ data }: { data: ReportView }) {
     <div className="inv-stack">
       <div className="iv-cols">
         <Hero
-          label={`Went missing · latest two counts · ${data.total.stores} of ${n} stores`}
-          figure={data.total.dollars !== null ? money(data.total.dollars) : waiting.length === n ? "Needs two counts" : "Not valued yet"}
+          label={`Went missing · latest two inventories · ${data.total.stores} of ${n} stores`}
+          figure={data.total.dollars !== null ? money(data.total.dollars) : waiting.length === n ? "Needs two inventories" : "Not valued yet"}
           words={data.total.dollars === null}
           aside={data.total.dollars !== null ? "nobody logged where it went" : undefined}
         >
           <p className="iv-cover-t">
             Each store is compared between its own two most recent finished counts, so the dates differ.
-            {waiting.length > 0 ? ` ${waiting.join(" and ")} ${waiting.length === 1 ? "needs" : "need"} two counts and ${waiting.length === 1 ? "is" : "are"} not in the figure.` : ""}
+            {waiting.length > 0 ? ` ${waiting.join(" and ")} ${waiting.length === 1 ? "needs" : "need"} two inventories and ${waiting.length === 1 ? "is" : "are"} not in the figure.` : ""}
           </p>
         </Hero>
         <section className="iv-card" aria-label="Went missing, by store">
           <div className="iv-card__h">
             <b>Went missing, by store</b>
-            <span className="iv-mono">latest two counts</span>
+            <span className="iv-mono">latest two inventories</span>
           </div>
           <Bars rows={rows} label="Went missing, by store" />
           <p className="iv-note">Pick a store above for the item-by-item picture and the working.</p>

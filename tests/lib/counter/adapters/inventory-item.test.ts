@@ -274,7 +274,7 @@ describe("one item at one store", () => {
     ])
     expect(d.one).toMatchObject({ skip: true, counted: null, amount: null })
     // The shelf's own words for it.
-    expect(d.one?.lines[0].note).toBe("Not on a count from before the last 7 days")
+    expect(d.one?.lines[0].note).toBe("Not on an inventory from before the last 7 days")
     expect((await item("fries", "store_a")).one?.skip).toBe(false)
   })
 
