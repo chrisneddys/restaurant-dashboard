@@ -28,6 +28,8 @@ const Body = z.object({
   /** What the sent count showed on this phone (null: the item was not counted). */
   was: Values.nullable(),
   why: z.enum(["more", "wrong"]),
+  /** Names one tap, so the same request arriving twice records one change. */
+  requestId: z.string().min(8).max(64).optional(),
 })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {

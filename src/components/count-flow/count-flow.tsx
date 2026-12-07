@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
-import type { CountApi } from "./api"
+import { requestIdFor, type CountApi } from "./api"
 import type { CountText as Tx } from "./text"
 import { nameOf, savedOf, summary } from "./numbers"
 import { ItemScreen } from "./item-screen"
@@ -69,6 +69,7 @@ export function CountFlow({
   const [room, setRoom] = useState(() => (initial.items.find((i) => !i.values) ?? initial.items[0])?.area ?? "")
   const [lastId, setLastId] = useState<string | null>(null)
   const held = useRef(initial.countId)
+  const undoAttempt = useRef<{ what: string; id: string } | null>(null)
   // Undo, for this sitting: what each item held before this phone last saved
   // it (null: not counted), and the save the "Saved" bar is about.
   const [before, setBefore] = useState<Record<string, number[] | null>>({})
@@ -132,7 +133,8 @@ export function CountFlow({
     setUndoing(true)
     setUndoError("")
     try {
-      const r = await api.save({ countId, countItemId: id, values: back, was: now })
+      undoAttempt.current = requestIdFor(undoAttempt.current, JSON.stringify([id, back, now]))
+      const r = await api.save({ countId, countItemId: id, values: back, was: now, requestId: undoAttempt.current.id })
       if (r.ok) {
         setSaved((s) => {
           const { [id]: _gone, ...rest } = s

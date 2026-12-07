@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { COUNT_TEXT, CountFlow } from "@/components/count-flow/count-flow"
+import { requestIdFor } from "@/components/count-flow/api"
 import { findItems } from "@/components/count-flow/find"
 import { nextToCount, roomsOf } from "@/components/count-flow/list"
 import { ITEMS, pretend, type Pretend } from "./count-flow-kit"
@@ -162,7 +163,7 @@ describe("an item that is already counted", () => {
     expect(screen.getByText("2 Cases · 4 Bottles + 1 Case = 3 Cases · 4 Bottles")).toBeTruthy()
     fireEvent.click(screen.getByText("Add it"))
     await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(1))
-    expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [3, 4], was: [2, 4] })
+    expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [3, 4], was: [2, 4], requestId: expect.any(String) })
     expect(p.state.saved.coke).toEqual([3, 4])
   })
 
@@ -179,8 +180,46 @@ describe("an item that is already counted", () => {
     await waitFor(() => expect(p.state.saved.coke).toEqual([2, 5]))
     expect(p.api.save).toHaveBeenCalledTimes(1)
     // And the same request arriving twice (a retry on a bad signal) still adds once.
-    await p.api.save({ countId: "count1", countItemId: "coke", values: [2, 5], was: [2, 4] })
+    const sentOnce = p.api.save.mock.calls[0][0]
+    expect(await p.api.save(sentOnce)).toMatchObject({ ok: true })
     expect(p.state.saved.coke).toEqual([2, 5])
+  })
+
+  it("sends a retry under the same id, and a different add under a new one", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    p.api.save.mockRejectedValueOnce(new Error("no signal"))
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Bottles"))
+    fireEvent.click(screen.getByText("Add it"))
+    expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
+    // The same tap again: the same request, so a first try that did land is not added twice.
+    fireEvent.click(screen.getByText("Add it"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(2))
+    const [first, second] = p.api.save.mock.calls.map((c) => c[0].requestId)
+    expect(first).toBeTruthy()
+    expect(second).toBe(first)
+    expect(requestIdFor({ what: "a", id: first as string }, "b").id).not.toBe(first)
+    expect(requestIdFor({ what: "a", id: "kept-id-1" }, "a").id).toBe("kept-id-1")
+  })
+
+  it("is told when a second person found the very same amount: equal numbers are not taken for the same request", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    // Someone else added the same one case first.
+    p.state.saved.coke = [3, 4]
+    fireEvent.click(screen.getByText("Add it"))
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
+    expect(p.state.saved.coke).toEqual([3, 4])
+    // What is there now is shown, and the choice is theirs again.
+    expect(screen.getByText("3 Cases · 4 Bottles")).toBeTruthy()
+    expect(screen.getByText("I found more")).toBeTruthy()
   })
 
   it("does not add onto a number someone else changed in between: it shows theirs and says so", async () => {
@@ -192,7 +231,7 @@ describe("an item that is already counted", () => {
     fireEvent.click(screen.getByLabelText("+ Cases"))
     p.state.saved.coke = [5, 0]
     fireEvent.click(screen.getByText("Add it"))
-    expect(await screen.findByText("Someone else just changed this item. Check it and try again.")).toBeTruthy()
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
     expect(p.state.saved.coke).toEqual([5, 0])
     expect(screen.getByText("5 Cases")).toBeTruthy()
   })
@@ -236,7 +275,7 @@ describe("Saved, with Undo", () => {
     await saveFries("20")
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     await heading("Fries")
-    expect(p.api.save).toHaveBeenLastCalledWith({ countId: "count1", countItemId: "fries", values: null, was: [20, 0] })
+    expect(p.api.save).toHaveBeenLastCalledWith({ countId: "count1", countItemId: "fries", values: null, was: [20, 0], requestId: expect.any(String) })
     expect(p.state.saved.fries).toBeUndefined()
     expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("")
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
@@ -275,7 +314,7 @@ describe("Saved, with Undo", () => {
     await saveFries("20")
     p.state.saved.fries = [7, 0]
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
-    expect(await screen.findByText("Someone else just changed this item. Check it and try again.")).toBeTruthy()
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
     expect(p.state.saved.fries).toEqual([7, 0])
   })
 })
@@ -462,7 +501,7 @@ describe("changing a count that was sent", () => {
 
     fireEvent.click(screen.getByText("Found more"))
     fireEvent.click(screen.getByText("Save the change"))
-    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "rolls", values: [4, 1], was: [2, 1], why: "more" }))
+    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "rolls", values: [4, 1], was: [2, 1], why: "more", requestId: expect.any(String) }))
     // Never through the count's own save or finish.
     expect(p.api.save).not.toHaveBeenCalled()
     expect(p.api.finish).not.toHaveBeenCalled()
@@ -496,7 +535,20 @@ describe("changing a count that was sent", () => {
     fireEvent.click(screen.getByLabelText("+ Heads"))
     fireEvent.click(screen.getByText("Found more"))
     fireEvent.click(screen.getByText("Save the change"))
-    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "lettuce", values: [0, 1], was: null, why: "more" }))
+    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "lettuce", values: [0, 1], was: null, why: "more", requestId: expect.any(String) }))
+  })
+
+  it("shows what is there now when someone else changed the item first, and saves nothing of this one", async () => {
+    const p = sentCount()
+    show(p)
+    await openRolls()
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Found more"))
+    p.state.saved.rolls = [4, 1]
+    fireEvent.click(screen.getByText("Save the change"))
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
+    expect(screen.getByText("4 Cases · 1 Bag")).toBeTruthy()
+    expect(p.state.changed).toEqual([])
   })
 
   it("offers it straight after sending", async () => {

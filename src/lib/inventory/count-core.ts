@@ -8,7 +8,7 @@ import {
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { COUNT_CLOSED, COUNT_MOVED } from "@/lib/inventory/count-closed"
 import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
-import { CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
+import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, readApplied, readChanges, withApplied, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
 import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 
@@ -150,29 +150,25 @@ const sameValues = (a: ReadonlyArray<number> | null | undefined, b: ReadonlyArra
   (a == null && b == null) || (a != null && b != null && a.length === b.length && a.every((n, i) => n === b[i]))
 
 type Shelf = { kept: Record<string, number[]>; total: number; partial: boolean; note: string }
+type StopRow = { id: string; layers: unknown }
 
 /**
- * One ingredient's line from its stops. The same ingredient can be counted at
- * two stops (beef in the walk-in, pressed patties on the line), so the line's
- * total is every stop's shelf added together, each through its own layers. A
- * stop removed in setup, or whose layers changed since it was counted, drops
- * out: its old numbers would add to the wrong total.
+ * One ingredient's line from its stops. Pure. The same ingredient can be
+ * counted at two stops (beef in the walk-in, pressed patties on the line), so
+ * the line's total is every stop's shelf added together, each through its own
+ * layers. `rows` are the ingredient's stops as they are set up now; a stop
+ * removed in setup, or whose layers changed since it was counted, drops out:
+ * its old numbers would add to the wrong total.
  */
-async function shelfOf(
-  db: Pick<Prisma.TransactionClient, "countItem">,
-  input: { accountId: string; canonicalIngredientId: string; recipeUnit: string; stops: Record<string, number[]> },
-): Promise<Shelf> {
-  const rows = await db.countItem.findMany({
-    where: { accountId: input.accountId, canonicalIngredientId: input.canonicalIngredientId, active: true, id: { in: Object.keys(input.stops) } },
-    select: { id: true, layers: true },
-  })
+function addShelf(rows: StopRow[], recipeUnit: string, stops: Record<string, number[]>): Shelf {
   const kept: Record<string, number[]> = {}
   let total = 0
   const notes: string[] = []
   let partial = false
   for (const s of rows) {
-    const layers = layersFor(s.layers, input.recipeUnit)
-    const vals = input.stops[s.id]
+    const vals = stops[s.id]
+    if (!vals) continue
+    const layers = layersFor(s.layers, recipeUnit)
     if (!valuesFit(layers, vals)) continue
     kept[s.id] = vals
     total += shelfTotal(layers, vals)
@@ -183,95 +179,155 @@ async function shelfOf(
   return { kept, total, partial, note: notes.join("; ").slice(0, 500) }
 }
 
+/** `kept`, plus the reserved keys a line carries beside its stops, each only when it holds something. */
+function breakdownOf(kept: Record<string, number[]>, applied: string[], log?: CountChange[]): Prisma.InputJsonValue {
+  return {
+    ...kept,
+    ...(applied.length ? { [APPLIED_KEY]: { ids: applied } } : {}),
+    ...(log?.length ? { [CHANGE_KEY]: { log } } : {}),
+  } as unknown as Prisma.InputJsonValue
+}
+
+/** The item being saved, with every stop of its ingredient as set up now: one query. */
+const itemSelect = (accountId: string) => ({
+  id: true,
+  canonicalIngredientId: true,
+  canonicalIngredient: {
+    select: {
+      name: true, recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+      countItems: { where: { accountId, active: true }, select: { id: true, layers: true } },
+    },
+  },
+})
+
+const lockStore = (tx: Prisma.TransactionClient, storeId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${storeId}`}))`
+
 /**
  * Saves one stop of the walk; the line's total is every stop of that
- * ingredient added together (`shelfOf`).
+ * ingredient added together (`addShelf`).
  *
  * `values: null` takes the stop back to "not counted" (Undo of a first
  * count): the stop leaves the line, and a line with no stops left is removed.
  *
  * `was` is what the phone believes is saved for this stop (null for "not
- * counted"). With it the save is compare-and-set: if the stop already holds
- * `values` the save was applied before and is answered ok without writing
- * (a double tap or a retried request of "I found more" adds once, not
- * twice), and if it holds anything other than `was`, someone else counted in
- * between and nothing is written (`COUNT_MOVED`). Without `was` the save
- * replaces whatever is there, as it always has.
+ * counted"). With it the save lands only on that: if the stop holds anything
+ * else, someone else saved in between and nothing is written (`COUNT_MOVED`),
+ * even when what it holds happens to equal `values`. `requestId` names one
+ * tap; a request whose id the line already remembers was applied before and
+ * is answered ok without writing, so a double tap or a retry of "I found
+ * more" adds once. Without `was` the save replaces whatever is there, as it
+ * always has.
+ *
+ * THE WRITE IS ONE TRANSACTION UNDER THE STORE'S LOCK (`stock-count:<store>`,
+ * the key `openCount` and `finishCountInTx` take). Read, compare and write
+ * used to be three separate statements: two phones adding to the same number
+ * both passed the compare, two stops of one ingredient each rebuilt the line
+ * without the other, and an Undo could delete a line from a count sent a
+ * moment before. Under the lock the count's status and the line are read
+ * again and everything is decided from that read.
+ *
+ * QUERIES: two before the lock, in parallel (the count with this
+ * ingredient's line, the item with its ingredient's stops), then the lock,
+ * one read and one write. Five, as before the lock existed. The store
+ * inventory context (the expensive one, first save of an ingredient only) is
+ * loaded before the lock is taken, never while it is held.
  */
 export async function saveCountStop(
   scope: CountScope,
-  v: { countId: string; countItemId: string; values: number[] | null; was?: number[] | null },
+  v: { countId: string; countItemId: string; values: number[] | null; was?: number[] | null; requestId?: string },
 ): Promise<CountResult> {
   const owner = scope
+  const lineSelect = { breakdown: true, estimatedQtyAtCount: true } as const
   const [count, item] = await Promise.all([
     prisma.stockCount.findFirst({
       where: countWhere(v.countId, scope),
-      select: { id: true, storeId: true, status: true, startedAt: true },
+      select: {
+        id: true, storeId: true, status: true, startedAt: true,
+        lines: { where: { canonicalIngredient: { countItems: { some: { id: v.countItemId } } } }, select: lineSelect },
+      },
     }),
-    prisma.countItem.findFirst({
-      where: { id: v.countItemId, accountId: owner.accountId },
-      select: { id: true, canonicalIngredientId: true, canonicalIngredient: { select: { name: true, recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true } } },
-    }),
+    prisma.countItem.findFirst({ where: { id: v.countItemId, accountId: owner.accountId }, select: itemSelect(owner.accountId) }),
   ])
   if (!count) return { ok: false, error: "That inventory isn't on your account" }
   if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
   if (!item) return { ok: false, error: "That item isn't on your inventory list" }
   const ing = item.canonicalIngredient
-  if (!ing.recipeUnit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
+  const unit = ing.recipeUnit
+  if (!unit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
+  const rows: StopRow[] = ing.countItems ?? []
 
-  const lineKey = { stockCountId_canonicalIngredientId: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } }
-  const existing = await prisma.stockCountLine.findUnique({
-    where: lineKey,
-    select: { breakdown: true, estimatedQtyAtCount: true },
-  })
-  const breakdown = stopsOf(existing?.breakdown)
-  if (v.was !== undefined) {
-    const now = breakdown[item.id] ?? null
-    if (sameValues(now, v.values)) return { ok: true }
-    if (!sameValues(now, v.was)) return { ok: false, error: COUNT_MOVED }
+  /** The line as it would be saved over `line`. */
+  const plan = (line: { breakdown: unknown } | null | undefined) => {
+    const stops = stopsOf(line?.breakdown)
+    const held = stops[item.id] ?? null
+    if (v.values) stops[item.id] = v.values
+    else delete stops[item.id]
+    return { held, shelf: addShelf(rows, unit, stops) }
   }
-  if (v.values) breakdown[item.id] = v.values
-  else delete breakdown[item.id]
-
-  const shelf = await shelfOf(prisma, { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, recipeUnit: ing.recipeUnit, stops: breakdown })
-  if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and enter it again" }
-  // Back to "not counted", and no other stop of this ingredient is counted: the line goes.
-  if (Object.keys(shelf.kept).length === 0) {
-    await prisma.stockCountLine.deleteMany({ where: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } })
-    return { ok: true }
-  }
-  const { partial } = shelf
 
   // The model's expectation, only once a finished count anchors it — before
   // that it integrates from the first invoice and teaches the model nothing.
   // A total missing its trays or chubs would teach the model a false
-  // shortfall, so a partly converted count never anchors it.
-  let estimate: number | null = partial ? null : (existing?.estimatedQtyAtCount ?? null)
-  if (estimate === null && !partial) {
+  // shortfall, so a partly converted count never anchors it. Worked out here,
+  // from the line as it reads before the lock; the lock is not held for it.
+  const seen = count.lines?.[0] ?? null
+  let estimate: number | null = null
+  if (v.values && seen?.estimatedQtyAtCount == null && !plan(seen).shelf.partial) {
     const ctx = await loadStoreInventoryContext({ storeId: count.storeId, accountId: owner.accountId, asOf: count.startedAt })
-    const r = runningOnHandFromContext(ctx, { id: item.canonicalIngredientId, name: ing.name, recipeUnit: ing.recipeUnit, caseUnit: ing.caseUnit, recipeUnitsPerCase: ing.recipeUnitsPerCase, innerPackUnit: ing.innerPackUnit, innerPacksPerCase: ing.innerPacksPerCase })
+    const r = runningOnHandFromContext(ctx, { id: item.canonicalIngredientId, name: ing.name, recipeUnit: unit, caseUnit: ing.caseUnit, recipeUnitsPerCase: ing.recipeUnitsPerCase, innerPackUnit: ing.innerPackUnit, innerPacksPerCase: ing.innerPacksPerCase })
     if (r.baseAt && Number.isFinite(r.onHand)) estimate = r.onHand
   }
 
-  const data = {
-    qtyInRecipeUnit: shelf.total,
-    nativeQty: shelf.total,
-    // A partly converted line is kept for the record but never anchors on-hand.
-    nativeUnit: partial ? UNCONVERTED_UNIT : ing.recipeUnit,
-    note: shelf.note,
-    breakdown: shelf.kept as Prisma.InputJsonValue,
-  }
-  await prisma.stockCountLine.upsert({
-    where: lineKey,
-    create: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId, ...data, estimatedQtyAtCount: estimate },
-    update: { ...data, ...(partial ? { estimatedQtyAtCount: null } : existing?.estimatedQtyAtCount == null && estimate !== null ? { estimatedQtyAtCount: estimate } : {}) },
+  const lineWhere = { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId }
+  return prisma.$transaction(async (tx): Promise<CountResult> => {
+    await lockStore(tx, count.storeId)
+    const locked = await tx.stockCount.findFirst({
+      where: { id: count.id },
+      select: { status: true, lines: { where: { canonicalIngredientId: item.canonicalIngredientId }, select: lineSelect } },
+    })
+    // Sent while this save waited for the lock.
+    if (!locked || locked.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
+    const existing = locked.lines?.[0] ?? null
+    const applied = readApplied(existing?.breakdown)
+    const { held, shelf } = plan(existing)
+    if (v.was !== undefined) {
+      if (v.requestId && applied.includes(v.requestId)) return { ok: true }
+      if (!sameValues(held, v.was)) return { ok: false, error: COUNT_MOVED }
+    }
+    if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and enter it again" }
+    // Back to "not counted", and no other stop of this ingredient is counted: the line goes.
+    if (Object.keys(shelf.kept).length === 0) {
+      await tx.stockCountLine.deleteMany({ where: lineWhere })
+      return { ok: true }
+    }
+    const { partial } = shelf
+    const data = {
+      qtyInRecipeUnit: shelf.total,
+      nativeQty: shelf.total,
+      // A partly converted line is kept for the record but never anchors on-hand.
+      nativeUnit: partial ? UNCONVERTED_UNIT : unit,
+      note: shelf.note,
+      breakdown: breakdownOf(shelf.kept, withApplied(applied, v.was !== undefined ? v.requestId : undefined)),
+    }
+    await tx.stockCountLine.upsert({
+      where: { stockCountId_canonicalIngredientId: lineWhere },
+      create: { ...lineWhere, ...data, estimatedQtyAtCount: partial ? null : estimate },
+      update: { ...data, ...(partial ? { estimatedQtyAtCount: null } : existing?.estimatedQtyAtCount == null && estimate !== null ? { estimatedQtyAtCount: estimate } : {}) },
+    })
+    return { ok: true }
   })
-  return { ok: true }
 }
 
-/** Until when a count finished at `countedAt` can still be changed: the moment its count week turns over. */
-export function changeOpenUntil(countedAt: Date): Date {
-  return new Date(countWeekStart(countedAt).getTime() + 7 * DAY_MS)
+/**
+ * Whether a count finished at `countedAt` can still be changed at `now`: only
+ * while it is still that count's own week. Asked as the rule itself, the two
+ * instants' week starts being the same, and not as "seven days of 24 hours
+ * after the week began", which is an hour out in the two weeks a year the
+ * clocks change.
+ */
+export function changeOpen(countedAt: Date, now: Date): boolean {
+  return countWeekStart(now).getTime() === countWeekStart(countedAt).getTime()
 }
 
 /** Who is changing a sent count: an owner (`userId`) or a crew member with a count pass (`crewMemberId`). */
@@ -283,12 +339,14 @@ export type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
  * reopened and no new count is made. The caller has proved who is asking
  * (an owner, or a crew member holding a count pass for the count's store).
  *
- * The line is re-added from its stops exactly as a save adds it (`shelfOf`),
+ * The line is re-added from its stops exactly as a save adds it (`addShelf`),
  * and who, when, why and the before and after are appended to the line
  * (`count-changes.ts`). Like a save that names what it replaces, it lands
- * only on `was` and only once: the same change arriving twice records one
- * change, and a change made over someone else's writes nothing. The store's
- * lock makes two changes to one line take turns, so neither's record is lost.
+ * only on `was`, and a request is known as "already applied" by its
+ * `requestId` alone: the same request arriving twice records one change, and
+ * a change made over someone else's writes nothing, even an identical one.
+ * It runs under the store's lock, and that the count is sent and still in
+ * its own week is decided from what is read under the lock.
  *
  * WHAT IT DOES NOT RE-RUN, ON PURPOSE.
  * - Running on-hand, the shelf, the draft order and next week's expectation
@@ -301,43 +359,49 @@ export type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
  *   twice; taking the first run back is not possible without the state it
  *   replaced, and there is no column for that. So the model keeps the one
  *   sample it took from the number as sent. The line's
- *   `estimatedQtyAtCount` (what was expected then) is left as it was; a line
- *   first counted by a change gets none, since no expectation was taken.
+ *   `estimatedQtyAtCount` (what was expected then) is left as it was, with
+ *   one exception shared with a save: a line the change leaves partly
+ *   unsized loses it, because its total is short by the unsized boxes and
+ *   the waste report (`waste-cluster-actions.ts`) would read the gap as
+ *   waste. A line first counted by a change gets none.
  */
 export async function changeSentCount(
   scope: CountScope,
   by: ChangeBy,
-  v: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy },
+  v: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy; requestId?: string },
   now = new Date(),
 ): Promise<CountResult> {
   const [count, item] = await Promise.all([
-    prisma.stockCount.findFirst({
-      where: countWhere(v.countId, scope),
-      select: { id: true, storeId: true, status: true, countedAt: true },
-    }),
-    prisma.countItem.findFirst({
-      where: { id: v.countItemId, accountId: scope.accountId, active: true },
-      select: { id: true, canonicalIngredientId: true, canonicalIngredient: { select: { name: true, recipeUnit: true } } },
-    }),
+    prisma.stockCount.findFirst({ where: countWhere(v.countId, scope), select: { id: true, storeId: true } }),
+    prisma.countItem.findFirst({ where: { id: v.countItemId, accountId: scope.accountId, active: true }, select: itemSelect(scope.accountId) }),
   ])
   if (!count) return { ok: false, error: "That inventory isn't on your account" }
-  if (count.status !== "COMPLETED") return { ok: false, error: CHANGE_NOT_SENT }
-  if (now.getTime() >= changeOpenUntil(count.countedAt).getTime()) return { ok: false, error: CHANGE_CLOSED }
   if (!item) return { ok: false, error: "That item isn't on your inventory list" }
   const unit = item.canonicalIngredient.recipeUnit
   if (!unit) return { ok: false, error: `${item.canonicalIngredient.name} has no recipe unit yet` }
+  const rows: StopRow[] = item.canonicalIngredient.countItems ?? []
 
-  const lineKey = { stockCountId_canonicalIngredientId: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } }
+  const lineWhere = { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId }
   return prisma.$transaction(async (tx): Promise<CountResult> => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${count.storeId}`}))`
-    const existing = await tx.stockCountLine.findUnique({ where: lineKey, select: { breakdown: true, qtyInRecipeUnit: true } })
+    await lockStore(tx, count.storeId)
+    const locked = await tx.stockCount.findFirst({
+      where: { id: count.id },
+      select: {
+        status: true, countedAt: true,
+        lines: { where: { canonicalIngredientId: item.canonicalIngredientId }, select: { breakdown: true, qtyInRecipeUnit: true } },
+      },
+    })
+    if (!locked || locked.status !== "COMPLETED") return { ok: false, error: CHANGE_NOT_SENT }
+    if (!changeOpen(locked.countedAt, now)) return { ok: false, error: CHANGE_CLOSED }
+    const existing = locked.lines?.[0] ?? null
+    const applied = readApplied(existing?.breakdown)
+    if (v.requestId && applied.includes(v.requestId)) return { ok: true, id: count.id }
     const stops = stopsOf(existing?.breakdown)
     const from = stops[item.id] ?? null
-    if (sameValues(from, v.values)) return { ok: true, id: count.id }
     if (!sameValues(from, v.was)) return { ok: false, error: COUNT_MOVED }
     stops[item.id] = v.values
 
-    const shelf = await shelfOf(tx, { accountId: scope.accountId, canonicalIngredientId: item.canonicalIngredientId, recipeUnit: unit, stops })
+    const shelf = addShelf(rows, unit, stops)
     // A sent count is never quietly re-added without a stop it was sent with.
     if (Object.keys(stops).some((id) => !shelf.kept[id])) return { ok: false, error: CHANGE_SETUP }
 
@@ -357,12 +421,13 @@ export async function changeSentCount(
       nativeQty: shelf.total,
       nativeUnit: shelf.partial ? UNCONVERTED_UNIT : unit,
       note: shelf.note,
-      breakdown: { ...shelf.kept, [CHANGE_KEY]: { log: [...readChanges(existing?.breakdown), change] } } as unknown as Prisma.InputJsonValue,
+      breakdown: breakdownOf(shelf.kept, withApplied(applied, v.requestId), capChanges([...readChanges(existing?.breakdown), change])),
     }
     await tx.stockCountLine.upsert({
-      where: lineKey,
-      create: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId, ...data, estimatedQtyAtCount: null },
-      update: data,
+      where: { stockCountId_canonicalIngredientId: lineWhere },
+      create: { ...lineWhere, ...data, estimatedQtyAtCount: null },
+      // A total short by its unsized boxes is not one to measure an expectation against.
+      update: { ...data, ...(shelf.partial ? { estimatedQtyAtCount: null } : {}) },
     })
     return { ok: true, id: count.id }
   })

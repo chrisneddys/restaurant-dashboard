@@ -20,12 +20,32 @@ export type CountApi = {
    * (what this phone believes is saved, null for nothing) the save lands only
    * on that and only once; otherwise it answers `moved` and writes nothing.
    */
-  save: (input: { countId: string | null; countItemId: string; values: number[] | null; was?: number[] | null }) => Promise<CountSaveResult>
+  save: (input: { countId: string | null; countItemId: string; values: number[] | null; was?: number[] | null; requestId?: string }) => Promise<CountSaveResult>
   finish: (countId: string) => Promise<CountFinishResult>
   refresh: () => Promise<CrewCountView | "signed-out" | null>
   /**
    * Changes one item on this week's count after it was sent. Left out where
    * that is not offered. `was` is what the sent count showed on this phone.
    */
-  change?: (input: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy }) => Promise<CountSaveLike>
+  change?: (input: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy; requestId?: string }) => Promise<CountSaveLike>
+}
+
+/**
+ * A name for one tap. It travels with a save that names what it replaces, so
+ * the server knows a request it has already applied by its name, not by
+ * guessing from the numbers. `crypto.randomUUID` is missing on a page not
+ * served over https, hence the fallback.
+ */
+export function newRequestId(): string {
+  const c = globalThis.crypto
+  if (c && typeof c.randomUUID === "function") return c.randomUUID()
+  return `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+/**
+ * The id for an attempt: the same one when the person taps again on exactly
+ * what failed to get through (a retry), a new one for anything else.
+ */
+export function requestIdFor(last: { what: string; id: string } | null, what: string): { what: string; id: string } {
+  return last && last.what === what ? last : { what, id: newRequestId() }
 }

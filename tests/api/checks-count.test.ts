@@ -28,7 +28,7 @@ const core = vi.hoisted(() => ({
   CHANGE_CLOSED: "This inventory can no longer be changed. A new week has started.",
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
-  COUNT_MOVED: "Someone else just changed this item. Check it and try again.",
+  COUNT_MOVED: "Someone else just changed this item. This is what it has now. Yours was not saved.",
   WEEK_DONE: "This week's inventory for this store is already in. The next one opens Monday.",
   countDoneThisWeek: vi.fn(),
 }))
@@ -265,6 +265,14 @@ describe("POST count/save and count/finish", () => {
     expect(core.saveCountStop.mock.calls[2][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [1], was: null })
   })
 
+  it("carries the name of the tap through, and takes none that could not be one", async () => {
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "req-aaaa-1" }), ctx)
+    expect(core.saveCountStop.mock.calls[0][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "req-aaaa-1" })
+    expect((await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "x" }), ctx)).status).toBe(400)
+    expect((await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "x".repeat(65) }), ctx)).status).toBe(400)
+    expect(core.saveCountStop).toHaveBeenCalledTimes(1)
+  })
+
   it("says so when someone else changed the item in between", async () => {
     core.saveCountStop.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
     const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] }), ctx)
@@ -305,6 +313,11 @@ describe("POST count/change", () => {
       expect((await change(req("change", body({ pass })), ctx)).status).toBe(401)
     }
     expect(core.changeSentCount).not.toHaveBeenCalled()
+  })
+
+  it("carries the name of the tap through to the change", async () => {
+    await change(req("change", body({ requestId: "req-bbbb-2" })), ctx)
+    expect(core.changeSentCount.mock.calls[0][2]).toEqual({ countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more", requestId: "req-bbbb-2" })
   })
 
   it("needs a reason, and takes only the two", async () => {

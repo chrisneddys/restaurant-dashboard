@@ -12,6 +12,16 @@
  * CountItem's id, so every one of them passes over it. `StockCountLine.note`
  * was the other candidate and was not used: it is cut at 500 characters, is
  * shown to the owner as written, and is rewritten whole by every save.
+ *
+ * THE LOG IS CAPPED (`capChanges`). A line keeps its first change, whose
+ * `from` is the numbers as sent, and its most recent `CHANGE_LOG_RECENT`
+ * (30); anything between is dropped, so one line's JSON cannot grow without
+ * end.
+ *
+ * `APPLIED_KEY` sits beside it for the same reason and by the same rule (an
+ * object, never a list): the ids of the last few requests applied to the
+ * line, so a request that arrives twice is known by its id and not guessed
+ * from the numbers it carries.
  */
 export const CHANGE_KEY = "__changes"
 
@@ -47,6 +57,32 @@ export function readChanges(breakdown: unknown): CountChange[] {
     (c): c is CountChange =>
       Boolean(c) && typeof c === "object" && typeof (c as CountChange).at === "string" && typeof (c as CountChange).item === "string" && Array.isArray((c as CountChange).to),
   )
+}
+
+/** How many of the latest changes a line keeps, besides its first. */
+export const CHANGE_LOG_RECENT = 30
+
+/** The first change (the as-sent numbers) and the most recent 30. */
+export function capChanges(log: CountChange[]): CountChange[] {
+  return log.length <= CHANGE_LOG_RECENT + 1 ? log : [log[0], ...log.slice(-CHANGE_LOG_RECENT)]
+}
+
+/** Where a line remembers the requests already applied to it: `{ ids: string[] }`, newest last. */
+export const APPLIED_KEY = "__applied"
+/** How many request ids a line remembers. A retry comes seconds after its first try, not eight saves later. */
+export const APPLIED_KEPT = 8
+
+/** The ids of the requests already applied to this line. */
+export function readApplied(breakdown: unknown): string[] {
+  if (!breakdown || typeof breakdown !== "object" || Array.isArray(breakdown)) return []
+  const held = (breakdown as Record<string, unknown>)[APPLIED_KEY]
+  const ids = held && typeof held === "object" && !Array.isArray(held) ? (held as { ids?: unknown }).ids : null
+  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []
+}
+
+/** The remembered ids with one more, the oldest dropped past `APPLIED_KEPT`. */
+export function withApplied(ids: string[], requestId: string | undefined): string[] {
+  return (requestId ? [...ids.filter((x) => x !== requestId), requestId] : ids).slice(-APPLIED_KEPT)
 }
 
 /** What a change is told once the count's week has turned over. */

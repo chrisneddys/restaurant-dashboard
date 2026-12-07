@@ -50,7 +50,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
 
   const api = useMemo<CountApi>(
     () => ({
-      save: async ({ countId, countItemId, values, was }) => {
+      save: async ({ countId, countItemId, values, was, requestId }) => {
         let id = countId
         if (!id) {
           const opened = await startCount(storeId)
@@ -60,7 +60,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
           }
           id = opened.id
         }
-        const r = await saveCountItem({ countId: id, countItemId, values, ...(was !== undefined ? { was } : {}) })
+        const r = await saveCountItem({ countId: id, countItemId, values, ...(was !== undefined ? { was } : {}), ...(requestId ? { requestId } : {}) })
         if (r.ok) return { ok: true, countId: id }
         return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
       },

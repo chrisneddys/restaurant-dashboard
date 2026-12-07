@@ -30,6 +30,7 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
     countId: opts.saved || opts.open ? "count1" : (null as string | null),
     sent: Boolean(opts.sent),
     changed: [] as string[],
+    applied: [] as string[],
   }
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   const view = (): CrewCountView => ({
@@ -39,10 +40,16 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
     items: ITEMS.map((i) => ({ ...i, values: state.saved[i.id] ?? null, changed: state.changed.includes(i.id) })),
   })
   const api = {
-    save: vi.fn<CountApi["save"]>(async ({ countItemId, values, was }) => {
-      if (state.sent) return { ok: false, error: "This count is already finished", closed: true }
+    save: vi.fn<CountApi["save"]>(async ({ countItemId, values, was, requestId }) => {
+      if (state.sent) return { ok: false, error: "This inventory is already finished", closed: true }
       const cur = state.saved[countItemId] ?? null
-      if (was !== undefined && !same(cur, values) && !same(cur, was)) return { ok: false, error: "moved", moved: true }
+      // As the server decides it: a request it has applied is known by its id,
+      // and anything else must land on exactly what the phone saw.
+      if (was !== undefined) {
+        if (requestId && state.applied.includes(requestId)) return { ok: true, countId: state.countId ?? "count1" }
+        if (!same(cur, was)) return { ok: false, error: "moved", moved: true }
+        if (requestId) state.applied.push(requestId)
+      }
       state.countId = state.countId ?? "count1"
       if (values === null) delete state.saved[countItemId]
       else state.saved[countItemId] = values
@@ -53,7 +60,10 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
       return { ok: true }
     }),
     refresh: vi.fn<CountApi["refresh"]>(async () => view()),
-    change: vi.fn<NonNullable<CountApi["change"]>>(async ({ countItemId, values }) => {
+    change: vi.fn<NonNullable<CountApi["change"]>>(async ({ countItemId, values, was, requestId }) => {
+      if (requestId && state.applied.includes(requestId)) return { ok: true }
+      if (!same(state.saved[countItemId] ?? null, was)) return { ok: false, error: "moved", moved: true }
+      if (requestId) state.applied.push(requestId)
       state.saved[countItemId] = values
       state.changed.push(countItemId)
       return { ok: true }

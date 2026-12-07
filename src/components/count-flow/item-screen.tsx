@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
-import type { ChangeWhy, CountApi } from "./api"
+import { requestIdFor, type ChangeWhy, type CountApi } from "./api"
 import type { CountText as Tx } from "./text"
 import { BIG_NUMBER, addValues, cleanTyped, fmt, nameOf, parseTyped, sameValues, summary, sumInWords, unitOf } from "./numbers"
 import { Boxes, looseValues, startOf, type Typed } from "./boxes"
@@ -90,6 +90,8 @@ export function ItemScreen({
   const [ask, setAsk] = useState<Nav | "skip" | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const top = useRef<HTMLDivElement>(null)
+  // The last request sent: tapping again on exactly that is a retry and keeps its id.
+  const attempt = useRef<{ what: string; id: string } | null>(null)
 
   // A new screen: start at its top, and tell a screen reader which item it is.
   useEffect(() => {
@@ -160,7 +162,8 @@ export function ItemScreen({
     setBusy(true)
     setError("")
     try {
-      const r = await api.save({ countId, countItemId: item.id, values, ...(was !== undefined ? { was } : {}) })
+      attempt.current = requestIdFor(attempt.current, JSON.stringify(["save", values, was]))
+      const r = await api.save({ countId, countItemId: item.id, values, ...(was !== undefined ? { was, requestId: attempt.current.id } : {}) })
       if (r.ok) return onSaved(values, r.countId, then)
       failed(r)
     } catch {
@@ -175,7 +178,8 @@ export function ItemScreen({
     setBusy(true)
     setError("")
     try {
-      const r = await api.change({ countId: sent.countId, countItemId: item.id, values, was: initial, why: reason })
+      attempt.current = requestIdFor(attempt.current, JSON.stringify(["change", values, initial, reason]))
+      const r = await api.change({ countId: sent.countId, countItemId: item.id, values, was: initial, why: reason, requestId: attempt.current.id })
       if (r.ok) return onChanged?.(initial, values)
       failed(r)
     } catch {

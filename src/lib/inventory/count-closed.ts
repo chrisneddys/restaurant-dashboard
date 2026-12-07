@@ -12,4 +12,4 @@ export const OWNER_SIGNED_OUT = "You need to be signed in as an owner"
  * What a save is told when the item no longer holds what the phone thought
  * it did: someone else counted it in between. Nothing is written.
  */
-export const COUNT_MOVED = "Someone else just changed this item. Check it and try again."
+export const COUNT_MOVED = "Someone else just changed this item. This is what it has now. Yours was not saved."

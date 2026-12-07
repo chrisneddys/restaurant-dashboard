@@ -223,7 +223,7 @@ describe("OwnerCount", () => {
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
     fireEvent.click(screen.getByText("Found more"))
     fireEvent.click(screen.getByText("Save the change"))
-    await waitFor(() => expect(changeCountItem).toHaveBeenCalledWith({ countId: "done1", countItemId: "ci-rolls", values: [4, 1], was: [2, 1], why: "more" }))
+    await waitFor(() => expect(changeCountItem).toHaveBeenCalledWith({ countId: "done1", countItemId: "ci-rolls", values: [4, 1], was: [2, 1], why: "more", requestId: expect.any(String) }))
     expect(await screen.findByText("Changed")).toBeTruthy()
     // Nothing was opened, saved into or finished.
     expect(startCount).not.toHaveBeenCalled()
