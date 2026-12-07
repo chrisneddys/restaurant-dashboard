@@ -28,9 +28,18 @@ import { prisma } from "@/lib/prisma"
 import { applyCalibrationUpdatesForCount } from "@/lib/inventory/calibration-update"
 import { finishCount } from "@/lib/counter/actions/count"
 
+/**
+ * The count being finished. The other lookup `closeCount` makes, for a count
+ * already finished this week (one a week per store), finds none here.
+ */
+function openIs(count: unknown) {
+  vi.mocked(prisma.stockCount.findFirst).mockImplementation((async (args: { where: { status?: string } }) =>
+    args.where.status === "COMPLETED" ? null : count) as never)
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(prisma.stockCount.findFirst).mockResolvedValue({
+  openIs({
     id: "sc-1",
     status: "IN_PROGRESS",
     _count: { lines: 3 },
@@ -57,7 +66,7 @@ describe("finishCount", () => {
   })
 
   it("an already finished count never reaches calibration", async () => {
-    vi.mocked(prisma.stockCount.findFirst).mockResolvedValue({
+    openIs({
       id: "sc-1",
       status: "COMPLETED",
       _count: { lines: 3 },

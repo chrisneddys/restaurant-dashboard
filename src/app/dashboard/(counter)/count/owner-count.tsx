@@ -9,6 +9,7 @@ import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/che
 import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData } from "@/lib/counter/adapters/count"
 import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
+import { WEEK_DONE } from "@/lib/inventory/count-week-text"
 import { CountWalk } from "./count-walk"
 
 /**
@@ -31,7 +32,8 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
   const initial = useMemo<CrewCountView>(
     () => ({
       storeName: data.store.name,
-      countId: data.count?.id ?? null,
+      weekDone: data.weekDone,
+      countId: data.weekDone ? null : (data.count?.id ?? null),
       items: data.items.map((it) => ({
         id: it.id,
         name: countName(it.fullName),
@@ -52,18 +54,19 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         if (!id) {
           const opened = await startCount(storeId)
           if (!opened.ok || !opened.id) {
-            return { ok: false, error: opened.ok ? "That didn't save. Try again." : opened.error, signedOut: !opened.ok && opened.error === SIGNED_OUT }
+            const error = opened.ok ? "That didn't save. Try again." : opened.error
+            return { ok: false, error, weekDone: error === WEEK_DONE, signedOut: error === SIGNED_OUT }
           }
           id = opened.id
         }
         const r = await saveCountItem({ countId: id, countItemId, values })
         if (r.ok) return { ok: true, countId: id }
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, signedOut: r.error === SIGNED_OUT }
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
       },
       finish: async (countId) => {
         const r = await finishCount(countId)
         if (r.ok) return { ok: true }
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, signedOut: r.error === SIGNED_OUT }
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
       },
       refresh: async () => {
         const r = await loadCountView(storeId)
@@ -95,6 +98,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         initial={initial}
         api={api}
         doneExtra={after}
+        emptyExtra={<Link className="ckc__btn" href={href("/dashboard/count/setup")}>Set up the count list</Link>}
         onSignedOut={() => router.refresh()}
       />
     </div>

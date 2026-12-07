@@ -25,6 +25,9 @@ import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/co
 import { gapChange, gapCoverage, gapHeadline, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
+import { countDoneThisWeek } from "@/lib/inventory/count-core"
+import { businessDay } from "@/lib/counter/business-date"
+import { dayLabel as weekDayLabel } from "@/lib/checks/time"
 
 /**
  * Count & waste — the weekly count walk, the waste log, the report and the
@@ -120,6 +123,8 @@ export type WalkData = {
   storeCards: StoreCard[]
   store: StoreOption
   count: { id: string; started: string } | null
+  /** This week's count is already finished for the store: nothing more to count until next week. */
+  weekDone: { by: string | null; day: string } | null
   lastFinished: string | null
   items: WalkItem[]
   waste: { n: number; dollars: number }
@@ -134,7 +139,7 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
         const store = pickStore(stores, opts.storeId)
         if (!store) return null
         const cutoff = new Date(Date.now() - 7 * DAY_MS)
-        const [items, open, last, waste, lastLines, openAll, lastAll] = await Promise.all([
+        const [items, open, last, waste, lastLines, openAll, lastAll, weekDone] = await Promise.all([
           countItems(opts.accountId),
           prisma.stockCount.findFirst({
             where: { storeId: store.id, store: { accountId: opts.accountId }, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
@@ -165,6 +170,7 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
             where: { store: { accountId: opts.accountId }, status: "COMPLETED" },
             _max: { countedAt: true },
           }),
+          countDoneThisWeek({ accountId: opts.accountId, storeId: store.id }),
         ])
         const openBy = new Map<string, number>()
         for (const o of openAll) if (!openBy.has(o.storeId)) openBy.set(o.storeId, o._count.lines)
@@ -192,6 +198,7 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
           }),
           store,
           count: open ? { id: open.id, started: open.startedAt.toISOString() } : null,
+          weekDone: weekDone ? { by: weekDone.by, day: weekDayLabel(businessDay(weekDone.at)) } : null,
           lastFinished: last ? dayLabel(last.countedAt) : null,
           items: items.flatMap((it) => {
             const unit = it.canonicalIngredient.recipeUnit

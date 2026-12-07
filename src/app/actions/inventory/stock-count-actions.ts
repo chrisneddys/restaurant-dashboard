@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { convertNativeToRecipeQty } from "@/lib/inventory/unit-conversion"
 import { applyCalibrationUpdatesForCount } from "@/lib/inventory/calibration-update"
+import { countDoneThisWeek } from "@/lib/inventory/count-core"
 
 async function loadStoreIdsForAccount(accountId: string): Promise<string[]> {
   // The one store query a request makes — `@/lib/account-stores`. This caller
@@ -23,6 +24,8 @@ export type CreateStockCountResult =
   | { ok: true; stockCountId: string }
   | { ok: false; error: "store_not_in_account" }
   | { ok: false; error: "in_progress_count_exists"; existingCountId: string }
+  /** The store's count for this week is already finished (`count-week.ts`). */
+  | { ok: false; error: "count_done_this_week" }
 
 export async function createStockCount(input: {
   storeId: string
@@ -35,6 +38,10 @@ export async function createStockCount(input: {
   const storeIds = await loadStoreIdsForAccount(user.accountId)
   if (!storeIds.includes(input.storeId)) {
     return { ok: false, error: "store_not_in_account" }
+  }
+
+  if (await countDoneThisWeek({ accountId: user.accountId, storeId: input.storeId })) {
+    return { ok: false, error: "count_done_this_week" }
   }
 
   const existing = await prisma.stockCount.findFirst({

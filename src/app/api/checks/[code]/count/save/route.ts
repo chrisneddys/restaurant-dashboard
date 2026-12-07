@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
-import { COUNT_CLOSED, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { COUNT_CLOSED, WEEK_DONE, openCount, saveCountStop } from "@/lib/inventory/count-core"
 
 /**
  * One item of the crew count, saved the moment it is entered. A phone's first
@@ -47,7 +47,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         select: { ownerId: true },
       })
       if (!owner) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
-      countId = (await openCount({ storeId: store.id, userId: owner.ownerId, crewMemberId: crew.id })).id
+      const opened = await openCount({
+        storeId: store.id,
+        accountId: store.accountId,
+        userId: owner.ownerId,
+        crewMemberId: crew.id,
+      })
+      if ("weekDone" in opened) return NextResponse.json({ error: WEEK_DONE, weekDone: true }, { status: 409 })
+      countId = opened.id
     }
     // A phone that already holds a count saves into that one or not at all.
     // Opening a new one here would quietly start a second count after the

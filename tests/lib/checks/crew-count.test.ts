@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({ stockCount: { findFirst: vi.fn() }, crewMember: {
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 const countItems = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems }))
+const countDoneThisWeek = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/inventory/count-core", () => ({ STALE_OPEN_DAYS: 7, countDoneThisWeek }))
 
 import { countName, countPhoto, loadCrewCount } from "@/lib/checks/count"
 import { countLink, countTextBody } from "@/lib/checks/text"
@@ -43,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   countItems.mockResolvedValue([rolls, beef])
   db.stockCount.findFirst.mockResolvedValue(null)
+  countDoneThisWeek.mockResolvedValue(null)
 })
 
 describe("loadCrewCount", () => {
@@ -68,6 +71,7 @@ describe("loadCrewCount", () => {
     const view = await loadCrewCount(store)
     const text = JSON.stringify(view)
     expect(text).not.toMatch(/cost|expected|estimat|last|per"|80\.4|19\.125|4\.2/i)
+    expect(Object.keys(view).sort()).toEqual(["countId", "items", "storeName", "weekDone"])
     expect(Object.keys(view.items[0]).sort()).toEqual(["area", "areaLabel", "boxes", "id", "name", "photo", "values"])
   })
 
@@ -83,6 +87,16 @@ describe("loadCrewCount", () => {
     expect(view.items[1].values).toBeNull()
     const where = db.stockCount.findFirst.mock.calls[0][0].where
     expect(where).toMatchObject({ storeId: "s1", store: { accountId: "acc1" }, status: "IN_PROGRESS" })
+  })
+
+  it("says the week's count is in, and offers no count to save into", async () => {
+    db.stockCount.findFirst.mockResolvedValue({ id: "left-open", lines: [] })
+    countDoneThisWeek.mockResolvedValue({ id: "done1", at: new Date("2026-12-06T20:00:00Z"), by: "Levon Gambaryan" })
+    const view = await loadCrewCount(store)
+    expect(view.weekDone?.by).toBe("Levon Gambaryan")
+    expect(view.weekDone?.day).toMatch(/Dec 6/)
+    expect(view.countId).toBeNull()
+    expect(countDoneThisWeek).toHaveBeenCalledWith({ accountId: "acc1", storeId: "s1" })
   })
 
   it("leaves out an item with no recipe unit", async () => {

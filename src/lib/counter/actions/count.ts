@@ -15,7 +15,7 @@ import {
   storedAreasFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
 
@@ -71,7 +71,8 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   try {
     const store = await requireOwnerStore(storeId)
     const owner = await requireOwner()
-    const r = await openCount({ storeId: store.id, userId: owner.id })
+    const r = await openCount({ storeId: store.id, accountId: owner.accountId, userId: owner.id })
+    if ("weekDone" in r) return { ok: false, error: WEEK_DONE }
     if (r.created) revalidateCount()
     return { ok: true, id: r.id }
   } catch (err) {

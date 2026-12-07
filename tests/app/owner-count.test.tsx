@@ -65,6 +65,7 @@ const data = (over: Partial<WalkData> = {}): WalkData => ({
   storeCards: [],
   store: { id: "s1", name: "Glendale" } as WalkData["store"],
   count: null,
+  weekDone: null,
   lastFinished: null,
   items: [rolls, beef],
   waste: { n: 0, dollars: 0 },
@@ -155,6 +156,26 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("Send it anyway"))
     await waitFor(() => expect(finishCount).toHaveBeenCalledWith("count1"))
     expect(await screen.findByText("See what to order next")).toBeTruthy()
+  })
+
+  it("offers nothing to count once this week's count is in", () => {
+    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6" }, count: { id: "stale", started: "2026-12-01T10:00:00Z" } })} base="/dashboard/count" />)
+    expect(screen.getByText("This week's count is in")).toBeTruthy()
+    expect(screen.getByText("Counted by Levon Gambaryan on Sun, Dec 6.")).toBeTruthy()
+    expect(screen.queryByText("Start counting")).toBeNull()
+    expect(screen.queryByText("Keep counting")).toBeNull()
+    expect(screen.queryByText("Potato rolls")).toBeNull()
+  })
+
+  it("shows the week is done when a save is refused for it", async () => {
+    asMock(startCount).mockResolvedValue({ ok: false, error: "This week's count for this store is already in. The next count opens Monday." })
+    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, {}), weekDone: { by: null, day: "Sun, Dec 6" } } })
+    render(<OwnerCount data={data()} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText("This week's count is in")).toBeTruthy()
+    expect(saveCountItem).not.toHaveBeenCalled()
   })
 
   it("still asks which store when none was picked", () => {

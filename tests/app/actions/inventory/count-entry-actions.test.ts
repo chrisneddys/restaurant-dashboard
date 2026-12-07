@@ -5,6 +5,9 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+const weekDone = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/inventory/count-core", () => ({ countDoneThisWeek: weekDone }))
+
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {} }))
 
@@ -40,6 +43,7 @@ const session = (overrides: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
+  weekDone.mockResolvedValue(null)
   vi.clearAllMocks()
   // Default: no estimate signal. Tests that care override per-call.
   vi.mocked(computeRunningOnHand).mockResolvedValue(null)
@@ -58,6 +62,18 @@ describe("startOrResumeStockCount", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([{ id: "s2", isActive: true }] as never)
     const result = await startOrResumeStockCount({ storeId: "s1" })
     expect(result).toEqual({ ok: false, error: "store_not_in_account" })
+    expect(prisma.stockCount.create).not.toHaveBeenCalled()
+  })
+
+  it("neither starts nor resumes a count once this week's is finished for the store", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(session() as never)
+    vi.mocked(prisma.store.findMany).mockResolvedValue([{ id: "s1", isActive: true }] as never)
+    vi.mocked(prisma.stockCount.findFirst).mockResolvedValue({ id: "c-existing" } as never)
+    weekDone.mockResolvedValue({ id: "done", at: new Date(), by: "Levon" })
+
+    const result = await startOrResumeStockCount({ storeId: "s1" })
+
+    expect(result).toEqual({ ok: false, error: "count_done_this_week" })
     expect(prisma.stockCount.create).not.toHaveBeenCalled()
   })
 

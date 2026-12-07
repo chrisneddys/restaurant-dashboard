@@ -26,6 +26,8 @@ const core = vi.hoisted(() => ({
   closeCount: vi.fn(),
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This count is already finished",
+  WEEK_DONE: "This week's count for this store is already in. The next count opens Monday.",
+  countDoneThisWeek: vi.fn(),
 }))
 vi.mock("@/lib/inventory/count-core", () => core)
 
@@ -178,7 +180,7 @@ describe("POST count/save and count/finish", () => {
     const res = await save(req("save", { pass: countPass(), countItemId: "ci1", values: [2, 0.5] }), ctx)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, countId: "count1" })
-    expect(core.openCount).toHaveBeenCalledWith({ storeId: store.id, userId: "owner1", crewMemberId: "c1" })
+    expect(core.openCount).toHaveBeenCalledWith({ storeId: store.id, accountId: "acc1", userId: "owner1", crewMemberId: "c1" })
     expect(core.saveCountStop).toHaveBeenCalledWith(
       { accountId: "acc1", storeId: store.id },
       { countId: "count1", countItemId: "ci1", values: [2, 0.5] },
@@ -199,6 +201,14 @@ describe("POST count/save and count/finish", () => {
     expect(res.status).toBe(409)
     expect(await res.json()).toMatchObject({ closed: true })
     expect(core.openCount).not.toHaveBeenCalled()
+  })
+
+  it("refuses to open a count when this week's is already in", async () => {
+    core.openCount.mockResolvedValue({ weekDone: true })
+    const res = await save(req("save", { pass: countPass(), countItemId: "ci1", values: [1] }), ctx)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ weekDone: true })
+    expect(core.saveCountStop).not.toHaveBeenCalled()
   })
 
   it("passes a refusal from the count back in words", async () => {

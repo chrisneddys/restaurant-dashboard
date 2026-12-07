@@ -5,6 +5,9 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+const weekDone = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/inventory/count-core", () => ({ countDoneThisWeek: weekDone }))
+
 vi.mock("next-auth", () => ({
   getServerSession: vi.fn(),
 }))
@@ -53,6 +56,7 @@ const session = (overrides: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
+  weekDone.mockResolvedValue(null)
   vi.clearAllMocks()
 })
 
@@ -95,6 +99,17 @@ describe("createStockCount", () => {
       },
       select: { id: true },
     })
+  })
+
+  it("rejects createStockCount once this week's count is finished for that store", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(session() as never)
+    vi.mocked(prisma.store.findMany).mockResolvedValue([{ id: "s1", isActive: true }] as never)
+    weekDone.mockResolvedValue({ id: "done", at: new Date(), by: "Levon" })
+
+    const result = await createStockCount({ storeId: "s1", countedAt: new Date("2026-05-07") })
+    expect(result).toEqual({ ok: false, error: "count_done_this_week" })
+    expect(weekDone).toHaveBeenCalledWith({ accountId: expect.any(String), storeId: "s1" })
+    expect(prisma.stockCount.create).not.toHaveBeenCalled()
   })
 
   it("rejects createStockCount when there is already an open IN_PROGRESS count for that store", async () => {

@@ -90,6 +90,11 @@ export type CrewCountItem = {
 
 export type CrewCountView = {
   storeName: string
+  /**
+   * This week's count for the store is already finished: who by and which
+   * day. While it is set there is nothing to count until next week.
+   */
+  weekDone?: { by: string | null; day: string } | null
   countId: string | null
   items: CrewCountItem[]
 }

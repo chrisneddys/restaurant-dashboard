@@ -77,18 +77,28 @@ export function CrewCountClient({ code, storeName }: { code: string; storeName: 
   const api = useMemo<CountApi>(
     () => ({
       save: async (input) => {
-        const r = await post<{ countId?: string; closed?: boolean }>(code, "save", { pass, ...input })
+        const r = await post<{ countId?: string; closed?: boolean; weekDone?: boolean }>(code, "save", { pass, ...input })
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200 || !r.body.countId) {
-          return { ok: false, error: r.body.error ?? "That didn't save. Try again.", closed: r.body.closed === true }
+          return {
+            ok: false,
+            error: r.body.error ?? "That didn't save. Try again.",
+            closed: r.body.closed === true,
+            weekDone: r.body.weekDone === true,
+          }
         }
         return { ok: true, countId: r.body.countId }
       },
       finish: async (countId) => {
-        const r = await post<{ closed?: boolean }>(code, "finish", { pass, countId })
+        const r = await post<{ closed?: boolean; weekDone?: boolean }>(code, "finish", { pass, countId })
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200) {
-          return { ok: false, error: r.body.error ?? "That didn't finish. Try again.", closed: r.body.closed === true }
+          return {
+            ok: false,
+            error: r.body.error ?? "That didn't finish. Try again.",
+            closed: r.body.closed === true,
+            weekDone: r.body.weekDone === true,
+          }
         }
         return { ok: true }
       },

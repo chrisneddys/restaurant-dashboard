@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { countItems } from "@/lib/counter/adapters/count"
-import { STALE_OPEN_DAYS } from "@/lib/inventory/count-core"
+import { STALE_OPEN_DAYS, countDoneThisWeek } from "@/lib/inventory/count-core"
+import { businessDay } from "@/lib/counter/business-date"
+import { dayLabel } from "./time"
 import { areaLabel, layersFor, valuesFit } from "@/lib/counter/count-layers"
 import { countBoxes, countName, countPhoto, type CrewCountItem, type CrewCountView } from "./count-view"
 import { COUNT_PASS_KIND, readCrewPass } from "./crew-session"
@@ -39,13 +41,14 @@ const DAY_MS = 86_400_000
 /** The blind count list for a store, with whatever is already saved on its open count. */
 export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
   const cutoff = new Date(Date.now() - STALE_OPEN_DAYS * DAY_MS)
-  const [items, open] = await Promise.all([
+  const [items, open, done] = await Promise.all([
     countItems(store.accountId),
     prisma.stockCount.findFirst({
       where: { storeId: store.id, store: { accountId: store.accountId }, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
       orderBy: { startedAt: "desc" },
       select: { id: true, lines: { select: { breakdown: true } } },
     }),
+    countDoneThisWeek({ accountId: store.accountId, storeId: store.id }),
   ])
   const typed = new Map<string, number[]>()
   for (const line of open?.lines ?? []) {
@@ -57,7 +60,9 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
   }
   return {
     storeName: store.name,
-    countId: open?.id ?? null,
+    weekDone: done ? { by: done.by, day: dayLabel(businessDay(done.at)) } : null,
+    // With the week's count in, a count still open from before is not offered.
+    countId: done ? null : (open?.id ?? null),
     items: items.flatMap((it): CrewCountItem[] => {
       const unit = it.canonicalIngredient.recipeUnit
       if (!unit) return []
