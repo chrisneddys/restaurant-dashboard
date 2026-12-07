@@ -1,10 +1,12 @@
-import type { BvsScope } from "@/lib/counter/bought-vs-sold"
+import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 
 /**
  * The words of bought versus sold. Apart from the arithmetic
  * (`bought-vs-sold.ts`) so the page's client can read them: that file reaches
  * the pack rule, which is built on the database client and must stay on the
  * server. Types only are imported from it here.
+ *
+ * The owner's word is "inventory": nothing here says "count".
  */
 
 /** The company's scope id; every other scope id is a store's. */
@@ -13,9 +15,15 @@ export const ALL_STORES_SCOPE = "all"
 /** The week key for the four finished weeks together. */
 export const LAST_4_WEEKS = "4w"
 
-/** One sentence, shown wherever a gap is: what the gap still holds. */
-export const UNTRACKED_NOTE =
-  "Staff meals, free food and remakes are not recorded yet, so they are inside the gap."
+/** One sentence, shown wherever a difference is: what it still holds. */
+export const UNTRACKED_NOTE = "Staff meals, comps and remakes aren't recorded, so they are part of any gap."
+
+/** Shown wherever bought is set against sold with no inventories at both ends. */
+export const TIMING_NOTE =
+  "Bought is by the date on the bill. One delivery either side of Monday moves a week by hundreds of dollars. This is not waste until two inventories are in."
+
+/** Shown with a four-week difference that has no inventories behind it. */
+export const FOUR_WEEK_NOTE = "This is bought against sold over four weeks, not what is missing."
 
 export function listWords(names: ReadonlyArray<string>): string {
   if (names.length <= 1) return names.join("")
@@ -23,28 +31,63 @@ export function listWords(names: ReadonlyArray<string>): string {
 }
 
 const usd = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`
+const SMALL = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+const numberWord = (n: number) => SMALL[n] ?? String(n)
+
+/** "Most of it is house sauce cups ($3,540) and ground beef ($1,075)." Rows that pull the same way as the total. */
+function mostOfIt(rows: ReadonlyArray<BvsRow>, total: number): string {
+  const same = rows
+    .filter((r) => r.basis?.dollars != null && Math.round(r.basis.dollars) !== 0 && r.basis.dollars > 0 === total > 0)
+    .sort((a, b) => Math.abs(b.basis!.dollars!) - Math.abs(a.basis!.dollars!))
+    .slice(0, 2)
+  if (same.length === 0 || Math.round(total) === 0) return ""
+  return ` Most of it is ${listWords(same.map((r) => `${r.name.toLowerCase()} (${usd(r.basis!.dollars!)})`))}.`
+}
 
 /**
  * The sentence the Summary opens with. `when` is how the span is said at the
- * start of a sentence ("In the week of 23–29 Nov"); `stores` is how many the
+ * start of a sentence ("Over the last four weeks"); `stores` is how many the
  * company holds.
  */
 export function summarySentence(scope: BvsScope, when: string, stores: number): string {
-  const who = scope.id !== ALL_STORES_SCOPE ? scope.name : stores > 1 ? `the ${stores} stores together` : "the store"
+  const all = scope.id === ALL_STORES_SCOPE
+  const many = all && stores > 1
+  const who = !all ? scope.name : many ? `the ${numberWord(stores)} stores` : "the store"
+  const they = many ? "they" : "it"
   const t = scope.totals
   if (t.basisDollars === null) {
-    const none = t.noBills > 0 ? " There are no bills on file to set against what sold." : ""
-    return `${when}, nothing can be compared for ${who} yet.${none}`
+    if (t.weekOnly > 0) {
+      return `${when} there is no difference to show for ${who}: one week of bills against one week of sales is mostly delivery dates. Bought and sold are listed below; the last four weeks together say more.`
+    }
+    const none = t.noBills > 0 ? " There are no invoices on file to set against what sold." : ""
+    return `${when} nothing can be compared for ${who} yet.${none}`
   }
   const more = t.basisDollars >= 0
-  const amount = `${usd(t.basisDollars)} ${more ? "more" : "less"}`
-  const over = `${t.checked} ${t.checked === 1 ? "item" : "items"}`
+  const amount = `${usd(t.basisDollars)} ${more ? "more" : "less"} food than ${they} sold`
+  const most = mostOfIt(scope.rows, t.basisDollars)
   if (t.compared === t.checked) {
-    return `${when}, ${who} used ${amount} than the orders needed, over the ${over} counted at both ends.`
+    return `${when} ${who} used ${amount}, over the ${t.checked} ${t.checked === 1 ? "item" : "items"} with an inventory at the start and end.${most}`
   }
-  const shelf = more ? "some of that may still be on the shelf" : "some of what sold came off the shelf"
   if (t.compared > 0) {
-    return `${when}, ${who} went through ${amount} than the orders needed, over ${over}. Only ${t.compared} ${t.compared === 1 ? "was" : "were"} counted at both ends, so for the rest ${shelf}.`
+    return `${when} ${who} went through ${amount}, over ${t.checked} items.${most} Only ${t.compared} had an inventory at the start and end; for the rest it is bought against sold, not what is missing.`
   }
-  return `${when}, ${who} bought ${amount} than the orders needed, over the ${over} that can be checked. The shelves were not counted at both ends, so ${shelf}.`
+  const shelf = more ? "Some of that is still on the shelf" : "Some of what sold came off the shelf"
+  const until = many ? "each store has" : `${all ? "the store" : scope.name} has`
+  return `${when} ${who} bought ${amount}.${most} ${shelf}: we can't tell how much until ${until} an inventory at the start and end of a week.`
+}
+
+/**
+ * The two caveats, for the first screen: which stores are missing invoices
+ * for how many items, and what is not recorded at all. `stores` are the store
+ * scopes in view (all of them for the company, one for a store).
+ */
+export function caveatLine(stores: ReadonlyArray<BvsScope>): string {
+  const missing = stores.filter((s) => s.totals.noBills > 0)
+  if (missing.length === 0) return UNTRACKED_NOTE
+  const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`
+  const said =
+    missing.length === 1
+      ? `${missing[0].name} is missing invoices for ${items(missing[0].totals.noBills)}`
+      : `${listWords(missing.map((s) => `${s.name} (${items(s.totals.noBills)})`))} are missing invoices`
+  return `${said}, so those aren't included. ${UNTRACKED_NOTE}`
 }

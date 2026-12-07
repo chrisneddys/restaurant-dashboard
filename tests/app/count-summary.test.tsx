@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Inventory — Summary, as an owner reads it. Pinned here: the answer and the
- * one number, every unknown said in words (never $0), the list stopping at
- * six, each store's count for the week with the way to the count, and the
- * store picked from the link.
+ * Inventory — Summary, as an owner reads it. Pinned here: what the page
+ * leads with (four weeks of bought against sold when there are no
+ * inventories, the gap when there are two, and no dollar difference at all
+ * for a single week without them), the two caveats on the first screen,
+ * every unknown said in words (never $0), and the list stopping at five.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
@@ -31,58 +32,13 @@ vi.mock("@/components/counter", () => ({
 }))
 
 import { SummaryClient } from "@/app/dashboard/(counter)/count/summary-client"
-import { buildSpan, type BillLine, type CountMark, type ItemInfo } from "@/lib/counter/bought-vs-sold"
 import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import { ready } from "@/lib/counter/section-data"
-
-const FROM = new Date("2026-11-23T12:00:00Z")
-const TO = new Date("2026-11-30T12:00:00Z")
-const NOW = new Date("2026-12-02T20:00:00Z")
-const HW = "s_hw"
-const GL = "s_gl"
-
-const names = ["Ground beef", "Potato rolls", "Fries", "House sauce", "Lettuce", "Tomatoes", "Onions", "Butter", "Soft serve mix", "Patty paper"]
-const items: ItemInfo[] = names.map((name, i) => ({
-  ingredientId: `i${i}`, rawName: name.toLowerCase(), name, unit: "each", cost: name === "Butter" ? null : 1,
-  layers: [{ label: "Cases", qty: 10, of: "each", per: 10 }],
-}))
-
-function view(over: { counts?: CountMark[]; thisWeek?: BvsView["thisWeek"] } = {}): BvsView {
-  const bills: BillLine[] = [
-    // Hollywood has bills for everything; Glendale only for beef.
-    ...items.map((it, i) => ({ storeId: HW, ingredientId: it.ingredientId, day: "2026-11-24", qty: 100 + i * 10, spend: 100 })),
-    { storeId: GL, ingredientId: "i0", day: "2026-11-25", qty: 50, spend: 50 },
-  ]
-  const span = buildSpan({
-    items, stores: [{ id: GL, name: "Glendale" }, { id: HW, name: "Hollywood" }], from: FROM, to: TO,
-    before: new Date("2026-11-16T12:00:00Z"), now: NOW, counts: over.counts ?? [], bills,
-    hasRecipe: new Set(items.slice(0, 9).map((i) => i.ingredientId)),
-    use: () => new Map(items.map((it) => [it.ingredientId, 60])),
-  })
-  return {
-    weeks: [
-      { key: "2026-11-30", label: "This week", inProgress: true },
-      { key: "2026-11-23", label: "23–29 Nov", inProgress: false },
-      { key: "4w", label: "Last 4 weeks", inProgress: false },
-    ],
-    week: "2026-11-23",
-    label: "23–29 Nov",
-    inProgress: false,
-    company: span.company,
-    stores: span.stores,
-    thisWeek: over.thisWeek ?? [{ id: GL, name: "Glendale", count: null }, { id: HW, name: "Hollywood", count: { id: "c9", at: "2026-12-01T07:10:00.000Z", by: "Maria" } }],
-    before: { label: "16–22 Nov", basisDollars: { all: 10, [GL]: null, [HW]: 300 } },
-    unlinkedItems: 3,
-    unlinkedAddOns: 39,
-    canceledItems: 83,
-    gaps: [
-      { storeId: GL, text: "Glendale has no bills on file for potato rolls and fries, so what it bought of them is not known." },
-      { storeId: HW, text: "Hollywood: some boxes of lettuce have no size yet, so part of that shelf is not in the count." },
-    ],
-  }
-}
+import { summaryView } from "./fixtures/summary-view"
 
 const show = (v: BvsView) => render(<SummaryClient sections={{ summary: ready(v) }} />)
+const head = () => screen.getByLabelText("Bought against sold")
+const list = () => screen.getByLabelText("Item by item")
 
 beforeEach(() => {
   nav.search = ""
@@ -90,94 +46,98 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("Inventory summary", () => {
-  it("opens on the company: the sentence, the one number, and what it could check", () => {
-    show(view())
-    // Only beef has bills at both stores: bought 150, sold 120.
-    expect(screen.getByText("In the week of 23–29 Nov, the 2 stores together bought $30 more than the orders needed, over the 1 item that can be checked. The shelves were not counted at both ends, so some of that may still be on the shelf.")).toBeTruthy()
-    const head = screen.getByLabelText("Bought versus sold")
-    expect(within(head).getByText("Bought but not sold · 23–29 Nov")).toBeTruthy()
-    expect(within(head).getByText("$30")).toBeTruthy()
-    expect(within(head).getByText("$20 more")).toBeTruthy()
-    expect(within(head).getByText("than 16–22 Nov")).toBeTruthy()
-    expect(within(head).getByText("Can check 1 of 10 items")).toBeTruthy()
-    expect(within(head).getByText("Shelf change not counted")).toBeTruthy()
-    expect(within(head).getByText("8 with no bills on file, 1 with no recipe")).toBeTruthy()
+  it("with no inventories it leads with four weeks of bought against sold, and says it is not what is missing", () => {
+    show(summaryView({ weeks: 4, unchecked: true }))
+    // Only beef has invoices at both stores: bought 150, sold 120.
+    expect(within(head()).getByText("Over the last four weeks the two stores bought $30 more food than they sold. Most of it is ground beef ($30). Some of that is still on the shelf: we can't tell how much until each store has an inventory at the start and end of a week.")).toBeTruthy()
+    expect(within(head()).getByText("Bought against sold · 2–29 Nov")).toBeTruthy()
+    expect(within(head()).getByText("$30 more")).toBeTruthy()
+    expect(within(head()).getByText("$150 bought, $120 sold")).toBeTruthy()
+    expect(head().textContent).toContain("This is bought against sold over four weeks, not what is missing. Bought is by the date on the bill. One delivery either side of Monday moves a week by hundreds of dollars. This is not waste until two inventories are in.")
+    // The two caveats, on the first screen, with the store named.
+    expect(head().textContent).toContain("Glendale is missing invoices for 8 items, so those aren't included. Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
+    expect(head().textContent).toContain("1 bill not yet checked is left out, worth about $852.")
+    // The four weeks come first in the week tabs.
+    expect(within(head()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Last 4 weeks", "This week", "23–29 Nov"])
   })
 
-  it("lists six items, then all of them, and says an unknown in words", () => {
-    show(view())
-    const list = screen.getByLabelText("Every item, biggest first")
-    expect(within(list).getAllByRole("row")).toHaveLength(1 + 6)
-    fireEvent.click(within(list).getByRole("button", { name: "Show all 10" }))
-    expect(within(list).getAllByRole("row")).toHaveLength(1 + 10)
-    const rolls = within(list).getByText("Potato rolls").closest("tr")!
-    expect(within(rolls).getByText("Can't tell yet")).toBeTruthy()
-    expect(within(rolls).getByText("No bills on file for Glendale, so what the company bought is not complete.")).toBeTruthy()
-    expect(within(rolls).getByText("Sold 12 cases")).toBeTruthy()
-    const paper = within(list).getByText("Patty paper").closest("tr")!
+  it("a single week with no inventories shows bought and sold and no dollar difference anywhere", () => {
+    show(summaryView({ weeks: 1 }))
+    expect(head().textContent).toContain("In the week of 23–29 Nov there is no difference to show for the two stores: one week of bills against one week of sales is mostly delivery dates.")
+    expect(head().textContent).toContain("Bought is by the date on the bill.")
+    const beef = within(list()).getByText("Ground beef").closest("tr")!
+    expect(within(beef).getByText("Bought 15 cases, sold 12 cases.")).toBeTruthy()
+    expect(within(beef).getByText("Not yet")).toBeTruthy()
+    // No figure in dollars on the page at all: not in the head, the list or the stores.
+    expect(head().textContent).not.toContain("$")
+    expect(list().textContent).not.toContain("$")
+    expect(screen.getByLabelText("Stores").textContent).not.toContain("$")
+  })
+
+  it("lists five items, then all of them, and says an unknown in words", () => {
+    show(summaryView({ weeks: 4 }))
+    expect(within(list()).getAllByRole("row")).toHaveLength(1 + 5)
+    fireEvent.click(within(list()).getByRole("button", { name: "Show all 10" }))
+    expect(within(list()).getAllByRole("row")).toHaveLength(1 + 10)
+    const rolls = within(list()).getByText("Potato rolls").closest("tr")!
+    expect(within(rolls).getByText("Can't tell")).toBeTruthy()
+    expect(within(rolls).getByText("Sold 12 cases. No bills on file for Glendale, so what the company bought is not complete.")).toBeTruthy()
+    const paper = within(list()).getByText("Patty paper").closest("tr")!
     expect(within(paper).getByText("No recipe uses it yet, so there is nothing sold to compare.")).toBeTruthy()
-    expect(list.textContent).not.toContain("$0")
-    expect(within(list).getByText("Staff meals, free food and remakes are not recorded yet, so they are inside the gap.")).toBeTruthy()
+    expect(list().textContent).not.toContain("$0")
   })
 
-  it("shows each store's count for this week, and the way to count the one that is not in", () => {
-    show(view())
+  it("the stores say what each covers, and why they do not add up to the top", () => {
+    show(summaryView({ weeks: 4 }))
     const stores = screen.getByLabelText("Stores")
-    expect(within(stores).getByText("This week's count is in")).toBeTruthy()
-    expect(within(stores).getByText("This week's count is not in")).toBeTruthy()
-    expect(stores.textContent).toContain("by Maria")
-    expect(within(stores).getByRole("link", { name: /Glendale/ }).getAttribute("href")).toBe("/dashboard/count?store=s_gl")
+    const hw = within(stores).getByText("Hollywood").closest("tr")!
+    expect(within(hw).getByText("Bought $1,090, sold $480, over this store's 9 items.")).toBeTruthy()
+    expect(within(hw).getByText("$610 more")).toBeTruthy()
+    expect(within(stores).getByRole("link", { name: "Glendale" }).getAttribute("href")).toBe("/dashboard/count?store=s_gl")
+    expect(within(stores).getByText("These do not add up to the figure at the top: it covers only the 1 item every store has invoices for.")).toBeTruthy()
+    // A past span is not the place to chase this week's inventory.
+    expect(document.body.textContent).not.toContain("This week's inventory is not in")
     const needs = screen.getByLabelText("Needs you")
-    expect(within(needs).getByText("This week's count is not in at Glendale")).toBeTruthy()
-    expect(within(needs).getByRole("link", { name: "Count Glendale" }).getAttribute("href")).toBe("/dashboard/count/walk?store=s_gl")
-    expect(within(needs).getByText("Bills are missing, so bought is not complete")).toBeTruthy()
-    expect(within(needs).getByText("Some boxes have no size, so part of a shelf is not in the count")).toBeTruthy()
+    expect(within(needs).getByText("Invoices are missing, so bought is not complete")).toBeTruthy()
+    expect(within(needs).getByText("Some boxes have no size, so part of a shelf is not in the inventory")).toBeTruthy()
   })
 
-  it("a store picked in the link shows that store, cut at its counts when it has both", () => {
+  it("this week on screen: each store's inventory, who did it, and the way to do the one that is not in", () => {
+    show(summaryView({ weeks: 1, thisWeek: true }))
+    const stores = screen.getByLabelText("Stores")
+    expect(stores.textContent).toContain("Done Mon 30 Nov by Maria.")
+    expect(stores.textContent).toContain("This week's inventory is not in.")
+    const needs = screen.getByLabelText("Needs you")
+    expect(within(needs).getByText("This week's inventory is not in at Glendale")).toBeTruthy()
+    expect(within(needs).getByRole("link", { name: "Do Glendale's inventory" }).getAttribute("href")).toBe("/dashboard/count/walk?store=s_gl")
+  })
+
+  it("a store with an inventory at both ends shows the gap in dollars, ranked", () => {
     nav.search = "store=s_hw&week=2026-11-23"
-    const line = (qty: number) => new Map(items.map((i) => [i.ingredientId, { qty, whole: true }]))
-    show(view({
-      counts: [
-        { id: "c0", storeId: HW, at: new Date("2026-11-23T08:30:00Z"), by: "Chris", lines: line(40) },
-        { id: "c1", storeId: HW, at: new Date("2026-11-30T08:10:00Z"), by: "Maria", lines: line(30) },
-      ],
-    }))
-    const head = screen.getByLabelText("Bought versus sold")
-    expect(within(head).getByText("Used but not sold · 23–29 Nov")).toBeTruthy()
-    expect(head.textContent).toContain("Hollywood used $")
-    expect(within(head).getByText("9 counted at both ends")).toBeTruthy()
+    show(summaryView({ weeks: 1, inventories: true }))
+    expect(within(head()).getByText("Used against sold · 23–29 Nov")).toBeTruthy()
+    expect(head().textContent).toContain("In the week of 23–29 Nov Hollywood used $690 more food than it sold, over the 9 items with an inventory at the start and end. Most of it is soft serve mix ($130) and onions ($110).")
+    // With both inventories in, the delivery-date warning has nothing to warn about.
+    expect(head().textContent).not.toContain("Bought is by the date on the bill")
+    expect(head().textContent).toContain("Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
     // The stores block is the company's; a store's page does not repeat it.
     expect(screen.getByLabelText("Stores").textContent).toBe("")
-    const list = screen.getByLabelText("Every item, biggest first")
-    fireEvent.click(within(list).getByRole("button", { name: "Show all 10" }))
-    const beef = within(list).getByText("Ground beef").closest("tr")!
+    expect(within(list()).getAllByRole("row")[1].textContent).toContain("Soft serve mix")
+    fireEvent.click(within(list()).getByRole("button", { name: "Show all 10" }))
+    const beef = within(list()).getByText("Ground beef").closest("tr")!
     // 40 + 100 − 30 = 110 used, 60 sold.
-    expect(within(beef).getByText("Bought 10 cases, shelf went from 4 cases to 3 cases, sold 6 cases")).toBeTruthy()
-    expect(within(beef).getByText("Used 5 cases more than sold")).toBeTruthy()
-    // Week and store ride along on the tab links.
-    expect(within(head).getByRole("link", { name: "Last 4 weeks" }).getAttribute("href")).toBe("/dashboard/count?week=4w&store=s_hw")
-    expect(within(head).getByRole("link", { name: "All stores" }).getAttribute("href")).toBe("/dashboard/count?week=2026-11-23")
-    // Glendale's missing bills are not this store's to fix.
+    expect(within(beef).getByText("Bought 10 cases, shelf went from 4 cases to 3 cases, sold 6 cases.")).toBeTruthy()
+    expect(within(beef).getByText("$50 more")).toBeTruthy()
+    // The week rides along on the week links; the store is the shell's to pick.
+    expect(within(head()).getByRole("link", { name: "Last 4 weeks" }).getAttribute("href")).toBe("/dashboard/count?week=4w&store=s_hw")
     expect(screen.getByLabelText("Needs you").textContent).not.toContain("Glendale")
   })
 
-  it("with nothing to compare there is no number, and it says why", () => {
-    nav.search = "store=s_gl"
-    const v = view()
-    v.stores[0] = { ...v.stores[0], rows: v.stores[0].rows.filter((r) => r.ingredientId !== "i0") }
-    v.stores[0].totals = { ...v.stores[0].totals, checked: 0, basisDollars: null, boughtDollars: null, soldDollars: null }
-    show(v)
-    const head = screen.getByLabelText("Bought versus sold")
-    expect(head.textContent).toContain("nothing can be compared for Glendale yet")
-    expect(within(head).getByText("Nothing to compare yet")).toBeTruthy()
-    expect(within(head).getByRole("link", { name: "Count Glendale" })).toBeTruthy()
-  })
-
-  it("says how it is worked out, and what was left out of sold", () => {
-    show(view())
+  it("says how it is worked out, what was left out of sold, and the halal add-ons rung", () => {
+    show(summaryView({ weeks: 4 }))
     const how = screen.getByLabelText("How this is worked out")
     expect(how.textContent).toContain("3 items sold have no recipe linked and 39 add-ons have no recipe linked, so they are not in sold.")
     expect(how.textContent).toContain("83 items on cancelled orders are left out.")
+    expect(how.textContent).toContain("Halal add-ons rung: 34 at Hollywood and 16 at Glendale. They are not turned into halal beef yet")
   })
 })

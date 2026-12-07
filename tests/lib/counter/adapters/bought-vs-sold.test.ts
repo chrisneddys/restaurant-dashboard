@@ -41,7 +41,7 @@ type CountRow = {
   lines: Array<{ canonicalIngredientId: string; qtyInRecipeUnit: number; nativeUnit: string | null }>
 }
 let counts: CountRow[] = []
-let bills: Array<{ canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; invoice: { storeId: string | null; invoiceDate: Date } }> = []
+let bills: Array<{ canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; invoice: { id: string; storeId: string | null; invoiceDate: Date; status: string; vendorName: string } }> = []
 let sold: Array<{ storeId: string; seg: number; canceled: boolean; name: string; qty: number }> = []
 let addOns: Array<{ storeId: string; seg: number; canceled: boolean; parentName: string; skuId: string | null; name: string; subHeader: string | null; uses: number }> = []
 let stores = [{ id: GL, name: "Chris N Eddys - Glendale", isActive: true }, { id: HW, name: "Chris N Eddys - Hollywood", isActive: true }]
@@ -96,33 +96,57 @@ beforeEach(() => {
   })
 })
 
-async function load(week?: string): Promise<BvsView> {
+/** Last week unless a week is named; `null` is the page's own default. */
+async function load(picked: string | null = "2026-11-23"): Promise<BvsView> {
+  const week = picked ?? undefined
   const s = await getBoughtVsSoldSectionPromises({ accountId: ACCOUNT, week, now: NOW }).summary
   if (s.status !== "ready") throw new Error(`section is ${s.status}`)
   return s.data as BvsView
 }
 const rowOf = (rows: BvsView["company"]["rows"], id: string) => rows.find((r) => r.ingredientId === id)!
-const bill = (storeId: string | null, id: string, day: string, quantity: number, unit: string | null = "CS") => ({
-  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, invoice: { storeId, invoiceDate: new Date(`${day}T00:00:00Z`) },
+let billNo = 0
+const bill = (storeId: string | null, id: string, day: string, quantity: number, unit: string | null = "CS", status = "MATCHED") => ({
+  canonicalIngredientId: id, quantity, unit, extendedPrice: 100,
+  invoice: { id: `inv_${billNo++}`, storeId, invoiceDate: new Date(`${day}T00:00:00Z`), status, vendorName: "Sysco" },
 })
 
 describe("weeks", () => {
-  it("offers this week, four before it and the four together; last week is the default", async () => {
-    const v = await load()
+  it("offers this week, four before it and the four together; the four together are the default", async () => {
+    const v = await load(null)
     expect(v.weeks.map((w) => w.label)).toEqual(["This week", "23–29 Nov", "16–22 Nov", "9–15 Nov", "2–8 Nov", "Last 4 weeks"])
-    expect(v.week).toBe("2026-11-23")
-    expect(v.label).toBe("23–29 Nov")
+    expect(v.week).toBe(LAST_4_WEEKS)
+    expect(v.label).toBe("2–29 Nov")
     expect(v.inProgress).toBe(false)
-    expect(v.company.from).toBe("2026-11-23T12:00:00.000Z")
+    expect(v.company.from).toBe("2026-11-02T12:00:00.000Z")
     expect(v.company.to).toBe("2026-11-30T12:00:00.000Z")
+    const week = await load("2026-11-23")
+    expect(week.label).toBe("23–29 Nov")
+    expect(week.company.from).toBe("2026-11-23T12:00:00.000Z")
+  })
+
+  it("one week with no inventories carries no dollar difference; the four weeks do", async () => {
+    bills = [bill(HW, "rolls", "2026-11-24", 10), bill(GL, "rolls", "2026-11-24", 10)]
+    sold = [{ storeId: HW, seg: 3, canceled: false, name: "Signature Double", qty: 500 }]
+    const week = await load("2026-11-23")
+    const w = rowOf(week.company.rows, "rolls")
+    expect(w.kind).toBe("week")
+    expect(w.bought?.qty).toBe(1440)
+    expect(w.sold?.qty).toBe(500)
+    expect(w.basis).toBeNull()
+    expect(week.company.totals).toMatchObject({ checked: 0, weekOnly: 1, basisDollars: null })
+    const four = await load(null)
+    const f = rowOf(four.company.rows, "rolls")
+    expect(f.kind).toBe("four_weeks")
+    expect(f.diff?.qty).toBe(940)
+    expect(four.company.totals.basisDollars).toBeCloseTo(470)
   })
 
   it("names a week across a month end", () => {
     expect(weekLabel(new Date("2026-11-30T12:00:00Z"), new Date("2026-12-07T12:00:00Z"))).toBe("30 Nov – 6 Dec")
   })
 
-  it("an unknown week falls back to last week; this week stops at now", async () => {
-    expect((await load("1999-01-01")).week).toBe("2026-11-23")
+  it("an unknown week falls back to the four weeks; this week stops at now", async () => {
+    expect((await load("1999-01-01")).week).toBe(LAST_4_WEEKS)
     const now = await load("2026-11-30")
     expect(now.inProgress).toBe(true)
     expect(now.company.to).toBe(NOW.toISOString())
@@ -204,7 +228,7 @@ describe("orders, sliced from one load", () => {
     expect(rolls.gap?.kitchen).toBe("−0.3 cases")
     // Beef's closing line had a box with no size: no gap, and it is said.
     expect(rowOf(hw.rows, "beef").gap).toBeNull()
-    expect(v.gaps.map((g) => g.text)).toContain("Hollywood: some boxes of ground beef have no size yet, so part of that shelf is not in the count.")
+    expect(v.gaps.map((g) => g.text)).toContain("Hollywood: some boxes of ground beef have no size yet, so part of that shelf is not in the inventory.")
     // The company is Monday to Monday while Glendale has no counts.
     expect(v.company.cut).toBe("week")
     expect(rowOf(v.company.rows, "rolls").sold?.qty).toBe(709)
@@ -220,7 +244,7 @@ describe("what is not known", () => {
     expect(rowOf(v.stores[0].rows, "rolls").state).toBe("no_bills")
     expect(rowOf(v.company.rows, "rolls").why).toBe("No bills on file for Glendale, so what the company bought is not complete.")
     expect(rowOf(v.company.rows, "beef").bought?.qty).toBe(161.5)
-    expect(v.gaps).toContainEqual({ storeId: GL, text: "Glendale has no bills on file for potato rolls, so what it bought of it is not known." })
+    expect(v.gaps).toContainEqual({ storeId: GL, kind: "bills", text: "Glendale is missing invoices for potato rolls, so what it bought of it is not known." })
     // Patty paper is in no recipe: bought, with nothing sold to set it against.
     const paper = rowOf(v.stores[1].rows, "paper")
     expect(paper.state).toBe("no_recipe")
@@ -228,10 +252,39 @@ describe("what is not known", () => {
     expect(paper.spend).toBe(100)
   })
 
+  it("a bill still waiting to be checked is left out of bought and said apart", async () => {
+    bills = [bill(HW, "rolls", "2026-11-24", 10), bill(HW, "rolls", "2026-11-25", 20, "CS", "REVIEW"), bill(HW, "beef", "2026-11-25", 80, "LB", "PENDING")]
+    const v = await load()
+    expect(rowOf(v.stores[1].rows, "rolls").bought?.qty).toBe(720)
+    expect(rowOf(v.stores[1].rows, "beef").bought?.qty).toBe(0)
+    expect(v.stores[1].unchecked).toEqual({ bills: 2, spend: 200 })
+    expect(v.company.unchecked).toEqual({ bills: 2, spend: 200 })
+  })
+
+  it("a bill line in a unit that will not convert makes bought unknown, and names the bill", async () => {
+    bills = [bill(HW, "rolls", "2026-11-24", 10), bill(HW, "rolls", "2026-11-25", 3, "TUB")]
+    const v = await load(null)
+    const rolls = rowOf(v.stores[1].rows, "rolls")
+    expect(rolls.bought).toBeNull()
+    expect(rolls.basis).toBeNull()
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
+  })
+
+  it("keeps the halal add-ons rung per store, and takes nothing off regular beef for them", async () => {
+    sold = [{ storeId: HW, seg: 3, canceled: false, name: "Signature Double", qty: 10 }]
+    addOns = [
+      { storeId: HW, seg: 3, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 4 },
+      { storeId: HW, seg: 2, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 9 },
+    ]
+    const v = await load()
+    expect(v.halalUses).toEqual([{ storeId: HW, name: "Hollywood", uses: 4 }])
+    expect(rowOf(v.stores[1].rows, "beef").sold?.qty).toBeCloseTo((10 * 3.4) / 16)
+  })
+
   it("says when a store's orders start inside the span", async () => {
     asMock(prisma.otterOrder.groupBy).mockResolvedValue([{ storeId: GL, _min: { referenceTimeLocal: new Date("2026-11-25T06:57:00Z") } }])
     const v = await load()
-    expect(v.gaps).toContainEqual({ storeId: GL, text: "Glendale's orders start on 25 Nov 2026, so its sold figure is short before then." })
+    expect(v.gaps).toContainEqual({ storeId: GL, kind: "orders", text: "Glendale's orders start on 25 Nov 2026, so its sold figure is short before then." })
   })
 
   it("says per store whether this week's count is in, and who did it", async () => {
@@ -266,7 +319,10 @@ describe("tenancy and empties", () => {
       expect(flat).toContain(HW)
       expect(flat).toContain("OFO_STATUS_CANCELED")
     }
-    expect(asMock(prisma.otterOrder.groupBy).mock.calls[0][0].where).toEqual({ storeId: { in: [GL, HW] } })
+    // Each store's first order is looked for from a week before the oldest order read, not from the beginning.
+    expect(asMock(prisma.otterOrder.groupBy).mock.calls[0][0].where).toEqual({
+      storeId: { in: [GL, HW] }, referenceTimeLocal: { gte: new Date("2026-10-26T04:00:00.000Z") },
+    })
   })
 
   it("no stores is an empty section and reads no orders", async () => {

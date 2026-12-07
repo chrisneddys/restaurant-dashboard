@@ -10,7 +10,7 @@ import { layersFor } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { shortStoreName } from "@/lib/checks/names"
 import {
-  CANCELED_STATUS, bucketKey, buildSpan, buildUseBook, expectedUse,
+  CANCELED_STATUS, FLOW_WEEKS, bucketKey, buildSpan, buildUseBook, expectedUse,
   type BillLine, type BvsScope, type CountMark, type CountRef, type ItemInfo, type RecipeBook,
   type SoldAddOnRow, type SoldItemRow, type Use,
 } from "@/lib/counter/bought-vs-sold"
@@ -68,19 +68,27 @@ export type BvsView = {
    * "more or less than". Null on "last 4 weeks" and on the oldest week shown.
    */
   before: { label: string; basisDollars: Record<string, number | null> } | null
+  /**
+   * Halal add-ons rung in the span, per store. They move no beef yet; kept so
+   * "how much halal was sold" can be answered once a rule is settled.
+   */
+  halalUses: Array<{ storeId: string; name: string; uses: number }>
   /** Sold in the span with no recipe linked, so not in "sold". */
   unlinkedItems: number
   unlinkedAddOns: number
   /** Units on cancelled orders, left out of "sold". */
   canceledItems: number
   /** Known holes in the data that touch this span, in words. */
-  gaps: Array<{ storeId: string | null; text: string }>
+  gaps: Array<{ storeId: string | null; kind: "bills" | "orders" | "sizes"; text: string }>
 }
 
 export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
+const dayMonthUtc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
+/** Bills that count as bought. PENDING and REVIEW are still waiting to be checked. */
+const CHECKED_STATUSES: ReadonlySet<string> = new Set(["MATCHED", "APPROVED"])
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", day: "numeric" })
 const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", day: "numeric", month: "short" })
 
@@ -105,6 +113,8 @@ type Loaded = {
   counts: CountMark[]
   bills: BillLine[]
   hasRecipe: ReadonlySet<string>
+  unconverted: ReadonlySet<string>
+  recipeWhy: Map<string, string>
   /** Boundaries of the order stretches, as wall-clock ms, ascending. */
   bounds: number[]
   useBySeg: Map<string, Use>
@@ -113,7 +123,6 @@ type Loaded = {
   itemRecipe: (storeId: string, name: string) => string | undefined
   addOnRecipe: (storeId: string, skuId: string) => string | undefined
   book: ReturnType<typeof buildUseBook>
-  units: Map<string, string>
   firstOrder: Map<string, Date>
 }
 
@@ -160,6 +169,8 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       select: {
         id: true,
         itemName: true,
+        servingSize: true,
+        yieldUnit: true,
         ingredients: { select: { quantity: true, unit: true, canonicalIngredientId: true, componentRecipeId: true } },
       },
     }),
@@ -255,12 +266,14 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
             quantity: true,
             unit: true,
             extendedPrice: true,
-            invoice: { select: { storeId: true, invoiceDate: true } },
+            invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
           },
         }),
+    // Each store's first order near the span, to say when its orders start
+    // inside it. Bounded: a store with older orders has one in the week before.
     prisma.otterOrder.groupBy({
       by: ["storeId"],
-      where: { storeId: { in: storeIds } },
+      where: { storeId: { in: storeIds }, referenceTimeLocal: { gte: new Date(boundDates[0].getTime() - 7 * DAY_MS) } },
       _min: { referenceTimeLocal: true },
     }),
   ])
@@ -273,6 +286,9 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
     if (l.quantity === 0 && l.extendedPrice === 0) continue
     const unit = units.get(id)!
     bills.push({
+      invoiceId: l.invoice.id,
+      checked: CHECKED_STATUSES.has(l.invoice.status),
+      label: `${l.invoice.vendorName}, ${dayMonthUtc.format(l.invoice.invoiceDate)}`,
       storeId: l.invoice.storeId,
       ingredientId: id,
       day: l.invoice.invoiceDate.toISOString().slice(0, 10),
@@ -281,7 +297,9 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
     })
   }
 
-  const book: RecipeBook = new Map(recipes.map((r) => [r.id, { name: r.itemName, lines: r.ingredients }]))
+  const book: RecipeBook = new Map(
+    recipes.map((r) => [r.id, { name: r.itemName, lines: r.ingredients, servingSize: r.servingSize, yieldUnit: r.yieldUnit }]),
+  )
   const useBook = buildUseBook(book, items)
   const byItemLink = new Map(itemLinks.map((m) => [`${m.storeId}|${m.otterItemName}`, m.recipeId]))
   // A sold name with no link falls back to the recipe of that exact name, when only one has it.
@@ -297,7 +315,14 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
 
   const items2 = soldItems.map((r) => ({ ...r, seg: Number(r.seg), qty: Number(r.qty) }))
   const addOns2 = soldAddOns.map((r) => ({ ...r, seg: Number(r.seg), uses: Number(r.uses) }))
-  const expected = expectedUse({ items: items2, addOns: addOns2, book: useBook, units, itemRecipe, addOnRecipe })
+  const expected = expectedUse({ items: items2, addOns: addOns2, book: useBook, itemRecipe, addOnRecipe })
+  // Halal beef is in no recipe and its add-ons move nothing yet: say that, not "no recipe".
+  const recipeWhy = new Map<string, string>()
+  for (const i of items) {
+    if (/halal/i.test(i.rawName) && !useBook.reached.has(i.ingredientId)) {
+      recipeWhy.set(i.ingredientId, "We can't tell how much was sold yet: the halal add-ons aren't linked to a recipe.")
+    }
+  }
 
   return {
     now,
@@ -307,6 +332,8 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
     counts,
     bills,
     hasRecipe: useBook.reached,
+    unconverted: useBook.unconverted,
+    recipeWhy,
     bounds,
     useBySeg: expected.use,
     soldItems: items2,
@@ -314,7 +341,6 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
     itemRecipe,
     addOnRecipe,
     book: useBook,
-    units,
     firstOrder: new Map(firstOrders.flatMap((f) => (f._min.referenceTimeLocal ? [[f.storeId, f._min.referenceTimeLocal] as const] : []))),
   }
 })
@@ -329,8 +355,9 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
     weeks.push({ key: businessDay(starts[i]), label: i === thisIdx ? "This week" : weekLabel(starts[i], starts[i + 1]), inProgress: i === thisIdx })
   }
   weeks.push({ key: LAST_4_WEEKS, label: "Last 4 weeks", inProgress: false })
-  // Last week by default: the newest week that is over.
-  const found = weeks.find((w) => w.key === picked) ?? weeks[1] ?? weeks[0]
+  // The four finished weeks together by default: over one week, bought
+  // against sold is mostly which side of Monday a delivery was billed.
+  const found = weeks.find((w) => w.key === picked) ?? weeks[weeks.length - 1]
   const four = found.key === LAST_4_WEEKS
   const idx = four ? 1 : starts.findIndex((s) => businessDay(s) === found.key)
   const from = starts[idx]
@@ -353,11 +380,14 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
     return total
   }
 
-  const spanOf = (a: Date, b: Date, before: Date, lastWeek: Date) =>
-    buildSpan({ items: d.items, stores: d.stores, from: a, to: b, before, last: lastWeek, now, counts: d.counts, bills: d.bills, hasRecipe: d.hasRecipe, use })
-  const span = spanOf(from, to, starts[idx - 1], last)
+  const spanOf = (a: Date, b: Date, before: Date, lastWeek: Date, n: number) =>
+    buildSpan({
+      items: d.items, stores: d.stores, from: a, to: b, before, last: lastWeek, weeks: n, now,
+      counts: d.counts, bills: d.bills, hasRecipe: d.hasRecipe, unconverted: d.unconverted, recipeWhy: d.recipeWhy, use,
+    })
+  const span = spanOf(from, to, starts[idx - 1], last, four ? FLOW_WEEKS : 1)
   // The week before, where its orders were loaded too (not behind the oldest week shown).
-  const prior = !four && idx >= 2 ? spanOf(starts[idx - 1], starts[idx], starts[idx - 2], starts[idx - 1]) : null
+  const prior = !four && idx >= 2 ? spanOf(starts[idx - 1], starts[idx], starts[idx - 2], starts[idx - 1], 1) : null
 
   // What had no recipe or was cancelled, over the same stretches the stores were read on.
   const inScope = new Set<string>()
@@ -365,7 +395,7 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
   const part = expectedUse({
     items: d.soldItems.filter((r) => inScope.has(bucketKey(r.storeId, r.seg))),
     addOns: d.soldAddOns.filter((r) => inScope.has(bucketKey(r.storeId, r.seg))),
-    book: d.book, units: d.units, itemRecipe: d.itemRecipe, addOnRecipe: d.addOnRecipe,
+    book: d.book, itemRecipe: d.itemRecipe, addOnRecipe: d.addOnRecipe,
   })
 
   const gaps: BvsView["gaps"] = []
@@ -373,15 +403,15 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
     const short = s.name
     const none = s.rows.filter((r) => r.state === "no_bills").map((r) => r.name.toLowerCase())
     if (none.length) {
-      gaps.push({ storeId: s.id, text: `${short} has no bills on file for ${listWords(none)}, so what it bought of ${none.length === 1 ? "it" : "them"} is not known.` })
+      gaps.push({ storeId: s.id, kind: "bills", text: `${short} is missing invoices for ${listWords(none)}, so what it bought of ${none.length === 1 ? "it" : "them"} is not known.` })
     }
     const first = d.firstOrder.get(s.id)
     if (first && first.getTime() > wall(new Date(s.from))) {
-      gaps.push({ storeId: s.id, text: `${short}'s orders start on ${wallDayFmt.format(first)}, so its sold figure is short before then.` })
+      gaps.push({ storeId: s.id, kind: "orders", text: `${short}'s orders start on ${wallDayFmt.format(first)}, so its sold figure is short before then.` })
     }
     const unsized = s.rows.filter((r) => r.unsized).map((r) => r.name.toLowerCase())
     if (unsized.length) {
-      gaps.push({ storeId: s.id, text: `${short}: some boxes of ${listWords(unsized)} have no size yet, so part of that shelf is not in the count.` })
+      gaps.push({ storeId: s.id, kind: "sizes", text: `${short}: some boxes of ${listWords(unsized)} have no size yet, so part of that shelf is not in the inventory.` })
     }
   }
 
@@ -403,6 +433,10 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
           basisDollars: Object.fromEntries([prior.company, ...prior.stores].map((s) => [s.id, s.totals.basisDollars])),
         }
       : null,
+    halalUses: d.stores.flatMap((s) => {
+      const uses = part.halalUses.get(s.id) ?? 0
+      return uses > 0 ? [{ storeId: s.id, name: s.name, uses }] : []
+    }),
     unlinkedItems: part.unlinkedItems,
     unlinkedAddOns: part.unlinkedAddOns,
     canceledItems: part.canceledItems,

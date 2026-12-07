@@ -9,13 +9,19 @@
 // 4. A week: a store cut at the minute of its counts, a store without them,
 //    and the company as the stores added up.
 
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/prisma", () => ({ prisma: { recipe: { findMany: vi.fn() } } }))
+
+import { prisma } from "@/lib/prisma"
+import { batchRecipeCosts } from "@/lib/recipe-cost-batch"
+import type { CanonicalIngredientCost } from "@/lib/canonical-ingredients"
 import {
   buildSpan, buildUseBook, bucketKey, countDay, expectedUse, figureRow, kitchenQty, rankRows, totalsOf,
   type BillLine, type CountMark, type ItemInfo, type RecipeBook, type SoldAddOnRow, type SoldItemRow, type Use,
 } from "@/lib/counter/bought-vs-sold"
 import type { Layer } from "@/lib/counter/count-layers"
-import { summarySentence } from "@/lib/counter/bought-vs-sold-words"
+import { caveatLine, summarySentence } from "@/lib/counter/bought-vs-sold-words"
 
 const TOPPINGS = "Add Toppings (Meat & Cheese Base)"
 const FRIES_UP = "Upgrade Your Fries"
@@ -51,7 +57,6 @@ const RECIPES: RecipeBook = new Map([
 ])
 
 const book = () => buildUseBook(RECIPES, ITEMS)
-const units = new Map(ITEMS.map((i) => [i.ingredientId, i.unit]))
 const ITEM_LINKS: Record<string, string> = {
   "Single Slider": "single", "Double Slider": "double", "2 Slider Combo": "combo2", "2 Sliders and Fries": "combo2",
   "The Triple Pack": "triplepack", "The Family Box": "family", Fries: "fries",
@@ -67,7 +72,7 @@ const addOn = (parentName: string, skuId: string | null, name: string, uses: num
 
 function expected(items: SoldItemRow[], addOns: SoldAddOnRow[] = []) {
   return expectedUse({
-    items, addOns, book: book(), units,
+    items, addOns, book: book(),
     itemRecipe: (_s, name) => ITEM_LINKS[name],
     addOnRecipe: (_s, sku) => ADDON_LINKS[sku],
   })
@@ -91,14 +96,70 @@ describe("what one sale uses", () => {
   it("knows which items no recipe reaches", () => {
     const b = book()
     expect(b.reached.has("beef")).toBe(true)
-    // Halal beef is in no recipe; the swap reaches it.
-    expect(b.reached.has("halal")).toBe(true)
+    // Halal beef is in no recipe, and no add-on rule moves beef to it.
+    expect(b.reached.has("halal")).toBe(false)
     expect(b.reached.has("paper")).toBe(false)
   })
 
   it("a recipe that contains itself does not hang", () => {
     const loop: RecipeBook = new Map([["a", { name: "A", lines: [ing("rolls", 1, "each"), sub("a", 1)] }]])
     expect(buildUseBook(loop, ITEMS).full("a").get("rolls")).toBe(1)
+  })
+})
+
+describe("batch recipes, the way food cost walks them", () => {
+  const X: ItemInfo = { ingredientId: "x", rawName: "mayo", name: "Mayo", unit: "lb", cost: 1, layers: [] }
+  const row = (id: string, servingSize: number, yieldUnit: string | null, ingredients: Array<{ quantity: number; unit: string; canonicalIngredientId: string | null; componentRecipeId: string | null }>) => ({
+    id, itemName: id, servingSize, yieldUnit, foodCostOverride: null, ingredients,
+  })
+  const rows = [
+    // One batch makes 128 fl oz from 16 lb.
+    row("sauce", 128, "fl oz", [ing("x", 16, "lb")]),
+    // One batch makes 4 portions from 2 lb.
+    row("slaw", 4, null, [ing("x", 2, "lb")]),
+    row("burger", 1, null, [
+      ing("x", 0.5, "lb"),
+      { quantity: 2, unit: "fl oz", canonicalIngredientId: null, componentRecipeId: "sauce" },
+      { quantity: 1, unit: "serving", canonicalIngredientId: null, componentRecipeId: "slaw" },
+    ]),
+  ]
+  const bookOf = (rs: typeof rows) =>
+    buildUseBook(new Map(rs.map((r) => [r.id, { name: r.itemName, lines: r.ingredients, servingSize: r.servingSize, yieldUnit: r.yieldUnit }])), [X])
+
+  it("one of a batch is the batch divided by what it yields", () => {
+    const b = bookOf(rows)
+    expect(b.full("sauce").get("x")).toBeCloseTo(16 / 128)
+    expect(b.full("slaw").get("x")).toBeCloseTo(0.5)
+    // 0.5 lb + 2 fl oz of sauce (0.25 lb) + one portion of slaw (0.5 lb).
+    expect(b.full("burger").get("x")).toBeCloseTo(1.25)
+    expect(b.unconverted.size).toBe(0)
+  })
+
+  it("agrees with the food cost walk on a batch recipe: at $1 a pound, cost is pounds", async () => {
+    vi.mocked(prisma.recipe.findMany).mockResolvedValue(rows as never)
+    const cost = { unitCost: 1, unit: "lb", source: "invoice", asOfDate: new Date("2026-08-01"), costGuardTriggered: false } as unknown as CanonicalIngredientCost
+    const costs = await batchRecipeCosts("acct", new Map([["x", cost]]))
+    const b = bookOf(rows)
+    for (const id of ["sauce", "slaw", "burger"]) {
+      expect(costs.get(id)?.partial).toBe(false)
+      expect(b.full(id).get("x")).toBeCloseTo(costs.get(id)!.totalCost)
+    }
+  })
+
+  it("a line that will not convert is said, never skipped", () => {
+    // 2 oz of a batch measured in trays: how much sauce that is cannot be known.
+    const trays = [row("sauce", 3, "tray", [ing("x", 16, "lb")]), row("burger", 1, null, [{ quantity: 2, unit: "oz", canonicalIngredientId: null, componentRecipeId: "sauce" }])]
+    expect(bookOf(trays).unconverted.has("x")).toBe(true)
+    // A weight against an item kept in "each".
+    const each: ItemInfo = { ...X, unit: "each" }
+    const b = buildUseBook(new Map([["r", { name: "r", lines: [ing("x", 2, "oz")] }]]), [each])
+    expect(b.unconverted.has("x")).toBe(true)
+    expect(b.reached.has("x")).toBe(true)
+    const r = figureRow({ item: each, recipe: "unconverted", bought: { onFile: true, qty: 5, spend: 5, unreadable: [] }, sold: 3, opening: { kind: "no_count" }, closing: { kind: "no_count" }, weeks: 4 })
+    expect(r.state).toBe("recipe_line")
+    expect(r.sold).toBeNull()
+    expect(r.basis).toBeNull()
+    expect(r.why).toBe("A recipe has a line for it in a unit we can't convert, so sold is not known.")
   })
 })
 
@@ -149,10 +210,30 @@ describe("what the orders needed", () => {
     expect(bread.get("rolls")).toBe(2)
   })
 
-  it("make it halal moves one slider's beef to halal beef", () => {
-    const u = useOf(expected([item("Double Slider", 4)], [addOn("Double Slider", "halal", "Make it Halal", 1)]))
-    expect(u.get("beef")).toBeCloseTo((3 * 3.4) / 16)
-    expect(u.get("halal")).toBeCloseTo(3.4 / 16)
+  it("a halal add-on moves no beef, and its uses are kept per store", () => {
+    const e = expected(
+      [item("Double Slider", 4)],
+      [
+        addOn("Double Slider", "halal", "Make it Halal", 1),
+        // Not linked to a recipe at this store: still a halal use.
+        addOn("Double Slider", "sku-unlinked", "Halal Meat", 2, { subHeader: null }),
+        addOn("The Triple Pack", "halal", "Make them Halal", 1, { storeId: "s2" }),
+        addOn("Double Slider", "halal", "Make it Halal", 5, { canceled: true }),
+      ],
+    )
+    // Regular beef is what the four doubles need, nothing taken off.
+    expect(useOf(e).get("beef")).toBeCloseTo((4 * 3.4) / 16)
+    expect(useOf(e).has("halal")).toBe(false)
+    expect(e.halalUses.get("s1")).toBe(3)
+    // One line on a Triple Pack is three sliders.
+    expect(e.halalUses.get("s2")).toBe(3)
+    expect(e.unlinkedAddOns).toBe(2)
+  })
+
+  it("a removal on an item with no recipe is unlinked, not dropped", () => {
+    const e = expected([], [addOn("Mystery Burger", "nocheese", "Remove Cheese", 2)])
+    expect(e.unlinkedAddOns).toBe(2)
+    expect(useOf(e).size).toBe(0)
   })
 
   it("an add-on with an empty recipe uses nothing and is not unlinked", () => {
@@ -202,81 +283,128 @@ describe("kitchen units", () => {
     expect(kitchenQty(30, [layer("Buckets", 0, { unsized: true })], "chip")).toBe("30 chip")
     expect(kitchenQty(32, [], "oz")).toBe("2 lb")
   })
+  it("says every amount on a row in one unit: the box the bigger of bought and sold fills", () => {
+    // Bought 3 cases of beef and sold a quarter of a case: both in cases, not cases and trays.
+    const r = figureRow({ item: ITEMS[0], recipe: "ok", bought: { onFile: true, qty: 240, spend: 0, unreadable: [] }, sold: 20, opening: { kind: "no_count" }, closing: { kind: "no_count" }, weeks: 4 })
+    expect(r.bought?.kitchen).toBe("3 cases")
+    expect(r.sold?.kitchen).toBe("0.3 cases")
+    expect(r.diff?.kitchen).toBe("2.8 cases")
+  })
 })
 
 describe("one row", () => {
   const beef = ITEMS[0]
-  const on = (qty: number) => ({ onFile: true, qty, spend: qty * 4, skippedLines: 0 })
+  const on = (qty: number) => ({ onFile: true, qty, spend: qty * 4, unreadable: [] as string[] })
+  const off = { onFile: false, qty: 0, spend: 0, unreadable: [] as string[] }
   const counted = (qty: number) => ({ kind: "counted" as const, qty })
+  const none = { kind: "no_count" as const }
 
   it("used is opening plus bought minus closing, and the gap is used minus sold", () => {
-    const r = figureRow({ item: beef, hasRecipe: true, bought: on(400), sold: 380, opening: counted(100), closing: counted(90) })
+    const r = figureRow({ item: beef, recipe: "ok", bought: on(400), sold: 380, opening: counted(100), closing: counted(90), weeks: 1 })
     expect(r.state).toBe("compared")
+    expect(r.kind).toBe("gap")
     expect(r.why).toBeNull()
     expect(r.used?.qty).toBe(410)
     expect(r.gap?.qty).toBe(30)
     expect(r.gap?.dollars).toBe(120)
-    expect(r.diff?.qty).toBe(20)
+    expect(r.diff).toBeNull()
     expect(r.basis).toBe(r.gap)
-    expect(r.gap?.kitchen).toBe("1.5 trays")
+    expect(r.gap?.kitchen).toBe("0.4 cases")
   })
 
-  it("with no count before, there is no used and no gap, only bought minus sold", () => {
-    const r = figureRow({ item: beef, hasRecipe: true, bought: on(400), sold: 380, opening: { kind: "no_count" }, closing: counted(90) })
-    expect(r.state).toBe("needs_counts")
+  it("one week with no inventories has bought and sold, and no difference at all", () => {
+    const r = figureRow({ item: beef, recipe: "ok", bought: on(400), sold: 380, opening: none, closing: counted(90), weeks: 1 })
+    expect(r.state).toBe("needs_inventories")
+    expect(r.kind).toBe("week")
+    expect(r.bought?.qty).toBe(400)
+    expect(r.sold?.qty).toBe(380)
     expect(r.used).toBeNull()
     expect(r.gap).toBeNull()
-    expect(r.why).toBe("Needs two counts: the count the week before is missing.")
-    expect(r.basis?.qty).toBe(20)
+    expect(r.diff).toBeNull()
+    expect(r.basis).toBeNull()
+    expect(r.why).toBe("Needs two inventories: the inventory the week before is missing.")
   })
 
-  it("says which count is missing, and when a box had no size", () => {
-    const closing = figureRow({ item: beef, hasRecipe: true, bought: on(1), sold: 1, opening: counted(1), closing: { kind: "no_count" } })
-    expect(closing.why).toBe("Needs two counts: this week's count is missing.")
-    const off = figureRow({ item: beef, hasRecipe: true, bought: on(1), sold: 1, opening: counted(1), closing: { kind: "not_counted" } })
-    expect(off.why).toBe("Needs two counts: it was not on this week's count.")
-    const unsized = figureRow({ item: beef, hasRecipe: true, bought: on(1), sold: 1, opening: { kind: "unsized" }, closing: counted(1) })
-    expect(unsized.why).toBe("Part of the shelf has no size yet, so the count the week before is not the whole shelf.")
+  it("four weeks with no inventories is bought against sold, named as that", () => {
+    const r = figureRow({ item: beef, recipe: "ok", bought: on(1600), sold: 1500, opening: none, closing: none, weeks: 4 })
+    expect(r.kind).toBe("four_weeks")
+    expect(r.state).toBe("needs_inventories")
+    expect(r.gap).toBeNull()
+    expect(r.diff?.qty).toBe(100)
+    expect(r.basis?.dollars).toBe(400)
+  })
+
+  it("says which inventory is missing, and when a box had no size", () => {
+    const closing = figureRow({ item: beef, recipe: "ok", bought: on(1), sold: 1, opening: counted(1), closing: none, weeks: 1 })
+    expect(closing.why).toBe("Needs two inventories: this week's inventory is missing.")
+    const notOn = figureRow({ item: beef, recipe: "ok", bought: on(1), sold: 1, opening: counted(1), closing: { kind: "not_counted" }, weeks: 1 })
+    expect(notOn.why).toBe("Needs two inventories: it was not on this week's inventory.")
+    const unsized = figureRow({ item: beef, recipe: "ok", bought: on(1), sold: 1, opening: { kind: "unsized" }, closing: counted(1), weeks: 1 })
+    expect(unsized.why).toBe("Part of the shelf has no size yet, so the inventory the week before is not the whole shelf.")
     expect(unsized.gap).toBeNull()
+    expect(unsized.unsized).toBe(true)
   })
 
   it("no bills on file is not bought zero", () => {
-    const r = figureRow({ item: beef, hasRecipe: true, bought: { onFile: false, qty: 0, spend: 0, skippedLines: 0 }, sold: 380, opening: counted(100), closing: counted(90) })
+    const r = figureRow({ item: beef, recipe: "ok", bought: off, sold: 380, opening: counted(100), closing: counted(90), weeks: 4 })
     expect(r.state).toBe("no_bills")
+    expect(r.kind).toBe("unknown")
     expect(r.bought).toBeNull()
     expect(r.used).toBeNull()
     expect(r.basis).toBeNull()
     expect(r.sold?.qty).toBe(380)
   })
 
-  it("an item no recipe uses has no sold figure", () => {
-    const r = figureRow({ item: ITEMS[6], hasRecipe: false, bought: { onFile: true, qty: 1000, spend: 60, skippedLines: 0 }, sold: 0, opening: counted(1), closing: counted(1) })
+  it("a bill line that will not convert makes bought unknown, and everything worked out from it", () => {
+    const r = figureRow({
+      item: beef, recipe: "ok", bought: { onFile: true, qty: 400, spend: 1700, unreadable: ["Sysco, 25 Nov"] }, sold: 380,
+      opening: counted(100), closing: counted(90), weeks: 4,
+    })
+    expect(r.state).toBe("bill_unit")
+    expect(r.kind).toBe("unknown")
+    expect(r.bought).toBeNull()
+    expect(r.used).toBeNull()
+    expect(r.gap).toBeNull()
+    expect(r.diff).toBeNull()
+    expect(r.basis).toBeNull()
+    expect(r.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
+  })
+
+  it("an item no recipe uses has no sold figure, and halal beef says why in its own words", () => {
+    const r = figureRow({ item: ITEMS[6], recipe: "none", bought: { onFile: true, qty: 1000, spend: 60, unreadable: [] }, sold: 0, opening: counted(1), closing: counted(1), weeks: 4 })
     expect(r.state).toBe("no_recipe")
     expect(r.sold).toBeNull()
     expect(r.gap).toBeNull()
     // No price: an amount, never $0.
     expect(r.bought?.dollars).toBeNull()
     expect(r.spend).toBe(60)
+    const halal = figureRow({ item: ITEMS[1], recipe: "none", recipeWhy: "We can't tell how much was sold yet: the halal add-ons aren't linked to a recipe.", bought: on(240), sold: 0, opening: none, closing: none, weeks: 4 })
+    expect(halal.sold).toBeNull()
+    expect(halal.basis).toBeNull()
+    expect(halal.why).toBe("We can't tell how much was sold yet: the halal add-ons aren't linked to a recipe.")
   })
 
-  it("totals add up over the rows that have a figure and a price", () => {
-    const a = figureRow({ item: beef, hasRecipe: true, bought: on(400), sold: 380, opening: counted(100), closing: counted(90) })
-    const b = figureRow({ item: ITEMS[2], hasRecipe: true, bought: { onFile: true, qty: 720, spend: 360, skippedLines: 0 }, sold: 800, opening: { kind: "no_count" }, closing: { kind: "no_count" } })
-    const c = figureRow({ item: ITEMS[4], hasRecipe: true, bought: { onFile: false, qty: 0, spend: 0, skippedLines: 0 }, sold: 50, opening: { kind: "no_count" }, closing: { kind: "no_count" } })
+  it("totals add up over the rows that have a difference and a price", () => {
+    const a = figureRow({ item: beef, recipe: "ok", bought: on(400), sold: 380, opening: counted(100), closing: counted(90), weeks: 4 })
+    const b = figureRow({ item: ITEMS[2], recipe: "ok", bought: { onFile: true, qty: 720, spend: 360, unreadable: [] }, sold: 800, opening: none, closing: none, weeks: 4 })
+    const c = figureRow({ item: ITEMS[4], recipe: "ok", bought: off, sold: 50, opening: none, closing: none, weeks: 4 })
     const t = totalsOf([a, b, c])
-    expect(t).toMatchObject({ items: 3, checked: 2, compared: 1, noBills: 1, noRecipe: 0, unpriced: 0 })
+    expect(t).toMatchObject({ items: 3, checked: 2, compared: 1, weekOnly: 0, noBills: 1, noRecipe: 0, unreadable: 0, unpriced: 0 })
     // Beef: used 410 lb at $4. Rolls: bought 720 at $0.50.
     expect(t.boughtDollars).toBeCloseTo(410 * 4 + 360)
     expect(t.soldDollars).toBeCloseTo(380 * 4 + 400)
     expect(t.basisDollars).toBeCloseTo(t.boughtDollars! - t.soldDollars!)
     expect(totalsOf([c]).basisDollars).toBeNull()
+    // The same rows over one week: no dollars for the one with no inventories.
+    const week = figureRow({ item: ITEMS[2], recipe: "ok", bought: { onFile: true, qty: 720, spend: 360, unreadable: [] }, sold: 800, opening: none, closing: none, weeks: 1 })
+    expect(totalsOf([week])).toMatchObject({ checked: 0, weekOnly: 1, basisDollars: null })
   })
 
-  it("ranks by dollars either way, then what cannot be checked", () => {
-    const small = figureRow({ item: beef, hasRecipe: true, bought: on(10), sold: 9, opening: { kind: "no_count" }, closing: { kind: "no_count" } })
-    const bigUnder = figureRow({ item: ITEMS[2], hasRecipe: true, bought: { onFile: true, qty: 0, spend: 0, skippedLines: 0 }, sold: 800, opening: { kind: "no_count" }, closing: { kind: "no_count" } })
-    const none = figureRow({ item: ITEMS[4], hasRecipe: true, bought: { onFile: false, qty: 0, spend: 0, skippedLines: 0 }, sold: 50, opening: { kind: "no_count" }, closing: { kind: "no_count" } })
-    expect(rankRows([none, small, bigUnder]).map((r) => r.ingredientId)).toEqual(["rolls", "beef", "fries"])
+  it("ranks by dollars either way, then the rest by what sold", () => {
+    const small = figureRow({ item: beef, recipe: "ok", bought: on(10), sold: 9, opening: none, closing: none, weeks: 4 })
+    const bigUnder = figureRow({ item: ITEMS[2], recipe: "ok", bought: { onFile: true, qty: 0, spend: 0, unreadable: [] }, sold: 800, opening: none, closing: none, weeks: 4 })
+    const unknown = figureRow({ item: ITEMS[4], recipe: "ok", bought: off, sold: 50, opening: none, closing: none, weeks: 4 })
+    expect(rankRows([unknown, small, bigUnder]).map((r) => r.ingredientId)).toEqual(["rolls", "beef", "fries"])
   })
 })
 
@@ -286,7 +414,7 @@ describe("a week", () => {
   const FROM = new Date("2026-11-23T12:00:00Z")
   const TO = new Date("2026-11-30T12:00:00Z")
   const NOW = new Date("2026-12-02T20:00:00Z")
-  // Counted after close: 12:30 am Monday belongs to Sunday.
+  // Taken after close: 12:30 am Monday belongs to Sunday.
   const OPEN_AT = new Date("2026-11-23T08:30:00Z")
   const CLOSE_AT = new Date("2026-11-30T08:10:00Z")
   const STORES = [{ id: "s1", name: "Hollywood" }, { id: "s2", name: "Glendale" }]
@@ -296,35 +424,38 @@ describe("a week", () => {
     id, storeId, at, by: "Maria",
     lines: new Map(Object.entries(lines).map(([k, v]) => [k, v === "unsized" ? { qty: 0, whole: false } : { qty: v, whole: true }])),
   })
-  const bill = (storeId: string | null, ingredientId: string, day: string, qty: number | null): BillLine => ({ storeId, ingredientId, day, qty, spend: 10 })
+  let n = 0
+  const bill = (storeId: string | null, ingredientId: string, day: string, qty: number | null, extra: Partial<BillLine> = {}): BillLine => ({
+    invoiceId: `inv${n++}`, storeId, ingredientId, day, qty, spend: 10, checked: true, label: `Sysco, ${day}`, ...extra,
+  })
 
-  function span(input: { counts: CountMark[]; bills: BillLine[]; now?: Date; to?: Date }) {
+  function span(input: { counts: CountMark[]; bills: BillLine[]; now?: Date; from?: Date; to?: Date; before?: Date; last?: Date; weeks?: number; sold?: number }) {
     const calls: Array<{ storeId: string; from: string; to: string }> = []
     const out = buildSpan({
-      items, stores: STORES, from: FROM, to: input.to ?? TO, before: BEFORE, now: input.now ?? NOW,
-      counts: input.counts, bills: input.bills, hasRecipe: new Set(["beef", "rolls"]),
+      items, stores: STORES, from: input.from ?? FROM, to: input.to ?? TO, before: input.before ?? BEFORE, last: input.last, weeks: input.weeks,
+      now: input.now ?? NOW, counts: input.counts, bills: input.bills, hasRecipe: new Set(["beef", "rolls"]),
       use: (storeId, from, to) => {
         calls.push({ storeId, from: from.toISOString(), to: to.toISOString() })
-        return new Map([["rolls", storeId === "s1" ? 700 : 300], ["beef", 100]])
+        return new Map([["rolls", storeId === "s1" ? 700 : 300], ["beef", input.sold ?? 100]])
       },
     })
     return { ...out, calls }
   }
   const row = (rows: Array<{ ingredientId: string }>, id: string) => rows.find((r) => r.ingredientId === id) as ReturnType<typeof figureRow>
 
-  it("a count after close belongs to the day before", () => {
+  it("an inventory after close belongs to the day before", () => {
     expect(countDay(OPEN_AT)).toBe("2026-11-22")
     expect(countDay(new Date("2026-11-28T06:39:00Z"))).toBe("2026-11-27")
   })
 
-  it("cuts a store at the minute of its counts", () => {
+  it("cuts a store at the minute of its inventories", () => {
     const s = span({
       counts: [count("c0", "s1", OPEN_AT, { rolls: 200, beef: 50 }), count("c1", "s1", CLOSE_AT, { rolls: 220, beef: 40 })],
       bills: [
-        // On the opening count's day: on the shelf when it was counted.
+        // On the opening inventory's day: on the shelf when it was taken.
         bill("s1", "rolls", "2026-11-22", 720),
         bill("s1", "rolls", "2026-11-23", 720),
-        // On the closing count's day: delivered that morning, counted that night.
+        // On the closing inventory's day: delivered that morning, inventoried that night.
         bill("s1", "rolls", "2026-11-29", 72),
         bill("s1", "rolls", "2026-11-30", 720),
       ],
@@ -339,11 +470,11 @@ describe("a week", () => {
     // 200 + 792 − 220 = 772 used; 700 sold.
     expect(rolls.used?.qty).toBe(772)
     expect(rolls.gap?.qty).toBe(72)
-    expect(rolls.state).toBe("compared")
+    expect(rolls.kind).toBe("gap")
     expect(hw.opening?.by).toBe("Maria")
   })
 
-  it("a store without both counts is Monday to Monday and has no used", () => {
+  it("a store without both inventories is Monday to Monday, with no used and no difference", () => {
     const s = span({
       counts: [count("c1", "s1", CLOSE_AT, { rolls: 220 })],
       bills: [bill("s1", "rolls", "2026-11-22", 720), bill("s1", "rolls", "2026-11-23", 720), bill("s1", "rolls", "2026-11-29", 72), bill("s1", "rolls", "2026-11-30", 720)],
@@ -355,8 +486,43 @@ describe("a week", () => {
     expect(rolls.bought?.qty).toBe(792)
     expect(rolls.used).toBeNull()
     expect(rolls.closing?.qty).toBe(220)
-    expect(rolls.why).toBe("Needs two counts: the count the week before is missing.")
-    expect(rolls.diff?.qty).toBe(92)
+    expect(rolls.why).toBe("Needs two inventories: the inventory the week before is missing.")
+    expect(rolls.kind).toBe("week")
+    expect(rolls.basis).toBeNull()
+    expect(hw.totals.basisDollars).toBeNull()
+  })
+
+  it("one delivery billed across a Monday gives neither week a dollar difference; four weeks together do", () => {
+    // 480 lb of beef a week is sold. The delivery for the second week is on a
+    // bill dated the Sunday before, so week one reads 960 bought and week two none.
+    const bills = [
+      bill("s1", "beef", "2026-11-24", 480), bill("s1", "beef", "2026-11-29", 480),
+      bill("s1", "beef", "2026-11-03", 480), bill("s1", "beef", "2026-11-10", 480), bill("s1", "beef", "2026-11-17", 480),
+    ]
+    const one = span({ counts: [], bills, sold: 480 })
+    const two = span({ counts: [], bills, sold: 480, from: TO, to: new Date("2026-12-07T12:00:00Z"), before: FROM, now: new Date("2026-12-09T20:00:00Z") })
+    for (const s of [one, two]) {
+      const beef = row(s.stores[0].rows, "beef")
+      expect(beef.kind).toBe("week")
+      expect(beef.diff).toBeNull()
+      expect(beef.gap).toBeNull()
+      expect(beef.basis).toBeNull()
+      expect(s.stores[0].totals.basisDollars).toBeNull()
+      expect(s.company.totals.basisDollars).toBeNull()
+    }
+    // The amounts are still there to read: 960 lb then nothing.
+    expect(row(one.stores[0].rows, "beef").bought?.qty).toBe(960)
+    expect(row(two.stores[0].rows, "beef").bought?.qty).toBe(0)
+
+    // The four weeks 2–29 Nov together: 2,400 bought against 1,920 sold, said as bought against sold.
+    const four = span({
+      counts: [], bills, sold: 1920, weeks: 4,
+      from: new Date("2026-11-02T12:00:00Z"), to: TO, before: new Date("2026-10-26T11:00:00Z"), last: FROM,
+    })
+    const beef = row(four.stores[0].rows, "beef")
+    expect(beef.kind).toBe("four_weeks")
+    expect(beef.diff?.qty).toBe(480)
+    expect(beef.gap).toBeNull()
   })
 
   it("a week still running stops at now", () => {
@@ -370,37 +536,62 @@ describe("a week", () => {
     const s = span({ counts: [], bills: [bill("s1", "rolls", "2026-10-05", 720), bill("s2", "rolls", "2026-09-01", 720)] })
     // s1's last bill is seven weeks back: on file, and it bought nothing this week.
     expect(row(s.stores[0].rows, "rolls").bought?.qty).toBe(0)
-    expect(row(s.stores[0].rows, "rolls").state).toBe("needs_counts")
+    expect(row(s.stores[0].rows, "rolls").state).toBe("needs_inventories")
     // s2's is twelve weeks back.
     expect(row(s.stores[1].rows, "rolls").state).toBe("no_bills")
     expect(row(s.stores[1].rows, "rolls").bought).toBeNull()
   })
 
-  it("a bill line that would not convert is counted apart, not as zero bought", () => {
-    const s = span({ counts: [], bills: [bill("s1", "rolls", "2026-11-24", 72), bill("s1", "rolls", "2026-11-25", null)] })
+  it("a bill line that would not convert makes bought unknown for the store and the company", () => {
+    const s = span({ counts: [], weeks: 4, bills: [bill("s1", "rolls", "2026-11-24", 72), bill("s1", "rolls", "2026-11-25", null, { label: "Sysco, 25 Nov" }), bill("s2", "rolls", "2026-11-25", 72)] })
     const rolls = row(s.stores[0].rows, "rolls")
-    expect(rolls.bought?.qty).toBe(72)
-    expect(rolls.skippedLines).toBe(1)
+    expect(rolls.bought).toBeNull()
+    expect(rolls.state).toBe("bill_unit")
+    expect(rolls.basis).toBeNull()
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
     expect(rolls.spend).toBe(20)
+    expect(row(s.company.rows, "rolls").bought).toBeNull()
+    expect(row(s.company.rows, "rolls").state).toBe("bill_unit")
+    // The other store's own row is untouched.
+    expect(row(s.stores[1].rows, "rolls").bought?.qty).toBe(72)
+  })
+
+  it("a bill not yet checked is left out of bought and said apart", () => {
+    const s = span({
+      counts: [], weeks: 4,
+      bills: [
+        bill("s1", "beef", "2026-11-24", 80),
+        bill("s1", "beef", "2026-11-25", 480, { invoiceId: "review1", checked: false, spend: 1800 }),
+        bill("s1", "rolls", "2026-11-25", 720, { invoiceId: "review1", checked: false, spend: 250 }),
+        bill("s2", "beef", "2026-11-25", 160, { invoiceId: "review2", checked: false, spend: 600 }),
+      ],
+    })
+    expect(row(s.stores[0].rows, "beef").bought?.qty).toBe(80)
+    expect(s.stores[0].unchecked).toEqual({ bills: 1, spend: 2050 })
+    expect(s.stores[1].unchecked).toEqual({ bills: 1, spend: 600 })
+    expect(s.company.unchecked).toEqual({ bills: 2, spend: 2650 })
+    // Waiting bills still show that bills for the item reach us.
+    expect(row(s.stores[0].rows, "rolls").state).toBe("needs_inventories")
+    expect(row(s.stores[0].rows, "rolls").bought?.qty).toBe(0)
   })
 
   it("the company is the stores added up, and its bought is complete only when every store's is", () => {
     const s = span({
-      counts: [],
+      counts: [], weeks: 4,
       bills: [bill("s1", "rolls", "2026-11-24", 720), bill("s1", "beef", "2026-11-24", 80), bill("s2", "beef", "2026-11-25", 160), bill(null, "beef", "2026-11-26", 10)],
     })
     expect(s.company.cut).toBe("week")
     const beef = row(s.company.rows, "beef")
     expect(beef.bought?.qty).toBe(250)
     expect(beef.sold?.qty).toBe(200)
-    expect(beef.why).toBe("Needs two counts at every store: 0 of 2 have both.")
+    expect(beef.why).toBe("Needs two inventories at every store: 0 of 2 have both.")
     const rolls = row(s.company.rows, "rolls")
     expect(rolls.state).toBe("no_bills")
     expect(rolls.sold?.qty).toBe(1000)
     expect(rolls.why).toBe("No bills on file for Glendale, so what the company bought is not complete.")
   })
 
-  it("the company is cut at the counts only when every store is, and then has a gap", () => {
+  it("the company is cut at the inventories only when every store is, and then has a gap", () => {
     const open2 = new Date("2026-11-22T07:00:00Z")
     const close2 = new Date("2026-11-29T07:00:00Z")
     const s = span({
@@ -415,9 +606,10 @@ describe("a week", () => {
     // (50 + 30) + 240 − (40 + 35) = 245 used; 200 sold.
     expect(beef.used?.qty).toBe(245)
     expect(beef.gap?.qty).toBe(45)
+    expect(beef.kind).toBe("gap")
     expect(s.calls).toContainEqual({ storeId: "s2", from: open2.toISOString(), to: close2.toISOString() })
 
-    // One store's count with a box that has no size: the company has no gap either.
+    // One store's inventory with a box that has no size: the company has no gap either.
     const part = span({
       counts: [
         count("a0", "s1", OPEN_AT, { beef: 50 }), count("a1", "s1", CLOSE_AT, { beef: "unsized" }),
@@ -426,41 +618,63 @@ describe("a week", () => {
       bills: [bill("s1", "beef", "2026-11-24", 80), bill("s2", "beef", "2026-11-25", 160)],
     })
     expect(row(part.company.rows, "beef").gap).toBeNull()
-    expect(row(part.company.rows, "beef").why).toBe("Part of the shelf has no size yet, so this week's count is not the whole shelf.")
+    expect(row(part.company.rows, "beef").why).toBe("Part of the shelf has no size yet, so this week's inventory is not the whole shelf.")
   })
 })
 
 describe("the answer, in words", () => {
   const beef = ITEMS[0]
-  const on = (qty: number) => ({ onFile: true, qty, spend: 0, skippedLines: 0 })
+  const on = (qty: number) => ({ onFile: true, qty, spend: 0, unreadable: [] as string[] })
   const scope = (rows: ReturnType<typeof figureRow>[], id = "all", name = "All stores") => ({
-    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null,
+    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null, unchecked: { bills: 0, spend: 0 },
   })
   const none = { kind: "no_count" as const }
   const counted = (qty: number) => ({ kind: "counted" as const, qty })
 
-  it("bought against sold, and that the shelf was not counted", () => {
-    const rows = [figureRow({ item: beef, hasRecipe: true, bought: on(100), sold: 75, opening: none, closing: none })]
-    expect(summarySentence(scope(rows), "In the week of 23–29 Nov", 3)).toBe(
-      "In the week of 23–29 Nov, the 3 stores together bought $100 more than the orders needed, over the 1 item that can be checked. The shelves were not counted at both ends, so some of that may still be on the shelf.",
+  it("four weeks with no inventories: bought against sold, and that some is on the shelf", () => {
+    const rows = [
+      figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: none, closing: none, weeks: 4 }),
+      figureRow({ item: ITEMS[2], recipe: "ok", bought: on(1000), sold: 900, opening: none, closing: none, weeks: 4 }),
+    ]
+    expect(summarySentence(scope(rows), "Over the last four weeks", 3)).toBe(
+      "Over the last four weeks the three stores bought $150 more food than they sold. Most of it is ground beef ($100) and potato rolls ($50). Some of that is still on the shelf: we can't tell how much until each store has an inventory at the start and end of a week.",
     )
-    const less = [figureRow({ item: beef, hasRecipe: true, bought: on(50), sold: 75, opening: none, closing: none })]
-    expect(summarySentence(scope(less, "s1", "Hollywood"), "So far this week", 3)).toBe(
-      "So far this week, Hollywood bought $100 less than the orders needed, over the 1 item that can be checked. The shelves were not counted at both ends, so some of what sold came off the shelf.",
+    const less = [figureRow({ item: beef, recipe: "ok", bought: on(50), sold: 75, opening: none, closing: none, weeks: 4 })]
+    expect(summarySentence(scope(less, "s1", "Hollywood"), "Over the last four weeks", 3)).toBe(
+      "Over the last four weeks Hollywood bought $100 less food than it sold. Most of it is ground beef ($100). Some of what sold came off the shelf: we can't tell how much until Hollywood has an inventory at the start and end of a week.",
     )
   })
 
-  it("used against sold once both counts are in", () => {
-    const rows = [figureRow({ item: beef, hasRecipe: true, bought: on(100), sold: 75, opening: counted(10), closing: counted(20) })]
-    expect(summarySentence(scope(rows, "s1", "Hollywood"), "In the week of 23–29 Nov", 3)).toBe(
-      "In the week of 23–29 Nov, Hollywood used $60 more than the orders needed, over the 1 item counted at both ends.",
+  it("used against sold once both inventories are in", () => {
+    const rows = [figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: counted(10), closing: counted(20), weeks: 1 })]
+    expect(summarySentence(scope(rows, "all"), "In the week of 23–29 Nov", 3)).toBe(
+      "In the week of 23–29 Nov the three stores used $60 more food than they sold, over the 1 item with an inventory at the start and end. Most of it is ground beef ($60).",
+    )
+  })
+
+  it("one week with no inventories gives no figure, and says why", () => {
+    const rows = [figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: none, closing: none, weeks: 1 })]
+    expect(summarySentence(scope(rows), "In the week of 23–29 Nov", 3)).toBe(
+      "In the week of 23–29 Nov there is no difference to show for the three stores: one week of bills against one week of sales is mostly delivery dates. Bought and sold are listed below; the last four weeks together say more.",
     )
   })
 
   it("nothing to compare is said, not shown as $0", () => {
-    const rows = [figureRow({ item: beef, hasRecipe: true, bought: { onFile: false, qty: 0, spend: 0, skippedLines: 0 }, sold: 75, opening: none, closing: none })]
-    expect(summarySentence(scope(rows, "s2", "Glendale"), "In the week of 23–29 Nov", 3)).toBe(
-      "In the week of 23–29 Nov, nothing can be compared for Glendale yet. There are no bills on file to set against what sold.",
+    const rows = [figureRow({ item: beef, recipe: "ok", bought: { onFile: false, qty: 0, spend: 0, unreadable: [] }, sold: 75, opening: none, closing: none, weeks: 4 })]
+    expect(summarySentence(scope(rows, "s2", "Glendale"), "Over the last four weeks", 3)).toBe(
+      "Over the last four weeks nothing can be compared for Glendale yet. There are no invoices on file to set against what sold.",
     )
+  })
+
+  it("the caveats name the stores missing invoices, and what is never recorded", () => {
+    const noBills = figureRow({ item: beef, recipe: "ok", bought: { onFile: false, qty: 0, spend: 0, unreadable: [] }, sold: 75, opening: none, closing: none, weeks: 4 })
+    const ok = figureRow({ item: ITEMS[2], recipe: "ok", bought: on(10), sold: 5, opening: none, closing: none, weeks: 4 })
+    expect(caveatLine([scope([noBills, noBills], "s1", "Glendale"), scope([noBills], "s2", "Van Nuys"), scope([ok], "s3", "Hollywood")])).toBe(
+      "Glendale (2 items) and Van Nuys (1 item) are missing invoices, so those aren't included. Staff meals, comps and remakes aren't recorded, so they are part of any gap.",
+    )
+    expect(caveatLine([scope([noBills], "s1", "Glendale")])).toBe(
+      "Glendale is missing invoices for 1 item, so those aren't included. Staff meals, comps and remakes aren't recorded, so they are part of any gap.",
+    )
+    expect(caveatLine([scope([ok], "s3", "Hollywood")])).toBe("Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
   })
 })

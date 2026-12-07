@@ -10,10 +10,10 @@ export default function Loading() {
     <>
       <CountHead sub="Does what we bought match what we sold?" />
       <div className="cu-stack">
-        <Section bare title="Bought versus sold" data={loading()}>
+        <Section bare title="Bought against sold" data={loading()}>
           {() => null}
         </Section>
-        <Section title="Every item, biggest first" data={loading()}>
+        <Section title="Item by item" data={loading()}>
           {() => null}
         </Section>
       </div>
