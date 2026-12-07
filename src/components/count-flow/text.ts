@@ -3,6 +3,8 @@
  * one of these as `t`; nothing on them is written in place.
  */
 
+import { refusalOf, type Refusal } from "@/lib/inventory/count-refusals"
+
 export type Lang = "en" | "es"
 
 export const COUNT_TEXT = {
@@ -81,6 +83,9 @@ export const COUNT_TEXT = {
     undo: "Undo",
     putBack: "Put back what it was",
     itWas: (what: string) => `it was: ${what}`,
+    notEntered: "not entered",
+    nowHas: "It has now:",
+    showAll: (n: number) => `Show all ${n}`,
     moved: "Someone else just changed this item. This is what it has now. Yours was not saved.",
     unsaved: (what: string) => `You typed ${what} and didn't save.`,
     unsavedPlain: "You changed this and didn't save.",
@@ -106,6 +111,31 @@ export const COUNT_TEXT = {
     changedTag: "changed",
     changeAnother: "Change another item",
     doneBtn: "Done",
+    refusals: {
+      linkGone: "This link is no longer in use. Ask your manager for the new one.",
+      notThrough: "That didn't come through. Try again.",
+      pinTimedOut: "Your PIN has timed out. Enter it again.",
+      pinDigits: "Enter all 4 digits.",
+      pinLocked: "Too many wrong PINs. Wait 10 minutes and try again.",
+      saveFailed: "That didn't save. Try again.",
+      finishFailed: "That didn't send. Try again.",
+      tryAgain: "That didn't work. Try again.",
+      tooMany: "Too many tries. Wait a minute and try again.",
+      notYours: "That inventory isn't this store's.",
+      itemGone: "That item is no longer on the inventory list.",
+      storeGone: "That store isn't on your account.",
+      setupChanged: "This item was changed on the list. Open the page again and enter it again.",
+      needOne: "Enter at least one item first.",
+      closed: "This inventory was already sent.",
+      moved: "Someone else just changed this item. This is what it has now. Yours was not saved.",
+      weekDone: "This week's inventory for this store is already in. The next one opens Monday.",
+      changeClosed: "This inventory can no longer be changed. A new week has started.",
+      changeNotSent: "Only an inventory that was sent can be changed this way.",
+      changeSetup: "This item was changed on the list after the inventory was sent. Ask the owner to fix it.",
+      ownerSignedOut: "You need to be signed in as an owner.",
+      noUnit: "This item has no unit set yet. Tell your manager.",
+      pinNotOn: "That PIN isn't switched on for inventory at this store. Ask your manager.",
+    } as Record<Refusal, string>,
     rooms: { frozen: "Frozen", fridge: "Fridge", dry: "Dry", drinks: "Drinks", packaging: "Packaging", cleaning: "Cleaning" } as Record<string, string>,
     areas: { frozen: "Frozen", fridge: "Refrigeration", dry: "Dry storage", drinks: "Drinks", packaging: "Packaging", cleaning: "Cleaning & paper" } as Record<string, string>,
   },
@@ -124,11 +154,11 @@ export const COUNT_TEXT = {
     notYet: "Falta",
     counted: "Listo",
     none: "Nada",
-    howFull: "¿Hay uno abierto? Qué tan lleno está:",
+    howFull: "Si hay uno abierto, ¿qué tan lleno está?",
     save: "Guardar y seguir",
     saveLast: "Guardar",
     noneBtn: "No hay en el estante",
-    skip: "Saltar por ahora",
+    skip: "Dejar para después",
     back: "Todos",
     saving: "Guardando…",
     review: "Terminar inventario",
@@ -136,7 +166,7 @@ export const COUNT_TEXT = {
     allIn: "Todo está listo.",
     finish: "Enviar inventario",
     finishAnyway: "Enviar de todos modos",
-    goBack: "Hacer lo que falta",
+    goBack: "Anotar lo que falta",
     sending: "Enviando…",
     done: "Inventario enviado",
     doneSub: "Gracias. Tu gerente ya lo puede ver.",
@@ -182,13 +212,16 @@ export const COUNT_TEXT = {
     needMore: "Escribe cuántos más encontraste.",
     saved: "Guardado",
     undo: "Deshacer",
-    putBack: "Regresar a lo que tenía",
-    itWas: (what: string) => `tenía: ${what}`,
-    moved: "Alguien más acaba de cambiar este artículo. Esto es lo que tiene ahora. Lo tuyo no se guardó.",
+    putBack: "Dejarlo como estaba antes",
+    itWas: (what: string) => `antes: ${what}`,
+    notEntered: "sin anotar",
+    nowHas: "Ahora tiene:",
+    showAll: (n: number) => `Ver los ${n}`,
+    moved: "Alguien más acaba de cambiar este artículo. Esto es lo que tiene ahora. Tu número no se guardó.",
     unsaved: (what: string) => `Escribiste ${what} y no guardaste.`,
     unsavedPlain: "Cambiaste esto y no guardaste.",
     saveIt: "Guardarlo",
-    throwAway: "Descartarlo",
+    throwAway: "No guardar",
     checkTitle: "Revisa antes de enviar",
     notCountedTap: (n: number) => `Falta (${n}). Toca para anotar.`,
     countedTap: (n: number) => `Listos (${n}). Toca para cambiar.`,
@@ -209,8 +242,54 @@ export const COUNT_TEXT = {
     changedTag: "cambiado",
     changeAnother: "Cambiar otro artículo",
     doneBtn: "Listo",
-    rooms: { frozen: "Congelador", fridge: "Refri", dry: "Seco", drinks: "Bebidas", packaging: "Empaques", cleaning: "Limpieza" } as Record<string, string>,
+    refusals: {
+      linkGone: "Este enlace ya no funciona. Pide a tu gerente el enlace nuevo.",
+      notThrough: "Eso no llegó. Intenta otra vez.",
+      pinTimedOut: "Tu PIN expiró. Escríbelo otra vez.",
+      pinDigits: "Escribe los 4 dígitos.",
+      pinLocked: "Demasiados PIN equivocados. Espera 10 minutos e intenta otra vez.",
+      saveFailed: "No se guardó. Intenta otra vez.",
+      finishFailed: "No se envió. Intenta otra vez.",
+      tryAgain: "Eso no funcionó. Intenta otra vez.",
+      tooMany: "Demasiados intentos. Espera un minuto e intenta otra vez.",
+      notYours: "Ese inventario no es de esta tienda.",
+      itemGone: "Ese artículo ya no está en la lista de inventario.",
+      storeGone: "Esa tienda no es tuya.",
+      setupChanged: "Este artículo cambió en la lista. Abre la página otra vez y anótalo de nuevo.",
+      needOne: "Anota al menos un artículo primero.",
+      closed: "Este inventario ya se envió.",
+      moved: "Alguien más acaba de cambiar este artículo. Esto es lo que tiene ahora. Tu número no se guardó.",
+      weekDone: "El inventario de esta semana ya está hecho. El próximo abre el lunes.",
+      changeClosed: "Este inventario ya no se puede cambiar. Empezó una semana nueva.",
+      changeNotSent: "Solo se puede cambiar así un inventario que ya se envió.",
+      changeSetup: "Este artículo cambió en la lista después de enviar el inventario. Pide al dueño que lo arregle.",
+      ownerSignedOut: "Tienes que entrar como dueño.",
+      noUnit: "A este artículo le falta su unidad. Avisa a tu gerente.",
+      pinNotOn: "Ese PIN no está activado para inventario en esta tienda. Pregunta a tu gerente.",
+    } as Record<Refusal, string>,
+    rooms: { frozen: "Congelador", fridge: "Refri", dry: "Bodega", drinks: "Bebidas", packaging: "Empaques", cleaning: "Limpieza" } as Record<string, string>,
     areas: { frozen: "Congelador", fridge: "Refrigerador", dry: "Bodega seca", drinks: "Bebidas", packaging: "Empaques", cleaning: "Limpieza y papel" } as Record<string, string>,
   },
 } as const
 export type CountText = (typeof COUNT_TEXT)[Lang]
+
+/**
+ * What the server refused with, in the page's language. The server answers in
+ * English; a refusal it is known to send (`count-refusals.ts`) is said from
+ * the table above instead, and only one nobody listed is shown as it came.
+ * English keeps the server's own words, which can name the store or the item.
+ */
+export function sayRefusal(t: CountText, error: string): string {
+  const which = refusalOf(error)
+  if (!which) return error
+  return t.code === "en" && (which === "noUnit" || which === "pinNotOn") ? error : t.refusals[which]
+}
+
+/** "Sun Dec 6" / "domingo 6 de diciembre" for a business day ("YYYY-MM-DD"), in the page's language. */
+export function sayDay(t: CountText, date: string | undefined, fallback: string): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fallback
+  const at = new Date(`${date}T12:00:00.000Z`)
+  return t.code === "es"
+    ? at.toLocaleDateString("es-MX", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).replace(",", "")
+    : at.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).replace(",", "")
+}

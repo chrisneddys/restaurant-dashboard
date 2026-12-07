@@ -31,13 +31,15 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
     sent: Boolean(opts.sent),
     changed: [] as string[],
     applied: [] as string[],
+    /** The numbers as sent, for items changed since (null: not entered then). */
+    asSent: {} as Record<string, number[] | null>,
   }
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   const view = (): CrewCountView => ({
     storeName: "Glendale",
-    weekDone: state.sent ? { by: "Levon Gambaryan", day: "Sun, Dec 6", countId: "count1" } : null,
+    weekDone: state.sent ? { by: "Levon Gambaryan", day: "Sun Dec 6", date: "2026-12-06", countId: "count1" } : null,
     countId: state.sent ? null : state.countId,
-    items: ITEMS.map((i) => ({ ...i, values: state.saved[i.id] ?? null, changed: state.changed.includes(i.id) })),
+    items: ITEMS.map((i) => ({ ...i, values: state.saved[i.id] ?? null, ...(state.changed.includes(i.id) ? { changed: true, sent: state.asSent[i.id] ?? null } : {}) })),
   })
   const api = {
     save: vi.fn<CountApi["save"]>(async ({ countItemId, values, was, requestId }) => {

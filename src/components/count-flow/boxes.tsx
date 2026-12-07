@@ -40,6 +40,8 @@ export function Boxes({
   onStep,
   onType,
   onFrac,
+  onFocus,
+  onBlur,
 }: {
   t: Tx
   item: CrewCountItem
@@ -49,6 +51,9 @@ export function Boxes({
   onStep: (i: number, d: number) => void
   onType: (i: number, raw: string) => void
   onFrac: (i: number, v: number) => void
+  /** A box's number took, or lost, the keyboard. */
+  onFocus?: (input: HTMLInputElement) => void
+  onBlur?: () => void
 }) {
   return (
     <>
@@ -74,8 +79,16 @@ export function Boxes({
               aria-label={label}
               value={now.typed[i] ?? ""}
               // Tapping the number picks all of it, so typing replaces it:
-              // a cursor landing mid-number turned a fix of 12 into 22.
-              onFocus={(e) => e.currentTarget.select()}
+              // a cursor landing mid-number turned a fix of 12 into 22. On
+              // every tap, not only the one that brings the keyboard up: a
+              // tap on the box already being typed in used to drop a cursor
+              // after the 15, and the 2 typed next made it 152.
+              onFocus={(e) => {
+                e.currentTarget.select()
+                onFocus?.(e.currentTarget)
+              }}
+              onClick={(e) => e.currentTarget.select()}
+              onBlur={onBlur}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur()
               }}

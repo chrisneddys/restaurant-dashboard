@@ -57,13 +57,18 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
     : (open?.lines ?? [])
   const typed = new Map<string, number[]>()
   const changed = new Set<string>()
+  const asSent = new Map<string, number[] | null>()
   for (const line of lines) {
     const b = line.breakdown
     if (!b || typeof b !== "object" || Array.isArray(b)) continue
     for (const [itemId, vals] of Object.entries(b as Record<string, unknown>)) {
       if (Array.isArray(vals)) typed.set(itemId, vals.map((n) => (typeof n === "number" ? n : 0)))
     }
-    for (const c of readChanges(b)) changed.add(c.item)
+    for (const c of readChanges(b)) {
+      changed.add(c.item)
+      // Oldest first: the first change of an item holds its numbers as sent.
+      if (!asSent.has(c.item)) asSent.set(c.item, c.from)
+    }
   }
   return {
     storeName: store.name,
@@ -83,7 +88,7 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
         photo: countPhoto(it.canonicalIngredient.name),
         boxes: countBoxes(layers),
         values: valuesFit(layers, values) ? values : null,
-        ...(changed.has(it.id) ? { changed: true } : {}),
+        ...(changed.has(it.id) ? { changed: true, sent: valuesFit(layers, asSent.get(it.id)) ? (asSent.get(it.id) ?? null) : null } : {}),
       }]
     }),
   }

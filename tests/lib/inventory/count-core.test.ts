@@ -154,7 +154,7 @@ describe("one count a week for each store", () => {
 
   it("labels a count finished after midnight with the night it counted", async () => {
     // Monday 14 Dec 2026, 1:30 am in Los Angeles: Sunday night's count.
-    expect(weekDoneView({ id: "x", at: new Date("2026-12-14T09:30:00Z"), by: "Levon" })).toEqual({ by: "Levon", day: expect.stringMatching(/Sun/) })
+    expect(weekDoneView({ id: "x", at: new Date("2026-12-14T09:30:00Z"), by: "Levon" })).toEqual({ by: "Levon", day: expect.stringMatching(/Sun/), date: "2026-12-13" })
   })
 
   it("names who counted", async () => {

@@ -13,6 +13,9 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // The keyboard shrinks the page itself, on every browser: the screen then
+  // knows the room it has and keeps the box being typed in above the keys.
+  interactiveWidget: "resizes-content",
 }
 
 /**

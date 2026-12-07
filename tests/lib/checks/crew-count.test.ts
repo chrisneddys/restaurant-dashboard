@@ -116,7 +116,8 @@ describe("loadCrewCount", () => {
     expect(db.stockCountLine.findMany).toHaveBeenCalledWith({ where: { stockCountId: "done1" }, select: { breakdown: true } })
     expect(view.weekDone).toEqual({ by: "Levon Gambaryan", day: "Sun Dec 6", countId: "done1" })
     expect(view.countId).toBeNull()
-    expect(view.items[0]).toMatchObject({ id: "ci-rolls", values: [4, 1], changed: true })
+    // What it holds now, and beside it the numbers as they were sent.
+    expect(view.items[0]).toMatchObject({ id: "ci-rolls", values: [4, 1], changed: true, sent: [2, 1] })
     expect(view.items[1]).toMatchObject({ id: "ci-beef", values: [1, 2, 0.5] })
     expect(view.items[1]).not.toHaveProperty("changed")
     // Still blind: who changed what and by how much stays on the server.

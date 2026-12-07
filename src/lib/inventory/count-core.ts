@@ -11,6 +11,7 @@ import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
 import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, appliedAfter, readApplied, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
 import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
+import { REFUSALS, noUnitText } from "@/lib/inventory/count-refusals"
 
 /**
  * The weekly count's three writes (open, save one stop, finish), with no
@@ -80,8 +81,10 @@ export async function countDoneThisWeek(
  * count week's own: a count finished at 1:30 am Monday reads Sunday, the
  * night it counted, the same way the week itself is cut.
  */
-export function weekDoneView(done: WeekCount): { by: string | null; day: string } {
-  return { by: done.by, day: dayLabel(countDay(done.at)) }
+export function weekDoneView(done: WeekCount): { by: string | null; day: string; date: string } {
+  const date = countDay(done.at)
+  // `day` is the English label older screens show; `date` lets a screen say it in its own language.
+  return { by: done.by, day: dayLabel(date), date }
 }
 
 /**
@@ -251,12 +254,12 @@ export async function saveCountStop(
     }),
     prisma.countItem.findFirst({ where: { id: v.countItemId, accountId: owner.accountId }, select: itemSelect(owner.accountId) }),
   ])
-  if (!count) return { ok: false, error: "That inventory isn't on your account" }
+  if (!count) return { ok: false, error: REFUSALS.notYours }
   if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
-  if (!item) return { ok: false, error: "That item isn't on your inventory list" }
+  if (!item) return { ok: false, error: REFUSALS.itemGone }
   const ing = item.canonicalIngredient
   const unit = ing.recipeUnit
-  if (!unit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
+  if (!unit) return { ok: false, error: noUnitText(ing.name) }
   const rows: StopRow[] = ing.countItems ?? []
 
   /** The line as it would be saved over `line`. */
@@ -300,7 +303,7 @@ export async function saveCountStop(
       if (v.values === null && held === null) return { ok: true }
       if (!sameValues(held, v.was)) return { ok: false, error: COUNT_MOVED }
     }
-    if (v.values && !shelf.kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and enter it again" }
+    if (v.values && !shelf.kept[item.id]) return { ok: false, error: REFUSALS.setupChanged }
     // Back to "not counted", and no other stop of this ingredient is counted: the line goes.
     if (Object.keys(shelf.kept).length === 0) {
       await tx.stockCountLine.deleteMany({ where: lineWhere })
@@ -381,10 +384,10 @@ export async function changeSentCount(
     prisma.stockCount.findFirst({ where: countWhere(v.countId, scope), select: { id: true, storeId: true } }),
     prisma.countItem.findFirst({ where: { id: v.countItemId, accountId: scope.accountId, active: true }, select: itemSelect(scope.accountId) }),
   ])
-  if (!count) return { ok: false, error: "That inventory isn't on your account" }
-  if (!item) return { ok: false, error: "That item isn't on your inventory list" }
+  if (!count) return { ok: false, error: REFUSALS.notYours }
+  if (!item) return { ok: false, error: REFUSALS.itemGone }
   const unit = item.canonicalIngredient.recipeUnit
-  if (!unit) return { ok: false, error: `${item.canonicalIngredient.name} has no recipe unit yet` }
+  if (!unit) return { ok: false, error: noUnitText(item.canonicalIngredient.name) }
   const rows: StopRow[] = item.canonicalIngredient.countItems ?? []
 
   const lineWhere = { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId }
@@ -479,12 +482,12 @@ export async function closeCount(scope: CountScope, countId: string): Promise<Co
       where: countWhere(countId, scope),
       select: { id: true, storeId: true, status: true, _count: { select: { lines: true } } },
     })
-    if (!count) return { ok: false, error: "That inventory isn't on your account" }
+    if (!count) return { ok: false, error: REFUSALS.notYours }
     if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
     // A second count left open from before the rule cannot become a second
     // finished count for the same week.
     if (await countDoneThisWeek({ accountId: scope.accountId, storeId: count.storeId })) return { ok: false, error: WEEK_DONE }
-    if (count._count.lines === 0) return { ok: false, error: "Enter at least one item first" }
+    if (count._count.lines === 0) return { ok: false, error: REFUSALS.needOne }
     // Calibration reads the previous COMPLETED count, so its reads run while
     // this one is still IN_PROGRESS. Its writes and the status flip then
     // commit together, flip first and guarded on status: a double tap, or a

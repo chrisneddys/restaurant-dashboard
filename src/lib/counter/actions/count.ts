@@ -19,6 +19,7 @@ import { WEEK_DONE, changeSentCount, closeCount, openCount, saveCountStop } from
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * The owner's write path for the weekly count, the waste log and the count
@@ -41,10 +42,10 @@ async function requireOwner(): Promise<{ id: string; accountId: string; name: st
 function fail(err: unknown): ActionResult {
   if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the form" }
   if (err instanceof Error && ["Unauthorized", "Forbidden", "Store not found"].includes(err.message)) {
-    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : OWNER_SIGNED_OUT }
+    return { ok: false, error: err.message === "Store not found" ? REFUSALS.storeGone : OWNER_SIGNED_OUT }
   }
   console.error("[count action]", err)
-  return { ok: false, error: "That didn't save. Try again." }
+  return { ok: false, error: REFUSALS.saveFailed }
 }
 
 /**

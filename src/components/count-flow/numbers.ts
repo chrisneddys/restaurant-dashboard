@@ -26,11 +26,23 @@ export function parseTyped(raw: string | undefined): number | null {
   return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN
 }
 
-/** "1 Case", "2 Cases", "1 Box": the owner's plural label, made singular for exactly one. */
+const oneOf = (word: string) => {
+  if (/(ches|shes|xes|sses)$/i.test(word)) return word.slice(0, -2)
+  return /[^s]s$/i.test(word) ? word.slice(0, -1) : word
+}
+
+/**
+ * "1 Case", "2 Cases", "1 Box": the owner's plural label, made singular for
+ * exactly one. In a label of several words the noun is the word before "of"
+ * ("Trays of patties" is 1 "Tray of patties"), or else the last word ("Sauce
+ * bottles" is 1 "Sauce bottle").
+ */
 export function unitWord(label: string, n: number): string {
-  if (n !== 1 || /\s/.test(label.trim())) return label
-  if (/(ches|shes|xes|sses)$/i.test(label)) return label.slice(0, -2)
-  return /[^s]s$/i.test(label) ? label.slice(0, -1) : label
+  if (n !== 1) return label
+  const words = label.trim().split(/\s+/)
+  const of = words.findIndex((w) => w.toLowerCase() === "of")
+  const noun = of > 0 ? of - 1 : words.length - 1
+  return words.map((w, i) => (i === noun ? oneOf(w) : w)).join(" ")
 }
 
 /** 2.75 as "2¾": how a part-full box is said out loud. */
@@ -38,6 +50,11 @@ export function sayQuarters(n: number): string {
   const { whole, frac } = splitQuarters(n)
   const mark = frac === 0.25 ? "¼" : frac === 0.5 ? "½" : frac === 0.75 ? "¾" : ""
   return whole === 0 && mark ? mark : `${fmt(whole)}${mark}`
+}
+
+/** A number as it is said everywhere on these screens: "1¾" for a quarter, never "1.75"; anything else as typed. */
+export function sayNumber(n: number): string {
+  return Math.abs(n * 4 - Math.round(n * 4)) < 0.001 ? sayQuarters(n) : fmt(n)
 }
 
 /** A number this big in one box is asked about once before it saves. */
@@ -83,7 +100,7 @@ export function holdsOf(it: CrewCountItem, box: CrewCountItem["boxes"][number], 
 
 /** "2 Cases · 1.5 Trays", or the word for nothing. */
 export function summary(it: CrewCountItem, values: number[], t: CountText): string {
-  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${unitOf(it, b.label, values[i], t)}`] : []))
+  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${sayNumber(values[i])} ${unitOf(it, b.label, values[i], t)}`] : []))
   return parts.length ? parts.join(" · ") : t.none
 }
 

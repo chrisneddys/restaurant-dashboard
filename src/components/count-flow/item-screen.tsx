@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
 import { requestIdFor, type ChangeWhy, type CountApi } from "./api"
-import type { CountText as Tx } from "./text"
-import { BIG_NUMBER, addValues, cleanTyped, fmt, nameOf, parseTyped, sameValues, summary, sumInWords, unitOf } from "./numbers"
+import { sayRefusal, type CountText as Tx } from "./text"
+import { BIG_NUMBER, addValues, cleanTyped, fmt, nameOf, parseTyped, sameValues, sayNumber, summary, sumInWords, unitOf } from "./numbers"
 import { Boxes, looseValues, startOf, type Typed } from "./boxes"
 import { Photo } from "./photo"
 
@@ -34,6 +34,7 @@ export function ItemScreen({
   initial,
   banner,
   flash = "",
+  keep,
   before,
   sent,
   onNav,
@@ -58,6 +59,8 @@ export function ItemScreen({
   banner?: ReactNode
   /** Something to say as the screen opens, such as "someone else changed this". */
   flash?: string
+  /** Numbers typed before the screen was reopened (a change that was refused): they are still in the boxes. */
+  keep?: Typed
   /** What this item held before its last save on this phone (null: not counted). Left out when there is nothing to put back. */
   before?: number[] | null
   /** Set when the count was already sent: the item is being changed on it. */
@@ -68,8 +71,8 @@ export function ItemScreen({
   onSkip: () => void
   onSignedOut: () => void
   onClosed: () => void
-  /** The item no longer holds what this screen showed: someone else counted it. */
-  onMoved: () => void
+  /** The item no longer holds what this screen showed: someone else saved it. `typed` is what was in the boxes. */
+  onMoved: (typed: Typed) => void
   onPutBack?: () => void
   onChanged?: (from: number[] | null, to: number[]) => void
 }) {
@@ -78,7 +81,11 @@ export function ItemScreen({
   // takes a whole number, plus a quarter picked from the chips. `start` is
   // how the boxes opened, so the screen knows when something was typed.
   const [start, setStart] = useState<Typed>(() => startOf(item, initial))
-  const [now, setNow] = useState<Typed>(start)
+  const [now, setNow] = useState<Typed>(keep ?? start)
+  // A box has the keyboard: the bottom bar stops being pinned, or on a short
+  // screen it sits on top of the very box being typed in.
+  const [typing, setTyping] = useState(false)
+  const typingOff = useRef<number | null>(null)
   // Asked once: wiping a number that is already there, and a very big number.
   const [noneArmed, setNoneArmed] = useState(false)
   const [bigOk, setBigOk] = useState(false)
@@ -103,6 +110,36 @@ export function ItemScreen({
     if (top.current?.closest(".ckn--owner")) top.current.scrollIntoView?.({ block: "start" })
     else window.scrollTo({ top: 0 })
   }, [])
+
+  // The keyboard coming up shrinks the page: keep the box being typed in on screen.
+  useEffect(() => {
+    const show = () => {
+      const el = document.activeElement
+      if (el instanceof HTMLInputElement && el.closest(".ckn__stepper")) el.closest(".ckn__box")?.scrollIntoView?.({ block: "center" })
+    }
+    window.addEventListener("resize", show)
+    window.visualViewport?.addEventListener("resize", show)
+    return () => {
+      window.removeEventListener("resize", show)
+      window.visualViewport?.removeEventListener("resize", show)
+    }
+  }, [])
+  const boxFocused = (input: HTMLInputElement) => {
+    if (typingOff.current) window.clearTimeout(typingOff.current)
+    setTyping(true)
+    // After the bar has left its pinned place, and again once a keyboard has had time to open.
+    for (const ms of [60, 350]) {
+      window.setTimeout(() => {
+        if (document.activeElement === input) input.closest(".ckn__box")?.scrollIntoView?.({ block: "center" })
+      }, ms)
+    }
+  }
+  // Not at once: the tap that takes the keyboard away is often a tap on Save,
+  // and a bar that jumps back under the finger before the tap ends loses it.
+  const boxBlurred = () => {
+    if (typingOff.current) window.clearTimeout(typingOff.current)
+    typingOff.current = window.setTimeout(() => setTyping(false), 300)
+  }
 
   const begin = (m: Mode) => {
     const opened = startOf(item, m === "more" ? null : initial)
@@ -154,17 +191,23 @@ export function ItemScreen({
   const failed = (r: { error: string; signedOut?: boolean; closed?: boolean; weekDone?: boolean; moved?: boolean }) => {
     if (r.signedOut) return onSignedOut()
     if (r.closed || r.weekDone) return onClosed()
-    if (r.moved) return onMoved()
-    setError(r.error)
+    if (r.moved) return onMoved(now)
+    setError(sayRefusal(t, r.error))
   }
 
-  /** `was` makes the save land only on what this screen showed, and only once: "I found more" can never add twice. */
-  const send = async (values: number[], was: number[] | null | undefined, then?: Nav) => {
+  /**
+   * Every save from this screen names what the phone last saw for the item
+   * (`initial`; null for "not entered") and carries the tap's id. So it lands
+   * only on that, and only once: a list opened before someone else saved
+   * cannot overwrite their number, and "I found more" can never add twice.
+   */
+  const send = async (values: number[], then?: Nav) => {
+    const was = initial
     setBusy(true)
     setError("")
     try {
       attempt.current = requestIdFor(attempt.current, JSON.stringify(["save", values, was]))
-      const r = await api.save({ countId, countItemId: item.id, values, ...(was !== undefined ? { was, requestId: attempt.current.id } : {}) })
+      const r = await api.save({ countId, countItemId: item.id, values, was, requestId: attempt.current.id })
       attempt.current = null
       if (r.ok) return onSaved(values, r.countId, then)
       failed(r)
@@ -207,18 +250,18 @@ export function ItemScreen({
     const big = values.findIndex((v) => v >= BIG_NUMBER)
     if (big >= 0 && !bigOk) {
       setBigOk(true)
-      return setError(t.bigNumber(`${fmt(values[big])} ${unitOf(item, item.boxes[big].label, values[big], t)}`))
+      return setError(t.bigNumber(`${sayNumber(values[big])} ${unitOf(item, item.boxes[big].label, values[big], t)}`))
     }
     if (mode === "change" && why) return void sendChange(values, why)
-    if (mode === "more") return void send(addValues(initial, values), initial, then)
-    void send(values, undefined, then)
+    if (mode === "more") return void send(addValues(initial, values), then)
+    void send(values, then)
   }
 
   /** "None on the shelf" over a number that is already there takes a second tap. */
   const hasNumber = (initial ?? []).some((v) => v > 0) || now.typed.some((x) => x.trim() !== "") || now.frac.some((f) => f > 0)
   const none = () => {
     if (hasNumber && !noneArmed) return setNoneArmed(true)
-    void send(item.boxes.map(() => 0), undefined)
+    void send(item.boxes.map(() => 0))
   }
 
   // Leaving with a number typed and not saved is asked about, never done quietly.
@@ -235,6 +278,10 @@ export function ItemScreen({
   const countedWords = initial ? summary(item, initial, t) : ""
   const message = busy ? t.saving : error
   const name = nameOf(item, t)
+  const asSent = item.changed ? (item.sent ?? null) : initial
+  // In the flow, not pinned: while a box has the keyboard, and on the choice
+  // screen, where three pinned buttons covered what was entered.
+  const footClass = `ckc__foot ckn__foot${typing || (mode === "choice" && !ask) ? " ckn__foot--flow" : ""}`
 
   return (
     <>
@@ -259,13 +306,25 @@ export function ItemScreen({
           {name.sub && <span className="ckn__sub" lang="en">{name.sub}</span>}
         </div>
       </div>
-      {(initial || mode === "change") && (
+      {sent ? (
+        // What was sent stays what was sent, whoever changed it since; what it holds now is said beside it.
         <p className="ckn__was">
-          <span>{sent ? t.sentWas(sent.day) : t.youCounted}</span> <b>{initial ? countedWords : t.notYet}</b>
+          <span>{t.sentWas(sent.day)}</span> <b>{asSent ? summary(item, asSent, t) : t.notYet}</b>
+          {item.changed && (
+            <>
+              <span>{t.nowHas}</span> <b>{initial ? countedWords : t.notYet}</b>
+            </>
+          )}
         </p>
+      ) : (
+        initial && (
+          <p className="ckn__was">
+            <span>{t.youCounted}</span> <b>{countedWords}</b>
+          </p>
+        )
       )}
       {mode === "more" && <h2 className="ckn__ask">{t.howManyMore}</h2>}
-      {mode !== "choice" && <Boxes t={t} item={item} now={now} bump={bump} onStep={step} onType={type} onFrac={pickFrac} />}
+      {mode !== "choice" && <Boxes t={t} item={item} now={now} bump={bump} onStep={step} onType={type} onFrac={pickFrac} onFocus={boxFocused} onBlur={boxBlurred} />}
       {mode === "change" && (
         <div className="ckn__why">
           <span>{t.why}</span>
@@ -286,7 +345,7 @@ export function ItemScreen({
           </div>
         </div>
       )}
-      <div className="ckc__foot ckn__foot">
+      <div className={footClass}>
         {/* In the bar, above Save: under it the message was off the screen. */}
         {message && <div className="ckc__err ckn__err" role="alert">{message}</div>}
         {ask ? (
@@ -308,7 +367,7 @@ export function ItemScreen({
             {before !== undefined && onPutBack && (
               <button type="button" className="ckc__btn ckc__btn--ghost ckn__btn2" disabled={busy} onClick={onPutBack}>
                 <b>{t.putBack}</b>
-                <small>{t.itWas(before ? summary(item, before, t) : t.notYet)}</small>
+                <small>{t.itWas(before ? summary(item, before, t) : t.notEntered)}</small>
               </button>
             )}
           </>

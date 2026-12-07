@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "@/components/count-flow/count-flow"
-import { addValues, sameValues } from "@/components/count-flow/numbers"
+import { addValues, sameValues, sayNumber } from "@/components/count-flow/numbers"
 
 /**
  * What a typed count becomes. A slip here is stock that was on the shelf
@@ -33,7 +33,19 @@ describe("unitWord and sayQuarters", () => {
     expect(unitWord("Boxes", 1)).toBe("Box")
     expect(unitWord("Bags", 1)).toBe("Bag")
     expect(unitWord("Cases", 2)).toBe("Cases")
-    expect(unitWord("Trays of patties", 1)).toBe("Trays of patties")
+    expect(unitWord("Trays of patties", 1)).toBe("Tray of patties")
+    expect(unitWord("Cases of sauce bags", 1)).toBe("Case of sauce bags")
+    expect(unitWord("Sauce bottles", 1)).toBe("Sauce bottle")
+    expect(unitWord("Loose sauce bags", 1)).toBe("Loose sauce bag")
+    expect(unitWord("Trays of patties", 2)).toBe("Trays of patties")
+  })
+
+  it("says a quarter the same way everywhere, and any other number as typed", () => {
+    expect(sayNumber(1.75)).toBe("1¾")
+    expect(sayNumber(0.5)).toBe("½")
+    expect(sayNumber(12)).toBe("12")
+    expect(sayNumber(1.9)).toBe("1.9")
+    expect(sayNumber(2.33)).toBe("2.33")
   })
 
   it("says a part-full box the way people do", () => {

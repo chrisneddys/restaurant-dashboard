@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
-import { countNameEs, findKey, nameMatches, unitEs } from "@/lib/checks/count-words"
+import { countNameEs, findKey, nameMatch, nameMatches, unitEs } from "@/lib/checks/count-words"
 import { countName } from "@/lib/checks/count-view"
 import { COUNT_TEXT } from "@/components/count-flow/text"
 import { holdsOf, nameOf, summary, unitOf } from "@/components/count-flow/numbers"
@@ -48,8 +48,8 @@ describe("box labels", () => {
   it("says one and many", () => {
     expect(unitEs("Cases", 2)).toBe("Cajas")
     expect(unitEs("Cases", 1)).toBe("Caja")
-    expect(unitEs("Trays of patties", 1)).toBe("Charola de tortas")
-    expect(unitEs("Pallets", 2)).toBeNull()
+    expect(unitEs("Trays of patties", 1)).toBe("Charola de carne para hamburguesa")
+    expect(unitEs("Thingamabobs", 2)).toBeNull()
   })
 
   it("tells a box from a case on the one item that has both", () => {
@@ -65,8 +65,8 @@ describe("box labels", () => {
   })
 
   it("says what was counted in the page's language, falling back box by box", () => {
-    const coke = item("Mexican Coke", ["Cases", "Bottles", "Pallets"])
-    expect(summary(coke, [2, 1, 3], COUNT_TEXT.es)).toBe("2 Cajas · 1 Botella · 3 Pallets")
+    const coke = item("Mexican Coke", ["Cases", "Bottles", "Thingamabobs"])
+    expect(summary(coke, [2, 1, 3], COUNT_TEXT.es)).toBe("2 Cajas · 1 Botella · 3 Thingamabobs")
     expect(summary(coke, [1, 4, 0], COUNT_TEXT.en)).toBe("1 Case · 4 Bottles")
     expect(summary(coke, [0, 0, 0], COUNT_TEXT.es)).toBe("Nada")
     expect(unitOf(coke, "Cases", 1, COUNT_TEXT.es)).toBe("Caja")
@@ -79,6 +79,20 @@ describe("box labels", () => {
     expect(holdsOf(rolls, rolls.boxes[1], COUNT_TEXT.es)).toBeNull()
     const one = item("Butter", ["Boxes", "Sticks"], ["1 Sticks", null])
     expect(holdsOf(one, one.boxes[0], COUNT_TEXT.en)).toBe("1 box = 1 stick")
+  })
+})
+
+describe("find, one letter out", () => {
+  it("finds Coke and Coca from coka, and nothing from a word that is two letters out", () => {
+    expect(nameMatch("Mexican Coke", "coka")).toBe(1)
+    expect(nameMatch("Mexican Coke", "coke")).toBe(2)
+    expect(nameMatch("Mexican Coke", "koca")).toBe(1) // "Coca mexicana"
+    expect(nameMatch("Lettuce", "letuce")).toBe(1) // a letter missing
+    expect(nameMatch("Lettuce", "lechugaa")).toBe(1) // a letter extra
+    expect(nameMatch("Lettuce", "lxtxuce")).toBe(0)
+    // Too short to guess at: three letters must be there as typed.
+    expect(nameMatch("Butter", "bat")).toBe(0)
+    expect(nameMatch("Butter", "but")).toBe(2)
   })
 })
 

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import { COUNT_TEXT, CountFlow, type CountApi, type CountText, type Lang } from "@/components/count-flow/count-flow"
+import { sayRefusal } from "@/components/count-flow/text"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * The crew inventory count: the PIN step, then the shared count screens
@@ -73,6 +75,18 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   const switching = useRef(false)
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang)
   const t = COUNT_TEXT[lang]
+  // The tab's name in the page's language. The server can only send it in
+  // one, and puts its own back as the page finishes loading, so this holds it.
+  useEffect(() => {
+    const want = `${t.title} · Chris N Eddy's`
+    const hold = () => {
+      if (document.title !== want) document.title = want
+    }
+    hold()
+    const watch = new MutationObserver(hold)
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => watch.disconnect()
+  }, [t.title])
   const [who, setWho] = useState<Who | null>(null)
   const [opened, setOpened] = useState<CrewCountView | null>(null)
   const [notice, setNotice] = useState("")
@@ -95,7 +109,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         if (r.status !== 200 || !r.body.countId) {
           return {
             ok: false,
-            error: r.body.error ?? "That didn't save. Try again.",
+            error: r.body.error ?? REFUSALS.saveFailed,
             closed: r.body.closed === true,
             weekDone: r.body.weekDone === true,
             moved: r.body.moved === true,
@@ -109,7 +123,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         if (r.status !== 200) {
           return {
             ok: false,
-            error: r.body.error ?? "That didn't finish. Try again.",
+            error: r.body.error ?? REFUSALS.finishFailed,
             closed: r.body.closed === true,
             weekDone: r.body.weekDone === true,
           }
@@ -125,7 +139,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         const r = await post<{ closed?: boolean; moved?: boolean }>(code, "change", { pass, ...input })
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200) {
-          return { ok: false, error: r.body.error ?? "That didn't save. Try again.", closed: r.body.closed === true, moved: r.body.moved === true }
+          return { ok: false, error: r.body.error ?? REFUSALS.saveFailed, closed: r.body.closed === true, moved: r.body.moved === true }
         }
         return { ok: true }
       },
@@ -149,7 +163,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
     setSwitchError("")
     try {
       const r = await post<PinAnswer>(to.code, "pin", { pin: pin.current })
-      if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : (r.body.error ?? t.offline))
+      if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : r.body.error ? sayRefusal(t, r.body.error) : t.offline)
       setAt({ code: to.code, storeName: to.name })
       signedIn({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin.current)
       setPicking(false)
@@ -255,7 +269,7 @@ function Pin({
       const r = await post<PinAnswer>(code, "pin", { pin })
       if (r.status !== 200 || !r.body.pass || !r.body.view) {
         // A PIN that doesn't open the count is said in the person's language.
-        setError(r.status === 401 ? t.pinWrong : (r.body.error ?? "That didn't work. Try again."))
+        setError(r.status === 401 ? t.pinWrong : sayRefusal(t, r.body.error ?? REFUSALS.tryAgain))
         setShake(true)
         setDigits("")
         window.setTimeout(() => setShake(false), 400)

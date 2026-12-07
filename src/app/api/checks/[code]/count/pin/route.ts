@@ -9,6 +9,7 @@ import { shortName } from "@/lib/checks/data"
 import { isValidPin } from "@/lib/checks/setup"
 import { todayLA } from "@/lib/checks/time"
 import { readDevice, setDeviceCookie } from "@/lib/checks/crew-device"
+import { REFUSALS, pinNotOnText } from "@/lib/inventory/count-refusals"
 
 /**
  * The PIN step of the crew inventory count. Same shape and the same limits as
@@ -37,16 +38,16 @@ async function handle(
 
   const { code } = await params
   const store = await findStoreByCode(code)
-  if (!store) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+  if (!store) return NextResponse.json({ error: REFUSALS.linkGone }, { status: 404 })
 
   const body = (await request.json().catch(() => null)) as { pin?: unknown } | null
   const pin = typeof body?.pin === "string" ? body.pin : ""
-  if (!isValidPin(pin)) return NextResponse.json({ error: "Enter all 4 digits." }, { status: 400 })
+  if (!isValidPin(pin)) return NextResponse.json({ error: REFUSALS.pinDigits }, { status: 400 })
 
   const ip = clientIp(request)
   if (!(await pinTryAllowed(store, ip, device))) {
     return NextResponse.json(
-      { error: "Too many wrong PINs. Wait 10 minutes and try again." },
+      { error: REFUSALS.pinLocked },
       { status: 429, headers: { "Retry-After": "600" } },
     )
   }
@@ -63,7 +64,7 @@ async function handle(
   if (!crew) {
     await chargeWrongPin(store, ip, device, now)
     return NextResponse.json(
-      { error: `That PIN isn't switched on for inventory at ${store.name}. Ask your manager.` },
+      { error: pinNotOnText(store.name) },
       { status: 401 },
     )
   }

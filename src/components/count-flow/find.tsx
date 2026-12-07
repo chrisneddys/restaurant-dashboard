@@ -2,13 +2,15 @@
 
 import { useState } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
-import { nameMatches } from "@/lib/checks/count-words"
+import { nameMatch } from "@/lib/checks/count-words"
 import type { CountText as Tx } from "./text"
 import { ItemRow } from "./list"
 
 /** The items whose English or Spanish name has what was typed in it, in list order. */
 export function findItems(items: CrewCountItem[], typed: string): Array<{ item: CrewCountItem; idx: number }> {
-  return items.map((item, idx) => ({ item, idx })).filter((r) => nameMatches(r.item.name, typed))
+  const hits = items.map((item, idx) => ({ item, idx, how: nameMatch(item.name, typed) })).filter((r) => r.how > 0)
+  // Names that have it as typed first; then the ones a letter out. List order within each.
+  return [...hits.filter((r) => r.how === 2), ...hits.filter((r) => r.how === 1)].map(({ item, idx }) => ({ item, idx }))
 }
 
 /**

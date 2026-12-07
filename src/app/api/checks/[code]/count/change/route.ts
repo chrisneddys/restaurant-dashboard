@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
 import { CHANGE_CLOSED, COUNT_MOVED, changeSentCount } from "@/lib/inventory/count-core"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * Changes one item on this week's count after it was sent: someone found two
@@ -37,12 +38,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (limited) return limited
   const { code } = await params
   const store = await findStoreByCode(code)
-  if (!store) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+  if (!store) return NextResponse.json({ error: REFUSALS.linkGone }, { status: 404 })
 
   const parsed = Body.safeParse(await request.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: "That didn't come through. Try again." }, { status: 400 })
+  if (!parsed.success) return NextResponse.json({ error: REFUSALS.notThrough }, { status: 400 })
   const crew = await countCrewFromPass(store, parsed.data.pass)
-  if (!crew) return NextResponse.json({ error: "Your PIN has timed out. Enter it again." }, { status: 401 })
+  if (!crew) return NextResponse.json({ error: REFUSALS.pinTimedOut }, { status: 401 })
 
   try {
     const { pass: _pass, ...change } = parsed.data
@@ -56,6 +57,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error("[crew count change]", err)
-    return NextResponse.json({ error: "That didn't save. Try again." }, { status: 500 })
+    return NextResponse.json({ error: REFUSALS.saveFailed }, { status: 500 })
   }
 }

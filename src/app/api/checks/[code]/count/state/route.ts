@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass, loadCrewCount } from "@/lib/checks/count"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * The blind count list again, for a phone that already holds a count pass
@@ -15,9 +16,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (limited) return limited
   const { code } = await params
   const store = await findStoreByCode(code)
-  if (!store) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+  if (!store) return NextResponse.json({ error: REFUSALS.linkGone }, { status: 404 })
   const body = (await request.json().catch(() => null)) as { pass?: unknown } | null
   const crew = await countCrewFromPass(store, typeof body?.pass === "string" ? body.pass : "")
-  if (!crew) return NextResponse.json({ error: "Your PIN has timed out. Enter it again." }, { status: 401 })
+  if (!crew) return NextResponse.json({ error: REFUSALS.pinTimedOut }, { status: 401 })
   return NextResponse.json({ view: await loadCrewCount(store) }, { headers: { "Cache-Control": "no-store" } })
 }

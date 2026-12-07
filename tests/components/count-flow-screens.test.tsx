@@ -5,8 +5,8 @@
  * user tests where someone was stuck or lost a number.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { COUNT_TEXT, CountFlow } from "@/components/count-flow/count-flow"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { COUNT_TEXT, CountFlow, SETTLE_MS, tapTooSoon } from "@/components/count-flow/count-flow"
 import { requestIdFor } from "@/components/count-flow/api"
 import { findItems } from "@/components/count-flow/find"
 import { nextToCount, roomsOf } from "@/components/count-flow/list"
@@ -267,7 +267,7 @@ describe("an item that is already counted", () => {
     expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("2")
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1" } })
     fireEvent.click(screen.getByText("Save and next"))
-    await waitFor(() => expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [1, 4] }))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [1, 4], was: [2, 4], requestId: expect.any(String) }))
   })
 })
 
@@ -334,7 +334,7 @@ describe("Saved, with Undo", () => {
     expect(p.state.saved.fries).toEqual([20, 0])
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     await heading("Fries")
-    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was !== undefined)
+    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was?.[0] === 20)
     expect(undos).toHaveLength(2)
     expect(undos[0]).toMatchObject({ countItemId: "fries", values: [2, 0], was: [20, 0] })
     expect(undos[1]).toMatchObject({ countItemId: "fries", values: [2, 0], was: [20, 0] })
@@ -359,7 +359,7 @@ describe("Saved, with Undo", () => {
     expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     await heading("Fries")
-    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was !== undefined)
+    const undos = p.api.save.mock.calls.map((c) => c[0]).filter((c) => c.was?.[0] === 20)
     expect(undos).toHaveLength(2)
     expect(undos[1].requestId).toBe(undos[0].requestId)
   })
@@ -371,7 +371,7 @@ describe("Saved, with Undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "All items" }))
     fireEvent.click(await screen.findByText("Fries"))
     await heading("Fries")
-    expect(screen.getByText("it was: Not done")).toBeTruthy()
+    expect(screen.getByText("it was: not entered")).toBeTruthy()
     fireEvent.click(screen.getByText("Put back what it was"))
     await waitFor(() => expect(p.state.saved.fries).toBeUndefined())
       })
@@ -442,7 +442,7 @@ describe("the last look before sending", () => {
     // Skipped items come before counted ones, whatever room they are in.
     expect(at("Lettuce")).toBeLessThan(at("Fries"))
     expect(at("Coke syrup")).toBeLessThan(at("Fries"))
-    for (const words of ["3 Cases · 2 Bags", "2 Cases · 1 Bag", "2 Cases · 1.5 Trays of patties", "2 Cases · 4 Bottles"]) {
+    for (const words of ["3 Cases · 2 Bags", "2 Cases · 1 Bag", "2 Cases · 1½ Trays of patties", "2 Cases · 4 Bottles"]) {
       expect(screen.getByText(words)).toBeTruthy()
     }
   })
@@ -553,7 +553,7 @@ describe("changing a count that was sent", () => {
     const p = sentCount()
     show(p)
     await openRolls()
-    expect(screen.getByText("Sent Sun, Dec 6:")).toBeTruthy()
+    expect(screen.getByText("Sent Sun Dec 6:")).toBeTruthy()
     expect(screen.getByText("2 Cases · 1 Bag")).toBeTruthy()
     expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("2")
     // There is no way to count afresh or wipe it here.
@@ -636,5 +636,207 @@ describe("changing a count that was sent", () => {
     show(p)
     fireEvent.click(screen.getByText("Change an item"))
     expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
+  })
+})
+
+describe("a phone whose list is out of date", () => {
+  it("does not overwrite a number someone else saved: it is told, shown theirs, and chooses", async () => {
+    const p = pretend()
+    show(p)
+    // Phone A saves Fries 20 after this phone's list was loaded.
+    p.state.saved.fries = [20, 0]
+    p.state.countId = "count1"
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
+    expect(p.state.saved.fries).toEqual([20, 0])
+    expect(p.api.save).toHaveBeenCalledWith({ countId: null, countItemId: "fries", values: [1, 0], was: null, requestId: expect.any(String) })
+    // What is there now, and the two things he can mean.
+    expect(screen.getByText("20 Cases")).toBeTruthy()
+    expect(screen.getByText("I found more")).toBeTruthy()
+    expect(screen.getByText("Start over for this item")).toBeTruthy()
+  })
+
+  it("sends what it last saw and a tap id with every save: a first entry, None on the shelf, a start over, an add", async () => {
+    const p = pretend({ saved: { rolls: [2, 1] } })
+    show(p)
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Fries"))
+    fireEvent.click(screen.getByText("None on the shelf"))
+    await heading("Fries").catch(() => null)
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByRole("button", { name: "All items" }))
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(await screen.findByText("Potato rolls"))
+    fireEvent.click(screen.getByText("Start over for this item"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "5" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(2))
+    const sent = p.api.save.mock.calls.map((c) => c[0])
+    expect(sent[0]).toMatchObject({ countItemId: "fries", values: [0, 0], was: null })
+    expect(sent[1]).toMatchObject({ countItemId: "rolls", values: [5, 1], was: [2, 1] })
+    for (const s of sent) expect(s.requestId).toBeTruthy()
+    expect(sent[1].requestId).not.toBe(sent[0].requestId)
+  })
+})
+
+describe("typing in a box", () => {
+  it("picks the whole number on every tap in the box, so a new number replaces the old one", async () => {
+    show(pretend())
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    const box = screen.getByLabelText("Cases") as HTMLInputElement
+    fireEvent.change(box, { target: { value: "15" } })
+    box.focus()
+    box.setSelectionRange(2, 2)
+    // A tap on the box she is already in: no focus event, only the tap.
+    fireEvent.click(box)
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 2])
+  })
+
+  it("lets go of the pinned bottom bar while a box has the keyboard, and pins it again after", async () => {
+    vi.useFakeTimers()
+    try {
+      show(pretend())
+      fireEvent.click(screen.getByText("Start inventory"))
+      const foot = () => screen.getByText("Save and next").closest(".ckn__foot") as HTMLElement
+      expect(foot().className).not.toMatch(/ckn__foot--flow/)
+      fireEvent.focus(screen.getByLabelText("Cases"))
+      expect(foot().className).toMatch(/ckn__foot--flow/)
+      // Moving to the next box keeps it let go; leaving the boxes pins it again, a moment later.
+      fireEvent.blur(screen.getByLabelText("Cases"))
+      fireEvent.focus(screen.getByLabelText("Bags"))
+      act(() => void vi.advanceTimersByTime(400))
+      expect(foot().className).toMatch(/ckn__foot--flow/)
+      fireEvent.blur(screen.getByLabelText("Bags"))
+      expect(foot().className).toMatch(/ckn__foot--flow/)
+      act(() => void vi.advanceTimersByTime(400))
+      expect(foot().className).not.toMatch(/ckn__foot--flow/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("brings the box being typed in into view", async () => {
+    const seen: string[] = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.className)
+    }
+    vi.useFakeTimers()
+    try {
+      show(pretend())
+      fireEvent.click(screen.getByText("Start inventory"))
+      seen.length = 0
+      const box = screen.getByLabelText("Bags") as HTMLInputElement
+      box.focus()
+      act(() => void vi.advanceTimersByTime(400))
+      expect(seen.some((c) => c.includes("ckn__box"))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps what was entered in sight on the choice screen: its buttons are not pinned over it", () => {
+    show(pretend({ saved: { fries: [3, 2] } }))
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Fries"))
+    expect((screen.getByText("I found more").closest(".ckn__foot") as HTMLElement).className).toMatch(/ckn__foot--flow/)
+  })
+})
+
+describe("a second tap meant for the screen before", () => {
+  const on = (cls: string) => {
+    const el = document.createElement("button")
+    const wrap = document.createElement("div")
+    wrap.className = cls
+    wrap.appendChild(el)
+    return el
+  }
+
+  it("is ignored for 400 ms after the screen changes, on these screens, for a real tap", () => {
+    expect(SETTLE_MS).toBe(400)
+    expect(tapTooSoon({ isTrusted: true, target: on("ckn") }, 1000, 1150)).toBe(true)
+    expect(tapTooSoon({ isTrusted: true, target: on("ckn") }, 1000, 1399)).toBe(true)
+    expect(tapTooSoon({ isTrusted: true, target: on("ckn") }, 1000, 1400)).toBe(false)
+    // Not a tap elsewhere on the page, and not a script's click.
+    expect(tapTooSoon({ isTrusted: true, target: on("sidebar") }, 1000, 1150)).toBe(false)
+    expect(tapTooSoon({ isTrusted: false, target: on("ckn") }, 1000, 1150)).toBe(false)
+  })
+})
+
+describe("the last look, laid out for a long list", () => {
+  const most = Object.fromEntries(ITEMS.filter((i) => i.id !== "syrup").map((i) => [i.id, i.boxes.map(() => 1)]))
+
+  it("puts how much is missing, what sending does and Send before either list", () => {
+    show(pretend({ saved: most }))
+    fireEvent.click(screen.getByText("Finish inventory"))
+    const text = document.body.textContent ?? ""
+    const at = (s: string) => text.indexOf(s)
+    expect(at("1 item not done yet")).toBeGreaterThan(-1)
+    expect(at("1 item not done yet")).toBeLessThan(at("Once it is sent"))
+    expect(at("Once it is sent")).toBeLessThan(at("Send it anyway"))
+    expect(at("Send it anyway")).toBeLessThan(at("Not done (1). Tap to enter."))
+    expect(at("Not done (1). Tap to enter.")).toBeLessThan(at("Done (5). Tap to change."))
+  })
+
+  it("lists the first done items and shows the rest when asked", () => {
+    const many = Array.from({ length: 12 }, (_, n) => ({ ...ITEMS[0], id: `x${n}`, name: `Item ${n}`, values: [1, 0] }))
+    const p = pretend()
+    render(<CountFlow t={COUNT_TEXT.en} firstName="Ana" initial={{ ...p.view(), countId: "count1", items: many }} api={p.api} onSignedOut={vi.fn()} />)
+    fireEvent.click(screen.getByText("Finish inventory"))
+    expect(screen.getByText("Item 5")).toBeTruthy()
+    expect(screen.queryByText("Item 6")).toBeNull()
+    fireEvent.click(screen.getByText("Show all 12"))
+    expect(screen.getByText("Item 11")).toBeTruthy()
+    expect(screen.queryByText("Show all 12")).toBeNull()
+  })
+})
+
+describe("a refused change to a sent inventory", () => {
+  it("shows what was sent and what it has now, and keeps the number he typed", async () => {
+    const p = pretend({ saved: { fries: [3, 2], rolls: [2, 1] }, sent: true })
+    show(p)
+    fireEvent.click(screen.getByText("Change an item"))
+    fireEvent.click(await screen.findByText("Potato rolls"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Found more"))
+    // Someone else changes it to 5 first.
+    p.state.saved.rolls = [5, 1]
+    p.state.changed.push("rolls")
+    p.state.asSent.rolls = [2, 1]
+    fireEvent.click(screen.getByText("Save the change"))
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
+    expect(screen.getByText("Sent Sun Dec 6:").nextElementSibling?.textContent).toBe("2 Cases · 1 Bag")
+    expect(screen.getByText("It has now:").nextElementSibling?.textContent).toBe("5 Cases · 1 Bag")
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("4")
+    // Saving again is his choice, and now lands on what is there.
+    fireEvent.click(screen.getByText("Found more"))
+    fireEvent.click(screen.getByText("Save the change"))
+    await waitFor(() => expect(p.state.saved.rolls).toEqual([4, 1]))
+  })
+})
+
+describe("words on the Spanish page that used to be English", () => {
+  it("says the day in Spanish and a refusal in Spanish", async () => {
+    const p = pretend({ saved: { fries: [3, 2] }, sent: true })
+    show(p, "es")
+    expect(screen.getByText("Lo hizo Levon Gambaryan el domingo 6 de diciembre.")).toBeTruthy()
+    p.api.change.mockResolvedValueOnce({ ok: false, error: "That didn't save. Try again." })
+    fireEvent.click(screen.getByText("Cambiar un artículo"))
+    fireEvent.click(await screen.findByText("Papas fritas"))
+    expect(screen.getByText("Enviado el domingo 6 de diciembre:")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Cajas"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Encontré más"))
+    fireEvent.click(screen.getByText("Guardar el cambio"))
+    expect(await screen.findByText("No se guardó. Intenta otra vez.")).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/That didn't|Sun Dec/)
+  })
+
+  it("says a part-full box the same way in the summary as on the chips", () => {
+    show(pretend({ saved: { beef: [1.75, 0.5] } }), "es")
+    fireEvent.click(tab(/^Refri/))
+    expect(screen.getByText("1¾ Cajas · ½ Charolas de carne para hamburguesa")).toBeTruthy()
   })
 })

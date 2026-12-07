@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
 import { COUNT_CLOSED, COUNT_MOVED, WEEK_DONE, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * One item of the crew count, saved the moment it is entered. A phone's first
@@ -38,12 +39,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (limited) return limited
   const { code } = await params
   const store = await findStoreByCode(code)
-  if (!store) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+  if (!store) return NextResponse.json({ error: REFUSALS.linkGone }, { status: 404 })
 
   const parsed = Body.safeParse(await request.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: "That didn't come through. Try again." }, { status: 400 })
+  if (!parsed.success) return NextResponse.json({ error: REFUSALS.notThrough }, { status: 400 })
   const crew = await countCrewFromPass(store, parsed.data.pass)
-  if (!crew) return NextResponse.json({ error: "Your PIN has timed out. Enter it again." }, { status: 401 })
+  if (!crew) return NextResponse.json({ error: REFUSALS.pinTimedOut }, { status: 401 })
 
   try {
     let countId = parsed.data.countId ?? null
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         where: { id: store.id, accountId: store.accountId },
         select: { ownerId: true },
       })
-      if (!owner) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+      if (!owner) return NextResponse.json({ error: REFUSALS.linkGone }, { status: 404 })
       const opened = await openCount({
         storeId: store.id,
         accountId: store.accountId,
@@ -76,6 +77,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true, countId })
   } catch (err) {
     console.error("[crew count save]", err)
-    return NextResponse.json({ error: "That didn't save. Try again." }, { status: 500 })
+    return NextResponse.json({ error: REFUSALS.saveFailed }, { status: 500 })
   }
 }

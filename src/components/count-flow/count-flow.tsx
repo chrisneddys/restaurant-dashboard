@@ -1,9 +1,10 @@
 "use client"
 
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import { requestIdFor, type CountApi } from "./api"
-import type { CountText as Tx } from "./text"
+import { sayDay, sayRefusal, type CountText as Tx } from "./text"
+import type { Typed } from "./boxes"
 import { nameOf, savedOf, summary } from "./numbers"
 import { ItemScreen } from "./item-screen"
 import { Find } from "./find"
@@ -30,9 +31,22 @@ export { COUNT_TEXT, type CountText, type Lang } from "./text"
 export { BIG_NUMBER, cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "./numbers"
 export type { CountApi, CountFinishResult, CountSaveResult } from "./api"
 
+/** How long after a screen changes a tap is ignored: a second tap meant for the old screen's button. */
+export const SETTLE_MS = 400
+
+/**
+ * Whether a tap is one to ignore: a real one (not a test's or a script's
+ * synthetic click), on these screens, within `SETTLE_MS` of the screen
+ * changing. A double tap on "Add it" used to land on the next item's Save.
+ */
+export function tapTooSoon(e: { isTrusted: boolean; target: EventTarget | null }, changedAt: number, now: number): boolean {
+  if (!e.isTrusted || now - changedAt >= SETTLE_MS) return false
+  return e.target instanceof Element && Boolean(e.target.closest(".ckn"))
+}
+
 type Screen =
   | { kind: "list" }
-  | { kind: "item"; idx: number; from: "list" | "review"; rev?: number; flash?: string }
+  | { kind: "item"; idx: number; from: "list" | "review"; rev?: number; flash?: string; keep?: Typed }
   | { kind: "find"; back: Screen }
   | { kind: "review" }
   | { kind: "done" }
@@ -82,6 +96,24 @@ export function CountFlow({
   const [fixError, setFixError] = useState("")
   const [fixed, setFixed] = useState<string[]>([])
 
+  // One place for every screen: a tap that arrives just after the screen
+  // changed was aimed at the screen before, and is dropped before any button
+  // hears it.
+  const screenKey = `${screen.kind}:${"idx" in screen ? screen.idx : ""}:${"rev" in screen ? screen.rev : ""}:${fixing}:${Boolean(weekDone)}`
+  const changedAt = useRef(0)
+  useEffect(() => {
+    changedAt.current = performance.now()
+  }, [screenKey])
+  useEffect(() => {
+    const drop = (e: MouseEvent) => {
+      if (!tapTooSoon(e, changedAt.current, performance.now())) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    document.addEventListener("click", drop, true)
+    return () => document.removeEventListener("click", drop, true)
+  }, [])
+
   /** What the server holds becomes what this phone shows. */
   const take = (v: CrewCountView) => {
     // The count this phone was saving into is gone and nothing else is open:
@@ -110,13 +142,13 @@ export function CountFlow({
     setScreen({ kind: "review" })
     void refresh()
   }
-  const open = (idx: number, from: "list" | "review" = "list", flash = "") => {
+  const open = (idx: number, from: "list" | "review" = "list", flash = "", keep?: Typed) => {
     const item = items[idx]
     if (!item) return
     setRoom(item.area)
     setLastId(item.id)
     // A new `rev` opens the item afresh even when it is the one on screen.
-    setScreen((was) => ({ kind: "item", idx, from, flash, rev: (was.kind === "item" ? (was.rev ?? 0) : 0) + 1 }))
+    setScreen((was) => ({ kind: "item", idx, from, flash, ...(keep ? { keep } : {}), rev: (was.kind === "item" ? (was.rev ?? 0) : 0) + 1 }))
   }
 
   /**
@@ -154,7 +186,7 @@ export function CountFlow({
         return open(idx, from, t.moved)
       }
       if (r.closed || r.weekDone) return toList()
-      setUndoError(r.error)
+      setUndoError(sayRefusal(t, r.error))
     } catch {
       setUndoError(t.offline)
     } finally {
@@ -207,7 +239,7 @@ export function CountFlow({
       </button>
     </div>
   )
-  const sent = fixing && weekDone?.countId ? { countId: weekDone.countId, day: weekDone.day } : null
+  const sent = fixing && weekDone?.countId ? { countId: weekDone.countId, day: sayDay(t, weekDone.date, weekDone.day) } : null
 
   const doneCount = items.filter((i) => saved[i.id]).length
 
@@ -254,7 +286,7 @@ export function CountFlow({
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.weekDone}</h1>
-        <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, weekDone.day) : t.weekDoneOn(weekDone.day)}</p>
+        <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, sayDay(t, weekDone.date, weekDone.day)) : t.weekDoneOn(sayDay(t, weekDone.date, weekDone.day))}</p>
         <p className="ckc__dim">{t.weekNext}</p>
         {doneExtra}
         {changeButton}
@@ -289,6 +321,7 @@ export function CountFlow({
         initial={saved[item.id] ?? null}
         banner={sent ? null : savedBar(item.id)}
         flash={screen.flash}
+        keep={screen.keep}
         {...(sent
           ? {
               sent,
@@ -300,8 +333,10 @@ export function CountFlow({
             }
           : {})}
         {...(item.id in before && saved[item.id] ? { before: before[item.id], onPutBack: () => void undo(item.id) } : {})}
-        onMoved={() => {
-          void refresh().then(() => open(idx, from, t.moved))
+        onMoved={(typed) => {
+          // What is there now is shown. On a sent inventory the number just
+          // typed stays in the boxes, beside what was sent and what it has now.
+          void refresh().then(() => open(idx, from, t.moved, sent ? typed : undefined))
         }}
         onNav={(to) => {
           if (to === "find") return setScreen({ kind: "find", back: screen })

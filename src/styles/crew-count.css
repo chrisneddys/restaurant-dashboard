@@ -45,14 +45,15 @@
 .ckn__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px }
 .ckn__titletext { display: grid; gap: 6px; flex: 1; min-width: 0 }
 
-/* A tab per room, with how much of it is counted. They scroll sideways on a
-   narrow phone and never shrink below a thumb. */
+/* A tab per room, with how much of it is done. Three and a half fit across:
+   with more rooms than that the row scrolls sideways, and the tab cut off at
+   the edge is what says so. */
 .ckn__tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px }
 .ckn__tabs::-webkit-scrollbar { display: none }
-.ckn__tab { flex: 1 0 auto; min-width: 76px; min-height: 52px; display: grid; gap: 2px; place-content: center; justify-items: center; padding: 6px 10px;
+.ckn__tab { flex: 1 0 calc((100% - 24px) / 3.55); min-width: 0; min-height: 52px; display: grid; gap: 2px; place-content: center; justify-items: center; padding: 6px 10px;
   border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: transform .08s var(--ct-ease) }
 .ckn__tab:active { transform: scale(.97) }
-.ckn__tab b { font-size: 14px; line-height: 1.15 }
+.ckn__tab b { font-size: 14px; line-height: 1.15; white-space: nowrap }
 .ckn__tab span { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2) }
 .ckn__tab.done { border-color: var(--good) }
 .ckn__tab.done span { color: var(--good); font-weight: 700 }
@@ -125,7 +126,12 @@
 .ckn__err { min-height: 0; text-align: left; font-size: 14px; line-height: 1.3; padding: 2px 0 }
 .ckn__total { font-size: 15px }
 .ckb .ckc__btn.ckn__armed, .ckc__btn.ckn__armed { border-color: var(--bad); color: var(--bad) }
-.ckn__lock { margin: 0; font-size: 13px }
+.ckn__lock { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink) }
+.ckn__send { display: grid; gap: 8px }
+/* The bottom bar in the flow instead of pinned: while a box has the keyboard
+   (pinned, it sat on the box being typed in), and where its buttons would
+   cover what the screen is there to show. */
+.ckb .ckc__col > .ckn__foot.ckn__foot--flow, .ckn__foot.ckn__foot--flow { position: static; background: none; border-top: 0; margin-top: 0; padding-block: 0 }
 .ckn__two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .ckb .ckn__two .ckc__btn { font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; min-height: 48px }
 

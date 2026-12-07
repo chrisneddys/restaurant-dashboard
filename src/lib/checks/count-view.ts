@@ -88,6 +88,8 @@ export type CrewCountItem = {
   values: number[] | null
   /** Changed on the count after it was sent. */
   changed?: boolean
+  /** With `changed`: the numbers as they were sent (null: it was not entered then). `values` is what it holds now. */
+  sent?: number[] | null
 }
 
 export type CrewCountView = {
@@ -97,7 +99,7 @@ export type CrewCountView = {
    * day. While it is set there is nothing to count until next week; with
    * `countId`, an item on it can still be changed until the week turns over.
    */
-  weekDone?: { by: string | null; day: string; countId?: string } | null
+  weekDone?: { by: string | null; day: string; date?: string; countId?: string } | null
   countId: string | null
   items: CrewCountItem[]
 }

@@ -112,7 +112,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("Save and next"))
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(1))
     expect(startCount).toHaveBeenCalledWith("s1")
-    expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [2, 1] })
+    expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [2, 1], was: null, requestId: expect.any(String) })
 
     // On to beef: a whole number and a quarter. The count is open now, so no second start.
     await screen.findByRole("heading", { name: "Ground beef" })
@@ -121,7 +121,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("Save"))
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(2))
     expect(startCount).toHaveBeenCalledTimes(1)
-    expect(asMock(saveCountItem).mock.calls[1][0]).toEqual({ countId: "count1", countItemId: "ci-beef", values: [0, 1.5] })
+    expect(asMock(saveCountItem).mock.calls[1][0]).toEqual({ countId: "count1", countItemId: "ci-beef", values: [0, 1.5], was: null, requestId: expect.any(String) })
   })
 
   it("does not save an untouched item as zero", async () => {
@@ -131,7 +131,7 @@ describe("OwnerCount", () => {
     expect(await screen.findByText("Enter how many, or tap None on the shelf.")).toBeTruthy()
     expect(saveCountItem).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("None on the shelf"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0] }))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0], was: null, requestId: expect.any(String) }))
   })
 
   it("asks twice before wiping a number that is already there", async () => {
@@ -142,7 +142,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("None on the shelf"))
     expect(saveCountItem).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("Tap again to save 0 for this item"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0] }))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0], was: [200, 0], requestId: expect.any(String) }))
   })
 
   it("asks once about a very big number, then saves it", async () => {
@@ -153,7 +153,7 @@ describe("OwnerCount", () => {
     expect(await screen.findByText("200 Cases is a lot. If that's right, press Save again.")).toBeTruthy()
     expect(saveCountItem).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("Save and next"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [200, 0] }))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [200, 0], was: null, requestId: expect.any(String) }))
   })
 
   it("keeps a typed decimal in a quarters box, and a chip replaces its fraction", async () => {
@@ -167,7 +167,7 @@ describe("OwnerCount", () => {
     // Typing a new number drops the old quarter.
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
     fireEvent.click(screen.getByText("Save"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-beef", values: [2, 0] }))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-beef", values: [2, 0], was: null, requestId: expect.any(String) }))
   })
 
   it("picks up an open count and what is saved on it", () => {
