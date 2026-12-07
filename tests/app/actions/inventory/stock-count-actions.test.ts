@@ -6,7 +6,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 const weekDone = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/inventory/count-core", () => ({ countDoneThisWeek: weekDone }))
+const finishTx = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/inventory/count-core", () => ({ countDoneThisWeek: weekDone, finishCountInTx: finishTx }))
 
 vi.mock("next-auth", () => ({
   getServerSession: vi.fn(),
@@ -57,6 +58,7 @@ const session = (overrides: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   weekDone.mockResolvedValue(null)
+  finishTx.mockResolvedValue("ok")
   vi.clearAllMocks()
 })
 
@@ -332,16 +334,14 @@ describe("completeStockCount", () => {
     expect(tx.stockCount.updateMany).not.toHaveBeenCalled()
   })
 
-  it("transitions IN_PROGRESS → COMPLETED, guarded on status, inside the calibration transaction", async () => {
-    tx.stockCount.updateMany.mockResolvedValue({ count: 1 })
+  it("finishes through the count's one shared finish, inside the calibration transaction", async () => {
     const result = await completeStockCount({ stockCountId: "c1" })
     expect(result).toEqual({ ok: true })
-    expect(tx.stockCount.updateMany).toHaveBeenCalledWith({
-      where: { id: "c1", status: "IN_PROGRESS" },
-      data: { status: "COMPLETED", completedAt: expect.any(Date) },
-    })
+    // The shared finish holds the store's lock, checks the week and stamps countedAt.
+    expect(finishTx).toHaveBeenCalledWith(tx, { countId: "c1", storeId: expect.any(String), accountId: "acct-A" })
     // Never a separate, unguarded write outside the transaction.
     expect(prisma.stockCount.update).not.toHaveBeenCalled()
+    expect(tx.stockCount.updateMany).not.toHaveBeenCalled()
     const calibrationModule = await import("@/lib/inventory/calibration-update")
     expect(calibrationModule.applyCalibrationUpdatesForCount).toHaveBeenCalledWith(
       "c1",
@@ -352,9 +352,15 @@ describe("completeStockCount", () => {
 
   it("a second call that loses the race finishes nothing", async () => {
     // The pre-check saw IN_PROGRESS, but another call committed first.
-    tx.stockCount.updateMany.mockResolvedValue({ count: 0 })
+    finishTx.mockResolvedValue("closed")
     const result = await completeStockCount({ stockCountId: "c1" })
     expect(result).toEqual({ ok: false, error: "count_not_in_progress" })
+  })
+
+  it("will not finish a second count for the store in one week", async () => {
+    finishTx.mockResolvedValue("week")
+    const result = await completeStockCount({ stockCountId: "c1" })
+    expect(result).toEqual({ ok: false, error: "count_done_this_week" })
   })
 })
 

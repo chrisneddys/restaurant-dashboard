@@ -17,6 +17,7 @@ import {
 } from "@/lib/counter/count-layers"
 import { WEEK_DONE, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
+import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
 
 /**
@@ -40,7 +41,7 @@ async function requireOwner(): Promise<{ id: string; accountId: string }> {
 function fail(err: unknown): ActionResult {
   if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the form" }
   if (err instanceof Error && ["Unauthorized", "Forbidden", "Store not found"].includes(err.message)) {
-    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : "You need to be signed in as an owner" }
+    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : OWNER_SIGNED_OUT }
   }
   console.error("[count action]", err)
   return { ok: false, error: "That didn't save. Try again." }

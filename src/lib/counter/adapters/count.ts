@@ -25,9 +25,7 @@ import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/co
 import { gapChange, gapCoverage, gapHeadline, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
-import { countDoneThisWeek } from "@/lib/inventory/count-core"
-import { businessDay } from "@/lib/counter/business-date"
-import { dayLabel as weekDayLabel } from "@/lib/checks/time"
+import { countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
 
 /**
  * Count & waste — the weekly count walk, the waste log, the report and the
@@ -198,7 +196,7 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
           }),
           store,
           count: open ? { id: open.id, started: open.startedAt.toISOString() } : null,
-          weekDone: weekDone ? { by: weekDone.by, day: weekDayLabel(businessDay(weekDone.at)) } : null,
+          weekDone: weekDone ? weekDoneView(weekDone) : null,
           lastFinished: last ? dayLabel(last.countedAt) : null,
           items: items.flatMap((it) => {
             const unit = it.canonicalIngredient.recipeUnit

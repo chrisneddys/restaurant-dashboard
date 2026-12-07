@@ -12,7 +12,11 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }))
 const countItems = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems }))
 const countDoneThisWeek = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/inventory/count-core", () => ({ STALE_OPEN_DAYS: 7, countDoneThisWeek }))
+vi.mock("@/lib/inventory/count-core", () => ({
+  STALE_OPEN_DAYS: 7,
+  countDoneThisWeek,
+  weekDoneView: (d: { by: string | null }) => ({ by: d.by, day: "Sun Dec 6" }),
+}))
 
 import { countName, countPhoto, loadCrewCount } from "@/lib/checks/count"
 import { countLink, countTextBody } from "@/lib/checks/text"

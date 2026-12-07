@@ -7,7 +7,8 @@ import {
 } from "@/lib/inventory/store-inventory-context"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
-import { WEEK_DONE, countWeekStart } from "@/lib/inventory/count-week"
+import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
+import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 
 /**
@@ -71,6 +72,15 @@ export async function countDoneThisWeek(
     at: done.countedAt,
     by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (done.countedByUser?.name ?? null),
   }
+}
+
+/**
+ * Who counted and which day, for "This week's count is in". The day is the
+ * count week's own: a count finished at 1:30 am Monday reads Sunday, the
+ * night it counted, the same way the week itself is cut.
+ */
+export function weekDoneView(done: WeekCount): { by: string | null; day: string } {
+  return { by: done.by, day: dayLabel(countDay(done.at)) }
 }
 
 /**
@@ -212,6 +222,38 @@ export async function saveCountStop(
   return { ok: true }
 }
 
+export type FinishOutcome = "ok" | "closed" | "week"
+
+/**
+ * The finish itself, inside the caller's transaction. Every path that turns a
+ * count COMPLETED comes through here, so the week's rule has one place:
+ *
+ * - it holds the store's lock, so two counts for one store cannot both finish;
+ * - under the lock it looks once more for a count already finished this week;
+ * - the flip is guarded on IN_PROGRESS and stamps `countedAt` with now, the
+ *   moment the week is judged by, whenever the count was opened;
+ * - any other count still open for the store is dropped, so nothing saves
+ *   into it and next week does not resume it.
+ */
+export async function finishCountInTx(
+  tx: Prisma.TransactionClient,
+  input: { countId: string; storeId: string; accountId: string },
+  now = new Date(),
+): Promise<FinishOutcome> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${input.storeId}`}))`
+  if (await countDoneThisWeek({ accountId: input.accountId, storeId: input.storeId }, tx, now)) return "week"
+  const done = await tx.stockCount.updateMany({
+    where: { id: input.countId, storeId: input.storeId, status: "IN_PROGRESS" },
+    data: { status: "COMPLETED", completedAt: now, countedAt: now },
+  })
+  if (done.count === 0) return "closed"
+  await tx.stockCount.updateMany({
+    where: { storeId: input.storeId, status: "IN_PROGRESS", id: { not: input.countId } },
+    data: { status: "ABANDONED" },
+  })
+  return "ok"
+}
+
 /** Closes the count. This is what makes it the starting point for next week. */
 export async function closeCount(scope: CountScope, countId: string): Promise<CountResult> {
   const owner = scope
@@ -230,14 +272,12 @@ export async function closeCount(scope: CountScope, countId: string): Promise<Co
     // commit together, flip first and guarded on status: a double tap, or a
     // retry after a crash, finishes nothing twice and calibrates nothing twice.
     // Same shape as `completeStockCount`.
-    const now = new Date()
-    const finished = await applyCalibrationUpdatesForCount(count.id, owner.accountId, async (tx) => {
-      const done = await tx.stockCount.updateMany({
-        where: { id: count.id, status: "IN_PROGRESS" },
-        data: { status: "COMPLETED", completedAt: now, countedAt: now },
-      })
-      return done.count > 0
+    let outcome: FinishOutcome = "closed"
+    await applyCalibrationUpdatesForCount(count.id, owner.accountId, async (tx) => {
+      outcome = await finishCountInTx(tx, { countId: count.id, storeId: count.storeId, accountId: scope.accountId })
+      return outcome === "ok"
     })
-  if (!finished) return { ok: false, error: COUNT_CLOSED }
+    if ((outcome as FinishOutcome) === "week") return { ok: false, error: WEEK_DONE }
+    if ((outcome as FinishOutcome) !== "ok") return { ok: false, error: COUNT_CLOSED }
   return { ok: true, id: count.id }
 }

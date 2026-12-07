@@ -8,7 +8,7 @@ import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/co
 import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
 import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData } from "@/lib/counter/adapters/count"
-import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
+import { COUNT_CLOSED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
 import { CountWalk } from "./count-walk"
 
@@ -22,7 +22,7 @@ import { CountWalk } from "./count-walk"
  * Picking a store, when there is more than one and none was chosen, is still
  * the older walk's first screen.
  */
-const SIGNED_OUT = "You need to be signed in as an owner"
+const SIGNED_OUT = OWNER_SIGNED_OUT
 
 export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/count" | "/m/count" }) {
   const router = useRouter()

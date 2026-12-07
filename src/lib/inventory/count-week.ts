@@ -15,10 +15,14 @@ const TURNOVER_MIN = 4 * 60
 
 export { WEEK_DONE } from "@/lib/inventory/count-week-text"
 
+/** The day it still "is" at the store ("YYYY-MM-DD"): before 4 am counts as the day before. */
+export function countDay(at: Date): string {
+  return businessDay(new Date(at.getTime() - TURNOVER_MIN * 60_000))
+}
+
 /** The instant this count week began. */
 export function countWeekStart(now: Date): Date {
-  // The day it still "is" at the store: before 4 am counts as the day before.
-  const day = businessDay(new Date(now.getTime() - TURNOVER_MIN * 60_000))
+  const day = countDay(now)
   const sinceMonday = (weekdayOf(day) + 6) % 7
   return laInstant(addDays(day, -sinceMonday), TURNOVER_MIN)
 }

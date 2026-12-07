@@ -482,9 +482,11 @@ function ItemScreen({
   // A new screen: start at its top, and tell a screen reader which item it is.
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
-    // Whatever scrolls here (the window on a phone, the dashboard's own
-    // scroller on the desk), the item's top comes into view.
-    top.current?.scrollIntoView?.({ block: "start" })
+    // The crew page scrolls the window and keeps its red band at the top.
+    // Inside the dashboard something else scrolls, so there the item's own
+    // top is brought into view.
+    if (top.current?.closest(".ckn--owner")) top.current.scrollIntoView?.({ block: "start" })
+    else window.scrollTo({ top: 0 })
   }, [])
 
   const step = (i: number, d: number) => {

@@ -16,13 +16,15 @@ const db = vi.hoisted(() => {
   return d
 })
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
-vi.mock("@/lib/inventory/calibration-update", () => ({ applyCalibrationUpdatesForCount: vi.fn() }))
+vi.mock("@/lib/inventory/calibration-update", () => ({
+  applyCalibrationUpdatesForCount: vi.fn(async (_id: string, _acc: string, finish: (tx: unknown) => Promise<boolean>) => finish(db)),
+}))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: vi.fn(async () => ({})),
   runningOnHandFromContext: vi.fn(() => ({ baseAt: null, onHand: 0 })),
 }))
 
-import { closeCount, countDoneThisWeek, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
 
 /** What `stockCount.findFirst` answers: a finished count this week, and the open one, asked for separately. */
 let weekDone: unknown = null
@@ -134,6 +136,23 @@ describe("one count a week for each store", () => {
     open.mockResolvedValue({ id: "k2", storeId: "s1", status: "IN_PROGRESS", _count: { lines: 4 } })
     const r = await closeCount({ accountId: "acc1" }, "k2")
     expect(r).toEqual({ ok: false, error: "This week's count for this store is already in. The next count opens Monday." })
+    expect(db.stockCount.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("finishes under the store's lock, stamps the count with now, and drops any other open count", async () => {
+    open.mockResolvedValue({ id: "k2", storeId: "s1", status: "IN_PROGRESS", _count: { lines: 4 } })
+    db.stockCount.updateMany.mockResolvedValue({ count: 1 })
+    expect(await closeCount({ accountId: "acc1" }, "k2")).toEqual({ ok: true, id: "k2" })
+    expect(db.$executeRaw.mock.calls[0][1]).toBe("stock-count:s1")
+    const [flip, drop] = db.stockCount.updateMany.mock.calls.map((c) => c[0])
+    expect(flip.where).toEqual({ id: "k2", storeId: "s1", status: "IN_PROGRESS" })
+    expect(flip.data.countedAt).toBeInstanceOf(Date)
+    expect(drop).toEqual({ where: { storeId: "s1", status: "IN_PROGRESS", id: { not: "k2" } }, data: { status: "ABANDONED" } })
+  })
+
+  it("labels a count finished after midnight with the night it counted", async () => {
+    // Monday 14 Dec 2026, 1:30 am in Los Angeles: Sunday night's count.
+    expect(weekDoneView({ id: "x", at: new Date("2026-12-14T09:30:00Z"), by: "Levon" })).toEqual({ by: "Levon", day: expect.stringMatching(/Sun/) })
   })
 
   it("names who counted", async () => {

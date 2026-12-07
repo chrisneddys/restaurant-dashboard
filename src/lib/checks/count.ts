@@ -1,8 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { countItems } from "@/lib/counter/adapters/count"
-import { STALE_OPEN_DAYS, countDoneThisWeek } from "@/lib/inventory/count-core"
-import { businessDay } from "@/lib/counter/business-date"
-import { dayLabel } from "./time"
+import { STALE_OPEN_DAYS, countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
 import { areaLabel, layersFor, valuesFit } from "@/lib/counter/count-layers"
 import { countBoxes, countName, countPhoto, type CrewCountItem, type CrewCountView } from "./count-view"
 import { COUNT_PASS_KIND, readCrewPass } from "./crew-session"
@@ -60,7 +58,7 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
   }
   return {
     storeName: store.name,
-    weekDone: done ? { by: done.by, day: dayLabel(businessDay(done.at)) } : null,
+    weekDone: done ? weekDoneView(done) : null,
     // With the week's count in, a count still open from before is not offered.
     countId: done ? null : (open?.id ?? null),
     items: items.flatMap((it): CrewCountItem[] => {
