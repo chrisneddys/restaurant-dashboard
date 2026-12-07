@@ -257,8 +257,38 @@ describe("what is not known", () => {
     const v = await load()
     expect(rowOf(v.stores[1].rows, "rolls").bought?.qty).toBe(720)
     expect(rowOf(v.stores[1].rows, "beef").bought?.qty).toBe(0)
-    expect(v.stores[1].unchecked).toEqual({ bills: 2, spend: 200 })
-    expect(v.company.unchecked).toEqual({ bills: 2, spend: 200 })
+    expect(v.stores[1].leftOut.waiting).toEqual({ bills: 2, spend: 200 })
+    expect(v.company.leftOut).toEqual({ waiting: { bills: 2, spend: 200 }, rejected: { bills: 0, spend: 0 } })
+  })
+
+  it("a rejected bill is read, kept out of bought, and said on the row and in what was left out", async () => {
+    bills = [bill(HW, "beef", "2026-11-19", 486.94, "LB"), bill(HW, "beef", "2026-11-19", 486.94, "LB", "REJECTED")]
+    bills[1].invoice.vendorName = "Premier Meat Company"
+    const v = await load(null)
+    const beef = rowOf(v.stores[1].rows, "beef")
+    expect(beef.bought?.qty).toBe(486.94)
+    expect(beef.rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
+    expect(v.stores[1].leftOut.rejected).toEqual({ bills: 1, spend: 100 })
+    // The same rule that says which bills may price an ingredient says which are bought.
+    expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.status).toBeUndefined()
+  })
+
+  it("a line nothing was charged for is not a delivery, whatever its unit", async () => {
+    bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), bill(HW, "beef", "2026-11-02", 5.09, "CS")]
+    bills[1].extendedPrice = 0
+    const v = await load(null)
+    const beef = rowOf(v.stores[1].rows, "beef")
+    expect(beef.bought?.qty).toBe(59.32)
+    expect(beef.state).not.toBe("bill_unit")
+  })
+
+  it("four weeks carry bought and sold week by week", async () => {
+    bills = [bill(HW, "rolls", "2026-11-03", 3), bill(HW, "rolls", "2026-11-24", 5), bill(GL, "rolls", "2026-11-24", 1)]
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 72 }, { storeId: HW, seg: 3, canceled: false, name: "Signature Double", qty: 144 }]
+    const v = await load(null)
+    expect(rowOf(v.stores[1].rows, "rolls").weekly?.said).toBe("Bought 3, 0, 0, 5 cases · sold 1, 0, 0, 2")
+    expect(rowOf(v.company.rows, "rolls").weekly?.bought).toEqual([216, 0, 0, 432])
+    expect(rowOf(v.company.rows, "rolls").mostly).toBe("Hollywood")
   })
 
   it("a bill line in a unit that will not convert makes bought unknown, and names the bill", async () => {
@@ -310,7 +340,7 @@ describe("tenancy and empties", () => {
     expect(asMock(prisma.otterItemMapping.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: ACCOUNT } })
     expect(asMock(prisma.otterSubItemMapping.findMany).mock.calls[0][0].where).toEqual({ store: { accountId: ACCOUNT } })
     const billWhere = asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where
-    expect(billWhere.invoice).toMatchObject({ accountId: ACCOUNT, status: { not: "REJECTED" } })
+    expect(billWhere.invoice).toMatchObject({ accountId: ACCOUNT })
     expect(billWhere.canonicalIngredientId).toEqual({ in: ["rolls", "beef", "paper"] })
     // Orders are read by the account's own store ids, and cancelled ones are marked.
     for (const call of asMock(prisma.$queryRaw).mock.calls) {

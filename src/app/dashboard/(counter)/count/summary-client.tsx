@@ -136,9 +136,7 @@ function Head({ view, asked }: { view: BvsView; asked: string | null }) {
       )}
       <p className="cu-note">
         {caveatLine(scope.id === ALL ? view.stores : [scope])}
-        {scope.unchecked.bills > 0
-          ? ` ${scope.unchecked.bills} ${scope.unchecked.bills === 1 ? "bill" : "bills"} not yet checked ${scope.unchecked.bills === 1 ? "is" : "are"} left out, worth about ${usd(scope.unchecked.spend)}.`
-          : ""}
+        {leftOutSay(scope)}
       </p>
       <Freshness />
       {week ? (
@@ -154,21 +152,35 @@ function Head({ view, asked }: { view: BvsView; asked: string | null }) {
   )
 }
 
+/** "1 bill waiting to be checked ($1,406) and 7 rejected ($6,150) are left out." Empty when there are none. */
+function leftOutSay(scope: BvsScope): string {
+  const { waiting, rejected } = scope.leftOut
+  const parts = [
+    waiting.bills > 0 ? `${waiting.bills} ${waiting.bills === 1 ? "bill" : "bills"} waiting to be checked (${usd(waiting.spend)})` : null,
+    rejected.bills > 0 ? `${rejected.bills} rejected (${usd(rejected.spend)})` : null,
+  ].filter((p): p is string => p !== null)
+  if (parts.length === 0) return ""
+  return ` ${parts.join(" and ")} ${waiting.bills + rejected.bills === 1 ? "is" : "are"} left out.`
+}
+
 /** The missing inventory every row shares is said once, in the note under the answer. */
 const isMissingInventory = (r: BvsRow) => r.state === "needs_inventories" && !r.unsized && Boolean(r.why?.startsWith("Needs two inventories"))
 
 /** "Bought 25 cases, sold 21 cases", in one unit, with only what is known; then why the rest is not. */
 function happened(r: BvsRow): string {
   const parts: string[] = []
-  // A surplus that the last week's deliveries cover is mostly stock on the shelf: say how much came then.
-  const late = r.kind === "four_weeks" && r.late && r.diff && r.diff.qty > 0 && r.late.qty >= r.diff.qty / 2 ? ` (${r.late.kitchen} of it in the last week)` : ""
-  if (r.bought) parts.push(`Bought ${r.bought.kitchen}${late}`)
+  if (r.bought) parts.push(`Bought ${r.bought.kitchen}`)
   if (r.used && r.opening && r.closing) parts.push(`shelf went from ${r.opening.kitchen} to ${r.closing.kitchen}`)
   if (r.sold) parts.push(`${parts.length ? "sold" : "Sold"} ${r.sold.kitchen}`)
-  const said = parts.length ? `${parts.join(", ")}.` : ""
+  // Four weeks with no inventories: week by week, so a steady excess and a one-off delivery look different.
+  const said = r.weekly ? `${r.weekly.said}.` : parts.length ? `${parts.join(", ")}.` : ""
+  const where = r.mostly ? `Almost all of it is ${r.mostly}.` : ""
+  const rejected = r.rejectedBills.length > 0
+    ? `${r.rejectedBills.length === 1 ? "A rejected bill" : `${r.rejectedBills.length} rejected bills`} for it (${listWords(r.rejectedBills)}) ${r.rejectedBills.length === 1 ? "is" : "are"} left out.`
+    : ""
   // The missing inventory most rows share is said once, over the list.
   const why = r.why && !isMissingInventory(r) ? r.why : ""
-  return [said, why].filter(Boolean).join(" ") || "Nothing bought or sold."
+  return [said, where, why, rejected].filter(Boolean).join(" ") || "Nothing bought or sold."
 }
 
 function difference(r: BvsRow): string {

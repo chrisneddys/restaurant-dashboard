@@ -26,16 +26,21 @@ export function summaryView(input: {
   inventories?: boolean
   /** The week on screen is the one in progress, with Hollywood's inventory in. */
   thisWeek?: boolean
-  /** A bill waiting to be checked at Hollywood. */
+  /** A bill waiting to be checked at Hollywood, and a rejected one. */
   unchecked?: boolean
 }): BvsView {
   const bill = (storeId: string, i: number, qty: number, extra: Partial<BillLine> = {}): BillLine => ({
-    invoiceId: `inv_${storeId}_${i}`, storeId, ingredientId: `i${i}`, day: "2026-11-24", qty, spend: qty, checked: true, label: "Sysco, 24 Nov", ...extra,
+    invoiceId: `inv_${storeId}_${i}`, storeId, ingredientId: `i${i}`, day: "2026-11-24", qty, spend: qty, status: "counted", label: "Sysco, 24 Nov", ...extra,
   })
   const bills: BillLine[] = [
     ...ITEMS.map((_, i) => bill(HW, i, 100 + i * 10)),
     bill(GL, 0, 50),
-    ...(input.unchecked ? [bill(HW, 0, 480, { invoiceId: "waiting", checked: false, spend: 852 })] : []),
+    ...(input.unchecked
+      ? [
+          bill(HW, 0, 480, { invoiceId: "waiting", status: "waiting", spend: 852 }),
+          bill(HW, 0, 480, { invoiceId: "dup", status: "rejected", spend: 1787, label: "Premier Meat Company, 19 Nov" }),
+        ]
+      : []),
   ]
   const line = (qty: number) => new Map(ITEMS.map((i) => [i.ingredientId, { qty, whole: true }]))
   const counts: CountMark[] = input.inventories
@@ -50,6 +55,7 @@ export function summaryView(input: {
     from: four ? new Date("2026-11-02T12:00:00Z") : FROM, to: TO,
     before: four ? new Date("2026-10-26T11:00:00Z") : new Date("2026-11-16T12:00:00Z"),
     last: FROM, weeks: input.weeks, now: NOW, counts, bills,
+    weekStarts: four ? [new Date("2026-11-02T12:00:00Z"), new Date("2026-11-09T12:00:00Z"), new Date("2026-11-16T12:00:00Z"), FROM, TO] : undefined,
     hasRecipe: new Set(ITEMS.slice(0, 9).map((i) => i.ingredientId)),
     use: () => new Map(ITEMS.map((it) => [it.ingredientId, 60])),
   })

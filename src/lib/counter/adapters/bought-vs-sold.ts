@@ -6,6 +6,7 @@ import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { countWeekStart } from "@/lib/inventory/count-week"
 import { convertDelivered } from "@/lib/inventory/usage-math"
 import { businessDay, businessWallClock } from "@/lib/counter/business-date"
+import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { layersFor } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { shortStoreName } from "@/lib/checks/names"
@@ -87,8 +88,13 @@ export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
 const dayMonthUtc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
-/** Bills that count as bought. PENDING and REVIEW are still waiting to be checked. */
-const CHECKED_STATUSES: ReadonlySet<string> = new Set(["MATCHED", "APPROVED"])
+/**
+ * Which bills count as bought: the same rule that decides which bills may
+ * price an ingredient (`PRICED_INVOICE_STATUSES`), so a bill is never in one
+ * and out of the other.
+ */
+const billStatus = (status: string): BillLine["status"] =>
+  (PRICED_INVOICE_STATUSES as readonly string[]).includes(status) ? "counted" : status === "REJECTED" ? "rejected" : "waiting"
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", day: "numeric" })
 const dayMonthFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", day: "numeric", month: "short" })
 
@@ -257,7 +263,6 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
             canonicalIngredientId: { in: ids },
             invoice: {
               accountId,
-              status: { not: "REJECTED" },
               invoiceDate: { gte: new Date(starts[1].getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS) },
             },
           },
@@ -282,12 +287,14 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
   for (const l of billRows) {
     const id = l.canonicalIngredientId
     if (!id || !l.invoice.invoiceDate) continue
-    // A line of nothing (a bill's zero-quantity row) is not a delivery.
-    if (l.quantity === 0 && l.extendedPrice === 0) continue
+    // A line nothing was charged for is not a delivery: bills carry rows of
+    // $0 (a price list line, a quantity of nothing), some in a unit that
+    // would not convert and would wrongly make bought unknown.
+    if (l.extendedPrice === 0) continue
     const unit = units.get(id)!
     bills.push({
       invoiceId: l.invoice.id,
-      checked: CHECKED_STATUSES.has(l.invoice.status),
+      status: billStatus(l.invoice.status),
       label: `${l.invoice.vendorName}, ${dayMonthUtc.format(l.invoice.invoiceDate)}`,
       storeId: l.invoice.storeId,
       ingredientId: id,
@@ -383,6 +390,7 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
   const spanOf = (a: Date, b: Date, before: Date, lastWeek: Date, n: number) =>
     buildSpan({
       items: d.items, stores: d.stores, from: a, to: b, before, last: lastWeek, weeks: n, now,
+      weekStarts: n > 1 ? starts.slice(starts.indexOf(a), starts.indexOf(b) + 1) : undefined,
       counts: d.counts, bills: d.bills, hasRecipe: d.hasRecipe, unconverted: d.unconverted, recipeWhy: d.recipeWhy, use,
     })
   const span = spanOf(from, to, starts[idx - 1], last, four ? FLOW_WEEKS : 1)

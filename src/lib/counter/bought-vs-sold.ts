@@ -430,11 +430,15 @@ export type BvsRow = {
   /** `gap` or `diff`: the one difference the row may be ranked by. Null on "week" and "unknown". */
   basis: Amount | null
   /**
-   * On a "four_weeks" row: how much of `bought` is on bills dated in the
-   * span's last week. Stock bought then is mostly still on the shelf, so a
-   * surplus this covers is a delivery, not a loss. Null elsewhere.
+   * On a "four_weeks" row: bought and sold week by week, oldest first, in the
+   * row's unit, so a steady excess and a one-off delivery look different.
+   * Facts to read, not an explanation: nothing here discounts the difference.
    */
-  late: Amount | null
+  weekly: { bought: number[]; sold: number[]; said: string } | null
+  /** On a company "four_weeks" row: the one store whose own difference is the company's, to within a fifth. */
+  mostly: string | null
+  /** Rejected bills for this item dated in the span ("Premier Meat Company, 19 Nov"). Not in `bought`. */
+  rejectedBills: string[]
 }
 
 export type BoughtRead = {
@@ -444,8 +448,8 @@ export type BoughtRead = {
   spend: number
   /** Bills with a line in a unit that would not convert ("Sysco, 25 Nov"). Any makes bought unknown. */
   unreadable: string[]
-  /** Of `qty`, what is on bills dated in the span's last week. */
-  lateQty?: number
+  /** Rejected bills for the item dated in the span. Said, never added in. */
+  rejected?: string[]
 }
 
 const SHELF_WHY: Record<Exclude<ShelfRead["kind"], "counted">, (which: string) => string> = {
@@ -470,6 +474,8 @@ export function figureRow(input: {
   billsWhy?: string
   /** Words for no recipe, when the default does not fit (halal beef). */
   recipeWhy?: string
+  /** Bought and sold for each week of the span, oldest first. Kept on a "four_weeks" row only. */
+  weekly?: { bought: number[]; sold: number[] }
 }): BvsRow {
   const { item } = input
   // One unit for the whole row: the box the bigger of bought and sold fills.
@@ -533,8 +539,23 @@ export function figureRow(input: {
     gap,
     diff,
     basis: gap ?? diff,
-    late: diff && input.bought.lateQty !== undefined ? amount(input.bought.lateQty) : null,
+    weekly: diff && !gap && input.weekly ? { ...input.weekly, said: weeklySaid(input.weekly, amount) } : null,
+    mostly: null,
+    rejectedBills: input.bought.rejected ?? [],
   }
+}
+
+/** "Bought 25, 22, 23, 15 cases · sold 11, 12, 10, 11": the unit once, on the first list. */
+function weeklySaid(w: { bought: number[]; sold: number[] }, amount: (qty: number) => Amount): string {
+  const split = (qty: number) => {
+    const k = amount(qty).kitchen
+    const at = k.indexOf(" ")
+    return at < 0 ? { n: k, unit: "" } : { n: k.slice(0, at), unit: k.slice(at + 1) }
+  }
+  const bought = w.bought.map(split)
+  // "1 case" among "cases": say the plural the others use.
+  const unit = bought.map((b) => b.unit).sort((a, b) => b.length - a.length)[0] ?? ""
+  return `Bought ${bought.map((b) => b.n).join(", ")}${unit ? ` ${unit}` : ""} · sold ${w.sold.map((q) => split(q).n).join(", ")}`
 }
 
 export type BvsTotals = {
@@ -615,8 +636,12 @@ export type BillLine = {
   day: string
   qty: number | null
   spend: number
-  /** Matched or approved. A bill still waiting to be checked is left out of bought and said apart. */
-  checked: boolean
+  /**
+   * "counted": matched or approved, in bought. "waiting": not yet checked.
+   * "rejected": the owner said it is wrong (often a duplicate). The last two
+   * are left out of bought and said apart, so he knows the figure may be short.
+   */
+  status: "counted" | "waiting" | "rejected"
   /** How the bill is named in a sentence: "Sysco, 25 Nov". */
   label: string
 }
@@ -635,11 +660,13 @@ export type BvsScope = {
   totals: BvsTotals
   opening: CountRef | null
   closing: CountRef | null
-  /** Bills in the span not yet checked: left out of bought, so bought may be short by about this. */
-  unchecked: { bills: number; spend: number }
+  /** Bills in the span left out of bought, and what their lines for these items come to. */
+  leftOut: { waiting: { bills: number; spend: number }; rejected: { bills: number; spend: number } }
 }
 
 const ALL = ALL_STORES_SCOPE
+/** One store "carries most of" a company difference at this share of it or more. */
+const MOSTLY_SHARE = 0.8
 /** A bill within this long before the span means bills for the item do reach us. */
 const BILLS_ON_FILE_DAYS = 56
 
@@ -667,7 +694,7 @@ function countIn(counts: ReadonlyArray<CountMark>, storeId: string, from: Date, 
   return best
 }
 
-type BoughtPart = Omit<BoughtRead, "onFile"> & { lateQty: number; unchecked: Map<string, number> }
+type BoughtPart = Omit<BoughtRead, "onFile" | "rejected"> & { rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
 
 /**
  * One span of inventory weeks (`from` Monday 4 am to `to` Monday 4 am), for
@@ -695,6 +722,8 @@ export function buildSpan(input: {
   last?: Date
   /** How many inventory weeks the span covers. 1 when left out. */
   weeks?: number
+  /** Each week's Monday 4 am and the one after the last (`weeks` + 1 instants), for the week-by-week figures. */
+  weekStarts?: ReadonlyArray<Date>
   now: Date
   counts: ReadonlyArray<CountMark>
   bills: ReadonlyArray<BillLine>
@@ -722,25 +751,48 @@ export function buildSpan(input: {
   }
 
   const boughtIn = (storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart => {
-    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], lateQty: 0, unchecked: new Map() }
+    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
     for (const b of input.bills) {
       if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
-      if (!b.checked) {
-        out.unchecked.set(b.invoiceId, (out.unchecked.get(b.invoiceId) ?? 0) + b.spend)
+      if (b.status !== "counted") {
+        const into = b.status === "rejected" ? out.rejectedBills : out.waitingBills
+        into.set(b.invoiceId, (into.get(b.invoiceId) ?? 0) + b.spend)
+        if (b.status === "rejected" && !out.rejected.includes(b.label)) out.rejected.push(b.label)
         continue
       }
       out.spend += b.spend
       if (b.qty == null) {
         if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
-      } else {
-        out.qty += b.qty
-        if (b.day >= lastDay) out.lateQty += b.qty
-      }
+      } else out.qty += b.qty
     }
     return out
   }
   const weekDays = (day: string) => day >= fromDay && day < toDay
-  const lastDay = businessDay(input.last ?? from)
+
+  // Week by week, Monday to Monday, for the rows that are four weeks of bought against sold.
+  const marks = weeks >= FLOW_WEEKS && input.weekStarts && input.weekStarts.length === weeks + 1 ? input.weekStarts : null
+  const weekUse = new Map<string, Use[]>()
+  const weeklyOf = (storeIds: ReadonlyArray<string | null>, ingredientId: string): { bought: number[]; sold: number[] } | undefined => {
+    if (!marks) return undefined
+    const bought: number[] = []
+    const sold: number[] = []
+    for (let k = 0; k + 1 < marks.length; k++) {
+      const lo = businessDay(marks[k])
+      const hi = businessDay(marks[k + 1])
+      let b = 0
+      let u = 0
+      for (const sid of storeIds) {
+        b += boughtIn(sid, ingredientId, (day) => day >= lo && day < hi).qty
+        if (sid === null) continue
+        let uses = weekUse.get(sid)
+        if (!uses) weekUse.set(sid, (uses = marks.slice(0, -1).map((a, i) => input.use(sid, a, marks[i + 1] > now ? now : marks[i + 1]))))
+        u += Math.max(0, uses[k].get(ingredientId) ?? 0)
+      }
+      bought.push(b)
+      sold.push(u)
+    }
+    return { bought, sold }
+  }
 
   // A store "has bills on file" for an item when one is dated in the span or
   // the eight weeks before it. Rarer than that and "bought nothing this week"
@@ -761,26 +813,32 @@ export function buildSpan(input: {
     return { c, cut, a, b, use: input.use(storeId, a, b), inDay }
   }
   const tally = () => {
-    const seen = new Map<string, number>()
+    const seen = { waiting: new Map<string, number>(), rejected: new Map<string, number>() }
+    const put = (into: Map<string, number>, m: Map<string, number>) => {
+      for (const [id, spend] of m) into.set(id, (into.get(id) ?? 0) + spend)
+    }
+    const sum = (m: Map<string, number>) => ({ bills: m.size, spend: [...m.values()].reduce((t, n) => t + n, 0) })
     return {
-      add: (m: Map<string, number>) => {
-        for (const [id, spend] of m) seen.set(id, (seen.get(id) ?? 0) + spend)
+      add: (b: BoughtPart) => {
+        put(seen.waiting, b.waitingBills)
+        put(seen.rejected, b.rejectedBills)
       },
-      done: () => ({ bills: seen.size, spend: [...seen.values()].reduce((t, n) => t + n, 0) }),
+      done: () => ({ waiting: sum(seen.waiting), rejected: sum(seen.rejected) }),
     }
   }
 
   const stores: BvsScope[] = input.stores.map((s) => {
     const p = storeParts(s.id, true)
-    const unchecked = tally()
+    const leftOut = tally()
     const rows = items.map((item) => {
       const b = boughtIn(s.id, item.ingredientId, p.inDay)
-      unchecked.add(b.unchecked)
+      leftOut.add(b)
       return figureRow({
         item,
         recipe: recipeOf(item.ingredientId),
         recipeWhy: input.recipeWhy?.get(item.ingredientId),
-        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, lateQty: b.lateQty },
+        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, rejected: b.rejected },
+        weekly: p.cut ? undefined : weeklyOf([s.id], item.ingredientId),
         sold: p.use.get(item.ingredientId) ?? 0,
         opening: shelfOf(p.c.opening, item.ingredientId),
         closing: shelfOf(p.c.closing, item.ingredientId),
@@ -797,24 +855,25 @@ export function buildSpan(input: {
       totals: totalsOf(rows),
       opening: refOf(p.c.opening),
       closing: refOf(p.c.closing),
-      unchecked: unchecked.done(),
+      leftOut: leftOut.done(),
     }
   })
 
   const allCut = input.stores.length > 0 && input.stores.every((s) => cuts.get(s.id)!.cut)
   const parts = input.stores.map((s) => ({ id: s.id, name: s.name, ...storeParts(s.id, allCut) }))
   const counted = input.stores.filter((s) => cuts.get(s.id)!.cut).length
-  const companyUnchecked = tally()
+  const companyLeftOut = tally()
   const companyRows = items.map((item) => {
     const id = item.ingredientId
-    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], lateQty: 0 }
+    const rejected: string[] = []
+    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected }
     let sold = 0
     const add = (b: BoughtPart) => {
       bought.qty += b.qty
-      bought.lateQty = (bought.lateQty ?? 0) + b.lateQty
       bought.spend += b.spend
       for (const label of b.unreadable) if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
-      companyUnchecked.add(b.unchecked)
+      for (const label of b.rejected) if (!rejected.includes(label)) rejected.push(label)
+      companyLeftOut.add(b)
     }
     const without: string[] = []
     for (const p of parts) {
@@ -838,12 +897,13 @@ export function buildSpan(input: {
       if (bad) return bad
       return { kind: "counted", qty: reads.reduce((t, r) => t + (r.kind === "counted" ? r.qty : 0), 0) }
     }
-    return figureRow({
+    const row = figureRow({
       item,
       recipe: recipeOf(id),
       recipeWhy: input.recipeWhy?.get(id),
       bought,
       sold,
+      weekly: allCut ? undefined : weeklyOf([...input.stores.map((s) => s.id), null], id),
       opening: allCut ? shelves("opening") : { kind: "no_count" },
       closing: allCut ? shelves("closing") : { kind: "no_count" },
       weeks,
@@ -852,6 +912,18 @@ export function buildSpan(input: {
         ? undefined
         : `Needs two inventories at every store: ${counted} of ${input.stores.length} ${input.stores.length === 1 ? "has" : "have"} both.`,
     })
+    // Which store the difference sits in, when one carries four fifths of it or more. A share, not a reason.
+    if (row.kind === "four_weeks" && row.diff && row.diff.qty !== 0 && input.stores.length > 1) {
+      const total = row.diff.qty
+      const top = stores
+        .map((s) => ({ name: s.name, diff: s.rows.find((r) => r.ingredientId === id)?.diff?.qty ?? 0 }))
+        .filter((s) => s.diff !== 0 && s.diff > 0 === total > 0)
+        .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0]
+      // Not when the other stores pull hard the other way: then no one store "is" the company's difference.
+      const share = top ? Math.abs(top.diff) / Math.abs(total) : 0
+      if (top && share >= MOSTLY_SHARE && share <= 1 / MOSTLY_SHARE) row.mostly = top.name
+    }
+    return row
   })
 
   return {
@@ -865,7 +937,7 @@ export function buildSpan(input: {
       totals: totalsOf(companyRows),
       opening: null,
       closing: null,
-      unchecked: companyUnchecked.done(),
+      leftOut: companyLeftOut.done(),
     },
     stores,
   }

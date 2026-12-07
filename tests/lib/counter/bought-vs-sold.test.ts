@@ -426,13 +426,13 @@ describe("a week", () => {
   })
   let n = 0
   const bill = (storeId: string | null, ingredientId: string, day: string, qty: number | null, extra: Partial<BillLine> = {}): BillLine => ({
-    invoiceId: `inv${n++}`, storeId, ingredientId, day, qty, spend: 10, checked: true, label: `Sysco, ${day}`, ...extra,
+    invoiceId: `inv${n++}`, storeId, ingredientId, day, qty, spend: 10, status: "counted", label: `Sysco, ${day}`, ...extra,
   })
 
-  function span(input: { counts: CountMark[]; bills: BillLine[]; now?: Date; from?: Date; to?: Date; before?: Date; last?: Date; weeks?: number; sold?: number }) {
+  function span(input: { counts: CountMark[]; bills: BillLine[]; now?: Date; from?: Date; to?: Date; before?: Date; last?: Date; weeks?: number; weekStarts?: Date[]; sold?: number }) {
     const calls: Array<{ storeId: string; from: string; to: string }> = []
     const out = buildSpan({
-      items, stores: STORES, from: input.from ?? FROM, to: input.to ?? TO, before: input.before ?? BEFORE, last: input.last, weeks: input.weeks,
+      items, stores: STORES, from: input.from ?? FROM, to: input.to ?? TO, before: input.before ?? BEFORE, last: input.last, weeks: input.weeks, weekStarts: input.weekStarts,
       now: input.now ?? NOW, counts: input.counts, bills: input.bills, hasRecipe: new Set(["beef", "rolls"]),
       use: (storeId, from, to) => {
         calls.push({ storeId, from: from.toISOString(), to: to.toISOString() })
@@ -525,18 +525,66 @@ describe("a week", () => {
     expect(beef.gap).toBeNull()
   })
 
-  it("says how much of a four-week surplus was bought in the last week", () => {
-    const four = span({
-      counts: [], sold: 1000, weeks: 4,
-      from: new Date("2026-11-02T12:00:00Z"), to: TO, before: new Date("2026-10-26T11:00:00Z"), last: FROM,
-      bills: [bill("s1", "beef", "2026-11-03", 500), bill("s1", "beef", "2026-11-22", 300), bill("s1", "beef", "2026-11-23", 400), bill("s2", "beef", "2026-11-28", 80)],
+  const FOUR = {
+    weeks: 4, from: new Date("2026-11-02T12:00:00Z"), to: TO, before: new Date("2026-10-26T11:00:00Z"), last: FROM,
+    weekStarts: [new Date("2026-11-02T12:00:00Z"), new Date("2026-11-09T12:00:00Z"), new Date("2026-11-16T12:00:00Z"), FROM, TO],
+  }
+
+  it("a four-week row shows bought and sold week by week, and explains nothing away", () => {
+    const steady = span({
+      counts: [], sold: 100, ...FOUR,
+      bills: [bill("s1", "beef", "2026-11-03", 240), bill("s1", "beef", "2026-11-10", 160), bill("s1", "beef", "2026-11-17", 240), bill("s1", "beef", "2026-11-24", 160)],
     })
-    const hw = row(four.stores[0].rows, "beef")
-    expect(hw.diff?.qty).toBe(200)
-    expect(hw.late?.qty).toBe(400)
-    expect(row(four.company.rows, "beef").late?.qty).toBe(480)
-    // A single week has no difference, so nothing to explain.
-    expect(row(span({ counts: [], bills: [bill("s1", "beef", "2026-11-24", 80)] }).stores[0].rows, "beef").late).toBeNull()
+    const hw = row(steady.stores[0].rows, "beef")
+    expect(hw.weekly?.bought).toEqual([240, 160, 240, 160])
+    expect(hw.weekly?.sold).toEqual([100, 100, 100, 100])
+    expect(hw.weekly?.said).toBe("Bought 3, 2, 3, 2 cases · sold 1.3, 1.3, 1.3, 1.3")
+    // A big last week changes what the weeks show and nothing else: the difference stands, with no note about it.
+    const lump = span({ counts: [], sold: 100, ...FOUR, bills: [bill("s1", "beef", "2026-11-03", 80), bill("s1", "beef", "2026-11-24", 720)] })
+    const l = row(lump.stores[0].rows, "beef")
+    expect(l.weekly?.said).toBe("Bought 1, 0, 0, 9 cases · sold 1.3, 1.3, 1.3, 1.3")
+    expect(l.diff?.qty).toBe(700)
+    expect(l.basis?.dollars).toBe(2800)
+    expect(Object.keys(l)).not.toContain("late")
+    // One week has no difference and no week-by-week either.
+    expect(row(span({ counts: [], bills: [bill("s1", "beef", "2026-11-24", 80)] }).stores[0].rows, "beef").weekly).toBeNull()
+  })
+
+  it("names the store a company difference sits in, only when one carries four fifths of it", () => {
+    const one = span({
+      counts: [], sold: 100, ...FOUR,
+      bills: [bill("s1", "beef", "2026-11-03", 1000), bill("s2", "beef", "2026-11-03", 140)],
+    })
+    // Hollywood +900, Glendale +40: 96% of the company's +940.
+    expect(row(one.company.rows, "beef").mostly).toBe("Hollywood")
+    expect(row(one.company.rows, "beef").weekly?.bought).toEqual([1140, 0, 0, 0])
+    expect(row(one.stores[0].rows, "beef").mostly).toBeNull()
+    const shared = span({ counts: [], sold: 100, ...FOUR, bills: [bill("s1", "beef", "2026-11-03", 800), bill("s2", "beef", "2026-11-03", 700)] })
+    expect(row(shared.company.rows, "beef").mostly).toBeNull()
+    // One store far over and the other far under: neither is "the" difference.
+    const opposed = span({ counts: [], sold: 500, ...FOUR, bills: [bill("s1", "beef", "2026-11-03", 1500), bill("s2", "beef", "2026-11-03", 100)] })
+    expect(row(opposed.company.rows, "beef").diff?.qty).toBe(600)
+    expect(row(opposed.company.rows, "beef").mostly).toBeNull()
+  })
+
+  it("a rejected bill stays out of bought, and is said on the row and in what was left out", () => {
+    const s = span({
+      counts: [], sold: 100, ...FOUR,
+      bills: [
+        bill("s1", "beef", "2026-11-19", 480, { invoiceId: "ok" }),
+        bill("s1", "beef", "2026-11-19", 480, { invoiceId: "dup", status: "rejected", spend: 1787, label: "Premier Meat Company, 19 Nov" }),
+        bill("s1", "rolls", "2026-11-19", 720, { invoiceId: "dup", status: "rejected", spend: 250, label: "Premier Meat Company, 19 Nov" }),
+        // Rejected, and outside the span: not this row's to mention.
+        bill("s1", "beef", "2026-10-20", 480, { invoiceId: "old", status: "rejected", label: "Premier Meat Company, 20 Oct" }),
+      ],
+    })
+    const beef = row(s.stores[0].rows, "beef")
+    expect(beef.bought?.qty).toBe(480)
+    expect(beef.rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
+    expect(row(s.company.rows, "beef").rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
+    expect(s.stores[0].leftOut).toEqual({ waiting: { bills: 0, spend: 0 }, rejected: { bills: 1, spend: 2037 } })
+    expect(s.company.leftOut.rejected).toEqual({ bills: 1, spend: 2037 })
+    expect(row(s.stores[1].rows, "beef").rejectedBills).toEqual([])
   })
 
   it("a week still running stops at now", () => {
@@ -575,15 +623,15 @@ describe("a week", () => {
       counts: [], weeks: 4,
       bills: [
         bill("s1", "beef", "2026-11-24", 80),
-        bill("s1", "beef", "2026-11-25", 480, { invoiceId: "review1", checked: false, spend: 1800 }),
-        bill("s1", "rolls", "2026-11-25", 720, { invoiceId: "review1", checked: false, spend: 250 }),
-        bill("s2", "beef", "2026-11-25", 160, { invoiceId: "review2", checked: false, spend: 600 }),
+        bill("s1", "beef", "2026-11-25", 480, { invoiceId: "review1", status: "waiting", spend: 1800 }),
+        bill("s1", "rolls", "2026-11-25", 720, { invoiceId: "review1", status: "waiting", spend: 250 }),
+        bill("s2", "beef", "2026-11-25", 160, { invoiceId: "review2", status: "waiting", spend: 600 }),
       ],
     })
     expect(row(s.stores[0].rows, "beef").bought?.qty).toBe(80)
-    expect(s.stores[0].unchecked).toEqual({ bills: 1, spend: 2050 })
-    expect(s.stores[1].unchecked).toEqual({ bills: 1, spend: 600 })
-    expect(s.company.unchecked).toEqual({ bills: 2, spend: 2650 })
+    expect(s.stores[0].leftOut.waiting).toEqual({ bills: 1, spend: 2050 })
+    expect(s.stores[1].leftOut.waiting).toEqual({ bills: 1, spend: 600 })
+    expect(s.company.leftOut).toEqual({ waiting: { bills: 2, spend: 2650 }, rejected: { bills: 0, spend: 0 } })
     // Waiting bills still show that bills for the item reach us.
     expect(row(s.stores[0].rows, "rolls").state).toBe("needs_inventories")
     expect(row(s.stores[0].rows, "rolls").bought?.qty).toBe(0)
@@ -640,7 +688,7 @@ describe("the answer, in words", () => {
   const beef = ITEMS[0]
   const on = (qty: number) => ({ onFile: true, qty, spend: 0, unreadable: [] as string[] })
   const scope = (rows: ReturnType<typeof figureRow>[], id = "all", name = "All stores") => ({
-    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null, unchecked: { bills: 0, spend: 0 },
+    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null, leftOut: { waiting: { bills: 0, spend: 0 }, rejected: { bills: 0, spend: 0 } },
   })
   const none = { kind: "no_count" as const }
   const counted = (qty: number) => ({ kind: "counted" as const, qty })
