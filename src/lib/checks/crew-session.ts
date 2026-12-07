@@ -18,6 +18,12 @@ export type CrewPass = {
   exp: number
 }
 
+/**
+ * The `kind` of a pass that opens the inventory count (`count.ts`) instead of
+ * a check. The check routes refuse it and the count routes accept nothing else.
+ */
+export const COUNT_PASS_KIND = "inventory-count"
+
 // Long enough for a morning list opened at 9:00 am and submitted at 5:30 pm.
 const TTL_MS = 10 * 60 * 60 * 1000
 

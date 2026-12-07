@@ -158,6 +158,9 @@ export default withAuth(
       // dashboard account. The logo is printed on that page and the poster.
       path.startsWith("/checks/") ||
       path === "/checks-logo.png" ||
+      // The item pictures on the crew inventory count (/checks/<code>/count).
+      // Pictures of stock, nothing about the store.
+      path.startsWith("/count-photos/") ||
       // Screens: the TV player. A TV has no sign-in; it pairs with a code
       // and then reaches only its own screen (see /api/tv/content).
       path === "/tv"

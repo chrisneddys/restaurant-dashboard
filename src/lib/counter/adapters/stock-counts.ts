@@ -14,6 +14,8 @@ import {
   type ContextIngredient,
 } from "@/lib/inventory/store-inventory-context"
 import type { FigureProps, KvRow, MListRow, QueueItem, Row } from "@/components/counter"
+import { shortName } from "@/lib/checks/data"
+
 
 /**
  * Stock counts — `P.counts` and `P.countsession`
@@ -271,6 +273,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
             completedAt: true,
             store: { select: { name: true } },
             countedByUser: { select: { name: true, email: true } },
+            countedByCrewMember: { select: { firstName: true, lastName: true } },
             lines: {
               select: {
                 id: true,
@@ -326,7 +329,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
       id: c.id,
       store: c.store?.name ?? "—",
       status: c.status,
-      by: c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
+      by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
       startedAt: c.startedAt,
       countedAt: c.countedAt,
       completedAt: c.completedAt,

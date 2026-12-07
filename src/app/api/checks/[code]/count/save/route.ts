@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import { prisma } from "@/lib/prisma"
+import { rateLimit } from "@/lib/rate-limit"
+import { findStoreByCode } from "@/lib/checks/crew"
+import { countCrewFromPass } from "@/lib/checks/count"
+import { COUNT_CLOSED, openCount, saveCountStop } from "@/lib/inventory/count-core"
+
+/**
+ * One item of the crew count, saved the moment it is entered. A phone's first
+ * save opens this week's count for the store (or joins the one already open),
+ * so there is no separate "start" to forget; every later save names that count.
+ *
+ * The pass names the store; the count and the item are both reached through
+ * it, so a pass for one store cannot write to another store's count.
+ */
+export const maxDuration = 30
+
+const SAVE_LIMIT = { limit: 120, windowMs: 60_000, identifyBy: "ip" as const }
+
+const Body = z.object({
+  pass: z.string().min(1),
+  /** The count this phone is working on. Absent on its first save, which opens or joins one. */
+  countId: z.string().min(1).nullish(),
+  countItemId: z.string().min(1),
+  values: z.array(z.number().min(0).max(1_000_000)).max(4),
+})
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
+  const limited = await rateLimit(request, SAVE_LIMIT)
+  if (limited) return limited
+  const { code } = await params
+  const store = await findStoreByCode(code)
+  if (!store) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+
+  const parsed = Body.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: "That didn't come through. Try again." }, { status: 400 })
+  const crew = await countCrewFromPass(store, parsed.data.pass)
+  if (!crew) return NextResponse.json({ error: "Your PIN has timed out. Enter it again." }, { status: 401 })
+
+  try {
+    let countId = parsed.data.countId ?? null
+    if (!countId) {
+      // Crew have no account, and a count has always named a user: the store's owner.
+      const owner = await prisma.store.findFirst({
+        where: { id: store.id, accountId: store.accountId },
+        select: { ownerId: true },
+      })
+      if (!owner) return NextResponse.json({ error: "This link is no longer in use." }, { status: 404 })
+      countId = (await openCount({ storeId: store.id, userId: owner.ownerId, crewMemberId: crew.id })).id
+    }
+    // A phone that already holds a count saves into that one or not at all.
+    // Opening a new one here would quietly start a second count after the
+    // first was sent, holding only whatever this phone saved next.
+    const r = await saveCountStop(
+      { accountId: store.accountId, storeId: store.id },
+      { countId, countItemId: parsed.data.countItemId, values: parsed.data.values },
+    )
+    if (!r.ok) {
+      return NextResponse.json({ error: r.error, closed: r.error === COUNT_CLOSED }, { status: 409 })
+    }
+    return NextResponse.json({ ok: true, countId })
+  } catch (err) {
+    console.error("[crew count save]", err)
+    return NextResponse.json({ error: "That didn't save. Try again." }, { status: 500 })
+  }
+}

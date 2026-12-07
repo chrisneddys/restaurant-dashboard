@@ -1435,6 +1435,10 @@ model StockCount {
   id              String           @id @default(cuid())
   storeId         String
   countedByUserId String
+  /// The crew member who counted with a PIN at `/checks/<code>/count`. Null on
+  /// an owner's own count. `countedByUserId` is then the store's owner: crew
+  /// have no account, and that column has always been required.
+  countedByCrewMemberId String?
   status          StockCountStatus @default(IN_PROGRESS)
   startedAt       DateTime         @default(now())
   countedAt       DateTime
@@ -1445,6 +1449,7 @@ model StockCount {
 
   store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
   countedByUser User             @relation("StockCountsCreated", fields: [countedByUserId], references: [id])
+  countedByCrewMember CrewMember? @relation(fields: [countedByCrewMemberId], references: [id], onDelete: SetNull)
   lines         StockCountLine[]
 
   @@index([storeId, countedAt(sort: Desc)])
@@ -2563,6 +2568,8 @@ model CrewMember {
   /// Four digits, unique within the store. Null while inactive ("PIN off").
   pin            String?
   active         Boolean    @default(true)
+  /// The owner switched this person on to count inventory with their PIN.
+  canCount       Boolean    @default(false)
   inactiveReason String?
   pinEmailedAt   DateTime?
   createdAt      DateTime   @default(now())
@@ -2571,6 +2578,7 @@ model CrewMember {
   store       Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   submissions CheckSubmission[]
   starts      CheckStart[]
+  stockCounts StockCount[]
 
   @@unique([storeId, pin])
   @@unique([storeId, harriUserId])

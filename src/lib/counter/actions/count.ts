@@ -6,26 +6,16 @@ import type { Prisma } from "@/generated/prisma/client"
 import { hasOwnerAccess } from "@/lib/auth"
 import { requireOwnerStore, getSession } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
-import { applyCalibrationUpdatesForCount } from "@/lib/inventory/calibration-update"
-import {
-  loadStoreInventoryContext,
-  runningOnHandFromContext,
-} from "@/lib/inventory/store-inventory-context"
-import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import {
   COUNT_AREAS,
   WASTE_REASONS,
   packLayers,
-  unconverted,
-  describeShelf,
   guessArea,
   normalizeArea,
   storedAreasFor,
-  layersFor,
   resolveLayers,
-  shelfTotal,
-  valuesFit,
 } from "@/lib/counter/count-layers"
+import { closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
 
 /**
@@ -37,8 +27,6 @@ import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/wast
 
 export type ActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string }
 
-/** Counts left open this long are dropped rather than resumed. */
-const STALE_OPEN_DAYS = 7
 const DAY_MS = 86_400_000
 
 async function requireOwner(): Promise<{ id: string; accountId: string }> {
@@ -82,24 +70,9 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   try {
     const store = await requireOwnerStore(storeId)
     const owner = await requireOwner()
-    const cutoff = new Date(Date.now() - STALE_OPEN_DAYS * DAY_MS)
-    const open = await prisma.stockCount.findFirst({
-      where: { storeId: store.id, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
-      orderBy: { startedAt: "desc" },
-      select: { id: true },
-    })
-    if (open) return { ok: true, id: open.id }
-    // A count opened weeks ago and never finished is not this week's count.
-    await prisma.stockCount.updateMany({
-      where: { storeId: store.id, status: "IN_PROGRESS", startedAt: { lt: cutoff } },
-      data: { status: "ABANDONED" },
-    })
-    const created = await prisma.stockCount.create({
-      data: { storeId: store.id, countedByUserId: owner.id, countedAt: new Date(), status: "IN_PROGRESS" },
-      select: { id: true },
-    })
-    revalidateCount()
-    return { ok: true, id: created.id }
+    const r = await openCount({ storeId: store.id, userId: owner.id })
+    if (r.created) revalidateCount()
+    return { ok: true, id: r.id }
   } catch (err) {
     return fail(err)
   }
@@ -111,91 +84,11 @@ const SaveItemInput = z.object({
   values: z.array(z.number().min(0, "Counts can't be negative").max(1_000_000)).max(4),
 })
 
-/**
- * Saves one stop of the walk. The same ingredient can be counted at two
- * stops (beef in the walk-in, pressed patties on the line), so the line's
- * total is every stop's shelf added together, each through its own layers.
- */
+/** Saves one stop of the walk (`saveCountStop` in `count-core.ts`). */
 export async function saveCountItem(input: z.input<typeof SaveItemInput>): Promise<ActionResult> {
   try {
     const owner = await requireOwner()
-    const v = SaveItemInput.parse(input)
-    const [count, item] = await Promise.all([
-      prisma.stockCount.findFirst({
-        where: { id: v.countId, store: { accountId: owner.accountId } },
-        select: { id: true, storeId: true, status: true, startedAt: true },
-      }),
-      prisma.countItem.findFirst({
-        where: { id: v.countItemId, accountId: owner.accountId },
-        select: { id: true, canonicalIngredientId: true, canonicalIngredient: { select: { name: true, recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true } } },
-      }),
-    ])
-    if (!count) return { ok: false, error: "That count isn't on your account" }
-    if (count.status !== "IN_PROGRESS") return { ok: false, error: "This count is already finished" }
-    if (!item) return { ok: false, error: "That item isn't on your count list" }
-    const ing = item.canonicalIngredient
-    if (!ing.recipeUnit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
-
-    const existing = await prisma.stockCountLine.findUnique({
-      where: { stockCountId_canonicalIngredientId: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } },
-      select: { breakdown: true, estimatedQtyAtCount: true },
-    })
-    const breakdown: Record<string, number[]> = {}
-    if (existing?.breakdown && typeof existing.breakdown === "object" && !Array.isArray(existing.breakdown)) {
-      for (const [k, val] of Object.entries(existing.breakdown as Record<string, unknown>)) {
-        if (Array.isArray(val)) breakdown[k] = val.map((n) => (typeof n === "number" ? n : 0))
-      }
-    }
-    breakdown[item.id] = v.values
-
-    // Every stop for this ingredient, with its current layers.
-    const stops = await prisma.countItem.findMany({
-      where: { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, active: true, id: { in: Object.keys(breakdown) } },
-      select: { id: true, layers: true },
-    })
-    // A stop removed in setup, or whose layers changed since it was counted,
-    // drops out: its old numbers would add to the wrong total.
-    const kept: Record<string, number[]> = {}
-    let total = 0
-    const notes: string[] = []
-    let partial = false
-    for (const s of stops) {
-      const layers = layersFor(s.layers, ing.recipeUnit)
-      const vals = breakdown[s.id]
-      if (!valuesFit(layers, vals)) continue
-      kept[s.id] = vals
-      total += shelfTotal(layers, vals)
-      const left = unconverted(layers, vals)
-      if (left) partial = true
-      notes.push(describeShelf(layers, vals) + (left ? ` (${left} not in the total: no size set)` : ""))
-    }
-    if (!kept[item.id]) return { ok: false, error: "This item's setup changed. Reload and count it again" }
-
-    // The model's expectation, only once a finished count anchors it — before
-    // that it integrates from the first invoice and teaches the model nothing.
-    // A total missing its trays or chubs would teach the model a false
-    // shortfall, so a partly converted count never anchors it.
-    let estimate: number | null = partial ? null : (existing?.estimatedQtyAtCount ?? null)
-    if (estimate === null && !partial) {
-      const ctx = await loadStoreInventoryContext({ storeId: count.storeId, accountId: owner.accountId, asOf: count.startedAt })
-      const r = runningOnHandFromContext(ctx, { id: item.canonicalIngredientId, name: ing.name, recipeUnit: ing.recipeUnit, caseUnit: ing.caseUnit, recipeUnitsPerCase: ing.recipeUnitsPerCase, innerPackUnit: ing.innerPackUnit, innerPacksPerCase: ing.innerPacksPerCase })
-      if (r.baseAt && Number.isFinite(r.onHand)) estimate = r.onHand
-    }
-
-    const data = {
-      qtyInRecipeUnit: total,
-      nativeQty: total,
-      // A partly converted line is kept for the record but never anchors on-hand.
-      nativeUnit: partial ? UNCONVERTED_UNIT : ing.recipeUnit,
-      note: notes.join("; ").slice(0, 500),
-      breakdown: kept as Prisma.InputJsonValue,
-    }
-    await prisma.stockCountLine.upsert({
-      where: { stockCountId_canonicalIngredientId: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId } },
-      create: { stockCountId: count.id, canonicalIngredientId: item.canonicalIngredientId, ...data, estimatedQtyAtCount: estimate },
-      update: { ...data, ...(partial ? { estimatedQtyAtCount: null } : existing?.estimatedQtyAtCount == null && estimate !== null ? { estimatedQtyAtCount: estimate } : {}) },
-    })
-    return { ok: true }
+    return await saveCountStop({ accountId: owner.accountId }, SaveItemInput.parse(input))
   } catch (err) {
     return fail(err)
   }
@@ -205,29 +98,9 @@ export async function saveCountItem(input: z.input<typeof SaveItemInput>): Promi
 export async function finishCount(countId: string): Promise<ActionResult> {
   try {
     const owner = await requireOwner()
-    const count = await prisma.stockCount.findFirst({
-      where: { id: countId, store: { accountId: owner.accountId } },
-      select: { id: true, status: true, _count: { select: { lines: true } } },
-    })
-    if (!count) return { ok: false, error: "That count isn't on your account" }
-    if (count.status !== "IN_PROGRESS") return { ok: false, error: "This count is already finished" }
-    if (count._count.lines === 0) return { ok: false, error: "Count at least one item first" }
-    // Calibration reads the previous COMPLETED count, so its reads run while
-    // this one is still IN_PROGRESS. Its writes and the status flip then
-    // commit together, flip first and guarded on status: a double tap, or a
-    // retry after a crash, finishes nothing twice and calibrates nothing twice.
-    // Same shape as `completeStockCount`.
-    const now = new Date()
-    const finished = await applyCalibrationUpdatesForCount(count.id, owner.accountId, async (tx) => {
-      const done = await tx.stockCount.updateMany({
-        where: { id: count.id, status: "IN_PROGRESS" },
-        data: { status: "COMPLETED", completedAt: now, countedAt: now },
-      })
-      return done.count > 0
-    })
-    if (!finished) return { ok: false, error: "This count is already finished" }
-    revalidateCount()
-    return { ok: true, id: count.id }
+    const r = await closeCount({ accountId: owner.accountId }, countId)
+    if (r.ok) revalidateCount()
+    return r
   } catch (err) {
     return fail(err)
   }

@@ -808,6 +808,8 @@ export type CrewRow = {
   pin: string | null
   source: "HARRI" | "MANUAL"
   active: boolean
+  /** Switched on to count inventory with this PIN at the store's count link. */
+  canCount: boolean
   inactiveReason: string | null
   lastCheck: string | null
   pinEmailedAt: string | null
@@ -876,6 +878,7 @@ export function getChecksCrewSectionPromises(opts: { accountId: string; storeId?
               pin: c.pin,
               source: c.source,
               active: c.active,
+              canCount: c.canCount,
               inactiveReason: c.inactiveReason,
               lastCheck: last
                 ? `${dayLabel(last.submittedAt.toISOString().slice(0, 10))} ${clockLabel(last.submittedAt)} · ${CHECK_LABEL[last.kind as CheckKindName].en}`

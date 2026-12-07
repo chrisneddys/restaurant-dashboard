@@ -1,7 +1,7 @@
 import { withoutPurgedPhotos } from "@/lib/checks/photo-keep"
 import { prisma } from "@/lib/prisma"
 import { currentMarks, shortName, type SubmissionContent } from "./data"
-import { readCrewPass } from "./crew-session"
+import { COUNT_PASS_KIND, readCrewPass } from "./crew-session"
 import type { ActiveCheck, CrewStore } from "./crew"
 import { dayToDb } from "./time"
 
@@ -17,7 +17,8 @@ export type PassCrew = { id: string; name: string; firstName: string; kind: stri
 /** The crew member a pass names, if the pass is good for this store and they are still on. */
 export async function crewFromPass(store: CrewStore, token: string): Promise<PassCrew | null> {
   const pass = readCrewPass(token)
-  if (!pass || pass.storeId !== store.id) return null
+  // An inventory-count pass (`count.ts`) is not a pass for a check.
+  if (!pass || pass.storeId !== store.id || pass.kind === COUNT_PASS_KIND) return null
   const crew = await prisma.crewMember.findFirst({
     where: { id: pass.crewMemberId, storeId: store.id, active: true, store: { accountId: store.accountId } },
     select: { id: true, firstName: true, lastName: true },

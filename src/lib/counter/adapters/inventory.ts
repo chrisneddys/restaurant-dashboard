@@ -14,6 +14,8 @@ import {
 } from "@/lib/counter/adapters/types"
 import { empty, mapReady, type SectionData } from "@/lib/counter/section-data"
 import type { CostBand, FigureProps, MoneyLine, Row } from "@/components/counter"
+import { shortName } from "@/lib/checks/data"
+
 
 /**
  * Inventory — `P.inventory`
@@ -268,6 +270,7 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
       select: {
         countedAt: true, status: true,
         countedByUser: { select: { name: true, email: true } },
+        countedByCrewMember: { select: { firstName: true, lastName: true } },
         _count: { select: { lines: true } },
       },
       orderBy: { countedAt: "desc" },
@@ -372,7 +375,7 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
       countedAt: c.countedAt,
       status: c.status,
       lines: c._count.lines,
-      by: c.countedByUser.name ?? c.countedByUser.email ?? "someone",
+      by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser.name ?? c.countedByUser.email ?? "someone",
     })),
     anchoredAt: counts.find((c) => c.status === "COMPLETED")?.countedAt ?? null,
     windowFrom,
