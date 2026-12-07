@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
  */
 
 const db = vi.hoisted(() => ({
-  crewMember: { findFirst: vi.fn() },
+  crewMember: { findFirst: vi.fn(), findMany: vi.fn() },
   store: { findFirst: vi.fn() },
   alert: { createMany: vi.fn() },
   errorEvent: { create: vi.fn() },
@@ -86,6 +86,7 @@ beforeEach(() => {
     },
   )
   db.store.findFirst.mockResolvedValue({ ownerId: "owner1" })
+  db.crewMember.findMany.mockResolvedValue([])
   db.alert.createMany.mockResolvedValue({ count: 1 })
   db.errorEvent.create.mockResolvedValue({})
   loadCrewCount.mockResolvedValue({ storeName: "Van Nuys", countId: null, items: [] })
@@ -103,6 +104,32 @@ describe("POST count/pin", () => {
     expect(body.view).toEqual({ storeName: "Van Nuys", countId: null, items: [] })
     // The pass it hands back opens the count's other routes.
     expect((await state(req("state", { pass: body.pass }), ctx)).status).toBe(200)
+  })
+
+  it("tells a manager which other stores the same PIN opens, and nobody else", async () => {
+    db.crewMember.findMany.mockResolvedValue([
+      { store: { name: "Glendale", checkCode: "glendale-abc123" } },
+      { store: { name: "Hollywood", checkCode: "hollywood-xyz789" } },
+    ])
+    const res = await pin(req("pin", { pin: "4829" }), ctx)
+    expect((await res.json()).otherStores).toEqual([
+      { code: "glendale-abc123", name: "Glendale" },
+      { code: "hollywood-xyz789", name: "Hollywood" },
+    ])
+    // Same person, same PIN, switched on, another active store of this account only.
+    expect(db.crewMember.findMany.mock.calls[0][0].where).toEqual({
+      pin: "4829",
+      active: true,
+      canCount: true,
+      firstName: "Ana",
+      lastName: "Lopez",
+      storeId: { not: store.id },
+      store: { accountId: "acc1", isActive: true, checkCode: { not: null } },
+    })
+    // A wrong PIN never reaches that lookup.
+    db.crewMember.findMany.mockClear()
+    await pin(req("pin", { pin: "0000" }), ctx)
+    expect(db.crewMember.findMany).not.toHaveBeenCalled()
   })
 
   it("answers a crew PIN that is not switched on exactly like a wrong PIN", async () => {

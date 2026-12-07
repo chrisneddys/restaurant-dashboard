@@ -68,12 +68,31 @@ async function handle(
     )
   }
 
+  // A manager counts more than one store: the other stores of this account
+  // where the same person (same name, same PIN) is also switched on. Only ever
+  // sent after a PIN that opens this store, and each store still checks the
+  // PIN itself when it is picked.
+  const elsewhere = await prisma.crewMember.findMany({
+    where: {
+      pin,
+      active: true,
+      canCount: true,
+      firstName: crew.firstName,
+      lastName: crew.lastName,
+      storeId: { not: store.id },
+      store: { accountId: store.accountId, isActive: true, checkCode: { not: null } },
+    },
+    select: { store: { select: { name: true, checkCode: true } } },
+    orderBy: { store: { name: "asc" } },
+  })
+
   return NextResponse.json(
     {
       pass: issueCrewPass({ storeId: store.id, crewMemberId: crew.id, kind: COUNT_PASS_KIND, day: todayLA(now) }),
       firstName: crew.firstName,
       name: shortName(crew.firstName, crew.lastName),
       view: await loadCrewCount(store),
+      otherStores: elsewhere.flatMap((c) => (c.store.checkCode ? [{ code: c.store.checkCode, name: c.store.name }] : [])),
     },
     { headers: { "Cache-Control": "no-store" } },
   )
