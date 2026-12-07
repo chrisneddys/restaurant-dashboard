@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import type { CrewCountView } from "@/lib/checks/count"
+import type { CrewCountView } from "@/lib/checks/count-view"
 import { COUNT_TEXT, CountFlow, type CountApi, type CountText, type Lang } from "@/components/count-flow/count-flow"
 
 /**

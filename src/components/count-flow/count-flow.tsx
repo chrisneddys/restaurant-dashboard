@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { CrewCountItem, CrewCountView } from "@/lib/checks/count"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
 
 /**
  * The inventory count, one item per screen: the list with a picture per item,
@@ -52,6 +52,8 @@ export const COUNT_TEXT = {
     sending: "Sending…",
     done: "Count sent",
     doneSub: "Thank you. Your manager can see it now.",
+    doneOwner: "This count is now the starting point for next week.",
+    hiOwner: "Count what is on the shelf.",
     empty: "There is nothing on the count list yet. Ask your manager.",
     timedOut: "Your PIN has timed out. Enter it again.",
     closed: "This count was already sent. Anything you save now starts a new count.",
@@ -90,6 +92,8 @@ export const COUNT_TEXT = {
     sending: "Enviando…",
     done: "Conteo enviado",
     doneSub: "Gracias. Tu gerente ya lo puede ver.",
+    doneOwner: "Este conteo es ahora el punto de partida de la próxima semana.",
+    hiOwner: "Cuenta lo que hay en el estante.",
     empty: "Todavía no hay nada en la lista de conteo. Pregunta a tu gerente.",
     timedOut: "Tu PIN expiró. Escríbelo otra vez.",
     closed: "Este conteo ya se envió. Lo que guardes ahora empieza un conteo nuevo.",
@@ -166,12 +170,15 @@ export function CountFlow({
   firstName,
   initial,
   api,
+  doneExtra,
   onSignedOut,
 }: {
   t: Tx
   firstName: string
   initial: CrewCountView
   api: CountApi
+  /** Shown under "Count sent": where an owner goes next. */
+  doneExtra?: ReactNode
   /** The pass or session no longer works; the caller shows its own sign-in. */
   onSignedOut: () => void
 }) {
@@ -217,7 +224,8 @@ export function CountFlow({
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.done}</h1>
-        <p className="ckc__dim">{t.doneSub}</p>
+        <p className="ckc__dim">{doneExtra ? t.doneOwner : t.doneSub}</p>
+        {doneExtra}
       </div>
     )
   }
@@ -340,7 +348,7 @@ function List({
     <>
       <div className="ckn__intro">
         <h1>{t.title}</h1>
-        <p className="ckc__dim">{t.hi(firstName)}</p>
+        <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
         <div
           className="ckn__bar"
           role="progressbar"

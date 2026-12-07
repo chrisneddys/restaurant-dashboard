@@ -1,0 +1,102 @@
+"use client"
+
+import { useMemo, type ReactNode } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useSurfaceHref } from "@/components/counter"
+import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
+import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
+import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
+import type { WalkData } from "@/lib/counter/adapters/count"
+import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
+import { CountWalk } from "./count-walk"
+
+/**
+ * The owner's count, on the same screens a crew member counts on with a PIN
+ * (`CountFlow`): one item per screen, its picture, cases then what is inside,
+ * quarters for an open one. Desk and phone both use it. The only difference
+ * from the crew page is who is asking: here the three calls are the owner's
+ * server actions, so the same checks and the same arithmetic apply.
+ *
+ * Picking a store, when there is more than one and none was chosen, is still
+ * the older walk's first screen.
+ */
+const SIGNED_OUT = "You need to be signed in as an owner"
+
+export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/count" | "/m/count" }) {
+  const router = useRouter()
+  const href = useSurfaceHref()
+  const storeId = data.store.id
+
+  const initial = useMemo<CrewCountView>(
+    () => ({
+      storeName: data.store.name,
+      countId: data.count?.id ?? null,
+      items: data.items.map((it) => ({
+        id: it.id,
+        name: countName(it.fullName),
+        area: it.area,
+        areaLabel: it.areaLabel,
+        photo: countPhoto(it.fullName),
+        boxes: countBoxes(it.layers),
+        values: it.values,
+      })),
+    }),
+    [data],
+  )
+
+  const api = useMemo<CountApi>(
+    () => ({
+      save: async ({ countId, countItemId, values }) => {
+        let id = countId
+        if (!id) {
+          const opened = await startCount(storeId)
+          if (!opened.ok || !opened.id) {
+            return { ok: false, error: opened.ok ? "That didn't save. Try again." : opened.error, signedOut: !opened.ok && opened.error === SIGNED_OUT }
+          }
+          id = opened.id
+        }
+        const r = await saveCountItem({ countId: id, countItemId, values })
+        if (r.ok) return { ok: true, countId: id }
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, signedOut: r.error === SIGNED_OUT }
+      },
+      finish: async (countId) => {
+        const r = await finishCount(countId)
+        if (r.ok) return { ok: true }
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, signedOut: r.error === SIGNED_OUT }
+      },
+      refresh: async () => {
+        const r = await loadCountView(storeId)
+        if (r.ok) return r.view
+        return r.error === SIGNED_OUT ? "signed-out" : null
+      },
+    }),
+    [storeId],
+  )
+
+  if (!data.picked) return <CountWalk data={data} base={base} />
+
+  const after: ReactNode = (
+    <div className="ckn__after">
+      <Link className="ckc__btn" href={href(`/dashboard/count/orders?store=${storeId}`)}>See what to order next</Link>
+      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/report?store=${storeId}`)}>Where food went</Link>
+    </div>
+  )
+
+  return (
+    <div className="ckn ckn--owner">
+      {data.stores.length > 1 && (
+        <Link className="ckn__switch" href={`${base}/walk`}>{data.store.name} · change store</Link>
+      )}
+      <CountFlow
+        key={storeId}
+        t={COUNT_TEXT.en}
+        firstName=""
+        initial={initial}
+        api={api}
+        doneExtra={after}
+        onSignedOut={() => router.refresh()}
+      />
+    </div>
+  )
+}

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+import path from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /**
@@ -90,12 +92,25 @@ describe("loadCrewCount", () => {
 })
 
 describe("countPhoto", () => {
+  it("names only pictures that exist", () => {
+    for (const name of ["ground beef x", "potato roll", "potato fry", "sauce cup", "house sauce", "american cheese", "pickle chip", "onion", "tomato", "lettuce", "soft serve", "butter", "shortening", "coke mexican", "fanta mexican", "sprite mexican", "cup pet", "paper patty", "peppers whole yellow", "syrup x", "foam hinged white 9x6"]) {
+      const photo = countPhoto(name)
+      expect(photo, name).not.toBeNull()
+      expect(existsSync(path.join(process.cwd(), "public", photo!)), photo!).toBe(true)
+    }
+  })
+
   it("matches the short list by invoice name, and has none for the rest", () => {
     expect(countPhoto("ground beef 73/27 halal creekstone")).toBe("/count-photos/beef.jpg")
     expect(countPhoto("soda sprite mexican glass crv inc")).toBe("/count-photos/sprite.jpg")
     expect(countPhoto("chris & eddy's house sauce cup 1.5 oz")).toBe("/count-photos/saucecup.jpg")
     expect(countPhoto("greeno cup pet 20 oz c&d pet")).toBe("/count-photos/cups.jpg")
-    expect(countPhoto("syrup coca cola classic")).toBeNull()
+    expect(countPhoto("chris & eddy's house sauce")).toBe("/count-photos/sauce.jpg")
+    expect(countPhoto("syrup coca cola classic")).toBe("/count-photos/syrup.jpg")
+    expect(countPhoto("lyon medium syrup strawberry rtu")).toBeNull()
+    expect(countPhoto("peppers whole yellow")).toBe("/count-photos/peppers.jpg")
+    expect(countPhoto("container foam hinged white 9x6.5x2.5")).toBe("/count-photos/foambox.jpg")
+    expect(countPhoto("kosher flake coarse salt")).toBeNull()
   })
 })
 

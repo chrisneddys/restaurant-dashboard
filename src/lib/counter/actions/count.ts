@@ -16,6 +16,7 @@ import {
   resolveLayers,
 } from "@/lib/counter/count-layers"
 import { closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
 
 /**
@@ -103,6 +104,22 @@ export async function finishCount(countId: string): Promise<ActionResult> {
     return r
   } catch (err) {
     return fail(err)
+  }
+}
+
+/**
+ * What is saved on a store's open count, for the owner's count screens to
+ * re-read when they come back to the list (someone else may be counting the
+ * same store with a PIN).
+ */
+export async function loadCountView(storeId: string): Promise<{ ok: true; view: CrewCountView } | { ok: false; error: string }> {
+  try {
+    const store = await requireOwnerStore(storeId)
+    const owner = await requireOwner()
+    return { ok: true, view: await loadCrewCount({ id: store.id, name: store.name, accountId: owner.accountId }) }
+  } catch (err) {
+    const r = fail(err)
+    return { ok: false, error: r.ok ? "" : r.error }
   }
 }
 

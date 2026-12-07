@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+/**
+ * The owner's count, on the same screens crew count on with a PIN. What is
+ * pinned here is the wiring: the walk the page already loaded becomes those
+ * screens, a first save opens the count and then saves into it, and a count
+ * finished somewhere else is noticed, not quietly restarted.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+
+vi.mock("@/lib/counter/actions/count", () => ({
+  startCount: vi.fn(),
+  saveCountItem: vi.fn(),
+  finishCount: vi.fn(),
+  loadCountView: vi.fn(),
+}))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
+vi.mock("@/components/counter", () => ({ useSurfaceHref: () => (h: string) => h }))
+vi.mock("@/app/dashboard/(counter)/count/count-walk", () => ({ CountWalk: () => <div>pick a store</div> }))
+
+import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
+import type { WalkData, WalkItem } from "@/lib/counter/adapters/count"
+import { OwnerCount } from "@/app/dashboard/(counter)/count/owner-count"
+
+const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
+
+const item = (over: Partial<WalkItem> & Pick<WalkItem, "id" | "fullName" | "layers">): WalkItem => ({
+  ingredientId: `ing-${over.id}`,
+  name: over.fullName,
+  area: "frozen",
+  areaLabel: "Frozen",
+  unit: "each",
+  cost: 0.4,
+  values: null,
+  last: { qty: 144, day: "Sun 30 Nov", values: [2, 0] },
+  ...over,
+})
+
+const rolls = item({
+  id: "ci-rolls",
+  fullName: "martins bread potato roll sandwich 3.5 inch",
+  layers: [
+    { label: "Cases", qty: 9, of: "Bags", per: 72, quarters: false },
+    { label: "Bags", qty: 8, of: "each", per: 8, quarters: false },
+  ],
+})
+const beef = item({
+  id: "ci-beef",
+  fullName: "ground beef fine grnd 73/27 creekstone",
+  area: "fridge",
+  areaLabel: "Refrigeration",
+  unit: "lb",
+  layers: [
+    { label: "Cases", qty: 80.4, of: "lb", per: 80.4, quarters: true },
+    { label: "Trays of patties", qty: 19.125, of: "lb", per: 19.125, quarters: true },
+  ],
+})
+
+const data = (over: Partial<WalkData> = {}): WalkData => ({
+  stores: [{ id: "s1", name: "Glendale" }] as WalkData["stores"],
+  picked: true,
+  storeCards: [],
+  store: { id: "s1", name: "Glendale" } as WalkData["store"],
+  count: null,
+  lastFinished: null,
+  items: [rolls, beef],
+  waste: { n: 0, dollars: 0 },
+  ...over,
+})
+
+const viewWith = (countId: string | null, values: Record<string, number[]>) => ({
+  storeName: "Glendale",
+  countId,
+  items: [
+    { id: "ci-rolls", name: "Potato rolls", area: "frozen", areaLabel: "Frozen", photo: null, boxes: [{ label: "Cases", holds: "9 Bags", quarters: false }, { label: "Bags", holds: null, quarters: false }], values: values["ci-rolls"] ?? null },
+    { id: "ci-beef", name: "Ground beef", area: "fridge", areaLabel: "Refrigeration", photo: null, boxes: [{ label: "Cases", holds: null, quarters: true }, { label: "Trays of patties", holds: null, quarters: true }], values: values["ci-beef"] ?? null },
+  ],
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo
+  asMock(startCount).mockResolvedValue({ ok: true, id: "count1" })
+  asMock(saveCountItem).mockResolvedValue({ ok: true })
+  asMock(finishCount).mockResolvedValue({ ok: true, id: "count1" })
+  asMock(loadCountView).mockResolvedValue({ ok: true, view: viewWith("count1", { "ci-rolls": [2, 3] }) })
+})
+afterEach(cleanup)
+
+describe("OwnerCount", () => {
+  it("shows the count list with plain names and no amount to copy", () => {
+    render(<OwnerCount data={data()} base="/dashboard/count" />)
+    expect(screen.getByText("Potato rolls")).toBeTruthy()
+    expect(screen.getByText("Ground beef")).toBeTruthy()
+    expect(screen.getByText("0 of 2 counted")).toBeTruthy()
+    // The walk it was built from carries last count and cost; the screen does not.
+    expect(document.body.textContent).not.toMatch(/144|Sun 30 Nov|\$/)
+  })
+
+  it("opens the count on the first save, then saves into it", async () => {
+    render(<OwnerCount data={data()} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
+    fireEvent.click(screen.getByLabelText("+ Bags"))
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(1))
+    expect(startCount).toHaveBeenCalledWith("s1")
+    expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [2, 1] })
+
+    // On to beef: a whole number and a quarter. The count is open now, so no second start.
+    await screen.findByRole("heading", { name: "Ground beef" })
+    fireEvent.change(screen.getByLabelText("Trays of patties"), { target: { value: "1" } })
+    fireEvent.click(screen.getAllByText("½")[1])
+    fireEvent.click(screen.getByText("Save"))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(2))
+    expect(startCount).toHaveBeenCalledTimes(1)
+    expect(asMock(saveCountItem).mock.calls[1][0]).toEqual({ countId: "count1", countItemId: "ci-beef", values: [0, 1.5] })
+  })
+
+  it("does not save an untouched item as zero", async () => {
+    render(<OwnerCount data={data()} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText("Enter how many, or tap None on the shelf.")).toBeTruthy()
+    expect(saveCountItem).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("None on the shelf"))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0] }))
+  })
+
+  it("picks up an open count and what is saved on it", () => {
+    render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [3, 2] }, beef] })} base="/m/count" />)
+    expect(screen.getByText("1 of 2 counted")).toBeTruthy()
+    expect(screen.getByText("3 Cases · 2 Bags")).toBeTruthy()
+    expect(screen.getByText("Keep counting")).toBeTruthy()
+  })
+
+  it("says so when the count was already sent from somewhere else", async () => {
+    asMock(saveCountItem).mockResolvedValue({ ok: false, error: "This count is already finished" })
+    asMock(loadCountView).mockResolvedValue({ ok: true, view: viewWith(null, {}) })
+    render(<OwnerCount data={data({ count: { id: "count9", started: "2026-12-06T10:00:00Z" } })} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Start counting"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText(/This count was already sent/)).toBeTruthy()
+    expect(startCount).not.toHaveBeenCalled()
+  })
+
+  it("finishes the count and points to what comes next", async () => {
+    render(<OwnerCount data={data({ count: { id: "count1", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [2, 3] }, beef] })} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Finish the count"))
+    expect(await screen.findByText("1 item not counted yet")).toBeTruthy()
+    fireEvent.click(screen.getByText("Send it anyway"))
+    await waitFor(() => expect(finishCount).toHaveBeenCalledWith("count1"))
+    expect(await screen.findByText("See what to order next")).toBeTruthy()
+  })
+
+  it("still asks which store when none was picked", () => {
+    render(<OwnerCount data={data({ picked: false })} base="/dashboard/count" />)
+    expect(screen.getByText("pick a store")).toBeTruthy()
+  })
+})

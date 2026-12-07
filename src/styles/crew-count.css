@@ -68,6 +68,15 @@
 .ckn__tick { width: 84px; height: 84px; display: grid; place-items: center; background: var(--good); color: var(--surface); font-size: 44px;
   font-weight: 700; border-radius: 50%; animation: ckn-pop .34s var(--ct-ease) both }
 
+/* The owner's count, inside the dashboard: the same screens in a phone-width
+   column, on Counter's own palette (the aliases are Counter's there). */
+.ckn--owner { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 480px; margin-inline: auto }
+.ckn--owner .ckn__foot { position: sticky; bottom: 0; background: var(--surface); padding: 10px 0; margin-top: auto }
+.ckn--owner h1 { font-family: var(--display); margin: 0; font-size: 26px; line-height: 1.1 }
+.ckn__switch { font-size: 13px; color: var(--ink-2); text-decoration: underline; justify-self: start }
+.ckn__after { display: grid; gap: 8px; width: 100%; margin-top: 8px }
+.ckn__after .ckc__btn { text-decoration: none }
+
 .ckn-rise { animation: ckn-rise .22s var(--ct-ease) both }
 @keyframes ckn-rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 @keyframes ckn-bump { 0% { transform: scale(1) } 50% { transform: scale(1.06) } 100% { transform: scale(1) } }

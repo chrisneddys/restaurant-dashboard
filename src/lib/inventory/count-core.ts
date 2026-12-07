@@ -6,6 +6,7 @@ import {
   runningOnHandFromContext,
 } from "@/lib/inventory/store-inventory-context"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import { COUNT_CLOSED } from "@/lib/inventory/count-closed"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 
 /**
@@ -19,10 +20,9 @@ import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/
  * differently.
  */
 
-export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
+export { COUNT_CLOSED }
 
-/** What a save or a finish is told when the count was already finished. */
-export const COUNT_CLOSED = "This count is already finished"
+export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
 
 /** Counts left open this long are dropped rather than resumed. */
 export const STALE_OPEN_DAYS = 7
