@@ -92,7 +92,8 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/m\/stores(\/new)?\/?$/,
   /^\/m\/invoices\/[^/]+\/?$/,
-  /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,
+  // The list of past inventories is every one ever done: it reads no range either.
+  /^\/m\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
   /*
    * `/m/operations/inventory/count/new` is NOT here, and `P.countnew` does
    * carry `nodate: true`. The prototype rewrites every link to a view child

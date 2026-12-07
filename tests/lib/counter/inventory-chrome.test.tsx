@@ -24,6 +24,10 @@ describe("the date control", () => {
       }
     }
   })
+  it("is not drawn on the past inventories on a phone: the list is every one ever done", () => {
+    expect(hasWindow("/m/operations/inventory/counts")).toBe(false)
+    expect(hasWindow("/m/operations/inventory/counts/sc_1")).toBe(false)
+  })
   it("still is on pages that read a range", () => {
     expect(hasWindow("/dashboard/pnl")).toBe(true)
     expect(hasWindow("/m/cogs")).toBe(true)

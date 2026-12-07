@@ -62,6 +62,8 @@
 .iv-link{font-size:.8125rem;font-weight:600;color:var(--accent);text-decoration:none}
 @media (hover:hover){.iv-link:hover{text-decoration:underline}}
 .iv-quiet{margin:0;font-size:.8125rem;color:var(--ink-2)}
+/* A link that stands alone under a page: a full 44px to tap. */
+.iv-link--tap{display:inline-flex;align-items:center;min-height:44px}
 .iv-note{margin:0;font-size:.78125rem;color:var(--ink-2);padding:9px 12px;border-top:1px solid var(--line)}
 .iv-fresh{margin:0;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.78125rem;color:var(--ink-2)}
 .iv-btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.875rem;padding:6px 14px;border-radius:var(--r);

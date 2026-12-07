@@ -15,7 +15,7 @@ import {
   type BillLine, type BvsScope, type CountMark, type CountRef, type ItemInfo, type RecipeBook,
   type SoldAddOnRow, type SoldItemRow, type Use,
 } from "@/lib/counter/bought-vs-sold"
-import { LAST_4_WEEKS, listWords } from "@/lib/counter/bought-vs-sold-words"
+import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -80,7 +80,8 @@ export type BvsView = {
   /** Units on cancelled orders, left out of "sold". */
   canceledItems: number
   /** Known holes in the data that touch this span, in words. */
-  gaps: Array<{ storeId: string | null; kind: "bills" | "orders" | "sizes"; text: string }>
+  /** `items` are the kitchen names the gap is about, where it is about items. */
+  gaps: Array<{ storeId: string | null; kind: "bills" | "orders" | "sizes"; text: string; store: string; items: string[] }>
 }
 
 export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
@@ -409,17 +410,17 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
   const gaps: BvsView["gaps"] = []
   for (const s of span.stores) {
     const short = s.name
-    const none = s.rows.filter((r) => r.state === "no_bills").map((r) => r.name.toLowerCase())
+    const none = s.rows.filter((r) => r.state === "no_bills").map((r) => r.name)
     if (none.length) {
-      gaps.push({ storeId: s.id, kind: "bills", text: `${short} is missing invoices for ${listWords(none)}, so what it bought of ${none.length === 1 ? "it" : "them"} is not known.` })
+      gaps.push({ storeId: s.id, kind: "bills", store: short, items: none, text: `${short} is missing invoices for ${none.length} ${none.length === 1 ? "item" : "items"}.` })
     }
     const first = d.firstOrder.get(s.id)
     if (first && first.getTime() > wall(new Date(s.from))) {
-      gaps.push({ storeId: s.id, kind: "orders", text: `${short}'s orders start on ${wallDayFmt.format(first)}, so its sold figure is short before then.` })
+      gaps.push({ storeId: s.id, kind: "orders", store: short, items: [], text: `${short}'s orders start on ${wallDayFmt.format(first)}, so its sold figure is short before then.` })
     }
-    const unsized = s.rows.filter((r) => r.unsized).map((r) => r.name.toLowerCase())
+    const unsized = s.rows.filter((r) => r.unsized).map((r) => r.name)
     if (unsized.length) {
-      gaps.push({ storeId: s.id, kind: "sizes", text: `${short}: some boxes of ${listWords(unsized)} have no size yet, so part of that shelf is not in the inventory.` })
+      gaps.push({ storeId: s.id, kind: "sizes", store: short, items: unsized, text: `${short}: some boxes have no size yet on ${unsized.length} ${unsized.length === 1 ? "item" : "items"}.` })
     }
   }
 

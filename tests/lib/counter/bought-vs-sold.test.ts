@@ -367,7 +367,7 @@ describe("one row", () => {
     expect(r.gap).toBeNull()
     expect(r.diff).toBeNull()
     expect(r.basis).toBeNull()
-    expect(r.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
+    expect(r.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
   })
 
   it("an item no recipe uses has no sold figure, and halal beef says why in its own words", () => {
@@ -610,7 +610,7 @@ describe("a week", () => {
     expect(rolls.bought).toBeNull()
     expect(rolls.state).toBe("bill_unit")
     expect(rolls.basis).toBeNull()
-    expect(rolls.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
     expect(rolls.spend).toBe(20)
     expect(row(s.company.rows, "rolls").bought).toBeNull()
     expect(row(s.company.rows, "rolls").state).toBe("bill_unit")
@@ -650,7 +650,7 @@ describe("a week", () => {
     const rolls = row(s.company.rows, "rolls")
     expect(rolls.state).toBe("no_bills")
     expect(rolls.sold?.qty).toBe(1000)
-    expect(rolls.why).toBe("No bills on file for Glendale, so what the company bought is not complete.")
+    expect(rolls.why).toBe("No invoices on file for Glendale, so what the company bought is not complete.")
   })
 
   it("the company is cut at the inventories only when every store is, and then has a gap", () => {
@@ -693,31 +693,36 @@ describe("the answer, in words", () => {
   const none = { kind: "no_count" as const }
   const counted = (qty: number) => ({ kind: "counted" as const, qty })
 
-  it("four weeks with no inventories: bought against sold, and that some is on the shelf", () => {
+  it("four weeks with no inventories: the net, the biggest item each way, and never a part bigger than the whole", () => {
     const rows = [
       figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: none, closing: none, weeks: 4 }),
-      figureRow({ item: ITEMS[2], recipe: "ok", bought: on(1000), sold: 900, opening: none, closing: none, weeks: 4 }),
+      // Rolls went the other way: 900 bought against 1,200 sold is $150 less.
+      figureRow({ item: ITEMS[2], recipe: "ok", bought: on(900), sold: 1200, opening: none, closing: none, weeks: 4 }),
+      { ...figureRow({ item: ITEMS[5], recipe: "ok", bought: on(2000), sold: 1000, opening: none, closing: none, weeks: 4 }), mostly: "Hollywood" },
     ]
-    expect(summarySentence(scope(rows), "Over the last four weeks", 3)).toBe(
-      "Over the last four weeks the three stores bought $150 more food than they sold. Most of it is ground beef ($100) and potato rolls ($50). Some of that is still on the shelf: we can't tell how much until each store has an inventory at the start and end of a week.",
+    // Net $150: sauce +$200, beef +$100, rolls −$150. The sauce figure is larger than the net, and is said as its own.
+    const said = summarySentence(scope(rows), "Over the last four weeks", 3)
+    expect(said).toBe(
+      "Over the last four weeks the three stores bought $150 more food than they sold. The biggest is House sauce, $200 more bought than sold, almost all at Hollywood. Potato rolls went the other way. We can't say what went missing until each store has an inventory at the start and end of a week.",
     )
+    expect(said).not.toMatch(/most of it|on the shelf/i)
     const less = [figureRow({ item: beef, recipe: "ok", bought: on(50), sold: 75, opening: none, closing: none, weeks: 4 })]
     expect(summarySentence(scope(less, "s1", "Hollywood"), "Over the last four weeks", 3)).toBe(
-      "Over the last four weeks Hollywood bought $100 less food than it sold. Most of it is ground beef ($100). Some of what sold came off the shelf: we can't tell how much until Hollywood has an inventory at the start and end of a week.",
+      "Over the last four weeks Hollywood bought $100 less food than it sold. The biggest is Ground beef, $100 less bought than sold. We can't say what went missing until Hollywood has an inventory at the start and end of a week.",
     )
   })
 
   it("used against sold once both inventories are in", () => {
     const rows = [figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: counted(10), closing: counted(20), weeks: 1 })]
     expect(summarySentence(scope(rows, "all"), "In the week of 23–29 Nov", 3)).toBe(
-      "In the week of 23–29 Nov the three stores used $60 more food than they sold, over the 1 item with an inventory at the start and end. Most of it is ground beef ($60).",
+      "In the week of 23–29 Nov the three stores used $60 more food than they sold, over the 1 item with an inventory at the start and end. The biggest is Ground beef, $60 more used than sold.",
     )
   })
 
   it("one week with no inventories gives no figure, and says why", () => {
     const rows = [figureRow({ item: beef, recipe: "ok", bought: on(100), sold: 75, opening: none, closing: none, weeks: 1 })]
     expect(summarySentence(scope(rows), "In the week of 23–29 Nov", 3)).toBe(
-      "In the week of 23–29 Nov there is no difference to show for the three stores: one week of bills against one week of sales is mostly delivery dates. Bought and sold are listed below; the last four weeks together say more.",
+      "In the week of 23–29 Nov there is no difference to show for the three stores: one week of invoices against one week of sales is mostly delivery dates. Bought and sold are listed below; the last four weeks together say more.",
     )
   })
 

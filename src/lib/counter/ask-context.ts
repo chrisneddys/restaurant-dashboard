@@ -236,7 +236,7 @@ export const ASK_STARTERS = [
   { dept: "Forecast", q: "What should I prep for Saturday?" },
   { dept: "Invoices", q: "Which invoices do not reconcile?" },
   { dept: "Ingredients", q: "Has any ingredient price moved this month?" },
-  { dept: "Inventory", q: "What is on hand that I should count today?" },
+  { dept: "Inventory", q: "What is on hand that I should check today?" },
 ] as const
 
 /**

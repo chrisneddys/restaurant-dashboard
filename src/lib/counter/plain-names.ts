@@ -19,6 +19,7 @@ const RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/peppers whole yellow/i, "Yellow peppers"],
   [/paper patty|patty paper/i, "Patty paper"],
   [/container foam hinged/i, "Foam boxes"],
+  [/pickle chips? sandwich/i, "Pickle chips"],
   [/lettuce/i, "Lettuce"],
   [/onion/i, "Onions"],
   [/tomato/i, "Tomatoes"],

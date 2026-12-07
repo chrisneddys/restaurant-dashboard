@@ -24,8 +24,8 @@ import { CountHead } from "./count-ui"
  * with an inventory at both ends, the gap in dollars, ranked; with none, the
  * last four weeks of bought against sold, said to be that and not what is
  * missing; a single week with no inventories shows bought and sold and no
- * difference at all, because one delivery's bill date moves it by hundreds of
- * dollars. Nothing is flagged good or bad.
+ * difference at all, because one delivery's invoice date moves it by hundreds
+ * of dollars. Nothing is flagged good or bad.
  *
  * Page layout (DESIGN.md): the answer, then three blocks: one list that is
  * the items (five, then "Show all") or the stores (`?view=stores`), what needs
@@ -118,7 +118,14 @@ function Head({ view, asked }: { view: BvsView; asked: string | null }) {
         active={view.week}
         items={[...view.weeks.filter((w) => w.key === LAST_4_WEEKS), ...view.weeks.filter((w) => w.key !== LAST_4_WEEKS)].map((w) => ({ key: w.key, label: w.label, href: here({ week: w.key }) }))}
       />
-      {/* No store tabs: the shell's own store picker sets `?store=`, on the desk and the phone. */}
+      {/* The page's own store picker: the phone shell's is 23px tall, too small to be the only way. */}
+      {view.stores.length > 1 ? (
+        <Tabs
+          label="Store"
+          active={scope.id}
+          items={[{ key: ALL, label: "All stores", href: here({ store: null, view: null }) }, ...view.stores.map((s) => ({ key: s.id, label: s.name, href: here({ store: s.id, view: null }) }))]}
+        />
+      ) : null}
       <Answer>{summarySentence(scope, whenOf(view), view.stores.length)}</Answer>
       {t.basisDollars !== null ? (
         <BigNumber
@@ -152,11 +159,11 @@ function Head({ view, asked }: { view: BvsView; asked: string | null }) {
   )
 }
 
-/** "1 bill waiting to be checked ($1,406) and 7 rejected ($6,150) are left out." Empty when there are none. */
+/** "1 invoice waiting to be checked ($1,406) and 7 rejected ($6,150) are left out." Empty when there are none. */
 function leftOutSay(scope: BvsScope): string {
   const { waiting, rejected } = scope.leftOut
   const parts = [
-    waiting.bills > 0 ? `${waiting.bills} ${waiting.bills === 1 ? "bill" : "bills"} waiting to be checked (${usd(waiting.spend)})` : null,
+    waiting.bills > 0 ? `${waiting.bills} ${waiting.bills === 1 ? "invoice" : "invoices"} waiting to be checked (${usd(waiting.spend)})` : null,
     rejected.bills > 0 ? `${rejected.bills} rejected (${usd(rejected.spend)})` : null,
   ].filter((p): p is string => p !== null)
   if (parts.length === 0) return ""
@@ -176,7 +183,7 @@ function happened(r: BvsRow): string {
   const said = r.weekly ? `${r.weekly.said}.` : parts.length ? `${parts.join(", ")}.` : ""
   const where = r.mostly ? `Almost all of it is ${r.mostly}.` : ""
   const rejected = r.rejectedBills.length > 0
-    ? `${r.rejectedBills.length === 1 ? "A rejected bill" : `${r.rejectedBills.length} rejected bills`} for it (${listWords(r.rejectedBills)}) ${r.rejectedBills.length === 1 ? "is" : "are"} left out.`
+    ? `${r.rejectedBills.length === 1 ? "A rejected invoice" : `${r.rejectedBills.length} rejected invoices`} for it (${listWords(r.rejectedBills)}) ${r.rejectedBills.length === 1 ? "is" : "are"} left out.`
     : ""
   // The missing inventory most rows share is said once, over the list.
   const why = r.why && !isMissingInventory(r) ? r.why : ""
@@ -290,6 +297,32 @@ function Stores({ view, asked }: { view: BvsView; asked: string | null }) {
   )
 }
 
+const NAMES_FIRST = 4
+
+/** One line a store, its first few items by their kitchen names, and the rest behind "Show all". */
+function GapList({ gaps }: { gaps: BvsView["gaps"] }) {
+  const [all, setAll] = useState(false)
+  const more = gaps.some((g) => g.items.length > NAMES_FIRST)
+  return (
+    <span className="cu-stack">
+      {gaps.map((g) => {
+        const shown = all ? g.items : g.items.slice(0, NAMES_FIRST)
+        const rest = g.items.length - shown.length
+        return (
+          <span key={`${g.storeId}:${g.kind}`}>
+            <b>{g.store}:</b> {shown.join(", ")}{rest > 0 ? ` and ${rest} more` : ""}.
+          </span>
+        )
+      })}
+      {more ? (
+        <ButtonRow>
+          <Button onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : "Show all"}</Button>
+        </ButtonRow>
+      ) : null}
+    </span>
+  )
+}
+
 function Needs({ view, asked }: { view: BvsView; asked: string | null }) {
   const { inventory, surface } = useLinks()
   const scope = scopeOf(view, asked)
@@ -312,7 +345,7 @@ function Needs({ view, asked }: { view: BvsView; asked: string | null }) {
     groups.push({
       key: "bills",
       what: "Invoices are missing, so bought is not complete",
-      why: bills.map((g) => g.text).join(" "),
+      why: <GapList gaps={bills} />,
       action: <ButtonLink href={surface("/dashboard/invoices")}>See invoices</ButtonLink>,
     })
   }
@@ -321,7 +354,7 @@ function Needs({ view, asked }: { view: BvsView; asked: string | null }) {
     groups.push({
       key: "sizes",
       what: "Some boxes have no size, so part of a shelf is not in the inventory",
-      why: sizes.map((g) => g.text).join(" "),
+      why: <GapList gaps={sizes} />,
       action: <ButtonLink href={surface("/dashboard/count/setup")}>Set sizes</ButtonLink>,
     })
   }
@@ -339,10 +372,10 @@ function Method({ view }: { view: BvsView }) {
     <Fold summary="How this is worked out">
       <div className="cu-stack">
         <p className="cu-note">
-          Bought is every checked bill line matched to the item, by the date on the bill. Sold is what the orders needed by the recipes: every order on every channel, with add-ons and &ldquo;Remove&rdquo; choices, and a topping on a delivery pack once per slider. Cancelled orders are left out.
+          Bought is every checked invoice line matched to the item, by the date on the invoice. Sold is what the orders needed by the recipes: every order on every channel, with add-ons and &ldquo;Remove&rdquo; choices, and a topping on a delivery pack once per slider. Cancelled orders are left out.
         </p>
         <p className="cu-note">
-          Where a store has an inventory at the start and end, its week runs from one to the other: used is the first inventory plus bought minus the second, and the gap is used minus sold. Without both, the page sets bought against sold, and only over four weeks, because one week mostly shows which side of Monday a delivery was billed.
+          Where a store has an inventory at the start and end, its week runs from one to the other: used is the first inventory plus bought minus the second, and the gap is used minus sold. Without both, the page sets bought against sold, and only over four weeks, because one week mostly shows which side of Monday a delivery was invoiced.
         </p>
         <p className="cu-note">
           The company figure adds the stores, over the items every store has invoices for, so a case one store hands another cancels out.

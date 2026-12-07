@@ -77,8 +77,8 @@ export function summaryView(input: {
     unlinkedAddOns: 39,
     canceledItems: 83,
     gaps: [
-      { storeId: GL, kind: "bills", text: "Glendale is missing invoices for potato rolls and fries, so what it bought of them is not known." },
-      { storeId: HW, kind: "sizes", text: "Hollywood: some boxes of lettuce have no size yet, so part of that shelf is not in the inventory." },
+      { storeId: GL, kind: "bills", store: "Glendale", items: ["Potato rolls", "Fries", "House sauce", "Lettuce", "Tomatoes", "Onions"], text: "Glendale is missing invoices for 6 items." },
+      { storeId: HW, kind: "sizes", store: "Hollywood", items: ["Lettuce"], text: "Hollywood: some boxes have no size yet on 1 item." },
     ],
   }
 }

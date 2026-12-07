@@ -37,7 +37,7 @@ export function ItemsClient({ sections }: { sections: SectionSources<ShelfSectio
               {d.view === ALL_STORES ? <AllShelves data={d} /> : <OneShelf key={d.shelves[0].id} data={d} shelf={d.shelves[0]} />}
               {/* Past counts was a tab of its own until Inventory went to five. */}
               <p className="iv-quiet iv-pad">
-                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
+                <Link className="iv-link iv-link--tap" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
               </p>
             </>
           ) : null
@@ -62,10 +62,10 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
   const show: Show = raw === "order" || raw === "notvalued" ? raw : "all"
   const toOrder = shelf.lines.filter((l) => matches(l, "order")).length
   const notValued = shelf.lines.filter((l) => matches(l, "notvalued")).length
-  // Sections with something to order start open; the rest are one tap away.
-  const [open, setOpen] = useState<Set<string>>(
-    () => new Set(data.areas.filter((a) => linesIn(shelf.lines, a.id).some((l) => needsOrderNow(l.state))).map((a) => a.id)),
-  )
+  // Every section starts closed, so the page is the map and six headings (a
+  // phone showed 2,145 px with the ones to order open). What to order has its
+  // own tab; a section opens on a tap, from the map or from a link's hash.
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
   const toggle = (area: string, on: boolean) =>
     setOpen((prev) => {
       const next = new Set(prev)

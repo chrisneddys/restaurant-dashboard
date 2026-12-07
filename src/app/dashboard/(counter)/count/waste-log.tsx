@@ -164,7 +164,7 @@ export function WasteLog({ data, base }: { data: WasteData; base: "/dashboard/co
 
       <OutcomeLine outcome={outcome} />
       <div className="cw__foot cw__foot--stick cw-item-foot">
-        <Link className="cw__btn" href={`${base}/walk?store=${data.store.id}`}>Back to the inventory</Link>
+        <Link className="cw__btn" href={`${base}/waste?store=${data.store.id}`}>Back to Waste</Link>
         <button {...actMarks(stateOf("save"))} type="button" className="cw__btn cw__btn--primary" disabled={busy} onClick={save}>
           {doneOf("save") ? `✓ ${doneOf("save")}` : "Save waste"}
         </button>

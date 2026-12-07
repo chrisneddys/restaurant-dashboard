@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
@@ -38,7 +38,7 @@ export function MissingClient({ sections }: { sections: SectionSources<ReportPic
               {d.one ? <OneStore data={d.one} /> : <AllStores data={d} />}
               {/* Past counts was a tab of its own until Inventory went to five. */}
               <p className="iv-quiet iv-pad">
-                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
+                <Link className="iv-link iv-link--tap" href={href(PAST_COUNTS_HREF)}>Past inventories, line by line</Link>
               </p>
             </div>
           ) : null
@@ -162,12 +162,16 @@ function apartSay(a: ReportData["apart"][number]): string {
   return `${a.label} ${money(a.dollars)}${a.unpriced > 0 ? `, ${a.unpriced} not valued` : ""}`
 }
 
+const OFF_FIRST = 5
+
 function Compared({ data, from, to }: { data: ReportData; from: string; to: string }) {
   const h = data.headline
   const { figure, words } = missingFigure(h)
   // Named from the rows the list calls short: a row within 5% is a match there, never "where it went".
   const top = biggestShort(data.rows).map((r) => r.name)
   const off = offRows(data.rows)
+  // The list stops at five (DESIGN.md "Page layout"); the rest is one tap away.
+  const [allOff, setAllOff] = useState(false)
   const matching = data.rows.length - off.length
   const c = data.coverage
   const apart = data.apart.filter((a) => a.entries > 0)
@@ -216,7 +220,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
             <p className="iv-quiet iv-pad">No item was on both inventories, so there is nothing to compare yet.</p>
           ) : (
             <ul className="iv-list iv-list--two">
-              {off.map((r) => (
+              {(allOff ? off : off.slice(0, OFF_FIRST)).map((r) => (
                 <li key={r.ingredientId} className="iv-it">
                   <div className="iv-it__h">
                     <b><ItemLink id={r.ingredientId} store={data.store.id} className="inv-open">{r.name}</ItemLink></b>
@@ -231,6 +235,13 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
                   </p>
                 </li>
               ))}
+              {off.length > OFF_FIRST && (
+                <li className="iv-it">
+                  <button type="button" className="iv-btn" onClick={() => setAllOff((v) => !v)}>
+                    {allOff ? "Show fewer" : `Show all ${off.length}`}
+                  </button>
+                </li>
+              )}
               {matching > 0 && (
                 <li className="iv-it">
                   <div className="iv-it__h">
@@ -244,7 +255,10 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
           )}
         </section>
 
-      <div className="iv-tri iv-rep__tiles">
+      {/* One fold for the three figures kept apart from "went missing": open, they took a phone screen and a half. */}
+      <details className="iv-card iv-fold iv-rep__tiles">
+      <summary>Extra, waste and theft <span>three figures kept apart from what went missing</span></summary>
+      <div className="iv-tri iv-pad">
         <div className="iv-card iv-tile">
           <span className="iv-mono">Extra on the shelf</span>
           {!h || h.items === 0
@@ -279,6 +293,7 @@ function Compared({ data, from, to }: { data: ReportData; from: string; to: stri
           <span>{apart.length === 0 ? "Kept apart from waste." : `${apart.map(apartSay).join(" · ")}.`}</span>
         </div>
       </div>
+      </details>
       </div>
 
       {data.rows.length > 0 && (

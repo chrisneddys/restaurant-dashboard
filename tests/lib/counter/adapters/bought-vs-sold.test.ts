@@ -228,7 +228,7 @@ describe("orders, sliced from one load", () => {
     expect(rolls.gap?.kitchen).toBe("−0.3 cases")
     // Beef's closing line had a box with no size: no gap, and it is said.
     expect(rowOf(hw.rows, "beef").gap).toBeNull()
-    expect(v.gaps.map((g) => g.text)).toContain("Hollywood: some boxes of ground beef have no size yet, so part of that shelf is not in the inventory.")
+    expect(v.gaps).toContainEqual({ storeId: HW, kind: "sizes", store: "Hollywood", items: ["Ground beef"], text: "Hollywood: some boxes have no size yet on 1 item." })
     // The company is Monday to Monday while Glendale has no counts.
     expect(v.company.cut).toBe("week")
     expect(rowOf(v.company.rows, "rolls").sold?.qty).toBe(709)
@@ -242,9 +242,9 @@ describe("what is not known", () => {
     const v = await load()
     expect(rowOf(v.stores[1].rows, "rolls").bought).toMatchObject({ qty: 720, kitchen: "10 cases", dollars: 360 })
     expect(rowOf(v.stores[0].rows, "rolls").state).toBe("no_bills")
-    expect(rowOf(v.company.rows, "rolls").why).toBe("No bills on file for Glendale, so what the company bought is not complete.")
+    expect(rowOf(v.company.rows, "rolls").why).toBe("No invoices on file for Glendale, so what the company bought is not complete.")
     expect(rowOf(v.company.rows, "beef").bought?.qty).toBe(161.5)
-    expect(v.gaps).toContainEqual({ storeId: GL, kind: "bills", text: "Glendale is missing invoices for potato rolls, so what it bought of it is not known." })
+    expect(v.gaps).toContainEqual({ storeId: GL, kind: "bills", store: "Glendale", items: ["Potato rolls"], text: "Glendale is missing invoices for 1 item." })
     // Patty paper is in no recipe: bought, with nothing sold to set it against.
     const paper = rowOf(v.stores[1].rows, "paper")
     expect(paper.state).toBe("no_recipe")
@@ -297,7 +297,7 @@ describe("what is not known", () => {
     const rolls = rowOf(v.stores[1].rows, "rolls")
     expect(rolls.bought).toBeNull()
     expect(rolls.basis).toBeNull()
-    expect(rolls.why).toBe("A line on the Sysco, 25 Nov bill is in a unit we can't convert, so bought is not known.")
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
   })
 
   it("keeps the halal add-ons rung per store, and takes nothing off regular beef for them", async () => {
@@ -314,7 +314,7 @@ describe("what is not known", () => {
   it("says when a store's orders start inside the span", async () => {
     asMock(prisma.otterOrder.groupBy).mockResolvedValue([{ storeId: GL, _min: { referenceTimeLocal: new Date("2026-11-25T06:57:00Z") } }])
     const v = await load()
-    expect(v.gaps).toContainEqual({ storeId: GL, kind: "orders", text: "Glendale's orders start on 25 Nov 2026, so its sold figure is short before then." })
+    expect(v.gaps).toContainEqual({ storeId: GL, kind: "orders", store: "Glendale", items: [], text: "Glendale's orders start on 25 Nov 2026, so its sold figure is short before then." })
   })
 
   it("says per store whether this week's count is in, and who did it", async () => {

@@ -49,25 +49,25 @@ describe("Inventory summary", () => {
   it("with no inventories it leads with four weeks of bought against sold, and says it is not what is missing", () => {
     show(summaryView({ weeks: 4, unchecked: true }))
     // Only beef has invoices at both stores: bought 150, sold 120.
-    expect(within(head()).getByText("Over the last four weeks the two stores bought $30 more food than they sold. Most of it is ground beef ($30). Some of that is still on the shelf: we can't tell how much until each store has an inventory at the start and end of a week.")).toBeTruthy()
+    expect(within(head()).getByText("Over the last four weeks the two stores bought $30 more food than they sold. The biggest is Ground beef, $30 more bought than sold. We can't say what went missing until each store has an inventory at the start and end of a week.")).toBeTruthy()
     expect(within(head()).getByText("Bought against sold · 2–29 Nov")).toBeTruthy()
     expect(within(head()).getByText("$30 more")).toBeTruthy()
     expect(within(head()).getByText("$150 bought, $120 sold")).toBeTruthy()
-    expect(head().textContent).toContain("This is bought against sold over four weeks, not what is missing. Bought is by the date on the bill. One delivery either side of Monday moves a week by hundreds of dollars. This is not waste until two inventories are in.")
+    expect(head().textContent).toContain("This is bought against sold over four weeks, not what is missing. Bought is by the invoice date, so one late delivery can swing a week by hundreds of dollars.")
     // The two caveats, on the first screen, with the store named.
     expect(head().textContent).toContain("Glendale is missing invoices for 8 items, so those aren't included. Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
-    expect(head().textContent).toContain("1 bill waiting to be checked ($852) and 1 rejected ($1,787) are left out.")
+    expect(head().textContent).toContain("1 invoice waiting to be checked ($852) and 1 rejected ($1,787) are left out.")
     // On the row: week by week, where the difference sits, and the rejected bill. Nothing explains it away.
     const beef = within(list()).getByText("Ground beef").closest("tr")!
-    expect(within(beef).getByText("Bought 0, 0, 0, 15 cases · sold 12, 12, 12, 12. A rejected bill for it (Premier Meat Company, 19 Nov) is left out.")).toBeTruthy()
+    expect(within(beef).getByText("Bought 0, 0, 0, 15 cases · sold 12, 12, 12, 12. A rejected invoice for it (Premier Meat Company, 19 Nov) is left out.")).toBeTruthy()
     // The four weeks come first in the week tabs.
-    expect(within(head()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Last 4 weeks", "This week", "23–29 Nov"])
+    expect(within(head()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Last 4 weeks", "This week", "23–29 Nov", "All stores", "Glendale", "Hollywood"])
   })
 
   it("a single week with no inventories shows bought and sold and no dollar difference anywhere", () => {
     show(summaryView({ weeks: 1 }))
-    expect(head().textContent).toContain("In the week of 23–29 Nov there is no difference to show for the two stores: one week of bills against one week of sales is mostly delivery dates.")
-    expect(head().textContent).toContain("Bought is by the date on the bill.")
+    expect(head().textContent).toContain("In the week of 23–29 Nov there is no difference to show for the two stores: one week of invoices against one week of sales is mostly delivery dates.")
+    expect(head().textContent).toContain("Bought is by the invoice date")
     const beef = within(list()).getByText("Ground beef").closest("tr")!
     expect(within(beef).getByText("Bought 15 cases, sold 12 cases.")).toBeTruthy()
     expect(within(beef).getByText("Not yet")).toBeTruthy()
@@ -88,7 +88,7 @@ describe("Inventory summary", () => {
     expect(within(list()).getAllByRole("row")).toHaveLength(1 + 10)
     const rolls = within(list()).getByText("Potato rolls").closest("tr")!
     expect(within(rolls).getByText("Can't tell")).toBeTruthy()
-    expect(within(rolls).getByText("Sold 12 cases. No bills on file for Glendale, so what the company bought is not complete.")).toBeTruthy()
+    expect(within(rolls).getByText("Sold 12 cases. No invoices on file for Glendale, so what the company bought is not complete.")).toBeTruthy()
     const paper = within(list()).getByText("Patty paper").closest("tr")!
     expect(within(paper).getByText("No recipe uses it yet, so there is nothing sold to compare.")).toBeTruthy()
     expect(list().textContent).not.toContain("$0")
@@ -111,6 +111,10 @@ describe("Inventory summary", () => {
     expect(document.body.textContent).not.toContain("This week's inventory is not in")
     const needs = screen.getByLabelText("Needs you")
     expect(within(needs).getByText("Invoices are missing, so bought is not complete")).toBeTruthy()
+    // Kitchen names, the first four, and the rest one tap away.
+    expect(needs.textContent).toContain("Glendale: Potato rolls, Fries, House sauce, Lettuce and 2 more.")
+    fireEvent.click(within(needs).getByRole("button", { name: "Show all" }))
+    expect(needs.textContent).toContain("Glendale: Potato rolls, Fries, House sauce, Lettuce, Tomatoes, Onions.")
     expect(within(needs).getByText("Some boxes have no size, so part of a shelf is not in the inventory")).toBeTruthy()
   })
 
@@ -129,9 +133,9 @@ describe("Inventory summary", () => {
     nav.search = "store=s_hw&week=2026-11-23"
     show(summaryView({ weeks: 1, inventories: true }))
     expect(within(head()).getByText("Used against sold · 23–29 Nov")).toBeTruthy()
-    expect(head().textContent).toContain("In the week of 23–29 Nov Hollywood used $690 more food than it sold, over the 9 items with an inventory at the start and end. Most of it is soft serve mix ($130) and onions ($110).")
+    expect(head().textContent).toContain("In the week of 23–29 Nov Hollywood used $690 more food than it sold, over the 9 items with an inventory at the start and end. The biggest is Soft serve mix, $130 more used than sold.")
     // With both inventories in, the delivery-date warning has nothing to warn about.
-    expect(head().textContent).not.toContain("Bought is by the date on the bill")
+    expect(head().textContent).not.toContain("Bought is by the invoice date")
     expect(head().textContent).toContain("Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
     // "By store" is the company's view; one store's page does not offer it.
     expect(within(list()).queryByRole("link", { name: "By store" })).toBeNull()

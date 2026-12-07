@@ -41,7 +41,7 @@ const SESSION_COLUMNS: Column[] = [
   { key: "store", label: "Store" },
   { key: "by", label: "By" },
   { key: "lines", label: "Lines", numeric: true },
-  { key: "value", label: "Stock on the inventory", numeric: true },
+  { key: "value", label: "Value on hand", numeric: true },
   { key: "status", label: "Status" },
 ]
 

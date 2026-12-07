@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { shortStoreName } from "@/lib/checks/names"
 import { count, money, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
 import {
@@ -327,7 +328,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
     }
     return {
       id: c.id,
-      store: c.store?.name ?? "—",
+      store: c.store?.name ? shortStoreName(c.store.name) : "—",
       status: c.status,
       by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
       startedAt: c.startedAt,
@@ -416,7 +417,7 @@ function headlineOf(d: Data): CountsHeadline {
     deltaTone: completed === 0 && d.sessions.length > 0 ? "is-down" : "is-flat",
   }
   const valueCell: FigureProps = {
-    label: "Stock on the inventory",
+    label: "Value on hand",
     value: money(value),
     delta:
       counted === 0
@@ -482,7 +483,7 @@ function sessionsOf(d: Data): CountsSessions {
       key: s.id,
       href: `/dashboard/operations/inventory/counts/${s.id}`,
       title: `${D(s.countedAt)} · ${s.store}`,
-      detail: `${s.by} · ${s.lines === 0 ? "no lines" : `${count(s.lines)} lines`}`,
+      detail: `${s.by} · ${s.lines === 0 ? "no lines" : `${count(s.lines)} ${s.lines === 1 ? "line" : "lines"}`}`,
       value: s.lines === 0 ? "—" : money(s.value),
       note: STATUS_LABEL[s.status] ?? s.status,
       noteTone: s.status === "COMPLETED" ? "up" : "down",
@@ -839,7 +840,7 @@ export async function getCountSessionName(
     where: { id: countId, store: { accountId } },
     select: { countedAt: true, store: { select: { name: true } } },
   })
-  return row ? { name: `${D(row.countedAt)} · ${row.store?.name ?? "inventory"}` } : null
+  return row ? { name: `${D(row.countedAt)} · ${row.store?.name ? shortStoreName(row.store.name) : "inventory"}` } : null
 }
 
 export function getCountSessionSectionPromises(
@@ -861,7 +862,7 @@ export function getCountSessionSectionPromises(
     head: s(({ session, lines }) => {
       const value = lines.reduce((t, l) => t + (l.value ?? 0), 0)
       const valueCell: FigureProps = {
-        label: "Stock on the inventory",
+        label: "Value on hand",
         value: money(value),
         delta:
           session.unpriced > 0

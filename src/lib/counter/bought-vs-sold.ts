@@ -506,10 +506,10 @@ export function figureRow(input: {
     why = "A recipe has a line for it in a unit we can't convert, so sold is not known."
   } else if (unreadable.length > 0) {
     state = "bill_unit"
-    why = `A line on the ${listWords(unreadable)} ${unreadable.length === 1 ? "bill is" : "bills is"} in a unit we can't convert, so bought is not known.`
+    why = `A line on the ${listWords(unreadable)} ${unreadable.length === 1 ? "invoice" : "invoices"} is in a unit we can't convert, so bought is not known.`
   } else if (!bought) {
     state = "no_bills"
-    why = input.billsWhy ?? "No bills on file."
+    why = input.billsWhy ?? "No invoices on file."
   } else if (!gap) {
     state = "needs_inventories"
     why =
@@ -889,8 +889,8 @@ export function buildSpan(input: {
       without.length === 0
         ? undefined
         : without.length === parts.length
-          ? "No bills on file at any store."
-          : `No bills on file for ${listWords(without)}, so what the company bought is not complete.`
+          ? "No invoices on file at any store."
+          : `No invoices on file for ${listWords(without)}, so what the company bought is not complete.`
     const shelves = (which: "opening" | "closing"): ShelfRead => {
       const reads = parts.map((p) => shelfOf(p.c[which], id))
       const bad = reads.find((r) => r.kind !== "counted")

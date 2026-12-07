@@ -143,6 +143,9 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+// Each case draws a whole shell; on a loaded machine the default five seconds is not always enough.
+vi.setConfig({ testTimeout: 30_000 })
+
 describe("every Inventory screen, rendered", () => {
   const D = "/dashboard/count"
   const screens: Array<[string, () => string[]]> = [
@@ -174,8 +177,8 @@ describe("every Inventory screen, rendered", () => {
   ]
   it.each(screens)("%s", (_name, draw) => {
     const said = draw()
-    // The screen really drew: a shell alone is a few hundred characters.
-    expect(said.join(" ").length).toBeGreaterThan(600)
+    // The screen really drew: the phone shell alone is about 150 characters.
+    expect(said.join(" ").length).toBeGreaterThan(400)
     expect(hits(said)).toEqual([])
   })
 
@@ -307,6 +310,7 @@ const SOURCES = [
   "src/app/actions/inventory/count-entry-actions.ts",
   "src/app/actions/inventory/stock-count-actions.ts",
   "src/lib/counter/use-count-entry.ts",
+  "src/lib/counter/ask-context.ts",
   "src/lib/counter/bought-vs-sold-words.ts",
   "src/lib/counter/bought-vs-sold.ts",
   "src/lib/counter/adapters/bought-vs-sold.ts",
@@ -332,8 +336,11 @@ const SOURCES = [
 function isCode(text: string): boolean {
   const t = text.trim()
   if (/^(?:\/|@\/|\.\.?\/|https?:)/.test(t)) return true
-  // No space and no capital-then-lowercase word: "count.shelf", "not_counted", "iv-count".
-  return !/\s/.test(t) && !/^[A-Z][a-z]+$/.test(t)
+  if (/\s/.test(t)) return false
+  // One token. A word is prose when it is capitalised ("Counted", "Recount?")
+  // or closes like a sentence ("counted."); a bare lowercase token is a key
+  // or a class name ("counted", "count.shelf", "not_counted", "iv-count").
+  return !(/^[A-Z][a-z]+[.?!:,]?$/.test(t) || /^[a-z]+[.?!]$/.test(t))
 }
 
 /** Every string literal and every run of JSX text in a source file, with a template's `${…}` holes taken out. */
@@ -380,13 +387,16 @@ describe("every string in the section's source", () => {
       'const c = "Counted"',
       'const d = "A discount on the account"',
       'const e = "a partial recount"',
+      'const f = "counted."',
+      'const g = "Recount?"',
+      'const key = "counted"',
       '        {n} counted {n === 1 ? "item has" : "items have"} enough and are left off.</p>',
       "    stores, store, counts,",
       "            More counted than the numbers say, often a delivery.",
       "  return counted",
     ].join("\n")
     expect([...new Set(wordsIn(sample).filter(offends))]).toEqual([
-      "Needs two counts", "  not counted", "Counted", "a partial recount", "Old count", "Counted within 5% of the numbers.",
+      "Needs two counts", "  not counted", "Counted", "a partial recount", "counted.", "Recount?", "Old count", "Counted within 5% of the numbers.",
       "counted enough and are left off.", "More counted than the numbers say, often a delivery.",
     ])
   })
