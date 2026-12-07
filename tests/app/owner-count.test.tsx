@@ -13,6 +13,7 @@ vi.mock("@/lib/counter/actions/count", () => ({
   saveCountItem: vi.fn(),
   finishCount: vi.fn(),
   loadCountView: vi.fn(),
+  changeCountItem: vi.fn(),
 }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
@@ -21,7 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/counter", () => ({ useSurfaceHref: () => (h: string) => h }))
 vi.mock("@/app/dashboard/(counter)/count/count-walk", () => ({ CountWalk: () => <div>pick a store</div> }))
 
-import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
+import { changeCountItem, finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData, WalkItem } from "@/lib/counter/adapters/count"
 import { OwnerCount } from "@/app/dashboard/(counter)/count/owner-count"
 
@@ -210,6 +211,24 @@ describe("OwnerCount", () => {
     expect(screen.queryByText("Start inventory")).toBeNull()
     expect(screen.queryByText("Continue inventory")).toBeNull()
     expect(screen.queryByText("Potato rolls")).toBeNull()
+  })
+
+  it("changes an item on the week's count after it was sent, with a reason", async () => {
+    asMock(changeCountItem).mockResolvedValue({ ok: true, id: "done1" })
+    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, { "ci-rolls": [2, 1] }), weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6", countId: "done1" } } })
+    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6" } })} base="/dashboard/count" />)
+    fireEvent.click(screen.getByText("Change an item"))
+    fireEvent.click(await screen.findByText("Potato rolls"))
+    expect(screen.getByText("Sent Sun, Dec 6:")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Found more"))
+    fireEvent.click(screen.getByText("Save the change"))
+    await waitFor(() => expect(changeCountItem).toHaveBeenCalledWith({ countId: "done1", countItemId: "ci-rolls", values: [4, 1], was: [2, 1], why: "more" }))
+    expect(await screen.findByText("Changed")).toBeTruthy()
+    // Nothing was opened, saved into or finished.
+    expect(startCount).not.toHaveBeenCalled()
+    expect(saveCountItem).not.toHaveBeenCalled()
+    expect(finishCount).not.toHaveBeenCalled()
   })
 
   it("shows the week is done when a save is refused for it", async () => {

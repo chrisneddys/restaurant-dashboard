@@ -36,6 +36,7 @@ type Screen =
   | { kind: "find"; back: Screen }
   | { kind: "review" }
   | { kind: "done" }
+  | { kind: "changed"; idx: number; was: number[] | null; now: number[] }
 
 export function CountFlow({
   t,
@@ -74,6 +75,11 @@ export function CountFlow({
   const [lastSave, setLastSave] = useState<{ id: string; values: number[] } | null>(null)
   const [undoing, setUndoing] = useState(false)
   const [undoError, setUndoError] = useState("")
+  // Changing an item on the week's count after it was sent.
+  const [fixing, setFixing] = useState(false)
+  const [fixBusy, setFixBusy] = useState(false)
+  const [fixError, setFixError] = useState("")
+  const [fixed, setFixed] = useState<string[]>([])
 
   /** What the server holds becomes what this phone shows. */
   const take = (v: CrewCountView) => {
@@ -165,6 +171,40 @@ export function CountFlow({
     )
   }
 
+  /** "Change an item": what the sent count holds is read fresh, then its list opens. */
+  const startFixing = async () => {
+    setFixBusy(true)
+    setFixError("")
+    try {
+      const v = await api.refresh()
+      if (v === "signed-out") return onSignedOut()
+      if (!v) return setFixError(t.offline)
+      held.current = null
+      take(v)
+      if (!v.weekDone?.countId) return
+      setNotice("")
+      // The whole list from its first room: there is no "next to count" here.
+      setRoom(v.items[0]?.area ?? "")
+      setLastId(null)
+      setFixing(true)
+      setScreen({ kind: "list" })
+    } catch {
+      setFixError(t.offline)
+    } finally {
+      setFixBusy(false)
+    }
+  }
+  const changeButton = api.change && (
+    <div className="ckn__after">
+      <p className="ckc__dim">{t.changeHelp}</p>
+      {fixError && <div className="ckc__err" role="alert">{fixError}</div>}
+      <button type="button" className="ckc__btn ckc__btn--ghost" disabled={fixBusy} onClick={() => void startFixing()}>
+        {fixBusy ? t.checking : t.changeItem}
+      </button>
+    </div>
+  )
+  const sent = fixing && weekDone?.countId ? { countId: weekDone.countId, day: weekDone.day } : null
+
   const doneCount = items.filter((i) => saved[i.id]).length
 
   /** The next item not yet counted after this one; the list when there is none. */
@@ -175,18 +215,37 @@ export function CountFlow({
     toList()
   }
 
-  if (screen.kind === "done") {
+  if (sent && screen.kind === "changed" && items[screen.idx]) {
+    const item = items[screen.idx]
+    return (
+      <div className="ckn__done ckn-rise">
+        <span className="ckn__tick" aria-hidden="true">✓</span>
+        <h1>{t.changed}</h1>
+        <div className="ckn__change" role="status">
+          <b>{nameOf(item, t).main}</b>
+          <s>{screen.was ? summary(item, screen.was, t) : t.notYet}</s>
+          <strong>{summary(item, screen.now, t)}</strong>
+        </div>
+        <div className="ckn__after">
+          <button type="button" className="ckc__btn" onClick={() => setFixing(false)}>{t.doneBtn}</button>
+          <button type="button" className="ckc__btn ckc__btn--ghost" onClick={() => setScreen({ kind: "list" })}>{t.changeAnother}</button>
+        </div>
+      </div>
+    )
+  }
+  if (screen.kind === "done" && !sent) {
     return (
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.done}</h1>
         <p className="ckc__dim">{doneExtra ? t.doneOwner : t.doneSub}</p>
         {doneExtra}
+        {changeButton}
       </div>
     )
   }
   // One count a week: with this week's in, there is nothing to count.
-  if (weekDone) {
+  if (weekDone && !sent) {
     return (
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
@@ -194,6 +253,7 @@ export function CountFlow({
         <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, weekDone.day) : t.weekDoneOn(weekDone.day)}</p>
         <p className="ckc__dim">{t.weekNext}</p>
         {doneExtra}
+        {changeButton}
       </div>
     )
   }
@@ -223,8 +283,18 @@ export function CountFlow({
         position={`${idx + 1} / ${items.length}`}
         last={idx === items.length - 1}
         initial={saved[item.id] ?? null}
-        banner={savedBar(item.id)}
+        banner={sent ? null : savedBar(item.id)}
         flash={screen.flash}
+        {...(sent
+          ? {
+              sent,
+              onChanged: (was: number[] | null, now: number[]) => {
+                setSaved((s) => ({ ...s, [item.id]: now }))
+                setFixed((f) => [...f, item.id])
+                setScreen({ kind: "changed", idx, was, now })
+              },
+            }
+          : {})}
         {...(item.id in before && saved[item.id] ? { before: before[item.id], onPutBack: () => void undo(item.id) } : {})}
         onMoved={() => {
           void refresh().then(() => open(idx, from, t.moved))
@@ -236,6 +306,11 @@ export function CountFlow({
         }}
         onSignedOut={onSignedOut}
         onClosed={() => {
+          // The week turned over while a sent count was being changed.
+          if (sent) {
+            setFixing(false)
+            return void refresh()
+          }
           setNotice(t.closed)
           held.current = null
           setCountId(null)
@@ -276,7 +351,39 @@ export function CountFlow({
           held.current = null
           toList()
         }}
-        onDone={() => setScreen({ kind: "done" })}
+        onDone={() => {
+          held.current = null
+          setLastSave(null)
+          setBefore({})
+          setScreen({ kind: "done" })
+        }}
+      />
+    )
+  }
+  if (sent) {
+    return (
+      <List
+        t={t}
+        intro={
+          <>
+            <h1>{t.whichItem}</h1>
+            <p className="ckc__dim">{t.whichItemSub}</p>
+          </>
+        }
+        notice={notice}
+        items={items}
+        saved={saved}
+        room={room}
+        lastId={lastId}
+        tagFor={(item) => (item.changed || fixed.includes(item.id) ? t.changedTag : undefined)}
+        onRoom={setRoom}
+        onOpen={(idx) => open(idx)}
+        onFind={() => setScreen({ kind: "find", back: { kind: "list" } })}
+        foot={
+          <div className="ckc__foot ckn__foot">
+            <button type="button" className="ckc__btn" onClick={() => setFixing(false)}>{t.doneBtn}</button>
+          </div>
+        }
       />
     )
   }

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { countItems } from "@/lib/counter/adapters/count"
 import { STALE_OPEN_DAYS, countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
+import { readChanges } from "@/lib/inventory/count-changes"
 import { areaLabel, layersFor, valuesFit } from "@/lib/counter/count-layers"
 import { countBoxes, countName, countPhoto, type CrewCountItem, type CrewCountView } from "./count-view"
 import { COUNT_PASS_KIND, readCrewPass } from "./crew-session"
@@ -48,17 +49,25 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
     }),
     countDoneThisWeek({ accountId: store.accountId, storeId: store.id }),
   ])
+  // Once the week's count is sent, what it holds is what the phone shows, so
+  // an item on it can still be changed. One more read, only then. The count
+  // was found through the account and the store just above.
+  const lines = done
+    ? await prisma.stockCountLine.findMany({ where: { stockCountId: done.id }, select: { breakdown: true } })
+    : (open?.lines ?? [])
   const typed = new Map<string, number[]>()
-  for (const line of open?.lines ?? []) {
+  const changed = new Set<string>()
+  for (const line of lines) {
     const b = line.breakdown
     if (!b || typeof b !== "object" || Array.isArray(b)) continue
     for (const [itemId, vals] of Object.entries(b as Record<string, unknown>)) {
       if (Array.isArray(vals)) typed.set(itemId, vals.map((n) => (typeof n === "number" ? n : 0)))
     }
+    for (const c of readChanges(b)) changed.add(c.item)
   }
   return {
     storeName: store.name,
-    weekDone: done ? weekDoneView(done) : null,
+    weekDone: done ? { ...weekDoneView(done), countId: done.id } : null,
     // With the week's count in, a count still open from before is not offered.
     countId: done ? null : (open?.id ?? null),
     items: items.flatMap((it): CrewCountItem[] => {
@@ -74,6 +83,7 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
         photo: countPhoto(it.canonicalIngredient.name),
         boxes: countBoxes(layers),
         values: valuesFit(layers, values) ? values : null,
+        ...(changed.has(it.id) ? { changed: true } : {}),
       }]
     }),
   }

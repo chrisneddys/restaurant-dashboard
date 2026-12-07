@@ -417,3 +417,104 @@ describe("the Spanish page", () => {
     expect(screen.getByText("1 case = 6 bags")).toBeTruthy()
   })
 })
+
+describe("changing a count that was sent", () => {
+  const sentCount = () => pretend({ saved: { fries: [3, 2], rolls: [2, 1], coke: [2, 4] }, sent: true })
+  const openRolls = async () => {
+    fireEvent.click(screen.getByText("Change an item"))
+    expect(await screen.findByRole("heading", { name: "Which item?" })).toBeTruthy()
+    fireEvent.click(screen.getByText("Potato rolls"))
+    await heading("Potato rolls")
+  }
+
+  it("offers one button on the week's count, and nothing to count", () => {
+    show(sentCount())
+    expect(screen.getByText("This week's count is in")).toBeTruthy()
+    expect(screen.getByText("Change an item")).toBeTruthy()
+    expect(screen.queryByText("Start counting")).toBeNull()
+    expect(screen.queryByText("Keep counting")).toBeNull()
+  })
+
+  it("is not offered where changing is not wired", () => {
+    const p = sentCount()
+    const { change: _change, ...api } = p.api
+    render(<CountFlow t={COUNT_TEXT.en} firstName="Ana" initial={p.view()} api={api} onSignedOut={vi.fn()} />)
+    expect(screen.queryByText("Change an item")).toBeNull()
+  })
+
+  it("lists what was sent, starts from the sent numbers, and needs a reason", async () => {
+    const p = sentCount()
+    show(p)
+    await openRolls()
+    expect(screen.getByText("Sent Sun, Dec 6:")).toBeTruthy()
+    expect(screen.getByText("2 Cases · 1 Bag")).toBeTruthy()
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("2")
+    // There is no way to count afresh or wipe it here.
+    expect(screen.queryByText("None on the shelf")).toBeNull()
+    expect(screen.queryByText("Skip for now")).toBeNull()
+
+    fireEvent.click(screen.getByText("Save the change"))
+    expect(screen.getByText("That is the same as what was sent.")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Save the change"))
+    expect(screen.getByText("Tap why it is changing.")).toBeTruthy()
+    expect(p.api.change).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText("Found more"))
+    fireEvent.click(screen.getByText("Save the change"))
+    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "rolls", values: [4, 1], was: [2, 1], why: "more" }))
+    // Never through the count's own save or finish.
+    expect(p.api.save).not.toHaveBeenCalled()
+    expect(p.api.finish).not.toHaveBeenCalled()
+  })
+
+  it("says what changed, before and after, and marks the item on the list", async () => {
+    show(sentCount())
+    await openRolls()
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Counted wrong"))
+    fireEvent.click(screen.getByText("Save the change"))
+    expect(await screen.findByRole("heading", { name: "Changed" })).toBeTruthy()
+    expect(screen.getByRole("status").textContent).toBe("Potato rolls2 Cases · 1 Bag4 Cases · 1 Bag")
+    fireEvent.click(screen.getByText("Change another item"))
+    expect(await screen.findByText("4 Cases · 1 Bag · changed")).toBeTruthy()
+    fireEvent.click(screen.getByText("Done"))
+    expect(screen.getByText("This week's count is in")).toBeTruthy()
+  })
+
+  it("keeps it as it was on Cancel, and adds an item that was skipped", async () => {
+    const p = sentCount()
+    show(p)
+    await openRolls()
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "9" } })
+    fireEvent.click(screen.getByText("Cancel, keep it as it was"))
+    expect(await screen.findByRole("heading", { name: "Which item?" })).toBeTruthy()
+    expect(p.api.change).not.toHaveBeenCalled()
+
+    fireEvent.click(tab(/^Fridge/))
+    fireEvent.click(screen.getByText("Lettuce"))
+    fireEvent.click(screen.getByLabelText("+ Heads"))
+    fireEvent.click(screen.getByText("Found more"))
+    fireEvent.click(screen.getByText("Save the change"))
+    await waitFor(() => expect(p.api.change).toHaveBeenCalledWith({ countId: "count1", countItemId: "lettuce", values: [0, 1], was: null, why: "more" }))
+  })
+
+  it("offers it straight after sending", async () => {
+    const p = pretend({ saved: { fries: [3, 2], rolls: [2, 1], beef: [1, 0], lettuce: [1, 0], coke: [2, 4], syrup: [1] } })
+    show(p)
+    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Send the count"))
+    expect(await screen.findByText("Count sent")).toBeTruthy()
+    fireEvent.click(screen.getByText("Change an item"))
+    expect(await screen.findByRole("heading", { name: "Which item?" })).toBeTruthy()
+    expect(screen.queryByText("This count was already sent.")).toBeNull()
+  })
+
+  it("says so, and changes nothing, with no signal", async () => {
+    const p = sentCount()
+    p.api.refresh.mockRejectedValueOnce(new Error("offline"))
+    show(p)
+    fireEvent.click(screen.getByText("Change an item"))
+    expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
+  })
+})

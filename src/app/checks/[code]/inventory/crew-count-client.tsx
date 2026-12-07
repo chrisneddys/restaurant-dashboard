@@ -121,6 +121,14 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         if (r.status === 401) return "signed-out"
         return r.status === 200 && r.body.view ? r.body.view : null
       },
+      change: async (input) => {
+        const r = await post<{ closed?: boolean; moved?: boolean }>(code, "change", { pass, ...input })
+        if (r.status === 401) return { ok: false, error: "", signedOut: true }
+        if (r.status !== 200) {
+          return { ok: false, error: r.body.error ?? "That didn't save. Try again.", closed: r.body.closed === true, moved: r.body.moved === true }
+        }
+        return { ok: true }
+      },
     }),
     [code, pass],
   )

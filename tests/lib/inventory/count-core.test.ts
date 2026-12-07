@@ -24,7 +24,8 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   runningOnHandFromContext: vi.fn(() => ({ baseAt: null, onHand: 0 })),
 }))
 
-import { closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
+import { changeOpenUntil, changeSentCount, closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
+import { CHANGE_KEY, readChanges } from "@/lib/inventory/count-changes"
 
 /** What `stockCount.findFirst` answers: a finished count this week, and the open one, asked for separately. */
 let weekDone: unknown = null
@@ -219,5 +220,126 @@ describe("a save that names what it replaces", () => {
     expect(write.update.breakdown).toEqual({ ci2: [1, 6] })
     expect(write.update.qtyInRecipeUnit).toBe(30)
     expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
+  })
+})
+
+describe("changing an item on a count that was sent", () => {
+  const layers = [{ label: "Cases", qty: 9, of: "Bags", per: 72, quarters: false }, { label: "Bags", qty: 8, of: "each", per: 8, quarters: false }]
+  // Sent Sunday 6 Dec 2026, 8:52 pm in Los Angeles. Its week turns over Monday 7 Dec, 4:00 am.
+  const sentAt = new Date("2026-12-07T04:52:00Z")
+  const anHourLater = new Date("2026-12-07T05:40:00Z")
+  const levon = { name: "Levon G.", crewMemberId: "c1" }
+  const sent = (line: { breakdown: unknown; qtyInRecipeUnit: number } | null, status = "COMPLETED") => {
+    open.mockResolvedValue({ id: "k1", storeId: "s1", status, countedAt: sentAt })
+    db.countItem.findFirst.mockResolvedValue({ id: "ci1", canonicalIngredientId: "ing1", canonicalIngredient: { name: "Rolls", recipeUnit: "each" } })
+    db.countItem.findMany.mockImplementation(async (args: { where: { id: { in: string[] } } }) =>
+      [{ id: "ci1", layers }, { id: "ci2", layers }].filter((r) => args.where.id.in.includes(r.id)),
+    )
+    db.stockCountLine.findUnique.mockResolvedValue(line)
+  }
+  const change = (values: number[], was: number[] | null, now = anHourLater, by: Parameters<typeof changeSentCount>[1] = levon) =>
+    changeSentCount({ accountId: "acc1", storeId: "s1" }, by, { countId: "k1", countItemId: "ci1", values, was, why: "more" }, now)
+
+  it("is open until the count's week turns over, Monday 4:00 am", () => {
+    expect(changeOpenUntil(sentAt).toISOString()).toBe("2026-12-07T12:00:00.000Z")
+    // A count finished at 1:30 am Monday still belongs to the week it counted.
+    expect(changeOpenUntil(new Date("2026-12-07T09:30:00Z")).toISOString()).toBe("2026-12-07T12:00:00.000Z")
+    expect(changeOpenUntil(new Date("2026-12-07T12:30:00Z")).toISOString()).toBe("2026-12-14T12:00:00.000Z")
+  })
+
+  it("writes the new numbers and the new total, and records who, when, why, before and after", async () => {
+    sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: true, id: "k1" })
+    const write = db.stockCountLine.upsert.mock.calls[0][0]
+    expect(write.update.qtyInRecipeUnit).toBe(296)
+    expect(write.update.breakdown.ci1).toEqual([4, 1])
+    expect(readChanges(write.update.breakdown)).toEqual([
+      { at: anHourLater.toISOString(), by: "Levon G.", crewMemberId: "c1", why: "more", item: "ci1", from: [2, 1], to: [4, 1], qtyFrom: 152, qtyTo: 296 },
+    ])
+    // The expectation taken when it was counted is not touched.
+    expect(write.update).not.toHaveProperty("estimatedQtyAtCount")
+    // Under the store's lock, so two changes to one line take turns.
+    expect(db.$executeRaw.mock.calls[0][1]).toBe("stock-count:s1")
+  })
+
+  it("keeps every earlier change, and names an owner by user", async () => {
+    const first = { at: "2026-12-07T05:00:00.000Z", by: "Ana L.", crewMemberId: "c2", why: "wrong", item: "ci1", from: [1, 1], to: [2, 1], qtyFrom: 80, qtyTo: 152 }
+    sent({ breakdown: { ci1: [2, 1], [CHANGE_KEY]: { log: [first] } }, qtyInRecipeUnit: 152 })
+    await change([4, 1], [2, 1], anHourLater, { name: "Chris", userId: "u1" })
+    const log = readChanges(db.stockCountLine.upsert.mock.calls[0][0].update.breakdown)
+    expect(log).toHaveLength(2)
+    expect(log[0]).toEqual(first)
+    expect(log[1]).toMatchObject({ by: "Chris", userId: "u1" })
+    expect(log[1]).not.toHaveProperty("crewMemberId")
+  })
+
+  it("adds an item that was skipped on the sent count, with no expectation", async () => {
+    sent(null)
+    expect((await change([1, 0], null)).ok).toBe(true)
+    const write = db.stockCountLine.upsert.mock.calls[0][0]
+    expect(write.create).toMatchObject({ stockCountId: "k1", canonicalIngredientId: "ing1", qtyInRecipeUnit: 72, estimatedQtyAtCount: null })
+    expect(readChanges(write.create.breakdown)[0]).toMatchObject({ from: null, to: [1, 0], qtyFrom: 0, qtyTo: 72 })
+  })
+
+  it("is recorded once when the same change arrives twice", async () => {
+    sent({ breakdown: { ci1: [4, 1] }, qtyInRecipeUnit: 296 })
+    expect((await change([4, 1], [2, 1])).ok).toBe(true)
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("writes nothing over a change someone else made in between", async () => {
+    sent({ breakdown: { ci1: [3, 0] }, qtyInRecipeUnit: 216 })
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: "Someone else just changed this item. Check it and try again." })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("is refused once the week has turned over", async () => {
+    sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
+    const r = await change([4, 1], [2, 1], new Date("2026-12-07T12:00:00Z"))
+    expect(r).toEqual({ ok: false, error: "This count can no longer be changed. A new week has started." })
+    expect(db.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("only changes a sent count: an open one is saved into, and an abandoned one is nobody's", async () => {
+    for (const status of ["IN_PROGRESS", "ABANDONED"]) {
+      sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 }, status)
+      expect((await change([4, 1], [2, 1])).ok).toBe(false)
+    }
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("reaches the count only through the account, and for crew the store", async () => {
+    open.mockResolvedValue(null)
+    db.countItem.findFirst.mockResolvedValue(null)
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: "That count isn't on your account" })
+    expect(open.mock.calls[0][0].where).toEqual({ id: "k1", store: { accountId: "acc1" }, storeId: "s1" })
+    expect(db.countItem.findFirst.mock.calls[0][0].where).toMatchObject({ id: "ci1", accountId: "acc1" })
+  })
+
+  it("never opens, finishes or abandons a count, and never runs calibration", async () => {
+    const { applyCalibrationUpdatesForCount } = await import("@/lib/inventory/calibration-update")
+    sent({ breakdown: { ci1: [2, 1] }, qtyInRecipeUnit: 152 })
+    await change([4, 1], [2, 1])
+    expect(db.stockCount.create).not.toHaveBeenCalled()
+    expect(db.stockCount.updateMany).not.toHaveBeenCalled()
+    expect(applyCalibrationUpdatesForCount).not.toHaveBeenCalled()
+  })
+
+  it("refuses rather than drop another stop whose setup changed after sending", async () => {
+    sent({ breakdown: { ci1: [2, 1], ci2: [1, 2, 3] }, qtyInRecipeUnit: 300 })
+    expect(await change([4, 1], [2, 1])).toEqual({ ok: false, error: expect.stringMatching(/setup changed after the count was sent/) })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe("the change record and everything else that reads a line's breakdown", () => {
+  it("is not a list, so readers that take a list of numbers per item pass over it", () => {
+    const breakdown = { ci1: [4, 1], [CHANGE_KEY]: { log: [{ at: "x", by: "y", why: "more", item: "ci1", from: null, to: [4, 1], qtyFrom: 0, qtyTo: 1 }] } }
+    const lists = Object.entries(breakdown).filter(([, v]) => Array.isArray(v)).map(([k]) => k)
+    expect(lists).toEqual(["ci1"])
+    expect(readChanges(breakdown)).toHaveLength(1)
+    expect(readChanges({ ci1: [1] })).toEqual([])
+    expect(readChanges(null)).toEqual([])
+    expect(readChanges({ [CHANGE_KEY]: { log: ["junk", { at: 3 }] } })).toEqual([])
   })
 })

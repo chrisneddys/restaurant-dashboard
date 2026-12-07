@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
 import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
-import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
+import { changeCountItem, finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData } from "@/lib/counter/adapters/count"
 import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
+import { CHANGE_CLOSED } from "@/lib/inventory/count-changes"
 import { CountWalk } from "./count-walk"
 
 /**
@@ -72,6 +73,11 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         const r = await loadCountView(storeId)
         if (r.ok) return r.view
         return r.error === SIGNED_OUT ? "signed-out" : null
+      },
+      change: async (input) => {
+        const r = await changeCountItem(input)
+        if (r.ok) return { ok: true }
+        return { ok: false, error: r.error, closed: r.error === CHANGE_CLOSED, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
       },
     }),
     [storeId],

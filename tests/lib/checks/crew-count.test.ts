@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
  * and the boxes to fill in, never an amount to copy.
  */
 
-const db = vi.hoisted(() => ({ stockCount: { findFirst: vi.fn() }, crewMember: { findFirst: vi.fn() } }))
+const db = vi.hoisted(() => ({ stockCount: { findFirst: vi.fn() }, stockCountLine: { findMany: vi.fn() }, crewMember: { findFirst: vi.fn() } }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 const countItems = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems }))
@@ -50,6 +50,7 @@ beforeEach(() => {
   countItems.mockResolvedValue([rolls, beef])
   db.stockCount.findFirst.mockResolvedValue(null)
   countDoneThisWeek.mockResolvedValue(null)
+  db.stockCountLine.findMany.mockResolvedValue([])
 })
 
 describe("loadCrewCount", () => {
@@ -101,6 +102,30 @@ describe("loadCrewCount", () => {
     expect(view.weekDone?.day).toMatch(/Dec 6/)
     expect(view.countId).toBeNull()
     expect(countDoneThisWeek).toHaveBeenCalledWith({ accountId: "acc1", storeId: "s1" })
+  })
+
+  it("shows what the sent count holds, and which items were changed after sending, so one can still be changed", async () => {
+    // A count left open from before holds other numbers: they are not what is shown.
+    db.stockCount.findFirst.mockResolvedValue({ id: "left-open", lines: [{ breakdown: { "ci-rolls": [9, 9] } }] })
+    countDoneThisWeek.mockResolvedValue({ id: "done1", at: new Date("2026-12-06T20:00:00Z"), by: "Levon Gambaryan" })
+    db.stockCountLine.findMany.mockResolvedValue([
+      { breakdown: { "ci-rolls": [4, 1], __changes: { log: [{ at: "2026-12-07T05:40:00.000Z", by: "Levon G.", why: "more", item: "ci-rolls", from: [2, 1], to: [4, 1], qtyFrom: 152, qtyTo: 296 }] } } },
+      { breakdown: { "ci-beef": [1, 2, 0.5] } },
+    ])
+    const view = await loadCrewCount(store)
+    expect(db.stockCountLine.findMany).toHaveBeenCalledWith({ where: { stockCountId: "done1" }, select: { breakdown: true } })
+    expect(view.weekDone).toEqual({ by: "Levon Gambaryan", day: "Sun Dec 6", countId: "done1" })
+    expect(view.countId).toBeNull()
+    expect(view.items[0]).toMatchObject({ id: "ci-rolls", values: [4, 1], changed: true })
+    expect(view.items[1]).toMatchObject({ id: "ci-beef", values: [1, 2, 0.5] })
+    expect(view.items[1]).not.toHaveProperty("changed")
+    // Still blind: who changed what and by how much stays on the server.
+    expect(JSON.stringify(view)).not.toMatch(/qtyFrom|152|296|Levon G\./)
+  })
+
+  it("does not read a sent count's lines while the week's count is still open", async () => {
+    await loadCrewCount(store)
+    expect(db.stockCountLine.findMany).not.toHaveBeenCalled()
   })
 
   it("leaves out an item with no recipe unit", async () => {

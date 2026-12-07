@@ -15,7 +15,7 @@ import {
   storedAreasFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { WEEK_DONE, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, changeSentCount, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
@@ -31,11 +31,11 @@ export type ActionResult = { ok: true; message?: string; id?: string } | { ok: f
 
 const DAY_MS = 86_400_000
 
-async function requireOwner(): Promise<{ id: string; accountId: string }> {
+async function requireOwner(): Promise<{ id: string; accountId: string; name: string }> {
   const session = await getSession()
   if (!session?.user) throw new Error("Unauthorized")
   if (!hasOwnerAccess(session.user.role)) throw new Error("Forbidden")
-  return { id: session.user.id, accountId: session.user.accountId }
+  return { id: session.user.id, accountId: session.user.accountId, name: session.user.name?.trim() || "Owner" }
 }
 
 function fail(err: unknown): ActionResult {
@@ -96,6 +96,31 @@ export async function saveCountItem(input: z.input<typeof SaveItemInput>): Promi
   try {
     const owner = await requireOwner()
     return await saveCountStop({ accountId: owner.accountId }, SaveItemInput.parse(input))
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+const ChangeItemInput = z.object({
+  countId: z.string().min(1),
+  countItemId: z.string().min(1),
+  values: CountValues,
+  was: CountValues.nullable(),
+  why: z.enum(["more", "wrong"]),
+})
+
+/**
+ * Changes one item on this week's count after it was sent
+ * (`changeSentCount` in `count-core.ts`): allowed until the count's week
+ * turns over, recorded with who, when, why and the before and after. The
+ * finished count feeds on-hand everywhere, so the section re-reads.
+ */
+export async function changeCountItem(input: z.input<typeof ChangeItemInput>): Promise<ActionResult> {
+  try {
+    const owner = await requireOwner()
+    const r = await changeSentCount({ accountId: owner.accountId }, { name: owner.name, userId: owner.id }, ChangeItemInput.parse(input))
+    if (r.ok) revalidateCount()
+    return r
   } catch (err) {
     return fail(err)
   }

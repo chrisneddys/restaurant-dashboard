@@ -1,4 +1,5 @@
 import type { CrewCountView } from "@/lib/checks/count-view"
+import type { ChangeWhy } from "@/lib/inventory/count-changes"
 
 export type CountSaveResult =
   | { ok: true; countId: string }
@@ -10,8 +11,7 @@ export type CountFinishResult =
   | { ok: true }
   | { ok: false; error: string; closed?: boolean; weekDone?: boolean; signedOut?: boolean }
 
-/** Why a sent count is being changed: more was found, or it was counted wrong. */
-export type ChangeWhy = "more" | "wrong"
+export type { ChangeWhy }
 
 /** The three calls the count needs. `null` from `refresh` means "couldn't reach the server". */
 export type CountApi = {

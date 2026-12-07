@@ -24,6 +24,8 @@ const core = vi.hoisted(() => ({
   openCount: vi.fn(),
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
+  changeSentCount: vi.fn(),
+  CHANGE_CLOSED: "This count can no longer be changed. A new week has started.",
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
   COUNT_MOVED: "Someone else just changed this item. Check it and try again.",
@@ -47,6 +49,7 @@ import { POST as pin } from "@/app/api/checks/[code]/count/pin/route"
 import { POST as state } from "@/app/api/checks/[code]/count/state/route"
 import { POST as save } from "@/app/api/checks/[code]/count/save/route"
 import { POST as finish } from "@/app/api/checks/[code]/count/finish/route"
+import { POST as change } from "@/app/api/checks/[code]/count/change/route"
 import { issueCrewPass } from "@/lib/checks/crew-session"
 import { COUNT_PASS_KIND } from "@/lib/checks/count"
 
@@ -273,5 +276,51 @@ describe("POST count/save and count/finish", () => {
     const res = await finish(req("finish", { pass: countPass(), countId: "count1" }), ctx)
     expect(res.status).toBe(200)
     expect(core.closeCount).toHaveBeenCalledWith({ accountId: "acc1", storeId: store.id }, "count1")
+  })
+})
+
+describe("POST count/change", () => {
+  const body = (over: Record<string, unknown> = {}) => ({ pass: countPass(), countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more", ...over })
+
+  beforeEach(() => {
+    core.changeSentCount.mockResolvedValue({ ok: true, id: "done1" })
+  })
+
+  it("changes the sent count through the pass's own store, under the crew member's name", async () => {
+    const res = await change(req("change", body()), ctx)
+    expect(res.status).toBe(200)
+    expect(core.changeSentCount).toHaveBeenCalledWith(
+      { accountId: "acc1", storeId: store.id },
+      { name: "Ana L.", crewMemberId: "c1" },
+      { countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more" },
+    )
+    // It changes a count; it never opens or finishes one.
+    expect(core.openCount).not.toHaveBeenCalled()
+    expect(core.closeCount).not.toHaveBeenCalled()
+  })
+
+  it("needs a count pass for this store: no pass, a daily-check pass and another store's pass are refused", async () => {
+    const daily = issueCrewPass({ storeId: store.id, crewMemberId: "c1", kind: "MORNING", day: "2026-12-06" })
+    for (const pass of ["nope", daily, countPass("other-store")]) {
+      expect((await change(req("change", body({ pass })), ctx)).status).toBe(401)
+    }
+    expect(core.changeSentCount).not.toHaveBeenCalled()
+  })
+
+  it("needs a reason, and takes only the two", async () => {
+    expect((await change(req("change", body({ why: undefined })), ctx)).status).toBe(400)
+    expect((await change(req("change", body({ why: "because" })), ctx)).status).toBe(400)
+    expect((await change(req("change", body({ values: [-1] })), ctx)).status).toBe(400)
+    expect(core.changeSentCount).not.toHaveBeenCalled()
+    expect((await change(req("change", body({ why: "wrong", was: null })), ctx)).status).toBe(200)
+  })
+
+  it("says so when the week has turned over, and when someone else changed it first", async () => {
+    core.changeSentCount.mockResolvedValue({ ok: false, error: core.CHANGE_CLOSED })
+    const late = await change(req("change", body()), ctx)
+    expect(late.status).toBe(409)
+    expect(await late.json()).toMatchObject({ closed: true, moved: false })
+    core.changeSentCount.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
+    expect(await (await change(req("change", body()), ctx)).json()).toMatchObject({ moved: true, closed: false })
   })
 })
