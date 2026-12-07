@@ -87,11 +87,11 @@ describe("the scope a count is reached through", () => {
     db.countItem.findFirst.mockResolvedValue(null)
     const scope = { accountId: "acc1", storeId: "s1" }
     const saved = await saveCountStop(scope, { countId: "k1", countItemId: "ci1", values: [1] })
-    expect(saved).toEqual({ ok: false, error: "That count isn't on your account" })
+    expect(saved).toEqual({ ok: false, error: "That inventory isn't on your account" })
     expect(open.mock.calls[0][0].where).toEqual({ id: "k1", store: { accountId: "acc1" }, storeId: "s1" })
 
     const closed = await closeCount(scope, "k1")
-    expect(closed).toEqual({ ok: false, error: "That count isn't on your account" })
+    expect(closed).toEqual({ ok: false, error: "That inventory isn't on your account" })
     expect(open.mock.calls[1][0].where).toEqual({ id: "k1", store: { accountId: "acc1" }, storeId: "s1" })
   })
 
@@ -135,7 +135,7 @@ describe("one count a week for each store", () => {
     weekDone = done
     open.mockResolvedValue({ id: "k2", storeId: "s1", status: "IN_PROGRESS", _count: { lines: 4 } })
     const r = await closeCount({ accountId: "acc1" }, "k2")
-    expect(r).toEqual({ ok: false, error: "This week's count for this store is already in. The next count opens Monday." })
+    expect(r).toEqual({ ok: false, error: "This week's inventory for this store is already in. The next one opens Monday." })
     expect(db.stockCount.updateMany).not.toHaveBeenCalled()
   })
 

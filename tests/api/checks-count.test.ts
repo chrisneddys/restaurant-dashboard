@@ -25,8 +25,8 @@ const core = vi.hoisted(() => ({
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
   STALE_OPEN_DAYS: 7,
-  COUNT_CLOSED: "This count is already finished",
-  WEEK_DONE: "This week's count for this store is already in. The next count opens Monday.",
+  COUNT_CLOSED: "This inventory is already finished",
+  WEEK_DONE: "This week's inventory for this store is already in. The next one opens Monday.",
   countDoneThisWeek: vi.fn(),
 }))
 vi.mock("@/lib/inventory/count-core", () => core)
@@ -223,7 +223,7 @@ describe("POST count/save and count/finish", () => {
   })
 
   it("does not start a new count when the one the phone holds was already sent", async () => {
-    core.saveCountStop.mockResolvedValue({ ok: false, error: "This count is already finished" })
+    core.saveCountStop.mockResolvedValue({ ok: false, error: "This inventory is already finished" })
     const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [1] }), ctx)
     expect(res.status).toBe(409)
     expect(await res.json()).toMatchObject({ closed: true })
@@ -239,10 +239,10 @@ describe("POST count/save and count/finish", () => {
   })
 
   it("passes a refusal from the count back in words", async () => {
-    core.saveCountStop.mockResolvedValue({ ok: false, error: "That item isn't on your count list" })
+    core.saveCountStop.mockResolvedValue({ ok: false, error: "That item isn't on your inventory list" })
     const res = await save(req("save", { pass: countPass(), countItemId: "nope", values: [1] }), ctx)
     expect(res.status).toBe(409)
-    expect((await res.json()).error).toBe("That item isn't on your count list")
+    expect((await res.json()).error).toBe("That item isn't on your inventory list")
   })
 
   it("rejects negative and oversized numbers before anything is opened", async () => {

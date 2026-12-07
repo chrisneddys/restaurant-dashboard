@@ -154,9 +154,9 @@ export async function saveCountStop(
         select: { id: true, canonicalIngredientId: true, canonicalIngredient: { select: { name: true, recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true } } },
       }),
     ])
-    if (!count) return { ok: false, error: "That count isn't on your account" }
+    if (!count) return { ok: false, error: "That inventory isn't on your account" }
     if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
-    if (!item) return { ok: false, error: "That item isn't on your count list" }
+    if (!item) return { ok: false, error: "That item isn't on your inventory list" }
     const ing = item.canonicalIngredient
     if (!ing.recipeUnit) return { ok: false, error: `${ing.name} has no recipe unit yet` }
 
@@ -261,12 +261,12 @@ export async function closeCount(scope: CountScope, countId: string): Promise<Co
       where: countWhere(countId, scope),
       select: { id: true, storeId: true, status: true, _count: { select: { lines: true } } },
     })
-    if (!count) return { ok: false, error: "That count isn't on your account" }
+    if (!count) return { ok: false, error: "That inventory isn't on your account" }
     if (count.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
     // A second count left open from before the rule cannot become a second
     // finished count for the same week.
     if (await countDoneThisWeek({ accountId: scope.accountId, storeId: count.storeId })) return { ok: false, error: WEEK_DONE }
-    if (count._count.lines === 0) return { ok: false, error: "Count at least one item first" }
+    if (count._count.lines === 0) return { ok: false, error: "Enter at least one item first" }
     // Calibration reads the previous COMPLETED count, so its reads run while
     // this one is still IN_PROGRESS. Its writes and the status flip then
     // commit together, flip first and guarded on status: a double tap, or a

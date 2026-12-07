@@ -144,10 +144,10 @@ describe("countName", () => {
 
 describe("the count text message", () => {
   it("carries the count link and the PIN, in English and Spanish", () => {
-    expect(countLink("https://x.test/checks/glendale-abc123/")).toBe("https://x.test/checks/glendale-abc123/count")
+    expect(countLink("https://x.test/checks/glendale-abc123/")).toBe("https://x.test/checks/glendale-abc123/inventory")
     expect(countLink("")).toBe("")
     const body = countTextBody({ firstName: "Ana", storeName: "Glendale", pin: "4829", link: "https://x.test/checks/glendale-abc123" })
-    expect(body).toContain("https://x.test/checks/glendale-abc123/count")
+    expect(body).toContain("https://x.test/checks/glendale-abc123/inventory")
     expect(body).toContain("4829")
     expect(body).toContain("Hola Ana")
   })
