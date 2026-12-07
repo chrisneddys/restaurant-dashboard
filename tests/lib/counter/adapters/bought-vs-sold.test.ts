@@ -23,7 +23,8 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { getBoughtVsSoldSectionPromises, LAST_4_WEEKS, weekLabel, type BvsView } from "@/lib/counter/adapters/bought-vs-sold"
+import { getBoughtVsSoldSectionPromises, weekLabel, type BvsView } from "@/lib/counter/adapters/bought-vs-sold"
+import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 

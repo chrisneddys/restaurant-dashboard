@@ -10,10 +10,11 @@ import { layersFor } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { shortStoreName } from "@/lib/checks/names"
 import {
-  CANCELED_STATUS, bucketKey, buildSpan, buildUseBook, expectedUse, listWords,
+  CANCELED_STATUS, bucketKey, buildSpan, buildUseBook, expectedUse,
   type BillLine, type BvsScope, type CountMark, type CountRef, type ItemInfo, type RecipeBook,
   type SoldAddOnRow, type SoldItemRow, type Use,
 } from "@/lib/counter/bought-vs-sold"
+import { LAST_4_WEEKS, listWords } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -42,7 +43,6 @@ const DAY_MS = 86_400_000
 const WEEKS_BACK = 4
 /** Bills are read this far before the oldest week shown: `buildSpan` looks eight weeks back for "on file". */
 const BILLS_BEFORE_DAYS = 56
-export const LAST_4_WEEKS = "4w"
 
 export type BvsWeekOption = { key: string; label: string; inProgress: boolean }
 
@@ -63,6 +63,11 @@ export type BvsView = {
   company: BvsScope
   stores: BvsScope[]
   thisWeek: BvsStoreWeek[]
+  /**
+   * The same figure the week before, per scope id ("all" or a store), for
+   * "more or less than". Null on "last 4 weeks" and on the oldest week shown.
+   */
+  before: { label: string; basisDollars: Record<string, number | null> } | null
   /** Sold in the span with no recipe linked, so not in "sold". */
   unlinkedItems: number
   unlinkedAddOns: number
@@ -348,10 +353,11 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
     return total
   }
 
-  const span = buildSpan({
-    items: d.items, stores: d.stores, from, to, before: starts[idx - 1], last, now,
-    counts: d.counts, bills: d.bills, hasRecipe: d.hasRecipe, use,
-  })
+  const spanOf = (a: Date, b: Date, before: Date, lastWeek: Date) =>
+    buildSpan({ items: d.items, stores: d.stores, from: a, to: b, before, last: lastWeek, now, counts: d.counts, bills: d.bills, hasRecipe: d.hasRecipe, use })
+  const span = spanOf(from, to, starts[idx - 1], last)
+  // The week before, where its orders were loaded too (not behind the oldest week shown).
+  const prior = !four && idx >= 2 ? spanOf(starts[idx - 1], starts[idx], starts[idx - 2], starts[idx - 1]) : null
 
   // What had no recipe or was cancelled, over the same stretches the stores were read on.
   const inScope = new Set<string>()
@@ -391,6 +397,12 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
       const c = [...d.counts].reverse().find((x) => x.storeId === s.id && x.at >= weekStart)
       return { id: s.id, name: s.name, count: c ? { id: c.id, at: c.at.toISOString(), by: c.by } : null }
     }),
+    before: prior
+      ? {
+          label: weekLabel(starts[idx - 1], starts[idx]),
+          basisDollars: Object.fromEntries([prior.company, ...prior.stores].map((s) => [s.id, s.totals.basisDollars])),
+        }
+      : null,
     unlinkedItems: part.unlinkedItems,
     unlinkedAddOns: part.unlinkedAddOns,
     canceledItems: part.canceledItems,

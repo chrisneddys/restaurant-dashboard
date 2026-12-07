@@ -1,17 +1,17 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getInventoryShelfSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
-import { OverviewClient } from "./overview-client"
+import { getBoughtVsSoldSectionPromises } from "@/lib/counter/adapters/bought-vs-sold"
+import { SummaryClient } from "./summary-client"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Inventory — Overview: what to order now, the shelf as a picture, and the
- * three money figures, for one store or all of them. Owners only. The count
- * itself moved to `/dashboard/count/walk`.
+ * Inventory — Summary: does what we bought match what the stores sold, for a
+ * count week, the company first and then each store. Owners only. The count
+ * itself is `/dashboard/count/walk`.
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; walk?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; walk?: string; week?: string }> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
@@ -22,11 +22,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     redirect(`/dashboard/count/walk?${new URLSearchParams({ ...(sp.store ? { store: sp.store } : {}), walk: "1" })}`)
   }
 
-  const sections = getInventoryShelfSectionPromises({ accountId: session.user.accountId, storeId: sp.store })
+  const sections = getBoughtVsSoldSectionPromises({ accountId: session.user.accountId, week: sp.week })
 
   return (
     <>
-      <OverviewClient sections={sections} />
+      <SummaryClient sections={sections} />
       <span hidden data-perf-ready="/dashboard/count" />
     </>
   )

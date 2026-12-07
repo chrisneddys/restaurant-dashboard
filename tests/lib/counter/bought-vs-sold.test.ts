@@ -15,6 +15,7 @@ import {
   type BillLine, type CountMark, type ItemInfo, type RecipeBook, type SoldAddOnRow, type SoldItemRow, type Use,
 } from "@/lib/counter/bought-vs-sold"
 import type { Layer } from "@/lib/counter/count-layers"
+import { summarySentence } from "@/lib/counter/bought-vs-sold-words"
 
 const TOPPINGS = "Add Toppings (Meat & Cheese Base)"
 const FRIES_UP = "Upgrade Your Fries"
@@ -426,5 +427,40 @@ describe("a week", () => {
     })
     expect(row(part.company.rows, "beef").gap).toBeNull()
     expect(row(part.company.rows, "beef").why).toBe("Part of the shelf has no size yet, so this week's count is not the whole shelf.")
+  })
+})
+
+describe("the answer, in words", () => {
+  const beef = ITEMS[0]
+  const on = (qty: number) => ({ onFile: true, qty, spend: 0, skippedLines: 0 })
+  const scope = (rows: ReturnType<typeof figureRow>[], id = "all", name = "All stores") => ({
+    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null,
+  })
+  const none = { kind: "no_count" as const }
+  const counted = (qty: number) => ({ kind: "counted" as const, qty })
+
+  it("bought against sold, and that the shelf was not counted", () => {
+    const rows = [figureRow({ item: beef, hasRecipe: true, bought: on(100), sold: 75, opening: none, closing: none })]
+    expect(summarySentence(scope(rows), "In the week of 23–29 Nov", 3)).toBe(
+      "In the week of 23–29 Nov, the 3 stores together bought $100 more than the orders needed, over the 1 item that can be checked. The shelves were not counted at both ends, so some of that may still be on the shelf.",
+    )
+    const less = [figureRow({ item: beef, hasRecipe: true, bought: on(50), sold: 75, opening: none, closing: none })]
+    expect(summarySentence(scope(less, "s1", "Hollywood"), "So far this week", 3)).toBe(
+      "So far this week, Hollywood bought $100 less than the orders needed, over the 1 item that can be checked. The shelves were not counted at both ends, so some of what sold came off the shelf.",
+    )
+  })
+
+  it("used against sold once both counts are in", () => {
+    const rows = [figureRow({ item: beef, hasRecipe: true, bought: on(100), sold: 75, opening: counted(10), closing: counted(20) })]
+    expect(summarySentence(scope(rows, "s1", "Hollywood"), "In the week of 23–29 Nov", 3)).toBe(
+      "In the week of 23–29 Nov, Hollywood used $60 more than the orders needed, over the 1 item counted at both ends.",
+    )
+  })
+
+  it("nothing to compare is said, not shown as $0", () => {
+    const rows = [figureRow({ item: beef, hasRecipe: true, bought: { onFile: false, qty: 0, spend: 0, skippedLines: 0 }, sold: 75, opening: none, closing: none })]
+    expect(summarySentence(scope(rows, "s2", "Glendale"), "In the week of 23–29 Nov", 3)).toBe(
+      "In the week of 23–29 Nov, nothing can be compared for Glendale yet. There are no bills on file to set against what sold.",
+    )
   })
 })

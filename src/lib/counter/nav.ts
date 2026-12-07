@@ -232,7 +232,7 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
  * reached from Shelf and from every "Set sizes" button).
  */
 export const COUNT_TABS: readonly SubNavItem[] = [
-  { label: "Overview", href: "/dashboard/count" },
+  { label: "Summary", href: "/dashboard/count" },
   { label: "Shelf", href: "/dashboard/count/shelf" },
   { label: "Order", href: "/dashboard/count/orders" },
   { label: "Waste", href: "/dashboard/count/waste" },

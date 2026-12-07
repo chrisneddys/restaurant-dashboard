@@ -3,6 +3,7 @@ import { businessDay } from "@/lib/counter/business-date"
 import { convertQty } from "@/lib/inventory/usage-math"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { removalWord, removalWordPattern } from "@/lib/removal-words"
+import { ALL_STORES_SCOPE, listWords } from "@/lib/counter/bought-vs-sold-words"
 
 /**
  * Bought versus sold: the one module that owns the question "does what we
@@ -40,10 +41,6 @@ export const CANCELED_STATUS = "OFO_STATUS_CANCELED"
 
 /** The count week turns over at 4:00 am, so a count after close belongs to the day before. */
 const TURNOVER_MS = 4 * 60 * 60 * 1000
-
-/** One sentence, shown wherever a gap is: what the gap still holds. */
-export const UNTRACKED_NOTE =
-  "Staff meals, free food and remakes are not recorded yet, so they are inside the gap."
 
 // ---------------------------------------------------------------------------
 // Recipes → what one sale uses
@@ -533,14 +530,9 @@ export type BvsScope = {
   closing: CountRef | null
 }
 
-const ALL = "all"
+const ALL = ALL_STORES_SCOPE
 /** A bill within this long before the span counts as "on file". */
 const BILLS_ON_FILE_DAYS = 56
-
-export function listWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names.join("")
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-}
 
 /** The business day a count belongs to: one finished at 1 am counted the day before. */
 export function countDay(at: Date): string {
