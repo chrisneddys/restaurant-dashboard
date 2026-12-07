@@ -266,8 +266,9 @@ export function CountFlow({
         t={t}
         api={api}
         countId={countId}
-        left={items.length - doneCount}
-        missing={items.filter((i) => !saved[i.id]).map((i) => i.name)}
+        items={items}
+        saved={saved}
+        onOpen={(idx) => open(idx, "review")}
         onBack={toList}
         onSignedOut={onSignedOut}
         onClosed={() => {

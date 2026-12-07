@@ -17,14 +17,15 @@
 
 .ckn__sec { display: grid; gap: 8px }
 .ckn__sechead { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-top: 8px }
-.ckb.ckn .ckn__sechead { font-family: var(--mono); font-weight: 600; letter-spacing: .06em }
+.ckb.ckn .ckn__sechead { font-family: var(--mono); font-size: 12.5px; line-height: 1.35; font-weight: 600; letter-spacing: .06em }
 .ckn__row { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; background: var(--surface);
   border: 1.5px solid var(--line-strong); text-align: left; font: inherit; color: var(--ink); cursor: pointer; transition: transform .08s var(--ct-ease) }
 .ckn__row:active { transform: scale(.985) }
 .ckn__row.done { border-color: var(--good); background: var(--good-wash) }
 .ckn__rowtext { display: grid; gap: 2px; flex: 1; min-width: 0 }
 .ckn__rowtext b { font-size: 16px; line-height: 1.2 }
-.ckn__rowtext small { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The numbers wrap, never cut: a count that ends in "…" cannot be checked. */
+.ckn__rowtext small { font-size: 13px; line-height: 1.3; color: var(--ink-2) }
 .ckn__row.done .ckn__rowtext small { color: var(--good); font-weight: 600 }
 .ckn__state { flex: none; width: 28px; text-align: center; font-size: 20px; font-weight: 700; color: var(--ink-2) }
 .ckn__row.done .ckn__state { color: var(--good) }
@@ -115,7 +116,6 @@
 .ckn__err { min-height: 0; text-align: left; font-size: 14px; line-height: 1.3; padding: 2px 0 }
 .ckn__total { font-size: 15px }
 .ckb .ckc__btn.ckn__armed, .ckc__btn.ckn__armed { border-color: var(--bad); color: var(--bad) }
-.ckn__missing { margin: 0; font-size: 14.5px; line-height: 1.45 }
 .ckn__lock { margin: 0; font-size: 13px }
 .ckn__two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .ckb .ckn__two .ckc__btn { font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; min-height: 48px }

@@ -318,3 +318,79 @@ describe("leaving a typed number unsaved", () => {
     expect(await screen.findByText("0 of 6 counted")).toBeTruthy()
   })
 })
+
+describe("the last look before sending", () => {
+  const all = { fries: [3, 2], rolls: [2, 1], beef: [2, 1.5], lettuce: [1, 0], coke: [2, 4], syrup: [3] }
+
+  it("shows what was skipped first, then every counted item with its numbers", () => {
+    const { syrup: _syrup, lettuce: _lettuce, ...some } = all
+    show(pretend({ saved: some }))
+    fireEvent.click(screen.getByText("Finish the count"))
+    expect(screen.getByRole("heading", { name: "Check before you send" })).toBeTruthy()
+    expect(screen.getByText("2 items not counted yet")).toBeTruthy()
+    const rows = screen.getAllByRole("button").map((b) => b.textContent ?? "")
+    const at = (text: string) => rows.findIndex((r) => r.includes(text))
+    expect(screen.getByText("Not counted (2). Tap to count.")).toBeTruthy()
+    expect(screen.getByText("Counted (4). Tap to change.")).toBeTruthy()
+    // Skipped items come before counted ones, whatever room they are in.
+    expect(at("Lettuce")).toBeLessThan(at("Fries"))
+    expect(at("Coke syrup")).toBeLessThan(at("Fries"))
+    for (const words of ["3 Cases · 2 Bags", "2 Cases · 1 Bag", "2 Cases · 1.5 Trays of patties", "2 Cases · 4 Bottles"]) {
+      expect(screen.getByText(words)).toBeTruthy()
+    }
+  })
+
+  it("counts a skipped item from there and comes back to the last look", async () => {
+    const { syrup: _syrup, ...some } = all
+    const p = pretend({ saved: some })
+    show(p)
+    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Coke syrup"))
+    await heading("Coke syrup")
+    fireEvent.click(screen.getByLabelText("+ Boxes"))
+    fireEvent.click(screen.getByText("Save"))
+    expect(await screen.findByText("Every item is counted.")).toBeTruthy()
+    expect(screen.getByText("Counted (6). Tap to change.")).toBeTruthy()
+    expect(screen.queryByText(/Not counted \(/)).toBeNull()
+  })
+
+  it("changes a counted item from there", async () => {
+    const p = pretend({ saved: all })
+    show(p)
+    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    fireEvent.click(screen.getByText("Add it"))
+    expect(await screen.findByText("3 Cases · 4 Bottles")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Check before you send" })).toBeTruthy()
+  })
+
+  it("sends in one tap when everything is counted, and in two when something is not", async () => {
+    const p = pretend({ saved: all })
+    show(p)
+    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Send the count"))
+    await waitFor(() => expect(p.api.finish).toHaveBeenCalledWith("count1"))
+    expect(await screen.findByText("Count sent")).toBeTruthy()
+    cleanup()
+
+    const { syrup: _syrup, ...some } = all
+    const q = pretend({ saved: some })
+    show(q)
+    fireEvent.click(screen.getByText("Finish the count"))
+    // The one obvious button is to count what is left.
+    fireEvent.click(screen.getByText("Send it anyway"))
+    expect(q.api.finish).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("Tap again to send without 1 item"))
+    await waitFor(() => expect(q.api.finish).toHaveBeenCalledTimes(1))
+  })
+
+  it("Count the rest opens the first skipped item", async () => {
+    const { lettuce: _lettuce, syrup: _syrup, ...some } = all
+    show(pretend({ saved: some }))
+    fireEvent.click(screen.getByText("Finish the count"))
+    fireEvent.click(screen.getByText("Count the rest"))
+    await heading("Lettuce")
+  })
+})
