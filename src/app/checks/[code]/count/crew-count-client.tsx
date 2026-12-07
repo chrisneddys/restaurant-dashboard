@@ -70,6 +70,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   // Held in this page's memory only, like the pass, so changing store does
   // not ask for the PIN again. Gone when the page closes.
   const pin = useRef("")
+  const switching = useRef(false)
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang)
   const t = COUNT_TEXT[lang]
   const [who, setWho] = useState<Who | null>(null)
@@ -133,6 +134,9 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
 
   /** The same PIN, asked of the other store: it decides for itself whether to let them in. */
   const goTo = async (to: OtherStore) => {
+    // One store at a time: a second tap while the first is answering is ignored.
+    if (switching.current) return
+    switching.current = true
     setSwitchError("")
     try {
       const r = await post<PinAnswer>(to.code, "pin", { pin: pin.current })
@@ -142,6 +146,8 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
       setPicking(false)
     } catch {
       setSwitchError(t.offline)
+    } finally {
+      switching.current = false
     }
   }
 
@@ -177,7 +183,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
                 key={s.code}
                 type="button"
                 className={s.code === code ? "ckc__btn" : "ckc__btn ckc__btn--ghost"}
-                onClick={() => (s.code === code ? setPicking(false) : void goTo(s))}
+                onClick={() => void goTo(s)}
               >
                 {s.name}
               </button>
@@ -187,7 +193,14 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         ) : (
           <>
             {others.length > 0 && (
-              <button type="button" className="ckc__btn ckc__btn--ghost ckn__store" onClick={() => setPicking(true)}>
+              <button
+                type="button"
+                className="ckc__btn ckc__btn--ghost ckn__store"
+                onClick={() => {
+                  setSwitchError("")
+                  setPicking(true)
+                }}
+              >
                 {t.changeStore(storeName)}
               </button>
             )}
@@ -198,6 +211,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
             initial={opened}
             api={api}
             onSignedOut={() => {
+              pin.current = ""
               setWho(null)
               setNotice(t.timedOut)
             }}
