@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limit"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { countCrewFromPass } from "@/lib/checks/count"
-import { COUNT_CLOSED, WEEK_DONE, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { COUNT_CLOSED, COUNT_MOVED, WEEK_DONE, openCount, saveCountStop } from "@/lib/inventory/count-core"
 
 /**
  * One item of the crew count, saved the moment it is entered. A phone's first
@@ -18,12 +18,17 @@ export const maxDuration = 30
 
 const SAVE_LIMIT = { limit: 120, windowMs: 60_000, identifyBy: "ip" as const }
 
+const Values = z.array(z.number().min(0).max(1_000_000)).max(4)
+
 const Body = z.object({
   pass: z.string().min(1),
   /** The count this phone is working on. Absent on its first save, which opens or joins one. */
   countId: z.string().min(1).nullish(),
   countItemId: z.string().min(1),
-  values: z.array(z.number().min(0).max(1_000_000)).max(4),
+  /** The numbers per box; null takes the item back to "not counted" (Undo). */
+  values: Values.nullable(),
+  /** What the phone believes is saved (null: nothing). With it the save only lands on that, once. */
+  was: Values.nullish(),
 })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -61,10 +66,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // first was sent, holding only whatever this phone saved next.
     const r = await saveCountStop(
       { accountId: store.accountId, storeId: store.id },
-      { countId, countItemId: parsed.data.countItemId, values: parsed.data.values },
+      { countId, countItemId: parsed.data.countItemId, values: parsed.data.values, ...(parsed.data.was !== undefined ? { was: parsed.data.was } : {}) },
     )
     if (!r.ok) {
-      return NextResponse.json({ error: r.error, closed: r.error === COUNT_CLOSED }, { status: 409 })
+      return NextResponse.json({ error: r.error, closed: r.error === COUNT_CLOSED, moved: r.error === COUNT_MOVED }, { status: 409 })
     }
     return NextResponse.json({ ok: true, countId })
   } catch (err) {

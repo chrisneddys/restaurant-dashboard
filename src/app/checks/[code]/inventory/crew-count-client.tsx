@@ -90,7 +90,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   const api = useMemo<CountApi>(
     () => ({
       save: async (input) => {
-        const r = await post<{ countId?: string; closed?: boolean; weekDone?: boolean }>(code, "save", { pass, ...input })
+        const r = await post<{ countId?: string; closed?: boolean; weekDone?: boolean; moved?: boolean }>(code, "save", { pass, ...input })
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200 || !r.body.countId) {
           return {
@@ -98,6 +98,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
             error: r.body.error ?? "That didn't save. Try again.",
             closed: r.body.closed === true,
             weekDone: r.body.weekDone === true,
+            moved: r.body.moved === true,
           }
         }
         return { ok: true, countId: r.body.countId }

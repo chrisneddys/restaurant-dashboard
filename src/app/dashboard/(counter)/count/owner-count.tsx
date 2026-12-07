@@ -8,7 +8,7 @@ import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/co
 import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
 import { finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData } from "@/lib/counter/adapters/count"
-import { COUNT_CLOSED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
+import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
 import { CountWalk } from "./count-walk"
 
@@ -49,7 +49,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
 
   const api = useMemo<CountApi>(
     () => ({
-      save: async ({ countId, countItemId, values }) => {
+      save: async ({ countId, countItemId, values, was }) => {
         let id = countId
         if (!id) {
           const opened = await startCount(storeId)
@@ -59,9 +59,9 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
           }
           id = opened.id
         }
-        const r = await saveCountItem({ countId: id, countItemId, values })
+        const r = await saveCountItem({ countId: id, countItemId, values, ...(was !== undefined ? { was } : {}) })
         if (r.ok) return { ok: true, countId: id }
-        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
       },
       finish: async (countId) => {
         const r = await finishCount(countId)

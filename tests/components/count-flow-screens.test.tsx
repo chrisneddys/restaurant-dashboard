@@ -131,3 +131,190 @@ describe("counting a room at a time", () => {
     expect(tab(/^Bebidas/)).toBeTruthy()
   })
 })
+
+describe("an item that is already counted", () => {
+  it("says what was counted and asks: found more, or start over", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    await heading("Mexican Coke")
+    expect(screen.getByText("You counted:")).toBeTruthy()
+    expect(screen.getByText("2 Cases · 4 Bottles")).toBeTruthy()
+    // No boxes yet: nothing can be overwritten by a stray tap.
+    expect(screen.queryByLabelText("Cases")).toBeNull()
+    expect(screen.getByText("I found more")).toBeTruthy()
+    expect(screen.getByText("Start over for this item")).toBeTruthy()
+  })
+
+  it("asks only for the extra, says the sum before saving, and saves it onto exactly what was counted", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("")
+    // Add with nothing typed adds nothing.
+    fireEvent.click(screen.getByText("Add it"))
+    expect(screen.getByText("Enter how many more you found.")).toBeTruthy()
+    expect(p.api.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    expect(screen.getByText("2 Cases · 4 Bottles + 1 Case = 3 Cases · 4 Bottles")).toBeTruthy()
+    fireEvent.click(screen.getByText("Add it"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(1))
+    expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [3, 4], was: [2, 4] })
+    expect(p.state.saved.coke).toEqual([3, 4])
+  })
+
+  it("adds once when Add it is tapped twice", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Bottles"))
+    const add = screen.getByText("Add it")
+    fireEvent.click(add)
+    fireEvent.click(add)
+    await waitFor(() => expect(p.state.saved.coke).toEqual([2, 5]))
+    expect(p.api.save).toHaveBeenCalledTimes(1)
+    // And the same request arriving twice (a retry on a bad signal) still adds once.
+    await p.api.save({ countId: "count1", countItemId: "coke", values: [2, 5], was: [2, 4] })
+    expect(p.state.saved.coke).toEqual([2, 5])
+  })
+
+  it("does not add onto a number someone else changed in between: it shows theirs and says so", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    p.state.saved.coke = [5, 0]
+    fireEvent.click(screen.getByText("Add it"))
+    expect(await screen.findByText("Someone else just changed this item. Check it and try again.")).toBeTruthy()
+    expect(p.state.saved.coke).toEqual([5, 0])
+    expect(screen.getByText("5 Cases")).toBeTruthy()
+  })
+
+  it("cancels an add without saving, and starts over from the old numbers", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    fireEvent.click(screen.getByText("Cancel"))
+    expect(screen.getByText("I found more")).toBeTruthy()
+    fireEvent.click(screen.getByText("Start over for this item"))
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("2")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledWith({ countId: "count1", countItemId: "coke", values: [1, 4] }))
+  })
+})
+
+describe("Saved, with Undo", () => {
+  const saveFries = async (cases: string) => {
+    fireEvent.click(screen.getByText(/^(Start|Keep) counting$/))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: cases } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await heading("Potato rolls")
+  }
+
+  it("says what was saved, in words, on the next screen", async () => {
+    show(pretend())
+    await saveFries("20")
+    expect(screen.getByRole("status").textContent).toBe("Saved Fries: 20 CasesUndo")
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy()
+  })
+
+  it("undoes a first count back to not counted, and opens the item to count again", async () => {
+    const p = pretend()
+    show(p)
+    await saveFries("20")
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await heading("Fries")
+    expect(p.api.save).toHaveBeenLastCalledWith({ countId: "count1", countItemId: "fries", values: null, was: [20, 0] })
+    expect(p.state.saved.fries).toBeUndefined()
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("")
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+  })
+
+  it("undoes a changed count back to the number before", async () => {
+    const p = pretend({ saved: { fries: [2, 0] } })
+    show(p)
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Fries"))
+    fireEvent.click(screen.getByText("Start over for this item"))
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "20" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await heading("Potato rolls")
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await heading("Fries")
+    expect(p.state.saved.fries).toEqual([2, 0])
+    expect(screen.getByText("2 Cases")).toBeTruthy()
+  })
+
+  it("still offers it from the item itself after leaving the screen", async () => {
+    const p = pretend()
+    show(p)
+    await saveFries("20")
+    fireEvent.click(screen.getByRole("button", { name: "All items" }))
+    fireEvent.click(await screen.findByText("Fries"))
+    await heading("Fries")
+    expect(screen.getByText("it was: Not counted")).toBeTruthy()
+    fireEvent.click(screen.getByText("Put back what it was"))
+    await waitFor(() => expect(p.state.saved.fries).toBeUndefined())
+      })
+
+  it("will not undo over a number someone else has saved since", async () => {
+    const p = pretend()
+    show(p)
+    await saveFries("20")
+    p.state.saved.fries = [7, 0]
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(await screen.findByText("Someone else just changed this item. Check it and try again.")).toBeTruthy()
+    expect(p.state.saved.fries).toEqual([7, 0])
+  })
+})
+
+describe("leaving a typed number unsaved", () => {
+  const typeOnFries = async () => {
+    fireEvent.click(screen.getByText("Start counting"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "3" } })
+  }
+
+  it("asks, and Save it saves and carries on to where they were going", async () => {
+    const p = pretend()
+    show(p)
+    await typeOnFries()
+    fireEvent.click(screen.getByRole("button", { name: "All items" }))
+    expect(screen.getByText("You typed 3 Cases and didn't save.")).toBeTruthy()
+    expect(p.api.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("Save it"))
+    await waitFor(() => expect(p.state.saved.fries).toEqual([3, 0]))
+    expect(await screen.findByText("1 of 6 counted")).toBeTruthy()
+  })
+
+  it("throws it away only when told to", async () => {
+    const p = pretend()
+    show(p)
+    await typeOnFries()
+    fireEvent.click(screen.getByText("Skip for now"))
+    fireEvent.click(screen.getByText("Throw it away"))
+    await heading("Potato rolls")
+    expect(p.api.save).not.toHaveBeenCalled()
+  })
+
+  it("does not ask when nothing was typed", async () => {
+    show(pretend())
+    fireEvent.click(screen.getByText("Start counting"))
+    await heading("Fries")
+    fireEvent.click(screen.getByRole("button", { name: "All items" }))
+    expect(screen.queryByText("Save it")).toBeNull()
+    expect(await screen.findByText("0 of 6 counted")).toBeTruthy()
+  })
+})

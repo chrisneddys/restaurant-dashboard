@@ -11,7 +11,7 @@ const db = vi.hoisted(() => {
     $transaction: vi.fn(),
     stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     countItem: { findFirst: vi.fn(), findMany: vi.fn() },
-    stockCountLine: { findUnique: vi.fn(), upsert: vi.fn() },
+    stockCountLine: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   }
   return d
 })
@@ -160,5 +160,64 @@ describe("one count a week for each store", () => {
     expect(await countDoneThisWeek({ accountId: "acc1", storeId: "s1" })).toMatchObject({ id: "done1", by: "Levon Gambaryan" })
     weekDone = { ...done, countedByCrewMember: null }
     expect((await countDoneThisWeek({ accountId: "acc1", storeId: "s1" }))?.by).toBe("Owner")
+  })
+})
+
+describe("a save that names what it replaces", () => {
+  const layers = [{ label: "Cases", qty: 24, of: "each", per: 24, quarters: false }, { label: "Bottles", qty: 1, of: "each", per: 1, quarters: false }]
+  const onFile = (breakdown: unknown) => {
+    open.mockResolvedValue({ id: "k1", storeId: "s1", status: "IN_PROGRESS", startedAt: new Date() })
+    db.countItem.findFirst.mockResolvedValue({ id: "ci1", canonicalIngredientId: "ing1", canonicalIngredient: { name: "Coke", recipeUnit: "each" } })
+    db.countItem.findMany.mockImplementation(async (args: { where: { id: { in: string[] } } }) =>
+      [{ id: "ci1", layers }, { id: "ci2", layers }].filter((r) => args.where.id.in.includes(r.id)),
+    )
+    db.stockCountLine.findUnique.mockResolvedValue(breakdown === undefined ? null : { breakdown, estimatedQtyAtCount: null })
+  }
+  const save = (values: number[] | null, was?: number[] | null) =>
+    saveCountStop({ accountId: "acc1" }, { countId: "k1", countItemId: "ci1", values, ...(was !== undefined ? { was } : {}) })
+
+  it("lands when the item still holds what the phone saw", async () => {
+    onFile({ ci1: [2, 4] })
+    expect(await save([3, 4], [2, 4])).toEqual({ ok: true })
+    const write = db.stockCountLine.upsert.mock.calls[0][0]
+    expect(write.update.breakdown).toEqual({ ci1: [3, 4] })
+    expect(write.update.qtyInRecipeUnit).toBe(76)
+  })
+
+  it("is applied once: the same save again (a double tap, a retry) writes nothing and is still ok", async () => {
+    onFile({ ci1: [3, 4] })
+    expect(await save([3, 4], [2, 4])).toEqual({ ok: true })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("writes nothing when someone else changed the item in between", async () => {
+    onFile({ ci1: [5, 0] })
+    expect(await save([3, 4], [2, 4])).toEqual({ ok: false, error: "Someone else just changed this item. Check it and try again." })
+    onFile(undefined)
+    expect((await save([3, 4], [2, 4])).ok).toBe(false)
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+    expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it("without it, replaces whatever is there, as before", async () => {
+    onFile({ ci1: [5, 0] })
+    expect(await save([1, 0])).toEqual({ ok: true })
+    expect(db.stockCountLine.upsert.mock.calls[0][0].update.breakdown).toEqual({ ci1: [1, 0] })
+  })
+
+  it("takes an item back to not counted: the line goes when it was the only stop", async () => {
+    onFile({ ci1: [20, 0] })
+    expect(await save(null, [20, 0])).toEqual({ ok: true })
+    expect(db.stockCountLine.deleteMany).toHaveBeenCalledWith({ where: { stockCountId: "k1", canonicalIngredientId: "ing1" } })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  it("takes one stop back and keeps the other stop of the same ingredient", async () => {
+    onFile({ ci1: [20, 0], ci2: [1, 6] })
+    expect(await save(null, [20, 0])).toEqual({ ok: true })
+    const write = db.stockCountLine.upsert.mock.calls[0][0]
+    expect(write.update.breakdown).toEqual({ ci2: [1, 6] })
+    expect(write.update.qtyInRecipeUnit).toBe(30)
+    expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
   })
 })

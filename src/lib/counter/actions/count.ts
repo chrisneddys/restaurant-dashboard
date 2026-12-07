@@ -81,10 +81,14 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   }
 }
 
+const CountValues = z.array(z.number().min(0, "Counts can't be negative").max(1_000_000)).max(4)
 const SaveItemInput = z.object({
   countId: z.string().min(1),
   countItemId: z.string().min(1),
-  values: z.array(z.number().min(0, "Counts can't be negative").max(1_000_000)).max(4),
+  /** null takes the item back to "not counted" (Undo). */
+  values: CountValues.nullable(),
+  /** What the screen believes is saved; with it the save only lands on that, once (`saveCountStop`). */
+  was: CountValues.nullable().optional(),
 })
 
 /** Saves one stop of the walk (`saveCountStop` in `count-core.ts`). */

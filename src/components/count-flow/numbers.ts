@@ -69,3 +69,19 @@ export function summary(it: CrewCountItem, values: number[], t: CountText): stri
 export function savedOf(v: CrewCountView): Record<string, number[]> {
   return Object.fromEntries(v.items.flatMap((i) => (i.values ? [[i.id, i.values]] : [])))
 }
+
+/** What was counted plus what was found after: box by box. */
+export function addValues(counted: number[] | null, more: number[]): number[] {
+  return more.map((n, i) => Math.round(((counted?.[i] ?? 0) + n) * 100) / 100)
+}
+
+/** The same numbers in every box; "not counted" only equals "not counted". */
+export function sameValues(a: ReadonlyArray<number> | null | undefined, b: ReadonlyArray<number> | null | undefined): boolean {
+  if (a == null || b == null) return a == null && b == null
+  return a.length === b.length && a.every((n, i) => n === b[i])
+}
+
+/** "2 Cases · 4 Bottles + 1 Case = 3 Cases · 4 Bottles": the adding, said before it is saved. */
+export function sumInWords(it: CrewCountItem, counted: number[] | null, more: number[], t: CountText): string {
+  return `${summary(it, counted ?? [], t)} + ${summary(it, more, t)} = ${summary(it, addValues(counted, more), t)}`
+}

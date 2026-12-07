@@ -58,6 +58,31 @@
 .ckn__tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
 .ckn__tab[aria-selected="true"] span { color: var(--surface) }
 
+/* "Saved … Undo": what was just saved, in words, and the way to take it back. */
+.ckn__savedbar { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; background: var(--good-wash); border: 1.5px solid var(--good); color: var(--ink) }
+.ckn__savedbar p { margin: 0; flex: 1; min-width: 0; font-size: 14px; line-height: 1.3 }
+.ckn__savedbar p b { color: var(--good) }
+.ckn__savederr { display: block; color: var(--bad); font-weight: 600 }
+.ckn__savedbar button { flex: none; min-height: 48px; min-width: 84px; padding-inline: 12px; border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__savedbar button:active { transform: scale(.96) }
+.ckn__savedbar button[disabled] { color: var(--ink-2); border-color: var(--line-strong) }
+
+/* An item that is already counted: what it holds, then what the person means to do. */
+.ckn__was { margin: 0; padding: 12px 14px; background: var(--surface); border: 1.5px solid var(--line-strong); display: grid; gap: 2px; font-size: 14px; color: var(--ink-2) }
+.ckn__was b { font-size: 20px; line-height: 1.25; color: var(--ink) }
+.ckb .ckc__btn.ckn__btn2, .ckc__btn.ckn__btn2 { flex-direction: column; gap: 1px; padding-block: 8px; min-height: 58px }
+.ckb .ckc__btn.ckn__btn2 small, .ckc__btn.ckn__btn2 small { font-family: var(--sans); font-size: 13px; font-weight: 500; letter-spacing: 0; opacity: .8 }
+.ckn__ask { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--ink) }
+.ckn__sum { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--ink); font-variant-numeric: tabular-nums }
+.ckn__why { display: grid; gap: 6px }
+.ckn__why > span { font-size: 15px; font-weight: 700 }
+.ckn__why > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.ckn__why button { min-height: 52px; border: 1.5px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 15px; font-weight: 700;
+  color: var(--ink); cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__why button:active { transform: scale(.96) }
+.ckn__why button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+
 .ckn__find { display: grid; gap: 10px }
 .ckn__find p { margin: 0 }
 .ckn__find input { height: 56px; width: 100%; min-width: 0; padding-inline: 14px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink);
@@ -111,7 +136,7 @@
    out from under them, so the owner could not reach it (2026-12-06). */
 .ckn--owner .ckn__foot { position: static; background: none; border-top: 0; padding: 4px 0 24px; margin-top: 0 }
 /* Counter's corners, where the crew page's brand is square. */
-.ckn--owner :is(.ckn__row, .ckn__box, .ckn__tab, .ckn__find input, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
+.ckn--owner :is(.ckn__row, .ckn__box, .ckn__tab, .ckn__find input, .ckn__savedbar, .ckn__savedbar button, .ckn__was, .ckn__why button, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
 .ckn--owner .ckn__bar { border-radius: 5px }
 .ckn--owner h1 { font-family: var(--display); margin: 0; font-size: 26px; line-height: 1.1 }
 .ckn__switch { font-size: 13px; color: var(--ink-2); text-decoration: underline; align-self: flex-start }
@@ -124,5 +149,5 @@
 @keyframes ckn-pop { from { transform: scale(.6) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) {
   .ckn-rise, .ckn__tick, .ckn__stepper input.bump { animation: none }
-  .ckn__row, .ckn__tab, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
+  .ckn__row, .ckn__tab, .ckn__savedbar button, .ckn__why button, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
 }

@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import type { CountApi } from "./api"
 import type { CountText as Tx } from "./text"
-import { savedOf } from "./numbers"
+import { savedOf, summary } from "./numbers"
 import { ItemScreen } from "./item-screen"
 import { Find } from "./find"
 import { List } from "./list"
@@ -32,7 +32,7 @@ export type { CountApi, CountFinishResult, CountSaveResult } from "./api"
 
 type Screen =
   | { kind: "list" }
-  | { kind: "item"; idx: number; from: "list" | "review" }
+  | { kind: "item"; idx: number; from: "list" | "review"; rev?: number; flash?: string }
   | { kind: "find"; back: Screen }
   | { kind: "review" }
   | { kind: "done" }
@@ -68,12 +68,22 @@ export function CountFlow({
   const [room, setRoom] = useState(() => (initial.items.find((i) => !i.values) ?? initial.items[0])?.area ?? "")
   const [lastId, setLastId] = useState<string | null>(null)
   const held = useRef(initial.countId)
+  // Undo, for this sitting: what each item held before this phone last saved
+  // it (null: not counted), and the save the "Saved" bar is about.
+  const [before, setBefore] = useState<Record<string, number[] | null>>({})
+  const [lastSave, setLastSave] = useState<{ id: string; values: number[] } | null>(null)
+  const [undoing, setUndoing] = useState(false)
+  const [undoError, setUndoError] = useState("")
 
   /** What the server holds becomes what this phone shows. */
   const take = (v: CrewCountView) => {
     // The count this phone was saving into is gone and nothing else is open:
     // it was sent from somewhere else.
-    if (held.current && v.countId !== held.current) setNotice(t.closed)
+    if (held.current && v.countId !== held.current) {
+      setNotice(t.closed)
+      setBefore({})
+      setLastSave(null)
+    }
     held.current = v.countId
     setWeekDone(v.weekDone ?? null)
     setItems(v.items)
@@ -93,12 +103,66 @@ export function CountFlow({
     setScreen({ kind: "review" })
     void refresh()
   }
-  const open = (idx: number, from: "list" | "review" = "list") => {
+  const open = (idx: number, from: "list" | "review" = "list", flash = "") => {
     const item = items[idx]
     if (!item) return
     setRoom(item.area)
     setLastId(item.id)
-    setScreen({ kind: "item", idx, from })
+    // A new `rev` opens the item afresh even when it is the one on screen.
+    setScreen((was) => ({ kind: "item", idx, from, flash, rev: (was.kind === "item" ? (was.rev ?? 0) : 0) + 1 }))
+  }
+
+  /**
+   * Puts an item back to what it held before this phone's last save of it,
+   * "not counted" included, then opens it. The save names what it replaces,
+   * so it cannot undo over a number someone else has put there since.
+   */
+  const undo = async (id: string) => {
+    const idx = items.findIndex((i) => i.id === id)
+    const now = saved[id]
+    if (idx < 0 || !now || !(id in before) || !countId || undoing) return
+    const back = before[id]
+    const from = screen.kind === "item" ? screen.from : "list"
+    setUndoing(true)
+    setUndoError("")
+    try {
+      const r = await api.save({ countId, countItemId: id, values: back, was: now })
+      if (r.ok) {
+        setSaved((s) => {
+          const { [id]: _gone, ...rest } = s
+          return back ? { ...rest, [id]: back } : rest
+        })
+        setBefore(({ [id]: _gone, ...rest }) => rest)
+        setLastSave(null)
+        return open(idx, from)
+      }
+      if (r.signedOut) return onSignedOut()
+      if (r.moved) {
+        setBefore(({ [id]: _gone, ...rest }) => rest)
+        setLastSave(null)
+        await refresh()
+        return open(idx, from, t.moved)
+      }
+      if (r.closed || r.weekDone) return toList()
+      setUndoError(r.error)
+    } catch {
+      setUndoError(t.offline)
+    } finally {
+      setUndoing(false)
+    }
+  }
+  const savedBar = (hideFor?: string) => {
+    const item = lastSave && lastSave.id !== hideFor ? items.find((i) => i.id === lastSave.id) : null
+    if (!lastSave || !item) return null
+    return (
+      <div className="ckn__savedbar" role="status">
+        <p>
+          <b>{t.saved}</b> {item.name}: {summary(item, lastSave.values, t)}
+          {undoError && <span className="ckn__savederr">{undoError}</span>}
+        </p>
+        <button type="button" disabled={undoing} onClick={() => void undo(item.id)}>{t.undo}</button>
+      </div>
+    )
   }
 
   const doneCount = items.filter((i) => saved[i.id]).length
@@ -150,7 +214,7 @@ export function CountFlow({
     const back = from === "review" ? toReview : toList
     return (
       <ItemScreen
-        key={item.id}
+        key={`${item.id}:${screen.rev ?? 0}`}
         t={t}
         api={api}
         countId={countId}
@@ -159,6 +223,12 @@ export function CountFlow({
         position={`${idx + 1} / ${items.length}`}
         last={idx === items.length - 1}
         initial={saved[item.id] ?? null}
+        banner={savedBar(item.id)}
+        flash={screen.flash}
+        {...(item.id in before && saved[item.id] ? { before: before[item.id], onPutBack: () => void undo(item.id) } : {})}
+        onMoved={() => {
+          void refresh().then(() => open(idx, from, t.moved))
+        }}
         onNav={(to) => {
           if (to === "find") return setScreen({ kind: "find", back: screen })
           if (to === "prev") return open(idx - 1, from)
@@ -172,12 +242,18 @@ export function CountFlow({
           setSaved({})
           toList()
         }}
-        onSaved={(values, id) => {
+        onSaved={(values, id, then) => {
           setNotice("")
+          setUndoError("")
+          setBefore((b) => ({ ...b, [item.id]: saved[item.id] ?? null }))
+          setLastSave({ id: item.id, values })
           setSaved((s) => ({ ...s, [item.id]: values }))
           held.current = id
           setCountId(id)
-          if (from === "review") return toReview()
+          // Saved on the way somewhere: carry on there.
+          if (then === "find") return setScreen({ kind: "find", back: screen })
+          if (then === "prev") return open(idx - 1, from)
+          if (then === "list" || from === "review") return back()
           next(idx, item.id)
         }}
         onSkip={() => (from === "review" ? toReview() : next(idx))}
@@ -228,6 +304,7 @@ export function CountFlow({
         </>
       }
       notice={notice}
+      banner={savedBar()}
       items={items}
       saved={saved}
       room={room}

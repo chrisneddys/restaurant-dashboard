@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "@/components/count-flow/count-flow"
+import { addValues, sameValues } from "@/components/count-flow/numbers"
 
 /**
  * What a typed count becomes. A slip here is stock that was on the shelf
@@ -72,5 +73,22 @@ describe("splitQuarters", () => {
   it("rounds a number that is not a quarter to the nearest one, carrying into the whole", () => {
     expect(splitQuarters(1.9)).toEqual({ whole: 2, frac: 0 })
     expect(splitQuarters(1.3)).toEqual({ whole: 1, frac: 0.25 })
+  })
+})
+
+describe("adding what was found to what was counted", () => {
+  it("adds box by box, and onto nothing when the item was not counted", () => {
+    expect(addValues([2, 4], [1, 0])).toEqual([3, 4])
+    expect(addValues([1.5, 0], [0.25, 2])).toEqual([1.75, 2])
+    expect(addValues(null, [1, 0.5])).toEqual([1, 0.5])
+    // No float dust: 0.1 + 0.2 is 0.3.
+    expect(addValues([0.1], [0.2])).toEqual([0.3])
+  })
+
+  it("knows the same numbers, and that not counted is only the same as not counted", () => {
+    expect(sameValues([2, 4], [2, 4])).toBe(true)
+    expect(sameValues([2, 4], [2, 5])).toBe(false)
+    expect(sameValues([0, 0], null)).toBe(false)
+    expect(sameValues(null, undefined)).toBe(true)
   })
 })

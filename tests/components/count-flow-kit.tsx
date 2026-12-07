@@ -29,18 +29,23 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
     saved: { ...(opts.saved ?? {}) } as Record<string, number[]>,
     countId: opts.saved || opts.open ? "count1" : (null as string | null),
     sent: Boolean(opts.sent),
+    changed: [] as string[],
   }
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   const view = (): CrewCountView => ({
     storeName: "Glendale",
-    weekDone: state.sent ? { by: "Levon Gambaryan", day: "Sun, Dec 6" } : null,
+    weekDone: state.sent ? { by: "Levon Gambaryan", day: "Sun, Dec 6", countId: "count1" } : null,
     countId: state.sent ? null : state.countId,
-    items: ITEMS.map((i) => ({ ...i, values: state.saved[i.id] ?? null })),
+    items: ITEMS.map((i) => ({ ...i, values: state.saved[i.id] ?? null, changed: state.changed.includes(i.id) })),
   })
   const api = {
-    save: vi.fn<CountApi["save"]>(async ({ countItemId, values }) => {
+    save: vi.fn<CountApi["save"]>(async ({ countItemId, values, was }) => {
       if (state.sent) return { ok: false, error: "This count is already finished", closed: true }
+      const cur = state.saved[countItemId] ?? null
+      if (was !== undefined && !same(cur, values) && !same(cur, was)) return { ok: false, error: "moved", moved: true }
       state.countId = state.countId ?? "count1"
-      state.saved[countItemId] = values
+      if (values === null) delete state.saved[countItemId]
+      else state.saved[countItemId] = values
       return { ok: true, countId: state.countId }
     }),
     finish: vi.fn<CountApi["finish"]>(async () => {
@@ -48,6 +53,11 @@ export function pretend(opts: { saved?: Record<string, number[]>; sent?: boolean
       return { ok: true }
     }),
     refresh: vi.fn<CountApi["refresh"]>(async () => view()),
+    change: vi.fn<NonNullable<CountApi["change"]>>(async ({ countItemId, values }) => {
+      state.saved[countItemId] = values
+      state.changed.push(countItemId)
+      return { ok: true }
+    }),
   }
   return { state, api, view }
 }

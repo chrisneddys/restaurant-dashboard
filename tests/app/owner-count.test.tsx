@@ -137,6 +137,7 @@ describe("OwnerCount", () => {
     render(<OwnerCount data={data({ count: { id: "count1", started: "2026-12-06T10:00:00Z" }, items: [{ ...rolls, values: [200, 0] }, beef] })} base="/dashboard/count" />)
     fireEvent.click(screen.getByRole("tab", { name: "Frozen: 1 of 1 counted" }))
     fireEvent.click(screen.getByText("Potato rolls"))
+    fireEvent.click(screen.getByText("Start over for this item"))
     fireEvent.click(screen.getByText("None on the shelf"))
     expect(saveCountItem).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("Tap again to save 0 for this item"))

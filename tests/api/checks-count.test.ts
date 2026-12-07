@@ -26,6 +26,7 @@ const core = vi.hoisted(() => ({
   closeCount: vi.fn(),
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
+  COUNT_MOVED: "Someone else just changed this item. Check it and try again.",
   WEEK_DONE: "This week's inventory for this store is already in. The next one opens Monday.",
   countDoneThisWeek: vi.fn(),
 }))
@@ -249,6 +250,23 @@ describe("POST count/save and count/finish", () => {
     expect((await save(req("save", { pass: countPass(), countItemId: "ci1", values: [-1] }), ctx)).status).toBe(400)
     expect((await save(req("save", { pass: countPass(), countItemId: "ci1", values: [1, 2, 3, 4, 5] }), ctx)).status).toBe(400)
     expect(core.openCount).not.toHaveBeenCalled()
+  })
+
+  it("carries what the phone saw, and an undo to not counted, through to the save", async () => {
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] }), ctx)
+    expect(core.saveCountStop.mock.calls[0][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] })
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: null, was: [3, 4] }), ctx)
+    expect(core.saveCountStop.mock.calls[1][1]).toEqual({ countId: "count7", countItemId: "ci1", values: null, was: [3, 4] })
+    // "It was not counted" is said with null, and is not the same as saying nothing.
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [1], was: null }), ctx)
+    expect(core.saveCountStop.mock.calls[2][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [1], was: null })
+  })
+
+  it("says so when someone else changed the item in between", async () => {
+    core.saveCountStop.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
+    const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] }), ctx)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ moved: true, closed: false })
   })
 
   it("finishes only a count at the pass's own store", async () => {
