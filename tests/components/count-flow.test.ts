@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanTyped, parseTyped, splitQuarters } from "@/components/count-flow/count-flow"
+import { cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "@/components/count-flow/count-flow"
 
 /**
  * What a typed count becomes. A slip here is stock that was on the shelf
@@ -7,20 +7,38 @@ import { cleanTyped, parseTyped, splitQuarters } from "@/components/count-flow/c
  */
 
 describe("cleanTyped", () => {
-  it("lets a loose box take one decimal point and reads a comma as one", () => {
-    expect(cleanTyped("2.5", false)).toBe("2.5")
-    expect(cleanTyped("2,5", false)).toBe("2.5")
-    expect(cleanTyped("2..5", false)).toBe("2.5")
-    expect(cleanTyped("1,5,3", false)).toBe("1.53")
-    expect(cleanTyped("12 cases", false)).toBe("12")
-    expect(cleanTyped("-4", false)).toBe("4")
+  it("takes one decimal point and reads a comma as one", () => {
+    expect(cleanTyped("2.5")).toBe("2.5")
+    expect(cleanTyped("2,5")).toBe("2.5")
+    expect(cleanTyped("2..5")).toBe("2.5")
+    expect(cleanTyped("1,5,3")).toBe("1.53")
+    expect(cleanTyped("12 cases")).toBe("12")
+    expect(cleanTyped("-4")).toBe("4")
   })
 
-  it("keeps a box counted in quarters to whole numbers, so the chips are the only fraction", () => {
-    expect(cleanTyped("1.5", true)).toBe("1")
-    expect(cleanTyped("1,5", true)).toBe("1")
-    expect(cleanTyped("3", true)).toBe("3")
-    expect(cleanTyped("2,", true)).toBe("2")
+  it("keeps the point one key at a time, the way a phone types: 1, then ., then 5 is 1.5, never 15", () => {
+    let box = ""
+    for (const key of ["1", ".", "5"]) box = cleanTyped(box + key)
+    expect(box).toBe("1.5")
+    box = ""
+    for (const key of ["2", ",", "5"]) box = cleanTyped(box + key)
+    expect(box).toBe("2.5")
+  })
+})
+
+describe("unitWord and sayQuarters", () => {
+  it("says one of something in the singular", () => {
+    expect(unitWord("Cases", 1)).toBe("Case")
+    expect(unitWord("Boxes", 1)).toBe("Box")
+    expect(unitWord("Bags", 1)).toBe("Bag")
+    expect(unitWord("Cases", 2)).toBe("Cases")
+    expect(unitWord("Trays of patties", 1)).toBe("Trays of patties")
+  })
+
+  it("says a part-full box the way people do", () => {
+    expect(sayQuarters(2.75)).toBe("2¾")
+    expect(sayQuarters(0.5)).toBe("½")
+    expect(sayQuarters(3)).toBe("3")
   })
 })
 

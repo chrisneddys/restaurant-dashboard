@@ -65,6 +65,15 @@ export const COUNT_TEXT = {
     needNumber: "Enter how many, or tap None on the shelf.",
     badNumber: "That isn't a number. Check what you typed.",
     signOut: "Sign out",
+    pinWrong: "That PIN doesn't open the inventory count. Check it, or ask your manager.",
+    noneAgain: "Tap again to save 0 for this item",
+    bigNumber: (what: string) => `${what} is a lot. If that's right, press Save again.`,
+    missing: "Not counted yet:",
+    andMore: (n: number) => `and ${n} more`,
+    finishAgain: (n: number) => (n === 1 ? "Tap again to send without 1 item" : `Tap again to send without ${n} items`),
+    lockNote: "Once it is sent, this store's count is closed for the week.",
+    total: "That is",
+    areas: { frozen: "Frozen", fridge: "Refrigeration", dry: "Dry storage", drinks: "Drinks", packaging: "Packaging", cleaning: "Cleaning & paper" } as Record<string, string>,
   },
   es: {
     title: "Conteo de inventario",
@@ -110,6 +119,15 @@ export const COUNT_TEXT = {
     needNumber: "Escribe cuántos hay, o toca No hay en el estante.",
     badNumber: "Eso no es un número. Revisa lo que escribiste.",
     signOut: "Salir",
+    pinWrong: "Ese PIN no abre el conteo de inventario. Revísalo, o pregunta a tu gerente.",
+    noneAgain: "Toca otra vez para guardar 0",
+    bigNumber: (what: string) => `${what} es mucho. Si está bien, toca Guardar otra vez.`,
+    missing: "Falta contar:",
+    andMore: (n: number) => `y ${n} más`,
+    finishAgain: (n: number) => (n === 1 ? "Toca otra vez para enviar sin 1 artículo" : `Toca otra vez para enviar sin ${n} artículos`),
+    lockNote: "Al enviarlo, el conteo de esta tienda se cierra por la semana.",
+    total: "Son",
+    areas: { frozen: "Congelador", fridge: "Refrigerador", dry: "Bodega seca", drinks: "Bebidas", packaging: "Empaques", cleaning: "Limpieza y papel" } as Record<string, string>,
   },
 } as const
 export type CountText = (typeof COUNT_TEXT)[Lang]
@@ -151,14 +169,29 @@ export function parseTyped(raw: string | undefined): number | null {
   return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN
 }
 
+/** "1 Case", "2 Cases", "1 Box": the owner's plural label, made singular for exactly one. */
+export function unitWord(label: string, n: number): string {
+  if (n !== 1 || /\s/.test(label.trim())) return label
+  if (/(ches|shes|xes|sses)$/i.test(label)) return label.slice(0, -2)
+  return /[^s]s$/i.test(label) ? label.slice(0, -1) : label
+}
+
+/** 2.75 as "2¾": how a part-full box is said out loud. */
+export function sayQuarters(n: number): string {
+  const { whole, frac } = splitQuarters(n)
+  const mark = frac === 0.25 ? "¼" : frac === 0.5 ? "½" : frac === 0.75 ? "¾" : ""
+  return whole === 0 && mark ? mark : `${fmt(whole)}${mark}`
+}
+
+/** A number this big in one box is asked about once before it saves. */
+export const BIG_NUMBER = 100
+
 /**
- * Keeps typing to something countable. A box counted in quarters takes whole
- * numbers only (the part-full one is the chips' job, so "1.5" plus ½ cannot
- * become 2). Any other box takes one decimal point; a comma is read as one.
+ * Keeps typing to something countable: digits and one decimal point, a comma
+ * read as one. Every box takes it. A box counted in quarters used to drop the
+ * point, and since a phone sends one key at a time, "1.5" was saved as 15.
  */
-export function cleanTyped(raw: string, wholeOnly: boolean): string {
-  // Stop at the first point or comma: "1.5" is 1 here, never 15.
-  if (wholeOnly) return raw.split(/[.,]/)[0].replace(/\D/g, "").slice(0, 6)
+export function cleanTyped(raw: string): string {
   const s = raw.replace(/,/g, ".").replace(/[^\d.]/g, "")
   const dot = s.indexOf(".")
   return (dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "")).slice(0, 8)
@@ -173,7 +206,7 @@ export function splitQuarters(v: number): { whole: number; frac: number } {
 
 /** "2 Cases · 1.5 Trays", or the word for nothing. */
 function summary(it: CrewCountItem, values: number[], t: Tx): string {
-  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${b.label}`] : []))
+  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${unitWord(b.label, values[i])}`] : []))
   return parts.length ? parts.join(" · ") : t.none
 }
 
@@ -306,6 +339,7 @@ export function CountFlow({
         api={api}
         countId={countId}
         left={items.length - doneCount}
+        missing={items.filter((i) => !saved[i.id]).map((i) => i.name)}
         onBack={toList}
         onSignedOut={onSignedOut}
         onClosed={() => {
@@ -403,7 +437,7 @@ function List({
       )}
       {sections.map((s) => (
         <section key={s.area} className="ckn__sec">
-          <h2 className="ckn__sechead">{s.label}</h2>
+          <h2 className="ckn__sechead">{t.areas[s.area] ?? s.label}</h2>
           {s.rows.map(({ item, idx }, n) => {
             const v = saved[item.id]
             return (
@@ -467,12 +501,21 @@ function ItemScreen({
     item.boxes.map((b, i) => {
       const v = initial?.[i] ?? 0
       if (!v) return ""
-      return b.quarters ? fmt(splitQuarters(v).whole) : fmt(v)
+      // A part-full box shows its whole number here and its quarter on the chips.
+      const q = splitQuarters(v)
+      return b.quarters && Math.abs(q.whole + q.frac - v) < 0.001 ? (q.whole ? fmt(q.whole) : "") : fmt(v)
     }),
   )
   const [frac, setFrac] = useState<number[]>(() =>
-    item.boxes.map((b, i) => (b.quarters ? splitQuarters(initial?.[i] ?? 0).frac : 0)),
+    item.boxes.map((b, i) => {
+      const v = initial?.[i] ?? 0
+      const q = splitQuarters(v)
+      return b.quarters && Math.abs(q.whole + q.frac - v) < 0.001 ? q.frac : 0
+    }),
   )
+  // Asked once: wiping a number that is already there, and a very big number.
+  const [noneArmed, setNoneArmed] = useState(false)
+  const [bigOk, setBigOk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [bump, setBump] = useState<number | null>(null)
@@ -524,7 +567,20 @@ function ItemScreen({
     // An untouched screen is not a count of zero: that is what "None on the
     // shelf" is for, and it has to be a choice.
     if (parsed.every((n) => n == null) && frac.every((f) => !f)) return setError(t.needNumber)
-    void send(item.boxes.map((_, i) => (parsed[i] ?? 0) + (frac[i] ?? 0)))
+    const values = item.boxes.map((_, i) => (parsed[i] ?? 0) + (frac[i] ?? 0))
+    const big = values.findIndex((v) => v >= BIG_NUMBER)
+    if (big >= 0 && !bigOk) {
+      setBigOk(true)
+      return setError(t.bigNumber(`${fmt(values[big])} ${item.boxes[big].label}`))
+    }
+    void send(values)
+  }
+
+  /** "None on the shelf" over a number that is already there takes a second tap. */
+  const hasNumber = (initial ?? []).some((v) => v > 0) || typed.some((x) => x.trim() !== "") || frac.some((f) => f > 0)
+  const none = () => {
+    if (hasNumber && !noneArmed) return setNoneArmed(true)
+    void send(item.boxes.map(() => 0))
   }
 
   return (
@@ -536,7 +592,7 @@ function ItemScreen({
       <div className="ckn__hero ckn-rise">
         <Photo item={item} big />
         <div>
-          <span className="ckn__mono">{item.areaLabel}</span>
+          <span className="ckn__mono">{t.areas[item.area] ?? item.areaLabel}</span>
           <h1 ref={heading} tabIndex={-1}>{item.name}</h1>
         </div>
       </div>
@@ -550,14 +606,24 @@ function ItemScreen({
             <button type="button" aria-label={`− ${b.label}`} onClick={() => step(i, -1)}>−</button>
             <input
               className={bump === i ? "bump" : ""}
-              inputMode={b.quarters ? "numeric" : "decimal"}
+              inputMode="decimal"
+              enterKeyHint="done"
               aria-label={b.label}
-              placeholder="0"
               value={typed[i] ?? ""}
+              // Tapping the number picks all of it, so typing replaces it:
+              // a cursor landing mid-number turned a fix of 12 into 22.
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur()
+              }}
               onChange={(e) => {
-                const raw = cleanTyped(e.target.value, b.quarters)
+                const raw = cleanTyped(e.target.value)
                 setError("")
+                setBigOk(false)
+                setNoneArmed(false)
                 setTyped((w) => w.map((x, j) => (j === i ? raw : x)))
+                // A new number starts clean: the quarter picked for the old one goes.
+                setFrac((fr) => fr.map((x, j) => (j === i ? 0 : x)))
               }}
             />
             <button type="button" aria-label={`+ ${b.label}`} onClick={() => step(i, 1)}>+</button>
@@ -573,6 +639,14 @@ function ItemScreen({
                     aria-pressed={frac[i] === f.v}
                     onClick={() => {
                       setError("")
+                      setNoneArmed(false)
+                      // The quarter is the part-full one, on top of whole ones:
+                      // a typed "1.5" becomes 1 before the chip adds its part.
+                      setTyped((w) => w.map((x, j) => {
+                        if (j !== i) return x
+                        const n = parseTyped(x)
+                        return n != null && !Number.isNaN(n) && n !== Math.floor(n) ? fmt(Math.floor(n)) : x
+                      }))
                       setFrac((fr) => fr.map((x, j) => (j === i ? (x === f.v ? 0 : f.v) : x)))
                     }}
                   >
@@ -580,18 +654,24 @@ function ItemScreen({
                   </button>
                 ))}
               </div>
+              {(frac[i] ?? 0) > 0 && (
+                <b className="ckn__total">
+                  {t.total} {sayQuarters((parseTyped(typed[i]) || 0) + frac[i])} {b.label}
+                </b>
+              )}
             </div>
           )}
         </div>
       ))}
-      <div className="ckc__err" role="alert">{busy ? t.saving : error}</div>
       <div className="ckc__foot ckn__foot">
+        {/* In the bar, above Save: under it the message was off the screen. */}
+        {(busy || error) && <div className="ckc__err ckn__err" role="alert">{busy ? t.saving : error}</div>}
         <button type="button" className="ckc__btn" disabled={busy} onClick={save}>
           {last ? t.saveLast : t.save}
         </button>
         <div className="ckn__two">
-          <button type="button" className="ckc__btn ckc__btn--ghost" disabled={busy} onClick={() => void send(item.boxes.map(() => 0))}>
-            {t.noneBtn}
+          <button type="button" className={`ckc__btn ckc__btn--ghost${noneArmed ? " ckn__armed" : ""}`} disabled={busy} onClick={none}>
+            {noneArmed ? t.noneAgain : t.noneBtn}
           </button>
           <button type="button" className="ckc__btn ckc__btn--ghost" disabled={busy} onClick={onSkip}>
             {t.skip}
@@ -607,6 +687,7 @@ function Review({
   api,
   countId,
   left,
+  missing,
   onBack,
   onDone,
   onSignedOut,
@@ -616,6 +697,8 @@ function Review({
   api: CountApi
   countId: string | null
   left: number
+  /** The names of what is not counted yet, in list order. */
+  missing: string[]
   onBack: () => void
   onDone: () => void
   onSignedOut: () => void
@@ -623,8 +706,11 @@ function Review({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  // Sending with items missing closes the store's week: it takes a second tap.
+  const [armed, setArmed] = useState(false)
   const finish = async () => {
     if (!countId) return
+    if (left > 0 && !armed) return setArmed(true)
     setBusy(true)
     setError("")
     try {
@@ -643,6 +729,13 @@ function Review({
     <div className="ckn__review ckn-rise">
       <h1>{t.review}</h1>
       <p className={left > 0 ? "ckb__alldone ckb__alldone--warn" : "ckb__alldone"}>{left > 0 ? t.left(left) : t.allIn}</p>
+      {left > 0 && (
+        <p className="ckn__missing">
+          <b>{t.missing}</b> {missing.slice(0, 8).join(", ")}
+          {missing.length > 8 ? `, ${t.andMore(missing.length - 8)}` : ""}
+        </p>
+      )}
+      <p className="ckc__dim ckn__lock">{t.lockNote}</p>
       <div className="ckc__err" role="alert">{busy ? t.sending : error}</div>
       {left > 0 && (
         <button type="button" className="ckc__btn" disabled={busy} onClick={onBack}>{t.goBack}</button>
@@ -653,7 +746,7 @@ function Review({
         disabled={busy || !countId}
         onClick={() => void finish()}
       >
-        {left > 0 ? t.finishAnyway : t.finish}
+        {left > 0 ? (armed ? t.finishAgain(left) : t.finishAnyway) : t.finish}
       </button>
       {left === 0 && (
         <button type="button" className="ckc__btn ckc__btn--ghost" disabled={busy} onClick={onBack}>‹ {t.back}</button>
