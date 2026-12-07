@@ -56,7 +56,7 @@ describe("Inventory summary", () => {
     expect(head().textContent).toContain("This is bought against sold over four weeks, not what is missing. Bought is by the invoice date, so one late delivery can swing a week by hundreds of dollars.")
     // The two caveats, on the first screen, with the store named.
     expect(head().textContent).toContain("Glendale is missing invoices for 8 items, so those aren't included. Staff meals, comps and remakes aren't recorded, so they are part of any gap.")
-    expect(head().textContent).toContain("1 invoice waiting to be checked ($852) and 1 rejected ($1,787) are left out.")
+    expect(head().textContent).toContain("For the items on this list, 1 invoice waiting to be checked ($852 of them) and 1 rejected ($1,787 of them) are left out.")
     // On the row: week by week, where the difference sits, and the rejected bill. Nothing explains it away.
     const beef = within(list()).getByText("Ground beef").closest("tr")!
     expect(within(beef).getByText("Bought 0, 0, 0, 15 cases · sold 12, 12, 12, 12. A rejected invoice for it (Premier Meat Company, 19 Nov) is left out.")).toBeTruthy()

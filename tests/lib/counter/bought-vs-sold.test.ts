@@ -367,7 +367,7 @@ describe("one row", () => {
     expect(r.gap).toBeNull()
     expect(r.diff).toBeNull()
     expect(r.basis).toBeNull()
-    expect(r.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
+    expect(r.why).toBe("A line on the Sysco, 25 Nov invoice can't be read as an amount, so bought is not known.")
   })
 
   it("an item no recipe uses has no sold figure, and halal beef says why in its own words", () => {
@@ -382,6 +382,10 @@ describe("one row", () => {
     expect(halal.sold).toBeNull()
     expect(halal.basis).toBeNull()
     expect(halal.why).toBe("We can't tell how much was sold yet: the halal add-ons aren't linked to a recipe.")
+    // With an invoice line that cannot be read as well, both are said and bought is not shown.
+    const both = figureRow({ item: ITEMS[1], recipe: "none", recipeWhy: "We can't tell how much was sold yet.", bought: { onFile: true, qty: 240, spend: 0, unreadable: ["Premier Meats, 2 Nov"] }, sold: 0, opening: none, closing: none, weeks: 4 })
+    expect(both.bought).toBeNull()
+    expect(both.why).toBe("We can't tell how much was sold yet. A line on the Premier Meats, 2 Nov invoice can't be read as an amount, so bought is not known.")
   })
 
   it("totals add up over the rows that have a difference and a price", () => {
@@ -610,7 +614,7 @@ describe("a week", () => {
     expect(rolls.bought).toBeNull()
     expect(rolls.state).toBe("bill_unit")
     expect(rolls.basis).toBeNull()
-    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice can't be read as an amount, so bought is not known.")
     expect(rolls.spend).toBe(20)
     expect(row(s.company.rows, "rolls").bought).toBeNull()
     expect(row(s.company.rows, "rolls").state).toBe("bill_unit")

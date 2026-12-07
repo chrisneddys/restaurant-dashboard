@@ -159,15 +159,20 @@ function Head({ view, asked }: { view: BvsView; asked: string | null }) {
   )
 }
 
-/** "1 invoice waiting to be checked ($1,406) and 7 rejected ($6,150) are left out." Empty when there are none. */
+/**
+ * "For the items on this list, 1 invoice waiting to be checked ($852 of them)
+ * and 1 rejected ($2,199 of them) are left out." Only invoices with a line
+ * for one of these items, and only those lines' dollars: not every rejected
+ * invoice in the span. Empty when there are none.
+ */
 function leftOutSay(scope: BvsScope): string {
   const { waiting, rejected } = scope.leftOut
   const parts = [
-    waiting.bills > 0 ? `${waiting.bills} ${waiting.bills === 1 ? "invoice" : "invoices"} waiting to be checked (${usd(waiting.spend)})` : null,
-    rejected.bills > 0 ? `${rejected.bills} rejected (${usd(rejected.spend)})` : null,
+    waiting.bills > 0 ? `${waiting.bills} ${waiting.bills === 1 ? "invoice" : "invoices"} waiting to be checked (${usd(waiting.spend)} of them)` : null,
+    rejected.bills > 0 ? `${rejected.bills} rejected (${usd(rejected.spend)} of them)` : null,
   ].filter((p): p is string => p !== null)
   if (parts.length === 0) return ""
-  return ` ${parts.join(" and ")} ${waiting.bills + rejected.bills === 1 ? "is" : "are"} left out.`
+  return ` For the items on this list, ${parts.join(" and ")} ${waiting.bills + rejected.bills === 1 ? "is" : "are"} left out.`
 }
 
 /** The missing inventory every row shares is said once, in the note under the answer. */
@@ -187,7 +192,8 @@ function happened(r: BvsRow): string {
     : ""
   // The missing inventory most rows share is said once, over the list.
   const why = r.why && !isMissingInventory(r) ? r.why : ""
-  return [said, where, why, rejected].filter(Boolean).join(" ") || "Nothing bought or sold."
+  const free = r.noCharge ? `Bought includes ${r.noCharge.kitchen} at no charge.` : ""
+  return [said, where, free, why, rejected].filter(Boolean).join(" ") || "Nothing bought or sold."
 }
 
 function difference(r: BvsRow): string {

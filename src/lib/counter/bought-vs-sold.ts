@@ -439,6 +439,8 @@ export type BvsRow = {
   mostly: string | null
   /** Rejected bills for this item dated in the span ("Premier Meat Company, 19 Nov"). Not in `bought`. */
   rejectedBills: string[]
+  /** Of `bought`, what came on invoice lines charged $0: free goods are stock, and are said. Null when none. */
+  noCharge: Amount | null
 }
 
 export type BoughtRead = {
@@ -450,6 +452,8 @@ export type BoughtRead = {
   unreadable: string[]
   /** Rejected bills for the item dated in the span. Said, never added in. */
   rejected?: string[]
+  /** Of `qty`, what is on lines charged $0. */
+  freeQty?: number
 }
 
 const SHELF_WHY: Record<Exclude<ShelfRead["kind"], "counted">, (which: string) => string> = {
@@ -496,6 +500,7 @@ export function figureRow(input: {
   // One week of bought against sold is a delivery date, not a finding.
   const diff = !gap && bought && sold && input.weeks >= FLOW_WEEKS ? amount(bought.qty - sold.qty) : null
 
+  const unreadableWhy = `A line on the ${listWords(unreadable)} ${unreadable.length === 1 ? "invoice" : "invoices"} can't be read as an amount, so bought is not known.`
   let state: BvsState
   let why: string | null = null
   if (input.recipe === "none") {
@@ -506,7 +511,7 @@ export function figureRow(input: {
     why = "A recipe has a line for it in a unit we can't convert, so sold is not known."
   } else if (unreadable.length > 0) {
     state = "bill_unit"
-    why = `A line on the ${listWords(unreadable)} ${unreadable.length === 1 ? "invoice" : "invoices"} is in a unit we can't convert, so bought is not known.`
+    why = unreadableWhy
   } else if (!bought) {
     state = "no_bills"
     why = input.billsWhy ?? "No invoices on file."
@@ -522,6 +527,8 @@ export function figureRow(input: {
   } else {
     state = "compared"
   }
+  // Two unknowns on one row are both said: no sold figure does not excuse a missing bought.
+  if ((state === "no_recipe" || state === "recipe_line") && unreadable.length > 0) why = `${why} ${unreadableWhy}`
   return {
     ingredientId: item.ingredientId,
     name: item.name,
@@ -542,6 +549,7 @@ export function figureRow(input: {
     weekly: diff && !gap && input.weekly ? { ...input.weekly, said: weeklySaid(input.weekly, amount) } : null,
     mostly: null,
     rejectedBills: input.bought.rejected ?? [],
+    noCharge: bought && (input.bought.freeQty ?? 0) > 0 ? amount(input.bought.freeQty!) : null,
   }
 }
 
@@ -644,6 +652,8 @@ export type BillLine = {
   status: "counted" | "waiting" | "rejected"
   /** How the bill is named in a sentence: "Sysco, 25 Nov". */
   label: string
+  /** A line with a quantity and a $0 total: counted as bought, and said. */
+  free?: boolean
 }
 
 export type CountRef = { id: string; at: string; by: string | null }
@@ -660,7 +670,12 @@ export type BvsScope = {
   totals: BvsTotals
   opening: CountRef | null
   closing: CountRef | null
-  /** Bills in the span left out of bought, and what their lines for these items come to. */
+  /**
+   * Bills in the span left out of bought. Only bills with a line for an item
+   * on the inventory list are counted, and `spend` is only those lines: a
+   * rejected invoice for napkins is not here, and a rejected $2,000 invoice
+   * with $300 of beef on it is here as $300.
+   */
   leftOut: { waiting: { bills: number; spend: number }; rejected: { bills: number; spend: number } }
 }
 
@@ -694,7 +709,7 @@ function countIn(counts: ReadonlyArray<CountMark>, storeId: string, from: Date, 
   return best
 }
 
-type BoughtPart = Omit<BoughtRead, "onFile" | "rejected"> & { rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
+type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & { freeQty: number; rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
 
 /**
  * One span of inventory weeks (`from` Monday 4 am to `to` Monday 4 am), for
@@ -751,7 +766,7 @@ export function buildSpan(input: {
   }
 
   const boughtIn = (storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart => {
-    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
+    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], freeQty: 0, rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
     for (const b of input.bills) {
       if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
       if (b.status !== "counted") {
@@ -763,7 +778,10 @@ export function buildSpan(input: {
       out.spend += b.spend
       if (b.qty == null) {
         if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
-      } else out.qty += b.qty
+      } else {
+        out.qty += b.qty
+        if (b.free) out.freeQty += b.qty
+      }
     }
     return out
   }
@@ -837,7 +855,7 @@ export function buildSpan(input: {
         item,
         recipe: recipeOf(item.ingredientId),
         recipeWhy: input.recipeWhy?.get(item.ingredientId),
-        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, rejected: b.rejected },
+        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, rejected: b.rejected, freeQty: b.freeQty },
         weekly: p.cut ? undefined : weeklyOf([s.id], item.ingredientId),
         sold: p.use.get(item.ingredientId) ?? 0,
         opening: shelfOf(p.c.opening, item.ingredientId),
@@ -866,10 +884,11 @@ export function buildSpan(input: {
   const companyRows = items.map((item) => {
     const id = item.ingredientId
     const rejected: string[] = []
-    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected }
+    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected, freeQty: 0 }
     let sold = 0
     const add = (b: BoughtPart) => {
       bought.qty += b.qty
+      bought.freeQty = (bought.freeQty ?? 0) + b.freeQty
       bought.spend += b.spend
       for (const label of b.unreadable) if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
       for (const label of b.rejected) if (!rejected.includes(label)) rejected.push(label)

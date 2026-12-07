@@ -41,7 +41,7 @@ type CountRow = {
   lines: Array<{ canonicalIngredientId: string; qtyInRecipeUnit: number; nativeUnit: string | null }>
 }
 let counts: CountRow[] = []
-let bills: Array<{ canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; invoice: { id: string; storeId: string | null; invoiceDate: Date; status: string; vendorName: string } }> = []
+let bills: Array<{ canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; unitPrice: number; invoice: { id: string; storeId: string | null; invoiceDate: Date; status: string; vendorName: string } }> = []
 let sold: Array<{ storeId: string; seg: number; canceled: boolean; name: string; qty: number }> = []
 let addOns: Array<{ storeId: string; seg: number; canceled: boolean; parentName: string; skuId: string | null; name: string; subHeader: string | null; uses: number }> = []
 let stores = [{ id: GL, name: "Chris N Eddys - Glendale", isActive: true }, { id: HW, name: "Chris N Eddys - Hollywood", isActive: true }]
@@ -106,7 +106,7 @@ async function load(picked: string | null = "2026-11-23"): Promise<BvsView> {
 const rowOf = (rows: BvsView["company"]["rows"], id: string) => rows.find((r) => r.ingredientId === id)!
 let billNo = 0
 const bill = (storeId: string | null, id: string, day: string, quantity: number, unit: string | null = "CS", status = "MATCHED") => ({
-  canonicalIngredientId: id, quantity, unit, extendedPrice: 100,
+  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, unitPrice: 10,
   invoice: { id: `inv_${billNo++}`, storeId, invoiceDate: new Date(`${day}T00:00:00Z`), status, vendorName: "Sysco" },
 })
 
@@ -273,13 +273,29 @@ describe("what is not known", () => {
     expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.status).toBeUndefined()
   })
 
-  it("a line nothing was charged for is not a delivery, whatever its unit", async () => {
-    bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), bill(HW, "beef", "2026-11-02", 5.09, "CS")]
+  it("a quantity of nothing is not a delivery; a quantity at $0 is stock, and is said", async () => {
+    bills = [bill(HW, "rolls", "2026-11-10", 10), bill(HW, "rolls", "2026-11-11", 0), bill(HW, "rolls", "2026-11-12", 6)]
     bills[1].extendedPrice = 0
+    bills[2].extendedPrice = 0
+    const v = await load(null)
+    const rolls = rowOf(v.stores[1].rows, "rolls")
+    // 10 cases paid for and 6 free; the zero-quantity line is neither.
+    expect(rolls.bought?.qty).toBe(16 * 72)
+    expect(rolls.noCharge).toMatchObject({ qty: 6 * 72, kitchen: "6 cases" })
+    expect(rolls.spend).toBe(100)
+  })
+
+  it("a $0 line that reads as a mistake makes bought unknown and names the invoice, never dropped", async () => {
+    // The price per pound taken as the quantity: 5.09 at $5.09, charged nothing.
+    bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), { ...bill(HW, "beef", "2026-11-02", 5.09, "LB"), extendedPrice: 0, unitPrice: 5.09 }]
     const v = await load(null)
     const beef = rowOf(v.stores[1].rows, "beef")
-    expect(beef.bought?.qty).toBe(59.32)
-    expect(beef.state).not.toBe("bill_unit")
+    expect(beef.bought).toBeNull()
+    expect(beef.state).toBe("bill_unit")
+    expect(beef.why).toBe("A line on the Sysco, 2 Nov invoice can't be read as an amount, so bought is not known.")
+    // A free line in a unit that will not convert is unknown too.
+    bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), { ...bill(HW, "beef", "2026-11-03", 2, "CS"), extendedPrice: 0 }]
+    expect(rowOf((await load(null)).stores[1].rows, "beef").bought).toBeNull()
   })
 
   it("four weeks carry bought and sold week by week", async () => {
@@ -297,7 +313,7 @@ describe("what is not known", () => {
     const rolls = rowOf(v.stores[1].rows, "rolls")
     expect(rolls.bought).toBeNull()
     expect(rolls.basis).toBeNull()
-    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice is in a unit we can't convert, so bought is not known.")
+    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice can't be read as an amount, so bought is not known.")
   })
 
   it("keeps the halal add-ons rung per store, and takes nothing off regular beef for them", async () => {

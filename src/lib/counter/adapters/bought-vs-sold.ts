@@ -272,6 +272,7 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
             quantity: true,
             unit: true,
             extendedPrice: true,
+            unitPrice: true,
             invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
           },
         }),
@@ -288,10 +289,15 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
   for (const l of billRows) {
     const id = l.canonicalIngredientId
     if (!id || !l.invoice.invoiceDate) continue
-    // A line nothing was charged for is not a delivery: bills carry rows of
-    // $0 (a price list line, a quantity of nothing), some in a unit that
-    // would not convert and would wrongly make bought unknown.
-    if (l.extendedPrice === 0) continue
+    // A quantity of nothing was ordered and not shipped: not a delivery.
+    if (l.quantity === 0) continue
+    // A quantity at $0 is kept, never dropped. Free goods are stock, so they
+    // count where the unit converts, and the row says so. One that reads as a
+    // mistake (the quantity is the line's own unit price: the price per pound
+    // taken as a quantity) is not believed: bought is unknown and the invoice
+    // is named, as for a line whose unit will not convert.
+    const free = l.extendedPrice === 0
+    const misread = free && l.unitPrice > 0 && l.quantity === l.unitPrice
     const unit = units.get(id)!
     bills.push({
       invoiceId: l.invoice.id,
@@ -300,7 +306,8 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       storeId: l.invoice.storeId,
       ingredientId: id,
       day: l.invoice.invoiceDate.toISOString().slice(0, 10),
-      qty: convertDelivered(l.quantity, l.unit ?? unit, unit, packs.get(id)),
+      qty: misread ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, packs.get(id)),
+      free,
       spend: l.extendedPrice,
     })
   }
