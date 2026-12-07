@@ -1,22 +1,34 @@
 import { describe, it, expect } from "vitest"
 import {
   NAV_GROUPS, navById, isActive, type NavId,
-  COUNT_TABS, CHECKS_TABS, INVOICES_TABS, INGREDIENT_TABS, INVENTORY_TABS,
+  COUNT_TABS, CHECKS_TABS, INVOICES_TABS, INGREDIENT_TABS, INVENTORY_TABS, PAST_COUNTS_HREF,
 } from "@/lib/counter/nav"
 
 describe("one door per destination", () => {
   it("lights Inventory on the past-counts pages that used to be Stock on hand's", () => {
-    expect(isActive(navById("count"), "/dashboard/count/shelf")).toBe(true)
-    expect(isActive(navById("count"), "/dashboard/operations/inventory/counts")).toBe(true)
+    expect(isActive(navById("count"), "/dashboard/count/items")).toBe(true)
+    expect(isActive(navById("count"), PAST_COUNTS_HREF)).toBe(true)
     expect(isActive(navById("count"), "/dashboard/operations/vendors")).toBe(false)
   })
 
   it("names no two tabs the same across the families an owner moves between", () => {
     const labels = [...COUNT_TABS, ...CHECKS_TABS, ...INVOICES_TABS, ...INGREDIENT_TABS].map((t) => t.label)
-    expect(labels).toEqual(expect.arrayContaining(["Count report", "Checks report", "Price changes", "Ingredient prices"]))
+    expect(labels).toEqual(expect.arrayContaining(["Missing", "Checks report", "Price changes", "Ingredient prices"]))
     // Overview and Today are each family's landing tab and read fine twice.
     const named = labels.filter((l) => l !== "Overview" && l !== "Today")
     expect(new Set(named).size).toBe(named.length)
+  })
+
+  it("gives Inventory five tabs, in the owner's order, short enough for a phone", () => {
+    expect(COUNT_TABS.map((t) => t.label)).toEqual(["Summary", "Order", "Waste", "Missing", "Items"])
+    expect(COUNT_TABS.map((t) => t.href)).toEqual([
+      "/dashboard/count", "/dashboard/count/orders", "/dashboard/count/waste", "/dashboard/count/missing", "/dashboard/count/items",
+    ])
+    // Five across at 360 px: 31 letters in all, none over seven.
+    expect(Math.max(...COUNT_TABS.map((t) => t.label.length))).toBeLessThanOrEqual(7)
+    // Past counts is no longer a tab; the pages under it carry the same five.
+    expect(INVENTORY_TABS).toBe(COUNT_TABS)
+    expect(COUNT_TABS.some((t) => t.href === PAST_COUNTS_HREF)).toBe(false)
   })
 
   it("offers one way to start a count", () => {

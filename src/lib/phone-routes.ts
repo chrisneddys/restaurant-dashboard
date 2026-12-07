@@ -19,10 +19,13 @@ export const DESKTOP_TO_MOBILE: Record<string, string> = {
   // Inventory: the five tabs, the count walk and "Sizes & list", the desk
   // clients drawn in the phone shell.
   "/dashboard/count": "/m/count",
-  "/dashboard/count/shelf": "/m/count/shelf",
+  "/dashboard/count/items": "/m/count/items",
+  "/dashboard/count/missing": "/m/count/missing",
+  // The two tabs' old names (Shelf, Count report), straight to where they went.
+  "/dashboard/count/shelf": "/m/count/items",
   "/dashboard/count/walk": "/m/count/walk",
   "/dashboard/count/waste": "/m/count/waste",
-  "/dashboard/count/report": "/m/count/report",
+  "/dashboard/count/report": "/m/count/missing",
   "/dashboard/count/orders": "/m/count/orders",
   "/dashboard/count/setup": "/m/count/setup",
   "/dashboard/decisions": "/m/decisions",
@@ -43,7 +46,7 @@ export const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard/operations": "/m/operations",
   // "Stock on hand" folded into Inventory: its desk path lands on the phone's
   // Shelf directly rather than on a phone page that would redirect again.
-  "/dashboard/operations/inventory": "/m/count/shelf",
+  "/dashboard/operations/inventory": "/m/count/items",
   // Built on Counter with phone surfaces of their own, and unreachable from
   // their desk URL until they were listed here — the same lag Analytics, COGS
   // and Ask each had. Found by the fidelity suite's own landing assertion:

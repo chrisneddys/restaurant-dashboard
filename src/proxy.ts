@@ -29,13 +29,21 @@ const LEGACY_PATHS: Record<string, string> = {
   "/dashboard/operations/recipes": "/dashboard/recipes",
   // "Stock on hand" was a second rail item reading the same counts as
   // Inventory, minus the count list and the waste log. It folded into
-  // Inventory's Shelf; its "Start a count" into Inventory's count walk. The
-  // past-counts pages under it (`/counts`, `/counts/<id>`) still render, as
-  // Inventory's "Past counts" tab. A `?store=` carries over below.
-  "/dashboard/operations/inventory": "/dashboard/count/shelf",
+  // Inventory's Shelf (Items now); its "Start a count" into Inventory's count
+  // walk. The past-counts pages under it (`/counts`, `/counts/<id>`) still
+  // render, reached from Items and Missing. A `?store=` carries over below.
+  "/dashboard/operations/inventory": "/dashboard/count/items",
   "/dashboard/operations/inventory/count/new": "/dashboard/count/walk",
-  "/m/operations/inventory": "/m/count/shelf",
+  "/m/operations/inventory": "/m/count/items",
   "/m/operations/inventory/count/new": "/m/count/walk",
+  // Inventory went from six tabs to five (2026-12-06): Summary, Order, Waste,
+  // Missing, Items. Shelf became Items and Count report became Missing. The
+  // old addresses are saved in bookmarks and still linked from the count's
+  // own done screen, so they forward, query kept.
+  "/dashboard/count/shelf": "/dashboard/count/items",
+  "/dashboard/count/report": "/dashboard/count/missing",
+  "/m/count/shelf": "/m/count/items",
+  "/m/count/report": "/m/count/missing",
   "/m/settings": "/m/more",
 }
 

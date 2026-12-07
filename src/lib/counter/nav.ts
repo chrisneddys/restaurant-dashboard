@@ -225,22 +225,30 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * Inventory — what to order first, then the shelf line by line, the draft
- * order, waste, and where food went. Two pages hang off these and are not
- * tabs: the count itself (`/dashboard/count/walk`, opened by the pinned
- * "Count <store>" button) and "Sizes & list" (`/dashboard/count/setup`,
- * reached from Shelf and from every "Set sizes" button).
+ * Inventory — five tabs, each one question (owner-approved 2026-12-06):
+ * Summary (does what we bought match what we sold), Order (what to buy),
+ * Waste (what was thrown out), Missing (where food went between two counts)
+ * and Items (every item, how it is counted, what the last count found).
+ *
+ * Five is the limit (DESIGN.md "Page layout"), and each label fits a 360 px
+ * phone. Pages that hang off these and are not tabs: the count itself
+ * (`/dashboard/count/walk`), "Sizes & list" (`/dashboard/count/setup`) and one
+ * item's page, all reached from Items; and every past count
+ * (`PAST_COUNTS_HREF`), reached from Items and Missing.
+ *
+ * Shelf and Count report were tabs until then; their addresses forward to
+ * Items and Missing (`src/proxy.ts`).
  */
 export const COUNT_TABS: readonly SubNavItem[] = [
   { label: "Summary", href: "/dashboard/count" },
-  { label: "Shelf", href: "/dashboard/count/shelf" },
   { label: "Order", href: "/dashboard/count/orders" },
   { label: "Waste", href: "/dashboard/count/waste" },
-  { label: "Count report", href: "/dashboard/count/report" },
-  // Every count, open and finished, and each one line by line. It was a tab
-  // of "Stock on hand" and was kept when that page folded into this one.
-  { label: "Past counts", href: "/dashboard/operations/inventory/counts" },
+  { label: "Missing", href: "/dashboard/count/missing" },
+  { label: "Items", href: "/dashboard/count/items" },
 ] as const
+
+/** Every count, open and finished, and each one line by line. A tab until the five-tab rebuild. */
+export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
 
 /** Invoices — the worklist, the full list, and what the prices did. */
 export const INVOICES_TABS: readonly SubNavItem[] = [
@@ -324,7 +332,7 @@ export const VENDOR_TABS: readonly SubNavItem[] = [
  * The past-counts pages under `/dashboard/operations/inventory/` carry
  * Inventory's own bar. They used to carry "On hand · Counts · Start a count",
  * a second family with a second way to start a count; "Stock on hand" now
- * redirects to the Shelf and "Start a count" to the count walk (`src/proxy.ts`).
+ * redirects to Items and "Start a count" to the count walk (`src/proxy.ts`).
  */
 export const INVENTORY_TABS: readonly SubNavItem[] = COUNT_TABS
 

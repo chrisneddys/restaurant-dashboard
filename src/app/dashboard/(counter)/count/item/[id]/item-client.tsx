@@ -47,7 +47,7 @@ function NotOnList() {
   return (
     <NotYetBox title="Not on the count list">
       <p>This item is not on your count list, or it was taken off it.</p>
-      <Link className="iv-btn iv-btn--sm" href={href("/dashboard/count/shelf")}>Open Shelf</Link>
+      <Link className="iv-btn iv-btn--sm" href={href("/dashboard/count/items")}>Open Items</Link>
     </NotYetBox>
   )
 }
@@ -100,7 +100,7 @@ function OneStore({ data, item, one }: { data: ItemView; item: Item; one: ItemOn
   const state = first?.state ?? "not_counted"
   return (
     <div className="inv-stack">
-      <Link className="iv-back" href={href(`/dashboard/count/shelf?store=${one.store.id}`)}>‹ Shelf · {one.store.name}</Link>
+      <Link className="iv-back" href={href(`/dashboard/count/items?store=${one.store.id}`)}>‹ Items · {one.store.name}</Link>
       <div className="iv-title">
         <div className="iv-title__h">
           <h2>{item.name}</h2>
@@ -302,7 +302,7 @@ function AllStores({ data, item }: { data: ItemView; item: Item }) {
   const counted = data.byStore.filter((s) => s.why !== "not_counted").length
   return (
     <div className="inv-stack">
-      <Link className="iv-back" href={href("/dashboard/count/shelf")}>‹ Shelf</Link>
+      <Link className="iv-back" href={href("/dashboard/count/items")}>‹ Items</Link>
       <div className="iv-title">
         <div className="iv-title__h"><h2>{item.name}</h2></div>
         <span className="iv-mono">{item.areas} · all {n} stores</span>

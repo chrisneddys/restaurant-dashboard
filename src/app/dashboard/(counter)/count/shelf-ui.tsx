@@ -79,7 +79,7 @@ export function ShelfMap({
             {body}
           </button>
         ) : (
-          <Link key={a.id} className="iv-map__s" aria-label={label} href={href(`/dashboard/count/shelf?store=${shelf.id}#iv-sec-${a.id}`)}>
+          <Link key={a.id} className="iv-map__s" aria-label={label} href={href(`/dashboard/count/items?store=${shelf.id}#iv-sec-${a.id}`)}>
             {body}
           </Link>
         )

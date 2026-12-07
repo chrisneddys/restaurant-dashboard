@@ -6,6 +6,7 @@ import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ShelfData, ShelfLine, ShelfSections, StoreShelf } from "@/lib/counter/adapters/inventory-shelf"
+import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
 import { ALL_STORES, needsOrderNow, shelfCoverage } from "@/lib/counter/shelf-state"
 import { CountHead, StoreSwitch, money } from "../count-ui"
 import { ItemLink } from "../picture-ui"
@@ -13,25 +14,31 @@ import { DaysBar, Fresh, Legend, MiniMap, NotYet, PinnedActions, ShelfMap, State
 import { Answer, Status } from "@/components/counter/ui"
 
 /**
- * Inventory — Shelf. The shelf map, then the last count line by line in the
+ * Inventory — Items (the Shelf tab until the five-tab rebuild). The shelf map,
+ * then every item on the count list with its last count, line by line in the
  * sheet's own sections: what was typed, what that comes to where the sizes
  * are known, how long it lasts where something uses it, and what was typed
  * on the count before. A line the app cannot value says "Not valued yet" and
  * why. A row opens the item's own page. With every store picked it is
  * the three maps side by side.
  */
-export function ShelfClient({ sections }: { sections: SectionSources<ShelfSections> }) {
-  usePageChrome({ leaf: "Shelf" })
+export function ItemsClient({ sections }: { sections: SectionSources<ShelfSections> }) {
+  usePageChrome({ leaf: "Items" })
   const { pending } = useCounterTransition()
+  const href = useSurfaceHref()
   return (
     <>
-      <CountHead sub="The last count, line by line" />
-      <Section bare title="Shelf" data={sections.shelf} pending={pending}>
+      <CountHead sub="Every item, and what the last count found" />
+      <Section bare title="Items" data={sections.shelf} pending={pending}>
         {(d) =>
           d ? (
             <>
               <StoreSwitch data={d} allView />
               {d.view === ALL_STORES ? <AllShelves data={d} /> : <OneShelf key={d.shelves[0].id} data={d} shelf={d.shelves[0]} />}
+              {/* Past counts was a tab of its own until Inventory went to five. */}
+              <p className="iv-quiet iv-pad">
+                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>Past counts, line by line</Link>
+              </p>
             </>
           ) : null
         }
@@ -84,7 +91,7 @@ function OneShelf({ data, shelf }: { data: ShelfData; shelf: StoreShelf }) {
   if (shelf.lines.length === 0) {
     return (
       <div className="iv iv--shelf">
-        <section className="iv-card iv-lead" aria-label="Shelf">
+        <section className="iv-card iv-lead" aria-label="Items">
           <div className="iv-lead__n iv-lead__n--text"><strong>No count list yet</strong></div>
           <Answer>Pick what you count and how it comes in, once, and it is here every week.</Answer>
           <Link className="iv-btn iv-btn--primary" href={href("/dashboard/count/setup")}>Set up the count list</Link>
@@ -243,7 +250,7 @@ function AllShelves({ data }: { data: ShelfData }) {
               {freshSay(s)}{s.lastCount ? "." : ""}
             </p>
             <div className="iv-store__btns">
-              <Link className="iv-btn iv-btn--sm" href={href(`/dashboard/count/shelf?store=${s.id}`)}>Open {s.name} shelf</Link>
+              <Link className="iv-btn iv-btn--sm" href={href(`/dashboard/count/items?store=${s.id}`)}>Open {s.name} shelf</Link>
             </div>
           </section>
         ))}

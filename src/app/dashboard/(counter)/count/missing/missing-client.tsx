@@ -9,27 +9,40 @@ import type { GapRow, ReportData } from "@/lib/counter/adapters/count"
 import type { ReportPictureSections, ReportView } from "@/lib/counter/adapters/inventory-report"
 import type { SwitcherSections } from "@/lib/counter/adapters/inventory-shelf"
 import { biggestShort, gapVerdict, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
+import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
 import { barShares } from "@/lib/counter/waste-picture"
 import { CountHead, money } from "../count-ui"
 import { Bars, Hero, ItemLink, TwoBars, VerdictPill, q, type BarRow } from "../picture-ui"
 import { Answer, Status } from "@/components/counter/ui"
 
 /**
- * Inventory — Report. The picture first: what went missing between two
+ * Inventory — Missing (the Count report tab until the five-tab rebuild). The
+ * picture first: what went missing between two
  * counts, how much of the list that covers, and each item that is off as two
  * bars (should have, counted), biggest gap first. The working — last count +
  * delivered − what sales used − what was logged = should have — is folded
  * under it, with how often each item is ordered. With every store picked it
  * is the same figure per store. One client for the desk and the phone.
  */
-export function ReportClient({ sections }: { sections: SectionSources<ReportPictureSections & SwitcherSections> }) {
-  usePageChrome({ leaf: "Report" })
+export function MissingClient({ sections }: { sections: SectionSources<ReportPictureSections & SwitcherSections> }) {
+  usePageChrome({ leaf: "Missing" })
   const { pending } = useCounterTransition()
+  const href = useSurfaceHref()
   return (
     <>
       <CountHead sub="What should be on the shelf, what was, and where the difference went" switcher={sections.switcher} allView />
-      <Section bare title="Report" data={sections.report} pending={pending}>
-        {(d) => (d ? <div className="iv-c">{d.one ? <OneStore data={d.one} /> : <AllStores data={d} />}</div> : null)}
+      <Section bare title="Missing" data={sections.report} pending={pending}>
+        {(d) =>
+          d ? (
+            <div className="iv-c">
+              {d.one ? <OneStore data={d.one} /> : <AllStores data={d} />}
+              {/* Past counts was a tab of its own until Inventory went to five. */}
+              <p className="iv-quiet iv-pad">
+                <Link className="iv-link" href={href(PAST_COUNTS_HREF)}>All counts, line by line</Link>
+              </p>
+            </div>
+          ) : null
+        }
       </Section>
     </>
   )
