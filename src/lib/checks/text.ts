@@ -43,6 +43,24 @@ export function pinTextBody(t: PinText): string {
   ].join("\n")
 }
 
+/** The inventory count's address, beside the store's check link. */
+export function countLink(checkLink: string): string {
+  return checkLink ? `${checkLink.replace(/\/$/, "")}/count` : ""
+}
+
+/** The "Text count link" message: the count link and the PIN that opens it. */
+export function countTextBody(t: PinText): string {
+  return [
+    `Hi ${t.firstName}, please do the inventory count for ${t.storeName}.`,
+    `Open ${countLink(t.link)} and enter your PIN: ${t.pin}.`,
+    "Count what is on the shelf, one item at a time. It saves as you go.",
+    "",
+    `Hola ${t.firstName}, por favor haz el conteo de inventario de ${t.storeName}.`,
+    `Abre ${countLink(t.link)} y escribe tu PIN: ${t.pin}.`,
+    "Cuenta lo que hay en el estante, un artículo a la vez. Se guarda solo.",
+  ].join("\n")
+}
+
 /** The how-to guide's address, beside the store's check link. */
 export function howToLink(checkLink: string): string {
   return checkLink ? `${checkLink.replace(/\/$/, "")}/how` : ""

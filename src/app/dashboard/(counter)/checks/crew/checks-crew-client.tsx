@@ -6,13 +6,14 @@ import {
   addCrewMember,
   emailCrewPin,
   setCrewActive,
+  setCrewCanCount,
   syncStoreCrew,
   updateCrewMember,
   type ActionResult,
 } from "@/lib/counter/actions/checks"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CrewData, CrewRow, CrewSections } from "@/lib/counter/adapters/checks"
-import { formatUsPhone, howToTextBody, pinTextBody, smsHref } from "@/lib/checks/text"
+import { countTextBody, formatUsPhone, howToTextBody, pinTextBody, smsHref } from "@/lib/checks/text"
 import { ChecksHead, OutcomeLine, StorePicker, type Outcome } from "../checks-ui"
 import { actMarks, useAct } from "@/components/counter/ui"
 
@@ -175,6 +176,7 @@ function CrewLine({
         <b>{c.name}</b>
         {c.email && <div className="ck-meta">{c.email}</div>}
         {c.phone && <div className="ck-meta">{formatUsPhone(c.phone)}</div>}
+        {c.active && c.canCount && <div className="ck-meta">Counts inventory</div>}
       </td>
       <td>
         {c.active && c.pin ? (
@@ -221,6 +223,27 @@ function CrewLine({
               title="Opens Messages with a link to the how-to guide (it saves as a PDF) and the check link. No PIN in it."
             >
               Text how-to
+            </a>
+          )}
+          {c.active && c.pin && (
+            <button
+              {...marks("count")}
+              type="button"
+              className="ck-link"
+              disabled={busy}
+              title={c.canCount ? "Their PIN stops opening the inventory count." : "Their PIN will open the inventory count link."}
+              onClick={() => run(() => setCrewCanCount({ crewId: c.id, canCount: !c.canCount }), undefined, "count")}
+            >
+              {c.canCount ? "Stop inventory" : "Allow inventory"}
+            </button>
+          )}
+          {c.active && c.pin && c.canCount && c.phone && checkLink && (
+            <a
+              className="ck-link"
+              href={smsHref(c.phone, countTextBody({ firstName: c.firstName, storeName, pin: c.pin, link: checkLink }))}
+              title="Opens Messages with the inventory count link and their PIN filled in. You press send."
+            >
+              Text count link
             </a>
           )}
           <button type="button" className="ck-link" onClick={() => setEditing(true)}>

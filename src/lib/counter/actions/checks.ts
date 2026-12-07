@@ -494,6 +494,29 @@ export async function setCrewActive(input: { crewId: string; active: boolean }):
   }
 }
 
+/**
+ * Lets this person count inventory with their PIN at the store's count link
+ * (`/checks/<code>/count`), or stops it. Off for everyone until the owner
+ * turns it on. Switching it off takes effect on their next save: the count
+ * routes re-read this on every request.
+ */
+export async function setCrewCanCount(input: { crewId: string; canCount: boolean }): Promise<ActionResult> {
+  try {
+    const crew = await crewInAccount(input.crewId)
+    if (input.canCount && (!crew.active || !crew.pin)) {
+      return { ok: false, error: "Turn this person on first, so they have a PIN" }
+    }
+    await prisma.crewMember.update({ where: { id: crew.id }, data: { canCount: Boolean(input.canCount) } })
+    await revalidateChecks()
+    return {
+      ok: true,
+      message: input.canCount ? `${crew.firstName} can count inventory.` : `${crew.firstName} can no longer count inventory.`,
+    }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
 export async function emailCrewPin(input: { crewId: string }): Promise<ActionResult> {
   try {
     const crew = await crewInAccount(input.crewId)

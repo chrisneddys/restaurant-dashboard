@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+/**
+ * What the crew count sends to a phone. It is blind: the item, its picture
+ * and the boxes to fill in, never an amount to copy.
+ */
+
+const db = vi.hoisted(() => ({ stockCount: { findFirst: vi.fn() }, crewMember: { findFirst: vi.fn() } }))
+vi.mock("@/lib/prisma", () => ({ prisma: db }))
+const countItems = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/counter/adapters/count", () => ({ countItems }))
+
+import { countName, countPhoto, loadCrewCount } from "@/lib/checks/count"
+import { countLink, countTextBody } from "@/lib/checks/text"
+
+const store = { id: "s1", name: "Glendale", accountId: "acc1" }
+
+const beef = {
+  id: "ci-beef",
+  area: "fridge",
+  canonicalIngredientId: "ing-beef",
+  layers: [
+    { label: "Cases", qty: 80.4, of: "lb", per: 80.4, quarters: true },
+    { label: "Chubs", qty: 0, of: "lb", per: 0, quarters: false, unsized: true },
+    { label: "Trays of patties", qty: 19.125, of: "lb", per: 19.125, quarters: true },
+  ],
+  canonicalIngredient: { name: "ground beef fine grnd 73/27 creekstone", recipeUnit: "lb", costPerRecipeUnit: 4.2 },
+}
+const rolls = {
+  id: "ci-rolls",
+  area: "frozen",
+  canonicalIngredientId: "ing-rolls",
+  layers: [
+    { label: "Cases", qty: 9, of: "Bags", per: 72, quarters: false },
+    { label: "Bags", qty: 8, of: "each", per: 8, quarters: false },
+  ],
+  canonicalIngredient: { name: "martins bread potato roll sandwich 3.5 inch", recipeUnit: "each", costPerRecipeUnit: 0.4 },
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  countItems.mockResolvedValue([rolls, beef])
+  db.stockCount.findFirst.mockResolvedValue(null)
+})
+
+describe("loadCrewCount", () => {
+  it("lists each item with its boxes, in the units people count in", async () => {
+    const view = await loadCrewCount(store)
+    expect(view.countId).toBeNull()
+    const [r, b] = view.items
+    expect(r.boxes).toEqual([
+      { label: "Cases", holds: "9 Bags", quarters: false },
+      { label: "Bags", holds: null, quarters: false },
+    ])
+    // A weight is not something to count by: no "holds 80.4 lb" on the phone.
+    expect(b.boxes).toEqual([
+      { label: "Cases", holds: null, quarters: true },
+      { label: "Chubs", holds: null, quarters: false },
+      { label: "Trays of patties", holds: null, quarters: true },
+    ])
+    expect(r.photo).toBe("/count-photos/rolls.jpg")
+    expect(b.areaLabel).toBe("Refrigeration")
+  })
+
+  it("is blind: no cost, expected amount, last count or recipe-unit total reaches the phone", async () => {
+    const view = await loadCrewCount(store)
+    const text = JSON.stringify(view)
+    expect(text).not.toMatch(/cost|expected|estimat|last|per"|80\.4|19\.125|4\.2/i)
+    expect(Object.keys(view.items[0]).sort()).toEqual(["area", "areaLabel", "boxes", "id", "name", "photo", "values"])
+  })
+
+  it("puts back what is already saved on this store's open count", async () => {
+    db.stockCount.findFirst.mockResolvedValue({
+      id: "count1",
+      lines: [{ breakdown: { "ci-rolls": [2, 5], "ci-beef": [1] } }],
+    })
+    const view = await loadCrewCount(store)
+    expect(view.countId).toBe("count1")
+    expect(view.items[0].values).toEqual([2, 5])
+    // Beef has three boxes; a saved row of one no longer fits and is not shown.
+    expect(view.items[1].values).toBeNull()
+    const where = db.stockCount.findFirst.mock.calls[0][0].where
+    expect(where).toMatchObject({ storeId: "s1", store: { accountId: "acc1" }, status: "IN_PROGRESS" })
+  })
+
+  it("leaves out an item with no recipe unit", async () => {
+    countItems.mockResolvedValue([{ ...rolls, canonicalIngredient: { ...rolls.canonicalIngredient, recipeUnit: null } }])
+    expect((await loadCrewCount(store)).items).toEqual([])
+  })
+})
+
+describe("countPhoto", () => {
+  it("matches the short list by invoice name, and has none for the rest", () => {
+    expect(countPhoto("ground beef 73/27 halal creekstone")).toBe("/count-photos/beef.jpg")
+    expect(countPhoto("soda sprite mexican glass crv inc")).toBe("/count-photos/sprite.jpg")
+    expect(countPhoto("chris & eddy's house sauce cup 1.5 oz")).toBe("/count-photos/saucecup.jpg")
+    expect(countPhoto("greeno cup pet 20 oz c&d pet")).toBe("/count-photos/cups.jpg")
+    expect(countPhoto("syrup coca cola classic")).toBeNull()
+  })
+})
+
+describe("countName", () => {
+  it("tells apart items that would otherwise read alike", () => {
+    expect(countName("ground beef 73/27 halal creekstone")).toBe("Halal ground beef")
+    expect(countName("ground beef fine grnd 73/27 creekstone")).toBe("Ground beef")
+    expect(countName("syrup coca cola classic")).toBe("Coke syrup")
+    expect(countName("syrup coca cola zero sugar")).toBe("Coke Zero syrup")
+    expect(countName("american cheese yellow 160")).toBe("American cheese")
+  })
+})
+
+describe("the count text message", () => {
+  it("carries the count link and the PIN, in English and Spanish", () => {
+    expect(countLink("https://x.test/checks/glendale-abc123/")).toBe("https://x.test/checks/glendale-abc123/count")
+    expect(countLink("")).toBe("")
+    const body = countTextBody({ firstName: "Ana", storeName: "Glendale", pin: "4829", link: "https://x.test/checks/glendale-abc123" })
+    expect(body).toContain("https://x.test/checks/glendale-abc123/count")
+    expect(body).toContain("4829")
+    expect(body).toContain("Hola Ana")
+  })
+})
