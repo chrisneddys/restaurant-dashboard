@@ -25,7 +25,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const store: Record<string, string> = sp.store ? { store: sp.store } : {}
   if (sp.walk === "1") redirect(`/m/count/walk?${new URLSearchParams({ ...store, walk: "1" })}`)
   if (sp.week !== undefined || sp.view !== undefined) {
-    const q = new URLSearchParams(store).toString()
+    // The week rides along: Bought vs sold shows it. The by-store view is that screen's own bars now.
+    const q = new URLSearchParams({ ...store, ...(sp.week ? { week: sp.week } : {}) }).toString()
     redirect(`/m/count/bought${q ? `?${q}` : ""}`)
   }
 

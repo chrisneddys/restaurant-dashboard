@@ -37,6 +37,11 @@ describe.each([
     await expect(Page({ searchParams: Promise.resolve({}) })).rejects.toThrow(`REDIRECT ${to}`)
   })
 
+  it("sends an old Items link with one item open to that item's sheet on Bought vs sold", async () => {
+    if (!_old.endsWith("/items")) return
+    await expect(Page({ searchParams: Promise.resolve({ store: "s1", item: "i_beef" }) })).rejects.toThrow(new Error(`REDIRECT ${to}/bought?store=s1&item=i_beef`))
+  })
+
   it("keeps the query: a bookmarked store survives the hop", async () => {
     await expect(Page({ searchParams: Promise.resolve({ store: "a b", count: "c1" }) })).rejects.toThrow(`REDIRECT ${to}?store=a+b&count=c1`)
   })

@@ -47,8 +47,9 @@ describe.each([
   })
 
   it("sends a link to the old Summary tab on to Bought vs sold, with its store", async () => {
-    await expect(Page({ searchParams: Promise.resolve({ store: "store_a", week: "2026-11-23" }) })).rejects.toThrow(`REDIRECT ${base}/bought?store=store_a`)
-    await expect(Page({ searchParams: Promise.resolve({ view: "stores" }) })).rejects.toThrow(`REDIRECT ${base}/bought`)
+    // The week it showed rides along; the by-store view is that screen's own bars now.
+    await expect(Page({ searchParams: Promise.resolve({ store: "store_a", week: "2026-11-23" }) })).rejects.toThrow(new Error(`REDIRECT ${base}/bought?store=store_a&week=2026-11-23`))
+    await expect(Page({ searchParams: Promise.resolve({ view: "stores" }) })).rejects.toThrow(new Error(`REDIRECT ${base}/bought`))
     expect(h.home).not.toHaveBeenCalled()
   })
 

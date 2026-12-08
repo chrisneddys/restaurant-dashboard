@@ -13,5 +13,7 @@ export default async function ItemsRedirect({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  permanentRedirect(`/dashboard/count${carryQuery(await searchParams)}`)
+  const sp = await searchParams
+  // One item was open: its sheet on Bought vs sold. Otherwise, home.
+  permanentRedirect(`/dashboard/count${typeof sp.item === "string" ? "/bought" : ""}${carryQuery(sp)}`)
 }

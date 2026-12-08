@@ -11,12 +11,13 @@ export const dynamic = "force-dynamic"
  * Owners only. The store in `?store=` is picked on the page from the one
  * all-stores load; the account is the boundary.
  */
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
 
-  const sections = getInventoryBoughtSectionPromises({ accountId: session.user.accountId })
+  // `?week=` is one of the weeks the old Summary offered; left out, the last four together.
+  const sections = getInventoryBoughtSectionPromises({ accountId: session.user.accountId, week: (await searchParams).week })
 
   return (
     <>

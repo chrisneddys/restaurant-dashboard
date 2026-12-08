@@ -37,6 +37,11 @@ describe("Counter legacy redirects", () => {
     expect(items.pathname).toBe("/dashboard/count")
     expect(items.searchParams.get("store")).toBe("vannuys")
     expect(onPhone("/m/count/items?store=x").pathname).toBe("/m/count")
+    // One item was open on the old Items tab: its sheet on Bought vs sold, `?item=` kept.
+    const open = redirect("/dashboard/count/items?store=vannuys&item=i_beef")
+    expect(open.pathname).toBe("/dashboard/count/bought")
+    expect(Object.fromEntries(open.searchParams)).toEqual({ store: "vannuys", item: "i_beef" })
+    expect(onPhone("/m/count/items?item=i_beef").pathname).toBe("/m/count/bought")
     expect(onPhone("/dashboard/count/items").pathname).toBe("/m/count")
     expect(Object.fromEntries(shelf.searchParams)).toEqual({ store: "vannuys", show: "order" })
     const report = redirect("/dashboard/count/report?store=vannuys&count=c1")

@@ -13,5 +13,7 @@ export default async function PhoneItemsRedirect({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  permanentRedirect(`/m/count${carryQuery(await searchParams)}`)
+  const sp = await searchParams
+  // One item was open: its sheet on Bought vs sold. Otherwise, home.
+  permanentRedirect(`/m/count${typeof sp.item === "string" ? "/bought" : ""}${carryQuery(sp)}`)
 }

@@ -53,7 +53,12 @@ const LEGACY_PATHS: Record<string, string> = {
 }
 
 /** Where a legacy path goes, or null if it is not one. */
-function legacyTargetFor(path: string): string | null {
+function legacyTargetFor(path: string, query?: URLSearchParams): string | null {
+  // An old Items link with one item open goes to that item's sheet on Bought
+  // vs sold (`?item=` is kept with the rest of the query); without one, home.
+  const items = /^\/(dashboard|m)\/count\/items$/.exec(path)
+  if (items && query?.get("item")) return `/${items[1]}/count/bought`
+
   const flat = LEGACY_PATHS[path]
   if (flat) return flat
 
@@ -268,7 +273,7 @@ export default withAuth(
      * `/m/chat` was retired once the phone's Counter Ask grew the thread
      * history that was the whole reason for keeping it.
      */
-    const legacy = legacyTargetFor(path)
+    const legacy = legacyTargetFor(path, req.nextUrl.searchParams)
     if (legacy) {
       const destination = new URL(legacy, req.url)
       // The path-derived store wins; all other filters survive the redirect.
