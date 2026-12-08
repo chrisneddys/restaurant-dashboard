@@ -29,20 +29,25 @@ const LEGACY_PATHS: Record<string, string> = {
   "/dashboard/operations/recipes": "/dashboard/recipes",
   // "Stock on hand" was a second rail item reading the same counts as
   // Inventory, minus the count list and the waste log. It folded into
-  // Inventory's Shelf (Items now); its "Start a count" into Inventory's count
-  // walk. The past-counts pages under it (`/counts`, `/counts/<id>`) still
-  // render, reached from Items and Missing. A `?store=` carries over below.
-  "/dashboard/operations/inventory": "/dashboard/count/items",
+  // Inventory; its "Start a count" into Inventory's count walk. The
+  // past-counts pages under it (`/counts`, `/counts/<id>`) still render,
+  // reached from Not accounted for. A `?store=` carries over below.
+  "/dashboard/operations/inventory": "/dashboard/count",
   "/dashboard/operations/inventory/count/new": "/dashboard/count/walk",
-  "/m/operations/inventory": "/m/count/items",
+  "/m/operations/inventory": "/m/count",
   "/m/operations/inventory/count/new": "/m/count/walk",
-  // Inventory went from six tabs to five (2026-12-06): Summary, Order, Waste,
-  // Missing, Items. Shelf became Items and Count report became Missing. The
-  // old addresses are saved in bookmarks and still linked from the count's
-  // own done screen, so they forward, query kept.
-  "/dashboard/count/shelf": "/dashboard/count/items",
+  // Inventory went from six tabs to five (2026-12-06), then from tabs to a
+  // home list (2026-12-07): `/count` is the home, and bought against sold,
+  // which was the Summary tab at `/count`, is `/count/bought` (the home page
+  // itself forwards a `?week=` or `?view=` link there). Shelf became Items and
+  // Items went with the tabs: both open the home. Count report became Missing,
+  // which kept its address as "Not accounted for". The old addresses are saved
+  // in bookmarks, so they forward, query kept.
+  "/dashboard/count/shelf": "/dashboard/count",
+  "/dashboard/count/items": "/dashboard/count",
   "/dashboard/count/report": "/dashboard/count/missing",
-  "/m/count/shelf": "/m/count/items",
+  "/m/count/shelf": "/m/count",
+  "/m/count/items": "/m/count",
   "/m/count/report": "/m/count/missing",
   "/m/settings": "/m/more",
 }

@@ -1,24 +1,17 @@
-import { getServerSession } from "next-auth"
-import { redirect } from "next/navigation"
-import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getInventoryShelfSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
-import { ItemsClient } from "@/app/dashboard/(counter)/count/items/items-client"
+import { permanentRedirect } from "next/navigation"
+import { carryQuery } from "@/lib/counter/carry-query"
 
 export const dynamic = "force-dynamic"
 
-/** Inventory — Items on a phone: the desk client in the phone shell. */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string }> }) {
-  const session = await getServerSession(authOptions)
-  if (!session) redirect("/login")
-  if (!hasOwnerAccess(session.user.role)) redirect("/m/forbidden")
-  const sp = await searchParams
-
-  const sections = getInventoryShelfSectionPromises({ accountId: session.user.accountId, storeId: sp.store })
-
-  return (
-    <>
-      <ItemsClient sections={sections} />
-      <span hidden data-perf-ready="/m/count/items" />
-    </>
-  )
+/**
+ * `/m/count/items` — a redirect shim. The Items tab went with the five tabs (2026-12-07): Inventory opens on its home list, and one item's page is reached from the lines that name it.
+ * `src/proxy.ts` redirects this path before render, query kept; this page is
+ * the fallback if that map and the tree ever disagree.
+ */
+export default async function PhoneItemsRedirect({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  permanentRedirect(`/m/count${carryQuery(await searchParams)}`)
 }

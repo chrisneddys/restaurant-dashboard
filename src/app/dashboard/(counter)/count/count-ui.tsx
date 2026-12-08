@@ -4,12 +4,12 @@ import { useEffect, useRef, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PageHead, Section, SubNav, useSurfaceHref } from "@/components/counter"
-import { COUNT_TABS } from "@/lib/counter/nav"
+import { INVENTORY_BACK } from "@/lib/counter/nav"
 import { ALL_STORES } from "@/lib/counter/shelf-state"
 import type { SectionSource } from "@/lib/counter/section-data"
 import type { SwitcherData } from "@/lib/counter/adapters/inventory-shelf"
 
-/** Pieces shared by the Inventory tabs, desk and phone. */
+/** Pieces shared by the pages that hang off Inventory (the inventory walk, one item, sizes and list), desk and phone. */
 
 export function CountHead({
   sub,
@@ -29,14 +29,13 @@ export function CountHead({
   children?: ReactNode
 }) {
   const href = useSurfaceHref()
-  // The picked store rides along between tabs; without it the next tab falls
-  // back to the first store, and waste gets logged against the wrong one.
+  // The picked store rides back to Inventory's home with the reader.
   const store = useSearchParams().get("store")
   const q = store ? `?${new URLSearchParams({ store })}` : ""
   return (
     <>
       <PageHead title="Inventory" sub={sub}>
-        <SubNav items={COUNT_TABS.map((t) => ({ ...t, href: href(t.href + q), also: t.also?.map(href) }))} label="Inventory sections" />
+        <SubNav items={[{ ...INVENTORY_BACK, href: href(INVENTORY_BACK.href + q) }]} label="Inventory" />
         {children}
       </PageHead>
       {switcher !== undefined && (

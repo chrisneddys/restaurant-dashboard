@@ -227,31 +227,24 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * Inventory — five tabs, each one question (owner-approved 2026-12-06):
- * Summary (does what we bought match what we sold), Order (what to buy),
- * Waste (what was thrown out), Missing (where food went between two counts)
- * and Items (every item, how it is counted, what the last count found).
+ * Inventory has no tabs (owner-approved 2026-12-07; DESIGN.md "Page layout",
+ * "Home list"). `/dashboard/count` is a home list: a tile per store and four
+ * lines, each opening its own screen (`/count/orders`, `/count/bought`,
+ * `/count/missing`, `/count/waste`), with This week at `/count/week`.
  *
- * Five is the limit (DESIGN.md "Page layout"), and each label fits a 360 px
- * phone. Pages that hang off these and are not tabs: the count itself
- * (`/dashboard/count/walk`), "Sizes & list" (`/dashboard/count/setup`) and one
- * item's page, all reached from Items; and every past count
- * (`PAST_COUNTS_HREF`), reached from Items and Missing.
+ * Pages that hang off the section and are not on the list: the inventory
+ * itself (`/dashboard/count/walk`), "Sizes and list" (`/dashboard/count/setup`),
+ * one item's page, and every past inventory (`PAST_COUNTS_HREF`). They carry
+ * one way back, `INVENTORY_TABS`.
  *
- * Shelf and Count report were tabs until then; their addresses forward to
- * Items and Missing (`src/proxy.ts`).
+ * The five tabs (Summary, Order, Waste, Missing, Items) and the six before
+ * them forward to where their content went (`src/proxy.ts`).
  */
-/** Every past inventory, open and finished, and each one line by line. A tab until the five-tab rebuild. */
+/** Every past inventory, open and finished, and each one line by line. Reached from Not accounted for. */
 export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
 
-export const COUNT_TABS: readonly SubNavItem[] = [
-  { label: "Summary", href: "/dashboard/count" },
-  { label: "Order", href: "/dashboard/count/orders" },
-  { label: "Waste", href: "/dashboard/count/waste" },
-  { label: "Missing", href: "/dashboard/count/missing" },
-  // Past inventories are reached from Items, so Items is lit on them.
-  { label: "Items", href: "/dashboard/count/items", also: [PAST_COUNTS_HREF] },
-] as const
+/** The way back to Inventory's home, for the pages that hang off the section. One link, not a tab bar. */
+export const INVENTORY_BACK: SubNavItem = { label: "‹ Inventory", href: "/dashboard/count" }
 
 /** Invoices — the worklist, the full list, and what the prices did. */
 export const INVOICES_TABS: readonly SubNavItem[] = [
@@ -332,12 +325,13 @@ export const VENDOR_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * The past-counts pages under `/dashboard/operations/inventory/` carry
- * Inventory's own bar. They used to carry "On hand · Counts · Start a count",
- * a second family with a second way to start a count; "Stock on hand" now
- * redirects to Items and "Start a count" to the count walk (`src/proxy.ts`).
+ * The past-inventory pages under `/dashboard/operations/inventory/` carry
+ * Inventory's way back. They used to carry "On hand · Counts · Start a count",
+ * a second family with a second way to start one; "Stock on hand" now
+ * redirects to Inventory and "Start a count" to the inventory walk
+ * (`src/proxy.ts`).
  */
-export const INVENTORY_TABS: readonly SubNavItem[] = COUNT_TABS
+export const INVENTORY_TABS: readonly SubNavItem[] = [INVENTORY_BACK]
 
 /**
  * The Menu family's four views.

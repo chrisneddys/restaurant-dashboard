@@ -6,7 +6,9 @@
  *
  * Three checks, because each catches what the others cannot:
  *  1. Every screen of the section is RENDERED in the real desk or phone shell
- *     from fixture data, and every visible word, label and field hint is read.
+ *     from fixture data, in every state it has (each store state, each sheet,
+ *     loading), and every visible word, label and field hint is read. The
+ *     sentences those screens are built from are also read on their own.
  *     The past-inventory pages are fed by their real adapter over a mocked
  *     database, because that adapter composes its sentences at run time.
  *  2. Every server action those screens call is run down its refusal paths
@@ -73,16 +75,17 @@ vi.mock("@/lib/auth-scope", () => ({
 }))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({ loadStoreInventoryContext: vi.fn(async () => ({})), runningOnHandFromContext: vi.fn(() => null) }))
 
-import { AppShell, MTabs, PhoneShell } from "@/components/counter"
+import { AppShell, MTabs, PhoneShell, StoreBarStores } from "@/components/counter"
 import { ready } from "@/lib/counter/section-data"
-import { COUNT_TABS } from "@/lib/counter/nav"
+import { INVENTORY_TABS } from "@/lib/counter/nav"
 import { awaitSections } from "@/lib/counter/adapters/types"
 import { getCountSessionSectionPromises, getStockCountsSectionPromises } from "@/lib/counter/adapters/stock-counts"
 import * as actions from "@/lib/counter/actions/count"
-import { SummaryClient } from "@/app/dashboard/(counter)/count/summary-client"
-import { ItemsClient } from "@/app/dashboard/(counter)/count/items/items-client"
+import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
+import { WeekClient } from "@/app/dashboard/(counter)/count/week/week-client"
+import { BoughtClient } from "@/app/dashboard/(counter)/count/bought/bought-client"
 import { MissingClient } from "@/app/dashboard/(counter)/count/missing/missing-client"
-import { OrdersClient } from "@/app/dashboard/(counter)/count/orders/orders-client"
+import { OrderClient } from "@/app/dashboard/(counter)/count/orders/order-client"
 import { WasteClient } from "@/app/dashboard/(counter)/count/waste/waste-client"
 import { ItemClient } from "@/app/dashboard/(counter)/count/item/[id]/item-client"
 import { SetupClient } from "@/app/dashboard/(counter)/count/setup/setup-client"
@@ -92,9 +95,12 @@ import { CounterPhoneCountsClient } from "@/app/(mobile)/m/(counter)/operations/
 import { CounterPhoneCountSessionClient } from "@/app/(mobile)/m/(counter)/operations/inventory/counts/[id]/counter-phone-count-session-client"
 import { summaryView } from "./fixtures/summary-view"
 import * as fx from "./fixtures/inventory-screens"
+import * as hx from "./fixtures/inventory-home"
+import { loading } from "@/lib/counter/section-data"
+import * as words from "@/lib/counter/inventory-home"
 
 /** Words that contain "count" and are not it. */
-const ALLOWED_WORDS = ["discount", "discounts", "discounted", "account", "accounts", "country", "countries", "counter"]
+const ALLOWED_WORDS = ["discount", "discounts", "discounted", "account", "accounts", "accounted", "country", "countries", "counter"]
 const ALLOWED = new RegExp(`\\b(?:${ALLOWED_WORDS.join("|")})\\b`, "gi")
 const offends = (text: string) => /count/i.test(text.replace(ALLOWED, ""))
 /** Where it says it: each hit with a few words either side, so a failure names the sentence. */
@@ -120,18 +126,22 @@ function saidIn(root: Element): string[] {
 
 const today = new Date("2026-12-02T20:00:00Z")
 const stores = [{ id: "s_gl", name: "Glendale", stage: "trading" }, { id: "s_hw", name: "Hollywood", stage: "trading" }] as never
+/** The store bar's list, already arrived: what the section's layout hands down. */
+const barStores = Object.assign(Promise.resolve(stores), { status: "fulfilled", value: stores }) as never
+const inSection = (page: ReactElement) => <StoreBarStores stores={barStores}>{page}</StoreBarStores>
 
 function onDesk(path: string, search: string, page: ReactElement): string[] {
   nav.path = path
   nav.search = search
-  const { container } = render(<AppShell stores={stores} today={today}>{page}</AppShell>)
-  return saidIn(container)
+  render(<AppShell stores={stores} today={today}>{inSection(page)}</AppShell>)
+  // The whole document: a desk sheet is a dialog, drawn outside the page's own box in some browsers.
+  return saidIn(document.body)
 }
 function onPhone(path: string, search: string, page: ReactElement): string[] {
   nav.path = path
   nav.search = search
   const { container } = render(
-    <div className="m-shell"><main className="m-shell__main"><PhoneShell stores={stores} today={today}>{page}</PhoneShell></main><MTabs /></div>,
+    <div className="m-shell"><main className="m-shell__main"><PhoneShell stores={stores} today={today}>{inSection(page)}</PhoneShell></main><MTabs /></div>,
   )
   return saidIn(container)
 }
@@ -149,25 +159,41 @@ vi.setConfig({ testTimeout: 30_000 })
 describe("every Inventory screen, rendered", () => {
   const D = "/dashboard/count"
   const screens: Array<[string, () => string[]]> = [
-    ["Summary · four weeks, no inventories", () => onDesk(D, "", <SummaryClient sections={{ summary: ready(summaryView({ weeks: 4, unchecked: true })) }} />)],
-    ["Summary · by store", () => onPhone("/m/count", "view=stores", <SummaryClient sections={{ summary: ready(summaryView({ weeks: 4 })) }} />)],
-    ["Summary · one week, no inventories", () => onPhone("/m/count", "week=2026-11-23", <SummaryClient sections={{ summary: ready(summaryView({ weeks: 1 })) }} />)],
-    ["Summary · a store with both inventories", () => onDesk(D, "store=s_hw", <SummaryClient sections={{ summary: ready(summaryView({ weeks: 1, inventories: true })) }} />)],
-    ["Summary · this week", () => onPhone("/m/count", "week=2026-11-30&view=stores", <SummaryClient sections={{ summary: ready(summaryView({ weeks: 1, thisWeek: true })) }} />)],
-    ["Items · one store", () => onDesk(`${D}/items`, "store=s_hw", <ItemsClient sections={{ shelf: ready(fx.shelf("s_hw")) }} />)],
-    ["Items · one store, on a phone", () => onPhone("/m/count/items", "store=s_hw", <ItemsClient sections={{ shelf: ready(fx.shelf("s_hw")) }} />)],
-    ["Items · every store", () => onDesk(`${D}/items`, "", <ItemsClient sections={{ shelf: ready(fx.shelf("all")) }} />)],
-    ["Items · no list yet", () => onDesk(`${D}/items`, "store=s_gl", <ItemsClient sections={{ shelf: ready(fx.shelf("s_gl")) }} />)],
-    ["Missing · two inventories compared", () => onDesk(`${D}/missing`, "store=s_hw", <MissingClient sections={{ report: ready(fx.report("compared")), switcher: ready(fx.switcher) }} />)],
-    ["Missing · one inventory only", () => onPhone("/m/count/missing", "store=s_gl", <MissingClient sections={{ report: ready(fx.report("one")), switcher: ready(fx.switcher) }} />)],
-    ["Missing · none yet", () => onDesk(`${D}/missing`, "store=s_gl", <MissingClient sections={{ report: ready(fx.report("none")), switcher: ready(fx.switcher) }} />)],
-    ["Missing · every store", () => onDesk(`${D}/missing`, "", <MissingClient sections={{ report: ready(fx.report("all")), switcher: ready(fx.switcher) }} />)],
-    ["Order · a draft", () => onDesk(`${D}/orders`, "store=s_hw", <OrdersClient sections={{ drafts: ready(fx.draft("draft")), switcher: ready(fx.switcher) }} />)],
-    ["Order · nothing to start from", () => onPhone("/m/count/orders", "store=s_gl", <OrdersClient sections={{ drafts: ready(fx.draft("empty")), switcher: ready(fx.switcher) }} />)],
-    ["Waste · one store", () => onDesk(`${D}/waste`, "store=s_hw", <WasteClient sections={{ waste: ready(fx.waste("one")), switcher: ready(fx.switcher) }} />)],
-    ["Waste · every store", () => onPhone("/m/count/waste", "", <WasteClient sections={{ waste: ready(fx.waste("all")), switcher: ready(fx.switcher) }} />)],
-    ["Waste · the log form", () => onPhone("/m/count/waste", "store=s_hw&log=1", <WasteClient sections={{ waste: ready(fx.waste("one")), switcher: ready(fx.switcher) }} />)],
-    ["Waste · the log form with no list", () => onDesk(`${D}/waste`, "store=s_hw&log=1", <WasteClient sections={{ waste: ready(fx.waste("nolist")), switcher: ready(fx.switcher) }} />)],
+    ["Home · mixed week", () => onPhone("/m/count", "", <HomeClient sections={{ week: ready(hx.weekBoard()), order: ready(hx.orderBoard()), bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(hx.missingBoard()), waste: ready(hx.wasteBoard()) }} />)],
+    ["Home · one store, everything in", () => onDesk(D, "store=s_hw", <HomeClient sections={{ week: ready(hx.weekBoard("all done")), order: ready(hx.orderBoard("nothing")), bought: ready(summaryView({ weeks: 4, inventories: true })), missing: ready(hx.missingBoard("two stores")), waste: ready(hx.wasteBoard("logged")) }} />)],
+    ["Home · nothing started, nothing to compare", () => onPhone("/m/count", "", <HomeClient sections={{ week: ready(hx.weekBoard("none started")), order: ready(hx.orderBoard("nothing")), bought: ready(summaryView({ weeks: 1 })), missing: ready(hx.missingBoard("none")), waste: ready(hx.wasteBoard("quiet week")) }} />)],
+    ["Home · Sunday, late", () => onDesk(D, "", <HomeClient sections={{ week: ready(hx.weekBoard("sunday")), order: ready(hx.orderBoard()), bought: ready(summaryView({ weeks: 4 })), missing: ready(hx.missingBoard()), waste: ready(hx.wasteBoard()) }} />)],
+    ["Home · loading", () => onPhone("/m/count", "", <HomeClient sections={{ week: loading(), order: loading(), bought: loading(), missing: loading(), waste: loading() }} />)],
+    ["This week · two to finish", () => onPhone("/m/count/week", "", <WeekClient sections={{ week: ready(hx.weekBoard()) }} />)],
+    ["This week · one part entered, one not started", () => onDesk(`${D}/week`, "store=s_vn", <WeekClient sections={{ week: ready(hx.weekBoard("part entered")) }} />)],
+    ["This week · all in", () => onPhone("/m/count/week", "", <WeekClient sections={{ week: ready(hx.weekBoard("all done")) }} />)],
+    ["This week · Sunday, none started", () => onDesk(`${D}/week`, "", <WeekClient sections={{ week: ready({ ...hx.weekBoard("none started"), weekday: 6 }) }} />)],
+    ["This week · loading", () => onPhone("/m/count/week", "", <WeekClient sections={{ week: loading() }} />)],
+    ["To order · every store", () => onPhone("/m/count/orders", "", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)],
+    ["To order · one store, two vendors", () => onDesk(`${D}/orders`, "store=s_hw", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)],
+    ["To order · a store with no finished inventory", () => onPhone("/m/count/orders", "store=s_vn", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)],
+    ["To order · nothing, and not to be trusted", () => onPhone("/m/count/orders", "store=s_gl", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)],
+    ["To order · nothing, and it can be trusted", () => onDesk(`${D}/orders`, "store=s_hw", <OrderClient sections={{ order: ready(hx.orderBoard("nothing")) }} />)],
+    ["To order · loading", () => onDesk(`${D}/orders`, "", <OrderClient sections={{ order: loading() }} />)],
+    ["Waste · never logged", () => onPhone("/m/count/waste", "", <WasteClient sections={{ waste: ready(hx.wasteBoard()) }} />)],
+    ["Waste · nothing this week at one store", () => onDesk(`${D}/waste`, "store=s_gl", <WasteClient sections={{ waste: ready(hx.wasteBoard("quiet week")) }} />)],
+    ["Waste · logged", () => onDesk(`${D}/waste`, "", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)],
+    ["Waste · logged, one store, on a phone", () => onPhone("/m/count/waste", "store=s_hw", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)],
+    ["Waste · the log sheet", () => onDesk(`${D}/waste`, "store=s_hw&log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)],
+    ["Waste · the log sheet with no list", () => onDesk(`${D}/waste`, "log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("no list")) }} />)],
+    ["Waste · loading", () => onPhone("/m/count/waste", "", <WasteClient sections={{ waste: loading() }} />)],
+    ["Bought vs sold · four weeks, unchecked invoices", () => onPhone("/m/count/bought", "", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(hx.missingBoard()) }} />)],
+    ["Bought vs sold · one store with both inventories", () => onDesk(`${D}/bought`, "store=s_hw", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, inventories: true })), missing: ready(hx.missingBoard()) }} />)],
+    ["Bought vs sold · a store with almost no invoices", () => onDesk(`${D}/bought`, "store=s_gl", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4 })), missing: ready(null) }} />)],
+    ["Bought vs sold · an item's sheet", () => onDesk(`${D}/bought`, "item=i0", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(hx.missingBoard()) }} />)],
+    ["Bought vs sold · the sheet of an item with nothing to compare", () => onDesk(`${D}/bought`, "item=i9", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4 })), missing: loading() }} />)],
+    ["Bought vs sold · loading", () => onPhone("/m/count/bought", "", <BoughtClient sections={{ bought: loading(), missing: loading() }} />)],
+    ["Not accounted for · one store compared", () => onPhone("/m/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(hx.missingBoard()) }} />)],
+    ["Not accounted for · a store that cannot be compared", () => onDesk(`${D}/missing`, "store=s_gl", <MissingClient sections={{ missing: ready(hx.missingBoard()) }} />)],
+    ["Not accounted for · every store", () => onDesk(`${D}/missing`, "", <MissingClient sections={{ missing: ready(hx.missingBoard("two stores")) }} />)],
+    ["Not accounted for · no store can be compared", () => onPhone("/m/count/missing", "", <MissingClient sections={{ missing: ready(hx.missingBoard("none")) }} />)],
+    ["Not accounted for · a store with no prices", () => onDesk(`${D}/missing`, "store=s_vn", <MissingClient sections={{ missing: ready(hx.missingBoard("two stores")) }} />)],
+    ["Not accounted for · loading", () => onDesk(`${D}/missing`, "", <MissingClient sections={{ missing: loading() }} />)],
     ["One item · at a store", () => onDesk(`${D}/item/i_beef`, "store=s_hw", <ItemClient sections={{ item: ready(fx.item("one")) }} />)],
     ["One item · not on an inventory there", () => onPhone("/m/count/item/i_beef", "store=s_gl", <ItemClient sections={{ item: ready(fx.item("blank")) }} />)],
     ["One item · every store", () => onDesk(`${D}/item/i_beef`, "", <ItemClient sections={{ item: ready(fx.item("all")) }} />)],
@@ -177,13 +203,44 @@ describe("every Inventory screen, rendered", () => {
   ]
   it.each(screens)("%s", (_name, draw) => {
     const said = draw()
-    // The screen really drew: the phone shell alone is about 150 characters.
-    expect(said.join(" ").length).toBeGreaterThan(400)
+    // The screen really drew. These screens are short on purpose and the phone
+    // carries no top bar on them, so the tab bar and a head are about 90
+    // characters: a loading state clears that, a loaded one by a wide margin.
+    expect(said.join(" ").length).toBeGreaterThan(_name.endsWith("loading") ? 95 : 250)
     expect(hits(said)).toEqual([])
   })
 
-  it("the five tab names", () => {
-    expect(COUNT_TABS.map((t) => t.label).filter(offends)).toEqual([])
+  it("the way back from the pages that hang off the section", () => {
+    expect(INVENTORY_TABS.map((t) => t.label).filter(offends)).toEqual([])
+  })
+
+  it("the words the screens are built from, down the branches no fixture above reaches", () => {
+    const said = [
+      ...[hx.weekBoard(), hx.weekBoard("part entered"), hx.weekBoard("none started"), hx.weekBoard("sunday"), hx.weekBoard("all done")].flatMap((b) => [
+        words.doFirst(b)?.text ?? "", words.doFirst(b)?.button ?? "", words.weekNote(b), words.closesSay(b),
+        ...b.stores.flatMap((s) => [words.statePill(b, s).words, words.tileSub(b, s), words.weekRowSub(b, s)]),
+      ]),
+      ...Object.values(words.finishText("https://example.test/x")), ...Object.values(words.finishText(null)), ...Object.values(words.WASTE_REMINDER),
+      ...["all", "s_gl", "s_hw", "s_vn"].flatMap((scope) => [hx.orderBoard(), hx.orderBoard("nothing")].flatMap((b) => Object.values(words.orderLine(b, scope)))),
+      ...hx.orderBoard().stores.flatMap((s) => [words.orderDoubtSay(hx.orderBoard(), s) ?? "", words.orderFromSay(hx.orderBoard(), s)]),
+      ...[null, 0, 0.5, 1.2, 3, 80].map(words.daysLeftSay),
+      ...["all", "s_gl", "s_hw", "s_vn"].flatMap((scope) => [hx.missingBoard(), hx.missingBoard("none"), hx.missingBoard("two stores")].flatMap((b) => Object.values(words.missingLine(b, scope)))),
+      ...hx.missingBoard("two stores").stores.flatMap((s) => [words.missingNote(hx.missingBoard("two stores"), s), ...(s.pair?.rows ?? []).map(words.rowWorking)]),
+      ...["all", "s_gl", "s_hw"].flatMap((scope) => (["never", "quiet week", "logged"] as const).flatMap((k) => Object.values(words.wasteLine(hx.wasteBoard(k), scope)))),
+      words.saveSay(null, null, 0, null), words.saveSay("Fries", null, 0, null), words.saveSay("Fries", "Dropped", 0, "Cases"), words.saveSay("Fries", "Dropped", 1, "Cases"),
+      ...[summaryView({ weeks: 4, unchecked: true }), summaryView({ weeks: 1 }), summaryView({ weeks: 4, inventories: true })].flatMap((v) => [
+        ...[v.company, ...v.stores].flatMap((sc) => [...Object.values(words.boughtLine(sc)), ...sc.rows.flatMap((r) => Object.values(words.rowSay(r)))]),
+        ...v.company.rows.flatMap((r) => {
+          const looks = words.itemLook(v.stores, r.ingredientId, r.box)
+          const f = words.itemFinding(looks, r.box.label)
+          return [...looks.map((l) => l.verdict), f?.lead ?? "", f?.detail ?? ""]
+        }),
+      ]),
+      ...Object.values(words.boughtLine(null)), ...Object.values(words.SURE_WORDS),
+      words.itemVerdict(null, 4, "cases"), words.itemVerdict(4, null, "cases"), words.itemVerdict(40, 4, "cases"), words.itemVerdict(4, 40, "cases"), words.itemVerdict(4, 4, "cases"),
+    ].map(String)
+    expect(said.filter(Boolean).length).toBeGreaterThan(150)
+    expect(hits(said)).toEqual([])
   })
 })
 
@@ -315,9 +372,11 @@ const SOURCES = [
   "src/lib/counter/bought-vs-sold.ts",
   "src/lib/counter/adapters/bought-vs-sold.ts",
   "src/lib/counter/adapters/inventory-shelf.ts",
-  "src/lib/counter/adapters/inventory-report.ts",
+  "src/lib/counter/adapters/inventory-home.ts",
+  "src/lib/counter/inventory-home.ts",
+  "src/components/counter/ui/home-list.tsx",
+  "src/components/counter/shell/store-bar.tsx",
   "src/lib/counter/adapters/inventory-item.ts",
-  "src/lib/counter/adapters/inventory-waste.ts",
   "src/lib/counter/adapters/count.ts",
   "src/lib/counter/adapters/stock-counts.ts",
   "src/lib/counter/adapters/draft-orders.ts",

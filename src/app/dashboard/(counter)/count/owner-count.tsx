@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
 import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
@@ -29,6 +29,8 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
   const router = useRouter()
   const href = useSurfaceHref()
   const storeId = data.store.id
+  // "Finish it" on Inventory's This week opens an entered inventory at its last step.
+  const finish = useSearchParams().get("finish") === "1"
 
   const initial = useMemo<CrewCountView>(
     () => ({
@@ -88,7 +90,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
   const after: ReactNode = (
     <div className="ckn__after">
       <Link className="ckc__btn" href={href(`/dashboard/count/orders?store=${storeId}`)}>See what to order next</Link>
-      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/report?store=${storeId}`)}>Where food went</Link>
+      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/missing?store=${storeId}`)}>Where food went</Link>
     </div>
   )
 
@@ -106,6 +108,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         doneExtra={after}
         emptyExtra={<Link className="ckc__btn" href={href("/dashboard/count/setup")}>Set up the count list</Link>}
         onSignedOut={() => router.refresh()}
+        startAtReview={finish}
       />
     </div>
   )

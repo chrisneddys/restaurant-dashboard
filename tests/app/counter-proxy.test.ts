@@ -25,28 +25,33 @@ describe("Counter legacy redirects", () => {
     expect(url.searchParams.get("from")).toBe("2026-08-01")
     expect(url.searchParams.get("to")).toBe("2026-08-07")
   })
-  it("sends Stock on hand to Inventory's Items, store kept", () => {
+  it("sends Stock on hand to Inventory, store kept", () => {
     const url = redirect("/dashboard/operations/inventory?store=vannuys")
-    expect(url.pathname).toBe("/dashboard/count/items")
+    expect(url.pathname).toBe("/dashboard/count")
     expect(url.searchParams.get("store")).toBe("vannuys")
   })
-  it("sends the two retired Inventory tabs to where they went, query kept, on both surfaces", () => {
+  it("sends the retired Inventory tabs to where they went, query kept, on both surfaces", () => {
     const shelf = redirect("/dashboard/count/shelf?store=vannuys&show=order")
-    expect(shelf.pathname).toBe("/dashboard/count/items")
+    expect(shelf.pathname).toBe("/dashboard/count")
+    const items = redirect("/dashboard/count/items?store=vannuys")
+    expect(items.pathname).toBe("/dashboard/count")
+    expect(items.searchParams.get("store")).toBe("vannuys")
+    expect(onPhone("/m/count/items?store=x").pathname).toBe("/m/count")
+    expect(onPhone("/dashboard/count/items").pathname).toBe("/m/count")
     expect(Object.fromEntries(shelf.searchParams)).toEqual({ store: "vannuys", show: "order" })
     const report = redirect("/dashboard/count/report?store=vannuys&count=c1")
     expect(report.pathname).toBe("/dashboard/count/missing")
     expect(Object.fromEntries(report.searchParams)).toEqual({ store: "vannuys", count: "c1" })
     // A phone on a phone address, and a phone on the old desk address.
-    expect(onPhone("/m/count/shelf?store=x").pathname).toBe("/m/count/items")
+    expect(onPhone("/m/count/shelf?store=x").pathname).toBe("/m/count")
     expect(onPhone("/m/count/shelf?store=x").searchParams.get("store")).toBe("x")
     expect(onPhone("/m/count/report").pathname).toBe("/m/count/missing")
-    expect(onPhone("/dashboard/count/shelf").pathname).toBe("/m/count/items")
+    expect(onPhone("/dashboard/count/shelf").pathname).toBe("/m/count")
     expect(onPhone("/dashboard/count/report?store=x").pathname).toBe("/m/count/missing")
     expect(onPhone("/dashboard/count/report?store=x").searchParams.get("store")).toBe("x")
   })
-  it("leaves the five Inventory tabs alone on the desk and maps each to the phone", () => {
-    for (const tab of ["", "/orders", "/waste", "/missing", "/items"]) {
+  it("leaves Inventory's home and its five screens alone on the desk and maps each to the phone", () => {
+    for (const tab of ["", "/week", "/orders", "/waste", "/bought", "/missing"]) {
       expect(redirect(`/dashboard/count${tab}`)).toBeNull()
       expect(onPhone(`/dashboard/count${tab}`).pathname).toBe(`/m/count${tab}`)
     }
@@ -54,8 +59,8 @@ describe("Counter legacy redirects", () => {
   it("sends the old Start a count to the count walk, on both surfaces", () => {
     expect(redirect("/dashboard/operations/inventory/count/new").pathname).toBe("/dashboard/count/walk")
     expect(onPhone("/dashboard/operations/inventory/count/new").pathname).toBe("/m/count/walk")
-    expect(onPhone("/m/operations/inventory").pathname).toBe("/m/count/items")
-    expect(onPhone("/dashboard/operations/inventory").pathname).toBe("/m/count/items")
+    expect(onPhone("/m/operations/inventory").pathname).toBe("/m/count")
+    expect(onPhone("/dashboard/operations/inventory").pathname).toBe("/m/count")
   })
   it("leaves the past-counts pages where they are", () => {
     expect(redirect("/dashboard/operations/inventory/counts")).toBeNull()

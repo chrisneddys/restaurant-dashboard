@@ -1,17 +1,12 @@
 "use client"
 
-import { Section } from "@/components/counter"
-import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
 import { loading } from "@/lib/counter/section-data"
+import { MissingClient } from "@/app/dashboard/(counter)/count/missing/missing-client"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/**
+ * The screen itself with nothing loaded yet: its head, its store bar and each
+ * block's own outline, so the real figures land in place and nothing moves.
+ */
 export default function Loading() {
-  return (
-    <>
-      <CountHead sub="What should be on the shelf, what was, and where the difference went" />
-      <Section bare title="Missing" data={loading()}>
-        {() => null}
-      </Section>
-    </>
-  )
+  return <MissingClient sections={{ missing: loading() }} />
 }

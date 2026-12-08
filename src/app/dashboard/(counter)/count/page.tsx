@@ -1,32 +1,39 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getBoughtVsSoldSectionPromises } from "@/lib/counter/adapters/bought-vs-sold"
-import { SummaryClient } from "./summary-client"
+import { getInventoryHomeSectionPromises } from "@/lib/counter/adapters/inventory-home"
+import { HomeClient } from "./home-client"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Inventory — Summary: does what we bought match what the stores sold, for a
- * count week, the company first and then each store. Owners only. The count
- * itself is `/dashboard/count/walk`.
+ * Inventory — home: where each store's inventory stands this week, and
+ * the four lines that say what it found, each opening its own screen
+ * (owner-approved 2026-12-07). Owners only. The inventory itself is
+ * `/dashboard/count/walk`.
+ *
+ * Two kinds of old link land here and are sent on, query kept:
+ *  - `?walk=1`, from when the inventory lived at this address;
+ *  - `?week=` or `?view=`, from when this was the Summary tab: bought against
+ *    sold is `/dashboard/count/bought` now.
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; walk?: string; week?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; walk?: string; week?: string; view?: string }> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
   const sp = await searchParams
-  // The count used to live here, and `?walk=1` was how the store picker opened
-  // it on the next item: a link saved from then goes to where the count is now.
-  if (sp.walk === "1") {
-    redirect(`/dashboard/count/walk?${new URLSearchParams({ ...(sp.store ? { store: sp.store } : {}), walk: "1" })}`)
+  const store: Record<string, string> = sp.store ? { store: sp.store } : {}
+  if (sp.walk === "1") redirect(`/dashboard/count/walk?${new URLSearchParams({ ...store, walk: "1" })}`)
+  if (sp.week !== undefined || sp.view !== undefined) {
+    const q = new URLSearchParams(store).toString()
+    redirect(`/dashboard/count/bought${q ? `?${q}` : ""}`)
   }
 
-  const sections = getBoughtVsSoldSectionPromises({ accountId: session.user.accountId, week: sp.week })
+  const sections = getInventoryHomeSectionPromises({ accountId: session.user.accountId })
 
   return (
     <>
-      <SummaryClient sections={sections} />
+      <HomeClient sections={sections} />
       <span hidden data-perf-ready="/dashboard/count" />
     </>
   )

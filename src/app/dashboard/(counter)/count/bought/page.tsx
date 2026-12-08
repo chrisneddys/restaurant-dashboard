@@ -1,0 +1,27 @@
+import { getServerSession } from "next-auth"
+import { redirect } from "next/navigation"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { getInventoryBoughtSectionPromises } from "@/lib/counter/adapters/inventory-home"
+import { BoughtClient } from "./bought-client"
+
+export const dynamic = "force-dynamic"
+
+/**
+ * Inventory — Bought vs sold: over the last four weeks, did the stores buy more of each ingredient than their sales used.
+ * Owners only. The store in `?store=` is picked on the page from the one
+ * all-stores load; the account is the boundary.
+ */
+export default async function Page() {
+  const session = await getServerSession(authOptions)
+  if (!session) redirect("/login")
+  if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
+
+  const sections = getInventoryBoughtSectionPromises({ accountId: session.user.accountId })
+
+  return (
+    <>
+      <BoughtClient sections={sections} />
+      <span hidden data-perf-ready="/dashboard/count/bought" />
+    </>
+  )
+}

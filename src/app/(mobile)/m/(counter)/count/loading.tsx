@@ -1,22 +1,13 @@
 "use client"
 
-import { Section } from "@/components/counter"
-import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
 import { loading } from "@/lib/counter/section-data"
+import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 
-/** Mirrors the Summary: same sections, order and bare flags. */
+/**
+ * Home with nothing loaded yet: the title, the store bar, three tiles with
+ * empty rings and the four lines by name, each holding the space its figure
+ * will take.
+ */
 export default function Loading() {
-  return (
-    <>
-      <CountHead sub="Does what we bought match what we sold?" />
-      <div className="cu-stack">
-        <Section bare title="Bought against sold" data={loading()}>
-          {() => null}
-        </Section>
-        <Section title="Item by item" data={loading()}>
-          {() => null}
-        </Section>
-      </div>
-    </>
-  )
+  return <HomeClient sections={{ week: loading(), order: loading(), bought: loading(), missing: loading(), waste: loading() }} />
 }

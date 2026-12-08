@@ -1,17 +1,12 @@
 "use client"
 
-import { Section } from "@/components/counter"
-import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
 import { loading } from "@/lib/counter/section-data"
+import { OrderClient } from "@/app/dashboard/(counter)/count/orders/order-client"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/**
+ * The screen itself with nothing loaded yet: its head, its store bar and each
+ * block's own outline, so the real figures land in place and nothing moves.
+ */
 export default function Loading() {
-  return (
-    <>
-      <CountHead sub="Loading" />
-      <Section title="Order next" data={loading()}>
-        {() => null}
-      </Section>
-    </>
-  )
+  return <OrderClient sections={{ order: loading() }} />
 }

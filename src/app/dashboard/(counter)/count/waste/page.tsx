@@ -1,23 +1,22 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getInventoryWasteSectionPromises } from "@/lib/counter/adapters/inventory-waste"
-import { getInventorySwitcherSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
+import { getInventoryWasteSectionPromises } from "@/lib/counter/adapters/inventory-home"
 import { WasteClient } from "./waste-client"
 
 export const dynamic = "force-dynamic"
 
-/** Inventory — Waste: what was thrown out in the last 7 days, why and where, and the form that logs it. Owners only. */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string }> }) {
+/**
+ * Inventory — Waste: what was thrown out in the last seven days, why and where, and the sheet that logs it.
+ * Owners only. The store in `?store=` is picked on the page from the one
+ * all-stores load; the account is the boundary.
+ */
+export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
-  const sp = await searchParams
 
-  const sections = {
-    ...getInventoryWasteSectionPromises({ accountId: session.user.accountId, storeId: sp.store }),
-    ...getInventorySwitcherSectionPromises({ accountId: session.user.accountId }),
-  }
+  const sections = getInventoryWasteSectionPromises({ accountId: session.user.accountId })
 
   return (
     <>

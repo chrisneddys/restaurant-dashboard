@@ -16,17 +16,19 @@ export const DESKTOP_TO_MOBILE: Record<string, string> = {
   // page file for the measurement that retired it.
   "/dashboard/chat": "/m/ask",
   "/dashboard/cogs": "/m/cogs",
-  // Inventory: the five tabs, the count walk and "Sizes & list", the desk
-  // clients drawn in the phone shell.
+  // Inventory: the home list and the five screens it opens, the count walk
+  // and "Sizes and list", the desk clients drawn in the phone shell.
   "/dashboard/count": "/m/count",
-  "/dashboard/count/items": "/m/count/items",
-  "/dashboard/count/missing": "/m/count/missing",
-  // The two tabs' old names (Shelf, Count report), straight to where they went.
-  "/dashboard/count/shelf": "/m/count/items",
-  "/dashboard/count/walk": "/m/count/walk",
-  "/dashboard/count/waste": "/m/count/waste",
-  "/dashboard/count/report": "/m/count/missing",
+  "/dashboard/count/week": "/m/count/week",
   "/dashboard/count/orders": "/m/count/orders",
+  "/dashboard/count/waste": "/m/count/waste",
+  "/dashboard/count/bought": "/m/count/bought",
+  "/dashboard/count/missing": "/m/count/missing",
+  // The tabs' old names (Shelf, Items, Count report), straight to where they went.
+  "/dashboard/count/shelf": "/m/count",
+  "/dashboard/count/items": "/m/count",
+  "/dashboard/count/report": "/m/count/missing",
+  "/dashboard/count/walk": "/m/count/walk",
   "/dashboard/count/setup": "/m/count/setup",
   "/dashboard/decisions": "/m/decisions",
   "/dashboard/ingredients": "/m/ingredients",
@@ -45,8 +47,8 @@ export const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard/menu/items/new": "/m/menu/items/new",
   "/dashboard/operations": "/m/operations",
   // "Stock on hand" folded into Inventory: its desk path lands on the phone's
-  // Shelf directly rather than on a phone page that would redirect again.
-  "/dashboard/operations/inventory": "/m/count/items",
+  // Inventory directly rather than on a phone page that would redirect again.
+  "/dashboard/operations/inventory": "/m/count",
   // Built on Counter with phone surfaces of their own, and unreachable from
   // their desk URL until they were listed here — the same lag Analytics, COGS
   // and Ask each had. Found by the fidelity suite's own landing assertion:
