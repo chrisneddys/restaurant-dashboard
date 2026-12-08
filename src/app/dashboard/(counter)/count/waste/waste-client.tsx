@@ -8,7 +8,7 @@ import type { WasteSections } from "@/lib/counter/adapters/inventory-home"
 import { deleteWaste } from "@/lib/counter/actions/count"
 import { WASTE_REASONS } from "@/lib/counter/count-layers"
 import {
-  ALL, WASTE_REMINDER, dayLetter, smsHref, usd, wasteDollars, wasteGrid, wasteIn, wasteTop, type WasteBoard,
+  ALL, WASTE_REMINDER, dayLetter, failSay, smsHref, usd, wasteDollars, wasteGrid, wasteIn, wasteTop, type WasteBoard,
 } from "@/lib/counter/inventory-home"
 import { summarizeWaste } from "@/lib/counter/waste-picture"
 import { isThrownOut } from "@/lib/counter/waste-reasons"
@@ -68,8 +68,11 @@ function Waste({ board }: { board: WasteBoard }) {
     const id = saved.id
     act(`undo:${id}`, async () => {
       const r = await deleteWaste(id)
-      setSaved((s) => (s ? (r.ok ? { ...s, id: null, undone: true } : { ...s, error: r.error }) : s))
+      if (r.ok) setSaved((s) => (s ? { ...s, id: null, undone: true, error: undefined } : s))
       return r
+    }, {
+      // The entry stays saved, and Undo stays, to try again.
+      onFailed: (error) => setSaved((s) => (s ? { ...s, error: failSay(error) } : s)),
     })
   }
   const where = scope === ALL ? "any store" : board.stores.find((s) => s.id === scope)!.name
@@ -167,9 +170,14 @@ function Logged({ board, scope }: { board: WasteBoard; scope: string }) {
   const items = wasteTop(list, ITEMS_FIRST)
   const undo = (id: string) => act(id, async () => {
     const r = await deleteWaste(id)
-    setFailed(r.ok ? "" : r.error)
+    if (r.ok) setFailed("")
     setAsking(null)
     return r
+  }, {
+    onFailed: (error) => {
+      setFailed(failSay(error))
+      setAsking(null)
+    },
   })
   return (
     <div className="ih-cols2">

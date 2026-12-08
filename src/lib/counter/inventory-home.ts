@@ -708,6 +708,15 @@ export function wasteSay(item: string, reason: string, qty: number, unit: string
  * will save and where. Until every part is picked it says which is missing,
  * the store first: an entry is never saved to a store nobody chose.
  */
+/**
+ * A save or an Undo that did not reach the server (the connection dropped, the
+ * server did not answer): `useAct` reports it as "network". Said in words,
+ * with the entry left as it was so the next tap tries again.
+ */
+export const NOT_SAVED = "That didn't save. Try again."
+/** The words for a failed save or Undo: the action's own when it gave one, else `NOT_SAVED`. */
+export const failSay = (error: string) => (error === "network" || !error.trim() ? NOT_SAVED : error)
+
 export function saveSay(store: string | null, item: string | null, reason: string | null, qty: number, unit: string | null): string {
   if (!store) return "Pick a store first"
   if (!item) return `Pick what was thrown out · ${store}`

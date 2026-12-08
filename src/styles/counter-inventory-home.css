@@ -192,6 +192,11 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-amount__unit{display:grid;gap:2px;margin-left:.5rem;min-width:0}
 /* The sheet's two buttons stay in reach while what is above them scrolls. */
 .ih-foot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;position:sticky;bottom:0;padding-top:.5rem;background:var(--surface)}
+/* The Save bar sticks to the sheet's foot, so a field scrolled into view (a
+   tap, a focus, the phone's keyboard opening) stops clear of it: the margin
+   is the bar's own height, 2.75rem button and its .5rem top, with room over. */
+.ih-sheet :is(input,select,button,.ih-amount,.ih-chips){scroll-margin-bottom:4.5rem}
+.ih-dialog__panel{scroll-padding-bottom:4.5rem}
 
 /* ---------- Bought vs sold ---------- */
 .ih-axis{padding:.75rem 1rem;display:grid;gap:.5rem}

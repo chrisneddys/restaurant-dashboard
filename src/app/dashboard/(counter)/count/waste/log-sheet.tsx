@@ -6,7 +6,7 @@ import { useSurfaceHref } from "@/components/counter"
 import { useAct } from "@/components/counter/ui"
 import { logWaste } from "@/lib/counter/actions/count"
 import { WASTE_REASONS, fmtQty, showQty, type WasteReason } from "@/lib/counter/count-layers"
-import { saveSay, usd, wasteSay, type WasteBoard } from "@/lib/counter/inventory-home"
+import { failSay, saveSay, usd, wasteSay, type WasteBoard } from "@/lib/counter/inventory-home"
 import { Photo, Sheet } from "../inventory-ui"
 
 /**
@@ -81,10 +81,11 @@ export function LogSheet({
         setAmount("1")
         setLayer(0)
         onClose()
-      } else {
-        setSaid({ ok: false, text: r.error })
       }
       return r
+    }, {
+      // A refusal, or no answer at all: said in the sheet, with the entry still in it to try again.
+      onFailed: (error) => setSaid({ ok: false, text: failSay(error) }),
     })
   }
 

@@ -297,6 +297,45 @@ describe("waste", () => {
     await waitFor(() => expect(text()).toContain("Removed. Fries, went bad, 1 lb at Van Nuys is no longer in the log."))
   })
 
+  it("a save that never reaches the server says so, with the entry still in the sheet", async () => {
+    actions.logWaste.mockRejectedValueOnce(new Error("Failed to fetch"))
+    draw("/dashboard/count/waste", "store=s_hw&log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
+    const save = () => document.querySelector<HTMLButtonElement>(".ih-foot .ih-btn--pri")!
+    fireEvent.click(screen.getByRole("button", { name: "Fries" }))
+    fireEvent.click(screen.getByRole("button", { name: "Went bad" }))
+    fireEvent.click(save())
+    await waitFor(() => expect(screen.getByRole("dialog").querySelector(".ih-status")!.textContent).toBe("That didn't save. Try again."))
+    // Nothing was lost: the sheet is open with the same entry, ready for the next tap.
+    expect(screen.getByRole("button", { name: "Fries" }).getAttribute("aria-pressed")).toBe("true")
+    expect(save().textContent).toBe("Save · Hollywood · Fries, went bad, 1 lb")
+    expect(text()).not.toContain("Saved at")
+    fireEvent.click(save())
+    await waitFor(() => expect(text()).toContain("Saved at Hollywood: Fries, went bad, 1 lb."))
+  })
+
+  it("an Undo that never reaches the server says so, and the entry and its Undo stay", async () => {
+    draw("/dashboard/count/waste", "store=s_hw&log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Fries" }))
+    fireEvent.click(screen.getByRole("button", { name: "Went bad" }))
+    fireEvent.click(document.querySelector<HTMLButtonElement>(".ih-foot .ih-btn--pri")!)
+    await waitFor(() => expect(text()).toContain("Saved at Hollywood: Fries, went bad, 1 lb."))
+    actions.deleteWaste.mockRejectedValueOnce(new Error("Failed to fetch"))
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(text()).toContain("That didn't save. Try again."))
+    expect(text()).toContain("Saved at Hollywood")
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy()
+  })
+
+  it("an Undo on a listed log that never reaches the server says so", async () => {
+    draw("/dashboard/count/waste", "", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Show all 6 logs" }))
+    actions.deleteWaste.mockRejectedValueOnce(new Error("Failed to fetch"))
+    fireEvent.click(screen.getByRole("button", { name: "Undo the Lettuce log" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove it" }))
+    await waitFor(() => expect(text()).toContain("That didn't save. Try again."))
+    expect(screen.getByRole("button", { name: "Undo the Lettuce log" })).toBeTruthy()
+  })
+
   it("the sheet reads back what it will save, and saves it through the waste log's own action", async () => {
     draw("/dashboard/count/waste", "store=s_hw&log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
     const save = () => document.querySelector<HTMLButtonElement>(".ih-foot .ih-btn--pri")!
