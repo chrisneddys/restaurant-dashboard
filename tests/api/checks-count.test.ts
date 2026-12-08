@@ -24,8 +24,11 @@ const core = vi.hoisted(() => ({
   openCount: vi.fn(),
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
+  changeSentCount: vi.fn(),
+  CHANGE_CLOSED: "This inventory can no longer be changed. A new week has started.",
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
+  COUNT_MOVED: "Someone else just changed this item. This is what it has now. Yours was not saved.",
   WEEK_DONE: "This week's inventory for this store is already in. The next one opens Monday.",
   countDoneThisWeek: vi.fn(),
 }))
@@ -46,6 +49,7 @@ import { POST as pin } from "@/app/api/checks/[code]/count/pin/route"
 import { POST as state } from "@/app/api/checks/[code]/count/state/route"
 import { POST as save } from "@/app/api/checks/[code]/count/save/route"
 import { POST as finish } from "@/app/api/checks/[code]/count/finish/route"
+import { POST as change } from "@/app/api/checks/[code]/count/change/route"
 import { issueCrewPass } from "@/lib/checks/crew-session"
 import { COUNT_PASS_KIND } from "@/lib/checks/count"
 
@@ -251,9 +255,85 @@ describe("POST count/save and count/finish", () => {
     expect(core.openCount).not.toHaveBeenCalled()
   })
 
+  it("carries what the phone saw, and an undo to not counted, through to the save", async () => {
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] }), ctx)
+    expect(core.saveCountStop.mock.calls[0][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] })
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: null, was: [3, 4] }), ctx)
+    expect(core.saveCountStop.mock.calls[1][1]).toEqual({ countId: "count7", countItemId: "ci1", values: null, was: [3, 4] })
+    // "It was not counted" is said with null, and is not the same as saying nothing.
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [1], was: null }), ctx)
+    expect(core.saveCountStop.mock.calls[2][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [1], was: null })
+  })
+
+  it("carries the name of the tap through, and takes none that could not be one", async () => {
+    await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "req-aaaa-1" }), ctx)
+    expect(core.saveCountStop.mock.calls[0][1]).toEqual({ countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "req-aaaa-1" })
+    expect((await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "x" }), ctx)).status).toBe(400)
+    expect((await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4], requestId: "x".repeat(65) }), ctx)).status).toBe(400)
+    expect(core.saveCountStop).toHaveBeenCalledTimes(1)
+  })
+
+  it("says so when someone else changed the item in between", async () => {
+    core.saveCountStop.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
+    const res = await save(req("save", { pass: countPass(), countId: "count7", countItemId: "ci1", values: [3, 4], was: [2, 4] }), ctx)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ moved: true, closed: false })
+  })
+
   it("finishes only a count at the pass's own store", async () => {
     const res = await finish(req("finish", { pass: countPass(), countId: "count1" }), ctx)
     expect(res.status).toBe(200)
     expect(core.closeCount).toHaveBeenCalledWith({ accountId: "acc1", storeId: store.id }, "count1")
+  })
+})
+
+describe("POST count/change", () => {
+  const body = (over: Record<string, unknown> = {}) => ({ pass: countPass(), countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more", ...over })
+
+  beforeEach(() => {
+    core.changeSentCount.mockResolvedValue({ ok: true, id: "done1" })
+  })
+
+  it("changes the sent count through the pass's own store, under the crew member's name", async () => {
+    const res = await change(req("change", body()), ctx)
+    expect(res.status).toBe(200)
+    expect(core.changeSentCount).toHaveBeenCalledWith(
+      { accountId: "acc1", storeId: store.id },
+      { name: "Ana L.", crewMemberId: "c1" },
+      { countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more" },
+    )
+    // It changes a count; it never opens or finishes one.
+    expect(core.openCount).not.toHaveBeenCalled()
+    expect(core.closeCount).not.toHaveBeenCalled()
+  })
+
+  it("needs a count pass for this store: no pass, a daily-check pass and another store's pass are refused", async () => {
+    const daily = issueCrewPass({ storeId: store.id, crewMemberId: "c1", kind: "MORNING", day: "2026-12-06" })
+    for (const pass of ["nope", daily, countPass("other-store")]) {
+      expect((await change(req("change", body({ pass })), ctx)).status).toBe(401)
+    }
+    expect(core.changeSentCount).not.toHaveBeenCalled()
+  })
+
+  it("carries the name of the tap through to the change", async () => {
+    await change(req("change", body({ requestId: "req-bbbb-2" })), ctx)
+    expect(core.changeSentCount.mock.calls[0][2]).toEqual({ countId: "done1", countItemId: "ci1", values: [4, 1], was: [2, 1], why: "more", requestId: "req-bbbb-2" })
+  })
+
+  it("needs a reason, and takes only the two", async () => {
+    expect((await change(req("change", body({ why: undefined })), ctx)).status).toBe(400)
+    expect((await change(req("change", body({ why: "because" })), ctx)).status).toBe(400)
+    expect((await change(req("change", body({ values: [-1] })), ctx)).status).toBe(400)
+    expect(core.changeSentCount).not.toHaveBeenCalled()
+    expect((await change(req("change", body({ why: "wrong", was: null })), ctx)).status).toBe(200)
+  })
+
+  it("says so when the week has turned over, and when someone else changed it first", async () => {
+    core.changeSentCount.mockResolvedValue({ ok: false, error: core.CHANGE_CLOSED })
+    const late = await change(req("change", body()), ctx)
+    expect(late.status).toBe(409)
+    expect(await late.json()).toMatchObject({ closed: true, moved: false })
+    core.changeSentCount.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
+    expect(await (await change(req("change", body()), ctx)).json()).toMatchObject({ moved: true, closed: false })
   })
 })

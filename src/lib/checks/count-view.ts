@@ -84,17 +84,22 @@ export type CrewCountItem = {
   areaLabel: string
   photo: string | null
   boxes: CrewCountBox[]
-  /** What is already saved for this item on the open count. */
+  /** What is already saved for this item on the open count, or, once the week's count is sent, on that one. */
   values: number[] | null
+  /** Changed on the count after it was sent. */
+  changed?: boolean
+  /** With `changed`: the numbers as they were sent (null: it was not entered then). `values` is what it holds now. */
+  sent?: number[] | null
 }
 
 export type CrewCountView = {
   storeName: string
   /**
    * This week's count for the store is already finished: who by and which
-   * day. While it is set there is nothing to count until next week.
+   * day. While it is set there is nothing to count until next week; with
+   * `countId`, an item on it can still be changed until the week turns over.
    */
-  weekDone?: { by: string | null; day: string } | null
+  weekDone?: { by: string | null; day: string; date?: string; countId?: string } | null
   countId: string | null
   items: CrewCountItem[]
 }

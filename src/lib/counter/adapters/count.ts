@@ -122,7 +122,7 @@ export type WalkData = {
   store: StoreOption
   count: { id: string; started: string } | null
   /** This week's count is already finished for the store: nothing more to count until next week. */
-  weekDone: { by: string | null; day: string } | null
+  weekDone: { by: string | null; day: string; date?: string } | null
   lastFinished: string | null
   items: WalkItem[]
   waste: { n: number; dollars: number }

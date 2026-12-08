@@ -15,10 +15,11 @@ import {
   storedAreasFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { WEEK_DONE, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, changeSentCount, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * The owner's write path for the weekly count, the waste log and the count
@@ -31,20 +32,20 @@ export type ActionResult = { ok: true; message?: string; id?: string } | { ok: f
 
 const DAY_MS = 86_400_000
 
-async function requireOwner(): Promise<{ id: string; accountId: string }> {
+async function requireOwner(): Promise<{ id: string; accountId: string; name: string }> {
   const session = await getSession()
   if (!session?.user) throw new Error("Unauthorized")
   if (!hasOwnerAccess(session.user.role)) throw new Error("Forbidden")
-  return { id: session.user.id, accountId: session.user.accountId }
+  return { id: session.user.id, accountId: session.user.accountId, name: session.user.name?.trim() || "Owner" }
 }
 
 function fail(err: unknown): ActionResult {
   if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? "Check the form" }
   if (err instanceof Error && ["Unauthorized", "Forbidden", "Store not found"].includes(err.message)) {
-    return { ok: false, error: err.message === "Store not found" ? "That store isn't on your account" : OWNER_SIGNED_OUT }
+    return { ok: false, error: err.message === "Store not found" ? REFUSALS.storeGone : OWNER_SIGNED_OUT }
   }
   console.error("[count action]", err)
-  return { ok: false, error: "That didn't save. Try again." }
+  return { ok: false, error: REFUSALS.saveFailed }
 }
 
 /**
@@ -81,10 +82,18 @@ export async function startCount(storeId: string): Promise<ActionResult> {
   }
 }
 
+const CountValues = z.array(z.number().min(0, "A number can't be negative").max(1_000_000)).max(4)
 const SaveItemInput = z.object({
   countId: z.string().min(1),
   countItemId: z.string().min(1),
-  values: z.array(z.number().min(0, "Counts can't be negative").max(1_000_000)).max(4),
+  /** null takes the item back to "not counted" (Undo). */
+  values: CountValues.nullable(),
+  /** What the screen believes is saved; with it the save only lands on that, once (`saveCountStop`). */
+  was: CountValues.nullable().optional(),
+  /** Names one tap, so the same request arriving twice is applied once. */
+  requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
 })
 
 /** Saves one stop of the walk (`saveCountStop` in `count-core.ts`). */
@@ -92,6 +101,34 @@ export async function saveCountItem(input: z.input<typeof SaveItemInput>): Promi
   try {
     const owner = await requireOwner()
     return await saveCountStop({ accountId: owner.accountId }, SaveItemInput.parse(input))
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+const ChangeItemInput = z.object({
+  countId: z.string().min(1),
+  countItemId: z.string().min(1),
+  values: CountValues,
+  was: CountValues.nullable(),
+  why: z.enum(["more", "wrong"]),
+  requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
+})
+
+/**
+ * Changes one item on this week's count after it was sent
+ * (`changeSentCount` in `count-core.ts`): allowed until the count's week
+ * turns over, recorded with who, when, why and the before and after. The
+ * finished count feeds on-hand everywhere, so the section re-reads.
+ */
+export async function changeCountItem(input: z.input<typeof ChangeItemInput>): Promise<ActionResult> {
+  try {
+    const owner = await requireOwner()
+    const r = await changeSentCount({ accountId: owner.accountId }, { name: owner.name, userId: owner.id }, ChangeItemInput.parse(input))
+    if (r.ok) revalidateCount()
+    return r
   } catch (err) {
     return fail(err)
   }

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import { COUNT_TEXT, CountFlow, type CountApi, type CountText, type Lang } from "@/components/count-flow/count-flow"
+import { sayRefusal } from "@/components/count-flow/text"
+import { REFUSALS } from "@/lib/inventory/count-refusals"
 
 /**
  * The crew inventory count: the PIN step, then the shared count screens
@@ -73,6 +75,18 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   const switching = useRef(false)
   const lang = useSyncExternalStore(subscribeLang, readLang, () => "en" as Lang)
   const t = COUNT_TEXT[lang]
+  // The tab's name in the page's language. The server can only send it in
+  // one, and puts its own back as the page finishes loading, so this holds it.
+  useEffect(() => {
+    const want = `${t.title} · Chris N Eddy's`
+    const hold = () => {
+      if (document.title !== want) document.title = want
+    }
+    hold()
+    const watch = new MutationObserver(hold)
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => watch.disconnect()
+  }, [t.title])
   const [who, setWho] = useState<Who | null>(null)
   const [opened, setOpened] = useState<CrewCountView | null>(null)
   const [notice, setNotice] = useState("")
@@ -90,14 +104,15 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
   const api = useMemo<CountApi>(
     () => ({
       save: async (input) => {
-        const r = await post<{ countId?: string; closed?: boolean; weekDone?: boolean }>(code, "save", { pass, ...input })
+        const r = await post<{ countId?: string; closed?: boolean; weekDone?: boolean; moved?: boolean }>(code, "save", { pass, ...input })
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200 || !r.body.countId) {
           return {
             ok: false,
-            error: r.body.error ?? "That didn't save. Try again.",
+            error: r.body.error ?? REFUSALS.saveFailed,
             closed: r.body.closed === true,
             weekDone: r.body.weekDone === true,
+            moved: r.body.moved === true,
           }
         }
         return { ok: true, countId: r.body.countId }
@@ -108,7 +123,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         if (r.status !== 200) {
           return {
             ok: false,
-            error: r.body.error ?? "That didn't finish. Try again.",
+            error: r.body.error ?? REFUSALS.finishFailed,
             closed: r.body.closed === true,
             weekDone: r.body.weekDone === true,
           }
@@ -119,6 +134,14 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         const r = await post<{ view?: CrewCountView }>(code, "state", { pass })
         if (r.status === 401) return "signed-out"
         return r.status === 200 && r.body.view ? r.body.view : null
+      },
+      change: async (input) => {
+        const r = await post<{ closed?: boolean; moved?: boolean }>(code, "change", { pass, ...input })
+        if (r.status === 401) return { ok: false, error: "", signedOut: true }
+        if (r.status !== 200) {
+          return { ok: false, error: r.body.error ?? REFUSALS.saveFailed, closed: r.body.closed === true, moved: r.body.moved === true }
+        }
+        return { ok: true }
       },
     }),
     [code, pass],
@@ -140,7 +163,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
     setSwitchError("")
     try {
       const r = await post<PinAnswer>(to.code, "pin", { pin: pin.current })
-      if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : (r.body.error ?? t.offline))
+      if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : r.body.error ? sayRefusal(t, r.body.error) : t.offline)
       setAt({ code: to.code, storeName: to.name })
       signedIn({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin.current)
       setPicking(false)
@@ -157,7 +180,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         <header className="ckb__band">
           <img src="/checks-logo.png" alt="Chris N Eddy's" />
           <span className="ckb__store">{storeName}</span>
-          <div className="ckc__lang" role="group" aria-label="Language">
+          <div className="ckc__lang" role="group" aria-label={t.language}>
             <button type="button" aria-pressed={lang === "en"} onClick={() => pickLang("en")}>EN</button>
             <button type="button" aria-pressed={lang === "es"} onClick={() => pickLang("es")}>ES</button>
           </div>
@@ -246,7 +269,7 @@ function Pin({
       const r = await post<PinAnswer>(code, "pin", { pin })
       if (r.status !== 200 || !r.body.pass || !r.body.view) {
         // A PIN that doesn't open the count is said in the person's language.
-        setError(r.status === 401 ? t.pinWrong : (r.body.error ?? "That didn't work. Try again."))
+        setError(r.status === 401 ? t.pinWrong : sayRefusal(t, r.body.error ?? REFUSALS.tryAgain))
         setShake(true)
         setDigits("")
         window.setTimeout(() => setShake(false), 400)
@@ -287,7 +310,7 @@ function Pin({
         <h2 style={{ marginTop: 10 }}>{t.enterPin}</h2>
         <p className="ckc__dim" style={{ margin: 0, fontSize: 14 }}>{t.pinHelp}</p>
       </div>
-      <div className={`ckc__dots${shake ? " shake" : ""}`} aria-label={`${digits.length} of 4 digits entered`} role="status">
+      <div className={`ckc__dots${shake ? " shake" : ""}`} aria-label={t.digitsIn(digits.length)} role="status">
         {[0, 1, 2, 3].map((i) => (
           <i key={i} className={i < digits.length ? "f" : i === digits.length ? "cur" : ""} />
         ))}

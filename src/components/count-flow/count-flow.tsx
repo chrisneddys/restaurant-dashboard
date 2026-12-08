@@ -1,7 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import type { CrewCountView } from "@/lib/checks/count-view"
+import { requestIdFor, type CountApi } from "./api"
+import { sayDay, sayRefusal, type CountText as Tx } from "./text"
+import type { Typed } from "./boxes"
+import { nameOf, savedOf, summary } from "./numbers"
+import { ItemScreen } from "./item-screen"
+import { Find } from "./find"
+import { List } from "./list"
+import { Review } from "./review"
+
 
 /**
  * The inventory count, one item per screen: the list with a picture per item,
@@ -18,201 +27,30 @@ import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
  * work, and a count that was sent from another phone is noticed here.
  */
 
-export type Lang = "en" | "es"
+export { COUNT_TEXT, type CountText, type Lang } from "./text"
+export { BIG_NUMBER, cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "./numbers"
+export type { CountApi, CountFinishResult, CountSaveResult } from "./api"
 
-export const COUNT_TEXT = {
-  en: {
-    title: "Inventory",
-    enterPin: "Enter your PIN",
-    pinHelp: "The same 4 digits you use for the store checks.",
-    checking: "Checking…",
-    offline: "No connection. Check your signal and try again.",
-    del: "Delete",
-    hi: (n: string) => `Hi ${n}. Enter what is on the shelf.`,
-    progress: (a: number, b: number) => `${a} of ${b} done`,
-    start: "Start inventory",
-    resume: "Continue inventory",
-    notYet: "Not done",
-    counted: "Done",
-    none: "None",
-    holds: (s: string) => `holds ${s}`,
-    howFull: "Open one? How full is it:",
-    save: "Save and next",
-    saveLast: "Save",
-    noneBtn: "None on the shelf",
-    skip: "Skip for now",
-    back: "All items",
-    saving: "Saving…",
-    review: "Finish inventory",
-    left: (n: number) => (n === 1 ? "1 item not done yet" : `${n} items not done yet`),
-    allIn: "Every item is done.",
-    finish: "Send inventory",
-    finishAnyway: "Send it anyway",
-    goBack: "Do the rest",
-    sending: "Sending…",
-    done: "Inventory sent",
-    doneSub: "Thank you. Your manager can see it now.",
-    doneOwner: "This inventory is now the starting point for next week.",
-    hiOwner: "Enter what is on the shelf.",
-    empty: "There is nothing on the inventory list yet. Ask your manager.",
-    timedOut: "Your PIN has timed out. Enter it again.",
-    closed: "This inventory was already sent.",
-    weekDone: "This week's inventory is in",
-    weekDoneBy: (who: string, day: string) => `Done by ${who} on ${day}.`,
-    weekDoneOn: (day: string) => `Done on ${day}.`,
-    weekNext: "One inventory a week for each store. The next one opens Monday.",
-    emptyOwner: "There is nothing on the inventory list yet.",
-    needNumber: "Enter how many, or tap None on the shelf.",
-    badNumber: "That isn't a number. Check what you typed.",
-    signOut: "Sign out",
-    pinWrong: "That PIN doesn't open inventory. Check it, or ask your manager.",
-    whichStore: "Which store is this inventory for?",
-    changeStore: (store: string) => `${store} · change store`,
-    noneAgain: "Tap again to save 0 for this item",
-    bigNumber: (what: string) => `${what} is a lot. If that's right, press Save again.`,
-    missing: "Not done yet:",
-    andMore: (n: number) => `and ${n} more`,
-    finishAgain: (n: number) => (n === 1 ? "Tap again to send without 1 item" : `Tap again to send without ${n} items`),
-    lockNote: "Once it is sent, this store's inventory is closed for the week.",
-    total: "That is",
-    areas: { frozen: "Frozen", fridge: "Refrigeration", dry: "Dry storage", drinks: "Drinks", packaging: "Packaging", cleaning: "Cleaning & paper" } as Record<string, string>,
-  },
-  es: {
-    title: "Inventario",
-    enterPin: "Escribe tu PIN",
-    pinHelp: "Los mismos 4 dígitos que usas para las listas de la tienda.",
-    checking: "Revisando…",
-    offline: "Sin conexión. Revisa tu señal e intenta otra vez.",
-    del: "Borrar",
-    hi: (n: string) => `Hola ${n}. Anota lo que hay en el estante.`,
-    progress: (a: number, b: number) => `${a} de ${b} listos`,
-    start: "Empezar inventario",
-    resume: "Seguir con el inventario",
-    notYet: "Falta",
-    counted: "Listo",
-    none: "Nada",
-    holds: (s: string) => `trae ${s}`,
-    howFull: "¿Hay uno abierto? Qué tan lleno está:",
-    save: "Guardar y seguir",
-    saveLast: "Guardar",
-    noneBtn: "No hay en el estante",
-    skip: "Saltar por ahora",
-    back: "Todos",
-    saving: "Guardando…",
-    review: "Terminar inventario",
-    left: (n: number) => (n === 1 ? "Falta 1 artículo" : `Faltan ${n} artículos`),
-    allIn: "Todo está listo.",
-    finish: "Enviar inventario",
-    finishAnyway: "Enviar de todos modos",
-    goBack: "Hacer lo que falta",
-    sending: "Enviando…",
-    done: "Inventario enviado",
-    doneSub: "Gracias. Tu gerente ya lo puede ver.",
-    doneOwner: "Este inventario es ahora el punto de partida de la próxima semana.",
-    hiOwner: "Anota lo que hay en el estante.",
-    empty: "Todavía no hay nada en la lista de inventario. Pregunta a tu gerente.",
-    timedOut: "Tu PIN expiró. Escríbelo otra vez.",
-    closed: "Este inventario ya se envió.",
-    weekDone: "El inventario de esta semana ya está hecho",
-    weekDoneBy: (who: string, day: string) => `Lo hizo ${who} el ${day}.`,
-    weekDoneOn: (day: string) => `Se hizo el ${day}.`,
-    weekNext: "Un inventario por semana en cada tienda. El próximo abre el lunes.",
-    emptyOwner: "Todavía no hay nada en la lista de inventario.",
-    needNumber: "Escribe cuántos hay, o toca No hay en el estante.",
-    badNumber: "Eso no es un número. Revisa lo que escribiste.",
-    signOut: "Salir",
-    pinWrong: "Ese PIN no abre el inventario. Revísalo, o pregunta a tu gerente.",
-    whichStore: "¿De qué tienda es este inventario?",
-    changeStore: (store: string) => `${store} · cambiar tienda`,
-    noneAgain: "Toca otra vez para guardar 0",
-    bigNumber: (what: string) => `${what} es mucho. Si está bien, toca Guardar otra vez.`,
-    missing: "Falta:",
-    andMore: (n: number) => `y ${n} más`,
-    finishAgain: (n: number) => (n === 1 ? "Toca otra vez para enviar sin 1 artículo" : `Toca otra vez para enviar sin ${n} artículos`),
-    lockNote: "Al enviarlo, el inventario de esta tienda se cierra por la semana.",
-    total: "Son",
-    areas: { frozen: "Congelador", fridge: "Refrigerador", dry: "Bodega seca", drinks: "Bebidas", packaging: "Empaques", cleaning: "Limpieza y papel" } as Record<string, string>,
-  },
-} as const
-export type CountText = (typeof COUNT_TEXT)[Lang]
-type Tx = CountText
-
-
-export type CountSaveResult =
-  | { ok: true; countId: string }
-  | { ok: false; error: string; closed?: boolean; weekDone?: boolean; signedOut?: boolean }
-export type CountFinishResult =
-  | { ok: true }
-  | { ok: false; error: string; closed?: boolean; weekDone?: boolean; signedOut?: boolean }
-
-/** The three calls the count needs. `null` from `refresh` means "couldn't reach the server". */
-export type CountApi = {
-  save: (input: { countId: string | null; countItemId: string; values: number[] }) => Promise<CountSaveResult>
-  finish: (countId: string) => Promise<CountFinishResult>
-  refresh: () => Promise<CrewCountView | "signed-out" | null>
-}
-
-type Screen = { kind: "list" } | { kind: "item"; idx: number } | { kind: "review" } | { kind: "done" }
-
-const FRACTIONS = [
-  { v: 0.25, label: "¼" },
-  { v: 0.5, label: "½" },
-  { v: 0.75, label: "¾" },
-] as const
-
-const fmt = (n: number) => String(Math.round(n * 100) / 100)
+/** How long after a screen changes a tap is ignored: a second tap meant for the old screen's button. */
+export const SETTLE_MS = 400
 
 /**
- * What was typed in one box, as a number. `null` for an empty box, `NaN` for
- * text that is not a number. The input itself only lets through digits and
- * one decimal point (`cleanTyped`), so NaN is a lone "." and little else.
+ * Whether a tap is one to ignore: a real one (not a test's or a script's
+ * synthetic click), on these screens, within `SETTLE_MS` of the screen
+ * changing. A double tap on "Add it" used to land on the next item's Save.
  */
-export function parseTyped(raw: string | undefined): number | null {
-  const s = (raw ?? "").trim()
-  if (s === "") return null
-  return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN
+export function tapTooSoon(e: { isTrusted: boolean; target: EventTarget | null }, changedAt: number, now: number): boolean {
+  if (!e.isTrusted || now - changedAt >= SETTLE_MS) return false
+  return e.target instanceof Element && Boolean(e.target.closest(".ckn"))
 }
 
-/** "1 Case", "2 Cases", "1 Box": the owner's plural label, made singular for exactly one. */
-export function unitWord(label: string, n: number): string {
-  if (n !== 1 || /\s/.test(label.trim())) return label
-  if (/(ches|shes|xes|sses)$/i.test(label)) return label.slice(0, -2)
-  return /[^s]s$/i.test(label) ? label.slice(0, -1) : label
-}
-
-/** 2.75 as "2¾": how a part-full box is said out loud. */
-export function sayQuarters(n: number): string {
-  const { whole, frac } = splitQuarters(n)
-  const mark = frac === 0.25 ? "¼" : frac === 0.5 ? "½" : frac === 0.75 ? "¾" : ""
-  return whole === 0 && mark ? mark : `${fmt(whole)}${mark}`
-}
-
-/** A number this big in one box is asked about once before it saves. */
-export const BIG_NUMBER = 100
-
-/**
- * Keeps typing to something countable: digits and one decimal point, a comma
- * read as one. Every box takes it. A box counted in quarters used to drop the
- * point, and since a phone sends one key at a time, "1.5" was saved as 15.
- */
-export function cleanTyped(raw: string): string {
-  const s = raw.replace(/,/g, ".").replace(/[^\d.]/g, "")
-  const dot = s.indexOf(".")
-  return (dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "")).slice(0, 8)
-}
-
-/** A saved number as the whole part and the quarter a quarters box shows: 1.75 is 1 and ¾, 1.9 is 2. */
-export function splitQuarters(v: number): { whole: number; frac: number } {
-  const q = Math.round(v * 4) / 4
-  const whole = Math.floor(q)
-  return { whole, frac: q - whole }
-}
-
-/** "2 Cases · 1.5 Trays", or the word for nothing. */
-function summary(it: CrewCountItem, values: number[], t: Tx): string {
-  const parts = it.boxes.flatMap((b, i) => ((values[i] ?? 0) > 0 ? [`${fmt(values[i])} ${unitWord(b.label, values[i])}`] : []))
-  return parts.length ? parts.join(" · ") : t.none
-}
+type Screen =
+  | { kind: "list" }
+  | { kind: "item"; idx: number; from: "list" | "review"; rev?: number; flash?: string; keep?: Typed }
+  | { kind: "find"; back: Screen }
+  | { kind: "review" }
+  | { kind: "done" }
+  | { kind: "changed"; idx: number; was: number[] | null; now: number[] }
 
 export function CountFlow({
   t,
@@ -240,13 +78,51 @@ export function CountFlow({
   const [screen, setScreen] = useState<Screen>({ kind: "list" })
   const [notice, setNotice] = useState("")
   const [weekDone, setWeekDone] = useState(initial.weekDone ?? null)
+  // The room whose tab is open, and the item the person was last on: the
+  // list comes back to both.
+  const [room, setRoom] = useState(() => (initial.items.find((i) => !i.values) ?? initial.items[0])?.area ?? "")
+  const [lastId, setLastId] = useState<string | null>(null)
   const held = useRef(initial.countId)
+  const undoAttempt = useRef<{ what: string; id: string } | null>(null)
+  // Undo, for this sitting: what each item held before this phone last saved
+  // it (null: not counted), and the save the "Saved" bar is about.
+  const [before, setBefore] = useState<Record<string, number[] | null>>({})
+  const [lastSave, setLastSave] = useState<{ id: string; values: number[] } | null>(null)
+  const [undoing, setUndoing] = useState(false)
+  const [undoError, setUndoError] = useState("")
+  // Changing an item on the week's count after it was sent.
+  const [fixing, setFixing] = useState(false)
+  const [fixBusy, setFixBusy] = useState(false)
+  const [fixError, setFixError] = useState("")
+  const [fixed, setFixed] = useState<string[]>([])
+
+  // One place for every screen: a tap that arrives just after the screen
+  // changed was aimed at the screen before, and is dropped before any button
+  // hears it.
+  const screenKey = `${screen.kind}:${"idx" in screen ? screen.idx : ""}:${"rev" in screen ? screen.rev : ""}:${fixing}:${Boolean(weekDone)}`
+  const changedAt = useRef(0)
+  useEffect(() => {
+    changedAt.current = performance.now()
+  }, [screenKey])
+  useEffect(() => {
+    const drop = (e: MouseEvent) => {
+      if (!tapTooSoon(e, changedAt.current, performance.now())) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    document.addEventListener("click", drop, true)
+    return () => document.removeEventListener("click", drop, true)
+  }, [])
 
   /** What the server holds becomes what this phone shows. */
   const take = (v: CrewCountView) => {
     // The count this phone was saving into is gone and nothing else is open:
     // it was sent from somewhere else.
-    if (held.current && v.countId !== held.current) setNotice(t.closed)
+    if (held.current && v.countId !== held.current) {
+      setNotice(t.closed)
+      setBefore({})
+      setLastSave(null)
+    }
     held.current = v.countId
     setWeekDone(v.weekDone ?? null)
     setItems(v.items)
@@ -262,36 +138,158 @@ export function CountFlow({
     setScreen({ kind: "list" })
     void refresh()
   }
+  const toReview = () => {
+    setScreen({ kind: "review" })
+    void refresh()
+  }
+  const open = (idx: number, from: "list" | "review" = "list", flash = "", keep?: Typed) => {
+    const item = items[idx]
+    if (!item) return
+    setRoom(item.area)
+    setLastId(item.id)
+    // A new `rev` opens the item afresh even when it is the one on screen.
+    setScreen((was) => ({ kind: "item", idx, from, flash, ...(keep ? { keep } : {}), rev: (was.kind === "item" ? (was.rev ?? 0) : 0) + 1 }))
+  }
+
+  /**
+   * Puts an item back to what it held before this phone's last save of it,
+   * "not counted" included, then opens it. The save names what it replaces,
+   * so it cannot undo over a number someone else has put there since.
+   */
+  const undo = async (id: string) => {
+    const idx = items.findIndex((i) => i.id === id)
+    const now = saved[id]
+    if (idx < 0 || !now || !(id in before) || !countId || undoing) return
+    const back = before[id]
+    const from = screen.kind === "item" ? screen.from : "list"
+    setUndoing(true)
+    setUndoError("")
+    try {
+      undoAttempt.current = requestIdFor(undoAttempt.current, JSON.stringify([id, back, now]))
+      const r = await api.save({ countId, countItemId: id, values: back, was: now, requestId: undoAttempt.current.id })
+      // Answered: the next Undo is a new tap, even of the same numbers.
+      undoAttempt.current = null
+      if (r.ok) {
+        setSaved((s) => {
+          const { [id]: _gone, ...rest } = s
+          return back ? { ...rest, [id]: back } : rest
+        })
+        setBefore(({ [id]: _gone, ...rest }) => rest)
+        setLastSave(null)
+        return open(idx, from)
+      }
+      if (r.signedOut) return onSignedOut()
+      if (r.moved) {
+        setBefore(({ [id]: _gone, ...rest }) => rest)
+        setLastSave(null)
+        await refresh()
+        return open(idx, from, t.moved)
+      }
+      if (r.closed || r.weekDone) return toList()
+      setUndoError(sayRefusal(t, r.error))
+    } catch {
+      setUndoError(t.offline)
+    } finally {
+      setUndoing(false)
+    }
+  }
+  const savedBar = (hideFor?: string) => {
+    const item = lastSave && lastSave.id !== hideFor ? items.find((i) => i.id === lastSave.id) : null
+    if (!lastSave || !item) return null
+    return (
+      <div className="ckn__savedbar" role="status">
+        <p>
+          <b>{t.saved}</b> {nameOf(item, t).main}: {summary(item, lastSave.values, t)}
+          {undoError && <span className="ckn__savederr">{undoError}</span>}
+        </p>
+        <button type="button" disabled={undoing} onClick={() => void undo(item.id)}>{t.undo}</button>
+      </div>
+    )
+  }
+
+  /** "Change an item": what the sent count holds is read fresh, then its list opens. */
+  const startFixing = async () => {
+    setFixBusy(true)
+    setFixError("")
+    try {
+      const v = await api.refresh()
+      if (v === "signed-out") return onSignedOut()
+      if (!v) return setFixError(t.offline)
+      held.current = null
+      take(v)
+      if (!v.weekDone?.countId) return
+      setNotice("")
+      // The whole list from its first room: there is no "next to count" here.
+      setRoom(v.items[0]?.area ?? "")
+      setLastId(null)
+      setFixing(true)
+      setScreen({ kind: "list" })
+    } catch {
+      setFixError(t.offline)
+    } finally {
+      setFixBusy(false)
+    }
+  }
+  const changeButton = api.change && (
+    <div className="ckn__after">
+      <p className="ckc__dim">{t.changeHelp}</p>
+      {fixError && <div className="ckc__err" role="alert">{fixError}</div>}
+      <button type="button" className="ckc__btn ckc__btn--ghost" disabled={fixBusy} onClick={() => void startFixing()}>
+        {fixBusy ? t.checking : t.changeItem}
+      </button>
+    </div>
+  )
+  const sent = fixing && weekDone?.countId ? { countId: weekDone.countId, day: sayDay(t, weekDone.date, weekDone.day) } : null
 
   const doneCount = items.filter((i) => saved[i.id]).length
 
   /** The next item not yet counted after this one; the list when there is none. */
   const next = (from: number, justSaved?: string) => {
     for (let i = from + 1; i < items.length; i++) {
-      if (!saved[items[i].id] && items[i].id !== justSaved) return setScreen({ kind: "item", idx: i })
+      if (!saved[items[i].id] && items[i].id !== justSaved) return open(i)
     }
     toList()
   }
 
-  if (screen.kind === "done") {
+  if (sent && screen.kind === "changed" && items[screen.idx]) {
+    const item = items[screen.idx]
+    return (
+      <div className="ckn__done ckn-rise">
+        <span className="ckn__tick" aria-hidden="true">✓</span>
+        <h1>{t.changed}</h1>
+        <div className="ckn__change" role="status">
+          <b>{nameOf(item, t).main}</b>
+          <s>{screen.was ? summary(item, screen.was, t) : t.notYet}</s>
+          <strong>{summary(item, screen.now, t)}</strong>
+        </div>
+        <div className="ckn__after">
+          <button type="button" className="ckc__btn" onClick={() => setFixing(false)}>{t.doneBtn}</button>
+          <button type="button" className="ckc__btn ckc__btn--ghost" onClick={() => setScreen({ kind: "list" })}>{t.changeAnother}</button>
+        </div>
+      </div>
+    )
+  }
+  if (screen.kind === "done" && !sent) {
     return (
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.done}</h1>
         <p className="ckc__dim">{doneExtra ? t.doneOwner : t.doneSub}</p>
         {doneExtra}
+        {changeButton}
       </div>
     )
   }
   // One count a week: with this week's in, there is nothing to count.
-  if (weekDone) {
+  if (weekDone && !sent) {
     return (
       <div className="ckn__done ckn-rise">
         <span className="ckn__tick" aria-hidden="true">✓</span>
         <h1>{t.weekDone}</h1>
-        <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, weekDone.day) : t.weekDoneOn(weekDone.day)}</p>
+        <p className="ckc__dim">{weekDone.by ? t.weekDoneBy(weekDone.by, sayDay(t, weekDone.date, weekDone.day)) : t.weekDoneOn(sayDay(t, weekDone.date, weekDone.day))}</p>
         <p className="ckc__dim">{t.weekNext}</p>
         {doneExtra}
+        {changeButton}
       </div>
     )
   }
@@ -303,20 +301,51 @@ export function CountFlow({
       </div>
     )
   }
+  if (screen.kind === "find") {
+    return <Find t={t} items={items} saved={saved} onOpen={(idx) => open(idx)} onBack={() => setScreen(screen.back)} />
+  }
   if (screen.kind === "item" && items[screen.idx]) {
     const item = items[screen.idx]
-    const idx = screen.idx
+    const { idx, from } = screen
+    const back = from === "review" ? toReview : toList
     return (
       <ItemScreen
-        key={item.id}
+        key={`${item.id}:${screen.rev ?? 0}`}
         t={t}
         api={api}
         countId={countId}
         item={item}
+        prevName={idx > 0 ? nameOf(items[idx - 1], t).main : null}
         position={`${idx + 1} / ${items.length}`}
         last={idx === items.length - 1}
         initial={saved[item.id] ?? null}
-        onBack={toList}
+        banner={sent ? null : savedBar(item.id)}
+        flash={screen.flash}
+        moved={Boolean(screen.flash) && screen.flash === t.moved}
+        keep={screen.keep}
+        {...(sent
+          ? {
+              sent,
+              onChanged: (was: number[] | null, now: number[]) => {
+                setSaved((s) => ({ ...s, [item.id]: now }))
+                setFixed((f) => [...f, item.id])
+                setScreen({ kind: "changed", idx, was, now })
+              },
+            }
+          : {})}
+        {...(item.id in before && saved[item.id] ? { before: before[item.id], onPutBack: () => void undo(item.id) } : {})}
+        onMoved={(typed) => {
+          // What is there now is shown, and the number just typed is kept: on
+          // a sent inventory in the boxes, beside what was sent and what it
+          // has now; before sending, beside the choice (add to theirs, or
+          // replace it) and in the boxes once she has chosen.
+          void refresh().then(() => open(idx, from, t.moved, typed))
+        }}
+        onNav={(to) => {
+          if (to === "find") return setScreen({ kind: "find", back: screen })
+          if (to === "prev") return open(idx - 1, from)
+          back()
+        }}
         onSignedOut={onSignedOut}
         onClosed={() => {
           setNotice(t.closed)
@@ -325,14 +354,21 @@ export function CountFlow({
           setSaved({})
           toList()
         }}
-        onSaved={(values, id) => {
+        onSaved={(values, id, then) => {
           setNotice("")
+          setUndoError("")
+          setBefore((b) => ({ ...b, [item.id]: saved[item.id] ?? null }))
+          setLastSave({ id: item.id, values })
           setSaved((s) => ({ ...s, [item.id]: values }))
           held.current = id
           setCountId(id)
+          // Saved on the way somewhere: carry on there.
+          if (then === "find") return setScreen({ kind: "find", back: screen })
+          if (then === "prev") return open(idx - 1, from)
+          if (then === "list" || from === "review") return back()
           next(idx, item.id)
         }}
-        onSkip={() => next(idx)}
+        onSkip={() => (from === "review" ? toReview() : next(idx))}
       />
     )
   }
@@ -342,8 +378,9 @@ export function CountFlow({
         t={t}
         api={api}
         countId={countId}
-        left={items.length - doneCount}
-        missing={items.filter((i) => !saved[i.id]).map((i) => i.name)}
+        items={items}
+        saved={saved}
+        onOpen={(idx) => open(idx, "review")}
         onBack={toList}
         onSignedOut={onSignedOut}
         onClosed={() => {
@@ -351,410 +388,83 @@ export function CountFlow({
           held.current = null
           toList()
         }}
-        onDone={() => setScreen({ kind: "done" })}
+        onDone={() => {
+          held.current = null
+          setLastSave(null)
+          setBefore({})
+          setScreen({ kind: "done" })
+        }}
+      />
+    )
+  }
+  if (sent) {
+    return (
+      <List
+        t={t}
+        intro={
+          <>
+            <h1>{t.whichItem}</h1>
+            <p className="ckc__dim">{t.whichItemSub}</p>
+          </>
+        }
+        notice={notice}
+        items={items}
+        saved={saved}
+        room={room}
+        lastId={lastId}
+        tagFor={(item) => (item.changed || fixed.includes(item.id) ? t.changedTag : undefined)}
+        onRoom={setRoom}
+        onOpen={(idx) => open(idx)}
+        onFind={() => setScreen({ kind: "find", back: { kind: "list" } })}
+        foot={
+          <div className="ckc__foot ckn__foot">
+            <button type="button" className="ckc__btn" onClick={() => setFixing(false)}>{t.doneBtn}</button>
+          </div>
+        }
       />
     )
   }
   return (
     <List
       t={t}
-      firstName={firstName}
+      intro={
+        <>
+          <h1>{t.title}</h1>
+          <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
+        </>
+      }
+      under={
+        <>
+          <div
+            className="ckn__bar"
+            role="progressbar"
+            aria-label={t.progress(doneCount, items.length)}
+            aria-valuemin={0}
+            aria-valuemax={items.length}
+            aria-valuenow={doneCount}
+          >
+            <i style={{ transform: `scaleX(${items.length ? doneCount / items.length : 0})` }} />
+          </div>
+          <span className="ckn__mono">{t.progress(doneCount, items.length)}</span>
+        </>
+      }
       notice={notice}
+      banner={savedBar()}
       items={items}
       saved={saved}
-      doneCount={doneCount}
-      onOpen={(idx) => setScreen({ kind: "item", idx })}
-      onReview={() => {
-        setScreen({ kind: "review" })
-        void refresh()
-      }}
+      room={room}
+      lastId={lastId}
+      onRoom={setRoom}
+      onOpen={(idx) => open(idx)}
+      onFind={() => setScreen({ kind: "find", back: { kind: "list" } })}
+      keepCounting={doneCount === 0 ? t.start : t.resume}
+      foot={
+        <div className="ckc__foot ckn__foot">
+          <button type="button" className="ckc__btn" disabled={doneCount === 0} onClick={toReview}>
+            {t.review}
+          </button>
+        </div>
+      }
     />
-  )
-}
-
-function savedOf(v: CrewCountView): Record<string, number[]> {
-  return Object.fromEntries(v.items.flatMap((i) => (i.values ? [[i.id, i.values]] : [])))
-}
-
-function Photo({ item, big }: { item: CrewCountItem; big?: boolean }) {
-  const cls = `ckn__photo${big ? " ckn__photo--big" : ""}`
-  return item.photo ? (
-    <img className={cls} src={item.photo} alt="" loading={big ? "eager" : "lazy"} />
-  ) : (
-    <span className={`${cls} ckn__photo--none`} aria-hidden="true">{item.name.slice(0, 1).toUpperCase()}</span>
-  )
-}
-
-function List({
-  t,
-  firstName,
-  notice,
-  items,
-  saved,
-  doneCount,
-  onOpen,
-  onReview,
-}: {
-  t: Tx
-  firstName: string
-  notice: string
-  items: CrewCountItem[]
-  saved: Record<string, number[]>
-  doneCount: number
-  onOpen: (idx: number) => void
-  onReview: () => void
-}) {
-  const sections = useMemo(() => {
-    const out: Array<{ area: string; label: string; rows: Array<{ item: CrewCountItem; idx: number }> }> = []
-    items.forEach((item, idx) => {
-      const lastSection = out[out.length - 1]
-      if (lastSection && lastSection.area === item.area) lastSection.rows.push({ item, idx })
-      else out.push({ area: item.area, label: item.areaLabel, rows: [{ item, idx }] })
-    })
-    return out
-  }, [items])
-  const firstOpen = items.findIndex((i) => !saved[i.id])
-  const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0
-
-  return (
-    <>
-      <div className="ckn__intro">
-        <h1>{t.title}</h1>
-        <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
-        <div
-          className="ckn__bar"
-          role="progressbar"
-          aria-label={t.progress(doneCount, items.length)}
-          aria-valuemin={0}
-          aria-valuemax={items.length}
-          aria-valuenow={doneCount}
-        >
-          <i style={{ transform: `scaleX(${pct / 100})` }} />
-        </div>
-        <span className="ckn__mono">{t.progress(doneCount, items.length)}</span>
-      </div>
-      {notice && <p className="ckb__alldone ckb__alldone--warn" role="status">{notice}</p>}
-      {firstOpen >= 0 && (
-        <button type="button" className="ckc__btn" onClick={() => onOpen(firstOpen)}>
-          {doneCount === 0 ? t.start : t.resume}
-        </button>
-      )}
-      {sections.map((s) => (
-        <section key={s.area} className="ckn__sec">
-          <h2 className="ckn__sechead">{t.areas[s.area] ?? s.label}</h2>
-          {s.rows.map(({ item, idx }, n) => {
-            const v = saved[item.id]
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`ckn__row ckn-rise${v ? " done" : ""}`}
-                style={{ animationDelay: `${Math.min(n, 8) * 36}ms` }}
-                onClick={() => onOpen(idx)}
-              >
-                <Photo item={item} />
-                <span className="ckn__rowtext">
-                  <b>{item.name}</b>
-                  <small>{v ? summary(item, v, t) : t.notYet}</small>
-                </span>
-                <span className="ckn__state" aria-hidden="true">{v ? "✓" : "›"}</span>
-              </button>
-            )
-          })}
-        </section>
-      ))}
-      <div className="ckc__foot ckn__foot">
-        <button type="button" className="ckc__btn" disabled={doneCount === 0} onClick={onReview}>
-          {t.review}
-        </button>
-      </div>
-    </>
-  )
-}
-
-function ItemScreen({
-  t,
-  api,
-  countId,
-  item,
-  position,
-  last,
-  initial,
-  onBack,
-  onSaved,
-  onSkip,
-  onSignedOut,
-  onClosed,
-}: {
-  t: Tx
-  api: CountApi
-  countId: string | null
-  item: CrewCountItem
-  position: string
-  last: boolean
-  initial: number[] | null
-  onBack: () => void
-  onSaved: (values: number[], countId: string) => void
-  onSkip: () => void
-  onSignedOut: () => void
-  onClosed: () => void
-}) {
-  // Each box is a number typed or stepped. A box judged by how full it is
-  // takes a whole number, plus a quarter picked from the chips.
-  const [typed, setTyped] = useState<string[]>(() =>
-    item.boxes.map((b, i) => {
-      const v = initial?.[i] ?? 0
-      if (!v) return ""
-      // A part-full box shows its whole number here and its quarter on the chips.
-      const q = splitQuarters(v)
-      return b.quarters && Math.abs(q.whole + q.frac - v) < 0.001 ? (q.whole ? fmt(q.whole) : "") : fmt(v)
-    }),
-  )
-  const [frac, setFrac] = useState<number[]>(() =>
-    item.boxes.map((b, i) => {
-      const v = initial?.[i] ?? 0
-      const q = splitQuarters(v)
-      return b.quarters && Math.abs(q.whole + q.frac - v) < 0.001 ? q.frac : 0
-    }),
-  )
-  // Asked once: wiping a number that is already there, and a very big number.
-  const [noneArmed, setNoneArmed] = useState(false)
-  const [bigOk, setBigOk] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [bump, setBump] = useState<number | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const top = useRef<HTMLDivElement>(null)
-
-  // A new screen: start at its top, and tell a screen reader which item it is.
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true })
-    // The crew page scrolls the window and keeps its red band at the top.
-    // Inside the dashboard something else scrolls, so there the item's own
-    // top is brought into view.
-    if (top.current?.closest(".ckn--owner")) top.current.scrollIntoView?.({ block: "start" })
-    else window.scrollTo({ top: 0 })
-  }, [])
-
-  const step = (i: number, d: number) => {
-    setError("")
-    setTyped((w) => {
-      const cur = parseTyped(w[i])
-      const base = cur == null || Number.isNaN(cur) ? 0 : cur
-      // − from 2.5 is 2, + from 2.5 is 3: a step lands on a whole number.
-      const stepped = d > 0 ? Math.floor(base) + 1 : Math.ceil(base) - 1
-      return w.map((x, j) => (j === i ? String(Math.max(0, stepped)) : x))
-    })
-    setBump(i)
-    window.setTimeout(() => setBump((b) => (b === i ? null : b)), 160)
-  }
-
-  const send = async (values: number[]) => {
-    setBusy(true)
-    setError("")
-    try {
-      const r = await api.save({ countId, countItemId: item.id, values })
-      if (r.ok) return onSaved(values, r.countId)
-      if (r.signedOut) return onSignedOut()
-      if (r.closed || r.weekDone) return onClosed()
-      setError(r.error)
-    } catch {
-      setError(t.offline)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const save = () => {
-    const parsed = typed.map(parseTyped)
-    if (parsed.some((n) => Number.isNaN(n))) return setError(t.badNumber)
-    // An untouched screen is not a count of zero: that is what "None on the
-    // shelf" is for, and it has to be a choice.
-    if (parsed.every((n) => n == null) && frac.every((f) => !f)) return setError(t.needNumber)
-    const values = item.boxes.map((_, i) => (parsed[i] ?? 0) + (frac[i] ?? 0))
-    const big = values.findIndex((v) => v >= BIG_NUMBER)
-    if (big >= 0 && !bigOk) {
-      setBigOk(true)
-      return setError(t.bigNumber(`${fmt(values[big])} ${item.boxes[big].label}`))
-    }
-    void send(values)
-  }
-
-  /** "None on the shelf" over a number that is already there takes a second tap. */
-  const hasNumber = (initial ?? []).some((v) => v > 0) || typed.some((x) => x.trim() !== "") || frac.some((f) => f > 0)
-  const none = () => {
-    if (hasNumber && !noneArmed) return setNoneArmed(true)
-    void send(item.boxes.map(() => 0))
-  }
-
-  return (
-    <>
-      <div ref={top} className="ckn__itemhead">
-        <button type="button" className="ckc__btn ckc__btn--ghost ckb__back" onClick={onBack}>‹ {t.back}</button>
-        <span className="ckn__mono">{position}</span>
-      </div>
-      <div className="ckn__hero ckn-rise">
-        <Photo item={item} big />
-        <div>
-          <span className="ckn__mono">{t.areas[item.area] ?? item.areaLabel}</span>
-          <h1 ref={heading} tabIndex={-1}>{item.name}</h1>
-        </div>
-      </div>
-      {item.boxes.map((b, i) => (
-        <div key={i} className="ckn__box ckn-rise" style={{ animationDelay: `${(i + 1) * 36}ms` }}>
-          <div className="ckn__boxhead">
-            <b>{b.label}</b>
-            {b.holds && <small>{t.holds(b.holds)}</small>}
-          </div>
-          <div className="ckn__stepper">
-            <button type="button" aria-label={`− ${b.label}`} onClick={() => step(i, -1)}>−</button>
-            <input
-              className={bump === i ? "bump" : ""}
-              inputMode="decimal"
-              enterKeyHint="done"
-              aria-label={b.label}
-              value={typed[i] ?? ""}
-              // Tapping the number picks all of it, so typing replaces it:
-              // a cursor landing mid-number turned a fix of 12 into 22.
-              onFocus={(e) => e.currentTarget.select()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur()
-              }}
-              onChange={(e) => {
-                const raw = cleanTyped(e.target.value)
-                setError("")
-                setBigOk(false)
-                setNoneArmed(false)
-                setTyped((w) => w.map((x, j) => (j === i ? raw : x)))
-                // A new number starts clean: the quarter picked for the old one goes.
-                setFrac((fr) => fr.map((x, j) => (j === i ? 0 : x)))
-              }}
-            />
-            <button type="button" aria-label={`+ ${b.label}`} onClick={() => step(i, 1)}>+</button>
-          </div>
-          {b.quarters && (
-            <div className="ckn__chips">
-              <span>{t.howFull}</span>
-              <div role="group" aria-label={`${b.label}: ${t.howFull}`}>
-                {FRACTIONS.map((f) => (
-                  <button
-                    key={f.v}
-                    type="button"
-                    aria-pressed={frac[i] === f.v}
-                    onClick={() => {
-                      setError("")
-                      setNoneArmed(false)
-                      // The quarter is the part-full one, on top of whole ones:
-                      // a typed "1.5" becomes 1 before the chip adds its part.
-                      setTyped((w) => w.map((x, j) => {
-                        if (j !== i) return x
-                        const n = parseTyped(x)
-                        return n != null && !Number.isNaN(n) && n !== Math.floor(n) ? fmt(Math.floor(n)) : x
-                      }))
-                      setFrac((fr) => fr.map((x, j) => (j === i ? (x === f.v ? 0 : f.v) : x)))
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-              {(frac[i] ?? 0) > 0 && (
-                <b className="ckn__total">
-                  {t.total} {sayQuarters((parseTyped(typed[i]) || 0) + frac[i])} {b.label}
-                </b>
-              )}
-            </div>
-          )}
-        </div>
-      ))}
-      <div className="ckc__foot ckn__foot">
-        {/* In the bar, above Save: under it the message was off the screen. */}
-        {(busy || error) && <div className="ckc__err ckn__err" role="alert">{busy ? t.saving : error}</div>}
-        <button type="button" className="ckc__btn" disabled={busy} onClick={save}>
-          {last ? t.saveLast : t.save}
-        </button>
-        <div className="ckn__two">
-          <button type="button" className={`ckc__btn ckc__btn--ghost${noneArmed ? " ckn__armed" : ""}`} disabled={busy} onClick={none}>
-            {noneArmed ? t.noneAgain : t.noneBtn}
-          </button>
-          <button type="button" className="ckc__btn ckc__btn--ghost" disabled={busy} onClick={onSkip}>
-            {t.skip}
-          </button>
-        </div>
-      </div>
-    </>
-  )
-}
-
-function Review({
-  t,
-  api,
-  countId,
-  left,
-  missing,
-  onBack,
-  onDone,
-  onSignedOut,
-  onClosed,
-}: {
-  t: Tx
-  api: CountApi
-  countId: string | null
-  left: number
-  /** The names of what is not counted yet, in list order. */
-  missing: string[]
-  onBack: () => void
-  onDone: () => void
-  onSignedOut: () => void
-  onClosed: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  // Sending with items missing closes the store's week: it takes a second tap.
-  const [armed, setArmed] = useState(false)
-  const finish = async () => {
-    if (!countId) return
-    if (left > 0 && !armed) return setArmed(true)
-    setBusy(true)
-    setError("")
-    try {
-      const r = await api.finish(countId)
-      if (r.ok) return onDone()
-      if (r.signedOut) return onSignedOut()
-      if (r.closed || r.weekDone) return onClosed()
-      setError(r.error)
-    } catch {
-      setError(t.offline)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="ckn__review ckn-rise">
-      <h1>{t.review}</h1>
-      <p className={left > 0 ? "ckb__alldone ckb__alldone--warn" : "ckb__alldone"}>{left > 0 ? t.left(left) : t.allIn}</p>
-      {left > 0 && (
-        <p className="ckn__missing">
-          <b>{t.missing}</b> {missing.slice(0, 8).join(", ")}
-          {missing.length > 8 ? `, ${t.andMore(missing.length - 8)}` : ""}
-        </p>
-      )}
-      <p className="ckc__dim ckn__lock">{t.lockNote}</p>
-      <div className="ckc__err" role="alert">{busy ? t.sending : error}</div>
-      {left > 0 && (
-        <button type="button" className="ckc__btn" disabled={busy} onClick={onBack}>{t.goBack}</button>
-      )}
-      <button
-        type="button"
-        className={left > 0 ? "ckc__btn ckc__btn--ghost" : "ckc__btn"}
-        disabled={busy || !countId}
-        onClick={() => void finish()}
-      >
-        {left > 0 ? (armed ? t.finishAgain(left) : t.finishAnyway) : t.finish}
-      </button>
-      {left === 0 && (
-        <button type="button" className="ckc__btn ckc__btn--ghost" disabled={busy} onClick={onBack}>‹ {t.back}</button>
-      )}
-    </div>
   )
 }

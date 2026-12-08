@@ -17,14 +17,15 @@
 
 .ckn__sec { display: grid; gap: 8px }
 .ckn__sechead { font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-top: 8px }
-.ckb.ckn .ckn__sechead { font-family: var(--mono); font-weight: 600; letter-spacing: .06em }
+.ckb.ckn .ckn__sechead { font-family: var(--mono); font-size: 12.5px; line-height: 1.35; font-weight: 600; letter-spacing: .06em }
 .ckn__row { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; background: var(--surface);
   border: 1.5px solid var(--line-strong); text-align: left; font: inherit; color: var(--ink); cursor: pointer; transition: transform .08s var(--ct-ease) }
 .ckn__row:active { transform: scale(.985) }
 .ckn__row.done { border-color: var(--good); background: var(--good-wash) }
 .ckn__rowtext { display: grid; gap: 2px; flex: 1; min-width: 0 }
 .ckn__rowtext b { font-size: 16px; line-height: 1.2 }
-.ckn__rowtext small { font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The numbers wrap, never cut: a count that ends in "…" cannot be checked. */
+.ckn__rowtext small { font-size: 13px; line-height: 1.3; color: var(--ink-2) }
 .ckn__row.done .ckn__rowtext small { color: var(--good); font-weight: 600 }
 .ckn__state { flex: none; width: 28px; text-align: center; font-size: 20px; font-weight: 700; color: var(--ink-2) }
 .ckn__row.done .ckn__state { color: var(--good) }
@@ -34,7 +35,70 @@
 .ckn__photo--big { width: 112px; height: 112px }
 .ckn__photo--big.ckn__photo--none { font-size: 44px }
 
-.ckn__itemhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; scroll-margin-top: 8px }
+/* The ways off a screen: the item before, the whole list, Find. Each is a
+   full 48px target, 8px apart; a long item name is cut, never wrapped. */
+.ckn__nav { display: flex; align-items: stretch; gap: 8px; scroll-margin-top: 8px }
+.ckb .ckc__btn.ckn__navbtn, .ckc__btn.ckn__navbtn { width: auto; flex: none; min-height: 48px; padding-inline: 14px; font-family: var(--sans); font-size: 14px;
+  font-weight: 700; letter-spacing: 0; gap: 6px }
+.ckb .ckc__btn.ckn__navprev, .ckc__btn.ckn__navprev { flex: 1; min-width: 0; justify-content: flex-start }
+.ckn__clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ckn__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px }
+.ckn__titletext { display: grid; gap: 6px; flex: 1; min-width: 0 }
+
+/* A tab per room, with how much of it is done. Three and a half fit across:
+   with more rooms than that the row scrolls sideways, and the tab cut off at
+   the edge is what says so. */
+.ckn__tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px }
+.ckn__tabs::-webkit-scrollbar { display: none }
+.ckn__tab { flex: 1 0 calc((100% - 24px) / 3.55); min-width: 0; min-height: 52px; display: grid; gap: 2px; place-content: center; justify-items: center; padding: 6px 10px;
+  border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__tab:active { transform: scale(.97) }
+.ckn__tab b { font-size: 14px; line-height: 1.15; white-space: nowrap }
+.ckn__tab span { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2) }
+.ckn__tab.done { border-color: var(--good) }
+.ckn__tab.done span { color: var(--good); font-weight: 700 }
+.ckn__tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+.ckn__tab[aria-selected="true"] span { color: var(--surface) }
+
+/* "Saved … Undo": what was just saved, in words, and the way to take it back. */
+.ckn__savedbar { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; background: var(--good-wash); border: 1.5px solid var(--good); color: var(--ink) }
+.ckn__savedbar p { margin: 0; flex: 1; min-width: 0; font-size: 14px; line-height: 1.3 }
+.ckn__savedbar p b { color: var(--good) }
+.ckn__savederr { display: block; color: var(--bad); font-weight: 600 }
+.ckn__savedbar button { flex: none; min-height: 48px; min-width: 84px; padding-inline: 12px; border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__savedbar button:active { transform: scale(.96) }
+.ckn__savedbar button[disabled] { color: var(--ink-2); border-color: var(--line-strong) }
+
+/* An item that is already counted: what it holds, then what the person means to do. */
+.ckn__was { margin: 0; padding: 12px 14px; background: var(--surface); border: 1.5px solid var(--line-strong); display: grid; gap: 2px; font-size: 14px; color: var(--ink-2) }
+.ckn__was b { font-size: 20px; line-height: 1.25; color: var(--ink) }
+.ckb .ckc__btn.ckn__btn2, .ckc__btn.ckn__btn2 { flex-direction: column; gap: 1px; padding-block: 8px; min-height: 58px }
+.ckb .ckc__btn.ckn__btn2 small, .ckc__btn.ckn__btn2 small { font-family: var(--sans); font-size: 13px; font-weight: 500; letter-spacing: 0; opacity: .8 }
+.ckn__ask { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--ink) }
+.ckn__sum { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--ink); font-variant-numeric: tabular-nums }
+.ckn__why { display: grid; gap: 6px }
+.ckn__why > span { font-size: 15px; font-weight: 700 }
+.ckn__why > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.ckn__why button { min-height: 52px; border: 1.5px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 15px; font-weight: 700;
+  color: var(--ink); cursor: pointer; transition: transform .08s var(--ct-ease) }
+.ckn__why button:active { transform: scale(.96) }
+.ckn__why button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+
+/* The owner's English under the Spanish, small: the label on the box itself is English. */
+.ckn__sub { display: block; font-family: var(--sans); font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.25; color: var(--ink-2) }
+
+/* A change to a sent count, said back: what it was, struck, and what it is now. */
+.ckn__change { display: grid; gap: 4px; width: 100%; padding: 14px; background: var(--surface); border: 1.5px solid var(--line-strong); text-align: left }
+.ckn__change b { font-size: 17px }
+.ckn__change s { font-size: 15px; color: var(--ink-2) }
+.ckn__change strong { font-size: 20px; color: var(--good) }
+
+.ckn__find { display: grid; gap: 10px }
+.ckn__find p { margin: 0 }
+.ckn__find input { height: 56px; width: 100%; min-width: 0; padding-inline: 14px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 20px; font-weight: 600; border-radius: 0; appearance: none }
+.ckn__find input:focus-visible { outline: 3px solid var(--accent-hi); outline-offset: 1px }
 .ckn__hero { display: flex; align-items: center; gap: 14px }
 .ckn__hero h1 { font-size: 26px; margin-top: 4px }
 
@@ -61,9 +125,22 @@
 .ckb .ckc__btn.ckn__store { min-height: 44px; font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; justify-content: flex-start; padding-inline: 12px }
 .ckn__err { min-height: 0; text-align: left; font-size: 14px; line-height: 1.3; padding: 2px 0 }
 .ckn__total { font-size: 15px }
+/* A "tap again to confirm" button: marked once it can be answered, and dimmed
+   for the moment before that (confirm.ts), when a tap on it is not taken. */
 .ckb .ckc__btn.ckn__armed, .ckc__btn.ckn__armed { border-color: var(--bad); color: var(--bad) }
-.ckn__missing { margin: 0; font-size: 14.5px; line-height: 1.45 }
-.ckn__lock { margin: 0; font-size: 13px }
+/* On a filled button (Save, over a very big number) the words stay ink: red on the fill is hard to read. */
+.ckb .ckc__btn.ckn__armed:not(.ckc__btn--ghost), .ckc__btn.ckn__armed:not(.ckc__btn--ghost) { color: var(--ink); outline: 3px solid var(--bad); outline-offset: -3px }
+.ckc__btn.ckn__wait { opacity: .45; cursor: default }
+/* EN / ES on the inventory page: each a full 44px target, 8px apart, clear of the store's name under them. */
+.ckn .ckc__lang { gap: 8px; padding: 0; border: 0 }
+.ckn .ckb__band .ckc__lang { top: max(4px, env(safe-area-inset-top, 0px)); right: 8px }
+.ckn .ckc__lang button { min-height: 44px; min-width: 44px; padding-inline: 10px; border: 1px solid var(--ct-brand-cream-line) }
+.ckn__lock { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink) }
+.ckn__send { display: grid; gap: 8px }
+/* The bottom bar in the flow instead of pinned: while a box has the keyboard
+   (pinned, it sat on the box being typed in), and where its buttons would
+   cover what the screen is there to show. */
+.ckb .ckc__col > .ckn__foot.ckn__foot--flow, .ckn__foot.ckn__foot--flow { position: static; background: none; border-top: 0; margin-top: 0; padding-block: 0 }
 .ckn__two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .ckb .ckn__two .ckc__btn { font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; min-height: 48px }
 
@@ -83,7 +160,7 @@
    out from under them, so the owner could not reach it (2026-12-06). */
 .ckn--owner .ckn__foot { position: static; background: none; border-top: 0; padding: 4px 0 24px; margin-top: 0 }
 /* Counter's corners, where the crew page's brand is square. */
-.ckn--owner :is(.ckn__row, .ckn__box, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
+.ckn--owner :is(.ckn__change, .ckn__row, .ckn__box, .ckn__tab, .ckn__find input, .ckn__savedbar, .ckn__savedbar button, .ckn__was, .ckn__why button, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
 .ckn--owner .ckn__bar { border-radius: 5px }
 .ckn--owner h1 { font-family: var(--display); margin: 0; font-size: 26px; line-height: 1.1 }
 .ckn__switch { font-size: 13px; color: var(--ink-2); text-decoration: underline; align-self: flex-start }
@@ -96,5 +173,5 @@
 @keyframes ckn-pop { from { transform: scale(.6) } to { transform: scale(1) } }
 @media (prefers-reduced-motion: reduce) {
   .ckn-rise, .ckn__tick, .ckn__stepper input.bump { animation: none }
-  .ckn__row, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
+  .ckn__row, .ckn__tab, .ckn__savedbar button, .ckn__why button, .ckn__stepper button, .ckn__chips button, .ckn__bar i { transition: none }
 }
