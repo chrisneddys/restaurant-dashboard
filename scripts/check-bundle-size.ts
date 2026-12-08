@@ -78,6 +78,20 @@ const BUDGETS: BudgetRule[] = [
     match: (r) => r === "/m/ask" || r === "/dashboard/ask" || r === "/m/chat",
     uncompressedBytes: 1_230_000,
   },
+  /*
+   * The owner doing an inventory inside the dashboard. It renders the whole
+   * crew inventory flow: Find with typo tolerance, a tab per room, "I found
+   * more", Undo, the last look, changing a sent inventory, and every item and
+   * box name in English and Spanish. On 2026-12-07 that put the desk route at
+   * 760.6 KB and the phone route at 714.4 KB, 18–21 KB over the shared
+   * budgets. Listed by exact path, like the AI routes above, so the extra
+   * room is not handed to every other dashboard and phone route.
+   */
+  {
+    label: "owner inventory walk",
+    match: (r) => r === "/dashboard/count/walk" || r === "/m/count/walk",
+    uncompressedBytes: 800_000,
+  },
   {
     label: "mobile shell",
     match: (r) => r.startsWith("/m"),
