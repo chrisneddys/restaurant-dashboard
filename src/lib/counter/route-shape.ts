@@ -117,6 +117,20 @@ export function hasWindow(pathname: string): boolean {
 }
 
 /**
+ * Inventory's home and the five screens it opens carry their own store bar,
+ * just above the phone's tab bar (owner-approved 2026-12-07). On those the
+ * phone shell leaves its top bar off: its store button would be a second
+ * control for the same `?store=`, and those pages have no date range and their
+ * own back arrow in the head. The inventory walk, the one-item page and the
+ * list setup keep the shell's bar.
+ */
+const STORE_BAR_ROUTES = /^\/m\/count(\/(week|orders|waste|bought|missing))?\/?$/
+
+export function hasStoreBar(pathname: string): boolean {
+  return STORE_BAR_ROUTES.test(pathname)
+}
+
+/**
  * Where picking a store goes. On a page scoped by `?store=` that is the page
  * itself; on a record route, selecting a store cannot re-scope a page about
  * one order, so it goes to that store's LIST instead — which is the decision

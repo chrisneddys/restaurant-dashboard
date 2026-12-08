@@ -337,6 +337,14 @@
   --ct-dur-rise:  220ms;
   --ct-dur-step:  36ms;
   --ct-dur-leave: 260ms;
+  /* Inventory home (owner, 2026-12-07): a block arriving and the gap between
+     blocks, a bar or ring growing once on first data, a desk sheet opening. */
+  --ct-dur-inv-rise: 200ms;
+  --ct-dur-inv-step: 40ms;
+  --ct-dur-grow:  450ms;
+  --ct-dur-sheet: 240ms;
+  /* One breath of a loading placeholder: the only motion that repeats. */
+  --ct-dur-pulse: 1200ms;
 
   /* A restrained spring: about 2% past the mark and back, no wobble. Only for
      a panel opening and a pressed control springing back; data (figures,
@@ -465,7 +473,7 @@
   :root { --ct-press: .96; --ct-press-row: .985; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; }
+  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; --ct-dur-inv-rise: 0ms; --ct-dur-inv-step: 0ms; --ct-dur-grow: 0ms; --ct-dur-sheet: 0ms; --ct-dur-pulse: 0ms; }
 }
 
 @keyframes ct-bar-grow {
