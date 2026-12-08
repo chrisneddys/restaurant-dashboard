@@ -3,6 +3,7 @@ import type { WasteEntry, WasteItem } from "@/lib/counter/adapters/count"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { ALL_STORES_SCOPE, listWords, singular } from "@/lib/counter/bought-vs-sold-words"
 import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-picture"
+import { daysLeftSay } from "@/lib/counter/days-left"
 
 /**
  * Inventory home (owner-approved 2026-12-07): the words and the arithmetic of
@@ -288,16 +289,7 @@ export function orderDoubtSay(board: Pick<OrderBoard, "list" | "today">, s: Orde
   return parts.join(" ")
 }
 
-/** "Out now", "3 days left". Empty when the days cannot be read. */
-export function daysLeftSay(days: number | null): string {
-  if (days === null) return ""
-  if (days < 1) return "Out now"
-  const n = Math.floor(days)
-  return n >= 60 ? "60+ days left" : `${n} ${n === 1 ? "day" : "days"} left`
-}
-
-/** How full the days-left bar is: two weeks or more fills it. */
-export const daysLeftShare = (days: number | null) => (days === null ? 0 : Math.max(0, Math.min(1, days / 14)))
+export { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
 
 /**
  * "Order today", or how long the vendor's first line lasts ("5 days left").

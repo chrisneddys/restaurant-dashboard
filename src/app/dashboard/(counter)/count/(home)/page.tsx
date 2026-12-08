@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { getInventoryHomeSectionPromises } from "@/lib/counter/adapters/inventory-home"
-import { HomeClient } from "./home-client"
+import { HomeClient } from "../home-client"
 
 export const dynamic = "force-dynamic"
 

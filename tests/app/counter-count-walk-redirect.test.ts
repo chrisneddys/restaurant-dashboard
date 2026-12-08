@@ -20,8 +20,8 @@ vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
 vi.mock("@/lib/counter/adapters/inventory-home", () => ({ getInventoryHomeSectionPromises: h.home }))
 vi.mock("@/app/dashboard/(counter)/count/home-client", () => ({ HomeClient: () => null }))
 
-import DeskPage from "@/app/dashboard/(counter)/count/page"
-import PhonePage from "@/app/(mobile)/m/(counter)/count/page"
+import DeskPage from "@/app/dashboard/(counter)/count/(home)/page"
+import PhonePage from "@/app/(mobile)/m/(counter)/count/(home)/page"
 
 beforeEach(() => {
   h.redirect.mockClear()

@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useSurfaceHref } from "@/components/counter"
 import { SHELF_STATES, SHELF_STATE_LABEL, needsOrderNow, type ShelfState } from "@/lib/counter/shelf-state"
 import type { ShelfData, ShelfLine, StoreShelf } from "@/lib/counter/adapters/inventory-shelf"
-import { daysLeftSay } from "@/lib/counter/inventory-home"
+import { daysLeftSay } from "@/lib/counter/days-left"
 import { money } from "./count-ui"
 import { Status, type StatusTone } from "@/components/counter/ui"
 
