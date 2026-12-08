@@ -47,9 +47,15 @@ function NamesArrived({ stores, children }: { stores: Promise<SwitchableStore[]>
   return <>{children(use(stores).map((s) => shortStoreName(s.name)).sort((a, b) => a.localeCompare(b)))}</>
 }
 
+/**
+ * A figure that is not a number yet: what is shown ("?") and what a screen
+ * reader hears in its place ("can't tell yet, its list may be short").
+ */
+export type StoreBarFigure = { show: string; say: string }
+
 export type StoreBarProps = {
   /** A figure under a store's name on this page ("5"), by store id; `all` under All. */
-  figures?: Record<string, string | number | null | undefined>
+  figures?: Record<string, string | number | StoreBarFigure | null | undefined>
   /** Query keys that belong to the screen as it stands and do not follow a store change (an open sheet). */
   drop?: string[]
 }
@@ -95,7 +101,7 @@ function Bar({ stores, figures, drop = [] }: StoreBarProps & { stores: Switchabl
   const cell = (id: string | null, name: string) => (
     <Link key={id ?? "all"} href={to(id)} aria-current={current === id ? "true" : undefined} scroll={false} prefetch={false} onClick={(e) => go(e, to(id))}>
       {name}
-      {figures ? <span className="ih-sbar__n">{figures[id ?? "all"] ?? ""}</span> : null}
+      {figures ? <Figure value={figures[id ?? "all"]} /> : null}
     </Link>
   )
   return (
@@ -110,4 +116,16 @@ function Bar({ stores, figures, drop = [] }: StoreBarProps & { stores: Switchabl
         .map((s) => cell(s.id, s.name))}
     </nav>
   )
+}
+
+function Figure({ value }: { value: string | number | StoreBarFigure | null | undefined }) {
+  if (value !== null && typeof value === "object") {
+    return (
+      <>
+        <span className="ih-sbar__n" aria-hidden="true">{value.show}</span>
+        <span className="sr-only">, {value.say}</span>
+      </>
+    )
+  }
+  return <span className="ih-sbar__n">{value ?? ""}</span>
 }

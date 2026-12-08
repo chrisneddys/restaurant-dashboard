@@ -7,7 +7,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { OrderSections } from "@/lib/counter/adapters/inventory-home"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import {
-  ALL, daysLeftSay, daysLeftShare, orderDoubtSay, orderFromSay, orderSay, orderText, orderTotals, qtySay, usd, vendorWhen,
+  ALL, daysLeftSay, orderDoubt, daysLeftShare, orderDoubtSay, orderFromSay, orderSay, orderText, orderTotals, qtySay, usd, vendorWhen,
   type OrderBoard, type OrderStore,
 } from "@/lib/counter/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
@@ -43,7 +43,11 @@ export function OrderClient({ sections }: { sections: SectionSources<OrderSectio
         {(d) => {
           if (!d) return null
           const store = d.stores.find((s) => s.id === picked) ?? (d.stores.length === 1 ? d.stores[0] : null)
-          const figures = Object.fromEntries([[ALL, orderTotals(d.stores).lines], ...d.stores.map((s) => [s.id, s.lines])])
+          // An empty list that cannot be trusted is not "0 to order": a dash, and words for a screen reader.
+          const figures = Object.fromEntries([
+            [ALL, orderTotals(d.stores).lines],
+            ...d.stores.map((s) => [s.id, s.lines === 0 && orderDoubt(d, s) ? { show: "?", say: "can't tell yet, its list may be short" } : s.lines]),
+          ])
           return (
             <>
               <ScreenSays meta={store ? store.name : "All stores"} figures={figures} />

@@ -132,7 +132,10 @@ describe("the store bar", () => {
   it("shows each store's figure under its name on To order", () => {
     draw("/dashboard/count/orders", "", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)
     return waitFor(() => {
-      expect(within(screen.getByRole("navigation", { name: "Store" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["All5", "Glendale0", "Hollywood4", "Van Nuys1"])
+      const bar = within(screen.getByRole("navigation", { name: "Store" }))
+      expect(bar.getAllByRole("link").map((a) => a.querySelector(".ih-sbar__n")?.textContent)).toEqual(["5", "?", "4", "1"])
+      // Glendale's empty list is not to be trusted: not "0", and the reason is in its name.
+      expect(bar.getByRole("link", { name: /^Glendale\W*can.t tell yet, its list may be short$/ })).toBeTruthy()
     })
   })
 })
