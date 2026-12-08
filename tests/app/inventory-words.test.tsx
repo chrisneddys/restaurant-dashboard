@@ -186,6 +186,8 @@ describe("every Inventory screen, rendered", () => {
     ["Bought vs sold · one store with both inventories", () => onDesk(`${D}/bought`, "store=s_hw", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, inventories: true })), missing: ready(hx.missingBoard()) }} />)],
     ["Bought vs sold · a store with almost no invoices", () => onDesk(`${D}/bought`, "store=s_gl", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4 })), missing: ready(null) }} />)],
     ["Bought vs sold · an item's sheet", () => onDesk(`${D}/bought`, "item=i0", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(hx.missingBoard()) }} />)],
+    ["Bought vs sold · an item's sheet at one store", () => onPhone("/m/count/bought", "item=i0&store=s_hw", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(hx.missingBoard()) }} />)],
+    ["To order · a store bar figure that can't be trusted", () => onPhone("/m/count/orders", "store=s_gl", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)],
     ["Bought vs sold · the sheet of an item with nothing to compare", () => onDesk(`${D}/bought`, "item=i9", <BoughtClient sections={{ bought: ready(summaryView({ weeks: 4 })), missing: loading() }} />)],
     ["Bought vs sold · loading", () => onPhone("/m/count/bought", "", <BoughtClient sections={{ bought: loading(), missing: loading() }} />)],
     ["Not accounted for · one store compared", () => onPhone("/m/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(hx.missingBoard()) }} />)],
@@ -228,7 +230,7 @@ describe("every Inventory screen, rendered", () => {
       ...["all", "s_gl", "s_hw", "s_vn"].flatMap((scope) => [hx.missingBoard(), hx.missingBoard("none"), hx.missingBoard("two stores")].flatMap((b) => Object.values(words.missingLine(b, scope)))),
       ...hx.missingBoard("two stores").stores.flatMap((s) => [words.missingNote(hx.missingBoard("two stores"), s), ...(s.pair?.rows ?? []).map(words.rowWorking)]),
       ...["all", "s_gl", "s_hw"].flatMap((scope) => (["never", "quiet week", "logged"] as const).flatMap((k) => Object.values(words.wasteLine(hx.wasteBoard(k), scope)))),
-      words.saveSay(null, null, null, 0, null), words.saveSay("Hollywood", null, null, 0, null), words.saveSay("Hollywood", "Fries", null, 0, null), words.saveSay("Hollywood", "Fries", "Dropped", 0, "Cases"), words.saveSay("Hollywood", "Fries", "Dropped", 1, "Cases"),
+      words.saveSay(null, null, null, 0, null), words.NOT_SAVED, words.missingMarkSay(1), words.missingMarkSay(3), words.saveSay("Hollywood", null, null, 0, null), words.saveSay("Hollywood", "Fries", null, 0, null), words.saveSay("Hollywood", "Fries", "Dropped", 0, "Cases"), words.saveSay("Hollywood", "Fries", "Dropped", 1, "Cases"),
       words.finishTextMany(hx.weekBoard().stores), words.coverSay(summaryView({ weeks: 4 }).company, summaryView({ weeks: 4 }).stores) ?? "",
       ...[summaryView({ weeks: 4, unchecked: true }), summaryView({ weeks: 1 }), summaryView({ weeks: 4, inventories: true })].flatMap((v) => [
         ...[v.company, ...v.stores].flatMap((sc) => [...Object.values(words.boughtLine(sc)), ...sc.rows.flatMap((r) => Object.values(words.rowSay(r)))]),
