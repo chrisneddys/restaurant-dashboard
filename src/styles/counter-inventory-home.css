@@ -277,9 +277,6 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 @keyframes ih-pulse{50%{opacity:.55}}
 @keyframes ih-sheet{from{opacity:0;transform:translateY(16px)}}
 @keyframes ih-fade{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){
-  .ih-sk,[data-fresh] :is(.ih-rise,.ih-ring__arc,.ih-ax i,.ih-cols i,.ih-bar__track i,.ih-days__bar i),.ih-dialog,.ih-dialog__panel{animation:none}
-}
 
 /* ---------- the desk sheet: a dialog, centred ---------- */
 dialog.ih-dialog{position:fixed;inset:0;width:100vw;height:100dvh;display:none;align-items:center;justify-content:center;padding:1.5rem;background:var(--scrim);
@@ -316,4 +313,17 @@ dialog.ih-dialog[open]{display:flex}
   .ih-btn:hover:not([disabled]),.ih-chip:hover,.ih-pick:hover,.ih-step button:hover{border-color:var(--ink-3)}
   .ih-sbar a:hover{color:var(--ink)}
   .ih-item:hover,a.ih-row:hover{background:var(--chrome)}
+}
+
+/* ---------- reduced motion: last in the sheet, every animated selector by name ---------- */
+/* The tokens already go to 0 under this setting; this stops the animations
+   outright as well. Each selector is the one that starts the animation,
+   written the same, so it is never out-specified and, coming last, wins.
+   `tests/styles/inventory-reduced-motion.test.ts` fails when one is missed. */
+@media (prefers-reduced-motion:reduce){
+  .ih-sk,
+  [data-fresh] .ih-rise,[data-fresh] .ih-ring__arc,
+  [data-fresh] .ih-ax i,[data-fresh] .ih-bar__track i,[data-fresh] .ih-days__bar i,
+  [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i,
+  dialog.ih-dialog,.ih-dialog__panel{animation:none}
 }
