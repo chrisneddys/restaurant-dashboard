@@ -242,14 +242,22 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
 // Waste log
 // ---------------------------------------------------------------------------
 
-export type WasteItem = { ingredientId: string; name: string; unit: string; cost: number | null; layers: Layer[] }
+/** `rawName` is the invoice name, for the item's photo. */
+export type WasteItem = { ingredientId: string; name: string; rawName?: string; unit: string; cost: number | null; layers: Layer[] }
 export type WasteEntry = {
   id: string
   name: string
+  /** The invoice name, for the item's photo. */
+  rawName: string
   amount: string
   /** The reason in words ("Went bad"). */
   reason: string
+  /** The stored reason id ("DROPPED"), for grouping. */
+  reasonId: string
   when: string
+  /** When it happened, ISO: for the day-by-day grid. */
+  at: string
+  storeId: string
   /** Null when the item has no price on file: listed, never added in as $0. */
   dollars: number | null
   note: string | null
@@ -332,8 +340,12 @@ export const loadStoreWaste = cache(async (accountId: string, storeId: string): 
   const entry = (r: (typeof log)[number]): WasteEntry => ({
     id: r.id,
     name: plainName(r.canonicalIngredient.name),
+    rawName: r.canonicalIngredient.name,
     amount: showQty(r.qty, r.canonicalIngredient.recipeUnit ?? "").trim(),
     reason: wasteReasonLabel(r.reason),
+    reasonId: r.reason,
+    at: r.occurredAt.toISOString(),
+    storeId: r.storeId,
     when: r.occurredAt.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }),
     dollars: dollarsOf(r),
     note: r.note,
@@ -352,9 +364,8 @@ export async function loadWeekWaste(accountId: string, storeId: string): Promise
   return (await loadStoreWaste(accountId, storeId)).week
 }
 
-/** The waste form's data for one store (what can be thrown out, in which units) and its last 7 days. */
-export async function loadWasteData(accountId: string, stores: StoreOption[], store: StoreOption): Promise<WasteData> {
-  const [items, week] = await Promise.all([countItems(accountId), loadWeekWaste(accountId, store.id)])
+/** What the waste form can log, from the inventory list: one choice per ingredient, in every box it is kept in. */
+export function wasteItemsOf(items: ReadonlyArray<ItemRow>): WasteItem[] {
   // One choice per ingredient. Its units are every layer it is counted
   // in anywhere, so beef can be thrown out by the chub or by the lb.
   const byIng = new Map<string, WasteItem>()
@@ -364,6 +375,7 @@ export async function loadWasteData(accountId: string, stores: StoreOption[], st
     const cur = byIng.get(it.canonicalIngredientId) ?? {
       ingredientId: it.canonicalIngredientId,
       name: plainName(it.canonicalIngredient.name),
+      rawName: it.canonicalIngredient.name,
       unit,
       cost: it.canonicalIngredient.costPerRecipeUnit,
       layers: [],
@@ -381,10 +393,16 @@ export async function loadWasteData(accountId: string, stores: StoreOption[], st
     // Smallest first: waste is usually a little, not a case.
     w.layers.sort((a, b) => a.per - b.per)
   }
+  return [...byIng.values()]
+}
+
+/** The waste form's data for one store (what can be thrown out, in which units) and its last 7 days. */
+export async function loadWasteData(accountId: string, stores: StoreOption[], store: StoreOption): Promise<WasteData> {
+  const [items, week] = await Promise.all([countItems(accountId), loadWeekWaste(accountId, store.id)])
   return {
     stores,
     store,
-    items: [...byIng.values()],
+    items: wasteItemsOf(items),
     recent: week.list,
     week: { entries: week.entries, valued: week.valued, unpriced: week.unpriced, dollars: week.dollars, reasons: week.reasons },
   }
@@ -411,6 +429,8 @@ export function getCountWasteSectionPromises(opts: { accountId: string; storeId?
 export type GapRow = {
   ingredientId: string
   name: string
+  /** The invoice name, for the item's photo. */
+  rawName: string
   unit: string
   last: number
   delivered: number
@@ -733,6 +753,7 @@ export async function loadGap(
       rows.push({
         ingredientId: ing.id,
         name: plainName(ing.name),
+        rawName: ing.name,
         unit: k === 16 ? "lb" : ing.recipeUnit,
         last: r.baseQty / k,
         delivered: r.deliveriesQty / k,
@@ -789,12 +810,15 @@ export type LatestGap = GapHeadline & {
   to: string
 }
 
+/** The pair itself: its rows, and the two moments it runs between. */
+export type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: string; extraDollars: number; thrownEntries: number }
+
 /**
  * A store's two most recent finished counts and the gap between them, once
  * per request: the Overview tile, the Report tab's by-store comparison and
  * the one-item page all start here.
  */
-export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<(LatestGap & { rows: GapRow[] }) | null> => {
+export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
   const [cur, prev] = await prisma.stockCount.findMany({
     where: { storeId, store: { accountId }, status: "COMPLETED" },
     orderBy: { countedAt: "desc" },
@@ -803,7 +827,10 @@ export const loadLatestPair = cache(async (accountId: string, storeId: string): 
   })
   if (!cur || !prev) return null
   const gap = await loadGap(accountId, storeId, cur, prev)
-  return { from: dayLabel(prev.countedAt), to: dayLabel(cur.countedAt), ...gapHeadline(gap.rows), rows: gap.rows }
+  return {
+    from: dayLabel(prev.countedAt), to: dayLabel(cur.countedAt), ...gapHeadline(gap.rows), rows: gap.rows,
+    fromAt: prev.countedAt.toISOString(), toAt: cur.countedAt.toISOString(), extraDollars: gap.extraDollars, thrownEntries: gap.thrownEntries,
+  }
 })
 
 export async function loadLatestGap(accountId: string, storeId: string): Promise<LatestGap | null> {

@@ -1,0 +1,283 @@
+import { cache } from "react"
+import { prisma } from "@/lib/prisma"
+import { getAccountStores } from "@/lib/account-stores"
+import { checkLink } from "@/lib/checks/crew"
+import { shortStoreName } from "@/lib/checks/names"
+import { countLink } from "@/lib/checks/text"
+import { addDays, weekdayOf } from "@/lib/checks/time"
+import { STALE_OPEN_DAYS } from "@/lib/inventory/count-core"
+import { countDay, countWeekStart } from "@/lib/inventory/count-week"
+import { rowSales } from "@/lib/pnl"
+import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
+import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
+import { daySay, type MissingBoard, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
+import { countItems, loadLatestPair, loadStoreWaste, wasteItemsOf } from "./count"
+import { loadStoreDraft } from "./draft-orders"
+import { classify, guardSection, type StreamedSections } from "./types"
+import type { SectionData } from "@/lib/counter/section-data"
+
+/**
+ * Inventory home and the five screens it opens (owner-approved 2026-12-07).
+ *
+ * This file loads nothing the old five tabs did not: every figure is one of
+ * their loaders, read for all the stores at once and sliced on the page
+ * (docs/query-rules.md 1 and 2). A store picked in the bar is a filter over
+ * what is already loaded, so switching store runs no new figure.
+ *
+ *  - This week:         `loadWeekBoard`, below. The only new reads here: the
+ *                       open and the recent finished inventories, two queries.
+ *  - To order:          `loadStoreDraft`, the order draft, per store.
+ *  - Bought vs sold:    `loadBoughtVsSold` + `viewOf`, the last four weeks.
+ *  - Not accounted for: `loadLatestPair`, each store's last two inventories.
+ *  - Waste:             `loadStoreWaste`, the last seven days, plus one
+ *                       `findFirst` that says whether anything was ever logged.
+ *
+ * Each loader is wrapped in React `cache()`, so the home screen and a screen
+ * it opens build a figure from the same call, and a page that shows two of
+ * them (To order reads the week too) pays for each once.
+ *
+ * Tenancy: every function takes `accountId` and every read carries it:
+ * stores and the list directly, inventories and the waste log through
+ * `store: { accountId }`, sales by the account's own store ids and
+ * `store: { accountId }`.
+ */
+
+const DAY_MS = 86_400_000
+/** Finished inventories are read this far back: enough to find each store's last one. */
+const FINISHED_BACK_DAYS = 120
+
+type Shop = { id: string; name: string; checkCode: string | null }
+
+const loadShops = cache(async (accountId: string): Promise<Shop[]> =>
+  (await getAccountStores(accountId)).map((s) => ({ id: s.id, name: shortStoreName(s.name), checkCode: s.checkCode })),
+)
+
+/** The inventory list, once per request. */
+const loadList = cache((accountId: string) => countItems(accountId))
+
+/** Ingredients on the list that can be entered (the walk leaves out one with no unit). */
+const listIds = (items: Awaited<ReturnType<typeof countItems>>) =>
+  new Set(items.filter((i) => i.canonicalIngredient.recipeUnit).map((i) => i.canonicalIngredientId))
+
+/** Who and where this week's inventory stands at every store. Four reads, together. */
+export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Promise<WeekBoard | null> => {
+  const now = nowMs === undefined ? new Date() : new Date(nowMs)
+  const weekStart = countWeekStart(now)
+  const [shops, items, open, finished] = await Promise.all([
+    loadShops(accountId),
+    loadList(accountId),
+    prisma.stockCount.findMany({
+      where: { store: { accountId }, status: "IN_PROGRESS", startedAt: { gte: new Date(now.getTime() - STALE_OPEN_DAYS * DAY_MS) } },
+      orderBy: { startedAt: "desc" },
+      select: { storeId: true, startedAt: true, lines: { select: { canonicalIngredientId: true, createdAt: true } } },
+    }),
+    prisma.stockCount.findMany({
+      where: { store: { accountId }, status: "COMPLETED", countedAt: { gte: new Date(now.getTime() - FINISHED_BACK_DAYS * DAY_MS), lte: now } },
+      orderBy: { countedAt: "desc" },
+      select: {
+        storeId: true,
+        countedAt: true,
+        countedByCrewMember: { select: { firstName: true, lastName: true } },
+        countedByUser: { select: { name: true } },
+        lines: { select: { canonicalIngredientId: true } },
+      },
+    }),
+  ])
+  if (shops.length === 0) return null
+  const ids = listIds(items)
+  const on = (lines: ReadonlyArray<{ canonicalIngredientId: string }>) => new Set(lines.map((l) => l.canonicalIngredientId).filter((id) => ids.has(id))).size
+  const today = countDay(now)
+
+  const stores: WeekStore[] = shops.map((shop) => {
+    const mine = finished.filter((c) => c.storeId === shop.id)
+    const done = mine.find((c) => c.countedAt >= weekStart) ?? null
+    const before = mine.find((c) => weekStart > c.countedAt) ?? null
+    const started = done ? null : (open.find((c) => c.storeId === shop.id) ?? null)
+    const crew = done?.countedByCrewMember
+    const saved = started ? Math.max(started.startedAt.getTime(), ...started.lines.map((l) => l.createdAt.getTime())) : null
+    return {
+      id: shop.id,
+      name: shop.name,
+      state: done ? "finished" : started ? "open" : "none",
+      entered: done ? on(done.lines) : started ? on(started.lines) : 0,
+      at: done ? done.countedAt.toISOString() : saved !== null ? new Date(saved).toISOString() : null,
+      by: done ? (crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (done.countedByUser?.name ?? null)) : null,
+      last: before ? { at: before.countedAt.toISOString(), entered: on(before.lines) } : null,
+      crewLink: shop.checkCode ? countLink(checkLink(shop.checkCode)) : null,
+    }
+  })
+  return { list: ids.size, today, todaySay: daySay(now.toISOString()), weekday: (weekdayOf(today) + 6) % 7, stores }
+})
+
+/** Every store's order draft, at the default "until the next order". */
+export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => {
+  const [shops, week] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId)])
+  if (shops.length === 0 || !week) return null
+  // One draft per store, started together. The draft is a store's own walk of
+  // its inventory, invoices and sales: there is no all-stores form of it.
+  const drafts = await Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS)))
+  return {
+    list: week.list,
+    today: week.today,
+    stores: shops.map((s, i) => {
+      const d = drafts[i]
+      const w = week.stores.find((x) => x.id === s.id)
+      const rows = d.vendors.flatMap((v) => v.rows)
+      const priced = rows.filter((r) => r.dollars !== null)
+      return {
+        id: s.id,
+        name: s.name,
+        vendors: d.vendors,
+        lines: rows.length,
+        dollars: priced.length ? priced.reduce((t, r) => t + r.dollars!, 0) : null,
+        covered: d.covered,
+        neverEntered: d.notCounted,
+        belowZero: d.belowZero,
+        open: w?.state === "open",
+        // The draft reads the newest finished inventory: this week's when it is in, else the one before.
+        from: w?.state === "finished" && w.at ? { at: w.at, entered: w.entered } : (w?.last ?? null),
+      }
+    }),
+  }
+})
+
+/** Bought against sold over the four finished weeks, every store. */
+export async function loadBoughtBoard(accountId: string): Promise<BvsView | null> {
+  const loaded = await loadBoughtVsSold(accountId)
+  return loaded ? viewOf(loaded, LAST_4_WEEKS) : null
+}
+
+/** What each store's last two inventories leave not accounted for. */
+export const loadMissingBoard = cache(async (accountId: string): Promise<MissingBoard | null> => {
+  const [shops, items, week] = await Promise.all([loadShops(accountId), loadList(accountId), loadWeekBoard(accountId)])
+  if (shops.length === 0) return null
+  const pairs = await Promise.all(shops.map((s) => loadLatestPair(accountId, s.id)))
+  return {
+    list: listIds(items).size,
+    stores: shops.map((s, i) => {
+      const p = pairs[i]
+      return {
+        id: s.id,
+        name: s.name,
+        open: week?.stores.find((w) => w.id === s.id)?.state === "open",
+        pair: p
+          ? {
+              fromAt: p.fromAt,
+              toAt: p.toAt,
+              shortDollars: p.missingDollars,
+              shortItems: p.rows.filter((r) => (r.missingDollars ?? 0) > 0).length,
+              extraDollars: p.extraDollars,
+              compared: p.rows.length,
+              wasteEntries: p.thrownEntries,
+              rows: p.rows.map((r) => ({
+                ingredientId: r.ingredientId,
+                name: r.name,
+                rawName: r.rawName,
+                unit: r.unit,
+                expected: r.should,
+                found: r.counted,
+                dollars: r.missingDollars,
+                linked: r.used !== 0,
+              })),
+            }
+          : null,
+      }
+    }),
+  }
+})
+
+/** The waste log's last seven days at every store, and what the form can log. */
+export const loadWasteBoard = cache(async (accountId: string, nowMs?: number): Promise<WasteBoard | null> => {
+  const now = nowMs === undefined ? new Date() : new Date(nowMs)
+  const shops = await loadShops(accountId)
+  if (shops.length === 0) return null
+  const [waste, items, any] = await Promise.all([
+    Promise.all(shops.map((s) => loadStoreWaste(accountId, s.id))),
+    loadList(accountId),
+    prisma.inventoryAdjustment.findFirst({ where: { store: { accountId } }, select: { id: true } }),
+  ])
+  const list = waste.flatMap((w) => w.week.list).sort((a, b) => b.at.localeCompare(a.at))
+  const today = countDay(now)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
+  // Sales are only a share's other half: with nothing logged there is no share to work out.
+  const sales = list.length > 0 ? await salesByStore(accountId, shops.map((s) => s.id), days) : new Map<string, number>()
+  return {
+    ever: any !== null,
+    days,
+    stores: shops.map((s) => ({ id: s.id, name: s.name, sales: sales.get(s.id) ?? null })),
+    list,
+    items: wasteItemsOf(items),
+  }
+})
+
+/** Net sales per store over the given days, from the daily summary table (docs/query-rules.md 7). */
+async function salesByStore(accountId: string, storeIds: string[], days: string[]): Promise<Map<string, number>> {
+  const rows = await prisma.otterDailySummary.findMany({
+    where: { storeId: { in: storeIds }, store: { accountId }, date: { in: days.map((d) => new Date(`${d}T00:00:00Z`)) } },
+    select: {
+      storeId: true, platform: true, fpGrossSales: true, tpGrossSales: true, fpDiscounts: true, tpDiscounts: true,
+      fpServiceCharges: true, tpServiceCharges: true, tpRefundsAdjustments: true, fpTaxCollected: true, tpTaxCollected: true,
+    },
+  })
+  const by = new Map<string, number>()
+  for (const r of rows) by.set(r.storeId, (by.get(r.storeId) ?? 0) + rowSales(r).net)
+  return by
+}
+
+// ---------------------------------------------------------------------------
+// Sections, one set per route
+// ---------------------------------------------------------------------------
+
+export type WeekSections = { week: SectionData<WeekBoard | null> }
+export type OrderSections = { order: SectionData<OrderBoard | null> }
+export type BoughtSections = { bought: SectionData<BvsView | null>; missing: SectionData<MissingBoard | null> }
+export type MissingSections = { missing: SectionData<MissingBoard | null> }
+export type WasteSections = { waste: SectionData<WasteBoard | null> }
+export type HomeSections = WeekSections & {
+  order: SectionData<OrderBoard | null>
+  bought: SectionData<BvsView | null>
+  missing: SectionData<MissingBoard | null>
+  waste: SectionData<WasteBoard | null>
+}
+
+type Opts = { accountId: string }
+
+const section = <T>(name: string, load: () => Promise<T | null>): Promise<SectionData<T | null>> =>
+  guardSection(classify(load, { retryAction: name, isEmpty: (d) => d === null, emptyReason: "no_stores" }), name)
+
+const weekSection = ({ accountId }: Opts) => section("inventory.week", () => loadWeekBoard(accountId))
+const orderSection = ({ accountId }: Opts) => section("inventory.order", () => loadOrderBoard(accountId))
+const boughtSection = ({ accountId }: Opts) => section("inventory.bought", () => loadBoughtBoard(accountId))
+const missingSection = ({ accountId }: Opts) => section("inventory.missing", () => loadMissingBoard(accountId))
+const wasteSection = ({ accountId }: Opts) => section("inventory.waste", () => loadWasteBoard(accountId))
+
+/** Home: the store tiles and the four lines, each its own stream so a slow one holds up nothing above it. */
+export function getInventoryHomeSectionPromises(opts: Opts): StreamedSections<HomeSections> {
+  return { week: weekSection(opts), order: orderSection(opts), bought: boughtSection(opts), missing: missingSection(opts), waste: wasteSection(opts) }
+}
+
+export function getInventoryWeekSectionPromises(opts: Opts): StreamedSections<WeekSections> {
+  return { week: weekSection(opts) }
+}
+
+export function getInventoryOrderSectionPromises(opts: Opts): StreamedSections<OrderSections> {
+  return { order: orderSection(opts) }
+}
+
+/**
+ * Bought vs sold. `missing` feeds one sentence of an item's sheet (what the
+ * last inventory found of it). The sheet opens without a trip to the server,
+ * so it is loaded with the page, as its own stream: the list never waits on it.
+ */
+export function getInventoryBoughtSectionPromises(opts: Opts): StreamedSections<BoughtSections> {
+  return { bought: boughtSection(opts), missing: missingSection(opts) }
+}
+
+export function getInventoryMissingSectionPromises(opts: Opts): StreamedSections<MissingSections> {
+  return { missing: missingSection(opts) }
+}
+
+export function getInventoryWasteSectionPromises(opts: Opts): StreamedSections<WasteSections> {
+  return { waste: wasteSection(opts) }
+}

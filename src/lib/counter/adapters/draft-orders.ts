@@ -66,6 +66,20 @@ export type DraftRow = {
   counted: string
   /** More than a week since the last count, so the estimate has drifted further. */
   stale: boolean
+  /** The invoice name, for the item's photo. */
+  rawName: string
+  /** Whole cases to order. Null when no case size is set: the order is in `unit`. */
+  cases: number | null
+  /** "case" / "bag": what one of `cases` is called. */
+  caseWord: string
+  /** What the order brings in, in `unit`. */
+  orderQty: number
+  /** What one case (or, with no case size, one `unit`) costs. Null with no price. */
+  eachDollars: number | null
+  /** Days until the shelf runs out at expected use. Null when it cannot be read. */
+  daysLeft: number | null
+  /** The day to place it by, by the app's own delivery time and buffer. Null when it is today. */
+  orderBy: string | null
 }
 
 export type DraftVendor = {
@@ -445,6 +459,13 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       partial: oh.partial,
       counted,
       stale,
+      rawName: ing.name,
+      cases: line.cases,
+      caseWord,
+      orderQty: line.orderQty,
+      eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? 1) * ing.costPerRecipeUnit : null,
+      daysLeft,
+      orderBy: !urgent && line.orderBy ? line.orderBy.toISOString() : null,
     })
     if (dollars != null) g.dollars += dollars
     else g.unpriced++

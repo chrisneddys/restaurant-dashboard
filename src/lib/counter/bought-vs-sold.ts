@@ -354,10 +354,21 @@ function singular(label: string): string {
  * biggest box it fills at least one of, else the smallest box that has a
  * size. Only an item with no sized box falls back to the recipe unit.
  */
-export function kitchenQty(qty: number, layers: ReadonlyArray<Layer>, unit: string, sizeBy: number = qty): string {
+/** The box `kitchenQty` says an amount in. Null when the item has no sized box: it is said in its own unit. */
+function kitchenLayer(layers: ReadonlyArray<Layer>, sizeBy: number): Layer | undefined {
   const sized = layers.filter((l) => !l.unsized && l.per > 0 && !/^loose \(/i.test(l.label))
   // `sizeBy` picks the box, so every amount on one row can be said in the same one.
-  const layer = sized.find((l) => Math.abs(sizeBy) >= l.per) ?? sized[sized.length - 1]
+  return sized.find((l) => Math.abs(sizeBy) >= l.per) ?? sized[sized.length - 1]
+}
+
+/** The box and its size, for a chart drawn in the unit the row is said in. */
+export function kitchenBox(layers: ReadonlyArray<Layer>, unit: string, sizeBy: number): { label: string; per: number } {
+  const layer = kitchenLayer(layers, sizeBy)
+  return layer ? { label: layer.label.toLowerCase(), per: layer.per } : { label: unit, per: 1 }
+}
+
+export function kitchenQty(qty: number, layers: ReadonlyArray<Layer>, unit: string, sizeBy: number = qty): string {
+  const layer = kitchenLayer(layers, sizeBy)
   if (!layer) {
     const neg = qty < 0
     const s = /^(oz|lb)$/i.test(unit.trim()) ? showQty(Math.abs(qty), unit) : `${fmtQty(Math.abs(qty))} ${unit}`
@@ -435,6 +446,8 @@ export type BvsRow = {
    * Facts to read, not an explanation: nothing here discounts the difference.
    */
   weekly: { bought: number[]; sold: number[]; said: string } | null
+  /** The box the row's amounts are said in ("cases") and how many of the item's unit one holds, so a chart can use the same one. */
+  box: { label: string; per: number }
   /** On a company "four_weeks" row: the one store whose own difference is the company's, to within a fifth. */
   mostly: string | null
   /** Rejected bills for this item dated in the span ("Premier Meat Company, 19 Nov"). Not in `bought`. */
@@ -547,6 +560,7 @@ export function figureRow(input: {
     diff,
     basis: gap ?? diff,
     weekly: diff && !gap && input.weekly ? { ...input.weekly, said: weeklySaid(input.weekly, amount) } : null,
+    box: kitchenBox(item.layers, item.unit, sizeBy > 0 ? sizeBy : 1),
     mostly: null,
     rejectedBills: input.bought.rejected ?? [],
     noCharge: bought && (input.bought.freeQty ?? 0) > 0 ? amount(input.bought.freeQty!) : null,
