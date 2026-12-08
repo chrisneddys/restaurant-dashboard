@@ -161,7 +161,9 @@ export function getInventoryItemSectionPromises(opts: {
           for (const s of stops) {
             for (const l of layersFor(s.layers, unit)) {
               if (l.per === 1) continue
-              sizes.set(`${l.label}|${l.per}`, l.per > 0 ? `${l.label}: ${showQty(l.per, unit).trim()} each` : `${l.label}: no size yet`)
+              // "Cases: 27 lb each"; for an item counted in each, "Cases: 1,000 each", not "1,000 each each".
+              const amt = showQty(l.per, unit).trim()
+              sizes.set(`${l.label}|${l.per}`, l.per > 0 ? `${l.label}: ${amt}${/\beach$/i.test(amt) ? "" : " each"}` : `${l.label}: no size yet`)
             }
           }
           one = {
