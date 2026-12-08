@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
@@ -79,6 +79,47 @@ export function ScreenSays({ meta, figures }: ScreenSays) {
   return null
 }
 
+const ANIMATED = ".ih-rise, .ih-ring__arc, .ih-ax i, .ih-bar__track i, .ih-days__bar i"
+
+/**
+ * Blocks rise and bars and rings grow once in a visit, the first time a
+ * screen's figures arrive, and never again: not on a reload, not on back.
+ * The motion is off until this turns it on (`data-fresh`), and it turns it
+ * on only for a screen not yet seen in this tab, and only when no figure is
+ * on screen yet, so nothing already drawn starts over.
+ */
+function useFresh() {
+  const ref = useRef<HTMLDivElement>(null)
+  const pathname = usePathname() ?? ""
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const key = `inventory-seen:${pathname}`
+    try {
+      if (window.sessionStorage.getItem(key)) return
+    } catch {
+      return
+    }
+    if (!el.querySelector(ANIMATED)) el.setAttribute("data-fresh", "")
+    // Seen once its figures have been on screen: marked on the way out (a
+    // step to another screen, a reload), so the route's loading outline,
+    // which is this same frame with no figures, does not use the visit up.
+    const seen = () => {
+      try {
+        if (el.querySelector(ANIMATED)) window.sessionStorage.setItem(key, "1")
+      } catch {
+        // No storage: the motion plays again next time, which is the lesser fault.
+      }
+    }
+    window.addEventListener("pagehide", seen)
+    return () => {
+      window.removeEventListener("pagehide", seen)
+      seen()
+    }
+  }, [pathname])
+  return ref
+}
+
 export function Screen({
   title,
   leaf,
@@ -100,10 +141,11 @@ export function Screen({
   const phone = useOnPhone()
   const to = useInv()
   const [says, setSays] = useState<ScreenSays>({})
+  const root = useFresh()
   const caption = says.meta ?? meta
   const bar = <StoreBar figures={says.figures} drop={drop} />
   return (
-    <div className="ih">
+    <div className="ih" ref={root}>
       <header className={back ? "ih-top ih-top--sub" : "ih-top"}>
         {back ? (
           <Link className="ih-back" href={to(HOME)} aria-label="Back to Inventory">
@@ -217,17 +259,21 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const phone = useOnPhone()
   const id = useId()
+  // A sheet opened by a tap draws its bars in; one that is open when the page loads (a reload, a shared link) is just there.
+  const [atLoad, setAtLoad] = useState(open)
+  if (!open && atLoad) setAtLoad(false)
+  const fresh = atLoad ? undefined : ""
   if (phone) {
     return (
       <PhoneSheet open={open} onClose={onClose} title={title} id={id}>
-        <div className="ih-sheet">{children}</div>
+        <div className="ih-sheet" data-fresh={fresh}>{children}</div>
       </PhoneSheet>
     )
   }
   if (!open) return null
   return (
     <ModalDialog className="ih-dialog" aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="ih-dialog__panel ih-sheet">
+      <div className="ih-dialog__panel ih-sheet" data-fresh={fresh}>
         <h3 id={id} className="ih-t20">{title}</h3>
         {children}
       </div>

@@ -277,6 +277,8 @@ type SectionProps<T> = {
    * generic rows: the block's own outline, the same size as what replaces it,
    * so nothing under it moves when the figures land (DESIGN.md "Page layout"
    * rule 9). Bare sections only: a titled section already has its head.
+   * Its holder has no role of its own, so a placeholder that is a list item
+   * stays a valid child of its list; the placeholder says "Loading" itself.
    */
   placeholder?: ReactNode
   children: (data: T) => ReactNode
@@ -369,7 +371,7 @@ function SectionBody<T>({
   let body: ReactNode
   if (data.status === "loading") {
     body = placeholder !== undefined
-      ? <div role="status" aria-busy="true" className="sec-hold"><span className="sr-only">Loading</span>{placeholder}</div>
+      ? <div aria-busy="true" className="sec-hold">{placeholder}</div>
       : wrap(<Skeleton />, true)
   } else if (data.status === "failed") {
     if (quietWhenFailed) return null

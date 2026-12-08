@@ -62,6 +62,7 @@ export function HomeLine({
         </span>
         {loading ? (
           <>
+            <span className="sr-only">Loading</span>
             <span className="cu-home__sk cu-home__sk--a" />
             <span className="cu-home__sk cu-home__sk--s" />
           </>

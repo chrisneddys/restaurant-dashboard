@@ -29,6 +29,24 @@ export function StoreBarStores({ stores, children }: { stores: Promise<Switchabl
   return <StoresContext.Provider value={stores}>{children}</StoresContext.Provider>
 }
 
+/**
+ * The section's store names, short and by name, for a loading outline that
+ * shows them before any figure. Null until the list lands.
+ */
+export function StoreNames({ children }: { children: (names: string[] | null) => ReactNode }) {
+  const stores = use(StoresContext)
+  if (!stores) return <>{children(null)}</>
+  return (
+    <Suspense fallback={children(null)}>
+      <NamesArrived stores={stores}>{children}</NamesArrived>
+    </Suspense>
+  )
+}
+
+function NamesArrived({ stores, children }: { stores: Promise<SwitchableStore[]>; children: (names: string[] | null) => ReactNode }) {
+  return <>{children(use(stores).map((s) => shortStoreName(s.name)).sort((a, b) => a.localeCompare(b)))}</>
+}
+
 export type StoreBarProps = {
   /** A figure under a store's name on this page ("5"), by store id; `all` under All. */
   figures?: Record<string, string | number | null | undefined>

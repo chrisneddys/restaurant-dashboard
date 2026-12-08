@@ -158,13 +158,27 @@ export function weekNote(board: WeekBoard): string {
   return `${first} ${lasts}`
 }
 
-/** The text a store gets, in English and Spanish. The app holds no phone numbers, so nobody is filled in. */
+/** The text a store gets, in English and Spanish, saying the same thing. The app holds no phone numbers, so nobody is filled in. */
 export function finishText(link: string | null): { en: string; es: string } {
   const to = link ? `: ${link}` : "."
   return {
     en: `Your inventory is entered. Tap Finish to send it${to}`,
-    es: `Su inventario ya está anotado. Toque Terminar para guardarlo${to}`,
+    es: `Su inventario ya está anotado. Toque Terminar para enviarlo${to}`,
   }
+}
+
+/**
+ * One message for several stores: the words once in each language, then each
+ * store's name beside its own link, so whoever gets it knows which is theirs.
+ */
+export function finishTextMany(stores: ReadonlyArray<{ name: string; crewLink: string | null }>): string {
+  if (stores.length === 1) {
+    const t = finishText(stores[0].crewLink)
+    return `${t.en}\n\n${t.es}`
+  }
+  const links = stores.map((s) => `${s.name}: ${s.crewLink ?? "ask for the link"}`).join("\n")
+  const t = finishText(null)
+  return `${t.en}\n${links}\n\n${t.es}\n${links}`
 }
 
 /** The text asking a store to tell the owner what was thrown out. Nobody but an owner can log waste, so it carries no link. */
@@ -192,9 +206,9 @@ export type OrderStore = {
   dollars: number | null
   /** Items with enough, left off. */
   covered: number
-  /** Used by sales and never on a finished inventory at this store: no figure for them. */
+  /** Items on the inventory list never on a finished inventory at this store: no figure for them. */
   neverEntered: string[]
-  /** On hand works out below zero: the last inventory is too old to read from. */
+  /** Items on the list whose on hand works out below zero: the last inventory is too old to read from. */
   belowZero: string[]
   /** This week's inventory is entered and not finished. */
   open: boolean
@@ -204,8 +218,24 @@ export type OrderStore = {
 
 export type OrderBoard = { list: number; today: string; stores: OrderStore[] }
 
-/** A store's list is short for the wrong reason when items were never entered there or read below zero. */
-export const orderDoubt = (s: Pick<OrderStore, "neverEntered" | "belowZero">) => s.neverEntered.length > 0 || s.belowZero.length > 0
+/** Past this many days, an inventory is too old to order from without saying so. */
+export const ORDER_STALE_DAYS = 7
+
+const dayNumber = (day: string) => Math.round(Date.parse(`${day}T12:00:00Z`) / 86_400_000)
+
+/**
+ * Can this store's list be trusted? THE one test, read by the home line, the
+ * all-stores list and the store's own screen. Not when the inventory it is
+ * drafted from is missing, more than a week old, holds fewer items than the
+ * list, or leaves an item on the list reading below zero. A store that
+ * finished today with every item is trusted.
+ */
+export function orderDoubt(board: Pick<OrderBoard, "list" | "today">, s: Pick<OrderStore, "from" | "belowZero">): boolean {
+  if (!s.from) return true
+  if (s.from.entered < board.list) return true
+  if (dayNumber(board.today) - dayNumber(dayKeyFmt.format(new Date(s.from.at))) > ORDER_STALE_DAYS) return true
+  return s.belowZero.length > 0
+}
 
 export function orderScope(board: OrderBoard, scope: string): OrderStore[] {
   return scope === ALL ? board.stores : board.stores.filter((s) => s.id === scope)
@@ -224,17 +254,17 @@ export function orderSay(t: { lines: number; dollars: number | null }): string {
 
 export function orderLine(board: OrderBoard, scope: string): HomeLineSay {
   const stores = orderScope(board, scope)
-  const doubt = stores.filter(orderDoubt)
-  // A store with nothing on its list and an inventory waiting: its "nothing" is not an answer yet.
-  const waiting = doubt.filter((s) => s.open && s.lines === 0)
+  const doubt = stores.filter((s) => orderDoubt(board, s))
+  // A store with an inventory waiting to be finished: finishing it is what makes its list an answer.
+  const waiting = doubt.filter((s) => s.open)
   const sub =
     waiting.length > 0
-      ? `${listWords(waiting.map((s) => s.name))} can't tell until ${waiting.length === 1 ? "it's" : "they're"} finished`
-      : doubt.some((s) => s.lines === 0)
-        ? `${listWords(doubt.filter((s) => s.lines === 0).map((s) => s.name))}: items never entered there`
+      ? `${listWords(waiting.map((s) => s.name))} ${waiting.length === 1 ? "needs" : "need"} Finish first`
+      : doubt.length > 0
+        ? `${listWords(doubt.map((s) => s.name))}: don't trust ${doubt.length === 1 ? "it" : "them"} yet`
         : scope === ALL ? "From each store's latest inventory" : "From its latest inventory"
   const totals = orderTotals(stores)
-  return { answer: orderSay(totals), sub, sure: stores.length > 0 && doubt.length === stores.length && totals.lines === 0 ? "cant" : "sure" }
+  return { answer: orderSay(totals), sub, sure: stores.length > 0 && doubt.length === stores.length ? (totals.lines === 0 ? "cant" : "rough") : "sure" }
 }
 
 /** "From today's inventory" / "From the inventory of Sun 8 Nov". */
@@ -243,13 +273,13 @@ export function orderFromSay(board: Pick<OrderBoard, "today">, s: Pick<OrderStor
   return dayKeyFmt.format(new Date(s.from.at)) === board.today ? "From today's inventory" : `From ${daySay(s.from.at)}`
 }
 
-/** Why an empty or short list is not to be trusted yet. Null when it can be. */
-export function orderDoubtSay(board: Pick<OrderBoard, "list">, s: OrderStore): string | null {
-  if (!orderDoubt(s)) return null
+/** Why an empty or short list is not to be trusted yet. Null when it can be (`orderDoubt`). */
+export function orderDoubtSay(board: Pick<OrderBoard, "list" | "today">, s: OrderStore): string | null {
+  if (!orderDoubt(board, s)) return null
   const parts: string[] = []
   if (s.from) parts.push(`Its last finished inventory is ${daySay(s.from.at)}, ${s.from.entered} of ${board.list} items.`)
   else parts.push("It has no finished inventory yet.")
-  const never = s.neverEntered.length > 0 ? `${items(s.neverEntered.length)} ${s.neverEntered.length === 1 ? "was" : "were"} never entered there` : ""
+  const never = s.neverEntered.length > 0 ? `${items(s.neverEntered.length)} on the list ${s.neverEntered.length === 1 ? "was" : "were"} never entered there` : ""
   const lower = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^(Mexican|Coke|Sprite|Fanta|Pibb|Hi-C)\b/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)
   const zero = s.belowZero.length > 0 ? `${listWords(s.belowZero.map(lower))} now work${s.belowZero.length === 1 ? "s" : ""} out below zero` : ""
   const both = [never, zero].filter(Boolean).join(", and ")
@@ -268,11 +298,15 @@ export function daysLeftSay(days: number | null): string {
 /** How full the days-left bar is: two weeks or more fills it. */
 export const daysLeftShare = (days: number | null) => (days === null ? 0 : Math.max(0, Math.min(1, days / 14)))
 
-/** "Order today", or "By Wed 9 Dec": the earliest day the app works out for the vendor's lines. Never a vendor's own cut-off: none is stored. */
+/**
+ * "Order today", or how long the vendor's first line lasts ("5 days left").
+ * Never a day to order by: the app holds no vendor cut-off, and a date worked
+ * out from an assumed delivery time would be an invented one.
+ */
 export function vendorWhen(v: DraftVendor): { words: string; urgent: boolean } {
   if (v.rows.some((r) => r.urgent)) return { words: "Order today", urgent: true }
-  const days = v.rows.map((r) => r.orderBy).filter((d): d is string => d !== null).sort()
-  return { words: days.length ? `By ${daySay(days[0])}` : "This week", urgent: false }
+  const days = v.rows.map((r) => r.daysLeft).filter((d): d is number => d !== null)
+  return { words: days.length ? daysLeftSay(Math.min(...days)) : "Not urgent", urgent: false }
 }
 
 /** "1 case", "15 cases", "40 oz". */
@@ -336,16 +370,23 @@ export type ItemStoreLook = {
   used: number | null
   /** Week by week, oldest first. Null when the store's figures are not week by week. */
   weeks: { cameIn: number[]; used: number[] } | null
+  /**
+   * Weeks with sales and nothing delivered on any invoice. The app cannot tell
+   * an invoice that never reached it from a week with no delivery, so such a
+   * week is said as what it is and is never read as "used more than came in".
+   */
+  noInvoiceWeeks: number
   verdict: string
 }
 
 const round1 = (n: number) => (Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n))
 export const boxNum = (n: number) => round1(n).toLocaleString("en-US")
 
-/** "40 cases more came in", "15 cases more were used", "About even". */
-export function itemVerdict(cameIn: number | null, used: number | null, box: string): string {
+/** "40 cases more came in", "15 cases more were used", "About even", or that invoices are missing for some weeks. */
+export function itemVerdict(cameIn: number | null, used: number | null, box: string, noInvoiceWeeks = 0, weeks = 4): string {
   if (cameIn === null) return "No invoices on file"
   if (used === null) return "No recipe uses it yet"
+  if (noInvoiceWeeks > 0) return `No invoice on file for ${noInvoiceWeeks} of ${weeks} weeks`
   const diff = cameIn - used
   if (Math.abs(diff) < Math.max(1, 0.05 * Math.max(cameIn, used))) return "About even"
   return `${boxNum(Math.abs(diff))} ${box} more ${diff > 0 ? "came in" : "were used"}`
@@ -357,39 +398,67 @@ export function itemLook(stores: ReadonlyArray<BvsScope>, ingredientId: string, 
   return stores.flatMap((s) => {
     const r = s.rows.find((x) => x.ingredientId === ingredientId)
     if (!r) return []
-    // With an inventory at both ends, what left the shelf is `used`; otherwise what was bought.
     const cameIn = r.bought ? r.bought.qty / per : null
     const used = r.sold ? r.sold.qty / per : null
-    return [{
-      id: s.id,
-      name: s.name,
-      cameIn,
-      used,
-      weeks: r.weekly ? { cameIn: r.weekly.bought.map((q) => q / per), used: r.weekly.sold.map((q) => q / per) } : null,
-      verdict: itemVerdict(cameIn, used, box.label),
-    }]
+    const weeks = r.weekly ? { cameIn: r.weekly.bought.map((q) => q / per), used: r.weekly.sold.map((q) => q / per) } : null
+    const noInvoiceWeeks = weeks ? weeks.cameIn.filter((q, i) => q === 0 && weeks.used[i] > 0).length : 0
+    return [{ id: s.id, name: s.name, cameIn, used, weeks, noInvoiceWeeks, verdict: itemVerdict(cameIn, used, box.label, noInvoiceWeeks, weeks?.cameIn.length ?? 4) }]
   })
 }
 
 /**
- * One sentence the weeks support, and nothing they do not: which store's
- * difference is the biggest, and whether it ran the same way every week.
- * No cause is offered: the app does not know one.
+ * What the weeks support, and nothing they do not.
+ *
+ *  - `lead`: the store with the biggest difference among those with an
+ *    invoice in every week: which way it ran, in how many of the weeks
+ *    ("every week" only when it is every week), and the totals. No multiple
+ *    is given ("twice"): the weeks rarely hold one.
+ *  - `gaps`: stores with a week of sales and no invoice. Said as that. Such a
+ *    store is never said to have used more than it brought in.
+ *
+ * No cause is offered: the app does not know one. Every number has its unit.
  */
-export function itemFinding(looks: ReadonlyArray<ItemStoreLook>, box: string): { lead: string; detail: string } | null {
-  const sized = looks.filter((l) => l.cameIn !== null && l.used !== null && l.weeks)
-  const top = [...sized].sort((a, b) => Math.abs(b.cameIn! - b.used!) - Math.abs(a.cameIn! - a.used!))[0]
-  if (!top || top.verdict === "About even") return null
-  const w = top.weeks!
-  const more = top.cameIn! > top.used!
-  const n = w.cameIn.length
-  const same = w.cameIn.filter((q, i) => (more ? q > w.used[i] : q < w.used[i])).length
-  const ratio = more && top.used! > 0 ? top.cameIn! / top.used! : !more && top.cameIn! > 0 ? top.used! / top.cameIn! : null
-  const much = ratio !== null && ratio >= 1.8 && ratio <= 2.3 ? "about twice" : ratio !== null && ratio > 2.3 ? "more than twice" : "more than"
-  const lead = more
-    ? `${top.name} brought in ${much} what it used${same === n ? ", every week" : `, in ${same} of ${n} weeks`}`
-    : `${top.name} used ${much} what it brought in${same === n ? ", every week" : `, in ${same} of ${n} weeks`}`
-  return { lead, detail: `${w.cameIn.map(boxNum).join(", ")} ${box} in; ${w.used.map(boxNum).join(", ")} used.` }
+export function itemFinding(looks: ReadonlyArray<ItemStoreLook>, box: string): { lead: string | null; detail: string | null; gaps: string | null } | null {
+  const charted = looks.filter((l) => l.cameIn !== null && l.used !== null && l.weeks)
+  const whole = charted.filter((l) => l.noInvoiceWeeks === 0)
+  const holes = charted.filter((l) => l.noInvoiceWeeks > 0)
+  const top = [...whole].sort((a, b) => Math.abs(b.cameIn! - b.used!) - Math.abs(a.cameIn! - a.used!))[0]
+  let lead: string | null = null
+  let detail: string | null = null
+  if (top && top.verdict !== "About even") {
+    const w = top.weeks!
+    const more = top.cameIn! > top.used!
+    const n = w.cameIn.length
+    const same = w.cameIn.filter((q, i) => (more ? q > w.used[i] : q < w.used[i])).length
+    const span = same === n ? "every week" : `${same} weeks of ${n}`
+    lead = more ? `More came in at ${top.name} than it used, ${span}` : `${top.name} used more than came in, ${span}`
+    detail = `${boxNum(top.cameIn!)} ${box} in and ${boxNum(top.used!)} ${box} used over the ${n} weeks (${w.cameIn.map(boxNum).join(", ")} ${box} in; ${w.used.map(boxNum).join(", ")} ${box} used).`
+  }
+  const gaps = holes.length > 0
+    ? `${listWords(holes.map((l) => `${l.name} has no invoice on file for ${l.noInvoiceWeeks} of ${l.weeks!.cameIn.length} weeks`))}, so what it used can't be set against what came in.`.replace("so what it used", holes.length === 1 ? "so what it used" : "so what they used")
+    : null
+  return lead || gaps ? { lead, detail, gaps } : null
+}
+
+/** "Hollywood's inventory on Mon 7 Dec found 12 cases, 4 cases fewer than expected." Amounts in the sheet's box, so each has its unit. */
+export function foundSay(store: string, toAt: string, row: Pick<MissingRow, "expected" | "found" | "untold">, box: { label: string; per: number }): string | null {
+  if (row.untold) return null
+  const per = box.per > 0 ? box.per : 1
+  const found = row.found / per
+  const diff = (row.expected - row.found) / per
+  const how = Math.abs(diff) < Math.max(0.05, 0.05 * Math.abs(row.expected / per)) ? "about what was expected" : `${boxNum(Math.abs(diff))} ${box.label} ${diff > 0 ? "fewer" : "more"} than expected`
+  return `${store}'s inventory on ${daySay(toAt)} found ${boxNum(found)} ${box.label}, ${how}.`
+}
+
+/**
+ * Why the company's bar is not the stores' bars added up: each covers only
+ * the items it has both an invoice and a recipe for, and the company's only
+ * the items every store has.
+ */
+export function coverSay(company: BvsScope, stores: ReadonlyArray<BvsScope>): string | null {
+  if (stores.length < 2) return null
+  const each = listWords(stores.map((s) => `${s.name}'s ${s.totals.checked}`))
+  return `The bars don't add up, because each covers different items: all stores covers the ${items(company.totals.checked)} every store has invoices for, ${each}.`
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +476,12 @@ export type MissingRow = {
   dollars: number | null
   /** Sales used some of it since the first inventory. False: nothing sold is linked to it, so "expected" is deliveries only. */
   linked: boolean
+  /**
+   * The expected amount works out below zero: more was used than the app
+   * knows came in, so the starting inventory or the deliveries are
+   * incomplete. Not a finding about the shelf: in neither total.
+   */
+  untold: boolean
 }
 
 export type MissingStore = {
@@ -422,6 +497,8 @@ export type MissingStore = {
     /** Σ of what was found over the expected amount. Kept apart, never taken off the shortages. */
     extraDollars: number
     compared: number
+    /** Items on both inventories left out of both totals because their expected amount works out below zero. */
+    leftOut: number
     /** Waste entries logged between the two, on the compared items. */
     wasteEntries: number
     rows: MissingRow[]
@@ -441,14 +518,32 @@ const amount = (n: number) => {
 }
 const unitSay = (unit: string) => (/^(each|ea|unit|units)$/i.test(unit.trim()) ? "" : ` ${unit}`)
 
+/**
+ * The two totals of a pair, from its rows and nothing else. A row whose
+ * expected amount is below zero (`untold`) is in neither: what was found of
+ * it is not "more than expected", it is an item the app cannot do the sum for.
+ */
+export function pairTotals(rows: ReadonlyArray<Pick<MissingRow, "dollars" | "untold">>): { shortDollars: number | null; shortItems: number; extraDollars: number; compared: number; leftOut: number } {
+  const kept = rows.filter((r) => !r.untold)
+  const priced = kept.filter((r) => r.dollars !== null)
+  return {
+    shortDollars: priced.length ? priced.reduce((t, r) => t + Math.max(0, r.dollars!), 0) : null,
+    shortItems: kept.filter((r) => (r.dollars ?? 0) > 0).length,
+    extraDollars: priced.reduce((t, r) => t + Math.max(0, -r.dollars!), 0),
+    compared: kept.length,
+    leftOut: rows.length - kept.length,
+  }
+}
+
 /** "expected 2,886, found 2,160". */
 export function rowWorking(r: MissingRow): string {
+  if (r.untold) return "can't tell: more was used than the app knows came in"
   const u = unitSay(r.unit)
   const say = `expected ${amount(r.expected)}${u}, found ${amount(r.found)}${u}`
   return r.linked ? say : `no sale is linked to it · ${say}`
 }
 
-export const shortRows = (rows: ReadonlyArray<MissingRow>) => rows.filter((r) => (r.dollars ?? 0) > 0).sort((a, b) => b.dollars! - a.dollars!)
+export const shortRows = (rows: ReadonlyArray<MissingRow>) => rows.filter((r) => !r.untold && (r.dollars ?? 0) > 0).sort((a, b) => b.dollars! - a.dollars!)
 
 export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   const stores = scope === ALL ? board.stores : board.stores.filter((s) => s.id === scope)
@@ -482,7 +577,10 @@ export function missingNote(board: MissingBoard, s: MissingStore): string {
     ? "Kept apart, never netted. More turning up than expected usually means a wrong number entered or an invoice not in yet, so the short figure is rough."
     : "Set against what was on the shelf at the first inventory, plus deliveries, less what sales used."
   const waste = p.wasteEntries === 0 ? " No waste was logged." : ` ${p.wasteEntries} waste ${p.wasteEntries === 1 ? "entry was" : "entries were"} logged between them and taken off first.`
-  return `${apart} ${p.compared} of ${board.list} items compared.${waste}`
+  const out = p.leftOut > 0
+    ? ` ${p.leftOut} more ${p.leftOut === 1 ? "is" : "are"} left out of both figures: more was used than the app knows came in, so ${p.leftOut === 1 ? "its" : "their"} starting inventory or deliveries are incomplete.`
+    : ""
+  return `${apart} ${p.compared} of ${board.list} items compared.${out}${waste}`
 }
 
 // ---------------------------------------------------------------------------
@@ -563,10 +661,20 @@ export function wasteTop(list: ReadonlyArray<WasteEntry>, n = 3): Array<{ name: 
     .map((x) => ({ name: x.name, rawName: x.rawName, dollars: x.dollars, mostly: `mostly ${[...x.reasons].sort((a, b) => b[1] - a[1])[0][0].toLowerCase()}` }))
 }
 
-/** "Save · Fries, dropped, 1 case": the button reads back what it will save. */
-export function saveSay(item: string | null, reason: string | null, qty: number, unit: string | null): string {
-  if (!item) return "Pick what was thrown out"
-  if (!reason) return `Pick why · ${item}`
-  if (!(qty > 0) || !unit) return `Say how much · ${item}`
-  return `Save · ${item}, ${reason.toLowerCase()}, ${qty.toLocaleString("en-US")} ${unit.toLowerCase()}`
+/** "Fries, dropped, 1 case": one waste entry in words. */
+export function wasteSay(item: string, reason: string, qty: number, unit: string): string {
+  return `${item}, ${reason.toLowerCase()}, ${qty.toLocaleString("en-US")} ${unit.toLowerCase()}`
+}
+
+/**
+ * "Save · Hollywood · Fries, dropped, 1 case": the button reads back what it
+ * will save and where. Until every part is picked it says which is missing,
+ * the store first: an entry is never saved to a store nobody chose.
+ */
+export function saveSay(store: string | null, item: string | null, reason: string | null, qty: number, unit: string | null): string {
+  if (!store) return "Pick a store first"
+  if (!item) return `Pick what was thrown out · ${store}`
+  if (!reason) return `Pick why · ${store} · ${item}`
+  if (!(qty > 0) || !unit) return `Say how much · ${store} · ${item}`
+  return `Save · ${store} · ${wasteSay(item, reason, qty, unit)}`
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Section, useCounterTransition, useSurfaceHref } from "@/components/counter"
+import { Section, useCounterTransition } from "@/components/counter"
 import { SureTag } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MissingSections } from "@/lib/counter/adapters/inventory-home"
@@ -24,7 +24,12 @@ import { Chevron, FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv,
  * items". A store with fewer than two finished inventories has no figure: it
  * says "Can't tell yet", with a way to finish the one that is waiting.
  *
+ * An item whose expected amount works out below zero is in neither figure:
+ * more was used than the app knows came in, so there is no sum to do. The
+ * note says how many, and "All N items" lists them last, as "can't tell".
+ *
  * All stores: each store's own figure or "Can't tell yet", opening the store.
+ * One store picked: that store and no other.
  */
 const ROWS_FIRST = 3
 
@@ -43,6 +48,7 @@ export function MissingClient({ sections }: { sections: SectionSources<MissingSe
 function Loading() {
   return (
     <>
+      <span className="sr-only" role="status">Loading</span>
       <div className="ih-card ih-pad"><div className="ih-pair"><div><FigureSkeleton /></div><div><FigureSkeleton /></div></div><span className="ih-sk ih-sk--sub" /></div>
       <div className="ih-card ih-rows">
         {[0, 1, 2].map((i) => <div key={i} className="ih-row"><span className="ih-img" /><div className="ih-row__main"><FigureSkeleton /></div></div>)}
@@ -53,19 +59,16 @@ function Loading() {
 
 function Missing({ board }: { board: MissingBoard }) {
   const picked = useStore()
-  const surface = useSurfaceHref()
-  // With one store that has a figure, All shows it: the others have nothing to add up.
-  const known = board.stores.filter((s) => s.pair)
+  const to = useInv()
   const store = board.stores.find((s) => s.id === picked) ?? (board.stores.length === 1 ? board.stores[0] : null)
-  const others = board.stores.filter((s) => !s.pair && s.id !== store?.id)
   return (
     <>
       <ScreenSays meta={store ? store.name : "All stores"} />
       {store ? <OneStore board={board} store={store} /> : <AllStores board={board} />}
-      {store && others.length > 0 && known.length > 0 ? <CantTell stores={others} /> : null}
+      {/* Both keep the picked store: the store bar is honoured on the way out too. */}
       <div className="ih-links">
-        <Link className="ih-link" href={surface(PAST_COUNTS_HREF)}>Past inventories</Link>
-        <Link className="ih-link" href={surface("/dashboard/count/setup")}>Sizes and list</Link>
+        <Link className="ih-link" href={to(PAST_COUNTS_HREF)}>Past inventories</Link>
+        <Link className="ih-link" href={to("/dashboard/count/setup")}>Sizes and list</Link>
       </div>
     </>
   )
@@ -112,7 +115,9 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
   const p = store.pair
   if (!p) return <CantTell stores={[store]} />
   const short = shortRows(p.rows)
-  const rows: MissingRow[] = all ? [...short, ...p.rows.filter((r) => !short.includes(r))] : short.slice(0, ROWS_FIRST)
+  // All: the shortages, then the rest, and last the ones the app cannot do the sum for.
+  const rest = p.rows.filter((r) => !short.includes(r))
+  const rows: MissingRow[] = all ? [...short, ...rest.filter((r) => !r.untold), ...rest.filter((r) => r.untold)] : short.slice(0, ROWS_FIRST)
   const days = daysBetween(p.fromAt, p.toAt)
   const sure = missingLine(board, store.id).sure
   return (
@@ -159,8 +164,8 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
                     <span className="ih-t14">{rowWorking(r)}</span>
                   </div>
                   <span className="ih-row__end">
-                    <b className="ih-t16">{d === null ? "no price" : usd(d)}</b>
-                    {all ? <span className="ih-t14">{d === null || Math.round(d) === 0 ? "as expected" : d > 0 ? "short" : "more"}</span> : null}
+                    {r.untold ? <span className="ih-t14">not in either figure</span> : <b className="ih-t16">{d === null ? "no price" : usd(d)}</b>}
+                    {all && !r.untold ? <span className="ih-t14">{d === null || Math.round(d) === 0 ? "as expected" : d > 0 ? "short" : "more"}</span> : null}
                   </span>
                   <Chevron />
                 </Link>

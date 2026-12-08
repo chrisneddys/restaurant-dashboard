@@ -5,7 +5,7 @@ import { Section, useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { WeekSections } from "@/lib/counter/adapters/inventory-home"
 import {
-  WEEK_DAYS, closesSay, daySay, finishText, smsHref, statePill, weekNote, weekRowSub, type WeekBoard, type WeekStore,
+  WEEK_DAYS, closesSay, daySay, finishText, finishTextMany, smsHref, statePill, weekNote, weekRowSub, type WeekBoard, type WeekStore,
 } from "@/lib/counter/inventory-home"
 import { Chevron, Icon, Pill, Ring, Rise, Screen, useInv, useStore } from "../inventory-ui"
 
@@ -18,7 +18,8 @@ import { Chevron, Icon, Pill, Ring, Rise, Screen, useInv, useStore } from "../in
  * one that is entered and not sent, "Finish it" (its inventory, at the last
  * step) and "Text" (a text message with the words and the store's crew link
  * filled in; the app holds no phone numbers, so nobody is filled in). One
- * main button texts every unfinished store when there are two or more.
+ * main button, when two or more are unfinished, opens one message that names
+ * each store beside its own link.
  */
 export function WeekClient({ sections }: { sections: SectionSources<WeekSections> }) {
   const { pending } = useCounterTransition()
@@ -37,7 +38,6 @@ function Week({ board }: { board: WeekBoard }) {
   const open = board.stores.filter((s) => s.state === "open")
   // The picked store first; the rest stay, because the week is one picture.
   const rows = [...board.stores].sort((a, b) => Number(b.id === picked) - Number(a.id === picked))
-  const texts = open.map((s) => finishText(s.crewLink))
   const sample = finishText(null)
   const note = weekNote(board)
   return (
@@ -66,7 +66,7 @@ function Week({ board }: { board: WeekBoard }) {
       ) : null}
       {open.length > 1 ? (
         <div className="ih-dock">
-          <a className="ih-btn ih-btn--pri" href={smsHref(texts.flatMap((t) => [t.en, t.es]))}>
+          <a className="ih-btn ih-btn--pri" href={smsHref([finishTextMany(open)])}>
             <Icon name="text" />
             {open.length === 2 ? "Text both: tap Finish" : `Text all ${open.length}: tap Finish`}
           </a>
@@ -79,7 +79,6 @@ function Week({ board }: { board: WeekBoard }) {
 function StoreRow({ board, store: s }: { board: WeekBoard; store: WeekStore }) {
   const to = useInv()
   const pill = statePill(board, s)
-  const text = finishText(s.crewLink)
   const inventory = to("/dashboard/count/walk", { store: s.id, finish: s.state === "open" ? "1" : null })
   return (
     <div className="ih-wrow">
@@ -96,7 +95,7 @@ function StoreRow({ board, store: s }: { board: WeekBoard; store: WeekStore }) {
         <div className="ih-wrow__acts">
           <Link className="ih-btn ih-btn--sm" href={inventory}>{s.state === "open" ? "Finish it" : "Start it"}</Link>
           {/* The text says "tap Finish": only for an inventory that is entered. */}
-          {s.state === "open" ? <a className="ih-btn ih-btn--sm" href={smsHref([text.en, text.es])}><Icon name="text" />Text</a> : null}
+          {s.state === "open" ? <a className="ih-btn ih-btn--sm" href={smsHref([finishTextMany([s])])}><Icon name="text" />Text</a> : null}
         </div>
       )}
     </div>
@@ -106,6 +105,7 @@ function StoreRow({ board, store: s }: { board: WeekBoard; store: WeekStore }) {
 function WeekLoading() {
   return (
     <>
+      <span className="sr-only" role="status">Loading</span>
       <div className="ih-headrow"><span className="ih-sk ih-sk--fig" /><span className="ih-sk ih-sk--sub" /></div>
       <div className="ih-strip" aria-hidden="true">
         {WEEK_DAYS.map((d) => <span key={d} className="ih-cap">{d}<i /></span>)}

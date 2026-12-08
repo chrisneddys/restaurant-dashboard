@@ -43,6 +43,7 @@ export function WasteClient({ sections }: { sections: SectionSources<WasteSectio
 function Loading() {
   return (
     <>
+      <span className="sr-only" role="status">Loading</span>
       <span className="ih-sk ih-sk--fig" />
       <span className="ih-sk ih-sk--sub" />
       <div className="ih-card"><span className="ih-sk ih-sk--block" /></div>
@@ -60,9 +61,31 @@ function Waste({ board }: { board: WasteBoard }) {
   const scope = board.stores.some((s) => s.id === picked) ? picked! : ALL
   const list = wasteIn(board, scope)
   const logging = query.get("log") === "1"
+  const { act, stateOf } = useAct()
+  const [saved, setSaved] = useState<{ id: string | null; store: string; what: string; undone?: boolean; error?: string } | null>(null)
+  const undoSaved = () => {
+    if (!saved?.id) return
+    const id = saved.id
+    act(`undo:${id}`, async () => {
+      const r = await deleteWaste(id)
+      setSaved((s) => (s ? (r.ok ? { ...s, id: null, undone: true } : { ...s, error: r.error }) : s))
+      return r
+    })
+  }
   const where = scope === ALL ? "any store" : board.stores.find((s) => s.id === scope)!.name
   return (
     <>
+      {saved ? (
+        <div className="ih-card ih-first" role="status">
+          <p>
+            {saved.undone ? <><b>Removed.</b> {saved.what} at {saved.store} is no longer in the log.</> : <><b>Saved at {saved.store}:</b> {saved.what}.</>}
+            {saved.error ? ` ${saved.error}` : ""}
+          </p>
+          {saved.id && !saved.undone ? (
+            <button type="button" className="ih-btn ih-btn--sm" onClick={undoSaved} disabled={stateOf(`undo:${saved.id}`) === "busy"}>Undo</button>
+          ) : null}
+        </div>
+      ) : null}
       {list.length === 0 ? (
         <>
           <div>
@@ -92,7 +115,7 @@ function Waste({ board }: { board: WasteBoard }) {
           Log waste
         </button>
       </div>
-      <LogSheet board={board} open={logging} onClose={() => query.replace({ log: null })} storeId={scope === ALL ? null : scope} />
+      <LogSheet board={board} open={logging} onClose={() => query.replace({ log: null })} onSaved={setSaved} storeId={scope === ALL ? null : scope} />
     </>
   )
 }
@@ -125,6 +148,8 @@ function Logged({ board, scope }: { board: WasteBoard; scope: string }) {
   const [all, setAll] = useState(false)
   const { act } = useAct()
   const [failed, setFailed] = useState("")
+  // Undo asks first, on the row itself: one tap never removes a log.
+  const [asking, setAsking] = useState<string | null>(null)
   const list = wasteIn(board, scope)
   const total = wasteDollars(list)
   const unpriced = list.filter((e) => e.dollars === null).length
@@ -143,6 +168,7 @@ function Logged({ board, scope }: { board: WasteBoard; scope: string }) {
   const undo = (id: string) => act(id, async () => {
     const r = await deleteWaste(id)
     setFailed(r.ok ? "" : r.error)
+    setAsking(null)
     return r
   })
   return (
@@ -200,8 +226,17 @@ function Logged({ board, scope }: { board: WasteBoard; scope: string }) {
                   <b className="ih-t16">{e.name}</b>
                   <span className="ih-t14">{e.amount} · {e.reason} · {e.when}{e.note ? ` · ${e.note}` : ""}</span>
                 </div>
-                <b className="ih-t16">{e.dollars === null ? "no price" : usd(e.dollars)}</b>
-                <button type="button" className="ih-btn ih-btn--sm" onClick={() => undo(e.id)} aria-label={`Remove the ${e.name} log`}>Undo</button>
+                {asking === e.id ? (
+                  <span className="ih-dock__row" role="group" aria-label={`Remove the ${e.name} log, ${e.amount}, ${e.when}?`}>
+                    <button type="button" className="ih-btn ih-btn--sm ih-btn--pri" onClick={() => undo(e.id)}>Remove it</button>
+                    <button type="button" className="ih-btn ih-btn--sm" onClick={() => setAsking(null)}>Keep it</button>
+                  </span>
+                ) : (
+                  <>
+                    <b className="ih-t16">{e.dollars === null ? "no price" : usd(e.dollars)}</b>
+                    <button type="button" className="ih-btn ih-btn--sm" onClick={() => setAsking(e.id)} aria-label={`Undo the ${e.name} log`}>Undo</button>
+                  </>
+                )}
               </div>
             ))}
           </div>

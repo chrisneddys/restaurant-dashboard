@@ -227,13 +227,14 @@ describe("every Inventory screen, rendered", () => {
       ...["all", "s_gl", "s_hw", "s_vn"].flatMap((scope) => [hx.missingBoard(), hx.missingBoard("none"), hx.missingBoard("two stores")].flatMap((b) => Object.values(words.missingLine(b, scope)))),
       ...hx.missingBoard("two stores").stores.flatMap((s) => [words.missingNote(hx.missingBoard("two stores"), s), ...(s.pair?.rows ?? []).map(words.rowWorking)]),
       ...["all", "s_gl", "s_hw"].flatMap((scope) => (["never", "quiet week", "logged"] as const).flatMap((k) => Object.values(words.wasteLine(hx.wasteBoard(k), scope)))),
-      words.saveSay(null, null, 0, null), words.saveSay("Fries", null, 0, null), words.saveSay("Fries", "Dropped", 0, "Cases"), words.saveSay("Fries", "Dropped", 1, "Cases"),
+      words.saveSay(null, null, null, 0, null), words.saveSay("Hollywood", null, null, 0, null), words.saveSay("Hollywood", "Fries", null, 0, null), words.saveSay("Hollywood", "Fries", "Dropped", 0, "Cases"), words.saveSay("Hollywood", "Fries", "Dropped", 1, "Cases"),
+      words.finishTextMany(hx.weekBoard().stores), words.coverSay(summaryView({ weeks: 4 }).company, summaryView({ weeks: 4 }).stores) ?? "",
       ...[summaryView({ weeks: 4, unchecked: true }), summaryView({ weeks: 1 }), summaryView({ weeks: 4, inventories: true })].flatMap((v) => [
         ...[v.company, ...v.stores].flatMap((sc) => [...Object.values(words.boughtLine(sc)), ...sc.rows.flatMap((r) => Object.values(words.rowSay(r)))]),
         ...v.company.rows.flatMap((r) => {
           const looks = words.itemLook(v.stores, r.ingredientId, r.box)
           const f = words.itemFinding(looks, r.box.label)
-          return [...looks.map((l) => l.verdict), f?.lead ?? "", f?.detail ?? ""]
+          return [...looks.map((l) => l.verdict), f?.lead ?? "", f?.detail ?? "", f?.gaps ?? ""]
         }),
       ]),
       ...Object.values(words.boughtLine(null)), ...Object.values(words.SURE_WORDS),

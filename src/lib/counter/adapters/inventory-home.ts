@@ -8,9 +8,10 @@ import { addDays, weekdayOf } from "@/lib/checks/time"
 import { STALE_OPEN_DAYS } from "@/lib/inventory/count-core"
 import { countDay, countWeekStart } from "@/lib/inventory/count-week"
 import { rowSales } from "@/lib/pnl"
+import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { daySay, type MissingBoard, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
 import { countItems, loadLatestPair, loadStoreWaste, wasteItemsOf } from "./count"
 import { loadStoreDraft } from "./draft-orders"
@@ -112,8 +113,12 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
 
 /** Every store's order draft, at the default "until the next order". */
 export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => {
-  const [shops, week] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId)])
+  const [shops, week, items] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId), loadList(accountId)])
   if (shops.length === 0 || !week) return null
+  // The draft walks every ingredient a recipe uses. The warning is about the
+  // inventory list, so only the list's own items are named in it.
+  const onList = new Set(items.map((i) => plainName(i.canonicalIngredient.name)))
+  const listed = (names: string[]) => names.filter((n) => onList.has(n))
   // One draft per store, started together. The draft is a store's own walk of
   // its inventory, invoices and sales: there is no all-stores form of it.
   const drafts = await Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS)))
@@ -132,8 +137,8 @@ export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoar
         lines: rows.length,
         dollars: priced.length ? priced.reduce((t, r) => t + r.dollars!, 0) : null,
         covered: d.covered,
-        neverEntered: d.notCounted,
-        belowZero: d.belowZero,
+        neverEntered: listed(d.notCounted),
+        belowZero: listed(d.belowZero),
         open: w?.state === "open",
         // The draft reads the newest finished inventory: this week's when it is in, else the one before.
         from: w?.state === "finished" && w.at ? { at: w.at, entered: w.entered } : (w?.last ?? null),
@@ -142,10 +147,10 @@ export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoar
   }
 })
 
-/** Bought against sold over the four finished weeks, every store. */
-export async function loadBoughtBoard(accountId: string): Promise<BvsView | null> {
+/** Bought against sold, every store: the four finished weeks together, or the one week asked for. */
+export async function loadBoughtBoard(accountId: string, week?: string): Promise<BvsView | null> {
   const loaded = await loadBoughtVsSold(accountId)
-  return loaded ? viewOf(loaded, LAST_4_WEEKS) : null
+  return loaded ? viewOf(loaded, week ?? LAST_4_WEEKS) : null
 }
 
 /** What each store's last two inventories leave not accounted for. */
@@ -161,27 +166,28 @@ export const loadMissingBoard = cache(async (accountId: string): Promise<Missing
         id: s.id,
         name: s.name,
         open: week?.stores.find((w) => w.id === s.id)?.state === "open",
-        pair: p
-          ? {
-              fromAt: p.fromAt,
-              toAt: p.toAt,
-              shortDollars: p.missingDollars,
-              shortItems: p.rows.filter((r) => (r.missingDollars ?? 0) > 0).length,
-              extraDollars: p.extraDollars,
-              compared: p.rows.length,
-              wasteEntries: p.thrownEntries,
-              rows: p.rows.map((r) => ({
-                ingredientId: r.ingredientId,
-                name: r.name,
-                rawName: r.rawName,
-                unit: r.unit,
-                expected: r.should,
-                found: r.counted,
-                dollars: r.missingDollars,
-                linked: r.used !== 0,
-              })),
-            }
-          : null,
+        pair: p ? pairOf(p) : null,
+      }
+    }),
+  }
+})
+
+function pairOf(p: NonNullable<Awaited<ReturnType<typeof loadLatestPair>>>): NonNullable<MissingBoard["stores"][number]["pair"]> {
+  const rows: MissingRow[] = p.rows.map((r) => ({
+    ingredientId: r.ingredientId,
+    name: r.name,
+    rawName: r.rawName,
+    unit: r.unit,
+    expected: r.should,
+    found: r.counted,
+    dollars: r.missingDollars,
+    linked: r.used !== 0,
+    untold: r.should < 0,
+  }))
+  return { fromAt: p.fromAt, toAt: p.toAt, ...pairTotals(rows), wasteEntries: p.thrownEntries, rows }
+}
+
+/** The waste log          : null,
       }
     }),
   }
@@ -248,7 +254,7 @@ const section = <T>(name: string, load: () => Promise<T | null>): Promise<Sectio
 
 const weekSection = ({ accountId }: Opts) => section("inventory.week", () => loadWeekBoard(accountId))
 const orderSection = ({ accountId }: Opts) => section("inventory.order", () => loadOrderBoard(accountId))
-const boughtSection = ({ accountId }: Opts) => section("inventory.bought", () => loadBoughtBoard(accountId))
+const boughtSection = ({ accountId, week }: Opts & { week?: string }) => section("inventory.bought", () => loadBoughtBoard(accountId, week))
 const missingSection = ({ accountId }: Opts) => section("inventory.missing", () => loadMissingBoard(accountId))
 const wasteSection = ({ accountId }: Opts) => section("inventory.waste", () => loadWasteBoard(accountId))
 
@@ -270,7 +276,7 @@ export function getInventoryOrderSectionPromises(opts: Opts): StreamedSections<O
  * last inventory found of it). The sheet opens without a trip to the server,
  * so it is loaded with the page, as its own stream: the list never waits on it.
  */
-export function getInventoryBoughtSectionPromises(opts: Opts): StreamedSections<BoughtSections> {
+export function getInventoryBoughtSectionPromises(opts: Opts & { week?: string }): StreamedSections<BoughtSections> {
   return { bought: boughtSection(opts), missing: missingSection(opts) }
 }
 

@@ -107,7 +107,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-ring{flex:none;width:2.875rem;height:2.875rem;position:relative;display:grid;place-items:center}
 .ih-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .ih-ring__track{stroke:var(--line);fill:none}
-.ih-ring__arc{fill:none;stroke-linecap:butt;transform-origin:center;animation:ih-ring var(--ct-dur-grow) var(--ct-ease) backwards}
+.ih-ring__arc{fill:none;stroke-linecap:butt;transform-origin:center}
 .ih-ring--good .ih-ring__arc{stroke:var(--good)}
 .ih-ring--warn .ih-ring__arc{stroke:var(--signal-ink)}
 .ih-ring--bad .ih-ring__arc{stroke:var(--bad)}
@@ -135,9 +135,11 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-vhead .ih-t14{white-space:nowrap}
 .ih-vhead .ih-pill{margin-left:auto}
 .ih-orow{display:flex;align-items:center;gap:.75rem;padding:.5rem .5rem .5rem .75rem;min-height:3.75rem}
+.ih-orow__go{flex:1;min-width:0;min-height:2.75rem;display:flex;align-items:center;gap:.75rem;border-radius:var(--r)}
+.ih-orow__go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ih-days{display:flex;align-items:center;gap:.5rem;font-size:.75rem;font-weight:700;min-height:1rem}
 .ih-days__bar{flex:none;width:1.75rem;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
-.ih-days__bar i{display:block;height:100%;border-radius:3px;background:currentColor;transform-origin:left;animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards}
+.ih-days__bar i{display:block;height:100%;border-radius:3px;background:currentColor;transform-origin:left}
 .ih-days--now{color:var(--bad)}
 .ih-days--soon{color:var(--signal-ink)}
 .ih-step{flex:none;display:grid;grid-template-columns:2.75rem 3rem 2.75rem;align-items:center;justify-items:center;gap:.25rem}
@@ -151,6 +153,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-empty__tick{width:4rem;height:4rem;border-radius:50%;background:var(--good-wash);color:var(--good);display:grid;place-items:center;margin-bottom:.5rem}
 .ih-empty__tick svg{width:1.75rem;height:1.75rem}
 .ih-empty .ih-t20{text-wrap:balance}
+.ih-empty--doubt{flex:none;min-height:0;padding:1rem 0 0;justify-items:start;text-align:left}
+.ih-orders{display:contents}
 
 /* ---------- Waste ---------- */
 .ih-grid{display:grid;grid-template-columns:minmax(4.5rem,1fr) repeat(7,1.5rem) 1.75rem;gap:.375rem .25rem;align-items:center;padding:.5rem 1rem}
@@ -166,7 +170,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-bars{display:grid;gap:.5rem;padding:.75rem 1rem}
 .ih-bar{display:grid;grid-template-columns:5.5rem minmax(0,1fr) auto;gap:.75rem;align-items:center;font-size:.875rem;font-weight:600}
 .ih-bar__track{height:.625rem;border-radius:3px;background:var(--chrome);overflow:hidden}
-.ih-bar__track i{display:block;height:100%;border-radius:3px;background:var(--ink);transform-origin:left;animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+.ih-bar__track i{display:block;height:100%;border-radius:3px;background:var(--ink);transform-origin:left}
 .ih-bar__n{font-weight:700;text-align:right;min-width:3rem}
 .ih-example{border:1px dashed var(--ink-3);border-radius:var(--r);padding:.25rem .75rem;display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
 
@@ -198,7 +202,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-axis__say span{font-size:.875rem;font-weight:400;color:var(--ink-2);white-space:nowrap}
 .ih-ax{position:relative;height:.75rem;display:grid;grid-template-columns:1fr 1fr}
 .ih-ax::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
-.ih-ax i{display:block;height:100%;background:var(--ink);border-radius:2px;animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+.ih-ax i{display:block;height:100%;background:var(--ink);border-radius:2px}
 .ih-ax i[data-side="sold"]{grid-column:1;justify-self:end;transform-origin:right}
 .ih-ax i[data-side="bought"]{grid-column:2;justify-self:start;transform-origin:left}
 .ih-ax--dash{height:.5rem}
@@ -214,7 +218,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-look__top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}
 .ih-cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.375rem;height:2.75rem;align-items:end;border-bottom:1px solid var(--ink)}
 .ih-cols span{display:flex;gap:2px;align-items:flex-end;height:100%;justify-content:center}
-.ih-cols i{flex:1;max-width:.5rem;min-height:1px;border-radius:1px 1px 0 0;transform-origin:bottom;animation:ih-grow-y var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+.ih-cols i{flex:1;max-width:.5rem;min-height:1px;border-radius:1px 1px 0 0;transform-origin:bottom}
 .ih-cols i[data-k="in"]{background:var(--ink)}
 .ih-cols i[data-k="used"]{background:var(--mx-4)}
 .ih-weeks{display:grid;grid-template-columns:minmax(0,1fr) 7rem;gap:.75rem;font-size:.75rem;color:var(--ink-2)}
@@ -228,7 +232,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
 
 /* ---------- the store bar ---------- */
-.ih-sbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.25rem;padding:.25rem;background:var(--chrome);border-radius:var(--r);min-width:0}
+.ih-sbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.5rem;padding:.25rem;background:var(--chrome);border-radius:var(--r);min-width:0}
 .ih-sbar a{min-height:2.75rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-sm);
   font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .125rem;min-width:0;overflow-wrap:anywhere;
   transition:transform var(--ct-dur-tap) ease-out}
@@ -249,10 +253,16 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-sk--sub{height:.875rem;width:11.25rem;margin:.125rem 0}
 .ih-sk--pill{height:1.375rem;width:4rem}
 .ih-sk--line{height:.875rem;width:3.25rem;margin:.125rem 0}
+.ih-sk--name{height:1rem;width:4rem;margin:.15rem 0}
 .ih-sk--block{height:6rem}
 
 /* ---------- arriving ---------- */
-.ih-rise{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+/* Off until a screen (or a sheet) is marked fresh: the first time its figures
+   arrive in a visit. A reload or a step back draws the screen as it stands. */
+[data-fresh] .ih-rise{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+[data-fresh] .ih-ring__arc{animation:ih-ring var(--ct-dur-grow) var(--ct-ease) backwards}
+[data-fresh] :is(.ih-ax i,.ih-bar__track i,.ih-days__bar i){animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+[data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i{animation:ih-grow-y var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
 @keyframes ih-rise{from{opacity:0;transform:translateY(8px)}}
 @keyframes ih-grow-x{from{transform:scaleX(0)}}
 @keyframes ih-grow-y{from{transform:scaleY(0)}}
@@ -261,7 +271,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 @keyframes ih-sheet{from{opacity:0;transform:translateY(16px)}}
 @keyframes ih-fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){
-  .ih-sk,.ih-rise,.ih-ring__arc,.ih-ax i,.ih-cols i,.ih-bar__track i,.ih-days__bar i,.ih-dialog,.ih-dialog__panel{animation:none}
+  .ih-sk,[data-fresh] :is(.ih-rise,.ih-ring__arc,.ih-ax i,.ih-cols i,.ih-bar__track i,.ih-days__bar i),.ih-dialog,.ih-dialog__panel{animation:none}
 }
 
 /* ---------- the desk sheet: a dialog, centred ---------- */
@@ -279,6 +289,8 @@ dialog.ih-dialog[open]{display:flex}
   .ih-home > *{min-width:0;display:grid;gap:.75rem;align-content:start}
   .ih-cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
   .ih-cols2 > *{min-width:0;display:grid;gap:.75rem;align-content:start}
+  /* A row of the order reads across: its name and its amount stay within reach of each other. */
+  .ih-orders{display:grid;gap:.75rem;max-width:40rem}
   .ih-dock{margin-top:0;justify-items:start}
   .ih-dock .ih-btn--grow{flex:none;min-width:16rem}
   .ih-picks{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -289,8 +301,9 @@ dialog.ih-dialog[open]{display:flex}
 }
 /* A 360px phone: three tiles are 104px each, so the state pill gives up its side padding to stay inside. */
 @container ih (max-width:22rem){
-  .ih-tile .ih-pill{padding:3px 4px;gap:2px;font-size:.6875rem}
-  .ih-tile .ih-pill svg{width:.75rem;height:.75rem}
+  .ih-tile .ih-pill{padding:3px 3px;gap:2px}
+  .ih-tile .ih-pill svg{width:.6875rem;height:.6875rem}
+  .ih-tile{padding-inline:0}
 }
 @media (hover:hover){
   .ih-btn:hover:not([disabled]),.ih-chip:hover,.ih-pick:hover,.ih-step button:hover{border-color:var(--ink-3)}

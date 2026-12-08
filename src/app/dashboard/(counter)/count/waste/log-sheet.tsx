@@ -6,12 +6,14 @@ import { useSurfaceHref } from "@/components/counter"
 import { useAct } from "@/components/counter/ui"
 import { logWaste } from "@/lib/counter/actions/count"
 import { WASTE_REASONS, fmtQty, showQty, type WasteReason } from "@/lib/counter/count-layers"
-import { saveSay, usd, type WasteBoard } from "@/lib/counter/inventory-home"
+import { saveSay, usd, wasteSay, type WasteBoard } from "@/lib/counter/inventory-home"
 import { Photo, Sheet } from "../inventory-ui"
 
 /**
- * The Log waste sheet: what (by photo), why, how much, and a Save button that
- * reads back what it will save. It writes through `logWaste`, the action the
+ * The Log waste sheet: where, what (by photo), why, how much, and a Save
+ * button that reads back what it will save and at which store. With All
+ * picked in the store bar no store is chosen for the reader: Save stays off,
+ * saying "Pick a store first", until one is. It writes through `logWaste`, the action the
  * waste log has always used: the amount is saved in the item's own unit, which
  * is what "Not accounted for" takes off before it calls anything short.
  *
@@ -20,10 +22,21 @@ import { Photo, Sheet } from "../inventory-ui"
  */
 const PICKS = 8
 
-export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard; open: boolean; onClose: () => void; storeId: string | null }) {
+export function LogSheet({
+  board, open, onClose, storeId, onSaved,
+}: {
+  board: WasteBoard
+  open: boolean
+  onClose: () => void
+  /** The store picked in the bar. Null for All: the sheet then asks, and saves nothing until a store is picked. */
+  storeId: string | null
+  /** A saved entry, in words and with its id, for the screen's confirmation and its Undo. */
+  onSaved: (saved: { id: string | null; store: string; what: string }) => void
+}) {
   const href = useSurfaceHref()
   const { act, stateOf } = useAct()
-  const [store, setStore] = useState(storeId ?? board.stores[0]?.id ?? "")
+  // With one store there is nothing to pick. With several and All in the bar, nothing is picked for the reader.
+  const [store, setStore] = useState(storeId ?? (board.stores.length === 1 ? board.stores[0].id : ""))
   const [pick, setPick] = useState<string | null>(null)
   const [layer, setLayer] = useState(0)
   const [amount, setAmount] = useState("1")
@@ -35,8 +48,9 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
   const [seen, setSeen] = useState(storeId)
   if (storeId !== seen) {
     setSeen(storeId)
-    if (storeId) setStore(storeId)
+    setStore(storeId ?? (board.stores.length === 1 ? board.stores[0].id : ""))
   }
+  const storeName = board.stores.find((s) => s.id === store)?.name ?? null
 
   const item = board.items.find((i) => i.ingredientId === pick) ?? null
   const unit = item?.layers[layer] ?? item?.layers[0] ?? null
@@ -44,7 +58,7 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
   const step = unit?.quarters ? 0.25 : 1
   const bump = (d: 1 | -1) => setAmount(fmtQty(Math.max(0, (Number.isFinite(qty) ? qty : 0) + d * step)).replace(/,/g, ""))
   const reasonLabel = WASTE_REASONS.find((r) => r.id === reason)?.label ?? null
-  const valid = Boolean(item && unit && reason && Number.isFinite(qty) && qty > 0 && store)
+  const valid = Boolean(item && unit && reason && Number.isFinite(qty) && qty > 0 && storeName)
   const needle = find.trim().toLowerCase()
   const shown = (needle ? board.items.filter((i) => i.name.toLowerCase().includes(needle)) : board.items).slice(0, PICKS)
   // A picked item stays on screen when the search moves on.
@@ -52,7 +66,7 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
   const busy = stateOf("save") === "busy"
 
   const save = () => {
-    if (!valid || !item || !unit || !reason) return
+    if (!valid || !item || !unit || !reason || !reasonLabel || !storeName) return
     if (qty * unit.per > 100_000) {
       setSaid({ ok: false, text: "That's more than a store holds. Check the amount." })
       return
@@ -60,7 +74,8 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
     act("save", async () => {
       const r = await logWaste({ storeId: store, ingredientId: item.ingredientId, qty: qty * unit.per, reason })
       if (r.ok) {
-        setSaid({ ok: true, text: `Saved: ${item.name}, ${fmtQty(qty)} ${unit.label.toLowerCase()}.` })
+        setSaid(null)
+        onSaved({ id: r.id ?? null, store: storeName, what: wasteSay(item.name, reasonLabel, qty, unit.label) })
         setPick(null)
         setReason(null)
         setAmount("1")
@@ -85,7 +100,8 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
           {board.stores.length > 1 ? (
             <label className="ih-sheet__head">
               <span className="ih-cap">Store</span>
-              <select className="ih-select" value={store} onChange={(e) => setStore(e.target.value)}>
+              <select className="ih-select" value={store} onChange={(e) => setStore(e.target.value)} aria-invalid={store === "" || undefined}>
+                {store === "" ? <option value="">Pick a store</option> : null}
                 {board.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
@@ -138,7 +154,7 @@ export function LogSheet({ board, open, onClose, storeId }: { board: WasteBoard;
           <div className="ih-foot">
             <button type="button" className="ih-btn" onClick={onClose}>Cancel</button>
             <button type="button" className="ih-btn ih-btn--pri" disabled={!valid || busy} aria-busy={busy || undefined} onClick={save}>
-              {saveSay(item?.name ?? null, reasonLabel, Number.isFinite(qty) ? qty : 0, unit?.label ?? null)}
+              {saveSay(storeName, item?.name ?? null, reasonLabel, Number.isFinite(qty) ? qty : 0, unit?.label ?? null)}
             </button>
           </div>
         </>

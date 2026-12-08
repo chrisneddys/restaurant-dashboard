@@ -1,6 +1,6 @@
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import type { WasteEntry } from "@/lib/counter/adapters/count"
-import type { MissingBoard, OrderBoard, WasteBoard, WeekBoard, WeekStore } from "@/lib/counter/inventory-home"
+import { pairTotals, type MissingBoard, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 
 /**
  * Fixture boards for Inventory's home list and the five screens it opens,
@@ -38,7 +38,7 @@ export function weekBoard(kind: "mixed" | "all done" | "none started" | "sunday"
 const row = (id: string, name: string, over: Partial<DraftRow> = {}): DraftRow => ({
   id, name, rawName: name.toLowerCase(), unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true,
   order: "6 cases", caseNote: "1 case = 27 each", needCaseSize: false, how: "Use 300 each over 5 days", dollars: 168, partial: false,
-  counted: "Inventory done today", stale: false, cases: 6, caseWord: "case", orderQty: 162, eachDollars: 28, daysLeft: 0.4, orderBy: null, ...over,
+  counted: "Inventory done today", stale: false, cases: 6, caseWord: "case", orderQty: 162, eachDollars: 28, daysLeft: 0.4, ...over,
 })
 
 const vendor = (name: string, rows: DraftRow[]): DraftVendor => ({
@@ -56,10 +56,10 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
   }
   const sysco = vendor("Sysco", [
     row("i_cups", "20 oz cups", { daysLeft: 0, cases: 1, order: "1 case", dollars: 28 }),
-    row("i_fries", "Fries", { urgent: false, when: "Order by Thu, Dec 10", daysLeft: 3.5, orderBy: "2026-12-11T04:44:00Z" }),
+    row("i_fries", "Fries", { urgent: false, when: "Order by Thu, Dec 10", daysLeft: 3.5 }),
     row("i_oil", "Fry oil", { dollars: null, eachDollars: null, cases: null, needCaseSize: true, order: "40 lb", unit: "lb", orderQty: 40, daysLeft: null }),
   ])
-  const ifs = vendor("Individual FoodService", [row("i_water", "Water", { urgent: false, when: "Order by Wed, Dec 9", daysLeft: 5.9, orderBy: "2026-12-09T14:15:00Z", cases: 1, dollars: 8, eachDollars: 8 })])
+  const ifs = vendor("Individual FoodService", [row("i_water", "Water", { urgent: false, when: "Order by Wed, Dec 9", daysLeft: 5.9, cases: 1, dollars: 8, eachDollars: 8 })])
   return {
     list: 29,
     today: "2026-12-07",
@@ -72,16 +72,19 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
 }
 
 export function missingBoard(kind: "one store" | "none" | "two stores" = "one store"): MissingBoard {
-  const pair = {
-    fromAt: "2026-11-27T22:39:00Z", toAt: "2026-12-07T17:41:00Z", shortDollars: 1178.4, shortItems: 3, extraDollars: 1468.1, compared: 5, wasteEntries: 0,
+  const sums = {
+    fromAt: "2026-11-27T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0,
     rows: [
-      { ingredientId: "i_cups", name: "House sauce cups 1.5 oz", rawName: "chris & eddy's house sauce cup 1.5 oz", unit: "each", expected: 2886, found: 2160, dollars: 487, linked: true },
-      { ingredientId: "i_oil", name: "Fry oil", rawName: "fry oil", unit: "lb", expected: 245, found: 70, dollars: 214.25, linked: false },
-      { ingredientId: "i_sprite", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal", expected: 4.59, found: 0, dollars: 114.6, linked: true },
-      { ingredientId: "i_beef", name: "Ground beef", rawName: "ground beef", unit: "lb", expected: 80, found: 420, dollars: -1468.1, linked: true },
-      { ingredientId: "i_paper", name: "Patty paper", rawName: "patty paper", unit: "each", expected: 10, found: 4, dollars: null, linked: true },
+      { ingredientId: "i_cups", name: "House sauce cups 1.5 oz", rawName: "chris & eddy's house sauce cup 1.5 oz", unit: "each", expected: 2886, found: 2160, dollars: 487, linked: true, untold: false },
+      { ingredientId: "i_oil", name: "Fry oil", rawName: "fry oil", unit: "lb", expected: 245, found: 70, dollars: 214.25, linked: false, untold: false },
+      { ingredientId: "i_sprite", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal", expected: 4.59, found: 0, dollars: 114.6, linked: true, untold: false },
+      { ingredientId: "i_beef", name: "Ground beef", rawName: "ground beef", unit: "lb", expected: 80, found: 420, dollars: -1468.1, linked: true, untold: false },
+      { ingredientId: "i_paper", name: "Patty paper", rawName: "patty paper", unit: "each", expected: 10, found: 4, dollars: null, linked: true, untold: false },
+      // More was used than the app knows came in: no sum to do, so it is in neither figure.
+      { ingredientId: "i_lids", name: "20 oz lids", rawName: "20 oz lids", unit: "each", expected: -1303, found: 900, dollars: -220, linked: true, untold: true },
     ],
   }
+  const pair = { ...sums, ...pairTotals(sums.rows) }
   const none = { id: GL, name: "Glendale", open: true, pair: null }
   if (kind === "none") return { list: 29, stores: [none, { id: VN, name: "Van Nuys", open: false, pair: null }] }
   return {
@@ -90,7 +93,7 @@ export function missingBoard(kind: "one store" | "none" | "two stores" = "one st
       none,
       { id: HW, name: "Hollywood", open: false, pair },
       kind === "two stores"
-        ? { id: VN, name: "Van Nuys", open: false, pair: { ...pair, shortDollars: null, extraDollars: 0, wasteEntries: 2, compared: 29, rows: [] } }
+        ? { id: VN, name: "Van Nuys", open: false, pair: { ...pair, shortDollars: null, shortItems: 0, extraDollars: 0, leftOut: 0, wasteEntries: 2, compared: 29, rows: [] } }
         : { id: VN, name: "Van Nuys", open: true, pair: null },
     ],
   }

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Section, useCounterTransition } from "@/components/counter"
+import { Section, StoreNames, useCounterTransition } from "@/components/counter"
 import { HomeLine, HomeList } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { HomeSections } from "@/lib/counter/adapters/inventory-home"
@@ -86,17 +86,22 @@ function Tiles({ board }: { board: WeekBoard }) {
           )
         })}
       </div>
-      {first ? (
-        <Rise i={board.stores.length} className="ih-card ih-first">
-          <p><b>Do first:</b> {first.text}</p>
-          <Link
-            className="ih-btn ih-btn--pri"
-            href={first.to.screen === "week" ? week : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
-          >
-            {first.button}
-          </Link>
-        </Rise>
-      ) : null}
+      {/* Always there, so the list under it never moves: with nothing to do it says so. */}
+      <Rise i={board.stores.length} className="ih-card ih-first">
+        {first ? (
+          <>
+            <p><b>Do first:</b> {first.text}</p>
+            <Link
+              className="ih-btn ih-btn--pri"
+              href={first.to.screen === "week" ? week : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
+            >
+              {first.button}
+            </Link>
+          </>
+        ) : (
+          <p><b>Nothing to do first:</b> every store&rsquo;s inventory is in.</p>
+        )}
+      </Rise>
     </>
   )
 }
@@ -106,16 +111,21 @@ function TilesLoading() {
   return (
     <>
       <p className="ih-cap">This week&rsquo;s inventory</p>
-      <div className="ih-tiles">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="ih-card ih-tile">
-            <Ring n={null} of={0} />
-            <span className="ih-sk ih-sk--line" />
-            <span className="ih-sk ih-sk--pill" />
-            <span className="ih-sk ih-sk--line" />
+      <StoreNames>
+        {(names) => (
+          <div className="ih-tiles">
+            {(names ?? [null, null, null]).map((name, i) => (
+              <div key={name ?? i} className="ih-card ih-tile">
+                <Ring n={null} of={0} />
+                {name ? <span className="ih-t16">{name}</span> : <span className="ih-sk ih-sk--name" />}
+                <span className="ih-sk ih-sk--pill" />
+                <span className="ih-sk ih-sk--line" />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        )}
+      </StoreNames>
+      <div className="ih-card ih-first"><span className="ih-sk ih-sk--sub" /><span className="sr-only">Loading</span></div>
     </>
   )
 }

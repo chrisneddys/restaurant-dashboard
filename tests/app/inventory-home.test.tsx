@@ -19,7 +19,7 @@ const actions = vi.hoisted(() => ({ logWaste: vi.fn(async () => ({ ok: true as c
 vi.mock("@/lib/counter/actions/count", () => actions)
 
 import { StoreBarStores } from "@/components/counter"
-import { ready } from "@/lib/counter/section-data"
+import { loading, ready } from "@/lib/counter/section-data"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 import { WeekClient } from "@/app/dashboard/(counter)/count/week/week-client"
 import { OrderClient } from "@/app/dashboard/(counter)/count/orders/order-client"
@@ -59,8 +59,8 @@ describe("home", () => {
     const lines = within(screen.getByRole("list", { name: "What the inventory says" })).getAllByRole("listitem")
     expect(lines.map((l) => l.querySelector(".cu-home__label")?.firstChild?.textContent)).toEqual(["To order", "Bought vs sold", "Not accounted for", "Waste"])
     expect(lines[0].textContent).toContain("5 items · $372")
-    expect(lines[0].textContent).toContain("Glendale can't tell until it's finished")
-    expect(lines[2].textContent).toContain("$1,178 short · Hollywood")
+    expect(lines[0].textContent).toContain("Glendale needs Finish first")
+    expect(lines[2].textContent).toContain("$816 short · Hollywood")
     expect(lines[2].textContent).toContain("Rough figure")
     expect(lines[3].textContent).toContain("Never logged")
     expect(lines[3].textContent).toContain("Can't tell yet")
@@ -81,7 +81,7 @@ describe("home", () => {
     expect(hrefOf(/To order/)).toBe("/dashboard/count/orders?store=s_hw")
     expect(hrefOf("Log waste")).toBe("/dashboard/count/waste?store=s_hw&log=1")
     expect(text()).toContain("4 items · $204")
-    expect(text()).toContain("$1,178 short")
+    expect(text()).toContain("$816 short")
     expect(text()).not.toContain("short · Hollywood")
   })
 
@@ -92,9 +92,20 @@ describe("home", () => {
     expect(hrefOf("Finish it")).toBe("/dashboard/count/walk?store=s_gl&finish=1")
   })
 
-  it("says nothing to do first when every store is in", () => {
+  it("keeps the Do first line's place when every store is in, and says so", () => {
     home("", { week: ready(hx.weekBoard("all done")) })
-    expect(text()).not.toContain("Do first")
+    expect(text()).not.toContain("Do first:")
+    expect(text()).toContain("Nothing to do first: every store’s inventory is in.")
+  })
+
+  it("while loading shows the store names, the four lines by name and a place for Do first", () => {
+    draw("/dashboard/count", "", <HomeClient sections={{ week: loading(), order: loading(), bought: loading(), missing: loading(), waste: loading() }} />)
+    expect([...document.querySelectorAll(".ih-tile")].map((t) => t.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
+    expect(document.querySelectorAll(".ih-first")).toHaveLength(1)
+    const list = screen.getByRole("list", { name: "What the inventory says" })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4)
+    // A list holds list items and nothing with a role of its own between them.
+    expect(list.querySelector("[role=status]")).toBeNull()
   })
 })
 
@@ -134,10 +145,13 @@ describe("this week", () => {
     const one = decodeURIComponent(screen.getAllByRole("link", { name: "Text" })[0].getAttribute("href")!)
     expect(one.startsWith("sms:?body=")).toBe(true)
     expect(one).toContain("Your inventory is entered. Tap Finish to send it: https://example.test/checks/s_gl/inventory")
-    expect(one).toContain("Su inventario ya está anotado. Toque Terminar para guardarlo: https://example.test/checks/s_gl/inventory")
+    expect(one).toContain("Su inventario ya está anotado. Toque Terminar para enviarlo: https://example.test/checks/s_gl/inventory")
+    // One message for both, each store named beside its own link, once per language.
     const both = decodeURIComponent(hrefOf("Text both: tap Finish")!)
-    expect(both).toContain("checks/s_gl/inventory")
-    expect(both).toContain("checks/s_vn/inventory")
+    expect(both.match(/Glendale: https:\/\/example\.test\/checks\/s_gl\/inventory/g)).toHaveLength(2)
+    expect(both.match(/Van Nuys: https:\/\/example\.test\/checks\/s_vn\/inventory/g)).toHaveLength(2)
+    expect(both).toContain("Tap Finish to send it.")
+    expect(both).toContain("Toque Terminar para enviarlo.")
     expect(screen.getAllByRole("link", { name: "Finish it" })[0].getAttribute("href")).toBe("/dashboard/count/walk?store=s_gl&finish=1")
   })
 
@@ -158,8 +172,11 @@ describe("to order", () => {
     expect(text()).toContain("Out now")
     expect(text()).toContain("3 days left")
     expect(text()).toContain("Order today")
-    expect(text()).toContain("By Wed 9 Dec")
-    expect(text()).not.toMatch(/cut-?off|by \d+ ?(am|pm)/i)
+    // No day to order by anywhere: only what the shelf says.
+    expect(text()).toContain("Individual FoodService· $85 days left")
+    expect(text()).not.toMatch(/cut-?off|by \d+ ?(am|pm)|\bBy (Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\b\d+ Dec\b/i)
+    // Finished today with every item: no warning on it.
+    expect(text()).not.toContain("Don’t trust this yet")
   })
 
   it("steps an amount in the order unit and copies the most urgent vendor's order as plain text", async () => {
@@ -185,18 +202,37 @@ describe("to order", () => {
 
   it("warns that an empty list is not to be trusted when items were never entered there", () => {
     order("store=s_gl")
-    expect(text()).toContain("Glendale has enough of everything")
+    // Not good news: no tick, no "has enough", the warning leads.
+    expect(text()).not.toContain("has enough of everything")
+    expect(document.querySelector(".ih-empty__tick")).toBeNull()
+    expect(text()).toContain("Can’t tell what Glendale needs yet")
     expect(text()).toContain("Don’t trust this yet")
-    expect(text()).toContain("Its last finished inventory is Sun 8 Nov, 7 of 29 items. 2 items were never entered there, and fries and Mexican Coke now work out below zero.")
+    expect(text()).toContain("Its last finished inventory is Sun 8 Nov, 7 of 29 items. 2 items on the list were never entered there, and fries and Mexican Coke now work out below zero.")
     expect(hrefOf("Finish Glendale’s inventory")).toBe("/dashboard/count/walk?store=s_gl&finish=1")
+  })
+
+  it("carries the same warning on a store's own screen when it has lines to order from an old inventory", () => {
+    order("store=s_vn")
+    expect(text()).toContain("1 item · $168")
+    expect(text()).toContain("Don’t trust this yet")
+    expect(text()).toContain("It has no finished inventory yet.")
+  })
+
+  it("gives the tick only to a store whose empty list can be trusted", () => {
+    draw("/dashboard/count/orders", "store=s_hw", <OrderClient sections={{ order: ready(hx.orderBoard("nothing")) }} />)
+    expect(text()).toContain("Hollywood has enough of everything")
+    expect(document.querySelector(".ih-empty__tick")).not.toBeNull()
+    expect(text()).not.toContain("Don’t trust this yet")
   })
 
   it("for every store, lists each store with its own answer", () => {
     order("")
     const rows = [...document.querySelectorAll("a.ih-row")]
     expect(rows.map((a) => a.getAttribute("href"))).toEqual(["/dashboard/count/orders?store=s_gl", "/dashboard/count/orders?store=s_hw", "/dashboard/count/orders?store=s_vn"])
-    expect(rows[0].textContent).toContain("don't trust this yet")
+    expect(rows[0].textContent).toContain("Can't tell yet · don't trust this yet")
     expect(rows[1].textContent).toContain("4 items · $204")
+    expect(rows[1].textContent).not.toContain("trust")
+    expect(rows[2].textContent).toContain("don't trust this yet")
     expect(text()).toContain("5 items · $372")
   })
 })
@@ -218,20 +254,57 @@ describe("waste", () => {
     expect(text()).toContain("0.5%")
     expect(text()).toContain("mostly went bad")
     fireEvent.click(screen.getByRole("button", { name: "Show all 6 logs" }))
-    expect(screen.getAllByRole("button", { name: /^Remove the/ })).toHaveLength(6)
+    expect(screen.getAllByRole("button", { name: /^Undo the/ })).toHaveLength(6)
+  })
+
+  it("Undo on a log asks first, on the row: one tap removes nothing", async () => {
+    actions.deleteWaste.mockClear()
+    draw("/dashboard/count/waste", "", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Show all 6 logs" }))
+    fireEvent.click(screen.getByRole("button", { name: "Undo the Lettuce log" }))
+    expect(actions.deleteWaste).not.toHaveBeenCalled()
+    expect(screen.getByRole("group", { name: /^Remove the Lettuce log, 2 lb/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }))
+    expect(actions.deleteWaste).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Undo the Lettuce log" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove it" }))
+    await waitFor(() => expect(actions.deleteWaste).toHaveBeenCalledWith("w1"))
+  })
+
+  it("with All picked the sheet picks no store for you: Save is off until you do, and then names it", async () => {
+    draw("/dashboard/count/waste", "log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
+    const save = () => document.querySelector<HTMLButtonElement>(".ih-foot .ih-btn--pri")!
+    const store = screen.getByRole("combobox") as HTMLSelectElement
+    expect(store.value).toBe("")
+    fireEvent.click(screen.getByRole("button", { name: "Fries" }))
+    fireEvent.click(screen.getByRole("button", { name: "Went bad" }))
+    expect(save().textContent).toBe("Pick a store first")
+    expect(save()).toHaveProperty("disabled", true)
+    fireEvent.click(save())
+    expect(actions.logWaste).not.toHaveBeenCalled()
+    fireEvent.change(store, { target: { value: "s_vn" } })
+    expect(save().textContent).toBe("Save · Van Nuys · Fries, went bad, 1 lb")
+    fireEvent.click(save())
+    await waitFor(() => expect(actions.logWaste).toHaveBeenCalledWith({ storeId: "s_vn", ingredientId: "i_fries", qty: 1, reason: "EXPIRY" }))
+    // The screen then says what was saved and where, with the way to take it back beside it.
+    await waitFor(() => expect(text()).toContain("Saved at Van Nuys: Fries, went bad, 1 lb."))
+    actions.deleteWaste.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(actions.deleteWaste).toHaveBeenCalledWith("w_new"))
+    await waitFor(() => expect(text()).toContain("Removed. Fries, went bad, 1 lb at Van Nuys is no longer in the log."))
   })
 
   it("the sheet reads back what it will save, and saves it through the waste log's own action", async () => {
     draw("/dashboard/count/waste", "store=s_hw&log=1", <WasteClient sections={{ waste: ready(hx.wasteBoard("logged")) }} />)
     const save = () => document.querySelector<HTMLButtonElement>(".ih-foot .ih-btn--pri")!
-    expect(save().textContent).toBe("Pick what was thrown out")
+    expect(save().textContent).toBe("Pick what was thrown out · Hollywood")
     expect(save()).toHaveProperty("disabled", true)
     fireEvent.click(screen.getByRole("button", { name: "Fries" }))
-    expect(save().textContent).toBe("Pick why · Fries")
+    expect(save().textContent).toBe("Pick why · Hollywood · Fries")
     fireEvent.click(screen.getByRole("button", { name: "Dropped" }))
     fireEvent.click(screen.getByRole("button", { name: "Cases" }))
     fireEvent.click(screen.getByRole("button", { name: "More" }))
-    expect(save().textContent).toBe("Save · Fries, dropped, 2 cases")
+    expect(save().textContent).toBe("Save · Hollywood · Fries, dropped, 2 cases")
     fireEvent.click(save())
     await waitFor(() => expect(actions.logWaste).toHaveBeenCalledWith({ storeId: "s_hw", ingredientId: "i_fries", qty: 54, reason: "DROPPED" }))
   })
@@ -263,23 +336,43 @@ describe("bought vs sold", () => {
     const sheet = screen.getByRole("dialog")
     expect(sheet.textContent).toContain("Ground beef")
     expect(sheet.textContent).toContain("cases, by store")
-    expect(sheet.textContent).toMatch(/cases more (came in|were used)|About even/)
+    expect(sheet.textContent).toMatch(/cases more (came in|were used)|About even|No invoice on file/)
     expect(within(sheet).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0")
+  })
+
+  it("keeps the picked store on the way to the item's invoices", () => {
+    bought("item=i0&store=s_hw")
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0?store=s_hw")
+  })
+
+  it("says why the bars do not add up, with how many items each covers", () => {
+    bought("")
+    expect(text()).toMatch(/The bars don't add up, because each covers different items: all stores covers the \d+ items? every store has invoices for, Glendale's \d+ and Hollywood's \d+\./)
   })
 })
 
 describe("not accounted for", () => {
   it("keeps short and more-than-expected apart, says how much of the list is compared, and lists three", () => {
     draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(hx.missingBoard()) }} />)
-    expect(text()).toContain("Short$1,178on 3 items")
+    expect(text()).toContain("Short$816on 3 items")
     expect(text()).toContain("More than expected$1,468on other items")
     expect(text()).toContain("Kept apart, never netted.")
     expect(text()).toContain("a wrong number entered")
-    expect(text()).toContain("5 of 29 items compared. No waste was logged.")
+    expect(text()).toContain("5 of 29 items compared. 1 more is left out of both figures: more was used than the app knows came in, so its starting inventory or deliveries are incomplete. No waste was logged.")
     expect(text()).toContain("expected 2,886, found 2,160")
     expect(document.querySelectorAll("a.ih-row")).toHaveLength(3)
-    fireEvent.click(screen.getByRole("button", { name: "All 5 items" }))
-    expect(document.querySelectorAll("a.ih-row")).toHaveLength(5)
+    fireEvent.click(screen.getByRole("button", { name: "All 6 items" }))
+    const rows = [...document.querySelectorAll("a.ih-row")]
+    expect(rows).toHaveLength(6)
+    // The one the app cannot do the sum for is last, with no amount and no negative "expected".
+    expect(rows[5].textContent).toBe("220 oz lidscan't tell: more was used than the app knows came innot in either figure")
+    expect(text()).not.toMatch(/expected −|expected -/)
+  })
+
+  it("keeps the picked store on the links out", () => {
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(hx.missingBoard()) }} />)
+    expect(hrefOf("Past inventories")).toBe("/dashboard/operations/inventory/counts?store=s_hw")
+    expect(hrefOf("Sizes and list")).toBe("/dashboard/count/setup?store=s_hw")
   })
 
   it("gives a store with one inventory no figure, and the way to finish the one waiting", () => {
@@ -287,9 +380,9 @@ describe("not accounted for", () => {
     expect(text()).toContain("Can't tell yet")
     expect(text()).toContain("one inventory waiting")
     expect(text()).not.toMatch(/\$\d/)
-    // Its own, and under it the other store that cannot be compared either.
-    expect(screen.getAllByRole("link", { name: "Finish" }).map((a) => a.getAttribute("href"))).toEqual([
-      "/dashboard/count/walk?store=s_gl&finish=1", "/dashboard/count/walk?store=s_vn&finish=1",
-    ])
+    // The picked store and no other.
+    expect(text()).not.toContain("Van Nuys·")
+    expect(document.querySelector(".ih-first")!.textContent).not.toContain("Van Nuys")
+    expect(screen.getAllByRole("link", { name: "Finish" }).map((a) => a.getAttribute("href"))).toEqual(["/dashboard/count/walk?store=s_gl&finish=1"])
   })
 })

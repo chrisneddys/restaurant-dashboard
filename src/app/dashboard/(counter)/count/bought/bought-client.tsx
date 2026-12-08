@@ -11,7 +11,7 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, daySay, directionSay, itemFinding, itemLook, rowSay, usd, type MissingBoard,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionSay, foundSay, itemFinding, itemLook, rowSay, usd, type MissingBoard,
 } from "@/lib/counter/inventory-home"
 import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
 
@@ -53,6 +53,7 @@ export function BoughtClient({ sections }: { sections: SectionSources<BoughtSect
 function Loading() {
   return (
     <>
+      <span className="sr-only" role="status">Loading</span>
       <div className="ih-card ih-axis">
         {[0, 1, 2, 3].map((i) => <div key={i} className="ih-axis__row"><FigureSkeleton /></div>)}
       </div>
@@ -81,9 +82,16 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
   const top = Math.max(1, ...sized.map((r) => Math.abs(r.basis!.dollars!)))
   const open = view.company.rows.find((r) => r.ingredientId === query.get("item")) ?? null
   const sure = boughtLine(view.company).sure
+  const oneWeek = view.week !== LAST_4_WEEKS
   return (
     <div className="ih-cols2">
       <ScreenSays meta={view.label} />
+      {oneWeek ? (
+        <p className="ih-t14">
+          This is one week, {view.label}. One week of invoices against one week of sales is mostly delivery dates, so no difference is given for it.{" "}
+          <Link className="ih-link" href={query.href({ week: null })}>See the last 4 weeks</Link>
+        </p>
+      ) : null}
       <div>
         <Rise className="ih-card ih-axis">
           <div className="ih-axis__key ih-cap">
@@ -106,6 +114,7 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
           {view.stores.length > 1 ? view.stores.map((s, i) => (
             <AxisRow key={s.id} scope={s} name={s.name} current={scope.id === s.id} href={query.href({ store: s.id })} biggest={biggest} i={i + 1} />
           )) : null}
+          {coverSay(view.company, view.stores) ? <p className="ih-t14">{coverSay(view.company, view.stores)}</p> : null}
         </Rise>
       </div>
       <div>
@@ -235,33 +244,29 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
           </div>
         ) : null}
       </div>
-      {finding ? (
-        <div className="ih-note">
-          <p><b>{finding.lead}</b> ({finding.detail.replace(/\.$/, "")}).</p>
-          <Section bare title="What the last inventory found" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--sub" />}>
-            {(m) => <Found board={m} ingredientId={r.ingredientId} />}
-          </Section>
-        </div>
-      ) : null}
+      <div className="ih-note">
+        {finding?.lead ? <p><b>{finding.lead}.</b> {finding.detail}</p> : null}
+        {finding?.gaps ? <p className={finding.lead ? "ih-t14" : undefined}>{finding.gaps}</p> : null}
+        {!finding ? <p className="ih-t14">Nothing stands out week by week.</p> : null}
+        <Section bare title="What the last inventory found" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--sub" />}>
+          {(m) => <Found board={m} ingredientId={r.ingredientId} box={r.box} />}
+        </Section>
+      </div>
       <div className="ih-foot">
         <button type="button" className="ih-btn" onClick={onClose}>Close</button>
-        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`, { store: null })}>Its invoices</Link>
+        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`)}>Its invoices</Link>
       </div>
     </Sheet>
   )
 }
 
-/** What each store's last inventory found of the item, against what was expected. Facts only. */
-function Found({ board, ingredientId }: { board: MissingBoard | null; ingredientId: string }) {
+/** What each store's last inventory found of the item, against what was expected, in the sheet's own box. Facts only. */
+function Found({ board, ingredientId, box }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number } }) {
   if (!board) return null
   const said = board.stores.flatMap((s) => {
     const row = s.pair?.rows.find((x) => x.ingredientId === ingredientId)
-    if (!row || !s.pair) return []
-    const diff = row.expected - row.found
-    const unit = /^(each|ea)$/i.test(row.unit) ? "" : ` ${row.unit}`
-    const n = (x: number) => (Math.abs(x) < 10 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString("en-US")
-    const how = Math.abs(diff) < 0.05 * Math.max(1, row.expected) ? "about what was expected" : `${n(Math.abs(diff))}${unit} ${diff > 0 ? "fewer" : "more"} than expected`
-    return [`${s.name}'s inventory on ${daySay(s.pair.toAt)} found ${n(row.found)}${unit}, ${how}.`]
+    const say = row && s.pair ? foundSay(s.name, s.pair.toAt, row, box) : null
+    return say ? [say] : []
   })
   if (said.length === 0) return null
   return <p className="ih-t14">{said.join(" ")}</p>

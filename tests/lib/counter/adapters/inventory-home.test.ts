@@ -25,6 +25,7 @@ vi.mock("@/lib/counter/adapters/count", async (actual) => ({ ...(await actual<ty
 vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({ loadBoughtVsSold: vi.fn(async () => null), viewOf: vi.fn() }))
 
 import { prisma } from "@/lib/prisma"
+import { plainName } from "@/lib/counter/plain-names"
 import {
   getInventoryHomeSectionPromises, loadMissingBoard, loadOrderBoard, loadWasteBoard, loadWeekBoard,
 } from "@/lib/counter/adapters/inventory-home"
@@ -109,15 +110,17 @@ describe("to order", () => {
     const row = (dollars: number | null) => ({ dollars })
     draft.loadStoreDraft.mockImplementation(async (_account: string, storeId: string) => ({
       vendors: storeId === HW ? [{ vendor: "Sysco", rows: [row(10), row(null)] }, { vendor: "IFS", rows: [row(5)] }] : [],
-      covered: 2, notCounted: storeId === GL ? ["Fries"] : [], belowZero: [],
+      // "a" is on the inventory list; "Ketchup" is only in a recipe, so it is not the list's business.
+      covered: 2, notCounted: storeId === GL ? [plainName("a"), "Ketchup"] : [], belowZero: storeId === GL ? ["Ketchup"] : [],
     }))
     const board = (await loadOrderBoard(ACCOUNT))!
     expect(draft.loadStoreDraft.mock.calls.map((c) => c.slice(0, 3))).toEqual([[ACCOUNT, GL, 4], [ACCOUNT, HW, 4], [ACCOUNT, VN, 4]])
     expect(board.stores.map((s) => [s.name, s.lines, s.dollars, s.open, s.from?.entered ?? null, s.neverEntered])).toEqual([
-      ["Glendale", 0, null, true, null, ["Fries"]],
+      ["Glendale", 0, null, true, null, [plainName("a")]],
       ["Hollywood", 3, 15, false, 3, []],
       ["Van Nuys", 0, null, false, null, []],
     ])
+    expect(board.stores[0].belowZero).toEqual([])
   })
 })
 
@@ -132,8 +135,18 @@ describe("not accounted for", () => {
     expect(pair.loadLatestPair.mock.calls).toEqual([[ACCOUNT, GL], [ACCOUNT, HW], [ACCOUNT, VN]])
     expect(board.list).toBe(3)
     expect(board.stores.map((s) => [s.name, s.open, s.pair === null])).toEqual([["Glendale", true, true], ["Hollywood", false, false], ["Van Nuys", false, true]])
-    expect(board.stores[1].pair).toMatchObject({ shortDollars: 30, shortItems: 1, extraDollars: 12, compared: 3, wasteEntries: 1 })
-    expect(board.stores[1].pair!.rows.map((x) => [x.expected, x.found, x.dollars, x.linked])).toEqual([[10, 4, 30, true], [4, 10, -12, true], [3, 3, null, false]])
+    expect(board.stores[1].pair).toMatchObject({ shortDollars: 30, shortItems: 1, extraDollars: 12, compared: 3, leftOut: 0, wasteEntries: 1 })
+    expect(board.stores[1].pair!.rows.map((x) => [x.expected, x.found, x.dollars, x.linked, x.untold])).toEqual([[10, 4, 30, true, false], [4, 10, -12, true, false], [3, 3, null, false, false]])
+  })
+
+  it("leaves a row whose expected amount is below zero out of both figures", async () => {
+    const r = (id: string, should: number, counted: number, dollars: number | null) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used: 5 })
+    pair.loadLatestPair.mockImplementation(async (_account: string, storeId: string) => (storeId === HW
+      ? { fromAt: "2026-11-27T22:39:00.000Z", toAt: "2026-12-07T17:41:00.000Z", missingDollars: 30, extraDollars: 512, thrownEntries: 0, rows: [r("a", 10, 4, 30), r("b", 4, 10, -12), r("c", -1303, 900, -500)] }
+      : null))
+    const p = (await loadMissingBoard(ACCOUNT))!.stores[1].pair!
+    expect(p).toMatchObject({ shortDollars: 30, extraDollars: 12, compared: 2, leftOut: 1 })
+    expect(p.rows[2].untold).toBe(true)
   })
 })
 

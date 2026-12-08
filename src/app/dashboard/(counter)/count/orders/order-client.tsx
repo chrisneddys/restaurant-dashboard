@@ -22,8 +22,13 @@ import { Chevron, FigureSkeleton, HOME, Icon, Photo, Pill, Rise, Screen, ScreenS
  * left, and the amount in the order unit with a − and + in reach of a thumb.
  * The main button copies the most urgent vendor's order as plain text, to
  * paste into a text or an email. Nothing here places an order, and the app
- * holds no vendor cut-off time, so none is shown: "Order today" is the app's
- * own reading of what is out or about to be.
+ * holds no vendor cut-off time, so no day to order by is shown: a vendor's
+ * card says "Order today" when a line is out or about to be, and otherwise
+ * how many days its first line lasts.
+ *
+ * Whether a store's list can be trusted is one test, `orderDoubt`: the home
+ * line, the all-stores list and the store's own screen all read it. A list
+ * that is empty for the wrong reason leads with the warning and has no tick.
  *
  * All stores: a row per store with its own answer, each opening that store.
  *
@@ -54,6 +59,7 @@ export function OrderClient({ sections }: { sections: SectionSources<OrderSectio
 function Loading() {
   return (
     <>
+      <span className="sr-only" role="status">Loading</span>
       <div className="ih-headrow"><span className="ih-sk ih-sk--fig" /></div>
       <div className="ih-card ih-rows">
         {[0, 1, 2, 3].map((i) => (
@@ -82,7 +88,7 @@ function AllStores({ board }: { board: OrderBoard }) {
               <div className="ih-row__main">
                 <b className="ih-t16">{s.name}</b>
                 <span className="ih-t14">
-                  {s.lines === 0 ? "Nothing to order" : orderSay(s)}
+                  {s.lines === 0 ? (doubt ? "Can't tell yet" : "Nothing to order") : orderSay(s)}
                   {doubt ? " · don't trust this yet" : ` · ${orderFromSay(board, s).toLowerCase()}`}
                 </span>
               </div>
@@ -128,17 +134,25 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
   if (rows.length === 0) {
     return (
       <>
-        <div className="ih-empty">
-          <span className="ih-empty__tick"><Icon name="tick" /></span>
-          <span className="ih-t20">{store.name} has enough of everything</span>
-          <span className="ih-t14">Nothing to order right now.</span>
-        </div>
         {doubt ? (
-          <Rise className="ih-warnbox">
-            <Icon name="warn" />
-            <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />{doubt}</p>
-          </Rise>
-        ) : null}
+          // An empty list that is empty for the wrong reason is not good news: the warning leads, and there is no tick.
+          <>
+            <div className="ih-empty ih-empty--doubt">
+              <span className="ih-t20">Can&rsquo;t tell what {store.name} needs yet</span>
+              <span className="ih-t14">Its list is empty, but not because the shelf is full.</span>
+            </div>
+            <Rise className="ih-warnbox">
+              <Icon name="warn" />
+              <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />{doubt}</p>
+            </Rise>
+          </>
+        ) : (
+          <div className="ih-empty">
+            <span className="ih-empty__tick"><Icon name="tick" /></span>
+            <span className="ih-t20">{store.name} has enough of everything</span>
+            <span className="ih-t14">Nothing to order right now.</span>
+          </div>
+        )}
         {others.length > 0 ? (
           <Rise i={1} className="ih-card">
             <Link className="ih-row" href={to(`${HOME}/orders`, { store: others[0].id })}>
@@ -165,11 +179,17 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
   const next = store.vendors[1]
   const firstLive = first.rows.filter((r) => of(r) > 0).length
   return (
-    <>
+    <div className="ih-orders">
       <div className="ih-headrow">
         <span className="ih-t20">{orderSay({ lines: live.length, dollars: dollarsOf(live) })}</span>
         <span className="ih-cap">{orderFromSay(board, store)}</span>
       </div>
+      {doubt ? (
+        <Rise className="ih-warnbox">
+          <Icon name="warn" />
+          <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />This list may be short. {doubt}</p>
+        </Rise>
+      ) : null}
       {store.vendors.map((v, vi) => {
         const when = vendorWhen(v)
         const d = dollarsOf(v.rows)
@@ -186,14 +206,17 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
                 const now = r.daysLeft !== null && r.daysLeft < 1
                 return (
                   <div key={r.id} className="ih-orow">
-                    <Photo rawName={r.rawName} name={r.name} />
-                    <div className="ih-row__main">
-                      <Link className="ih-t16" href={to(`/dashboard/count/item/${r.id}`, { store: store.id })}>{r.name}</Link>
-                      <span className={`ih-days ${now ? "ih-days--now" : "ih-days--soon"}`}>
-                        <span className="ih-days__bar"><i style={{ width: `${Math.round(daysLeftShare(r.daysLeft) * 100)}%`, "--i": i } as CSSProperties} /></span>
-                        {say}
+                    {/* Photo, name and days left are one target, the row's full height, opening the item. */}
+                    <Link className="ih-orow__go" href={to(`/dashboard/count/item/${r.id}`, { store: store.id })}>
+                      <Photo rawName={r.rawName} name={r.name} />
+                      <span className="ih-row__main">
+                        <span className="ih-t16">{r.name}</span>
+                        <span className={`ih-days ${now ? "ih-days--now" : "ih-days--soon"}`}>
+                          <span className="ih-days__bar"><i style={{ width: `${Math.round(daysLeftShare(r.daysLeft) * 100)}%`, "--i": i } as CSSProperties} /></span>
+                          {say}
+                        </span>
                       </span>
-                    </div>
+                    </Link>
                     <div className="ih-step">
                       <button type="button" aria-label={`One less ${r.name}`} onClick={() => step(r, -1)}>−</button>
                       <output aria-live="polite" aria-label={`${r.name}: ${qtySay(of(r), wordOf(r))}`}>
@@ -219,7 +242,7 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
         <p className="ih-status ih-dock__say" role="status" data-tone={copied ? (copied.ok ? "good" : "bad") : undefined}>
           {copied
             ? copied.ok ? `Copied the ${copied.vendor} order. Paste it into a text or an email.` : "Couldn't copy it. Try again."
-            : next ? `Then ${next.vendor}, ${vendorWhen(next).words.replace(/^By /, "by ").replace(/^Order today$/, "also today").replace(/^This week$/, "this week")}` : "Nothing is sent from here: it copies the order as text."}
+            : next ? `Then ${next.vendor}: ${vendorWhen(next).words.toLowerCase()}` : "Nothing is sent from here: it copies the order as text."}
         </p>
         {store.vendors.length > 1 ? (
           <div className="ih-links">
@@ -229,6 +252,6 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
           </div>
         ) : null}
       </div>
-    </>
+    </div>
   )
 }
