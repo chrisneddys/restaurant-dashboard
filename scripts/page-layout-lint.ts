@@ -24,11 +24,16 @@
  * "Page layout", "Home list"): a section's first screen may be a `<HomeList>`
  * of `<HomeLine>`s, each carrying its own answer and opening one screen.
  *
- *   - `home-list-too-long` — a `<HomeList>` with more than MAX_HOME_LINES
- *     lines. Blocks inside a home list are its lines, so they are counted
- *     here and not as stacked sections; a `<HomeLine loading />` is a line's
- *     placeholder, not a line. Blocks outside the list still count toward
- *     `page-too-long`, and each line's own screen is checked like any file.
+ *   - `home-list-too-long` — a `<HomeList>` holding more than MAX_HOME_LINES.
+ *     What it holds is counted two ways and the larger is taken: its
+ *     `<HomeLine>`s (a `<HomeLine loading />` is a line's placeholder, not a
+ *     line) and its `<Section>`/`<Card>` blocks, since a streamed line is a
+ *     block around a line. So nine sections inside a list are nine, not none.
+ *   - `home-list-not-written-out` — a `.map(` inside a `<HomeList>`. A list
+ *     of unknown length cannot be held to five; its lines are written out.
+ *
+ *   Blocks outside the list still count toward `page-too-long`, and each
+ *   line's own screen is checked like any file.
  *
  * Regex over comment-stripped source (the same string-aware stripper as
  * counter-lint, so `accept="image/*"` is not read as a comment), not an
@@ -75,8 +80,8 @@ export function measureLayout(source: string): {
   hasTabs: boolean
   firstBlockLine: number
   folds: Array<{ line: number; blocks: number }>
-  /** One entry per `<HomeList>`: where it opens and how many lines it holds. */
-  homeLists: Array<{ line: number; lines: number }>
+  /** One entry per `<HomeList>`: where it opens, its lines, the blocks inside it, and whether it maps over a list. */
+  homeLists: Array<{ line: number; lines: number; blocks: number; mapped: boolean }>
 } {
   const lines = stripComments(source).split("\n")
   let depth = 0
@@ -84,23 +89,35 @@ export function measureLayout(source: string): {
   let firstBlockLine = 0
   const folds: Array<{ line: number; blocks: number }> = []
   const stack: Array<{ line: number; blocks: number }> = []
-  const homeLists: Array<{ line: number; lines: number }> = []
-  let home: { line: number; lines: number } | null = null
+  let mapPending = false
+  const homeLists: Array<{ line: number; lines: number; blocks: number; mapped: boolean }> = []
+  let home: { line: number; lines: number; blocks: number; mapped: boolean } | null = null
   lines.forEach((text, i) => {
+    // Checked before the line's tags, so a list opened and mapped on one line is seen; a
+    // `.map(` on the line that closes the list is after it only if it follows `</HomeList>`.
+    const opensAt = text.indexOf("<HomeList")
+    const closesAt = text.indexOf("</HomeList>")
+    const mapAt = text.search(/\.map\s*\(/)
+    if (mapAt >= 0 && (home ? closesAt < 0 || mapAt < closesAt : opensAt >= 0 && mapAt > opensAt)) {
+      if (home) home.mapped = true
+      else mapPending = true
+    }
     // Tags are taken in source order, so `<Fold summary="x"><Card /></Fold><Card />`
     // counts one block in the fold and one open.
     for (const found of text.matchAll(TAG)) {
       const tag = found[0]
       if (tag === "<HomeList") {
-        home = { line: i + 1, lines: 0 }
+        home = { line: i + 1, lines: 0, blocks: 0, mapped: mapPending }
+        mapPending = false
         homeLists.push(home)
       } else if (tag === "</HomeList>") {
         home = null
       } else if (tag.startsWith("<HomeLine")) {
         // Only inside a list, and not a line's own loading placeholder.
         if (home && !/\bloading\b/.test(text.slice(found.index).split("/>")[0])) home.lines++
-      } else if (home) {
-        // A block inside a home list wraps one of its lines: the line is what is counted.
+      } else if (home && tag !== "<Fold" && tag !== "</Fold>") {
+        // A block inside a home list is one of its lines (or wraps one): counted against the list, not the page.
+        home.blocks++
       } else if (tag === "<Fold") {
         depth++
         stack.push({ line: i + 1, blocks: 0 })
@@ -132,12 +149,21 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
     })
   }
   for (const h of m.homeLists) {
-    if (h.lines > MAX_HOME_LINES) {
+    const held = Math.max(h.lines, h.blocks)
+    if (held > MAX_HOME_LINES) {
       out.push({
         file,
         line: h.line,
         rule: "home-list-too-long",
-        text: `<HomeList> holds ${h.lines} lines (max ${MAX_HOME_LINES}). A home list is a short list of answers — DESIGN.md "Page layout", "Home list".`,
+        text: `<HomeList> holds ${held} lines (max ${MAX_HOME_LINES}). A home list is a short list of answers — DESIGN.md "Page layout", "Home list".`,
+      })
+    }
+    if (h.mapped) {
+      out.push({
+        file,
+        line: h.line,
+        rule: "home-list-not-written-out",
+        text: `<HomeList> maps over a list, so its length cannot be checked. Write its lines out (max ${MAX_HOME_LINES}) — DESIGN.md "Page layout", "Home list".`,
       })
     }
   }

@@ -56,7 +56,7 @@ describe("page layout lint", () => {
 
     it("counts a line once, not its loading placeholder, and not the block that streams it", () => {
       const m = measureLayout(list(4))
-      expect(m.homeLists).toEqual([{ line: 1, lines: 4 }])
+      expect(m.homeLists).toEqual([{ line: 1, lines: 4, blocks: 4, mapped: false }])
       expect(m.openBlocks).toBe(0)
     })
 
@@ -67,6 +67,18 @@ describe("page layout lint", () => {
     it("fails a sixth line", () => {
       const v = checkSource("a.tsx", list(6))
       expect(v.map((x) => x.rule)).toEqual(["home-list-too-long"])
+    })
+
+    it("counts sections put inside a list with no lines: a list is not a way round the page's length", () => {
+      const v = checkSource("a.tsx", `<HomeList label="x">\n${blocks(9)}\n</HomeList>`)
+      expect(v.map((x) => x.rule)).toEqual(["home-list-too-long"])
+      expect(v[0].text).toContain("holds 9 lines")
+    })
+
+    it("fails a list that maps over rows, whose length it cannot see", () => {
+      const v = checkSource("a.tsx", `<HomeList label="x">\n{rows.map((r) => <HomeLine key={r} label={r} href="/" />)}\n</HomeList>`)
+      expect(v.map((x) => x.rule)).toEqual(["home-list-not-written-out"])
+      expect(checkSource("a.tsx", `{rows.map((r) => <b key={r} />)}\n${list(3)}\n{more.map((r) => <i key={r} />)}`)).toEqual([])
     })
 
     it("still counts the blocks stacked outside the list", () => {

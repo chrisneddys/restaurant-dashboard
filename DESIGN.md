@@ -799,8 +799,12 @@ This is not a way round rule 2. The owner looked at Inventory's five tabs and
 at this, on a phone, and picked this ("looks much better lets do this"); use
 it where a section's parts each have one answer worth reading before the tap,
 and keep tabs where they are views of one thing. `npm run tokens` fails a
-`<HomeList>` with more than five lines (`home-list-too-long`); blocks outside
-the list still count toward `page-too-long`.
+`<HomeList>` holding more than five lines or blocks (`home-list-too-long`) and
+one that maps over a list, whose length it cannot see
+(`home-list-not-written-out`); blocks outside the list still count toward
+`page-too-long`. A home list's blocks rise and its bars and rings grow once
+in a visit, the first time a screen's figures arrive, and not on a reload or
+a step back.
 
 A page with a home list picks its store with the **store bar** (`StoreBar` in
 `@/components/counter`): All and each store by its short name, just above the
