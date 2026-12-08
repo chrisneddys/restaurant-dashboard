@@ -31,6 +31,8 @@ const Body = z.object({
   why: z.enum(["more", "wrong"]),
   /** Names one tap, so the same request arriving twice records one change. */
   requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
 })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {

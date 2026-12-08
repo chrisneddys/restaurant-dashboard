@@ -50,6 +50,13 @@ describe("box labels", () => {
     expect(unitEs("Cases", 1)).toBe("Caja")
     expect(unitEs("Trays of patties", 1)).toBe("Charola de carne para hamburguesa")
     expect(unitEs("Thingamabobs", 2)).toBeNull()
+    // A part of one is one: "½ Caja", "¼ Charola", "¾ Paquete".
+    expect(unitEs("Cases", 0.5)).toBe("Caja")
+    expect(unitEs("Trays", 0.25)).toBe("Charola")
+    expect(unitEs("Sleeves", 0.75)).toBe("Paquete")
+    expect(unitEs("Boxes", 0.5, ["Cases", "Boxes"])).toBe("Cajita")
+    expect(unitEs("Cases", 1.5)).toBe("Cajas")
+    expect(unitEs("Cases", 0)).toBe("Cajas")
   })
 
   it("tells a box from a case on the one item that has both", () => {
@@ -85,6 +92,11 @@ describe("box labels", () => {
 describe("find, one letter out", () => {
   it("finds Coke and Coca from coka, and nothing from a word that is two letters out", () => {
     expect(nameMatch("Mexican Coke", "coka")).toBe(1)
+    // Two neighbouring letters swapped.
+    expect(nameMatch("Lettuce", "lehcuga")).toBe(1)
+    expect(nameMatch("Onions", "onoins")).toBe(1)
+    expect(nameMatch("Onions", "cebolals")).toBe(1)
+    expect(nameMatch("Onions", "oinosn")).toBe(0)
     expect(nameMatch("Mexican Coke", "coke")).toBe(2)
     expect(nameMatch("Mexican Coke", "koca")).toBe(1) // "Coca mexicana"
     expect(nameMatch("Lettuce", "letuce")).toBe(1) // a letter missing

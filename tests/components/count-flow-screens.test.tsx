@@ -10,7 +10,8 @@ import { COUNT_TEXT, CountFlow, SETTLE_MS, tapTooSoon } from "@/components/count
 import { requestIdFor } from "@/components/count-flow/api"
 import { findItems } from "@/components/count-flow/find"
 import { nextToCount, roomsOf } from "@/components/count-flow/list"
-import { ITEMS, pretend, type Pretend } from "./count-flow-kit"
+import { CONFIRM_MS } from "@/components/count-flow/confirm"
+import { ITEMS, pretend, readable, type Pretend } from "./count-flow-kit"
 
 const show = (p: Pretend, lang: "en" | "es" = "en") =>
   render(<CountFlow t={COUNT_TEXT[lang]} firstName="Ana" initial={p.view()} api={p.api} onSignedOut={vi.fn()} />)
@@ -35,6 +36,17 @@ describe("finding an item and getting back", () => {
     expect(names("papa")).toEqual(["Fries", "Potato rolls"])
     expect(names("  ")).toEqual([])
     expect(names("zzz")).toEqual([])
+  })
+
+  it("finds a name typed with two neighbouring letters swapped", () => {
+    const names = (typed: string) => findItems(ITEMS, typed).map((r) => r.item.name)
+    expect(names("lehcuga")).toEqual(["Lettuce"])
+    expect(names("letutce")).toEqual(["Lettuce"])
+    expect(names("syurp")).toEqual(["Coke syrup"])
+    // Two slips are still not a match, and short words still have to be typed right.
+    expect(names("lehcgua")).toEqual([])
+    expect(names("ocke")).toEqual(["Mexican Coke", "Coke syrup"])
+    expect(names("ock")).toEqual([])
   })
 
   it("opens Find from an item, shows what was counted, and opens the item picked", async () => {
@@ -401,6 +413,7 @@ describe("leaving a typed number unsaved", () => {
     fireEvent.click(screen.getByRole("button", { name: "All items" }))
     expect(screen.getByText("You typed 3 Cases and didn't save.")).toBeTruthy()
     expect(p.api.save).not.toHaveBeenCalled()
+    await readable()
     fireEvent.click(screen.getByText("Save it"))
     await waitFor(() => expect(p.state.saved.fries).toEqual([3, 0]))
     expect(await screen.findByText("1 of 6 done")).toBeTruthy()
@@ -411,9 +424,25 @@ describe("leaving a typed number unsaved", () => {
     show(p)
     await typeOnFries()
     fireEvent.click(screen.getByText("Skip for now"))
+    await readable()
     fireEvent.click(screen.getByText("Throw it away"))
     await heading("Potato rolls")
     expect(p.api.save).not.toHaveBeenCalled()
+  })
+
+  it("takes neither answer from a tap that lands as the question appears", async () => {
+    const p = pretend()
+    show(p)
+    await typeOnFries()
+    fireEvent.click(screen.getByText("Skip for now"))
+    // The second half of a double tap on Skip: the question is under the finger and unread.
+    fireEvent.click(screen.getByText("Throw it away"))
+    fireEvent.click(screen.getByText("Save it"))
+    await act(async () => {})
+    expect(screen.getByRole("heading", { name: "Fries" })).toBeTruthy()
+    expect(screen.getByText("You typed 3 Cases and didn't save.")).toBeTruthy()
+    expect(p.api.save).not.toHaveBeenCalled()
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("3")
   })
 
   it("does not ask when nothing was typed", async () => {
@@ -489,8 +518,35 @@ describe("the last look before sending", () => {
     // The one obvious button is to count what is left.
     fireEvent.click(screen.getByText("Send it anyway"))
     expect(q.api.finish).not.toHaveBeenCalled()
+    await readable()
     fireEvent.click(screen.getByText("Tap again to send without 1 item"))
     await waitFor(() => expect(q.api.finish).toHaveBeenCalledTimes(1))
+  })
+
+  it("does not send with items missing on a fast double tap: the second tap waits until the question can be read", async () => {
+    const { syrup: _syrup, ...some } = all
+    const p = pretend({ saved: some })
+    show(p)
+    fireEvent.click(screen.getByText("Finish inventory"))
+    const send = screen.getByText("Send it anyway")
+    // Two taps, and a third, on the same spot before anyone could read what it now says.
+    fireEvent.click(send)
+    fireEvent.click(send)
+    fireEvent.click(screen.getByText("Tap again to send without 1 item"))
+    await act(async () => {})
+    expect(p.api.finish).not.toHaveBeenCalled()
+    expect(p.state.sent).toBe(false)
+    // It shows that it is not ready yet, then that it is.
+    expect(send.className).toContain("ckn__wait")
+    expect(send.getAttribute("aria-disabled")).toBe("true")
+    await readable()
+    expect(send.className).toContain("ckn__armed")
+    expect(send.className).not.toContain("ckn__wait")
+    expect(send.getAttribute("aria-disabled")).toBeNull()
+    // A deliberate second tap works first time.
+    fireEvent.click(send)
+    await waitFor(() => expect(p.api.finish).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText("Inventory sent")).toBeTruthy()
   })
 
   it("Do the rest opens the first skipped item", async () => {
@@ -659,6 +715,170 @@ describe("a phone whose list is out of date", () => {
     expect(screen.getByText("Start over for this item")).toBeTruthy()
   })
 
+  it("says the other person's number as what the item has now, and keeps the number she typed", async () => {
+    const p = pretend()
+    show(p)
+    p.othersSave("fries", [20, 0])
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")
+    // She did not enter the 20.
+    expect(screen.queryByText("You entered:")).toBeNull()
+    expect(screen.getByText("It has now:").nextElementSibling?.textContent).toBe("20 Cases")
+    expect(screen.getByText("You typed:").nextElementSibling?.textContent).toBe("1 Case")
+    expect(screen.getByText("add to what it has now")).toBeTruthy()
+    expect(screen.getByText("replace what it has now")).toBeTruthy()
+    // Whichever she means, her 1 is already in the box.
+    fireEvent.click(screen.getByText("Start over for this item"))
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("1")
+    fireEvent.click(screen.getByRole("button", { name: "All items" }))
+    await readable()
+    fireEvent.click(screen.getByText("Throw it away"))
+    fireEvent.click(await screen.findByText("Fries"))
+    cleanup()
+
+    const q = pretend()
+    show(q)
+    q.othersSave("fries", [20, 0])
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    fireEvent.click(await screen.findByText("I found more"))
+    expect((screen.getByLabelText("Cases") as HTMLInputElement).value).toBe("1")
+    expect(screen.getByText("20 Cases + 1 Case = 21 Cases")).toBeTruthy()
+    fireEvent.click(screen.getByText("Add it"))
+    await waitFor(() => expect(q.state.saved.fries).toEqual([21, 0]))
+  })
+})
+
+describe("a save whose answer was lost, then a different number", () => {
+  /** The server saves it and the answer never arrives. */
+  const lostAnswer = (p: Pretend) => {
+    const real = p.api.save.getMockImplementation()!
+    p.api.save.mockImplementationOnce(async (input) => {
+      await real(input)
+      throw new Error("no signal")
+    })
+  }
+
+  it("saves her corrected number over her own: nobody else changed it", async () => {
+    const p = pretend()
+    show(p)
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "3" } })
+    lostAnswer(p)
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText("No connection. Check your signal and try again.")).toBeTruthy()
+    expect(p.state.saved.fries).toEqual([3, 0])
+    // Before trying again she fixes the number.
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(p.state.saved.fries).toEqual([4, 0]))
+    await heading("Potato rolls")
+    expect(screen.queryByText(/Someone else/)).toBeNull()
+    const [first, second] = p.api.save.mock.calls.map((c) => c[0])
+    expect(first.unanswered).toBeUndefined()
+    expect(second).toMatchObject({ values: [4, 0], was: null, unanswered: [first.requestId] })
+    expect(second.requestId).not.toBe(first.requestId)
+  })
+
+  it("does the same for an add: the extra is added to what was there before her lost request, once", async () => {
+    const p = pretend({ saved: { coke: [2, 4] } })
+    show(p)
+    fireEvent.click(tab(/^Drinks/))
+    fireEvent.click(screen.getByText("Mexican Coke"))
+    fireEvent.click(screen.getByText("I found more"))
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    lostAnswer(p)
+    fireEvent.click(screen.getByText("Add it"))
+    await screen.findByText("No connection. Check your signal and try again.")
+    expect(p.state.saved.coke).toEqual([3, 4])
+    // Two more, not one.
+    fireEvent.click(screen.getByLabelText("+ Cases"))
+    fireEvent.click(screen.getByText("Add it"))
+    await waitFor(() => expect(p.state.saved.coke).toEqual([4, 4]))
+  })
+
+  it("is still refused when a different phone saved after her lost request", async () => {
+    const p = pretend()
+    show(p)
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "3" } })
+    lostAnswer(p)
+    fireEvent.click(screen.getByText("Save and next"))
+    await screen.findByText("No connection. Check your signal and try again.")
+    p.othersSave("fries", [9, 0])
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    expect(await screen.findByText("Someone else just changed this item. This is what it has now. Yours was not saved.")).toBeTruthy()
+    expect(p.state.saved.fries).toEqual([9, 0])
+  })
+
+  it("does not name a request that was answered", async () => {
+    const p = pretend()
+    show(p)
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "3" } })
+    p.api.save.mockResolvedValueOnce({ ok: false, error: "Try again." })
+    fireEvent.click(screen.getByText("Save and next"))
+    await screen.findByText("Try again.")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(p.api.save).toHaveBeenCalledTimes(2))
+    expect(p.api.save.mock.calls[1][0].unanswered).toBeUndefined()
+  })
+})
+
+describe("a tap again to confirm, tapped too fast", () => {
+  it("does not save zero over a number on a double tap of None on the shelf, and does on a tap after the wait", async () => {
+    const p = pretend({ saved: { rolls: [4, 0] } })
+    show(p)
+    fireEvent.click(tab(/^Frozen/))
+    fireEvent.click(screen.getByText("Potato rolls"))
+    fireEvent.click(screen.getByText("Start over for this item"))
+    const none = screen.getByText("None on the shelf")
+    fireEvent.click(none)
+    fireEvent.click(none)
+    await act(async () => {})
+    expect(p.api.save).not.toHaveBeenCalled()
+    expect(p.state.saved.rolls).toEqual([4, 0])
+    expect(none.textContent).toBe("Tap again to save 0 for this item")
+    expect(none.className).toContain("ckn__wait")
+    await readable()
+    expect(none.className).not.toContain("ckn__wait")
+    fireEvent.click(none)
+    await waitFor(() => expect(p.state.saved.rolls).toEqual([0, 0]))
+  })
+
+  it("does not save a very big number on a double tap of Save: the warning has to have been on screen", async () => {
+    const p = pretend()
+    show(p)
+    fireEvent.click(screen.getByText("Start inventory"))
+    await heading("Fries")
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2500" } })
+    const save = screen.getByText("Save and next")
+    fireEvent.click(save)
+    fireEvent.click(save)
+    await act(async () => {})
+    expect(p.api.save).not.toHaveBeenCalled()
+    expect(screen.getByText("2500 Cases is a lot. If that's right, press Save again.")).toBeTruthy()
+    expect(save.className).toContain("ckn__wait")
+    await readable()
+    fireEvent.click(save)
+    await waitFor(() => expect(p.state.saved.fries).toEqual([2500, 0]))
+  })
+
+  it("waits long enough to read, and no longer than a person takes to tap again on purpose", () => {
+    expect(CONFIRM_MS).toBeGreaterThanOrEqual(600)
+    expect(CONFIRM_MS).toBeLessThanOrEqual(1000)
+  })
+
   it("sends what it last saw and a tap id with every save: a first entry, None on the shelf, a start over, an add", async () => {
     const p = pretend({ saved: { rolls: [2, 1] } })
     show(p)
@@ -818,6 +1038,23 @@ describe("a refused change to a sent inventory", () => {
   })
 })
 
+describe("a change to a sent inventory after its week turned over", () => {
+  it("says so in her language and keeps the number she typed", async () => {
+    const p = pretend({ saved: { fries: [3, 2], rolls: [2, 1] }, sent: true })
+    show(p, "es")
+    fireEvent.click(screen.getByText("Cambiar un artículo"))
+    fireEvent.click(await screen.findByText("Pan de papa"))
+    fireEvent.change(screen.getByLabelText("Cajas"), { target: { value: "9" } })
+    fireEvent.click(screen.getByText("Lo anoté mal"))
+    p.api.change.mockResolvedValueOnce({ ok: false, error: "This inventory can no longer be changed. A new week has started.", closed: true })
+    fireEvent.click(screen.getByText("Guardar el cambio"))
+    expect(await screen.findByText("Este inventario ya no se puede cambiar. Empezó una semana nueva.")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Pan de papa" })).toBeTruthy()
+    expect((screen.getByLabelText("Cajas") as HTMLInputElement).value).toBe("9")
+    expect(p.state.saved.rolls).toEqual([2, 1])
+  })
+})
+
 describe("words on the Spanish page that used to be English", () => {
   it("says the day in Spanish and a refusal in Spanish", async () => {
     const p = pretend({ saved: { fries: [3, 2] }, sent: true })
@@ -837,6 +1074,40 @@ describe("words on the Spanish page that used to be English", () => {
   it("says a part-full box the same way in the summary as on the chips", () => {
     show(pretend({ saved: { beef: [1.75, 0.5] } }), "es")
     fireEvent.click(tab(/^Refri/))
-    expect(screen.getByText("1¾ Cajas · ½ Charolas de carne para hamburguesa")).toBeTruthy()
+    // Under one is said in the singular: "½ Charola", never "½ Charolas".
+    expect(screen.getByText("1¾ Cajas · ½ Charola de carne para hamburguesa")).toBeTruthy()
+  })
+
+  it("says an amount under one in the singular under the chips too, and keeps the chip when the whole number is retyped", async () => {
+    const p = pretend()
+    show(p, "es")
+    fireEvent.click(tab(/^Refri/))
+    fireEvent.click(screen.getByText("Carne molida"))
+    const trays = screen.getByLabelText("Charolas de carne para hamburguesa") as HTMLInputElement
+    const half = screen.getAllByText("½")[1]
+    fireEvent.click(half)
+    expect(screen.getByText("Son ½ Charola de carne para hamburguesa")).toBeTruthy()
+    fireEvent.change(trays, { target: { value: "2" } })
+    expect(screen.getByText("Son 2½ Charolas de carne para hamburguesa")).toBeTruthy()
+    // Retyped to 3: the ½ is still picked, the total says 3½, and 3½ is what is stored.
+    fireEvent.change(trays, { target: { value: "3" } })
+    expect(half.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByText("Son 3½ Charolas de carne para hamburguesa")).toBeTruthy()
+    fireEvent.click(screen.getByText("Guardar y seguir"))
+    await waitFor(() => expect(p.state.saved.beef).toEqual([0, 3.5]))
+  })
+
+  it("takes the chip off when a number is typed with its own part: screen and stored value agree", async () => {
+    const p = pretend()
+    show(p)
+    fireEvent.click(tab(/^Fridge/))
+    fireEvent.click(screen.getByText("Ground beef"))
+    const half = screen.getAllByText("½")[0]
+    fireEvent.click(half)
+    fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "1.5" } })
+    expect(half.getAttribute("aria-pressed")).toBe("false")
+    expect(screen.queryByText(/^That is/)).toBeNull()
+    fireEvent.click(screen.getByText("Save and next"))
+    await waitFor(() => expect(p.state.saved.beef).toEqual([1.5, 0]))
   })
 })

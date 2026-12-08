@@ -85,6 +85,9 @@ const UNITS: Record<string, [one: string, many: string]> = {
   "stacks": ["Pila", "Pilas"],
 }
 
+/** Whether an amount takes the singular: one, and any part of one ("½ Case", "¾ Paquete"), in both languages. */
+export const isOne = (n: number) => n > 0 && n <= 1
+
 const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ")
 
 /** The item's Spanish name, or null when it has none yet (the screen then shows the English). */
@@ -101,8 +104,8 @@ export function unitEs(label: string, n: number, siblings: ReadonlyArray<string>
   const k = key(label)
   const hit = UNITS[k]
   if (!hit) return null
-  if (k === "boxes" && siblings.some((s) => key(s) === "cases")) return n === 1 ? "Cajita" : "Cajitas"
-  return n === 1 ? hit[0] : hit[1]
+  if (k === "boxes" && siblings.some((s) => key(s) === "cases")) return isOne(n) ? "Cajita" : "Cajitas"
+  return isOne(n) ? hit[0] : hit[1]
 }
 
 /** Lower case with the accents off, so "limon" finds "limón" and "COKE" finds "Coke". */
@@ -110,16 +113,19 @@ export function findKey(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim()
 }
 
-/** Whether two short strings are the same but for one letter: one wrong, one missing or one extra. */
+/** Whether two short strings are the same but for one slip: a letter wrong, missing or extra, or two neighbours swapped ("lehcuga"). */
 function oneOff(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false
   let i = 0
   while (i < a.length && i < b.length && a[i] === b[i]) i++
-  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1)
+  if (a.length === b.length) {
+    const swapped = a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)
+    return swapped || a.slice(i + 1) === b.slice(i + 1)
+  }
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
 }
 
-/** Whether `q` is in `name` give or take one letter. Only from four letters up: shorter, and everything matches. */
+/** Whether `q` is in `name` give or take one slip. Only from four letters up: shorter, and everything matches. */
 function nearlyIn(name: string, q: string): boolean {
   if (q.length < 4) return false
   for (const len of [q.length, q.length - 1, q.length + 1]) {
@@ -133,7 +139,8 @@ function nearlyIn(name: string, q: string): boolean {
 /**
  * How well what was typed finds the item, in its English or Spanish name:
  * 2 when it is in the name as typed, 1 when it is one letter out ("coka"
- * finds Coke and Coca), 0 when it is not there.
+ * finds Coke and Coca) or has two neighbouring letters swapped ("onoins"
+ * finds Onions), 0 when it is not there.
  */
 export function nameMatch(name: string, typed: string): 0 | 1 | 2 {
   const q = findKey(typed)

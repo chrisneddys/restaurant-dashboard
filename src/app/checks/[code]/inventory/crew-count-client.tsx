@@ -180,7 +180,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         <header className="ckb__band">
           <img src="/checks-logo.png" alt="Chris N Eddy's" />
           <span className="ckb__store">{storeName}</span>
-          <div className="ckc__lang" role="group" aria-label="Language">
+          <div className="ckc__lang" role="group" aria-label={t.language}>
             <button type="button" aria-pressed={lang === "en"} onClick={() => pickLang("en")}>EN</button>
             <button type="button" aria-pressed={lang === "es"} onClick={() => pickLang("es")}>ES</button>
           </div>
@@ -310,7 +310,7 @@ function Pin({
         <h2 style={{ marginTop: 10 }}>{t.enterPin}</h2>
         <p className="ckc__dim" style={{ margin: 0, fontSize: 14 }}>{t.pinHelp}</p>
       </div>
-      <div className={`ckc__dots${shake ? " shake" : ""}`} aria-label={`${digits.length} of 4 digits entered`} role="status">
+      <div className={`ckc__dots${shake ? " shake" : ""}`} aria-label={t.digitsIn(digits.length)} role="status">
         {[0, 1, 2, 3].map((i) => (
           <i key={i} className={i < digits.length ? "f" : i === digits.length ? "cur" : ""} />
         ))}

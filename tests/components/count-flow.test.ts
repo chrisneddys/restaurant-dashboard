@@ -40,6 +40,14 @@ describe("unitWord and sayQuarters", () => {
     expect(unitWord("Trays of patties", 2)).toBe("Trays of patties")
   })
 
+  it("says a part of one in the singular too, and nothing or more than one in the plural", () => {
+    expect(unitWord("Cases", 0.5)).toBe("Case")
+    expect(unitWord("Trays of patties", 0.25)).toBe("Tray of patties")
+    expect(unitWord("Sleeves", 0.75)).toBe("Sleeve")
+    expect(unitWord("Cases", 1.5)).toBe("Cases")
+    expect(unitWord("Cases", 0)).toBe("Cases")
+  })
+
   it("says a quarter the same way everywhere, and any other number as typed", () => {
     expect(sayNumber(1.75)).toBe("1¾")
     expect(sayNumber(0.5)).toBe("½")

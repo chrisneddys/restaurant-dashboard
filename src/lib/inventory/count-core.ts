@@ -8,7 +8,7 @@ import {
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { COUNT_CLOSED, COUNT_MOVED } from "@/lib/inventory/count-closed"
 import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
-import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, appliedAfter, readApplied, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
+import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, appliedAfter, appliedTo, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
 import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 import { REFUSALS, noUnitText } from "@/lib/inventory/count-refusals"
@@ -183,10 +183,10 @@ function addShelf(rows: StopRow[], recipeUnit: string, stops: Record<string, num
 }
 
 /** `kept`, plus the reserved keys a line carries beside its stops, each only when it holds something. */
-function breakdownOf(kept: Record<string, number[]>, applied: string[], log?: CountChange[]): Prisma.InputJsonValue {
+function breakdownOf(kept: Record<string, number[]>, applied: Record<string, string>, log?: CountChange[]): Prisma.InputJsonValue {
   return {
     ...kept,
-    ...(applied.length ? { [APPLIED_KEY]: { ids: applied } } : {}),
+    ...(Object.keys(applied).length ? { [APPLIED_KEY]: { by: applied } } : {}),
     ...(log?.length ? { [CHANGE_KEY]: { log } } : {}),
   } as unknown as Prisma.InputJsonValue
 }
@@ -217,12 +217,22 @@ const lockStore = (tx: Prisma.TransactionClient, storeId: string) =>
  * counted"). With it the save lands only on that: if the stop holds anything
  * else, someone else saved in between and nothing is written (`COUNT_MOVED`),
  * even when what it holds happens to equal `values`. `requestId` names one
- * tap; a request whose id is the one that last wrote the line was applied
+ * tap; a request whose id is the one that last wrote this stop was applied
  * before and is answered ok without writing, so a double tap or a retry of
- * "I found more" adds once. The line remembers only the id of its latest
- * write, and a write without one clears it: an id from before the numbers
- * moved on would answer ok to a later request and write nothing. Without
- * `was` the save replaces whatever is there, as it always has.
+ * "I found more" adds once. The line remembers, for each stop, only the id of
+ * that stop's latest write, and a write without one clears it: an id from
+ * before the numbers moved on would answer ok to a later request and write
+ * nothing. It is per stop, not per line, because two stops of one ingredient
+ * share a line (`count-changes.ts`). Without `was` the save replaces whatever
+ * is there, as it always has.
+ *
+ * `unanswered` are the ids of this phone's earlier requests for this stop
+ * that got no answer (the signal dropped). When the request that last wrote
+ * the stop is one of them, the number there is that phone's own: it saved 3,
+ * never heard back, and is now saving 4 over what it still believes is
+ * `was`. That lands instead of being refused as "someone else changed this".
+ * Anyone else's write since replaces or clears the stop's id, so their number
+ * is still never overwritten.
  *
  * THE WRITE IS ONE TRANSACTION UNDER THE STORE'S LOCK (`stock-count:<store>`,
  * the key `openCount` and `finishCountInTx` take). Read, compare and write
@@ -240,7 +250,7 @@ const lockStore = (tx: Prisma.TransactionClient, storeId: string) =>
  */
 export async function saveCountStop(
   scope: CountScope,
-  v: { countId: string; countItemId: string; values: number[] | null; was?: number[] | null; requestId?: string },
+  v: { countId: string; countItemId: string; values: number[] | null; was?: number[] | null; requestId?: string; unanswered?: string[] },
 ): Promise<CountResult> {
   const owner = scope
   const lineSelect = { breakdown: true, estimatedQtyAtCount: true } as const
@@ -294,14 +304,16 @@ export async function saveCountStop(
     // Sent while this save waited for the lock.
     if (!locked || locked.status !== "IN_PROGRESS") return { ok: false, error: COUNT_CLOSED }
     const existing = locked.lines?.[0] ?? null
-    const applied = readApplied(existing?.breakdown)
+    const lastId = appliedTo(existing?.breakdown, item.id)
     const { held, shelf } = plan(existing)
     if (v.was !== undefined) {
-      if (v.requestId && applied.includes(v.requestId)) return { ok: true }
+      if (v.requestId && lastId === v.requestId) return { ok: true }
       // An Undo to "not entered" that finds it not entered: its first try
       // removed the line (and the id with it). What was asked for is so.
       if (v.values === null && held === null) return { ok: true }
-      if (!sameValues(held, v.was)) return { ok: false, error: COUNT_MOVED }
+      // What is there was put there by this phone's own request, the one it never got an answer to.
+      const ownLast = lastId !== null && (v.unanswered ?? []).includes(lastId)
+      if (!sameValues(held, v.was) && !ownLast) return { ok: false, error: COUNT_MOVED }
     }
     if (v.values && !shelf.kept[item.id]) return { ok: false, error: REFUSALS.setupChanged }
     // Back to "not counted", and no other stop of this ingredient is counted: the line goes.
@@ -316,7 +328,7 @@ export async function saveCountStop(
       // A partly converted line is kept for the record but never anchors on-hand.
       nativeUnit: partial ? UNCONVERTED_UNIT : unit,
       note: shelf.note,
-      breakdown: breakdownOf(shelf.kept, appliedAfter(v.was !== undefined ? v.requestId : undefined)),
+      breakdown: breakdownOf(shelf.kept, appliedAfter(existing?.breakdown, item.id, v.was !== undefined ? v.requestId : undefined, Object.keys(shelf.kept))),
     }
     await tx.stockCountLine.upsert({
       where: { stockCountId_canonicalIngredientId: lineWhere },
@@ -350,8 +362,8 @@ export type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
  * The line is re-added from its stops exactly as a save adds it (`addShelf`),
  * and who, when, why and the before and after are appended to the line
  * (`count-changes.ts`). Like a save that names what it replaces, it lands
- * only on `was`, and a request is known as "already applied" by its
- * `requestId` alone: the same request arriving twice records one change, and
+ * only on `was` (or on this phone's own unanswered request, `unanswered`),
+ * and a request is known as "already applied" by its `requestId` alone: the same request arriving twice records one change, and
  * a change made over someone else's writes nothing, even an identical one.
  * It runs under the store's lock, and that the count is sent and still in
  * its own week is decided from what is read under the lock.
@@ -376,7 +388,7 @@ export type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
 export async function changeSentCount(
   scope: CountScope,
   by: ChangeBy,
-  v: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy; requestId?: string },
+  v: { countId: string; countItemId: string; values: number[]; was: number[] | null; why: ChangeWhy; requestId?: string; unanswered?: string[] },
   /** For tests. Left out, "now" is read once the lock is held, so time spent waiting for it counts. */
   at?: Date,
 ): Promise<CountResult> {
@@ -404,11 +416,13 @@ export async function changeSentCount(
     if (!locked || locked.status !== "COMPLETED") return { ok: false, error: CHANGE_NOT_SENT }
     if (!changeOpen(locked.countedAt, now)) return { ok: false, error: CHANGE_CLOSED }
     const existing = locked.lines?.[0] ?? null
-    const applied = readApplied(existing?.breakdown)
-    if (v.requestId && applied.includes(v.requestId)) return { ok: true, id: count.id }
+    const lastId = appliedTo(existing?.breakdown, item.id)
+    if (v.requestId && lastId === v.requestId) return { ok: true, id: count.id }
     const stops = stopsOf(existing?.breakdown)
     const from = stops[item.id] ?? null
-    if (!sameValues(from, v.was)) return { ok: false, error: COUNT_MOVED }
+    // As a save decides it: a number put there by this phone's own unanswered request is not someone else's.
+    const ownLast = lastId !== null && (v.unanswered ?? []).includes(lastId)
+    if (!sameValues(from, v.was) && !ownLast) return { ok: false, error: COUNT_MOVED }
     stops[item.id] = v.values
 
     const shelf = addShelf(rows, unit, stops)
@@ -431,7 +445,7 @@ export async function changeSentCount(
       nativeQty: shelf.total,
       nativeUnit: shelf.partial ? UNCONVERTED_UNIT : unit,
       note: shelf.note,
-      breakdown: breakdownOf(shelf.kept, appliedAfter(v.requestId), capChanges([...readChanges(existing?.breakdown), change])),
+      breakdown: breakdownOf(shelf.kept, appliedAfter(existing?.breakdown, item.id, v.requestId, Object.keys(shelf.kept)), capChanges([...readChanges(existing?.breakdown), change])),
     }
     await tx.stockCountLine.upsert({
       where: { stockCountId_canonicalIngredientId: lineWhere },

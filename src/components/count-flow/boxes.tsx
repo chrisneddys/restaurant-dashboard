@@ -108,7 +108,7 @@ export function Boxes({
               </div>
               {(now.frac[i] ?? 0) > 0 && (
                 <b className="ckn__total">
-                  {t.total} {sayQuarters((parseTyped(now.typed[i]) || 0) + now.frac[i])} {label}
+                  {t.total} {sayQuarters((parseTyped(now.typed[i]) || 0) + now.frac[i])} {unitOf(item, b.label, (parseTyped(now.typed[i]) || 0) + now.frac[i], t)}
                 </b>
               )}
             </div>

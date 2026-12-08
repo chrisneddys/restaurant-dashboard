@@ -92,6 +92,8 @@ const SaveItemInput = z.object({
   was: CountValues.nullable().optional(),
   /** Names one tap, so the same request arriving twice is applied once. */
   requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
 })
 
 /** Saves one stop of the walk (`saveCountStop` in `count-core.ts`). */
@@ -111,6 +113,8 @@ const ChangeItemInput = z.object({
   was: CountValues.nullable(),
   why: z.enum(["more", "wrong"]),
   requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
 })
 
 /**

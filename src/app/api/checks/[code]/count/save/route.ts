@@ -32,6 +32,8 @@ const Body = z.object({
   was: Values.nullish(),
   /** Names one tap, so the same request arriving twice is applied once. */
   requestId: z.string().min(8).max(64).optional(),
+  /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
+  unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
 })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -69,7 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // first was sent, holding only whatever this phone saved next.
     const r = await saveCountStop(
       { accountId: store.accountId, storeId: store.id },
-      { countId, countItemId: parsed.data.countItemId, values: parsed.data.values, ...(parsed.data.was !== undefined ? { was: parsed.data.was } : {}), ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}) },
+      { countId, countItemId: parsed.data.countItemId, values: parsed.data.values, ...(parsed.data.was !== undefined ? { was: parsed.data.was } : {}), ...(parsed.data.requestId ? { requestId: parsed.data.requestId } : {}), ...(parsed.data.unanswered?.length ? { unanswered: parsed.data.unanswered } : {}) },
     )
     if (!r.ok) {
       return NextResponse.json({ error: r.error, closed: r.error === COUNT_CLOSED, moved: r.error === COUNT_MOVED }, { status: 409 })

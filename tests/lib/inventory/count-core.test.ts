@@ -25,7 +25,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
 }))
 
 import { changeOpen, changeSentCount, closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
-import { APPLIED_KEY, CHANGE_KEY, capChanges, appliedAfter, readApplied, readChanges, type CountChange } from "@/lib/inventory/count-changes"
+import { APPLIED_KEY, CHANGE_KEY, capChanges, appliedAfter, appliedTo, readApplied, readChanges, type CountChange } from "@/lib/inventory/count-changes"
 import { loadStoreInventoryContext } from "@/lib/inventory/store-inventory-context"
 
 /** What `stockCount.findFirst` answers: a finished count this week, and the open one, asked for separately. */
@@ -186,19 +186,19 @@ describe("a save that names what it replaces", () => {
   it("lands when the item still holds what the phone saw, and remembers the request", async () => {
     onFile({ ci1: [2, 4] })
     expect(await save([3, 4], [2, 4], "req-aaaa")).toEqual({ ok: true })
-    expect(written().update.breakdown).toEqual({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    expect(written().update.breakdown).toEqual({ ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
     expect(written().update.qtyInRecipeUnit).toBe(76)
   })
 
   it("is applied once: the same request again (a double tap, a retry) writes nothing and is still ok", async () => {
-    onFile({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    onFile({ ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
     expect(await save([3, 4], [2, 4], "req-aaaa")).toEqual({ ok: true })
     expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
   })
 
   it("does not take equal numbers for the same request: a second person's identical add is told, not swallowed", async () => {
     // Two phones saw [2, 4] and each found one more case. The first add made it [3, 4].
-    onFile({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    onFile({ ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
     expect(await save([3, 4], [2, 4], "req-bbbb")).toEqual({ ok: false, error: MOVED })
     // The same with no id at all.
     expect(await save([3, 4], [2, 4])).toEqual({ ok: false, error: MOVED })
@@ -219,16 +219,77 @@ describe("a save that names what it replaces", () => {
     expect(await save([1, 0])).toEqual({ ok: true })
     expect(written().update.breakdown).toEqual({ ci1: [1, 0] })
     db.stockCountLine.upsert.mockClear()
-    onFile({ ci1: [5, 0], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    onFile({ ci1: [5, 0], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
     await save([1, 0])
     // The numbers moved on: no earlier request can still be "already applied".
     expect(written().update.breakdown).toEqual({ ci1: [1, 0] })
   })
 
   it("remembers only the request that last wrote the line", async () => {
-    onFile({ ci1: [2, 4], [APPLIED_KEY]: { ids: ["req-old1", "req-old2"] } })
+    onFile({ ci1: [2, 4], [APPLIED_KEY]: { by: { ci1: "req-old1" } } })
     expect(await save([3, 4], [2, 4], "req-new1")).toEqual({ ok: true })
-    expect(written().update.breakdown).toEqual({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-new1"] } })
+    expect(written().update.breakdown).toEqual({ ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-new1" } } })
+  })
+
+  it("still knows a repeat on a line written before ids were kept per stop", async () => {
+    onFile({ ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    expect(await save([3, 4], [2, 4], "req-aaaa")).toEqual({ ok: true })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+  })
+
+  describe("the same ingredient at two places on the list", () => {
+    it("a save at one stop does not forget the other stop's request: its retry is still known, not blamed on someone else", async () => {
+      // Stop ci1 was saved by req-aaaa and the answer was lost. Then someone saved stop ci2 of the same ingredient.
+      const saveAt2 = () => saveCountStop({ accountId: "acc1" }, { countId: "k1", countItemId: "ci2", values: [1, 0], was: null, requestId: "req-two2" })
+      onFile({ ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
+      db.countItem.findFirst.mockResolvedValue({ id: "ci2", canonicalIngredientId: "ing1", canonicalIngredient: { name: "Coke", recipeUnit: "each", countItems: [{ id: "ci1", layers }, { id: "ci2", layers }] } })
+      expect(await saveAt2()).toEqual({ ok: true })
+      const after = written().update.breakdown
+      expect(after).toEqual({ ci1: [3, 4], ci2: [1, 0], [APPLIED_KEY]: { by: { ci1: "req-aaaa", ci2: "req-two2" } } })
+      // The retry of ci1's request, against the line as it now is.
+      db.stockCountLine.upsert.mockClear()
+      onFile(after)
+      expect(await save([3, 4], [2, 4], "req-aaaa")).toEqual({ ok: true })
+      expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+    })
+
+    it("one stop's request is not taken for the other stop's", async () => {
+      onFile({ ci1: [3, 4], ci2: [1, 0], [APPLIED_KEY]: { by: { ci2: "req-two2" } } })
+      expect(appliedTo({ [APPLIED_KEY]: { by: { ci2: "req-two2" } } }, "ci1")).toBeNull()
+      // ci1 holds [3, 4], which is not what this phone saw, and its last writer is nobody this phone knows.
+      expect(await save([5, 4], [2, 4], "req-cccc")).toEqual({ ok: false, error: MOVED })
+      expect(await saveCountStop({ accountId: "acc1" }, { countId: "k1", countItemId: "ci1", values: [5, 4], was: [2, 4], requestId: "req-cccc", unanswered: ["req-two2"] })).toEqual({ ok: false, error: MOVED })
+    })
+  })
+
+  describe("her own request, saved but never answered, then a different number", () => {
+    const again = (unanswered: string[]) =>
+      saveCountStop({ accountId: "acc1" }, { countId: "k1", countItemId: "ci1", values: [4, 0], was: null, requestId: "req-bbbb", unanswered })
+
+    it("lands: the number there was put there by this phone's own last request for the item", async () => {
+      onFile({ ci1: [3, 0], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
+      expect(await again(["req-aaaa"])).toEqual({ ok: true })
+      expect(written().update.breakdown).toEqual({ ci1: [4, 0], [APPLIED_KEY]: { by: { ci1: "req-bbbb" } } })
+    })
+
+    it("is refused when a different phone wrote the item after it, with an id or without", async () => {
+      onFile({ ci1: [9, 0], [APPLIED_KEY]: { by: { ci1: "req-them" } } })
+      expect(await again(["req-aaaa"])).toEqual({ ok: false, error: MOVED })
+      onFile({ ci1: [9, 0] })
+      expect(await again(["req-aaaa"])).toEqual({ ok: false, error: MOVED })
+      expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+    })
+
+    it("is refused without the ids: saying nothing is not a claim to the number", async () => {
+      onFile({ ci1: [3, 0], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
+      expect(await again([])).toEqual({ ok: false, error: MOVED })
+      expect(await save([4, 0], null, "req-bbbb")).toEqual({ ok: false, error: MOVED })
+    })
+
+    it("lands as usual when the first request never arrived at all", async () => {
+      onFile(undefined)
+      expect(await again(["req-aaaa"])).toEqual({ ok: true })
+    })
   })
 
   it("answers a retried Undo whose first try already removed the line as done, and writes nothing", async () => {
@@ -254,7 +315,7 @@ describe("a save that names what it replaces", () => {
     expect(holds()).toEqual([2, 0])
     expect(await save([4, 0])).toEqual({ ok: true }) // enter 4 again, a plain save
     expect(holds()).toEqual([4, 0])
-    expect(readApplied(line?.breakdown)).toEqual([])
+    expect(readApplied(line?.breakdown)).toEqual({})
     // Undo again. Even if a phone sent U a second time, it is not "already applied": it is written.
     expect(await save([2, 0], [4, 0], "req-undo-U")).toEqual({ ok: true })
     expect(holds()).toEqual([2, 0])
@@ -274,7 +335,8 @@ describe("a save that names what it replaces", () => {
   it("takes one stop back and keeps the other stop of the same ingredient", async () => {
     onFile({ ci1: [20, 0], ci2: [1, 6] })
     expect(await save(null, [20, 0], "req-undo")).toEqual({ ok: true })
-    expect(written().update.breakdown).toEqual({ ci2: [1, 6], [APPLIED_KEY]: { ids: ["req-undo"] } })
+    // The stop that left takes its id with it.
+    expect(written().update.breakdown).toEqual({ ci2: [1, 6] })
     expect(written().update.qtyInRecipeUnit).toBe(30)
     expect(db.stockCountLine.deleteMany).not.toHaveBeenCalled()
   })
@@ -295,7 +357,7 @@ describe("a save that names what it replaces", () => {
       // Both phones read [2, 4] before the lock; under it the second finds the first one's [3, 4].
       onFile({ ci1: [2, 4] })
       open.mockResolvedValueOnce({ id: "k1", storeId: "s1", status: "IN_PROGRESS", startedAt: new Date(), lines: [{ breakdown: { ci1: [2, 4] }, estimatedQtyAtCount: 5 }] })
-      open.mockResolvedValueOnce({ status: "IN_PROGRESS", lines: [{ breakdown: { ci1: [3, 4], [APPLIED_KEY]: { ids: ["req-aaaa"] } }, estimatedQtyAtCount: 5 }] })
+      open.mockResolvedValueOnce({ status: "IN_PROGRESS", lines: [{ breakdown: { ci1: [3, 4], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } }, estimatedQtyAtCount: 5 }] })
       expect(await save([4, 4], [2, 4], "req-bbbb")).toEqual({ ok: false, error: MOVED })
       expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
     })
@@ -398,7 +460,7 @@ describe("changing an item on an inventory that was sent", () => {
     expect(readChanges(written().update.breakdown)).toEqual([
       { at: anHourLater.toISOString(), by: "Levon G.", crewMemberId: "c1", why: "more", item: "ci1", from: [2, 1], to: [4, 1], qtyFrom: 152, qtyTo: 296 },
     ])
-    expect(readApplied(written().update.breakdown)).toEqual(["req-aaaa"])
+    expect(readApplied(written().update.breakdown)).toEqual({ ci1: "req-aaaa" })
     // The expectation taken when it was sent is not touched.
     expect(written().update).not.toHaveProperty("estimatedQtyAtCount")
   })
@@ -421,9 +483,20 @@ describe("changing an item on an inventory that was sent", () => {
   })
 
   it("remembers only the request that made the change", async () => {
-    sent({ breakdown: { ci1: [2, 1], [APPLIED_KEY]: { ids: ["req-old1"] } }, qtyInRecipeUnit: 152 })
+    sent({ breakdown: { ci1: [2, 1], [APPLIED_KEY]: { by: { ci1: "req-old1" } } }, qtyInRecipeUnit: 152 })
     await change([4, 1], [2, 1], anHourLater, levon, "req-new1")
-    expect(readApplied(written().update.breakdown)).toEqual(["req-new1"])
+    expect(readApplied(written().update.breakdown)).toEqual({ ci1: "req-new1" })
+  })
+
+  it("takes a corrected change over this phone's own unanswered one, and still not over someone else's", async () => {
+    // She changed 2 to 4, never heard back, and now means 5.
+    sent({ breakdown: { ci1: [4, 1], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } }, qtyInRecipeUnit: 296 })
+    const fixed = (unanswered: string[]) =>
+      changeSentCount({ accountId: "acc1", storeId: "s1" }, levon, { countId: "k1", countItemId: "ci1", values: [5, 1], was: [2, 1], why: "more", requestId: "req-bbbb", unanswered }, anHourLater)
+    expect(await fixed(["req-zzzz"])).toEqual({ ok: false, error: MOVED })
+    expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
+    expect(await fixed(["req-aaaa"])).toEqual({ ok: true, id: "k1" })
+    expect(readChanges(written().update.breakdown).at(-1)).toMatchObject({ from: [4, 1], to: [5, 1] })
   })
 
   it("decides that it is sent and in its week from a read under the store's lock", async () => {
@@ -455,13 +528,13 @@ describe("changing an item on an inventory that was sent", () => {
   })
 
   it("is recorded once when the same request arrives twice", async () => {
-    sent({ breakdown: { ci1: [4, 1], [APPLIED_KEY]: { ids: ["req-aaaa"] } }, qtyInRecipeUnit: 296 })
+    sent({ breakdown: { ci1: [4, 1], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } }, qtyInRecipeUnit: 296 })
     expect(await change([4, 1], [2, 1])).toEqual({ ok: true, id: "k1" })
     expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
   })
 
   it("does not swallow a second person's identical change: under a new id it is told someone changed it", async () => {
-    sent({ breakdown: { ci1: [4, 1], [APPLIED_KEY]: { ids: ["req-aaaa"] } }, qtyInRecipeUnit: 296 })
+    sent({ breakdown: { ci1: [4, 1], [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } }, qtyInRecipeUnit: 296 })
     expect(await change([4, 1], [2, 1], anHourLater, levon, "req-bbbb")).toEqual({ ok: false, error: MOVED })
     expect(db.stockCountLine.upsert).not.toHaveBeenCalled()
   })
@@ -552,19 +625,26 @@ describe("what a line remembers", () => {
     expect(kept[30]).toMatchObject({ by: "Chris", to: [32] })
   })
 
-  it("remembers one id, the latest write's, and none after a write without one", () => {
-    expect(appliedAfter("req-aaaa")).toEqual(["req-aaaa"])
-    expect(appliedAfter(undefined)).toEqual([])
-    expect(readApplied({ ci1: [1] })).toEqual([])
-    expect(readApplied({ [APPLIED_KEY]: { ids: ["a", 3, "b"] } })).toEqual(["a", "b"])
-    expect(readApplied({ [APPLIED_KEY]: ["a"] })).toEqual([])
+  it("remembers one id per stop, the latest write's, and none after a write without one", () => {
+    const held = { ci1: [1], ci2: [2], [APPLIED_KEY]: { by: { ci1: "req-one1", ci2: "req-two2", gone: "req-gone" } } }
+    expect(appliedAfter(held, "ci1", "req-new1", ["ci1", "ci2"])).toEqual({ ci1: "req-new1", ci2: "req-two2" })
+    expect(appliedAfter(held, "ci1", undefined, ["ci1", "ci2"])).toEqual({ ci2: "req-two2" })
+    expect(appliedAfter(held, "ci1", "req-new1", ["ci2"])).toEqual({ ci2: "req-two2" })
+    expect(appliedAfter(null, "ci1", "req-new1", ["ci1"])).toEqual({ ci1: "req-new1" })
+    expect(readApplied({ ci1: [1] })).toEqual({})
+    expect(readApplied({ [APPLIED_KEY]: { by: { ci1: "a", ci2: 3 } } })).toEqual({ ci1: "a" })
+    expect(readApplied({ [APPLIED_KEY]: ["a"] })).toEqual({})
+    expect(appliedTo(held, "ci2")).toBe("req-two2")
+    expect(appliedTo(held, "ci9")).toBeNull()
+    // A line from before: one id for the whole line.
+    expect(appliedTo({ [APPLIED_KEY]: { ids: ["a", 3, "b"] } }, "ci1")).toBe("b")
   })
 })
 
 describe("the change record and everything else that reads a line's breakdown", () => {
   it("is not a list, so readers that take a list of numbers per item pass over it", () => {
     const breakdown = { ci1: [4, 1], [CHANGE_KEY]: { log: [{ at: "x", by: "y", why: "more", item: "ci1", from: null, to: [4, 1], qtyFrom: 0, qtyTo: 1 }] } }
-    Object.assign(breakdown, { [APPLIED_KEY]: { ids: ["req-aaaa"] } })
+    Object.assign(breakdown, { [APPLIED_KEY]: { by: { ci1: "req-aaaa" } } })
     const lists = Object.entries(breakdown).filter(([, v]) => Array.isArray(v)).map(([k]) => k)
     expect(lists).toEqual(["ci1"])
     expect(readChanges(breakdown)).toHaveLength(1)

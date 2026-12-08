@@ -1,5 +1,5 @@
 import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
-import { countNameEs, unitEs } from "@/lib/checks/count-words"
+import { countNameEs, isOne, unitEs } from "@/lib/checks/count-words"
 import type { CountText } from "./text"
 
 /**
@@ -26,19 +26,21 @@ export function parseTyped(raw: string | undefined): number | null {
   return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN
 }
 
+export { isOne }
+
 const oneOf = (word: string) => {
   if (/(ches|shes|xes|sses)$/i.test(word)) return word.slice(0, -2)
   return /[^s]s$/i.test(word) ? word.slice(0, -1) : word
 }
 
 /**
- * "1 Case", "2 Cases", "1 Box": the owner's plural label, made singular for
- * exactly one. In a label of several words the noun is the word before "of"
+ * "1 Case", "2 Cases", "½ Case", "1 Box": the owner's plural label, made
+ * singular for one and for any part of one (`isOne`). Nothing is "0 Cases". In a label of several words the noun is the word before "of"
  * ("Trays of patties" is 1 "Tray of patties"), or else the last word ("Sauce
  * bottles" is 1 "Sauce bottle").
  */
 export function unitWord(label: string, n: number): string {
-  if (n !== 1) return label
+  if (!isOne(n)) return label
   const words = label.trim().split(/\s+/)
   const of = words.findIndex((w) => w.toLowerCase() === "of")
   const noun = of > 0 ? of - 1 : words.length - 1

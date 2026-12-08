@@ -125,7 +125,16 @@
 .ckb .ckc__btn.ckn__store { min-height: 44px; font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; justify-content: flex-start; padding-inline: 12px }
 .ckn__err { min-height: 0; text-align: left; font-size: 14px; line-height: 1.3; padding: 2px 0 }
 .ckn__total { font-size: 15px }
+/* A "tap again to confirm" button: marked once it can be answered, and dimmed
+   for the moment before that (confirm.ts), when a tap on it is not taken. */
 .ckb .ckc__btn.ckn__armed, .ckc__btn.ckn__armed { border-color: var(--bad); color: var(--bad) }
+/* On a filled button (Save, over a very big number) the words stay ink: red on the fill is hard to read. */
+.ckb .ckc__btn.ckn__armed:not(.ckc__btn--ghost), .ckc__btn.ckn__armed:not(.ckc__btn--ghost) { color: var(--ink); outline: 3px solid var(--bad); outline-offset: -3px }
+.ckc__btn.ckn__wait { opacity: .45; cursor: default }
+/* EN / ES on the inventory page: each a full 44px target, 8px apart, clear of the store's name under them. */
+.ckn .ckc__lang { gap: 8px; padding: 0; border: 0 }
+.ckn .ckb__band .ckc__lang { top: max(4px, env(safe-area-inset-top, 0px)); right: 8px }
+.ckn .ckc__lang button { min-height: 44px; min-width: 44px; padding-inline: 10px; border: 1px solid var(--ct-brand-cream-line) }
 .ckn__lock { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink) }
 .ckn__send { display: grid; gap: 8px }
 /* The bottom bar in the flow instead of pinned: while a box has the keyboard

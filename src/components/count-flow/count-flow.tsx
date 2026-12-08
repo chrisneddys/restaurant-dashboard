@@ -321,6 +321,7 @@ export function CountFlow({
         initial={saved[item.id] ?? null}
         banner={sent ? null : savedBar(item.id)}
         flash={screen.flash}
+        moved={Boolean(screen.flash) && screen.flash === t.moved}
         keep={screen.keep}
         {...(sent
           ? {
@@ -334,9 +335,11 @@ export function CountFlow({
           : {})}
         {...(item.id in before && saved[item.id] ? { before: before[item.id], onPutBack: () => void undo(item.id) } : {})}
         onMoved={(typed) => {
-          // What is there now is shown. On a sent inventory the number just
-          // typed stays in the boxes, beside what was sent and what it has now.
-          void refresh().then(() => open(idx, from, t.moved, sent ? typed : undefined))
+          // What is there now is shown, and the number just typed is kept: on
+          // a sent inventory in the boxes, beside what was sent and what it
+          // has now; before sending, beside the choice (add to theirs, or
+          // replace it) and in the boxes once she has chosen.
+          void refresh().then(() => open(idx, from, t.moved, typed))
         }}
         onNav={(to) => {
           if (to === "find") return setScreen({ kind: "find", back: screen })
@@ -345,11 +348,6 @@ export function CountFlow({
         }}
         onSignedOut={onSignedOut}
         onClosed={() => {
-          // The week turned over while a sent count was being changed.
-          if (sent) {
-            setFixing(false)
-            return void refresh()
-          }
           setNotice(t.closed)
           held.current = null
           setCountId(null)

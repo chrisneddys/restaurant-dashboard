@@ -6,7 +6,14 @@
  * finished somewhere else is noticed, not quietly restarted.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { CONFIRM_MS } from "@/components/count-flow/confirm"
+
+/** Lets a "tap again to confirm" question stay on screen long enough to be answered. */
+const readable = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, CONFIRM_MS + 40))
+  })
 
 vi.mock("@/lib/counter/actions/count", () => ({
   startCount: vi.fn(),
@@ -141,6 +148,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("Start over for this item"))
     fireEvent.click(screen.getByText("None on the shelf"))
     expect(saveCountItem).not.toHaveBeenCalled()
+    await readable()
     fireEvent.click(screen.getByText("Tap again to save 0 for this item"))
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [0, 0], was: [200, 0], requestId: expect.any(String) }))
   })
@@ -152,6 +160,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByText("Save and next"))
     expect(await screen.findByText("200 Cases is a lot. If that's right, press Save again.")).toBeTruthy()
     expect(saveCountItem).not.toHaveBeenCalled()
+    await readable()
     fireEvent.click(screen.getByText("Save and next"))
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [200, 0], was: null, requestId: expect.any(String) }))
   })
@@ -164,10 +173,12 @@ describe("OwnerCount", () => {
     // Picking ¾ means one whole case and a part-full one: 1¾, not 2¼.
     fireEvent.click(screen.getAllByText("¾")[0])
     expect(screen.getByText("That is 1¾ Cases")).toBeTruthy()
-    // Typing a new number drops the old quarter.
+    // Retyping the whole number keeps the quarter that is picked, and says the total before Save.
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })
+    expect(screen.getAllByText("¾")[0].getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByText("That is 2¾ Cases")).toBeTruthy()
     fireEvent.click(screen.getByText("Save"))
-    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-beef", values: [2, 0], was: null, requestId: expect.any(String) }))
+    await waitFor(() => expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-beef", values: [2.75, 0], was: null, requestId: expect.any(String) }))
   })
 
   it("picks up an open count and what is saved on it", () => {
@@ -199,6 +210,7 @@ describe("OwnerCount", () => {
     expect(screen.getByText(/Ground beef/)).toBeTruthy()
     fireEvent.click(screen.getByText("Send it anyway"))
     expect(finishCount).not.toHaveBeenCalled()
+    await readable()
     fireEvent.click(screen.getByText("Tap again to send without 1 item"))
     await waitFor(() => expect(finishCount).toHaveBeenCalledWith("count1"))
     expect(await screen.findByText("See what to order next")).toBeTruthy()

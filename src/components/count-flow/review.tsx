@@ -5,6 +5,7 @@ import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { CountApi } from "./api"
 import { sayRefusal, type CountText as Tx } from "./text"
 import { ItemRow } from "./list"
+import { armedClass, useConfirm } from "./confirm"
 
 /** How many done items the last look lists before "Show all". */
 const SHORT = 6
@@ -13,7 +14,8 @@ const SHORT = 6
  * The last look before the inventory is sent: how much is missing, what
  * sending does and the Send button first, then what was skipped and what is
  * done (the first few of each, and "Show all"), each a tap from being fixed. Sending closes the
- * store's week, so sending with items missing takes a second tap.
+ * store's week, so sending with items missing takes a second tap, and one
+ * that comes after the question has been on screen long enough to read.
  */
 export function Review({
   t,
@@ -41,7 +43,9 @@ export function Review({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [armed, setArmed] = useState(false)
+  // Sending with items missing is asked once, and answered only by a tap that comes after the question could be read.
+  const anyway = useConfirm()
+  const armed = anyway.state !== "off"
   const rows = items.map((item, idx) => ({ item, idx }))
   const missing = rows.filter((r) => !saved[r.item.id])
   const counted = rows.filter((r) => saved[r.item.id])
@@ -54,7 +58,7 @@ export function Review({
 
   const finish = async () => {
     if (!countId) return
-    if (left > 0 && !armed) return setArmed(true)
+    if (left > 0 && !anyway.ok()) return
     setBusy(true)
     setError("")
     try {
@@ -89,7 +93,8 @@ export function Review({
         )}
         <button
           type="button"
-          className={left > 0 ? `ckc__btn ckc__btn--ghost${armed ? " ckn__armed" : ""}` : "ckc__btn"}
+          className={left > 0 ? `ckc__btn ckc__btn--ghost${armedClass(anyway.state)}` : "ckc__btn"}
+          aria-disabled={(left > 0 && anyway.state === "wait") || undefined}
           disabled={busy || !countId}
           onClick={() => void finish()}
         >
