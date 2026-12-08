@@ -29,8 +29,13 @@
  *     `<HomeLine>`s (a `<HomeLine loading />` is a line's placeholder, not a
  *     line) and its `<Section>`/`<Card>` blocks, since a streamed line is a
  *     block around a line. So nine sections inside a list are nine, not none.
- *   - `home-list-not-written-out` — a `.map(` inside a `<HomeList>`. A list
- *     of unknown length cannot be held to five; its lines are written out.
+ *     A third count walks the list's own children, as JSX, and takes each
+ *     direct block or line once (a `<HomeLine>` inside a `<Section>` is that
+ *     section's line, not another), so three lines beside four sections are
+ *     seven.
+ *   - `home-list-not-written-out` — a `.map(` inside a `<HomeList>`, or a
+ *     child held in a variable (`<HomeList>{lines}</HomeList>`). A list of
+ *     unknown length cannot be held to five; its lines are written out.
  *
  *   Blocks outside the list still count toward `page-too-long`, and each
  *   line's own screen is checked like any file.
@@ -137,6 +142,101 @@ export function measureLayout(source: string): {
   return { openBlocks, hasTabs: lines.some((l) => TABS.test(l)), firstBlockLine, folds, homeLists }
 }
 
+/** Where a JSX tag that starts at `at` ends (just past its `>`), skipping `{…}`, strings and nested tags in its props. */
+function tagEnd(text: string, at: number): { end: number; self: boolean } {
+  let brace = 0
+  let quote: string | null = null
+  for (let i = at + 1; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      continue
+    }
+    if (brace === 0 && (ch === '"' || ch === "'")) quote = ch
+    else if (ch === "{") brace++
+    else if (ch === "}") brace--
+    else if (ch === ">" && brace === 0) return { end: i + 1, self: text[i - 1] === "/" }
+  }
+  return { end: text.length, self: true }
+}
+
+/** The `{…}` expression that opens at `at`: where it ends, and what it holds. */
+function exprEnd(text: string, at: number): number {
+  let depth = 0
+  let quote: string | null = null
+  for (let i = at; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === "\\") i++
+      else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === "`") quote = ch
+    else if (ch === "{") depth++
+    else if (ch === "}" && --depth === 0) return i + 1
+  }
+  return text.length
+}
+
+/**
+ * Each `<HomeList>`'s own children, walked as JSX: a `<Section>`/`<Card>` or a
+ * `<HomeLine>` directly in the list (or in a fragment or plain element in it)
+ * is one item, and what a block holds is that block's. A child expression
+ * with no JSX in it (`{lines}`) hides its length. Exported for the test.
+ */
+export function homeListItems(source: string): Array<{ items: number; hidden: boolean }> {
+  const text = stripComments(source)
+  const out: Array<{ items: number; hidden: boolean }> = []
+  let from = 0
+  for (;;) {
+    const open = text.indexOf("<HomeList", from)
+    if (open < 0) break
+    const head = tagEnd(text, open)
+    const close = head.self ? head.end : text.indexOf("</HomeList>", head.end)
+    const stop = close < 0 ? text.length : close
+    let items = 0
+    let hidden = false
+    let depth = 0
+    let i = head.self ? stop : head.end
+    while (i < stop) {
+      const ch = text[i]
+      if (ch === "<") {
+        const rest = text.slice(i, i + 12)
+        if (/^<\/(Section|Card)>/.test(rest)) {
+          depth = Math.max(0, depth - 1)
+          i = text.indexOf(">", i) + 1
+          continue
+        }
+        const t = tagEnd(text, i)
+        if (/^<(Section|Card)\b/.test(rest)) {
+          if (depth === 0) items++
+          if (!t.self) depth++
+        } else if (/^<HomeLine\b/.test(rest)) {
+          if (depth === 0 && !/\bloading\b/.test(text.slice(i, t.end))) items++
+        }
+        i = t.end
+        continue
+      }
+      if (ch === "{" && depth === 0) {
+        const end = exprEnd(text, i)
+        const expr = text.slice(i + 1, end - 1).trim()
+        // A string (`{" "}`) is text; JSX written in place is walked like the rest; anything else holds lines out of sight.
+        if (!/^(["'`]).*\1$/s.test(expr) && !expr.includes("<")) hidden = true
+        if (expr.includes("<")) {
+          i++
+          continue
+        }
+        i = end
+        continue
+      }
+      i++
+    }
+    out.push({ items, hidden })
+    from = stop + 1
+  }
+  return out
+}
+
 export function checkSource(file: string, source: string): LayoutViolation[] {
   const out: LayoutViolation[] = []
   const m = measureLayout(source)
@@ -148,8 +248,10 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
       text: `${m.openBlocks} sections stacked with no <Tabs> (max ${MAX_OPEN_BLOCKS}). Split into tabs — DESIGN.md "Page layout".`,
     })
   }
-  for (const h of m.homeLists) {
-    const held = Math.max(h.lines, h.blocks)
+  const walked = homeListItems(source)
+  m.homeLists.forEach((h, n) => {
+    const w = walked[n] ?? { items: 0, hidden: false }
+    const held = Math.max(h.lines, h.blocks, w.items)
     if (held > MAX_HOME_LINES) {
       out.push({
         file,
@@ -158,15 +260,15 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
         text: `<HomeList> holds ${held} lines (max ${MAX_HOME_LINES}). A home list is a short list of answers — DESIGN.md "Page layout", "Home list".`,
       })
     }
-    if (h.mapped) {
+    if (h.mapped || w.hidden) {
       out.push({
         file,
         line: h.line,
         rule: "home-list-not-written-out",
-        text: `<HomeList> maps over a list, so its length cannot be checked. Write its lines out (max ${MAX_HOME_LINES}) — DESIGN.md "Page layout", "Home list".`,
+        text: `<HomeList> ${h.mapped ? "maps over a list" : "holds lines kept in a variable"}, so its length cannot be checked. Write its lines out (max ${MAX_HOME_LINES}) — DESIGN.md "Page layout", "Home list".`,
       })
     }
-  }
+  })
   for (const f of m.folds) {
     if (f.blocks > MAX_FOLD_BLOCKS) {
       out.push({

@@ -8,6 +8,7 @@ import {
   measureLayout,
   KNOWN,
   MAX_OPEN_BLOCKS,
+  homeListItems,
 } from "../../scripts/page-layout-lint"
 import { COUNTER_ROUTE_GROUPS } from "../../scripts/counter-lint"
 
@@ -79,6 +80,23 @@ describe("page layout lint", () => {
       const v = checkSource("a.tsx", `<HomeList label="x">\n{rows.map((r) => <HomeLine key={r} label={r} href="/" />)}\n</HomeList>`)
       expect(v.map((x) => x.rule)).toEqual(["home-list-not-written-out"])
       expect(checkSource("a.tsx", `{rows.map((r) => <b key={r} />)}\n${list(3)}\n{more.map((r) => <i key={r} />)}`)).toEqual([])
+    })
+
+    it("counts lines beside sections once each: three lines and four sections are seven", () => {
+      const bare = (n: number) => Array.from({ length: n }, (_, i) => `<HomeLine label="b${i}" href="/" />`).join("\n")
+      const v = checkSource("a.tsx", `<HomeList label="x">${bare(3)}${list(4).replace(/^<HomeList label="x">|<\/HomeList>$/g, "")}</HomeList>`)
+      expect(v.map((x) => x.rule)).toEqual(["home-list-too-long"])
+      expect(v[0].text).toContain("holds 7 lines")
+      // Each streamed line's own HomeLine is still the one line its Section is.
+      expect(homeListItems(list(5))).toEqual([{ items: 5, hidden: false }])
+    })
+
+    it("fails a list whose lines are held in a variable, whose length it cannot see", () => {
+      const six = Array.from({ length: 6 }, (_, i) => `<HomeLine label="l${i}" href="/" />`).join("")
+      const v = checkSource("a.tsx", `const L = (<>${six}</>)\nexport function P(){ return (<HomeList label="x">{L}</HomeList>) }`)
+      expect(v.map((x) => x.rule)).toEqual(["home-list-not-written-out"])
+      // Text and JSX written in place are not hidden.
+      expect(homeListItems(`<HomeList label="x">{" "}{ok ? <HomeLine label="a" href="/" /> : null}</HomeList>`)).toEqual([{ items: 1, hidden: false }])
     })
 
     it("still counts the blocks stacked outside the list", () => {
