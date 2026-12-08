@@ -287,6 +287,11 @@ dialog.ih-dialog[open]{display:flex}
   .ih-home,.ih-cols2{display:contents}
   .ih-home > *,.ih-cols2 > *{display:contents}
 }
+/* A 360px phone: three tiles are 104px each, so the state pill gives up its side padding to stay inside. */
+@container ih (max-width:22rem){
+  .ih-tile .ih-pill{padding:3px 4px;gap:2px;font-size:.6875rem}
+  .ih-tile .ih-pill svg{width:.75rem;height:.75rem}
+}
 @media (hover:hover){
   .ih-btn:hover:not([disabled]),.ih-chip:hover,.ih-pick:hover,.ih-step button:hover{border-color:var(--ink-3)}
   .ih-sbar a:hover{color:var(--ink)}

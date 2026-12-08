@@ -83,6 +83,8 @@ function Bar({ stores, figures, drop = [] }: StoreBarProps & { stores: Switchabl
   return (
     <nav className="ih-sbar" aria-label="Store">
       {cell(null, "All")}
+      {/* Until the list lands, All keeps the width it will have beside three stores, so it does not jump. */}
+      {stores === null ? [0, 1, 2].map((i) => <span key={i} aria-hidden="true" />) : null}
       {/* By name, the order every screen under the bar lists its stores in. */}
       {(stores ?? [])
         .map((s) => ({ id: s.id, name: shortStoreName(s.name) }))
