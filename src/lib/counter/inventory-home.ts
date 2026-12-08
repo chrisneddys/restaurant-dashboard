@@ -2,6 +2,7 @@ import type { DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import type { WasteEntry, WasteItem } from "@/lib/counter/adapters/count"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { ALL_STORES_SCOPE, listWords } from "@/lib/counter/bought-vs-sold-words"
+import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-picture"
 
 /**
  * Inventory home (owner-approved 2026-12-07): the words and the arithmetic of
@@ -519,25 +520,17 @@ const amount = (n: number) => {
 const unitSay = (unit: string) => (/^(each|ea|unit|units)$/i.test(unit.trim()) ? "" : ` ${unit}`)
 
 /**
- * The two totals of a pair, from its rows and nothing else. A row whose
- * expected amount is below zero (`untold`) is in neither: what was found of
- * it is not "more than expected", it is an item the app cannot do the sum for.
+ * The two totals of a pair, from its rows: `gapTotals`, the one function that
+ * owns them (an `untold` row is in neither), so this screen, the one-item
+ * page and the Ask tool cannot disagree.
  */
-export function pairTotals(rows: ReadonlyArray<Pick<MissingRow, "dollars" | "untold">>): { shortDollars: number | null; shortItems: number; extraDollars: number; compared: number; leftOut: number } {
-  const kept = rows.filter((r) => !r.untold)
-  const priced = kept.filter((r) => r.dollars !== null)
-  return {
-    shortDollars: priced.length ? priced.reduce((t, r) => t + Math.max(0, r.dollars!), 0) : null,
-    shortItems: kept.filter((r) => (r.dollars ?? 0) > 0).length,
-    extraDollars: priced.reduce((t, r) => t + Math.max(0, -r.dollars!), 0),
-    compared: kept.length,
-    leftOut: rows.length - kept.length,
-  }
+export function pairTotals(rows: ReadonlyArray<Pick<MissingRow, "dollars" | "untold">>): GapTotals {
+  return gapTotals(rows.map((r) => ({ missingDollars: r.dollars, untold: r.untold })))
 }
 
 /** "expected 2,886, found 2,160". */
 export function rowWorking(r: MissingRow): string {
-  if (r.untold) return "can't tell: more was used than the app knows came in"
+  if (r.untold) return CANT_TELL_SAY
   const u = unitSay(r.unit)
   const say = `expected ${amount(r.expected)}${u}, found ${amount(r.found)}${u}`
   return r.linked ? say : `no sale is linked to it · ${say}`

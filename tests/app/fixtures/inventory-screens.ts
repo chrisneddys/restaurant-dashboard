@@ -37,13 +37,13 @@ const LINES: ShelfLine[] = [
 
 const gapRow = (id: string, name: string, over: Partial<GapRow> = {}): GapRow => ({
   ingredientId: `i_${id}`, name, rawName: name.toLowerCase(), unit: "lb", last: 80, delivered: 160, used: 150, waste: 2, should: 88, counted: 70, missing: 18, missingDollars: 63,
-  thrown: 2, thrownDollars: 7, theft: 0, returned: 0, other: 0, wasteDollars: 7, theftDollars: 0, returnDollars: 0, otherDollars: 0, partial: false, ...over,
+  thrown: 2, thrownDollars: 7, theft: 0, returned: 0, other: 0, wasteDollars: 7, theftDollars: 0, returnDollars: 0, otherDollars: 0, partial: false, untold: false, ...over,
 })
 
-export function item(kind: "one" | "blank" | "all" | "gone"): ItemView {
+export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemView {
   const base: ItemView = {
     ...switcher,
-    view: kind === "all" || kind === "gone" ? "all" : kind === "one" ? HW.id : GL.id,
+    view: kind === "all" || kind === "gone" ? "all" : kind === "one" || kind === "untold" ? HW.id : GL.id,
     item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", unit: "lb", areas: "Refrigeration" },
     one: null,
     byStore: [
@@ -61,6 +61,19 @@ export function item(kind: "one" | "blank" | "all" | "gone"): ItemView {
       gap: { from: "Sat 21 Nov", to: "Fri 27 Nov", row: gapRow("beef", "Ground beef"), verdict: "short" },
       gapWhy: null,
       ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri 27 Nov", every: "every 3 days" },
+    }
+  }
+  if (kind === "untold") {
+    // 20 oz cups at Hollywood: more was used than the app knows came in, so "should have" is −1,303.
+    const cups = gapRow("cups", "20 oz cups", {
+      unit: "each", last: 400, delivered: 1000, used: 2703, waste: 0, thrown: 0, thrownDollars: 0, wasteDollars: 0,
+      should: -1303, counted: 2100, missing: -3403, missingDollars: -135.45, untold: true,
+    })
+    base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", unit: "each", areas: "Dry storage" }
+    base.one = {
+      store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
+      counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
+      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: "extra" }, gapWhy: null, ordering: null,
     }
   }
   if (kind === "blank") {

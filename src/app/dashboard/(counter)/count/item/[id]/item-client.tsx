@@ -8,7 +8,8 @@ import { areaLabel } from "@/lib/counter/count-layers"
 import { barShares } from "@/lib/counter/waste-picture"
 import { CountHead, StoreSwitch, money } from "../../count-ui"
 import { Bars, Hero, Ledger, NotYetBox, TwoBars, VerdictPill, q, type BarRow } from "../../picture-ui"
-import { DaysBar, StatePill } from "../../shelf-ui"
+import { CANT_TELL_SAY } from "@/lib/counter/gap-picture"
+import { DaysBar, NotYet, StatePill } from "../../shelf-ui"
 
 /**
  * Inventory — one item. Everything the other tabs say about one line of the
@@ -222,6 +223,38 @@ function Since({ one }: { one: ItemOne }) {
   }
   const r = g.row
   const apart = r.theft + r.returned
+  // Expected below zero (`gapCantTell`): no "should have", no verdict and no
+  // dollars, because each would be built on that negative amount. Not
+  // accounted for lists the same item the same way, and leaves it out of both figures.
+  if (r.untold) {
+    return (
+      <section className="iv-card" aria-label="Since the last inventory">
+        <div className="iv-card__h">
+          <b>Since the last inventory</b>
+          <NotYet>Can&apos;t tell</NotYet>
+        </div>
+        <div className="iv-pad inv-stack">
+          <p className="iv-cover-t">
+            {g.from} → {g.to}. {CANT_TELL_SAY[0].toUpperCase()}{CANT_TELL_SAY.slice(1)}, so the inventory of {g.from} or the invoices since are incomplete.
+            It is left out of both figures on Not accounted for. Found {q(r.counted)} {r.unit} on {g.to}.
+          </p>
+        </div>
+        <details className="iv-working">
+          <summary>What the app knows</summary>
+          <Ledger
+            rows={[
+              { label: `Inventory of ${g.from}`, value: `${q(r.last)} ${r.unit}` },
+              { label: "+ Delivered, on invoices", value: `${q(r.delivered)} ${r.unit}` },
+              { label: "− Sold, by the recipes", value: `${q(r.used)} ${r.unit}` },
+              { label: "− Thrown out, logged", value: `${q(r.thrown)} ${r.unit}` },
+              ...(apart !== 0 ? [{ label: "− Theft, sent back", value: `${q(apart)} ${r.unit}` }] : []),
+              { label: `Inventory of ${g.to}`, value: `${q(r.counted)} ${r.unit}`, sum: true },
+            ]}
+          />
+        </details>
+      </section>
+    )
+  }
   return (
     <section className="iv-card" aria-label="Since the last inventory">
       <div className="iv-card__h">
@@ -285,7 +318,8 @@ function Ordering({ one }: { one: ItemOne }) {
           </>
         ) : null}
         <dt>Draft for next order</dt>
-        <dd>{line?.order ? `${line.order}${line.when ? ` · ${line.when}` : ""}` : "Nothing on the draft"}</dd>
+        {/* The amount only: the draft's order-by day comes from an assumed delivery time, not a date the app knows. */}
+        <dd>{line?.order ?? "Nothing on the draft"}</dd>
       </dl>
       {!o ? <p className="iv-note">No invoice for this item at {one.store.name} in the last 8 weeks, so there is no usual day or amount yet.</p> : null}
     </section>

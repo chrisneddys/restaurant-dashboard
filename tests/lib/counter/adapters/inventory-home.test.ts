@@ -8,6 +8,7 @@
 // 4. Tenancy: every read carries the account. No stores is an empty section.
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
+import { gapCantTell } from "@/lib/counter/gap-picture"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -127,7 +128,7 @@ describe("to order", () => {
 describe("not accounted for", () => {
   it("gives a store a figure only from two inventories, short and more-than-expected apart", async () => {
     open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
-    const r = (id: string, should: number, counted: number, dollars: number | null, used = 5) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used })
+    const r = (id: string, should: number, counted: number, dollars: number | null, used = 5) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used, untold: gapCantTell({ should }) })
     pair.loadLatestPair.mockImplementation(async (_account: string, storeId: string) => (storeId === HW
       ? { fromAt: "2026-11-27T22:39:00.000Z", toAt: "2026-12-07T17:41:00.000Z", missingDollars: 30, extraDollars: 12, thrownEntries: 1, rows: [r("a", 10, 4, 30), r("b", 4, 10, -12), r("c", 3, 3, null, 0)] }
       : null))
@@ -140,7 +141,7 @@ describe("not accounted for", () => {
   })
 
   it("leaves a row whose expected amount is below zero out of both figures", async () => {
-    const r = (id: string, should: number, counted: number, dollars: number | null) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used: 5 })
+    const r = (id: string, should: number, counted: number, dollars: number | null) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used: 5, untold: gapCantTell({ should }) })
     pair.loadLatestPair.mockImplementation(async (_account: string, storeId: string) => (storeId === HW
       ? { fromAt: "2026-11-27T22:39:00.000Z", toAt: "2026-12-07T17:41:00.000Z", missingDollars: 30, extraDollars: 512, thrownEntries: 0, rows: [r("a", 10, 4, 30), r("b", 4, 10, -12), r("c", -1303, 900, -500)] }
       : null))

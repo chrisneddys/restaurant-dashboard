@@ -182,7 +182,7 @@ function pairOf(p: NonNullable<Awaited<ReturnType<typeof loadLatestPair>>>): Non
     found: r.counted,
     dollars: r.missingDollars,
     linked: r.used !== 0,
-    untold: r.should < 0,
+    untold: r.untold,
   }))
   return { fromAt: p.fromAt, toAt: p.toAt, ...pairTotals(rows), wasteEntries: p.thrownEntries, rows }
 }

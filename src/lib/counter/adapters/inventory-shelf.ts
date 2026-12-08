@@ -404,9 +404,10 @@ export function buildShelfLines(input: {
       name: plainName(ing.name),
       area: it.area,
       state,
+      // "Order soon", never the draft's "Order by <day>": that day is worked
+      // out from an assumed delivery time, not one the app knows.
       stateText:
-        state === "order_soon" && drafted ? drafted.row.when
-        : state === "cant_tell" && stop?.unsized ? "Not valued yet"
+        state === "cant_tell" && stop?.unsized ? "Not valued yet"
         : state === "in_stock" ? "In stock"
         : SHELF_STATE_LABEL[state],
       typed: stop?.typed ?? null,

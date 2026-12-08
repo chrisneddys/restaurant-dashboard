@@ -22,7 +22,7 @@ import {
 import { plainName } from "@/lib/counter/plain-names"
 import { REASON_CLASS_LABEL, isThrownOut, reasonClass, sumAdjustments, type ValuedAdjustment } from "@/lib/counter/waste-reasons"
 import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/counter/waste-picture"
-import { gapChange, gapCoverage, gapHeadline, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
+import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
@@ -444,6 +444,12 @@ export type GapRow = {
   /** Signed: positive is a shortage, negative an overage. */
   missingDollars: number | null
   /**
+   * "Should have" works out below zero (`gapCantTell`): more was used than
+   * the app knows came in. In neither total; `missing` and `missingDollars`
+   * are built on that negative amount and are never shown as a finding.
+   */
+  untold: boolean
+  /**
    * Thrown out and logged, in the row's display unit: `isThrownOut`, the Waste
    * tab's own set (the waste class plus "other"). With `theft` and `returned`
    * it is everything logged, so the row adds across.
@@ -487,6 +493,8 @@ export type ReportData = {
   extraDollars: number
   /** Rows counted over what the numbers say on an item with no price: an overage `extraDollars` cannot hold. */
   extraUnpriced: number
+  /** Rows in neither `missingDollars` nor `extraDollars`: their expected amount is below zero (`gapCantTell`). */
+  leftOut: number
   /** Σ of the rows' class dollars; rows add up to these exactly. */
   wasteDollars: number
   theftDollars: number
@@ -638,7 +646,7 @@ export async function loadReport(opts: {
     stores, store, counts,
     current: cur ? { id: cur.id, label: dayLabel(cur.countedAt) } : null,
     previous: prev ? { label: dayLabel(prev.countedAt) } : null,
-    rows: [], missingDollars: 0, extraDollars: 0, extraUnpriced: 0, wasteDollars: 0, theftDollars: 0,
+    rows: [], missingDollars: 0, extraDollars: 0, extraUnpriced: 0, leftOut: 0, wasteDollars: 0, theftDollars: 0,
     returnDollars: 0, otherDollars: 0, wasteEntries: 0, thrownDollars: 0, thrownEntries: 0, thrownUnpriced: 0, apart: [], offReportEntries: 0,
     offReportDollars: 0, offReportUnpriced: 0, orders, headline: null, coverage: null, before: null,
   }
@@ -687,7 +695,7 @@ export function getCountReportSectionPromises(opts: { accountId: string; storeId
 
 type GapPart = Pick<
   ReportData,
-  | "rows" | "missingDollars" | "extraDollars" | "extraUnpriced" | "wasteDollars" | "theftDollars" | "returnDollars" | "otherDollars"
+  | "rows" | "missingDollars" | "extraDollars" | "extraUnpriced" | "leftOut" | "wasteDollars" | "theftDollars" | "returnDollars" | "otherDollars"
   | "wasteEntries" | "thrownDollars" | "thrownEntries" | "thrownUnpriced" | "apart" | "offReportEntries" | "offReportDollars" | "offReportUnpriced"
 >
 
@@ -769,6 +777,7 @@ export async function loadGap(
         counted: got / k,
         missing: missing / k,
         missingDollars: ing.costPerRecipeUnit != null ? missing * ing.costPerRecipeUnit : null,
+        untold: gapCantTell({ should: r.onHand }),
         wasteDollars: adj.dollars.waste,
         theftDollars: adj.dollars.shrink,
         returnDollars: adj.dollars.return,
@@ -843,17 +852,22 @@ export async function loadLatestGap(accountId: string, storeId: string): Promise
 /**
  * The report's totals, from its rows and nothing else — so the rows add up to
  * them. Missing is SHORTAGES only; overages are their own figure rather than
- * dropped (or netted against the shortages, which would hide both).
+ * dropped (or netted against the shortages, which would hide both). Both are
+ * `gapTotals`, so a row whose expected amount is below zero is in neither,
+ * as on Not accounted for. What was logged is real whatever the sum says, so
+ * the logged columns add up over every row.
  */
 export function reportTotals(rows: GapRow[]): Pick<
   ReportData,
-  "missingDollars" | "extraDollars" | "extraUnpriced" | "wasteDollars" | "thrownDollars" | "theftDollars" | "returnDollars" | "otherDollars"
+  "missingDollars" | "extraDollars" | "extraUnpriced" | "leftOut" | "wasteDollars" | "thrownDollars" | "theftDollars" | "returnDollars" | "otherDollars"
 > {
   const sum = (f: (r: GapRow) => number) => rows.reduce((t, r) => t + f(r), 0)
+  const t = gapTotals(rows)
   return {
-    missingDollars: sum((r) => Math.max(0, r.missingDollars ?? 0)),
-    extraDollars: sum((r) => Math.max(0, -(r.missingDollars ?? 0))),
-    extraUnpriced: rows.filter((r) => r.missing < 0 && r.missingDollars === null).length,
+    missingDollars: t.shortDollars ?? 0,
+    extraDollars: t.extraDollars,
+    extraUnpriced: rows.filter((r) => !r.untold && r.missing < 0 && r.missingDollars === null).length,
+    leftOut: t.leftOut,
     wasteDollars: sum((r) => r.wasteDollars),
     thrownDollars: sum((r) => r.thrownDollars),
     theftDollars: sum((r) => r.theftDollars),

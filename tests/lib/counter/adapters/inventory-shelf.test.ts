@@ -157,12 +157,12 @@ describe("buildShelfLines", () => {
     })
   })
 
-  it("reads the draft's own day for a line to order soon", () => {
+  it("says order soon, never the draft's order-by day, which comes from an assumed delivery time", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft({
       stock: [stockRow("fries", "soon")],
       vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("fries", "Order by Thu, Nov 19", "2 cases")], dollars: 0, unpriced: 0 }],
     }))
-    expect(line).toMatchObject({ state: "order_soon", stateText: "Order by Thu, Nov 19" })
+    expect(line).toMatchObject({ state: "order_soon", stateText: "Order soon" })
   })
 
   it("does not value a line with no price on file, and never shows it as $0", () => {

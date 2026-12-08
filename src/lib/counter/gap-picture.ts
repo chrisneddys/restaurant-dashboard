@@ -13,15 +13,65 @@ import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 export type GapFigureRow = {
   /** should − counted, in dollars. Null when the item has no price on file. */
   missingDollars: number | null
+  /** `gapCantTell`: the expected amount is below zero, so the row is in no total. */
+  untold: boolean
+}
+
+/**
+ * An item whose expected amount ("should have") works out below zero: more
+ * was used than the app knows came in, so the starting inventory or the
+ * invoices are incomplete. What was found of it is not "more than expected"
+ * and what is missing cannot be worked out: the app cannot do the sum for it.
+ *
+ * THE rule for that, decided here once. Every gap row carries it as
+ * `untold`, and `gapTotals` leaves such a row out of both the short and the
+ * more-than-expected figures, so the Inventory home line, Not accounted for,
+ * the one-item page and the Ask tool give the same answer.
+ */
+export function gapCantTell(r: { should: number }): boolean {
+  return r.should < 0
+}
+
+/** The words for such a row, wherever one is shown. */
+export const CANT_TELL_SAY = "can't tell: more was used than the app knows came in"
+
+export type GapTotals = {
+  /** Σ of the shortages on the rows kept. Null when none of them has a price: an unknown, never $0. */
+  shortDollars: number | null
+  /** Rows kept that came up short, priced. */
+  shortItems: number
+  /** Σ of what was found over the expected amount, as a positive figure. Never netted against the shortages. */
+  extraDollars: number
+  /** Rows the totals cover: compared, and not `untold`. */
+  compared: number
+  /** Rows compared and left out of both totals (`gapCantTell`). */
+  leftOut: number
+}
+
+/**
+ * The two figures of a pair of inventories, from its rows and nothing else,
+ * so the rows add up to them. The one function that owns "short" and "more
+ * than expected": an `untold` row is in neither.
+ */
+export function gapTotals(rows: ReadonlyArray<GapFigureRow>): GapTotals {
+  const kept = rows.filter((r) => !r.untold)
+  const priced = kept.filter((r) => r.missingDollars !== null)
+  return {
+    shortDollars: priced.length ? priced.reduce((t, r) => t + Math.max(0, r.missingDollars!), 0) : null,
+    shortItems: kept.filter((r) => (r.missingDollars ?? 0) > 0).length,
+    extraDollars: priced.reduce((t, r) => t + Math.max(0, -r.missingDollars!), 0),
+    compared: kept.length,
+    leftOut: rows.length - kept.length,
+  }
 }
 
 export type GapHeadline = {
-  /** Items counted both times: what the figure covers. */
+  /** Items the figure covers: counted both times, less those left out (`gapCantTell`). */
   items: number
-  /** Compared items with no price on file: not in `missingDollars`. */
+  /** Covered items with no price on file: not in `missingDollars`. */
   unpriced: number
   /**
-   * Σ of the SHORTAGES on the compared items that have a price. Null when
+   * Σ of the SHORTAGES on the covered items that have a price. Null when
    * none could be valued (nothing counted both times, or no prices): an
    * unknown, never $0. A real $0 is "compared, priced, nothing short".
    */
@@ -29,11 +79,11 @@ export type GapHeadline = {
 }
 
 export function gapHeadline(rows: ReadonlyArray<GapFigureRow>): GapHeadline {
-  const unpriced = rows.filter((r) => r.missingDollars === null).length
+  const t = gapTotals(rows)
   return {
-    items: rows.length,
-    unpriced,
-    missingDollars: unpriced < rows.length ? rows.reduce((t, r) => t + Math.max(0, r.missingDollars ?? 0), 0) : null,
+    items: t.compared,
+    unpriced: rows.filter((r) => !r.untold && r.missingDollars === null).length,
+    missingDollars: t.shortDollars,
   }
 }
 
@@ -56,6 +106,9 @@ export type GapChange =
  * and the result says how many that is and whether it is everything.
  */
 export function gapChange(now: ReadonlyArray<GapChangeRow>, before: ReadonlyArray<GapChangeRow>): GapChange {
+  // Only rows the totals cover, on both sides: an `untold` row is in neither figure.
+  now = now.filter((r) => !r.untold)
+  before = before.filter((r) => !r.untold)
   const was = new Map(before.map((r) => [r.ingredientId, r]))
   const both = now.filter((r) => was.has(r.ingredientId))
   if (both.length === 0) return { kind: "no_items_in_both" }

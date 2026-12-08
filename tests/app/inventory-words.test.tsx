@@ -196,6 +196,7 @@ describe("every Inventory screen, rendered", () => {
     ["Not accounted for · loading", () => onDesk(`${D}/missing`, "", <MissingClient sections={{ missing: loading() }} />)],
     ["One item · at a store", () => onDesk(`${D}/item/i_beef`, "store=s_hw", <ItemClient sections={{ item: ready(fx.item("one")) }} />)],
     ["One item · not on an inventory there", () => onPhone("/m/count/item/i_beef", "store=s_gl", <ItemClient sections={{ item: ready(fx.item("blank")) }} />)],
+    ["One item · more used than the app knows came in", () => onPhone("/m/count/item/i_cups", "store=s_hw", <ItemClient sections={{ item: ready(fx.item("untold")) }} />)],
     ["One item · every store", () => onDesk(`${D}/item/i_beef`, "", <ItemClient sections={{ item: ready(fx.item("all")) }} />)],
     ["One item · not on the list", () => onDesk(`${D}/item/i_gone`, "", <ItemClient sections={{ item: ready(fx.item("gone")) }} />)],
     ["Sizes and list", () => onDesk(`${D}/setup`, "", <SetupClient sections={{ setup: ready(fx.setup(true)) }} />)],

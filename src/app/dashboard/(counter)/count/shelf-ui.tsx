@@ -1,10 +1,11 @@
 "use client"
 
-import type { CSSProperties, ReactNode } from "react"
+import type { ReactNode } from "react"
 import Link from "next/link"
 import { useSurfaceHref } from "@/components/counter"
 import { SHELF_STATES, SHELF_STATE_LABEL, needsOrderNow, type ShelfState } from "@/lib/counter/shelf-state"
 import type { ShelfData, ShelfLine, StoreShelf } from "@/lib/counter/adapters/inventory-shelf"
+import { daysLeftSay } from "@/lib/counter/inventory-home"
 import { money } from "./count-ui"
 import { Status, type StatusTone } from "@/components/counter/ui"
 
@@ -136,9 +137,11 @@ export function NotYet({ children }: { children: ReactNode }) {
 }
 
 /**
- * Days left on a fixed scale, with a mark at the last day an order still
- * arrives in time. Drawn only when a use rate exists; the words beside it say
- * the same thing, so the bar is decoration to a screen reader.
+ * Days left on a fixed scale, in the words To order uses ("5 days left").
+ * No mark for a last day to order: that day would come from an assumed
+ * delivery time, not one the app knows. Drawn only when a use rate exists;
+ * the words beside it say the same thing, so the bar is decoration to a
+ * screen reader.
  */
 export function DaysBar({ line, barDays }: { line: ShelfLine; barDays: number }) {
   if (line.daysLeft === null) return null
@@ -148,9 +151,8 @@ export function DaysBar({ line, barDays }: { line: ShelfLine; barDays: number })
     <span className="inv-days">
       <span className={`inv-bar inv-bar--${tone}`} aria-hidden="true">
         <i style={{ width: pct(line.daysLeft) }} />
-        {line.orderAt !== null && line.orderAt < barDays ? <u style={{ left: pct(line.orderAt) } as CSSProperties} /> : null}
       </span>
-      <span>{line.runsOut}</span>
+      <span>{daysLeftSay(line.daysLeft)}</span>
     </span>
   )
 }
