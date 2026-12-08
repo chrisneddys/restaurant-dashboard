@@ -100,3 +100,10 @@ export function caveatLine(stores: ReadonlyArray<BvsScope>): string {
       : `${listWords(missing.map((s) => `${s.name} (${items(s.totals.noBills)})`))} are missing invoices`
   return `${said}, so those aren't included. ${UNTRACKED_NOTE}`
 }
+
+/** "boxes" → "box", "cases of 6" → "case of 6": a box name for one of it. */
+export function singular(label: string): string {
+  const [first, ...rest] = label.split(" ")
+  const one = /(?:x|ch|sh)es$/i.test(first) ? first.slice(0, -2) : /s$/i.test(first) ? first.slice(0, -1) : first
+  return [one, ...rest].join(" ")
+}

@@ -618,6 +618,8 @@ describe("a week", () => {
     expect(rolls.spend).toBe(20)
     expect(row(s.company.rows, "rolls").bought).toBeNull()
     expect(row(s.company.rows, "rolls").state).toBe("bill_unit")
+    // The company's words say whose invoice it is, so the sheet's head and the store rows under it agree.
+    expect(row(s.company.rows, "rolls").why).toBe("A line on the Hollywood Sysco, 25 Nov invoice can't be read as an amount, so bought is not known.")
     // The other store's own row is untouched.
     expect(row(s.stores[1].rows, "rolls").bought?.qty).toBe(72)
   })

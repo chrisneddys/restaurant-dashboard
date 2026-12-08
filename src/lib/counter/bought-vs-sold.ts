@@ -1,6 +1,6 @@
 import { fmtQty, showQty, type Layer } from "@/lib/counter/count-layers"
 import { businessDay } from "@/lib/counter/business-date"
-import { ALL_STORES_SCOPE, listWords } from "@/lib/counter/bought-vs-sold-words"
+import { ALL_STORES_SCOPE, listWords, singular } from "@/lib/counter/bought-vs-sold-words"
 import { convertQty } from "@/lib/inventory/usage-math"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { removalWord, removalWordPattern } from "@/lib/removal-words"
@@ -343,11 +343,6 @@ function fmtKitchen(n: number): string {
   return n < 0 && s !== "0" ? `−${s}` : s
 }
 
-function singular(label: string): string {
-  const [first, ...rest] = label.split(" ")
-  const one = /(?:x|ch|sh)es$/i.test(first) ? first.slice(0, -2) : /s$/i.test(first) ? first.slice(0, -1) : first
-  return [one, ...rest].join(" ")
-}
 
 /**
  * An amount in the unit it is inventoried in, from the item's layers: the
@@ -900,22 +895,28 @@ export function buildSpan(input: {
     const rejected: string[] = []
     const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected, freeQty: 0 }
     let sold = 0
-    const add = (b: BoughtPart) => {
+    // On the company's row an unreadable line names its store ("the Van Nuys
+    // KEVIDKO, 9 Nov invoice"), so the sheet's head and the store rows under it
+    // agree on where it is: Hollywood's "no invoice on file" is Hollywood's own.
+    const add = (b: BoughtPart, store: string | null) => {
       bought.qty += b.qty
       bought.freeQty = (bought.freeQty ?? 0) + b.freeQty
       bought.spend += b.spend
-      for (const label of b.unreadable) if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
+      for (const raw of b.unreadable) {
+        const label = store ? `${store} ${raw}` : raw
+        if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
+      }
       for (const label of b.rejected) if (!rejected.includes(label)) rejected.push(label)
       companyLeftOut.add(b)
     }
     const without: string[] = []
     for (const p of parts) {
       if (!onFile.has(`${p.id}|${id}`)) without.push(p.name)
-      add(boughtIn(p.id, id, p.inDay))
+      add(boughtIn(p.id, id, p.inDay), input.stores.length > 1 ? p.name : null)
       sold += p.use.get(id) ?? 0
     }
     // A bill with no store on it is still the company's.
-    add(boughtIn(null, id, weekDays))
+    add(boughtIn(null, id, weekDays), null)
     // Bought is the company's only when every store's bills are in it.
     bought.onFile = without.length === 0
     const billsWhy =

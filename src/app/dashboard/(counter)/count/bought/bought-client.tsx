@@ -11,7 +11,8 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionSay, foundSay, itemFinding, itemLook, rowSay, usd, type MissingBoard,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionSay, foundSay, invoicesMissing, itemFinding, itemLook, missingMarkSay, rowSay, usd,
+  type MissingBoard,
 } from "@/lib/counter/inventory-home"
 import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
 
@@ -79,8 +80,12 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
   const ranked = scope.rows
   const sized = ranked.filter((r) => r.basis?.dollars != null)
   const rows = all ? ranked : sized.slice(0, ROWS_FIRST)
-  const top = Math.max(1, ...sized.map((r) => Math.abs(r.basis!.dollars!)))
-  const open = view.company.rows.find((r) => r.ingredientId === query.get("item")) ?? null
+  const marked = invoicesMissing(scope, view.stores)
+  const top = Math.max(1, ...sized.filter((r) => !marked.has(r.ingredientId)).map((r) => Math.abs(r.basis!.dollars!)))
+  const markSay = missingMarkSay(ranked.filter((r) => marked.has(r.ingredientId)).length)
+  // The sheet follows the store bar: the picked store's own row, the company's with All.
+  const asked = query.get("item")
+  const open = scope.rows.find((r) => r.ingredientId === asked) ?? view.company.rows.find((r) => r.ingredientId === asked) ?? null
   const sure = boughtLine(view.company).sure
   const oneWeek = view.week !== LAST_4_WEEKS
   return (
@@ -128,11 +133,12 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
           <p className="ih-t14">Nothing to compare here yet: no item has both an invoice and a recipe at {scope.name}.</p>
         ) : (
           <Rise i={1} className="ih-card">
-            {rows.map((r, i) => <ItemRow key={r.ingredientId} row={r} top={top} i={i} onOpen={() => query.push({ item: r.ingredientId })} />)}
+            {rows.map((r, i) => <ItemRow key={r.ingredientId} row={r} marked={marked.has(r.ingredientId)} top={top} i={i} onOpen={() => query.push({ item: r.ingredientId })} />)}
           </Rise>
         )}
+        {markSay ? <p className="ih-t14">{markSay}</p> : null}
       </div>
-      <ItemSheet view={view} row={open} found={found} onClose={() => query.replace({ item: null })} />
+      <ItemSheet view={view} scope={scope} row={open} found={found} onClose={() => query.replace({ item: null })} />
     </div>
   )
 }
@@ -163,9 +169,10 @@ function AxisRow({
   )
 }
 
-function ItemRow({ row: r, top, i, onOpen }: { row: BvsRow; top: number; i: number; onOpen: () => void }) {
-  const say = rowSay(r)
-  const d = r.basis?.dollars ?? null
+function ItemRow({ row: r, marked, top, i, onOpen }: { row: BvsRow; marked: boolean; top: number; i: number; onOpen: () => void }) {
+  const say = rowSay(r, marked)
+  // Marked "invoices missing": no bar either, since its length would be the dollar figure.
+  const d = marked ? null : (r.basis?.dollars ?? null)
   return (
     <button type="button" className="ih-item" onClick={onOpen} aria-haspopup="dialog">
       <Photo rawName={r.rawName} name={r.name} />
@@ -192,15 +199,17 @@ function weekLabels(view: BvsView): string[] {
   })
 }
 
-function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow | null; found: SectionSource<MissingBoard | null>; onClose: () => void }) {
+function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope: BvsScope; row: BvsRow | null; found: SectionSource<MissingBoard | null>; onClose: () => void }) {
   const to = useInv()
   // The sheet keeps its last item while it slides shut.
   const [last, setLast] = useState(row)
   if (row && row !== last) setLast(row)
   const r = row ?? last
   if (!r) return <Sheet open={false} onClose={onClose} title="Item">{null}</Sheet>
-  const looks = itemLook(view.stores, r.ingredientId, r.box)
-  const finding = itemFinding(looks, r.box.label)
+  // With a store picked it leads, and the other stores follow for comparison. With All, every store in name order.
+  const one = scope.id !== ALL ? scope : null
+  const looks = itemLook(one ? [one, ...view.stores.filter((s) => s.id !== one.id)] : view.stores, r.ingredientId, r.box)
+  const finding = itemFinding(one ? looks.filter((l) => l.id === one.id) : looks, r.box.label)
   const peak = Math.max(1e-9, ...looks.flatMap((l) => (l.weeks ? [...l.weeks.cameIn, ...l.weeks.used] : [])))
   const labels = weekLabels(view)
   const charted = looks.some((l) => l.weeks)
@@ -209,7 +218,7 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
     <Sheet open={row !== null} onClose={onClose} title={r.name}>
       <div className="ih-row" style={{ padding: 0, minHeight: 0 }}>
         <Photo rawName={r.rawName} name={r.name} lg />
-        <p className="ih-t14">All stores: {say ?? (r.why ?? "can't tell yet")}</p>
+        <p className="ih-t14">{one ? one.name : "All stores"}: {say ?? (r.why ?? "can't tell yet")}</p>
       </div>
       <div className="ih-headrow">
         <span className="ih-cap">{r.box.label}, by store</span>
@@ -217,7 +226,8 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
       </div>
       <div>
         {looks.map((l, si) => (
-          <div key={l.id} className="ih-look">
+          <div key={l.id} className="ih-look" data-lead={one && l.id === one.id ? "" : undefined}>
+            {one && si === 1 ? <span className="ih-cap ih-look__also">Other stores, for comparison</span> : null}
             <div>
               <div className="ih-look__top">
                 <b className="ih-t16">{l.name}</b>
@@ -226,7 +236,7 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
               <b className="ih-t16">{l.verdict}</b>
             </div>
             {l.weeks ? (
-              <div className="ih-cols" role="img" aria-label={`${l.name}, week by week. Came in: ${l.weeks.cameIn.map(boxNum).join(", ")}. Used: ${l.weeks.used.map(boxNum).join(", ")}.`}>
+              <div className="ih-cols" role="img" aria-label={`${l.name}, week by week, in ${r.box.label}. Came in: ${l.weeks.cameIn.map(boxNum).join(", ")} ${r.box.label}. Used: ${l.weeks.used.map(boxNum).join(", ")} ${r.box.label}.`}>
                 {l.weeks.cameIn.map((q, w) => (
                   <span key={w}>
                     <i data-k="in" style={{ height: `${Math.round((q / peak) * 100)}%`, "--i": si * 4 + w } as CSSProperties} />
@@ -249,7 +259,7 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
         {finding?.gaps ? <p className={finding.lead ? "ih-t14" : undefined}>{finding.gaps}</p> : null}
         {!finding ? <p className="ih-t14">Nothing stands out week by week.</p> : null}
         <Section bare title="What the last inventory found" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--sub" />}>
-          {(m) => <Found board={m} ingredientId={r.ingredientId} box={r.box} />}
+          {(m) => <Found board={m} ingredientId={r.ingredientId} box={r.box} lead={one?.id ?? null} />}
         </Section>
       </div>
       <div className="ih-foot">
@@ -261,9 +271,11 @@ function ItemSheet({ view, row, found, onClose }: { view: BvsView; row: BvsRow |
 }
 
 /** What each store's last inventory found of the item, against what was expected, in the sheet's own box. Facts only. */
-function Found({ board, ingredientId, box }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number } }) {
+function Found({ board, ingredientId, box, lead }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number }; lead: string | null }) {
   if (!board) return null
-  const said = board.stores.flatMap((s) => {
+  // The picked store's first, as the sheet above it leads with that store.
+  const stores = lead ? [...board.stores.filter((s) => s.id === lead), ...board.stores.filter((s) => s.id !== lead)] : board.stores
+  const said = stores.flatMap((s) => {
     const row = s.pair?.rows.find((x) => x.ingredientId === ingredientId)
     const say = row && s.pair ? foundSay(s.name, s.pair.toAt, row, box) : null
     return say ? [say] : []

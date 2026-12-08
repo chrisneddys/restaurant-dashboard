@@ -343,14 +343,31 @@ describe("bought vs sold", () => {
     expect(within(sheet).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0")
   })
 
+  it("opens the item's sheet on the picked store's own figure, the other stores below for comparison", () => {
+    bought("item=i0&store=s_hw")
+    const sheet = screen.getByRole("dialog")
+    const head = sheet.querySelector(".ih-t14")!.textContent!
+    expect(head.startsWith("Hollywood: ")).toBe(true)
+    expect(sheet.textContent).toContain("Other stores, for comparison")
+    const looks = [...sheet.querySelectorAll(".ih-look")].map((l) => l.querySelector(".ih-look__top b")!.textContent)
+    expect(looks[0]).toBe("Hollywood")
+  })
+
+  it("with All picked, the sheet leads with all stores, as before", () => {
+    bought("item=i0")
+    const sheet = screen.getByRole("dialog")
+    expect(sheet.querySelector(".ih-t14")!.textContent!.startsWith("All stores: ")).toBe(true)
+    expect(sheet.textContent).not.toContain("Other stores, for comparison")
+  })
+
   it("keeps the picked store on the way to the item's invoices", () => {
     bought("item=i0&store=s_hw")
     expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0?store=s_hw")
   })
 
-  it("says why the bars do not add up, with how many items each covers", () => {
+  it("says why the bars do not add up, naming only the store whose set of items differs", () => {
     bought("")
-    expect(text()).toMatch(/The bars don't add up, because each covers different items: all stores covers the \d+ items? every store has invoices for, Glendale's \d+ and Hollywood's \d+\./)
+    expect(text()).toContain("The bars don't add up: all stores covers only the 1 item every store has invoices for, while Hollywood's covers 9. Glendale's covers the same 1.")
   })
 })
 

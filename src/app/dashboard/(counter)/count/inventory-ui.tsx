@@ -193,7 +193,7 @@ export function Ring({ n, of, tone = "quiet" }: { n: number | null; of: number; 
           />
         ) : null}
       </svg>
-      {n !== null ? <b>{n}</b> : null}
+      {n !== null ? <><b aria-hidden="true">{n}</b><span className="sr-only">{n} of {of} items entered</span></> : null}
     </span>
   )
 }

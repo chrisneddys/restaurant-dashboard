@@ -2,9 +2,10 @@
 // real cases an independent review found wrong (2026-12-07).
 import { describe, expect, it } from "vitest"
 import {
-  finishText, finishTextMany, foundSay, itemFinding, itemVerdict, missingLine, missingNote, orderDoubt, orderDoubtSay, orderLine, pairTotals,
+  ALL, finishText, finishTextMany, foundSay, invoicesMissing, missingMarkSay, noInvoiceWeeks, rowSay, itemFinding, itemVerdict, missingLine, missingNote, orderDoubt, orderDoubtSay, orderLine, pairTotals,
   rowWorking, saveSay, vendorWhen, type ItemStoreLook, type MissingBoard, type MissingRow, type OrderBoard, type OrderStore,
 } from "@/lib/counter/inventory-home"
+import type { BvsScope } from "@/lib/counter/bought-vs-sold"
 
 const look = (name: string, cameIn: number[], used: number[]): ItemStoreLook => {
   const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0)
@@ -53,6 +54,34 @@ describe("an item's finding", () => {
     const row = { expected: 2886, found: 2160, untold: false }
     expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", row, { label: "cases", per: 180 })).toBe("Hollywood's inventory on Mon 7 Dec found 12 cases, 4 cases fewer than expected.")
     expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", { expected: -5, found: 3, untold: true }, { label: "cases", per: 1 })).toBeNull()
+  })
+
+  it("says one box as one box, never \"1 boxes\"", () => {
+    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", { expected: 0, found: 12, untold: false }, { label: "boxes", per: 12 })).toBe("Hollywood's inventory on Mon 7 Dec found 1 box, 1 box more than expected.")
+    expect(itemVerdict(5, 4, "boxes")).toBe("1 box more came in")
+    expect(itemVerdict(4, 5, "cases")).toBe("1 case more was used")
+    expect(itemVerdict(6, 4, "boxes")).toBe("2 boxes more came in")
+  })
+})
+
+describe("invoices missing", () => {
+  const scope = (id: string, rows: Array<[string, number[], number[]]>) =>
+    ({ id, name: id, rows: rows.map(([ingredientId, bought, sold]) => ({ ingredientId, weekly: { bought, sold, said: "" } })) }) as never as BvsScope
+
+  it("counts a week with sales and no invoice, and marks a row from two such weeks", () => {
+    expect(noInvoiceWeeks({ bought: [0, 3, 0, 2], sold: [4, 4, 4, 0] })).toBe(2)
+    expect(noInvoiceWeeks(null)).toBe(0)
+    const hw = scope("s_hw", [["peppers", [0, 0, 0, 0], [532, 552, 542, 574]], ["buns", [0, 5, 5, 5], [4, 4, 4, 4]]])
+    const vn = scope("s_vn", [["peppers", [6, 0, 6, 6], [5, 5, 5, 5]], ["cups", [0, 0, 1, 1], [1, 1, 1, 1]]])
+    expect([...invoicesMissing(hw, [hw, vn])]).toEqual(["peppers"])
+    // All stores: any store's own weeks mark the company's row.
+    expect([...invoicesMissing({ id: ALL } as BvsScope, [hw, vn])].sort()).toEqual(["cups", "peppers"])
+  })
+
+  it("gives no dollar figure for a marked row, and says how many are marked", () => {
+    expect(rowSay({ basis: { dollars: -4839 } } as never, true)).toEqual({ amount: "", words: "invoices missing" })
+    expect(missingMarkSay(0)).toBeNull()
+    expect(missingMarkSay(3)).toContain("3 rows are marked")
   })
 })
 

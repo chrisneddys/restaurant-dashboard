@@ -131,7 +131,7 @@ function Grid({ board }: { board: WasteBoard }) {
         <span />
       </div>
       {rows.map((r) => (
-        <div key={r.id} className="ih-grid" role="img" aria-label={`${r.name}: ${r.total === 0 ? "nothing logged in the last 7 days" : `logged on ${r.byDay.filter((n) => n > 0).length} of the last 7 days`}`}>
+        <div key={r.id} className="ih-grid" role="img" aria-label={`${r.name}: ${r.total === 0 ? "nothing logged in the last 7 days" : `${r.total} ${r.total === 1 ? "entry" : "entries"}, logged on ${r.byDay.filter((n) => n > 0).length} of the last 7 days`}`}>
           <b className="ih-t16">{r.name}</b>
           {r.byDay.map((n, i) => <i key={board.days[i]} data-on={n > 0 ? "" : undefined} />)}
           <span className="ih-grid__n">{r.total}</span>

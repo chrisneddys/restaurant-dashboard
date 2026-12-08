@@ -1,7 +1,7 @@
 import type { DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import type { WasteEntry, WasteItem } from "@/lib/counter/adapters/count"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
-import { ALL_STORES_SCOPE, listWords } from "@/lib/counter/bought-vs-sold-words"
+import { ALL_STORES_SCOPE, listWords, singular } from "@/lib/counter/bought-vs-sold-words"
 import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-picture"
 
 /**
@@ -354,8 +354,41 @@ export function axisShare(dollars: number | null, biggest: number): number {
   return Math.min(1, Math.abs(dollars) / biggest)
 }
 
+/**
+ * Weeks of a row's four with sales and nothing on any invoice. The app cannot
+ * tell an invoice that never reached it from a week with no delivery, so such
+ * a week is never read as "used more than came in". The item sheet's store
+ * lines and the lists both count them here.
+ */
+export function noInvoiceWeeks(weekly: { bought: number[]; sold: number[] } | null | undefined): number {
+  return weekly ? weekly.bought.filter((q, i) => q === 0 && weekly.sold[i] > 0).length : 0
+}
+
+/** From this many weeks without an invoice, a row's dollar figure is mostly missing invoices: it is marked, not given. */
+export const INVOICES_MISSING_WEEKS = 2
+
+/**
+ * The rows of a list whose figure is not given because invoices are missing
+ * for `INVOICES_MISSING_WEEKS` or more of the weeks: on a store's list, that
+ * store's own weeks; on the all-stores list, any store's, since the company's
+ * figure has that store's gap in it.
+ */
+export function invoicesMissing(scope: BvsScope, stores: ReadonlyArray<BvsScope>): Set<string> {
+  const rowsOf = scope.id === ALL ? stores : [scope]
+  const out = new Set<string>()
+  for (const s of rowsOf) for (const r of s.rows) if (noInvoiceWeeks(r.weekly) >= INVOICES_MISSING_WEEKS) out.add(r.ingredientId)
+  return out
+}
+
+/** "3 rows are marked invoices missing: …". Null when none is. */
+export function missingMarkSay(n: number): string | null {
+  if (n === 0) return null
+  return `${n === 1 ? "1 row is" : `${n} rows are`} marked “invoices missing”: no invoice is on file for ${INVOICES_MISSING_WEEKS} or more of the 4 weeks, so no figure is given for ${n === 1 ? "it" : "them"}.`
+}
+
 /** A row of the item list: "$2,983" and "bought more", or why there is no figure. */
-export function rowSay(r: BvsRow): { amount: string; words: string } {
+export function rowSay(r: BvsRow, marked = false): { amount: string; words: string } {
+  if (marked) return { amount: "", words: "invoices missing" }
   if (!r.basis || r.basis.dollars === null) {
     return { amount: "", words: r.state === "no_bills" ? "no invoice" : r.state === "no_recipe" ? "no recipe" : r.basis ? "no price" : "can't tell" }
   }
@@ -382,6 +415,8 @@ export type ItemStoreLook = {
 
 const round1 = (n: number) => (Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n))
 export const boxNum = (n: number) => round1(n).toLocaleString("en-US")
+/** "1 box", "12 boxes": an amount in the sheet's box, singular when it reads as one. */
+export const boxSay = (n: number, box: string) => `${boxNum(n)} ${boxNum(n) === "1" ? singular(box) : box}`
 
 /** "40 cases more came in", "15 cases more were used", "About even", or that invoices are missing for some weeks. */
 export function itemVerdict(cameIn: number | null, used: number | null, box: string, noInvoiceWeeks = 0, weeks = 4): string {
@@ -390,7 +425,8 @@ export function itemVerdict(cameIn: number | null, used: number | null, box: str
   if (noInvoiceWeeks > 0) return `No invoice on file for ${noInvoiceWeeks} of ${weeks} weeks`
   const diff = cameIn - used
   if (Math.abs(diff) < Math.max(1, 0.05 * Math.max(cameIn, used))) return "About even"
-  return `${boxNum(Math.abs(diff))} ${box} more ${diff > 0 ? "came in" : "were used"}`
+  const one = boxNum(Math.abs(diff)) === "1"
+  return `${boxSay(Math.abs(diff), box)} more ${diff > 0 ? "came in" : one ? "was used" : "were used"}`
 }
 
 /** Each store's weeks of one item, all in the company row's box so the small charts share a scale. */
@@ -402,8 +438,10 @@ export function itemLook(stores: ReadonlyArray<BvsScope>, ingredientId: string, 
     const cameIn = r.bought ? r.bought.qty / per : null
     const used = r.sold ? r.sold.qty / per : null
     const weeks = r.weekly ? { cameIn: r.weekly.bought.map((q) => q / per), used: r.weekly.sold.map((q) => q / per) } : null
-    const noInvoiceWeeks = weeks ? weeks.cameIn.filter((q, i) => q === 0 && weeks.used[i] > 0).length : 0
-    return [{ id: s.id, name: s.name, cameIn, used, weeks, noInvoiceWeeks, verdict: itemVerdict(cameIn, used, box.label, noInvoiceWeeks, weeks?.cameIn.length ?? 4) }]
+    const gaps = noInvoiceWeeks(r.weekly)
+    // A line on its invoice that can't be read is said as that, as the row's own words say it, not as "no invoices".
+    const verdict = r.state === "bill_unit" ? "An invoice line can't be read as an amount" : itemVerdict(cameIn, used, box.label, gaps, weeks?.cameIn.length ?? 4)
+    return [{ id: s.id, name: s.name, cameIn, used, weeks, noInvoiceWeeks: gaps, verdict }]
   })
 }
 
@@ -433,7 +471,7 @@ export function itemFinding(looks: ReadonlyArray<ItemStoreLook>, box: string): {
     const same = w.cameIn.filter((q, i) => (more ? q > w.used[i] : q < w.used[i])).length
     const span = same === n ? "every week" : `${same} weeks of ${n}`
     lead = more ? `More came in at ${top.name} than it used, ${span}` : `${top.name} used more than came in, ${span}`
-    detail = `${boxNum(top.cameIn!)} ${box} in and ${boxNum(top.used!)} ${box} used over the ${n} weeks (${w.cameIn.map(boxNum).join(", ")} ${box} in; ${w.used.map(boxNum).join(", ")} ${box} used).`
+    detail = `${boxSay(top.cameIn!, box)} in and ${boxSay(top.used!, box)} used over the ${n} weeks (${w.cameIn.map(boxNum).join(", ")} ${box} in; ${w.used.map(boxNum).join(", ")} ${box} used).`
   }
   const gaps = holes.length > 0
     ? `${listWords(holes.map((l) => `${l.name} has no invoice on file for ${l.noInvoiceWeeks} of ${l.weeks!.cameIn.length} weeks`))}, so what it used can't be set against what came in.`.replace("so what it used", holes.length === 1 ? "so what it used" : "so what they used")
@@ -447,19 +485,25 @@ export function foundSay(store: string, toAt: string, row: Pick<MissingRow, "exp
   const per = box.per > 0 ? box.per : 1
   const found = row.found / per
   const diff = (row.expected - row.found) / per
-  const how = Math.abs(diff) < Math.max(0.05, 0.05 * Math.abs(row.expected / per)) ? "about what was expected" : `${boxNum(Math.abs(diff))} ${box.label} ${diff > 0 ? "fewer" : "more"} than expected`
-  return `${store}'s inventory on ${daySay(toAt)} found ${boxNum(found)} ${box.label}, ${how}.`
+  const how = Math.abs(diff) < Math.max(0.05, 0.05 * Math.abs(row.expected / per)) ? "about what was expected" : `${boxSay(Math.abs(diff), box.label)} ${diff > 0 ? "fewer" : "more"} than expected`
+  return `${store}'s inventory on ${daySay(toAt)} found ${boxSay(found, box.label)}, ${how}.`
 }
 
 /**
- * Why the company's bar is not the stores' bars added up: each covers only
- * the items it has both an invoice and a recipe for, and the company's only
- * the items every store has.
+ * Why the company's bar is not the stores' bars added up: the company's
+ * covers only the items every store has invoices for, and a store's bar
+ * covers every item it has both an invoice and a recipe for. Only the stores
+ * whose set differs are named (on 2026-12-07 that was Hollywood, 22 against
+ * 13); when none differs there is nothing to explain.
  */
 export function coverSay(company: BvsScope, stores: ReadonlyArray<BvsScope>): string | null {
   if (stores.length < 2) return null
-  const each = listWords(stores.map((s) => `${s.name}'s ${s.totals.checked}`))
-  return `The bars don't add up, because each covers different items: all stores covers the ${items(company.totals.checked)} every store has invoices for, ${each}.`
+  const differ = stores.filter((s) => s.totals.checked !== company.totals.checked)
+  if (differ.length === 0) return null
+  const each = listWords(differ.map((s, i) => `${s.name}'s${i === 0 ? " covers" : ""} ${s.totals.checked}`))
+  const same = stores.filter((s) => !differ.includes(s))
+  const rest = same.length === 0 ? "" : ` ${listWords(same.map((s) => `${s.name}'s`))} ${same.length === 1 ? "covers" : "cover"} the same ${company.totals.checked}.`
+  return `The bars don't add up: all stores covers only the ${items(company.totals.checked)} every store has invoices for, while ${each}.${rest}`
 }
 
 // ---------------------------------------------------------------------------

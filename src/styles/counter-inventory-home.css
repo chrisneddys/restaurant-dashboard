@@ -215,6 +215,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 /* ---------- the item sheet ---------- */
 .ih-look{display:grid;grid-template-columns:minmax(0,1fr) 7rem;gap:.25rem .75rem;align-items:end;padding:.5rem 0}
 .ih-look + .ih-look{border-top:1px solid var(--line)}
+.ih-look__also{grid-column:1/-1;padding-top:.25rem}
 .ih-look__top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}
 .ih-cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.375rem;height:2.75rem;align-items:end;border-bottom:1px solid var(--ink)}
 .ih-cols span{display:flex;gap:2px;align-items:flex-end;height:100%;justify-content:center}
