@@ -157,11 +157,13 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-orders{display:contents}
 
 /* ---------- Waste ---------- */
-.ih-grid{display:grid;grid-template-columns:minmax(4.5rem,1fr) repeat(7,1.5rem) 1.75rem;gap:.375rem .25rem;align-items:center;padding:.5rem 1rem}
+/* The day squares give way first on a narrow phone (down to .875rem), so the
+   store's name stays whole and the count beside them stays on the card. */
+.ih-grid{display:grid;grid-template-columns:minmax(5.75rem,1fr) repeat(7,minmax(.875rem,1.5rem)) 1.25rem;gap:.375rem .25rem;align-items:center;padding:.5rem 1rem}
 .ih-grid + .ih-grid{border-top:1px solid var(--line)}
 .ih-grid--head{padding-bottom:0}
 .ih-grid .ih-cap{text-align:center}
-.ih-grid i{width:1.5rem;height:1.75rem;border-radius:var(--r-sm);border:1px dashed var(--ink-3)}
+.ih-grid i{width:100%;height:1.75rem;border-radius:var(--r-sm);border:1px dashed var(--ink-3)}
 .ih-grid i[data-on]{border:0;background:var(--ink)}
 .ih-grid__n{text-align:right;font-weight:600}
 .ih-chips{display:flex;flex-wrap:wrap;gap:.5rem}
@@ -199,8 +201,13 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-dialog__panel{scroll-padding-bottom:4.5rem}
 
 /* ---------- Bought vs sold ---------- */
-.ih-axis{padding:.75rem 1rem;display:grid;gap:.5rem}
-.ih-axis__key{display:flex;align-items:center;justify-content:space-between;gap:.25rem;white-space:nowrap}
+/* One column no wider than the card: the key's three parts wrap as wholes at
+   360px rather than push the card's words off its right edge. */
+.ih-axis{padding:.75rem 1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
+.ih-axis__key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem}
+.ih-axis__key > *{white-space:nowrap}
+/* Narrow phones: the two directions keep the ends of the first line, the "how sure" tag goes under them. */
+@media (max-width:430px){.ih-axis__key > :nth-child(2):not(:last-child){order:3}}
 .ih-axis__row{display:grid;gap:.375rem;padding-top:.5rem}
 .ih-axis__row + .ih-axis__row{border-top:1px solid var(--line)}
 .ih-axis__say{display:flex;align-items:baseline;justify-content:space-between;gap:0 .75rem;flex-wrap:wrap;font-weight:700}
