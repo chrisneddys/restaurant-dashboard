@@ -373,6 +373,20 @@ describe("bought vs sold", () => {
     expect(document.querySelectorAll(".ih-item").length).toBeGreaterThan(5)
   })
 
+  it("lists rows with a figure before rows marked invoices missing, and says how many are marked", () => {
+    for (const q of ["", "store=s_hw", "store=s_gl"]) {
+      cleanup()
+      bought(q)
+      fireEvent.click(screen.getByRole("button", { name: /^Show all/ }))
+      const says = [...document.querySelectorAll(".ih-item")].map((b) => (b.textContent ?? "").includes("invoices missing"))
+      const firstMarked = says.indexOf(true)
+      if (firstMarked >= 0) {
+        expect(says.slice(firstMarked).every(Boolean)).toBe(true)
+        expect(text()).toMatch(/\d+ rows? (is|are) marked “invoices missing”/)
+      }
+    }
+  })
+
   it("opens an item's sheet from the address, with a verdict per store and a link to the item", () => {
     bought("item=i0")
     const sheet = screen.getByRole("dialog")

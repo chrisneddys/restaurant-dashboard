@@ -77,10 +77,11 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
     ...[view.company, ...view.stores].map((s) => Math.abs(s.totals.basisDollars ?? 0)),
     Math.abs(withWaiting ?? 0),
   )
-  const ranked = scope.rows
+  const marked = invoicesMissing(scope, view.stores)
+  // Rows with a figure first, biggest first; rows marked "invoices missing" after them, so the first five are answers.
+  const ranked = [...scope.rows.filter((r) => !marked.has(r.ingredientId)), ...scope.rows.filter((r) => marked.has(r.ingredientId))]
   const sized = ranked.filter((r) => r.basis?.dollars != null)
   const rows = all ? ranked : sized.slice(0, ROWS_FIRST)
-  const marked = invoicesMissing(scope, view.stores)
   const top = Math.max(1, ...sized.filter((r) => !marked.has(r.ingredientId)).map((r) => Math.abs(r.basis!.dollars!)))
   const markSay = missingMarkSay(ranked.filter((r) => marked.has(r.ingredientId)).length)
   // The sheet follows the store bar: the picked store's own row, the company's with All.
