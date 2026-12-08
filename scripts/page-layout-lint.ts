@@ -20,6 +20,16 @@
  *     `<Section>`/`<Card>` blocks. A fold holds ONE thing (the method, the
  *     full statement), never the rest of the page.
  *
+ * One more, for the owner-approved alternative to tabs (2026-12-07, DESIGN.md
+ * "Page layout", "Home list"): a section's first screen may be a `<HomeList>`
+ * of `<HomeLine>`s, each carrying its own answer and opening one screen.
+ *
+ *   - `home-list-too-long` — a `<HomeList>` with more than MAX_HOME_LINES
+ *     lines. Blocks inside a home list are its lines, so they are counted
+ *     here and not as stacked sections; a `<HomeLine loading />` is a line's
+ *     placeholder, not a line. Blocks outside the list still count toward
+ *     `page-too-long`, and each line's own screen is checked like any file.
+ *
  * Regex over comment-stripped source (the same string-aware stripper as
  * counter-lint, so `accept="image/*"` is not read as a comment), not an
  * AST, like the rest of `npm run tokens`. Known holes, written down so nobody mistakes them for
@@ -42,6 +52,7 @@ import { stripComments } from "./strip-comments"
 
 export const MAX_OPEN_BLOCKS = 5
 export const MAX_FOLD_BLOCKS = 2
+export const MAX_HOME_LINES = 5
 
 export interface LayoutViolation {
   file: string
@@ -51,7 +62,7 @@ export interface LayoutViolation {
 }
 
 /** Fold opens, fold closes and blocks, matched in source order on a line. */
-const TAG = /<Fold\b|<\/Fold>|<(?:Section|Card)\b/g
+const TAG = /<Fold\b|<\/Fold>|<HomeList\b|<\/HomeList>|<HomeLine\b|<(?:Section|Card)\b/g
 const TABS = /<(Page)?Tabs\b/
 const SKIP_FILE = /[/\\](layout|loading|error|not-found)\.tsx$/
 
@@ -64,6 +75,8 @@ export function measureLayout(source: string): {
   hasTabs: boolean
   firstBlockLine: number
   folds: Array<{ line: number; blocks: number }>
+  /** One entry per `<HomeList>`: where it opens and how many lines it holds. */
+  homeLists: Array<{ line: number; lines: number }>
 } {
   const lines = stripComments(source).split("\n")
   let depth = 0
@@ -71,11 +84,24 @@ export function measureLayout(source: string): {
   let firstBlockLine = 0
   const folds: Array<{ line: number; blocks: number }> = []
   const stack: Array<{ line: number; blocks: number }> = []
+  const homeLists: Array<{ line: number; lines: number }> = []
+  let home: { line: number; lines: number } | null = null
   lines.forEach((text, i) => {
     // Tags are taken in source order, so `<Fold summary="x"><Card /></Fold><Card />`
     // counts one block in the fold and one open.
-    for (const [tag] of text.matchAll(TAG)) {
-      if (tag === "<Fold") {
+    for (const found of text.matchAll(TAG)) {
+      const tag = found[0]
+      if (tag === "<HomeList") {
+        home = { line: i + 1, lines: 0 }
+        homeLists.push(home)
+      } else if (tag === "</HomeList>") {
+        home = null
+      } else if (tag.startsWith("<HomeLine")) {
+        // Only inside a list, and not a line's own loading placeholder.
+        if (home && !/\bloading\b/.test(text.slice(found.index).split("/>")[0])) home.lines++
+      } else if (home) {
+        // A block inside a home list wraps one of its lines: the line is what is counted.
+      } else if (tag === "<Fold") {
         depth++
         stack.push({ line: i + 1, blocks: 0 })
       } else if (tag === "</Fold>") {
@@ -91,7 +117,7 @@ export function measureLayout(source: string): {
       }
     }
   })
-  return { openBlocks, hasTabs: lines.some((l) => TABS.test(l)), firstBlockLine, folds }
+  return { openBlocks, hasTabs: lines.some((l) => TABS.test(l)), firstBlockLine, folds, homeLists }
 }
 
 export function checkSource(file: string, source: string): LayoutViolation[] {
@@ -104,6 +130,16 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
       rule: "page-too-long",
       text: `${m.openBlocks} sections stacked with no <Tabs> (max ${MAX_OPEN_BLOCKS}). Split into tabs — DESIGN.md "Page layout".`,
     })
+  }
+  for (const h of m.homeLists) {
+    if (h.lines > MAX_HOME_LINES) {
+      out.push({
+        file,
+        line: h.line,
+        rule: "home-list-too-long",
+        text: `<HomeList> holds ${h.lines} lines (max ${MAX_HOME_LINES}). A home list is a short list of answers — DESIGN.md "Page layout", "Home list".`,
+      })
+    }
   }
   for (const f of m.folds) {
     if (f.blocks > MAX_FOLD_BLOCKS) {

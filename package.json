@@ -29,7 +29,7 @@
     "tokens": "tsx scripts/counter-lint.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
-    "lint:hooks": "eslint src --max-warnings 58",
+    "lint:hooks": "eslint src --max-warnings 56",
     "test": "vitest run",
     "ship": "bash scripts/ship.sh",
     "shot": "tsx scripts/shot-page.ts",

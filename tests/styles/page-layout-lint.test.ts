@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -48,6 +48,38 @@ describe("page layout lint", () => {
     const m = measureLayout(`<Fold summary="x"><Card /></Fold><Card /><Card />`)
     expect(m.folds).toEqual([{ line: 1, blocks: 1 }])
     expect(m.openBlocks).toBe(2)
+  })
+
+  describe("a home list in place of tabs", () => {
+    const line = (n: number) => `<Section bare title="l${n}" data={d} placeholder={<HomeLine label="l${n}" href="/x" loading />}>\n  {(d) => <HomeLine label="l${n}" href="/x" answer={d} />}\n</Section>`
+    const list = (n: number) => `<HomeList label="x">\n${Array.from({ length: n }, (_, i) => line(i)).join("\n")}\n</HomeList>`
+
+    it("counts a line once, not its loading placeholder, and not the block that streams it", () => {
+      const m = measureLayout(list(4))
+      expect(m.homeLists).toEqual([{ line: 1, lines: 4 }])
+      expect(m.openBlocks).toBe(0)
+    })
+
+    it("passes five lines under an answer block, with no tabs", () => {
+      expect(checkSource("a.tsx", `<Section title="answer" />\n${list(5)}`)).toEqual([])
+    })
+
+    it("fails a sixth line", () => {
+      const v = checkSource("a.tsx", list(6))
+      expect(v.map((x) => x.rule)).toEqual(["home-list-too-long"])
+    })
+
+    it("still counts the blocks stacked outside the list", () => {
+      const v = checkSource("a.tsx", `${blocks(MAX_OPEN_BLOCKS + 1)}\n${list(2)}`)
+      expect(v.map((x) => x.rule)).toEqual(["page-too-long"])
+    })
+
+    it("holds for Inventory's home, the page the pattern was approved for", () => {
+      const m = measureLayout(readFileSync(join(process.cwd(), "src/app/dashboard/(counter)/count/home-client.tsx"), "utf8"))
+      expect(m.homeLists.map((h) => h.lines)).toEqual([4])
+      expect(m.hasTabs).toBe(false)
+      expect(m.openBlocks).toBeLessThanOrEqual(MAX_OPEN_BLOCKS)
+    })
   })
 
   it("checks a page.tsx that renders its own sections", () => {
