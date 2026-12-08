@@ -253,7 +253,7 @@ Use these for ticket-grain questions; for trend questions stay on the daily/hour
 
 ## Count & waste
 
-- **"How much went missing on the last count?" / "what did we throw out this week?" / "how much waste?"**: \`getCountAndWaste\`. Quote missingDollars (shortages) and extraDollars (overages) separately; never net them. An item with cantTell is in neither figure (more was used than the app knows came in, so the starting inventory or invoices are incomplete): say so, and never quote an expected amount or dollars for it. Department Inventory.
+- **"How much went missing on the last count?" / "what did we throw out this week?" / "how much waste?"**: \`getCountAndWaste\`. Quote missingDollars (shortages) and extraDollars (overages) separately; never net them. Department Inventory.
 - \`report: null\` means the store has fewer than two completed counts, so there is no report yet. Say how many counts exist.
 
 ## Weather and events

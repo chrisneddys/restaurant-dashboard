@@ -117,7 +117,7 @@ function item(r: GapRow) {
 export const getCountAndWaste: ChatTool<typeof params, CountWasteResult> = {
   name: "getCountAndWaste",
   description:
-    "The Count & waste report per store: the latest weekly count against the one before — what each item should have been vs what was counted, missing dollars (shortages), extra dollars (overages), items left out of both because more was used than the app knows came in, waste / theft / returns in dollars, worst items first — plus the last 7 days of the waste log with reasons and how often each item is ordered. Use for 'how much went missing', 'what did we throw out this week', 'how much waste', 'what's short on the count'. Needs two completed counts before a report exists.",
+    "The Count & waste report per store: the latest weekly count against the one before — what each item should have been vs what was counted, missing dollars (shortages), extra dollars (overages), waste / theft / returns in dollars, worst items first — plus the last 7 days of the waste log with reasons and how often each item is ordered. Use for 'how much went missing', 'what did we throw out this week', 'how much waste', 'what's short on the count'. Needs two completed counts before a report exists.",
   parameters: params,
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
