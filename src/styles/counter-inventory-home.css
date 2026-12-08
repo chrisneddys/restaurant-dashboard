@@ -232,10 +232,16 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
 
 /* ---------- the store bar ---------- */
-.ih-sbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.5rem;padding:.25rem;background:var(--chrome);border-radius:var(--r);min-width:0}
-.ih-sbar a{min-height:2.75rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-sm);
-  font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .125rem;min-width:0;overflow-wrap:anywhere;
+/* A name never breaks inside a word: each column is at least its longest
+   word wide (min-content, with no break-anywhere), and the rest of the row is
+   shared out. "Van Nuys" may go onto two lines between its words; "Hollywood"
+   stays whole at 320px. */
+.ih-sbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr);gap:.5rem;padding:.25rem;background:var(--chrome);border-radius:var(--r);min-width:0}
+.ih-sbar a{min-height:2.75rem;min-width:2.75rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-sm);
+  font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .25rem;overflow-wrap:normal;word-break:keep-all;hyphens:none;text-wrap:balance;
   transition:transform var(--ct-dur-tap) ease-out}
+/* The narrowest phones: 13px names leave room for the gaps. */
+@media (max-width:359px){.ih-sbar a{font-size:.8125rem;padding:0 .125rem}}
 .ih-sbar a:active{transform:scale(var(--ct-press))}
 .ih-sbar a[aria-current="true"]{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .ih-sbar a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
