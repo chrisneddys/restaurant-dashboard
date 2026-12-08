@@ -3,49 +3,23 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
-import { PageHead, Section, SubNav, useSurfaceHref } from "@/components/counter"
+import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { INVENTORY_BACK } from "@/lib/counter/nav"
 import { ALL_STORES } from "@/lib/counter/shelf-state"
-import type { SectionSource } from "@/lib/counter/section-data"
 import type { SwitcherData } from "@/lib/counter/adapters/inventory-shelf"
 
 /** Pieces shared by the pages that hang off Inventory (the inventory walk, one item, sizes and list), desk and phone. */
 
-export function CountHead({
-  sub,
-  switcher,
-  allView = false,
-  children,
-}: {
-  sub: string
-  /**
-   * The store switcher's figures, on a tab that loads them apart from its own
-   * data (Order, Waste, Report). The Overview, the Shelf tab and the one-item
-   * page draw the switcher themselves, from the shelves they already hold.
-   */
-  switcher?: SectionSource<SwitcherData | null>
-  /** The tab can show every store at once (Waste, Report), so "All" stays on it. */
-  allView?: boolean
-  children?: ReactNode
-}) {
+export function CountHead({ sub, children }: { sub: string; children?: ReactNode }) {
   const href = useSurfaceHref()
   // The picked store rides back to Inventory's home with the reader.
   const store = useSearchParams().get("store")
   const q = store ? `?${new URLSearchParams({ store })}` : ""
   return (
-    <>
-      <PageHead title="Inventory" sub={sub}>
-        <SubNav items={[{ ...INVENTORY_BACK, href: href(INVENTORY_BACK.href + q) }]} label="Inventory" />
-        {children}
-      </PageHead>
-      {switcher !== undefined && (
-        // No panel when it is empty or failed: the switcher is a way around,
-        // and every tab under it still says which store it is showing.
-        <Section bare title="Stores" data={switcher} quietWhenEmpty quietWhenFailed>
-          {(d) => (d ? <StoreSwitch data={d} allView={allView} /> : null)}
-        </Section>
-      )}
-    </>
+    <PageHead title="Inventory" sub={sub}>
+      <SubNav items={[{ ...INVENTORY_BACK, href: href(INVENTORY_BACK.href + q) }]} label="Inventory" />
+      {children}
+    </PageHead>
   )
 }
 

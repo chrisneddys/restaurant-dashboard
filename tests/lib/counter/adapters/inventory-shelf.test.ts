@@ -44,7 +44,6 @@ vi.mock("@/lib/counter/adapters/draft-orders", () => ({
 import {
   buildShelfLines,
   getInventoryShelfSectionPromises,
-  getInventorySwitcherSectionPromises,
   pickShelfView,
   lastCountsSay,
   type CountLine,
@@ -522,50 +521,6 @@ describe("the shelf loaders", () => {
     expect(glendale.toOrder).toBe(0)
   })
 
-  it("reads not counted, not zero, for a store with no finished count", async () => {
-    const sw = await getInventorySwitcherSectionPromises({ accountId: "acct_ours" }).switcher
-    if (sw.status !== "ready" || !sw.data) throw new Error("switcher did not load")
-    expect(sw.data.stores).toEqual([
-      { id: "store_a", name: "Glendale", toOrder: null },
-      { id: "store_b", name: "Van Nuys", toOrder: null },
-    ])
-    expect(sw.data.total).toBeNull()
-  })
-
-  it("prints the same number on the switcher as on the shelf, from the lines alone", async () => {
-    countList("fries", "buns")
-    countLines([lineRow("l1", "fries", LAST, 0, [0]), lineRow("l2", "buns", LAST)])
-    h.loadStoreDraft.mockResolvedValue(emptyDraft({ reads: new Map([["fries", read(0)], ["buns", read(60)]]) }))
-    const sw = await getInventorySwitcherSectionPromises({ accountId: "acct_ours" }).switcher
-    if (sw.status !== "ready" || !sw.data) throw new Error("switcher did not load")
-    expect(sw.data).toEqual({
-      stores: [{ id: "store_a", name: "Glendale", toOrder: 1 }, { id: "store_b", name: "Van Nuys", toOrder: 1 }],
-      total: 2,
-    })
-    // One integer per store: no open count, no week of waste, no two-count gap.
-    expect([...new Set(h.calls.map((c) => c.model))].sort()).toEqual(["countItem", "stockCountLine", "store"])
-    expect(h.calls.filter((c) => !scopedTo(c, "acct_ours"))).toEqual([])
-
-    h.calls.length = 0
-    const data = await shelfOf()
-    expect(data.stores).toEqual(sw.data.stores)
-    expect(data.total).toBe(2)
-  })
-
-  it("counts the switcher from the draft at the cover the Order tab is showing", async () => {
-    await getInventorySwitcherSectionPromises({ accountId: "acct_ours", coverDays: 14 }).switcher
-    expect(h.loadStoreDraft.mock.calls).toEqual([
-      ["acct_ours", "store_a", 14],
-      ["acct_ours", "store_b", 14],
-    ])
-  })
-
-  it("is empty for an account with no store", async () => {
-    h.answers.set("store.findMany", () => [])
-    const sw = await getInventorySwitcherSectionPromises({ accountId: "acct_ours" }).switcher
-    expect(sw.status).toBe("empty")
-    expect(h.loadStoreDraft).not.toHaveBeenCalled()
-  })
 })
 
 describe("lastCountsSay — which stores have a count to trust, on All stores", () => {

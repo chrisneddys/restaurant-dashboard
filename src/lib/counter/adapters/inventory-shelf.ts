@@ -177,7 +177,6 @@ export type ShelfData = SwitcherData & {
 }
 
 export type ShelfSections = { shelf: SectionData<ShelfData | null> }
-export type SwitcherSections = { switcher: SectionData<SwitcherData | null> }
 
 export type CountLine = {
   canonicalIngredientId: string
@@ -621,16 +620,3 @@ export function getInventoryShelfSectionPromises(opts: { accountId: string; stor
  * the cover it is showing, so the cell for a store and the draft under it are
  * one build of one draft.
  */
-export function getInventorySwitcherSectionPromises(opts: { accountId: string; coverDays?: number }): StreamedSections<SwitcherSections> {
-  return {
-    switcher: guardSection(
-      classify(async (): Promise<SwitcherData | null> => {
-        const stores = await loadStores(opts.accountId)
-        if (stores.length === 0) return null
-        const lines = await Promise.all(stores.map((s) => loadStoreLines(opts.accountId, s.id, opts.coverDays ?? DEFAULT_COVER_DAYS)))
-        return switcherOf(stores.map((s, i) => ({ id: s.id, name: s.name, toOrder: lines[i].toOrder })))
-      }, { retryAction: "count.switcher", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.switcher",
-    ),
-  }
-}

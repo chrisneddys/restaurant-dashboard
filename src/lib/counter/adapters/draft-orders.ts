@@ -39,8 +39,6 @@ export const STALE_COUNT_DAYS = 7
 /** "Skip this week's count" ignores counts newer than this. */
 const SKIP_WINDOW_DAYS = 7
 
-export type DraftStore = { id: string; name: string; skip: boolean }
-
 export type DraftRow = {
   id: string
   name: string
@@ -78,8 +76,6 @@ export type DraftRow = {
   eachDollars: number | null
   /** Days until the shelf runs out at expected use. Null when it cannot be read. */
   daysLeft: number | null
-  /** The day to place it by, by the app's own delivery time and buffer. Null when it is today. */
-  orderBy: string | null
 }
 
 export type DraftVendor = {
@@ -108,19 +104,6 @@ export type StockRow = {
   stale: boolean
 }
 
-export type DraftData = {
-  stores: DraftStore[]
-  store: DraftStore
-  coverDays: number
-  vendors: DraftVendor[]
-  covered: number
-  notCounted: string[]
-  belowZero: string[]
-  stock: StockRow[]
-}
-
-export type DraftSections = { drafts: SectionData<DraftData | null> }
-
 /** What the draft worked out for one ingredient, whether or not anything uses it. */
 export type DraftRead = {
   /** The count it starts from, rolled forward to now, in recipe units. Null with no count to start from. */
@@ -132,7 +115,15 @@ export type DraftRead = {
 }
 
 /** One store's draft, plus the per-ingredient reading the shelf views are built on. */
-export type StoreDraft = Pick<DraftData, "vendors" | "covered" | "notCounted" | "belowZero" | "stock"> & {
+export type StoreDraft = {
+  vendors: DraftVendor[]
+  /** Items with enough, left off. */
+  covered: number
+  /** Used by sales and never on a finished inventory at this store. */
+  notCounted: string[]
+  /** On hand works out below zero. */
+  belowZero: string[]
+  stock: StockRow[]
   reads: Map<string, DraftRead>
   /** "Skip this week's count" is on for this store. */
   skip: boolean
@@ -179,29 +170,6 @@ function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean
   return { when: `Order by ${dayLabel(line.orderBy)}`, urgent: false }
 }
 
-export function getDraftOrderSectionPromises(opts: { accountId: string; storeId?: string; coverDays: number }): StreamedSections<DraftSections> {
-  return {
-    drafts: guardSection(
-      classify(async (): Promise<DraftData | null> => {
-        const stores = (
-          await prisma.store.findMany({
-            where: { accountId: opts.accountId, isActive: true },
-            select: { id: true, name: true, draftSkipCount: true },
-            orderBy: { name: "asc" },
-          })
-        ).map((s) => ({ id: s.id, name: s.name, skip: s.draftSkipCount }))
-        const store = stores.find((s) => s.id === opts.storeId) ?? stores[0]
-        if (!store) return null
-        // Only the store shown is drafted here. The other stores' figures are
-        // the store switcher's, from its own section.
-        const { vendors, covered, notCounted, belowZero, stock, skip } = await loadStoreDraft(opts.accountId, store.id, opts.coverDays)
-        return { stores, store: { ...store, skip }, coverDays: opts.coverDays, vendors, covered, notCounted, belowZero, stock }
-      }, { retryAction: "count.orders", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.orders",
-    ),
-  }
-}
-
 type DraftIngredient = {
   id: string
   name: string
@@ -237,6 +205,28 @@ type DraftInputs = {
   reads: Map<string, DraftRead>
 }
 
+/**
+ * The two reads a draft makes that are the account's, not the store's: every
+ * ingredient and every vendor's measured delivery time. Once per request, so
+ * drafting three stores for Inventory's home reads them once, not three times.
+ */
+const loadAccountIngredients = cache((accountId: string) =>
+  prisma.canonicalIngredient.findMany({
+    where: { accountId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
+      caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+    },
+  }),
+)
+const loadLeadTimes = cache((accountId: string) =>
+  prisma.vendorLeadTime.findMany({
+    where: { accountId },
+    select: { vendorNameNormalized: true, medianLeadDays: true },
+  }),
+)
+
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
   const asOf = new Date()
   // The account boundary, before any store-scoped read below.
@@ -249,18 +239,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const countsBefore = skip ? new Date(asOf.getTime() - SKIP_WINDOW_DAYS * DAY_MS) : null
 
   const [ingredients, leadRows, liveCtx, vendorLines, olderCounts] = await Promise.all([
-    prisma.canonicalIngredient.findMany({
-      where: { accountId },
-      orderBy: { name: "asc" },
-      select: {
-        id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
-        caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
-      },
-    }),
-    prisma.vendorLeadTime.findMany({
-      where: { accountId },
-      select: { vendorNameNormalized: true, medianLeadDays: true },
-    }),
+    loadAccountIngredients(accountId),
+    loadLeadTimes(accountId),
     // Skipping swaps in counts older than the store's last ones, so the
     // sales must reach back past them: read them all, as before.
     loadStoreInventoryContext({ storeId, accountId, asOf, earliestStart: countsBefore ? new Date(0) : undefined }),
@@ -465,7 +445,6 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       orderQty: line.orderQty,
       eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? 1) * ing.costPerRecipeUnit : null,
       daysLeft,
-      orderBy: !urgent && line.orderBy ? line.orderBy.toISOString() : null,
     })
     if (dollars != null) g.dollars += dollars
     else g.unpriced++

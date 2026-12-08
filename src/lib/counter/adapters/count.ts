@@ -61,7 +61,8 @@ export type ItemRow = {
   canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null }
 }
 
-export async function countItems(accountId: string): Promise<ItemRow[]> {
+/** Once per request: the home list, the waste form and each store's report all read the same list. Read it, never change it. */
+export const countItems = cache(async (accountId: string): Promise<ItemRow[]> => {
   const rows = await prisma.countItem.findMany({
     where: { accountId, active: true, canonicalIngredient: { accountId } },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -81,7 +82,7 @@ export async function countItems(accountId: string): Promise<ItemRow[]> {
   const named = rows.map((r) => ({ ...r, area: normalizeArea(r.area) }))
   // Stable sort keeps sortOrder within an area; areas walk in COUNT_AREAS order.
   return named.sort((a, b) => areaIdx(a.area) - areaIdx(b.area))
-}
+})
 
 // ---------------------------------------------------------------------------
 // The walk
