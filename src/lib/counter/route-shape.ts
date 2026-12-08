@@ -66,6 +66,16 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/dashboard\/ask\/?$/,
   /^\/m\/ask\/?$/,
+  /*
+   * INVENTORY, BOTH SURFACES. Its pages pick their own time: Summary has its
+   * week tabs, Waste is the last 7 days, Missing runs between two
+   * inventories, Order and Items are the shelf as it stands. None reads
+   * `?range=`, so the bar's date chip sat beside Summary's week tabs and
+   * changed nothing. Every route under the section, the inventory walk and
+   * the sizes page included.
+   */
+  /^\/dashboard\/count(\/.*)?$/,
+  /^\/m\/count(\/.*)?$/,
   /^\/m\/more\/?$/,
   /^\/m\/settings\/?$/,
   /*
@@ -82,7 +92,8 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/m\/stores(\/new)?\/?$/,
   /^\/m\/invoices\/[^/]+\/?$/,
-  /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,
+  // The list of past inventories is every one ever done: it reads no range either.
+  /^\/m\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
   /*
    * `/m/operations/inventory/count/new` is NOT here, and `P.countnew` does
    * carry `nodate: true`. The prototype rewrites every link to a view child
@@ -103,6 +114,20 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
 export function hasWindow(pathname: string): boolean {
   if (recordRoute(pathname) !== null) return false
   return !NO_WINDOW_ROUTES.some((r) => r.test(pathname))
+}
+
+/**
+ * Inventory's home and the five screens it opens carry their own store bar,
+ * just above the phone's tab bar (owner-approved 2026-12-07). On those the
+ * phone shell leaves its top bar off: its store button would be a second
+ * control for the same `?store=`, and those pages have no date range and their
+ * own back arrow in the head. The inventory walk, the one-item page and the
+ * list setup keep the shell's bar.
+ */
+const STORE_BAR_ROUTES = /^\/m\/count(\/(week|orders|waste|bought|missing))?\/?$/
+
+export function hasStoreBar(pathname: string): boolean {
+  return STORE_BAR_ROUTES.test(pathname)
 }
 
 /**
@@ -187,7 +212,7 @@ const PHONE_TRAILS: readonly {
   {
     match: /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,
     href: "/m/operations/inventory/counts",
-    label: "Stock counts",
+    label: "Past inventories",
   },
   {
     match: /^\/m\/operations\/vendors\/[^/]+\/?$/,

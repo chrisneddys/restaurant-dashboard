@@ -271,7 +271,7 @@ export function CountWalk({ data, base }: { data: WalkData; base: "/dashboard/co
         <div className="cw__foot cw__foot--col">
           <Link className="cw__btn cw__btn--primary" href={href(`/dashboard/count/orders?store=${data.store.id}`)}>See what to order next</Link>
           <div className="cw__foot">
-            <Link className="cw__btn" href={href(`/dashboard/count/report?store=${data.store.id}`)}>Where food went</Link>
+            <Link className="cw__btn" href={href(`/dashboard/count/missing?store=${data.store.id}`)}>Where food went</Link>
             <Link className="cw__btn" href={`${base}/waste?store=${data.store.id}&log=1`}>Log waste</Link>
           </div>
         </div>

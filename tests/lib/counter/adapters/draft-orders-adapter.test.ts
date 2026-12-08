@@ -41,7 +41,7 @@ vi.mock("@/lib/inventory/forecast-depletion", () => ({
   computeForecastShapedDepletion: vi.fn(async () => new Map()),
 }))
 
-import { getDraftOrderSectionPromises, loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
+import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 
 const DAY_MS = 86_400_000
@@ -136,7 +136,7 @@ describe("loadStoreDraft · what the shelf views read", () => {
     // Fries rolls forward from the older 90, and says so; bags has no count from before, so it reads nothing.
     expect(d.reads.get("ci_fries")).toEqual({ onHand: 90, countedAt: BEFORE, vendor: null })
     expect(d.reads.get("ci_bags")).toEqual({ onHand: null, countedAt: null, vendor: null })
-    expect(d.stock[0].counted).toBe("Counted 9 days ago")
+    expect(d.stock[0].counted).toBe("Inventory done 9 days ago")
     expect(d.stock[0].stale).toBe(true)
   })
 
@@ -146,22 +146,5 @@ describe("loadStoreDraft · what the shelf views read", () => {
     expect(long.reads.get("ci_fries")).toEqual(short.reads.get("ci_fries"))
     const cases = (d: typeof short) => Number(d.vendors.flatMap((v) => v.rows).find((r) => r.id === "ci_fries")?.order.split(" ")[0] ?? 0)
     expect(cases(long)).toBeGreaterThan(cases(short))
-  })
-})
-
-describe("the Order tab", () => {
-  it("drafts the store it shows and no other", async () => {
-    const s = await getDraftOrderSectionPromises({ accountId: "acct_ours", storeId: "store_a", coverDays: 4 }).drafts
-    if (s.status !== "ready" || !s.data) throw new Error("drafts did not load")
-    expect(s.data.store).toEqual({ id: "store_a", name: "Glendale", skip: false })
-    expect(s.data).not.toHaveProperty("summaries")
-    expect(h.loadContext).toHaveBeenCalledTimes(1)
-    expect(h.calls.filter((c) => c.model === "store" && c.method === "findFirst").map((c) => c.args.where?.id)).toEqual(["store_a"])
-  })
-
-  it("falls back to the account's first store for an id that is not ours", async () => {
-    const s = await getDraftOrderSectionPromises({ accountId: "acct_ours", storeId: "store_theirs", coverDays: 4 }).drafts
-    if (s.status !== "ready" || !s.data) throw new Error("drafts did not load")
-    expect(s.data.store.id).toBe("store_a")
   })
 })

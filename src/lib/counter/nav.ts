@@ -120,9 +120,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "invoices", label: "Invoices", href: "/dashboard/invoices", icon: "FileText" },
       // "Stock on hand" used to sit under this as a second rail item reading
-      // the same counts. It is gone: `/dashboard/operations/inventory` now
-      // redirects to Inventory's Shelf (`src/proxy.ts`), and its past-counts
-      // pages are Inventory's "Past counts" tab.
+      // the same inventories. It is gone: `/dashboard/operations/inventory`
+      // now redirects to Inventory's Items tab (`src/proxy.ts`), and its
+      // past-inventories pages are reached from Items and Missing.
       { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
       { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
       { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck" },
@@ -191,6 +191,8 @@ export function isActive(item: NavItem, pathname: string): boolean {
 export interface SubNavItem {
   label: string
   href: string
+  /** Other paths this tab is lit on: pages reached from it that are not tabs themselves. */
+  also?: readonly string[]
 }
 
 /**
@@ -225,22 +227,24 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * Inventory — what to order first, then the shelf line by line, the draft
- * order, waste, and where food went. Two pages hang off these and are not
- * tabs: the count itself (`/dashboard/count/walk`, opened by the pinned
- * "Count <store>" button) and "Sizes & list" (`/dashboard/count/setup`,
- * reached from Shelf and from every "Set sizes" button).
+ * Inventory has no tabs (owner-approved 2026-12-07; DESIGN.md "Page layout",
+ * "Home list"). `/dashboard/count` is a home list: a tile per store and four
+ * lines, each opening its own screen (`/count/orders`, `/count/bought`,
+ * `/count/missing`, `/count/waste`), with This week at `/count/week`.
+ *
+ * Pages that hang off the section and are not on the list: the inventory
+ * itself (`/dashboard/count/walk`), "Sizes and list" (`/dashboard/count/setup`),
+ * one item's page, and every past inventory (`PAST_COUNTS_HREF`). They carry
+ * one way back, `INVENTORY_TABS`.
+ *
+ * The five tabs (Summary, Order, Waste, Missing, Items) and the six before
+ * them forward to where their content went (`src/proxy.ts`).
  */
-export const COUNT_TABS: readonly SubNavItem[] = [
-  { label: "Overview", href: "/dashboard/count" },
-  { label: "Shelf", href: "/dashboard/count/shelf" },
-  { label: "Order", href: "/dashboard/count/orders" },
-  { label: "Waste", href: "/dashboard/count/waste" },
-  { label: "Count report", href: "/dashboard/count/report" },
-  // Every count, open and finished, and each one line by line. It was a tab
-  // of "Stock on hand" and was kept when that page folded into this one.
-  { label: "Past counts", href: "/dashboard/operations/inventory/counts" },
-] as const
+/** Every past inventory, open and finished, and each one line by line. Reached from Not accounted for. */
+export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
+
+/** The way back to Inventory's home, for the pages that hang off the section. One link, not a tab bar. */
+export const INVENTORY_BACK: SubNavItem = { label: "‹ Inventory", href: "/dashboard/count" }
 
 /** Invoices — the worklist, the full list, and what the prices did. */
 export const INVOICES_TABS: readonly SubNavItem[] = [
@@ -321,12 +325,13 @@ export const VENDOR_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * The past-counts pages under `/dashboard/operations/inventory/` carry
- * Inventory's own bar. They used to carry "On hand · Counts · Start a count",
- * a second family with a second way to start a count; "Stock on hand" now
- * redirects to the Shelf and "Start a count" to the count walk (`src/proxy.ts`).
+ * The past-inventory pages under `/dashboard/operations/inventory/` carry
+ * Inventory's way back. They used to carry "On hand · Counts · Start a count",
+ * a second family with a second way to start one; "Stock on hand" now
+ * redirects to Inventory and "Start a count" to the inventory walk
+ * (`src/proxy.ts`).
  */
-export const INVENTORY_TABS: readonly SubNavItem[] = COUNT_TABS
+export const INVENTORY_TABS: readonly SubNavItem[] = [INVENTORY_BACK]
 
 /**
  * The Menu family's four views.
@@ -374,7 +379,7 @@ export function menuTab(label: "Catalog" | "Profit" | "Mix"): SubNavItem {
 // (Menu › Items) keeps its desk href rather than pointing at an `/m` route
 // that does not exist.
 const toPhone = (items: readonly SubNavItem[]): readonly SubNavItem[] =>
-  items.map((t) => ({ label: t.label, href: phoneHref(t.href) }))
+  items.map((t) => ({ label: t.label, href: phoneHref(t.href), ...(t.also ? { also: t.also.map(phoneHref) } : {}) }))
 
 export const PHONE_ALERT_TABS = toPhone(ALERT_TABS)
 export const PHONE_INGREDIENT_TABS = toPhone(INGREDIENT_TABS)

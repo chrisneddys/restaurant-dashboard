@@ -12,7 +12,7 @@ import { useKeepPlace } from "./use-keep-place"
 import type { SwitchableStore } from "./store-switcher"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { askHref, ASK_PHONE_ROUTE } from "@/lib/counter/ask-context"
-import { hasWindow, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
+import { hasStoreBar, hasWindow, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
 import type { ComparisonId, DateRange, PresetId } from "@/lib/counter/date-range"
 
 /**
@@ -198,7 +198,7 @@ export function PhoneShell({
       {/* The store and the range, in the prototype's own phone chrome. Outside
           `.mscroll`, and so outside the fidelity surface — which is why it
           went missing without a gate noticing. */}
-      {Array.isArray(stores) ? (
+      {hasStoreBar(pathname) ? null : Array.isArray(stores) ? (
         <MTop stores={stores} {...top} />
       ) : (
         <Suspense fallback={<MTop stores={[]} storesPending {...top} />}>

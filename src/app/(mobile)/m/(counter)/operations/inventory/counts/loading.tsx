@@ -7,7 +7,7 @@ import { loading } from "@/lib/counter/section-data"
 export default function MobileCountsLoading() {
   return (
     <>
-      <Section bare title="Stock counts" data={loading()}>
+      <Section bare title="Past inventories" data={loading()}>
         {() => null}
       </Section>
       <Section bare title="The figures" data={loading()}>

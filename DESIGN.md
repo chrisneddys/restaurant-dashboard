@@ -436,7 +436,13 @@ own motion, so a page built from them gets it with no page code:
 - **Duration tokens** in `counter.css`: `--ct-dur-tap` (80ms, a press),
   `--ct-dur-quick` (160ms, a colour change), `--ct-dur-rise` (220ms, a block
   arriving), `--ct-dur-step` (36ms between blocks), `--ct-dur-leave` (260ms, a
-  done row leaving). One `prefers-reduced-motion` rule sets them all to 0, so
+  done row leaving). Inventory's home list has four of its own, set by the
+  owner with the mock-up on 2026-12-07: `--ct-dur-inv-rise` (200ms, a block
+  arriving) and `--ct-dur-inv-step` (40ms between them), `--ct-dur-grow`
+  (450ms, a bar or ring growing once when it first draws; never again on a
+  refresh) and `--ct-dur-sheet` (240ms, a desk sheet opening), plus
+  `--ct-dur-pulse` (1200ms, a loading placeholder's breath, the one thing
+  that repeats). On those screens figures do not count up. One `prefers-reduced-motion` rule sets them all to 0, so
   the CSS needs no per-rule media query. A test fails if a token is missed.
 - **Arrival:** `.cu-stack` children rise in reading order; status pills pop
   in after the sentence; `BigNumber` counts up to its text (first render is
@@ -773,6 +779,40 @@ shared `Tabs` block (`@/components/counter/ui`): at most five tabs, short
 one- or two-word labels, the first tab is the summary. Tabs are links
 (`href` with `?tab=`), so reload, back and a shared link land on the same
 tab. Each tab follows this rule again on its own.
+
+**2a. Or a home list (owner-approved for Inventory, 2026-12-07).** A
+section's first screen may replace its tab bar with a **home list**: the
+answer block (Inventory's is a tile per store and one "Do first" line), then
+at most **five lines** (`HomeList` / `HomeLine` in `@/components/counter/ui`).
+Each line carries **its own answer** in plain words (a figure and one line
+under it, with a "how sure" tag, `Rough figure` or `Can't tell yet`, when the
+figure is not exact) and **opens one screen**. That screen is its own route
+(so reload, back and a shared link land on it with the same `?store=`), has a
+back arrow to the list, and obeys rules 2 to 7 on its own: it does not get a
+second list or tabs of its own to hide length. A line may carry one button
+beside it (Inventory's "Log waste"). The list is the summary, so a line with
+nothing to say ("Open reports") does not belong on it, and a sixth line means
+the section needs rethinking, not a longer list. Each line streams on its own
+and holds its space while it loads (`HomeLine loading`, rule 9).
+
+This is not a way round rule 2. The owner looked at Inventory's five tabs and
+at this, on a phone, and picked this ("looks much better lets do this"); use
+it where a section's parts each have one answer worth reading before the tap,
+and keep tabs where they are views of one thing. `npm run tokens` fails a
+`<HomeList>` holding more than five lines or blocks (`home-list-too-long`) and
+one that maps over a list, whose length it cannot see
+(`home-list-not-written-out`); blocks outside the list still count toward
+`page-too-long`. A home list's blocks rise and its bars and rings grow once
+in a visit, the first time a screen's figures arrive, and not on a reload or
+a step back.
+
+A page with a home list picks its store with the **store bar** (`StoreBar` in
+`@/components/counter`): All and each store by its short name, just above the
+phone's tab bar and in the page head on the desk. It writes the same `?store=`
+the shell's picker writes, without a trip to the server (every store's
+figures are already loaded), and on the phone the shell leaves its own top
+bar off those screens (`hasStoreBar` in `route-shape.ts`) so there is one
+store control, not two.
 
 **3. A fold holds one thing.** `Fold` is for one secondary thing — "How
 this is worked out", the full statement, edit history — never "the rest of

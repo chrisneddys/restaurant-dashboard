@@ -112,28 +112,28 @@ export function useCountEntry(entry: CountSessionEntry) {
     startFinishing(async () => {
       const results = await Promise.all(entry.rows.map(commit))
       if (results.some((ok) => !ok)) {
-        setFinishError("Some quantities were not saved. Check them before closing the count.")
+        setFinishError("Some quantities were not saved. Check them before closing the inventory.")
         return
       }
       try {
         const result = await finishStockCount(entry.countId)
         if (!result.ok) {
-          setFinishError("The count could not be closed. Please try again.")
+          setFinishError("The inventory could not be closed. Please try again.")
           return
         }
         // No router.refresh(): finishStockCount revalidates the inventory pages, this one included.
       } catch {
-        setFinishError("The count could not be closed. Please try again.")
+        setFinishError("The inventory could not be closed. Please try again.")
       }
     })
   }
 
   /** What the closing button says, which is three different things. */
   const finishLabel = !entry.open
-    ? "This count is closed"
+    ? "This inventory is closed"
     : finishing
       ? "Closing…"
-      : "Finish this count"
+      : "Finish this inventory"
 
   return { values, saved, setValue, commit, finish, finishing, finishLabel, finishError }
 }

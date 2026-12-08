@@ -134,6 +134,8 @@ export { MTabs } from "./shell/m-tabs"
 export { useOnPhone, useSurfaceHref } from "./shell/use-surface"
 export { MDateSheet, type MDateSheetProps } from "./shell/m-date-sheet"
 export { PhoneSheet } from "./shell/phone-sheet"
+export { StoreBar, StoreBarStores, StoreNames, type StoreBarFigure, type StoreBarProps } from "./shell/store-bar"
+export { ModalDialog } from "./modal-dialog"
 
 export { useEntry, ENTRY_STAGGER_MS, ENTRY_DURATION_MS, ENTRY_TOTAL_MS } from "./motion/use-entry"
 export { useCountUp, COUNT_UP_MS } from "./motion/use-count-up"

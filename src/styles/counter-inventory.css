@@ -40,14 +40,14 @@
 }
 
 /* The desk on a narrow window (a phone browser on the desk URL, a split
-   screen): the page head may be narrower than its six tabs, which then sit in
-   two rows of three the way they do in the phone shell rather than push the
-   page sideways. */
+   screen): the page head may be narrower than its five tabs, which then share
+   one row of five equal tracks the way they do in the phone shell rather than
+   push the page sideways. */
 @media (max-width:760px){
   .screen > .pagehead:has(.seg[aria-label="Inventory sections"]){min-width:0}
   .screen > .pagehead .phactions:has(> .seg[aria-label="Inventory sections"]){width:100%;margin-left:0}
-  .screen > .pagehead .seg[aria-label="Inventory sections"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
-  .screen > .pagehead .seg[aria-label="Inventory sections"] > *{padding-left:4px;padding-right:4px;text-align:center;justify-content:center}
+  .screen > .pagehead .seg[aria-label="Inventory sections"]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;box-sizing:border-box}
+  .screen > .pagehead .seg[aria-label="Inventory sections"] > *{min-height:44px;padding-left:2px;padding-right:2px;text-align:center;justify-content:center;display:flex;align-items:center;white-space:nowrap}
 }
 
 /* ---------- shared pieces ---------- */
@@ -62,6 +62,8 @@
 .iv-link{font-size:.8125rem;font-weight:600;color:var(--accent);text-decoration:none}
 @media (hover:hover){.iv-link:hover{text-decoration:underline}}
 .iv-quiet{margin:0;font-size:.8125rem;color:var(--ink-2)}
+/* A link that stands alone under a page: a full 44px to tap. */
+.iv-link--tap{display:inline-flex;align-items:center;min-height:44px}
 .iv-note{margin:0;font-size:.78125rem;color:var(--ink-2);padding:9px 12px;border-top:1px solid var(--line)}
 .iv-fresh{margin:0;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:.78125rem;color:var(--ink-2)}
 .iv-btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.875rem;padding:6px 14px;border-radius:var(--r);

@@ -44,6 +44,16 @@ function wallClockAsUtc(instant: Date): number {
 }
 
 /**
+ * An instant as the restaurant's wall clock, in the encoding
+ * `OtterOrder.referenceTimeLocal` stores (local time written as if UTC). For
+ * comparing a real timestamp, such as when a count was finished, with order
+ * times.
+ */
+export function businessWallClock(instant: Date): Date {
+  return new Date(wallClockAsUtc(instant) + instant.getUTCMilliseconds())
+}
+
+/**
  * The instant a business day starts (local midnight), from a date in the
  * @db.Date encoding (`YYYY-MM-DDT00:00:00Z`). For filtering real timestamps
  * such as `InventoryAdjustment.occurredAt`, which `toQueryBounds` cannot do:

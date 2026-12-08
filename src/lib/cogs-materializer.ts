@@ -20,6 +20,7 @@ import {
 } from "@/lib/container-packaging"
 import { CogsStatus, Prisma } from "@/generated/prisma/client"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
+import { removalWord, removalWordPattern } from "@/lib/removal-words"
 
 /** One day's modifier usage, aggregated by parent item name. */
 export type ModifierUsage = {
@@ -59,31 +60,16 @@ export type RemovalMatch = {
  * parent's line names ("cheese" matches "american cheese yellow 160").
  */
 export function removalMatchFor(result: RecipeCostResult): RemovalMatch | null {
-  const m = /^\s*mod:\s*(?:remove|no)\s+(.+?)\s*$/i.exec(result.itemName)
-  if (!m) return null
+  const token = removalWord(result.itemName)
+  if (token === null) return null
   const ingredientIds = result.lines.filter((l) => l.kind === "ingredient").map((l) => l.refId)
-  const token = m[1].toLowerCase()
   return { ingredientIds, token: ingredientIds.length > 0 ? null : token }
 }
 
 function lineMatches(line: RecipeCostLine, match: RemovalMatch): boolean {
   if (line.kind !== "ingredient") return false
   if (match.ingredientIds.length > 0) return match.ingredientIds.includes(line.refId)
-  return match.token !== null && tokenPattern(match.token).test(line.name)
-}
-
-/**
- * The removal's word as a WHOLE word, singular or plural: "pickles" matches
- * "pickle chips", "fries" matches "fries", and "ice" does not match "rice" nor
- * "ham" "hamburger". A substring test credited all of those.
- */
-function tokenPattern(token: string): RegExp {
-  const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const stems = new Set(
-    [token, token.replace(/s$/, ""), token.replace(/es$/, "")].filter((w) => w.length > 1),
-  )
-  const alt = [...stems].map(escape).join("|")
-  return new RegExp(`\\b(?:${alt})(?:es|s)?\\b`, "i")
+  return match.token !== null && removalWordPattern(match.token).test(line.name)
 }
 
 /**

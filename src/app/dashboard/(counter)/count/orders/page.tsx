@@ -1,31 +1,26 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getDraftOrderSectionPromises } from "@/lib/counter/adapters/draft-orders"
-import { getInventorySwitcherSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
-import { parseCoverDays } from "@/lib/counter/draft-orders"
-import { OrdersClient } from "./orders-client"
+import { getInventoryOrderSectionPromises } from "@/lib/counter/adapters/inventory-home"
+import { OrderClient } from "./order-client"
 
 export const dynamic = "force-dynamic"
 
-/** Count & waste — Restock: stock per store and draft orders per vendor. */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; cover?: string }> }) {
+/**
+ * Inventory — To order: what each store needs on its next order, vendor by vendor.
+ * Owners only. The store in `?store=` is picked on the page from the one
+ * all-stores load; the account is the boundary.
+ */
+export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
-  const sp = await searchParams
 
-  // The switcher counts "N to order" from the draft at the cover shown here,
-  // so the cell for this store and the draft under it are the same build.
-  const coverDays = parseCoverDays(sp.cover)
-  const sections = {
-    ...getDraftOrderSectionPromises({ accountId: session.user.accountId, storeId: sp.store, coverDays }),
-    ...getInventorySwitcherSectionPromises({ accountId: session.user.accountId, coverDays }),
-  }
+  const sections = getInventoryOrderSectionPromises({ accountId: session.user.accountId })
 
   return (
     <>
-      <OrdersClient sections={sections} />
+      <OrderClient sections={sections} />
       <span hidden data-perf-ready="/dashboard/count/orders" />
     </>
   )

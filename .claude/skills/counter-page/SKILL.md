@@ -21,6 +21,13 @@ and ~40 other pages had the same shape (a short plain top, then an
    blocks on the first tab. Group everything else into at most five tabs
    with one- or two-word names. If a group has no name an owner would tap,
    delete it rather than fold it.
+   Or, where each part has one answer worth reading before the tap, a
+   **home list** in place of the tab bar (DESIGN.md "Page layout" 2a,
+   owner-approved for Inventory 2026-12-07): the answer block, then at most
+   five `HomeLine`s. Each line carries its own answer and a "how sure" tag,
+   and opens one screen on its own route with a back arrow; that screen
+   follows this checklist again and gets no list or tabs of its own. The
+   store is picked with `StoreBar`, not a second in-page row.
 3. For each list: what are the top 5–8 rows, and where does "Show all"
    go?
 4. Phone: the same tabs in the same order, rows as stacked cards. Will
@@ -36,6 +43,12 @@ building. The owner reviews mocks before builds.
   ("Waiting on Harri"), never $0 or 0.0 h.
 - Tabs: shared `Tabs` from `@/components/counter/ui`, as links with
   `?tab=` so reload, back and shared links keep the tab.
+- Home list instead: `HomeList` / `HomeLine` from `@/components/counter/ui`,
+  one streamed `Section` per line with `placeholder={<HomeLine … loading />}`
+  so the line holds its space; `StoreBar` from `@/components/counter` for the
+  store (it writes `?store=`), and a `layout.tsx` for the section that hands
+  it the store list (`StoreBarStores`). `src/app/dashboard/(counter)/count/`
+  is the worked example.
 - `Fold` only for one secondary thing ("How this is worked out", the full
   statement). Never "Every figure, as before".
 - `NeedsYou` collapsed, at most three groups, one fix button each.
@@ -49,7 +62,8 @@ building. The owner reviews mocks before builds.
 
 ## Check
 
-- `npm run tokens`. `page-too-long` and `fold-holds-a-page` fail the build.
+- `npm run tokens`. `page-too-long`, `fold-holds-a-page` and
+  `home-list-too-long` (a sixth line) fail the build.
   Never add a file to `KNOWN` in `scripts/page-layout-lint.ts` to get
   green. If you fixed a listed page, delete its line (the check tells you
   with `page-layout-known-stale`).
@@ -67,6 +81,7 @@ building. The owner reviews mocks before builds.
 Page layout (DESIGN.md "Page layout")
 - Question: …
 - Tabs: Summary (answer + N blocks) · … · …
+  (or: Home list: … · … · …, each line's answer and the screen it opens)
 - Lists capped: … (top N, Show all)
 - Folds: … (one thing each)
 - Phone: same tabs; longest tab ≈ … px at 390 wide / not measured

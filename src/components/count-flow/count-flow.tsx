@@ -60,6 +60,7 @@ export function CountFlow({
   doneExtra,
   emptyExtra,
   onSignedOut,
+  startAtReview = false,
 }: {
   t: Tx
   firstName: string
@@ -71,11 +72,13 @@ export function CountFlow({
   emptyExtra?: ReactNode
   /** The pass or session no longer works; the caller shows its own sign-in. */
   onSignedOut: () => void
+  /** Open on the last step, the review before sending, when an inventory is already open: the owner's "Finish it". */
+  startAtReview?: boolean
 }) {
   const [items, setItems] = useState(initial.items)
   const [saved, setSaved] = useState<Record<string, number[]>>(() => savedOf(initial))
   const [countId, setCountId] = useState<string | null>(initial.countId)
-  const [screen, setScreen] = useState<Screen>({ kind: "list" })
+  const [screen, setScreen] = useState<Screen>(startAtReview && initial.countId ? { kind: "review" } : { kind: "list" })
   const [notice, setNotice] = useState("")
   const [weekDone, setWeekDone] = useState(initial.weekDone ?? null)
   // The room whose tab is open, and the item the person was last on: the

@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
 
@@ -43,8 +44,12 @@ export type RecipeGraph = Map<string, RecipeLine[]>
  * quadratic when the dashboard walks every recipe for every ingredient. Sixty
  * recipes fit comfortably in memory, so the batched readers hoist this once and
  * traverse with `walkRecipeForIngredientSync`.
+ *
+ * Once per request (React `cache()`): a page that drafts an order and reads
+ * the shelf for three stores asked for the same forest eight times. The map
+ * is read, never written, by everything that takes it.
  */
-export async function loadRecipeGraph(accountId: string): Promise<RecipeGraph> {
+export const loadRecipeGraph = cache(async (accountId: string): Promise<RecipeGraph> => {
   const recipes = await prisma.recipe.findMany({
     where: { accountId },
     select: {
@@ -60,7 +65,7 @@ export async function loadRecipeGraph(accountId: string): Promise<RecipeGraph> {
     },
   })
   return new Map(recipes.map((r) => [r.id, r.ingredients]))
-}
+})
 
 /**
  * Same traversal as `walkRecipeForIngredient`, against a preloaded graph.

@@ -58,7 +58,7 @@ function PhoneCountEntry({ entry }: { entry: CountSessionEntry }) {
                 inputMode="decimal"
                 disabled={!entry.open || finishing}
                 value={values[r.ingredientId] ?? ""}
-                aria-label={`${r.name} counted, in ${r.unit}`}
+                aria-label={`${r.name} entered, in ${r.unit}`}
                 placeholder={r.unit}
                 onChange={(e) => setValue(r.ingredientId, e.target.value)}
                 onBlur={() => commit(r)}
@@ -122,7 +122,7 @@ export function CounterPhoneCountSessionClient({
       {/* Above "What was counted", not below it: the box you are filling in
           comes before the record of what you already filled in. */}
       <Section
-        title="Count the shelf"
+        title="Do the inventory"
         meta={(e) => e.meta}
         data={sections.entry}
         pending={pending}
@@ -130,7 +130,7 @@ export function CounterPhoneCountSessionClient({
         {(e) => <PhoneCountEntry entry={e} />}
       </Section>
 
-      <Section title="What was counted" meta={(l) => l.meta} data={sections.lines} pending={pending}>
+      <Section title="What was entered" meta={(l) => l.meta} data={sections.lines} pending={pending}>
         {(l) => (
           <>
             <MList rows={l.phoneRows} />

@@ -1,26 +1,32 @@
 import { describe, it, expect } from "vitest"
 import {
   NAV_GROUPS, navById, isActive, type NavId,
-  COUNT_TABS, CHECKS_TABS, INVOICES_TABS, INGREDIENT_TABS, INVENTORY_TABS,
+  CHECKS_TABS, INVOICES_TABS, INGREDIENT_TABS, INVENTORY_BACK, INVENTORY_TABS, PAST_COUNTS_HREF,
 } from "@/lib/counter/nav"
 
 describe("one door per destination", () => {
   it("lights Inventory on the past-counts pages that used to be Stock on hand's", () => {
-    expect(isActive(navById("count"), "/dashboard/count/shelf")).toBe(true)
-    expect(isActive(navById("count"), "/dashboard/operations/inventory/counts")).toBe(true)
+    expect(isActive(navById("count"), "/dashboard/count/items")).toBe(true)
+    expect(isActive(navById("count"), PAST_COUNTS_HREF)).toBe(true)
     expect(isActive(navById("count"), "/dashboard/operations/vendors")).toBe(false)
   })
 
   it("names no two tabs the same across the families an owner moves between", () => {
-    const labels = [...COUNT_TABS, ...CHECKS_TABS, ...INVOICES_TABS, ...INGREDIENT_TABS].map((t) => t.label)
-    expect(labels).toEqual(expect.arrayContaining(["Count report", "Checks report", "Price changes", "Ingredient prices"]))
+    const labels = [...INVENTORY_TABS, ...CHECKS_TABS, ...INVOICES_TABS, ...INGREDIENT_TABS].map((t) => t.label)
+    expect(labels).toEqual(expect.arrayContaining(["Checks report", "Price changes", "Ingredient prices"]))
     // Overview and Today are each family's landing tab and read fine twice.
     const named = labels.filter((l) => l !== "Overview" && l !== "Today")
     expect(new Set(named).size).toBe(named.length)
   })
 
-  it("offers one way to start a count", () => {
-    expect([...COUNT_TABS, ...INVENTORY_TABS].some((t) => t.href.includes("/count/new"))).toBe(false)
+  it("gives Inventory no tabs: the pages that hang off it carry one way back to its home", () => {
+    expect(INVENTORY_TABS).toEqual([INVENTORY_BACK])
+    expect(INVENTORY_BACK.href).toBe("/dashboard/count")
+    expect(INVENTORY_TABS.some((t) => t.href === PAST_COUNTS_HREF)).toBe(false)
+  })
+
+  it("offers one way to start an inventory", () => {
+    expect(INVENTORY_TABS.some((t) => t.href.includes("/count/new"))).toBe(false)
   })
 })
 

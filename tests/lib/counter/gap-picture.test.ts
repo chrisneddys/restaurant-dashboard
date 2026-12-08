@@ -3,26 +3,50 @@
 // by-store comparison and the one-item page.
 
 import { describe, it, expect } from "vitest"
-import { biggestShort, gapBars, gapChange, gapCoverage, gapHeadline, gapMatches, gapVerdict } from "@/lib/counter/gap-picture"
+import { biggestShort, gapBars, gapCantTell, gapChange, gapCoverage, gapHeadline, gapMatches, gapTotals, gapVerdict } from "@/lib/counter/gap-picture"
 
 describe("gapHeadline", () => {
   it("adds the shortages only: an extra is never netted against them", () => {
-    expect(gapHeadline([{ missingDollars: 50 }, { missingDollars: -200 }, { missingDollars: 12.5 }])).toEqual({
+    expect(gapHeadline([{ missingDollars: 50, untold: false }, { missingDollars: -200, untold: false }, { missingDollars: 12.5, untold: false }])).toEqual({
       items: 3, unpriced: 0, missingDollars: 62.5,
     })
   })
 
   it("leaves an item with no price out, and says how many", () => {
-    expect(gapHeadline([{ missingDollars: 50 }, { missingDollars: null }])).toEqual({ items: 2, unpriced: 1, missingDollars: 50 })
+    expect(gapHeadline([{ missingDollars: 50, untold: false }, { missingDollars: null, untold: false }])).toEqual({ items: 2, unpriced: 1, missingDollars: 50 })
   })
 
   it("is an unknown, not $0, when nothing was compared or nothing compared has a price", () => {
     expect(gapHeadline([]).missingDollars).toBeNull()
-    expect(gapHeadline([{ missingDollars: null }, { missingDollars: null }])).toEqual({ items: 2, unpriced: 2, missingDollars: null })
+    expect(gapHeadline([{ missingDollars: null, untold: false }, { missingDollars: null, untold: false }])).toEqual({ items: 2, unpriced: 2, missingDollars: null })
   })
 
   it("is a real $0 when everything compared is priced and nothing is short", () => {
-    expect(gapHeadline([{ missingDollars: 0 }, { missingDollars: -4 }]).missingDollars).toBe(0)
+    expect(gapHeadline([{ missingDollars: 0, untold: false }, { missingDollars: -4, untold: false }]).missingDollars).toBe(0)
+  })
+})
+
+describe("gapTotals: the one rule for a row whose expected amount is below zero", () => {
+  const row = (ingredientId: string, missingDollars: number | null, untold = false) => ({ ingredientId, missingDollars, untold })
+  it("calls it can't tell when more was used than the app knows came in", () => {
+    expect(gapCantTell({ should: -1303 })).toBe(true)
+    expect(gapCantTell({ should: 0 })).toBe(false)
+    expect(gapCantTell({ should: 12 })).toBe(false)
+  })
+
+  it("leaves it out of both the short and the more-than-expected figures, and says how many", () => {
+    // 20 oz cups at Hollywood: expected −1,303, found 2,100, so $135.45 "more" built on a negative amount.
+    const rows = [{ missingDollars: 50, untold: false }, { missingDollars: -40, untold: false }, { missingDollars: -135.45, untold: true }]
+    expect(gapTotals(rows)).toEqual({ shortDollars: 50, shortItems: 1, extraDollars: 40, compared: 2, leftOut: 1 })
+    expect(gapHeadline(rows)).toEqual({ items: 2, unpriced: 0, missingDollars: 50 })
+  })
+
+  it("is an unknown, not $0, when every row is left out", () => {
+    expect(gapTotals([{ missingDollars: -5, untold: true }]).shortDollars).toBeNull()
+  })
+
+  it("is in neither side of a comparison with the pair before", () => {
+    expect(gapChange([row("a", 10), row("b", -99, true)], [row("a", 10), row("b", 50)])).toEqual({ kind: "same", items: 1, sameItems: false })
   })
 })
 
@@ -79,7 +103,7 @@ describe("gapCoverage", () => {
 })
 
 describe("gapChange", () => {
-  const row = (ingredientId: string, missingDollars: number | null) => ({ ingredientId, missingDollars })
+  const row = (ingredientId: string, missingDollars: number | null, untold = false) => ({ ingredientId, missingDollars, untold })
 
   it("compares the two pairs outright when they compared the same items", () => {
     const now = [row("a", 30), row("b", -5), row("c", 10)]
@@ -115,7 +139,7 @@ describe("gapChange", () => {
 })
 
 describe("biggestShort", () => {
-  const row = (name: string, should: number, counted: number, cost: number) => ({ name, should, counted, missing: should - counted, missingDollars: (should - counted) * cost })
+  const row = (name: string, should: number, counted: number, cost: number) => ({ name, should, counted, missing: should - counted, missingDollars: (should - counted) * cost, untold: false })
 
   it("names only rows the list calls short, biggest first", () => {
     const rows = [

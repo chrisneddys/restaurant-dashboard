@@ -10,7 +10,7 @@ export default function CountSessionLoading() {
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="What was counted" data={loading()} pad={false}>
+      <Section title="What was entered" data={loading()} pad={false}>
         {() => null}
       </Section>
       <Section title="Variance" data={loading()}>

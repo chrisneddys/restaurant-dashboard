@@ -177,7 +177,6 @@ export type ShelfData = SwitcherData & {
 }
 
 export type ShelfSections = { shelf: SectionData<ShelfData | null> }
-export type SwitcherSections = { switcher: SectionData<SwitcherData | null> }
 
 export type CountLine = {
   canonicalIngredientId: string
@@ -339,7 +338,7 @@ export function buildShelfLines(input: {
       notValued = `${stop.unsized}: no size set yet`
     } else if (recount) {
       notValuedWhy = "boxes"
-      notValued = "A size or a box was changed after this count"
+      notValued = "A size or a box was changed after this inventory"
     } else if (stop && cost == null) {
       notValuedWhy = "price"
       notValued = "No price on file yet"
@@ -352,18 +351,18 @@ export function buildShelfLines(input: {
     const from = vendor ? ` from ${vendor}` : ""
     const notes: string[] = []
     if (!line) {
-      notes.push(input.skip ? "Not on a count from before the last 7 days" : lastCountAt ? "Never on a finished count" : "No finished count yet")
+      notes.push(input.skip ? "Not on an inventory from before the last 7 days" : lastCountAt ? "Never on a finished inventory" : "No finished inventory yet")
     } else {
-      if (carried === "other") notes.push(noBoxes ? `Counted with ${firstArea}` : `A size or a box was changed after this count: its amount is with ${firstArea}`)
-      else if (carried === "first" && !noBoxes) notes.push("A size or a box was changed after this count, so this is the total saved then")
-      else if (absent) notes.push("Not on this count: added or changed since")
+      if (carried === "other") notes.push(noBoxes ? `Its amount is with ${firstArea}` : `A size or a box was changed after this inventory: its amount is with ${firstArea}`)
+      else if (carried === "first" && !noBoxes) notes.push("A size or a box was changed after this inventory, so this is the total saved then")
+      else if (absent) notes.push("Not on this inventory: added or changed since")
       if (state === "out") {
-        if (belowZero) notes.push("On hand reads below zero since the count. A delivery may not be invoiced yet. Count it again")
+        if (belowZero) notes.push("On hand reads below zero since the inventory. A delivery may not be invoiced yet. Do it again")
         else if (order) notes.push(`Draft order: ${order}${from}`)
         else if (stock) notes.push("No draft yet")
         else {
           const why = `nothing on the menu uses it, so the app can't size an order${vendor ? `. Last${from}` : ""}`
-          notes.push(line.qtyInRecipeUnit > 0 ? `Everything counted has been logged off since. No draft: ${why}` : `No draft yet: ${why}`)
+          notes.push(line.qtyInRecipeUnit > 0 ? `Everything on the inventory has been logged off since. No draft: ${why}` : `No draft yet: ${why}`)
         }
       } else if ((state === "order_now" || state === "order_soon") && order) {
         notes.push(`Draft order: ${order}${from}`)
@@ -371,13 +370,13 @@ export function buildShelfLines(input: {
       if (partial) {
         // A box with no size on this very stop is already said by `notValued`.
         if (stop?.unsized) {
-          if (fromOlder) notes.push("The latest count has a box with no size yet")
+          if (fromOlder) notes.push("The latest inventory has a box with no size yet")
         } else if (r?.unsizedNow) notes.push("Another shelf of this item has a box with no size yet")
         // Every box of the item has a size today, so the count can be redone whole.
-        else notes.push(recount ? "Sized after this count. Count it again" : "This count had a box with no size. Count it again")
-        if (fromOlder) notes.push(read?.countedAt ? `Read from the ${dayLabel(read.countedAt)} count` : "Read from the count before")
+        else notes.push(recount ? "Sized after this inventory. Do it again" : "This inventory had a box with no size. Do it again")
+        if (fromOlder) notes.push(read?.countedAt ? `Read from the ${dayLabel(read.countedAt)} inventory` : "Read from the inventory before")
       } else if (state === "cant_tell") {
-        notes.push(belowZero ? "On hand reads below zero. Count it again" : "No count the draft order can start from")
+        notes.push(belowZero ? "On hand reads below zero. Do the inventory again" : "No inventory the draft order can start from")
       }
     }
 
@@ -405,9 +404,10 @@ export function buildShelfLines(input: {
       name: plainName(ing.name),
       area: it.area,
       state,
+      // "Order soon", never the draft's "Order by <day>": that day is worked
+      // out from an assumed delivery time, not one the app knows.
       stateText:
-        state === "order_soon" && drafted ? drafted.row.when
-        : state === "cant_tell" && stop?.unsized ? "Not valued yet"
+        state === "cant_tell" && stop?.unsized ? "Not valued yet"
         : state === "in_stock" ? "In stock"
         : SHELF_STATE_LABEL[state],
       typed: stop?.typed ?? null,
@@ -579,9 +579,9 @@ export function lastCountsSay(shelves: Array<Pick<StoreShelf, "name" | "lastCoun
   const old = shelves.filter((s) => s.lastCount?.stale)
   const none = shelves.filter((s) => !s.lastCount)
   const parts: string[] = []
-  if (fresh.length) parts.push(`Recent count: ${fresh.map(dated).join(", ")}.`)
-  if (old.length) parts.push(`Old count: ${old.map(dated).join(", ")}.`)
-  if (none.length) parts.push(`Not counted yet: ${none.map((s) => s.name).join(", ")}.`)
+  if (fresh.length) parts.push(`Recent inventory: ${fresh.map(dated).join(", ")}.`)
+  if (old.length) parts.push(`Old inventory: ${old.map(dated).join(", ")}.`)
+  if (none.length) parts.push(`No inventory yet: ${none.map((s) => s.name).join(", ")}.`)
   return parts.join(" ")
 }
 
@@ -621,16 +621,3 @@ export function getInventoryShelfSectionPromises(opts: { accountId: string; stor
  * the cover it is showing, so the cell for a store and the draft under it are
  * one build of one draft.
  */
-export function getInventorySwitcherSectionPromises(opts: { accountId: string; coverDays?: number }): StreamedSections<SwitcherSections> {
-  return {
-    switcher: guardSection(
-      classify(async (): Promise<SwitcherData | null> => {
-        const stores = await loadStores(opts.accountId)
-        if (stores.length === 0) return null
-        const lines = await Promise.all(stores.map((s) => loadStoreLines(opts.accountId, s.id, opts.coverDays ?? DEFAULT_COVER_DAYS)))
-        return switcherOf(stores.map((s, i) => ({ id: s.id, name: s.name, toOrder: lines[i].toOrder })))
-      }, { retryAction: "count.switcher", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.switcher",
-    ),
-  }
-}

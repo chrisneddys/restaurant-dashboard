@@ -39,8 +39,6 @@ export const STALE_COUNT_DAYS = 7
 /** "Skip this week's count" ignores counts newer than this. */
 const SKIP_WINDOW_DAYS = 7
 
-export type DraftStore = { id: string; name: string; skip: boolean }
-
 export type DraftRow = {
   id: string
   name: string
@@ -66,6 +64,18 @@ export type DraftRow = {
   counted: string
   /** More than a week since the last count, so the estimate has drifted further. */
   stale: boolean
+  /** The invoice name, for the item's photo. */
+  rawName: string
+  /** Whole cases to order. Null when no case size is set: the order is in `unit`. */
+  cases: number | null
+  /** "case" / "bag": what one of `cases` is called. */
+  caseWord: string
+  /** What the order brings in, in `unit`. */
+  orderQty: number
+  /** What one case (or, with no case size, one `unit`) costs. Null with no price. */
+  eachDollars: number | null
+  /** Days until the shelf runs out at expected use. Null when it cannot be read. */
+  daysLeft: number | null
 }
 
 export type DraftVendor = {
@@ -94,19 +104,6 @@ export type StockRow = {
   stale: boolean
 }
 
-export type DraftData = {
-  stores: DraftStore[]
-  store: DraftStore
-  coverDays: number
-  vendors: DraftVendor[]
-  covered: number
-  notCounted: string[]
-  belowZero: string[]
-  stock: StockRow[]
-}
-
-export type DraftSections = { drafts: SectionData<DraftData | null> }
-
 /** What the draft worked out for one ingredient, whether or not anything uses it. */
 export type DraftRead = {
   /** The count it starts from, rolled forward to now, in recipe units. Null with no count to start from. */
@@ -118,7 +115,15 @@ export type DraftRead = {
 }
 
 /** One store's draft, plus the per-ingredient reading the shelf views are built on. */
-export type StoreDraft = Pick<DraftData, "vendors" | "covered" | "notCounted" | "belowZero" | "stock"> & {
+export type StoreDraft = {
+  vendors: DraftVendor[]
+  /** Items with enough, left off. */
+  covered: number
+  /** Used by sales and never on a finished inventory at this store. */
+  notCounted: string[]
+  /** On hand works out below zero. */
+  belowZero: string[]
+  stock: StockRow[]
   reads: Map<string, DraftRead>
   /** "Skip this week's count" is on for this store. */
   skip: boolean
@@ -154,7 +159,7 @@ function dayLabel(d: Date): string {
 }
 
 function countedLabel(at: Date, asOf: Date): string {
-  return `Counted ${countedAgo(at, asOf)}`
+  return `Inventory done ${countedAgo(at, asOf)}`
 }
 
 function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean } {
@@ -163,29 +168,6 @@ function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean
   const days = Math.round((line.orderBy.getTime() - asOf.getTime()) / DAY_MS)
   if (days <= 0) return { when: "Order today", urgent: true }
   return { when: `Order by ${dayLabel(line.orderBy)}`, urgent: false }
-}
-
-export function getDraftOrderSectionPromises(opts: { accountId: string; storeId?: string; coverDays: number }): StreamedSections<DraftSections> {
-  return {
-    drafts: guardSection(
-      classify(async (): Promise<DraftData | null> => {
-        const stores = (
-          await prisma.store.findMany({
-            where: { accountId: opts.accountId, isActive: true },
-            select: { id: true, name: true, draftSkipCount: true },
-            orderBy: { name: "asc" },
-          })
-        ).map((s) => ({ id: s.id, name: s.name, skip: s.draftSkipCount }))
-        const store = stores.find((s) => s.id === opts.storeId) ?? stores[0]
-        if (!store) return null
-        // Only the store shown is drafted here. The other stores' figures are
-        // the store switcher's, from its own section.
-        const { vendors, covered, notCounted, belowZero, stock, skip } = await loadStoreDraft(opts.accountId, store.id, opts.coverDays)
-        return { stores, store: { ...store, skip }, coverDays: opts.coverDays, vendors, covered, notCounted, belowZero, stock }
-      }, { retryAction: "count.orders", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.orders",
-    ),
-  }
 }
 
 type DraftIngredient = {
@@ -223,6 +205,28 @@ type DraftInputs = {
   reads: Map<string, DraftRead>
 }
 
+/**
+ * The two reads a draft makes that are the account's, not the store's: every
+ * ingredient and every vendor's measured delivery time. Once per request, so
+ * drafting three stores for Inventory's home reads them once, not three times.
+ */
+const loadAccountIngredients = cache((accountId: string) =>
+  prisma.canonicalIngredient.findMany({
+    where: { accountId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
+      caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+    },
+  }),
+)
+const loadLeadTimes = cache((accountId: string) =>
+  prisma.vendorLeadTime.findMany({
+    where: { accountId },
+    select: { vendorNameNormalized: true, medianLeadDays: true },
+  }),
+)
+
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
   const asOf = new Date()
   // The account boundary, before any store-scoped read below.
@@ -235,18 +239,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const countsBefore = skip ? new Date(asOf.getTime() - SKIP_WINDOW_DAYS * DAY_MS) : null
 
   const [ingredients, leadRows, liveCtx, vendorLines, olderCounts] = await Promise.all([
-    prisma.canonicalIngredient.findMany({
-      where: { accountId },
-      orderBy: { name: "asc" },
-      select: {
-        id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
-        caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
-      },
-    }),
-    prisma.vendorLeadTime.findMany({
-      where: { accountId },
-      select: { vendorNameNormalized: true, medianLeadDays: true },
-    }),
+    loadAccountIngredients(accountId),
+    loadLeadTimes(accountId),
     // Skipping swaps in counts older than the store's last ones, so the
     // sales must reach back past them: read them all, as before.
     loadStoreInventoryContext({ storeId, accountId, asOf, earliestStart: countsBefore ? new Date(0) : undefined }),
@@ -352,7 +346,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       notCounted.push(plainName(ing.name))
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: "—", perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
-        runsOut: "Not counted", status: "unknown", statusText: "Count it", counted: "Never counted", stale: false,
+        runsOut: "Not on an inventory", status: "unknown", statusText: "Enter it", counted: "Never on an inventory", stale: false,
       })
       continue
     }
@@ -362,7 +356,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       belowZero.push(plainName(ing.name))
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: `${q(oh.onHand)} ${unit}`, perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
-        runsOut: "Reads below zero", status: "unknown", statusText: "Count again", counted, stale,
+        runsOut: "Reads below zero", status: "unknown", statusText: "Do it again", counted, stale,
       })
       continue
     }
@@ -445,6 +439,12 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       partial: oh.partial,
       counted,
       stale,
+      rawName: ing.name,
+      cases: line.cases,
+      caseWord,
+      orderQty: line.orderQty,
+      eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? 1) * ing.costPerRecipeUnit : null,
+      daysLeft,
     })
     if (dollars != null) g.dollars += dollars
     else g.unpriced++

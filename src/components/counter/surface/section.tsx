@@ -272,6 +272,15 @@ type SectionProps<T> = {
    * inside a `<summary>` toggles the fold as well as asking.
    */
   fold?: "open" | "closed"
+  /**
+   * What holds the block's place while its figures load, in place of the
+   * generic rows: the block's own outline, the same size as what replaces it,
+   * so nothing under it moves when the figures land (DESIGN.md "Page layout"
+   * rule 9). Bare sections only: a titled section already has its head.
+   * Its holder has no role of its own, so a placeholder that is a list item
+   * stays a valid child of its list; the placeholder says "Loading" itself.
+   */
+  placeholder?: ReactNode
   children: (data: T) => ReactNode
 }
 
@@ -292,6 +301,7 @@ function SectionBody<T>({
   quietWhenEmpty = false,
   quietWhenFailed = false,
   fold,
+  placeholder,
   children,
 }: Omit<SectionProps<T>, "data"> & { data: SectionData<T> }) {
   /*
@@ -360,7 +370,9 @@ function SectionBody<T>({
 
   let body: ReactNode
   if (data.status === "loading") {
-    body = wrap(<Skeleton />, true)
+    body = placeholder !== undefined
+      ? <div aria-busy="true" className="sec-hold">{placeholder}</div>
+      : wrap(<Skeleton />, true)
   } else if (data.status === "failed") {
     if (quietWhenFailed) return null
     body = wrap(

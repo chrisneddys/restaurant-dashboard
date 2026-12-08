@@ -78,7 +78,7 @@ export type ResolveResult = { ok: true; layers: Layer[] } | { ok: false; error: 
  * DOWN the list, which is what rules out a loop.
  */
 export function resolveLayers(input: LayerInput[], recipeUnit: string): ResolveResult {
-  if (input.length === 0) return { ok: false, error: "Add at least one way to count it" }
+  if (input.length === 0) return { ok: false, error: "Add at least one way to enter it" }
   if (input.length > 4) return { ok: false, error: "Four layers at most" }
   const out: Layer[] = new Array(input.length)
   for (let i = input.length - 1; i >= 0; i--) {

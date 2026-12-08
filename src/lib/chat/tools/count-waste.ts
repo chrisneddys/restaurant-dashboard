@@ -15,7 +15,10 @@ import {
  * chat quotes is the number on the report screen — it is
  * `runningOnHandFromContext`, the same "should have" the on-hand model uses.
  * The report needs two completed counts; until a store has them the tool says
- * so rather than inventing a gap.
+ * so rather than inventing a gap. Both dollar figures are `gapTotals`, the
+ * one function Not accounted for and the one-item page read too: an item
+ * whose expected amount is below zero is in neither, and is listed as
+ * `cantTell` with no amount built on that negative.
  */
 
 const params = z
@@ -44,6 +47,15 @@ export type CountWasteResult = {
       missingDollars: number
       /** Overages, as a positive figure. Never netted against the shortages. */
       extraDollars: number
+      /** Items compared that the two figures cover. */
+      itemsCompared: number
+      /**
+       * Items compared and left out of BOTH figures: their expected amount works
+       * out below zero (more was used than the app knows came in), so the
+       * starting inventory or the invoices are incomplete. Listed with
+       * `cantTell: true` and no shouldHave, missing or dollars.
+       */
+      itemsLeftOut: number
       wasteDollars: number
       theftDollars: number
       returnDollars: number
@@ -59,10 +71,13 @@ export type CountWasteResult = {
         delivered: number
         used: number
         wasted: number
-        shouldHave: number
+        /** Null when `cantTell`: a negative expected amount is never quoted. */
+        shouldHave: number | null
         counted: number
-        missing: number
+        missing: number | null
         missingDollars: number | null
+        /** More was used than the app knows came in: in neither figure, no amount or dollars to quote. */
+        cantTell: boolean
         /** Some deliveries could not be converted (no case size yet), so shouldHave may be low. */
         partial: boolean
       }>
@@ -90,10 +105,11 @@ function item(r: GapRow) {
     delivered: round1(r.delivered),
     used: round1(r.used),
     wasted: round1(r.waste),
-    shouldHave: round1(r.should),
+    shouldHave: r.untold ? null : round1(r.should),
     counted: round1(r.counted),
-    missing: round1(r.missing),
-    missingDollars: r.missingDollars === null ? null : round2(r.missingDollars),
+    missing: r.untold ? null : round1(r.missing),
+    missingDollars: r.untold || r.missingDollars === null ? null : round2(r.missingDollars),
+    cantTell: r.untold,
     partial: r.partial,
   }
 }
@@ -133,13 +149,16 @@ export const getCountAndWaste: ChatTool<typeof params, CountWasteResult> = {
                   comparedWith: r.previous.label,
                   missingDollars: round2(r.missingDollars),
                   extraDollars: round2(r.extraDollars),
+                  itemsCompared: r.rows.length - r.leftOut,
+                  itemsLeftOut: r.leftOut,
                   wasteDollars: round2(r.wasteDollars),
                   theftDollars: round2(r.theftDollars),
                   returnDollars: round2(r.returnDollars),
                   otherDollars: round2(r.otherDollars),
                   offReportEntries: r.offReportEntries,
                   offReportDollars: round2(r.offReportDollars),
-                  items: r.rows.slice(0, 15).map(item),
+                  // The rows the figures cover first (worst first), then the left-out ones.
+                  items: [...r.rows.filter((x) => !x.untold), ...r.rows.filter((x) => x.untold)].slice(0, 15).map(item),
                 }
               : null,
           completedCounts: r?.counts.length ?? 0,
