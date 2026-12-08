@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import * as nav from "@/lib/counter/nav"
@@ -13,9 +13,16 @@ import { DESK_ONLY, mobilePathFor, phoneHref } from "@/lib/phone-routes"
 
 const PHONE_ROOTS = ["src/app/(mobile)/m/(counter)", "src/app/(mobile)/m"]
 
+/** A page at the address, directly or inside a route group (`(home)/page.tsx`), which leaves the address alone. */
+function pageIn(dir: string): boolean {
+  if (existsSync(path.join(dir, "page.tsx"))) return true
+  if (!existsSync(dir)) return false
+  return readdirSync(dir, { withFileTypes: true }).some((d) => d.isDirectory() && /^\(.+\)$/.test(d.name) && pageIn(path.join(dir, d.name)))
+}
+
 function phonePageExists(route: string): boolean {
   const rest = route.replace(/^\/m/, "")
-  return PHONE_ROOTS.some((root) => existsSync(path.join(root, rest, "page.tsx")))
+  return PHONE_ROOTS.some((root) => pageIn(path.join(root, rest)))
 }
 
 const tabBars = Object.entries(nav)
