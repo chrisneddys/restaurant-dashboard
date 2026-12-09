@@ -121,10 +121,11 @@ export function hasWindow(pathname: string): boolean {
  * just above the phone's tab bar (owner-approved 2026-12-07). On those the
  * phone shell leaves its top bar off: its store button would be a second
  * control for the same `?store=`, and those pages have no date range and their
- * own back arrow in the head. The inventory walk, the one-item page and the
- * list setup keep the shell's bar.
+ * own back arrow in the head. So does the one-item page (2026-12-09), which
+ * is drawn as the item sheet is. The inventory walk and the list setup keep
+ * the shell's bar.
  */
-const STORE_BAR_ROUTES = /^\/m\/count(\/(week|orders|waste|bought|missing))?\/?$/
+const STORE_BAR_ROUTES = /^\/m\/count(\/(week|orders|waste|bought|missing|item\/[^/]+))?\/?$/
 
 export function hasStoreBar(pathname: string): boolean {
   return STORE_BAR_ROUTES.test(pathname)

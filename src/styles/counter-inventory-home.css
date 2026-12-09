@@ -285,6 +285,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pair > div{display:grid;gap:2px;padding:0 0 0 1rem}
 .ih-pair > div:first-child{padding:0 1rem 0 0;border-right:1px solid var(--line)}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
+.ih-row--cap{min-height:2.5rem}
+.ih-row[data-current]{background:var(--chrome)}
 
 /* ---------- the store bar ---------- */
 /* A name never breaks inside a word: each column is at least its longest
