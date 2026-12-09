@@ -193,7 +193,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-amount input{width:4rem;height:3rem;border-radius:var(--r);border:1px solid var(--line);background:var(--chrome);text-align:center;font-size:1rem;font-weight:700}
 .ih-amount__unit{display:grid;gap:2px;margin-left:.5rem;min-width:0}
 /* The sheet's two buttons stay in reach while what is above them scrolls. */
-.ih-foot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;position:sticky;bottom:0;padding-top:.5rem;background:var(--surface)}
+.ih-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.5rem;position:sticky;bottom:0;padding-top:.5rem;background:var(--surface)}
 /* The Save bar sticks to the sheet's foot, so a field scrolled into view (a
    tap, a focus, the phone's keyboard opening) stops clear of it: the margin
    is the bar's own height, 2.75rem button and its .5rem top, with room over. */
@@ -232,8 +232,18 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.375rem;height:2.75rem;align-items:end;border-bottom:1px solid var(--ink)}
 .ih-cols span{display:flex;gap:2px;align-items:flex-end;height:100%;justify-content:center}
 .ih-cols i{flex:1;max-width:.5rem;min-height:1px;border-radius:1px 1px 0 0;transform-origin:bottom}
-.ih-cols i[data-k="in"]{background:var(--ink)}
-.ih-cols i[data-k="used"]{background:var(--mx-4)}
+/* Came in is the ink; used is a pale step in light and a mid step in dark, so it reads on either ground.
+   The key beside the heading draws the same two swatches, so it is right in both themes. */
+.ih-cols i[data-k="in"],.ih-key i[data-k="in"]{background:var(--ink)}
+.ih-cols i[data-k="used"],.ih-key i[data-k="used"]{background:light-dark(var(--mx-4),var(--mx-3))}
+.ih-key{display:inline-flex;align-items:center;gap:.75rem;font-size:.75rem;color:var(--ink-2);white-space:nowrap}
+.ih-key > span{display:inline-flex;align-items:center;gap:.3125rem}
+.ih-key i{display:inline-block;width:.5625rem;height:.75rem;border-radius:1px}
+.ih-look__say{font-size:.875rem;font-weight:700}
+.ih-sheet__top{display:flex;align-items:center;gap:.75rem;min-width:0}
+.ih-sheet__toptext{display:grid;gap:2px;min-width:0}
+.ih-sheet__toptext .ih-t20{overflow-wrap:anywhere}
+.ih-dialog__panel:focus{outline:none}
 .ih-weeks{display:grid;grid-template-columns:minmax(0,1fr) 7rem;gap:.75rem;font-size:.75rem;color:var(--ink-2)}
 .ih-weeks > span:first-child{text-align:right}
 .ih-weeks__n{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;text-align:center}

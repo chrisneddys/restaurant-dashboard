@@ -438,6 +438,41 @@ export function itemLook(stores: ReadonlyArray<BvsScope>, ingredientId: string, 
 }
 
 /**
+ * The item sheet's store lines, biggest gap first: the difference between
+ * what came in and what was used, in the sheet's box. A store with no figure
+ * for either, or with weeks of no invoice (its gap is not given), goes after
+ * the ones that have one, in name order.
+ */
+export function looksByGap(looks: ReadonlyArray<ItemStoreLook>): ItemStoreLook[] {
+  const gap = (l: ItemStoreLook) => (l.cameIn !== null && l.used !== null && l.noInvoiceWeeks === 0 ? Math.abs(l.cameIn - l.used) : null)
+  return [...looks].sort((a, b) => {
+    const ga = gap(a)
+    const gb = gap(b)
+    if (ga !== null && gb !== null) return gb - ga || a.name.localeCompare(b.name)
+    if (ga !== null) return -1
+    if (gb !== null) return 1
+    return a.name.localeCompare(b.name)
+  })
+}
+
+/** "bought", "$2,983 more", "than sold": a difference in three parts, so the figure can be set in bold. Null with no difference to give. */
+export function directionParts(dollars: number | null): { verb: string; figure: string; tail: string } | null {
+  if (dollars === null) return null
+  if (Math.round(dollars) === 0) return { verb: "bought and sold", figure: "even", tail: "" }
+  const sold = dollars < 0
+  return { verb: sold ? "sold" : "bought", figure: `${usd(dollars)} more`, tail: `than ${sold ? "bought" : "sold"}` }
+}
+
+/** "Lettuce invoices", "Cup invoices" (House sauce cups 1.5 oz): the item's own word when one is short enough, else "Its invoices". */
+export function invoicesWord(name: string): string {
+  const bare = name.replace(/\s+[\d./]+\s*(oz|lb|gal|g|kg|ml|l|ct|in)?\b.*$/i, "").trim()
+  if (bare.length > 0 && bare.length <= 14) return `${bare} invoices`
+  const last = bare.split(/\s+/).pop() ?? ""
+  const one = singular(last)
+  return one.length >= 3 && one.length <= 10 && /^[a-z]+$/i.test(one) ? `${one.charAt(0).toUpperCase()}${one.slice(1).toLowerCase()} invoices` : "Its invoices"
+}
+
+/**
  * What the weeks support, and nothing they do not.
  *
  *  - `lead`: the store with the biggest difference among those with an

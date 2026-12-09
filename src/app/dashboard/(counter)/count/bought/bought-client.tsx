@@ -11,7 +11,7 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionSay, foundSay, invoicesMissing, itemFinding, itemLook, missingMarkSay, rowSay, usd,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowSay, usd,
   type MissingBoard,
 } from "@/lib/counter/inventory-home"
 import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
@@ -207,23 +207,31 @@ function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope:
   if (row && row !== last) setLast(row)
   const r = row ?? last
   if (!r) return <Sheet open={false} onClose={onClose} title="Item">{null}</Sheet>
-  // With a store picked it leads, and the other stores follow for comparison. With All, every store in name order.
+  // With a store picked it leads, and the other stores follow for comparison. With All, every store, biggest gap first.
   const one = scope.id !== ALL ? scope : null
-  const looks = itemLook(one ? [one, ...view.stores.filter((s) => s.id !== one.id)] : view.stores, r.ingredientId, r.box)
+  const all = itemLook(view.stores, r.ingredientId, r.box)
+  const looks = one ? [...all.filter((l) => l.id === one.id), ...looksByGap(all.filter((l) => l.id !== one.id))] : looksByGap(all)
   const finding = itemFinding(one ? looks.filter((l) => l.id === one.id) : looks, r.box.label)
   const peak = Math.max(1e-9, ...looks.flatMap((l) => (l.weeks ? [...l.weeks.cameIn, ...l.weeks.used] : [])))
   const labels = weekLabels(view)
   const charted = looks.some((l) => l.weeks)
-  const say = directionSay(r.basis?.dollars ?? null)
+  const parts = directionParts(r.basis?.dollars ?? null)
+  const sub = (
+    <span className="ih-t14">
+      {one ? one.name : "All stores"}:{" "}
+      {parts ? <>{parts.verb} <b className="ih-ink">{parts.figure}</b>{parts.tail ? ` ${parts.tail}` : ""}</> : (r.why ?? "can't tell yet")}
+    </span>
+  )
   return (
-    <Sheet open={row !== null} onClose={onClose} title={r.name}>
-      <div className="ih-row" style={{ padding: 0, minHeight: 0 }}>
-        <Photo rawName={r.rawName} name={r.name} lg />
-        <p className="ih-t14">{one ? one.name : "All stores"}: {say ?? (r.why ?? "can't tell yet")}</p>
-      </div>
+    <Sheet open={row !== null} onClose={onClose} title={r.name} lead={<Photo rawName={r.rawName} name={r.name} lg />} sub={sub}>
       <div className="ih-headrow">
         <span className="ih-cap">{r.box.label}, by store</span>
-        {charted ? <span className="ih-t14"><b className="ih-ink">dark = came in</b> · light = used</span> : null}
+        {charted ? (
+          <span className="ih-key">
+            <span><i data-k="in" aria-hidden="true" /><b className="ih-ink">came in</b></span>
+            <span><i data-k="used" aria-hidden="true" />used</span>
+          </span>
+        ) : null}
       </div>
       <div>
         {looks.map((l, si) => (
@@ -234,7 +242,7 @@ function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope:
                 <b className="ih-t16">{l.name}</b>
                 <span className="ih-t14">{l.cameIn === null ? "no invoices" : `${boxNum(l.cameIn)} in`}{l.used === null ? "" : ` · ${boxNum(l.used)} used`}</span>
               </div>
-              <b className="ih-t16">{l.verdict}</b>
+              <b className="ih-look__say">{l.verdict}</b>
             </div>
             {l.weeks ? (
               <div className="ih-cols" role="img" aria-label={`${l.name}, week by week, in ${r.box.label}. Came in: ${l.weeks.cameIn.map(boxNum).join(", ")} ${r.box.label}. Used: ${l.weeks.used.map(boxNum).join(", ")} ${r.box.label}.`}>
@@ -265,7 +273,7 @@ function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope:
       </div>
       <div className="ih-foot">
         <button type="button" className="ih-btn" onClick={onClose}>Close</button>
-        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`)}>Its invoices</Link>
+        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`)}>{invoicesWord(r.name)}</Link>
       </div>
     </Sheet>
   )

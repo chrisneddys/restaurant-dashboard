@@ -393,7 +393,7 @@ describe("bought vs sold", () => {
     expect(sheet.textContent).toContain("Ground beef")
     expect(sheet.textContent).toContain("cases, by store")
     expect(sheet.textContent).toMatch(/cases more (came in|were used)|About even|No invoice on file/)
-    expect(within(sheet).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0")
+    expect(within(sheet).getByRole("link", { name: "Ground beef invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0")
   })
 
   it("opens the item's sheet on the picked store's own figure, the other stores below for comparison", () => {
@@ -415,7 +415,7 @@ describe("bought vs sold", () => {
 
   it("keeps the picked store on the way to the item's invoices", () => {
     bought("item=i0&store=s_hw")
-    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Its invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0?store=s_hw")
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Ground beef invoices" }).getAttribute("href")).toBe("/dashboard/ingredients/i0?store=s_hw")
   })
 
   it("says why the bars do not add up, naming only the store whose set of items differs", () => {
