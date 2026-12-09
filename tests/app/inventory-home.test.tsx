@@ -251,7 +251,7 @@ describe("waste", () => {
   it("with nothing ever logged, says so and shows no figure", () => {
     draw("/dashboard/count/waste", "", <WasteClient sections={{ waste: ready(hx.wasteBoard()) }} />)
     expect(text()).toContain("No waste logged, ever")
-    expect(text()).toContain("Theft and vendor returns are kept apart, never added to waste.")
+    expect(text()).toContain("Theft and vendor returns aren’t waste, so they aren’t logged here.")
     expect(text()).not.toMatch(/\$\d/)
     expect(decodeURIComponent(hrefOf("Remind the crew")!)).toContain("When food is thrown out")
   })
@@ -350,6 +350,9 @@ describe("waste", () => {
     expect(save()).toHaveProperty("disabled", true)
     fireEvent.click(screen.getByRole("button", { name: "Fries" }))
     expect(save().textContent).toBe("Pick why · Hollywood · Fries")
+    // Only what was thrown out: theft and a vendor return are not waste, as the Waste page says.
+    expect(screen.queryByRole("button", { name: "Theft" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Sent back" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Dropped" }))
     fireEvent.click(screen.getByRole("button", { name: "Cases" }))
     fireEvent.click(screen.getByRole("button", { name: "More" }))

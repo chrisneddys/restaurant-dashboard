@@ -263,11 +263,17 @@ export function Sheet({
   title,
   lead,
   sub,
+  aside,
+  display = false,
   children,
 }: {
   open: boolean
   onClose: () => void
   title: string
+  /** At the right of the title's row (Log waste's store picker). */
+  aside?: ReactNode
+  /** The title in the display face. */
+  display?: boolean
   /** A picture beside the title; with it or `sub`, the title is the sheet's large heading and focus starts on the sheet itself. */
   lead?: ReactNode
   /** A line under the title. */
@@ -281,7 +287,7 @@ export function Sheet({
   const [atLoad, setAtLoad] = useState(open)
   if (!open && atLoad) setAtLoad(false)
   const fresh = atLoad ? undefined : ""
-  const headed = lead !== undefined || sub !== undefined
+  const headed = lead !== undefined || sub !== undefined || aside !== undefined
   // The desk dialog: focus the panel, not its first button, so no ring shows until the keyboard is used.
   // The dialog's own layout effect (a child's) has already opened it when this runs.
   useLayoutEffect(() => {
@@ -289,7 +295,7 @@ export function Sheet({
   }, [open, headed, phone])
   if (phone) {
     return (
-      <PhoneSheet open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} initialFocus={headed ? "content" : undefined}>
+      <PhoneSheet open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} aside={aside} display={display} initialFocus={headed ? "content" : undefined}>
         <div className="ih-sheet" data-fresh={fresh}>{children}</div>
       </PhoneSheet>
     )
@@ -302,9 +308,10 @@ export function Sheet({
           <div className="ih-sheet__top">
             {lead}
             <div className="ih-sheet__toptext">
-              <h3 id={id} className="ih-t20">{title}</h3>
+              <h3 id={id} className={display ? "ih-t22" : "ih-t20"}>{title}</h3>
               {sub}
             </div>
+            {aside ? <div className="ih-sheet__aside">{aside}</div> : null}
           </div>
         ) : (
           <h3 id={id} className="ih-t20">{title}</h3>
