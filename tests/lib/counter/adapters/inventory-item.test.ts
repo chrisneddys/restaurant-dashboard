@@ -69,7 +69,7 @@ function line(id: string, storeId: string, ing: string, at: Date, qty: number, b
 }
 
 const emptyDraft = (over: Partial<StoreDraft> = {}): StoreDraft => ({
-  vendors: [], covered: 0, notCounted: [], belowZero: [], stock: [], reads: new Map(), skip: false, countsBefore: null, ...over,
+  vendors: [], covered: 0, notCounted: [], notCountedIds: [], belowZero: [], outRows: [], stock: [], reads: new Map(), skip: false, countsBefore: null, ...over,
 })
 
 function stockRow(id: string, over: Partial<StockRow> = {}): StockRow {

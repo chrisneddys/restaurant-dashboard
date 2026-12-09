@@ -11,10 +11,12 @@ import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { daySay, pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
 import { countItems, loadLatestPair, loadStoreWaste, wasteItemsOf } from "./count"
-import { loadStoreDraft } from "./draft-orders"
+import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
+import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -61,13 +63,14 @@ const loadList = cache((accountId: string) => countItems(accountId))
 const listIds = (items: Awaited<ReturnType<typeof countItems>>) =>
   new Set(items.filter((i) => i.canonicalIngredient.recipeUnit).map((i) => i.canonicalIngredientId))
 
-/** Who and where this week's inventory stands at every store. Four reads, together. */
-export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Promise<WeekBoard | null> => {
+/**
+ * The open and the recent finished inventories at every store, once per
+ * request: This week reads who stands where, To order reads which items the
+ * inventory it drafts from holds with a box of no size.
+ */
+const loadInventories = cache(async (accountId: string, nowMs?: number) => {
   const now = nowMs === undefined ? new Date() : new Date(nowMs)
-  const weekStart = countWeekStart(now)
-  const [shops, items, open, finished] = await Promise.all([
-    loadShops(accountId),
-    loadList(accountId),
+  const [open, finished] = await Promise.all([
     prisma.stockCount.findMany({
       where: { store: { accountId }, status: "IN_PROGRESS", startedAt: { gte: new Date(now.getTime() - STALE_OPEN_DAYS * DAY_MS) } },
       orderBy: { startedAt: "desc" },
@@ -81,9 +84,21 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
         countedAt: true,
         countedByCrewMember: { select: { firstName: true, lastName: true } },
         countedByUser: { select: { name: true } },
-        lines: { select: { canonicalIngredientId: true } },
+        lines: { select: { canonicalIngredientId: true, nativeUnit: true } },
       },
     }),
+  ])
+  return { open, finished }
+})
+
+/** Who and where this week's inventory stands at every store. Four reads, together. */
+export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Promise<WeekBoard | null> => {
+  const now = nowMs === undefined ? new Date() : new Date(nowMs)
+  const weekStart = countWeekStart(now)
+  const [shops, items, { open, finished }] = await Promise.all([
+    loadShops(accountId),
+    loadList(accountId),
+    loadInventories(accountId, nowMs),
   ])
   if (shops.length === 0) return null
   const ids = listIds(items)
@@ -113,12 +128,13 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
 
 /** Every store's order draft, at the default "until the next order". */
 export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => {
-  const [shops, week, items] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId), loadList(accountId)])
+  const [shops, week, items, { finished }] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId), loadList(accountId), loadInventories(accountId)])
   if (shops.length === 0 || !week) return null
-  // The draft walks every ingredient a recipe uses. The warning is about the
-  // inventory list, so only the list's own items are named in it.
-  const onList = new Set(items.map((i) => plainName(i.canonicalIngredient.name)))
-  const listed = (names: string[]) => names.filter((n) => onList.has(n))
+  // The draft walks every ingredient a recipe uses. What is said about the
+  // inventory is about its list, so only the list's own items are named.
+  const onList = listIds(items)
+  const nameOf = new Map(items.map((i) => [i.canonicalIngredientId, plainName(i.canonicalIngredient.name)]))
+  const listedNames = new Set([...onList].map((id) => nameOf.get(id)))
   // One draft per store, started together. The draft is a store's own walk of
   // its inventory, invoices and sales: there is no all-stores form of it.
   const drafts = await Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS)))
@@ -128,24 +144,54 @@ export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoar
     stores: shops.map((s, i) => {
       const d = drafts[i]
       const w = week.stores.find((x) => x.id === s.id)
-      const rows = d.vendors.flatMap((v) => v.rows)
+      // The draft reads the newest finished inventory: this week's when it is in, else the one before.
+      const from = w?.state === "finished" && w.at ? { at: w.at, entered: w.entered } : (w?.last ?? null)
+      const fromLines = from ? (finished.find((c) => c.storeId === s.id && c.countedAt.toISOString() === from.at)?.lines ?? []) : []
+      // Entered on that inventory, but with a box of no size: it holds no amount the draft can start from.
+      const unsizedIds = new Set(fromLines.filter((l) => l.nativeUnit === UNCONVERTED_UNIT).map((l) => l.canonicalIngredientId))
+      const missing = d.notCountedIds.filter((id) => onList.has(id))
+      const trusted = !orderDoubt({ list: week.list, today: week.today }, { from })
+      // A trusted store's list carries the items that work out below zero, as out now: its inventory is
+      // this week's and whole, so the shelf is empty or nearly. Anyone else's says so in its warning instead.
+      const out = trusted ? d.outRows.filter((o) => onList.has(o.row.id)) : []
+      const vendors = withOut(d.vendors, out)
+      const rows = vendors.flatMap((v) => v.rows)
       const priced = rows.filter((r) => r.dollars !== null)
       return {
         id: s.id,
         name: s.name,
-        vendors: d.vendors,
+        vendors,
         lines: rows.length,
         dollars: priced.length ? priced.reduce((t, r) => t + r.dollars!, 0) : null,
         covered: d.covered,
-        neverEntered: listed(d.notCounted),
-        belowZero: listed(d.belowZero),
+        neverEntered: missing.filter((id) => !unsizedIds.has(id)).map((id) => nameOf.get(id) ?? id),
+        unsized: missing.filter((id) => unsizedIds.has(id)).map((id) => nameOf.get(id) ?? id),
+        belowZero: trusted ? [] : d.belowZero.filter((n) => listedNames.has(n)),
         open: w?.state === "open",
-        // The draft reads the newest finished inventory: this week's when it is in, else the one before.
-        from: w?.state === "finished" && w.at ? { at: w.at, entered: w.entered } : (w?.last ?? null),
+        from,
       }
     }),
   }
 })
+
+/**
+ * The draft's vendors with the out-now lines put in, each under its own
+ * vendor, then the vendor with the biggest order first: that is the one the
+ * main button copies. Most urgent lines first inside a vendor.
+ */
+function withOut(vendors: ReadonlyArray<DraftVendor>, out: StoreDraft["outRows"]): DraftVendor[] {
+  const byKey = new Map(vendors.map((v) => [normalizeVendorName(v.vendor), { ...v, rows: [...v.rows] }]))
+  for (const o of out) {
+    const g = byKey.get(o.vendorKey) ?? { vendor: o.vendor, lead: o.lead, rows: [], dollars: 0, unpriced: 0 }
+    g.rows.push(o.row)
+    if (o.row.dollars !== null) g.dollars += o.row.dollars
+    else g.unpriced++
+    byKey.set(o.vendorKey, g)
+  }
+  const list = [...byKey.values()]
+  for (const g of list) g.rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.daysLeft ?? 99) - (b.daysLeft ?? 99) || a.name.localeCompare(b.name))
+  return list.sort((a, b) => b.dollars - a.dollars || b.rows.length - a.rows.length || a.vendor.localeCompare(b.vendor))
+}
 
 /** Bought against sold, every store: the four finished weeks together, or the one week asked for. */
 export async function loadBoughtBoard(accountId: string, week?: string): Promise<BvsView | null> {

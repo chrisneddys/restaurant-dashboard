@@ -48,10 +48,12 @@ function NamesArrived({ stores, children }: { stores: Promise<SwitchableStore[]>
 }
 
 /**
- * A figure that is not a number yet: what is shown ("?") and what a screen
- * reader hears in its place ("can't tell yet, its list may be short").
+ * A figure that is not a number yet: what is shown, and what a screen reader
+ * hears in its place ("can't tell yet"). `mark: "cant"` draws the same "can't
+ * tell" mark the home list's tag carries (three empty bars in a dashed box)
+ * instead of text.
  */
-export type StoreBarFigure = { show: string; say: string }
+export type StoreBarFigure = { show?: string; mark?: "cant"; say: string }
 
 export type StoreBarProps = {
   /** A figure under a store's name on this page ("5"), by store id; `all` under All. */
@@ -122,7 +124,13 @@ function Figure({ value }: { value: string | number | StoreBarFigure | null | un
   if (value !== null && typeof value === "object") {
     return (
       <>
-        <span className="ih-sbar__n" aria-hidden="true">{value.show}</span>
+        <span className="ih-sbar__n" aria-hidden="true">
+          {value.mark === "cant" ? (
+            <span className="cu-sure cu-sure--cant cu-sure--mark">
+              <i><b style={{ height: 4 }} /><b style={{ height: 6 }} /><b style={{ height: 8 }} /></i>
+            </span>
+          ) : value.show}
+        </span>
         <span className="sr-only">, {value.say}</span>
       </>
     )

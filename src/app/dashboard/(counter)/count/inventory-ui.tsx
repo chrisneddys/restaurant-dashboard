@@ -241,6 +241,7 @@ const ICONS = {
   plus: <path d="M12 5v14M5 12h14" />,
   warn: <><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
   tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  list: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /><path d="M11 12h6M11 15h6" /></>,
 } as const
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {

@@ -7,7 +7,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { OrderSections } from "@/lib/counter/adapters/inventory-home"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import {
-  ALL, daysLeftSay, orderDoubt, daysLeftShare, orderDoubtSay, orderFromSay, orderSay, orderText, orderTotals, qtySay, usd, vendorWhen,
+  ALL, daysLeftSay, orderDoubt, daysLeftShare, orderDoubtSay, orderFigure, orderFromSay, orderSay, orderText, orderTotals, orderUnsizedSay, orderWhereSay, qtySay, usd, vendorWhen,
   type OrderBoard, type OrderStore,
 } from "@/lib/counter/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
@@ -20,8 +20,10 @@ import { Chevron, FigureSkeleton, HOME, Icon, Photo, Pill, Rise, Screen, ScreenS
  * One store: the answer (N items and what they come to), then a card per
  * vendor, most urgent first, each line with its photo, how many days are
  * left, and the amount in the order unit with a − and + in reach of a thumb.
- * The main button copies the most urgent vendor's order as plain text, to
- * paste into a text or an email. Nothing here places an order, and the app
+ * The vendor with the biggest order comes first, and the main button, pinned
+ * above the store bar, copies its order as plain text to paste into a text or
+ * an email; the button beside it copies the whole list. Each other vendor has
+ * its own button under the cards. Nothing here places an order, and the app
  * holds no vendor cut-off time, so no day to order by is shown: a vendor's
  * card says "Order today" when a line is out or about to be, and otherwise
  * how many days its first line lasts.
@@ -43,11 +45,8 @@ export function OrderClient({ sections }: { sections: SectionSources<OrderSectio
         {(d) => {
           if (!d) return null
           const store = d.stores.find((s) => s.id === picked) ?? (d.stores.length === 1 ? d.stores[0] : null)
-          // An empty list that cannot be trusted is not "0 to order": a dash, and words for a screen reader.
-          const figures = Object.fromEntries([
-            [ALL, orderTotals(d.stores).lines],
-            ...d.stores.map((s) => [s.id, s.lines === 0 && orderDoubt(d, s) ? { show: "?", say: "can't tell yet, its list may be short" } : s.lines]),
-          ])
+          // An empty list that cannot be trusted is not "0 to order": the "can't tell" mark, and words for a screen reader.
+          const figures = Object.fromEntries([[ALL, orderTotals(d.stores).lines], ...d.stores.map((s) => [s.id, orderFigure(d, s)])])
           return (
             <>
               <ScreenSays meta={store ? store.name : "All stores"} figures={figures} />
@@ -81,7 +80,7 @@ function AllStores({ board }: { board: OrderBoard }) {
     <>
       <div className="ih-headrow">
         <span className="ih-t20">{orderSay(totals)}</span>
-        <span className="ih-cap">Every store</span>
+        <span className="ih-cap">{orderWhereSay(board)}</span>
       </div>
       <Rise className="ih-card ih-rows">
         {board.stores.map((s) => {
@@ -92,8 +91,10 @@ function AllStores({ board }: { board: OrderBoard }) {
               <div className="ih-row__main">
                 <b className="ih-t16">{s.name}</b>
                 <span className="ih-t14">
-                  {s.lines === 0 ? (doubt ? "Can't tell yet" : "Nothing to order") : orderSay(s)}
-                  {doubt ? " · don't trust this yet" : ` · ${orderFromSay(board, s).toLowerCase()}`}
+                  {s.lines === 0
+                    ? doubt ? (s.open ? "Can't tell until it's finished" : "Can't tell yet") : "Nothing to order"
+                    : `${orderSay(s)}${doubt ? " · may be short" : ""}`}
+                  {doubt ? "" : ` · ${orderFromSay(board, s).replace(/^F/, "f")}`}
                 </span>
               </div>
               {urgent > 0 ? <Pill tone="bad" icon="clock">Order today</Pill> : null}
@@ -125,15 +126,17 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
   const doubt = orderDoubtSay(board, store)
   const others = board.stores.filter((s) => s.id !== store.id && s.lines > 0)
 
-  const copy = async (v: DraftVendor) => {
-    const text = orderText(v.vendor, store.name, v.rows.map((r) => ({ name: r.name, qty: of(r), word: wordOf(r) })))
+  const textOf = (v: DraftVendor) => orderText(v.vendor, store.name, v.rows.map((r) => ({ name: r.name, qty: of(r), word: wordOf(r) })))
+  const copy = async (vs: DraftVendor[], what: string) => {
     try {
-      await navigator.clipboard.writeText(text)
-      setCopied({ vendor: v.vendor, ok: true })
+      await navigator.clipboard.writeText(vs.map(textOf).join("\n\n"))
+      setCopied({ vendor: what, ok: true })
     } catch {
-      setCopied({ vendor: v.vendor, ok: false })
+      setCopied({ vendor: what, ok: false })
     }
   }
+  const unsized = orderUnsizedSay(store)
+  const outNames = store.vendors.flatMap((v) => v.rows).filter((r) => r.out).map((r) => r.name)
 
   if (rows.length === 0) {
     return (
@@ -143,13 +146,18 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
           <>
             <div className="ih-empty ih-empty--doubt">
               <span className="ih-t20">Can&rsquo;t tell what {store.name} needs yet</span>
-              <span className="ih-t14">Its list is empty, but not because the shelf is full.</span>
+              <span className="ih-t14">{store.open ? "Its inventory is entered but not finished" : "Its last finished inventory is too old or too short to order from"}, so nothing is drafted. That is not the same as having enough.</span>
             </div>
             <Rise className="ih-warnbox">
               <Icon name="warn" />
               <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />{doubt}</p>
             </Rise>
           </>
+        ) : unsized ? (
+          <div className="ih-empty">
+            <span className="ih-t20">Nothing to order at {store.name}</span>
+            <span className="ih-t14">{unsized}</span>
+          </div>
         ) : (
           <div className="ih-empty">
             <span className="ih-empty__tick"><Icon name="tick" /></span>
@@ -180,16 +188,19 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
   }
 
   const first = store.vendors[0]
-  const next = store.vendors[1]
+  const rest = store.vendors.slice(1)
   const firstLive = first.rows.filter((r) => of(r) > 0).length
+  const status = copied
+    ? copied.ok ? `Copied the ${copied.vendor}. Paste it into a text or an email.` : "Couldn't copy it. Try again."
+    : rest.length > 0 ? `Then ${rest.map((v) => `${v.vendor}, ${vendorWhen(v).words.toLowerCase()}`).join("; ")}` : "Nothing is sent from here: it copies the order as text."
   return (
     <div className="ih-orders">
-      <div className="ih-headrow">
+      <div className="ih-headrow ih-orders__wide">
         <span className="ih-t20">{orderSay({ lines: live.length, dollars: dollarsOf(live) })}</span>
         <span className="ih-cap">{orderFromSay(board, store)}</span>
       </div>
       {doubt ? (
-        <Rise className="ih-warnbox">
+        <Rise className="ih-warnbox ih-orders__wide">
           <Icon name="warn" />
           <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />This list may be short. {doubt}</p>
         </Rise>
@@ -200,8 +211,7 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
         return (
           <Rise key={v.vendor} i={vi} className="ih-card">
             <div className="ih-vhead">
-              <b>{v.vendor}</b>
-              {d !== null ? <span className="ih-t14">· {usd(d)}</span> : null}
+              <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-t14">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
               <Pill tone={when.urgent ? "bad" : "warn"} icon="clock">{when.words}</Pill>
             </div>
             <div className="ih-rows">
@@ -236,25 +246,35 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
           </Rise>
         )
       })}
-      <div className="ih-dock">
-        <div className="ih-dock__row">
-          <button type="button" className="ih-btn ih-btn--pri ih-btn--grow" onClick={() => void copy(first)} disabled={firstLive === 0}>
-            <Icon name="copy" />
-            Copy {first.vendor} order · {firstLive}
-          </button>
+      {rest.length > 0 || unsized || outNames.length > 0 ? (
+        <div className="ih-orders__wide ih-orders__more">
+          {rest.map((v) => (
+            <button key={v.vendor} type="button" className="ih-btn" onClick={() => void copy([v], `${v.vendor} order`)} disabled={v.rows.every((r) => of(r) === 0)}>
+              <Icon name="copy" />
+              Copy {v.vendor} order
+            </button>
+          ))}
+          {outNames.length > 0 ? (
+            <p className="ih-t14">
+              {listWords(outNames)} {outNames.length === 1 ? "is" : "are"} out now by the numbers: sales since the inventory used more than it found. Check the shelf before you order.
+            </p>
+          ) : null}
+          {unsized ? <p className="ih-t14">{unsized}</p> : null}
         </div>
-        <p className="ih-status ih-dock__say" role="status" data-tone={copied ? (copied.ok ? "good" : "bad") : undefined}>
-          {copied
-            ? copied.ok ? `Copied the ${copied.vendor} order. Paste it into a text or an email.` : "Couldn't copy it. Try again."
-            : next ? `Then ${next.vendor}: ${vendorWhen(next).words.toLowerCase()}` : "Nothing is sent from here: it copies the order as text."}
-        </p>
-        {store.vendors.length > 1 ? (
-          <div className="ih-links">
-            {store.vendors.slice(1).map((v) => (
-              <button key={v.vendor} type="button" className="ih-link" onClick={() => void copy(v)}>Copy {v.vendor} order</button>
-            ))}
-          </div>
-        ) : null}
+      ) : null}
+      <div className="ih-dock ih-dock--pin ih-orders__wide">
+        <div className="ih-dock__row">
+          <button type="button" className="ih-btn ih-btn--pri ih-btn--grow" onClick={() => void copy([first], `${first.vendor} order`)} disabled={firstLive === 0}>
+            <Icon name="copy" />
+            <span className="ih-btn__words">Copy {first.vendor} order · {firstLive}</span>
+          </button>
+          {rest.length > 0 ? (
+            <button type="button" className="ih-btn ih-btn--icon" aria-label="Copy the whole list, every vendor" onClick={() => void copy(store.vendors, "whole list")} disabled={live.length === 0}>
+              <Icon name="list" />
+            </button>
+          ) : null}
+        </div>
+        <p className="ih-status ih-dock__say" role="status" data-tone={copied ? (copied.ok ? "good" : "bad") : undefined}>{status}</p>
       </div>
     </div>
   )

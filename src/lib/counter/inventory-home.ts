@@ -210,7 +210,13 @@ export type OrderStore = {
   covered: number
   /** Items on the inventory list never on a finished inventory at this store: no figure for them. */
   neverEntered: string[]
-  /** Items on the list whose on hand works out below zero: the last inventory is too old to read from. */
+  /** Items on the inventory the draft starts from, entered with a box that has no size: no amount to order from. */
+  unsized: string[]
+  /**
+   * Items on the inventory list whose on hand works out below zero, on a store
+   * whose list is not trusted (`orderDoubt`). A trusted store has them on its
+   * list as out now instead, and this is empty.
+   */
   belowZero: string[]
   /** This week's inventory is entered and not finished. */
   open: boolean
@@ -226,17 +232,17 @@ export const ORDER_STALE_DAYS = 7
 const dayNumber = (day: string) => Math.round(Date.parse(`${day}T12:00:00Z`) / 86_400_000)
 
 /**
- * Can this store's list be trusted? THE one test, read by the home line, the
- * all-stores list and the store's own screen. Not when the inventory it is
- * drafted from is missing, more than a week old, holds fewer items than the
- * list, or leaves an item on the list reading below zero. A store that
- * finished today with every item is trusted.
+ * Can this store's list be trusted? THE one test, read by the loader (which
+ * puts a trusted store's below-zero items on its list as out now), the home
+ * line, the all-stores list and the store's own screen. Not when the
+ * inventory it is drafted from is missing, more than a week old, or holds
+ * fewer items than the list. A store that finished this week with every item
+ * is trusted.
  */
-export function orderDoubt(board: Pick<OrderBoard, "list" | "today">, s: Pick<OrderStore, "from" | "belowZero">): boolean {
+export function orderDoubt(board: Pick<OrderBoard, "list" | "today">, s: Pick<OrderStore, "from">): boolean {
   if (!s.from) return true
   if (s.from.entered < board.list) return true
-  if (dayNumber(board.today) - dayNumber(dayKeyFmt.format(new Date(s.from.at))) > ORDER_STALE_DAYS) return true
-  return s.belowZero.length > 0
+  return dayNumber(board.today) - dayNumber(dayKeyFmt.format(new Date(s.from.at))) > ORDER_STALE_DAYS
 }
 
 export function orderScope(board: OrderBoard, scope: string): OrderStore[] {
@@ -254,19 +260,49 @@ export function orderSay(t: { lines: number; dollars: number | null }): string {
   return t.dollars === null ? items(t.lines) : `${items(t.lines)} · ${usd(t.dollars)}`
 }
 
+/** "Glendale can't tell until it's finished" / "Glendale and Van Nuys can't tell until they're finished" / "…: can't tell yet". */
+function cantTellSay(doubt: ReadonlyArray<OrderStore>): string {
+  const open = doubt.filter((s) => s.open)
+  const rest = doubt.filter((s) => !s.open)
+  return [
+    open.length ? `${listWords(open.map((s) => s.name))} can't tell until ${open.length === 1 ? "it's" : "they're"} finished` : "",
+    rest.length ? `${listWords(rest.map((s) => s.name))} can't tell yet` : "",
+  ].filter(Boolean).join(" · ")
+}
+
+/**
+ * The home line. Never a "Rough figure" tag: a list either holds what a store
+ * needs or the line says which store can't tell. A scope where no store can
+ * tell gets one statement, not "Nothing to order" beside a tag.
+ */
 export function orderLine(board: OrderBoard, scope: string): HomeLineSay {
   const stores = orderScope(board, scope)
   const doubt = stores.filter((s) => orderDoubt(board, s))
-  // A store with an inventory waiting to be finished: finishing it is what makes its list an answer.
-  const waiting = doubt.filter((s) => s.open)
-  const sub =
-    waiting.length > 0
-      ? `${listWords(waiting.map((s) => s.name))} ${waiting.length === 1 ? "needs" : "need"} Finish first`
-      : doubt.length > 0
-        ? `${listWords(doubt.map((s) => s.name))}: don't trust ${doubt.length === 1 ? "it" : "them"} yet`
-        : scope === ALL ? "From each store's latest inventory" : "From its latest inventory"
   const totals = orderTotals(stores)
-  return { answer: orderSay(totals), sub, sure: stores.length > 0 && doubt.length === stores.length ? (totals.lines === 0 ? "cant" : "rough") : "sure" }
+  if (stores.length > 0 && doubt.length === stores.length && totals.lines === 0) {
+    const open = doubt.every((s) => s.open)
+    const one = doubt.length === 1 ? doubt[0] : null
+    return {
+      answer: open ? `Can't tell until ${one ? "it's" : "they're"} finished` : "Can't tell yet",
+      sub: one ? (one.from ? `Its last finished inventory is ${daySay(one.from.at)}, ${one.from.entered} of ${board.list} items` : "No finished inventory yet") : listWords(doubt.map((s) => s.name)),
+      sure: "sure",
+    }
+  }
+  const sub = doubt.length > 0 ? cantTellSay(doubt) : scope === ALL ? "From each store's latest inventory" : "From its latest inventory"
+  return { answer: orderSay(totals), sub, sure: "sure" }
+}
+
+/** Over the all-stores list: whose lists the total is. "Every store", or the stores that can tell. */
+export function orderWhereSay(board: OrderBoard): string {
+  const told = board.stores.filter((s) => !orderDoubt(board, s))
+  if (told.length === board.stores.length) return "Every store"
+  if (told.length === 0) return "No store can tell yet"
+  return `${listWords(told.map((s) => s.name))} only`
+}
+
+/** Under a store bar name: the number on its list, or a "can't tell" mark when the list is not trusted and empty. */
+export function orderFigure(board: OrderBoard, s: OrderStore): number | { mark: "cant"; say: string } {
+  return s.lines === 0 && orderDoubt(board, s) ? { mark: "cant", say: "can't tell yet" } : s.lines
 }
 
 /** "From today's inventory" / "From the inventory of Sun 8 Nov". */
@@ -275,18 +311,33 @@ export function orderFromSay(board: Pick<OrderBoard, "today">, s: Pick<OrderStor
   return dayKeyFmt.format(new Date(s.from.at)) === board.today ? "From today's inventory" : `From ${daySay(s.from.at)}`
 }
 
+const lowerName = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^(Mexican|Coke|Sprite|Fanta|Pibb|Hi-C)\b/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)
+
 /** Why an empty or short list is not to be trusted yet. Null when it can be (`orderDoubt`). */
 export function orderDoubtSay(board: Pick<OrderBoard, "list" | "today">, s: OrderStore): string | null {
   if (!orderDoubt(board, s)) return null
   const parts: string[] = []
   if (s.from) parts.push(`Its last finished inventory is ${daySay(s.from.at)}, ${s.from.entered} of ${board.list} items.`)
   else parts.push("It has no finished inventory yet.")
-  const never = s.neverEntered.length > 0 ? `${items(s.neverEntered.length)} on the list ${s.neverEntered.length === 1 ? "was" : "were"} never entered there` : ""
-  const lower = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^(Mexican|Coke|Sprite|Fanta|Pibb|Hi-C)\b/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)
-  const zero = s.belowZero.length > 0 ? `${listWords(s.belowZero.map(lower))} now work${s.belowZero.length === 1 ? "s" : ""} out below zero` : ""
+  const n = s.neverEntered.length
+  const never = n > 0 ? `${n} of the ${board.list} items ${n === 1 ? "has" : "have"} never been on a finished inventory there` : ""
+  const zero = s.belowZero.length > 0 ? `${listWords(s.belowZero.map(lowerName))} now work${s.belowZero.length === 1 ? "s" : ""} out below zero` : ""
   const both = [never, zero].filter(Boolean).join(", and ")
   if (both) parts.push(`${both.charAt(0).toUpperCase()}${both.slice(1)}.`)
   return parts.join(" ")
+}
+
+/**
+ * Items the list leaves off because their boxes have no size, said small
+ * under a trusted list: "American cheese, house sauce and yellow peppers were
+ * entered on Mon 7 Dec, but some of their boxes have no size, so they are not
+ * on this list." Null when there are none.
+ */
+export function orderUnsizedSay(s: Pick<OrderStore, "unsized" | "from">): string | null {
+  if (s.unsized.length === 0 || !s.from) return null
+  const one = s.unsized.length === 1
+  const names = listWords(s.unsized.map((n, i) => (i === 0 ? n : lowerName(n))))
+  return `${names} ${one ? "was" : "were"} entered on ${daySay(s.from.at)}, but some of ${one ? "its" : "their"} boxes have no size, so ${one ? "it is" : "they are"} not on this list.`
 }
 
 export { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"

@@ -76,6 +76,12 @@ export type DraftRow = {
   eachDollars: number | null
   /** Days until the shelf runs out at expected use. Null when it cannot be read. */
   daysLeft: number | null
+  /**
+   * On hand works out below zero: the inventory found none or too few and
+   * sales since have used more. The amount is worked out from an empty shelf.
+   * Only in `StoreDraft.outRows`, never in `vendors`.
+   */
+  out?: true
 }
 
 export type DraftVendor = {
@@ -121,8 +127,17 @@ export type StoreDraft = {
   covered: number
   /** Used by sales and never on a finished inventory at this store. */
   notCounted: string[]
+  /** The same items, by ingredient id. */
+  notCountedIds: string[]
   /** On hand works out below zero. */
   belowZero: string[]
+  /**
+   * Those items as order lines worked out from an empty shelf, each with the
+   * vendor it would go to. Left out of `vendors`: whether to put them on a
+   * list is the caller's call (To order does, for a store whose inventory is
+   * this week's and whole).
+   */
+  outRows: Array<{ vendor: string; vendorKey: string; lead: string; row: DraftRow }>
   stock: StockRow[]
   reads: Map<string, DraftRead>
   /** "Skip this week's count" is on for this store. */
@@ -333,7 +348,9 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
   const { asOf, from, soldToday } = inputs
   const groups = new Map<string, DraftVendor>()
   const notCounted: string[] = []
+  const notCountedIds: string[] = []
   const belowZero: string[] = []
+  const outRows: StoreDraft["outRows"] = []
   const stock: StockRow[] = []
   let covered = 0
 
@@ -344,6 +361,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
 
     if (oh.baseAt === null) {
       notCounted.push(plainName(ing.name))
+      notCountedIds.push(ing.id)
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: "—", perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
         runsOut: "Not on an inventory", status: "unknown", statusText: "Enter it", counted: "Never on an inventory", stale: false,
@@ -352,16 +370,56 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     }
     const counted = countedLabel(oh.baseAt, asOf)
     const stale = asOf.getTime() - oh.baseAt.getTime() > STALE_COUNT_DAYS * DAY_MS
+    const leadDays = measured ?? FALLBACK_LEAD_DAYS
+    const lead = measured != null ? `Arrives in about ${q(measured)} days` : `Delivery time not measured yet, ${FALLBACK_LEAD_DAYS} days used`
+    const perCase = ing.recipeUnitsPerCase
+    const caseWord = (ing.caseUnit ?? "case").toLowerCase() === "cs" ? "case" : (ing.caseUnit ?? "case").toLowerCase()
+    const basis = useForecast ? "store's 14-day sales forecast × recipes" : "recent sales × recipes"
+    const rowOf = (line: ReturnType<typeof draftLine>, onHand: number, extra: Pick<DraftRow, "when" | "urgent" | "daysLeft" | "how"> & { out?: true }): DraftRow => ({
+      id: ing.id,
+      name: plainName(ing.name),
+      unit,
+      onHand: `${q(onHand)} ${unit}`,
+      perDay: `${q(line.perDay)} ${unit}`,
+      basis,
+      order: line.cases != null ? `${line.cases} ${line.cases === 1 ? caseWord : `${caseWord}s`}` : `${q(line.orderQty)} ${unit}`,
+      caseNote: perCase ? `1 ${caseWord} = ${q(perCase)} ${unit}` : null,
+      needCaseSize: perCase == null,
+      dollars: ing.costPerRecipeUnit != null ? line.orderQty * ing.costPerRecipeUnit : null,
+      partial: oh.partial,
+      counted,
+      stale,
+      rawName: ing.name,
+      cases: line.cases,
+      caseWord,
+      orderQty: line.orderQty,
+      eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? 1) * ing.costPerRecipeUnit : null,
+      ...extra,
+    })
     if (oh.onHand < 0) {
       belowZero.push(plainName(ing.name))
       stock.push({
         id: ing.id, name: plainName(ing.name), onHand: `${q(oh.onHand)} ${unit}`, perDay: `${q(tailRate)} ${unit}`, daysLeft: null, orderAt: null,
         runsOut: "Reads below zero", status: "unknown", statusText: "Do it again", counted, stale,
       })
+      const empty = draftLine({ onHand: 0, series, tailRate, leadDays, coverDays, recipeUnitsPerCase: perCase, asOf })
+      if (empty.orderQty > 0) {
+        outRows.push({
+          vendor: vendorRaw ?? "No invoice at this store yet",
+          vendorKey: vendorRaw ? normalizeVendorName(vendorRaw) : "",
+          lead,
+          row: rowOf(empty, oh.onHand, {
+            when: "Order today",
+            urgent: true,
+            daysLeft: 0,
+            how: `Works out below zero (${q(oh.onHand)} ${unit}), so worked out from an empty shelf: use ${q(empty.need)} ${unit} over ${q(empty.windowDays)} days`,
+            out: true,
+          }),
+        })
+      }
       continue
     }
 
-    const leadDays = measured ?? FALLBACK_LEAD_DAYS
     const line = draftLine({
       onHand: oh.onHand,
       series,
@@ -397,13 +455,6 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       continue
     }
 
-    const perCase = ing.recipeUnitsPerCase
-    const caseWord = (ing.caseUnit ?? "case").toLowerCase() === "cs" ? "case" : (ing.caseUnit ?? "case").toLowerCase()
-    const order = line.cases != null
-      ? `${line.cases} ${line.cases === 1 ? caseWord : `${caseWord}s`}`
-      : `${q(line.orderQty)} ${unit}`
-    const dollars = ing.costPerRecipeUnit != null ? line.orderQty * ing.costPerRecipeUnit : null
-    const basis = useForecast ? "store's 14-day sales forecast × recipes" : "recent sales × recipes"
     const how =
       `Use ${q(line.need)} ${unit} over ${q(line.windowDays)} days from ${soldToday ? "tomorrow" : "today"} ` +
       `(${q(leadDays)} to arrive + ${coverDays} to last + ${q(line.safetyDays)} buffer) − ${q(oh.onHand)} on hand = ${q(line.short)} ${unit} short` +
@@ -415,37 +466,16 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     if (!g) {
       g = {
         vendor: vendorRaw ?? "No invoice at this store yet",
-        lead: measured != null ? `Arrives in about ${q(measured)} days` : `Delivery time not measured yet, ${FALLBACK_LEAD_DAYS} days used`,
+        lead,
         rows: [],
         dollars: 0,
         unpriced: 0,
       }
       groups.set(key, g)
     }
-    g.rows.push({
-      id: ing.id,
-      name: plainName(ing.name),
-      unit,
-      onHand: `${q(oh.onHand)} ${unit}`,
-      perDay: `${q(line.perDay)} ${unit}`,
-      basis,
-      when,
-      urgent,
-      order,
-      caseNote: perCase ? `1 ${caseWord} = ${q(perCase)} ${unit}` : null,
-      needCaseSize: perCase == null,
-      how,
-      dollars,
-      partial: oh.partial,
-      counted,
-      stale,
-      rawName: ing.name,
-      cases: line.cases,
-      caseWord,
-      orderQty: line.orderQty,
-      eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? 1) * ing.costPerRecipeUnit : null,
-      daysLeft,
-    })
+    const row = rowOf(line, oh.onHand, { when, urgent, daysLeft, how })
+    g.rows.push(row)
+    const dollars = row.dollars
     if (dollars != null) g.dollars += dollars
     else g.unpriced++
   }
@@ -457,5 +487,5 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
   // because they need a hand before anything else can be trusted.
   const rank = (r: StockRow) => (r.status === "unknown" ? -1 : r.daysLeft ?? 999)
   stock.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
-  return { vendors, covered, notCounted, belowZero, stock, reads: inputs.reads, skip: inputs.skip, countsBefore: inputs.countsBefore }
+  return { vendors, covered, notCounted, notCountedIds, belowZero, outRows, stock, reads: inputs.reads, skip: inputs.skip, countsBefore: inputs.countsBefore }
 }

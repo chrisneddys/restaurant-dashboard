@@ -510,6 +510,10 @@ a.cu-tile:active,a.cu-card:active,button.cu-card:active{transform:translateY(1px
 .cu-sure{display:inline-flex;align-items:center;gap:6px;flex:none;padding:2px 8px;border:1px solid var(--ink-2);border-radius:var(--r-sm);
   font-family:var(--sans);font-size:.75rem;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink-2);white-space:nowrap}
 .cu-sure--cant{border-style:dashed}
+/* The mark alone, under a store bar name: the tag without its words. */
+.cu-sure--mark{padding:1px 4px;gap:0;vertical-align:middle}
+.cu-sure--mark i{height:8px}
+.cu-sure--mark i b{width:3px}
 .cu-sure i{display:inline-flex;align-items:flex-end;gap:2px;height:11px}
 .cu-sure i b{width:4px;border:1px solid var(--ink-2);border-radius:1px}
 .cu-sure i b[data-on]{background:var(--ink-2)}

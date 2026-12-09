@@ -135,9 +135,11 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 
 /* ---------- To order ---------- */
 .ih-vhead{display:flex;align-items:center;gap:.375rem;padding:.5rem .5rem .5rem .75rem;background:var(--chrome);border-bottom:1px solid var(--line);min-height:2.75rem}
-.ih-vhead b{font-size:1rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.ih-vhead .ih-t14{white-space:nowrap}
-.ih-vhead .ih-pill{margin-left:auto}
+/* The name and its total are one run of text: a long name wraps between its words and the total follows its last word. */
+.ih-vhead__name{flex:1;min-width:0;line-height:1.25}
+.ih-vhead__name b{font-size:1rem;font-weight:600}
+.ih-vhead__name .ih-t14{white-space:nowrap}
+.ih-vhead .ih-pill{flex:none;margin-left:auto}
 .ih-orow{display:flex;align-items:center;gap:.75rem;padding:.5rem .5rem .5rem .75rem;min-height:3.75rem}
 .ih-orow__go{flex:1;min-width:0;min-height:2.75rem;display:flex;align-items:center;gap:.75rem;border-radius:var(--r)}
 .ih-orow__go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -159,6 +161,14 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-empty .ih-t20{text-wrap:balance}
 .ih-empty--doubt{flex:none;min-height:0;padding:1rem 0 0;justify-items:start;text-align:left}
 .ih-orders{display:contents}
+.ih-orders__more{display:grid;gap:.5rem}
+/* To order's main button stays pinned above the store bar while the list scrolls
+   under it (the phone scrolls the window, so it is fixed, as the store bar is),
+   and the page keeps room at its foot for it. */
+.ct-phone .ih-dock--pin{position:fixed;left:1rem;right:1rem;bottom:calc(var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 4.25rem);z-index:30;margin:0;gap:.25rem;
+  background:var(--paper);box-shadow:0 0 0 .5rem var(--paper)}
+.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar):has(.ih-dock--pin){padding-bottom:calc(12px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 3.75rem + 5.25rem)}
+.ih-btn__words{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- Waste ---------- */
 /* The day squares give way first on a narrow phone (down to .875rem), so the
@@ -323,8 +333,11 @@ dialog.ih-dialog[open]{display:flex}
   .ih-home > *{min-width:0;display:grid;gap:.75rem;align-content:start}
   .ih-cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
   .ih-cols2 > *{min-width:0;display:grid;gap:.75rem;align-content:start}
-  /* A row of the order reads across: its name and its amount stay within reach of each other. */
-  .ih-orders{display:grid;gap:.75rem;max-width:40rem}
+  /* The desk: vendor cards side by side, as wide as the screen gives them, each row's name within reach of its amount. */
+  .ih-orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(26rem,1fr));gap:.75rem 1rem;align-items:start}
+  .ih-orders__wide{grid-column:1 / -1}
+  .ih-orders__more{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
+  .ih-orders__more p{flex:1 1 100%;max-width:48rem}
   .ih-dock{margin-top:0;justify-items:start}
   .ih-dock .ih-btn--grow{flex:none;min-width:16rem}
   .ih-picks{grid-template-columns:repeat(4,minmax(0,1fr))}

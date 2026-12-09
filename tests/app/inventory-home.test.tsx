@@ -59,7 +59,9 @@ describe("home", () => {
     const lines = within(screen.getByRole("list", { name: "What the inventory says" })).getAllByRole("listitem")
     expect(lines.map((l) => l.querySelector(".cu-home__label")?.firstChild?.textContent)).toEqual(["To order", "Bought vs sold", "Not accounted for", "Waste"])
     expect(lines[0].textContent).toContain("5 items · $372")
-    expect(lines[0].textContent).toContain("Glendale needs Finish first")
+    expect(lines[0].textContent).toContain("Glendale can't tell until it's finished · Van Nuys can't tell yet")
+    // No "how sure" tag on To order: the line says which store can't tell instead.
+    expect(lines[0].textContent).not.toMatch(/Rough figure|Can't tell yet/)
     expect(lines[2].textContent).toContain("$816 short · Hollywood")
     expect(lines[2].textContent).toContain("Rough figure")
     expect(lines[3].textContent).toContain("Never logged")
@@ -133,9 +135,10 @@ describe("the store bar", () => {
     draw("/dashboard/count/orders", "", <OrderClient sections={{ order: ready(hx.orderBoard()) }} />)
     return waitFor(() => {
       const bar = within(screen.getByRole("navigation", { name: "Store" }))
-      expect(bar.getAllByRole("link").map((a) => a.querySelector(".ih-sbar__n")?.textContent)).toEqual(["5", "?", "4", "1"])
-      // Glendale's empty list is not to be trusted: not "0", and the reason is in its name.
-      expect(bar.getByRole("link", { name: /^Glendale\W*can.t tell yet, its list may be short$/ })).toBeTruthy()
+      expect(bar.getAllByRole("link").map((a) => a.querySelector(".ih-sbar__n")?.textContent)).toEqual(["5", "", "4", "1"])
+      // Glendale's empty list is not to be trusted: not "0" but the "can't tell" mark, and the words in its name.
+      expect(bar.getAllByRole("link")[1].querySelector(".cu-sure--cant")).not.toBeNull()
+      expect(bar.getByRole("link", { name: /^Glendale\W*can.t tell yet$/ })).toBeTruthy()
     })
   })
 })
@@ -176,7 +179,10 @@ describe("to order", () => {
     expect(text()).toContain("3 days left")
     expect(text()).toContain("Order today")
     // No day to order by anywhere: only what the shelf says.
-    expect(text()).toContain("Individual FoodService· $85 days left")
+    expect(text()).toContain("Individual FoodService\u00a0·\u00a0$85 days left")
+    // The biggest order first: Sysco's is the main button, the other vendor's a button of its own.
+    expect([...document.querySelectorAll(".ih-vhead__name b")].map((b) => b.textContent)).toEqual(["Sysco", "Individual FoodService"])
+    expect(screen.getByRole("button", { name: "Copy Individual FoodService order" })).toBeTruthy()
     expect(text()).not.toMatch(/cut-?off|by \d+ ?(am|pm)|\bBy (Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\b\d+ Dec\b/i)
     // Finished today with every item: no warning on it.
     expect(text()).not.toContain("Don’t trust this yet")
@@ -210,7 +216,7 @@ describe("to order", () => {
     expect(document.querySelector(".ih-empty__tick")).toBeNull()
     expect(text()).toContain("Can’t tell what Glendale needs yet")
     expect(text()).toContain("Don’t trust this yet")
-    expect(text()).toContain("Its last finished inventory is Sun 8 Nov, 7 of 29 items. 2 items on the list were never entered there, and fries and Mexican Coke now work out below zero.")
+    expect(text()).toContain("Its last finished inventory is Sun 8 Nov, 7 of 29 items. 2 of the 29 items have never been on a finished inventory there, and fries and Mexican Coke now work out below zero.")
     expect(hrefOf("Finish Glendale’s inventory")).toBe("/dashboard/count/walk?store=s_gl&finish=1")
   })
 
@@ -232,11 +238,12 @@ describe("to order", () => {
     order("")
     const rows = [...document.querySelectorAll("a.ih-row")]
     expect(rows.map((a) => a.getAttribute("href"))).toEqual(["/dashboard/count/orders?store=s_gl", "/dashboard/count/orders?store=s_hw", "/dashboard/count/orders?store=s_vn"])
-    expect(rows[0].textContent).toContain("Can't tell yet · don't trust this yet")
-    expect(rows[1].textContent).toContain("4 items · $204")
-    expect(rows[1].textContent).not.toContain("trust")
-    expect(rows[2].textContent).toContain("don't trust this yet")
+    expect(rows[0].textContent).toContain("Can't tell until it's finished")
+    expect(rows[1].textContent).toContain("4 items · $204 · from today's inventory")
+    expect(rows[2].textContent).toContain("1 item · $168 · may be short")
     expect(text()).toContain("5 items · $372")
+    // The total is only the stores that can tell, and says so.
+    expect(text()).toContain("Hollywood only")
   })
 })
 
