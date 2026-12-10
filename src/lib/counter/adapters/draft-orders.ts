@@ -27,16 +27,19 @@ import type { SectionData } from "@/lib/counter/section-data"
  * What is left and how fast it goes come from the item flow
  * (`loadItemFlows`, Inventory's own figures), from the store's last finished
  * inventory to now: on hand is start + came in − sold − trim − logged, and
- * the daily rate is sold + trim a day. The rate is read over at least a week
- * (`RATE_MIN_DAYS`): from the last inventory when it is that old, else from
- * the newest one that is, to now. An inventory finished this evening has no
- * sales after it yet, and a rate read over those hours would order nothing.
- * Sold there is every order line and add-on through the recipes, so an "Add
- * Tomato", a halal swap and a measured trim all reach the order. An item the flow cannot
- * read keeps the old name-based reading (`runningOnHandFromContext`, and the
- * forecast or recent-sales rate): one never on that inventory, or entered
- * there with a box of no size (no start), or with no bills on file or a line
- * that will not convert (came in unknown), or in no recipe (sold unknown).
+ * the daily rate is sold + trim a day, over the same span or the last
+ * `RATE_MIN_DAYS`, whichever is longer: an inventory finished this evening
+ * has no sales after it yet, and a rate read over those hours would order
+ * nothing. Sold there is every order line and add-on through the recipes, so
+ * an "Add Tomato", a halal swap and a measured trim all reach the order.
+ *
+ * An item the flow cannot read whole keeps the old name-based reading for
+ * both on hand and rate (`runningOnHandFromContext`, and the forecast or
+ * recent-sales rate), so one row never mixes the two: an item never on that
+ * inventory or entered there with a box of no size (no start), with no bills
+ * on file or a line that will not convert (came in unknown), in no recipe
+ * (sold unknown), or with nothing sold in the rate's span (as before, the
+ * forecast or recent sales decide whether it is drafted).
  * Bills not checked yet count as came in, as everywhere else; the figure is
  * then rough, and rough is fine to order from, so it is not said here.
  *
@@ -51,11 +54,7 @@ const DAY_MS = 86_400_000
 const FORECAST_DAYS = 14
 /** Used when a vendor has too few invoices to measure. Said on the line. */
 const FALLBACK_LEAD_DAYS = 3
-/**
- * The use rate is read over at least this many days: every weekday once. An
- * inventory younger than this is not where the rate starts from; the newest
- * one at least this old is.
- */
+/** The use rate is read over at least this many days: every weekday once. */
 const RATE_MIN_DAYS = 7
 /** Past this many days since the last count, a line says the count was skipped. */
 export const STALE_COUNT_DAYS = 7
@@ -283,27 +282,29 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const countsBefore = skip ? new Date(asOf.getTime() - SKIP_WINDOW_DAYS * DAY_MS) : null
 
   // The store's last finished inventory (before the skipped week, with the
-  // skip on), and each item's flow from it to now: on hand. The rate's flow
-  // starts at the newest inventory at least a week old, which is the same one
-  // unless the last is younger; only then is a second flow read.
-  const finishedBy = (before: Date, strictly: boolean) =>
-    prisma.stockCount.findFirst({
-      where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: strictly ? { lt: before } : { lte: before } },
+  // skip on), and each item's flow from it to now. The flow's orders are read
+  // back a week further when the inventory is younger than that, for the rate:
+  // one read either way.
+  const flowRead = prisma.stockCount
+    .findFirst({
+      where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
       orderBy: { countedAt: "desc" },
       select: { id: true, countedAt: true },
     })
-  const rateBefore = new Date(asOf.getTime() - RATE_MIN_DAYS * DAY_MS)
-  const flowFrom = (c: { id: string; countedAt: Date }) =>
-    loadItemFlows({ accountId, storeId, from: { countId: c.id, at: c.countedAt }, to: { at: asOf } }).then((flows) => ({ at: c.countedAt, flows }))
-  const flowRead = Promise.all([
-    countsBefore ? finishedBy(countsBefore, true) : finishedBy(asOf, false),
-    finishedBy(rateBefore, false),
-  ]).then(async ([last, rateStart]) => {
-    if (!last) return null
-    const onHand = flowFrom(last)
-    const rate = !rateStart || rateStart.id === last.id ? onHand : flowFrom(rateStart)
-    return { onHand: await onHand, rate: await rate }
-  })
+    .then(async (last) =>
+      last
+        ? {
+            at: last.countedAt,
+            flows: await loadItemFlows({
+              accountId,
+              storeId,
+              from: { countId: last.id, at: last.countedAt },
+              to: { at: asOf },
+              rateFrom: { at: new Date(asOf.getTime() - RATE_MIN_DAYS * DAY_MS) },
+            }),
+          }
+        : null,
+    )
 
   const [ingredients, leadRows, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
     loadAccountIngredients(accountId),
@@ -334,7 +335,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
       : Promise.resolve(null),
     flowRead,
   ])
-  const flowOf = flowReader(flow, asOf)
+  const flowOf = flowReader(flow)
   // Skipping swaps only the starting count. Invoices, sales and waste after it
   // are then rolled forward by the same `runningOnHandFromContext`.
   let ctx = liveCtx
@@ -389,7 +390,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     // views still read what is on hand (a delivery since a counted zero means
     // it is no longer out); only a counted item is worth that walk.
     const oh: OnHandRead | null =
-      f && f.onHand !== null ? { baseAt: f.at, onHand: f.onHand, partial: false }
+      f ? { baseAt: f.at, onHand: f.onHand, partial: false }
       : tailRate > 0 || ctx.lastCountByIngredient.has(ing.id) ? runningOnHandFromContext(ctx, ing)
       : null
     reads.set(ing.id, {
@@ -410,28 +411,21 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   return { asOf, skip, countsBefore, from, soldToday, rows, reads }
 })
 
-type Flow = { at: Date; flows: Map<string, LoadedItemFlow> }
-
 /**
- * One item's reading from the flows: on hand now from the last inventory
- * (null when the flow cannot say) and sold + trim a day over the rate's
- * window. Null when the rate's flow has no sold for it (not on the list, in
- * no recipe), or there is no inventory to start from: the old engine reads it
- * then.
+ * One item's reading from the flow: on hand now from the last inventory and
+ * sold + trim a day over the rate's span. Null, so the old engine reads it,
+ * unless all of that is known and something was used.
  */
 function flowReader(
-  flow: { onHand: Flow; rate: Flow } | null,
-  asOf: Date,
-): (id: string) => { at: Date; onHand: number | null; ratePerDay: number; days: number } | null {
+  flow: { at: Date; flows: Map<string, LoadedItemFlow> } | null,
+): (id: string) => { at: Date; onHand: number; ratePerDay: number; days: number } | null {
   if (!flow) return () => null
-  // At least a day, for a store whose only inventory is hours old.
-  const days = Math.max(1, (asOf.getTime() - flow.rate.at.getTime()) / DAY_MS)
   return (id) => {
-    const r = flow.rate.flows.get(id)
-    if (!r || r.sold === null) return null
-    // Sold is known, so a measured trim's amount is too; an unmeasured trim takes nothing.
-    const trim = r.trim.state === "measured" ? (r.trim.qty ?? 0) : 0
-    return { at: flow.onHand.at, onHand: flow.onHand.flows.get(id)?.onHandNow ?? null, ratePerDay: (r.sold + trim) / days, days }
+    const f = flow.flows.get(id)
+    const r = f?.rate
+    if (!f || f.onHandNow === null || !r || r.sold === null) return null
+    const ratePerDay = (r.sold + r.trim) / r.days
+    return ratePerDay > 0 ? { at: flow.at, onHand: f.onHandNow, ratePerDay, days: r.days } : null
   }
 }
 

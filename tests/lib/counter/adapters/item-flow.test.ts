@@ -322,6 +322,33 @@ describe("open end, one window, enough for", () => {
     expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
   })
 
+  it("rateFrom: one order read in two stretches; the flow keeps its own, the rate adds both", async () => {
+    tomatoWeek()
+    const WEEK_BEFORE = new Date(OPEN.getTime() - 7 * 86_400_000)
+    // seg 0: the week before the first count; seg 1: from it to the open end.
+    sold = [
+      { storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 300 },
+      { storeId: HW, seg: 1, canceled: false, name: "Side Salad", qty: 100 },
+    ]
+    const flows = await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: FROM, to: { at: CLOSE }, rateFrom: { at: WEEK_BEFORE } })
+    const tomato = flows.get("tomato")!
+    expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
+    const flat = JSON.stringify(asMock(prisma.$queryRaw).mock.calls[0].slice(1))
+    expect(flat).toContain("2026-11-16T00:30:00.000Z")
+    // The flow: 10 lb sold since the first count, its on hand from that.
+    expect(tomato.sold).toBeCloseTo(10, 9)
+    expect(tomato.onHandNow).toBeCloseTo(25 + 75 - 10 - 10 * (1 / 0.77 - 1), 9)
+    // The rate: 40 lb over both stretches, and the trim on it.
+    expect(tomato.rate!.sold).toBeCloseTo(40, 9)
+    expect(tomato.rate!.trim).toBeCloseTo(40 * (1 / 0.77 - 1), 9)
+    expect(tomato.rate!.days).toBeCloseTo((CLOSE.getTime() - WEEK_BEFORE.getTime()) / 86_400_000, 9)
+    // A rateFrom after the first count changes nothing: one stretch, the flow's.
+    const same = (await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: FROM, to: { at: CLOSE }, rateFrom: { at: CLOSE } })).get("tomato")!
+    expect(same.rate!.days).toBeCloseTo((CLOSE.getTime() - OPEN.getTime()) / 86_400_000, 9)
+    // Without it, no rate.
+    expect((await loadItemFlows(opts)).get("tomato")!.rate).toBeUndefined()
+  })
+
   it("logged entry exactly at from.at counts, exactly at to.at does not", async () => {
     // The same window as sold: in at the first count, out at the second.
     const adjustments = [

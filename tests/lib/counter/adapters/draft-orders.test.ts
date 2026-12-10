@@ -3,11 +3,11 @@
 // On hand is `loadItemFlows`' open end from the store's last finished
 // inventory to now: start + came in − sold − trim − logged, where sold is
 // every order line and add-on through the recipes, so an "Add Tomato" and a
-// halal swap reach it. The daily rate is sold + trim a day, read over at least
-// a week: from the newest inventory that old when the last one is younger. The
-// old name-based engine (the inventory context, mocked here to see nothing
-// the menu names don't) is only the fallback for an item the flow cannot
-// read: never on that inventory, or no bills on file.
+// halal swap reach it. The daily rate is sold + trim a day over the same span
+// or the last week, whichever is longer, from the same order read. The old
+// name-based engine (the inventory context, mocked here to see nothing the
+// menu names don't) reads an item the flow cannot read whole, on hand and
+// rate both: never on that inventory, no bills on file, nothing sold.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
@@ -149,7 +149,10 @@ describe("To order · on hand from the item flow", () => {
   })
 
   it("Add Tomato on Chris's Way reduces tomato on hand", async () => {
-    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 1180 }]
+    sold = [
+      { storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 1180 },
+      { storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 },
+    ]
     const without = (await draft()).reads.get("tomato")!.onHand!
     addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_chris", name: "Chris's Way", subHeader: null, uses: 1180 }]
     const withTomato = (await draft()).reads.get("tomato")!.onHand!
@@ -157,7 +160,7 @@ describe("To order · on hand from the item flow", () => {
     expect(without - withTomato).toBeCloseTo((1180 * 0.039) / 0.77, 6)
     const row = (await stockOf("tomato"))!
     expect(row.status).not.toBe("unknown")
-    expect(row.daysLeft).toBeCloseTo(withTomato / ((1180 * 0.039) / 0.77 / 7), 6)
+    expect(row.daysLeft).toBeCloseTo(withTomato / ((1180 * 0.039 + 10) / 0.77 / 7), 6)
   })
 
   it("halal beef gets days left from halal sales", async () => {
@@ -181,17 +184,18 @@ describe("To order · on hand from the item flow", () => {
   it("an item never on a finished inventory stays never entered", async () => {
     // Beef sells, but the inventory has no line for it: the flow has no start.
     sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 }]
+    h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "beef" ? 3 : 0 }))
     const d = await draft()
     expect(d.notCountedIds).toContain("beef")
     expect(d.reads.get("beef")).toEqual({ onHand: null, countedAt: null, vendor: null })
     const row = d.stock.find((r) => r.id === "beef")!
     expect(row).toMatchObject({ onHand: "—", status: "unknown", counted: "Never on an inventory" })
-    // Its rate still comes from what sold: 200 × 3.4 oz over seven days.
-    expect(row.perDay).toBe(`${Math.round(((200 * 3.4) / 16 / 7) * 10) / 10} lb`)
+    // The old engine reads it whole, rate included, as before.
+    expect(row.perDay).toBe("3 lb")
     expect(d.vendors.flatMap((v) => v.rows).some((r) => r.id === "beef")).toBe(false)
   })
 
-  it("an item the flow cannot read keeps the old engine's on hand", async () => {
+  it("an item the flow cannot read keeps the old engine's on hand and rate, never a mix", async () => {
     // No bill on file for halal: came in is unknown, so on hand now is too.
     bills = bills.filter((b) => b.canonicalIngredientId !== "halal")
     h.onHand.mockImplementation((_ctx: unknown, i: { id: string }) =>
@@ -199,12 +203,30 @@ describe("To order · on hand from the item flow", () => {
     )
     sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 }]
     addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 120 }]
+    h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "halal" ? 2 : 0 }))
     const d = await draft()
     expect(d.reads.get("halal")!.onHand).toBe(6)
-    expect(d.stock.find((r) => r.id === "halal")!.onHand).toBe("6 lb")
+    const row = d.stock.find((r) => r.id === "halal")!
+    // The flow's halal sales (25.5 lb a week) are not mixed in: the old engine's 2 lb a day is.
+    expect(row).toMatchObject({ onHand: "6 lb", perDay: "2 lb", daysLeft: 3 })
+  })
+
+  it("an item with nothing sold in the span keeps the old engine, and stays on the draft", async () => {
+    // Tomato is counted and billed but sold nothing this week; the old engine's forecast still uses it.
+    h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "tomato" ? 2 : 0 }))
+    h.onHand.mockImplementation((_ctx: unknown, i: { id: string }) =>
+      i.id === "tomato" ? { baseAt: OPEN, baseQty: 25, onHand: 100, partial: false } : { baseAt: null, baseQty: 0, onHand: 0, partial: false },
+    )
+    const row = (await stockOf("tomato"))!
+    expect(row).toMatchObject({ onHand: "100 lb", perDay: "2 lb", status: "ok" })
   })
 
   it("reads the flow from the store's last finished inventory, in the account", async () => {
+    sold = [
+      { storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 },
+      { storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 },
+    ]
+    addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 120 }]
     await draft()
     const where = asMock(prisma.stockCount.findFirst).mock.calls[0][0].where
     expect(where).toMatchObject({ storeId: HW, store: { accountId: ACCOUNT }, status: "COMPLETED", countedAt: { lte: NOW } })
@@ -216,16 +238,15 @@ describe("To order · on hand from the item flow", () => {
 
   it("an inventory finished hours ago: on hand from it, the rate from the week before", async () => {
     const LATEST = new Date(NOW.getTime() - 5 * 3_600_000)
-    asMock(prisma.stockCount.findFirst).mockImplementation(async (args: { where: { countedAt: { lte: Date } } }) =>
-      args.where.countedAt.lte.getTime() >= LATEST.getTime() ? { id: "c1", countedAt: LATEST } : { id: "c0", countedAt: OPEN },
-    )
+    asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c1", countedAt: LATEST })
     lines.push({ stockCountId: "c1", canonicalIngredientId: "tomato", qtyInRecipeUnit: 50 })
-    // No order has come in since the new inventory; the week from the one before sold 100 salads.
-    asMock(prisma.$queryRaw).mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      if (strings.join("?").includes("OtterOrderSubItem")) return []
-      return JSON.stringify(values).includes("2026-11-23T00:30:00.000Z") ? [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }] : []
-    })
+    // The orders come back in two stretches: seg 0 is the week before the
+    // inventory (100 salads), seg 1 since it (nothing yet).
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }]
     const d = await draft()
+    // One order read, cut at a week ago, the inventory and now; one flow.
+    expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
+    expect(asMock(prisma.stockCountLine.findMany)).toHaveBeenCalledTimes(1)
     expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null })
     const row = d.stock.find((r) => r.id === "tomato")!
     const rate = (10 + 10 * (1 / 0.77 - 1)) / 7

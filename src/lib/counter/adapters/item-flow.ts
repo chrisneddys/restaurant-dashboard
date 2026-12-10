@@ -72,6 +72,12 @@ export type LoadedItemFlow = ItemFlow & {
   trimNote: string | null
   /** Thrown-out entries logged against it in the window (`THROWN_OUT_REASONS`). */
   thrownEntries: number
+  /**
+   * Only when `rateFrom` was asked for: sold and trim over [rateFrom or from,
+   * whichever is earlier, to.at), and that span in days (at least one).
+   * Sold null when it is not known.
+   */
+  rate?: { sold: number | null; trim: number; days: number }
 }
 
 export type Enough = { dish: string; per: number; n: number }
@@ -88,14 +94,25 @@ const BILLS_BEFORE_DAYS = 56
 /** An item whose trim was never read: the default factor, not measured. */
 const NO_TRIM: TrimInfo = { factor: 1, measuredAt: null, spread: null, note: null }
 
-/** Each item on the count list's flow from `from` to `to`, keyed by ingredient id. */
+/**
+ * Each item on the count list's flow from `from` to `to`, keyed by ingredient id.
+ *
+ * `rateFrom`: also give each item `rate`, sold and trim from this instant (or
+ * `from`, if earlier) to `to`. The orders are the same one read with one more
+ * mark, so a use rate over a longer span than the flow costs no query.
+ */
 export async function loadItemFlows(opts: {
   accountId: string
   storeId: string
   from: Mark
   to: Mark | OpenMark
+  rateFrom?: OpenMark
 }): Promise<Map<string, LoadedItemFlow>> {
-  const { accountId, storeId, from, to } = opts
+  const { accountId, storeId, from, to, rateFrom } = opts
+  // With a rate reaching back past `from`, orders are read in two stretches:
+  // seg 0 before the first count, seg 1 the flow's own.
+  const before = rateFrom !== undefined && rateFrom.at < from.at
+  const flowSeg = before ? 1 : 0
   const toCountId = "countId" in to ? to.countId : null
   // The bill days: after the first count's day, up to the second's.
   const inDay = daysBetweenCounts(from.at, to.at)
@@ -114,7 +131,7 @@ export async function loadItemFlows(opts: {
   const [use, bills, sold, lines, adjustments, trims] = await Promise.all([
     useRead,
     billsRead,
-    loadSoldRows({ accountId, storeIds: [storeId], marks: [from.at, to.at] }),
+    loadSoldRows({ accountId, storeIds: [storeId], marks: before ? [rateFrom.at, from.at, to.at] : [from.at, to.at] }),
     prisma.stockCountLine.findMany({
       where: {
         stockCountId: { in: toCountId ? [from.countId, toCountId] : [from.countId] },
@@ -133,9 +150,16 @@ export async function loadItemFlows(opts: {
   const { items, book } = use
   const orders = { items: sold.items, addOns: sold.addOns, book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe }
   const expected = expectedUse(orders)
-  // One stretch: the first count to the second.
-  const soldUse = expected.use.get(bucketKey(storeId, 0))
-  const dishes = dishUses(orders)
+  // The flow's stretch: the first count to the second (or now).
+  const soldUse = expected.use.get(bucketKey(storeId, flowSeg))
+  const soldBefore = before ? expected.use.get(bucketKey(storeId, 0)) : undefined
+  const rateDays = rateFrom ? Math.max(1, (to.at.getTime() - (before ? rateFrom.at : from.at).getTime()) / DAY_MS) : 0
+  // "Enough for" is about the flow's own stretch only.
+  const dishes = dishUses({
+    ...orders,
+    items: sold.items.filter((r) => r.seg === flowSeg),
+    addOns: sold.addOns.filter((r) => r.seg === flowSeg),
+  })
   const onFile = billsOnFile(bills, from.at, lastDay)
 
   const start = new Map<string, number>()
@@ -165,14 +189,18 @@ export async function loadItemFlows(opts: {
     }
     const rough = flow.cameIn !== null && b.waitingBills.size > 0
     const trim = trimOf.get(id) ?? NO_TRIM
+    const state = recipeState(id, book.reached, book.unconverted)
     const input = {
       ...flow,
-      sold: knownSold(soldUse?.get(id) ?? 0, recipeState(id, book.reached, book.unconverted)),
+      sold: knownSold(soldUse?.get(id) ?? 0, state),
       trim,
       logged: logged.get(id) ?? [],
       cost: item.cost,
     }
     const f = itemFlow(input)
+    const rateSold = rateFrom ? knownSold((soldUse?.get(id) ?? 0) + (soldBefore?.get(id) ?? 0), state) : null
+    // The rate's trim by the same rule as the flow's (`itemFlow`), on the rate's sold.
+    const rateTrim = rateFrom ? itemFlow({ start: null, cameIn: null, end: null, sold: rateSold, trim, logged: [], cost: null }).trim : null
     out.set(id, {
       ...f,
       ...flow,
@@ -182,6 +210,9 @@ export async function loadItemFlows(opts: {
       spread: trim.spread,
       trimNote: trim.note,
       thrownEntries: input.logged.filter((e) => THROWN_OUT_REASONS.has(e.reason)).length,
+      ...(rateFrom
+        ? { rate: { sold: rateSold, trim: rateTrim?.state === "measured" ? (rateTrim.qty ?? 0) : 0, days: rateDays } }
+        : {}),
     })
   }
   return out
