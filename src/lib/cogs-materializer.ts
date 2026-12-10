@@ -82,28 +82,31 @@ export function halalSwapFor(result: RecipeCostResult): boolean {
 }
 
 /**
- * The two beefs a halal add-on swaps between, priced per the SAME unit.
- * `regularId` is the canonical the parent's recipe lines use; the costs are
+ * The beefs a halal add-on swaps between, priced per the SAME unit. Costs are
  * dollars per recipe unit with the yield loss folded in, so their ratio is the
- * ratio of what a plate's beef costs either way.
+ * ratio of what a plate's beef costs either way. An account can hold several
+ * regular "ground beef" canonicals (a "return/cancelled order" twin has no
+ * unit and no cost), so every costed one is carried and the one the parent's
+ * recipe actually uses is the one priced.
  */
 export type HalalBeefPrices = {
-  regularId: string
-  regularUnitCost: number
+  regulars: Array<{ id: string; unitCost: number }>
   halalUnitCost: number
 }
 
 /**
- * Pick the two beefs out of an account's canonicals, the way the inventory
- * side does (`bought-vs-sold.ts`): regular = "ground beef" without "halal",
- * halal = "ground beef … halal". Null when either is missing.
+ * Pick the beef canonicals out of an account, the way the inventory side does
+ * (`bought-vs-sold.ts`): regular = "ground beef" without "halal", halal =
+ * "ground beef … halal". Only canonicals with a recipe unit can carry a cost,
+ * so the unit-less twins are left out. Null when either side is missing.
  */
-export function pickHalalBeefs<T extends { name: string }>(
+export function pickHalalBeefs<T extends { name: string; recipeUnit: string | null }>(
   canonicals: T[]
-): { regular: T; halal: T } | null {
-  const regular = canonicals.find((c) => /ground beef/i.test(c.name) && !/halal/i.test(c.name))
-  const halal = canonicals.find((c) => /ground beef.*halal/i.test(c.name))
-  return regular && halal ? { regular, halal } : null
+): { regulars: T[]; halal: T } | null {
+  const usable = canonicals.filter((c) => c.recipeUnit != null)
+  const regulars = usable.filter((c) => /ground beef/i.test(c.name) && !/halal/i.test(c.name))
+  const halal = usable.find((c) => /ground beef.*halal/i.test(c.name))
+  return regulars.length > 0 && halal ? { regulars, halal } : null
 }
 
 /**
@@ -118,13 +121,17 @@ export async function halalPremiumPerUse(
   prices: HalalBeefPrices | null,
   costFor: (recipeId: string) => Promise<RecipeCostResult | null>
 ): Promise<number> {
-  if (!prices || !(prices.regularUnitCost > 0) || !(prices.halalUnitCost > 0)) return 0
-  const regularBeefCost = await removalCreditPerUse(
-    parent,
-    { ingredientIds: [prices.regularId], token: null },
-    costFor
-  )
-  return regularBeefCost * (prices.halalUnitCost / prices.regularUnitCost - 1)
+  if (!prices || !(prices.halalUnitCost > 0)) return 0
+  for (const regular of prices.regulars) {
+    if (!(regular.unitCost > 0)) continue
+    const regularBeefCost = await removalCreditPerUse(
+      parent,
+      { ingredientIds: [regular.id], token: null },
+      costFor
+    )
+    if (regularBeefCost > 0) return regularBeefCost * (prices.halalUnitCost / regular.unitCost - 1)
+  }
+  return 0
 }
 
 function lineMatches(line: RecipeCostLine, match: RemovalMatch): boolean {
@@ -384,21 +391,24 @@ async function recomputeDailyCogsForDay(input: {
   if ([...modifierUsageByItem.values()].some((m) => (m.halalUses ?? 0) > 0)) {
     const beefs = await prisma.canonicalIngredient.findMany({
       where: { accountId, name: { contains: "ground beef", mode: "insensitive" } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, recipeUnit: true },
     })
     const picked = pickHalalBeefs(beefs)
     if (picked) {
-      const [reg, hal] = await Promise.all([
-        getCanonicalIngredientCost(picked.regular.id, date, { storeId }),
-        getCanonicalIngredientCost(picked.halal.id, date, { storeId }),
-      ])
-      // Different units would make the difference meaningless: price nothing.
-      if (reg && hal && reg.unit === hal.unit) {
-        halalBeef = {
-          regularId: picked.regular.id,
-          regularUnitCost: reg.unitCost / reg.yieldFactor,
-          halalUnitCost: hal.unitCost / hal.yieldFactor,
-        }
+      const [hal, ...regs] = await Promise.all(
+        [picked.halal, ...picked.regulars].map((c) =>
+          getCanonicalIngredientCost(c.id, date, { storeId })
+        )
+      )
+      // Different units would make the difference meaningless: skip that beef.
+      const regulars = picked.regulars.flatMap((c, i) => {
+        const r = regs[i]
+        return r && hal && r.unit === hal.unit
+          ? [{ id: c.id, unitCost: r.unitCost / r.yieldFactor }]
+          : []
+      })
+      if (hal && regulars.length > 0) {
+        halalBeef = { regulars, halalUnitCost: hal.unitCost / hal.yieldFactor }
       }
     }
   }
@@ -620,8 +630,15 @@ export async function computeFoodCogsRows(input: {
       }
       let halalCost = 0
       if (hasBase && result && mod?.halalUses) {
-        halalCost =
-          (await halalPremiumPerUse(result, halalBeef, costFor)) * mod.halalUses * modifierShare
+        const premium = await halalPremiumPerUse(result, halalBeef, costFor)
+        if (premium === 0) {
+          console.warn(
+            `[cogs] halal add-on sold on "${row.itemName}" for store ${storeId} on ` +
+              `${date.toISOString().slice(0, 10)} but the halal premium priced to $0 — ` +
+              `a beef, its price or the recipe's beef line is missing.`
+          )
+        }
+        halalCost = premium * mod.halalUses * modifierShare
       }
       // Never below zero: credits can only take off what the plate carried.
       const totalLineCost = Math.max(0, baseLineCost + modLineCost + halalCost - removalCost)

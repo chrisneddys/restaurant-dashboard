@@ -12,6 +12,7 @@ import {
   buildModifierUsage,
   computeFoodCogsRows,
   halalSwapFor,
+  pickHalalBeefs,
   removalCreditPerUse,
   removalMatchFor,
   type HalalBeefPrices,
@@ -639,8 +640,11 @@ describe("halal modifier — a halal slider is priced at halal beef", () => {
   const recipes: Record<string, RecipeCostResult> = { "r-double": double, "r-halal": makeHalal }
   const costFor = async (id: string) => recipes[id] ?? null
   const prices: HalalBeefPrices = {
-    regularId: "ing-beef",
-    regularUnitCost: 3.49,
+    // The first is a twin the recipes do not use; the line's own id is priced.
+    regulars: [
+      { id: "ing-beef-return", unitCost: 9 },
+      { id: "ing-beef", unitCost: 3.49 },
+    ],
     halalUnitCost: 3.99,
   }
   const halalSub = {
@@ -693,6 +697,38 @@ describe("halal modifier — a halal slider is priced at halal beef", () => {
         halalBeef,
       })
       expect(row.lineCost).toBeCloseTo(1.5)
+    }
+  })
+
+  it("picks the costed regular beef, not the unit-less return/cancelled twin", () => {
+    const picked = pickHalalBeefs([
+      { name: "ground beef fine grnd 73/27 creekstone return/cancelled order", recipeUnit: null },
+      { name: "ground beef fine grnd 73/27 creekstone", recipeUnit: "lb" },
+      { name: "ground beef 73/27 halal creekstone", recipeUnit: "lb" },
+    ])!
+    expect(picked.regulars.map((c) => c.name)).toEqual(["ground beef fine grnd 73/27 creekstone"])
+    expect(picked.halal.name).toBe("ground beef 73/27 halal creekstone")
+    expect(pickHalalBeefs([{ name: "ground beef x", recipeUnit: "lb" }])).toBeNull()
+  })
+
+  it("warns, naming the store and day, when halal was sold but priced to $0", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const usage = await buildModifierUsage({
+        subItems: [halalSub],
+        subRecipeBySku: new Map([["sku-h", "r-halal"]]),
+        costFor,
+      })
+      await compute({
+        menuRows: [menuRow({ itemName: "Double Slider", tpQuantitySold: 1, tpTotalSales: 9 })],
+        mappingByName: new Map([["Double Slider", "r-double"]]),
+        modifierUsageByItem: usage,
+        costFor,
+        halalBeef: null,
+      })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`store ${STORE} on 2026-07-20`))
+    } finally {
+      warn.mockRestore()
     }
   })
 })
