@@ -70,15 +70,14 @@ const SIDE_OF_SAUCE_LINES = [
 ]
 
 const DRINK_TEMPLATE = "Sprite (20 oz cup)"
-const NEW_DRINKS = [
-  { name: "Lemonade (20 oz cup)", syrup: "syrup lemonade" },
-  { name: "Mr. Pibb (20 oz cup)", syrup: "syrup pibb xtra" },
-]
+// Lemonade needs no new recipe: `Minute Maid (20 oz cup)` already is it
+// (2.5 fl oz `syrup lemonade` + cup + lid + straw; owner, 2026-12-09).
+const NEW_DRINKS = [{ name: "Mr. Pibb (20 oz cup)", syrup: "syrup pibb xtra" }]
 const SYRUP_PER_DRINK = { quantity: 2.5, unit: "fl oz" }
 
 /** Otter menu item name → recipe, at every store where the item was sold. */
 const ITEM_LINKS: Array<{ otterName: string; recipe: string }> = [
-  { otterName: "Lemonade", recipe: "Lemonade (20 oz cup)" },
+  { otterName: "Lemonade", recipe: "Minute Maid (20 oz cup)" },
   { otterName: "Mr. Pibb (20 oz cup)", recipe: "Mr. Pibb (20 oz cup)" },
   // No longer sold; its past orders count as Pibb Xtra (owner, 2026-12-09).
   { otterName: "Dr. Pepper (20 oz cup)", recipe: "Mr. Pibb (20 oz cup)" },
@@ -573,10 +572,21 @@ async function planComboCups(tx: Tx, ctx: Ctx, plannedSubLinks: Map<string, stri
     if (!cupKind.has(recipeId)) {
       const lines = await tx.recipeIngredient.findMany({
         where: { recipeId, recipe: { accountId: ctx.accountId } },
-        select: { canonicalIngredient: { select: { name: true } } },
+        select: { componentRecipeId: true, canonicalIngredient: { select: { name: true } } },
       })
       const n = new Set(lines.map((l) => l.canonicalIngredient?.name))
-      cupKind.set(recipeId, n.has(DRINK_CUP) && n.has(DRINK_LID) ? "cup" : !n.has(DRINK_CUP) && !n.has(DRINK_LID) ? "none" : "partial")
+      // A sub-recipe line could hide a cup or lid this check cannot see.
+      const hasSubRecipe = lines.some((l) => l.componentRecipeId != null)
+      cupKind.set(
+        recipeId,
+        hasSubRecipe
+          ? "partial"
+          : n.has(DRINK_CUP) && n.has(DRINK_LID)
+            ? "cup"
+            : !n.has(DRINK_CUP) && !n.has(DRINK_LID)
+              ? "none"
+              : "partial",
+      )
     }
     return cupKind.get(recipeId)!
   }
