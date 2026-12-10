@@ -302,6 +302,31 @@ describe("halal", () => {
     expect(e.unlinkedAddOns).toBe(1)
   })
 
+  it("halal beef counted in oz against regular beef in lb is converted", () => {
+    const items = ITEMS.map((i) => (i.ingredientId === "halal" ? { ...i, unit: "oz" } : i))
+    const b = buildUseBook(RECIPES, items)
+    const e = expectedUse({
+      items: [item("2 Slider Combo", 1)], addOns: [addOn("2 Slider Combo", "halal", "Halal Meat", 1, { subHeader: null })], book: b,
+      itemRecipe: (_s, name) => ITEM_LINKS[name], addOnRecipe: (_s, sku) => ADDON_LINKS[sku],
+    })
+    expect(useOf(e).get("halal")).toBeCloseTo(3.4)
+    expect(useOf(e).get("beef")).toBeCloseTo(3.4 * OZ)
+    expect(b.unconverted.has("halal")).toBe(false)
+  })
+
+  it("a unit that cannot be converted is unlinked and marks halal unconverted, never a wrong number", () => {
+    const items = ITEMS.map((i) => (i.ingredientId === "halal" ? { ...i, unit: "each" } : i))
+    const b = buildUseBook(RECIPES, items)
+    const e = expectedUse({
+      items: [item("2 Slider Combo", 1)], addOns: [addOn("2 Slider Combo", "halal", "Halal Meat", 1, { subHeader: null })], book: b,
+      itemRecipe: (_s, name) => ITEM_LINKS[name], addOnRecipe: (_s, sku) => ADDON_LINKS[sku],
+    })
+    expect(useOf(e).has("halal")).toBe(false)
+    expect(useOf(e).get("beef")).toBeCloseTo(6.8 * OZ)
+    expect(e.unlinkedAddOns).toBe(1)
+    expect(b.unconverted.has("halal")).toBe(true)
+  })
+
   it("with Remove Cheese on the same pack, beef is unaffected", () => {
     const u = swapped(
       [item("2 Sliders and Fries", 1)],

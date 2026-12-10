@@ -105,7 +105,7 @@ export type Modifier =
   /** Takes these ingredients off the item it is rung on. */
   | { kind: "remove"; ids: ReadonlySet<string> }
   /** Moves the item's `from` ingredients to `to`, amount for amount. */
-  | { kind: "swap"; from: ReadonlySet<string>; to: string }
+  | { kind: "swap"; from: ReadonlySet<string>; to: string; toUnit: string; fromUnits: ReadonlyMap<string, string> }
 
 export type UseBook = {
   /** Everything ONE of what the recipe yields uses, sub-recipes included. */
@@ -212,14 +212,23 @@ export function buildUseBook(recipes: RecipeBook, items: ReadonlyArray<TrackedIt
     return own
   }
 
+  // The halal item is kept out of `from` by its name containing "halal".
+  const regularBeef = items.filter((i) => /ground beef/i.test(i.rawName) && !/halal/i.test(i.rawName))
+  const halalBeef = items.find((i) => /ground beef.*halal/i.test(i.rawName))
+  const halalSwap: Modifier | null =
+    regularBeef.length > 0 && halalBeef
+      ? {
+          kind: "swap",
+          from: new Set(regularBeef.map((i) => i.ingredientId)),
+          to: halalBeef.ingredientId,
+          toUnit: halalBeef.unit,
+          fromUnits: new Map(regularBeef.map((i) => [i.ingredientId, i.unit])),
+        }
+      : null
+
   const modifier = (recipeId: string): Modifier => {
     const recipe = recipes.get(recipeId)
-    if (recipe && /halal/i.test(recipe.name)) {
-      const regular = items.filter((i) => /ground beef/i.test(i.rawName) && !/halal/i.test(i.rawName))
-      const halal = items.find((i) => /ground beef.*halal/i.test(i.rawName))
-      if (regular.length > 0 && halal) return { kind: "swap", from: new Set(regular.map((i) => i.ingredientId)), to: halal.ingredientId }
-      return { kind: "add" }
-    }
+    if (recipe && /halal/i.test(recipe.name)) return halalSwap ?? { kind: "add" }
     const word = recipe ? removalWord(recipe.name) : null
     if (!recipe || word === null) return { kind: "add" }
     // What it removes: the removal recipe's own lines when it lists any, else
@@ -232,6 +241,11 @@ export function buildUseBook(recipes: RecipeBook, items: ReadonlyArray<TrackedIt
 
   const reached = new Set<string>()
   const unconverted = new Set<string>()
+  // A regular beef whose unit cannot become the halal beef's: its swap is never
+  // given as a wrong number, the halal figure is marked unknown.
+  if (halalSwap?.kind === "swap") {
+    for (const u of halalSwap.fromUnits.values()) if (convertQty(1, u, halalSwap.toUnit) == null) unconverted.add(halalSwap.to)
+  }
   for (const id of recipes.keys()) {
     const f = fullOf(id)
     for (const ing of f.use.keys()) reached.add(ing)
@@ -343,9 +357,18 @@ export function expectedUse(input: {
       out.unlinkedAddOns += uses
       continue
     }
-    addUse(into, taken, -uses)
     let total = 0
-    for (const q of taken.values()) total += q
+    let ok = true
+    for (const [id, q] of taken) {
+      const c = convertQty(q, mod.fromUnits.get(id) ?? mod.toUnit, mod.toUnit)
+      if (c == null) ok = false
+      else total += c
+    }
+    if (!ok) {
+      out.unlinkedAddOns += uses
+      continue
+    }
+    addUse(into, taken, -uses)
     into.set(mod.to, (into.get(mod.to) ?? 0) + total * uses)
   }
   return out
