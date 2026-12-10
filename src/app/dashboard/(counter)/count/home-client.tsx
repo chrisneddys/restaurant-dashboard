@@ -110,7 +110,8 @@ function Tiles({ board }: { board: WeekBoard }) {
 function TilesLoading() {
   return (
     <>
-      <p className="ih-cap">This week&rsquo;s inventory</p>
+      {/* The caption's words are known before the list's size: only the number waits. */}
+      <p className="ih-cap">This week&rsquo;s inventory · items of <span className="ih-sk ih-sk--num" /></p>
       <StoreNames>
         {(names) => (
           <div className="ih-tiles">
@@ -125,7 +126,12 @@ function TilesLoading() {
           </div>
         )}
       </StoreNames>
-      <div className="ih-card ih-first"><span className="ih-sk ih-sk--sub" /><span className="sr-only">Loading</span></div>
+      {/* The Do first line as tall as it lands: two lines of words and a button. */}
+      <div className="ih-card ih-first">
+        <span className="ih-row__main"><span className="ih-sk ih-sk--sub" /><span className="ih-sk ih-sk--sub" /></span>
+        <span className="ih-sk ih-sk--btn" />
+        <span className="sr-only">Loading</span>
+      </div>
     </>
   )
 }

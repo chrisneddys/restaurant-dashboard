@@ -47,9 +47,9 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
     item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", unit: "lb", areas: "Refrigeration" },
     one: null,
     byStore: [
-      { ...GL, qty: null, amount: null, typed: null, day: null, state: "not_counted", stateText: SHELF_STATE_LABEL.not_counted, why: "not_counted", skip: true },
-      { ...HW, qty: 76, amount: "76 lb", typed: "2 Cases + 1 Bags", day: "Fri 27 Nov", state: "order_now", stateText: SHELF_STATE_LABEL.order_now, why: null, skip: false },
-      { id: "s_vn", name: "Van Nuys", qty: null, amount: null, typed: "3 Chubs", day: "Mon 9 Nov", state: "cant_tell", stateText: SHELF_STATE_LABEL.cant_tell, why: "no_size", skip: false },
+      { ...GL, qty: null, amount: null, typed: null, day: null, state: "not_counted", stateText: SHELF_STATE_LABEL.not_counted, why: "not_counted", skip: true, older: false },
+      { ...HW, qty: 76, amount: "76 lb", typed: "2 Cases + 1 Bags", day: "Fri 27 Nov", state: "order_now", stateText: SHELF_STATE_LABEL.order_now, why: null, skip: false, older: false },
+      { id: "s_vn", name: "Van Nuys", qty: null, amount: null, typed: "3 Chubs", day: "Mon 9 Nov", state: "cant_tell", stateText: SHELF_STATE_LABEL.cant_tell, why: "no_size", skip: false, older: true },
     ],
     across: kind === "all" ? { amount: "76 lb", stores: 1 } : null,
     barDays: 7,
@@ -61,6 +61,7 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
       gap: { from: "Sat 21 Nov", to: "Fri 27 Nov", row: gapRow("beef", "Ground beef"), verdict: "short" },
       gapWhy: null,
       ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri 27 Nov", every: "every 3 days" },
+      order: { amount: "3 cases", vendor: "Premier Meats", out: false }, orderWhy: null,
     }
   }
   if (kind === "untold") {
@@ -74,10 +75,11 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
       store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
       counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
       gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: "extra" }, gapWhy: null, ordering: null,
+      order: null, orderWhy: "Not on To order: there is enough until the next order.",
     }
   }
   if (kind === "blank") {
-    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", ordering: null }
+    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", ordering: null, order: null, orderWhy: "Can't tell until Glendale's inventory is finished." }
   }
   return base
 }

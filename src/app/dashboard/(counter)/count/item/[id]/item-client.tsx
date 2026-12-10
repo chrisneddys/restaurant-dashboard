@@ -1,365 +1,227 @@
 "use client"
 
 import Link from "next/link"
-import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
+import { Section, useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ItemOne, ItemSections, ItemStoreBar, ItemView } from "@/lib/counter/adapters/inventory-item"
-import { areaLabel } from "@/lib/counter/count-layers"
-import { barShares } from "@/lib/counter/waste-picture"
-import { CountHead, StoreSwitch, money } from "../../count-ui"
-import { Bars, Hero, Ledger, NotYetBox, TwoBars, VerdictPill, q, type BarRow } from "../../picture-ui"
 import { CANT_TELL_SAY } from "@/lib/counter/gap-picture"
-import { DaysBar, NotYet, StatePill } from "../../shelf-ui"
+import { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
+import { FigureSkeleton, HOME, Photo, Pill, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
 
 /**
- * Inventory — one item. Everything the other tabs say about one line of the
- * count list, on one page: its state and what was typed, how long it lasts,
- * what went missing since the last count, the same item at every store, and
- * how it is ordered. A line with a box that has no size gets the calm version:
- * what was typed, why there is no amount yet, and the one button that fixes
- * it. One client for the desk and the phone.
+ * Inventory — one item, in the item sheet's design: the photo and the plain
+ * name, then what the shelf holds here, what went missing since the last
+ * inventory, its line on To order (the same board To order reads, so the two
+ * cannot disagree), and the same item at every store. One back link, to
+ * Inventory; the store is the store bar's.
  */
 export function ItemClient({ sections }: { sections: SectionSources<ItemSections> }) {
-  usePageChrome({ leaf: "Item" })
   const { pending } = useCounterTransition()
   return (
-    <>
-      <CountHead sub="One line of the inventory list" />
-      <Section bare title="Item" data={sections.item} pending={pending}>
-        {(d) =>
-          d ? (
-            <>
-              <StoreSwitch data={d} allView />
-              <div className="iv-c">
-                {!d.item ? <NotOnList /> : d.one ? <OneStore data={d} item={d.item} one={d.one} /> : <AllStores data={d} item={d.item} />}
-              </div>
-            </>
-          ) : null
-        }
+    <Screen title="Item" leaf="Item">
+      <Section bare title="Item" data={sections.item} pending={pending} placeholder={<Loading />}>
+        {(d) => (d ? <Item data={d} /> : null)}
       </Section>
+    </Screen>
+  )
+}
+
+function Loading() {
+  return (
+    <>
+      <span className="sr-only" role="status">Loading</span>
+      <div className="ih-sheet__top"><span className="ih-img ih-img--lg" /><div className="ih-row__main"><FigureSkeleton /></div></div>
+      <div className="ih-card ih-pad"><FigureSkeleton /></div>
+      <div className="ih-card ih-pad"><FigureSkeleton /></div>
     </>
   )
 }
 
-type Item = NonNullable<ItemView["item"]>
+const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`
+const num = (n: number) => (Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString("en-US")
 
-function NotOnList() {
-  const href = useSurfaceHref()
+function Item({ data }: { data: ItemView }) {
+  const to = useInv()
+  if (!data.item) {
+    return (
+      <>
+        <ScreenSays meta="Not on the list" />
+        <div className="ih-note">
+          <p className="ih-t16">Not on the inventory list</p>
+          <p className="ih-t14">This item is not on your inventory list, or it was taken off it.</p>
+        </div>
+        <Link className="ih-btn" href={to(`${HOME}/setup`)}>Sizes and list</Link>
+      </>
+    )
+  }
+  const item = data.item
+  const one = data.one
   return (
-    <NotYetBox title="Not on the inventory list">
-      <p>This item is not on your inventory list, or it was taken off it.</p>
-      <Link className="iv-btn iv-btn--sm" href={href("/dashboard/count/items")}>Open Items</Link>
-    </NotYetBox>
-  )
-}
-
-function storeRows(stores: ItemStoreBar[]): BarRow[] {
-  const shares = barShares(stores.map((s) => s.qty))
-  return stores.map((s, i) => {
-    const value = s.amount ?? (s.why === "not_counted" ? "Not on an inventory" : "Not valued yet")
-    return {
-      key: s.id,
-      label: s.name,
-      share: shares[i],
-      none: s.qty === null,
-      value,
-      sub: s.why === "not_counted"
-        // The shelf's own words: with the skip on, this week's count is left out, not missing.
-        ? s.skip
-          ? "Skipping this week's inventory: not on an inventory from before the last 7 days. A blank, not a zero."
-          : "Never on a finished inventory here. A blank, not a zero."
-        // The state, unless the figure beside the bar already says it.
-        : [s.stateText === value ? null : s.stateText, s.typed, s.day ? `entered ${s.day}` : null, s.skip ? "skipping this week's inventory" : null].filter(Boolean).join(" · "),
-    }
-  })
-}
-
-function Stores({ data, item }: { data: ItemView; item: Item }) {
-  // No unit in the heading: each bar prints its own amount in the unit it is shown in
-  // (oz reads as lb), and the bar lengths are all from the item's one recipe unit.
-  const n = data.byStore.length
-  if (n < 2) return null
-  return (
-    <section className="iv-card" aria-label={`Same item, ${n} stores`}>
-      <div className="iv-card__h">
-        <b>Same item, {n} stores</b>
-        <span className="iv-mono">latest inventory</span>
+    <div className="ih-cols2">
+      <ScreenSays meta={one ? one.store.name : "All stores"} />
+      <div>
+        <Rise className="ih-sheet__top">
+          <Photo rawName={item.fullName} name={item.name} lg />
+          <div className="ih-sheet__toptext">
+            <h3 className="ih-t20">{item.name}</h3>
+            <span className="ih-t14">{item.areas}</span>
+          </div>
+        </Rise>
+        {one ? <Shelf one={one} /> : <Across data={data} />}
+        {one ? <Since one={one} /> : null}
       </div>
-      <Bars rows={storeRows(data.byStore)} label={`${item.name} at each store`} />
-      <p className="iv-note">Each store&apos;s own latest inventory. The bars share one scale; a store with a box that has no size has no bar.</p>
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// One store
-// ---------------------------------------------------------------------------
-
-function OneStore({ data, item, one }: { data: ItemView; item: Item; one: ItemOne }) {
-  const href = useSurfaceHref()
-  const first = one.lines[0]
-  const state = first?.state ?? "not_counted"
-  return (
-    <div className="inv-stack">
-      <Link className="iv-back" href={href(`/dashboard/count/items?store=${one.store.id}`)}>‹ Items · {one.store.name}</Link>
-      <div className="iv-title">
-        <div className="iv-title__h">
-          <h2>{item.name}</h2>
-          <StatePill state={state}>{first?.stateText ?? "Not on an inventory"}</StatePill>
-        </div>
-        <span className="iv-mono">{item.areas} · {one.store.name}</span>
-        {item.fullName !== item.name ? <span className="iv-quiet">{item.fullName}</span> : null}
-      </div>
-      <div className="iv-cols iv-cols--even">
-        <div className="inv-stack">
-          <Counted data={data} one={one} />
-          <Since one={one} />
-        </div>
-        <div className="inv-stack">
-          <Stores data={data} item={item} />
-          <Ordering one={one} />
-        </div>
+      <div>
+        {one ? <OnOrder one={one} /> : null}
+        <Stores rows={data.byStore} current={one?.store.id ?? null} />
       </div>
     </div>
   )
 }
 
-/** The count itself: the amount and what it is worth, or the calm "not yet". */
-function Counted({ data, one }: { data: ItemView; one: ItemOne }) {
-  const href = useSurfaceHref()
-  const lines = one.lines
-  const first = lines[0]
-  const many = lines.length > 1
-  const areaOf = (id: string) => (many ? ` (${areaLabel(id)})` : "")
-
-  if (!first || first.state === "not_counted") {
+/** What this store's latest inventory found of it, or why there is no amount. */
+function Shelf({ one }: { one: ItemOne }) {
+  const to = useInv()
+  const first = one.lines[0] ?? null
+  const unsized = one.lines.some((l) => l.notValuedWhy === "size")
+  const recount = one.lines.some((l) => l.notValuedWhy === "boxes")
+  const days = one.lines.find((l) => l.daysLeft !== null)?.daysLeft ?? null
+  const typed = [...new Set(one.lines.map((l) => l.typed).filter(Boolean))].join(" · ")
+  if (!first || first.state === "not_counted" || !one.counted) {
     return (
-      <NotYetBox title={one.skip ? `Not on an inventory ${one.store.name} is reading` : `Not on an inventory at ${one.store.name} yet`}>
-        <p>
-          {one.skip ? "Skip this week's inventory is on, so inventories from the last 7 days are left out, here and on the draft order. " : ""}
-          {first?.note ? `${first.note}. ` : ""}A blank is not a zero, so there is no amount, no dollars and nothing to order from yet.
+      <Rise i={1} className="ih-card ih-pad">
+        <span className="ih-cap">On the shelf</span>
+        <p className="ih-t20">Not on an inventory here yet</p>
+        <p className="ih-t14">
+          {one.skip ? "Skip this week's inventory is on, so inventories from the last 7 days are left out. " : ""}
+          A blank is not a zero, so there is no amount, no dollars and nothing to order from yet.
         </p>
-        <Link className="iv-btn iv-btn--sm iv-btn--ink" href={href(`/dashboard/count/walk?store=${one.store.id}`)}>Do {one.store.name}&apos;s inventory</Link>
-      </NotYetBox>
+        <Link className="ih-btn" href={to(`${HOME}/walk`, { store: one.store.id })}>Do {one.store.name}&rsquo;s inventory</Link>
+      </Rise>
     )
   }
-
-  const unsized = lines.filter((l) => l.notValuedWhy === "size")
-  const recount = lines.some((l) => l.notValuedWhy === "boxes")
-  const days = lines.find((l) => l.daysLeft !== null) ?? null
-  const notes = [...new Set(lines.map((l) => l.note).filter(Boolean))]
-  const typedLines = lines.filter((l) => l.typed)
-  const lastLines = lines.filter((l) => l.last)
-
-  const typed = (
-    <>
-      {typedLines.map((l) => (
-        <p key={l.id} className="iv-cover-t"><b>{l.typed}</b>{areaOf(l.area)}{l.from ? `, from the ${l.from} inventory` : ""}</p>
-      ))}
-      {lastLines.map((l) => (
-        <p key={l.id} className="iv-cover-t">Last inventory, {l.last!.day}: {l.last!.typed}{areaOf(l.area)}</p>
-      ))}
-    </>
-  )
-  const lasting = days ? (
-    <>
-      <DaysBar line={days} barDays={data.barDays} />
-      {one.perDay ? <p className="iv-cover-t">At about {one.perDay} a day, from what sold.</p> : null}
-    </>
-  ) : null
-  const said = [
-    ...(one.skip ? [`Skip this week's inventory is on, so this is read from the ${one.counted} inventory`] : []),
-    ...notes,
-  ].map((n) => <p key={n} className="iv-cover-t">{n}.</p>)
-
-  // A box with no size: no amount, no dollars. Say what was typed and what fixes it.
-  if (unsized.length > 0 || recount) {
-    return (
-      <NotYetBox title="Not valued yet">
-        <span className="iv-mono">Inventory of {one.counted}</span>
-        {typed}
-        <p>
-          {unsized.length > 0
-            ? `No amount, dollars or days left from this inventory until every box has a size. ${[...new Set(unsized.map((l) => l.notValued))].join(". ")}.`
-            : "A size or a box was changed after this inventory, so what was typed can't be turned into an amount. Do it again and it is valued."}
-        </p>
-        {lasting}
-        {said}
-        {unsized.length > 0
-          ? <Link className="iv-btn iv-btn--sm" href={href("/dashboard/count/setup")}>Set sizes</Link>
-          : <Link className="iv-btn iv-btn--sm" href={href(`/dashboard/count/walk?store=${one.store.id}`)}>Do {one.store.name}&apos;s inventory</Link>}
-      </NotYetBox>
-    )
-  }
-
   return (
-    <Hero
-      label={`Inventory of ${one.counted}`}
-      figure={one.amount ?? first.typed ?? "Entered"}
-      words={one.amount === null}
-      aside={one.worth !== null ? <>worth about <b>{money(one.worth)}</b></> : first.notValued ? `${first.notValued}, so no dollars` : undefined}
-    >
-      {typed}
-      {one.sizes.length > 0 ? <p className="iv-cover-t">{one.sizes.join(" · ")}</p> : null}
-      {lasting}
-      {said}
-    </Hero>
+    <Rise i={1} className="ih-card ih-pad">
+      <span className="ih-cap">Inventory of {one.counted}</span>
+      <div className="ih-headrow">
+        <b className="ih-t20">{unsized || recount ? "Not valued yet" : (one.amount ?? typed ?? "Entered")}</b>
+        {one.worth !== null && !unsized && !recount ? <span className="ih-t14">worth about <b className="ih-ink">{money(one.worth)}</b></span> : null}
+      </div>
+      {typed ? <p className="ih-t14">Entered as {typed}{one.sizes.length > 0 ? ` · ${one.sizes.join(" · ")}` : ""}</p> : null}
+      {unsized ? (
+        <>
+          <p className="ih-t14">A box on this inventory has no size, so there is no amount or dollars until it has one.</p>
+          <Link className="ih-btn" href={to(`${HOME}/setup`)}>Set sizes</Link>
+        </>
+      ) : recount ? (
+        <p className="ih-t14">A size or a box was changed after this inventory, so what was entered can&rsquo;t be turned into an amount. Do it again and it is valued.</p>
+      ) : null}
+      {days !== null ? (
+        <span className={`ih-days ${days < 1 ? "ih-days--now" : "ih-days--soon"}`}>
+          <span className="ih-days__bar"><i style={{ width: `${Math.round(daysLeftShare(days) * 100)}%` }} /></span>
+          {daysLeftSay(days)}
+        </span>
+      ) : null}
+      {days !== null && one.perDay ? <p className="ih-t14">At about {one.perDay} a day, from what sold.</p> : null}
+    </Rise>
   )
 }
 
-/** "Since the last count": the Report's own row for this item, as two bars. */
+/** Between the store's last two inventories: expected against found, in words, as Not accounted for says it. */
 function Since({ one }: { one: ItemOne }) {
   const g = one.gap
-  if (!g) {
-    return one.gapWhy === "one_count" ? (
-      <NotYetBox title="Needs two inventories">
-        <p>{one.store.name} needs two finished inventories before anything can be compared. The next one shows what should have been there and what went missing.</p>
-      </NotYetBox>
-    ) : (
-      <NotYetBox title="Not compared on the last two inventories">
-        <p>This item was not on both of the two most recent inventories at {one.store.name} with every box sized, so there is no &ldquo;should have&rdquo; for it yet.</p>
-      </NotYetBox>
-    )
-  }
-  const r = g.row
-  const apart = r.theft + r.returned
-  // Expected below zero (`gapCantTell`): no "should have", no verdict and no
-  // dollars, because each would be built on that negative amount. Not
-  // accounted for lists the same item the same way, and leaves it out of both figures.
-  if (r.untold) {
-    return (
-      <section className="iv-card" aria-label="Since the last inventory">
-        <div className="iv-card__h">
-          <b>Since the last inventory</b>
-          <NotYet>Can&apos;t tell</NotYet>
-        </div>
-        <div className="iv-pad inv-stack">
-          <p className="iv-cover-t">
-            {g.from} → {g.to}. {CANT_TELL_SAY[0].toUpperCase()}{CANT_TELL_SAY.slice(1)}, so the inventory of {g.from} or the invoices since are incomplete.
-            It is left out of both figures on Not accounted for. Found {q(r.counted)} {r.unit} on {g.to}.
-          </p>
-        </div>
-        <details className="iv-working">
-          <summary>What the app knows</summary>
-          <Ledger
-            rows={[
-              { label: `Inventory of ${g.from}`, value: `${q(r.last)} ${r.unit}` },
-              { label: "+ Delivered, on invoices", value: `${q(r.delivered)} ${r.unit}` },
-              { label: "− Sold, by the recipes", value: `${q(r.used)} ${r.unit}` },
-              { label: "− Thrown out, logged", value: `${q(r.thrown)} ${r.unit}` },
-              ...(apart !== 0 ? [{ label: "− Theft, sent back", value: `${q(apart)} ${r.unit}` }] : []),
-              { label: `Inventory of ${g.to}`, value: `${q(r.counted)} ${r.unit}`, sum: true },
-            ]}
-          />
-        </details>
-      </section>
-    )
-  }
   return (
-    <section className="iv-card" aria-label="Since the last inventory">
-      <div className="iv-card__h">
-        <b>Since the last inventory</b>
-        <VerdictPill verdict={g.verdict} missing={r.missing} unit={r.unit} />
-      </div>
-      <div className="iv-pad inv-stack">
-        <TwoBars should={r.should} counted={r.counted} unit={r.unit} />
-        <p className="iv-cover-t">
-          {g.from} → {g.to}.{" "}
-          {g.verdict === "match"
-            ? "The inventory agrees with the numbers, within 5%."
-            : g.verdict === "short"
-              ? r.missingDollars !== null ? <><b>{money(r.missingDollars)}</b> that nobody logged.</> : "No price on file, so no dollars."
-              : r.missingDollars !== null ? <><b>{money(-r.missingDollars)}</b> more than the numbers say, often a delivery not invoiced yet.</> : "More than the numbers say. No price on file, so no dollars."}
-          {r.partial ? " Some deliveries need a case size, so “should have” may read low." : ""}
+    <Rise i={2} className="ih-card">
+      <section className="ih-pad" aria-label="Since the last inventory">
+      <span className="ih-cap">Since the last inventory</span>
+      {!g ? (
+        <p className="ih-t14">
+          {one.gapWhy === "one_count"
+            ? `${one.store.name} needs two finished inventories before anything can be compared.`
+            : `This item was not on both of ${one.store.name}'s last two inventories with every box sized, so there is nothing to compare yet.`}
         </p>
-      </div>
-      <details className="iv-working">
-        <summary>How &ldquo;should have&rdquo; is worked out</summary>
-        <Ledger
-          rows={[
-            { label: `Inventory of ${g.from}`, value: `${q(r.last)} ${r.unit}` },
-            { label: "+ Delivered", value: `${q(r.delivered)} ${r.unit}` },
-            { label: "− Sold, by the recipes", value: `${q(r.used)} ${r.unit}` },
-            { label: "− Thrown out, logged", value: `${q(r.thrown)} ${r.unit}` },
-            ...(apart !== 0 ? [{ label: "− Theft, sent back", value: `${q(apart)} ${r.unit}` }] : []),
-            { label: "Should be there", value: `${q(r.should)} ${r.unit}`, sum: true },
-            { label: `Inventory of ${g.to}`, value: `${q(r.counted)} ${r.unit}` },
-          ]}
-        />
-      </details>
-    </section>
-  )
-}
-
-function Ordering({ one }: { one: ItemOne }) {
-  const href = useSurfaceHref()
-  const o = one.ordering
-  const line = one.lines.find((l) => l.order) ?? one.lines[0] ?? null
-  const vendor = o?.vendor || line?.vendor || null
-  return (
-    <section className="iv-card" aria-label="Ordering">
-      <div className="iv-card__h">
-        <b>Ordering</b>
-        <Link className="iv-link" href={href(`/dashboard/count/orders?store=${one.store.id}`)}>Open in Order ›</Link>
-      </div>
-      <dl className="iv-kv">
-        <dt>Vendor</dt>
-        <dd>{vendor ?? "No invoice yet"}</dd>
-        {o ? (
-          <>
-            <dt>Usually arrives</dt>
-            <dd>{o.usually}</dd>
-            <dt>Usual amount</dt>
-            <dd>{o.amount}</dd>
-            <dt>How often</dt>
-            <dd>{o.every === "Once" ? "Once in 8 weeks" : o.every === "Daily" ? "Daily" : `Every ${o.every}`}</dd>
-            <dt>Last delivery</dt>
-            <dd>{o.last}</dd>
-          </>
-        ) : null}
-        <dt>Draft for next order</dt>
-        {/* The amount only: the draft's order-by day comes from an assumed delivery time, not a date the app knows. */}
-        <dd>{line?.order ?? "Nothing on the draft"}</dd>
-      </dl>
-      {!o ? <p className="iv-note">No invoice for this item at {one.store.name} in the last 8 weeks, so there is no usual day or amount yet.</p> : null}
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Every store
-// ---------------------------------------------------------------------------
-
-function AllStores({ data, item }: { data: ItemView; item: Item }) {
-  const href = useSurfaceHref()
-  const n = data.byStore.length
-  const counted = data.byStore.filter((s) => s.why !== "not_counted").length
-  return (
-    <div className="inv-stack">
-      <Link className="iv-back" href={href("/dashboard/count/items")}>‹ Items</Link>
-      <div className="iv-title">
-        <div className="iv-title__h"><h2>{item.name}</h2></div>
-        <span className="iv-mono">{item.areas} · all {n} stores</span>
-        {item.fullName !== item.name ? <span className="iv-quiet">{item.fullName}</span> : null}
-      </div>
-      <div className="iv-cols">
-        <Hero
-          label={data.across ? `On the shelf · ${data.across.stores} of ${n} stores` : `On the shelf · ${n} stores`}
-          figure={data.across ? data.across.amount : counted === 0 ? "Not on an inventory yet" : "Not valued yet"}
-          words={!data.across}
-          aside={data.across ? "each store's own latest inventory, added up" : undefined}
-        >
-          <p className="iv-cover-t">
-            {data.across
-              ? data.across.stores < n ? "Stores that have not entered it, or have a box with no size, are not added in." : "Every store has a whole inventory of it."
-              : counted === 0
-                ? data.byStore.some((s) => s.skip) ? "No store has this item on an inventory the page is reading: Skip this week's inventory is on." : "No store has this item on a finished inventory yet."
-                : "Entered, but a box has no size yet, so there is no amount to add up."}
-            {" "}Pick a store above for days left, what went missing and how it is ordered.
+      ) : g.row.untold ? (
+        <>
+          <p className="ih-t16">{g.from} → {g.to}: can&rsquo;t tell</p>
+          <p className="ih-t14">{CANT_TELL_SAY.charAt(0).toUpperCase()}{CANT_TELL_SAY.slice(1)}, so it is left out of both figures on Not accounted for. Found {num(g.row.counted)} {g.row.unit} on {g.to}.</p>
+        </>
+      ) : (
+        <>
+          <div className="ih-headrow">
+            <b className="ih-t16">{g.from} → {g.to}</b>
+            <b className="ih-t16">
+              {g.verdict === "short" ? (g.row.missingDollars !== null ? `${money(g.row.missingDollars)} short` : "Short")
+                : g.verdict === "match" ? "About right" : "More than expected"}
+            </b>
+          </div>
+          <p className="ih-t14">
+            Expected {num(g.row.should)} {g.row.unit}, found {num(g.row.counted)} {g.row.unit}: what was there on {g.from}, plus deliveries, less what sales used and logged waste.
+            {g.row.partial ? " Some deliveries need a case size, so expected may read low." : ""}
           </p>
-        </Hero>
-        <Stores data={data} item={item} />
+        </>
+      )}
+      </section>
+    </Rise>
+  )
+}
+
+/** Its line on To order: the same board To order and the home list read. */
+function OnOrder({ one }: { one: ItemOne }) {
+  const to = useInv()
+  const o = one.ordering
+  return (
+    <Rise i={3} className="ih-card ih-pad">
+      <div className="ih-headrow">
+        <span className="ih-cap">On To order</span>
+        <Link className="ih-link" href={to(`${HOME}/orders`, { store: one.store.id })}>To order</Link>
       </div>
+      {one.order ? (
+        <p className="ih-t16">{one.order.amount} from {one.order.vendor}{one.order.out ? <span className="ih-t14"> · out now by the numbers</span> : null}</p>
+      ) : (
+        <p className="ih-t14">{one.orderWhy ?? "Not on To order."}</p>
+      )}
+      {o ? <p className="ih-t14">Usually {o.amount}, {o.every === "Once" ? "once in 8 weeks" : o.every === "Daily" ? "daily" : `every ${o.every}`}, arriving {o.usually}, from {o.vendor}.</p> : <p className="ih-t14">No invoice for it at {one.store.name} in the last 8 weeks.</p>}
+    </Rise>
+  )
+}
+
+/** Every store's latest inventory of it. One from before this week, beside this week's, is marked as older. */
+function Stores({ rows, current }: { rows: ItemStoreBar[]; current: string | null }) {
+  if (rows.length < 2) return null
+  return (
+    <div className="ih-card ih-rows" aria-label="Every store">
+      <div className="ih-row ih-row--cap"><span className="ih-cap">Every store · latest inventory</span></div>
+      {rows.map((s) => (
+        <div key={s.id} className="ih-row" data-current={s.id === current ? "" : undefined}>
+          <div className="ih-row__main">
+            <b className="ih-t16">{s.name}</b>
+            <span className="ih-t14">
+              {s.why === "not_counted"
+                ? s.skip ? "Skipping this week's inventory: not on one from before" : "Never on a finished inventory here"
+                : `${s.day ?? ""}${s.typed ? ` · ${s.typed}` : ""}`}
+            </span>
+          </div>
+          <span className="ih-row__end">
+            <b className="ih-t16">{s.amount ?? (s.why === "no_size" ? "No size yet" : "—")}</b>
+            {s.older ? <Pill tone="quiet">Older inventory</Pill> : null}
+          </span>
+        </div>
+      ))}
     </div>
+  )
+}
+
+/** Every store: what the latest inventories hold, added up where each has an amount. */
+function Across({ data }: { data: ItemView }) {
+  const n = data.byStore.length
+  return (
+    <Rise i={1} className="ih-card ih-pad">
+      <span className="ih-cap">{data.across ? `On the shelf · ${data.across.stores} of ${n} stores` : `On the shelf · ${n} stores`}</span>
+      <b className="ih-t20">{data.across ? data.across.amount : data.byStore.some((s) => s.why !== "not_counted") ? "Not valued yet" : "Not on an inventory yet"}</b>
+      <p className="ih-t14">
+        {data.across
+          ? data.across.stores < n ? "A store that has not entered it, or has a box with no size, is not added in." : "Every store's own latest inventory, added up."
+          : "Pick a store in the store bar for days left, what went missing and its line on To order."}
+      </p>
+    </Rise>
   )
 }

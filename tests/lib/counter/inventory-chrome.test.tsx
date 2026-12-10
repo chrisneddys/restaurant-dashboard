@@ -51,11 +51,11 @@ describe("the way back", () => {
 })
 
 describe("the store bar", () => {
-  it("replaces the phone shell's top bar on Inventory's home and the five screens it opens", () => {
-    for (const tab of ["", "/week", "/orders", "/waste", "/bought", "/missing"]) expect(hasStoreBar(`/m/count${tab}`)).toBe(true)
+  it("replaces the phone shell's top bar on Inventory's home, the five screens it opens and the one-item page", () => {
+    for (const tab of ["", "/week", "/orders", "/waste", "/bought", "/missing", "/item/ing_1"]) expect(hasStoreBar(`/m/count${tab}`)).toBe(true)
   })
   it("does not on the pages that hang off the section, on the desk, or anywhere else", () => {
-    for (const path of ["/m/count/walk", "/m/count/setup", "/m/count/item/ing_1", "/dashboard/count", "/m", "/m/counting", "/m/operations/inventory/counts"]) {
+    for (const path of ["/m/count/walk", "/m/count/setup", "/m/count/item", "/dashboard/count", "/m", "/m/counting", "/m/operations/inventory/counts"]) {
       expect(hasStoreBar(path)).toBe(false)
     }
   })

@@ -4,7 +4,7 @@ import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { gapVerdict, type GapVerdict } from "@/lib/counter/gap-picture"
 import { plainName } from "@/lib/counter/plain-names"
 import { ALL_STORES, type ShelfState } from "@/lib/counter/shelf-state"
-import { countItems, dayLabel, loadLatestPair, orderFrequency, type GapRow, type OrderRow } from "./count"
+import { countItems, loadLatestPair, orderFrequency, type GapRow, type OrderRow } from "./count"
 import { loadStoreDraft } from "./draft-orders"
 import {
   loadStoreLines,
@@ -16,6 +16,10 @@ import {
   type SwitcherData,
 } from "./inventory-shelf"
 import { classify, guardSection, type StreamedSections } from "./types"
+import { shortStoreName } from "@/lib/checks/names"
+import { countWeekStart } from "@/lib/inventory/count-week"
+import { daySay, orderDoubt, qtySay } from "@/lib/counter/inventory-home"
+import { loadOrderBoard } from "./inventory-home"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -44,8 +48,10 @@ export type ItemStoreBar = {
   amount: string | null
   /** The boxes as typed, every stop joined. */
   typed: string | null
-  /** The day of the count the number is from. */
+  /** The day of the count the number is from: "Mon 7 Dec". */
   day: string | null
+  /** That inventory is from before this week's: an older one, beside a store that has this week's. */
+  older: boolean
   state: ShelfState
   stateText: string
   /** Why there is no amount: never counted here, or a box with no size. */
@@ -79,6 +85,13 @@ export type ItemOne = {
   gapWhy: "one_count" | "not_compared" | null
   /** How it is ordered here, from 8 weeks of invoices. Null with no invoice. */
   ordering: OrderRow | null
+  /**
+   * Its line on To order, from the same board To order and the home list
+   * read (`loadOrderBoard`), so the amounts agree: "15 cases" from Sysco.
+   * Null when it is not on the list; `orderWhy` then says why.
+   */
+  order: { amount: string; vendor: string; out: boolean } | null
+  orderWhy: string | null
 }
 
 export type ItemView = SwitcherData & {
@@ -96,7 +109,7 @@ export type ItemView = SwitcherData & {
 
 export type ItemSections = { item: SectionData<ItemView | null> }
 
-function storeBar(store: { id: string; name: string }, read: StoreLines, ingredientId: string, unit: string): ItemStoreBar {
+function storeBar(store: { id: string; name: string }, read: StoreLines, ingredientId: string, unit: string, weekStart: Date): ItemStoreBar {
   const lines = read.lines.filter((l) => l.ingredientId === ingredientId)
   const saved = read.latest.get(ingredientId) ?? null
   const partial = saved?.nativeUnit === UNCONVERTED_UNIT
@@ -108,7 +121,8 @@ function storeBar(store: { id: string; name: string }, read: StoreLines, ingredi
     qty,
     amount: qty !== null ? showQty(qty, unit).trim() : null,
     typed: typed || null,
-    day: saved ? dayLabel(saved.countedAt) : null,
+    day: saved ? daySay(saved.countedAt.toISOString()) : null,
+    older: saved ? saved.countedAt < weekStart : false,
     state: lines[0]?.state ?? "not_counted",
     stateText: lines[0]?.stateText ?? "Not on an inventory",
     why: !saved ? "not_counted" : partial ? "no_size" : null,
@@ -125,7 +139,9 @@ export function getInventoryItemSectionPromises(opts: {
     item: guardSection(
       classify(async (): Promise<ItemView | null> => {
         const { accountId, ingredientId } = opts
-        const stores = await loadStores(accountId)
+        // Short names, as every other Inventory screen writes them.
+        const stores = (await loadStores(accountId)).map((s) => ({ id: s.id, name: shortStoreName(s.name) }))
+        const weekStart = countWeekStart(new Date())
         const view = pickShelfView(stores, opts.storeId)
         if (view === null) return null
         const [items, reads] = await Promise.all([
@@ -140,7 +156,7 @@ export function getInventoryItemSectionPromises(opts: {
         const ing = stops[0].canonicalIngredient
         const unit = ing.recipeUnit ?? ""
         const areas = COUNT_AREAS.map((a) => a.id).filter((a) => stops.some((s) => s.area === a)).map(areaLabel)
-        const byStore = stores.map((s, i) => storeBar(s, reads[i], ingredientId, unit))
+        const byStore = stores.map((s, i) => storeBar(s, reads[i], ingredientId, unit, weekStart))
         const whole = byStore.filter((b) => b.qty !== null)
 
         let one: ItemOne | null = null
@@ -148,11 +164,24 @@ export function getInventoryItemSectionPromises(opts: {
           const i = stores.findIndex((s) => s.id === view)
           const store = stores[i]
           const lines = reads[i].lines.filter((l) => l.ingredientId === ingredientId)
-          const [draft, pair, ordering] = await Promise.all([
+          const [draft, pair, ordering, board] = await Promise.all([
             loadStoreDraft(accountId, store.id, DEFAULT_COVER_DAYS),
             loadLatestPair(accountId, store.id),
             orderFrequency(accountId, store.id, [ingredientId]),
+            loadOrderBoard(accountId),
           ])
+          const onBoard = board?.stores.find((s) => s.id === store.id) ?? null
+          const vendor = onBoard?.vendors.find((v) => v.rows.some((r) => r.id === ingredientId)) ?? null
+          const orderRow = vendor?.rows.find((r) => r.id === ingredientId) ?? null
+          const order = vendor && orderRow
+            ? { amount: orderRow.cases !== null ? qtySay(orderRow.cases, orderRow.caseWord) : orderRow.order, vendor: vendor.vendor, out: orderRow.out === true }
+            : null
+          const orderWhy = order || !onBoard || !board
+            ? null
+            : orderDoubt(board, onBoard)
+              ? onBoard.open ? `Can't tell until ${store.name}'s inventory is finished.` : `Can't tell yet: ${store.name}'s last finished inventory is too old or too short.`
+              : onBoard.unsized.includes(plainName(ing.name)) ? "Not on To order: a box on the inventory has no size, so there is no amount to order from."
+                : "Not on To order: there is enough until the next order."
           const row = pair?.rows.find((r) => r.ingredientId === ingredientId) ?? null
           const stock = draft.stock.find((r) => r.id === ingredientId) ?? null
           // A stop's boxes, once each by name and size: "Cases: 27 lb each". Two
@@ -175,9 +204,11 @@ export function getInventoryItemSectionPromises(opts: {
             worth: lines.length > 0 && lines.every((l) => l.dollars !== null) ? lines.reduce((t, l) => t + (l.dollars ?? 0), 0) : null,
             perDay: stock && lines.some((l) => l.daysLeft !== null) ? stock.perDay : null,
             sizes: [...sizes.values()],
-            gap: pair && row ? { from: pair.from, to: pair.to, row, verdict: gapVerdict(row) } : null,
+            gap: pair && row ? { from: daySay(pair.fromAt), to: daySay(pair.toAt), row, verdict: gapVerdict(row) } : null,
             gapWhy: !pair ? "one_count" : !row ? "not_compared" : null,
             ordering: ordering[0] ?? null,
+            order,
+            orderWhy,
           }
         }
 

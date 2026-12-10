@@ -35,7 +35,7 @@
 .ct-phone .ih{padding:0 .25rem;min-height:calc(100dvh - var(--m-bar-h) - env(safe-area-inset-bottom,0px) - 24px - var(--ih-bar,0px))}
 .ct-phone .ih:has(> .ih-sbar){--ih-bar:3.75rem}
 .ct-root.ct-phone > .mscroll:has(> .ih){padding-top:0}
-.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar){padding-bottom:calc(12px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 3.75rem)}
+.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar){padding-bottom:calc(16px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 4.25rem)}
 
 /* ---------- type ---------- */
 .ih-t26{margin:0;font-family:var(--display);font-size:1.625rem;font-weight:700;line-height:1.1;letter-spacing:-.02em;min-width:0}
@@ -108,7 +108,10 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 /* ---------- store tiles and rings ---------- */
 .ih-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.5rem}
 .ih-tile{display:grid;justify-items:center;gap:.25rem;padding:.75rem .25rem;text-align:center;min-width:0;min-height:9.375rem;align-content:start}
-.ih-tile__sub{min-height:1.125rem}
+.ih-tile__sub{min-height:1.125rem;white-space:nowrap}
+/* Every tile the height of the tallest, so the row reads as one band. */
+.ih-tiles > .ih-rise{display:grid}
+.ih-tiles > .ih-rise > .ih-tile{height:100%}
 .ih-ring{flex:none;width:2.875rem;height:2.875rem;position:relative;display:grid;place-items:center}
 .ih-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .ih-ring__track{stroke:var(--line);fill:none}
@@ -285,6 +288,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pair > div{display:grid;gap:2px;padding:0 0 0 1rem}
 .ih-pair > div:first-child{padding:0 1rem 0 0;border-right:1px solid var(--line)}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
+.ih-row--cap{min-height:2.5rem}
+.ih-row[data-current]{background:var(--chrome)}
 
 /* ---------- the store bar ---------- */
 /* A name never breaks inside a word: each column is at least its longest
@@ -295,8 +300,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-sbar a{min-height:2.75rem;min-width:2.75rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-sm);
   font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .375rem;overflow-wrap:normal;word-break:keep-all;hyphens:none;text-wrap:balance;
   transition:transform var(--ct-dur-tap) ease-out}
-/* The narrowest phones: 13px names leave room for the gaps. */
-@media (max-width:359px){.ih-sbar a{font-size:.8125rem;padding:0 .125rem}}
+/* The narrowest phones: 12px names leave room inside the picked pill, so "Hollywood" does not touch its border, and the 8px gaps stay. */
+@media (max-width:359px){.ih-sbar a{font-size:.75rem;padding:0 .3125rem}}
 .ih-sbar a:active{transform:scale(var(--ct-press))}
 .ih-sbar a[aria-current="true"]{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .ih-sbar a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -316,6 +321,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-sk--line{height:.875rem;width:3.25rem;margin:.125rem 0}
 .ih-sk--name{height:1rem;width:4rem;margin:.15rem 0}
 .ih-sk--block{height:6rem}
+.ih-sk--num{display:inline-block;vertical-align:middle;height:.75rem;width:1.25rem;margin:0}
+.ih-sk--btn{flex:none;height:3rem;width:7.5rem;border-radius:var(--r)}
 
 /* ---------- arriving ---------- */
 /* Off until a screen (or a sheet) is marked fresh: the first time its figures
@@ -355,6 +362,8 @@ dialog.ih-dialog[open]{display:flex}
   .ih-dock{margin-top:0;justify-items:start}
   .ih-dock .ih-btn--grow{flex:none;min-width:16rem}
   .ih-picks{grid-template-columns:repeat(4,minmax(0,1fr))}
+  /* This week's two buttons at their own width, not half a 1,200px row each. */
+  .ih-wrow__acts{grid-template-columns:repeat(2,minmax(9rem,max-content))}
 }
 @container ih (max-width:51.99rem){
   .ih-home,.ih-cols2{display:contents}
@@ -362,6 +371,7 @@ dialog.ih-dialog[open]{display:flex}
 }
 /* A 360px phone: three tiles are 104px each, so the state pill gives up its side padding to stay inside. */
 @container ih (max-width:22rem){
+  .ih-tile__sub{font-size:.8125rem}
   .ih-tile .ih-pill{padding:3px 3px;gap:2px}
   .ih-tile .ih-pill svg{width:.6875rem;height:.6875rem}
   .ih-tile{padding-inline:0}
