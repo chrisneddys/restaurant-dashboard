@@ -304,5 +304,7 @@ function enoughFor(short: number | null, dishes: Map<string, DishTally> | undefi
   let dish = ""
   let most = -Infinity
   for (const [name, w] of top.names) if (w > most) [dish, most] = [name, w]
-  return { dish, per, n: Math.round(short / per) }
+  const n = Math.round(short / per)
+  // Under half a plate is not "enough for about 0".
+  return n >= 1 ? { dish, per, n } : null
 }

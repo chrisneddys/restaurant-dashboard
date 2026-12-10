@@ -63,4 +63,12 @@ describe("an item's photo", () => {
     expect(container.querySelector("img")).toBeNull()
     expect(container.querySelector(".ih-img")?.textContent).toBe("P")
   })
+
+  it("one item's failed upload does not hide the next item's own photo", () => {
+    const { container, rerender } = render(<Photo rawName={TOMATO} name="Tomatoes" ingredientId="i_tom" hasPhoto />)
+    fireEvent.error(container.querySelector("img")!)
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/ingredient-photos/tomato-thumb.webp")
+    rerender(<Photo rawName={TOMATO} name="Onions" ingredientId="i_onion" hasPhoto />)
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/canonical-ingredients/i_onion/photo")
+  })
 })

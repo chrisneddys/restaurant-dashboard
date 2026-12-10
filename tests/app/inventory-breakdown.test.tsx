@@ -96,7 +96,12 @@ describe("the item breakdown", () => {
   })
 
   it("says what the short would have made, with the dish's own name", () => {
-    expect(draw(tomato()).text).toContain("7 lb is enough for about 143 Chris's Way.")
+    expect(draw(tomato()).text).toContain("7 lb is enough for about 143 Chris's Way orders.")
+  })
+
+  it("enough for: a menu item is named as is, and a sliver of a plate says nothing", () => {
+    expect(draw(tomato({ enough: { dish: "Smash Burger", per: 0.2, n: 35 } })).text).toContain("7 lb is enough for about 35 Smash Burger.")
+    expect(draw(tomato({ enough: { dish: "Smash Burger", per: 0.2, n: 0 } })).text).not.toContain("enough for")
   })
 
   it("trim measured, nothing sold → \"—\" and \"nothing sold\", never 0 lb", () => {

@@ -223,7 +223,12 @@ export function Ring({ n, of, tone = "quiet" }: { n: number | null; of: number; 
  * letter, never a blank. Decorative: the name always sits beside it. An upload
  * the storage cannot serve falls back to the shipped shot or the letter.
  */
-export function Photo({
+export function Photo(props: { rawName: string | null | undefined; name: string; ingredientId?: string; hasPhoto?: boolean; lg?: boolean }) {
+  // Keyed by the ingredient, so one item's failed upload is never carried to the next row.
+  return <PhotoImage key={props.ingredientId ?? ""} {...props} />
+}
+
+function PhotoImage({
   rawName, name, ingredientId, hasPhoto = false, lg = false,
 }: { rawName: string | null | undefined; name: string; ingredientId?: string; hasPhoto?: boolean; lg?: boolean }) {
   const [uploadFailed, setUploadFailed] = useState(false)

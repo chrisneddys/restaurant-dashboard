@@ -932,11 +932,14 @@ export function flowBarSay(r: MissingRow, parts: ReadonlyArray<FlowPart>): strin
   return `${head}: ${parts.map((p) => `${g.say(p.qty)} ${PART_SAY[p.key]}`).join(", ")}`
 }
 
-/** "7 lb is enough for about 143 Chris's Way." Null unless short and a dish uses it. */
+/** "7 lb is enough for about 143 Chris's Way orders" (an add-on) or "... 40 Smash Burger" (a menu item). Null unless short and a dish uses it. */
 export function enoughSay(r: MissingRow): string | null {
   const g = flowFigures(r)
   if (!r.enough || r.untold || g.short === null || !(g.short > 0)) return null
-  return `${g.say(g.short)}${unitSay(r.unit)} is enough for about ${r.enough.n.toLocaleString("en-US")} ${dishSay(r.enough.dish)}.`
+  if (!(r.enough.n >= 1)) return null
+  const dish = dishSay(r.enough.dish)
+  const what = /^mod:/i.test(r.enough.dish.trim()) ? `${dish} orders` : dish
+  return `${g.say(g.short)}${unitSay(r.unit)} is enough for about ${r.enough.n.toLocaleString("en-US")} ${what}.`
 }
 
 /**
