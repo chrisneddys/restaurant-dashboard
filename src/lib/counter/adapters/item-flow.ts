@@ -4,7 +4,7 @@ import {
   billsOnFile, boughtIn, bucketKey, countDay, daysBetweenCounts, expectedUse, knownBought, knownSold, recipeState,
   type SoldAddOnRow, type SoldItemRow, type UseBook,
 } from "@/lib/counter/bought-vs-sold"
-import { isTrimMeasured, itemFlow, onHand, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
+import { isTrimMeasured, itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
 
@@ -60,6 +60,12 @@ export type LoadedItemFlow = ItemFlow & {
    * Null unless short is above zero and some dish used the item.
    */
   enough: Enough | null
+  /** How far size alone can swing the trim, as a share (0.1 is ±10%). Null until measured with a spread. */
+  spread: number | null
+  /** How the trim was measured, in the owner's words. Null when nobody wrote it down. */
+  trimNote: string | null
+  /** Thrown-out entries logged against it in the window (`THROWN_OUT_REASONS`). */
+  thrownEntries: number
 }
 
 export type Enough = { dish: string; per: number; n: number }
@@ -163,7 +169,15 @@ export async function loadItemFlows(opts: {
       cost: item.cost,
     }
     const f = itemFlow(input)
-    out.set(id, { ...f, ...flow, onHandNow: onHand(input), enough: enoughFor(f.short, dishes.get(id), trim) })
+    out.set(id, {
+      ...f,
+      ...flow,
+      onHandNow: onHand(input),
+      enough: enoughFor(f.short, dishes.get(id), trim),
+      spread: trim.spread,
+      trimNote: trim.note,
+      thrownEntries: input.logged.filter((e) => THROWN_OUT_REASONS.has(e.reason)).length,
+    })
   }
   return out
 }

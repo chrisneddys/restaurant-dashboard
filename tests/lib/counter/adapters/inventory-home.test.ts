@@ -9,7 +9,8 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 // 4. Tenancy: every read carries the account. No stores is an empty section.
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { gapCantTell } from "@/lib/counter/gap-picture"
+import { itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlowInput } from "@/lib/counter/item-flow"
+import type { LoadedItemFlow } from "@/lib/counter/adapters/item-flow"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -22,8 +23,10 @@ vi.mock("@/lib/prisma", () => ({
 }))
 const draft = vi.hoisted(() => ({ loadStoreDraft: vi.fn() }))
 vi.mock("@/lib/counter/adapters/draft-orders", () => draft)
-const pair = vi.hoisted(() => ({ loadLatestPair: vi.fn() }))
-vi.mock("@/lib/counter/adapters/count", async (actual) => ({ ...(await actual<typeof import("@/lib/counter/adapters/count")>()), loadLatestPair: pair.loadLatestPair }))
+const pair = vi.hoisted(() => ({ latestTwoCounts: vi.fn(), loadLatestPair: vi.fn() }))
+vi.mock("@/lib/counter/adapters/count", async (actual) => ({ ...(await actual<typeof import("@/lib/counter/adapters/count")>()), latestTwoCounts: pair.latestTwoCounts, loadLatestPair: pair.loadLatestPair }))
+const flow = vi.hoisted(() => ({ loadItemFlows: vi.fn() }))
+vi.mock("@/lib/counter/adapters/item-flow", () => flow)
 vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({ loadBoughtVsSold: vi.fn(async () => null), viewOf: vi.fn() }))
 
 import { prisma } from "@/lib/prisma"
@@ -31,6 +34,7 @@ import { plainName } from "@/lib/counter/plain-names"
 import {
   getInventoryHomeSectionPromises, loadMissingBoard, loadOrderBoard, loadWasteBoard, loadWeekBoard,
 } from "@/lib/counter/adapters/inventory-home"
+import { rowCantTellSay, missingLine, rowWorking } from "@/lib/counter/inventory-home"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 const ACCOUNT = "acc_1"
@@ -152,28 +156,112 @@ describe("to order", () => {
 })
 
 describe("not accounted for", () => {
-  it("gives a store a figure only from two inventories, short and more-than-expected apart", async () => {
-    open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
-    const r = (id: string, should: number, counted: number, dollars: number | null, used = 5) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used, untold: gapCantTell({ should }) })
-    pair.loadLatestPair.mockImplementation(async (_account: string, storeId: string) => (storeId === HW
-      ? { fromAt: "2026-11-27T22:39:00.000Z", toAt: "2026-12-07T17:41:00.000Z", missingDollars: 30, extraDollars: 12, thrownEntries: 1, rows: [r("a", 10, 4, 30), r("b", 4, 10, -12), r("c", 3, 3, null, 0)] }
-      : null))
+  const FROM = { id: "hw_prev", countedAt: new Date("2026-11-30T17:00:00Z") }
+  const TO = { id: "hw_cur", countedAt: new Date("2026-12-07T17:41:00Z") }
+  const NOT_MEASURED = { factor: 1, measuredAt: null, spread: null, note: null }
+  const MEASURED = new Date("2026-12-01T00:00:00Z")
+  /** A loaded flow, worked out by the one function that owns short, as `loadItemFlows` does. */
+  const flowOf = (over: Partial<ItemFlowInput>, enough: LoadedItemFlow["enough"] = null): LoadedItemFlow => {
+    const i: ItemFlowInput = { start: 10, cameIn: 0, end: 10, sold: 0, trim: NOT_MEASURED, logged: [], cost: 1, ...over }
+    return {
+      ...itemFlow(i), start: i.start, cameIn: i.cameIn, end: i.end, onHandNow: onHand(i), enough,
+      spread: i.trim.spread, trimNote: i.trim.note, thrownEntries: i.logged.filter((e) => THROWN_OUT_REASONS.has(e.reason)).length,
+    }
+  }
+  const onHollywood = (flows: Record<string, LoadedItemFlow>) => {
+    pair.latestTwoCounts.mockImplementation(async (_account: string, storeId: string) => (storeId === HW ? { cur: TO, prev: FROM } : null))
+    flow.loadItemFlows.mockImplementation(async () => new Map(Object.entries(flows)))
+  }
+  const listOf = (...items: Array<ReturnType<typeof item>>) => asMock(prisma.countItem.findMany).mockResolvedValue(items)
+
+  it("a tomato row splits sold, trim, thrown out and short", async () => {
+    listOf(item("tomato", "lb"), item("a"), item("b"))
+    // The mock-up week at Hollywood: 25 lb on the shelf, 75 lb came in, 30 lb found. 46 lb sold,
+    // trim measured at 0.77, 3 lb dropped. Each Chris's Way burger takes 0.039 lb, 0.039 ÷ 0.77 off the shelf.
+    const per = 0.039 / 0.77
+    const trim = { factor: 0.77, measuredAt: MEASURED, spread: 0.1, note: "one tomato, 8 or 9 slices and two ends" }
+    const tomato = flowOf({ start: 25, cameIn: 75, end: 30, sold: 46, trim, logged: [{ reason: "DROPPED", qty: 3 }], cost: 1.5 }, { dish: "Chris's Way", per, n: 143 })
+    onHollywood({ tomato })
     const board = (await loadMissingBoard(ACCOUNT))!
-    expect(pair.loadLatestPair.mock.calls).toEqual([[ACCOUNT, GL], [ACCOUNT, HW], [ACCOUNT, VN]])
-    expect(board.list).toBe(3)
-    expect(board.stores.map((s) => [s.name, s.open, s.pair === null])).toEqual([["Glendale", true, true], ["Hollywood", false, false], ["Van Nuys", false, true]])
-    expect(board.stores[1].pair).toMatchObject({ shortDollars: 30, shortItems: 1, extraDollars: 12, compared: 3, leftOut: 0, wasteEntries: 1 })
-    expect(board.stores[1].pair!.rows.map((x) => [x.expected, x.found, x.dollars, x.linked, x.untold])).toEqual([[10, 4, 30, true, false], [4, 10, -12, true, false], [3, 3, null, false, false]])
+    // Each store with two inventories gets one flow read between them, nothing for the others.
+    expect(flow.loadItemFlows.mock.calls).toEqual([[{ accountId: ACCOUNT, storeId: HW, from: { countId: "hw_prev", at: FROM.countedAt }, to: { countId: "hw_cur", at: TO.countedAt } }]])
+    const p = board.stores.find((s) => s.id === HW)!.pair!
+    expect(p).toMatchObject({ fromAt: FROM.countedAt.toISOString(), toAt: TO.countedAt.toISOString(), shortItems: 1, compared: 1, leftOut: 0 })
+    const r = p.rows[0]
+    expect(r).toMatchObject({ ingredientId: "tomato", unit: "lb", start: 25, cameIn: 75, sold: 46, found: 30, thrownOut: 3, otherLogged: 0, linked: true, untold: false, spread: 0.1, trimNote: trim.note })
+    expect(r.trim.state).toBe("measured")
+    // 46 × (1/0.77 − 1) ≈ 13.74 lb cut off; 25 + 75 − 46 − 13.74 − 3 ≈ 37.26 should be there; 30 found: 7.26 short.
+    expect(r.trim.state === "measured" && r.trim.qty).toBeCloseTo(13.74, 2)
+    expect(r.expected).toBeCloseTo(37.26, 2)
+    expect(r.expected! - r.found).toBeCloseTo(7.26, 2)
+    expect(r.dollars).toBeCloseTo(7.26 * 1.5, 2)
+    expect(r.enough).toEqual({ dish: "Chris's Way", per, n: 143 })
+    expect(Math.round((r.expected! - r.found) / r.enough!.per)).toBe(143)
+    expect(rowWorking(r)).toBe("expected 37 lb, found 30 lb")
   })
 
-  it("leaves a row whose expected amount is below zero out of both figures", async () => {
-    const r = (id: string, should: number, counted: number, dollars: number | null) => ({ ingredientId: id, name: id, rawName: id, unit: "each", should, counted, missingDollars: dollars, used: 5, untold: gapCantTell({ should }) })
-    pair.loadLatestPair.mockImplementation(async (_account: string, storeId: string) => (storeId === HW
-      ? { fromAt: "2026-11-27T22:39:00.000Z", toAt: "2026-12-07T17:41:00.000Z", missingDollars: 30, extraDollars: 512, thrownEntries: 0, rows: [r("a", 10, 4, 30), r("b", 4, 10, -12), r("c", -1303, 900, -500)] }
-      : null))
-    const p = (await loadMissingBoard(ACCOUNT))!.stores[1].pair!
-    expect(p).toMatchObject({ shortDollars: 30, extraDollars: 12, compared: 2, leftOut: 1 })
-    expect(p.rows[2].untold).toBe(true)
+  it("an unmeasured item says trim not measured and counts none", async () => {
+    listOf(item("onion", "lb"))
+    // A factor of 0.8 typed in and never measured is a guess: nothing is taken off for it.
+    const guess = { factor: 0.8, measuredAt: null, spread: null, note: null }
+    onHollywood({ onion: flowOf({ start: 20, cameIn: 40, end: 12, sold: 40, trim: guess, cost: 2 }) })
+    const r = (await loadMissingBoard(ACCOUNT))!.stores.find((s) => s.id === HW)!.pair!.rows[0]
+    expect(r.trim).toEqual({ state: "not_measured" })
+    // 20 + 40 − 40 = 20 should be there, 12 found: 8 lb short, all of it.
+    expect([r.expected, r.found, r.dollars, r.spread, r.trimNote]).toEqual([20, 12, 16, null, null])
+  })
+
+  it("a store with one inventory has no pair", async () => {
+    open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
+    onHollywood({ a: flowOf({}) })
+    const board = (await loadMissingBoard(ACCOUNT))!
+    expect(pair.latestTwoCounts.mock.calls).toEqual([[ACCOUNT, GL], [ACCOUNT, HW], [ACCOUNT, VN]])
+    expect(flow.loadItemFlows.mock.calls.map(([o]) => o.storeId)).toEqual([HW])
+    expect(board.stores.map((s) => [s.name, s.open, s.pair === null])).toEqual([["Glendale", true, true], ["Hollywood", false, false], ["Van Nuys", false, true]])
+    // In words, never a row of zeros.
+    expect(missingLine(board, VN)).toEqual({ answer: "Can't tell yet", sub: "Needs two finished inventories at a store", sure: "cant" })
+    expect(missingLine(board, GL).sub).toBe("One inventory waiting to be finished")
+  })
+
+  it("the totals equal the sum of the rows, short and more-than-expected apart", async () => {
+    listOf(item("a"), item("b"), item("c"), item("d"), item("e"), item("f"), item("g"))
+    onHollywood({
+      a: flowOf({ start: 10, cameIn: 5, end: 4, sold: 1, cost: 3, logged: [{ reason: "BURNT", qty: 1 }, { reason: "THEFT", qty: 1 }] }), // 15 − 1 − 2 = 12 expected, 4 found: $24 short
+      b: flowOf({ start: 4, cameIn: 0, end: 10, sold: 0, cost: 2 }), // 4 expected, 10 found: $12 more
+      c: flowOf({ start: 3, cameIn: 0, end: 2, sold: 0, cost: null }), // short, no price
+      d: flowOf({ start: 0, cameIn: 0, end: 900, sold: 1303, cost: 0.04 }), // expected 0 − 1,303 = −1,303, 900 found: in neither
+      e: flowOf({ start: 5, cameIn: 5, end: 2, sold: null, cost: 1 }), // no recipe: nothing sold to take off
+      f: flowOf({ start: 5, cameIn: null, end: 2, sold: 1, cost: 1 }), // what came in isn't known
+      g: flowOf({ start: 5, cameIn: 5, end: null, sold: 1, cost: 1 }), // not on the second inventory whole: not a row
+    })
+    const p = (await loadMissingBoard(ACCOUNT))!.stores.find((s) => s.id === HW)!.pair!
+    expect(p.rows.map((r) => r.ingredientId).sort()).toEqual(["a", "b", "c", "d", "e", "f"])
+    const kept = p.rows.filter((r) => !r.untold)
+    const priced = kept.filter((r) => r.dollars !== null)
+    expect(p.shortDollars).toBe(priced.reduce((t, r) => t + Math.max(0, r.dollars!), 0))
+    expect(p.extraDollars).toBe(priced.reduce((t, r) => t + Math.max(0, -r.dollars!), 0))
+    expect(p).toMatchObject({ shortDollars: 24, shortItems: 1, extraDollars: 12, compared: 3, leftOut: 3, wasteEntries: 1 })
+    const by = new Map(p.rows.map((r) => [r.ingredientId, r]))
+    expect([by.get("a")!.expected, by.get("a")!.found, by.get("a")!.thrownOut, by.get("a")!.otherLogged]).toEqual([12, 4, 1, 1])
+    expect(by.get("b")!.linked).toBe(false)
+    // Each can't-tell row says why, and none quotes an amount it doesn't have.
+    expect(["d", "e", "f"].map((id) => [by.get(id)!.untold, by.get(id)!.dollars, rowWorking(by.get(id)!)])).toEqual([
+      [true, -2203 * 0.04, rowCantTellSay({ expected: -1303, sold: 1303, cameIn: 0 })],
+      [true, null, "can't tell: no recipe uses it yet, so nothing sold can be taken off"],
+      [true, null, "can't tell: what came in isn't known from the invoices"],
+    ])
+    expect(rowWorking(by.get("d")!)).toBe("can't tell: more was used than the app knows came in")
+    expect([by.get("d")!.expected, by.get("e")!.expected, by.get("f")!.expected]).toEqual([-1303, null, null])
+  })
+
+  it("shows an item the recipes count in oz in lb, every amount", async () => {
+    listOf(item("sauce", "oz"))
+    const trim = { factor: 0.8, measuredAt: MEASURED, spread: null, note: null }
+    onHollywood({ sauce: flowOf({ start: 160, cameIn: 320, end: 96, sold: 256, trim, logged: [{ reason: "DROPPED", qty: 16 }, { reason: "SUPPLIER_RETURN", qty: 8 }], cost: 0.25 }, { dish: "Side of sauce", per: 2.5, n: 8 }) })
+    const r = (await loadMissingBoard(ACCOUNT))!.stores.find((s) => s.id === HW)!.pair!.rows[0]
+    // 160 + 320 − 256 − 64 trim − 16 − 8 = 136 oz should be there, 96 oz found: 40 oz short at $0.25 an oz.
+    expect(r).toMatchObject({ unit: "lb", start: 10, cameIn: 20, sold: 16, trim: { state: "measured", qty: 4 }, thrownOut: 1, otherLogged: 0.5, expected: 8.5, found: 6, dollars: 10 })
+    expect(r.enough).toEqual({ dish: "Side of sauce", per: 2.5 / 16, n: 8 })
   })
 })
 
@@ -233,6 +321,7 @@ describe("tenancy", () => {
     const all = await Promise.all(Object.values(sections))
     expect(all.map((s) => s.status)).toEqual(["empty", "empty", "empty", "empty", "empty"])
     expect(draft.loadStoreDraft).not.toHaveBeenCalled()
-    expect(pair.loadLatestPair).not.toHaveBeenCalled()
+    expect(pair.latestTwoCounts).not.toHaveBeenCalled()
+    expect(flow.loadItemFlows).not.toHaveBeenCalled()
   })
 })

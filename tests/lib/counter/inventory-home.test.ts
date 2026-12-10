@@ -88,6 +88,7 @@ describe("invoices missing", () => {
 describe("not accounted for", () => {
   const row = (name: string, expected: number, found: number, dollars: number | null): MissingRow => ({
     ingredientId: name, name, rawName: name, unit: "each", expected, found, dollars, linked: true, untold: expected < 0,
+    start: expected + 5, cameIn: 0, sold: 5, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0, withinSpread: null, spread: null, trimNote: null, enough: null,
   })
   // Hollywood's shape: shortages, one honest overage, and items whose expected amount is below zero.
   const rows = [row("cups", 2886, 2160, 487), row("oil", 245, 70, 214.25), row("beef", 80, 100, -60), row("20 oz cups", -1303, 900, -700), row("Fries", -132, 60, -300), row("paper", 10, 4, null)]
@@ -103,6 +104,15 @@ describe("not accounted for", () => {
     expect(rowWorking(rows[3])).toBe("can't tell: more was used than the app knows came in")
     expect(rowWorking(rows[0])).toBe("expected 2,886, found 2,160")
     expect(rows.map(rowWorking).join(" ")).not.toContain("−")
+  })
+
+  it("says which figure is missing when sold or came in is not known, and quotes no amount", () => {
+    const noRecipe = { ...row("napkins", 0, 40, null), expected: null, sold: null, untold: true }
+    const noBills = { ...row("lettuce", 0, 6, null), expected: null, cameIn: null, untold: true }
+    expect(rowWorking(noRecipe)).toBe("can't tell: no recipe uses it yet, so nothing sold can be taken off")
+    expect(rowWorking(noBills)).toBe("can't tell: what came in isn't known from the invoices")
+    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", noBills, { label: "cases", per: 1 })).toBeNull()
+    expect(pairTotals([row("cups", 10, 4, 6), noRecipe, noBills])).toMatchObject({ shortDollars: 6, compared: 1, leftOut: 2 })
   })
 
   it("is an unknown, not $0, when nothing kept has a price", () => {

@@ -4,6 +4,8 @@ import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { ALL_STORES_SCOPE, listWords, singular } from "@/lib/counter/bought-vs-sold-words"
 import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-picture"
 import { daysLeftSay } from "@/lib/counter/days-left"
+import type { ItemFlow } from "@/lib/counter/item-flow"
+import type { Enough } from "@/lib/counter/adapters/item-flow"
 
 /**
  * Inventory home (owner-approved 2026-12-07): the words and the arithmetic of
@@ -559,7 +561,7 @@ export function itemFinding(looks: ReadonlyArray<ItemStoreLook>, box: string): {
 
 /** "Hollywood's inventory on Mon 7 Dec found 12 cases, 4 cases fewer than expected." Amounts in the sheet's box, so each has its unit. */
 export function foundSay(store: string, toAt: string, row: Pick<MissingRow, "expected" | "found" | "untold">, box: { label: string; per: number }): string | null {
-  if (row.untold) return null
+  if (row.untold || row.expected === null) return null
   const per = box.per > 0 ? box.per : 1
   const found = row.found / per
   const diff = (row.expected - row.found) / per
@@ -588,23 +590,53 @@ export function coverSay(company: BvsScope, stores: ReadonlyArray<BvsScope>): st
 // Not accounted for
 // ---------------------------------------------------------------------------
 
+/**
+ * One item between a store's last two inventories: its flow
+ * (`loadItemFlows`, the figures Bought vs sold prints), in `unit`. Every
+ * amount is in the unit shown: an item whose recipes use oz is shown in lb.
+ *
+ * expected = start + came in − sold − trim − thrown out − other logged, and
+ * found is what the second inventory counted, so expected − found is short.
+ */
 export type MissingRow = {
   ingredientId: string
   name: string
   rawName: string
   unit: string
-  expected: number
+  /** What should be on the shelf. Null when came in or sold is not known (`untold`). */
+  expected: number | null
   found: number
-  /** Positive is short, negative is more than expected. Null when the item has no price. */
+  /** Short in dollars: positive is short, negative is more than expected. Null when short is not known or the item has no price. */
   dollars: number | null
-  /** Sales used some of it since the first inventory. False: nothing sold is linked to it, so "expected" is deliveries only. */
+  /** Sales used some of it since the first inventory. False: nothing sold uses it, so "expected" is deliveries only. */
   linked: boolean
   /**
-   * The expected amount works out below zero: more was used than the app
-   * knows came in, so the starting inventory or the deliveries are
-   * incomplete. Not a finding about the shelf: in neither total.
+   * The sum can't be done, so the row is in neither total: the expected
+   * amount works out below zero (more was used than the app knows came in,
+   * so the starting inventory or the deliveries are incomplete), or what
+   * came in or what sold is not known. Not a finding about the shelf.
    */
   untold: boolean
+  /** On hand at the first inventory. */
+  start: number
+  /** Checked invoices between the two. Null when not known. */
+  cameIn: number | null
+  /** What sales used, every modifier and the halal swap through the recipes. Null when no recipe uses it. */
+  sold: number | null
+  /** Cut off as trim: counted only once measured. */
+  trim: ItemFlow["trim"]
+  /** Thrown out, logged (dropped, burnt, remade, expired, damaged). */
+  thrownOut: number
+  /** Theft, sent back and any other logged reason. */
+  otherLogged: number
+  /** Short is within what size alone can swing the trim. Null with no spread or no figure. */
+  withinSpread: boolean | null
+  /** How far size alone can swing the trim, as a share. Null until measured with one. */
+  spread: number | null
+  /** How the trim was measured, in the owner's words. */
+  trimNote: string | null
+  /** How many of the dish that uses it most the short would have made. Null unless short. */
+  enough: Enough | null
 }
 
 export type MissingStore = {
@@ -650,9 +682,16 @@ export function pairTotals(rows: ReadonlyArray<Pick<MissingRow, "dollars" | "unt
   return gapTotals(rows.map((r) => ({ missingDollars: r.dollars, untold: r.untold })))
 }
 
+/** Why a row's sum can't be done: which of its figures is missing, or that expected works out below zero. */
+export function rowCantTellSay(r: Pick<MissingRow, "expected" | "sold" | "cameIn">): string {
+  if (r.expected !== null) return CANT_TELL_SAY
+  if (r.sold === null) return "can't tell: no recipe uses it yet, so nothing sold can be taken off"
+  return "can't tell: what came in isn't known from the invoices"
+}
+
 /** "expected 2,886, found 2,160". */
 export function rowWorking(r: MissingRow): string {
-  if (r.untold) return CANT_TELL_SAY
+  if (r.untold || r.expected === null) return rowCantTellSay(r)
   const u = unitSay(r.unit)
   const say = `expected ${amount(r.expected)}${u}, found ${amount(r.found)}${u}`
   return r.linked ? say : `no sale is linked to it · ${say}`
@@ -694,7 +733,7 @@ export function missingNote(board: MissingBoard, s: MissingStore): string {
   if (!p) return ""
   const apart = Math.round(p.extraDollars) > 0
     ? "Kept apart, never netted. More than expected usually means a wrong number or an invoice not in yet, so the short figure is rough."
-    : "What was on the shelf, plus deliveries, less what sales used."
+    : "What was on the shelf, plus deliveries, less what sold, measured trim and what was logged."
   const on = p.rows.length
   const out = p.leftOut > 0 ? ` (${p.leftOut} can't be worked out)` : ""
   const waste = p.wasteEntries === 0 ? " No waste was logged." : ` ${p.wasteEntries} waste ${p.wasteEntries === 1 ? "entry" : "entries"} taken off first.`

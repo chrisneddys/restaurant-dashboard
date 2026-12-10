@@ -280,8 +280,12 @@ describe("figures", () => {
     expect(rolls.otherLogged).toBe(2)
     expect(rolls.short).toBeCloseTo(41)
     expect(rolls.shortDollars).toBeCloseTo(20.5)
+    // The trim's spread and note, and one thrown-out entry, come with it: no second read for the screens.
+    expect([rolls.spread, rolls.trimNote, rolls.thrownEntries]).toEqual([0.05, "a case, torn ends off", 1])
     // An item with no trim row read has the default: not measured.
-    expect((await loadItemFlows(opts)).get("beef")!.trim).toEqual({ state: "not_measured" })
+    const beef = (await loadItemFlows(opts)).get("beef")!
+    expect(beef.trim).toEqual({ state: "not_measured" })
+    expect([beef.spread, beef.trimNote, beef.thrownEntries]).toEqual([null, null, 0])
   })
 })
 

@@ -1,6 +1,6 @@
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import type { WasteEntry } from "@/lib/counter/adapters/count"
-import { pairTotals, type MissingBoard, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 
 /**
  * Fixture boards for Inventory's home list and the five screens it opens,
@@ -71,17 +71,30 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
   }
 }
 
+/**
+ * A Not accounted for row from what the screens before the flow drew; the
+ * flow's own figures are made up to add up to it: what sold, nothing came in,
+ * trim not measured, nothing logged.
+ */
+export function missingRow(r: Pick<MissingRow, "ingredientId" | "name" | "rawName" | "unit" | "expected" | "found" | "dollars" | "linked" | "untold"> & Partial<MissingRow>): MissingRow {
+  const sold = r.linked ? 10 : 0
+  return {
+    start: (r.expected ?? r.found) + sold, cameIn: 0, sold, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0,
+    withinSpread: null, spread: null, trimNote: null, enough: null, ...r,
+  }
+}
+
 export function missingBoard(kind: "one store" | "none" | "two stores" = "one store"): MissingBoard {
   const sums = {
     fromAt: "2026-11-27T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0,
     rows: [
-      { ingredientId: "i_cups", name: "House sauce cups 1.5 oz", rawName: "chris & eddy's house sauce cup 1.5 oz", unit: "each", expected: 2886, found: 2160, dollars: 487, linked: true, untold: false },
-      { ingredientId: "i_oil", name: "Fry oil", rawName: "fry oil", unit: "lb", expected: 245, found: 70, dollars: 214.25, linked: false, untold: false },
-      { ingredientId: "i_sprite", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal", expected: 4.59, found: 0, dollars: 114.6, linked: true, untold: false },
-      { ingredientId: "i_beef", name: "Ground beef", rawName: "ground beef", unit: "lb", expected: 80, found: 420, dollars: -1468.1, linked: true, untold: false },
-      { ingredientId: "i_paper", name: "Patty paper", rawName: "patty paper", unit: "each", expected: 10, found: 4, dollars: null, linked: true, untold: false },
+      missingRow({ ingredientId: "i_cups", name: "House sauce cups 1.5 oz", rawName: "chris & eddy's house sauce cup 1.5 oz", unit: "each", expected: 2886, found: 2160, dollars: 487, linked: true, untold: false }),
+      missingRow({ ingredientId: "i_oil", name: "Fry oil", rawName: "fry oil", unit: "lb", expected: 245, found: 70, dollars: 214.25, linked: false, untold: false }),
+      missingRow({ ingredientId: "i_sprite", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal", expected: 4.59, found: 0, dollars: 114.6, linked: true, untold: false }),
+      missingRow({ ingredientId: "i_beef", name: "Ground beef", rawName: "ground beef", unit: "lb", expected: 80, found: 420, dollars: -1468.1, linked: true, untold: false }),
+      missingRow({ ingredientId: "i_paper", name: "Patty paper", rawName: "patty paper", unit: "each", expected: 10, found: 4, dollars: null, linked: true, untold: false }),
       // More was used than the app knows came in: no sum to do, so it is in neither figure.
-      { ingredientId: "i_lids", name: "20 oz lids", rawName: "20 oz lids", unit: "each", expected: -1303, found: 900, dollars: -220, linked: true, untold: true },
+      missingRow({ ingredientId: "i_lids", name: "20 oz lids", rawName: "20 oz lids", unit: "each", expected: -1303, found: 900, dollars: -220, linked: true, untold: true }),
     ],
   }
   const pair = { ...sums, ...pairTotals(sums.rows) }

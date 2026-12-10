@@ -824,18 +824,32 @@ export type LatestGap = GapHeadline & {
 export type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: string; extraDollars: number; thrownEntries: number }
 
 /**
- * A store's two most recent finished counts and the gap between them, once
- * per request: the Overview tile, the Report tab's by-store comparison and
- * the one-item page all start here.
+ * A store's two most recent finished counts, newest first: the pair every
+ * "since the last inventory" figure runs between. Null until there are two.
+ * One read, once per request.
  */
-export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
+export const latestTwoCounts = cache(async (accountId: string, storeId: string): Promise<{ cur: CountMoment; prev: CountMoment } | null> => {
   const [cur, prev] = await prisma.stockCount.findMany({
     where: { storeId, store: { accountId }, status: "COMPLETED" },
     orderBy: { countedAt: "desc" },
     take: 2,
     select: { id: true, countedAt: true },
   })
-  if (!cur || !prev) return null
+  return cur && prev ? { cur, prev } : null
+})
+
+/** A finished count: which one, and when. */
+export type CountMoment = { id: string; countedAt: Date }
+
+/**
+ * A store's two most recent finished counts and the gap between them, once
+ * per request: the Overview tile, the Report tab's by-store comparison and
+ * the one-item page all start here.
+ */
+export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
+  const two = await latestTwoCounts(accountId, storeId)
+  if (!two) return null
+  const { cur, prev } = two
   const gap = await loadGap(accountId, storeId, cur, prev)
   return {
     from: dayLabel(prev.countedAt), to: dayLabel(cur.countedAt), ...gapHeadline(gap.rows), rows: gap.rows,

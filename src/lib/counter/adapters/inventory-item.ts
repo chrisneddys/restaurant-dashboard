@@ -4,7 +4,7 @@ import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { gapVerdict, type GapVerdict } from "@/lib/counter/gap-picture"
 import { plainName } from "@/lib/counter/plain-names"
 import { ALL_STORES, type ShelfState } from "@/lib/counter/shelf-state"
-import { countItems, loadLatestPair, orderFrequency, type GapRow, type OrderRow } from "./count"
+import { countItems, orderFrequency, type OrderRow } from "./count"
 import { loadStoreDraft } from "./draft-orders"
 import {
   loadStoreLines,
@@ -18,19 +18,19 @@ import {
 import { classify, guardSection, type StreamedSections } from "./types"
 import { shortStoreName } from "@/lib/checks/names"
 import { countWeekStart } from "@/lib/inventory/count-week"
-import { daySay, orderDoubt, qtySay } from "@/lib/counter/inventory-home"
-import { loadOrderBoard } from "./inventory-home"
+import { daySay, orderDoubt, qtySay, type MissingRow } from "@/lib/counter/inventory-home"
+import { loadLatestFlows, loadOrderBoard } from "./inventory-home"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
  * Inventory — one item. Everything the other tabs say about a single line of
  * the count list, in one place: its state and what was typed (the Shelf
- * tab's own line), how long it lasts (the draft order's reading), what went
- * missing since the last count (the Report's own row), the same item at every
- * store, and how it is ordered.
+ * tab's own line), how long it lasts (the draft order's reading), where it
+ * went since the last count (Not accounted for's own row: sold, trim, logged
+ * and short), the same item at every store, and how it is ordered.
  *
  * It works nothing out. The line is `loadStoreLines`, the gap row is
- * `loadLatestPair`, the ordering facts are `orderFrequency` and the draft is
+ * `loadLatestFlows`, the ordering facts are `orderFrequency` and the draft is
  * `loadStoreDraft`: the page cannot disagree with the tab it was opened from.
  *
  * Tenancy: the item is looked up on the account's own count list, stores are
@@ -79,8 +79,11 @@ export type ItemOne = {
   perDay: string | null
   /** What each box holds: "Cases: 27 lb each". */
   sizes: string[]
-  /** The Report's row for this item between the store's two latest counts. */
-  gap: { from: string; to: string; row: GapRow; verdict: GapVerdict } | null
+  /**
+   * Not accounted for's row for this item between the store's two latest
+   * counts. `verdict` is null when the row can't be worked out (`row.untold`).
+   */
+  gap: { from: string; to: string; row: MissingRow; verdict: GapVerdict | null } | null
   /** Why there is no gap: the store has one count, or this item was not on both. */
   gapWhy: "one_count" | "not_compared" | null
   /** How it is ordered here, from 8 weeks of invoices. Null with no invoice. */
@@ -130,6 +133,12 @@ function storeBar(store: { id: string; name: string }, read: StoreLines, ingredi
   }
 }
 
+/** Short, about right or more than expected, as the Report says it. Null when the sum can't be done. */
+function verdictOf(row: MissingRow): GapVerdict | null {
+  if (row.untold || row.expected === null) return null
+  return gapVerdict({ should: row.expected, counted: row.found, missing: row.expected - row.found })
+}
+
 export function getInventoryItemSectionPromises(opts: {
   accountId: string
   ingredientId: string
@@ -166,7 +175,7 @@ export function getInventoryItemSectionPromises(opts: {
           const lines = reads[i].lines.filter((l) => l.ingredientId === ingredientId)
           const [draft, pair, ordering, board] = await Promise.all([
             loadStoreDraft(accountId, store.id, DEFAULT_COVER_DAYS),
-            loadLatestPair(accountId, store.id),
+            loadLatestFlows(accountId, store.id),
             orderFrequency(accountId, store.id, [ingredientId]),
             loadOrderBoard(accountId),
           ])
@@ -204,7 +213,7 @@ export function getInventoryItemSectionPromises(opts: {
             worth: lines.length > 0 && lines.every((l) => l.dollars !== null) ? lines.reduce((t, l) => t + (l.dollars ?? 0), 0) : null,
             perDay: stock && lines.some((l) => l.daysLeft !== null) ? stock.perDay : null,
             sizes: [...sizes.values()],
-            gap: pair && row ? { from: daySay(pair.fromAt), to: daySay(pair.toAt), row, verdict: gapVerdict(row) } : null,
+            gap: pair && row ? { from: daySay(pair.fromAt), to: daySay(pair.toAt), row, verdict: verdictOf(row) } : null,
             gapWhy: !pair ? "one_count" : !row ? "not_compared" : null,
             ordering: ordering[0] ?? null,
             order,
