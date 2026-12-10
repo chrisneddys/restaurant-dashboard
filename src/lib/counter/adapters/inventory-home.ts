@@ -1,5 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { cached } from "@/lib/cache/cached"
+import { INVENTORY_TTL, inventoryVersion } from "@/lib/cache/closed-range"
 import { getAccountStores } from "@/lib/account-stores"
 import { checkLink } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
@@ -298,11 +300,39 @@ type Opts = { accountId: string }
 const section = <T>(name: string, load: () => Promise<T | null>): Promise<SectionData<T | null>> =>
   guardSection(classify(load, { retryAction: name, isEmpty: (d) => d === null, emptyReason: "no_stores" }), name)
 
-const weekSection = ({ accountId }: Opts) => section("inventory.week", () => loadWeekBoard(accountId))
-const orderSection = ({ accountId }: Opts) => section("inventory.order", () => loadOrderBoard(accountId))
-const boughtSection = ({ accountId, week }: Opts & { week?: string }) => section("inventory.bought", () => loadBoughtBoard(accountId, week))
-const missingSection = ({ accountId }: Opts) => section("inventory.missing", () => loadMissingBoard(accountId))
-const wasteSection = ({ accountId }: Opts) => section("inventory.waste", () => loadWasteBoard(accountId))
+/*
+ * Each board is saved in Redis under the inventory version
+ * (`inventoryVersion` in `@/lib/cache/closed-range`): any write to a count, a
+ * waste entry, the count list, an invoice, a recipe or a mapping, and the
+ * hourly sales sync, moves the version, so the next look builds the board
+ * again. Until then a look is one Redis read instead of the 70-odd queries a
+ * board set costs (2026-12-09), none of which were cached before.
+ *
+ * The version is read once per render, before any board's data, and the key
+ * carries it. A board that fails to load is not saved (`cached` saves only a
+ * value), so a failure is never served from Redis.
+ */
+const versionThisRequest = cache(async (): Promise<string | null> => {
+  try {
+    return await inventoryVersion()
+  } catch (err) {
+    console.error("[cache] inventory version read failed", err)
+    return null
+  }
+})
+
+async function saved<T>(board: string, accountId: string, load: () => Promise<T | null>): Promise<T | null> {
+  const version = await versionThisRequest()
+  if (version === null) return load()
+  return cached(`counter:inventory:${board}:${accountId}:${version}`, INVENTORY_TTL, [], load)
+}
+
+const weekSection = ({ accountId }: Opts) => section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId)))
+const orderSection = ({ accountId }: Opts) => section("inventory.order", () => saved("order", accountId, () => loadOrderBoard(accountId)))
+const boughtSection = ({ accountId, week }: Opts & { week?: string }) =>
+  section("inventory.bought", () => saved(`bought:${week ?? LAST_4_WEEKS}`, accountId, () => loadBoughtBoard(accountId, week)))
+const missingSection = ({ accountId }: Opts) => section("inventory.missing", () => saved("missing", accountId, () => loadMissingBoard(accountId)))
+const wasteSection = ({ accountId }: Opts) => section("inventory.waste", () => saved("waste", accountId, () => loadWasteBoard(accountId)))
 
 /** Home: the store tiles and the four lines, each its own stream so a slow one holds up nothing above it. */
 export function getInventoryHomeSectionPromises(opts: Opts): StreamedSections<HomeSections> {

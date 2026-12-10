@@ -6,8 +6,10 @@ import { poolIdleMs } from '@/lib/pg-pool-idle'
 import { after } from 'next/server'
 import {
   bumpClosedGeneration,
+  bumpInventoryGeneration,
   inScopedWrites,
   isFigureWrite,
+  isInventoryWrite,
   wroteNoRows,
 } from '@/lib/cache/closed-range'
 import { withUsageCount } from '@/lib/usage/prisma-count'
@@ -164,6 +166,9 @@ const withTrace = (client: PrismaClient): PrismaClient => {
  * they touched a closed day. A write whose result says it affected no row
  * (`$executeRaw` → 0, `*Many` → `{ count: 0 }`) skips it too: the change-only
  * sync upserts are mostly that, and nothing they did can stale a figure.
+ *
+ * A write to an inventory model bumps the inventory counter the same way;
+ * see `INVENTORY_MODELS`.
  */
 const withClosedRangeBust = (client: PrismaClient): PrismaClient =>
   client.$extends({
@@ -174,6 +179,17 @@ const withClosedRangeBust = (client: PrismaClient): PrismaClient =>
           await bumpClosedGeneration()
           try {
             after(bumpClosedGeneration)
+          } catch {
+            // Not inside a request.
+          }
+        }
+        // Inventory's own counter (see `INVENTORY_MODELS`): counts, waste, the
+        // count list. Not skipped for scoped writes, which bump only days, and
+        // twice for the same transaction reason as above.
+        if (isInventoryWrite(model, operation) && !wroteNoRows(result)) {
+          await bumpInventoryGeneration()
+          try {
+            after(bumpInventoryGeneration)
           } catch {
             // Not inside a request.
           }
