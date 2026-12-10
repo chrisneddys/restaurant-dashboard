@@ -520,10 +520,27 @@ const SHELF_WHY: Record<Exclude<ShelfRead["kind"], "counted">, (which: string) =
   no_count: (which) => `Needs two inventories: ${which} is missing.`,
 }
 
+/** What was bought, or null when it is not known: no bills on file, or a line that would not convert. */
+export function knownBought(b: Pick<BoughtRead, "onFile" | "qty" | "unreadable">): number | null {
+  return b.onFile && b.unreadable.length === 0 ? b.qty : null
+}
+
+/** What was sold, or null when no recipe gives it. Removals can outrun sales only through a recipe mistake: never below zero. */
+export function knownSold(qty: number, recipe: RecipeState): number | null {
+  return recipe === "ok" ? Math.max(0, qty) : null
+}
+
+/** "ok", or why an item has no sold figure. */
+export type RecipeState = "ok" | "none" | "unconverted"
+
+export function recipeState(ingredientId: string, hasRecipe: ReadonlySet<string>, unconverted?: ReadonlySet<string>): RecipeState {
+  return unconverted?.has(ingredientId) ? "unconverted" : hasRecipe.has(ingredientId) ? "ok" : "none"
+}
+
 export function figureRow(input: {
   item: ItemInfo
   /** "ok", or why there is no sold figure. */
-  recipe: "ok" | "none" | "unconverted"
+  recipe: RecipeState
   bought: BoughtRead
   sold: number
   opening: ShelfRead
@@ -548,9 +565,10 @@ export function figureRow(input: {
     dollars: item.cost == null ? null : qty * item.cost,
   })
   const unreadable = input.bought.unreadable
-  const bought = input.bought.onFile && unreadable.length === 0 ? amount(input.bought.qty) : null
-  // Removals can outrun what was sold only through a recipe mistake: never below zero.
-  const sold = input.recipe === "ok" ? amount(Math.max(0, input.sold)) : null
+  const boughtQty = knownBought(input.bought)
+  const bought = boughtQty === null ? null : amount(boughtQty)
+  const soldQty = knownSold(input.sold, input.recipe)
+  const sold = soldQty === null ? null : amount(soldQty)
   const opening = input.opening.kind === "counted" ? amount(input.opening.qty) : null
   const closing = input.closing.kind === "counted" ? amount(input.closing.qty) : null
   const used = bought && opening && closing ? amount(opening.qty + bought.qty - closing.qty) : null
@@ -741,8 +759,6 @@ export type BvsScope = {
 const ALL = ALL_STORES_SCOPE
 /** One store "carries most of" a company difference at this share of it or more. */
 const MOSTLY_SHARE = 0.8
-/** A bill within this long before the span means bills for the item do reach us. */
-const BILLS_ON_FILE_DAYS = 56
 
 /** The business day an inventory belongs to: one finished at 1 am was the day before's. */
 export function countDay(at: Date): string {
@@ -768,7 +784,56 @@ function countIn(counts: ReadonlyArray<CountMark>, storeId: string, from: Date, 
   return best
 }
 
-type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & { freeQty: number; rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
+export type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & { freeQty: number; rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
+
+/**
+ * One store's bills for one item on the days `inDay` lets in (`storeId` null:
+ * bills with no store on them). Only checked bills are bought; waiting and
+ * rejected ones are kept apart by invoice so they can be said, and a line whose
+ * amount could not be read is named, never counted as nothing.
+ */
+export function boughtIn(bills: ReadonlyArray<BillLine>, storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart {
+  const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], freeQty: 0, rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
+  for (const b of bills) {
+    if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
+    if (b.status !== "counted") {
+      const into = b.status === "rejected" ? out.rejectedBills : out.waitingBills
+      into.set(b.invoiceId, (into.get(b.invoiceId) ?? 0) + b.spend)
+      if (b.status === "rejected" && !out.rejected.includes(b.label)) out.rejected.push(b.label)
+      continue
+    }
+    out.spend += b.spend
+    if (b.qty == null) {
+      if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
+    } else {
+      out.qty += b.qty
+      if (b.free) out.freeQty += b.qty
+    }
+  }
+  return out
+}
+
+/** How far before a span a bill still says that bills for the item reach us. */
+export const BILLS_ON_FILE_DAYS = 56
+
+/**
+ * `${storeId}|${ingredientId}` for each store with a bill for the item dated
+ * from `BILLS_ON_FILE_DAYS` before `from` up to `toDay`. Rarer than that and
+ * "bought nothing" cannot be told from "the bills never reach us".
+ */
+export function billsOnFile(bills: ReadonlyArray<BillLine>, from: Date, toDay: string): Set<string> {
+  const fileFrom = businessDay(new Date(from.getTime() - BILLS_ON_FILE_DAYS * 86_400_000))
+  const onFile = new Set<string>()
+  for (const b of bills) if (b.day >= fileFrom && b.day <= toDay) onFile.add(`${b.storeId ?? ""}|${b.ingredientId}`)
+  return onFile
+}
+
+/** The bill days between two inventories: after the first one's day, up to and including the second's. */
+export function daysBetweenCounts(opening: Date, closing: Date): (day: string) => boolean {
+  const lo = countDay(opening)
+  const hi = countDay(closing)
+  return (day) => day > lo && day <= hi
+}
 
 /**
  * One span of inventory weeks (`from` Monday 4 am to `to` Monday 4 am), for
@@ -814,7 +879,7 @@ export function buildSpan(input: {
   const end = to > now ? now : to
   const fromDay = businessDay(from)
   const toDay = businessDay(to)
-  const recipeOf = (id: string) => (input.unconverted?.has(id) ? "unconverted" : input.hasRecipe.has(id) ? "ok" : "none")
+  const recipeOf = (id: string) => recipeState(id, input.hasRecipe, input.unconverted)
 
   type Cut = { opening: CountMark | null; closing: CountMark | null; cut: boolean }
   const cuts = new Map<string, Cut>()
@@ -824,26 +889,8 @@ export function buildSpan(input: {
     cuts.set(s.id, { opening, closing, cut: Boolean(opening && closing) })
   }
 
-  const boughtIn = (storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart => {
-    const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], freeQty: 0, rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
-    for (const b of input.bills) {
-      if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
-      if (b.status !== "counted") {
-        const into = b.status === "rejected" ? out.rejectedBills : out.waitingBills
-        into.set(b.invoiceId, (into.get(b.invoiceId) ?? 0) + b.spend)
-        if (b.status === "rejected" && !out.rejected.includes(b.label)) out.rejected.push(b.label)
-        continue
-      }
-      out.spend += b.spend
-      if (b.qty == null) {
-        if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
-      } else {
-        out.qty += b.qty
-        if (b.free) out.freeQty += b.qty
-      }
-    }
-    return out
-  }
+  const billsIn = (storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart =>
+    boughtIn(input.bills, storeId, ingredientId, inDay)
   const weekDays = (day: string) => day >= fromDay && day < toDay
 
   // Week by week, Monday to Monday, for the rows that are four weeks of bought against sold.
@@ -859,7 +906,7 @@ export function buildSpan(input: {
       let b = 0
       let u = 0
       for (const sid of storeIds) {
-        b += boughtIn(sid, ingredientId, (day) => day >= lo && day < hi).qty
+        b += billsIn(sid, ingredientId, (day) => day >= lo && day < hi).qty
         if (sid === null) continue
         let uses = weekUse.get(sid)
         if (!uses) weekUse.set(sid, (uses = marks.slice(0, -1).map((a, i) => input.use(sid, a, marks[i + 1] > now ? now : marks[i + 1]))))
@@ -872,11 +919,8 @@ export function buildSpan(input: {
   }
 
   // A store "has bills on file" for an item when one is dated in the span or
-  // the eight weeks before it. Rarer than that and "bought nothing this week"
-  // cannot be told from "the bills never reach us".
-  const fileFrom = businessDay(new Date(from.getTime() - BILLS_ON_FILE_DAYS * 86_400_000))
-  const onFile = new Set<string>()
-  for (const b of input.bills) if (b.day >= fileFrom && b.day <= toDay) onFile.add(`${b.storeId ?? ""}|${b.ingredientId}`)
+  // the eight weeks before it.
+  const onFile = billsOnFile(input.bills, from, toDay)
 
   /** One store's figures, cut at its inventories or Monday to Monday. */
   const storeParts = (storeId: string, byCount: boolean) => {
@@ -884,9 +928,7 @@ export function buildSpan(input: {
     const cut = byCount && c.cut
     const a = cut ? c.opening!.at : from
     const b = cut ? c.closing!.at : end
-    const inDay = cut
-      ? ((lo: string, hi: string) => (day: string) => day > lo && day <= hi)(countDay(c.opening!.at), countDay(c.closing!.at))
-      : weekDays
+    const inDay = cut ? daysBetweenCounts(c.opening!.at, c.closing!.at) : weekDays
     return { c, cut, a, b, use: input.use(storeId, a, b), inDay }
   }
   const tally = () => {
@@ -908,7 +950,7 @@ export function buildSpan(input: {
     const p = storeParts(s.id, true)
     const leftOut = tally()
     const rows = items.map((item) => {
-      const b = boughtIn(s.id, item.ingredientId, p.inDay)
+      const b = billsIn(s.id, item.ingredientId, p.inDay)
       leftOut.add(b)
       return figureRow({
         item,
@@ -962,11 +1004,11 @@ export function buildSpan(input: {
     const without: string[] = []
     for (const p of parts) {
       if (!onFile.has(`${p.id}|${id}`)) without.push(p.name)
-      add(boughtIn(p.id, id, p.inDay), input.stores.length > 1 ? p.name : null)
+      add(billsIn(p.id, id, p.inDay), input.stores.length > 1 ? p.name : null)
       sold += p.use.get(id) ?? 0
     }
     // A bill with no store on it is still the company's.
-    add(boughtIn(null, id, weekDays), null)
+    add(billsIn(null, id, weekDays), null)
     // Bought is the company's only when every store's bills are in it.
     bought.onFile = without.length === 0
     const billsWhy =
