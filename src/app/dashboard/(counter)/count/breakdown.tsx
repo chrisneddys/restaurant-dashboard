@@ -14,8 +14,9 @@ import {
  * have made and whether it is more than the size of the item alone can swing.
  *
  * Every line and bar piece carries its place in the sum (`data-i`, `--i`):
- * the bar piece takes its line's, so the motion can play the arithmetic in
- * order. It is drawn still here.
+ * the bar piece takes its line's, and a Short answer wears the one wash
+ * (`ih-wash`). In a sheet a tap opened, the CSS plays the sum from those, a
+ * `--ct-dur-inv-flow` step a line; anywhere else it is drawn still.
  */
 export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow; from: string; to: string; unit: string; box?: FlowBox }) {
   const lines = flowLines(row, from, to, box)
@@ -59,7 +60,7 @@ export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow
 
 function Line({ line, i }: { line: FlowLine; i: number }) {
   return (
-    <div className="ih-flow-line" data-flow-line={line.key} data-i={i} data-total={line.total ? "" : undefined} style={{ "--i": i } as CSSProperties}>
+    <div className={line.key === "answer" && line.label === "Short" ? "ih-flow-line ih-wash" : "ih-flow-line"} data-flow-line={line.key} data-i={i} data-total={line.total ? "" : undefined} style={{ "--i": i } as CSSProperties}>
       <dt>
         {line.sign ? `${line.sign} ` : ""}{line.label}
         {line.note ? <span className="ih-flow-line__note"> · {line.note}</span> : null}

@@ -351,7 +351,17 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 [data-fresh] .ih-ring__arc{animation:ih-ring var(--ct-dur-grow) var(--ct-ease) backwards}
 [data-fresh] :is(.ih-ax i,.ih-bar__track i,.ih-days__bar i){animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
 [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i{animation:ih-grow-y var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+/* A breakdown opened by a tap plays its sum (owner, 2026-12-09): the lines
+   arrive in the order it is done, a flow step apart; each bar piece grows
+   with its line; the Short answer lands last with one wash. Only in a sheet,
+   whose opener marks it fresh on a tap and never on a load; about a second in all. */
+.ih-wash{position:relative;isolation:isolate}
+.ih-wash::before{content:"";position:absolute;inset:-2px -6px;z-index:-1;border-radius:var(--r-sm);background:var(--ct-warn-wash);opacity:0;pointer-events:none}
+.ih-sheet[data-fresh] .ih-flow-line{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-flow-bar__track i{animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-wash::before{animation:ih-wash var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
 @keyframes ih-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes ih-wash{from{opacity:0}40%{opacity:1}to{opacity:0}}
 @keyframes ih-grow-x{from{transform:scaleX(0)}}
 @keyframes ih-grow-y{from{transform:scaleY(0)}}
 @keyframes ih-ring{from{stroke-dashoffset:var(--c)}}
@@ -417,5 +427,6 @@ dialog.ih-dialog[open]{display:flex}
   [data-fresh] .ih-rise,[data-fresh] .ih-ring__arc,
   [data-fresh] .ih-ax i,[data-fresh] .ih-bar__track i,[data-fresh] .ih-days__bar i,
   [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i,
+  .ih-sheet[data-fresh] .ih-flow-line,.ih-sheet[data-fresh] .ih-flow-bar__track i,.ih-sheet[data-fresh] .ih-wash::before,
   dialog.ih-dialog,.ih-dialog__panel{animation:none}
 }

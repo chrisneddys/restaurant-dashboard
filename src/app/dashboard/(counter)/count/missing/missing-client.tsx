@@ -11,7 +11,7 @@ import {
   ALL, comparedSay, daysBetween, missingLine, missingNote, noneShort, rowWorking, shortDay, shortRows, trimUnmeasured, usd, type MissingBoard, type MissingRow, type MissingStore,
 } from "@/lib/counter/inventory-home"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
-import { Chevron, FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"
+import { Chevron, FigureSkeleton, HeadCount, HOME, Photo, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"
 
 /**
  * Inventory — Not accounted for. The question: between a store's last two
@@ -133,14 +133,14 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
             <div>
               <span className="ih-t14">Short</span>
               {/* Nothing compared came up short: "None", never "$0". */}
-              <b className="ih-t20">{p.shortDollars === null ? "No prices" : noneShort(p.shortDollars) ? "None" : usd(p.shortDollars)}</b>
+              <b className="ih-t20">{p.shortDollars === null ? "No prices" : noneShort(p.shortDollars) ? "None" : <HeadCount value={p.shortDollars} format={usd} />}</b>
               <span className="ih-t14">
                 {noneShort(p.shortDollars) ? comparedSay(p.compared, p.leftOut) : `on ${p.shortItems} ${p.shortItems === 1 ? "item" : "items"}`}
               </span>
             </div>
             <div>
               <span className="ih-t14">More than expected</span>
-              <b className="ih-t20">{usd(p.extraDollars)}</b>
+              <b className="ih-t20"><HeadCount value={p.extraDollars} format={usd} /></b>
               <span className="ih-t14">on other items</span>
             </div>
           </div>

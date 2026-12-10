@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
+import { CountUp } from "@/components/counter/motion/count-up"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import type { StatePill } from "@/lib/counter/inventory-home"
 
@@ -162,6 +163,23 @@ export function Screen({
       {phone ? bar : null}
     </div>
   )
+}
+
+/**
+ * A screen's headline figure: it counts up once, when it arrives in a screen
+ * marked fresh (the first time the screen's figures arrive in a visit), and
+ * is drawn as it stands otherwise: on a reload, a step back, and when a
+ * refresh brings a new figure (DESIGN.md "Pictures and motion that explain" 5).
+ */
+export function HeadCount({ value, format }: { value: number; format: (v: number) => string }) {
+  const at = useRef<HTMLSpanElement>(null)
+  const [opened] = useState(value)
+  const [play, setPlay] = useState(false)
+  // Before paint, so a fresh screen's figure never shows at rest first.
+  useLayoutEffect(() => {
+    if (at.current?.closest("[data-fresh]")) setPlay(true)
+  }, [])
+  return <span ref={at}>{play && value === opened ? <CountUp value={value} format={format} /> : format(value)}</span>
 }
 
 /** A block that fades and rises as it arrives, `i` places after the first. */

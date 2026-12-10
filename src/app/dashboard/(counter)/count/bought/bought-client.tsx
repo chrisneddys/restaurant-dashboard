@@ -11,10 +11,11 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowSay, usd,
-  type MissingBoard,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowCantTellSay, rowSay, usd,
+  type FlowBox, type MissingBoard, type MissingRow, type MissingStore,
 } from "@/lib/counter/inventory-home"
-import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
+import { Breakdown } from "../breakdown"
+import { FigureSkeleton, HeadCount, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
 
 /**
  * Inventory — Bought vs sold. The question: over the last four weeks, did the
@@ -31,7 +32,9 @@ import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuer
  * the weeks support, and a link to the item's own page, which lists the
  * invoices it came in on. The sheet reads
  * what the last inventory found from the same figures "Not accounted for"
- * shows.
+ * shows; with a store picked that has the item on its last two inventories,
+ * it draws that store's breakdown under the week bars (the one-item page's
+ * `Breakdown`), and says when there aren't two inventories to draw it from.
  *
  * Nothing here is called good or bad: bought is by the invoice date, and
  * without an inventory at both ends this is bought against sold, not what is
@@ -146,6 +149,11 @@ function AxisRow({
 }) {
   const d = scope.totals.basisDollars
   const say = directionSay(d, long)
+  // The company's row is the screen's headline: its dollars count up once, when the screen opens.
+  const parts = long ? directionParts(d) : null
+  const head = parts && d !== null && Math.round(d) !== 0
+    ? <>{parts.verb} <HeadCount value={Math.abs(d)} format={usd} /> more {parts.tail}</>
+    : say
   const go = (e: React.MouseEvent) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
@@ -154,7 +162,7 @@ function AxisRow({
   return (
     <Link className="ih-axis__row" href={href} aria-current={current ? "true" : undefined} scroll={false} prefetch={false} onClick={go}>
       <span className="ih-axis__say">
-        <b>{name}: {say ?? "can't tell yet"}</b>
+        <b>{name}: {head ?? "can't tell yet"}</b>
         {scope.totals.noBills > 0 && scope.id !== ALL ? <span>{scope.totals.noBills} no invoice</span> : null}
       </span>
       <div className="ih-ax" aria-hidden="true">
@@ -261,6 +269,11 @@ function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView
           </div>
         ) : null}
       </div>
+      {one ? (
+        <Section bare title="Since the last inventory" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--block" />}>
+          {(m) => <SinceLast board={m} storeId={one.id} ingredientId={r.ingredientId} box={r.box} />}
+        </Section>
+      ) : null}
       <div className="ih-note">
         {finding?.lead ? <p><b>{finding.lead}.</b> {finding.detail}</p> : null}
         {finding?.gaps ? <p className={finding.lead ? "ih-t14" : undefined}>{finding.gaps}</p> : null}
@@ -277,11 +290,45 @@ function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView
   )
 }
 
+/** The store's row for the item when its sum can be done, so the breakdown can be drawn from it. */
+function summed(s: MissingStore | undefined, ingredientId: string): MissingRow | null {
+  const row = s?.pair?.rows.find((x) => x.ingredientId === ingredientId) ?? null
+  return row && !row.untold && row.expected !== null ? row : null
+}
+
+/**
+ * The picked store's breakdown of the item between its last two inventories,
+ * from the Not accounted for row the sheet already has: the shelf amounts in
+ * the sheet's box. No two inventories, or the item not on both, says so.
+ */
+function SinceLast({ board, storeId, ingredientId, box }: { board: MissingBoard | null; storeId: string; ingredientId: string; box: { label: string; per: number } }) {
+  const s = board?.stores.find((x) => x.id === storeId)
+  if (!s) return null
+  const row = summed(s, ingredientId)
+  const p = s.pair
+  if (row && p) {
+    const inBox: FlowBox = box.per > 0 && (box.per !== 1 || box.label !== row.unit) ? box : null
+    return (
+      <section aria-label="Since the last inventory">
+        <Breakdown row={row} from={daySay(p.fromAt)} to={daySay(p.toAt)} unit={row.unit} box={inBox} />
+      </section>
+    )
+  }
+  const other = p?.rows.find((x) => x.ingredientId === ingredientId)
+  const say = !p
+    ? `${s.name} needs two finished inventories before this item's breakdown can be drawn.`
+    : other
+      ? `No breakdown at ${s.name}: ${rowCantTellSay(other).replace(/^can't tell: /, "")}.`
+      : `This item was not on both of ${s.name}'s last two inventories, so there is no breakdown.`
+  return <p className="ih-t14">{say}</p>
+}
+
 /** What each store's last inventory found of the item, against what was expected, in the sheet's own box. Facts only. */
 function Found({ board, ingredientId, box, lead }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number }; lead: string | null }) {
   if (!board) return null
-  // The picked store's first, as the sheet above it leads with that store.
-  const stores = lead ? [...board.stores.filter((s) => s.id === lead), ...board.stores.filter((s) => s.id !== lead)] : board.stores
+  // The picked store's first, as the sheet above it leads with that store; left out when its breakdown above already says it.
+  const drawn = lead && summed(board.stores.find((s) => s.id === lead), ingredientId) ? lead : null
+  const stores = lead ? [...board.stores.filter((s) => s.id === lead && s.id !== drawn), ...board.stores.filter((s) => s.id !== lead)] : board.stores
   const said = stores.flatMap((s) => {
     const row = s.pair?.rows.find((x) => x.ingredientId === ingredientId)
     const say = row && s.pair ? foundSay(s.name, s.pair.toAt, row, box) : null

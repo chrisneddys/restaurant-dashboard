@@ -10,7 +10,10 @@
  * found, so 7.3 lb ($12) short.
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import postcss, { type AtRule, type Rule } from "postcss"
 
 const nav = vi.hoisted(() => ({ search: "", path: "/dashboard/count" }))
 vi.mock("next/navigation", () => ({
@@ -23,8 +26,11 @@ import { StoreBarStores } from "@/components/counter"
 import { ready } from "@/lib/counter/section-data"
 import { Breakdown } from "@/app/dashboard/(counter)/count/breakdown"
 import { ItemClient } from "@/app/dashboard/(counter)/count/item/[id]/item-client"
+import { BoughtClient } from "@/app/dashboard/(counter)/count/bought/bought-client"
+import { pairTotals } from "@/lib/counter/inventory-home"
 import type { MissingRow } from "@/lib/counter/inventory-home"
-import { missingRow } from "./fixtures/inventory-home"
+import { HW, missingBoard, missingRow } from "./fixtures/inventory-home"
+import { summaryView } from "./fixtures/summary-view"
 import * as fx from "./fixtures/inventory-screens"
 
 afterEach(cleanup)
@@ -186,5 +192,126 @@ describe("the one-item page", () => {
     expect(lines[0]).toBe("Inventory of Sat 21 Nov · 1 case 80")
     expect(lines.at(-2)).toBe("Found Fri 27 Nov · 0.9 cases 70")
     expect(lines.at(-1)).toBe("Short 18 lb · $63")
+  })
+})
+
+/**
+ * The breakdown plays its sum (DESIGN.md "Pictures and motion that explain"
+ * 3): opened by a tap, its lines arrive in the order the sum is done, each bar
+ * piece grows with its line, and the answer lands last with one wash. The
+ * motion is CSS, so these read the sheet's rules and the attributes they key on.
+ */
+const CSS = postcss.parse(readFileSync(join(process.cwd(), "src/styles/counter-inventory-home.css"), "utf8"))
+const ROOT = readFileSync(join(process.cwd(), "src/styles/counter.css"), "utf8")
+const reducedOf = (r: Rule) => {
+  for (let p: { type: string; parent?: unknown } | undefined = r.parent; p; p = p.parent as typeof p) {
+    if (p.type === "atrule" && (p as AtRule).name === "media" && /prefers-reduced-motion\s*:\s*reduce/.test((p as AtRule).params)) return true
+  }
+  return false
+}
+/** The animation each selector starts, outside reduced motion: `{ animation, delay }`. */
+function started(): Map<string, string> {
+  const out = new Map<string, string>()
+  CSS.walkRules((r) => {
+    if (reducedOf(r)) return
+    const anim = r.nodes.find((d) => d.type === "decl" && d.prop === "animation")
+    if (!anim || anim.type !== "decl" || /^none\b/.test(anim.value)) return
+    const delay = r.nodes.find((d) => d.type === "decl" && d.prop === "animation-delay")
+    for (const sel of r.selector.split(",").map((x) => x.replace(/\s+/g, " ").trim())) out.set(sel, `${anim.value} | ${delay && delay.type === "decl" ? delay.value : ""}`)
+  })
+  return out
+}
+
+describe("the breakdown in motion", () => {
+  it("each line's delay increases in arithmetic order", () => {
+    const { container } = draw(tomato())
+    const lines = [...container.querySelectorAll<HTMLElement>("[data-flow-line]")]
+    // Every line is one step of the flow token later than the one above it.
+    expect(lines.map((l) => l.style.getPropertyValue("--i"))).toEqual(lines.map((_, i) => String(i)))
+    const step = (key: string) => lines.find((l) => l.dataset.flowLine === key)!.style.getPropertyValue("--i")
+    // A bar piece grows with the line it stands for: sold with Sold, trim with trim, logged with Thrown out, short with the answer.
+    const pieces = [...container.querySelectorAll<HTMLElement>("[data-flow-part]")]
+    expect(pieces.map((p) => [p.dataset.flowPart, p.style.getPropertyValue("--i")])).toEqual([
+      ["sold", step("sold")], ["trim", step("trim")], ["logged", step("thrown")], ["short", step("answer")],
+    ])
+    // The answer lands last, with one wash: only a Short answer wears it.
+    expect(lines.at(-1)!.classList.contains("ih-wash")).toBe(true)
+    expect(lines.slice(0, -1).some((l) => l.classList.contains("ih-wash"))).toBe(false)
+    cleanup()
+    const more = draw(tomato({ found: 40, dollars: -4.5, enough: null }))
+    expect(more.container.querySelector(".ih-wash")).toBeNull()
+
+    const rules = started()
+    const delay = "calc(var(--i,0) * var(--ct-dur-inv-flow))"
+    expect(rules.get(".ih-sheet[data-fresh] .ih-flow-line")).toMatch(new RegExp(`^ih-rise .* \\| ${delay.replace(/[()*]/g, "\\$&")}$`))
+    expect(rules.get(".ih-sheet[data-fresh] .ih-flow-bar__track i")).toMatch(new RegExp(`^ih-grow-x .* \\| ${delay.replace(/[()*]/g, "\\$&")}$`))
+    expect(rules.get(".ih-sheet[data-fresh] .ih-wash::before")).toMatch(/^ih-wash /)
+    // Only when a tap opened it: every rule that moves the breakdown is under a sheet marked fresh by its opener.
+    const flow = [...rules.keys()].filter((sel) => /ih-flow|ih-wash/.test(sel))
+    expect(flow.length).toBe(3)
+    expect(flow.every((sel) => sel.startsWith(".ih-sheet[data-fresh] "))).toBe(true)
+    expect(ROOT).toMatch(/--ct-dur-inv-flow:\s*90ms/)
+  })
+
+  it("reduced motion: no delays, no wash", () => {
+    // The step goes to 0 with the other tokens, so no line waits…
+    const zero = /@media \(prefers-reduced-motion: reduce\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(ROOT)![1]
+    expect(zero).toMatch(/--ct-dur-inv-flow: 0ms/)
+    // …and every breakdown animation, the wash with them, is switched off by name.
+    const stopped = new Set<string>()
+    CSS.walkRules((r) => {
+      if (!reducedOf(r)) return
+      if (r.nodes.some((d) => d.type === "decl" && d.prop === "animation" && /^none\b/.test(d.value))) {
+        for (const sel of r.selector.split(",")) stopped.add(sel.replace(/\s+/g, " ").trim())
+      }
+    })
+    for (const sel of [".ih-sheet[data-fresh] .ih-flow-line", ".ih-sheet[data-fresh] .ih-flow-bar__track i", ".ih-sheet[data-fresh] .ih-wash::before"]) {
+      expect(stopped, sel).toContain(sel)
+    }
+    // At rest the wash is not there: it only shows while it plays.
+    let rest = ""
+    CSS.walkRules((r) => {
+      if (r.selector.replace(/\s+/g, " ").trim() === ".ih-wash::before" && !reducedOf(r)) rest = r.toString()
+    })
+    expect(rest).toMatch(/opacity:0/)
+    expect(rest).toMatch(/var\(--ct-warn-wash\)/)
+  })
+})
+
+describe("the Bought vs sold item sheet", () => {
+  const stores = [{ id: "s_gl", name: "Glendale", stage: "trading" }, { id: "s_vn", name: "Van Nuys", stage: "trading" }, { id: HW, name: "Hollywood", stage: "trading" }]
+  const arrived = Object.assign(Promise.resolve(stores), { status: "fulfilled", value: stores }) as never
+  const open = (search: string, board = missingBoard()) => {
+    nav.path = "/dashboard/count/bought"
+    nav.search = search
+    render(<StoreBarStores stores={arrived}><BoughtClient sections={{ bought: ready(summaryView({ weeks: 4, unchecked: true })), missing: ready(board) }} /></StoreBarStores>)
+    return screen.getByRole("dialog")
+  }
+  /** The fixture board with Hollywood's pair carrying a row for the sheet's item, ground beef (`i0`). */
+  const withBeef = () => {
+    const board = missingBoard()
+    const hw = board.stores.find((s) => s.id === HW)!
+    const rows = [...hw.pair!.rows, missingRow({ ingredientId: "i0", name: "Ground beef", rawName: "ground beef", unit: "each", start: 80, cameIn: 400, sold: 380, thrownOut: 2, expected: 98, found: 90, dollars: 24, linked: true, untold: false })]
+    hw.pair = { ...hw.pair!, rows, ...pairTotals(rows) }
+    return board
+  }
+
+  it("shows the breakdown under the week bars when the store viewed has a Not accounted for row for it", () => {
+    const sheet = open(`item=i0&store=${HW}`, withBeef())
+    const lines = [...sheet.querySelectorAll("[data-flow-line]")].map((el) => [...el.children].map((c) => c.textContent).filter(Boolean).join(" "))
+    expect(lines[0]).toMatch(/^Inventory of Fri 27 Nov/)
+    expect(lines.at(-2)).toMatch(/^Found Mon 7 Dec/)
+    expect(lines.at(-1)).toBe("Short 8 · $24")
+    // Under the bars, before the sheet's notes.
+    const flow = sheet.querySelector(".ih-flow")!
+    const bars = sheet.querySelector(".ih-cols")!
+    expect(bars.compareDocumentPosition(flow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sheet.textContent).not.toContain("needs two finished inventories")
+  })
+
+  it("says in words that the breakdown needs two inventories when the store viewed has not had two", () => {
+    const sheet = open("item=i0&store=s_gl", withBeef())
+    expect(sheet.querySelector("[data-flow-line]")).toBeNull()
+    expect(sheet.textContent).toContain("Glendale needs two finished inventories before this item's breakdown can be drawn.")
   })
 })
