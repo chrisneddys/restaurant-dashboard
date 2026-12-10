@@ -99,8 +99,11 @@ describe("what one sale uses", () => {
   it("knows which items no recipe reaches", () => {
     const b = book()
     expect(b.reached.has("beef")).toBe(true)
-    // Halal beef is in no recipe, and no add-on rule moves beef to it.
-    expect(b.reached.has("halal")).toBe(false)
+    // Halal beef is in no recipe, but the halal add-on moves beef to it: a sale reaches it.
+    expect(b.reached.has("halal")).toBe(true)
+    // With no halal add-on recipe, nothing does.
+    const noHalal = new Map([...RECIPES].filter(([, r]) => !/halal/i.test(r.name)))
+    expect(buildUseBook(noHalal, ITEMS).reached.has("halal")).toBe(false)
     expect(b.reached.has("paper")).toBe(false)
   })
 

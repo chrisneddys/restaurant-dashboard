@@ -245,11 +245,9 @@ describe("figures", () => {
     ]
     const flows = await loadItemFlows(opts)
     expect(flows.get("tomato")!.sold).toBe(30)
-    // Twelve sliders' beef moved off regular beef by the halal swap.
+    // Twelve sliders' beef moved from regular to halal, one for one.
     expect(flows.get("beef")!.sold).toBeCloseTo((88 * 3.4) / 16)
-    // Halal beef is in no recipe, so Bought vs sold gives it no sold figure
-    // (`recipeState` is "none"), and neither does the flow: the same rule.
-    expect(flows.get("halal")!.sold).toBeNull()
+    expect(flows.get("halal")!.sold).toBeCloseTo((12 * 3.4) / 16)
     expect(flows.get("rolls")!.sold).toBe(100)
     // In no recipe: sold is not known.
     expect(flows.get("paper")!.sold).toBeNull()

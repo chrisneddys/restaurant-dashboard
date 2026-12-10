@@ -22,7 +22,7 @@ import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
  *
  * The window: orders from the first count's minute to the second's, on the
  * restaurant's clock (Bought vs sold's stretch, in at the start, out at the
- * end); bills dated after the first count's day up to the second's (the 4 am
+ * end: `[from.at, to.at)`, kept so sold equals Bought vs sold's); bills dated after the first count's day up to the second's (the 4 am
  * turnover, `countDay`); logged adjustments after the first count, up to and
  * including the second.
  *

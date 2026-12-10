@@ -245,6 +245,9 @@ export function buildUseBook(recipes: RecipeBook, items: ReadonlyArray<TrackedIt
   // given as a wrong number, the halal figure is marked unknown.
   if (halalSwap?.kind === "swap") {
     for (const u of halalSwap.fromUnits.values()) if (convertQty(1, u, halalSwap.toUnit) == null) unconverted.add(halalSwap.to)
+    // A halal add-on recipe moves beef to halal beef, so a sale reaches it and
+    // it has a sold figure (unknown, not a wrong number, when a unit would not convert).
+    if ([...recipes.values()].some((r) => /halal/i.test(r.name))) reached.add(halalSwap.to)
   }
   for (const id of recipes.keys()) {
     const f = fullOf(id)
