@@ -313,3 +313,104 @@ export async function withScopedWrites<T>(
     else await bumpDays(written)
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Inventory                                                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Saved Inventory boards (the home screen and its tabs, `adapters/inventory-
+ * home.ts`) on the same version scheme, with one more counter.
+ *
+ * The boards read the figure models above (sales, invoices, recipes,
+ * mappings) AND the inventory's own: counts, waste, the count list, lead
+ * times, the forecast. Those are not figure models, deliberately: every tap
+ * of a count walk writes one, and that must not throw away every saved P&L.
+ * So they bump their own counter, `cache:inv-gen`, and only an Inventory
+ * board's version reads it.
+ *
+ * A board's version is that counter, the global generation, and the day
+ * counters for the last `INVENTORY_DAYS` LA days (the hourly sync bumps only
+ * the days it wrote, and Bought vs sold reads five weeks of them). Same
+ * ordering as everything here: writers bump after writing, the board reads
+ * the version before its data.
+ *
+ * Known limits, each bounded by `INVENTORY_TTL`:
+ * - A sync's scoped write to a day older than `INVENTORY_DAYS` moves no
+ *   counter this version reads. The syncs write today and yesterday; an older
+ *   backfill is a manual run, which bumps the global generation.
+ * - "Now" moves on its own: To order and days-until-out are worked out as of
+ *   the moment the board was built. The key carries the LA date, so a board
+ *   never outlives its day, and the TTL keeps it within minutes of now.
+ * - A person's display name (`User`) is not watched: a rename shows on a
+ *   finished count's "by" line when the TTL runs out.
+ * - The item forecast To order reads is written by the ML job, outside this
+ *   Prisma client, so no write here can bump for it: a new night's forecast
+ *   reaches the boards when the TTL runs out.
+ */
+export const INVENTORY_MODELS: ReadonlySet<string> = new Set([
+  "StockCount",
+  "StockCountLine",
+  "InventoryAdjustment",
+  "CountItem",
+  "VendorLeadTime",
+  "IngredientModelState",
+  "CrewMember",
+])
+
+/** Ten minutes. The backstop for "now" moving, not the invalidation. */
+export const INVENTORY_TTL = 10 * 60
+
+/** Day counters an Inventory board's version reads: Bought vs sold's five weeks, and a week to spare. */
+export const INVENTORY_DAYS = 42
+
+const INV_GEN_KEY = "cache:inv-gen"
+
+/** Whether a Prisma operation should bump the inventory counter. */
+export function isInventoryWrite(model: string | undefined, operation: string): boolean {
+  if (!WRITE_OPS.has(operation)) return false
+  // A raw write names no model; the global bump already covers it, and every
+  // board's version reads the global generation too.
+  return model !== undefined && INVENTORY_MODELS.has(model)
+}
+
+async function incrInventoryGeneration(): Promise<void> {
+  const redis = getRedis()
+  if (!redis) return
+  try {
+    await redis.incr(INV_GEN_KEY)
+  } catch (err) {
+    console.error("[cache] inv-gen bump failed", err)
+  }
+}
+
+// Coalesced exactly as `bumpClosedGeneration` is, for the same reason: a
+// count walk's batch save must not become one INCR per line.
+let invChain: Promise<void> = Promise.resolve()
+let invQueued: Promise<void> | null = null
+
+export function bumpInventoryGeneration(): Promise<void> {
+  if (invQueued) return invQueued
+  const next = invChain.then(() => {
+    invQueued = null
+    return incrInventoryGeneration()
+  })
+  invQueued = next
+  invChain = next
+  return next
+}
+
+/**
+ * An Inventory board's version right now, one MGET, or null when Redis is not
+ * configured (then the board is not saved at all). `today` is the LA date the
+ * board is built for; it is part of the version, so a board never crosses
+ * midnight.
+ */
+export async function inventoryVersion(today: string = todayInLA()): Promise<string | null> {
+  const redis = getRedis()
+  if (!redis) return null
+  const days = laDatesBetween(addDaysLA(today, -(INVENTORY_DAYS - 1)), today)
+  const values = await redis.mget<(number | string | null)[]>(GEN_KEY, INV_GEN_KEY, ...days.map(dayKey))
+  const parts = values.map((v) => String(Number(v ?? 0) || 0))
+  return `${today}.${parts[0]}.${parts[1]}.${hash(parts.slice(2).join(","))}`
+}
