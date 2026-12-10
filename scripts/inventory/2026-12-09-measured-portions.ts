@@ -43,6 +43,14 @@ const PORTION_LID = "lid portion plastic 1.5, 2, 2.5 oz"
 const DRINK_CUP = "greeno cup pet 20 oz c&d pet"
 const DRINK_LID = "greeno lid flat with hole 20 oz pe pet"
 
+/**
+ * The crew counts bottles of house sauce. A full bottle is about 1,142 g and an
+ * empty one 66-70 g, so about 1,074 g of sauce = 37.9 oz. Written the way
+ * `resolveLayers` writes a layer: `qty` of `of`, `per` in recipe units (oz).
+ */
+const SAUCE_BOTTLES_LABEL = "Sauce bottles"
+const SAUCE_BOTTLES_LAYER = { label: SAUCE_BOTTLES_LABEL, of: "oz", qty: 37.9, per: 37.9, quarters: true }
+
 const TOMATO_MEASURE = {
   yieldFactor: 0.77,
   // Noon in Los Angeles, so the date reads 9 Dec in either time zone.
@@ -666,6 +674,61 @@ async function planComboCups(tx: Tx, ctx: Ctx, plannedSubLinks: Map<string, stri
   return { changes, notes }
 }
 
+// ---------------------------------------------------------------- inventory boxes
+
+/** One layer as stored, for printing before → after. */
+function showLayer(l: unknown): string {
+  return JSON.stringify(l)
+}
+
+async function planInventoryBoxes(tx: Tx, ctx: Ctx): Promise<Plan> {
+  const items = await tx.countItem.findMany({
+    where: { accountId: ctx.accountId, canonicalIngredient: { name: HOUSE_SAUCE } },
+    select: { id: true, area: true, layers: true },
+    orderBy: { area: "asc" },
+  })
+  if (items.length === 0) throw new Error(`No count item for "${HOUSE_SAUCE}" in the account.`)
+  const changes: Change[] = []
+  const notes: string[] = []
+  for (const item of items) {
+    const where = `${HOUSE_SAUCE} (${item.area})`
+    const layers = Array.isArray(item.layers) ? (item.layers as Array<Record<string, unknown>>) : []
+    const idx = layers.findIndex((l) => l && typeof l === "object" && l.label === SAUCE_BOTTLES_LABEL)
+    if (idx < 0) {
+      notes.push(`CONFLICT ${where} has no "${SAUCE_BOTTLES_LABEL}" layer; left alone.`)
+      continue
+    }
+    const current = layers[idx]
+    const done =
+      current.unsized !== true &&
+      current.of === SAUCE_BOTTLES_LAYER.of &&
+      current.qty === SAUCE_BOTTLES_LAYER.qty &&
+      current.per === SAUCE_BOTTLES_LAYER.per &&
+      current.quarters === SAUCE_BOTTLES_LAYER.quarters
+    if (done) {
+      notes.push(`ALREADY ${where} counts "${SAUCE_BOTTLES_LABEL}" as ${SAUCE_BOTTLES_LAYER.qty} oz in quarters.`)
+      continue
+    }
+    if (current.unsized !== true || current.per !== 0) {
+      notes.push(`CONFLICT ${where} "${SAUCE_BOTTLES_LABEL}" is not the unsized layer this expects (${showLayer(current)}); left alone.`)
+      continue
+    }
+    const next = layers.map((l, i) => (i === idx ? { ...SAUCE_BOTTLES_LAYER } : l))
+    changes.push({
+      section: "Inventory boxes",
+      text: `${where} layer ${idx + 1}:\n      ${showLayer(current)}\n      → ${showLayer(SAUCE_BOTTLES_LAYER)}`,
+      apply: async (t) => {
+        await t.countItem.update({
+          where: { id: item.id },
+          data: { layers: next as Prisma.InputJsonValue },
+          select: { id: true },
+        })
+      },
+    })
+  }
+  return { changes, notes }
+}
+
 // ---------------------------------------------------------------- run
 
 async function buildPlan(tx: Tx): Promise<{ ctx: Ctx; plan: Plan }> {
@@ -679,6 +742,7 @@ async function buildPlan(tx: Tx): Promise<{ ctx: Ctx; plan: Plan }> {
   const sub = await planSubItemLinks(tx, ctx)
   parts.push(sub)
   parts.push(await planComboCups(tx, ctx, sub.planned))
+  parts.push(await planInventoryBoxes(tx, ctx))
   return {
     ctx,
     plan: { changes: parts.flatMap((p) => p.changes), notes: parts.flatMap((p) => p.notes) },
