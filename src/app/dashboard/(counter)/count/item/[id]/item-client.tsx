@@ -130,7 +130,8 @@ function Shelf({ one }: { one: ItemOne }) {
 function Since({ one }: { one: ItemOne }) {
   const g = one.gap
   return (
-    <Rise i={2} className="ih-card ih-pad">
+    <Rise i={2} className="ih-card">
+      <section className="ih-pad" aria-label="Since the last inventory">
       <span className="ih-cap">Since the last inventory</span>
       {!g ? (
         <p className="ih-t14">
@@ -158,6 +159,7 @@ function Since({ one }: { one: ItemOne }) {
           </p>
         </>
       )}
+      </section>
     </Rise>
   )
 }
