@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { itemFlow, THROWN_OUT_REASONS, type ItemFlowInput, type TrimInfo } from "@/lib/counter/item-flow"
+import { itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlowInput, type TrimInfo } from "@/lib/counter/item-flow"
 
 const measured: TrimInfo = { factor: 0.77, measuredAt: new Date("2026-12-01"), spread: 0.08, note: null }
 const unmeasured: TrimInfo = { factor: 1, measuredAt: null, spread: null, note: null }
@@ -91,5 +91,28 @@ describe("itemFlow", () => {
     expect(f.short).toBeNull()
     expect(f.shortDollars).toBeNull()
     expect(f.withinSpread).toBeNull()
+  })
+})
+
+describe("onHand", () => {
+  it("start + came in − sold − trim − thrown out − other logged, with no end count", () => {
+    // 25 + 75 − 46 − 13.74 (measured trim) − 3 (expiry) = 37.26.
+    expect(onHand({ ...base, end: null })).toBeCloseTo(37.26, 2)
+    expect(onHand({ ...base, end: null, logged: [{ reason: "THEFT", qty: 2 }] })).toBeCloseTo(38.26, 2)
+  })
+
+  it("unmeasured trim subtracts nothing", () => {
+    expect(onHand({ ...base, trim: unmeasured })).toBeCloseTo(51, 6)
+  })
+
+  it("is null when start, came in or sold is unknown", () => {
+    expect(onHand({ ...base, start: null })).toBeNull()
+    expect(onHand({ ...base, cameIn: null })).toBeNull()
+    expect(onHand({ ...base, sold: null })).toBeNull()
+  })
+
+  it("with both counts, end equals on hand less short", () => {
+    const f = itemFlow(base)
+    expect(onHand(base)! - f.short!).toBeCloseTo(base.end!, 6)
   })
 })

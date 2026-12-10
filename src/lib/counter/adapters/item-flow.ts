@@ -2,14 +2,18 @@ import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 import {
   billsOnFile, boughtIn, bucketKey, countDay, daysBetweenCounts, expectedUse, knownBought, knownSold, recipeState,
+  type SoldAddOnRow, type SoldItemRow, type UseBook,
 } from "@/lib/counter/bought-vs-sold"
-import { itemFlow, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
+import { isTrimMeasured, itemFlow, onHand, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
+import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
 
 /**
  * Inventory: each item's flow between two finished inventories of one store —
  * on hand at the first, came in, on hand at the second, sold, trim, logged,
- * and what is left over as short. The arithmetic is `counter/item-flow.ts`;
+ * and what is left over as short. With no second inventory (an open end,
+ * `to` with no `countId`) there is no end, so no used and no short; the rest
+ * runs to `to.at`, and on hand now is what the flow says is left. The arithmetic is `counter/item-flow.ts`;
  * this file loads its rows.
  *
  * Came in and sold are Bought vs sold's own figures for the same two counts,
@@ -23,8 +27,14 @@ import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
  * The window: orders from the first count's minute to the second's, on the
  * restaurant's clock (Bought vs sold's stretch, in at the start, out at the
  * end: `[from.at, to.at)`, kept so sold equals Bought vs sold's); bills dated after the first count's day up to the second's (the 4 am
- * turnover, `countDay`); logged adjustments after the first count, up to and
- * including the second.
+ * turnover, `countDay`); logged adjustments in the same window as the orders,
+ * `[from.at, to.at)`, so a loss logged at the second count's minute belongs to
+ * the next stretch, as an order there would.
+ *
+ * Enough for: per item, the dish that used the most of it in the window and
+ * how many of that dish the short would have made. It is read off the same
+ * order rows as sold, one row at a time through `expectedUse`, so the pack
+ * rule, removals and the halal swap count the same way; no extra read.
  *
  * Ten reads, none per item, all started together; the bills wait only for the
  * item list, which says which ingredients to read them for (docs/query-rules.md).
@@ -39,11 +49,25 @@ export type LoadedItemFlow = ItemFlow & {
   start: number | null
   /** Checked bills in the window. Null when it is not known. */
   cameIn: number | null
-  /** On hand at the second count. */
+  /** On hand at the second count. Null with an open end. */
   end: number | null
+  /** start + came in − sold − trim − thrown out − other logged (`onHand`). Null when any is not known. */
+  onHandNow: number | null
+  /**
+   * The dish that used the most of this item in the window, its amount per
+   * one sold as bought (the recipe amount ÷ the trim factor once trim is
+   * measured, so trim is in it), and how many of that dish the short is.
+   * Null unless short is above zero and some dish used the item.
+   */
+  enough: Enough | null
 }
 
-type Mark = { countId: string; at: Date }
+export type Enough = { dish: string; per: number; n: number }
+
+/** A finished inventory. */
+export type Mark = { countId: string; at: Date }
+/** Now, or any time with no inventory taken. */
+export type OpenMark = { at: Date }
 
 const DAY_MS = 86_400_000
 /** Bills are read this far before the first count: an older bill says bills for the item reach us (`billsOnFile`). */
@@ -57,9 +81,10 @@ export async function loadItemFlows(opts: {
   accountId: string
   storeId: string
   from: Mark
-  to: Mark
+  to: Mark | OpenMark
 }): Promise<Map<string, LoadedItemFlow>> {
   const { accountId, storeId, from, to } = opts
+  const toCountId = "countId" in to ? to.countId : null
   // The bill days: after the first count's day, up to the second's.
   const inDay = daysBetweenCounts(from.at, to.at)
   const lastDay = countDay(to.at)
@@ -80,14 +105,14 @@ export async function loadItemFlows(opts: {
     loadSoldRows({ accountId, storeIds: [storeId], marks: [from.at, to.at] }),
     prisma.stockCountLine.findMany({
       where: {
-        stockCountId: { in: [from.countId, to.countId] },
+        stockCountId: { in: toCountId ? [from.countId, toCountId] : [from.countId] },
         stockCount: { storeId, status: "COMPLETED", store: { accountId } },
         ...anchorLineWhere,
       },
       select: { stockCountId: true, canonicalIngredientId: true, qtyInRecipeUnit: true },
     }),
     prisma.inventoryAdjustment.findMany({
-      where: { storeId, store: { accountId }, occurredAt: { gt: from.at, lte: to.at } },
+      where: { storeId, store: { accountId }, occurredAt: { gte: from.at, lt: to.at } },
       select: { canonicalIngredientId: true, reason: true, qty: true },
     }),
     prisma.canonicalIngredient.findMany({
@@ -97,16 +122,18 @@ export async function loadItemFlows(opts: {
   ])
 
   const { items, book } = use
-  const expected = expectedUse({ items: sold.items, addOns: sold.addOns, book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe })
+  const orders = { items: sold.items, addOns: sold.addOns, book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe }
+  const expected = expectedUse(orders)
   // One stretch: the first count to the second.
   const soldUse = expected.use.get(bucketKey(storeId, 0))
+  const dishes = dishUses(orders)
   const onFile = billsOnFile(bills, from.at, lastDay)
 
   const start = new Map<string, number>()
   const end = new Map<string, number>()
   for (const l of lines) {
     if (l.stockCountId === from.countId) start.set(l.canonicalIngredientId, l.qtyInRecipeUnit)
-    if (l.stockCountId === to.countId) end.set(l.canonicalIngredientId, l.qtyInRecipeUnit)
+    if (toCountId && l.stockCountId === toCountId) end.set(l.canonicalIngredientId, l.qtyInRecipeUnit)
   }
   const logged = new Map<string, LoggedEntry[]>()
   for (const a of adjustments) {
@@ -127,16 +154,84 @@ export async function loadItemFlows(opts: {
       cameIn: knownBought({ onFile: onFile.has(`${storeId}|${id}`), qty: b.qty, unreadable: b.unreadable }),
       end: end.get(id) ?? null,
     }
-    out.set(id, {
-      ...itemFlow({
-        ...flow,
-        sold: knownSold(soldUse?.get(id) ?? 0, recipeState(id, book.reached, book.unconverted)),
-        trim: trimOf.get(id) ?? NO_TRIM,
-        logged: logged.get(id) ?? [],
-        cost: item.cost,
-      }),
+    const trim = trimOf.get(id) ?? NO_TRIM
+    const input = {
       ...flow,
-    })
+      sold: knownSold(soldUse?.get(id) ?? 0, recipeState(id, book.reached, book.unconverted)),
+      trim,
+      logged: logged.get(id) ?? [],
+      cost: item.cost,
+    }
+    const f = itemFlow(input)
+    out.set(id, { ...f, ...flow, onHandNow: onHand(input), enough: enoughFor(f.short, dishes.get(id), trim) })
   }
   return out
+}
+
+/** One dish's use of one item: by recipe, named by the menu name rung most. */
+type DishTally = { names: Map<string, number>; used: number; per: number | null }
+
+/**
+ * Item id → dish → what that dish used of it in the window. An order line is
+ * its item's recipe; an add-on that adds is its own recipe (after the pack
+ * rule); a removal or a halal swap belongs to the item it was rung on, so the
+ * halal beef a swap moves counts toward that dish. `per` is the amount one
+ * sale (one use) puts on the plate, in the recipe unit.
+ */
+function dishUses(orders: {
+  items: ReadonlyArray<SoldItemRow>
+  addOns: ReadonlyArray<SoldAddOnRow>
+  book: UseBook
+  itemRecipe: (storeId: string, name: string) => string | undefined
+  addOnRecipe: (storeId: string, skuId: string) => string | undefined
+}): Map<string, Map<string, DishTally>> {
+  const out = new Map<string, Map<string, DishTally>>()
+  const add = (rows: Pick<Parameters<typeof expectedUse>[0], "items" | "addOns">, key: string, name: string, times: number) => {
+    // The one row through the same rules as sold: cancelled, unlinked and
+    // nothing-to-swap rows use nothing here either.
+    const one = expectedUse({ ...orders, ...rows })
+    for (const use of one.use.values()) {
+      for (const [id, q] of use) {
+        let dishes = out.get(id)
+        if (!dishes) out.set(id, (dishes = new Map()))
+        let t = dishes.get(key)
+        if (!t) dishes.set(key, (t = { names: new Map(), used: 0, per: null }))
+        t.used += q
+        t.names.set(name, (t.names.get(name) ?? 0) + times)
+        if (q > 0 && times > 0) t.per = q / times
+      }
+    }
+  }
+  for (const row of orders.items) {
+    const recipe = orders.itemRecipe(row.storeId, row.name)
+    if (recipe) add({ items: [row], addOns: [] }, `item:${recipe}`, row.name, row.qty)
+  }
+  for (const row of orders.addOns) {
+    const recipe = row.skuId ? orders.addOnRecipe(row.storeId, row.skuId) : undefined
+    if (!recipe) continue
+    const uses = row.uses * packToppingMultiplier(row.parentName, row.name, row.subHeader)
+    if (orders.book.modifier(recipe).kind === "add") {
+      add({ items: [], addOns: [row] }, `addon:${recipe}`, row.name, uses)
+      continue
+    }
+    const parent = orders.itemRecipe(row.storeId, row.parentName)
+    if (parent) add({ items: [], addOns: [row] }, `item:${parent}`, row.parentName, uses)
+  }
+  return out
+}
+
+/** How many of the dish that used the most of the item the short would have made. */
+function enoughFor(short: number | null, dishes: Map<string, DishTally> | undefined, trim: TrimInfo): Enough | null {
+  if (short === null || !(short > 0) || !dishes) return null
+  let top: DishTally | null = null
+  for (const t of dishes.values()) {
+    if (t.used > 0 && t.per !== null && t.per > 0 && (top === null || t.used > top.used)) top = t
+  }
+  if (!top || top.per === null) return null
+  // As bought: a measured trim means each plate took more off the shelf than it holds.
+  const per = isTrimMeasured(trim) ? top.per / trim.factor : top.per
+  let dish = ""
+  let most = -Infinity
+  for (const [name, w] of top.names) if (w > most) [dish, most] = [name, w]
+  return { dish, per, n: Math.round(short / per) }
 }
