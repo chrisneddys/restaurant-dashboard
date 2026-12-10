@@ -220,10 +220,11 @@ describe("figures", () => {
     expect([flows.get("rolls")!.cameIn, flows.get("rolls")!.rough]).toEqual([720 + 144, true])
     expect([flows.get("beef")!.cameIn, flows.get("beef")!.rough]).toEqual([100, false])
     expect(flows.get("tomato")!.cameIn).toBe(100)
-    // Bills are read from eight weeks before the first count, up to the second count's day.
+    // Bills are read from the first of the month eight weeks before the first
+    // count, with no end, so every store's flow in a request shares the read:
+    // the 30 Nov bill read here is still not came in, by its day.
     expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.invoiceDate).toEqual({
-      gte: new Date(OPEN.getTime() - 57 * 86_400_000),
-      lt: new Date("2026-11-30T00:00:00Z"),
+      gte: new Date("2026-09-01T00:00:00Z"),
     })
   })
 

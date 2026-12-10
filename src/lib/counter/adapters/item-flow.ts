@@ -7,7 +7,7 @@ import {
 } from "@/lib/counter/bought-vs-sold"
 import { isTrimMeasured, itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
-import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
+import { loadBills, loadSoldRows, loadUseInputs, type UseInputs } from "./bought-vs-sold"
 
 /**
  * Inventory: each item's flow between two finished inventories of one store —
@@ -88,7 +88,7 @@ export type Mark = { countId: string; at: Date }
 export type OpenMark = { at: Date }
 
 const DAY_MS = 86_400_000
-/** Bills are read this far before the first count: an older bill says bills for the item reach us (`billsOnFile`). */
+/** Bills are read at least this far before the first count: an older bill says bills for the item reach us (`billsOnFile`). */
 const BILLS_BEFORE_DAYS = 56
 
 /** An item whose trim was never read: the default factor, not measured. */
@@ -119,15 +119,7 @@ export async function loadItemFlows(opts: {
   const lastDay = countDay(to.at)
 
   const useRead = loadUseInputs(accountId)
-  const billsRead = useRead.then(({ items, packs }) =>
-    loadBills({
-      accountId,
-      items,
-      packs,
-      from: new Date(from.at.getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS),
-      to: new Date(Date.parse(`${lastDay}T00:00:00Z`) + DAY_MS),
-    }),
-  )
+  const billsRead = useRead.then((u) => loadAccountBills(accountId, billsSince(from.at), u))
   const [use, bills, sold, lines, adjustments, trims] = await Promise.all([
     useRead,
     billsRead,
@@ -217,6 +209,27 @@ export async function loadItemFlows(opts: {
   }
   return out
 }
+
+/**
+ * Where a flow from `from` starts reading bills: `BILLS_BEFORE_DAYS` before
+ * it, floored to the first of that month (UTC), so the stores of one page,
+ * whose inventories are days apart, ask for the same span and share one read.
+ */
+function billsSince(from: Date): number {
+  const d = new Date(from.getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)
+}
+
+/**
+ * The account's bills for the list's items from `sinceMs` on, every store,
+ * no end: once per request for each start (`billsSince`), however many
+ * stores' flows read them. Each flow keeps only its own store and days
+ * (`boughtIn`, `billsOnFile`), so bills outside its window are never counted.
+ * `use` is `loadUseInputs`' own result, the same object all request long.
+ */
+const loadAccountBills = cache((accountId: string, sinceMs: number, use: Pick<UseInputs, "items" | "packs">) =>
+  loadBills({ accountId, items: use.items, packs: use.packs, from: new Date(sinceMs), to: null }),
+)
 
 /** Every listed item's trim factor and how it was measured: account-wide, once per request. */
 const loadTrims = cache((accountId: string) =>
