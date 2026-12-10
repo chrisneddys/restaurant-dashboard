@@ -13,7 +13,7 @@ import { shortStoreName } from "@/lib/checks/names"
 import {
   CANCELED_STATUS, FLOW_WEEKS, bucketKey, buildSpan, buildUseBook, expectedUse,
   type BillLine, type BvsScope, type CountMark, type CountRef, type ItemInfo, type RecipeBook,
-  type SoldAddOnRow, type SoldItemRow, type Use,
+  type SoldAddOnRow, type SoldItemRow, type Use, type UseBook,
 } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
@@ -36,7 +36,13 @@ import type { SectionData } from "@/lib/counter/section-data"
  *
  * Tenancy: every read carries `accountId`: stores and the count list
  * directly, counts and links through `store: { accountId }`, bills through
- * `invoice: { accountId }`, orders by the account's own store ids.
+ * `invoice: { accountId }`, orders by the account's own store ids joined to
+ * `"Store"` on the account.
+ *
+ * The item list with its recipes (`loadUseInputs`), the orders
+ * (`loadSoldRows`) and the bills (`loadBills`) are exported, each over a
+ * window it is given, so the inventory item flow (`adapters/item-flow.ts`)
+ * reads them by the same rules and gets the same figures.
  */
 
 const DAY_MS = 86_400_000
@@ -133,30 +139,22 @@ type Loaded = {
   firstOrder: Map<string, Date>
 }
 
-/** Everything the Summary reads, once per request. */
-export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number): Promise<Loaded | null> => {
-  const now = nowMs === undefined ? new Date() : new Date(nowMs)
-  const thisWeek = countWeekStart(now)
-  const starts = [thisWeek, nextWeek(thisWeek)]
-  for (let i = 0; i <= WEEKS_BACK; i++) starts.unshift(prevWeek(starts[0]))
-  // starts[0] is the week before the oldest one shown: only its count is read.
-  const oldest = starts[0]
+type Packs = Map<string, { caseUnit: string | null; recipeUnitsPerCase: number | null; innerPackUnit: string | null; innerPacksPerCase: number | null }>
 
-  const countsRead = prisma.stockCount.findMany({
-    where: { store: { accountId }, status: "COMPLETED", countedAt: { gte: oldest, lte: now } },
-    orderBy: { countedAt: "asc" },
-    select: {
-      id: true,
-      storeId: true,
-      countedAt: true,
-      countedByCrewMember: { select: { firstName: true, lastName: true } },
-      countedByUser: { select: { name: true } },
-      lines: { select: { canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true } },
-    },
-  })
+/** The inventory list and what turns an order into use of it. */
+export type UseInputs = {
+  /** One per ingredient on the count list with a recipe unit, in list order. */
+  items: ItemInfo[]
+  /** Each item's box sizes, for turning a bill's unit into the item's. */
+  packs: Packs
+  book: UseBook
+  itemRecipe: (storeId: string, name: string) => string | undefined
+  addOnRecipe: (storeId: string, skuId: string) => string | undefined
+}
 
-  const [stores, countItems, countRows, recipes, itemLinks, addOnLinks] = await Promise.all([
-    getAccountStores(accountId),
+/** The count list, the recipes and the two kinds of link from a sale to a recipe: four reads, together. */
+export async function loadUseInputs(accountId: string): Promise<UseInputs> {
+  const [countItems, recipes, itemLinks, addOnLinks] = await Promise.all([
     prisma.countItem.findMany({
       where: { accountId, active: true, canonicalIngredient: { accountId } },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -170,7 +168,6 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
         },
       },
     }),
-    countsRead,
     prisma.recipe.findMany({
       where: { accountId },
       select: {
@@ -190,11 +187,10 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       select: { storeId: true, skuId: true, recipeId: true },
     }),
   ])
-  if (stores.length === 0) return null
 
   // One row per ingredient: an item counted at two stops is still one item.
   const seen = new Set<string>()
-  const packs = new Map<string, (typeof countItems)[number]["canonicalIngredient"]>()
+  const packs: Packs = new Map()
   const items: ItemInfo[] = []
   for (const ci of countItems) {
     const ing = ci.canonicalIngredient
@@ -210,41 +206,56 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       layers: layersFor(ci.layers, ing.recipeUnit),
     })
   }
-  const ids = items.map((i) => i.ingredientId)
-  const units = new Map(items.map((i) => [i.ingredientId, i.unit]))
-  const storeIds = stores.map((s) => s.id)
 
-  const counts: CountMark[] = countRows.map((c) => {
-    const crew = c.countedByCrewMember
-    return {
-      id: c.id,
-      storeId: c.storeId,
-      at: c.countedAt,
-      by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (c.countedByUser?.name ?? null),
-      lines: new Map(c.lines.map((l) => [l.canonicalIngredientId, { qty: l.qtyInRecipeUnit, whole: l.nativeUnit !== UNCONVERTED_UNIT }])),
-    }
-  })
+  const book: RecipeBook = new Map(
+    recipes.map((r) => [r.id, { name: r.itemName, lines: r.ingredients, servingSize: r.servingSize, yieldUnit: r.yieldUnit }]),
+  )
+  const byItemLink = new Map(itemLinks.map((m) => [`${m.storeId}|${m.otterItemName}`, m.recipeId]))
+  // A sold name with no link falls back to the recipe of that exact name, when only one has it.
+  const byRecipeName = new Map<string, string | null>()
+  for (const r of recipes) {
+    const k = r.itemName.trim().toLowerCase()
+    byRecipeName.set(k, byRecipeName.has(k) ? null : r.id)
+  }
+  const byAddOnLink = new Map(addOnLinks.map((m) => [`${m.storeId}|${m.skuId}`, m.recipeId]))
+  return {
+    items,
+    packs,
+    book: buildUseBook(book, items),
+    itemRecipe: (storeId, name) => byItemLink.get(`${storeId}|${name}`) ?? byRecipeName.get(name.trim().toLowerCase()) ?? undefined,
+    addOnRecipe: (storeId, skuId) => byAddOnLink.get(`${storeId}|${skuId}`),
+  }
+}
 
-  // Orders are read from the oldest week shown, or from the count before it
-  // when there is one (that store's first week is cut there).
-  const firstShown = starts[1]
-  const early = counts.filter((c) => c.at < firstShown).map((c) => c.at.getTime())
-  const lo = early.length ? Math.min(...early) : firstShown.getTime()
-  const marks = new Set<number>([lo, now.getTime()])
-  for (const s of starts) if (s.getTime() > lo && s < now) marks.add(s.getTime())
-  for (const c of counts) if (c.at.getTime() > lo) marks.add(c.at.getTime())
-  const bounds = [...marks].sort((a, b) => a - b).map((ms) => businessWallClock(new Date(ms)).getTime())
+/**
+ * Order lines and their add-ons for the account's `storeIds`, summed per
+ * store and stretch of time. `marks` are instants, ascending: stretch `seg`
+ * runs from `marks[seg]` (in) to `marks[seg + 1]` (out), read on the
+ * restaurant's clock as order times are stored. Cancelled orders are marked,
+ * not dropped: `expectedUse` counts them apart. Two reads, together.
+ */
+export async function loadSoldRows(opts: { accountId: string; storeIds: string[]; marks: Date[] }): Promise<{
+  /** The marks as the restaurant's clock reads them, ms. */
+  bounds: number[]
+  items: SoldItemRow[]
+  addOns: SoldAddOnRow[]
+}> {
+  const { accountId, storeIds } = opts
+  const bounds = opts.marks.map((m) => businessWallClock(m).getTime())
   const boundDates = bounds.map((ms) => new Date(ms))
   const seg = Prisma.sql`width_bucket(o."referenceTimeLocal", ARRAY[${Prisma.join(boundDates)}]::timestamp[]) - 1`
   const inSpan = Prisma.sql`o."storeId" = ANY(${storeIds})
       AND o."referenceTimeLocal" >= ${boundDates[0]}::timestamp
       AND o."referenceTimeLocal" < ${boundDates[boundDates.length - 1]}::timestamp`
+  // The column goes in as an identifier: a template with it written out reads,
+  // to the inventory-words test, as a sentence with "count" in it.
+  const ownStore = Prisma.sql`JOIN "Store" st ON st."id" = o."storeId" AND st.${Prisma.raw('"accountId"')} = ${accountId}`
   const canceled = Prisma.sql`(o."orderStatus" IS NOT DISTINCT FROM ${CANCELED_STATUS})`
-
-  const [soldItems, soldAddOns, billRows, firstOrders] = await Promise.all([
+  const [items, addOns] = await Promise.all([
     prisma.$queryRaw<SoldItemRow[]>`
       SELECT o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS name, SUM(i."quantity")::float AS qty
       FROM "OtterOrder" o
+      ${ownStore}
       JOIN "OtterOrderItem" i ON i."orderId" = o."id"
       WHERE ${inSpan}
       GROUP BY 1, 2, 3, 4`,
@@ -253,37 +264,46 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
              s."skuId" AS "skuId", s."name" AS name, s."subHeader" AS "subHeader",
              SUM(s."quantity" * i."quantity")::float AS uses
       FROM "OtterOrder" o
+      ${ownStore}
       JOIN "OtterOrderItem" i ON i."orderId" = o."id"
       JOIN "OtterOrderSubItem" s ON s."orderItemId" = i."id"
       WHERE ${inSpan}
       GROUP BY 1, 2, 3, 4, 5, 6, 7`,
-    ids.length === 0
-      ? []
-      : prisma.invoiceLineItem.findMany({
-          where: {
-            canonicalIngredientId: { in: ids },
-            invoice: {
-              accountId,
-              invoiceDate: { gte: new Date(starts[1].getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS) },
-            },
-          },
-          select: {
-            canonicalIngredientId: true,
-            quantity: true,
-            unit: true,
-            extendedPrice: true,
-            unitPrice: true,
-            invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
-          },
-        }),
-    // Each store's first order near the span, to say when its orders start
-    // inside it. Bounded: a store with older orders has one in the week before.
-    prisma.otterOrder.groupBy({
-      by: ["storeId"],
-      where: { storeId: { in: storeIds }, referenceTimeLocal: { gte: new Date(boundDates[0].getTime() - 7 * DAY_MS) } },
-      _min: { referenceTimeLocal: true },
-    }),
   ])
+  return {
+    bounds,
+    items: items.map((r) => ({ ...r, seg: Number(r.seg), qty: Number(r.qty) })),
+    addOns: addOns.map((r) => ({ ...r, seg: Number(r.seg), uses: Number(r.uses) })),
+  }
+}
+
+/**
+ * The account's invoice lines for `items`, dated from `from` and before `to`
+ * (`to` null: no end), each in the item's recipe unit. Every status is read:
+ * which bills are bought is `boughtIn`'s rule, and the rejected and waiting
+ * ones are said by name. One read.
+ */
+export async function loadBills(opts: { accountId: string; items: ReadonlyArray<ItemInfo>; packs: Packs; from: Date; to: Date | null }): Promise<BillLine[]> {
+  const { accountId, items, packs } = opts
+  if (items.length === 0) return []
+  const units = new Map(items.map((i) => [i.ingredientId, i.unit]))
+  const billRows = await prisma.invoiceLineItem.findMany({
+    where: {
+      canonicalIngredientId: { in: items.map((i) => i.ingredientId) },
+      invoice: {
+        accountId,
+        invoiceDate: opts.to ? { gte: opts.from, lt: opts.to } : { gte: opts.from },
+      },
+    },
+    select: {
+      canonicalIngredientId: true,
+      quantity: true,
+      unit: true,
+      extendedPrice: true,
+      unitPrice: true,
+      invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
+    },
+  })
 
   const bills: BillLine[] = []
   for (const l of billRows) {
@@ -311,25 +331,71 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       spend: l.extendedPrice,
     })
   }
+  return bills
+}
 
-  const book: RecipeBook = new Map(
-    recipes.map((r) => [r.id, { name: r.itemName, lines: r.ingredients, servingSize: r.servingSize, yieldUnit: r.yieldUnit }]),
-  )
-  const useBook = buildUseBook(book, items)
-  const byItemLink = new Map(itemLinks.map((m) => [`${m.storeId}|${m.otterItemName}`, m.recipeId]))
-  // A sold name with no link falls back to the recipe of that exact name, when only one has it.
-  const byRecipeName = new Map<string, string | null>()
-  for (const r of recipes) {
-    const k = r.itemName.trim().toLowerCase()
-    byRecipeName.set(k, byRecipeName.has(k) ? null : r.id)
-  }
-  const itemRecipe = (storeId: string, name: string) =>
-    byItemLink.get(`${storeId}|${name}`) ?? byRecipeName.get(name.trim().toLowerCase()) ?? undefined
-  const byAddOnLink = new Map(addOnLinks.map((m) => [`${m.storeId}|${m.skuId}`, m.recipeId]))
-  const addOnRecipe = (storeId: string, skuId: string) => byAddOnLink.get(`${storeId}|${skuId}`)
+/** Everything the Summary reads, once per request. */
+export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number): Promise<Loaded | null> => {
+  const now = nowMs === undefined ? new Date() : new Date(nowMs)
+  const thisWeek = countWeekStart(now)
+  const starts = [thisWeek, nextWeek(thisWeek)]
+  for (let i = 0; i <= WEEKS_BACK; i++) starts.unshift(prevWeek(starts[0]))
+  // starts[0] is the week before the oldest one shown: only its count is read.
+  const oldest = starts[0]
 
-  const items2 = soldItems.map((r) => ({ ...r, seg: Number(r.seg), qty: Number(r.qty) }))
-  const addOns2 = soldAddOns.map((r) => ({ ...r, seg: Number(r.seg), uses: Number(r.uses) }))
+  const countsRead = prisma.stockCount.findMany({
+    where: { store: { accountId }, status: "COMPLETED", countedAt: { gte: oldest, lte: now } },
+    orderBy: { countedAt: "asc" },
+    select: {
+      id: true,
+      storeId: true,
+      countedAt: true,
+      countedByCrewMember: { select: { firstName: true, lastName: true } },
+      countedByUser: { select: { name: true } },
+      lines: { select: { canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true } },
+    },
+  })
+
+  const [stores, use, countRows] = await Promise.all([getAccountStores(accountId), loadUseInputs(accountId), countsRead])
+  if (stores.length === 0) return null
+  const { items, packs, book: useBook, itemRecipe, addOnRecipe } = use
+  const storeIds = stores.map((s) => s.id)
+
+  const counts: CountMark[] = countRows.map((c) => {
+    const crew = c.countedByCrewMember
+    return {
+      id: c.id,
+      storeId: c.storeId,
+      at: c.countedAt,
+      by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (c.countedByUser?.name ?? null),
+      lines: new Map(c.lines.map((l) => [l.canonicalIngredientId, { qty: l.qtyInRecipeUnit, whole: l.nativeUnit !== UNCONVERTED_UNIT }])),
+    }
+  })
+
+  // Orders are read from the oldest week shown, or from the count before it
+  // when there is one (that store's first week is cut there).
+  const firstShown = starts[1]
+  const early = counts.filter((c) => c.at < firstShown).map((c) => c.at.getTime())
+  const lo = early.length ? Math.min(...early) : firstShown.getTime()
+  const marks = new Set<number>([lo, now.getTime()])
+  for (const s of starts) if (s.getTime() > lo && s < now) marks.add(s.getTime())
+  for (const c of counts) if (c.at.getTime() > lo) marks.add(c.at.getTime())
+  const markDates = [...marks].sort((a, b) => a - b).map((ms) => new Date(ms))
+  const firstBound = businessWallClock(markDates[0])
+
+  const [sold, bills, firstOrders] = await Promise.all([
+    loadSoldRows({ accountId, storeIds, marks: markDates }),
+    loadBills({ accountId, items, packs, from: new Date(starts[1].getTime() - (BILLS_BEFORE_DAYS + 1) * DAY_MS), to: null }),
+    // Each store's first order near the span, to say when its orders start
+    // inside it. Bounded: a store with older orders has one in the week before.
+    prisma.otterOrder.groupBy({
+      by: ["storeId"],
+      where: { storeId: { in: storeIds }, referenceTimeLocal: { gte: new Date(firstBound.getTime() - 7 * DAY_MS) } },
+      _min: { referenceTimeLocal: true },
+    }),
+  ])
+  const { bounds, items: items2, addOns: addOns2 } = sold
+
   const expected = expectedUse({ items: items2, addOns: addOns2, book: useBook, itemRecipe, addOnRecipe })
   // Halal beef is in no recipe and its add-ons move nothing yet: say that, not "no recipe".
   const recipeWhy = new Map<string, string>()

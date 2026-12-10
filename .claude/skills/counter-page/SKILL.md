@@ -55,6 +55,9 @@ building. The owner reviews mocks before builds.
 - Lists capped with "Show all N".
 - No model/table names, build notes or mono paragraphs in the UI.
 - Shared blocks, `useAct`/`useLeaving` for presses (DESIGN.md Motion).
+- Pictures and motion that explain: photo on every item row, a drawn sum,
+  motion in the order of the arithmetic (DESIGN.md "Pictures and motion that
+  explain").
 - Loading (DESIGN.md "Page layout" rule 9): every streamed block is a
   `Section`, never your own `<Suspense>`; `next/dynamic` loading is
   `<LoadingBlock />`, never `null`; the route's `loading.tsx` lists the first

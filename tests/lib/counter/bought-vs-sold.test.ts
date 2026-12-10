@@ -44,6 +44,9 @@ const sub = (id: string, quantity: number) => ({ quantity, unit: "serving", cano
 const RECIPES: RecipeBook = new Map([
   ["single", { name: "Single Slider", lines: [ing("beef", 1.7, "oz"), ing("rolls", 1, "each"), ing("cheese", 1, "each")] }],
   ["double", { name: "Double Slider", lines: [ing("beef", 3.4, "oz"), ing("rolls", 1, "each"), ing("cheese", 2, "each")] }],
+  ["triple", { name: "Triple Slider", lines: [ing("beef", 5.1, "oz"), ing("rolls", 1, "each"), ing("cheese", 3, "each")] }],
+  ["triples2", { name: "2 Triples and Fries", lines: [sub("fries", 1), sub("triple", 2)] }],
+  ["soda", { name: "Fountain Drink", lines: [ing("sauce", 1, "oz")] }],
   ["fries", { name: "Straight Cut Fries", lines: [ing("fries", 0.5, "lb"), ing("not-tracked", 1, "each")] }],
   ["combo2", { name: "2 Slider Combo", lines: [sub("fries", 1), sub("double", 2)] }],
   ["triplepack", { name: "The Triple Pack", lines: [sub("fries", 1), sub("double", 3)] }],
@@ -59,7 +62,7 @@ const RECIPES: RecipeBook = new Map([
 const book = () => buildUseBook(RECIPES, ITEMS)
 const ITEM_LINKS: Record<string, string> = {
   "Single Slider": "single", "Double Slider": "double", "2 Slider Combo": "combo2", "2 Sliders and Fries": "combo2",
-  "The Triple Pack": "triplepack", "The Family Box": "family", Fries: "fries",
+  "2 Triples and Fries": "triples2", "Fountain Drink": "soda", "The Triple Pack": "triplepack", "The Family Box": "family", Fries: "fries",
 }
 const ADDON_LINKS: Record<string, string> = {
   sauce: "m-sauce", loaded: "m-loaded", nocheese: "m-nocheese", nobread: "m-nobread", halal: "m-halal", crispy: "m-crispy",
@@ -96,8 +99,11 @@ describe("what one sale uses", () => {
   it("knows which items no recipe reaches", () => {
     const b = book()
     expect(b.reached.has("beef")).toBe(true)
-    // Halal beef is in no recipe, and no add-on rule moves beef to it.
-    expect(b.reached.has("halal")).toBe(false)
+    // Halal beef is in no recipe, but the halal add-on moves beef to it: a sale reaches it.
+    expect(b.reached.has("halal")).toBe(true)
+    // With no halal add-on recipe, nothing does.
+    const noHalal = new Map([...RECIPES].filter(([, r]) => !/halal/i.test(r.name)))
+    expect(buildUseBook(noHalal, ITEMS).reached.has("halal")).toBe(false)
     expect(b.reached.has("paper")).toBe(false)
   })
 
@@ -210,7 +216,7 @@ describe("what the orders needed", () => {
     expect(bread.get("rolls")).toBe(2)
   })
 
-  it("a halal add-on moves no beef, and its uses are kept per store", () => {
+  it("halal uses are kept per store, linked or not", () => {
     const e = expected(
       [item("Double Slider", 4)],
       [
@@ -221,9 +227,6 @@ describe("what the orders needed", () => {
         addOn("Double Slider", "halal", "Make it Halal", 5, { canceled: true }),
       ],
     )
-    // Regular beef is what the four doubles need, nothing taken off.
-    expect(useOf(e).get("beef")).toBeCloseTo((4 * 3.4) / 16)
-    expect(useOf(e).has("halal")).toBe(false)
     expect(e.halalUses.get("s1")).toBe(3)
     // One line on a Triple Pack is three sliders.
     expect(e.halalUses.get("s2")).toBe(3)
@@ -264,6 +267,77 @@ describe("what the orders needed", () => {
     expect(useOf(e, 0).get("rolls")).toBe(1)
     expect(useOf(e, 1).get("rolls")).toBe(2)
     expect(useOf(e, 0, "s2").get("rolls")).toBe(4)
+  })
+})
+
+describe("halal", () => {
+  const OZ = 1 / 16
+  const swapped = (items: SoldItemRow[], addOns: SoldAddOnRow[]) => useOf(expected(items, addOns))
+
+  it('"Halal Meat" once on a 2 Slider Combo swaps one Double\'s beef', () => {
+    const u = swapped([item("2 Slider Combo", 1)], [addOn("2 Slider Combo", "halal", "Halal Meat", 1, { subHeader: null })])
+    expect(u.get("beef")).toBeCloseTo(3.4 * OZ)
+    expect(u.get("halal")).toBeCloseTo(3.4 * OZ)
+  })
+
+  it("twice swaps both", () => {
+    const u = swapped([item("2 Slider Combo", 1)], [addOn("2 Slider Combo", "halal", "Halal Meat", 2, { subHeader: null })])
+    expect(u.get("beef")).toBeCloseTo(0)
+    expect(u.get("halal")).toBeCloseTo(6.8 * OZ)
+  })
+
+  it('"Make them Halal" on 2 Sliders and Fries covers both sliders', () => {
+    const u = swapped([item("2 Sliders and Fries", 1)], [addOn("2 Sliders and Fries", "halal", "Make them Halal", 1)])
+    expect(u.get("beef")).toBeCloseTo(0)
+    expect(u.get("halal")).toBeCloseTo(6.8 * OZ)
+  })
+
+  it('"Make the Triples Halal" on 2 Triples and Fries', () => {
+    const u = swapped([item("2 Triples and Fries", 1)], [addOn("2 Triples and Fries", "halal", "Make the Triples Halal", 1)])
+    expect(u.get("beef")).toBeCloseTo(0)
+    expect(u.get("halal")).toBeCloseTo(10.2 * OZ)
+  })
+
+  it("on an item with no beef it swaps nothing and is unlinked", () => {
+    const e = expected([item("Fountain Drink", 1)], [addOn("Fountain Drink", "halal", "Make it Halal", 1, { subHeader: null })])
+    expect(useOf(e).has("beef")).toBe(false)
+    expect(useOf(e).has("halal")).toBe(false)
+    expect(e.unlinkedAddOns).toBe(1)
+  })
+
+  it("halal beef counted in oz against regular beef in lb is converted", () => {
+    const items = ITEMS.map((i) => (i.ingredientId === "halal" ? { ...i, unit: "oz" } : i))
+    const b = buildUseBook(RECIPES, items)
+    const e = expectedUse({
+      items: [item("2 Slider Combo", 1)], addOns: [addOn("2 Slider Combo", "halal", "Halal Meat", 1, { subHeader: null })], book: b,
+      itemRecipe: (_s, name) => ITEM_LINKS[name], addOnRecipe: (_s, sku) => ADDON_LINKS[sku],
+    })
+    expect(useOf(e).get("halal")).toBeCloseTo(3.4)
+    expect(useOf(e).get("beef")).toBeCloseTo(3.4 * OZ)
+    expect(b.unconverted.has("halal")).toBe(false)
+  })
+
+  it("a unit that cannot be converted is unlinked and marks halal unconverted, never a wrong number", () => {
+    const items = ITEMS.map((i) => (i.ingredientId === "halal" ? { ...i, unit: "each" } : i))
+    const b = buildUseBook(RECIPES, items)
+    const e = expectedUse({
+      items: [item("2 Slider Combo", 1)], addOns: [addOn("2 Slider Combo", "halal", "Halal Meat", 1, { subHeader: null })], book: b,
+      itemRecipe: (_s, name) => ITEM_LINKS[name], addOnRecipe: (_s, sku) => ADDON_LINKS[sku],
+    })
+    expect(useOf(e).has("halal")).toBe(false)
+    expect(useOf(e).get("beef")).toBeCloseTo(6.8 * OZ)
+    expect(e.unlinkedAddOns).toBe(1)
+    expect(b.unconverted.has("halal")).toBe(true)
+  })
+
+  it("with Remove Cheese on the same pack, beef is unaffected", () => {
+    const u = swapped(
+      [item("2 Sliders and Fries", 1)],
+      [addOn("2 Sliders and Fries", "halal", "Make them Halal", 1), addOn("2 Sliders and Fries", "nocheese", "Remove Cheese", 1)],
+    )
+    expect(u.get("beef")).toBeCloseTo(0)
+    expect(u.get("halal")).toBeCloseTo(6.8 * OZ)
+    expect(u.get("cheese")).toBe(0)
   })
 })
 
