@@ -670,6 +670,16 @@ model CanonicalIngredient {
   /// calling for 1 lb costs 1 lb ÷ 0.8 = 1.25 lb of purchased product. See
   /// `computeIngredientLineCost`.
   yieldFactor       Float     @default(1)
+  /// When the yieldFactor was last measured by weighing trim. Null means
+  /// it has never been measured, so yieldFactor is an estimate or the default 1.
+  yieldMeasuredAt   DateTime?
+  /// What was weighed for the measurement, e.g. "3 heads romaine, core and
+  /// outer leaves removed". Null when no measurement note was recorded.
+  yieldNote         String?
+  /// Normal swing of the usable share around yieldFactor, as a fraction
+  /// (0.05 means the usable share normally runs 5 points either side). Null
+  /// when fewer than two measurements exist, so no swing is known.
+  yieldSpread       Float?
   /// When true, invoice-match recomputes won't overwrite a manually set cost.
   costLocked        Boolean   @default(false)
   costUpdatedAt     DateTime?
