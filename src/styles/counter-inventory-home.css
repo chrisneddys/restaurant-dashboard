@@ -365,6 +365,11 @@ dialog.ih-dialog[open]{display:flex}
   .ih-tile .ih-pill{padding:3px 3px;gap:2px}
   .ih-tile .ih-pill svg{width:.6875rem;height:.6875rem}
   .ih-tile{padding-inline:0}
+  /* To order at 320: the photo gives way so a name and its days left keep their line; the steps stay 44px. */
+  .ih-orow .ih-img{display:none}
+  .ih-orow{gap:.5rem}
+  .ih-step{grid-template-columns:2.75rem 2.5rem 2.75rem;gap:.125rem}
+  .ih-days{white-space:nowrap}
 }
 @media (hover:hover){
   .ih-btn:hover:not([disabled]),.ih-chip:hover,.ih-pick:hover,.ih-step button:hover{border-color:var(--ink-3)}
