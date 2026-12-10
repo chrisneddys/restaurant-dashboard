@@ -269,6 +269,11 @@ a.cu-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .cu-weeks__bars{height:120px;gap:3px}
   .cu-weeks__top-n{font-size:var(--t-micro)}
 }
+/* A 320px phone: eight columns of 31px, so "$94.3k" closes up a little rather than lose its last digit. */
+@container (max-width:300px){
+  .cu-weeks__bars{gap:2px}
+  .cu-weeks__top-n{letter-spacing:-.03em}
+}
 
 /* ---- /dashboard/blocks, the catalogue page (not a block) ---- */
 .cu-cat__page{display:grid;gap:32px;padding-bottom:48px}
