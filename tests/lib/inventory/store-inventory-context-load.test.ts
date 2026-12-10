@@ -56,3 +56,31 @@ describe("loadStoreInventoryContext earliestStart", () => {
     expect(ctx.salesCutoff).toEqual(new Date(0))
   })
 })
+
+describe("loadStoreInventoryContext asOf", () => {
+  // The store's rows are read once per render without a date and cut to each
+  // context's `asOf` in JS. Anything after `asOf` must stay out, exactly as the
+  // `lte: asOf` filters kept it out when every context read its own.
+  it("leaves out counts, deliveries and adjustments after asOf", async () => {
+    vi.mocked(prisma.stockCountLine.findMany).mockResolvedValue([
+      countLine("beef", "2026-11-25"), // after asOf: not the last count yet
+      countLine("beef", "2026-11-10"),
+    ] as never)
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
+      { canonicalIngredientId: "beef", quantity: 2, unit: "lb", invoice: { invoiceDate: at("2026-11-12") } },
+      { canonicalIngredientId: "beef", quantity: 9, unit: "lb", invoice: { invoiceDate: at("2026-11-21") } },
+      { canonicalIngredientId: "beef", quantity: 5, unit: "lb", invoice: { invoiceDate: null } },
+    ] as never)
+    vi.mocked(prisma.inventoryAdjustment.findMany).mockResolvedValue([
+      { canonicalIngredientId: "beef", qty: -1, occurredAt: at("2026-11-13") },
+      { canonicalIngredientId: "beef", qty: -4, occurredAt: at("2026-11-22") },
+    ] as never)
+    const ctx = await loadStoreInventoryContext({ storeId: "s1", accountId: "a1", asOf })
+    expect(ctx.lastCountByIngredient.get("beef")?.countedAt).toEqual(at("2026-11-10"))
+    expect(ctx.deliveriesByIngredient.get("beef")?.map((d) => d.quantity)).toEqual([2])
+    expect(ctx.adjustmentsByIngredient.get("beef")?.map((a) => a.qty)).toEqual([-1])
+    // The reads themselves carry no date: one read serves every asOf.
+    const lines = vi.mocked(prisma.stockCountLine.findMany).mock.calls.at(-1)![0] as { where: { stockCount: Record<string, unknown> } }
+    expect(lines.where.stockCount).not.toHaveProperty("countedAt")
+  })
+})

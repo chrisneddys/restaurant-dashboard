@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    jobRun: { findMany: vi.fn(), findFirst: vi.fn() },
+    jobRun: { findFirst: vi.fn() },
+    $queryRaw: vi.fn(),
     alert: { count: vi.fn(async () => 0) },
   },
 }))
@@ -58,7 +59,7 @@ describe("getFeedHealth", () => {
   })
 
   it("a fresh RUNNING row reads syncing now; an orphaned one reads never finished", async () => {
-    vi.mocked(prisma.jobRun.findMany).mockResolvedValue([
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
       run("otter.metrics.sync", "RUNNING", minsAgo(5)),
       run("harri-labor-sync", "RUNNING", minsAgo(60 * 30)),
     ] as never)
@@ -68,8 +69,26 @@ describe("getFeedHealth", () => {
     expect(by["harri-labor-sync"]).toMatchObject({ reading: "last run never finished", tone: "warn" })
   })
 
+  it("reads one newest run per feed, scoped to the account's stores", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([] as never)
+    await getFeedHealth(scope, now)
+    const [strings, jobs, storeIds] = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown as [
+      TemplateStringsArray,
+      string[],
+      string[],
+    ]
+    const sql = strings.join("?")
+    // Bounded per job: the history behind the newest row is never read.
+    expect(sql).toMatch(/CROSS JOIN LATERAL/)
+    expect(sql).toMatch(/LIMIT 1/)
+    // The tenancy rule: platform-wide runs, or this account's stores only.
+    expect(sql).toMatch(/"storeId" IS NULL OR x\."storeId" = ANY/)
+    expect(storeIds).toEqual(["s1"])
+    expect(jobs).toContain("otter.metrics.sync")
+  })
+
   it("labels the hourly sync as hourly, not every 4 hours", async () => {
-    vi.mocked(prisma.jobRun.findMany).mockResolvedValue([
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
       run("otter.hourly.sync", "SUCCESS", minsAgo(40), minsAgo(38)),
     ] as never)
     const lines = await getFeedHealth(scope, now)
