@@ -37,9 +37,6 @@ const STORE_NAMES = [
 
 const TOMATO = "imported fresh tomato bulk 5x6 fresh"
 const HOUSE_SAUCE = "chris & eddy's house sauce"
-const PREFILLED_SAUCE_CUP = "chris & eddy's house sauce cup 1.5 oz"
-const PORTION_CUP = "cup portion plastic 2 oz clear"
-const PORTION_LID = "lid portion plastic 1.5, 2, 2.5 oz"
 const DRINK_CUP = "greeno cup pet 20 oz c&d pet"
 const DRINK_LID = "greeno lid flat with hole 20 oz pe pet"
 
@@ -68,13 +65,6 @@ const LINE_AMOUNTS: Array<{ recipe: string; ingredient: string; quantity: number
   { recipe: "Loaded", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
   { recipe: "Loaded Fries", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
   { recipe: "Mod: Loaded Plain (Cheese & Sauce Only)", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
-]
-
-const SIDE_OF_SAUCE = "Extra Chris N Eddy's Sauce"
-const SIDE_OF_SAUCE_LINES = [
-  { ingredient: HOUSE_SAUCE, quantity: 1.52, unit: "oz" },
-  { ingredient: PORTION_CUP, quantity: 1, unit: "each" },
-  { ingredient: PORTION_LID, quantity: 1, unit: "each" },
 ]
 
 const DRINK_TEMPLATE = "Sprite (20 oz cup)"
@@ -297,51 +287,9 @@ async function planLineAmounts(tx: Tx, ctx: Ctx): Promise<Plan> {
 
 // ---------------------------------------------------------------- side of sauce
 
-async function planSideOfSauce(tx: Tx, ctx: Ctx): Promise<Plan> {
-  const recipe = await mustFindRecipe(tx, ctx, SIDE_OF_SAUCE)
-  const changes: Change[] = []
-  for (const line of recipe.ingredients.filter((l) => l.canonicalIngredient?.name === PREFILLED_SAUCE_CUP)) {
-    changes.push({
-      section: "Side of sauce",
-      text: `${SIDE_OF_SAUCE}: remove ${num(line.quantity)} ${line.unit} ${PREFILLED_SAUCE_CUP} → (gone)`,
-      apply: async (t) => {
-        await t.recipeIngredient.delete({ where: { id: line.id }, select: { id: true } })
-      },
-    })
-  }
-  for (const want of SIDE_OF_SAUCE_LINES) {
-    const found = recipe.ingredients.filter((l) => l.canonicalIngredient?.name === want.ingredient)
-    if (found.length > 1) throw new Error(`"${SIDE_OF_SAUCE}" has ${found.length} "${want.ingredient}" lines.`)
-    const line = found[0]
-    if (line && line.unit === want.unit && same(line.quantity, want.quantity)) continue
-    if (line) {
-      changes.push({
-        section: "Side of sauce",
-        text: `${SIDE_OF_SAUCE} · ${want.ingredient}: ${num(line.quantity)} ${line.unit} → ${num(want.quantity)} ${want.unit}`,
-        apply: async (t) => {
-          await t.recipeIngredient.update({
-            where: { id: line.id },
-            data: { quantity: want.quantity, unit: want.unit },
-            select: { id: true },
-          })
-        },
-      })
-      continue
-    }
-    const canonicalIngredientId = await ingredientId(tx, ctx, want.ingredient)
-    changes.push({
-      section: "Side of sauce",
-      text: `${SIDE_OF_SAUCE}: (no line) → ${num(want.quantity)} ${want.unit} ${want.ingredient}`,
-      apply: async (t) => {
-        await t.recipeIngredient.create({
-          data: { recipeId: recipe.id, canonicalIngredientId, quantity: want.quantity, unit: want.unit },
-          select: { id: true },
-        })
-      },
-    })
-  }
-  return { changes, notes: [] }
-}
+// Withdrawn 2026-12-09: "Extra Chris N Eddy's Sauce" stays on the pre-filled 1.5 oz cup
+// because stores are still on pre-filled cups (the owner re-saved it that way on purpose).
+// The in-house version, for when they switch: 1.52 oz house sauce + 2 oz portion cup + lid.
 
 // ---------------------------------------------------------------- drink recipes
 
@@ -736,7 +684,6 @@ async function buildPlan(tx: Tx): Promise<{ ctx: Ctx; plan: Plan }> {
   const parts: Plan[] = []
   parts.push(await planTomato(tx, ctx))
   parts.push(await planLineAmounts(tx, ctx))
-  parts.push(await planSideOfSauce(tx, ctx))
   parts.push(await planDrinkRecipes(tx, ctx))
   parts.push(await planItemLinks(tx, ctx))
   const sub = await planSubItemLinks(tx, ctx)
