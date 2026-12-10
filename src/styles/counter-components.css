@@ -2704,6 +2704,14 @@ button.wkd {
   flex-direction: column;
 }
 
+/* The canvas under a Counter phone page is the page's own ground. Safari 26
+   ignores theme-color and tints its status bar from a fixed/sticky element at
+   the top edge, else from <body>; Inventory has no `.mtop`, so it showed
+   globals.css's frozen near-white body (and so did every top overscroll). */
+body:has(.m-shell__main > .ct-root.ct-phone) {
+  background-color: var(--ct-paper);
+}
+
 /* `.pframe`'s own arrangement, which `.ct-root.ct-phone` stands in for here:
    a flex column that fills its shell, so `.mtop` sits on the top edge and
    `.mscroll` takes the rest. */
