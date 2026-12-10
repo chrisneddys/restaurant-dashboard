@@ -44,7 +44,8 @@ export type ItemFlowInput = {
 
 export type ItemFlow = {
   used: number | null; sold: number | null
-  trim: { state: "measured"; qty: number } | { state: "not_measured" }
+  /** qty is null when sold is unknown: unknown is null, never 0. */
+  trim: { state: "measured"; qty: number | null } | { state: "not_measured" }
   thrownOut: number; otherLogged: number
   short: number | null; shortDollars: number | null
   /** short ÷ used within ±spread; null when no spread or no used. */
@@ -72,10 +73,11 @@ export function itemFlow(input: ItemFlowInput): ItemFlow {
   const trimMeasured = trim.measuredAt !== null && trim.factor > 0
   // An unmeasured trim is not subtracted. A measured trim with no sold count
   // has nothing to scale, so its quantity is 0 and short is null anyway.
-  const trimQty = trimMeasured && isNumber(sold) ? sold * (1 / trim.factor - 1) : 0
+  // A measured trim with no sold count has nothing to scale: qty is null (unknown).
   const trimResult: ItemFlow["trim"] = trimMeasured
-    ? { state: "measured", qty: trimQty }
+    ? { state: "measured", qty: isNumber(sold) ? sold * (1 / trim.factor - 1) : null }
     : { state: "not_measured" }
+  const trimQty = trimResult.state === "measured" && trimResult.qty !== null ? trimResult.qty : 0
 
   let thrownOut = 0
   let otherLogged = 0
@@ -86,7 +88,7 @@ export function itemFlow(input: ItemFlowInput): ItemFlow {
 
   const short =
     used !== null && isNumber(sold)
-      ? used - sold - (trimResult.state === "measured" ? trimResult.qty : 0) - thrownOut - otherLogged
+      ? used - sold - trimQty - thrownOut - otherLogged
       : null
 
   const shortDollars = short !== null && isNumber(cost) ? short * cost : null

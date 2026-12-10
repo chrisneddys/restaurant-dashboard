@@ -48,6 +48,28 @@ describe("itemFlow", () => {
     expect([...THROWN_OUT_REASONS].sort()).toEqual(["BURNT", "DAMAGE", "DROPPED", "EXPIRY", "REMAKE"])
   })
 
+  it("measured trim with sold unknown: qty is null, short null", () => {
+    const f = itemFlow({ ...base, sold: null })
+    expect(f.trim).toEqual({ state: "measured", qty: null })
+    expect(f.short).toBeNull()
+    expect(f.shortDollars).toBeNull()
+    expect(f.withinSpread).toBeNull()
+  })
+
+  it("withinSpread true when short is small against used", () => {
+    // used 70, sold 66, trim measured at factor 1 (qty 0), nothing logged: short 4, 4/70 ≈ 0.057 ≤ 0.08.
+    const f = itemFlow({ ...base, sold: 66, trim: { factor: 1, measuredAt: new Date("2026-12-01"), spread: 0.08, note: null }, logged: [] })
+    expect(f.short).toBeCloseTo(4, 6)
+    expect(f.withinSpread).toBe(true)
+  })
+
+  it("measured trim with no spread: withinSpread null", () => {
+    const f = itemFlow({ ...base, trim: { factor: 0.77, measuredAt: new Date("2026-12-01"), spread: null, note: null } })
+    expect(f.trim.state).toBe("measured")
+    expect(f.short).toBeCloseTo(7.26, 2)
+    expect(f.withinSpread).toBeNull()
+  })
+
   it("logged waste with nothing sold goes negative, never NaN", () => {
     const f = itemFlow({ start: 10, cameIn: 0, end: 10, sold: 0, trim: measured, logged: [{ reason: "EXPIRY", qty: 3 }], cost: 2 })
     expect(f.used).toBe(0)
