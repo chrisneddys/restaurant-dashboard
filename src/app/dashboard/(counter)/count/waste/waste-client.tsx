@@ -216,7 +216,7 @@ function Logged({ board, scope }: { board: WasteBoard; scope: string }) {
             <span className="ih-cap" style={{ display: "block", padding: ".75rem 1rem .25rem" }}>Most thrown out</span>
             {items.map((x) => (
               <div key={x.name} className="ih-row" style={{ borderTop: 0 }}>
-                <Photo rawName={x.rawName} name={x.name} />
+                <Photo rawName={x.rawName} name={x.name} ingredientId={x.ingredientId} hasPhoto={x.hasPhoto} />
                 <div className="ih-row__main"><b className="ih-t16">{x.name}</b><span className="ih-t14">{x.mostly}</span></div>
                 <b className="ih-t16">{usd(x.dollars)}</b>
               </div>

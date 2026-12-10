@@ -109,7 +109,7 @@ describe("reads", () => {
       stockCount: { storeId: HW, status: "COMPLETED", store: { accountId: ACCOUNT } },
     })
     expect(asMock(prisma.inventoryAdjustment.findMany).mock.calls[0][0].where).toEqual({
-      storeId: HW, store: { accountId: ACCOUNT }, occurredAt: { gt: OPEN, lte: CLOSE },
+      storeId: HW, store: { accountId: ACCOUNT }, occurredAt: { gte: OPEN, lt: CLOSE },
     })
     expect(asMock(prisma.canonicalIngredient.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT })
     // Orders: this store only, joined to the account's own stores.
@@ -195,7 +195,7 @@ describe("figures", () => {
       // Sunday 22 Nov is the first count's own day: not in.
       bill("rolls", "2026-11-22", 50),
       bill("rolls", "2026-11-24", 10),
-      // A bill still waiting to be checked, and a rejected one: not came in.
+      // A bill still waiting to be checked is came in, and rough; a rejected one is not came in.
       bill("rolls", "2026-11-25", 2, "CS", "REVIEW"),
       bill("beef", "2026-11-25", 80, "LB"),
       bill("beef", "2026-11-26", 80, "LB", "REJECTED"),
@@ -213,25 +213,28 @@ describe("figures", () => {
     for (const id of ["rolls", "beef", "tomato"]) {
       const f = flows.get(id)!
       expect(f.cameIn).toBe(row(id).bought!.qty)
+      expect(f.rough).toBe(row(id).rough)
       expect(f.used).toBeCloseTo(row(id).used!.qty)
       expect(f.sold).toBeCloseTo(row(id).sold!.qty)
     }
-    expect(flows.get("rolls")!.cameIn).toBe(720)
-    expect(flows.get("beef")!.cameIn).toBe(100)
+    expect([flows.get("rolls")!.cameIn, flows.get("rolls")!.rough]).toEqual([720 + 144, true])
+    expect([flows.get("beef")!.cameIn, flows.get("beef")!.rough]).toEqual([100, false])
     expect(flows.get("tomato")!.cameIn).toBe(100)
-    // Bills are read from eight weeks before the first count, up to the second count's day.
+    // Bills are read from the first of the month eight weeks before the first
+    // count, with no end, so every store's flow in a request shares the read:
+    // the 30 Nov bill read here is still not came in, by its day.
     expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.invoiceDate).toEqual({
-      gte: new Date(OPEN.getTime() - 57 * 86_400_000),
-      lt: new Date("2026-11-30T00:00:00Z"),
+      gte: new Date("2026-09-01T00:00:00Z"),
     })
   })
 
   it("came in is unknown, never zero, when no bills are on file or a line will not convert", async () => {
-    bills = [bill("rolls", "2026-11-24", 10), bill("rolls", "2026-11-25", 3, "TUB")]
+    bills = [bill("rolls", "2026-11-24", 10), bill("rolls", "2026-11-25", 3, "TUB"), bill("beef", "2026-11-25", 80, "LB", "REJECTED")]
     const flows = await loadItemFlows(opts)
     expect(flows.get("rolls")!.cameIn).toBeNull()
-    // Patty paper has no bill at all.
+    // Patty paper has no bill at all; beef only a rejected one: can't tell, never rough.
     expect(flows.get("paper")!.cameIn).toBeNull()
+    expect([flows.get("beef")!.cameIn, flows.get("beef")!.rough]).toEqual([null, false])
   })
 
   it("halal and modifiers reach sold", async () => {
@@ -280,7 +283,167 @@ describe("figures", () => {
     expect(rolls.otherLogged).toBe(2)
     expect(rolls.short).toBeCloseTo(41)
     expect(rolls.shortDollars).toBeCloseTo(20.5)
+    // The trim's spread and note, and one thrown-out entry, come with it: no second read for the screens.
+    expect([rolls.spread, rolls.trimNote, rolls.thrownEntries]).toEqual([0.05, "a case, torn ends off", 1])
     // An item with no trim row read has the default: not measured.
-    expect((await loadItemFlows(opts)).get("beef")!.trim).toEqual({ state: "not_measured" })
+    const beef = (await loadItemFlows(opts)).get("beef")!
+    expect(beef.trim).toEqual({ state: "not_measured" })
+    expect([beef.spread, beef.trimNote, beef.thrownEntries]).toEqual([null, null, 0])
+  })
+})
+
+describe("open end, one window, enough for", () => {
+  it("open end gives on hand now and no short", async () => {
+    lines = [
+      { stockCountId: "c0", canonicalIngredientId: "rolls", qtyInRecipeUnit: 200 },
+      // A line on some other count is not an end.
+      { stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 999 },
+    ]
+    asMock(prisma.stockCountLine.findMany).mockImplementation(async (args: { where: { stockCountId: { in: string[] } } }) =>
+      lines.filter((l) => args.where.stockCountId.in.includes(l.stockCountId)),
+    )
+    bills = [bill("rolls", "2026-11-24", 1)]
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 100 }]
+    asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([{ canonicalIngredientId: "rolls", reason: "DROPPED", qty: 4 }])
+    const flows = await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: FROM, to: { at: CLOSE } })
+    const rolls = flows.get("rolls")!
+    // Only the first count's lines are read.
+    expect(asMock(prisma.stockCountLine.findMany).mock.calls[0][0].where.stockCountId).toEqual({ in: ["c0"] })
+    expect(rolls).toMatchObject({ start: 200, cameIn: 72, end: null, used: null, short: null, enough: null })
+    // 200 + 72 − 100 sold − 4 dropped.
+    expect(rolls.onHandNow).toBe(168)
+    expect(rolls.sold).toBe(100)
+    // Everything else is still read to the open end, once each.
+    expect(asMock(prisma.inventoryAdjustment.findMany).mock.calls[0][0].where.occurredAt).toEqual({ gte: OPEN, lt: CLOSE })
+    const calls = [
+      prisma.countItem.findMany, prisma.recipe.findMany, prisma.otterItemMapping.findMany, prisma.otterSubItemMapping.findMany,
+      prisma.invoiceLineItem.findMany, prisma.stockCountLine.findMany, prisma.inventoryAdjustment.findMany, prisma.canonicalIngredient.findMany,
+    ].map((f) => asMock(f).mock.calls.length)
+    expect(calls).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
+  })
+
+  it("rateFrom: one order read in two stretches; the flow keeps its own, the rate adds both", async () => {
+    tomatoWeek()
+    const WEEK_BEFORE = new Date(OPEN.getTime() - 7 * 86_400_000)
+    // seg 0: the week before the first count; seg 1: from it to the open end.
+    sold = [
+      { storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 300 },
+      { storeId: HW, seg: 1, canceled: false, name: "Side Salad", qty: 100 },
+    ]
+    const flows = await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: FROM, to: { at: CLOSE }, rateFrom: { at: WEEK_BEFORE } })
+    const tomato = flows.get("tomato")!
+    expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
+    const flat = JSON.stringify(asMock(prisma.$queryRaw).mock.calls[0].slice(1))
+    expect(flat).toContain("2026-11-16T00:30:00.000Z")
+    // The flow: 10 lb sold since the first count, its on hand from that.
+    expect(tomato.sold).toBeCloseTo(10, 9)
+    expect(tomato.onHandNow).toBeCloseTo(25 + 75 - 10 - 10 * (1 / 0.77 - 1), 9)
+    // The rate: 40 lb over both stretches, and the trim on it.
+    expect(tomato.rate!.sold).toBeCloseTo(40, 9)
+    expect(tomato.rate!.trim).toBeCloseTo(40 * (1 / 0.77 - 1), 9)
+    expect(tomato.rate!.days).toBeCloseTo((CLOSE.getTime() - WEEK_BEFORE.getTime()) / 86_400_000, 9)
+    // A rateFrom after the first count changes nothing: one stretch, the flow's.
+    const same = (await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: FROM, to: { at: CLOSE }, rateFrom: { at: CLOSE } })).get("tomato")!
+    expect(same.rate!.days).toBeCloseTo((CLOSE.getTime() - OPEN.getTime()) / 86_400_000, 9)
+    // Without it, no rate.
+    expect((await loadItemFlows(opts)).get("tomato")!.rate).toBeUndefined()
+  })
+
+  it("logged entry exactly at from.at counts, exactly at to.at does not", async () => {
+    // The same window as sold: in at the first count, out at the second.
+    const adjustments = [
+      { canonicalIngredientId: "rolls", reason: "DROPPED", qty: 1, occurredAt: OPEN },
+      { canonicalIngredientId: "rolls", reason: "DROPPED", qty: 10, occurredAt: CLOSE },
+    ]
+    type Window = { gte?: Date; gt?: Date; lt?: Date; lte?: Date }
+    asMock(prisma.inventoryAdjustment.findMany).mockImplementation(async (args: { where: { occurredAt: Window } }) => {
+      const w = args.where.occurredAt
+      return adjustments.filter((a) => {
+        const t = a.occurredAt.getTime()
+        return (w.gte ? t >= w.gte.getTime() : true) && (w.gt ? t > w.gt.getTime() : true)
+          && (w.lt ? t < w.lt.getTime() : true) && (w.lte ? t <= w.lte.getTime() : true)
+      })
+    })
+    const rolls = (await loadItemFlows(opts)).get("rolls")!
+    expect(rolls.thrownOut).toBe(1)
+  })
+
+  /** Tomato by the pound, trimmed 0.77 measured; Chris's Way rings "Mod: Add Tomato". */
+  function tomatoWeek() {
+    asMock(prisma.countItem.findMany).mockResolvedValue([
+      { layers: [], canonicalIngredient: ing("tomato", "tomato 5x6", "lb", 1.6, 25) },
+      { layers: [], canonicalIngredient: ing("beef", "ground beef fine grnd", "lb", 4, null) },
+      { layers: [], canonicalIngredient: ing("halal", "ground beef 73/27 halal creekstone", "lb", 5, null) },
+    ])
+    asMock(prisma.recipe.findMany).mockResolvedValue([
+      { id: "r_double", itemName: "Double Slider", ingredients: [{ quantity: 3.4, unit: "oz", canonicalIngredientId: "beef", componentRecipeId: null }] },
+      { id: "r_add_tomato", itemName: "Mod: Add Tomato", ingredients: [{ quantity: 0.039, unit: "lb", canonicalIngredientId: "tomato", componentRecipeId: null }] },
+      { id: "r_salad", itemName: "Side Salad", ingredients: [{ quantity: 0.1, unit: "lb", canonicalIngredientId: "tomato", componentRecipeId: null }] },
+      { id: "r_halal", itemName: "Halal Meat", ingredients: [] },
+    ])
+    asMock(prisma.otterItemMapping.findMany).mockResolvedValue([
+      { storeId: HW, otterItemName: "Signature Double", recipeId: "r_double" },
+      { storeId: HW, otterItemName: "Side Salad", recipeId: "r_salad" },
+    ])
+    asMock(prisma.otterSubItemMapping.findMany).mockResolvedValue([
+      { storeId: HW, skuId: "sku_chris", recipeId: "r_add_tomato" },
+      { storeId: HW, skuId: "sku_halal", recipeId: "r_halal" },
+    ])
+    asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([
+      { id: "tomato", yieldFactor: 0.77, yieldMeasuredAt: new Date("2026-12-01T00:00:00Z"), yieldSpread: 0.08, yieldNote: null },
+    ])
+    lines = [
+      { stockCountId: "c0", canonicalIngredientId: "tomato", qtyInRecipeUnit: 25 },
+      { stockCountId: "c1", canonicalIngredientId: "tomato", qtyInRecipeUnit: 5 },
+      { stockCountId: "c0", canonicalIngredientId: "halal", qtyInRecipeUnit: 10 },
+      { stockCountId: "c1", canonicalIngredientId: "halal", qtyInRecipeUnit: 0 },
+    ]
+    bills = [bill("tomato", "2026-11-24", 75, "LB"), bill("halal", "2026-11-24", 20, "LB")]
+  }
+
+  it("enough for N picks the dish that used the most", async () => {
+    tomatoWeek()
+    sold = [
+      { storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 1180 },
+      { storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 10 },
+    ]
+    addOns = [
+      { storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_chris", name: "Chris's Way", subHeader: null, uses: 1180 },
+      { storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 12 },
+    ]
+    const flows = await loadItemFlows(opts)
+    const tomato = flows.get("tomato")!
+    // 0.039 × 1,180 = 46.02 lb on Chris's Way against 1 lb of salad.
+    expect(tomato.sold).toBeCloseTo(47.02, 6)
+    expect(tomato.short!).toBeGreaterThan(0)
+    const per = 0.039 / 0.77
+    expect(tomato.enough!.dish).toBe("Chris's Way")
+    expect(tomato.enough!.per).toBeCloseTo(per, 9)
+    expect(tomato.enough!.n).toBe(Math.round(tomato.short! / per))
+    expect(tomato.enough!.n).toBe(670)
+    // A halal swap's halal beef counts toward the dish it was rung on, one slider's beef each.
+    const halal = flows.get("halal")!
+    expect(halal.short!).toBeGreaterThan(0)
+    expect(halal.enough!.dish).toBe("Signature Double")
+    expect(halal.enough!.per).toBeCloseTo(3.4 / 16, 9)
+    expect(halal.enough!.n).toBe(Math.round(halal.short! / (3.4 / 16)))
+  })
+
+  it("no sales → enough null", async () => {
+    tomatoWeek()
+    const tomato = (await loadItemFlows(opts)).get("tomato")!
+    expect(tomato.sold).toBe(0)
+    expect(tomato.short!).toBeGreaterThan(0)
+    expect(tomato.enough).toBeNull()
+  })
+
+  it("nothing short → enough null", async () => {
+    tomatoWeek()
+    lines = lines.map((l) => (l.canonicalIngredientId === "tomato" && l.stockCountId === "c1" ? { ...l, qtyInRecipeUnit: 99.5 } : l))
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 10 }]
+    const tomato = (await loadItemFlows(opts)).get("tomato")!
+    expect(tomato.short!).toBeLessThanOrEqual(0)
+    expect(tomato.enough).toBeNull()
   })
 })

@@ -361,6 +361,25 @@ export const INVENTORY_MODELS: ReadonlySet<string> = new Set([
 /** Ten minutes. The backstop for "now" moving, not the invalidation. */
 export const INVENTORY_TTL = 10 * 60
 
+/**
+ * The shape of a saved board. The data version above says when the rows a
+ * board read have changed; this says when the code that builds and reads a
+ * board has. Bump it in any change to what a board holds or means (a field
+ * added, renamed or read differently), so a deploy never hands new code a
+ * board the old code saved, which would otherwise be served for up to
+ * `INVENTORY_TTL` after the deploy.
+ *
+ * 2: the shared item flow (Not accounted for's `MissingRow` with sold, trim,
+ *    thrown out, short and `rough`; Bought vs sold's rows with `rough`,
+ *    `unit` and `unchecked`; To order on the flow). 1 was the unversioned
+ *    key of #340.
+ */
+export const INVENTORY_BOARD_SHAPE = 2
+
+/** A saved board's Redis key (before the environment namespace `cached` adds). */
+export const savedBoardKey = (board: string, accountId: string, version: string) =>
+  `counter:inventory:v${INVENTORY_BOARD_SHAPE}:${board}:${accountId}:${version}`
+
 /** Day counters an Inventory board's version reads: Bought vs sold's five weeks, and a week to spare. */
 export const INVENTORY_DAYS = 42
 

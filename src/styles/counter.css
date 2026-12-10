@@ -341,6 +341,9 @@
      blocks, a bar or ring growing once on first data, a desk sheet opening. */
   --ct-dur-inv-rise: 200ms;
   --ct-dur-inv-step: 40ms;
+  /* A breakdown opened by a tap (owner, 2026-12-09): the gap between its
+     lines arriving in the order the sum is done; a bar piece grows with its line. */
+  --ct-dur-inv-flow: 90ms;
   --ct-dur-grow:  450ms;
   --ct-dur-sheet: 240ms;
   /* One breath of a loading placeholder: the only motion that repeats. */
@@ -473,7 +476,7 @@
   :root { --ct-press: .96; --ct-press-row: .985; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; --ct-dur-inv-rise: 0ms; --ct-dur-inv-step: 0ms; --ct-dur-grow: 0ms; --ct-dur-sheet: 0ms; --ct-dur-pulse: 0ms; }
+  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; --ct-dur-inv-rise: 0ms; --ct-dur-inv-step: 0ms; --ct-dur-inv-flow: 0ms; --ct-dur-grow: 0ms; --ct-dur-sheet: 0ms; --ct-dur-pulse: 0ms; }
 }
 
 @keyframes ct-bar-grow {

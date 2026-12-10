@@ -37,11 +37,16 @@ const STORE_NAMES = [
 
 const TOMATO = "imported fresh tomato bulk 5x6 fresh"
 const HOUSE_SAUCE = "chris & eddy's house sauce"
-const PREFILLED_SAUCE_CUP = "chris & eddy's house sauce cup 1.5 oz"
-const PORTION_CUP = "cup portion plastic 2 oz clear"
-const PORTION_LID = "lid portion plastic 1.5, 2, 2.5 oz"
 const DRINK_CUP = "greeno cup pet 20 oz c&d pet"
 const DRINK_LID = "greeno lid flat with hole 20 oz pe pet"
+
+/**
+ * The crew counts bottles of house sauce. A full bottle is about 1,142 g and an
+ * empty one 66-70 g, so about 1,074 g of sauce = 37.9 oz. Written the way
+ * `resolveLayers` writes a layer: `qty` of `of`, `per` in recipe units (oz).
+ */
+const SAUCE_BOTTLES_LABEL = "Sauce bottles"
+const SAUCE_BOTTLES_LAYER = { label: SAUCE_BOTTLES_LABEL, of: "oz", qty: 37.9, per: 37.9, quarters: true }
 
 const TOMATO_MEASURE = {
   yieldFactor: 0.77,
@@ -57,16 +62,9 @@ const LINE_AMOUNTS: Array<{ recipe: string; ingredient: string; quantity: number
   { recipe: "Mod: Add Tomato", ingredient: TOMATO, quantity: 0.039, unit: "lb", why: "17.7 g" },
   { recipe: "Mod: Add Sauce", ingredient: HOUSE_SAUCE, quantity: 0.529, unit: "oz", why: "15 g" },
   { recipe: "Mod: Light Sauce", ingredient: HOUSE_SAUCE, quantity: 0.335, unit: "oz", why: "9.5 g" },
-  { recipe: "Loaded", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
-  { recipe: "Loaded Fries", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
-  { recipe: "Mod: Loaded Plain (Cheese & Sauce Only)", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
-]
-
-const SIDE_OF_SAUCE = "Extra Chris N Eddy's Sauce"
-const SIDE_OF_SAUCE_LINES = [
-  { ingredient: HOUSE_SAUCE, quantity: 1.52, unit: "oz" },
-  { ingredient: PORTION_CUP, quantity: 1, unit: "each" },
-  { ingredient: PORTION_LID, quantity: 1, unit: "each" },
+  { recipe: "Loaded", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
+  { recipe: "Loaded Fries", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
+  { recipe: "Mod: Loaded Plain (Cheese & Sauce Only)", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
 ]
 
 const DRINK_TEMPLATE = "Sprite (20 oz cup)"
@@ -289,51 +287,9 @@ async function planLineAmounts(tx: Tx, ctx: Ctx): Promise<Plan> {
 
 // ---------------------------------------------------------------- side of sauce
 
-async function planSideOfSauce(tx: Tx, ctx: Ctx): Promise<Plan> {
-  const recipe = await mustFindRecipe(tx, ctx, SIDE_OF_SAUCE)
-  const changes: Change[] = []
-  for (const line of recipe.ingredients.filter((l) => l.canonicalIngredient?.name === PREFILLED_SAUCE_CUP)) {
-    changes.push({
-      section: "Side of sauce",
-      text: `${SIDE_OF_SAUCE}: remove ${num(line.quantity)} ${line.unit} ${PREFILLED_SAUCE_CUP} → (gone)`,
-      apply: async (t) => {
-        await t.recipeIngredient.delete({ where: { id: line.id }, select: { id: true } })
-      },
-    })
-  }
-  for (const want of SIDE_OF_SAUCE_LINES) {
-    const found = recipe.ingredients.filter((l) => l.canonicalIngredient?.name === want.ingredient)
-    if (found.length > 1) throw new Error(`"${SIDE_OF_SAUCE}" has ${found.length} "${want.ingredient}" lines.`)
-    const line = found[0]
-    if (line && line.unit === want.unit && same(line.quantity, want.quantity)) continue
-    if (line) {
-      changes.push({
-        section: "Side of sauce",
-        text: `${SIDE_OF_SAUCE} · ${want.ingredient}: ${num(line.quantity)} ${line.unit} → ${num(want.quantity)} ${want.unit}`,
-        apply: async (t) => {
-          await t.recipeIngredient.update({
-            where: { id: line.id },
-            data: { quantity: want.quantity, unit: want.unit },
-            select: { id: true },
-          })
-        },
-      })
-      continue
-    }
-    const canonicalIngredientId = await ingredientId(tx, ctx, want.ingredient)
-    changes.push({
-      section: "Side of sauce",
-      text: `${SIDE_OF_SAUCE}: (no line) → ${num(want.quantity)} ${want.unit} ${want.ingredient}`,
-      apply: async (t) => {
-        await t.recipeIngredient.create({
-          data: { recipeId: recipe.id, canonicalIngredientId, quantity: want.quantity, unit: want.unit },
-          select: { id: true },
-        })
-      },
-    })
-  }
-  return { changes, notes: [] }
-}
+// Withdrawn 2026-12-09: "Extra Chris N Eddy's Sauce" stays on the pre-filled 1.5 oz cup
+// because stores are still on pre-filled cups (the owner re-saved it that way on purpose).
+// The in-house version, for when they switch: 1.52 oz house sauce + 2 oz portion cup + lid.
 
 // ---------------------------------------------------------------- drink recipes
 
@@ -666,6 +622,61 @@ async function planComboCups(tx: Tx, ctx: Ctx, plannedSubLinks: Map<string, stri
   return { changes, notes }
 }
 
+// ---------------------------------------------------------------- inventory boxes
+
+/** One layer as stored, for printing before → after. */
+function showLayer(l: unknown): string {
+  return JSON.stringify(l)
+}
+
+async function planInventoryBoxes(tx: Tx, ctx: Ctx): Promise<Plan> {
+  const items = await tx.countItem.findMany({
+    where: { accountId: ctx.accountId, canonicalIngredient: { name: HOUSE_SAUCE } },
+    select: { id: true, area: true, layers: true },
+    orderBy: { area: "asc" },
+  })
+  if (items.length === 0) throw new Error(`No count item for "${HOUSE_SAUCE}" in the account.`)
+  const changes: Change[] = []
+  const notes: string[] = []
+  for (const item of items) {
+    const where = `${HOUSE_SAUCE} (${item.area})`
+    const layers = Array.isArray(item.layers) ? (item.layers as Array<Record<string, unknown>>) : []
+    const idx = layers.findIndex((l) => l && typeof l === "object" && l.label === SAUCE_BOTTLES_LABEL)
+    if (idx < 0) {
+      notes.push(`CONFLICT ${where} has no "${SAUCE_BOTTLES_LABEL}" layer; left alone.`)
+      continue
+    }
+    const current = layers[idx]
+    const done =
+      current.unsized !== true &&
+      current.of === SAUCE_BOTTLES_LAYER.of &&
+      current.qty === SAUCE_BOTTLES_LAYER.qty &&
+      current.per === SAUCE_BOTTLES_LAYER.per &&
+      current.quarters === SAUCE_BOTTLES_LAYER.quarters
+    if (done) {
+      notes.push(`ALREADY ${where} counts "${SAUCE_BOTTLES_LABEL}" as ${SAUCE_BOTTLES_LAYER.qty} oz in quarters.`)
+      continue
+    }
+    if (current.unsized !== true || current.per !== 0) {
+      notes.push(`CONFLICT ${where} "${SAUCE_BOTTLES_LABEL}" is not the unsized layer this expects (${showLayer(current)}); left alone.`)
+      continue
+    }
+    const next = layers.map((l, i) => (i === idx ? { ...SAUCE_BOTTLES_LAYER } : l))
+    changes.push({
+      section: "Inventory boxes",
+      text: `${where} layer ${idx + 1}:\n      ${showLayer(current)}\n      → ${showLayer(SAUCE_BOTTLES_LAYER)}`,
+      apply: async (t) => {
+        await t.countItem.update({
+          where: { id: item.id },
+          data: { layers: next as Prisma.InputJsonValue },
+          select: { id: true },
+        })
+      },
+    })
+  }
+  return { changes, notes }
+}
+
 // ---------------------------------------------------------------- run
 
 async function buildPlan(tx: Tx): Promise<{ ctx: Ctx; plan: Plan }> {
@@ -673,12 +684,12 @@ async function buildPlan(tx: Tx): Promise<{ ctx: Ctx; plan: Plan }> {
   const parts: Plan[] = []
   parts.push(await planTomato(tx, ctx))
   parts.push(await planLineAmounts(tx, ctx))
-  parts.push(await planSideOfSauce(tx, ctx))
   parts.push(await planDrinkRecipes(tx, ctx))
   parts.push(await planItemLinks(tx, ctx))
   const sub = await planSubItemLinks(tx, ctx)
   parts.push(sub)
   parts.push(await planComboCups(tx, ctx, sub.planned))
+  parts.push(await planInventoryBoxes(tx, ctx))
   return {
     ctx,
     plan: { changes: parts.flatMap((p) => p.changes), notes: parts.flatMap((p) => p.notes) },
@@ -735,11 +746,17 @@ async function apply(prisma: PrismaClient): Promise<void> {
     }
   }, TX_OPTIONS)
   try {
-    const { bumpClosedGeneration } = await import("../../src/lib/cache/closed-range")
+    // This script writes through its own client, so the app's write hook never
+    // sees it: bump by hand. The global generation retires saved P&L figures
+    // and the Inventory boards (their version reads it too); the inventory
+    // counter is bumped as well because the count list (CountItem) is one of
+    // the boards' own models, so the boards do not depend on the global bump.
+    const { bumpClosedGeneration, bumpInventoryGeneration } = await import("../../src/lib/cache/closed-range")
     await bumpClosedGeneration()
-    console.log("\nsaved figures for past days retired (closed-range generation bumped)")
+    await bumpInventoryGeneration()
+    console.log("\nsaved figures for past days and saved Inventory boards retired (closed-range and inventory generations bumped)")
   } catch (e) {
-    console.log(`\ncould not bump the closed-range cache (${(e as Error).message}); saved figures expire within 6 h`)
+    console.log(`\ncould not bump the closed-range cache (${(e as Error).message}); saved figures expire within 6 h, Inventory boards within 10 min`)
   }
 }
 

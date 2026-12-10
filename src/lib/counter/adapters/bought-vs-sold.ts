@@ -152,8 +152,12 @@ export type UseInputs = {
   addOnRecipe: (storeId: string, skuId: string) => string | undefined
 }
 
-/** The count list, the recipes and the two kinds of link from a sale to a recipe: four reads, together. */
-export async function loadUseInputs(accountId: string): Promise<UseInputs> {
+/**
+ * The count list, the recipes and the two kinds of link from a sale to a
+ * recipe: four reads, together, once per request (`cache()`): Bought vs sold
+ * and every store's item flow read the same account-wide inputs.
+ */
+export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs> => {
   const [countItems, recipes, itemLinks, addOnLinks] = await Promise.all([
     prisma.countItem.findMany({
       where: { accountId, active: true, canonicalIngredient: { accountId } },
@@ -164,6 +168,7 @@ export async function loadUseInputs(accountId: string): Promise<UseInputs> {
           select: {
             id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
             caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+            photoBlobPathname: true,
           },
         },
       },
@@ -201,6 +206,7 @@ export async function loadUseInputs(accountId: string): Promise<UseInputs> {
       ingredientId: ing.id,
       rawName: ing.name,
       name: plainName(ing.name),
+      hasPhoto: ing.photoBlobPathname != null,
       unit: ing.recipeUnit,
       cost: ing.costPerRecipeUnit,
       layers: layersFor(ci.layers, ing.recipeUnit),
@@ -225,7 +231,7 @@ export async function loadUseInputs(accountId: string): Promise<UseInputs> {
     itemRecipe: (storeId, name) => byItemLink.get(`${storeId}|${name}`) ?? byRecipeName.get(name.trim().toLowerCase()) ?? undefined,
     addOnRecipe: (storeId, skuId) => byAddOnLink.get(`${storeId}|${skuId}`),
   }
-}
+})
 
 /**
  * Order lines and their add-ons for the account's `storeIds`, summed per
@@ -280,8 +286,8 @@ export async function loadSoldRows(opts: { accountId: string; storeIds: string[]
 /**
  * The account's invoice lines for `items`, dated from `from` and before `to`
  * (`to` null: no end), each in the item's recipe unit. Every status is read:
- * which bills are bought is `boughtIn`'s rule, and the rejected and waiting
- * ones are said by name. One read.
+ * which bills are bought is `boughtIn`'s rule: a rejected one is said by name,
+ * a waiting one is bought and makes the figure rough. One read.
  */
 export async function loadBills(opts: { accountId: string; items: ReadonlyArray<ItemInfo>; packs: Packs; from: Date; to: Date | null }): Promise<BillLine[]> {
   const { accountId, items, packs } = opts

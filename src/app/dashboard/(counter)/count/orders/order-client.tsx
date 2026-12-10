@@ -222,7 +222,7 @@ function OneStore({ board, store }: { board: OrderBoard; store: OrderStore }) {
                   <div key={r.id} className="ih-orow">
                     {/* Photo, name and days left are one target, the row's full height, opening the item. */}
                     <Link className="ih-orow__go" href={to(`/dashboard/count/item/${r.id}`, { store: store.id })}>
-                      <Photo rawName={r.rawName} name={r.name} />
+                      <Photo rawName={r.rawName} name={r.name} ingredientId={r.id} hasPhoto={r.hasPhoto} />
                       <span className="ih-row__main">
                         <span className="ih-t16">{r.name}</span>
                         <span className={`ih-days ${now ? "ih-days--now" : "ih-days--soon"}`}>

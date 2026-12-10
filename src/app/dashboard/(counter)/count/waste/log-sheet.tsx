@@ -8,6 +8,7 @@ import { logWaste } from "@/lib/counter/actions/count"
 import { WASTE_REASONS, fmtQty, showQty, type WasteReason } from "@/lib/counter/count-layers"
 import { failSay, saveSay, usd, wasteSay, type WasteBoard } from "@/lib/counter/inventory-home"
 import { isThrownOut } from "@/lib/counter/waste-reasons"
+import { matchesWasteSearch } from "@/lib/counter/waste-picture"
 import { Photo, Sheet } from "../inventory-ui"
 
 /**
@@ -66,8 +67,7 @@ export function LogSheet({
   const bump = (d: 1 | -1) => setAmount(fmtQty(Math.max(0, (Number.isFinite(qty) ? qty : 0) + d * step)).replace(/,/g, ""))
   const reasonLabel = REASONS.find((r) => r.id === reason)?.label ?? null
   const valid = Boolean(item && unit && reason && Number.isFinite(qty) && qty > 0 && storeName)
-  const needle = find.trim().toLowerCase()
-  const shown = (needle ? board.items.filter((i) => i.name.toLowerCase().includes(needle)) : board.items).slice(0, PICKS)
+  const shown = board.items.filter((i) => matchesWasteSearch(i, find)).slice(0, PICKS)
   // A picked item stays on screen when the search moves on.
   const tiles = item && !shown.some((i) => i.ingredientId === item.ingredientId) ? [item, ...shown.slice(0, PICKS - 1)] : shown
   const busy = stateOf("save") === "busy"
@@ -119,7 +119,7 @@ export function LogSheet({
           <div className="ih-picks" role="group" aria-labelledby="ih-log-what">
             {tiles.map((i) => (
               <button key={i.ingredientId} type="button" className="ih-pick" aria-pressed={pick === i.ingredientId} onClick={() => { setPick(i.ingredientId); setLayer(0); setSaid(null) }}>
-                <Photo rawName={i.rawName} name={i.name} />
+                <Photo rawName={i.rawName} name={i.name} ingredientId={i.ingredientId} hasPhoto={i.hasPhoto} />
                 {i.name}
               </button>
             ))}
@@ -130,7 +130,7 @@ export function LogSheet({
               <input className="ih-search" type="search" placeholder={`Find any of the ${board.items.length} items`} aria-label={`Find any of the ${board.items.length} items`} value={find} onChange={(e) => setFind(e.target.value)} />
             </label>
           ) : null}
-          {needle && tiles.length === 0 ? <p className="ih-t14">No item on the list has that name.</p> : null}
+          {find.trim() && tiles.length === 0 ? <p className="ih-t14">No item on the list has that name.</p> : null}
 
           <span className="ih-cap" id="ih-log-why">2 · Why</span>
           <div className="ih-chips" role="group" aria-labelledby="ih-log-why">

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
+import { CountUp } from "@/components/counter/motion/count-up"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import type { StatePill } from "@/lib/counter/inventory-home"
 
@@ -164,6 +165,23 @@ export function Screen({
   )
 }
 
+/**
+ * A screen's headline figure: it counts up once, when it arrives in a screen
+ * marked fresh (the first time the screen's figures arrive in a visit), and
+ * is drawn as it stands otherwise: on a reload, a step back, and when a
+ * refresh brings a new figure (DESIGN.md "Pictures and motion that explain" 5).
+ */
+export function HeadCount({ value, format }: { value: number; format: (v: number) => string }) {
+  const at = useRef<HTMLSpanElement>(null)
+  const [opened] = useState(value)
+  const [play, setPlay] = useState(false)
+  // Before paint, so a fresh screen's figure never shows at rest first.
+  useLayoutEffect(() => {
+    if (at.current?.closest("[data-fresh]")) setPlay(true)
+  }, [])
+  return <span ref={at}>{play && value === opened ? <CountUp value={value} format={format} /> : format(value)}</span>
+}
+
 /** A block that fades and rises as it arrives, `i` places after the first. */
 export function Rise({ i = 0, className, children }: { i?: number; className?: string; children: ReactNode }) {
   return (
@@ -198,12 +216,40 @@ export function Ring({ n, of, tone = "quiet" }: { n: number | null; of: number; 
   )
 }
 
-/** The item's photo, or a tile with its first letter when it has none. */
-export function Photo({ rawName, name, lg = false }: { rawName: string | null | undefined; name: string; lg?: boolean }) {
-  const frame = ingredientPhoto(rawName ?? name) ?? ingredientPhoto(name)
+/**
+ * The item's picture (DESIGN.md "Pictures and motion that explain" 1): the
+ * photo uploaded for the ingredient (`hasPhoto`, served from storage by its
+ * id), then the studio shot the app ships for it, then a tile with its first
+ * letter, never a blank. Decorative: the name always sits beside it. An upload
+ * the storage cannot serve falls back to the shipped shot or the letter.
+ */
+export function Photo(props: { rawName: string | null | undefined; name: string; ingredientId?: string; hasPhoto?: boolean; lg?: boolean }) {
+  // Keyed by the ingredient, so one item's failed upload is never carried to the next row.
+  return <PhotoImage key={props.ingredientId ?? ""} {...props} />
+}
+
+function PhotoImage({
+  rawName, name, ingredientId, hasPhoto = false, lg = false,
+}: { rawName: string | null | undefined; name: string; ingredientId?: string; hasPhoto?: boolean; lg?: boolean }) {
+  const [uploadFailed, setUploadFailed] = useState(false)
+  const uploaded = hasPhoto && ingredientId && !uploadFailed ? `/api/canonical-ingredients/${encodeURIComponent(ingredientId)}/photo` : null
+  const src = uploaded ?? (ingredientPhoto(rawName ?? name) ?? ingredientPhoto(name))?.thumb ?? null
   const cls = lg ? "ih-img ih-img--lg" : "ih-img"
-  if (!frame) return <span className={cls} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
-  return <span className={cls} aria-hidden="true" style={{ backgroundImage: `url(${frame.thumb})` }} />
+  if (!src) return <span className={cls} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
+  const px = lg ? 48 : 40
+  return (
+    <img
+      key={src}
+      className={cls}
+      src={src}
+      alt=""
+      width={px}
+      height={px}
+      loading="lazy"
+      decoding="async"
+      onError={uploaded ? () => setUploadFailed(true) : undefined}
+    />
+  )
 }
 
 const CLOCK = <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>

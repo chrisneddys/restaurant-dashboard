@@ -8,10 +8,10 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MissingSections } from "@/lib/counter/adapters/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, daysBetween, missingLine, missingNote, rowWorking, shortDay, shortRows, usd, type MissingBoard, type MissingRow, type MissingStore,
+  ALL, comparedSay, daysBetween, missingLine, missingNote, noneShort, rowWorking, shortDay, shortRows, trimUnmeasured, usd, type MissingBoard, type MissingRow, type MissingStore,
 } from "@/lib/counter/inventory-home"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
-import { Chevron, FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"
+import { Chevron, FigureSkeleton, HeadCount, HOME, Photo, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"
 
 /**
  * Inventory — Not accounted for. The question: between a store's last two
@@ -96,7 +96,7 @@ function AllStores({ board }: { board: MissingBoard }) {
                 </span>
               </div>
               <span className="ih-row__end">
-                <b className="ih-t16">{p.shortDollars === null ? "no prices" : `${usd(p.shortDollars)} short`}</b>
+                <b className="ih-t16">{p.shortDollars === null ? "no prices" : noneShort(p.shortDollars) ? "None short" : `${usd(p.shortDollars)} short`}</b>
               </span>
               <Chevron />
             </Link>
@@ -132,12 +132,15 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
           <div className="ih-pair">
             <div>
               <span className="ih-t14">Short</span>
-              <b className="ih-t20">{p.shortDollars === null ? "No prices" : usd(p.shortDollars)}</b>
-              <span className="ih-t14">on {p.shortItems} {p.shortItems === 1 ? "item" : "items"}</span>
+              {/* Nothing compared came up short: "None", never "$0". */}
+              <b className="ih-t20">{p.shortDollars === null ? "No prices" : noneShort(p.shortDollars) ? "None" : <HeadCount value={p.shortDollars} format={usd} />}</b>
+              <span className="ih-t14">
+                {noneShort(p.shortDollars) ? comparedSay(p.compared, p.leftOut) : `on ${p.shortItems} ${p.shortItems === 1 ? "item" : "items"}`}
+              </span>
             </div>
             <div>
               <span className="ih-t14">More than expected</span>
-              <b className="ih-t20">{usd(p.extraDollars)}</b>
+              <b className="ih-t20"><HeadCount value={p.extraDollars} format={usd} /></b>
               <span className="ih-t14">on other items</span>
             </div>
           </div>
@@ -157,12 +160,25 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
           <Rise i={1} className="ih-card ih-rows">
             {rows.map((r) => {
               const d = r.dollars
+              const rough = r.rough && !r.untold
+              const noTrim = trimUnmeasured(r)
               return (
                 <Link key={r.ingredientId} className="ih-row" href={to(`/dashboard/count/item/${r.ingredientId}`, { store: store.id })}>
-                  <Photo rawName={r.rawName} name={r.name} />
+                  <Photo rawName={r.rawName} name={r.name} ingredientId={r.ingredientId} hasPhoto={r.hasPhoto} />
                   <div className="ih-row__main">
                     <b className="ih-t16">{r.name}</b>
-                    <span className="ih-t14">{rowWorking(r)}</span>
+                    {/* Trim not measured stands in for the working, as the mock-up has it; the item page has the sum. */}
+                    {noTrim ? (
+                      <span className="ih-row__tags">
+                        <span className="ih-flow-tag">Trim not measured</span><span className="ih-t14">none taken off</span>
+                        {rough ? <SureTag sure="rough" /> : null}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="ih-t14">{rowWorking(r)}</span>
+                        {rough ? <span className="ih-row__tags"><SureTag sure="rough" /></span> : null}
+                      </>
+                    )}
                   </div>
                   <span className="ih-row__end">
                     {r.untold ? <span className="ih-t14">not in either figure</span> : <b className="ih-t16">{d === null ? "no price" : usd(d)}</b>}

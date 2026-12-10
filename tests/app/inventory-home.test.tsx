@@ -26,6 +26,7 @@ import { OrderClient } from "@/app/dashboard/(counter)/count/orders/order-client
 import { WasteClient } from "@/app/dashboard/(counter)/count/waste/waste-client"
 import { BoughtClient } from "@/app/dashboard/(counter)/count/bought/bought-client"
 import { MissingClient } from "@/app/dashboard/(counter)/count/missing/missing-client"
+import { pairTotals } from "@/lib/counter/inventory-home"
 import { summaryView } from "./fixtures/summary-view"
 import * as hx from "./fixtures/inventory-home"
 
@@ -377,7 +378,7 @@ describe("bought vs sold", () => {
     expect(text()).toContain("← Sold more")
     expect(text()).toContain("Bought more →")
     expect(text()).toMatch(/All stores: (bought|sold) \$[\d,]+ more than (sold|bought)/)
-    expect(text()).toMatch(/Dashed: 1 unchecked invoice \(\$852\) added/)
+    expect(text()).toMatch(/1 unchecked invoice \(\$852\) included, so the figures on it are rough/)
     // The first list holds only rows with a figure, at most five; the others are counted in a line under it.
     const first = [...document.querySelectorAll(".ih-item")]
     expect(first.length).toBeLessThanOrEqual(5)
@@ -456,6 +457,48 @@ describe("not accounted for", () => {
     // The one the app cannot do the sum for is last, with no amount and no negative "expected".
     expect(rows[5].textContent).toBe("220 oz lidscan't tell: more was used than the app knows came innot in either figure")
     expect(text()).not.toMatch(/expected −|expected -/)
+  })
+
+  it("says a row's expected amount is after trim, marks trim not measured in a dashed tag, and tags a rough row", () => {
+    const board = hx.missingBoard()
+    const pair = board.stores.find((s) => s.id === hx.HW)!.pair!
+    pair.rows[0] = { ...pair.rows[0], unit: "lb", trim: { state: "measured", qty: 120 }, rough: true }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    const rows = [...document.querySelectorAll("a.ih-row")]
+    expect(rows[0].textContent).toContain("expected 2,886 lb after trim, found 2,160 lb")
+    expect(rows[0].textContent).toContain("Rough figure")
+    expect(rows[0].querySelector(".ih-flow-tag")).toBeNull()
+    // Sprite syrup sells, but trim can't come off syrup: no tag, its working as before.
+    const sprite = rows.find((r) => r.textContent!.includes("Sprite syrup"))!
+    expect(sprite.querySelector(".ih-flow-tag")).toBeNull()
+    expect(sprite.textContent).toContain("expected 4.6 gal, found 0 gal")
+    expect(sprite.textContent).not.toContain("Rough figure")
+  })
+
+  it("puts trim not measured in place of the working, only where trim can come off", () => {
+    const board = hx.missingBoard()
+    const pair = board.stores.find((s) => s.id === hx.HW)!.pair!
+    pair.rows[1] = { ...pair.rows[1], name: "Onions", linked: true, sold: 40, trimApplies: true, rough: true }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    const onions = [...document.querySelectorAll("a.ih-row")].find((r) => r.textContent!.includes("Onions"))!
+    expect(onions.querySelector(".ih-flow-tag")!.textContent).toBe("Trim not measured")
+    expect(onions.textContent).toContain("none taken off")
+    expect(onions.textContent).toContain("Rough figure")
+    expect(onions.textContent).not.toContain("expected")
+  })
+
+  it("never says $0 short: a store with nothing short says none, of how many compared", () => {
+    const board = hx.missingBoard()
+    const hw = board.stores.find((s) => s.id === hx.HW)!
+    const rows = hw.pair!.rows.filter((r) => r.untold || (r.dollars ?? 0) < 0)
+    hw.pair = { ...hw.pair!, rows, ...pairTotals(rows) }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    expect(text()).toContain("ShortNoneof 1 compared · 1 can't tell")
+    expect(text()).not.toContain("$0")
+    cleanup()
+    draw("/dashboard/count/missing", "", <MissingClient sections={{ missing: ready(board) }} />)
+    expect(text()).toContain("None short of 1 compared · 1 can't tell · Hollywood")
+    expect(text()).not.toContain("$0")
   })
 
   it("keeps the picked store on the links out", () => {

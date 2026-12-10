@@ -1,8 +1,9 @@
 // Inventory one-item adapter — everything the other tabs say about one line
 // of the count list, on one page.
 //
-// 1. It works nothing out: the lines are the Shelf tab's, the gap row is the
-//    Report's, the ordering facts are the Report's "How often you order".
+// 1. It works nothing out: the lines are the Shelf tab's, the gap row is Not
+//    accounted for's (each item's flow between the store's last two
+//    inventories), the ordering facts are the Report's "How often you order".
 // 2. The same item at every store is drawn in one unit, from the saved count:
 //    a store that never counted it, or counted it with a box that has no
 //    size, has no amount (never 0), and is left out of the total.
@@ -27,11 +28,12 @@ const h = vi.hoisted(() => {
       },
     })
   const prisma = new Proxy({}, { get: (_t, name: string) => model(name) })
-  return { calls, answers, prisma, loadStoreDraft: vi.fn(), loadCtx: vi.fn(), running: vi.fn() }
+  return { calls, answers, prisma, loadStoreDraft: vi.fn(), loadCtx: vi.fn(), running: vi.fn(), loadItemFlows: vi.fn() }
 })
 
 vi.mock("@/lib/prisma", () => ({ prisma: h.prisma }))
 vi.mock("@/lib/counter/adapters/draft-orders", () => ({ STALE_COUNT_DAYS: 7, loadStoreDraft: h.loadStoreDraft }))
+vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadItemFlows: h.loadItemFlows }))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: h.loadCtx,
   runningOnHandFromContext: h.running,
@@ -42,6 +44,8 @@ import { getInventoryShelfSectionPromises } from "@/lib/counter/adapters/invento
 import type { StockRow, StoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { ALL_STORES } from "@/lib/counter/shelf-state"
+import { itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlowInput, type LoggedEntry } from "@/lib/counter/item-flow"
+import type { LoadedItemFlow } from "@/lib/counter/adapters/item-flow"
 
 const CASES = [{ label: "Cases", qty: 30, of: "lb", quarters: false, per: 30 }]
 const TRAYS_UNSIZED = { label: "Trays", qty: 0, of: "", quarters: false, unsized: true, per: 0 }
@@ -61,8 +65,17 @@ type LineRow = {
 }
 let lines: LineRow[] = []
 let counts: Record<string, Array<{ id: string; countedAt: Date }>> = {}
-/** "Should have" on the store's latest count, by `${storeId}:${ingredientId}`. */
-let should: Record<string, number> = {}
+/** Each item's flow between the store's last two counts, by `${storeId}:${ingredientId}`. */
+let flows: Record<string, Partial<ItemFlowInput>> = {}
+
+/** A loaded flow, worked out by the one function that owns short, as `loadItemFlows` does. */
+function flowOf(over: Partial<ItemFlowInput>): LoadedItemFlow {
+  const i: ItemFlowInput = { start: 0, cameIn: 0, end: 0, sold: 0, trim: { factor: 1, measuredAt: null, spread: null, note: null }, logged: [], cost: 1.5, ...over }
+  return {
+    ...itemFlow(i), start: i.start, cameIn: i.cameIn, rough: false, end: i.end, onHandNow: onHand(i), enough: null,
+    spread: i.trim.spread, trimNote: i.trim.note, thrownEntries: i.logged.filter((e: LoggedEntry) => THROWN_OUT_REASONS.has(e.reason)).length,
+  }
+}
 
 function line(id: string, storeId: string, ing: string, at: Date, qty: number, breakdown: unknown, nativeUnit: string | null = "lb"): LineRow {
   return { id, storeId, countId: `${storeId}_${at === LAST ? "cur" : "prev"}`, canonicalIngredientId: ing, qtyInRecipeUnit: qty, nativeUnit, breakdown, stockCount: { countedAt: at } }
@@ -82,6 +95,7 @@ beforeEach(() => {
   h.loadStoreDraft.mockReset()
   h.loadCtx.mockReset()
   h.running.mockReset()
+  h.loadItemFlows.mockReset()
 
   h.answers.set("store.findMany", () => [
     { id: "store_a", name: "Glendale", isActive: true },
@@ -109,7 +123,9 @@ beforeEach(() => {
     store_b: [{ id: "store_b_cur", countedAt: LAST }],
     store_c: [{ id: "store_c_cur", countedAt: LAST }],
   }
-  should = { "store_a:fries": 100 }
+  // Fries at Glendale: 150 lb at the first count, 40 came in, 90 sold, 90 found: 10 lb short.
+  // Beef was counted there with a box of no size, so it has no end to compare.
+  flows = { "store_a:fries": { start: 150, cameIn: 40, sold: 90, end: 90 }, "store_a:beef": { start: 60, cameIn: 0, sold: 10, end: null } }
 
   h.answers.set("stockCountLine.findMany", (args) => {
     const w = args.where ?? {}
@@ -145,12 +161,10 @@ beforeEach(() => {
       : emptyDraft({ reads: new Map([["fries", { onHand: 60, countedAt: LAST, vendor: null }]]) }),
   )
   h.loadCtx.mockImplementation(async (o: { storeId: string }) => ({ storeId: o.storeId }))
-  h.running.mockImplementation((ctx: { storeId: string }, ing: { id: string }) => {
-    const onHand = should[`${ctx.storeId}:${ing.id}`]
-    return onHand === undefined
-      ? { baseAt: null, baseQty: 0, deliveriesQty: 0, depletionQty: 0, adjustmentsQty: 0, onHand: 0, partial: false }
-      : { baseAt: OLDER, baseQty: 150, deliveriesQty: 0, depletionQty: 50, adjustmentsQty: 0, onHand, partial: false }
-  })
+  h.running.mockImplementation(() => ({ baseAt: null, baseQty: 0, deliveriesQty: 0, depletionQty: 0, adjustmentsQty: 0, onHand: 0, partial: false }))
+  h.loadItemFlows.mockImplementation(async (o: { storeId: string }) =>
+    new Map(Object.entries(flows).filter(([k]) => k.startsWith(`${o.storeId}:`)).map(([k, f]) => [k.split(":")[1], flowOf(f)])),
+  )
 })
 
 async function item(ingredientId: string, storeId?: string): Promise<ItemView> {
@@ -228,19 +242,27 @@ describe("one item at one store", () => {
     expect((await item("beef", "store_a")).one?.sizes).toEqual(["Cases: 30 lb each", "Trays: no size yet"])
   })
 
-  it("shows the Report's own row since the last count, and its verdict", async () => {
+  it("shows Not accounted for's own row since the last count, and its verdict", async () => {
     const d = await item("fries", "store_a")
     expect(d.one?.gapWhy).toBeNull()
     expect(d.one?.gap).toMatchObject({ from: "Tue 3 Nov", to: "Sun 8 Nov", verdict: "short" })
-    // Should have 100, counted 90: 10 lb at $1.50.
-    expect(d.one?.gap?.row).toMatchObject({ ingredientId: "fries", should: 100, counted: 90, missing: 10, missingDollars: 15, last: 150, used: 50 })
+    // The flow between the store's last two counts, read once for this store.
+    expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST } }]])
+    // 150 + 40 − 90 sold = 100 should be there, 90 found: 10 lb at $1.50.
+    expect(d.one?.gap?.row).toMatchObject({ ingredientId: "fries", unit: "lb", start: 150, cameIn: 40, sold: 90, expected: 100, found: 90, dollars: 15, untold: false, trim: { state: "not_measured" } })
   })
 
   it("says matches when the count is within 5% of what should be there", async () => {
-    should["store_a:fries"] = 92
+    flows["store_a:fries"] = { start: 150, cameIn: 40, sold: 98, end: 90 }
     expect((await item("fries", "store_a")).one?.gap?.verdict).toBe("match")
-    should["store_a:fries"] = 60
+    flows["store_a:fries"] = { start: 150, cameIn: 40, sold: 130, end: 90 }
     expect((await item("fries", "store_a")).one?.gap?.verdict).toBe("extra")
+  })
+
+  it("has no verdict when the sum can't be done, and says nothing it doesn't know", async () => {
+    flows["store_a:fries"] = { start: 150, cameIn: 40, sold: null, end: 90 }
+    const g = (await item("fries", "store_a")).one?.gap
+    expect(g).toMatchObject({ verdict: null, row: { untold: true, expected: null, dollars: null, found: 90 } })
   })
 
   it("says why there is no comparison: one count, or not counted both times", async () => {
@@ -278,15 +300,12 @@ describe("one item at one store", () => {
     expect((await item("fries", "store_a")).one?.skip).toBe(false)
   })
 
-  it("carries what was thrown out on the Report's row, for the working", async () => {
-    h.answers.set("inventoryAdjustment.findMany", () => [
-      { canonicalIngredientId: "fries", reason: "DROPPED", qty: 2, canonicalIngredient: { costPerRecipeUnit: 1.5 } },
-      { canonicalIngredientId: "fries", reason: "DAMAGE", qty: 1, canonicalIngredient: { costPerRecipeUnit: 1.5 } },
-      { canonicalIngredientId: "fries", reason: "OTHER", qty: 1, canonicalIngredient: { costPerRecipeUnit: 1.5 } },
-      { canonicalIngredientId: "fries", reason: "THEFT", qty: 5, canonicalIngredient: { costPerRecipeUnit: 1.5 } },
-    ])
+  it("carries what was thrown out and what else was logged, apart, for the working", async () => {
+    const logged: LoggedEntry[] = [{ reason: "DROPPED", qty: 2 }, { reason: "DAMAGE", qty: 1 }, { reason: "OTHER", qty: 1 }, { reason: "THEFT", qty: 5 }]
+    flows["store_a:fries"] = { start: 150, cameIn: 40, sold: 90, end: 90, logged }
     const row = (await item("fries", "store_a")).one?.gap?.row
-    expect(row).toMatchObject({ thrown: 4, thrownDollars: 6, theft: 5, returned: 0 })
+    // 150 + 40 − 90 − 3 thrown out − 6 other = 91 should be there.
+    expect(row).toMatchObject({ thrownOut: 3, otherLogged: 6, expected: 91, found: 90 })
   })
 
   it("reads how it is ordered from the store's invoices", async () => {

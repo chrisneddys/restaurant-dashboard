@@ -252,13 +252,13 @@ describe("what is not known", () => {
     expect(paper.spend).toBe(100)
   })
 
-  it("a bill still waiting to be checked is left out of bought and said apart", async () => {
+  it("a bill still waiting to be checked is counted in bought, rough, and counted apart", async () => {
     bills = [bill(HW, "rolls", "2026-11-24", 10), bill(HW, "rolls", "2026-11-25", 20, "CS", "REVIEW"), bill(HW, "beef", "2026-11-25", 80, "LB", "PENDING")]
     const v = await load()
-    expect(rowOf(v.stores[1].rows, "rolls").bought?.qty).toBe(720)
-    expect(rowOf(v.stores[1].rows, "beef").bought?.qty).toBe(0)
-    expect(v.stores[1].leftOut.waiting).toEqual({ bills: 2, spend: 200 })
-    expect(v.company.leftOut).toEqual({ waiting: { bills: 2, spend: 200 }, rejected: { bills: 0, spend: 0 } })
+    expect(rowOf(v.stores[1].rows, "rolls")).toMatchObject({ bought: { qty: 720 * 3 }, rough: true })
+    expect(rowOf(v.stores[1].rows, "beef")).toMatchObject({ bought: { qty: 80 }, rough: true })
+    expect(v.stores[1].unchecked).toEqual({ bills: 2, spend: 200 })
+    expect(v.company).toMatchObject({ unchecked: { bills: 2, spend: 200 }, leftOut: { rejected: { bills: 0, spend: 0 } } })
   })
 
   it("a rejected bill is read, kept out of bought, and said on the row and in what was left out", async () => {

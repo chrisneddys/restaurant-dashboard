@@ -65,25 +65,52 @@ function isNumber(n: number | null): n is number {
   return typeof n === "number"
 }
 
-export function itemFlow(input: ItemFlowInput): ItemFlow {
-  const { start, cameIn, end, sold, trim, logged, cost } = input
+/** A trim factor counts only once it has been measured. See the module note. */
+export function isTrimMeasured(trim: TrimInfo): boolean {
+  return trim.measuredAt !== null && trim.factor > 0
+}
 
-  const used = isNumber(start) && isNumber(cameIn) && isNumber(end) ? start + cameIn - end : null
-
-  const trimMeasured = trim.measuredAt !== null && trim.factor > 0
+function trimOf(trim: TrimInfo, sold: number | null): ItemFlow["trim"] {
   // An unmeasured trim is not subtracted. A measured trim with no sold count
   // has nothing to scale: qty is null (unknown).
-  const trimResult: ItemFlow["trim"] = trimMeasured
+  return isTrimMeasured(trim)
     ? { state: "measured", qty: isNumber(sold) ? sold * (1 / trim.factor - 1) : null }
     : { state: "not_measured" }
-  const trimQty = trimResult.state === "measured" && trimResult.qty !== null ? trimResult.qty : 0
+}
 
+function loggedOf(logged: ReadonlyArray<LoggedEntry>): { thrownOut: number; otherLogged: number } {
   let thrownOut = 0
   let otherLogged = 0
   for (const entry of logged) {
     if (THROWN_OUT_REASONS.has(entry.reason)) thrownOut += entry.qty
     else otherLogged += entry.qty
   }
+  return { thrownOut, otherLogged }
+}
+
+/**
+ * On hand now, with no second count: start + came in − sold − trim − thrown
+ * out − other logged. `end` is not read. Null when start, came in or sold is
+ * not known. With both counts, end = on hand − short.
+ */
+export function onHand(input: ItemFlowInput): number | null {
+  const { start, cameIn, sold } = input
+  if (!isNumber(start) || !isNumber(cameIn) || !isNumber(sold)) return null
+  const trim = trimOf(input.trim, sold)
+  const trimQty = trim.state === "measured" && trim.qty !== null ? trim.qty : 0
+  const { thrownOut, otherLogged } = loggedOf(input.logged)
+  return start + cameIn - sold - trimQty - thrownOut - otherLogged
+}
+
+export function itemFlow(input: ItemFlowInput): ItemFlow {
+  const { start, cameIn, end, sold, trim, logged, cost } = input
+
+  const used = isNumber(start) && isNumber(cameIn) && isNumber(end) ? start + cameIn - end : null
+
+  const trimResult = trimOf(trim, sold)
+  const trimQty = trimResult.state === "measured" && trimResult.qty !== null ? trimResult.qty : 0
+
+  const { thrownOut, otherLogged } = loggedOf(logged)
 
   const short =
     used !== null && isNumber(sold)

@@ -38,7 +38,7 @@ describe("app-wide motion layer", () => {
   })
 
   it("animates only transform and opacity: no keyframe or transition moves height, size or spacing", () => {
-    for (const file of ["src/styles/counter-motion.css", "src/styles/counter-ui.css"]) {
+    for (const file of ["src/styles/counter-motion.css", "src/styles/counter-ui.css", "src/styles/counter-inventory-home.css"]) {
       const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "")
       for (const k of css.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})*)\}/g)) {
         expect(k[1], `${file}: ${k[0].slice(0, 40)}`).not.toMatch(/(?:^|[{;])\s*(?:max-|min-)?(?:height|width|block-size|inline-size|padding[\w-]*|margin[\w-]*|border-width)\s*:/)
@@ -47,6 +47,14 @@ describe("app-wide motion layer", () => {
         expect(t[1], file).not.toMatch(/\b(?:max-)?(?:height|width|block-size|inline-size)\b/)
       }
     }
+  })
+})
+
+describe("the inventory breakdown's step", () => {
+  it("is a --ct-dur token, set to 0 under prefers-reduced-motion with the others", () => {
+    const root = read("src/styles/counter.css").replace(/\/\*[\s\S]*?\*\//g, "")
+    expect(root).toMatch(/:root[^}]*--ct-dur-inv-flow:\s*90ms/)
+    expect(root).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*:root\s*\{[^}]*--ct-dur-inv-flow: 0ms/)
   })
 })
 

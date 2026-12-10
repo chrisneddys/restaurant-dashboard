@@ -70,6 +70,7 @@
 .ih-img{flex:none;width:2.5rem;height:2.5rem;border-radius:var(--r);background:var(--chrome) center / cover no-repeat;
   display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--ink-2)}
 .ih-img--lg{width:3rem;height:3rem}
+img.ih-img{object-fit:cover}
 .ih-note{background:var(--chrome);border-radius:var(--r);padding:.75rem 1rem;display:grid;gap:.375rem}
 .ih-warnbox{background:var(--signal-wash);border-radius:var(--r);padding:.75rem 1rem;display:flex;gap:.75rem;align-items:flex-start}
 .ih-warnbox svg{flex:none;width:1.25rem;height:1.25rem;color:var(--signal-ink);margin-top:2px}
@@ -252,9 +253,6 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-ax i{display:block;height:100%;background:var(--ink);border-radius:2px}
 .ih-ax i[data-side="sold"]{grid-column:1;justify-self:end;transform-origin:right}
 .ih-ax i[data-side="bought"]{grid-column:2;justify-self:start;transform-origin:left}
-.ih-ax--dash{height:.5rem}
-.ih-ax--dash::after{top:0;bottom:0}
-.ih-ax--dash i{background:none;border:1px dashed var(--ink)}
 .ih-ax--sm{height:.375rem;max-width:11rem}
 .ih-item{display:flex;align-items:center;gap:.75rem;padding:.5rem 1rem;min-height:3.5rem;width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .ih-item + .ih-item{border-top:1px solid var(--line)}
@@ -290,6 +288,48 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
 .ih-row--cap{min-height:2.5rem}
 .ih-row[data-current]{background:var(--chrome)}
+/* A row's tags under its working: "Rough figure", and "Trim not measured" in a dashed outline. */
+.ih-row__tags{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .5rem}
+.ih-flow-tag{display:inline-flex;align-items:center;flex:none;padding:2px 8px;border:1px dashed var(--ink-2);border-radius:var(--r-sm);
+  font-size:.75rem;font-weight:700;color:var(--ink-2);white-space:nowrap}
+
+/* ---------- the item breakdown: where every pound went ---------- */
+/* Lines in the order the sum is done, the amount at the right; the two totals ruled off above.
+   Each line and bar piece carries `--i`, its place in the sum. */
+.ih-flow{display:grid;gap:.75rem;min-width:0}
+.ih-flow-lines{margin:0;display:grid;gap:6px;font-size:.875rem}
+.ih-flow-line{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.75rem;align-items:baseline}
+.ih-flow-line dt{color:var(--ink-2);min-width:0}
+.ih-flow-line dd{margin:0;text-align:right;color:var(--ink)}
+.ih-flow-line[data-total]{border-top:1px solid var(--line);padding-top:6px}
+.ih-flow-line[data-total] :is(dt,dd){color:var(--ink);font-weight:700}
+.ih-flow-bar{display:grid;gap:6px}
+.ih-flow-bar__track{display:flex;gap:2px;height:.625rem;border-radius:2px;overflow:hidden}
+.ih-flow-bar__track i{display:block;height:100%;border-radius:2px;transform-origin:left;background:var(--ink)}
+.ih-flow-bar__track i[data-flow-part="trim"]{background:var(--ink-3)}
+.ih-flow-bar__track i[data-flow-part="logged"]{background:var(--ink-2)}
+.ih-flow-bar__track i[data-flow-part="short"]{background:none;border:1.5px dashed var(--ink)}
+.ih-flow-key{display:flex;flex-wrap:wrap;gap:.25rem .75rem;font-size:.75rem;color:var(--ink-2)}
+.ih-flow-key [data-k="sold"],.ih-flow-key [data-k="short"]{color:var(--ink);font-weight:700}
+/* A unit drawn (DESIGN.md "Pictures and motion that explain" 4): one tomato
+   through the slicer, a sauce bag as bottles and cups. Drawn still it is the
+   answer: slices apart, the two ends dropped. */
+.ih-draw{margin:0;display:flex;align-items:center;gap:.75rem;background:var(--paper);border-radius:var(--r);padding:.5rem .75rem;min-width:0}
+.ih-draw__svg{flex:0 1 12.5rem;width:12.5rem;min-width:0;height:auto;overflow:visible}
+.ih-draw__say{font-size:.875rem;line-height:1.3;min-width:0}
+.ih-draw__quiet{color:var(--ink-2)}
+.ih-slicer__flesh{fill:var(--accent);opacity:.85}
+.ih-slicer__rind{fill:var(--ink-3)}
+.ih-slicer__end{transform:translateY(8px)}
+.ih-bag{justify-content:space-between}
+.ih-bag__step{flex:1;display:flex;align-items:center;gap:.5rem;min-width:0}
+.ih-bag__eq{color:var(--ink-2)}
+.ih-bag__cell{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;min-width:0}
+.ih-bag__cell b{font-size:.875rem}
+.ih-bag__cell .ih-draw__quiet{font-size:.75rem}
+.ih-bag__body{fill:var(--ink-3)}
+.ih-bag__cap{fill:var(--ink-2)}
+.ih-bag__sauce{fill:var(--accent);opacity:.85}
 
 /* ---------- the store bar ---------- */
 /* A name never breaks inside a word: each column is at least its longest
@@ -331,13 +371,30 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 [data-fresh] .ih-ring__arc{animation:ih-ring var(--ct-dur-grow) var(--ct-ease) backwards}
 [data-fresh] :is(.ih-ax i,.ih-bar__track i,.ih-days__bar i){animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
 [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i{animation:ih-grow-y var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+/* A breakdown opened by a tap plays its sum (owner, 2026-12-09): the lines
+   arrive in the order it is done, a flow step apart; each bar piece grows
+   with its line; the Short answer lands last with one wash. Only in a sheet,
+   whose opener marks it fresh on a tap and never on a load; about a second in all. */
+.ih-wash{position:relative;isolation:isolate}
+.ih-wash::before{content:"";position:absolute;inset:-2px -6px;z-index:-1;border-radius:var(--r-sm);background:var(--ct-warn-wash);opacity:0;pointer-events:none}
+.ih-sheet[data-fresh] .ih-flow-line{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-flow-bar__track i{animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-wash::before{animation:ih-wash var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+/* A drawing plays from its place in the sum (`--at`): the tomato's slices part
+   from a whole tomato, then its ends drop; the bag's equivalents rise in turn. */
+.ih-sheet[data-fresh] .ih-slicer__piece{animation:ih-part var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--at,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-slicer__end{animation:ih-drop var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--at,0) * var(--ct-dur-inv-flow) + var(--ct-dur-grow))}
+.ih-sheet[data-fresh] .ih-bag__cell{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc((var(--at,0) + var(--j,0) * 2 + 1) * var(--ct-dur-inv-flow))}
 @keyframes ih-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes ih-wash{from{opacity:0}40%{opacity:1}to{opacity:0}}
 @keyframes ih-grow-x{from{transform:scaleX(0)}}
 @keyframes ih-grow-y{from{transform:scaleY(0)}}
 @keyframes ih-ring{from{stroke-dashoffset:var(--c)}}
 @keyframes ih-pulse{50%{opacity:.55}}
 @keyframes ih-sheet{from{opacity:0;transform:translateY(16px)}}
 @keyframes ih-fade{from{opacity:0}}
+@keyframes ih-part{from{transform:translateX(var(--dx,0))}}
+@keyframes ih-drop{from{transform:none}}
 
 /* ---------- the desk sheet: a dialog, centred ---------- */
 dialog.ih-dialog{position:fixed;inset:0;width:100vw;height:100dvh;display:none;align-items:center;justify-content:center;padding:1.5rem;background:var(--scrim);
@@ -397,5 +454,7 @@ dialog.ih-dialog[open]{display:flex}
   [data-fresh] .ih-rise,[data-fresh] .ih-ring__arc,
   [data-fresh] .ih-ax i,[data-fresh] .ih-bar__track i,[data-fresh] .ih-days__bar i,
   [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i,
+  .ih-sheet[data-fresh] .ih-flow-line,.ih-sheet[data-fresh] .ih-flow-bar__track i,.ih-sheet[data-fresh] .ih-wash::before,
+  .ih-sheet[data-fresh] .ih-slicer__piece,.ih-sheet[data-fresh] .ih-slicer__end,.ih-sheet[data-fresh] .ih-bag__cell,
   dialog.ih-dialog,.ih-dialog__panel{animation:none}
 }

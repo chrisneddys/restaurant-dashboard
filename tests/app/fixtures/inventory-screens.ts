@@ -1,6 +1,8 @@
 import { SHELF_STATE_LABEL, type ShelfState } from "@/lib/counter/shelf-state"
 import type { ShelfLine, SwitcherData } from "@/lib/counter/adapters/inventory-shelf"
-import type { GapRow, SetupData } from "@/lib/counter/adapters/count"
+import type { SetupData } from "@/lib/counter/adapters/count"
+import type { MissingRow } from "@/lib/counter/inventory-home"
+import { missingRow } from "./inventory-home"
 import type { ItemView } from "@/lib/counter/adapters/inventory-item"
 
 /**
@@ -35,16 +37,16 @@ const LINES: ShelfLine[] = [
   line("paper", "Patty paper", "packaging", "not_counted", { typed: null, amount: null, dollars: null, notValued: "Never on a finished inventory", notValuedWhy: "boxes", last: null, daysLeft: null, orderAt: null, runsOut: null, order: null, when: null, note: "Not on this inventory: added or changed since" }),
 ]
 
-const gapRow = (id: string, name: string, over: Partial<GapRow> = {}): GapRow => ({
-  ingredientId: `i_${id}`, name, rawName: name.toLowerCase(), unit: "lb", last: 80, delivered: 160, used: 150, waste: 2, should: 88, counted: 70, missing: 18, missingDollars: 63,
-  thrown: 2, thrownDollars: 7, theft: 0, returned: 0, other: 0, wasteDollars: 7, theftDollars: 0, returnDollars: 0, otherDollars: 0, partial: false, untold: false, ...over,
+const gapRow = (id: string, name: string, over: Partial<MissingRow> = {}): MissingRow => missingRow({
+  ingredientId: `i_${id}`, name, rawName: name.toLowerCase(), unit: "lb", start: 80, cameIn: 160, sold: 150, thrownOut: 2, expected: 88, found: 70, dollars: 63,
+  linked: true, untold: false, ...over,
 })
 
 export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemView {
   const base: ItemView = {
     ...switcher,
     view: kind === "all" || kind === "gone" ? "all" : kind === "one" || kind === "untold" ? HW.id : GL.id,
-    item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", unit: "lb", areas: "Refrigeration" },
+    item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", hasPhoto: false, unit: "lb", areas: "Refrigeration" },
     one: null,
     byStore: [
       { ...GL, qty: null, amount: null, typed: null, day: null, state: "not_counted", stateText: SHELF_STATE_LABEL.not_counted, why: "not_counted", skip: true, older: false },
@@ -59,7 +61,7 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
       store: HW, lines: [LINES[0], { ...LINES[5], ingredientId: "i_beef", from: "Sat 21 Nov" }], counted: "Fri 27 Nov", skip: true, amount: "76 lb", worth: 285, perDay: "98 lb a day",
       sizes: ["1 Cases = 80 lb", "Chubs: no size yet"],
       gap: { from: "Sat 21 Nov", to: "Fri 27 Nov", row: gapRow("beef", "Ground beef"), verdict: "short" },
-      gapWhy: null,
+      gapWhy: null, box: { label: "cases", per: 80 },
       ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri 27 Nov", every: "every 3 days" },
       order: { amount: "3 cases", vendor: "Premier Meats", out: false }, orderWhy: null,
     }
@@ -67,19 +69,19 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
   if (kind === "untold") {
     // 20 oz cups at Hollywood: more was used than the app knows came in, so "should have" is −1,303.
     const cups = gapRow("cups", "20 oz cups", {
-      unit: "each", last: 400, delivered: 1000, used: 2703, waste: 0, thrown: 0, thrownDollars: 0, wasteDollars: 0,
-      should: -1303, counted: 2100, missing: -3403, missingDollars: -135.45, untold: true,
+      unit: "each", start: 400, cameIn: 1000, sold: 2703, thrownOut: 0,
+      expected: -1303, found: 2100, dollars: -135.45, untold: true,
     })
-    base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", unit: "each", areas: "Dry storage" }
+    base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", hasPhoto: false, unit: "each", areas: "Dry storage" }
     base.one = {
       store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
       counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
-      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: "extra" }, gapWhy: null, ordering: null,
+      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: null }, gapWhy: null, box: null, ordering: null,
       order: null, orderWhy: "Not on To order: there is enough until the next order.",
     }
   }
   if (kind === "blank") {
-    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", ordering: null, order: null, orderWhy: "Can't tell until Glendale's inventory is finished." }
+    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", box: null, ordering: null, order: null, orderWhy: "Can't tell until Glendale's inventory is finished." }
   }
   return base
 }

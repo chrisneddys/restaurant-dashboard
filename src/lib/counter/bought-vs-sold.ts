@@ -434,6 +434,8 @@ export function kitchenQty(qty: number, layers: ReadonlyArray<Layer>, unit: stri
 export type ItemInfo = TrackedItem & {
   /** What the owner calls it. */
   name: string
+  /** An uploaded photo is served for it. */
+  hasPhoto?: boolean
   cost: number | null
   layers: Layer[]
 }
@@ -466,6 +468,8 @@ export type BvsRow = {
   ingredientId: string
   name: string
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   state: BvsState
   kind: BvsKind
   /** Why it is not `compared`, in words. Null when it is. */
@@ -494,12 +498,16 @@ export type BvsRow = {
    * Facts to read, not an explanation: nothing here discounts the difference.
    */
   weekly: { bought: number[]; sold: number[]; said: string } | null
+  /** The item's recipe unit, every amount here is in ("oz"); `box.per` is in it too. */
+  unit: string
   /** The box the row's amounts are said in ("cases") and how many of the item's unit one holds, so a chart can use the same one. */
   box: { label: string; per: number }
   /** On a company "four_weeks" row: the one store whose own difference is the company's, to within a fifth. */
   mostly: string | null
   /** Rejected bills for this item dated in the span ("Premier Meat Company, 19 Nov"). Not in `bought`. */
   rejectedBills: string[]
+  /** `bought` rests on at least one bill not checked yet: a "Rough figure". False when bought is not known. */
+  rough: boolean
   /** Of `bought`, what came on invoice lines charged $0: free goods are stock, and are said. Null when none. */
   noCharge: Amount | null
 }
@@ -513,6 +521,8 @@ export type BoughtRead = {
   unreadable: string[]
   /** Rejected bills for the item dated in the span. Said, never added in. */
   rejected?: string[]
+  /** How many of the bills in `qty` are not checked yet. Any makes the figure rough. */
+  waiting?: number
   /** Of `qty`, what is on lines charged $0. */
   freeQty?: number
 }
@@ -612,6 +622,7 @@ export function figureRow(input: {
     ingredientId: item.ingredientId,
     name: item.name,
     rawName: item.rawName,
+    hasPhoto: item.hasPhoto ?? false,
     state,
     kind: gap ? "gap" : diff ? "four_weeks" : bought && sold ? "week" : "unknown",
     why,
@@ -626,9 +637,11 @@ export function figureRow(input: {
     diff,
     basis: gap ?? diff,
     weekly: diff && !gap && input.weekly ? { ...input.weekly, said: weeklySaid(input.weekly, amount) } : null,
+    unit: item.unit,
     box: kitchenBox(item.layers, item.unit, sizeBy > 0 ? sizeBy : 1),
     mostly: null,
     rejectedBills: input.bought.rejected ?? [],
+    rough: bought !== null && (input.bought.waiting ?? 0) > 0,
     noCharge: bought && (input.bought.freeQty ?? 0) > 0 ? amount(input.bought.freeQty!) : null,
   }
 }
@@ -686,6 +699,8 @@ export type BvsTotals = {
   unreadable: number
   /** Checked rows with no price: in the list, not in the dollars. */
   unpriced: number
+  /** Rows with a difference whose bought rests on a bill not checked yet. */
+  rough: number
   /** Over the checked, priced rows only, so the three add up. Null when there are none. */
   boughtDollars: number | null
   soldDollars: number | null
@@ -714,6 +729,7 @@ export function totalsOf(rows: ReadonlyArray<BvsRow>, missing: ReadonlySet<strin
     noRecipe: rows.filter((r) => r.state === "no_recipe").length,
     unreadable: rows.filter((r) => r.state === "bill_unit" || r.state === "recipe_line").length,
     unpriced: checked.length - priced.length,
+    rough: checked.filter((r) => r.rough).length,
     // "Bought" beside an inventoried shelf is what left the shelf, so it is `used` there.
     boughtDollars: sum((r) => (r.used ?? r.bought!).dollars ?? 0),
     soldDollars: sum((r) => r.sold!.dollars ?? 0),
@@ -761,9 +777,10 @@ export type BillLine = {
   qty: number | null
   spend: number
   /**
-   * "counted": matched or approved, in bought. "waiting": not yet checked.
-   * "rejected": the owner said it is wrong (often a duplicate). The last two
-   * are left out of bought and said apart, so he knows the figure may be short.
+   * "counted": matched or approved, in bought. "waiting": not yet checked, in
+   * bought too, and any figure resting on one is rough (owner, 2026-12-09).
+   * "rejected": the owner said it is wrong (often a duplicate): left out of
+   * bought and said apart.
    */
   status: "counted" | "waiting" | "rejected"
   /** How the bill is named in a sentence: "Sysco, 25 Nov". */
@@ -787,12 +804,14 @@ export type BvsScope = {
   opening: CountRef | null
   closing: CountRef | null
   /**
-   * Bills in the span left out of bought. Only bills with a line for an item
-   * on the inventory list are counted, and `spend` is only those lines: a
-   * rejected invoice for napkins is not here, and a rejected $2,000 invoice
-   * with $300 of beef on it is here as $300.
+   * Bills in the span left out of bought: the rejected ones. Only bills with a
+   * line for an item on the inventory list are counted, and `spend` is only
+   * those lines: a rejected invoice for napkins is not here, and a rejected
+   * $2,000 invoice with $300 of beef on it is here as $300.
    */
-  leftOut: { waiting: { bills: number; spend: number }; rejected: { bills: number; spend: number } }
+  leftOut: { rejected: { bills: number; spend: number } }
+  /** Bills in the span not checked yet, counted the same way. They are in bought, so the figures on them are rough. */
+  unchecked: { bills: number; spend: number }
 }
 
 const ALL = ALL_STORES_SCOPE
@@ -827,20 +846,22 @@ export type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & {
 
 /**
  * One store's bills for one item on the days `inDay` lets in (`storeId` null:
- * bills with no store on them). Only checked bills are bought; waiting and
- * rejected ones are kept apart by invoice so they can be said, and a line whose
- * amount could not be read is named, never counted as nothing.
+ * bills with no store on them). Checked and waiting bills are bought (owner,
+ * 2026-12-09): a waiting one is also kept by invoice in `waitingBills`, so the
+ * figure can be called rough and the bills counted. Rejected ones are kept
+ * apart by invoice so they can be said, and a line whose amount could not be
+ * read is named, never counted as nothing.
  */
 export function boughtIn(bills: ReadonlyArray<BillLine>, storeId: string | null, ingredientId: string, inDay: (day: string) => boolean): BoughtPart {
   const out: BoughtPart = { qty: 0, spend: 0, unreadable: [], freeQty: 0, rejected: [], waitingBills: new Map(), rejectedBills: new Map() }
   for (const b of bills) {
     if (b.storeId !== storeId || b.ingredientId !== ingredientId || !inDay(b.day)) continue
-    if (b.status !== "counted") {
-      const into = b.status === "rejected" ? out.rejectedBills : out.waitingBills
-      into.set(b.invoiceId, (into.get(b.invoiceId) ?? 0) + b.spend)
-      if (b.status === "rejected" && !out.rejected.includes(b.label)) out.rejected.push(b.label)
+    if (b.status === "rejected") {
+      out.rejectedBills.set(b.invoiceId, (out.rejectedBills.get(b.invoiceId) ?? 0) + b.spend)
+      if (!out.rejected.includes(b.label)) out.rejected.push(b.label)
       continue
     }
+    if (b.status === "waiting") out.waitingBills.set(b.invoiceId, (out.waitingBills.get(b.invoiceId) ?? 0) + b.spend)
     out.spend += b.spend
     if (b.qty == null) {
       if (!out.unreadable.includes(b.label)) out.unreadable.push(b.label)
@@ -858,12 +879,13 @@ export const BILLS_ON_FILE_DAYS = 56
 /**
  * `${storeId}|${ingredientId}` for each store with a bill for the item dated
  * from `BILLS_ON_FILE_DAYS` before `from` up to `toDay`. Rarer than that and
- * "bought nothing" cannot be told from "the bills never reach us".
+ * "bought nothing" cannot be told from "the bills never reach us". A rejected
+ * bill says nothing reached us: an item with only rejected bills has none.
  */
 export function billsOnFile(bills: ReadonlyArray<BillLine>, from: Date, toDay: string): Set<string> {
   const fileFrom = businessDay(new Date(from.getTime() - BILLS_ON_FILE_DAYS * 86_400_000))
   const onFile = new Set<string>()
-  for (const b of bills) if (b.day >= fileFrom && b.day <= toDay) onFile.add(`${b.storeId ?? ""}|${b.ingredientId}`)
+  for (const b of bills) if (b.status !== "rejected" && b.day >= fileFrom && b.day <= toDay) onFile.add(`${b.storeId ?? ""}|${b.ingredientId}`)
   return onFile
 }
 
@@ -981,7 +1003,7 @@ export function buildSpan(input: {
         put(seen.waiting, b.waitingBills)
         put(seen.rejected, b.rejectedBills)
       },
-      done: () => ({ waiting: sum(seen.waiting), rejected: sum(seen.rejected) }),
+      done: () => ({ leftOut: { rejected: sum(seen.rejected) }, unchecked: sum(seen.waiting) }),
     }
   }
 
@@ -995,7 +1017,7 @@ export function buildSpan(input: {
         item,
         recipe: recipeOf(item.ingredientId),
         recipeWhy: input.recipeWhy?.get(item.ingredientId),
-        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, rejected: b.rejected, freeQty: b.freeQty },
+        bought: { onFile: onFile.has(`${s.id}|${item.ingredientId}`), qty: b.qty, spend: b.spend, unreadable: b.unreadable, rejected: b.rejected, freeQty: b.freeQty, waiting: b.waitingBills.size },
         weekly: p.cut ? undefined : weeklyOf([s.id], item.ingredientId),
         sold: p.use.get(item.ingredientId) ?? 0,
         opening: shelfOf(p.c.opening, item.ingredientId),
@@ -1013,7 +1035,7 @@ export function buildSpan(input: {
       totals: totalsOf(rows),
       opening: refOf(p.c.opening),
       closing: refOf(p.c.closing),
-      leftOut: leftOut.done(),
+      ...leftOut.done(),
     }
   })
   // A row the list marks "invoices missing" is in no total, by the list's own rule, so the headline and the list agree.
@@ -1026,7 +1048,7 @@ export function buildSpan(input: {
   const companyRows = items.map((item) => {
     const id = item.ingredientId
     const rejected: string[] = []
-    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected, freeQty: 0 }
+    const bought: BoughtRead = { onFile: false, qty: 0, spend: 0, unreadable: [], rejected, freeQty: 0, waiting: 0 }
     let sold = 0
     // On the company's row an unreadable line names its store ("the Van Nuys
     // KEVIDKO, 9 Nov invoice"), so the sheet's head and the store rows under it
@@ -1035,6 +1057,7 @@ export function buildSpan(input: {
       bought.qty += b.qty
       bought.freeQty = (bought.freeQty ?? 0) + b.freeQty
       bought.spend += b.spend
+      bought.waiting = (bought.waiting ?? 0) + b.waitingBills.size
       for (const raw of b.unreadable) {
         const label = store ? `${store} ${raw}` : raw
         if (!bought.unreadable.includes(label)) bought.unreadable.push(label)
@@ -1104,7 +1127,7 @@ export function buildSpan(input: {
       totals: totalsOf(companyRows, invoicesMissing({ id: ALL, rows: companyRows }, stores)),
       opening: null,
       closing: null,
-      leftOut: companyLeftOut.done(),
+      ...companyLeftOut.done(),
     },
     stores,
   }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 import {
   ALL, finishText, finishTextMany, foundSay, invoicesMissing, missingMarkSay, noInvoiceWeeks, rowSay, itemFinding, itemVerdict, missingLine, missingNote, orderDoubt, orderDoubtSay, orderLine, pairTotals,
-  rowWorking, saveSay, vendorWhen, type ItemStoreLook, type MissingBoard, type MissingRow, type OrderBoard, type OrderStore,
+  rowWorking, saveSay, trimApplies, vendorWhen, type ItemStoreLook, type MissingBoard, type MissingRow, type OrderBoard, type OrderStore,
 } from "@/lib/counter/inventory-home"
 import type { BvsScope } from "@/lib/counter/bought-vs-sold"
 
@@ -89,7 +89,8 @@ describe("invoices missing", () => {
 
 describe("not accounted for", () => {
   const row = (name: string, expected: number, found: number, dollars: number | null): MissingRow => ({
-    ingredientId: name, name, rawName: name, unit: "each", expected, found, dollars, linked: true, untold: expected < 0,
+    ingredientId: name, name, rawName: name, hasPhoto: false, unit: "each", expected, found, dollars, linked: true, untold: expected < 0,
+    start: expected + 5, cameIn: 0, rough: false, sold: 5, trim: { state: "not_measured" }, trimApplies: false, thrownOut: 0, otherLogged: 0, withinSpread: null, spread: null, trimNote: null, enough: null,
   })
   // Hollywood's shape: shortages, one honest overage, and items whose expected amount is below zero.
   const rows = [row("cups", 2886, 2160, 487), row("oil", 245, 70, 214.25), row("beef", 80, 100, -60), row("20 oz cups", -1303, 900, -700), row("Fries", -132, 60, -300), row("paper", 10, 4, null)]
@@ -107,8 +108,50 @@ describe("not accounted for", () => {
     expect(rows.map(rowWorking).join(" ")).not.toContain("−")
   })
 
+  it("says which figure is missing when sold or came in is not known, and quotes no amount", () => {
+    const noRecipe = { ...row("napkins", 0, 40, null), expected: null, sold: null, untold: true }
+    const noBills = { ...row("lettuce", 0, 6, null), expected: null, cameIn: null, untold: true }
+    expect(rowWorking(noRecipe)).toBe("can't tell: no recipe uses it yet, so nothing sold can be taken off")
+    expect(rowWorking(noBills)).toBe("can't tell: what came in isn't known from the invoices")
+    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", noBills, { label: "cases", per: 1 })).toBeNull()
+    expect(pairTotals([row("cups", 10, 4, 6), noRecipe, noBills])).toMatchObject({ shortDollars: 6, compared: 1, leftOut: 2 })
+  })
+
   it("is an unknown, not $0, when nothing kept has a price", () => {
     expect(pairTotals([row("paper", 10, 4, null), row("x", -1, 4, -5)])).toMatchObject({ shortDollars: null, extraDollars: 0, compared: 1, leftOut: 1 })
+  })
+
+  it("never says $0 short: with nothing compared short it says none short of how many, and how many it can't tell", () => {
+    // Glendale on 2026-12-09: the only priced rows it could compare were over, and one it could not do the sum for.
+    const over = [row("beef", 80, 100, -60), row("buns", 40, 44, -3), row("20 oz cups", -1303, 900, -700)]
+    const pair = { fromAt: "2026-11-30T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0, rows: over, ...pairTotals(over) }
+    expect(pair.shortDollars).toBe(0)
+    const board: MissingBoard = { list: 29, stores: [{ id: "gl", name: "Glendale", open: false, pair }] }
+    const line = missingLine(board, "gl")
+    expect(line.answer).toBe("None short of 2 compared · 1 can't tell")
+    expect(line.answer).not.toContain("$0")
+    expect(missingLine(board, ALL).answer).toBe("None short of 2 compared · 1 can't tell · Glendale")
+    const clean = { ...pair, rows: over.slice(0, 2), ...pairTotals(over.slice(0, 2)) }
+    expect(missingLine({ list: 29, stores: [{ id: "gl", name: "Glendale", open: false, pair: clean }] }, "gl").answer).toBe("None short of 2 compared")
+    // Thirty cents short in all rounds to no dollars: still "None short", never "$0 short".
+    const cents = [row("salt", 10, 9.7, 0.3), row("beef", 80, 100, -60)]
+    const tiny = { ...pair, rows: cents, ...pairTotals(cents) }
+    expect(tiny.shortItems).toBe(1)
+    expect(missingLine({ list: 29, stores: [{ id: "gl", name: "Glendale", open: false, pair: tiny }] }, "gl").answer).toBe("None short of 2 compared")
+  })
+
+  it("trim can come off a measured item or fresh produce, and nothing else", () => {
+    expect(trimApplies(true, "Beverages")).toBe(true)
+    expect(trimApplies(false, "Produce")).toBe(true)
+    expect(trimApplies(false, " produce ")).toBe(true)
+    expect(trimApplies(false, "Beverages")).toBe(false)
+    expect(trimApplies(false, null)).toBe(false)
+  })
+
+  it("says the expected amount is after trim when trim was measured and taken off", () => {
+    const tomato = { ...row("Tomatoes", 37.26, 30, 12), unit: "lb", trim: { state: "measured" as const, qty: 13.74 } }
+    expect(rowWorking(tomato)).toBe("expected 37 lb after trim, found 30 lb")
+    expect(rowWorking({ ...tomato, trim: { state: "measured", qty: 0 } })).toBe("expected 37 lb, found 30 lb")
   })
 })
 

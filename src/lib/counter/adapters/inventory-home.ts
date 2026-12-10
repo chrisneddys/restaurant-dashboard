@@ -1,7 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { cached } from "@/lib/cache/cached"
-import { INVENTORY_TTL, inventoryVersion } from "@/lib/cache/closed-range"
+import { INVENTORY_TTL, inventoryVersion, savedBoardKey } from "@/lib/cache/closed-range"
 import { getAccountStores } from "@/lib/account-stores"
 import { checkLink } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
@@ -13,9 +13,11 @@ import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { daySay, orderDoubt, pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, pairTotals, rowScale, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { gapCantTell } from "@/lib/counter/gap-picture"
 import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
-import { countItems, loadLatestPair, loadStoreWaste, wasteItemsOf } from "./count"
+import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./count"
+import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
@@ -34,7 +36,9 @@ import type { SectionData } from "@/lib/counter/section-data"
  *                       open and the recent finished inventories, two queries.
  *  - To order:          `loadStoreDraft`, the order draft, per store.
  *  - Bought vs sold:    `loadBoughtVsSold` + `viewOf`, the last four weeks.
- *  - Not accounted for: `loadLatestPair`, each store's last two inventories.
+ *  - Not accounted for: `loadLatestFlows`, each item's flow (`loadItemFlows`,
+ *                       Bought vs sold's own figures) between each store's
+ *                       last two inventories.
  *  - Waste:             `loadStoreWaste`, the last seven days, plus one
  *                       `findFirst` that says whether anything was ever logged.
  *
@@ -201,45 +205,90 @@ export async function loadBoughtBoard(accountId: string, week?: string): Promise
   return loaded ? viewOf(loaded, week ?? LAST_4_WEEKS) : null
 }
 
-/** What each store's last two inventories leave not accounted for. */
+/** What each store's last two inventories leave not accounted for. Stores in parallel, one flow read each. */
 export const loadMissingBoard = cache(async (accountId: string): Promise<MissingBoard | null> => {
   const [shops, items, week] = await Promise.all([loadShops(accountId), loadList(accountId), loadWeekBoard(accountId)])
   if (shops.length === 0) return null
-  const pairs = await Promise.all(shops.map((s) => loadLatestPair(accountId, s.id)))
+  const pairs = await Promise.all(shops.map((s) => loadLatestFlows(accountId, s.id)))
   return {
     list: listIds(items).size,
-    stores: shops.map((s, i) => {
-      const p = pairs[i]
-      return {
-        id: s.id,
-        name: s.name,
-        open: week?.stores.find((w) => w.id === s.id)?.state === "open",
-        pair: p ? pairOf(p) : null,
-      }
-    }),
+    stores: shops.map((s, i) => ({
+      id: s.id,
+      name: s.name,
+      open: week?.stores.find((w) => w.id === s.id)?.state === "open",
+      pair: pairs[i],
+    })),
   }
 })
 
-function pairOf(p: NonNullable<Awaited<ReturnType<typeof loadLatestPair>>>): NonNullable<MissingBoard["stores"][number]["pair"]> {
-  const rows: MissingRow[] = p.rows.map((r) => ({
-    ingredientId: r.ingredientId,
-    name: r.name,
-    rawName: r.rawName,
-    unit: r.unit,
-    expected: r.should,
-    found: r.counted,
-    dollars: r.missingDollars,
-    linked: r.used !== 0,
-    untold: r.untold,
-  }))
-  return { fromAt: p.fromAt, toAt: p.toAt, ...pairTotals(rows), wasteEntries: p.thrownEntries, rows }
+type MissingPair = NonNullable<MissingBoard["stores"][number]["pair"]>
+
+/**
+ * A store's last two finished inventories (`latestTwoCounts`, the pair the
+ * Report reads) and each item's flow between them, as Not accounted for's
+ * rows. Null until the store has two. Not accounted for and the one-item page
+ * both read this, so they print one figure, and it is Bought vs sold's.
+ */
+export const loadLatestFlows = cache(async (accountId: string, storeId: string): Promise<MissingPair | null> => {
+  const [two, items] = await Promise.all([latestTwoCounts(accountId, storeId), loadList(accountId)])
+  if (!two) return null
+  const { cur, prev } = two
+  const flows = await loadItemFlows({
+    accountId,
+    storeId,
+    from: { countId: prev.id, at: prev.countedAt },
+    to: { countId: cur.id, at: cur.countedAt },
+  })
+  const ingredient = new Map(items.map((i) => [i.canonicalIngredientId, i.canonicalIngredient]))
+  const rows: MissingRow[] = []
+  let wasteEntries = 0
+  for (const [id, f] of flows) {
+    const ing = ingredient.get(id)
+    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, ing.category ?? null, f, ing.photoBlobPathname != null) : null
+    if (!row) continue
+    rows.push(row)
+    wasteEntries += f.thrownEntries
+  }
+  rows.sort((a, b) => (b.dollars ?? 0) - (a.dollars ?? 0))
+  return { fromAt: prev.countedAt.toISOString(), toAt: cur.countedAt.toISOString(), ...pairTotals(rows), wasteEntries, rows }
+})
+
+/**
+ * One item's flow as a row. Only an item on both inventories whole (no box
+ * without a size) has a start and an end to compare. An item the recipes
+ * count in oz is shown in lb, every amount; dollars are worked out first.
+ */
+function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow, hasPhoto: boolean): MissingRow | null {
+  if (f.start === null || f.end === null) return null
+  const k = rowScale(recipeUnit)
+  const shown = (n: number | null) => (n === null ? null : n / k)
+  // Short is what should be there less what was found, so what should be there is found plus short.
+  const expected = f.short === null ? null : f.end + f.short
+  return {
+    ingredientId,
+    name: plainName(rawName),
+    rawName,
+    hasPhoto,
+    unit: k === 16 ? "lb" : recipeUnit,
+    expected: shown(expected),
+    found: f.end / k,
+    dollars: f.shortDollars,
+    linked: (f.sold ?? 0) > 0,
+    untold: expected === null || gapCantTell({ should: expected }),
+    start: f.start / k,
+    cameIn: shown(f.cameIn),
+    rough: f.rough,
+    sold: shown(f.sold),
+    trim: f.trim.state === "measured" ? { state: "measured", qty: shown(f.trim.qty) } : f.trim,
+    trimApplies: trimApplies(f.trim.state === "measured", category),
+    thrownOut: f.thrownOut / k,
+    otherLogged: f.otherLogged / k,
+    withinSpread: f.withinSpread,
+    spread: f.spread,
+    trimNote: f.trimNote,
+    enough: f.enough ? { ...f.enough, per: f.enough.per / k } : null,
+  }
 }
-
-/** The waste log          : null,
-      }
-    }),
-  }
-})
 
 /** The waste log's last seven days at every store, and what the form can log. */
 export const loadWasteBoard = cache(async (accountId: string, nowMs?: number): Promise<WasteBoard | null> => {
@@ -324,7 +373,7 @@ const versionThisRequest = cache(async (): Promise<string | null> => {
 async function saved<T>(board: string, accountId: string, load: () => Promise<T | null>): Promise<T | null> {
   const version = await versionThisRequest()
   if (version === null) return load()
-  return cached(`counter:inventory:${board}:${accountId}:${version}`, INVENTORY_TTL, [], load)
+  return cached(savedBoardKey(board, accountId, version), INVENTORY_TTL, [], load)
 }
 
 const weekSection = ({ accountId }: Opts) => section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId)))

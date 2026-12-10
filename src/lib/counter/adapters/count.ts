@@ -58,7 +58,9 @@ export type ItemRow = {
   area: string
   layers: unknown
   canonicalIngredientId: string
-  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null }
+  /** `category` is the supplier category ("Produce"); Not accounted for reads it to know where trim can apply. */
+  /** `photoBlobPathname` set means an uploaded photo is served for it (the item's picture). */
+  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null; category?: string | null; photoBlobPathname?: string | null }
 }
 
 /** Once per request: the home list, the waste form and each store's report all read the same list. Read it, never change it. */
@@ -71,7 +73,7 @@ export const countItems = cache(async (accountId: string): Promise<ItemRow[]> =>
       area: true,
       layers: true,
       canonicalIngredientId: true,
-      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true } },
+      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true, photoBlobPathname: true } },
     },
   })
   const areaIdx = (a: string) => {
@@ -243,13 +245,16 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
 // Waste log
 // ---------------------------------------------------------------------------
 
-/** `rawName` is the invoice name, for the item's photo. */
-export type WasteItem = { ingredientId: string; name: string; rawName?: string; unit: string; cost: number | null; layers: Layer[] }
+/** `rawName` is the invoice name, and `hasPhoto` an uploaded photo, for the item's picture. */
+export type WasteItem = { ingredientId: string; name: string; rawName?: string; hasPhoto?: boolean; unit: string; cost: number | null; layers: Layer[] }
 export type WasteEntry = {
   id: string
+  ingredientId: string
   name: string
   /** The invoice name, for the item's photo. */
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   amount: string
   /** The reason in words ("Went bad"). */
   reason: string
@@ -307,8 +312,8 @@ const loadAdjustmentLog = cache((accountId: string) =>
     where: { store: { accountId }, occurredAt: { gte: new Date(Date.now() - 2 * WASTE_WINDOW_DAYS * DAY_MS) } },
     orderBy: { occurredAt: "desc" },
     select: {
-      id: true, storeId: true, qty: true, reason: true, note: true, occurredAt: true,
-      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true } },
+      id: true, storeId: true, qty: true, reason: true, note: true, occurredAt: true, canonicalIngredientId: true,
+      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, photoBlobPathname: true } },
     },
   }),
 )
@@ -340,8 +345,10 @@ export const loadStoreWaste = cache(async (accountId: string, storeId: string): 
   )
   const entry = (r: (typeof log)[number]): WasteEntry => ({
     id: r.id,
+    ingredientId: r.canonicalIngredientId,
     name: plainName(r.canonicalIngredient.name),
     rawName: r.canonicalIngredient.name,
+    hasPhoto: r.canonicalIngredient.photoBlobPathname != null,
     amount: showQty(r.qty, r.canonicalIngredient.recipeUnit ?? "").trim(),
     reason: wasteReasonLabel(r.reason),
     reasonId: r.reason,
@@ -377,6 +384,7 @@ export function wasteItemsOf(items: ReadonlyArray<ItemRow>): WasteItem[] {
       ingredientId: it.canonicalIngredientId,
       name: plainName(it.canonicalIngredient.name),
       rawName: it.canonicalIngredient.name,
+      hasPhoto: it.canonicalIngredient.photoBlobPathname != null,
       unit,
       cost: it.canonicalIngredient.costPerRecipeUnit,
       layers: [],
@@ -824,18 +832,32 @@ export type LatestGap = GapHeadline & {
 export type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: string; extraDollars: number; thrownEntries: number }
 
 /**
- * A store's two most recent finished counts and the gap between them, once
- * per request: the Overview tile, the Report tab's by-store comparison and
- * the one-item page all start here.
+ * A store's two most recent finished counts, newest first: the pair every
+ * "since the last inventory" figure runs between. Null until there are two.
+ * One read, once per request.
  */
-export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
+export const latestTwoCounts = cache(async (accountId: string, storeId: string): Promise<{ cur: CountMoment; prev: CountMoment } | null> => {
   const [cur, prev] = await prisma.stockCount.findMany({
     where: { storeId, store: { accountId }, status: "COMPLETED" },
     orderBy: { countedAt: "desc" },
     take: 2,
     select: { id: true, countedAt: true },
   })
-  if (!cur || !prev) return null
+  return cur && prev ? { cur, prev } : null
+})
+
+/** A finished count: which one, and when. */
+export type CountMoment = { id: string; countedAt: Date }
+
+/**
+ * A store's two most recent finished counts and the gap between them, once
+ * per request: the Overview tile, the Report tab's by-store comparison and
+ * the one-item page all start here.
+ */
+export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
+  const two = await latestTwoCounts(accountId, storeId)
+  if (!two) return null
+  const { cur, prev } = two
   const gap = await loadGap(accountId, storeId, cur, prev)
   return {
     from: dayLabel(prev.countedAt), to: dayLabel(cur.countedAt), ...gapHeadline(gap.rows), rows: gap.rows,
