@@ -195,7 +195,7 @@ describe("figures", () => {
       // Sunday 22 Nov is the first count's own day: not in.
       bill("rolls", "2026-11-22", 50),
       bill("rolls", "2026-11-24", 10),
-      // A bill still waiting to be checked, and a rejected one: not came in.
+      // A bill still waiting to be checked is came in, and rough; a rejected one is not came in.
       bill("rolls", "2026-11-25", 2, "CS", "REVIEW"),
       bill("beef", "2026-11-25", 80, "LB"),
       bill("beef", "2026-11-26", 80, "LB", "REJECTED"),
@@ -213,11 +213,12 @@ describe("figures", () => {
     for (const id of ["rolls", "beef", "tomato"]) {
       const f = flows.get(id)!
       expect(f.cameIn).toBe(row(id).bought!.qty)
+      expect(f.rough).toBe(row(id).rough)
       expect(f.used).toBeCloseTo(row(id).used!.qty)
       expect(f.sold).toBeCloseTo(row(id).sold!.qty)
     }
-    expect(flows.get("rolls")!.cameIn).toBe(720)
-    expect(flows.get("beef")!.cameIn).toBe(100)
+    expect([flows.get("rolls")!.cameIn, flows.get("rolls")!.rough]).toEqual([720 + 144, true])
+    expect([flows.get("beef")!.cameIn, flows.get("beef")!.rough]).toEqual([100, false])
     expect(flows.get("tomato")!.cameIn).toBe(100)
     // Bills are read from eight weeks before the first count, up to the second count's day.
     expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.invoiceDate).toEqual({
@@ -227,11 +228,12 @@ describe("figures", () => {
   })
 
   it("came in is unknown, never zero, when no bills are on file or a line will not convert", async () => {
-    bills = [bill("rolls", "2026-11-24", 10), bill("rolls", "2026-11-25", 3, "TUB")]
+    bills = [bill("rolls", "2026-11-24", 10), bill("rolls", "2026-11-25", 3, "TUB"), bill("beef", "2026-11-25", 80, "LB", "REJECTED")]
     const flows = await loadItemFlows(opts)
     expect(flows.get("rolls")!.cameIn).toBeNull()
-    // Patty paper has no bill at all.
+    // Patty paper has no bill at all; beef only a rejected one: can't tell, never rough.
     expect(flows.get("paper")!.cameIn).toBeNull()
+    expect([flows.get("beef")!.cameIn, flows.get("beef")!.rough]).toEqual([null, false])
   })
 
   it("halal and modifiers reach sold", async () => {

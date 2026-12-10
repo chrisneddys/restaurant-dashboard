@@ -79,7 +79,7 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
 export function missingRow(r: Pick<MissingRow, "ingredientId" | "name" | "rawName" | "unit" | "expected" | "found" | "dollars" | "linked" | "untold"> & Partial<MissingRow>): MissingRow {
   const sold = r.linked ? 10 : 0
   return {
-    start: (r.expected ?? r.found) + sold, cameIn: 0, sold, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0,
+    start: (r.expected ?? r.found) + sold, cameIn: 0, rough: false, sold, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0,
     withinSpread: null, spread: null, trimNote: null, enough: null, ...r,
   }
 }

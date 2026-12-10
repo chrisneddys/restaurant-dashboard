@@ -383,10 +383,11 @@ export function boughtLine(scope: BvsScope | null): HomeLineSay {
   if (!scope) return { answer: "Can't tell yet", sub: "No stores to compare", sure: "cant" }
   const say = directionSay(scope.totals.basisDollars)
   if (!say) return { answer: "Can't tell yet", sub: scope.totals.noBills > 0 ? "No invoices on file to set against sales" : "Nothing to compare yet", sure: "cant" }
-  const waiting = scope.leftOut.waiting.bills
-  const exact = scope.totals.checked > 0 && scope.totals.compared === scope.totals.checked
+  const waiting = scope.unchecked.bills
+  // A figure resting on an invoice not checked yet is rough, whatever else it is.
+  const exact = scope.totals.checked > 0 && scope.totals.compared === scope.totals.checked && scope.totals.rough === 0
   const sub = waiting > 0
-    ? `Last 4 weeks · ${waiting} ${waiting === 1 ? "invoice" : "invoices"} not checked yet`
+    ? `Last 4 weeks · ${waiting} ${waiting === 1 ? "invoice" : "invoices"} not checked yet, included`
     : scope.totals.noBills > 0
       ? `Last 4 weeks · ${items(scope.totals.noBills)} with no invoice left out`
       : "Last 4 weeks"
@@ -619,8 +620,10 @@ export type MissingRow = {
   untold: boolean
   /** On hand at the first inventory. */
   start: number
-  /** Checked invoices between the two. Null when not known. */
+  /** Checked and not-yet-checked invoices between the two. Null when not known. */
   cameIn: number | null
+  /** Came in rests on an invoice not checked yet, so the row's figures are a "Rough figure". */
+  rough: boolean
   /** What sales used, every modifier and the halal swap through the recipes. Null when no recipe uses it. */
   sold: number | null
   /** Cut off as trim: counted only once measured. */
@@ -718,8 +721,9 @@ export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   return {
     answer: `${usd(short)} short${where}`,
     sub: Math.round(extra) > 0 ? `${span} · ${usd(extra)} more than expected` : span,
-    // More turning up than expected means a wrong number or a late invoice somewhere, so the short figure is rough too.
-    sure: Math.round(extra) > 0 || known.some((s) => s.pair!.compared < board.list) ? "rough" : "sure",
+    // More turning up than expected means a wrong number or a late invoice somewhere, so the short figure is rough too;
+    // so does one resting on an invoice not checked yet.
+    sure: Math.round(extra) > 0 || known.some((s) => s.pair!.compared < board.list || s.pair!.rows.some((r) => !r.untold && r.rough)) ? "rough" : "sure",
   }
 }
 

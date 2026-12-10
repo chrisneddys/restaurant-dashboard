@@ -164,7 +164,7 @@ describe("not accounted for", () => {
   const flowOf = (over: Partial<ItemFlowInput>, enough: LoadedItemFlow["enough"] = null): LoadedItemFlow => {
     const i: ItemFlowInput = { start: 10, cameIn: 0, end: 10, sold: 0, trim: NOT_MEASURED, logged: [], cost: 1, ...over }
     return {
-      ...itemFlow(i), start: i.start, cameIn: i.cameIn, end: i.end, onHandNow: onHand(i), enough,
+      ...itemFlow(i), start: i.start, cameIn: i.cameIn, rough: false, end: i.end, onHandNow: onHand(i), enough,
       spread: i.trim.spread, trimNote: i.trim.note, thrownEntries: i.logged.filter((e) => THROWN_OUT_REASONS.has(e.reason)).length,
     }
   }
@@ -252,6 +252,18 @@ describe("not accounted for", () => {
     ])
     expect(rowWorking(by.get("d")!)).toBe("can't tell: more was used than the app knows came in")
     expect([by.get("d")!.expected, by.get("e")!.expected, by.get("f")!.expected]).toEqual([-1303, null, null])
+  })
+
+  it("a row whose came in rests on an invoice not checked yet is rough, and so is the store's figure", async () => {
+    listOf(item("a"), item("b"))
+    onHollywood({ a: { ...flowOf({ start: 10, cameIn: 5, end: 4, sold: 1, cost: 3 }), rough: true }, b: flowOf({ start: 4, cameIn: 0, end: 4, sold: 0 }) })
+    const board = (await loadMissingBoard(ACCOUNT))!
+    const p = board.stores.find((s) => s.id === HW)!.pair!
+    expect(p.rows.map((r) => [r.ingredientId, r.rough])).toEqual([["a", true], ["b", false]])
+    // Every item on the list compared, nothing more than expected: rough only because of the invoice.
+    expect(missingLine({ ...board, list: 2 }, HW).sure).toBe("rough")
+    const sure = { ...board, list: 2, stores: board.stores.map((s) => (s.pair ? { ...s, pair: { ...s.pair, rows: s.pair.rows.map((r) => ({ ...r, rough: false })) } } : s)) }
+    expect(missingLine(sure, HW).sure).toBe("sure")
   })
 
   it("shows an item the recipes count in oz in lb, every amount", async () => {

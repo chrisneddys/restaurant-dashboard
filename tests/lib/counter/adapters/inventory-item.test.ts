@@ -72,7 +72,7 @@ let flows: Record<string, Partial<ItemFlowInput>> = {}
 function flowOf(over: Partial<ItemFlowInput>): LoadedItemFlow {
   const i: ItemFlowInput = { start: 0, cameIn: 0, end: 0, sold: 0, trim: { factor: 1, measuredAt: null, spread: null, note: null }, logged: [], cost: 1.5, ...over }
   return {
-    ...itemFlow(i), start: i.start, cameIn: i.cameIn, end: i.end, onHandNow: onHand(i), enough: null,
+    ...itemFlow(i), start: i.start, cameIn: i.cameIn, rough: false, end: i.end, onHandNow: onHand(i), enough: null,
     spread: i.trim.spread, trimNote: i.trim.note, thrownEntries: i.logged.filter((e: LoggedEntry) => THROWN_OUT_REASONS.has(e.reason)).length,
   }
 }

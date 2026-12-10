@@ -21,9 +21,9 @@ import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuer
  * stores buy more of each ingredient than their sales used, or less?
  *
  * One block for the answer: a centred axis, sold more to the left and bought
- * more to the right, the company's bar first and a bar per store; a dashed
- * bar shows where the company's would sit with the invoices still waiting to
- * be checked added in. Then one list: the five biggest differences, each with
+ * more to the right, the company's bar first and a bar per store. Invoices
+ * not checked yet are counted in (owner, 2026-12-09), so a figure on one is
+ * tagged rough and the axis says how many there are. Then one list: the five biggest differences, each with
  * its photo and which way it went, and "Show all N".
  *
  * Tapping an item opens its sheet (`?item=`): each store's four weeks as
@@ -70,13 +70,8 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
   const query = useQuery()
   const [all, setAll] = useState(false)
   const scope = view.stores.find((s) => s.id === picked) ?? view.company
-  const waiting = view.company.leftOut.waiting
-  const withWaiting = waiting.bills > 0 && view.company.totals.basisDollars !== null ? view.company.totals.basisDollars + waiting.spend : null
-  const biggest = Math.max(
-    1,
-    ...[view.company, ...view.stores].map((s) => Math.abs(s.totals.basisDollars ?? 0)),
-    Math.abs(withWaiting ?? 0),
-  )
+  const waiting = view.company.unchecked
+  const biggest = Math.max(1, ...[view.company, ...view.stores].map((s) => Math.abs(s.totals.basisDollars ?? 0)))
   const marked = invoicesMissing(scope, view.stores)
   // Rows with a figure first, biggest first; rows marked "invoices missing" after them, so the first five are answers.
   const ranked = [...scope.rows.filter((r) => !marked.has(r.ingredientId)), ...scope.rows.filter((r) => marked.has(r.ingredientId))]
@@ -107,15 +102,10 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
             <span>Bought<span className="ih-axis__more"> more</span> →</span>
           </div>
           <AxisRow scope={view.company} name="All stores" long current={scope.id === ALL} href={query.href({ store: null })} biggest={biggest} i={0}>
-            {withWaiting !== null ? (
-              <>
-                <div className="ih-ax ih-ax--dash" aria-hidden="true">
-                  <i data-side={withWaiting < 0 ? "sold" : "bought"} style={{ width: `${Math.round(axisShare(withWaiting, biggest) * 100)}%` }} />
-                </div>
-                <span className="ih-t14">
-                  Dashed: {waiting.bills} unchecked {waiting.bills === 1 ? "invoice" : "invoices"} ({usd(waiting.spend)}) added
-                </span>
-              </>
+            {waiting.bills > 0 ? (
+              <span className="ih-t14">
+                {waiting.bills} unchecked {waiting.bills === 1 ? "invoice" : "invoices"} ({usd(waiting.spend)}) included, so the figures on {waiting.bills === 1 ? "it" : "them"} are rough
+              </span>
             ) : null}
           </AxisRow>
           {view.stores.length > 1 ? view.stores.map((s, i) => (

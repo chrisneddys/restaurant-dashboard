@@ -377,7 +377,7 @@ describe("bought vs sold", () => {
     expect(text()).toContain("← Sold more")
     expect(text()).toContain("Bought more →")
     expect(text()).toMatch(/All stores: (bought|sold) \$[\d,]+ more than (sold|bought)/)
-    expect(text()).toMatch(/Dashed: 1 unchecked invoice \(\$852\) added/)
+    expect(text()).toMatch(/1 unchecked invoice \(\$852\) included, so the figures on it are rough/)
     // The first list holds only rows with a figure, at most five; the others are counted in a line under it.
     const first = [...document.querySelectorAll(".ih-item")]
     expect(first.length).toBeLessThanOrEqual(5)

@@ -660,7 +660,8 @@ describe("a week", () => {
     expect(beef.bought?.qty).toBe(480)
     expect(beef.rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
     expect(row(s.company.rows, "beef").rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
-    expect(s.stores[0].leftOut).toEqual({ waiting: { bills: 0, spend: 0 }, rejected: { bills: 1, spend: 2037 } })
+    expect(s.stores[0].leftOut).toEqual({ rejected: { bills: 1, spend: 2037 } })
+    expect(s.stores[0].unchecked).toEqual({ bills: 0, spend: 0 })
     expect(s.company.leftOut.rejected).toEqual({ bills: 1, spend: 2037 })
     expect(row(s.stores[1].rows, "beef").rejectedBills).toEqual([])
   })
@@ -698,7 +699,7 @@ describe("a week", () => {
     expect(row(s.stores[1].rows, "rolls").bought?.qty).toBe(72)
   })
 
-  it("a bill not yet checked is left out of bought and said apart", () => {
+  it("a bill not yet checked is counted in bought, makes the figure rough, and is counted apart", () => {
     const s = span({
       counts: [], weeks: 4,
       bills: [
@@ -708,13 +709,33 @@ describe("a week", () => {
         bill("s2", "beef", "2026-11-25", 160, { invoiceId: "review2", status: "waiting", spend: 600 }),
       ],
     })
-    expect(row(s.stores[0].rows, "beef").bought?.qty).toBe(80)
-    expect(s.stores[0].leftOut.waiting).toEqual({ bills: 1, spend: 2050 })
-    expect(s.stores[1].leftOut.waiting).toEqual({ bills: 1, spend: 600 })
-    expect(s.company.leftOut).toEqual({ waiting: { bills: 2, spend: 2650 }, rejected: { bills: 0, spend: 0 } })
-    // Waiting bills still show that bills for the item reach us.
-    expect(row(s.stores[0].rows, "rolls").state).toBe("needs_inventories")
-    expect(row(s.stores[0].rows, "rolls").bought?.qty).toBe(0)
+    expect(row(s.stores[0].rows, "beef").bought?.qty).toBe(560)
+    expect(row(s.stores[0].rows, "beef").rough).toBe(true)
+    expect(s.stores[0].unchecked).toEqual({ bills: 1, spend: 2050 })
+    expect(s.stores[1].unchecked).toEqual({ bills: 1, spend: 600 })
+    expect(s.company.unchecked).toEqual({ bills: 2, spend: 2650 })
+    expect(s.company.leftOut).toEqual({ rejected: { bills: 0, spend: 0 } })
+    expect(row(s.company.rows, "beef")).toMatchObject({ bought: { qty: 720 }, rough: true })
+    // Only a waiting bill: a figure, and rough.
+    expect(row(s.stores[0].rows, "rolls")).toMatchObject({ bought: { qty: 720 }, rough: true })
+  })
+
+  it("2 checked and 1 waiting bill are all bought, and rough; only rejected bills is no bills", () => {
+    const s = span({
+      counts: [], weeks: 4,
+      bills: [
+        bill("s1", "beef", "2026-11-24", 80, { invoiceId: "a" }),
+        bill("s1", "beef", "2026-11-25", 40, { invoiceId: "b" }),
+        bill("s1", "beef", "2026-11-26", 20, { invoiceId: "w", status: "waiting" }),
+        bill("s1", "rolls", "2026-11-25", 720, { invoiceId: "r", status: "rejected", label: "Sysco, 25 Nov" }),
+      ],
+    })
+    const beef = row(s.stores[0].rows, "beef")
+    expect([beef.bought?.qty, beef.rough]).toEqual([140, true])
+    expect(row(s.stores[0].rows, "rolls")).toMatchObject({ bought: null, state: "no_bills", rough: false, rejectedBills: ["Sysco, 25 Nov"] })
+    // Checked bills only: a sure figure.
+    const sure = span({ counts: [], weeks: 4, bills: [bill("s1", "beef", "2026-11-24", 80)] })
+    expect(row(sure.stores[0].rows, "beef").rough).toBe(false)
   })
 
   it("the company is the stores added up, and its bought is complete only when every store's is", () => {
@@ -768,7 +789,7 @@ describe("the answer, in words", () => {
   const beef = ITEMS[0]
   const on = (qty: number) => ({ onFile: true, qty, spend: 0, unreadable: [] as string[] })
   const scope = (rows: ReturnType<typeof figureRow>[], id = "all", name = "All stores") => ({
-    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null, leftOut: { waiting: { bills: 0, spend: 0 }, rejected: { bills: 0, spend: 0 } },
+    id, name, cut: "week" as const, from: "", to: "", rows, totals: totalsOf(rows), opening: null, closing: null, leftOut: { rejected: { bills: 0, spend: 0 } }, unchecked: { bills: 0, spend: 0 },
   })
   const none = { kind: "no_count" as const }
   const counted = (qty: number) => ({ kind: "counted" as const, qty })

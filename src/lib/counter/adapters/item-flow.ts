@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 import {
@@ -18,9 +19,9 @@ import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
  *
  * Came in and sold are Bought vs sold's own figures for the same two counts,
  * read by its own loaders (`adapters/bought-vs-sold.ts`) and its own bill
- * rules (`boughtIn`): only checked bills are came in, a waiting or rejected
- * bill is not, free goods are stock, and a line that will not convert makes
- * came in unknown, never a smaller number. Sold is every order line and
+ * rules (`boughtIn`): checked and waiting bills are came in, a waiting one
+ * makes the figure rough, a rejected bill is not, free goods are stock, and
+ * a line that will not convert makes came in unknown, never a smaller number. Sold is every order line and
  * add-on in the window through the recipes (`expectedUse`), so an "Add
  * Tomato" and a halal swap reach it.
  *
@@ -38,6 +39,9 @@ import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
  *
  * Ten reads, none per item, all started together; the bills wait only for the
  * item list, which says which ingredients to read them for (docs/query-rules.md).
+ * The five account-wide ones (the list, recipes and links in `loadUseInputs`,
+ * and the trims) are `cache()`d, so a page that reads every store's flow, or
+ * Bought vs sold beside it, pays for them once.
  *
  * Tenancy: every read carries `accountId` — the count list, recipes and bills
  * directly or through the invoice, links, count lines and adjustments through
@@ -47,8 +51,10 @@ import { loadBills, loadSoldRows, loadUseInputs } from "./bought-vs-sold"
 export type LoadedItemFlow = ItemFlow & {
   /** On hand at the first count, the whole line, in the recipe unit. Null when it was not counted whole. */
   start: number | null
-  /** Checked bills in the window. Null when it is not known. */
+  /** Checked and not-yet-checked bills in the window. Null when it is not known. */
   cameIn: number | null
+  /** Came in rests on at least one bill not checked yet: a "Rough figure". False when came in is not known. */
+  rough: boolean
   /** On hand at the second count. Null with an open end. */
   end: number | null
   /** start + came in − sold − trim − thrown out − other logged (`onHand`). Null when any is not known. */
@@ -121,10 +127,7 @@ export async function loadItemFlows(opts: {
       where: { storeId, store: { accountId }, occurredAt: { gte: from.at, lt: to.at } },
       select: { canonicalIngredientId: true, reason: true, qty: true },
     }),
-    prisma.canonicalIngredient.findMany({
-      where: { accountId, countItems: { some: { accountId, active: true } } },
-      select: { id: true, yieldFactor: true, yieldMeasuredAt: true, yieldSpread: true, yieldNote: true },
-    }),
+    loadTrims(accountId),
   ])
 
   const { items, book } = use
@@ -160,6 +163,7 @@ export async function loadItemFlows(opts: {
       cameIn: knownBought({ onFile: onFile.has(`${storeId}|${id}`), qty: b.qty, unreadable: b.unreadable }),
       end: end.get(id) ?? null,
     }
+    const rough = flow.cameIn !== null && b.waitingBills.size > 0
     const trim = trimOf.get(id) ?? NO_TRIM
     const input = {
       ...flow,
@@ -172,6 +176,7 @@ export async function loadItemFlows(opts: {
     out.set(id, {
       ...f,
       ...flow,
+      rough,
       onHandNow: onHand(input),
       enough: enoughFor(f.short, dishes.get(id), trim),
       spread: trim.spread,
@@ -181,6 +186,14 @@ export async function loadItemFlows(opts: {
   }
   return out
 }
+
+/** Every listed item's trim factor and how it was measured: account-wide, once per request. */
+const loadTrims = cache((accountId: string) =>
+  prisma.canonicalIngredient.findMany({
+    where: { accountId, countItems: { some: { accountId, active: true } } },
+    select: { id: true, yieldFactor: true, yieldMeasuredAt: true, yieldSpread: true, yieldNote: true },
+  }),
+)
 
 /** One dish's use of one item: by recipe, named by the menu name rung most. */
 type DishTally = { names: Map<string, number>; used: number; per: number | null }

@@ -88,7 +88,7 @@ describe("invoices missing", () => {
 describe("not accounted for", () => {
   const row = (name: string, expected: number, found: number, dollars: number | null): MissingRow => ({
     ingredientId: name, name, rawName: name, unit: "each", expected, found, dollars, linked: true, untold: expected < 0,
-    start: expected + 5, cameIn: 0, sold: 5, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0, withinSpread: null, spread: null, trimNote: null, enough: null,
+    start: expected + 5, cameIn: 0, rough: false, sold: 5, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0, withinSpread: null, spread: null, trimNote: null, enough: null,
   })
   // Hollywood's shape: shortages, one honest overage, and items whose expected amount is below zero.
   const rows = [row("cups", 2886, 2160, 487), row("oil", 245, 70, 214.25), row("beef", 80, 100, -60), row("20 oz cups", -1303, 900, -700), row("Fries", -132, 60, -300), row("paper", 10, 4, null)]

@@ -252,9 +252,6 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-ax i{display:block;height:100%;background:var(--ink);border-radius:2px}
 .ih-ax i[data-side="sold"]{grid-column:1;justify-self:end;transform-origin:right}
 .ih-ax i[data-side="bought"]{grid-column:2;justify-self:start;transform-origin:left}
-.ih-ax--dash{height:.5rem}
-.ih-ax--dash::after{top:0;bottom:0}
-.ih-ax--dash i{background:none;border:1px dashed var(--ink)}
 .ih-ax--sm{height:.375rem;max-width:11rem}
 .ih-item{display:flex;align-items:center;gap:.75rem;padding:.5rem 1rem;min-height:3.5rem;width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .ih-item + .ih-item{border-top:1px solid var(--line)}
