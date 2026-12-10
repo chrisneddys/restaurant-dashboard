@@ -153,7 +153,7 @@ hand-written `prisma/manual-migrations/2026-12-xx_ingredient_trim.sql`, after
 | Mod: Add Tomato | 0.05 lb → 17.7 g (0.039 lb) |
 | Mod: Add Sauce | 0.5 oz → 15 g (0.529 oz) |
 | Mod: Light Sauce | 0.25 oz → 9.5 g (0.335 oz), owner's figure 2026-12-09 |
-| Loaded, Loaded Fries, Mod: Loaded Plain | 3.6 oz → 172 g (6.07 oz) |
+| Loaded, Loaded Fries, Mod: Loaded Plain | 3.6 oz → 29 g (1.02 oz): 186 g − 157 g; first applied as 172 g by mistake, corrected same night |
 | Extra Chris N Eddy's Sauce (side) | pre-filled cup → 1.52 oz house sauce + 1 cup portion 2 oz + 1 lid |
 | House sauce count | keep Cases (4 bags) → Bags (64 oz); bottles become a weighed layer in Part 2 |
 | Onions | stay `yieldFactor` 1, not measured, until the owner's onion test |

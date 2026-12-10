@@ -57,9 +57,9 @@ const LINE_AMOUNTS: Array<{ recipe: string; ingredient: string; quantity: number
   { recipe: "Mod: Add Tomato", ingredient: TOMATO, quantity: 0.039, unit: "lb", why: "17.7 g" },
   { recipe: "Mod: Add Sauce", ingredient: HOUSE_SAUCE, quantity: 0.529, unit: "oz", why: "15 g" },
   { recipe: "Mod: Light Sauce", ingredient: HOUSE_SAUCE, quantity: 0.335, unit: "oz", why: "9.5 g" },
-  { recipe: "Loaded", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
-  { recipe: "Loaded Fries", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
-  { recipe: "Mod: Loaded Plain (Cheese & Sauce Only)", ingredient: HOUSE_SAUCE, quantity: 6.07, unit: "oz", why: "172 g" },
+  { recipe: "Loaded", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
+  { recipe: "Loaded Fries", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
+  { recipe: "Mod: Loaded Plain (Cheese & Sauce Only)", ingredient: HOUSE_SAUCE, quantity: 1.02, unit: "oz", why: "29 g (186 g − 157 g, owner 2026-12-09)" },
 ]
 
 const SIDE_OF_SAUCE = "Extra Chris N Eddy's Sauce"
