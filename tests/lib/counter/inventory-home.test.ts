@@ -95,7 +95,7 @@ describe("not accounted for", () => {
   it("leaves an item with a negative expected amount out of both figures, and says how many", () => {
     expect(pairTotals(rows)).toEqual({ shortDollars: 701.25, shortItems: 2, extraDollars: 60, compared: 4, leftOut: 2 })
     const board: MissingBoard = { list: 29, stores: [{ id: "hw", name: "Hollywood", open: false, pair: { fromAt: "2026-11-27T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0, rows, ...pairTotals(rows) } }] }
-    expect(missingNote(board, board.stores[0])).toContain("4 of 29 items compared. 2 more are left out of both figures: more was used than the app knows came in, so their starting inventory or deliveries are incomplete.")
+    expect(missingNote(board, board.stores[0])).toContain("6 of 29 items on both inventories (2 can't be worked out).")
     expect(missingLine(board, "hw")).toMatchObject({ answer: "$701 short", sub: "27 Nov – 7 Dec · $60 more than expected", sure: "rough" })
   })
 

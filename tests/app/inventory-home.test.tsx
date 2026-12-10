@@ -368,7 +368,10 @@ describe("bought vs sold", () => {
     expect(text()).toContain("Bought more →")
     expect(text()).toMatch(/All stores: (bought|sold) \$[\d,]+ more than (sold|bought)/)
     expect(text()).toMatch(/Dashed: 1 unchecked invoice \(\$852\) added/)
-    expect(document.querySelectorAll(".ih-item")).toHaveLength(5)
+    // The first list holds only rows with a figure, at most five; the others are counted in a line under it.
+    const first = [...document.querySelectorAll(".ih-item")]
+    expect(first.length).toBeLessThanOrEqual(5)
+    expect(first.every((b) => /\$[\d,]+/.test(b.textContent ?? ""))).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: /^Show all/ }))
     expect(document.querySelectorAll(".ih-item").length).toBeGreaterThan(5)
   })
@@ -430,8 +433,11 @@ describe("not accounted for", () => {
     expect(text()).toContain("Short$816on 3 items")
     expect(text()).toContain("More than expected$1,468on other items")
     expect(text()).toContain("Kept apart, never netted.")
-    expect(text()).toContain("a wrong number entered")
-    expect(text()).toContain("5 of 29 items compared. 1 more is left out of both figures: more was used than the app knows came in, so its starting inventory or deliveries are incomplete. No waste was logged.")
+    expect(text()).toContain("a wrong number or an invoice not in yet")
+    // The same count as the list's "All 6 items", with the one it can't do the sum for said apart.
+    expect(text()).toContain("6 of 29 items on both inventories (1 can't be worked out). No waste was logged.")
+    // The stores that can't be compared yet keep their card on this store's screen, with the way to finish them.
+    expect(document.querySelector(".ih-first")!.textContent).toContain("Glendale and Van Nuys")
     expect(text()).toContain("expected 2,886, found 2,160")
     expect(document.querySelectorAll("a.ih-row")).toHaveLength(3)
     fireEvent.click(screen.getByRole("button", { name: "All 6 items" }))

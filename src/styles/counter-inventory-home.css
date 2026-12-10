@@ -50,6 +50,10 @@
 /* The line under the head belongs to it: the screen's gap would set it too far off. */
 .ih-top + .ih-cap,.ih-top + .sec-hold > .ih-cap,.ih-top + .ih-home .ih-cap:first-child,.ih-top + .ih-lede,.ih-top + .ih-headrow{margin-top:-.5rem}
 .ih-top--sub{margin-left:-.75rem}
+/* A phone: the head has room above it, so a title that wraps never meets the top edge, and a narrow
+   screen sets the title a size down so "Bought vs sold" and "Not accounted for" stay on one line. */
+.ct-phone .ih-top{padding-top:.5rem}
+@container ih (max-width:24rem){.ih-top .ih-t26{font-size:1.375rem}}
 .ih-back{flex:none;width:2.75rem;height:2.75rem;display:flex;align-items:center;justify-content:center;border-radius:var(--r)}
 .ih-back svg{width:1.375rem;height:1.375rem}
 .ih-top__meta{margin-left:auto;padding-left:.5rem;text-align:right;white-space:nowrap}
@@ -204,14 +208,18 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 /* One column no wider than the card: the key's three parts wrap as wholes at
    360px rather than push the card's words off its right edge. */
 .ih-axis{padding:.75rem 1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem}
-.ih-axis__key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem}
+/* The key is one line, the "how sure" tag between the two directions, as in the mock-up. Where the
+   card is too narrow for all three, the directions drop "more" rather than wrap. */
+.ih-axis{container:ih-axis / inline-size}
+.ih-axis__key{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:.375rem;min-width:0}
 .ih-axis__key > *{white-space:nowrap}
-/* Narrow phones: the two directions keep the ends of the first line, the "how sure" tag goes under them. */
-@media (max-width:430px){.ih-axis__key > :nth-child(2):not(:last-child){order:3}}
+@container ih-axis (max-width:19.5rem){.ih-axis__more{display:none}}
 .ih-axis__row{display:grid;gap:.375rem;padding-top:.5rem}
 .ih-axis__row + .ih-axis__row{border-top:1px solid var(--line)}
-.ih-axis__say{display:flex;align-items:baseline;justify-content:space-between;gap:0 .75rem;flex-wrap:wrap;font-weight:700}
-.ih-axis__say span{font-size:.875rem;font-weight:400;color:var(--ink-2);white-space:nowrap}
+/* The store's words wrap inside themselves; "2 no invoice" keeps its place at the right. */
+.ih-axis__say{display:flex;align-items:baseline;justify-content:space-between;gap:0 .75rem;flex-wrap:nowrap;font-weight:700}
+.ih-axis__say b{min-width:0}
+.ih-axis__say span{flex:none;font-size:.875rem;font-weight:400;color:var(--ink-2);white-space:nowrap}
 .ih-ax{position:relative;height:.75rem;display:grid;grid-template-columns:1fr 1fr}
 .ih-ax::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
 .ih-ax i{display:block;height:100%;background:var(--ink);border-radius:2px}
@@ -261,7 +269,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
    stays whole at 320px. */
 .ih-sbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr);gap:.5rem;padding:.25rem;background:var(--chrome);border-radius:var(--r);min-width:0}
 .ih-sbar a{min-height:2.75rem;min-width:2.75rem;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-sm);
-  font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .25rem;overflow-wrap:normal;word-break:keep-all;hyphens:none;text-wrap:balance;
+  font-size:.875rem;font-weight:600;color:var(--ink-2);line-height:1.1;text-align:center;padding:0 .375rem;overflow-wrap:normal;word-break:keep-all;hyphens:none;text-wrap:balance;
   transition:transform var(--ct-dur-tap) ease-out}
 /* The narrowest phones: 13px names leave room for the gaps. */
 @media (max-width:359px){.ih-sbar a{font-size:.8125rem;padding:0 .125rem}}

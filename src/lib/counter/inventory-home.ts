@@ -633,18 +633,21 @@ export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   }
 }
 
-/** Under the two figures: why the short one is rough, and how much of the list it covers. */
+/**
+ * Under the two figures, short: why the short one is rough, and how much of
+ * the list it covers. The count of items is the rows the list under it holds
+ * ("All 18 items"), with any it can't do the sum for said apart.
+ */
 export function missingNote(board: MissingBoard, s: MissingStore): string {
   const p = s.pair
   if (!p) return ""
   const apart = Math.round(p.extraDollars) > 0
-    ? "Kept apart, never netted. More turning up than expected usually means a wrong number entered or an invoice not in yet, so the short figure is rough."
-    : "Set against what was on the shelf at the first inventory, plus deliveries, less what sales used."
-  const waste = p.wasteEntries === 0 ? " No waste was logged." : ` ${p.wasteEntries} waste ${p.wasteEntries === 1 ? "entry was" : "entries were"} logged between them and taken off first.`
-  const out = p.leftOut > 0
-    ? ` ${p.leftOut} more ${p.leftOut === 1 ? "is" : "are"} left out of both figures: more was used than the app knows came in, so ${p.leftOut === 1 ? "its" : "their"} starting inventory or deliveries are incomplete.`
-    : ""
-  return `${apart} ${p.compared} of ${board.list} items compared.${out}${waste}`
+    ? "Kept apart, never netted. More than expected usually means a wrong number or an invoice not in yet, so the short figure is rough."
+    : "What was on the shelf, plus deliveries, less what sales used."
+  const on = p.rows.length
+  const out = p.leftOut > 0 ? ` (${p.leftOut} can't be worked out)` : ""
+  const waste = p.wasteEntries === 0 ? " No waste was logged." : ` ${p.wasteEntries} waste ${p.wasteEntries === 1 ? "entry" : "entries"} taken off first.`
+  return `${apart} ${on} of ${board.list} items on both inventories${out}.${waste}`
 }
 
 // ---------------------------------------------------------------------------
