@@ -309,6 +309,53 @@ describe("the Bought vs sold item sheet", () => {
     expect(sheet.textContent).not.toContain("needs two finished inventories")
   })
 
+  /**
+   * House sauce: the recipes count it in oz, and it comes in cases of 4 × 64 oz
+   * bags, so Bought vs sold's box is "cases" of 256 oz. Not accounted for says
+   * it in lb, so on the sheet a case holds 16 lb. Without a sized box, the box
+   * is the bare recipe unit (oz), and the lb rows must not be labelled with it.
+   */
+  const sauce = (box: { label: string; per: number }) => {
+    const view = summaryView({ weeks: 4, unchecked: true })
+    for (const sc of [view.company, ...view.stores]) sc.rows = sc.rows.map((r) => (r.ingredientId === "i3" ? { ...r, unit: "oz", box } : r))
+    const board = missingBoard()
+    const hw = board.stores.find((x) => x.id === HW)!
+    const rows = [...hw.pair!.rows, missingRow({ ingredientId: "i3", name: "House sauce", rawName: "house sauce", unit: "lb", start: 32, cameIn: 64, sold: 48, thrownOut: 0, expected: 48, found: 16, dollars: 30, linked: true, untold: false })]
+    hw.pair = { ...hw.pair!, rows, ...pairTotals(rows) }
+    return (search: string) => {
+      cleanup()
+      nav.path = "/dashboard/count/bought"
+      nav.search = search
+      render(<StoreBarStores stores={arrived}><BoughtClient sections={{ bought: ready(view), missing: ready(board) }} /></StoreBarStores>)
+      const sheet = screen.getByRole("dialog")
+      const lines = [...sheet.querySelectorAll("[data-flow-line]")].map((el) => [...el.children].map((c) => c.textContent).filter(Boolean).join(" "))
+      return { sheet, lines, text: (sheet.textContent ?? "").replace(/\s+/g, " ") }
+    }
+  }
+
+  it("an item the recipes count in oz: its cases are said in lb, 16 lb to a 256 oz case", () => {
+    const open = sauce({ label: "cases", per: 256 })
+    const { lines } = open(`item=i3&store=${HW}`)
+    expect(lines[0]).toBe("Inventory of Fri 27 Nov · 2 cases 32")
+    expect(lines[1]).toBe("+ Came in · 4 cases 64")
+    expect(lines.at(-2)).toBe("Found Mon 7 Dec · 1 case 16")
+    expect(lines.at(-1)).toBe("Short 32 lb · $30")
+    // The found sentence (every store, All picked) uses the same box.
+    expect(open("item=i3").text).toContain("Hollywood's inventory on Mon 7 Dec found 1 case, 2 cases fewer than expected.")
+  })
+
+  it("an oz item with no sized box is said in lb, never labelled oz", () => {
+    const open = sauce({ label: "oz", per: 1 })
+    const { sheet, lines } = open(`item=i3&store=${HW}`)
+    expect(lines[0]).toBe("Inventory of Fri 27 Nov 32")
+    expect(lines.at(-2)).toBe("Found Mon 7 Dec 16")
+    expect(lines.at(-1)).toBe("Short 32 lb · $30")
+    expect(sheet.querySelector(".ih-flow")!.textContent).not.toMatch(/\boz\b/)
+    const all = open("item=i3").text
+    expect(all).toContain("Hollywood's inventory on Mon 7 Dec found 16 lb, 32 lb fewer than expected.")
+    expect(all).not.toMatch(/found [\d.,]+ oz/)
+  })
+
   it("says in words that the breakdown needs two inventories when the store viewed has not had two", () => {
     const sheet = open("item=i0&store=s_gl", withBeef())
     expect(sheet.querySelector("[data-flow-line]")).toBeNull()

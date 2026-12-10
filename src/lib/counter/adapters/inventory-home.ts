@@ -11,7 +11,7 @@ import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { daySay, orderDoubt, pairTotals, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, pairTotals, rowScale, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 import { gapCantTell } from "@/lib/counter/gap-picture"
 import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
 import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./count"
@@ -258,7 +258,7 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
  */
 function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow): MissingRow | null {
   if (f.start === null || f.end === null) return null
-  const k = recipeUnit.trim().toLowerCase() === "oz" ? 16 : 1
+  const k = rowScale(recipeUnit)
   const shown = (n: number | null) => (n === null ? null : n / k)
   // Short is what should be there less what was found, so what should be there is found plus short.
   const expected = f.short === null ? null : f.end + f.short

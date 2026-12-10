@@ -18,7 +18,7 @@ import {
 import { classify, guardSection, type StreamedSections } from "./types"
 import { shortStoreName } from "@/lib/checks/names"
 import { countWeekStart } from "@/lib/inventory/count-week"
-import { daySay, orderDoubt, qtySay, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, qtySay, rowBox, rowScale, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
 import { kitchenBox } from "@/lib/counter/bought-vs-sold"
 import { loadLatestFlows, loadOrderBoard } from "./inventory-home"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -211,9 +211,8 @@ export function getInventoryItemSectionPromises(opts: {
               sizes.set(`${l.label}|${l.per}`, l.per > 0 ? `${l.label}: ${amt}${/\beach$/i.test(amt) ? "" : " each"}` : `${l.label}: no size yet`)
             }
           }
-          // The box the first inventory's amount fills, as Bought vs sold picks one (`kitchenBox`), in the row's unit.
-          const scale = unit.trim().toLowerCase() === "oz" ? 16 : 1
-          const kb = row ? kitchenBox(layersFor(stops[0].layers, unit), unit, row.start * scale) : null
+          // The box the first inventory's amount fills, as Bought vs sold picks one (`kitchenBox`), in the row's unit (`rowBox`).
+          const kb = row ? kitchenBox(layersFor(stops[0].layers, unit), unit, row.start * rowScale(unit)) : null
           one = {
             store,
             lines,
@@ -225,7 +224,7 @@ export function getInventoryItemSectionPromises(opts: {
             sizes: [...sizes.values()],
             gap: pair && row ? { from: daySay(pair.fromAt), to: daySay(pair.toAt), row, verdict: verdictOf(row) } : null,
             gapWhy: !pair ? "one_count" : !row ? "not_compared" : null,
-            box: kb && (kb.per !== 1 || kb.label !== unit) ? { label: kb.label, per: kb.per / scale } : null,
+            box: rowBox(kb, unit),
             ordering: ordering[0] ?? null,
             order,
             orderWhy,

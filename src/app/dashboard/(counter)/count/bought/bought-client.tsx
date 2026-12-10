@@ -11,8 +11,8 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowCantTellSay, rowSay, usd,
-  type FlowBox, type MissingBoard, type MissingRow, type MissingStore,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowBox, rowCantTellSay, rowSay, usd,
+  type MissingBoard, type MissingRow, type MissingStore,
 } from "@/lib/counter/inventory-home"
 import { Breakdown } from "../breakdown"
 import { FigureSkeleton, HeadCount, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
@@ -271,7 +271,7 @@ function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView
       </div>
       {one ? (
         <Section bare title="Since the last inventory" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--block" />}>
-          {(m) => <SinceLast board={m} storeId={one.id} ingredientId={r.ingredientId} box={r.box} />}
+          {(m) => <SinceLast board={m} storeId={one.id} ingredientId={r.ingredientId} box={r.box} unit={r.unit} />}
         </Section>
       ) : null}
       <div className="ih-note">
@@ -279,7 +279,7 @@ function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView
         {finding?.gaps ? <p className={finding.lead ? "ih-t14" : undefined}>{finding.gaps}</p> : null}
         {!finding ? <p className="ih-t14">Nothing stands out week by week.</p> : null}
         <Section bare title="What the last inventory found" data={found} quietWhenEmpty quietWhenFailed placeholder={<span className="ih-sk ih-sk--sub" />}>
-          {(m) => <Found board={m} ingredientId={r.ingredientId} box={r.box} lead={one?.id ?? null} />}
+          {(m) => <Found board={m} ingredientId={r.ingredientId} box={r.box} unit={r.unit} lead={one?.id ?? null} />}
         </Section>
       </div>
       <div className="ih-foot">
@@ -299,18 +299,18 @@ function summed(s: MissingStore | undefined, ingredientId: string): MissingRow |
 /**
  * The picked store's breakdown of the item between its last two inventories,
  * from the Not accounted for row the sheet already has: the shelf amounts in
- * the sheet's box. No two inventories, or the item not on both, says so.
+ * the sheet's box, sized in the row's unit (`rowBox`). No two inventories, or
+ * the item not on both, says so.
  */
-function SinceLast({ board, storeId, ingredientId, box }: { board: MissingBoard | null; storeId: string; ingredientId: string; box: { label: string; per: number } }) {
+function SinceLast({ board, storeId, ingredientId, box, unit }: { board: MissingBoard | null; storeId: string; ingredientId: string; box: { label: string; per: number }; unit: string }) {
   const s = board?.stores.find((x) => x.id === storeId)
   if (!s) return null
   const row = summed(s, ingredientId)
   const p = s.pair
   if (row && p) {
-    const inBox: FlowBox = box.per > 0 && (box.per !== 1 || box.label !== row.unit) ? box : null
     return (
       <section aria-label="Since the last inventory">
-        <Breakdown row={row} from={daySay(p.fromAt)} to={daySay(p.toAt)} unit={row.unit} box={inBox} />
+        <Breakdown row={row} from={daySay(p.fromAt)} to={daySay(p.toAt)} unit={row.unit} box={rowBox(box, unit)} />
       </section>
     )
   }
@@ -323,15 +323,15 @@ function SinceLast({ board, storeId, ingredientId, box }: { board: MissingBoard 
   return <p className="ih-t14">{say}</p>
 }
 
-/** What each store's last inventory found of the item, against what was expected, in the sheet's own box. Facts only. */
-function Found({ board, ingredientId, box, lead }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number }; lead: string | null }) {
+/** What each store's last inventory found of the item, against what was expected, in the sheet's own box sized in the row's unit (`rowBox`), or the row's unit with no box. Facts only. */
+function Found({ board, ingredientId, box, unit, lead }: { board: MissingBoard | null; ingredientId: string; box: { label: string; per: number }; unit: string; lead: string | null }) {
   if (!board) return null
   // The picked store's first, as the sheet above it leads with that store; left out when its breakdown above already says it.
   const drawn = lead && summed(board.stores.find((s) => s.id === lead), ingredientId) ? lead : null
   const stores = lead ? [...board.stores.filter((s) => s.id === lead && s.id !== drawn), ...board.stores.filter((s) => s.id !== lead)] : board.stores
   const said = stores.flatMap((s) => {
     const row = s.pair?.rows.find((x) => x.ingredientId === ingredientId)
-    const say = row && s.pair ? foundSay(s.name, s.pair.toAt, row, box) : null
+    const say = row && s.pair ? foundSay(s.name, s.pair.toAt, row, rowBox(box, unit) ?? { label: row.unit, per: 1 }) : null
     return say ? [say] : []
   })
   if (said.length === 0) return null

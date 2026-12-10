@@ -799,6 +799,21 @@ export type FlowLine = {
 /** The item's kitchen box and how many of the row's unit one holds. Null: the item has no sized box, so it is said in its unit. */
 export type FlowBox = { label: string; per: number } | null
 
+/** How many of the recipe unit make one of the unit a Not accounted for row is said in: an item the recipes count in oz is said in lb. */
+export const rowScale = (recipeUnit: string) => (recipeUnit.trim().toLowerCase() === "oz" ? 16 : 1)
+
+/**
+ * A kitchen box (`kitchenBox`, sized in the recipe unit) in the unit a Not
+ * accounted for row is said in: an oz item's rows are in lb, so its box holds
+ * per ÷ 16 of them. Null when the box is only the recipe unit itself (no
+ * sized box), so the row's amounts are said in the row's own unit, never
+ * labelled "oz". The one-item page and the Bought vs sold sheet both use it.
+ */
+export function rowBox(box: { label: string; per: number } | null, recipeUnit: string): FlowBox {
+  if (!box || box.per <= 0 || (box.per === 1 && box.label === recipeUnit)) return null
+  return { label: box.label, per: box.per / rowScale(recipeUnit) }
+}
+
 /** A menu add-on's name as the owner says it: "Mod: Chris's Way" is "Chris's Way". */
 export const dishSay = (dish: string) => dish.replace(/^mod:\s*/i, "").trim()
 

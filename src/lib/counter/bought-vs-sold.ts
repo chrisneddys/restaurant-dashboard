@@ -494,6 +494,8 @@ export type BvsRow = {
    * Facts to read, not an explanation: nothing here discounts the difference.
    */
   weekly: { bought: number[]; sold: number[]; said: string } | null
+  /** The item's recipe unit, every amount here is in ("oz"); `box.per` is in it too. */
+  unit: string
   /** The box the row's amounts are said in ("cases") and how many of the item's unit one holds, so a chart can use the same one. */
   box: { label: string; per: number }
   /** On a company "four_weeks" row: the one store whose own difference is the company's, to within a fifth. */
@@ -630,6 +632,7 @@ export function figureRow(input: {
     diff,
     basis: gap ?? diff,
     weekly: diff && !gap && input.weekly ? { ...input.weekly, said: weeklySaid(input.weekly, amount) } : null,
+    unit: item.unit,
     box: kitchenBox(item.layers, item.unit, sizeBy > 0 ? sizeBy : 1),
     mostly: null,
     rejectedBills: input.bought.rejected ?? [],
