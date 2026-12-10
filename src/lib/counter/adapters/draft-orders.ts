@@ -88,6 +88,8 @@ export type DraftRow = {
   stale: boolean
   /** The invoice name, for the item's photo. */
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   /** Whole cases to order. Null when no case size is set: the order is in `unit`. */
   cases: number | null
   /** "case" / "bag": what one of `cases` is called. */
@@ -216,6 +218,7 @@ type DraftIngredient = {
   recipeUnitsPerCase: number | null
   innerPackUnit: string | null
   innerPacksPerCase: number | null
+  photoBlobPathname: string | null
 }
 
 /** What the draft reads of on hand: the flow's, or the old engine's. */
@@ -260,6 +263,7 @@ const loadAccountIngredients = cache((accountId: string) =>
     select: {
       id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
       caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+      photoBlobPathname: true,
     },
   }),
 )
@@ -479,6 +483,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       counted,
       stale,
       rawName: ing.name,
+      hasPhoto: ing.photoBlobPathname != null,
       cases: line.cases,
       caseWord,
       orderQty: line.orderQty,

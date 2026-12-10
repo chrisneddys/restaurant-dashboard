@@ -5,6 +5,7 @@ import { SureTag } from "@/components/counter/ui"
 import {
   enoughSay, flowBarSay, flowLines, flowParts, spreadSay, type FlowBox, type FlowLine, type FlowPart, type MissingRow,
 } from "@/lib/counter/inventory-home"
+import { unitDrawingFor } from "./unit-drawings"
 
 /**
  * Where every pound of one item went between two inventories (owner-approved
@@ -17,6 +18,10 @@ import {
  * the bar piece takes its line's, and a Short answer wears the one wash
  * (`ih-wash`). In a sheet a tap opened, the CSS plays the sum from those, a
  * `--ct-dur-inv-flow` step a line; anywhere else it is drawn still.
+ *
+ * An item people cannot picture by its amount alone carries a drawing
+ * (`UNIT_DRAWINGS`): the tomato's slicer under the lines, arriving with the
+ * trim line it pictures; the sauce bag's bottles and cups above them.
  */
 export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow; from: string; to: string; unit: string; box?: FlowBox }) {
   const lines = flowLines(row, from, to, box)
@@ -26,15 +31,20 @@ export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow
   const unitCap = /^(each|ea|unit|units)$/i.test(unit.trim()) ? "" : ` · in ${unit}`
   // A bar piece arrives with the line it stands for.
   const lineOf = (k: FlowPart["key"]) => lines.findIndex((l) => (k === "logged" ? l.key === "thrown" : k === "short" ? l.key === "answer" : l.key === k))
+  const drawing = unitDrawingFor(row)
+  const trimAt = lines.findIndex((l) => l.key === "trim")
+  const drawn = drawing?.draw(row, drawing.place === "top" ? 0 : trimAt >= 0 ? trimAt : lines.length) ?? null
   return (
     <div className="ih-flow">
       <div className="ih-headrow">
         <span className="ih-cap">{from} – {to}{unitCap}</span>
         {row.rough ? <SureTag sure="rough" /> : null}
       </div>
+      {drawing?.place === "top" ? drawn : null}
       <dl className="ih-flow-lines">
         {lines.map((l, i) => <Line key={l.key} line={l} i={i} />)}
       </dl>
+      {drawing?.place === "after" ? drawn : null}
       {parts ? (
         <div className="ih-flow-bar">
           <span className="ih-flow-bar__track" role="img" aria-label={flowBarSay(row, parts)}>

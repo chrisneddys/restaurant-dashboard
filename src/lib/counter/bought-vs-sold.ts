@@ -434,6 +434,8 @@ export function kitchenQty(qty: number, layers: ReadonlyArray<Layer>, unit: stri
 export type ItemInfo = TrackedItem & {
   /** What the owner calls it. */
   name: string
+  /** An uploaded photo is served for it. */
+  hasPhoto?: boolean
   cost: number | null
   layers: Layer[]
 }
@@ -466,6 +468,8 @@ export type BvsRow = {
   ingredientId: string
   name: string
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   state: BvsState
   kind: BvsKind
   /** Why it is not `compared`, in words. Null when it is. */
@@ -618,6 +622,7 @@ export function figureRow(input: {
     ingredientId: item.ingredientId,
     name: item.name,
     rawName: item.rawName,
+    hasPhoto: item.hasPhoto ?? false,
     state,
     kind: gap ? "gap" : diff ? "four_weeks" : bought && sold ? "week" : "unknown",
     why,

@@ -216,12 +216,35 @@ export function Ring({ n, of, tone = "quiet" }: { n: number | null; of: number; 
   )
 }
 
-/** The item's photo, or a tile with its first letter when it has none. */
-export function Photo({ rawName, name, lg = false }: { rawName: string | null | undefined; name: string; lg?: boolean }) {
-  const frame = ingredientPhoto(rawName ?? name) ?? ingredientPhoto(name)
+/**
+ * The item's picture (DESIGN.md "Pictures and motion that explain" 1): the
+ * photo uploaded for the ingredient (`hasPhoto`, served from storage by its
+ * id), then the studio shot the app ships for it, then a tile with its first
+ * letter, never a blank. Decorative: the name always sits beside it. An upload
+ * the storage cannot serve falls back to the shipped shot or the letter.
+ */
+export function Photo({
+  rawName, name, ingredientId, hasPhoto = false, lg = false,
+}: { rawName: string | null | undefined; name: string; ingredientId?: string; hasPhoto?: boolean; lg?: boolean }) {
+  const [uploadFailed, setUploadFailed] = useState(false)
+  const uploaded = hasPhoto && ingredientId && !uploadFailed ? `/api/canonical-ingredients/${encodeURIComponent(ingredientId)}/photo` : null
+  const src = uploaded ?? (ingredientPhoto(rawName ?? name) ?? ingredientPhoto(name))?.thumb ?? null
   const cls = lg ? "ih-img ih-img--lg" : "ih-img"
-  if (!frame) return <span className={cls} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
-  return <span className={cls} aria-hidden="true" style={{ backgroundImage: `url(${frame.thumb})` }} />
+  if (!src) return <span className={cls} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
+  const px = lg ? 48 : 40
+  return (
+    <img
+      key={src}
+      className={cls}
+      src={src}
+      alt=""
+      width={px}
+      height={px}
+      loading="lazy"
+      decoding="async"
+      onError={uploaded ? () => setUploadFailed(true) : undefined}
+    />
+  )
 }
 
 const CLOCK = <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>

@@ -59,7 +59,8 @@ export type ItemRow = {
   layers: unknown
   canonicalIngredientId: string
   /** `category` is the supplier category ("Produce"); Not accounted for reads it to know where trim can apply. */
-  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null; category?: string | null }
+  /** `photoBlobPathname` set means an uploaded photo is served for it (the item's picture). */
+  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null; category?: string | null; photoBlobPathname?: string | null }
 }
 
 /** Once per request: the home list, the waste form and each store's report all read the same list. Read it, never change it. */
@@ -72,7 +73,7 @@ export const countItems = cache(async (accountId: string): Promise<ItemRow[]> =>
       area: true,
       layers: true,
       canonicalIngredientId: true,
-      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true } },
+      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true, photoBlobPathname: true } },
     },
   })
   const areaIdx = (a: string) => {
@@ -244,13 +245,16 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
 // Waste log
 // ---------------------------------------------------------------------------
 
-/** `rawName` is the invoice name, for the item's photo. */
-export type WasteItem = { ingredientId: string; name: string; rawName?: string; unit: string; cost: number | null; layers: Layer[] }
+/** `rawName` is the invoice name, and `hasPhoto` an uploaded photo, for the item's picture. */
+export type WasteItem = { ingredientId: string; name: string; rawName?: string; hasPhoto?: boolean; unit: string; cost: number | null; layers: Layer[] }
 export type WasteEntry = {
   id: string
+  ingredientId: string
   name: string
   /** The invoice name, for the item's photo. */
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   amount: string
   /** The reason in words ("Went bad"). */
   reason: string
@@ -308,8 +312,8 @@ const loadAdjustmentLog = cache((accountId: string) =>
     where: { store: { accountId }, occurredAt: { gte: new Date(Date.now() - 2 * WASTE_WINDOW_DAYS * DAY_MS) } },
     orderBy: { occurredAt: "desc" },
     select: {
-      id: true, storeId: true, qty: true, reason: true, note: true, occurredAt: true,
-      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true } },
+      id: true, storeId: true, qty: true, reason: true, note: true, occurredAt: true, canonicalIngredientId: true,
+      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, photoBlobPathname: true } },
     },
   }),
 )
@@ -341,8 +345,10 @@ export const loadStoreWaste = cache(async (accountId: string, storeId: string): 
   )
   const entry = (r: (typeof log)[number]): WasteEntry => ({
     id: r.id,
+    ingredientId: r.canonicalIngredientId,
     name: plainName(r.canonicalIngredient.name),
     rawName: r.canonicalIngredient.name,
+    hasPhoto: r.canonicalIngredient.photoBlobPathname != null,
     amount: showQty(r.qty, r.canonicalIngredient.recipeUnit ?? "").trim(),
     reason: wasteReasonLabel(r.reason),
     reasonId: r.reason,
@@ -378,6 +384,7 @@ export function wasteItemsOf(items: ReadonlyArray<ItemRow>): WasteItem[] {
       ingredientId: it.canonicalIngredientId,
       name: plainName(it.canonicalIngredient.name),
       rawName: it.canonicalIngredient.name,
+      hasPhoto: it.canonicalIngredient.photoBlobPathname != null,
       unit,
       cost: it.canonicalIngredient.costPerRecipeUnit,
       layers: [],

@@ -70,6 +70,7 @@
 .ih-img{flex:none;width:2.5rem;height:2.5rem;border-radius:var(--r);background:var(--chrome) center / cover no-repeat;
   display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--ink-2)}
 .ih-img--lg{width:3rem;height:3rem}
+img.ih-img{object-fit:cover}
 .ih-note{background:var(--chrome);border-radius:var(--r);padding:.75rem 1rem;display:grid;gap:.375rem}
 .ih-warnbox{background:var(--signal-wash);border-radius:var(--r);padding:.75rem 1rem;display:flex;gap:.75rem;align-items:flex-start}
 .ih-warnbox svg{flex:none;width:1.25rem;height:1.25rem;color:var(--signal-ink);margin-top:2px}
@@ -310,6 +311,25 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-flow-bar__track i[data-flow-part="short"]{background:none;border:1.5px dashed var(--ink)}
 .ih-flow-key{display:flex;flex-wrap:wrap;gap:.25rem .75rem;font-size:.75rem;color:var(--ink-2)}
 .ih-flow-key [data-k="sold"],.ih-flow-key [data-k="short"]{color:var(--ink);font-weight:700}
+/* A unit drawn (DESIGN.md "Pictures and motion that explain" 4): one tomato
+   through the slicer, a sauce bag as bottles and cups. Drawn still it is the
+   answer: slices apart, the two ends dropped. */
+.ih-draw{margin:0;display:flex;align-items:center;gap:.75rem;background:var(--paper);border-radius:var(--r);padding:.5rem .75rem;min-width:0}
+.ih-draw__svg{flex:0 1 12.5rem;width:12.5rem;min-width:0;height:auto;overflow:visible}
+.ih-draw__say{font-size:.875rem;line-height:1.3;min-width:0}
+.ih-draw__quiet{color:var(--ink-2)}
+.ih-slicer__flesh{fill:var(--accent);opacity:.85}
+.ih-slicer__rind{fill:var(--ink-3)}
+.ih-slicer__end{transform:translateY(8px)}
+.ih-bag{justify-content:space-between}
+.ih-bag__step{flex:1;display:flex;align-items:center;gap:.5rem;min-width:0}
+.ih-bag__eq{color:var(--ink-2)}
+.ih-bag__cell{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;min-width:0}
+.ih-bag__cell b{font-size:.875rem}
+.ih-bag__cell .ih-draw__quiet{font-size:.75rem}
+.ih-bag__body{fill:var(--ink-3)}
+.ih-bag__cap{fill:var(--ink-2)}
+.ih-bag__sauce{fill:var(--accent);opacity:.85}
 
 /* ---------- the store bar ---------- */
 /* A name never breaks inside a word: each column is at least its longest
@@ -360,6 +380,11 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-sheet[data-fresh] .ih-flow-line{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
 .ih-sheet[data-fresh] .ih-flow-bar__track i{animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
 .ih-sheet[data-fresh] .ih-wash::before{animation:ih-wash var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+/* A drawing plays from its place in the sum (`--at`): the tomato's slices part
+   from a whole tomato, then its ends drop; the bag's equivalents rise in turn. */
+.ih-sheet[data-fresh] .ih-slicer__piece{animation:ih-part var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--at,0) * var(--ct-dur-inv-flow))}
+.ih-sheet[data-fresh] .ih-slicer__end{animation:ih-drop var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--at,0) * var(--ct-dur-inv-flow) + var(--ct-dur-grow))}
+.ih-sheet[data-fresh] .ih-bag__cell{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc((var(--at,0) + var(--j,0) * 2 + 1) * var(--ct-dur-inv-flow))}
 @keyframes ih-rise{from{opacity:0;transform:translateY(8px)}}
 @keyframes ih-wash{from{opacity:0}40%{opacity:1}to{opacity:0}}
 @keyframes ih-grow-x{from{transform:scaleX(0)}}
@@ -368,6 +393,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 @keyframes ih-pulse{50%{opacity:.55}}
 @keyframes ih-sheet{from{opacity:0;transform:translateY(16px)}}
 @keyframes ih-fade{from{opacity:0}}
+@keyframes ih-part{from{transform:translateX(var(--dx,0))}}
+@keyframes ih-drop{from{transform:none}}
 
 /* ---------- the desk sheet: a dialog, centred ---------- */
 dialog.ih-dialog{position:fixed;inset:0;width:100vw;height:100dvh;display:none;align-items:center;justify-content:center;padding:1.5rem;background:var(--scrim);
@@ -428,5 +455,6 @@ dialog.ih-dialog[open]{display:flex}
   [data-fresh] .ih-ax i,[data-fresh] .ih-bar__track i,[data-fresh] .ih-days__bar i,
   [data-fresh] .ih-cols i,.ih-sheet[data-fresh] .ih-cols i,
   .ih-sheet[data-fresh] .ih-flow-line,.ih-sheet[data-fresh] .ih-flow-bar__track i,.ih-sheet[data-fresh] .ih-wash::before,
+  .ih-sheet[data-fresh] .ih-slicer__piece,.ih-sheet[data-fresh] .ih-slicer__end,.ih-sheet[data-fresh] .ih-bag__cell,
   dialog.ih-dialog,.ih-dialog__panel{animation:none}
 }

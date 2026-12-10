@@ -36,7 +36,7 @@ export function weekBoard(kind: "mixed" | "all done" | "none started" | "sunday"
 }
 
 const row = (id: string, name: string, over: Partial<DraftRow> = {}): DraftRow => ({
-  id, name, rawName: name.toLowerCase(), unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true,
+  id, name, rawName: name.toLowerCase(), hasPhoto: false, unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true,
   order: "6 cases", caseNote: "1 case = 27 each", needCaseSize: false, how: "Use 300 each over 5 days", dollars: 168, partial: false,
   counted: "Inventory done today", stale: false, cases: 6, caseWord: "case", orderQty: 162, eachDollars: 28, daysLeft: 0.4, ...over,
 })
@@ -79,6 +79,7 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
 export function missingRow(r: Pick<MissingRow, "ingredientId" | "name" | "rawName" | "unit" | "expected" | "found" | "dollars" | "linked" | "untold"> & Partial<MissingRow>): MissingRow {
   const sold = r.linked ? 10 : 0
   return {
+    hasPhoto: false,
     start: (r.expected ?? r.found) + sold, cameIn: 0, rough: false, sold, trim: { state: "not_measured" }, trimApplies: false, thrownOut: 0, otherLogged: 0,
     withinSpread: null, spread: null, trimNote: null, enough: null, ...r,
   }
@@ -113,7 +114,7 @@ export function missingBoard(kind: "one store" | "none" | "two stores" = "one st
 }
 
 const entry = (id: string, name: string, storeId: string, reasonId: string, reason: string, dollars: number | null, at: string): WasteEntry => ({
-  id, name, rawName: name.toLowerCase(), amount: "2 lb", reason, reasonId, when: "Tue 4:10 PM", at, storeId, dollars, note: id === "w1" ? "Fell off the rack" : null,
+  id, ingredientId: `i_${name.toLowerCase().replace(/\W+/g, "_")}`, name, rawName: name.toLowerCase(), hasPhoto: false, amount: "2 lb", reason, reasonId, when: "Tue 4:10 PM", at, storeId, dollars, note: id === "w1" ? "Fell off the rack" : null,
 })
 
 export function wasteBoard(kind: "never" | "quiet week" | "logged" | "no list" = "never"): WasteBoard {

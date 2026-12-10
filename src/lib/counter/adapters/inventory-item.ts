@@ -108,7 +108,7 @@ export type ItemView = SwitcherData & {
   /** "all", or the id of the store shown. */
   view: string
   /** Null when the id is not an item on this account's count list. */
-  item: { id: string; name: string; fullName: string; unit: string; areas: string } | null
+  item: { id: string; name: string; fullName: string; hasPhoto: boolean; unit: string; areas: string } | null
   one: ItemOne | null
   /** The same item at every store, in one unit. */
   byStore: ItemStoreBar[]
@@ -234,7 +234,7 @@ export function getInventoryItemSectionPromises(opts: {
         return {
           ...switcher,
           view,
-          item: { id: ingredientId, name: plainName(ing.name), fullName: ing.name, unit, areas: areas.join(" · ") },
+          item: { id: ingredientId, name: plainName(ing.name), fullName: ing.name, hasPhoto: ing.photoBlobPathname != null, unit, areas: areas.join(" · ") },
           one,
           byStore,
           across: whole.length

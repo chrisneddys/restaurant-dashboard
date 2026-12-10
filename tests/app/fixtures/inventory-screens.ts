@@ -46,7 +46,7 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
   const base: ItemView = {
     ...switcher,
     view: kind === "all" || kind === "gone" ? "all" : kind === "one" || kind === "untold" ? HW.id : GL.id,
-    item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", unit: "lb", areas: "Refrigeration" },
+    item: kind === "gone" ? null : { id: "i_beef", name: "Ground beef", fullName: "ground beef fine grnd 73/27 creekstone", hasPhoto: false, unit: "lb", areas: "Refrigeration" },
     one: null,
     byStore: [
       { ...GL, qty: null, amount: null, typed: null, day: null, state: "not_counted", stateText: SHELF_STATE_LABEL.not_counted, why: "not_counted", skip: true, older: false },
@@ -72,7 +72,7 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
       unit: "each", start: 400, cameIn: 1000, sold: 2703, thrownOut: 0,
       expected: -1303, found: 2100, dollars: -135.45, untold: true,
     })
-    base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", unit: "each", areas: "Dry storage" }
+    base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", hasPhoto: false, unit: "each", areas: "Dry storage" }
     base.one = {
       store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
       counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],

@@ -242,7 +242,7 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
   let wasteEntries = 0
   for (const [id, f] of flows) {
     const ing = ingredient.get(id)
-    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, ing.category ?? null, f) : null
+    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, ing.category ?? null, f, ing.photoBlobPathname != null) : null
     if (!row) continue
     rows.push(row)
     wasteEntries += f.thrownEntries
@@ -256,7 +256,7 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
  * without a size) has a start and an end to compare. An item the recipes
  * count in oz is shown in lb, every amount; dollars are worked out first.
  */
-function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow): MissingRow | null {
+function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow, hasPhoto: boolean): MissingRow | null {
   if (f.start === null || f.end === null) return null
   const k = rowScale(recipeUnit)
   const shown = (n: number | null) => (n === null ? null : n / k)
@@ -266,6 +266,7 @@ function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string,
     ingredientId,
     name: plainName(rawName),
     rawName,
+    hasPhoto,
     unit: k === 16 ? "lb" : recipeUnit,
     expected: shown(expected),
     found: f.end / k,

@@ -62,7 +62,7 @@ function Item({ data }: { data: ItemView }) {
       <ScreenSays meta={one ? one.store.name : "All stores"} />
       <div>
         <Rise className="ih-sheet__top">
-          <Photo rawName={item.fullName} name={item.name} lg />
+          <Photo rawName={item.fullName} name={item.name} ingredientId={item.id} hasPhoto={item.hasPhoto} lg />
           <div className="ih-sheet__toptext">
             <h3 className="ih-t20">{item.name}</h3>
             <span className="ih-t14">{item.areas}</span>

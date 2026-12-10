@@ -603,6 +603,8 @@ export type MissingRow = {
   ingredientId: string
   name: string
   rawName: string
+  /** An uploaded photo is served for the item. */
+  hasPhoto: boolean
   unit: string
   /** What should be on the shelf. Null when came in or sold is not known (`untold`). */
   expected: number | null
@@ -1014,11 +1016,12 @@ export function wasteGrid(board: WasteBoard): Array<{ id: string; name: string; 
 }
 
 /** The items thrown out most, by dollars, each with the reason most of it went under. */
-export function wasteTop(list: ReadonlyArray<WasteEntry>, n = 3): Array<{ name: string; rawName: string; dollars: number; mostly: string }> {
-  const by = new Map<string, { name: string; rawName: string; dollars: number; reasons: Map<string, number> }>()
+type WasteTopItem = Pick<WasteEntry, "ingredientId" | "name" | "rawName" | "hasPhoto"> & { dollars: number }
+export function wasteTop(list: ReadonlyArray<WasteEntry>, n = 3): Array<WasteTopItem & { mostly: string }> {
+  const by = new Map<string, WasteTopItem & { reasons: Map<string, number> }>()
   for (const e of list) {
     if (e.dollars === null) continue
-    const cur = by.get(e.name) ?? { name: e.name, rawName: e.rawName, dollars: 0, reasons: new Map<string, number>() }
+    const cur = by.get(e.name) ?? { ingredientId: e.ingredientId, name: e.name, rawName: e.rawName, hasPhoto: e.hasPhoto, dollars: 0, reasons: new Map<string, number>() }
     cur.dollars += e.dollars
     cur.reasons.set(e.reason, (cur.reasons.get(e.reason) ?? 0) + e.dollars)
     by.set(e.name, cur)
@@ -1026,7 +1029,7 @@ export function wasteTop(list: ReadonlyArray<WasteEntry>, n = 3): Array<{ name: 
   return [...by.values()]
     .sort((a, b) => b.dollars - a.dollars)
     .slice(0, n)
-    .map((x) => ({ name: x.name, rawName: x.rawName, dollars: x.dollars, mostly: `mostly ${[...x.reasons].sort((a, b) => b[1] - a[1])[0][0].toLowerCase()}` }))
+    .map((x) => ({ ingredientId: x.ingredientId, name: x.name, rawName: x.rawName, hasPhoto: x.hasPhoto, dollars: x.dollars, mostly: `mostly ${[...x.reasons].sort((a, b) => b[1] - a[1])[0][0].toLowerCase()}` }))
 }
 
 /** "Fries, dropped, 1 case": one waste entry in words. */

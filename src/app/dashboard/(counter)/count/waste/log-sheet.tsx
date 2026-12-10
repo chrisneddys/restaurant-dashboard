@@ -119,7 +119,7 @@ export function LogSheet({
           <div className="ih-picks" role="group" aria-labelledby="ih-log-what">
             {tiles.map((i) => (
               <button key={i.ingredientId} type="button" className="ih-pick" aria-pressed={pick === i.ingredientId} onClick={() => { setPick(i.ingredientId); setLayer(0); setSaid(null) }}>
-                <Photo rawName={i.rawName} name={i.name} />
+                <Photo rawName={i.rawName} name={i.name} ingredientId={i.ingredientId} hasPhoto={i.hasPhoto} />
                 {i.name}
               </button>
             ))}

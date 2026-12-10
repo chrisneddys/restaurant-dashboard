@@ -168,6 +168,7 @@ export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs>
           select: {
             id: true, name: true, recipeUnit: true, costPerRecipeUnit: true,
             caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true,
+            photoBlobPathname: true,
           },
         },
       },
@@ -205,6 +206,7 @@ export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs>
       ingredientId: ing.id,
       rawName: ing.name,
       name: plainName(ing.name),
+      hasPhoto: ing.photoBlobPathname != null,
       unit: ing.recipeUnit,
       cost: ing.costPerRecipeUnit,
       layers: layersFor(ci.layers, ing.recipeUnit),

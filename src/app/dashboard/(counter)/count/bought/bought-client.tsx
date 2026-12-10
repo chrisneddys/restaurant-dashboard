@@ -179,7 +179,7 @@ function ItemRow({ row: r, marked, top, i, onOpen }: { row: BvsRow; marked: bool
   const d = marked ? null : (r.basis?.dollars ?? null)
   return (
     <button type="button" className="ih-item" onClick={onOpen} aria-haspopup="dialog">
-      <Photo rawName={r.rawName} name={r.name} />
+      <Photo rawName={r.rawName} name={r.name} ingredientId={r.ingredientId} hasPhoto={r.hasPhoto} />
       <span className="ih-row__main">
         <b className="ih-t16">{r.name}</b>
         {d !== null ? (
@@ -229,7 +229,7 @@ function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView
     </span>
   )
   return (
-    <Sheet open={row !== null} onClose={onClose} title={r.name} lead={<Photo rawName={r.rawName} name={r.name} lg />} sub={sub}>
+    <Sheet open={row !== null} onClose={onClose} title={r.name} lead={<Photo rawName={r.rawName} name={r.name} ingredientId={r.ingredientId} hasPhoto={r.hasPhoto} lg />} sub={sub}>
       <div className="ih-headrow">
         <span className="ih-cap">{r.box.label}, by store</span>
         {charted ? (

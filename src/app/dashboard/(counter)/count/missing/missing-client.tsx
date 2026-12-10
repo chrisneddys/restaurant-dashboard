@@ -164,7 +164,7 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
               const noTrim = trimUnmeasured(r)
               return (
                 <Link key={r.ingredientId} className="ih-row" href={to(`/dashboard/count/item/${r.ingredientId}`, { store: store.id })}>
-                  <Photo rawName={r.rawName} name={r.name} />
+                  <Photo rawName={r.rawName} name={r.name} ingredientId={r.ingredientId} hasPhoto={r.hasPhoto} />
                   <div className="ih-row__main">
                     <b className="ih-t16">{r.name}</b>
                     {/* Trim not measured stands in for the working, as the mock-up has it; the item page has the sum. */}
