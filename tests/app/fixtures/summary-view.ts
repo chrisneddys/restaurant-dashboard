@@ -32,9 +32,16 @@ export function summaryView(input: {
   const bill = (storeId: string, i: number, qty: number, extra: Partial<BillLine> = {}): BillLine => ({
     invoiceId: `inv_${storeId}_${i}`, storeId, ingredientId: `i${i}`, day: "2026-11-24", qty, spend: qty, status: "counted", label: "Sysco, 24 Nov", ...extra,
   })
+  const four = input.weeks === 4
+  // Over four weeks a bill a week, as deliveries come; one week's bills land on its Tuesday.
+  // Hollywood's onions have one invoice in the four weeks, so the list marks them "invoices missing".
+  const weekly = (storeId: string, i: number, qty: number): BillLine[] =>
+    four && !(storeId === HW && i === 6)
+      ? ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24"].map((day, k) => bill(storeId, i, qty / 4, { invoiceId: `inv_${storeId}_${i}_${k}`, day }))
+      : [bill(storeId, i, qty)]
   const bills: BillLine[] = [
-    ...ITEMS.map((_, i) => bill(HW, i, 100 + i * 10)),
-    bill(GL, 0, 50),
+    ...ITEMS.flatMap((_, i) => weekly(HW, i, 100 + i * 10)),
+    ...weekly(GL, 0, 50),
     ...(input.unchecked
       ? [
           bill(HW, 0, 480, { invoiceId: "waiting", status: "waiting", spend: 852 }),
@@ -49,7 +56,6 @@ export function summaryView(input: {
         { id: "c1", storeId: HW, at: new Date("2026-11-30T08:10:00Z"), by: "Maria", lines: line(30) },
       ]
     : []
-  const four = input.weeks === 4
   const span = buildSpan({
     items: ITEMS, stores: [{ id: GL, name: "Glendale" }, { id: HW, name: "Hollywood" }],
     from: four ? new Date("2026-11-02T12:00:00Z") : FROM, to: TO,
