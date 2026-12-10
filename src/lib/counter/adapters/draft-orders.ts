@@ -14,6 +14,7 @@ import { countedAgo } from "@/lib/counter/counted-ago"
 import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { classify, guardSection, type StreamedSections } from "./types"
+import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -22,6 +23,22 @@ import type { SectionData } from "@/lib/counter/section-data"
  * week's count" (`Store.draftSkipCount`) drafts as if the last 7 days' counts
  * never happened, rolling on hand forward from the count before. The arithmetic is
  * `draftLine` in `draft-orders.ts`; this file only gathers its inputs.
+ *
+ * What is left and how fast it goes come from the item flow
+ * (`loadItemFlows`, Inventory's own figures), from the store's last finished
+ * inventory to now: on hand is start + came in − sold − trim − logged, and
+ * the daily rate is sold + trim a day. The rate is read over at least a week
+ * (`RATE_MIN_DAYS`): from the last inventory when it is that old, else from
+ * the newest one that is, to now. An inventory finished this evening has no
+ * sales after it yet, and a rate read over those hours would order nothing.
+ * Sold there is every order line and add-on through the recipes, so an "Add
+ * Tomato", a halal swap and a measured trim all reach the order. An item the flow cannot
+ * read keeps the old name-based reading (`runningOnHandFromContext`, and the
+ * forecast or recent-sales rate): one never on that inventory, or entered
+ * there with a box of no size (no start), or with no bills on file or a line
+ * that will not convert (came in unknown), or in no recipe (sold unknown).
+ * Bills not checked yet count as came in, as everywhere else; the figure is
+ * then rough, and rough is fine to order from, so it is not said here.
  *
  * Tenancy: `loadStoreDraft` is the one way in, and it reads the store by
  * `id` AND `accountId` before anything else: the inventory context it then
@@ -34,6 +51,12 @@ const DAY_MS = 86_400_000
 const FORECAST_DAYS = 14
 /** Used when a vendor has too few invoices to measure. Said on the line. */
 const FALLBACK_LEAD_DAYS = 3
+/**
+ * The use rate is read over at least this many days: every weekday once. An
+ * inventory younger than this is not where the rate starts from; the newest
+ * one at least this old is.
+ */
+const RATE_MIN_DAYS = 7
 /** Past this many days since the last count, a line says the count was skipped. */
 export const STALE_COUNT_DAYS = 7
 /** "Skip this week's count" ignores counts newer than this. */
@@ -196,17 +219,23 @@ type DraftIngredient = {
   innerPacksPerCase: number | null
 }
 
+/** What the draft reads of on hand: the flow's, or the old engine's. */
+type OnHandRead = Pick<RunningOnHandResult, "baseAt" | "onHand" | "partial">
+
+/** Where the use rate came from: the flow over so many days, the forecast, or the old engine's recent sales. */
+type RateFrom = { flowDays: number } | "forecast" | "recent"
+
 /** One ingredient, as far as it can be read without knowing how long the order should last. */
 type IngredientRead = {
   ing: DraftIngredient
-  useForecast: boolean
+  rateFrom: RateFrom
   series: number[]
   tailRate: number
   vendorRaw: string | null
   /** The vendor's measured delivery time; undefined when there are too few invoices. */
   measured: number | undefined
   /** The count rolled forward. Null only when nothing uses the item and it has no count. */
-  oh: RunningOnHandResult | null
+  oh: OnHandRead | null
 }
 
 type DraftInputs = {
@@ -253,7 +282,30 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const skip = store.draftSkipCount
   const countsBefore = skip ? new Date(asOf.getTime() - SKIP_WINDOW_DAYS * DAY_MS) : null
 
-  const [ingredients, leadRows, liveCtx, vendorLines, olderCounts] = await Promise.all([
+  // The store's last finished inventory (before the skipped week, with the
+  // skip on), and each item's flow from it to now: on hand. The rate's flow
+  // starts at the newest inventory at least a week old, which is the same one
+  // unless the last is younger; only then is a second flow read.
+  const finishedBy = (before: Date, strictly: boolean) =>
+    prisma.stockCount.findFirst({
+      where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: strictly ? { lt: before } : { lte: before } },
+      orderBy: { countedAt: "desc" },
+      select: { id: true, countedAt: true },
+    })
+  const rateBefore = new Date(asOf.getTime() - RATE_MIN_DAYS * DAY_MS)
+  const flowFrom = (c: { id: string; countedAt: Date }) =>
+    loadItemFlows({ accountId, storeId, from: { countId: c.id, at: c.countedAt }, to: { at: asOf } }).then((flows) => ({ at: c.countedAt, flows }))
+  const flowRead = Promise.all([
+    countsBefore ? finishedBy(countsBefore, true) : finishedBy(asOf, false),
+    finishedBy(rateBefore, false),
+  ]).then(async ([last, rateStart]) => {
+    if (!last) return null
+    const onHand = flowFrom(last)
+    const rate = !rateStart || rateStart.id === last.id ? onHand : flowFrom(rateStart)
+    return { onHand: await onHand, rate: await rate }
+  })
+
+  const [ingredients, leadRows, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
     loadAccountIngredients(accountId),
     loadLeadTimes(accountId),
     // Skipping swaps in counts older than the store's last ones, so the
@@ -280,7 +332,9 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
           select: { canonicalIngredientId: true, qtyInRecipeUnit: true, stockCount: { select: { countedAt: true } } },
         })
       : Promise.resolve(null),
+    flowRead,
   ])
+  const flowOf = flowReader(flow, asOf)
   // Skipping swaps only the starting count. Invoices, sales and waste after it
   // are then rolled forward by the same `runningOnHandFromContext`.
   let ctx = liveCtx
@@ -300,7 +354,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const forecast = await computeForecastShapedDepletion({
     accountId,
     storeIds: [storeId],
-    ingredientIds: ingredients.map((i) => i.id),
+    // Only the items the flow cannot rate need the forecast.
+    ingredientIds: ingredients.filter((i) => !flowOf(i.id)).map((i) => i.id),
     from,
     days: FORECAST_DAYS,
   })
@@ -314,17 +369,29 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const rows: IngredientRead[] = []
   const reads = new Map<string, DraftRead>()
   for (const ing of ingredients) {
-    const shaped = forecast.get(ing.id)
-    const flat = dailyDepletionRateFromContext(ctx, ing)
-    const useForecast = shaped != null && shaped.totalQty > 0
-    const series = useForecast ? shaped.days.map((d) => d.qty) : []
-    const tailRate = useForecast ? shaped.meanPerDay : flat.ratePerDay
+    const f = flowOf(ing.id)
+    let rateFrom: RateFrom
+    let series: number[] = []
+    let tailRate: number
+    if (f) {
+      rateFrom = { flowDays: f.days }
+      tailRate = f.ratePerDay
+    } else {
+      const shaped = forecast.get(ing.id)
+      const useForecast = shaped != null && shaped.totalQty > 0
+      rateFrom = useForecast ? "forecast" : "recent"
+      series = useForecast ? shaped.days.map((d) => d.qty) : []
+      tailRate = useForecast ? shaped.meanPerDay : dailyDepletionRateFromContext(ctx, ing).ratePerDay
+    }
     const vendorRaw = vendorOf.get(ing.id) ?? null
     // Nothing on the menu uses it, by forecast or by recent sales: there is no
     // sales-based reason to order it, so it is left to the owner. The shelf
     // views still read what is on hand (a delivery since a counted zero means
     // it is no longer out); only a counted item is worth that walk.
-    const oh = tailRate > 0 || ctx.lastCountByIngredient.has(ing.id) ? runningOnHandFromContext(ctx, ing) : null
+    const oh: OnHandRead | null =
+      f && f.onHand !== null ? { baseAt: f.at, onHand: f.onHand, partial: false }
+      : tailRate > 0 || ctx.lastCountByIngredient.has(ing.id) ? runningOnHandFromContext(ctx, ing)
+      : null
     reads.set(ing.id, {
       onHand: oh && oh.baseAt !== null ? oh.onHand : null,
       countedAt: oh?.baseAt ?? null,
@@ -332,7 +399,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     })
     rows.push({
       ing,
-      useForecast,
+      rateFrom,
       series,
       tailRate,
       vendorRaw,
@@ -342,6 +409,31 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   }
   return { asOf, skip, countsBefore, from, soldToday, rows, reads }
 })
+
+type Flow = { at: Date; flows: Map<string, LoadedItemFlow> }
+
+/**
+ * One item's reading from the flows: on hand now from the last inventory
+ * (null when the flow cannot say) and sold + trim a day over the rate's
+ * window. Null when the rate's flow has no sold for it (not on the list, in
+ * no recipe), or there is no inventory to start from: the old engine reads it
+ * then.
+ */
+function flowReader(
+  flow: { onHand: Flow; rate: Flow } | null,
+  asOf: Date,
+): (id: string) => { at: Date; onHand: number | null; ratePerDay: number; days: number } | null {
+  if (!flow) return () => null
+  // At least a day, for a store whose only inventory is hours old.
+  const days = Math.max(1, (asOf.getTime() - flow.rate.at.getTime()) / DAY_MS)
+  return (id) => {
+    const r = flow.rate.flows.get(id)
+    if (!r || r.sold === null) return null
+    // Sold is known, so a measured trim's amount is too; an unmeasured trim takes nothing.
+    const trim = r.trim.state === "measured" ? (r.trim.qty ?? 0) : 0
+    return { at: flow.onHand.at, onHand: flow.onHand.flows.get(id)?.onHandNow ?? null, ratePerDay: (r.sold + trim) / days, days }
+  }
+}
 
 /** The draft itself, for one "how long should it last". Arithmetic only: no query. */
 function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
@@ -354,7 +446,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
   const stock: StockRow[] = []
   let covered = 0
 
-  for (const { ing, useForecast, series, tailRate, vendorRaw, measured, oh } of inputs.rows) {
+  for (const { ing, rateFrom, series, tailRate, vendorRaw, measured, oh } of inputs.rows) {
     // No use rate: nothing to draft. Its on-hand reading is in `reads`.
     if (!(tailRate > 0) || !oh) continue
     const unit = ing.recipeUnit ?? ""
@@ -374,7 +466,10 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     const lead = measured != null ? `Arrives in about ${q(measured)} days` : `Delivery time not measured yet, ${FALLBACK_LEAD_DAYS} days used`
     const perCase = ing.recipeUnitsPerCase
     const caseWord = (ing.caseUnit ?? "case").toLowerCase() === "cs" ? "case" : (ing.caseUnit ?? "case").toLowerCase()
-    const basis = useForecast ? "store's 14-day sales forecast × recipes" : "recent sales × recipes"
+    const basis =
+      rateFrom === "forecast" ? "store's 14-day sales forecast × recipes"
+      : rateFrom === "recent" ? "recent sales × recipes"
+      : `last ${Math.round(rateFrom.flowDays)} days' sales × recipes, add-ons and trim in`
     const rowOf = (line: ReturnType<typeof draftLine>, onHand: number, extra: Pick<DraftRow, "when" | "urgent" | "daysLeft" | "how"> & { out?: true }): DraftRow => ({
       id: ing.id,
       name: plainName(ing.name),

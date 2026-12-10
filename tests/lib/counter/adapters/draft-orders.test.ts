@@ -1,0 +1,244 @@
+// To order — what is left and how fast it goes, from the item flow.
+//
+// On hand is `loadItemFlows`' open end from the store's last finished
+// inventory to now: start + came in − sold − trim − logged, where sold is
+// every order line and add-on through the recipes, so an "Add Tomato" and a
+// halal swap reach it. The daily rate is sold + trim a day, read over at least
+// a week: from the newest inventory that old when the last one is younger. The
+// old name-based engine (the inventory context, mocked here to see nothing
+// the menu names don't) is only the fallback for an item the flow cannot
+// read: never on that inventory, or no bills on file.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+
+const h = vi.hoisted(() => ({ loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn(), forecast: vi.fn() }))
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    store: { findFirst: vi.fn() },
+    stockCount: { findFirst: vi.fn() },
+    vendorLeadTime: { findMany: vi.fn() },
+    countItem: { findMany: vi.fn() },
+    stockCountLine: { findMany: vi.fn() },
+    inventoryAdjustment: { findMany: vi.fn() },
+    canonicalIngredient: { findMany: vi.fn() },
+    recipe: { findMany: vi.fn() },
+    otterItemMapping: { findMany: vi.fn() },
+    otterSubItemMapping: { findMany: vi.fn() },
+    invoiceLineItem: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
+  },
+}))
+vi.mock("@/lib/inventory/store-inventory-context", () => ({
+  loadStoreInventoryContext: h.loadContext,
+  runningOnHandFromContext: h.onHand,
+  dailyDepletionRateFromContext: h.rate,
+}))
+vi.mock("@/lib/inventory/forecast-depletion", () => ({ computeForecastShapedDepletion: h.forecast }))
+
+import { prisma } from "@/lib/prisma"
+import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
+
+const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
+
+const ACCOUNT = "acc_1"
+const HW = "s_hw"
+const DAY_MS = 86_400_000
+// The last finished inventory: Monday 23 Nov, 12:30 am in Los Angeles. Now is seven days on.
+const OPEN = new Date("2026-11-23T08:30:00Z")
+const NOW = new Date(OPEN.getTime() + 7 * DAY_MS)
+
+const ing = (id: string, name: string, recipeUnit: string, cost: number | null, perCase: number | null) => ({
+  id, name, recipeUnit, costPerRecipeUnit: cost, caseUnit: "CS", recipeUnitsPerCase: perCase, innerPackUnit: null, innerPacksPerCase: null,
+})
+const TOMATO = ing("tomato", "imported fresh tomato bulk 5x6", "lb", 1.6, 25)
+const HALAL = ing("halal", "ground beef 73/27 halal creekstone", "lb", 5, 10)
+const BEEF = ing("beef", "ground beef fine grnd", "lb", 4, 10)
+
+const bill = (id: string, day: string, quantity: number) => ({
+  canonicalIngredientId: id, quantity, unit: "LB", extendedPrice: 100, unitPrice: 10,
+  invoice: { id: `inv_${id}_${day}`, storeId: HW, invoiceDate: new Date(`${day}T00:00:00Z`), status: "MATCHED", vendorName: "Sysco" },
+})
+
+type Line = { stockCountId: string; canonicalIngredientId: string; qtyInRecipeUnit: number }
+let lines: Line[] = []
+let bills: ReturnType<typeof bill>[] = []
+let sold: Array<{ storeId: string; seg: number; canceled: boolean; name: string; qty: number }> = []
+let addOns: Array<{ storeId: string; seg: number; canceled: boolean; parentName: string; skuId: string | null; name: string; subHeader: string | null; uses: number }> = []
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(NOW)
+  vi.clearAllMocks()
+  lines = [
+    { stockCountId: "c0", canonicalIngredientId: "tomato", qtyInRecipeUnit: 25 },
+    { stockCountId: "c0", canonicalIngredientId: "halal", qtyInRecipeUnit: 10 },
+  ]
+  bills = [bill("tomato", "2026-11-24", 75), bill("halal", "2026-11-24", 20), bill("beef", "2026-11-24", 50)]
+  sold = []
+  addOns = []
+
+  asMock(prisma.store.findFirst).mockImplementation(async (args: { where: { id: string; accountId: string } }) =>
+    args.where.id === HW && args.where.accountId === ACCOUNT ? { draftSkipCount: false } : null,
+  )
+  asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c0", countedAt: OPEN })
+  asMock(prisma.vendorLeadTime.findMany).mockResolvedValue([])
+  asMock(prisma.countItem.findMany).mockResolvedValue([TOMATO, HALAL, BEEF].map((i) => ({ layers: [], canonicalIngredient: i })))
+  // Two reads of the account's ingredients: the draft's list, and the flow's trims (only listed items).
+  asMock(prisma.canonicalIngredient.findMany).mockImplementation(async (args: { where: Record<string, unknown> }) =>
+    "countItems" in args.where
+      ? [{ id: "tomato", yieldFactor: 0.77, yieldMeasuredAt: new Date("2026-11-01T00:00:00Z"), yieldSpread: 0.08, yieldNote: null }]
+      : [TOMATO, HALAL, BEEF],
+  )
+  asMock(prisma.recipe.findMany).mockResolvedValue([
+    { id: "r_double", itemName: "Double Slider", ingredients: [{ quantity: 3.4, unit: "oz", canonicalIngredientId: "beef", componentRecipeId: null }] },
+    { id: "r_salad", itemName: "Side Salad", ingredients: [{ quantity: 0.1, unit: "lb", canonicalIngredientId: "tomato", componentRecipeId: null }] },
+    { id: "r_add_tomato", itemName: "Mod: Add Tomato", ingredients: [{ quantity: 0.039, unit: "lb", canonicalIngredientId: "tomato", componentRecipeId: null }] },
+    { id: "r_halal", itemName: "Halal Meat", ingredients: [] },
+  ])
+  asMock(prisma.otterItemMapping.findMany).mockResolvedValue([
+    { storeId: HW, otterItemName: "Signature Double", recipeId: "r_double" },
+    { storeId: HW, otterItemName: "Side Salad", recipeId: "r_salad" },
+  ])
+  asMock(prisma.otterSubItemMapping.findMany).mockResolvedValue([
+    { storeId: HW, skuId: "sku_chris", recipeId: "r_add_tomato" },
+    { storeId: HW, skuId: "sku_halal", recipeId: "r_halal" },
+  ])
+  // The flow's bills carry a date window; the draft's vendor lookup does not.
+  asMock(prisma.invoiceLineItem.findMany).mockImplementation(async (args: { where: { invoice: Record<string, unknown> } }) =>
+    "invoiceDate" in args.where.invoice ? bills : [],
+  )
+  asMock(prisma.stockCountLine.findMany).mockImplementation(async (args: { where: { stockCountId?: { in: string[] } } }) =>
+    lines.filter((l) => args.where.stockCountId?.in.includes(l.stockCountId)),
+  )
+  asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([])
+  asMock(prisma.$queryRaw).mockImplementation(async (strings: TemplateStringsArray) =>
+    strings.join("?").includes("OtterOrderSubItem") ? addOns : sold,
+  )
+
+  // The name-based engine: it sees no use of anything here (no "Add Tomato",
+  // no halal swap) and rolls the count forward untouched.
+  h.loadContext.mockResolvedValue({ sales: [], lastCountByIngredient: new Map() })
+  h.rate.mockReturnValue({ ratePerDay: 0 })
+  h.onHand.mockReturnValue({ baseAt: null, baseQty: 0, onHand: 0, partial: false })
+  h.forecast.mockResolvedValue(new Map())
+})
+
+const draft = () => loadStoreDraft(ACCOUNT, HW, 4)
+const stockOf = async (id: string) => (await draft()).stock.find((r) => r.id === id)
+
+describe("To order · on hand from the item flow", () => {
+  it("tomato on hand subtracts trim", async () => {
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }]
+    const d = await draft()
+    // 10 lb sold, trimmed at 0.77 measured: 10 × (1/0.77 − 1) lb more came off the shelf.
+    const trim = 10 * (1 / 0.77 - 1)
+    const left = 25 + 75 - 10 - trim
+    expect(d.reads.get("tomato")!.onHand).toBeCloseTo(left, 9)
+    expect(d.reads.get("tomato")!.countedAt).toEqual(OPEN)
+    const row = d.stock.find((r) => r.id === "tomato")!
+    expect(row.onHand).toBe("87 lb")
+    // The rate is sold + trim over the seven days since the inventory.
+    expect(row.perDay).toBe(`${Math.round(((10 + trim) / 7) * 10) / 10} lb`)
+    expect(row.daysLeft).toBeCloseTo(left / ((10 + trim) / 7), 6)
+    expect(row.counted).toBe("Inventory done 7 days ago")
+  })
+
+  it("Add Tomato on Chris's Way reduces tomato on hand", async () => {
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 1180 }]
+    const without = (await draft()).reads.get("tomato")!.onHand!
+    addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_chris", name: "Chris's Way", subHeader: null, uses: 1180 }]
+    const withTomato = (await draft()).reads.get("tomato")!.onHand!
+    // 0.039 lb a burger on the plate, 0.039 ÷ 0.77 off the shelf.
+    expect(without - withTomato).toBeCloseTo((1180 * 0.039) / 0.77, 6)
+    const row = (await stockOf("tomato"))!
+    expect(row.status).not.toBe("unknown")
+    expect(row.daysLeft).toBeCloseTo(withTomato / ((1180 * 0.039) / 0.77 / 7), 6)
+  })
+
+  it("halal beef gets days left from halal sales", async () => {
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 }]
+    addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 120 }]
+    const row = await stockOf("halal")
+    // 120 sliders' beef moved to halal: 120 × 3.4 oz = 25.5 lb in seven days.
+    const halalSold = (120 * 3.4) / 16
+    const left = 10 + 20 - halalSold
+    expect(row).toBeDefined()
+    expect(row!.onHand).toBe("4.5 lb")
+    expect(row!.daysLeft).toBeCloseTo(left / (halalSold / 7), 6)
+    expect(row!.status).not.toBe("unknown")
+    // And it is on the order, worked out from that rate.
+    const d = await draft()
+    const line = d.vendors.flatMap((v) => v.rows).find((r) => r.id === "halal")!
+    expect(line.urgent).toBe(true)
+    expect(line.orderQty).toBeGreaterThan(0)
+  })
+
+  it("an item never on a finished inventory stays never entered", async () => {
+    // Beef sells, but the inventory has no line for it: the flow has no start.
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 }]
+    const d = await draft()
+    expect(d.notCountedIds).toContain("beef")
+    expect(d.reads.get("beef")).toEqual({ onHand: null, countedAt: null, vendor: null })
+    const row = d.stock.find((r) => r.id === "beef")!
+    expect(row).toMatchObject({ onHand: "—", status: "unknown", counted: "Never on an inventory" })
+    // Its rate still comes from what sold: 200 × 3.4 oz over seven days.
+    expect(row.perDay).toBe(`${Math.round(((200 * 3.4) / 16 / 7) * 10) / 10} lb`)
+    expect(d.vendors.flatMap((v) => v.rows).some((r) => r.id === "beef")).toBe(false)
+  })
+
+  it("an item the flow cannot read keeps the old engine's on hand", async () => {
+    // No bill on file for halal: came in is unknown, so on hand now is too.
+    bills = bills.filter((b) => b.canonicalIngredientId !== "halal")
+    h.onHand.mockImplementation((_ctx: unknown, i: { id: string }) =>
+      i.id === "halal" ? { baseAt: OPEN, baseQty: 10, onHand: 6, partial: false } : { baseAt: null, baseQty: 0, onHand: 0, partial: false },
+    )
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 200 }]
+    addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 120 }]
+    const d = await draft()
+    expect(d.reads.get("halal")!.onHand).toBe(6)
+    expect(d.stock.find((r) => r.id === "halal")!.onHand).toBe("6 lb")
+  })
+
+  it("reads the flow from the store's last finished inventory, in the account", async () => {
+    await draft()
+    const where = asMock(prisma.stockCount.findFirst).mock.calls[0][0].where
+    expect(where).toMatchObject({ storeId: HW, store: { accountId: ACCOUNT }, status: "COMPLETED", countedAt: { lte: NOW } })
+    // The forecast is only asked about items the flow cannot rate.
+    const asked = h.forecast.mock.calls.flatMap((c) => c[0].ingredientIds as string[])
+    expect(asked).not.toContain("tomato")
+    expect(asked).not.toContain("halal")
+  })
+
+  it("an inventory finished hours ago: on hand from it, the rate from the week before", async () => {
+    const LATEST = new Date(NOW.getTime() - 5 * 3_600_000)
+    asMock(prisma.stockCount.findFirst).mockImplementation(async (args: { where: { countedAt: { lte: Date } } }) =>
+      args.where.countedAt.lte.getTime() >= LATEST.getTime() ? { id: "c1", countedAt: LATEST } : { id: "c0", countedAt: OPEN },
+    )
+    lines.push({ stockCountId: "c1", canonicalIngredientId: "tomato", qtyInRecipeUnit: 50 })
+    // No order has come in since the new inventory; the week from the one before sold 100 salads.
+    asMock(prisma.$queryRaw).mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      if (strings.join("?").includes("OtterOrderSubItem")) return []
+      return JSON.stringify(values).includes("2026-11-23T00:30:00.000Z") ? [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }] : []
+    })
+    const d = await draft()
+    expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null })
+    const row = d.stock.find((r) => r.id === "tomato")!
+    const rate = (10 + 10 * (1 / 0.77 - 1)) / 7
+    expect(row.daysLeft).toBeCloseTo(50 / rate, 6)
+    expect(row.perDay).toBe(`${Math.round(rate * 10) / 10} lb`)
+  })
+
+  it("with no finished inventory at all, the old engine drafts as before", async () => {
+    asMock(prisma.stockCount.findFirst).mockResolvedValue(null)
+    h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "beef" ? 3 : 0 }))
+    const d = await draft()
+    expect(asMock(prisma.stockCountLine.findMany)).not.toHaveBeenCalled()
+    expect(d.notCountedIds).toEqual(["beef"])
+    expect(d.stock.find((r) => r.id === "beef")!.perDay).toBe("3 lb")
+  })
+})

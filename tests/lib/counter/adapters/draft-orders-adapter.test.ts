@@ -101,7 +101,8 @@ describe("loadStoreDraft · the account boundary", () => {
     const scoped = (c: Call) => {
       const w = c.args.where ?? {}
       const viaInvoice = (w.invoice as { store?: { accountId?: string } } | undefined)?.store
-      return w.accountId === "acct_ours" || viaInvoice?.accountId === "acct_ours"
+      const viaStore = w.store as { accountId?: string } | undefined
+      return w.accountId === "acct_ours" || viaInvoice?.accountId === "acct_ours" || viaStore?.accountId === "acct_ours"
     }
     expect(h.calls.filter((c) => !scoped(c)).map((c) => `${c.model}.${c.method}`)).toEqual([])
     expect(h.loadContext).toHaveBeenCalledWith(expect.objectContaining({ storeId: "store_a", accountId: "acct_ours" }))
