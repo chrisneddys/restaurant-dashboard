@@ -35,6 +35,18 @@ export function Logo({
   priority?: boolean
 }) {
   return (
-    <Image className="logo" src={logo} alt="Chris N Eddy's" style={{ width }} priority={priority} />
+    // `width`/`height` are the DRAWN size, so the srcset offers 1x/2x of that
+    // (256w and 384w for the rail's 132px). Without them it was built from the
+    // file's own 957px and every dashboard page loaded the 1080w copy, 1920w on a
+    // retina screen, for a mark an eighth that wide.
+    <Image
+      className="logo"
+      src={logo}
+      alt="Chris N Eddy's"
+      width={width}
+      height={Math.round((width * logo.height) / logo.width)}
+      style={{ width }}
+      priority={priority}
+    />
   )
 }

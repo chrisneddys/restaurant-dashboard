@@ -75,16 +75,18 @@ export default async function DashboardPage({
   // The rail's switcher is the LAYOUT's now; this list is for the page's own
   // content — the dispatch line's store lifecycle. `getOverviewStores` is
   // `cache()`d, so the layout's call and this one are one query per request.
-  const stores = await getOverviewStores()
-
   /*
    * The dispatch line's other two facts.
    *
    * `getShellStatus` is the same call the layout above this page already makes
-   * for the topbar's sync chip and the rail's "Needs you" badge, and it is
-   * `cached` for a minute under the account's own key — so this is a Redis
-   * read, not a second pair of queries. It is an adapter, not an action and not
-   * Prisma, which is what `npm run tokens`' page rules are actually about.
+   * for the topbar's sync chip and the rail's "Needs you" badge. It must be the
+   * SAME arguments, so it is the same `cached` key: `cached()` coalesces one
+   * key within a request, so this joins the layout's read instead of making
+   * its own. Until 2026-12-09 this passed the store ids, which keyed it
+   * `…:<ids>` against the layout's `…:active` — the same answer (the account's
+   * active stores either way) fetched twice, two more queries on every miss.
+   * It is an adapter, not an action and not Prisma, which is what
+   * `npm run tokens`' page rules are actually about.
    *
    * The line needs it because the two things it is for — whether the figures
    * can be trusted, and whether anything wants a person — are page-level facts
@@ -92,10 +94,10 @@ export default async function DashboardPage({
    * stores were trading, which is the one of the three the design does not
    * lead with.
    */
-  const status = await getShellStatus({
-    accountId: session.user.accountId,
-    storeIds: stores.map((s) => s.id),
-  })
+  const [stores, status] = await Promise.all([
+    getOverviewStores(),
+    getShellStatus({ accountId: session.user.accountId }),
+  ])
 
   return (
     <CounterOverviewClient
