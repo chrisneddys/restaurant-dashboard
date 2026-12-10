@@ -39,9 +39,15 @@ import { resolveYieldQuantity } from "@/lib/unit-conversion"
  *  - on a delivery pack a topping counts once per slider (`pack-toppings.ts`);
  *  - "Remove …" / "No …" takes one slider's worth of that ingredient off;
  *  - a cancelled order uses no food.
- * Halal add-ons move nothing: no rule for them is settled, so halal beef has
- * no sold figure and regular beef is not reduced. Their uses are counted
- * (`Expected.halalUses`) for when there is one.
+ *  - a halal add-on swaps beef one for one (owner, 2026-12-09): one slider's
+ *    regular beef comes off the item it was rung on and the same amount goes
+ *    to halal beef, times the add-on's uses after the pack rule. Otter sends
+ *    "Halal Meat" once per slider and "Make them Halal" once per pack, which
+ *    `pack-toppings.ts` turns into one use per slider, so uses are sliders.
+ *    The limit: the swap is per add-on line, not per slider's patties. A
+ *    "Make it a Triple" rung on a halal slider is not looked at here, so the
+ *    swap takes the parent recipe's beef as written.
+ *    Uses are also counted (`Expected.halalUses`).
  *
  * Staff meals, comps and remakes are not recorded anywhere, so they sit
  * inside the gap.
@@ -98,6 +104,8 @@ export type Modifier =
   | { kind: "add" }
   /** Takes these ingredients off the item it is rung on. */
   | { kind: "remove"; ids: ReadonlySet<string> }
+  /** Moves the item's `from` ingredients to `to`, amount for amount. */
+  | { kind: "swap"; from: ReadonlySet<string>; to: string }
 
 export type UseBook = {
   /** Everything ONE of what the recipe yields uses, sub-recipes included. */
@@ -206,6 +214,12 @@ export function buildUseBook(recipes: RecipeBook, items: ReadonlyArray<TrackedIt
 
   const modifier = (recipeId: string): Modifier => {
     const recipe = recipes.get(recipeId)
+    if (recipe && /halal/i.test(recipe.name)) {
+      const regular = items.filter((i) => /ground beef/i.test(i.rawName) && !/halal/i.test(i.rawName))
+      const halal = items.find((i) => /ground beef.*halal/i.test(i.rawName))
+      if (regular.length > 0 && halal) return { kind: "swap", from: new Set(regular.map((i) => i.ingredientId)), to: halal.ingredientId }
+      return { kind: "add" }
+    }
     const word = recipe ? removalWord(recipe.name) : null
     if (!recipe || word === null) return { kind: "add" }
     // What it removes: the removal recipe's own lines when it lists any, else
@@ -258,8 +272,7 @@ export type Expected = {
   canceledItems: number
   /**
    * Halal add-ons rung, per store: every add-on with "halal" in its name,
-   * linked or not, after the pack rule. They move no beef yet (no rule is
-   * settled); this is kept so the question can be answered when one is.
+   * linked or not, after the pack rule.
    */
   halalUses: Map<string, number>
 }
@@ -319,7 +332,21 @@ export function expectedUse(input: {
       out.unlinkedAddOns += uses
       continue
     }
-    addUse(into, book.takeOff(parent, mod.ids), -uses)
+    if (mod.kind === "remove") {
+      addUse(into, book.takeOff(parent, mod.ids), -uses)
+      continue
+    }
+    // A swap moves one slider's regular beef to halal beef. A parent with no
+    // beef (a drink) has nothing to swap: unlinked, so it shows.
+    const taken = book.takeOff(parent, mod.from)
+    if (taken.size === 0) {
+      out.unlinkedAddOns += uses
+      continue
+    }
+    addUse(into, taken, -uses)
+    let total = 0
+    for (const q of taken.values()) total += q
+    into.set(mod.to, (into.get(mod.to) ?? 0) + total * uses)
   }
   return out
 }
