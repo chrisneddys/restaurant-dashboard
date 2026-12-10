@@ -66,6 +66,10 @@ jobs:
         run: |
           bash .github/scripts/run-with-cron-logging.sh \
             npx tsx scripts/audit/missing-cogs-days.ts
+      - name: Run unlinked-sales audit
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx tsx scripts/audit/unlinked-sales.ts
       - name: Upload failure log
         if: failure()
         uses: actions/upload-artifact@v4
