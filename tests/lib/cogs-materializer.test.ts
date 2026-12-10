@@ -11,8 +11,10 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 import {
   buildModifierUsage,
   computeFoodCogsRows,
+  halalSwapFor,
   removalCreditPerUse,
   removalMatchFor,
+  type HalalBeefPrices,
   type ModifierUsage,
 } from "@/lib/cogs-materializer"
 import type { RecipeCostResult, RecipeCostLine } from "@/lib/recipe-cost"
@@ -80,6 +82,7 @@ function compute(input: {
   recipeByName?: Map<string, string | null>
   modifierUsageByItem?: Map<string, ModifierUsage>
   costFor?: (recipeId: string) => Promise<RecipeCostResult | null>
+  halalBeef?: HalalBeefPrices | null
 }) {
   return computeFoodCogsRows({
     storeId: STORE,
@@ -90,6 +93,7 @@ function compute(input: {
     recipeByName: input.recipeByName ?? new Map(),
     modifierUsageByItem: input.modifierUsageByItem ?? new Map(),
     costFor: input.costFor ?? (async () => costResult()),
+    halalBeef: input.halalBeef,
   })
 }
 
@@ -606,5 +610,89 @@ describe("removal modifiers — Remove Cheese takes the parent's cheese off", ()
       costFor: async () => costResult({ itemName: "Mod: Loaded Plain", totalCost: -0.07, lines: [] }),
     })
     expect(usage.get("Fries")!.extraLineCost).toBeCloseTo(-0.07)
+  })
+})
+
+describe("halal modifier — a halal slider is priced at halal beef", () => {
+  // 3.4 oz of regular beef per Double, $3.49/lb. Halal is $3.99/lb.
+  const beefLine = costLine({
+    refId: "ing-beef",
+    name: "ground beef fine grnd 73/27 creekstone",
+    quantity: 3.4,
+    unit: "oz",
+    lineCost: (3.4 * 3.49) / 16,
+  })
+  const double = costResult({
+    recipeId: "r-double",
+    itemName: "Double Slider",
+    totalCost: 1.5,
+    lines: [beefLine, costLine({ refId: "ing-bun", name: "bun", lineCost: 0.75 })],
+  })
+  const makeHalal = costResult({
+    recipeId: "r-halal",
+    itemName: "Mod: Make Halal",
+    totalCost: 0,
+    lines: [],
+    emptyWalk: true,
+    hasLines: false,
+  })
+  const recipes: Record<string, RecipeCostResult> = { "r-double": double, "r-halal": makeHalal }
+  const costFor = async (id: string) => recipes[id] ?? null
+  const prices: HalalBeefPrices = {
+    regularId: "ing-beef",
+    regularUnitCost: 3.49,
+    halalUnitCost: 3.99,
+  }
+  const halalSub = {
+    skuId: "sku-h",
+    name: "Make Halal",
+    quantity: 1,
+    subHeader: null,
+    orderItem: { name: "Double Slider", quantity: 1 },
+  }
+
+  it("recognises a halal recipe by name", () => {
+    expect(halalSwapFor(makeHalal)).toBe(true)
+    expect(halalSwapFor(double)).toBe(false)
+  })
+
+  it("a halal Double costs 3.4 oz × (halal − regular) more", async () => {
+    const usage = await buildModifierUsage({
+      subItems: [halalSub],
+      subRecipeBySku: new Map([["sku-h", "r-halal"]]),
+      costFor,
+    })
+    const bucket = usage.get("Double Slider")!
+    expect(bucket.halalUses).toBe(1)
+    expect(bucket.extraLineCost).toBe(0)
+    expect(bucket.missingMappings).toBe(false)
+
+    const [row] = await compute({
+      menuRows: [menuRow({ itemName: "Double Slider", tpQuantitySold: 1, tpTotalSales: 9 })],
+      mappingByName: new Map([["Double Slider", "r-double"]]),
+      modifierUsageByItem: usage,
+      costFor,
+      halalBeef: prices,
+    })
+    // 3.4 oz × ($3.99 − $3.49) / 16 = $0.10625
+    expect(row.lineCost).toBeCloseTo(1.5 + 0.10625, 5)
+  })
+
+  it("adds $0 when a beef or a price is missing — never a crash", async () => {
+    const usage = await buildModifierUsage({
+      subItems: [halalSub],
+      subRecipeBySku: new Map([["sku-h", "r-halal"]]),
+      costFor,
+    })
+    for (const halalBeef of [null, { ...prices, halalUnitCost: 0 }]) {
+      const [row] = await compute({
+        menuRows: [menuRow({ itemName: "Double Slider", tpQuantitySold: 1, tpTotalSales: 9 })],
+        mappingByName: new Map([["Double Slider", "r-double"]]),
+        modifierUsageByItem: usage,
+        costFor,
+        halalBeef,
+      })
+      expect(row.lineCost).toBeCloseTo(1.5)
+    }
   })
 })
