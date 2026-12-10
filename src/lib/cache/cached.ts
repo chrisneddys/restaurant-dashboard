@@ -9,6 +9,7 @@ import {
   prefixOf,
 } from "@/lib/monitoring/cache-stats"
 import { recordError } from "@/lib/monitoring/errors"
+import { cacheNamespace } from "./namespace"
 import {
   CLOSED_RANGE_TTL,
   closedRangeVersion,
@@ -192,6 +193,9 @@ async function cachedUncoalesced<T>(
   if (!redis) return loader()
 
   const prefix = prefixOf(key)
+  // After `prefixOf`, so usage stats group by figure, not by environment.
+  // See `./namespace`: a preview on another database must not save here.
+  key = `${cacheNamespace()}${key}`
 
   // A past-day read (see `./closed-range`): keyed by the range's version
   // instead of tagged, and kept for the long TTL. Reading the version can fail
