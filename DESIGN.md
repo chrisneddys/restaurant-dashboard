@@ -477,12 +477,24 @@ own motion, so a page built from them gets it with no page code:
 
 Every new piece of motion follows these six; `tests/styles/counter-motion.test.ts` checks the ones a test can see.
 
-1. **Productive, not expressive.** Motion answers a tap, a save, a fold or a row leaving. Page entrances stay a short rise (done by ~330 ms). Data never bounces.
+1. **Productive, not expressive.** Motion answers a tap, a save, a fold or a row leaving. Page entrances stay a short rise (done by ~330 ms). (A breakdown opened by a tap may run about a second; see "Pictures and motion that explain" below.) Data never bounces.
 2. **One restrained spring, two uses.** `--ct-ease-spring` (about 2% overshoot, `--ct-dur-spring` 340 ms) is only for a panel you open (date picker, phone sheets, store switcher, dialogs) and a pressed control springing back. Figures, bars and rows keep `--ct-ease`.
 3. **Touch and pointer differ.** Presses read `--ct-press` / `--ct-press-row`, which are firmer under `(pointer: coarse)`. Every `:hover` rule sits inside `@media (hover:hover)` so a tap never leaves a stuck hover. Every control in `.ct-root` gets a focus ring from one zero-specificity rule in `counter-motion.css`.
 4. **No page updates itself without a way to stop it.** Counter pages do not auto-refresh. The Made Plain pages show `Freshness` ("Updated 8:14 am · Refresh") under their answer. A page that ever polls must add a pause control too.
 5. **Reduced motion through the tokens.** Every duration is a `--ct-dur-*` token, and one `prefers-reduced-motion` rule zeroes them all. No component uses framer-motion.
 6. **Transform and opacity only.** Folds fade and slide (the space opens at once), leaving rows slide and fade without collapsing their height, and the changed-figure flash fades a wash behind the number. No keyframe or transition animates height, width, padding or margin.
+
+### Pictures and motion that explain (owner, 2026-12-09)
+
+Mock-up the owner approved, drawn in the Inventory redesign's phone system: https://claude.ai/artifact/SjZwoRKedpEbuzje57vck3
+
+1. **Show the real thing.** Every item a person must recognise shows its photo (ingredient or menu item) on rows, sheets, waste, orders and counts. No photo: its initial on a tile, never a blank. Photos come from `CanonicalIngredient.photoBlobPathname` (ingredients) and the menu's own photos.
+2. **A total that is a sum is drawn, not only written.** One bar, split in the order of the sentence; ink only, the unknown or short part dashed.
+3. **Motion follows the arithmetic.** When a breakdown opens (only on a tap), its lines arrive in calculation order, each bar piece grows with its line, and the answer lands last with one wash; about a second in all. Page entrances stay ~330 ms (Motion rule 1 is amended for tap-opened breakdowns only).
+4. **Draw a unit people cannot picture.** When an amount means nothing on its own (64 oz, 23%), draw the object: slices and ends, a bag becoming bottles becoming cups. Inline SVG, labelled for screen readers.
+5. **Headline figures count up once** when a screen opens, never on refresh.
+
+All of it within the motion rules above: `--ct-dur-*` duration tokens, transform and opacity only, zeroed under `prefers-reduced-motion`, no framer-motion.
 
 ## Shell
 
