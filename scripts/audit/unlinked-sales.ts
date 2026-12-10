@@ -7,7 +7,7 @@
 // the account has that name (case/space-insensitive); a modifier is linked when
 // an OtterSubItemMapping exists for (store, skuId). Cancelled orders are left out.
 //
-// A report, not a failure: exits 0. In CI the table goes to $GITHUB_STEP_SUMMARY.
+// A report, not a failure: exits 0, errors included (logged to stderr and the summary). In CI the table goes to $GITHUB_STEP_SUMMARY.
 //
 // Run standalone: npx tsx scripts/audit/unlinked-sales.ts
 
@@ -23,7 +23,7 @@ const CANCELED_STATUS = "OFO_STATUS_CANCELED"
 async function main(): Promise<void> {
   const { prisma } = await import("../../src/lib/prisma")
   const { Prisma } = await import("../../src/generated/prisma/client")
-  const { isIgnoredUnlinked, unlinkedSales } = await import("../../src/lib/counter/unlinked-sales")
+  const { unlinkedSales } = await import("../../src/lib/counter/unlinked-sales")
 
   const stores = await prisma.store.findMany({
     where: { isActive: true },
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   since.setUTCHours(0, 0, 0, 0)
   since.setUTCDate(since.getUTCDate() - DAYS)
 
-  type Row = { kind: "item" | "addOn"; name: string; store: string; qty: number; linked: boolean; ignored: boolean }
+  type Row = { kind: "item" | "addOn"; name: string; store: string; qty: number; linked: boolean }
   const rows: Row[] = []
 
   for (const accountId of accountIds) {
@@ -89,7 +89,6 @@ async function main(): Promise<void> {
         store: storeName.get(r.storeId) ?? r.storeId,
         qty: Number(r.qty),
         linked: itemLinked.has(`${r.storeId}|${r.name}`) || recipeNameCount.get(r.name.trim().toLowerCase()) === 1,
-        ignored: isIgnoredUnlinked(r.name),
       })
     }
     for (const r of addOns) {
@@ -99,7 +98,6 @@ async function main(): Promise<void> {
         store: storeName.get(r.storeId) ?? r.storeId,
         qty: Number(r.qty),
         linked: r.skuId != null && addOnLinked.has(`${r.storeId}|${r.skuId}`),
-        ignored: isIgnoredUnlinked(r.name),
       })
     }
   }
@@ -122,9 +120,14 @@ async function main(): Promise<void> {
 main()
   .catch((e) => {
     console.error(e)
-    process.exit(1)
+    const msg = `### Sales that reach no recipe\n\nThe audit could not run: ${e instanceof Error ? e.message : String(e)}\n`
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, msg)
   })
   .finally(async () => {
-    const { prisma } = await import("../../src/lib/prisma")
-    await prisma.$disconnect()
+    try {
+      const { prisma } = await import("../../src/lib/prisma")
+      await prisma.$disconnect()
+    } catch {
+      // nothing to disconnect
+    }
   })

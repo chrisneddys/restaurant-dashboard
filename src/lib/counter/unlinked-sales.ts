@@ -13,7 +13,7 @@ export const IGNORED_UNLINKED: ReadonlyArray<string | RegExp> = [
   "Cheese On The Side",
   "Light Salt",
   "Grilled Cheese Top Bun",
-  /^Open item/,
+  /^Open item/i,
 ]
 
 /** Whether `name` is on the owner's skip list (exact names compare case- and space-insensitively). */
@@ -28,7 +28,8 @@ export type UnlinkedSaleRow = {
   store: string
   qty: number
   linked: boolean
-  ignored: boolean
+  /** Optional: a row can also be marked ignored by the caller; the skip list is applied here regardless. */
+  ignored?: boolean
 }
 
 export type UnlinkedSale = { name: string; kind: string; stores: string[]; qty: number }
@@ -37,7 +38,7 @@ export type UnlinkedSale = { name: string; kind: string; stores: string[]; qty: 
 export function unlinkedSales(rows: UnlinkedSaleRow[]): UnlinkedSale[] {
   const by = new Map<string, UnlinkedSale>()
   for (const r of rows) {
-    if (r.linked || r.ignored) continue
+    if (r.linked || r.ignored || isIgnoredUnlinked(r.name)) continue
     const key = `${r.kind}|${r.name}`
     const cur = by.get(key) ?? { name: r.name, kind: r.kind, stores: [], qty: 0 }
     cur.qty += r.qty
