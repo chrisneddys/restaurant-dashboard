@@ -133,3 +133,14 @@ export function barShares(values: ReadonlyArray<number | null>): number[] {
   const max = Math.max(0, ...values.map((v) => v ?? 0))
   return values.map((v) => (v === null || max <= 0 ? 0 : Math.max(0, v) / max))
 }
+
+/**
+ * The waste log's search: an item is found by the plain name shown on its tile
+ * or by the raw name off the invoice ("ground beef 73/27 halal creekstone"),
+ * case ignored. An empty search finds everything.
+ */
+export function matchesWasteSearch(item: { name: string; rawName?: string }, search: string): boolean {
+  const needle = search.trim().toLowerCase()
+  if (!needle) return true
+  return item.name.toLowerCase().includes(needle) || (item.rawName?.toLowerCase().includes(needle) ?? false)
+}

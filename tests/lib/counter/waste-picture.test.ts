@@ -3,7 +3,7 @@
 // that an entry with no price is listed and counted, never added in as $0.
 
 import { describe, it, expect } from "vitest"
-import { barShares, mergeWaste, moneyChange, summarizeWaste } from "@/lib/counter/waste-picture"
+import { barShares, matchesWasteSearch, mergeWaste, moneyChange, summarizeWaste } from "@/lib/counter/waste-picture"
 
 describe("summarizeWaste", () => {
   it("adds the priced entries and says how many that is", () => {
@@ -103,5 +103,19 @@ describe("barShares", () => {
     expect(barShares([20, 5, null, 0])).toEqual([1, 0.25, 0, 0])
     expect(barShares([null, null])).toEqual([0, 0])
     expect(barShares([])).toEqual([])
+  })
+})
+
+describe("matchesWasteSearch", () => {
+  const halal = { name: "Halal ground beef", rawName: "ground beef 73/27 halal creekstone" }
+  it("finds halal beef by its plain name and by the invoice name", () => {
+    expect(matchesWasteSearch(halal, "halal")).toBe(true)
+    expect(matchesWasteSearch(halal, "Creekstone")).toBe(true)
+    expect(matchesWasteSearch(halal, "73/27")).toBe(true)
+  })
+  it("does not find an item the search does not name, and finds all on an empty search", () => {
+    expect(matchesWasteSearch(halal, "tomato")).toBe(false)
+    expect(matchesWasteSearch({ name: "Tomato" }, "creekstone")).toBe(false)
+    expect(matchesWasteSearch(halal, "  ")).toBe(true)
   })
 })
