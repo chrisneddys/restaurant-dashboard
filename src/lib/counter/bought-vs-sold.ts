@@ -646,6 +646,32 @@ function weeklySaid(w: { bought: number[]; sold: number[] }, amount: (qty: numbe
   return `Bought ${bought.map((b) => b.n).join(", ")}${unit ? ` ${unit}` : ""} · sold ${w.sold.map((q) => split(q).n).join(", ")}`
 }
 
+/**
+ * Weeks of a row's four with sales and nothing on any invoice. The app cannot
+ * tell an invoice that never reached it from a week with no delivery, so such
+ * a week is never read as "used more than came in". The item sheet's store
+ * lines and the lists both count them here.
+ */
+export function noInvoiceWeeks(weekly: { bought: number[]; sold: number[] } | null | undefined): number {
+  return weekly ? weekly.bought.filter((q, i) => q === 0 && weekly.sold[i] > 0).length : 0
+}
+
+/** From this many weeks without an invoice, a row's dollar figure is mostly missing invoices: it is marked, not given. */
+export const INVOICES_MISSING_WEEKS = 2
+
+/**
+ * The rows of a list whose figure is not given because invoices are missing
+ * for `INVOICES_MISSING_WEEKS` or more of the weeks: on a store's list, that
+ * store's own weeks; on the all-stores list, any store's, since the company's
+ * figure has that store's gap in it.
+ */
+export function invoicesMissing(scope: Pick<BvsScope, "id" | "rows">, stores: ReadonlyArray<Pick<BvsScope, "rows">>): Set<string> {
+  const rowsOf = scope.id === ALL_STORES_SCOPE ? stores : [scope]
+  const out = new Set<string>()
+  for (const s of rowsOf) for (const r of s.rows) if (noInvoiceWeeks(r.weekly) >= INVOICES_MISSING_WEEKS) out.add(r.ingredientId)
+  return out
+}
+
 export type BvsTotals = {
   items: number
   /** Rows with a difference (`basis`): "gap" and "four_weeks" rows. */
@@ -664,16 +690,25 @@ export type BvsTotals = {
   boughtDollars: number | null
   soldDollars: number | null
   basisDollars: number | null
+  /**
+   * Rows with a difference that the list marks "invoices missing"
+   * (`invoicesMissing`): no figure is given for them, so they are not
+   * checked and not in the dollars.
+   */
+  invoicesMissing: number
 }
 
-export function totalsOf(rows: ReadonlyArray<BvsRow>): BvsTotals {
-  const checked = rows.filter((r) => r.basis)
+/** `missing`: the rows `invoicesMissing` marks, left out of the checked rows and the dollars. */
+export function totalsOf(rows: ReadonlyArray<BvsRow>, missing: ReadonlySet<string> = new Set()): BvsTotals {
+  // Only the marked rows that had a difference: one with no invoice at all is already out, and said as that.
+  const marked = rows.filter((r) => r.basis && missing.has(r.ingredientId))
+  const checked = rows.filter((r) => r.basis && !missing.has(r.ingredientId))
   const priced = checked.filter((r) => r.basis!.dollars != null)
   const sum = (f: (r: BvsRow) => number) => (priced.length ? priced.reduce((t, r) => t + f(r), 0) : null)
   return {
     items: rows.length,
     checked: checked.length,
-    compared: rows.filter((r) => r.kind === "gap").length,
+    compared: checked.filter((r) => r.kind === "gap").length,
     weekOnly: rows.filter((r) => r.kind === "week").length,
     noBills: rows.filter((r) => r.state === "no_bills").length,
     noRecipe: rows.filter((r) => r.state === "no_recipe").length,
@@ -683,6 +718,7 @@ export function totalsOf(rows: ReadonlyArray<BvsRow>): BvsTotals {
     boughtDollars: sum((r) => (r.used ?? r.bought!).dollars ?? 0),
     soldDollars: sum((r) => r.sold!.dollars ?? 0),
     basisDollars: sum((r) => r.basis!.dollars ?? 0),
+    invoicesMissing: marked.length,
   }
 }
 
@@ -949,7 +985,7 @@ export function buildSpan(input: {
     }
   }
 
-  const stores: BvsScope[] = input.stores.map((s) => {
+  const built: BvsScope[] = input.stores.map((s) => {
     const p = storeParts(s.id, true)
     const leftOut = tally()
     const rows = items.map((item) => {
@@ -980,6 +1016,8 @@ export function buildSpan(input: {
       leftOut: leftOut.done(),
     }
   })
+  // A row the list marks "invoices missing" is in no total, by the list's own rule, so the headline and the list agree.
+  const stores: BvsScope[] = built.map((s) => ({ ...s, totals: totalsOf(s.rows, invoicesMissing(s, built)) }))
 
   const allCut = input.stores.length > 0 && input.stores.every((s) => cuts.get(s.id)!.cut)
   const parts = input.stores.map((s) => ({ id: s.id, name: s.name, ...storeParts(s.id, allCut) }))
@@ -1063,7 +1101,7 @@ export function buildSpan(input: {
       from: from.toISOString(),
       to: end.toISOString(),
       rows: rankRows(companyRows),
-      totals: totalsOf(companyRows),
+      totals: totalsOf(companyRows, invoicesMissing({ id: ALL, rows: companyRows }, stores)),
       opening: null,
       closing: null,
       leftOut: companyLeftOut.done(),

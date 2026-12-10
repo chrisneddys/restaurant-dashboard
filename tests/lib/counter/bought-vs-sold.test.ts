@@ -22,6 +22,7 @@ import {
 } from "@/lib/counter/bought-vs-sold"
 import type { Layer } from "@/lib/counter/count-layers"
 import { caveatLine, summarySentence } from "@/lib/counter/bought-vs-sold-words"
+import { boughtLine, invoicesMissing } from "@/lib/counter/inventory-home"
 
 const TOPPINGS = "Add Toppings (Meat & Cheese Base)"
 const FRIES_UP = "Upgrade Your Fries"
@@ -643,6 +644,38 @@ describe("a week", () => {
     const opposed = span({ counts: [], sold: 500, ...FOUR, bills: [bill("s1", "beef", "2026-11-03", 1500), bill("s2", "beef", "2026-11-03", 100)] })
     expect(row(opposed.company.rows, "beef").diff?.qty).toBe(600)
     expect(row(opposed.company.rows, "beef").mostly).toBeNull()
+  })
+
+  it("a row marked \"invoices missing\" is left out of every total and the headline, by the list's own rule", () => {
+    const weekly = (storeId: string, id: string, qty: number[]) =>
+      qty.flatMap((q, k) => (q > 0 ? [bill(storeId, id, ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24"][k], q)] : []))
+    const s = span({
+      counts: [], sold: 100, ...FOUR,
+      bills: [
+        // Hollywood's beef: no invoice for the last two weeks, so the list marks it.
+        ...weekly("s1", "beef", [300, 300, 0, 0]),
+        ...weekly("s1", "rolls", [200, 200, 200, 200]),
+        ...weekly("s2", "beef", [50, 50, 50, 50]),
+        ...weekly("s2", "rolls", [100, 100, 100, 100]),
+      ],
+    })
+    const [hw, gl] = s.stores
+    expect([...invoicesMissing(hw, s.stores)]).toEqual(["beef"])
+    expect([...invoicesMissing(s.company, s.stores)]).toEqual(["beef"])
+    expect([...invoicesMissing(gl, s.stores)]).toEqual([])
+    // Hollywood: beef's +500 lb ($2,000) is not in it; rolls 800 − 700 = +100 ($50) is.
+    expect(hw.totals.basisDollars).toBe(50)
+    expect(hw.totals.invoicesMissing).toBe(1)
+    // Glendale has no marked row: beef +100 lb ($400) and rolls +100 ($50).
+    expect(gl.totals.basisDollars).toBe(450)
+    expect(gl.totals.invoicesMissing).toBe(0)
+    // All stores: beef is marked from Hollywood's weeks, so only rolls, 1,200 − 1,000 = +200 ($100).
+    expect(s.company.totals.basisDollars).toBe(100)
+    expect(s.company.totals.invoicesMissing).toBe(1)
+    const head = boughtLine(s.company)
+    expect(head.answer).toBe("Bought $100 more than sold")
+    expect(head.sub).toContain("1 item with invoices missing left out")
+    expect(boughtLine(gl).sub).not.toContain("invoices missing")
   })
 
   it("a rejected bill stays out of bought, and is said on the row and in what was left out", () => {
