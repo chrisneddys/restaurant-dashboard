@@ -25,14 +25,12 @@ import { scopeQuery } from "@/lib/counter/url-state"
  * a Counter token root, and `tests/styles/token-parity.test.ts` sweeps every
  * such file for the old design's name.)
  *
- * ## Ported, not re-drawn
+ * ## Words, not glyphs (owner, 2026-12-09)
  *
- * The markup is the prototype's: a `.mtab` is an icon over a mono label, the
- * middle one is `.mtab--ask` with its glyph inside a `.bub`. The icons are the
- * prototype's own 16-box paths rather than lucide — `PHONE_TAB_ICONS` below
- * transcribes `IC.grid`, `IC.clip`, `IC.ask`, `IC.doc` and `IC.more`. A lucide
- * substitute would be a different drawing at a different weight in the one
- * place on the phone where five glyphs sit in a row and have to agree.
+ * The approved mock-ups draw the bar as five mono words with a short red bar
+ * over the current one, and no icons: the prototype's icon row and its raised
+ * red Ask disc are gone. Ask is an ordinary tab. Each tab is the full height
+ * of the bar, so the tap target stays at least 44px tall.
  *
  * `<Link>` rather than the prototype's `<button data-goto>`, the same trade
  * `MList` and `PhoneBack` make: an anchor gets middle-click, "open in new
@@ -89,92 +87,13 @@ export function MTabs() {
 
 function MTab({ tab, on, qs }: { tab: PhoneTab; on: boolean; qs: string }) {
   const href = qs ? `${tab.href}?${qs}` : tab.href
-  const icon = <TabIcon name={tab.icon} />
-
-  /*
-   * The raised disc never takes `.on`. In the prototype it is drawn from
-   * `t.mid` before the active branch is reached, so it is accent-coloured on
-   * every screen and says nothing about where you are — it is an action, not
-   * a location. `aria-current` still marks it when Ask IS the page, because
-   * "this is an action" is a visual decision and not one to make for a screen
-   * reader.
-   */
-  if (tab.mid) {
-    return (
-      <Link
-        className="mtab mtab--ask"
-        href={href}
-        aria-current={on ? "page" : undefined}
-      >
-        <span className="bub">{icon}</span>
-        <span>{tab.label}</span>
-      </Link>
-    )
-  }
-
+  // `aria-current` is the only active marker: the red bar over the label and
+  // the ink label in `counter-components.css` key on it, so what a reader sees
+  // and what a screen reader hears come from the same attribute. Ask is an
+  // ordinary tab, marked the same way when it is the page.
   return (
-    // `aria-current` is the only active marker: the plate, stroke and bold
-    // label in `counter-components.css` key on it, so what a reader sees and
-    // what a screen reader hears come from the same attribute.
-    <Link
-      className="mtab"
-      href={href}
-      aria-current={on ? "page" : undefined}
-    >
-      {icon}
+    <Link className="mtab" href={href} aria-current={on ? "page" : undefined}>
       <span>{tab.label}</span>
     </Link>
-  )
-}
-
-/**
- * `IC.grid`, `IC.clip`, `IC.ask`, `IC.doc` and `IC.more`, transcribed from the
- * prototype's icon map (line 2928) with its own `svg()` attributes: a 16-box,
- * `fill:none`, `currentColor` at 1.5, round caps and joins.
- */
-const PHONE_TAB_ICONS: Record<PhoneTab["icon"], React.ReactNode> = {
-  grid: (
-    <>
-      <rect x="2" y="2" width="5" height="6" rx="1" />
-      <rect x="9" y="2" width="5" height="4" rx="1" />
-      <rect x="2" y="10" width="5" height="4" rx="1" />
-      <rect x="9" y="8" width="5" height="6" rx="1" />
-    </>
-  ),
-  clip: (
-    <>
-      <rect x="4" y="3" width="8" height="11" rx="1.4" />
-      <path d="M6.2 3V2.2h3.6V3" />
-      <path d="M6.4 7h3.2M6.4 9.6h2" />
-    </>
-  ),
-  ask: (
-    <>
-      <path d="M13.5 9.5a1.6 1.6 0 01-1.6 1.6H5.6L2.5 13.8V4.1a1.6 1.6 0 011.6-1.6h7.8a1.6 1.6 0 011.6 1.6z" />
-      <path d="M6 6.4h4M6 8.6h2.4" />
-    </>
-  ),
-  doc: (
-    <>
-      <path d="M3.5 2h9v12l-2-1.2L8.5 14 6.5 12.8 4.5 14 3.5 13.2z" />
-      <path d="M6 5.5h4M6 8h4" />
-    </>
-  ),
-  more: <path d="M3 5h10M3 8h10M3 11h10" />,
-}
-
-function TabIcon({ name }: { name: PhoneTab["icon"] }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {PHONE_TAB_ICONS[name]}
-    </svg>
   )
 }

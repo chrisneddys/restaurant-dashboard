@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { BROWSER_CHROME_DARK, BROWSER_CHROME_LIGHT } from "@/lib/browser-chrome-colour"
 
 export type Theme = "light" | "dark" | "system"
 
@@ -48,6 +49,19 @@ function applyTheme(t: Theme): void {
     root.setAttribute("data-theme", t)
     root.style.colorScheme = t
   }
+  syncChromeColour(t)
+}
+
+/**
+ * The browser's own chrome follows the app's theme, not the OS: the phone
+ * layout's `theme-color` tags carry an OS media query, so a dark phone painted
+ * a dark bar over a light page and the reverse. "system" is light here (the
+ * :root pin in counter.css), so only an explicit dark choice is dark. Every
+ * tag gets the one colour, whatever its media query.
+ */
+function syncChromeColour(t: Theme): void {
+  const colour = t === "dark" ? BROWSER_CHROME_DARK : BROWSER_CHROME_LIGHT
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute("content", colour)
 }
 
 export function CounterThemeProvider({ children }: { children: React.ReactNode }) {
@@ -123,5 +137,8 @@ try {
     document.documentElement.setAttribute("data-theme", t);
     document.documentElement.style.colorScheme = t;
   }
+  var c = t === "dark" ? "${BROWSER_CHROME_DARK}" : "${BROWSER_CHROME_LIGHT}";
+  var ms = document.querySelectorAll('meta[name="theme-color"]');
+  for (var i = 0; i < ms.length; i++) ms[i].setAttribute("content", c);
 } catch (e) {}
 `

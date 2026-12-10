@@ -521,12 +521,14 @@ width:340px; height:718px; flex:none;
 .masksheet .row svg{width:15px;height:15px;color:var(--accent);flex:none}
 .masksheet .row .ph{flex:1;font-size:var(--t-body);color:var(--accent-hi);font-weight:600}
 .masksheet .sugs .sug{background:var(--surface)}
-.mtabs{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--chrome);padding:8px 0 14px;align-items:end}
-.mtab{display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);min-height:44px;justify-content:flex-end}
-.mtab svg{width:19px;height:19px}
-.mtab--ask .bub{width:46px;height:46px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;margin-top:-22px;box-shadow:0 8px 18px -8px oklch(52% 0.19 27 / .85);border:2px solid var(--chrome)}
-.mtab--ask .bub svg{width:20px;height:20px}
-.mtab--ask{color:var(--ink-3)}
+/* The phone's bottom bar, as the approved mock-ups draw it (2026-12-09): five
+   mono words on the chrome band, a 22x4 red bar over the current one. */
+.mtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);background:var(--chrome);padding:0;align-items:stretch}
+.mtab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;min-width:0;font-family:var(--mono);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);white-space:nowrap}
+.mtab::before{content:"";width:22px;height:4px;border-radius:2px;background:transparent}
+.mtab:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:var(--r)}
+/* 320px: five words in 64px each, so the letters close up a little. */
+@media (max-width:359px){.mtab{font-size:11px;letter-spacing:.01em}}
 .mrow .lead{font-size:var(--t-lg);font-weight:700;line-height:1.1;text-align:right;letter-spacing:-.02em}
 .mrow .go{align-self:center;color:var(--ink-3)}
 .mrow .go svg{width:14px;height:14px}
@@ -850,8 +852,6 @@ width:340px; height:718px; flex:none;
 .navbtn{transition:background-color .16s var(--ease),color .16s var(--ease),padding-left .16s var(--ease)}
 .navbtn[aria-current="page"]{padding-left:12px}
 .mtab,.seg button{transition:background-color .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
-.mtab--ask .bub{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}
-@media (hover:hover){.mtab--ask:hover .bub{transform:scale(1.06)}}
 .btn,.mbtn,.sug,.storeopt,.wkd,.mdot{will-change:auto}
 @media (prefers-reduced-motion:reduce){
   .screen > *,.mscroll > *,.strip > div,.qitem,.tbl tbody tr,.headline .v,.mhead .v,.drpop,.msheet.on,.storepop,.ch svg path[data-draw],.ch svg .chbar,.ch svg path[data-fill]{animation:none !important}
@@ -2371,7 +2371,6 @@ button.wkd {
 .mpresets button,
 .statebar button,
 .turnfoot button,
-.mtab--ask,
 .padk,
 .wkt,
 .mli.is-link,
@@ -2470,7 +2469,7 @@ button.wkd {
    */
   .cv, .storeopt, .pickrow, .cmdk__row, .sh__r, .addrow, .rowline .del,
   .askbar__in .ph, .reveal, .drnav, .drd, .dr__today, .drcmp,
-  .mpresets button, .statebar button, .turnfoot button, .mtab--ask, .padk,
+  .mpresets button, .statebar button, .turnfoot button, .padk,
   .wkt, .mli.is-link, .composer,
   .btn, .mbtn, .sug, .qbtn, .askbtn, .sendbtn, .navbtn, .rail__signout {
     transition-duration: 0s !important;
@@ -2582,7 +2581,7 @@ button.wkd {
  * ============================================================================
  *
  * `.mtabs` is drawn by `MTabs` and styled entirely by `counter-components.css`
- * — grid, five columns, the mono labels, the raised `.bub`. One thing the
+ * — grid, five columns, the mono labels, the red bar. One thing the
  * ported rule cannot carry: WHERE it sits.
  *
  * In the prototype `.pframe` is a fixed-height flex column and `.mtabs` is its
@@ -2593,15 +2592,9 @@ button.wkd {
  * document that is 4,758px tall puts the bar 4,758px down.
  *
  * Fixed, then, which is what the editorial `.m-tabbar` this replaces already
- * did, at the same `z-index: 40` and against the same safe area. The height is
- * not restated: `padding: 8px 0 14px` plus `.mtab`'s own 44px minimum is the
- * prototype's 66px, and `.m-shell__main` already reserves 80px below its
- * content, so nothing is covered and no number here has to agree with a number
- * there.
- *
- * The safe area is ADDED to the prototype's 14px rather than replacing it, so
- * a phone with a home indicator keeps the drawn gap above it instead of
- * spending it on the indicator.
+ * did, at the same `z-index: 40` and against the same safe area. The bar is
+ * the mock-up's 64px tab plus its 1px top line; the safe area is added under
+ * it, so a phone with a home indicator keeps the whole tab above it.
  */
 .ct-root > .mtabs {
   position: fixed;
@@ -2609,59 +2602,29 @@ button.wkd {
   right: 0;
   bottom: 0;
   z-index: 40;
-  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /*
  * `.mtab` is an anchor here and a `<button>` in the prototype, so the two
  * declarations `:where(.pframe) button` made for it — no underline, inherited
- * colour — have to be made again for a link. `.mtab[aria-current]` (below) and `.mtab--ask` set
- * their own colours, so `inherit` is the resting state only.
+ * colour — have to be made again for a link.
+ *
+ * WHERE YOU ARE is keyed on `aria-current`, the attribute `MTabs` sets for
+ * screen readers, so the look and the announcement cannot disagree, and it
+ * lives after the resting rule so order cannot undo it: the label goes to
+ * `--ink` at 700 and the red bar over it lights.
  */
 .mtabs .mtab {
   text-decoration: none;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
-
-/*
- * WHERE YOU ARE. The owner could not tell Today from Invoices on the bar, and
- * the reason was not faintness: the active rule never applied. `.mtab.on`
- * sat near the top of this sheet with the same specificity as `.mtabs .mtab`
- * above, so the later rule won and every tab drew in `--ink-3` (measured
- * before this change: identical colour on all four). It is keyed on
- * `aria-current` now — the attribute `MTabs` already sets for screen readers —
- * so the look and the announcement cannot disagree, and it lives here, after
- * the resting rule, so order cannot undo it again.
- *
- * Colour alone is not enough on a 19px stroked glyph over an 8.5px label, so
- * the current tab says it three ways: a `--accent-wash` plate behind the icon
- * (the desk rail's `.navbtn[aria-current]` wash, so desk and phone mark a
- * place the same way), a heavier stroke, and an `--ink` label at 600. The
- * plate's padding is on every icon, current or not, so moving between tabs
- * never shifts a glyph and the bar keeps its 44px tab.
- *
- * The raised Ask disc stays an action and gets no plate; on Ask only its
- * label darkens and bolds.
- */
-.mtabs .mtab svg {
-  box-sizing: content-box;
-  padding: 4px 14px;
-  border-radius: var(--r);
-  transition: background-color .16s var(--ease);
-}
-.mtabs .mtab--ask .bub svg {
-  padding: 0;
-}
-.mtabs .mtab[aria-current="page"]:not(.mtab--ask) {
-  color: var(--accent-hi);
-}
-.mtabs .mtab[aria-current="page"]:not(.mtab--ask) svg {
-  background: var(--accent-wash);
-  stroke-width: 2;
-}
-.mtabs .mtab[aria-current="page"] > span:last-child {
+.mtabs .mtab[aria-current="page"] {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
+}
+.mtabs .mtab[aria-current="page"]::before {
+  background: var(--accent);
 }
 
 /*
@@ -2689,12 +2652,11 @@ button.wkd {
  *
  * The 76px bottom reserve goes with the padding, so `.mscroll` takes over the
  * job of keeping the last block clear of the fixed bar. `--m-bar-h` is that
- * bar's drawn height — 8px of top padding, `.mtab`'s 44px minimum (45 as
- * drawn), 14px under it — declared once here rather than restated at the three
- * places that need to clear it.
+ * bar's drawn height — `.mtab`'s 64px and the 1px line over it — declared
+ * once here rather than restated at the places that need to clear it.
  */
 .ct-root {
-  --m-bar-h: 67px;
+  --m-bar-h: 65px;
 }
 
 .m-shell .m-shell__main:has(> .ct-root.ct-phone) {
@@ -2702,6 +2664,14 @@ button.wkd {
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* The canvas under a Counter phone page is the page's own ground. Safari 26
+   ignores theme-color and tints its status bar from a fixed/sticky element at
+   the top edge, else from <body>; Inventory has no `.mtop`, so it showed
+   globals.css's frozen near-white body (and so did every top overscroll). */
+body:has(.m-shell__main > .ct-root.ct-phone) {
+  background-color: var(--ct-paper);
 }
 
 /* `.pframe`'s own arrangement, which `.ct-root.ct-phone` stands in for here:
