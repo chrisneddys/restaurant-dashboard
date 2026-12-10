@@ -103,10 +103,10 @@ function Waste({ board }: { board: WasteBoard }) {
             <div className="ih-chips ih-tagrow" style={{ marginTop: ".5rem" }}>
               {THROWN_REASONS.map((r) => <span key={r.id}>{r.label}</span>)}
             </div>
-            <p className="ih-t14" style={{ marginTop: ".5rem" }}>Theft and vendor returns are kept apart, never added to waste.</p>
+            <p className="ih-t14" style={{ marginTop: ".5rem" }}>Theft and vendor returns aren&rsquo;t waste, so they aren&rsquo;t logged here.</p>
           </Rise>
           <Rise i={2}>
-            <a className="ih-btn" href={smsHref([WASTE_REMINDER.en, WASTE_REMINDER.es])}><Icon name="text" />Remind the crew</a>
+            <a className="ih-btn ih-btn--block" href={smsHref([WASTE_REMINDER.en, WASTE_REMINDER.es])}><Icon name="text" />Remind the crew</a>
           </Rise>
         </>
       ) : (

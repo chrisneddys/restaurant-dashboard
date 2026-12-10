@@ -84,6 +84,7 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-btn--pri{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .ih-btn--sm{min-height:2.75rem;font-size:.875rem;padding:0 .75rem}
 .ih-btn--grow{flex:1;min-width:0}
+.ih-btn--block{display:flex;width:100%}
 .ih-btn--icon{flex:none;width:3rem;padding:0}
 .ih-btn svg{flex:none;width:1.125rem;height:1.125rem}
 .ih-btn:active:not([disabled]){transform:scale(var(--ct-press))}
@@ -135,9 +136,11 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 
 /* ---------- To order ---------- */
 .ih-vhead{display:flex;align-items:center;gap:.375rem;padding:.5rem .5rem .5rem .75rem;background:var(--chrome);border-bottom:1px solid var(--line);min-height:2.75rem}
-.ih-vhead b{font-size:1rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.ih-vhead .ih-t14{white-space:nowrap}
-.ih-vhead .ih-pill{margin-left:auto}
+/* The name and its total are one run of text: a long name wraps between its words and the total follows its last word. */
+.ih-vhead__name{flex:1;min-width:0;line-height:1.25}
+.ih-vhead__name b{font-size:1rem;font-weight:600}
+.ih-vhead__name .ih-t14{white-space:nowrap}
+.ih-vhead .ih-pill{flex:none;margin-left:auto}
 .ih-orow{display:flex;align-items:center;gap:.75rem;padding:.5rem .5rem .5rem .75rem;min-height:3.75rem}
 .ih-orow__go{flex:1;min-width:0;min-height:2.75rem;display:flex;align-items:center;gap:.75rem;border-radius:var(--r)}
 .ih-orow__go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -159,6 +162,14 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-empty .ih-t20{text-wrap:balance}
 .ih-empty--doubt{flex:none;min-height:0;padding:1rem 0 0;justify-items:start;text-align:left}
 .ih-orders{display:contents}
+.ih-orders__more{display:grid;gap:.5rem}
+/* To order's main button stays pinned above the store bar while the list scrolls
+   under it (the phone scrolls the window, so it is fixed, as the store bar is),
+   and the page keeps room at its foot for it. */
+.ct-phone .ih-dock--pin{position:fixed;left:1rem;right:1rem;bottom:calc(var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 4.25rem);z-index:30;margin:0;gap:.25rem;
+  background:var(--paper);box-shadow:0 0 0 .5rem var(--paper)}
+.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar):has(.ih-dock--pin){padding-bottom:calc(12px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 3.75rem + 5.25rem)}
+.ih-btn__words{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- Waste ---------- */
 /* The day squares give way first on a narrow phone (down to .875rem), so the
@@ -183,7 +194,20 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 /* ---------- the log sheet ---------- */
 .ih-sheet{display:grid;gap:.75rem;min-width:0}
 .ih-sheet__head{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-.ih-select{min-height:2.75rem;padding:0 2rem 0 .75rem;border-radius:var(--r);border:0;background:var(--chrome);font-weight:600;font-size:.875rem}
+.ih-t22{margin:0;font-family:var(--display);font-size:1.375rem;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.ih-sheet__aside{flex:none;margin-left:auto}
+/* The store picker: the browser's own select (its list is the phone's own), drawn in tokens with a token caret and focus ring. */
+.ih-selectwrap{position:relative;display:inline-flex;align-items:center}
+.ih-selectwrap svg{position:absolute;right:.625rem;width:1rem;height:1rem;pointer-events:none;color:var(--ink)}
+.ih-select{appearance:none;-webkit-appearance:none;min-height:2.75rem;max-width:11rem;padding:0 2.125rem 0 .875rem;border-radius:var(--r);border:1px solid transparent;background:var(--chrome);color:var(--ink);font-weight:600;font-size:.875rem;cursor:pointer;text-overflow:ellipsis}
+.ih-select:focus{outline:none}
+.ih-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ih-select[aria-invalid="true"]{border-color:var(--signal-line)}
+.ih-searchbox{position:relative;display:block}
+.ih-searchbox svg{position:absolute;left:.875rem;top:50%;width:1.125rem;height:1.125rem;margin-top:-.5625rem;color:var(--ink-2);pointer-events:none}
+.ih-searchbox .ih-search{padding-left:2.625rem}
+.ih-search:focus{outline:none}
+.ih-search:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ih-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
 .ih-pick{position:relative;display:grid;justify-items:center;align-content:center;gap:.25rem;min-height:5.25rem;padding:.375rem .25rem;border-radius:var(--r);border:1px solid var(--line-strong);background:var(--surface);
   font-size:.75rem;font-weight:600;line-height:1.15;text-align:center;cursor:pointer;overflow-wrap:anywhere}
@@ -323,8 +347,11 @@ dialog.ih-dialog[open]{display:flex}
   .ih-home > *{min-width:0;display:grid;gap:.75rem;align-content:start}
   .ih-cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
   .ih-cols2 > *{min-width:0;display:grid;gap:.75rem;align-content:start}
-  /* A row of the order reads across: its name and its amount stay within reach of each other. */
-  .ih-orders{display:grid;gap:.75rem;max-width:40rem}
+  /* The desk: vendor cards side by side, as wide as the screen gives them, each row's name within reach of its amount. */
+  .ih-orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(26rem,1fr));gap:.75rem 1rem;align-items:start}
+  .ih-orders__wide{grid-column:1 / -1}
+  .ih-orders__more{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
+  .ih-orders__more p{flex:1 1 100%;max-width:48rem}
   .ih-dock{margin-top:0;justify-items:start}
   .ih-dock .ih-btn--grow{flex:none;min-width:16rem}
   .ih-picks{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -338,6 +365,11 @@ dialog.ih-dialog[open]{display:flex}
   .ih-tile .ih-pill{padding:3px 3px;gap:2px}
   .ih-tile .ih-pill svg{width:.6875rem;height:.6875rem}
   .ih-tile{padding-inline:0}
+  /* To order at 320: the photo gives way so a name and its days left keep their line; the steps stay 44px. */
+  .ih-orow .ih-img{display:none}
+  .ih-orow{gap:.5rem}
+  .ih-step{grid-template-columns:2.75rem 2.5rem 2.75rem;gap:.125rem}
+  .ih-days{white-space:nowrap}
 }
 @media (hover:hover){
   .ih-btn:hover:not([disabled]),.ih-chip:hover,.ih-pick:hover,.ih-step button:hover{border-color:var(--ink-3)}

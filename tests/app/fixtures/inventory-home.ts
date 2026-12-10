@@ -49,10 +49,10 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
   const empty = { vendors: [], lines: 0, dollars: null, covered: 7 }
   const glendale = {
     id: GL, name: "Glendale", ...empty, open: true, from: { at: "2026-11-09T07:59:00Z", entered: 7 },
-    neverEntered: ["20 oz cups", "Napkins"], belowZero: ["Fries", "Mexican Coke"],
+    neverEntered: ["20 oz cups", "Napkins"], unsized: [], belowZero: ["Fries", "Mexican Coke"],
   }
   if (kind === "nothing") {
-    return { list: 29, today: "2026-12-07", stores: [glendale, { id: HW, name: "Hollywood", ...empty, open: false, from: { at: "2026-12-07T17:41:00Z", entered: 29 }, neverEntered: [], belowZero: [] }] }
+    return { list: 29, today: "2026-12-07", stores: [glendale, { id: HW, name: "Hollywood", ...empty, open: false, from: { at: "2026-12-07T17:41:00Z", entered: 29 }, neverEntered: [], unsized: [], belowZero: [] }] }
   }
   const sysco = vendor("Sysco", [
     row("i_cups", "20 oz cups", { daysLeft: 0, cases: 1, order: "1 case", dollars: 28 }),
@@ -65,8 +65,8 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
     today: "2026-12-07",
     stores: [
       glendale,
-      { id: HW, name: "Hollywood", vendors: [sysco, ifs], lines: 4, dollars: 204, covered: 13, open: false, from: { at: "2026-12-07T17:41:00Z", entered: 29 }, neverEntered: [], belowZero: [] },
-      { id: VN, name: "Van Nuys", vendors: [vendor("No invoice at this store yet", [row("i_fanta", "Mexican Fanta")])], lines: 1, dollars: 168, covered: 7, open: false, from: null, neverEntered: ["Fries"], belowZero: [] },
+      { id: HW, name: "Hollywood", vendors: [sysco, ifs], lines: 4, dollars: 204, covered: 13, open: false, from: { at: "2026-12-07T17:41:00Z", entered: 29 }, neverEntered: [], unsized: [], belowZero: [] },
+      { id: VN, name: "Van Nuys", vendors: [vendor("No invoice at this store yet", [row("i_fanta", "Mexican Fanta")])], lines: 1, dollars: 168, covered: 7, open: false, from: null, neverEntered: ["Fries"], unsized: [], belowZero: [] },
     ],
   }
 }

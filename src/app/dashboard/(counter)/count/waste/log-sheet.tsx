@@ -7,7 +7,14 @@ import { useAct } from "@/components/counter/ui"
 import { logWaste } from "@/lib/counter/actions/count"
 import { WASTE_REASONS, fmtQty, showQty, type WasteReason } from "@/lib/counter/count-layers"
 import { failSay, saveSay, usd, wasteSay, type WasteBoard } from "@/lib/counter/inventory-home"
+import { isThrownOut } from "@/lib/counter/waste-reasons"
 import { Photo, Sheet } from "../inventory-ui"
+
+/**
+ * What this sheet logs: food thrown out. Theft and a vendor return are not
+ * waste and the Waste page says so; they are not offered here.
+ */
+const REASONS = WASTE_REASONS.filter((r) => isThrownOut(r.id))
 
 /**
  * The Log waste sheet: where, what (by photo), why, how much, and a Save
@@ -57,7 +64,7 @@ export function LogSheet({
   const qty = Number(amount.replace(",", "."))
   const step = unit?.quarters ? 0.25 : 1
   const bump = (d: 1 | -1) => setAmount(fmtQty(Math.max(0, (Number.isFinite(qty) ? qty : 0) + d * step)).replace(/,/g, ""))
-  const reasonLabel = WASTE_REASONS.find((r) => r.id === reason)?.label ?? null
+  const reasonLabel = REASONS.find((r) => r.id === reason)?.label ?? null
   const valid = Boolean(item && unit && reason && Number.isFinite(qty) && qty > 0 && storeName)
   const needle = find.trim().toLowerCase()
   const shown = (needle ? board.items.filter((i) => i.name.toLowerCase().includes(needle)) : board.items).slice(0, PICKS)
@@ -89,8 +96,18 @@ export function LogSheet({
     })
   }
 
+  const picker = board.stores.length > 1 && board.items.length > 0 ? (
+    <span className="ih-selectwrap">
+      <select className="ih-select" value={store} onChange={(e) => setStore(e.target.value)} aria-label="Store" aria-invalid={store === "" || undefined}>
+        {store === "" ? <option value="">Pick a store</option> : null}
+        {board.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+    </span>
+  ) : undefined
+
   return (
-    <Sheet open={open} onClose={onClose} title="Log waste">
+    <Sheet open={open} onClose={onClose} title="Log waste" display aside={picker}>
       {board.items.length === 0 ? (
         <>
           <p className="ih-t14">Waste is logged against the items on your inventory list, and that list is empty.</p>
@@ -98,16 +115,6 @@ export function LogSheet({
         </>
       ) : (
         <>
-          {board.stores.length > 1 ? (
-            <label className="ih-sheet__head">
-              <span className="ih-cap">Store</span>
-              <select className="ih-select" value={store} onChange={(e) => setStore(e.target.value)} aria-invalid={store === "" || undefined}>
-                {store === "" ? <option value="">Pick a store</option> : null}
-                {board.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </label>
-          ) : null}
-
           <span className="ih-cap" id="ih-log-what">1 · What</span>
           <div className="ih-picks" role="group" aria-labelledby="ih-log-what">
             {tiles.map((i) => (
@@ -118,13 +125,16 @@ export function LogSheet({
             ))}
           </div>
           {board.items.length > PICKS ? (
-            <input className="ih-search" type="search" placeholder={`Find any of the ${board.items.length} items`} aria-label={`Find any of the ${board.items.length} items`} value={find} onChange={(e) => setFind(e.target.value)} />
+            <label className="ih-searchbox">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
+              <input className="ih-search" type="search" placeholder={`Find any of the ${board.items.length} items`} aria-label={`Find any of the ${board.items.length} items`} value={find} onChange={(e) => setFind(e.target.value)} />
+            </label>
           ) : null}
           {needle && tiles.length === 0 ? <p className="ih-t14">No item on the list has that name.</p> : null}
 
           <span className="ih-cap" id="ih-log-why">2 · Why</span>
           <div className="ih-chips" role="group" aria-labelledby="ih-log-why">
-            {WASTE_REASONS.map((r) => (
+            {REASONS.map((r) => (
               <button key={r.id} type="button" className="ih-chip" aria-pressed={reason === r.id} onClick={() => setReason(r.id)}>{r.label}</button>
             ))}
           </div>
@@ -134,14 +144,17 @@ export function LogSheet({
             <button type="button" aria-label="Less" onClick={() => bump(-1)}>−</button>
             <input inputMode="decimal" aria-label="How much" value={amount} onChange={(e) => setAmount(e.target.value)} />
             <button type="button" aria-label="More" onClick={() => bump(1)}>+</button>
-            <span className="ih-amount__unit">
-              <b className="ih-t16">{unit ? unit.label : "Pick an item first"}</b>
-              <span className="ih-t14">
-                {item && unit
-                  ? `${unit.per !== 1 ? `${showQty(unit.per, item.unit)} each` : ""}${item.cost != null && qty > 0 ? `${unit.per !== 1 ? " · " : ""}≈ ${usd(qty * unit.per * item.cost)} at the last price` : ""}` || " "
-                  : " "}
+            {item && unit ? (
+              <span className="ih-amount__unit">
+                <b className="ih-t16">{unit.label}</b>
+                <span className="ih-t14">
+                  {`${unit.per !== 1 ? `${showQty(unit.per, item.unit)} each` : ""}${item.cost != null && qty > 0 ? `${unit.per !== 1 ? " · " : ""}≈ ${usd(qty * unit.per * item.cost)} at the last price` : ""}` || " "}
+                </span>
               </span>
-            </span>
+            ) : (
+              // Nothing picked: one quiet line, the size of the unit line it stands in for.
+              <span className="ih-amount__unit ih-t14">Pick an item first</span>
+            )}
           </div>
           {item && item.layers.length > 1 ? (
             <div className="ih-chips" role="group" aria-label="In">

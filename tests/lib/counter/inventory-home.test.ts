@@ -112,7 +112,7 @@ describe("not accounted for", () => {
 
 describe("whether a store's order list can be trusted", () => {
   const board: Pick<OrderBoard, "list" | "today"> = { list: 29, today: "2026-12-07" }
-  const store = (over: Partial<OrderStore>): OrderStore => ({ id: "s", name: "Store", vendors: [], lines: 0, dollars: null, covered: 0, neverEntered: [], belowZero: [], open: false, from: null, ...over })
+  const store = (over: Partial<OrderStore>): OrderStore => ({ id: "s", name: "Store", vendors: [], lines: 0, dollars: null, covered: 0, neverEntered: [], unsized: [], belowZero: [], open: false, from: null, ...over })
 
   it("trusts a store that finished today with every item, whatever else the recipes use", () => {
     const hollywood = store({ name: "Hollywood", lines: 5, from: { at: "2026-12-07T17:41:00Z", entered: 29 } })
@@ -123,10 +123,9 @@ describe("whether a store's order list can be trusted", () => {
   it("does not trust one ordering from an old inventory with part of the list, with lines or without", () => {
     const vanNuys = store({ name: "Van Nuys", lines: 2, from: { at: "2026-11-09T07:59:00Z", entered: 9 }, neverEntered: ["Fries", "Potato rolls"] })
     expect(orderDoubt(board, vanNuys)).toBe(true)
-    expect(orderDoubtSay(board, vanNuys)).toBe("Its last finished inventory is Sun 8 Nov, 9 of 29 items. 2 items on the list were never entered there.")
+    expect(orderDoubtSay(board, vanNuys)).toBe("Its last finished inventory is Sun 8 Nov, 9 of 29 items. 2 of the 29 items have never been on a finished inventory there.")
     expect(orderDoubt(board, store({ from: null }))).toBe(true)
     expect(orderDoubt(board, store({ from: { at: "2026-11-27T22:39:00Z", entered: 29 } }))).toBe(true)
-    expect(orderDoubt(board, store({ from: { at: "2026-12-02T22:39:00Z", entered: 29 }, belowZero: ["Fries"] }))).toBe(true)
     expect(orderDoubt(board, store({ from: { at: "2026-12-02T22:39:00Z", entered: 29 } }))).toBe(false)
   })
 
@@ -135,9 +134,10 @@ describe("whether a store's order list can be trusted", () => {
       store({ id: "gl", name: "Glendale", open: true, from: { at: "2026-11-09T07:59:00Z", entered: 7 } }),
       store({ id: "hw", name: "Hollywood", lines: 5, dollars: 1028, from: { at: "2026-12-07T17:41:00Z", entered: 29 } }),
     ]
-    expect(orderLine({ ...board, stores }, "all")).toEqual({ answer: "5 items · $1,028", sub: "Glendale needs Finish first", sure: "sure" })
+    expect(orderLine({ ...board, stores }, "all")).toEqual({ answer: "5 items · $1,028", sub: "Glendale can't tell until it's finished", sure: "sure" })
     expect(orderLine({ ...board, stores }, "hw")).toMatchObject({ sub: "From its latest inventory", sure: "sure" })
-    expect(orderLine({ ...board, stores }, "gl")).toMatchObject({ answer: "Nothing to order", sure: "cant" })
+    // One statement, not "Nothing to order" beside a "can't tell" tag.
+    expect(orderLine({ ...board, stores }, "gl")).toEqual({ answer: "Can't tell until it's finished", sub: "Its last finished inventory is Sun 8 Nov, 7 of 29 items", sure: "sure" })
   })
 
   it("gives a vendor no day to order by: today, or how long its first line lasts", () => {

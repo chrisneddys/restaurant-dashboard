@@ -27,6 +27,8 @@ export function PhoneSheet({
   id,
   lead,
   sub,
+  aside,
+  display,
   initialFocus,
   children,
 }: {
@@ -39,6 +41,8 @@ export function PhoneSheet({
   /** Beside the title, a picture; under it, a line. See `PhoneDrawer`. */
   lead?: ReactNode
   sub?: ReactNode
+  aside?: ReactNode
+  display?: boolean
   initialFocus?: "content"
   children: ReactNode
 }) {
@@ -50,7 +54,7 @@ export function PhoneSheet({
   }, [])
   if (!used) return null
   return (
-    <PhoneDrawer open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} initialFocus={initialFocus}>
+    <PhoneDrawer open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} aside={aside} display={display} initialFocus={initialFocus}>
       {children}
     </PhoneDrawer>
   )

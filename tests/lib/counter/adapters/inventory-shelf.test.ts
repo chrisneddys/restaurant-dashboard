@@ -415,7 +415,7 @@ describe("pickShelfView", () => {
 /* ── The loaders ──────────────────────────────────────────────────────── */
 
 const emptyDraft = (over: Partial<StoreDraft> = {}): StoreDraft => ({
-  vendors: [], covered: 0, notCounted: [], belowZero: [], stock: [], reads: new Map(), skip: false, countsBefore: null, ...over,
+  vendors: [], covered: 0, notCounted: [], notCountedIds: [], belowZero: [], outRows: [], stock: [], reads: new Map(), skip: false, countsBefore: null, ...over,
 })
 
 /** A `stockCountLine` row as each of the adapter's two reads selects it. */

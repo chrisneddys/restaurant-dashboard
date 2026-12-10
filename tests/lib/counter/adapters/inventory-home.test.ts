@@ -1,3 +1,4 @@
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 // Inventory home adapter — what the home list and its five screens load.
 //
 // 1. This week: a store's inventory is finished, entered and not sent, or not
@@ -108,11 +109,12 @@ describe("to order", () => {
   it("is every store's own draft, with the inventory it reads from and whether one is waiting", async () => {
     open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
     finished = [{ storeId: HW, countedAt: new Date("2026-12-07T17:41:00Z"), countedByCrewMember: null, countedByUser: null, lines: lines("a", "b", "c") }]
-    const row = (dollars: number | null) => ({ dollars })
+    const row = (name: string, dollars: number | null) => ({ id: name, name, dollars, urgent: false, daysLeft: 3 })
     draft.loadStoreDraft.mockImplementation(async (_account: string, storeId: string) => ({
-      vendors: storeId === HW ? [{ vendor: "Sysco", rows: [row(10), row(null)] }, { vendor: "IFS", rows: [row(5)] }] : [],
+      vendors: storeId === HW ? [{ vendor: "IFS", rows: [row("x", 5)], dollars: 5 }, { vendor: "Sysco", rows: [row("y", 10), row("z", null)], dollars: 10 }] : [],
       // "a" is on the inventory list; "Ketchup" is only in a recipe, so it is not the list's business.
-      covered: 2, notCounted: storeId === GL ? [plainName("a"), "Ketchup"] : [], belowZero: storeId === GL ? ["Ketchup"] : [],
+      covered: 2, notCounted: storeId === GL ? [plainName("a"), "Ketchup"] : [], notCountedIds: storeId === GL ? ["a", "ketchup"] : [],
+      belowZero: storeId === GL ? ["Ketchup"] : [], outRows: [],
     }))
     const board = (await loadOrderBoard(ACCOUNT))!
     expect(draft.loadStoreDraft.mock.calls.map((c) => c.slice(0, 3))).toEqual([[ACCOUNT, GL, 4], [ACCOUNT, HW, 4], [ACCOUNT, VN, 4]])
@@ -121,8 +123,32 @@ describe("to order", () => {
       ["Hollywood", 3, 15, false, 3, []],
       ["Van Nuys", 0, null, false, null, []],
     ])
+    // The biggest order first.
+    expect(board.stores[1].vendors.map((v) => v.vendor)).toEqual(["Sysco", "IFS"])
     expect(board.stores[0].belowZero).toEqual([])
   })
+
+  it("puts a trusted store's below-zero items on its list, and says which entered items have a box with no size", async () => {
+    open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
+    finished = [{
+      storeId: HW, countedAt: new Date("2026-12-07T17:41:00Z"), countedByCrewMember: null, countedByUser: null,
+      lines: [{ canonicalIngredientId: "a", nativeUnit: null }, { canonicalIngredientId: "b", nativeUnit: null }, { canonicalIngredientId: "c", nativeUnit: "partial" }],
+    }]
+    const out = { id: "b", name: plainName("b"), dollars: 28, urgent: true, daysLeft: 0, out: true }
+    draft.loadStoreDraft.mockImplementation(async (_account: string, storeId: string) => ({
+      vendors: storeId === HW ? [{ vendor: "Sysco", rows: [{ id: "a", name: plainName("a"), dollars: 10, urgent: false, daysLeft: 2 }], dollars: 10 }] : [],
+      covered: 0, notCounted: storeId === HW ? [plainName("c")] : [], notCountedIds: storeId === HW ? ["c"] : [],
+      belowZero: [plainName("b")], outRows: [{ vendor: "SYSCO", vendorKey: normalizeVendorName("SYSCO"), lead: "", row: out }],
+    }))
+    const board = (await loadOrderBoard(ACCOUNT))!
+    const hw = board.stores.find((s) => s.id === HW)!
+    expect(hw.vendors.map((v) => v.rows.map((r) => r.id))).toEqual([["b", "a"]])
+    expect([hw.lines, hw.dollars, hw.belowZero, hw.unsized, hw.neverEntered]).toEqual([2, 38, [], [plainName("c")], []])
+    // A store that can't be trusted keeps them in its warning, off the list.
+    const gl = board.stores.find((s) => s.id === GL)!
+    expect([gl.lines, gl.belowZero]).toEqual([0, [plainName("b")]])
+  })
+
 })
 
 describe("not accounted for", () => {

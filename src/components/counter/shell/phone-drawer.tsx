@@ -20,6 +20,8 @@ export default function PhoneDrawer({
   id,
   lead,
   sub,
+  aside,
+  display = false,
   initialFocus,
   children,
 }: {
@@ -31,6 +33,10 @@ export default function PhoneDrawer({
   lead?: ReactNode
   /** Under the title. */
   sub?: ReactNode
+  /** At the right of the title's row: a control that belongs to the whole sheet (Log waste's store). */
+  aside?: ReactNode
+  /** The title in the display face, as a screen's own heading. */
+  display?: boolean
   /** "content": focus the sheet itself on open, so no button shows a focus ring until the keyboard is used. */
   initialFocus?: "content"
   children: ReactNode
@@ -45,13 +51,14 @@ export default function PhoneDrawer({
       <DrawerBackdrop className="pshade pshade--drawer" />
       <DrawerContent className="msheet msheet--drawer" id={id} keepMounted initialFocus={initialFocus}>
         <span className="msheet__grab" aria-hidden="true" />
-        {lead || sub ? (
+        {lead || sub || aside ? (
           <div className="msheet__head">
             {lead}
             <div className="msheet__headtext">
-              <DrawerTitle className="msheet__title msheet__title--lg">{title}</DrawerTitle>
+              <DrawerTitle className={display ? "msheet__title msheet__title--display" : "msheet__title msheet__title--lg"}>{title}</DrawerTitle>
               {sub}
             </div>
+            {aside ? <div className="msheet__aside">{aside}</div> : null}
           </div>
         ) : (
           <DrawerTitle className="msheet__title">{title}</DrawerTitle>
