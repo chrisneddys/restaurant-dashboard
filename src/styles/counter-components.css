@@ -1050,6 +1050,9 @@ table.drgrid :is(th,td){padding:0;font-weight:inherit}
 .msheet--drawer{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;display:flex;flex-direction:column;gap:11px;box-sizing:border-box;width:100%;max-height:82dvh;overflow:hidden;outline:none;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .msheet--drawer .msheet__grab{flex:none;align-self:center}
 .msheet__title{margin:0;font-size:var(--t-mid);font-weight:600;letter-spacing:-.015em}
+.msheet__head{flex:none;display:flex;align-items:center;gap:12px;min-width:0}
+.msheet__headtext{display:grid;gap:2px;min-width:0}
+.msheet__title--lg{font-size:1.25rem;font-weight:700;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
 .msheet__body{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:11px}
 .pshade--drawer{display:block;position:fixed;inset:0;z-index:auto}
 .mpresets{display:grid;grid-template-columns:1fr 1fr;gap:6px}

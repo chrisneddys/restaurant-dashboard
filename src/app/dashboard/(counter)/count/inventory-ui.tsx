@@ -256,16 +256,39 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
  * to close), on the desk a dialog. Closed, it renders nothing on the desk and
  * the phone drawer stays unloaded until its first open.
  */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({
+  open,
+  onClose,
+  title,
+  lead,
+  sub,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  /** A picture beside the title; with it or `sub`, the title is the sheet's large heading and focus starts on the sheet itself. */
+  lead?: ReactNode
+  /** A line under the title. */
+  sub?: ReactNode
+  children: ReactNode
+}) {
   const phone = useOnPhone()
   const id = useId()
+  const panel = useRef<HTMLDivElement>(null)
   // A sheet opened by a tap draws its bars in; one that is open when the page loads (a reload, a shared link) is just there.
   const [atLoad, setAtLoad] = useState(open)
   if (!open && atLoad) setAtLoad(false)
   const fresh = atLoad ? undefined : ""
+  const headed = lead !== undefined || sub !== undefined
+  // The desk dialog: focus the panel, not its first button, so no ring shows until the keyboard is used.
+  // The dialog's own layout effect (a child's) has already opened it when this runs.
+  useLayoutEffect(() => {
+    if (open && headed && !phone) panel.current?.focus()
+  }, [open, headed, phone])
   if (phone) {
     return (
-      <PhoneSheet open={open} onClose={onClose} title={title} id={id}>
+      <PhoneSheet open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} initialFocus={headed ? "content" : undefined}>
         <div className="ih-sheet" data-fresh={fresh}>{children}</div>
       </PhoneSheet>
     )
@@ -273,8 +296,18 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   if (!open) return null
   return (
     <ModalDialog className="ih-dialog" aria-labelledby={id} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="ih-dialog__panel ih-sheet" data-fresh={fresh}>
-        <h3 id={id} className="ih-t20">{title}</h3>
+      <div className="ih-dialog__panel ih-sheet" data-fresh={fresh} ref={panel} tabIndex={-1}>
+        {headed ? (
+          <div className="ih-sheet__top">
+            {lead}
+            <div className="ih-sheet__toptext">
+              <h3 id={id} className="ih-t20">{title}</h3>
+              {sub}
+            </div>
+          </div>
+        ) : (
+          <h3 id={id} className="ih-t20">{title}</h3>
+        )}
         {children}
       </div>
     </ModalDialog>

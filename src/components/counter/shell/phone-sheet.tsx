@@ -25,6 +25,9 @@ export function PhoneSheet({
   onClose,
   title,
   id,
+  lead,
+  sub,
+  initialFocus,
   children,
 }: {
   open: boolean
@@ -33,6 +36,10 @@ export function PhoneSheet({
   title: string
   /** So the trigger can `aria-controls` it. */
   id: string
+  /** Beside the title, a picture; under it, a line. See `PhoneDrawer`. */
+  lead?: ReactNode
+  sub?: ReactNode
+  initialFocus?: "content"
   children: ReactNode
 }) {
   const [used, setUsed] = useState(open)
@@ -43,7 +50,7 @@ export function PhoneSheet({
   }, [])
   if (!used) return null
   return (
-    <PhoneDrawer open={open} onClose={onClose} title={title} id={id}>
+    <PhoneDrawer open={open} onClose={onClose} title={title} id={id} lead={lead} sub={sub} initialFocus={initialFocus}>
       {children}
     </PhoneDrawer>
   )

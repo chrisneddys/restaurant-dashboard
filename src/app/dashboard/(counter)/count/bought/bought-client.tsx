@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { Section, useCounterTransition } from "@/components/counter"
-import { SureTag } from "@/components/counter/ui"
+import { Fold, SureTag } from "@/components/counter/ui"
 import type { SectionSource } from "@/lib/counter/section-data"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { BoughtSections } from "@/lib/counter/adapters/inventory-home"
@@ -11,7 +11,7 @@ import type { BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionSay, foundSay, invoicesMissing, itemFinding, itemLook, missingMarkSay, rowSay, usd,
+  ALL, axisShare, boughtLine, boxNum, coverSay, daySay, directionParts, directionSay, foundSay, invoicesMissing, invoicesWord, itemFinding, itemLook, looksByGap, missingMarkSay, rowSay, usd,
   type MissingBoard,
 } from "@/lib/counter/inventory-home"
 import { FigureSkeleton, Photo, Rise, Screen, ScreenSays, Sheet, useInv, useQuery, useStore } from "../inventory-ui"
@@ -80,9 +80,10 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
   const marked = invoicesMissing(scope, view.stores)
   // Rows with a figure first, biggest first; rows marked "invoices missing" after them, so the first five are answers.
   const ranked = [...scope.rows.filter((r) => !marked.has(r.ingredientId)), ...scope.rows.filter((r) => marked.has(r.ingredientId))]
-  const sized = ranked.filter((r) => r.basis?.dollars != null)
+  // The first list holds only rows that have a figure; the rest are counted in one line under it.
+  const sized = ranked.filter((r) => !marked.has(r.ingredientId) && r.basis?.dollars != null)
   const rows = all ? ranked : sized.slice(0, ROWS_FIRST)
-  const top = Math.max(1, ...sized.filter((r) => !marked.has(r.ingredientId)).map((r) => Math.abs(r.basis!.dollars!)))
+  const top = Math.max(1, ...sized.map((r) => Math.abs(r.basis!.dollars!)))
   const markSay = missingMarkSay(ranked.filter((r) => marked.has(r.ingredientId)).length)
   // The sheet follows the store bar: the picked store's own row, the company's with All.
   const asked = query.get("item")
@@ -101,9 +102,9 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
       <div>
         <Rise className="ih-card ih-axis">
           <div className="ih-axis__key ih-cap">
-            <span>← Sold more</span>
+            <span>← Sold<span className="ih-axis__more"> more</span></span>
             {sure !== "sure" ? <SureTag sure={sure} /> : null}
-            <span>Bought more →</span>
+            <span>Bought<span className="ih-axis__more"> more</span> →</span>
           </div>
           <AxisRow scope={view.company} name="All stores" long current={scope.id === ALL} href={query.href({ store: null })} biggest={biggest} i={0}>
             {withWaiting !== null ? (
@@ -120,7 +121,11 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
           {view.stores.length > 1 ? view.stores.map((s, i) => (
             <AxisRow key={s.id} scope={s} name={s.name} current={scope.id === s.id} href={query.href({ store: s.id })} biggest={biggest} i={i + 1} />
           )) : null}
-          {coverSay(view.company, view.stores) ? <p className="ih-t14">{coverSay(view.company, view.stores)}</p> : null}
+          {coverSay(view.company, view.stores) ? (
+            <Fold summary="Why the bars don't add up">
+              <p className="ih-t14">{coverSay(view.company, view.stores)}</p>
+            </Fold>
+          ) : null}
         </Rise>
       </div>
       <div>
@@ -130,16 +135,16 @@ function Bought({ view, found }: { view: BvsView; found: SectionSource<MissingBo
             <button type="button" className="ih-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${ranked.length}`}</button>
           ) : null}
         </div>
-        {rows.length === 0 ? (
+        {ranked.length === 0 ? (
           <p className="ih-t14">Nothing to compare here yet: no item has both an invoice and a recipe at {scope.name}.</p>
-        ) : (
+        ) : rows.length === 0 ? null : (
           <Rise i={1} className="ih-card">
             {rows.map((r, i) => <ItemRow key={r.ingredientId} row={r} marked={marked.has(r.ingredientId)} top={top} i={i} onOpen={() => query.push({ item: r.ingredientId })} />)}
           </Rise>
         )}
         {markSay ? <p className="ih-t14">{markSay}</p> : null}
       </div>
-      <ItemSheet view={view} scope={scope} row={open} found={found} onClose={() => query.replace({ item: null })} />
+      <ItemSheet view={view} scope={scope} row={open} marked={open ? marked.has(open.ingredientId) : false} found={found} onClose={() => query.replace({ item: null })} />
     </div>
   )
 }
@@ -179,9 +184,11 @@ function ItemRow({ row: r, marked, top, i, onOpen }: { row: BvsRow; marked: bool
       <Photo rawName={r.rawName} name={r.name} />
       <span className="ih-row__main">
         <b className="ih-t16">{r.name}</b>
-        <span className="ih-ax ih-ax--sm" aria-hidden="true">
-          {d !== null ? <i data-side={d < 0 ? "sold" : "bought"} style={{ width: `${Math.round(axisShare(d, top) * 100)}%`, "--i": i } as CSSProperties} /> : null}
-        </span>
+        {d !== null ? (
+          <span className="ih-ax ih-ax--sm" aria-hidden="true">
+            <i data-side={d < 0 ? "sold" : "bought"} style={{ width: `${Math.round(axisShare(d, top) * 100)}%`, "--i": i } as CSSProperties} />
+          </span>
+        ) : null}
       </span>
       <span className="ih-row__end">
         {say.amount ? <b className="ih-t16">{say.amount}</b> : null}
@@ -200,30 +207,39 @@ function weekLabels(view: BvsView): string[] {
   })
 }
 
-function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope: BvsScope; row: BvsRow | null; found: SectionSource<MissingBoard | null>; onClose: () => void }) {
+function ItemSheet({ view, scope, row, marked, found, onClose }: { view: BvsView; scope: BvsScope; row: BvsRow | null; marked: boolean; found: SectionSource<MissingBoard | null>; onClose: () => void }) {
   const to = useInv()
   // The sheet keeps its last item while it slides shut.
   const [last, setLast] = useState(row)
   if (row && row !== last) setLast(row)
   const r = row ?? last
   if (!r) return <Sheet open={false} onClose={onClose} title="Item">{null}</Sheet>
-  // With a store picked it leads, and the other stores follow for comparison. With All, every store in name order.
+  // With a store picked it leads, and the other stores follow for comparison. With All, every store, biggest gap first.
   const one = scope.id !== ALL ? scope : null
-  const looks = itemLook(one ? [one, ...view.stores.filter((s) => s.id !== one.id)] : view.stores, r.ingredientId, r.box)
+  const all = itemLook(view.stores, r.ingredientId, r.box)
+  const looks = one ? [...all.filter((l) => l.id === one.id), ...looksByGap(all.filter((l) => l.id !== one.id))] : looksByGap(all)
   const finding = itemFinding(one ? looks.filter((l) => l.id === one.id) : looks, r.box.label)
   const peak = Math.max(1e-9, ...looks.flatMap((l) => (l.weeks ? [...l.weeks.cameIn, ...l.weeks.used] : [])))
   const labels = weekLabels(view)
   const charted = looks.some((l) => l.weeks)
-  const say = directionSay(r.basis?.dollars ?? null)
+  // The list's own rule: a row marked "invoices missing" there gets no figure here either.
+  const parts = marked ? null : directionParts(r.basis?.dollars ?? null)
+  const sub = (
+    <span className="ih-t14">
+      {one ? one.name : "All stores"}:{" "}
+      {parts ? <>{parts.verb} <b className="ih-ink">{parts.figure}</b>{parts.tail ? ` ${parts.tail}` : ""}</> : marked ? "invoices missing, so no figure" : (r.why ?? "can't tell yet")}
+    </span>
+  )
   return (
-    <Sheet open={row !== null} onClose={onClose} title={r.name}>
-      <div className="ih-row" style={{ padding: 0, minHeight: 0 }}>
-        <Photo rawName={r.rawName} name={r.name} lg />
-        <p className="ih-t14">{one ? one.name : "All stores"}: {say ?? (r.why ?? "can't tell yet")}</p>
-      </div>
+    <Sheet open={row !== null} onClose={onClose} title={r.name} lead={<Photo rawName={r.rawName} name={r.name} lg />} sub={sub}>
       <div className="ih-headrow">
         <span className="ih-cap">{r.box.label}, by store</span>
-        {charted ? <span className="ih-t14"><b className="ih-ink">dark = came in</b> · light = used</span> : null}
+        {charted ? (
+          <span className="ih-key">
+            <span><i data-k="in" aria-hidden="true" /><b className="ih-ink">came in</b></span>
+            <span><i data-k="used" aria-hidden="true" />used</span>
+          </span>
+        ) : null}
       </div>
       <div>
         {looks.map((l, si) => (
@@ -234,7 +250,7 @@ function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope:
                 <b className="ih-t16">{l.name}</b>
                 <span className="ih-t14">{l.cameIn === null ? "no invoices" : `${boxNum(l.cameIn)} in`}{l.used === null ? "" : ` · ${boxNum(l.used)} used`}</span>
               </div>
-              <b className="ih-t16">{l.verdict}</b>
+              <b className="ih-look__say">{l.verdict}</b>
             </div>
             {l.weeks ? (
               <div className="ih-cols" role="img" aria-label={`${l.name}, week by week, in ${r.box.label}. Came in: ${l.weeks.cameIn.map(boxNum).join(", ")} ${r.box.label}. Used: ${l.weeks.used.map(boxNum).join(", ")} ${r.box.label}.`}>
@@ -265,7 +281,7 @@ function ItemSheet({ view, scope, row, found, onClose }: { view: BvsView; scope:
       </div>
       <div className="ih-foot">
         <button type="button" className="ih-btn" onClick={onClose}>Close</button>
-        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`)}>Its invoices</Link>
+        <Link className="ih-btn ih-btn--pri" href={to(`/dashboard/ingredients/${r.ingredientId}`)}>{invoicesWord(r.name)}</Link>
       </div>
     </Sheet>
   )

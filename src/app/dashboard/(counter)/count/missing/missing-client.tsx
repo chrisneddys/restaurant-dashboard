@@ -92,12 +92,11 @@ function AllStores({ board }: { board: MissingBoard }) {
               <div className="ih-row__main">
                 <b className="ih-t16">{s.name}</b>
                 <span className="ih-t14">
-                  {shortDay(p.fromAt)} – {shortDay(p.toAt)} · {p.compared} of {board.list} items compared
+                  {shortDay(p.fromAt)} – {shortDay(p.toAt)}{Math.round(p.extraDollars) > 0 ? ` · ${usd(p.extraDollars)} more than expected` : ""}
                 </span>
               </div>
               <span className="ih-row__end">
                 <b className="ih-t16">{p.shortDollars === null ? "no prices" : `${usd(p.shortDollars)} short`}</b>
-                {Math.round(p.extraDollars) > 0 ? <span className="ih-t14">{usd(p.extraDollars)} more than expected</span> : null}
               </span>
               <Chevron />
             </Link>
@@ -113,6 +112,8 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
   const to = useInv()
   const [all, setAll] = useState(false)
   const p = store.pair
+  // The other stores that can't be compared yet, said under this one's list, with the way to finish them.
+  const others = board.stores.filter((s) => s.id !== store.id && !s.pair)
   if (!p) return <CantTell stores={[store]} />
   const short = shortRows(p.rows)
   // All: the shortages, then the rest, and last the ones the app cannot do the sum for.
@@ -173,6 +174,7 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
             })}
           </Rise>
         )}
+        {others.length > 0 ? <CantTell stores={others} /> : null}
       </div>
     </div>
   )
