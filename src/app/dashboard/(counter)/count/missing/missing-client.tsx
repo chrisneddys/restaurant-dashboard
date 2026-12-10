@@ -8,7 +8,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MissingSections } from "@/lib/counter/adapters/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import {
-  ALL, daysBetween, missingLine, missingNote, rowWorking, shortDay, shortRows, usd, type MissingBoard, type MissingRow, type MissingStore,
+  ALL, daysBetween, missingLine, comparedSay, missingNote, rowWorking, shortDay, shortRows, trimUnmeasured, usd, type MissingBoard, type MissingRow, type MissingStore,
 } from "@/lib/counter/inventory-home"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
 import { Chevron, FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"
@@ -96,7 +96,7 @@ function AllStores({ board }: { board: MissingBoard }) {
                 </span>
               </div>
               <span className="ih-row__end">
-                <b className="ih-t16">{p.shortDollars === null ? "no prices" : `${usd(p.shortDollars)} short`}</b>
+                <b className="ih-t16">{p.shortDollars === null ? "no prices" : p.shortItems === 0 ? "None short" : `${usd(p.shortDollars)} short`}</b>
               </span>
               <Chevron />
             </Link>
@@ -132,8 +132,11 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
           <div className="ih-pair">
             <div>
               <span className="ih-t14">Short</span>
-              <b className="ih-t20">{p.shortDollars === null ? "No prices" : usd(p.shortDollars)}</b>
-              <span className="ih-t14">on {p.shortItems} {p.shortItems === 1 ? "item" : "items"}</span>
+              {/* Nothing compared came up short: "None", never "$0". */}
+              <b className="ih-t20">{p.shortDollars === null ? "No prices" : p.shortItems === 0 ? "None" : usd(p.shortDollars)}</b>
+              <span className="ih-t14">
+                {p.shortDollars !== null && p.shortItems === 0 ? comparedSay(p.compared, p.leftOut) : `on ${p.shortItems} ${p.shortItems === 1 ? "item" : "items"}`}
+              </span>
             </div>
             <div>
               <span className="ih-t14">More than expected</span>
@@ -157,12 +160,20 @@ function OneStore({ board, store }: { board: MissingBoard; store: MissingStore }
           <Rise i={1} className="ih-card ih-rows">
             {rows.map((r) => {
               const d = r.dollars
+              const rough = r.rough && !r.untold
+              const noTrim = trimUnmeasured(r)
               return (
                 <Link key={r.ingredientId} className="ih-row" href={to(`/dashboard/count/item/${r.ingredientId}`, { store: store.id })}>
                   <Photo rawName={r.rawName} name={r.name} />
                   <div className="ih-row__main">
                     <b className="ih-t16">{r.name}</b>
                     <span className="ih-t14">{rowWorking(r)}</span>
+                    {rough || noTrim ? (
+                      <span className="ih-row__tags">
+                        {noTrim ? <><span className="ih-flow-tag">Trim not measured</span><span className="ih-t14">none taken off</span></> : null}
+                        {rough ? <SureTag sure="rough" /> : null}
+                      </span>
+                    ) : null}
                   </div>
                   <span className="ih-row__end">
                     {r.untold ? <span className="ih-t14">not in either figure</span> : <b className="ih-t16">{d === null ? "no price" : usd(d)}</b>}

@@ -692,15 +692,33 @@ export function rowCantTellSay(r: Pick<MissingRow, "expected" | "sold" | "cameIn
   return "can't tell: what came in isn't known from the invoices"
 }
 
-/** "expected 2,886, found 2,160". */
+/** "expected 2,886, found 2,160"; "expected 37 lb after trim, found 30 lb" once a measured trim was taken off. */
 export function rowWorking(r: MissingRow): string {
   if (r.untold || r.expected === null) return rowCantTellSay(r)
   const u = unitSay(r.unit)
-  const say = `expected ${amount(r.expected)}${u}, found ${amount(r.found)}${u}`
+  const after = r.trim.state === "measured" && (r.trim.qty ?? 0) > 0 ? " after trim" : ""
+  const say = `expected ${amount(r.expected)}${u}${after}, found ${amount(r.found)}${u}`
   return r.linked ? say : `no sale is linked to it · ${say}`
 }
 
+/** Trim was never measured on an item sales use, so none was taken off: the row says so rather than show a number. */
+export const trimUnmeasured = (r: Pick<MissingRow, "trim" | "sold" | "untold">) => !r.untold && r.trim.state === "not_measured" && (r.sold ?? 0) > 0
+
 export const shortRows = (rows: ReadonlyArray<MissingRow>) => rows.filter((r) => !r.untold && (r.dollars ?? 0) > 0).sort((a, b) => b.dollars! - a.dollars!)
+
+/**
+ * Nothing compared came up short (the priced rows were all over, or matched).
+ * A sum of no shortages is not "$0 short": it says how many were compared,
+ * and how many the app could not do the sum for.
+ */
+export function noneShortSay(compared: number, leftOut: number): string {
+  return `None short ${comparedSay(compared, leftOut)}`
+}
+
+/** "of 5 compared · 3 can't tell": under a "None" short figure. */
+export function comparedSay(compared: number, leftOut: number): string {
+  return `of ${compared} compared${leftOut > 0 ? ` · ${leftOut} can't tell` : ""}`
+}
 
 export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   const stores = scope === ALL ? board.stores : board.stores.filter((s) => s.id === scope)
@@ -718,8 +736,10 @@ export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   const one = known.length === 1 ? known[0] : null
   const where = scope !== ALL ? "" : one ? ` · ${one.name}` : ` · ${known.length} stores`
   const span = one ? `${shortDay(one.pair!.fromAt)} – ${shortDay(one.pair!.toAt)}` : "Between each store's last two inventories"
+  const noneShort = known.every((s) => s.pair!.shortItems === 0)
+  const sum = (k: "compared" | "leftOut") => known.reduce((t, s) => t + s.pair![k], 0)
   return {
-    answer: `${usd(short)} short${where}`,
+    answer: noneShort ? `${noneShortSay(sum("compared"), sum("leftOut"))}${where}` : `${usd(short)} short${where}`,
     sub: Math.round(extra) > 0 ? `${span} · ${usd(extra)} more than expected` : span,
     // More turning up than expected means a wrong number or a late invoice somewhere, so the short figure is rough too;
     // so does one resting on an invoice not checked yet.
@@ -742,6 +762,127 @@ export function missingNote(board: MissingBoard, s: MissingStore): string {
   const out = p.leftOut > 0 ? ` (${p.leftOut} can't be worked out)` : ""
   const waste = p.wasteEntries === 0 ? " No waste was logged." : ` ${p.wasteEntries} waste ${p.wasteEntries === 1 ? "entry" : "entries"} taken off first.`
   return `${apart} ${on} of ${board.list} items on both inventories${out}.${waste}`
+}
+
+// ---------------------------------------------------------------------------
+// The item breakdown: where every pound went
+// ---------------------------------------------------------------------------
+
+/** One line of the breakdown, in the order the sum is done. `value` null: the line has no amount (trim not measured). */
+export type FlowLine = {
+  key: "start" | "in" | "sold" | "trim" | "thrown" | "other" | "should" | "found" | "answer"
+  sign: "" | "+" | "−" | "="
+  label: string
+  note: string | null
+  value: string | null
+  total: boolean
+}
+
+/** The item's kitchen box and how many of the row's unit one holds. Null: the item has no sized box, so it is said in its unit. */
+export type FlowBox = { label: string; per: number } | null
+
+/** A menu add-on's name as the owner says it: "Mod: Chris's Way" is "Chris's Way". */
+export const dishSay = (dish: string) => dish.replace(/^mod:\s*/i, "").trim()
+
+const NO_VALUE = "—"
+const shortOf = (r: Pick<MissingRow, "expected" | "found">) => (r.expected === null ? null : r.expected - r.found)
+const trimQty = (r: Pick<MissingRow, "trim" | "sold">) => (r.trim.state === "measured" && r.trim.qty !== null && (r.sold ?? 0) > 0 ? r.trim.qty : null)
+
+/** What left the shelf between the two inventories: start + came in − found. Null when came in is not known. */
+export function flowUsed(r: Pick<MissingRow, "start" | "cameIn" | "found">): number | null {
+  return r.cameIn === null ? null : r.start + r.cameIn - r.found
+}
+
+/**
+ * The breakdown's lines: Inventory of · + Came in · − Sold · − Cut off as trim
+ * (or Trim not measured) · − Thrown out, logged · − Theft, sent back (only
+ * when some was) · = Should be there · Found · and the answer, Short or More
+ * than expected. Amounts in the row's unit; the shelf amounts also in the
+ * kitchen box when the item has one.
+ */
+export function flowLines(r: MissingRow, from: string, to: string, box: FlowBox): FlowLine[] {
+  const inBox = (q: number | null) => (box && box.per > 0 && q !== null ? boxSay(q / box.per, box.label) : null)
+  const val = (q: number | null) => (q === null ? NO_VALUE : amount(q))
+  const line = (key: FlowLine["key"], sign: FlowLine["sign"], label: string, note: string | null, value: string | null, total = false): FlowLine =>
+    ({ key, sign, label, note, value, total })
+  const trim = trimQty(r)
+  const lines: FlowLine[] = [
+    line("start", "", `Inventory of ${from}`, inBox(r.start), val(r.start)),
+    line("in", "+", "Came in", inBox(r.cameIn), val(r.cameIn)),
+    line("sold", "−", "Sold", r.sold === null ? "no recipe uses it" : r.enough ? `mostly ${dishSay(r.enough.dish)}` : null, val(r.sold)),
+    r.trim.state === "not_measured"
+      ? line("trim", "−", "Trim not measured", "none taken off", null)
+      : trim === null
+        // Measured, but nothing sold to scale it by: an unknown, never "0 lb".
+        ? line("trim", "−", "Cut off as trim", "nothing sold", NO_VALUE)
+        : line("trim", "−", "Cut off as trim", `${Math.round((trim / (r.sold! + trim)) * 100)}%`, amount(trim)),
+    line("thrown", "−", "Thrown out, logged", null, amount(r.thrownOut)),
+  ]
+  if (r.otherLogged > 0) lines.push(line("other", "−", "Theft, sent back", null, amount(r.otherLogged)))
+  lines.push(
+    line("should", "=", "Should be there", null, val(r.expected), true),
+    line("found", "", `Found ${to}`, inBox(r.found), amount(r.found)),
+    flowAnswer(r),
+  )
+  return lines
+}
+
+/** The last line: Short, or More than expected, said as a size and never as a negative short. */
+export function flowAnswer(r: MissingRow): FlowLine {
+  const short = r.untold ? null : shortOf(r)
+  const u = unitSay(r.unit)
+  const money = r.dollars === null ? "no price" : usd(r.dollars)
+  const answer = (label: string, value: string | null): FlowLine => ({ key: "answer", sign: "", label, note: null, value, total: true })
+  if (short === null) return answer("Can't tell", null)
+  if (amount(Math.abs(short)) === "0") return answer("As expected", null)
+  return short > 0 ? answer("Short", `${amount(short)}${u} · ${money}`) : answer("More than expected", `${amount(-short)}${u} · ${money}`)
+}
+
+export type FlowPart = { key: "sold" | "trim" | "logged" | "short"; qty: number; share: number }
+
+/** The bar under the lines: what was used, split as the sentence is (sold, trim, logged, short). Null with nothing to draw. */
+export function flowParts(r: MissingRow): FlowPart[] | null {
+  if (r.untold) return null
+  const short = shortOf(r)
+  const raw: Array<Omit<FlowPart, "share">> = [
+    { key: "sold", qty: r.sold ?? 0 },
+    { key: "trim", qty: trimQty(r) ?? 0 },
+    { key: "logged", qty: r.thrownOut + r.otherLogged },
+    { key: "short", qty: short !== null && short > 0 ? short : 0 },
+  ]
+  const kept = raw.filter((p) => p.qty > 0)
+  const all = kept.reduce((t, p) => t + p.qty, 0)
+  return all > 0 ? kept.map((p) => ({ ...p, share: (p.qty / all) * 100 })) : null
+}
+
+const PART_SAY: Record<FlowPart["key"], string> = { sold: "sold", trim: "cut off as trim", logged: "thrown out or logged", short: "short" }
+
+/** The bar in words, for a screen reader: "70 lb used: 46 sold, 14 cut off as trim, 3 thrown out or logged, 7.3 short". */
+export function flowBarSay(r: MissingRow, parts: ReadonlyArray<FlowPart>): string {
+  const used = flowUsed(r)
+  const short = shortOf(r)
+  const head = used !== null && short !== null && short >= 0 ? `${amount(used)}${unitSay(r.unit)} used` : "Taken off the shelf"
+  return `${head}: ${parts.map((p) => `${amount(p.qty)} ${PART_SAY[p.key]}`).join(", ")}`
+}
+
+/** "7.3 lb is enough for about 143 Chris's Way." Null unless short and a dish uses it. */
+export function enoughSay(r: MissingRow): string | null {
+  const short = shortOf(r)
+  if (!r.enough || r.untold || short === null || !(short > 0)) return null
+  return `${amount(short)}${unitSay(r.unit)} is enough for about ${r.enough.n.toLocaleString("en-US")} ${dishSay(r.enough.dish)}.`
+}
+
+/**
+ * "7.3 lb is 10% of what was used; within what size alone can swing (about
+ * 8%)." Only for a short item whose trim was measured with a spread; nothing
+ * otherwise.
+ */
+export function spreadSay(r: MissingRow): string | null {
+  const short = shortOf(r)
+  const used = flowUsed(r)
+  if (r.untold || short === null || !(short > 0) || r.spread === null || r.withinSpread === null || used === null || !(used > 0)) return null
+  const swing = r.withinSpread ? "within what size alone can swing" : "more than size alone can swing"
+  return `${amount(short)}${unitSay(r.unit)} is ${Math.round((short / used) * 100)}% of what was used; ${swing} (about ${Math.round(r.spread * 100)}%).`
 }
 
 // ---------------------------------------------------------------------------

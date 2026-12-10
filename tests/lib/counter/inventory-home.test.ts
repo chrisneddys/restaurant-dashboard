@@ -118,6 +118,26 @@ describe("not accounted for", () => {
   it("is an unknown, not $0, when nothing kept has a price", () => {
     expect(pairTotals([row("paper", 10, 4, null), row("x", -1, 4, -5)])).toMatchObject({ shortDollars: null, extraDollars: 0, compared: 1, leftOut: 1 })
   })
+
+  it("never says $0 short: with nothing compared short it says none short of how many, and how many it can't tell", () => {
+    // Glendale on 2026-12-09: the only priced rows it could compare were over, and one it could not do the sum for.
+    const over = [row("beef", 80, 100, -60), row("buns", 40, 44, -3), row("20 oz cups", -1303, 900, -700)]
+    const pair = { fromAt: "2026-11-30T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0, rows: over, ...pairTotals(over) }
+    expect(pair.shortDollars).toBe(0)
+    const board: MissingBoard = { list: 29, stores: [{ id: "gl", name: "Glendale", open: false, pair }] }
+    const line = missingLine(board, "gl")
+    expect(line.answer).toBe("None short of 2 compared · 1 can't tell")
+    expect(line.answer).not.toContain("$0")
+    expect(missingLine(board, ALL).answer).toBe("None short of 2 compared · 1 can't tell · Glendale")
+    const clean = { ...pair, rows: over.slice(0, 2), ...pairTotals(over.slice(0, 2)) }
+    expect(missingLine({ list: 29, stores: [{ id: "gl", name: "Glendale", open: false, pair: clean }] }, "gl").answer).toBe("None short of 2 compared")
+  })
+
+  it("says the expected amount is after trim when trim was measured and taken off", () => {
+    const tomato = { ...row("Tomatoes", 37.26, 30, 12), unit: "lb", trim: { state: "measured" as const, qty: 13.74 } }
+    expect(rowWorking(tomato)).toBe("expected 37 lb after trim, found 30 lb")
+    expect(rowWorking({ ...tomato, trim: { state: "measured", qty: 0 } })).toBe("expected 37 lb, found 30 lb")
+  })
 })
 
 describe("whether a store's order list can be trusted", () => {

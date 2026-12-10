@@ -26,6 +26,7 @@ import { OrderClient } from "@/app/dashboard/(counter)/count/orders/order-client
 import { WasteClient } from "@/app/dashboard/(counter)/count/waste/waste-client"
 import { BoughtClient } from "@/app/dashboard/(counter)/count/bought/bought-client"
 import { MissingClient } from "@/app/dashboard/(counter)/count/missing/missing-client"
+import { pairTotals } from "@/lib/counter/inventory-home"
 import { summaryView } from "./fixtures/summary-view"
 import * as hx from "./fixtures/inventory-home"
 
@@ -456,6 +457,36 @@ describe("not accounted for", () => {
     // The one the app cannot do the sum for is last, with no amount and no negative "expected".
     expect(rows[5].textContent).toBe("220 oz lidscan't tell: more was used than the app knows came innot in either figure")
     expect(text()).not.toMatch(/expected −|expected -/)
+  })
+
+  it("says a row's expected amount is after trim, marks trim not measured in a dashed tag, and tags a rough row", () => {
+    const board = hx.missingBoard()
+    const pair = board.stores.find((s) => s.id === hx.HW)!.pair!
+    pair.rows[0] = { ...pair.rows[0], unit: "lb", trim: { state: "measured", qty: 120 }, rough: true }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    const rows = [...document.querySelectorAll("a.ih-row")]
+    expect(rows[0].textContent).toContain("expected 2,886 lb after trim, found 2,160 lb")
+    expect(rows[0].textContent).toContain("Rough figure")
+    expect(rows[0].querySelector(".ih-flow-tag")).toBeNull()
+    // Sprite syrup sells and its trim was never measured: said, with none taken off, never a number.
+    const sprite = rows.find((r) => r.textContent!.includes("Sprite syrup"))!
+    expect(sprite.querySelector(".ih-flow-tag")!.textContent).toBe("Trim not measured")
+    expect(sprite.textContent).toContain("none taken off")
+    expect(sprite.textContent).not.toContain("Rough figure")
+  })
+
+  it("never says $0 short: a store with nothing short says none, of how many compared", () => {
+    const board = hx.missingBoard()
+    const hw = board.stores.find((s) => s.id === hx.HW)!
+    const rows = hw.pair!.rows.filter((r) => r.untold || (r.dollars ?? 0) < 0)
+    hw.pair = { ...hw.pair!, rows, ...pairTotals(rows) }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    expect(text()).toContain("ShortNoneof 1 compared · 1 can't tell")
+    expect(text()).not.toContain("$0")
+    cleanup()
+    draw("/dashboard/count/missing", "", <MissingClient sections={{ missing: ready(board) }} />)
+    expect(text()).toContain("None short of 1 compared · 1 can't tell · Hollywood")
+    expect(text()).not.toContain("$0")
   })
 
   it("keeps the picked store on the links out", () => {

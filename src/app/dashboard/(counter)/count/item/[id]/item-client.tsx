@@ -7,6 +7,7 @@ import type { ItemOne, ItemSections, ItemStoreBar, ItemView } from "@/lib/counte
 import { rowCantTellSay } from "@/lib/counter/inventory-home"
 import { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
 import { FigureSkeleton, HOME, Photo, Pill, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
+import { Breakdown } from "../../breakdown"
 
 /**
  * Inventory — one item, in the item sheet's design: the photo and the plain
@@ -126,10 +127,13 @@ function Shelf({ one }: { one: ItemOne }) {
   )
 }
 
-/** Between the store's last two inventories: expected against found, in words, as Not accounted for says it. */
+/**
+ * Between the store's last two inventories: where every pound went, line by
+ * line (`Breakdown`), from the same row Not accounted for lists. A row the app
+ * can't do the sum for says why instead, and is in neither of that screen's figures.
+ */
 function Since({ one }: { one: ItemOne }) {
   const g = one.gap
-  const expected = g?.row.expected ?? null
   const cant = g ? rowCantTellSay(g.row) : ""
   return (
     <Rise i={2} className="ih-card">
@@ -141,24 +145,13 @@ function Since({ one }: { one: ItemOne }) {
             ? `${one.store.name} needs two finished inventories before anything can be compared.`
             : `This item was not on both of ${one.store.name}'s last two inventories with every box sized, so there is nothing to compare yet.`}
         </p>
-      ) : g.row.untold || expected === null ? (
+      ) : g.row.untold || g.row.expected === null ? (
         <>
           <p className="ih-t16">{g.from} → {g.to}: can&rsquo;t tell</p>
           <p className="ih-t14">{cant.charAt(0).toUpperCase()}{cant.slice(1)}, so it is left out of both figures on Not accounted for. Found {num(g.row.found)} {g.row.unit} on {g.to}.</p>
         </>
       ) : (
-        <>
-          <div className="ih-headrow">
-            <b className="ih-t16">{g.from} → {g.to}</b>
-            <b className="ih-t16">
-              {g.verdict === "short" ? (g.row.dollars !== null ? `${money(g.row.dollars)} short` : "Short")
-                : g.verdict === "match" ? "About right" : "More than expected"}
-            </b>
-          </div>
-          <p className="ih-t14">
-            Expected {num(expected)} {g.row.unit}, found {num(g.row.found)} {g.row.unit}: what was there on {g.from}, plus deliveries, less what sold, measured trim and what was logged.
-          </p>
-        </>
+        <Breakdown row={g.row} from={g.from} to={g.to} unit={g.row.unit} box={one.box} />
       )}
       </section>
     </Rise>

@@ -61,7 +61,7 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
       store: HW, lines: [LINES[0], { ...LINES[5], ingredientId: "i_beef", from: "Sat 21 Nov" }], counted: "Fri 27 Nov", skip: true, amount: "76 lb", worth: 285, perDay: "98 lb a day",
       sizes: ["1 Cases = 80 lb", "Chubs: no size yet"],
       gap: { from: "Sat 21 Nov", to: "Fri 27 Nov", row: gapRow("beef", "Ground beef"), verdict: "short" },
-      gapWhy: null,
+      gapWhy: null, box: { label: "cases", per: 80 },
       ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri 27 Nov", every: "every 3 days" },
       order: { amount: "3 cases", vendor: "Premier Meats", out: false }, orderWhy: null,
     }
@@ -76,12 +76,12 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
     base.one = {
       store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
       counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
-      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: null }, gapWhy: null, ordering: null,
+      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: null }, gapWhy: null, box: null, ordering: null,
       order: null, orderWhy: "Not on To order: there is enough until the next order.",
     }
   }
   if (kind === "blank") {
-    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", ordering: null, order: null, orderWhy: "Can't tell until Glendale's inventory is finished." }
+    base.one = { store: GL, lines: [LINES[7]], counted: null, skip: true, amount: null, worth: null, perDay: null, sizes: [], gap: null, gapWhy: "one_count", box: null, ordering: null, order: null, orderWhy: "Can't tell until Glendale's inventory is finished." }
   }
   return base
 }

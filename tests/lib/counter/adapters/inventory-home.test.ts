@@ -197,7 +197,7 @@ describe("not accounted for", () => {
     expect(r.dollars).toBeCloseTo(7.26 * 1.5, 2)
     expect(r.enough).toEqual({ dish: "Chris's Way", per, n: 143 })
     expect(Math.round((r.expected! - r.found) / r.enough!.per)).toBe(143)
-    expect(rowWorking(r)).toBe("expected 37 lb, found 30 lb")
+    expect(rowWorking(r)).toBe("expected 37 lb after trim, found 30 lb")
   })
 
   it("an unmeasured item says trim not measured and counts none", async () => {

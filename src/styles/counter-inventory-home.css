@@ -287,6 +287,29 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-pad{padding:.75rem 1rem;display:grid;gap:.75rem}
 .ih-row--cap{min-height:2.5rem}
 .ih-row[data-current]{background:var(--chrome)}
+/* A row's tags under its working: "Rough figure", and "Trim not measured" in a dashed outline. */
+.ih-row__tags{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .5rem}
+.ih-flow-tag{display:inline-flex;align-items:center;flex:none;padding:2px 8px;border:1px dashed var(--ink-2);border-radius:var(--r-sm);
+  font-size:.75rem;font-weight:700;color:var(--ink-2);white-space:nowrap}
+
+/* ---------- the item breakdown: where every pound went ---------- */
+/* Lines in the order the sum is done, the amount at the right; the two totals ruled off above.
+   Each line and bar piece carries `--i`, its place in the sum. */
+.ih-flow{display:grid;gap:.75rem;min-width:0}
+.ih-flow-lines{margin:0;display:grid;gap:6px;font-size:.875rem}
+.ih-flow-line{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.75rem;align-items:baseline}
+.ih-flow-line dt{color:var(--ink-2);min-width:0}
+.ih-flow-line dd{margin:0;text-align:right;color:var(--ink)}
+.ih-flow-line[data-total]{border-top:1px solid var(--line);padding-top:6px}
+.ih-flow-line[data-total] :is(dt,dd){color:var(--ink);font-weight:700}
+.ih-flow-bar{display:grid;gap:6px}
+.ih-flow-bar__track{display:flex;gap:2px;height:.625rem;border-radius:2px;overflow:hidden}
+.ih-flow-bar__track i{display:block;height:100%;border-radius:2px;transform-origin:left;background:var(--ink)}
+.ih-flow-bar__track i[data-flow-part="trim"]{background:var(--ink-3)}
+.ih-flow-bar__track i[data-flow-part="logged"]{background:var(--ink-2)}
+.ih-flow-bar__track i[data-flow-part="short"]{background:none;border:1.5px dashed var(--ink)}
+.ih-flow-key{display:flex;flex-wrap:wrap;gap:.25rem .75rem;font-size:.75rem;color:var(--ink-2)}
+.ih-flow-key [data-k="sold"],.ih-flow-key [data-k="short"]{color:var(--ink);font-weight:700}
 
 /* ---------- the store bar ---------- */
 /* A name never breaks inside a word: each column is at least its longest
