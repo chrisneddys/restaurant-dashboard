@@ -96,9 +96,9 @@ export function statePill(board: Pick<WeekBoard, "weekday">, s: Pick<WeekStore, 
 
 const allOr = (n: number, list: number) => (list > 0 && n >= list ? `all ${list}` : `${n} of ${list}`)
 
-/** The tile's last line: "today · all 29", "29 saved", "nothing yet". */
+/** The tile's last line, short enough for one line on a 104px tile: "today · all 29", "7 Dec · all 29", "29 saved", "nothing yet". */
 export function tileSub(board: WeekBoard, s: WeekStore): string {
-  if (s.state === "finished") return `${s.at && dayKeyFmt.format(new Date(s.at)) === board.today ? "today" : s.at ? daySay(s.at) : "done"} · ${allOr(s.entered, board.list)}`
+  if (s.state === "finished") return `${s.at && dayKeyFmt.format(new Date(s.at)) === board.today ? "today" : s.at ? shortDay(s.at) : "done"} · ${allOr(s.entered, board.list)}`
   if (s.state === "open") return `${s.entered} saved`
   return "nothing yet"
 }

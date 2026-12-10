@@ -35,7 +35,7 @@
 .ct-phone .ih{padding:0 .25rem;min-height:calc(100dvh - var(--m-bar-h) - env(safe-area-inset-bottom,0px) - 24px - var(--ih-bar,0px))}
 .ct-phone .ih:has(> .ih-sbar){--ih-bar:3.75rem}
 .ct-root.ct-phone > .mscroll:has(> .ih){padding-top:0}
-.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar){padding-bottom:calc(12px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 3.75rem)}
+.ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar){padding-bottom:calc(16px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 4.25rem)}
 
 /* ---------- type ---------- */
 .ih-t26{margin:0;font-family:var(--display);font-size:1.625rem;font-weight:700;line-height:1.1;letter-spacing:-.02em;min-width:0}
@@ -108,7 +108,10 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 /* ---------- store tiles and rings ---------- */
 .ih-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.5rem}
 .ih-tile{display:grid;justify-items:center;gap:.25rem;padding:.75rem .25rem;text-align:center;min-width:0;min-height:9.375rem;align-content:start}
-.ih-tile__sub{min-height:1.125rem}
+.ih-tile__sub{min-height:1.125rem;white-space:nowrap}
+/* Every tile the height of the tallest, so the row reads as one band. */
+.ih-tiles > .ih-rise{display:grid}
+.ih-tiles > .ih-rise > .ih-tile{height:100%}
 .ih-ring{flex:none;width:2.875rem;height:2.875rem;position:relative;display:grid;place-items:center}
 .ih-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .ih-ring__track{stroke:var(--line);fill:none}
@@ -318,6 +321,8 @@ button.ih-link{background:none;border:0;padding:0;cursor:pointer}
 .ih-sk--line{height:.875rem;width:3.25rem;margin:.125rem 0}
 .ih-sk--name{height:1rem;width:4rem;margin:.15rem 0}
 .ih-sk--block{height:6rem}
+.ih-sk--num{display:inline-block;vertical-align:middle;height:.75rem;width:1.25rem;margin:0}
+.ih-sk--btn{flex:none;height:3rem;width:7.5rem;border-radius:var(--r)}
 
 /* ---------- arriving ---------- */
 /* Off until a screen (or a sheet) is marked fresh: the first time its figures
@@ -357,6 +362,8 @@ dialog.ih-dialog[open]{display:flex}
   .ih-dock{margin-top:0;justify-items:start}
   .ih-dock .ih-btn--grow{flex:none;min-width:16rem}
   .ih-picks{grid-template-columns:repeat(4,minmax(0,1fr))}
+  /* This week's two buttons at their own width, not half a 1,200px row each. */
+  .ih-wrow__acts{grid-template-columns:repeat(2,minmax(9rem,max-content))}
 }
 @container ih (max-width:51.99rem){
   .ih-home,.ih-cols2{display:contents}
@@ -364,6 +371,7 @@ dialog.ih-dialog[open]{display:flex}
 }
 /* A 360px phone: three tiles are 104px each, so the state pill gives up its side padding to stay inside. */
 @container ih (max-width:22rem){
+  .ih-tile__sub{font-size:.8125rem}
   .ih-tile .ih-pill{padding:3px 3px;gap:2px}
   .ih-tile .ih-pill svg{width:.6875rem;height:.6875rem}
   .ih-tile{padding-inline:0}
