@@ -678,7 +678,7 @@ model CanonicalIngredient {
   yieldNote         String?
   /// Normal swing of the usable share around yieldFactor, as a fraction
   /// (0.05 means the usable share normally runs 5 points either side). Null
-  /// when fewer than two measurements exist, so no swing is known.
+  /// when no normal swing has been recorded.
   yieldSpread       Float?
   /// When true, invoice-match recomputes won't overwrite a manually set cost.
   costLocked        Boolean   @default(false)

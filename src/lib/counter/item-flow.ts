@@ -72,8 +72,7 @@ export function itemFlow(input: ItemFlowInput): ItemFlow {
 
   const trimMeasured = trim.measuredAt !== null && trim.factor > 0
   // An unmeasured trim is not subtracted. A measured trim with no sold count
-  // has nothing to scale, so its quantity is 0 and short is null anyway.
-  // A measured trim with no sold count has nothing to scale: qty is null (unknown).
+  // has nothing to scale: qty is null (unknown).
   const trimResult: ItemFlow["trim"] = trimMeasured
     ? { state: "measured", qty: isNumber(sold) ? sold * (1 / trim.factor - 1) : null }
     : { state: "not_measured" }
