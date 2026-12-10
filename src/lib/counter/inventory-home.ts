@@ -1,6 +1,6 @@
 import type { DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import type { WasteEntry, WasteItem } from "@/lib/counter/adapters/count"
-import type { BvsRow, BvsScope } from "@/lib/counter/bought-vs-sold"
+import { INVOICES_MISSING_WEEKS, noInvoiceWeeks, type BvsRow, type BvsScope } from "@/lib/counter/bought-vs-sold"
 import { ALL_STORES_SCOPE, listWords, singular } from "@/lib/counter/bought-vs-sold-words"
 import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-picture"
 import { daysLeftSay } from "@/lib/counter/days-left"
@@ -386,11 +386,14 @@ export function boughtLine(scope: BvsScope | null): HomeLineSay {
   const waiting = scope.unchecked.bills
   // A figure resting on an invoice not checked yet is rough, whatever else it is.
   const exact = scope.totals.checked > 0 && scope.totals.compared === scope.totals.checked && scope.totals.rough === 0
-  const sub = waiting > 0
+  const base = waiting > 0
     ? `Last 4 weeks · ${waiting} ${waiting === 1 ? "invoice" : "invoices"} not checked yet, included`
     : scope.totals.noBills > 0
       ? `Last 4 weeks · ${items(scope.totals.noBills)} with no invoice left out`
       : "Last 4 weeks"
+  // The rows the list marks "invoices missing" are not in the figure: say how many.
+  const missing = scope.totals.invoicesMissing
+  const sub = missing > 0 ? `${base} · ${items(missing)} with invoices missing left out` : base
   return { answer: cap(say), sub, sure: exact ? "sure" : "rough" }
 }
 
@@ -400,36 +403,13 @@ export function axisShare(dollars: number | null, biggest: number): number {
   return Math.min(1, Math.abs(dollars) / biggest)
 }
 
-/**
- * Weeks of a row's four with sales and nothing on any invoice. The app cannot
- * tell an invoice that never reached it from a week with no delivery, so such
- * a week is never read as "used more than came in". The item sheet's store
- * lines and the lists both count them here.
- */
-export function noInvoiceWeeks(weekly: { bought: number[]; sold: number[] } | null | undefined): number {
-  return weekly ? weekly.bought.filter((q, i) => q === 0 && weekly.sold[i] > 0).length : 0
-}
-
-/** From this many weeks without an invoice, a row's dollar figure is mostly missing invoices: it is marked, not given. */
-export const INVOICES_MISSING_WEEKS = 2
-
-/**
- * The rows of a list whose figure is not given because invoices are missing
- * for `INVOICES_MISSING_WEEKS` or more of the weeks: on a store's list, that
- * store's own weeks; on the all-stores list, any store's, since the company's
- * figure has that store's gap in it.
- */
-export function invoicesMissing(scope: BvsScope, stores: ReadonlyArray<BvsScope>): Set<string> {
-  const rowsOf = scope.id === ALL ? stores : [scope]
-  const out = new Set<string>()
-  for (const s of rowsOf) for (const r of s.rows) if (noInvoiceWeeks(r.weekly) >= INVOICES_MISSING_WEEKS) out.add(r.ingredientId)
-  return out
-}
+// The rule for a row marked "invoices missing" lives beside the totals that leave those rows out.
+export { INVOICES_MISSING_WEEKS, invoicesMissing, noInvoiceWeeks } from "@/lib/counter/bought-vs-sold"
 
 /** "3 rows are marked invoices missing: …". Null when none is. */
 export function missingMarkSay(n: number): string | null {
   if (n === 0) return null
-  return `${n === 1 ? "1 row is" : `${n} rows are`} marked “invoices missing”: no invoice is on file for ${INVOICES_MISSING_WEEKS} or more of the 4 weeks, so no figure is given for ${n === 1 ? "it" : "them"}.`
+  return `${n === 1 ? "1 row is" : `${n} rows are`} marked “invoices missing”: no invoice is on file for ${INVOICES_MISSING_WEEKS} or more of the 4 weeks, so no figure is given for ${n === 1 ? "it" : "them"} and ${n === 1 ? "it is" : "they are"} left out of the totals.`
 }
 
 /** A row of the item list: "$2,983" and "bought more", or why there is no figure. */

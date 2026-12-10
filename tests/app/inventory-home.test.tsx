@@ -434,7 +434,7 @@ describe("bought vs sold", () => {
 
   it("says why the bars do not add up, naming only the store whose set of items differs", () => {
     bought("")
-    expect(text()).toContain("The bars don't add up: all stores covers only the 1 item every store has invoices for, while Hollywood's covers 9. Glendale's covers the same 1.")
+    expect(text()).toContain("The bars don't add up: all stores covers only the 1 item every store has invoices for, while Hollywood's covers 8. Glendale's covers the same 1.")
   })
 })
 

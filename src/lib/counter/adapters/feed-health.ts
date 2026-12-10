@@ -89,22 +89,34 @@ export async function getFeedHealth(
     60,
     [],
     async () => {
-      const runs = await prisma.jobRun.findMany({
-        where: {
-          jobName: { in: FEEDS.map((f) => f.job) },
-          // A platform-wide run carries no store and counts for everyone; a
-          // store-scoped one must be this account's. Same rule as
-          // `shell-status.ts`, for the same tenancy reason.
-          OR: [{ storeId: null }, { storeId: { in: storeIds } }],
-        },
-        orderBy: { startedAt: "desc" },
-        select: { jobName: true, startedAt: true, completedAt: true, status: true },
-      })
+      /*
+       * The newest run of each feed, and ONLY that: one row per job.
+       *
+       * This was a `findMany` over every run each feed ever recorded, folded to
+       * the newest in JS: 1,337 rows to keep 4 on 2026-12-09, and growing with
+       * every sync. The LATERAL walks `JobRun(jobName, startedAt DESC)` once per
+       * job and stops at the first row that matches the scope, so the read is
+       * four short index scans whatever the history holds.
+       *
+       * A platform-wide run carries no store and counts for everyone; a
+       * store-scoped one must be this account's. Same rule as
+       * `shell-status.ts`, for the same tenancy reason.
+       */
+      const runs = await prisma.$queryRaw<
+        Array<{ jobName: string; startedAt: Date; completedAt: Date | null; status: string }>
+      >`
+        SELECT j."jobName", r."startedAt", r."completedAt", r."status"::text AS "status"
+        FROM unnest(${FEEDS.map((f) => f.job)}::text[]) AS j("jobName")
+        CROSS JOIN LATERAL (
+          SELECT x."startedAt", x."completedAt", x."status"
+          FROM "JobRun" x
+          WHERE x."jobName" = j."jobName"
+            AND (x."storeId" IS NULL OR x."storeId" = ANY(${storeIds}::text[]))
+          ORDER BY x."startedAt" DESC
+          LIMIT 1
+        ) r`
       const newest = new Map<string, { at: string; status: string }>()
       for (const r of runs) {
-        // `findMany` is ordered newest-first, so the FIRST row per job wins
-        // and the rest are that job's history.
-        if (newest.has(r.jobName)) continue
         newest.set(r.jobName, {
           at: (r.completedAt ?? r.startedAt).toISOString(),
           status: r.status,

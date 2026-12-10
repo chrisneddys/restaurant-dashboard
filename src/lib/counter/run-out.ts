@@ -1,6 +1,6 @@
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
-import { Prisma } from "@/generated/prisma/client"
+import { loadLatestVendors } from "@/lib/inventory/latest-vendors"
 import {
   loadStoreInventoryContext,
   runningOnHandFromContext,
@@ -180,18 +180,8 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
     input.storeIds.map(async (storeId) => {
       const [ctx, vendorLines] = await Promise.all([
         loadStoreInventoryContext({ storeId, accountId: input.accountId, asOf: input.asOf }),
-        // Newest invoice's vendor per ingredient, in the database. Same order
-        // the old `orderBy: { invoice: { invoiceDate: "desc" } }` used,
-        // including Postgres's NULLS FIRST for a descending sort.
-        prisma.$queryRaw<{ canonicalIngredientId: string; vendorName: string }[]>(Prisma.sql`
-          SELECT DISTINCT ON (l."canonicalIngredientId") l."canonicalIngredientId", i."vendorName"
-          FROM "InvoiceLineItem" l
-          JOIN "Invoice" i ON i."id" = l."invoiceId"
-          WHERE i."storeId" = ${storeId}
-            AND i."accountId" = ${input.accountId}
-            AND l."canonicalIngredientId" IS NOT NULL
-          ORDER BY l."canonicalIngredientId", i."invoiceDate" DESC NULLS FIRST
-        `),
+        // Newest invoice's vendor per ingredient, one row each.
+        loadLatestVendors(input.accountId, storeId),
       ])
       return { storeId, ctx, vendorLines }
     }),

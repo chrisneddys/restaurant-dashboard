@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "./anchor-line"
 import {
@@ -72,6 +73,62 @@ export interface StoreInventoryContext {
   adjustmentsByIngredient: Map<string, Array<{ qty: number; occurredAt: Date }>>
 }
 
+/**
+ * A store's mappings, invoice lines, adjustments and finished-count lines:
+ * everything a context reads that does not depend on `asOf`, once per render.
+ *
+ * One Inventory page view builds a context per store for To order (as of
+ * now) and another for Not accounted for (as of the store's last count), and
+ * each built its own copy of these four reads: on 2026-12-09 that was half of
+ * the 84 queries `/m/count` made, all of them returning rows another call in
+ * the same render had already read. `loadStoreInventoryContext` now reads
+ * them here and applies its own `asOf` in JS, the same `<=` the queries
+ * applied, so every figure is the one the per-call reads gave.
+ *
+ * React `cache` memoizes for one server render only. Outside a render (the
+ * count actions, the calibration job) it is a plain call per context, the
+ * same four reads as before.
+ */
+const loadStoreRows = cache(async (storeId: string) => {
+  const [mappings, countLines, deliveryLines, adjustments] = await Promise.all([
+    prisma.otterItemMapping.findMany({
+      where: { storeId },
+      select: { otterItemName: true, recipeId: true },
+    }),
+    // Newest first: `lastCountByIngredient` and the sales cutoff take the
+    // first line per ingredient as its last count.
+    prisma.stockCountLine.findMany({
+      where: {
+        ...anchorLineWhere,
+        stockCount: { storeId, status: "COMPLETED" },
+      },
+      select: {
+        canonicalIngredientId: true,
+        qtyInRecipeUnit: true,
+        stockCount: { select: { countedAt: true } },
+      },
+      orderBy: { stockCount: { countedAt: "desc" } },
+    }),
+    prisma.invoiceLineItem.findMany({
+      where: {
+        canonicalIngredientId: { not: null },
+        invoice: { storeId },
+      },
+      select: {
+        canonicalIngredientId: true,
+        quantity: true,
+        unit: true,
+        invoice: { select: { invoiceDate: true } },
+      },
+    }),
+    prisma.inventoryAdjustment.findMany({
+      where: { storeId },
+      select: { canonicalIngredientId: true, qty: true, occurredAt: true },
+    }),
+  ])
+  return { mappings, countLines, deliveryLines, adjustments }
+})
+
 export async function loadStoreInventoryContext(input: {
   storeId: string
   accountId: string
@@ -88,22 +145,10 @@ export async function loadStoreInventoryContext(input: {
   const asOf = input.asOf ?? new Date()
   const lookbackDays = input.lookbackDays ?? DEFAULT_LOOKBACK_DAYS
 
-  const countLinesRead = prisma.stockCountLine.findMany({
-    where: {
-      ...anchorLineWhere,
-      stockCount: {
-        storeId: input.storeId,
-        status: "COMPLETED",
-        countedAt: { lte: asOf },
-      },
-    },
-    select: {
-      canonicalIngredientId: true,
-      qtyInRecipeUnit: true,
-      stockCount: { select: { countedAt: true } },
-    },
-    orderBy: { stockCount: { countedAt: "desc" } },
-  })
+  // The store's rows that do not depend on `asOf`, read once per render and
+  // cut to `asOf` here, exactly as the `lte: asOf` filters used to cut them.
+  const rowsRead = loadStoreRows(input.storeId)
+  const countLinesRead = rowsRead.then((r) => r.countLines.filter((l) => l.stockCount.countedAt <= asOf))
 
   // Sales were read day by day back to the store's first order (about 10k
   // rows a store, 272 ms on the live database) although every reader starts
@@ -153,28 +198,13 @@ export async function loadStoreInventoryContext(input: {
   const [recipeGraph, mappings, salesSplit, countLines, deliveryLines, adjustments] =
     await Promise.all([
       loadRecipeGraph(input.accountId),
-      prisma.otterItemMapping.findMany({
-        where: { storeId: input.storeId },
-        select: { otterItemName: true, recipeId: true },
-      }),
+      rowsRead.then((r) => r.mappings),
       salesRead,
       countLinesRead,
-      prisma.invoiceLineItem.findMany({
-        where: {
-          canonicalIngredientId: { not: null },
-          invoice: { storeId: input.storeId, invoiceDate: { lte: asOf } },
-        },
-        select: {
-          canonicalIngredientId: true,
-          quantity: true,
-          unit: true,
-          invoice: { select: { invoiceDate: true } },
-        },
-      }),
-      prisma.inventoryAdjustment.findMany({
-        where: { storeId: input.storeId, occurredAt: { lte: asOf } },
-        select: { canonicalIngredientId: true, qty: true, occurredAt: true },
-      }),
+      rowsRead.then((r) =>
+        r.deliveryLines.filter((l) => l.invoice.invoiceDate !== null && l.invoice.invoiceDate <= asOf),
+      ),
+      rowsRead.then((r) => r.adjustments.filter((a) => a.occurredAt <= asOf)),
     ])
 
   // countLines arrives newest-first, so the first row per ingredient wins —

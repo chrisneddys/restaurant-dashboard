@@ -82,6 +82,8 @@ describe("invoices missing", () => {
     expect(rowSay({ basis: { dollars: -4839 } } as never, true)).toEqual({ amount: "", words: "invoices missing" })
     expect(missingMarkSay(0)).toBeNull()
     expect(missingMarkSay(3)).toContain("3 rows are marked")
+    expect(missingMarkSay(3)).toContain("they are left out of the totals")
+    expect(missingMarkSay(1)).toContain("it is left out of the totals")
   })
 })
 

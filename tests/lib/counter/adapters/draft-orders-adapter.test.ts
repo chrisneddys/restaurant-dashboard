@@ -28,7 +28,7 @@ const h = vi.hoisted(() => {
       },
     })
   const prisma = new Proxy({}, { get: (_t, name: string) => model(name) })
-  return { calls, answers, prisma, loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn() }
+  return { calls, answers, prisma, loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn(), latestVendors: vi.fn(async () => []) }
 })
 
 vi.mock("@/lib/prisma", () => ({ prisma: h.prisma }))
@@ -37,6 +37,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   runningOnHandFromContext: h.onHand,
   dailyDepletionRateFromContext: h.rate,
 }))
+vi.mock("@/lib/inventory/latest-vendors", () => ({ loadLatestVendors: h.latestVendors }))
 vi.mock("@/lib/inventory/forecast-depletion", () => ({
   computeForecastShapedDepletion: vi.fn(async () => new Map()),
 }))
@@ -106,6 +107,8 @@ describe("loadStoreDraft · the account boundary", () => {
     }
     expect(h.calls.filter((c) => !scoped(c)).map((c) => `${c.model}.${c.method}`)).toEqual([])
     expect(h.loadContext).toHaveBeenCalledWith(expect.objectContaining({ storeId: "store_a", accountId: "acct_ours" }))
+    // The vendor read is raw SQL in its own module; it takes the account too.
+    expect(h.latestVendors).toHaveBeenCalledWith("acct_ours", "store_a")
   })
 })
 

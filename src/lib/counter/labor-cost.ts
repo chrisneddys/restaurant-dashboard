@@ -1,5 +1,6 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { cached, stableKey } from "@/lib/cache/cached"
 import { CLOSED_RANGE_TTL, rangeScopedTags } from "@/lib/cache/closed-range"
 import { batchedDayRows, dayStart, type DayRange } from "@/lib/counter/day-batch"
@@ -173,10 +174,16 @@ async function loadLaborCostFor(
 /**
  * Each store's payroll tax rate, read once per render for a store set (React
  * `cache` keys on the two strings). Outside a render it reads every call.
+ *
+ * Taken from `getAccountStoreRows`, the request's one read of the account's
+ * store rows, which already carries the column: this used to be a second
+ * `store.findMany` on every page that shows labour cost (Overview among
+ * them) for a value the first one had just loaded. Same predicate — the
+ * account's rows, cut to these ids — so the same rates.
  */
-const payrollTaxRatesThisRequest = cache((accountId: string, storeKey: string) =>
-  prisma.store.findMany({
-    where: { id: { in: storeKey.split(",") }, accountId },
-    select: { id: true, employerPayrollTaxRate: true },
-  }),
-)
+const payrollTaxRatesThisRequest = cache(async (accountId: string, storeKey: string) => {
+  const ids = new Set(storeKey.split(","))
+  return (await getAccountStoreRows(accountId))
+    .filter((s) => ids.has(s.id))
+    .map((s) => ({ id: s.id, employerPayrollTaxRate: s.employerPayrollTaxRate }))
+})

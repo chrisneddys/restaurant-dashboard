@@ -35,6 +35,8 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   dailyDepletionRateFromContext: h.rate,
 }))
 vi.mock("@/lib/inventory/forecast-depletion", () => ({ computeForecastShapedDepletion: h.forecast }))
+// The newest vendor per item is its own raw read (`loadLatestVendors`, #339); kept apart so `$queryRaw` here is the order read alone.
+vi.mock("@/lib/inventory/latest-vendors", () => ({ loadLatestVendors: vi.fn(async () => []) }))
 
 import { prisma } from "@/lib/prisma"
 import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"

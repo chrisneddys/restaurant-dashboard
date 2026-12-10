@@ -8,6 +8,7 @@ import {
 } from "@/lib/inventory/store-inventory-context"
 import type { RunningOnHandResult } from "@/lib/inventory/running-on-hand"
 import { computeForecastShapedDepletion } from "@/lib/inventory/forecast-depletion"
+import { loadLatestVendors } from "@/lib/inventory/latest-vendors"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-orders"
 import { countedAgo } from "@/lib/counter/counted-ago"
@@ -316,11 +317,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     // Skipping swaps in counts older than the store's last ones, so the
     // sales must reach back past them: read them all, as before.
     loadStoreInventoryContext({ storeId, accountId, asOf, earliestStart: countsBefore ? new Date(0) : undefined }),
-    prisma.invoiceLineItem.findMany({
-      where: { canonicalIngredientId: { not: null }, invoice: { storeId, store: { accountId } } },
-      orderBy: { invoice: { invoiceDate: "desc" } },
-      select: { canonicalIngredientId: true, invoice: { select: { vendorName: true } } },
-    }),
+    // The newest invoice's vendor per ingredient: one row each (see the helper).
+    loadLatestVendors(accountId, storeId),
     // Only for "Skip this week's count": the counts from before the last 7 days.
     countsBefore
       ? prisma.stockCountLine.findMany({
@@ -368,7 +366,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   const leadByVendor = new Map(leadRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]))
   const vendorOf = new Map<string, string>()
   for (const l of vendorLines) {
-    if (l.canonicalIngredientId && !vendorOf.has(l.canonicalIngredientId)) vendorOf.set(l.canonicalIngredientId, l.invoice.vendorName)
+    if (l.canonicalIngredientId && !vendorOf.has(l.canonicalIngredientId)) vendorOf.set(l.canonicalIngredientId, l.vendorName)
   }
 
   const rows: IngredientRead[] = []
