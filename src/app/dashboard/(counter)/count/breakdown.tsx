@@ -43,7 +43,7 @@ export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow
             })}
           </span>
           <span className="ih-flow-key" aria-hidden="true">
-            {parts.map((p) => <span key={p.key} data-k={p.key}>{p.key === "short" ? "dashed = short" : p.key === "trim" ? "trim" : p.key}</span>)}
+            {parts.map((p) => <span key={p.key} data-k={p.key}>{p.key === "short" ? "dashed = short" : p.key}</span>)}
           </span>
         </div>
       ) : null}

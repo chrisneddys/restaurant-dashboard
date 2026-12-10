@@ -31,7 +31,7 @@ afterEach(cleanup)
 
 const tomato = (over: Partial<MissingRow> = {}): MissingRow => missingRow({
   ingredientId: "i_tom", name: "Tomatoes", rawName: "imported fresh tomato bulk 5x6", unit: "lb",
-  start: 25, cameIn: 75, sold: 46, trim: { state: "measured", qty: 46 * (1 / 0.77 - 1) }, thrownOut: 3, otherLogged: 0,
+  start: 25, cameIn: 75, sold: 46, trim: { state: "measured", qty: 46 * (1 / 0.77 - 1) }, trimApplies: true, thrownOut: 3, otherLogged: 0,
   expected: 25 + 75 - 46 - 46 * (1 / 0.77 - 1) - 3, found: 30, dollars: 12, linked: true, untold: false,
   spread: 0.08, withinSpread: false, enough: { dish: "Mod: Chris's Way", per: 0.039 / 0.77, n: 143 },
   ...over,
@@ -64,7 +64,7 @@ describe("the item breakdown", () => {
     expect(lines[3]).toBe("− Cut off as trim · 23% 14")
     expect(lines[5]).toBe("= Should be there 37")
     expect(lines[6]).toBe("Found Mon 7 Dec · 1.2 cases 30")
-    expect(lines[7]).toBe("Short 7.3 lb · $12")
+    expect(lines[7]).toBe("Short 7 lb · $12")
     // Each line carries its place in the sum, for the motion to hang its delay on.
     expect([...container.querySelectorAll("[data-flow-line]")].map((el) => el.getAttribute("data-i"))).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"])
     // "Mod: " is a menu-system prefix, never said.
@@ -75,6 +75,7 @@ describe("the item breakdown", () => {
     expect(draw(tomato()).text).not.toContain("Theft, sent back")
     const { lines } = draw(tomato({ otherLogged: 2, expected: 35.26, found: 30 }))
     expect(lines[5]).toBe("− Theft, sent back 2")
+    expect(lines[8]).toBe("Short 5 lb · $12")
   })
 
   it("draws one bar split sold, trim, logged and short, the short part dashed", () => {
@@ -85,11 +86,11 @@ describe("the item breakdown", () => {
     expect(widths.reduce((t, w) => t + w, 0)).toBeCloseTo(100, 0)
     expect(widths[0]).toBeCloseTo(65.7, 0)
     // The bar is read out as words.
-    expect(container.querySelector("[role='img']")?.getAttribute("aria-label")).toMatch(/70 lb used: 46 sold, 14 cut off as trim, 3 thrown out or logged, 7\.3 short/)
+    expect(container.querySelector("[role='img']")?.getAttribute("aria-label")).toMatch(/70 lb used: 46 sold, 14 cut off as trim, 3 thrown out or logged, 7 short/)
   })
 
   it("says what the short would have made, with the dish's own name", () => {
-    expect(draw(tomato()).text).toContain("7.3 lb is enough for about 143 Chris's Way.")
+    expect(draw(tomato()).text).toContain("7 lb is enough for about 143 Chris's Way.")
   })
 
   it("trim measured, nothing sold → \"—\" and \"nothing sold\", never 0 lb", () => {
@@ -110,23 +111,61 @@ describe("the item breakdown", () => {
 
   it("short within spread → \"within what size alone can swing\"", () => {
     const within = draw(tomato({ spread: 0.12, withinSpread: true })).text
-    expect(within).toContain("7.3 lb is 10% of what was used; within what size alone can swing (about 12%).")
+    expect(within).toContain("7 lb is 10% of what was used; within what size alone can swing (about 12%).")
     const beyond = draw(tomato()).text
-    expect(beyond).toContain("7.3 lb is 10% of what was used; more than size alone can swing (about 8%).")
+    expect(beyond).toContain("7 lb is 10% of what was used; more than size alone can swing (about 8%).")
     // No spread measured: no sentence about it.
     expect(draw(tomato({ spread: null, withinSpread: null })).text).not.toMatch(/of what was used/)
   })
 
   it("more than expected is said, not negative short", () => {
     const { lines, text, container } = draw(tomato({ found: 40, dollars: -4.5, enough: null }))
-    expect(lines[7]).toBe("More than expected 2.7 lb · $5")
+    expect(lines[7]).toBe("More than expected 3 lb · $5")
     expect(text).not.toMatch(/Short/)
-    expect(text).not.toMatch(/−\s?2\.7|-2\.7|−\$|-\$/)
+    expect(text).not.toMatch(/−\s?3 lb|-3|−\$|-\$/)
     expect([...container.querySelectorAll("[data-flow-part]")].map((p) => p.getAttribute("data-flow-part"))).not.toContain("short")
   })
 
+  it("an item trim can't come off (syrup, cups, buns) has no trim line at all", () => {
+    const { lines, text } = draw(tomato({ trim: { state: "not_measured" }, trimApplies: false, spread: null, withinSpread: null }))
+    expect(lines.map((l) => l.split(" ")[1])).not.toContain("Trim")
+    expect(text).not.toMatch(/trim/i)
+    expect(lines).toHaveLength(7)
+  })
+
+  it("the lines shown add up: in, less what went out, is should be there; less found is short", () => {
+    const nums = (lines: string[]) => lines.map((l) => {
+      const m = l.match(/(\d[\d,]*(?:\.\d+)?)(?: lb| gal)?(?: · .*)?$/)
+      return m ? Number(m[1].replace(/,/g, "")) : null
+    })
+    const check = (row: MissingRow) => {
+      const { lines } = draw(row)
+      const n = nums(lines)
+      const [start, cameIn, sold] = n
+      const outs = lines.slice(3, lines.findIndex((l) => l.startsWith("= "))).map((l, i) => (l.startsWith("−") ? n[3 + i] ?? 0 : 0))
+      const should = n[lines.findIndex((l) => l.startsWith("= "))]!
+      const found = n[lines.length - 2]!
+      const short = n[lines.length - 1]!
+      expect(+(start! + cameIn! - sold! - outs.reduce((t, x) => t + x, 0)).toFixed(1)).toBe(should)
+      expect(+(should - found).toFixed(1)).toBe(short)
+      cleanup()
+    }
+    check(tomato())
+    check(tomato({ otherLogged: 2, expected: 35.26 }))
+    // Small amounts: one decimal everywhere, and still adding up (syrup, in gallons).
+    check(missingRow({
+      ingredientId: "i_syr", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal",
+      start: 1.24, cameIn: 3, sold: 2.37, thrownOut: 0.18, expected: 1.24 + 3 - 2.37 - 0.18, found: 1.05, dollars: 28, linked: true, untold: false,
+    }))
+    const small = draw(missingRow({
+      ingredientId: "i_syr", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal",
+      start: 1.24, cameIn: 3, sold: 2.37, thrownOut: 0.18, expected: 1.24 + 3 - 2.37 - 0.18, found: 1.05, dollars: 28, linked: true, untold: false,
+    }))
+    expect(small.lines).toEqual(["Inventory of Mon 30 Nov 1.2", "+ Came in 3", "− Sold 2.4", "− Thrown out, logged 0.2", "= Should be there 1.6", "Found Mon 7 Dec 1.1", "Short 0.5 gal · $28"])
+  })
+
   it("an item with no price says so beside its short", () => {
-    expect(draw(tomato({ dollars: null })).lines[7]).toBe("Short 7.3 lb · no price")
+    expect(draw(tomato({ dollars: null })).lines[7]).toBe("Short 7 lb · no price")
   })
 
   it("a row resting on an invoice not checked yet is tagged a rough figure", () => {

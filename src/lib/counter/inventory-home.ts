@@ -628,6 +628,11 @@ export type MissingRow = {
   sold: number | null
   /** Cut off as trim: counted only once measured. */
   trim: ItemFlow["trim"]
+  /**
+   * Trim can come off this item: it was measured, or it is fresh produce
+   * (`trimApplies`). False for syrup, cups, buns: no trim line, no "Trim not measured".
+   */
+  trimApplies: boolean
   /** Thrown out, logged (dropped, burnt, remade, expired, damaged). */
   thrownOut: number
   /** Theft, sent back and any other logged reason. */
@@ -701,8 +706,22 @@ export function rowWorking(r: MissingRow): string {
   return r.linked ? say : `no sale is linked to it · ${say}`
 }
 
-/** Trim was never measured on an item sales use, so none was taken off: the row says so rather than show a number. */
-export const trimUnmeasured = (r: Pick<MissingRow, "trim" | "sold" | "untold">) => !r.untold && r.trim.state === "not_measured" && (r.sold ?? 0) > 0
+/**
+ * Where trim can come off an item: one whose trim was measured, or fresh
+ * produce by its supplier category ("Produce": tomatoes, onions, lettuce,
+ * peppers on 2026-12-09). Syrup, cups, buns and sauce have no trim, so they
+ * get no trim line and no "Trim not measured".
+ */
+export function trimApplies(measured: boolean, category: string | null): boolean {
+  return measured || /^\s*produce\s*$/i.test(category ?? "")
+}
+
+/** Trim can come off it, was never measured and sales used it, so none was taken off: the row says so rather than show a number. */
+export const trimUnmeasured = (r: Pick<MissingRow, "trim" | "trimApplies" | "sold" | "untold">) =>
+  !r.untold && r.trimApplies && r.trim.state === "not_measured" && (r.sold ?? 0) > 0
+
+/** A short figure that rounds to no dollars: said "None short", never "$0 short". */
+export const noneShort = (dollars: number | null) => dollars !== null && Math.round(dollars) === 0
 
 export const shortRows = (rows: ReadonlyArray<MissingRow>) => rows.filter((r) => !r.untold && (r.dollars ?? 0) > 0).sort((a, b) => b.dollars! - a.dollars!)
 
@@ -736,10 +755,9 @@ export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   const one = known.length === 1 ? known[0] : null
   const where = scope !== ALL ? "" : one ? ` · ${one.name}` : ` · ${known.length} stores`
   const span = one ? `${shortDay(one.pair!.fromAt)} – ${shortDay(one.pair!.toAt)}` : "Between each store's last two inventories"
-  const noneShort = known.every((s) => s.pair!.shortItems === 0)
   const sum = (k: "compared" | "leftOut") => known.reduce((t, s) => t + s.pair![k], 0)
   return {
-    answer: noneShort ? `${noneShortSay(sum("compared"), sum("leftOut"))}${where}` : `${usd(short)} short${where}`,
+    answer: noneShort(short) ? `${noneShortSay(sum("compared"), sum("leftOut"))}${where}` : `${usd(short)} short${where}`,
     sub: Math.round(extra) > 0 ? `${span} · ${usd(extra)} more than expected` : span,
     // More turning up than expected means a wrong number or a late invoice somewhere, so the short figure is rough too;
     // so does one resting on an invoice not checked yet.
@@ -785,57 +803,90 @@ export type FlowBox = { label: string; per: number } | null
 export const dishSay = (dish: string) => dish.replace(/^mod:\s*/i, "").trim()
 
 const NO_VALUE = "—"
-const shortOf = (r: Pick<MissingRow, "expected" | "found">) => (r.expected === null ? null : r.expected - r.found)
 const trimQty = (r: Pick<MissingRow, "trim" | "sold">) => (r.trim.state === "measured" && r.trim.qty !== null && (r.sold ?? 0) > 0 ? r.trim.qty : null)
 
-/** What left the shelf between the two inventories: start + came in − found. Null when came in is not known. */
-export function flowUsed(r: Pick<MissingRow, "start" | "cameIn" | "found">): number | null {
-  return r.cameIn === null ? null : r.start + r.cameIn - r.found
+/**
+ * The breakdown's figures as shown, so the column adds up on screen. Every
+ * figure takes one precision, from the biggest in the breakdown: whole
+ * numbers when any is 10 or more, else one decimal. Should be there is the
+ * shown lines added up, and short is shown Should less shown Found, so
+ * "37 − 30" reads "7", never "7.3". Dollars stay the exact figure's.
+ */
+export type FlowFigures = {
+  start: number; cameIn: number | null; sold: number | null; trim: number | null
+  thrownOut: number; otherLogged: number; should: number | null; found: number
+  /** should − found. Null when should is not known. */
+  short: number | null
+  /** start + came in − found: what left the shelf. Null when came in is not known. */
+  used: number | null
+  say: (n: number) => string
+}
+
+export function flowFigures(r: MissingRow): FlowFigures {
+  const exact = [r.start, r.cameIn, r.sold, trimQty(r), r.thrownOut, r.otherLogged, r.expected, r.found]
+  const p = exact.some((n) => n !== null && Math.abs(n) >= 10) ? 0 : 1
+  const f = 10 ** p
+  const at = (n: number) => Math.round(n * f) / f
+  const opt = (n: number | null) => (n === null ? null : at(n))
+  const start = at(r.start), cameIn = opt(r.cameIn), sold = opt(r.sold), trim = opt(trimQty(r))
+  const thrownOut = at(r.thrownOut), otherLogged = at(r.otherLogged), found = at(r.found)
+  const should = r.expected === null || cameIn === null || sold === null
+    ? null
+    : at(start + cameIn - sold - (trim ?? 0) - thrownOut - otherLogged)
+  return {
+    start, cameIn, sold, trim, thrownOut, otherLogged, should, found,
+    short: should === null ? null : at(should - found),
+    used: cameIn === null ? null : at(start + cameIn - found),
+    say: (n) => at(n).toLocaleString("en-US", { maximumFractionDigits: p }),
+  }
 }
 
 /**
  * The breakdown's lines: Inventory of · + Came in · − Sold · − Cut off as trim
- * (or Trim not measured) · − Thrown out, logged · − Theft, sent back (only
- * when some was) · = Should be there · Found · and the answer, Short or More
- * than expected. Amounts in the row's unit; the shelf amounts also in the
- * kitchen box when the item has one.
+ * (or Trim not measured, only where trim can apply) · − Thrown out, logged ·
+ * − Theft, sent back (only when some was) · = Should be there · Found · and
+ * the answer, Short or More than expected. Amounts in the row's unit; the
+ * shelf amounts also in the kitchen box when the item has one.
  */
 export function flowLines(r: MissingRow, from: string, to: string, box: FlowBox): FlowLine[] {
+  const g = flowFigures(r)
   const inBox = (q: number | null) => (box && box.per > 0 && q !== null ? boxSay(q / box.per, box.label) : null)
-  const val = (q: number | null) => (q === null ? NO_VALUE : amount(q))
+  const val = (q: number | null) => (q === null ? NO_VALUE : g.say(q))
   const line = (key: FlowLine["key"], sign: FlowLine["sign"], label: string, note: string | null, value: string | null, total = false): FlowLine =>
     ({ key, sign, label, note, value, total })
-  const trim = trimQty(r)
   const lines: FlowLine[] = [
-    line("start", "", `Inventory of ${from}`, inBox(r.start), val(r.start)),
-    line("in", "+", "Came in", inBox(r.cameIn), val(r.cameIn)),
-    line("sold", "−", "Sold", r.sold === null ? "no recipe uses it" : r.enough ? `mostly ${dishSay(r.enough.dish)}` : null, val(r.sold)),
-    r.trim.state === "not_measured"
-      ? line("trim", "−", "Trim not measured", "none taken off", null)
-      : trim === null
-        // Measured, but nothing sold to scale it by: an unknown, never "0 lb".
-        ? line("trim", "−", "Cut off as trim", "nothing sold", NO_VALUE)
-        : line("trim", "−", "Cut off as trim", `${Math.round((trim / (r.sold! + trim)) * 100)}%`, amount(trim)),
-    line("thrown", "−", "Thrown out, logged", null, amount(r.thrownOut)),
+    line("start", "", `Inventory of ${from}`, inBox(r.start), val(g.start)),
+    line("in", "+", "Came in", inBox(r.cameIn), val(g.cameIn)),
+    line("sold", "−", "Sold", r.sold === null ? "no recipe uses it" : r.enough ? `mostly ${dishSay(r.enough.dish)}` : null, val(g.sold)),
   ]
-  if (r.otherLogged > 0) lines.push(line("other", "−", "Theft, sent back", null, amount(r.otherLogged)))
+  if (r.trim.state === "measured") {
+    const exact = trimQty(r)
+    lines.push(exact === null
+      // Measured, but nothing sold to scale it by: an unknown, never "0 lb".
+      ? line("trim", "−", "Cut off as trim", "nothing sold", NO_VALUE)
+      : line("trim", "−", "Cut off as trim", `${Math.round((exact / (r.sold! + exact)) * 100)}%`, val(g.trim)))
+  } else if (r.trimApplies) {
+    lines.push(line("trim", "−", "Trim not measured", "none taken off", null))
+  }
+  lines.push(line("thrown", "−", "Thrown out, logged", null, val(g.thrownOut)))
+  if (r.otherLogged > 0) lines.push(line("other", "−", "Theft, sent back", null, val(g.otherLogged)))
   lines.push(
-    line("should", "=", "Should be there", null, val(r.expected), true),
-    line("found", "", `Found ${to}`, inBox(r.found), amount(r.found)),
-    flowAnswer(r),
+    line("should", "=", "Should be there", null, val(g.should), true),
+    line("found", "", `Found ${to}`, inBox(r.found), val(g.found)),
+    flowAnswer(r, g),
   )
   return lines
 }
 
 /** The last line: Short, or More than expected, said as a size and never as a negative short. */
-export function flowAnswer(r: MissingRow): FlowLine {
-  const short = r.untold ? null : shortOf(r)
+export function flowAnswer(r: MissingRow, g: FlowFigures = flowFigures(r)): FlowLine {
+  const short = r.untold ? null : g.short
   const u = unitSay(r.unit)
   const money = r.dollars === null ? "no price" : usd(r.dollars)
   const answer = (label: string, value: string | null): FlowLine => ({ key: "answer", sign: "", label, note: null, value, total: true })
   if (short === null) return answer("Can't tell", null)
-  if (amount(Math.abs(short)) === "0") return answer("As expected", null)
-  return short > 0 ? answer("Short", `${amount(short)}${u} · ${money}`) : answer("More than expected", `${amount(-short)}${u} · ${money}`)
+  if (short === 0) return answer("As expected", null)
+  return short > 0 ? answer("Short", `${g.say(short)}${u} · ${money}`) : answer("More than expected", `${g.say(-short)}${u} · ${money}`)
 }
 
 export type FlowPart = { key: "sold" | "trim" | "logged" | "short"; qty: number; share: number }
@@ -843,12 +894,12 @@ export type FlowPart = { key: "sold" | "trim" | "logged" | "short"; qty: number;
 /** The bar under the lines: what was used, split as the sentence is (sold, trim, logged, short). Null with nothing to draw. */
 export function flowParts(r: MissingRow): FlowPart[] | null {
   if (r.untold) return null
-  const short = shortOf(r)
+  const g = flowFigures(r)
   const raw: Array<Omit<FlowPart, "share">> = [
-    { key: "sold", qty: r.sold ?? 0 },
-    { key: "trim", qty: trimQty(r) ?? 0 },
-    { key: "logged", qty: r.thrownOut + r.otherLogged },
-    { key: "short", qty: short !== null && short > 0 ? short : 0 },
+    { key: "sold", qty: g.sold ?? 0 },
+    { key: "trim", qty: g.trim ?? 0 },
+    { key: "logged", qty: g.thrownOut + g.otherLogged },
+    { key: "short", qty: g.short !== null && g.short > 0 ? g.short : 0 },
   ]
   const kept = raw.filter((p) => p.qty > 0)
   const all = kept.reduce((t, p) => t + p.qty, 0)
@@ -857,32 +908,32 @@ export function flowParts(r: MissingRow): FlowPart[] | null {
 
 const PART_SAY: Record<FlowPart["key"], string> = { sold: "sold", trim: "cut off as trim", logged: "thrown out or logged", short: "short" }
 
-/** The bar in words, for a screen reader: "70 lb used: 46 sold, 14 cut off as trim, 3 thrown out or logged, 7.3 short". */
+/** The bar in words, for a screen reader: "70 lb used: 46 sold, 14 cut off as trim, 3 thrown out or logged, 7 short". */
 export function flowBarSay(r: MissingRow, parts: ReadonlyArray<FlowPart>): string {
-  const used = flowUsed(r)
-  const short = shortOf(r)
-  const head = used !== null && short !== null && short >= 0 ? `${amount(used)}${unitSay(r.unit)} used` : "Taken off the shelf"
-  return `${head}: ${parts.map((p) => `${amount(p.qty)} ${PART_SAY[p.key]}`).join(", ")}`
+  const g = flowFigures(r)
+  const head = g.used !== null && g.short !== null && g.short >= 0 ? `${g.say(g.used)}${unitSay(r.unit)} used` : "Taken off the shelf"
+  return `${head}: ${parts.map((p) => `${g.say(p.qty)} ${PART_SAY[p.key]}`).join(", ")}`
 }
 
-/** "7.3 lb is enough for about 143 Chris's Way." Null unless short and a dish uses it. */
+/** "7 lb is enough for about 143 Chris's Way." Null unless short and a dish uses it. */
 export function enoughSay(r: MissingRow): string | null {
-  const short = shortOf(r)
-  if (!r.enough || r.untold || short === null || !(short > 0)) return null
-  return `${amount(short)}${unitSay(r.unit)} is enough for about ${r.enough.n.toLocaleString("en-US")} ${dishSay(r.enough.dish)}.`
+  const g = flowFigures(r)
+  if (!r.enough || r.untold || g.short === null || !(g.short > 0)) return null
+  return `${g.say(g.short)}${unitSay(r.unit)} is enough for about ${r.enough.n.toLocaleString("en-US")} ${dishSay(r.enough.dish)}.`
 }
 
 /**
- * "7.3 lb is 10% of what was used; within what size alone can swing (about
+ * "7 lb is 10% of what was used; within what size alone can swing (about
  * 8%)." Only for a short item whose trim was measured with a spread; nothing
- * otherwise.
+ * otherwise. The share is the exact figures'.
  */
 export function spreadSay(r: MissingRow): string | null {
-  const short = shortOf(r)
-  const used = flowUsed(r)
-  if (r.untold || short === null || !(short > 0) || r.spread === null || r.withinSpread === null || used === null || !(used > 0)) return null
+  const g = flowFigures(r)
+  const short = r.expected === null ? null : r.expected - r.found
+  const used = r.cameIn === null ? null : r.start + r.cameIn - r.found
+  if (r.untold || short === null || g.short === null || !(g.short > 0) || r.spread === null || r.withinSpread === null || used === null || !(used > 0)) return null
   const swing = r.withinSpread ? "within what size alone can swing" : "more than size alone can swing"
-  return `${amount(short)}${unitSay(r.unit)} is ${Math.round((short / used) * 100)}% of what was used; ${swing} (about ${Math.round(r.spread * 100)}%).`
+  return `${g.say(g.short)}${unitSay(r.unit)} is ${Math.round((short / used) * 100)}% of what was used; ${swing} (about ${Math.round(r.spread * 100)}%).`
 }
 
 // ---------------------------------------------------------------------------

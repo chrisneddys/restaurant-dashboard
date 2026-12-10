@@ -468,11 +468,23 @@ describe("not accounted for", () => {
     expect(rows[0].textContent).toContain("expected 2,886 lb after trim, found 2,160 lb")
     expect(rows[0].textContent).toContain("Rough figure")
     expect(rows[0].querySelector(".ih-flow-tag")).toBeNull()
-    // Sprite syrup sells and its trim was never measured: said, with none taken off, never a number.
+    // Sprite syrup sells, but trim can't come off syrup: no tag, its working as before.
     const sprite = rows.find((r) => r.textContent!.includes("Sprite syrup"))!
-    expect(sprite.querySelector(".ih-flow-tag")!.textContent).toBe("Trim not measured")
-    expect(sprite.textContent).toContain("none taken off")
+    expect(sprite.querySelector(".ih-flow-tag")).toBeNull()
+    expect(sprite.textContent).toContain("expected 4.6 gal, found 0 gal")
     expect(sprite.textContent).not.toContain("Rough figure")
+  })
+
+  it("puts trim not measured in place of the working, only where trim can come off", () => {
+    const board = hx.missingBoard()
+    const pair = board.stores.find((s) => s.id === hx.HW)!.pair!
+    pair.rows[1] = { ...pair.rows[1], name: "Onions", linked: true, sold: 40, trimApplies: true, rough: true }
+    draw("/dashboard/count/missing", "store=s_hw", <MissingClient sections={{ missing: ready(board) }} />)
+    const onions = [...document.querySelectorAll("a.ih-row")].find((r) => r.textContent!.includes("Onions"))!
+    expect(onions.querySelector(".ih-flow-tag")!.textContent).toBe("Trim not measured")
+    expect(onions.textContent).toContain("none taken off")
+    expect(onions.textContent).toContain("Rough figure")
+    expect(onions.textContent).not.toContain("expected")
   })
 
   it("never says $0 short: a store with nothing short says none, of how many compared", () => {

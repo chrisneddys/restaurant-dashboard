@@ -11,7 +11,7 @@ import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { daySay, orderDoubt, pairTotals, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, pairTotals, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 import { gapCantTell } from "@/lib/counter/gap-picture"
 import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
 import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./count"
@@ -242,7 +242,7 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
   let wasteEntries = 0
   for (const [id, f] of flows) {
     const ing = ingredient.get(id)
-    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, f) : null
+    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, ing.category ?? null, f) : null
     if (!row) continue
     rows.push(row)
     wasteEntries += f.thrownEntries
@@ -256,7 +256,7 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
  * without a size) has a start and an end to compare. An item the recipes
  * count in oz is shown in lb, every amount; dollars are worked out first.
  */
-function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, f: LoadedItemFlow): MissingRow | null {
+function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow): MissingRow | null {
   if (f.start === null || f.end === null) return null
   const k = recipeUnit.trim().toLowerCase() === "oz" ? 16 : 1
   const shown = (n: number | null) => (n === null ? null : n / k)
@@ -277,6 +277,7 @@ function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string,
     rough: f.rough,
     sold: shown(f.sold),
     trim: f.trim.state === "measured" ? { state: "measured", qty: shown(f.trim.qty) } : f.trim,
+    trimApplies: trimApplies(f.trim.state === "measured", category),
     thrownOut: f.thrownOut / k,
     otherLogged: f.otherLogged / k,
     withinSpread: f.withinSpread,
