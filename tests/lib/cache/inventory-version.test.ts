@@ -60,6 +60,7 @@ vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
 
 import { cached } from "@/lib/cache/cached"
 import {
+  INVENTORY_BOARD_SHAPE,
   INVENTORY_TTL,
   bumpClosedGeneration,
   bumpDays,
@@ -68,6 +69,7 @@ import {
   inventoryVersion,
   isFigureWrite,
   isInventoryWrite,
+  savedBoardKey,
 } from "@/lib/cache/closed-range"
 
 beforeEach(() => {
@@ -133,7 +135,7 @@ describe("inventoryVersion", () => {
 
 describe("a saved board", () => {
   const look = async (load: () => Promise<{ onHand: number }>) =>
-    cached(`counter:inventory:week:acct:${await inventoryVersion()}`, INVENTORY_TTL, [], load)
+    cached(savedBoardKey("week", "acct", (await inventoryVersion())!), INVENTORY_TTL, [], load)
 
   it("is served until a count is saved, then built again", async () => {
     const load = vi.fn(async () => ({ onHand: 4 }))
@@ -154,5 +156,48 @@ describe("bumpInventoryGeneration", () => {
     await Promise.all(Array.from({ length: 40 }, () => bumpInventoryGeneration()))
     expect(incrCalls).toBeLessThanOrEqual(2)
     expect(incrCalls).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe("a board saved by older code", () => {
+  it("is never read: the key carries the board's shape, and the shape is past #340's unversioned key", async () => {
+    const version = (await inventoryVersion())!
+    // What #340 saved, under its own key, with its own rows.
+    const old = `counter:inventory:missing:acct:${version}`
+    expect(INVENTORY_BOARD_SHAPE).toBeGreaterThanOrEqual(2)
+    expect(savedBoardKey("missing", "acct", version)).not.toBe(old)
+    expect(savedBoardKey("missing", "acct", version)).toContain(`:v${INVENTORY_BOARD_SHAPE}:`)
+
+    await cached(old, INVENTORY_TTL, [], async () => ({ rows: [{ id: "beef", shortBy: 4 }] }))
+    const load = vi.fn(async () => ({ rows: [{ id: "beef", short: 4, rough: false }] }))
+    const board = await cached(savedBoardKey("missing", "acct", version), INVENTORY_TTL, [], load)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(board).toEqual({ rows: [{ id: "beef", short: 4, rough: false }] })
+  })
+})
+
+describe("every change the boards read moves their version", () => {
+  // The models the Inventory boards read since the shared item flow (2026-12-09):
+  // counts and their lines, the count list and its layers, waste and other
+  // adjustments, invoices and their status, recipes (the Recipes screen re-saves
+  // them), mappings, the ingredient's trim fields (yieldFactor/yieldMeasuredAt/
+  // yieldSpread/yieldNote on CanonicalIngredient), lead times, the model state,
+  // and sales.
+  const READ = [
+    "StockCount", "StockCountLine", "CountItem", "InventoryAdjustment", "VendorLeadTime", "IngredientModelState", "CrewMember",
+    "Invoice", "InvoiceLineItem", "Recipe", "RecipeIngredient", "CanonicalIngredient", "IngredientSkuMatch", "IngredientAlias",
+    "OtterItemMapping", "OtterSubItemMapping", "OtterMenuItem", "OtterOrder", "OtterOrderItem", "OtterOrderSubItem", "OtterDailySummary", "Store",
+  ]
+  it.each(READ)("a write to %s bumps a counter in the board version", (model) => {
+    for (const op of ["create", "update", "upsert", "delete", "updateMany"]) {
+      expect(isFigureWrite(model, op) || isInventoryWrite(model, op)).toBe(true)
+    }
+  })
+
+  it("a recipe re-save moves the version", async () => {
+    const v0 = await inventoryVersion()
+    expect(isFigureWrite("RecipeIngredient", "update")).toBe(true)
+    await bumpClosedGeneration()
+    expect(await inventoryVersion()).not.toBe(v0)
   })
 })

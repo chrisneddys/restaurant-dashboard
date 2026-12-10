@@ -746,11 +746,17 @@ async function apply(prisma: PrismaClient): Promise<void> {
     }
   }, TX_OPTIONS)
   try {
-    const { bumpClosedGeneration } = await import("../../src/lib/cache/closed-range")
+    // This script writes through its own client, so the app's write hook never
+    // sees it: bump by hand. The global generation retires saved P&L figures
+    // and the Inventory boards (their version reads it too); the inventory
+    // counter is bumped as well because the count list (CountItem) is one of
+    // the boards' own models, so the boards do not depend on the global bump.
+    const { bumpClosedGeneration, bumpInventoryGeneration } = await import("../../src/lib/cache/closed-range")
     await bumpClosedGeneration()
-    console.log("\nsaved figures for past days retired (closed-range generation bumped)")
+    await bumpInventoryGeneration()
+    console.log("\nsaved figures for past days and saved Inventory boards retired (closed-range and inventory generations bumped)")
   } catch (e) {
-    console.log(`\ncould not bump the closed-range cache (${(e as Error).message}); saved figures expire within 6 h`)
+    console.log(`\ncould not bump the closed-range cache (${(e as Error).message}); saved figures expire within 6 h, Inventory boards within 10 min`)
   }
 }
 

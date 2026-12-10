@@ -1,7 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { cached } from "@/lib/cache/cached"
-import { INVENTORY_TTL, inventoryVersion } from "@/lib/cache/closed-range"
+import { INVENTORY_TTL, inventoryVersion, savedBoardKey } from "@/lib/cache/closed-range"
 import { getAccountStores } from "@/lib/account-stores"
 import { checkLink } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
@@ -373,7 +373,7 @@ const versionThisRequest = cache(async (): Promise<string | null> => {
 async function saved<T>(board: string, accountId: string, load: () => Promise<T | null>): Promise<T | null> {
   const version = await versionThisRequest()
   if (version === null) return load()
-  return cached(`counter:inventory:${board}:${accountId}:${version}`, INVENTORY_TTL, [], load)
+  return cached(savedBoardKey(board, accountId, version), INVENTORY_TTL, [], load)
 }
 
 const weekSection = ({ accountId }: Opts) => section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId)))
