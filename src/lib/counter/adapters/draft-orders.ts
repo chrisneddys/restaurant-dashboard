@@ -1,8 +1,10 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 import {
   loadStoreInventoryContext,
+  loadStoreRows,
   runningOnHandFromContext,
   dailyDepletionRateFromContext,
 } from "@/lib/inventory/store-inventory-context"
@@ -44,10 +46,11 @@ import type { SectionData } from "@/lib/counter/section-data"
  * Bills not checked yet count as came in, as everywhere else; the figure is
  * then rough, and rough is fine to order from, so it is not said here.
  *
- * Tenancy: `loadStoreDraft` is the one way in, and it reads the store by
- * `id` AND `accountId` before anything else: the inventory context it then
- * loads filters by `storeId` alone, so a store from another account stops
- * here. Ingredients and lead times are filtered by the account, and invoice
+ * Tenancy: `loadStoreDraft` is the one way in, and it finds the store among
+ * the account's own (`getAccountStoreRows`, by `accountId`) before anything
+ * else: the inventory context it then loads, and the store rows the flow and
+ * the forecast are handed from it, filter by `storeId` alone, so a store from
+ * another account stops here. Ingredients and lead times are filtered by the account, and invoice
  * lines go through `invoice.store.accountId`.
  */
 
@@ -277,14 +280,18 @@ const loadLeadTimes = cache((accountId: string) =>
 
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
   const asOf = new Date()
-  // The account boundary, before any store-scoped read below.
-  const store = await prisma.store.findFirst({
-    where: { id: storeId, accountId },
-    select: { draftSkipCount: true },
-  })
+  // The account boundary, before any store-scoped read below. The account's
+  // stores are one read a request (`getAccountStoreRows`, by `accountId`),
+  // shared with the store list and every other store's draft.
+  const store = (await getAccountStoreRows(accountId)).find((s) => s.id === storeId)
   if (!store) throw new Error("This store is not in your account")
   const skip = store.draftSkipCount
   const countsBefore = skip ? new Date(asOf.getTime() - SKIP_WINDOW_DAYS * DAY_MS) : null
+
+  // The store's mappings, finished-count lines and adjustments, read once:
+  // the inventory context below reads them through the same `cache()`d
+  // loader, and the flow and the forecast take theirs from it.
+  const storeRows = loadStoreRows(storeId)
 
   // The store's last finished inventory (before the skipped week, with the
   // skip on), and each item's flow from it to now. The flow's orders are read
@@ -306,6 +313,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
               from: { countId: last.id, at: last.countedAt },
               to: { at: asOf },
               rateFrom: { at: new Date(asOf.getTime() - RATE_MIN_DAYS * DAY_MS) },
+              known: storeRows,
             }),
           }
         : null,
@@ -361,6 +369,10 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     ingredientIds: ingredients.filter((i) => !flowOf(i.id)).map((i) => i.id),
     from,
     days: FORECAST_DAYS,
+    known: {
+      ingredients,
+      mappings: (await storeRows).mappings.map((m) => ({ storeId, otterItemName: m.otterItemName, recipeId: m.recipeId })),
+    },
   })
 
   const leadByVendor = new Map(leadRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]))

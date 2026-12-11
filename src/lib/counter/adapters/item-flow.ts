@@ -41,7 +41,9 @@ import { loadBills, loadSoldRows, loadUseInputs, type UseInputs } from "./bought
  * item list, which says which ingredients to read them for (docs/query-rules.md).
  * The five account-wide ones (the list, recipes and links in `loadUseInputs`,
  * and the trims) are `cache()`d, so a page that reads every store's flow, or
- * Bought vs sold beside it, pays for them once.
+ * Bought vs sold beside it, pays for them once. A caller that has the store's
+ * count lines and adjustments already (draft orders) hands them in (`known`),
+ * and those two are not read again.
  *
  * Tenancy: every read carries `accountId` — the count list, recipes and bills
  * directly or through the invoice, links, count lines and adjustments through
@@ -107,8 +109,18 @@ export async function loadItemFlows(opts: {
   from: Mark
   to: Mark | OpenMark
   rateFrom?: OpenMark
+  /**
+   * The store's rows its caller already read this request, so they are not
+   * read again: every line of its finished inventories (`anchorLineWhere`)
+   * and every logged adjustment, the store already checked against the
+   * account. Draft orders passes `loadStoreRows`' own. Absent: read here.
+   */
+  known?: Promise<{
+    countLines: ReadonlyArray<{ stockCountId: string; canonicalIngredientId: string; qtyInRecipeUnit: number }>
+    adjustments: ReadonlyArray<{ canonicalIngredientId: string; reason: LoggedEntry["reason"]; qty: number; occurredAt: Date }>
+  }>
 }): Promise<Map<string, LoadedItemFlow>> {
-  const { accountId, storeId, from, to, rateFrom } = opts
+  const { accountId, storeId, from, to, rateFrom, known } = opts
   // With a rate reaching back past `from`, orders are read in two stretches:
   // seg 0 before the first count, seg 1 the flow's own.
   const before = rateFrom !== undefined && rateFrom.at < from.at
@@ -124,18 +136,23 @@ export async function loadItemFlows(opts: {
     useRead,
     billsRead,
     loadSoldRows({ accountId, storeIds: [storeId], marks: before ? [rateFrom.at, from.at, to.at] : [from.at, to.at] }),
-    prisma.stockCountLine.findMany({
-      where: {
-        stockCountId: { in: toCountId ? [from.countId, toCountId] : [from.countId] },
-        stockCount: { storeId, status: "COMPLETED", store: { accountId } },
-        ...anchorLineWhere,
-      },
-      select: { stockCountId: true, canonicalIngredientId: true, qtyInRecipeUnit: true },
-    }),
-    prisma.inventoryAdjustment.findMany({
-      where: { storeId, store: { accountId }, occurredAt: { gte: from.at, lt: to.at } },
-      select: { canonicalIngredientId: true, reason: true, qty: true },
-    }),
+    known
+      // The same rows the query below reads, picked out of the store's own.
+      ? known.then((k) => k.countLines.filter((l) => l.stockCountId === from.countId || (toCountId !== null && l.stockCountId === toCountId)))
+      : prisma.stockCountLine.findMany({
+          where: {
+            stockCountId: { in: toCountId ? [from.countId, toCountId] : [from.countId] },
+            stockCount: { storeId, status: "COMPLETED", store: { accountId } },
+            ...anchorLineWhere,
+          },
+          select: { stockCountId: true, canonicalIngredientId: true, qtyInRecipeUnit: true },
+        }),
+    known
+      ? known.then((k) => k.adjustments.filter((a) => a.occurredAt >= from.at && a.occurredAt < to.at))
+      : prisma.inventoryAdjustment.findMany({
+          where: { storeId, store: { accountId }, occurredAt: { gte: from.at, lt: to.at } },
+          select: { canonicalIngredientId: true, reason: true, qty: true },
+        }),
     loadTrims(accountId),
   ])
 

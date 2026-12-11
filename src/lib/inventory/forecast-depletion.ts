@@ -95,6 +95,16 @@ export async function computeForecastShapedDepletion(input: {
   from: Date
   /** How many days forward, inclusive of `from`. */
   days: number
+  /**
+   * Rows the caller already read in this request, so they are not read again:
+   * the account's ingredients (already filtered by `accountId`; only those in
+   * `ingredientIds` are used) and the stores' item→recipe links (every link
+   * of every store in `storeIds`). Absent: read here, as before.
+   */
+  known?: {
+    ingredients: ReadonlyArray<{ id: string; recipeUnit: string | null }>
+    mappings: ReadonlyArray<{ storeId: string; otterItemName: string; recipeId: string }>
+  }
 }): Promise<Map<string, ForecastDepletionResult>> {
   const out = new Map<string, ForecastDepletionResult>()
   if (input.ingredientIds.length === 0 || input.storeIds.length === 0 || input.days <= 0) {
@@ -112,14 +122,18 @@ export async function computeForecastShapedDepletion(input: {
     dayKeys.push(ymd(new Date(start.getTime() + i * MS_PER_DAY)))
   }
 
+  const known = input.known
+  const wanted = known ? new Set(input.ingredientIds) : null
   const [ingredients, forecastRows, mappings, graph] = await Promise.all([
-    prisma.canonicalIngredient.findMany({
-      // The tenancy boundary. An ingredient id from a query string reaches
-      // this function untrusted; filtering on `accountId` is what makes the
-      // id safe rather than the caller's promise about where it came from.
-      where: { accountId: input.accountId, id: { in: input.ingredientIds } },
-      select: { id: true, recipeUnit: true },
-    }),
+    known
+      ? known.ingredients.filter((i) => wanted!.has(i.id))
+      : prisma.canonicalIngredient.findMany({
+          // The tenancy boundary. An ingredient id from a query string reaches
+          // this function untrusted; filtering on `accountId` is what makes the
+          // id safe rather than the caller's promise about where it came from.
+          where: { accountId: input.accountId, id: { in: input.ingredientIds } },
+          select: { id: true, recipeUnit: true },
+        }),
     prisma.forecastMenuItem.findMany({
       where: {
         storeId: { in: input.storeIds },
@@ -133,10 +147,12 @@ export async function computeForecastShapedDepletion(input: {
         generatedAt: true,
       },
     }),
-    prisma.otterItemMapping.findMany({
-      where: { storeId: { in: input.storeIds } },
-      select: { storeId: true, otterItemName: true, recipeId: true },
-    }),
+    known
+      ? known.mappings
+      : prisma.otterItemMapping.findMany({
+          where: { storeId: { in: input.storeIds } },
+          select: { storeId: true, otterItemName: true, recipeId: true },
+        }),
     loadRecipeGraph(input.accountId),
   ])
 
