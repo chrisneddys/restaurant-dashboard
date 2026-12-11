@@ -11,11 +11,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
-const h = vi.hoisted(() => ({ loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn(), forecast: vi.fn() }))
+const h = vi.hoisted(() => ({ loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn(), forecast: vi.fn(), storeRows: vi.fn() }))
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    store: { findFirst: vi.fn() },
+    store: { findMany: vi.fn() },
     stockCount: { findFirst: vi.fn() },
     vendorLeadTime: { findMany: vi.fn() },
     countItem: { findMany: vi.fn() },
@@ -31,6 +31,8 @@ vi.mock("@/lib/prisma", () => ({
 }))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: h.loadContext,
+  // The store's own rows, read once a request: the flow takes its count lines and adjustments from them.
+  loadStoreRows: h.storeRows,
   runningOnHandFromContext: h.onHand,
   dailyDepletionRateFromContext: h.rate,
 }))
@@ -84,9 +86,15 @@ beforeEach(() => {
   sold = []
   addOns = []
 
-  asMock(prisma.store.findFirst).mockImplementation(async (args: { where: { id: string; accountId: string } }) =>
-    args.where.id === HW && args.where.accountId === ACCOUNT ? { draftSkipCount: false } : null,
+  asMock(prisma.store.findMany).mockImplementation(async (args: { where: { accountId: string } }) =>
+    args.where.accountId === ACCOUNT ? [{ id: HW, draftSkipCount: false }] : [],
   )
+  h.storeRows.mockImplementation(async () => ({
+    mappings: [],
+    countLines: lines,
+    deliveryLines: [],
+    adjustments: [],
+  }))
   asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c0", countedAt: OPEN })
   asMock(prisma.vendorLeadTime.findMany).mockResolvedValue([])
   asMock(prisma.countItem.findMany).mockResolvedValue([TOMATO, HALAL, BEEF].map((i) => ({ layers: [], canonicalIngredient: i })))
@@ -246,9 +254,11 @@ describe("To order · on hand from the item flow", () => {
     // inventory (100 salads), seg 1 since it (nothing yet).
     sold = [{ storeId: HW, seg: 0, canceled: false, name: "Side Salad", qty: 100 }]
     const d = await draft()
-    // One order read, cut at a week ago, the inventory and now; one flow.
+    // One order read, cut at a week ago, the inventory and now; one flow,
+    // whose count lines are the store's own, read once for the old engine too.
     expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
-    expect(asMock(prisma.stockCountLine.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.stockCountLine.findMany)).not.toHaveBeenCalled()
+    expect(h.storeRows).toHaveBeenCalledWith(HW)
     expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null })
     const row = d.stock.find((r) => r.id === "tomato")!
     const rate = (10 + 10 * (1 / 0.77 - 1)) / 7

@@ -37,7 +37,7 @@ export function MissingClient({ sections }: { sections: SectionSources<MissingSe
   const { pending } = useCounterTransition()
   return (
     <Screen title="Not accounted for" leaf="Not accounted for">
-      <p className="ih-lede">What should be on the shelf, going by deliveries and sales, against what the inventory found.</p>
+      <p className="ih-lede">What should be on the shelf, going by deliveries, sales and trim, against what the inventory found.</p>
       <Section bare title="Not accounted for" data={sections.missing} pending={pending} placeholder={<Loading />}>
         {(d) => (d ? <Missing board={d} /> : null)}
       </Section>

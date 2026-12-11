@@ -34,6 +34,7 @@ const h = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({ prisma: h.prisma }))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: h.loadContext,
+  loadStoreRows: vi.fn(async () => ({ mappings: [], countLines: [], deliveryLines: [], adjustments: [] })),
   runningOnHandFromContext: h.onHand,
   dailyDepletionRateFromContext: h.rate,
 }))
@@ -66,11 +67,10 @@ beforeEach(() => {
   h.calls.length = 0
   h.answers.clear()
   vi.clearAllMocks()
-  h.answers.set("store.findFirst", (args) => (args.where?.id === "store_a" && args.where?.accountId === "acct_ours" ? { draftSkipCount: false } : null))
-  h.answers.set("store.findMany", () => [
+  h.answers.set("store.findMany", (args) => (args.where?.accountId === "acct_ours" ? [
     { id: "store_a", name: "Glendale", draftSkipCount: false },
     { id: "store_b", name: "Van Nuys", draftSkipCount: false },
-  ])
+  ] : []))
   h.answers.set("canonicalIngredient.findMany", () => [
     { id: "ci_fries", name: "fries", recipeUnit: "lb", costPerRecipeUnit: 1, caseUnit: "case", recipeUnitsPerCase: 30, innerPackUnit: null, innerPacksPerCase: null },
     { id: "ci_bags", name: "bags", recipeUnit: "each", costPerRecipeUnit: null, caseUnit: null, recipeUnitsPerCase: null, innerPackUnit: null, innerPacksPerCase: null },
@@ -91,9 +91,9 @@ beforeEach(() => {
 describe("loadStoreDraft · the account boundary", () => {
   it("reads nothing for a store that is not in the account", async () => {
     await expect(loadStoreDraft("acct_ours", "store_theirs", 4)).rejects.toThrow("not in your account")
-    // The one query sent is the check itself, by id AND account.
-    expect(h.calls.map((c) => `${c.model}.${c.method}`)).toEqual(["store.findFirst"])
-    expect(h.calls[0].args.where).toEqual({ id: "store_theirs", accountId: "acct_ours" })
+    // The one query sent is the check itself: the account's stores, by account.
+    expect(h.calls.map((c) => `${c.model}.${c.method}`)).toEqual(["store.findMany"])
+    expect(h.calls[0].args.where).toEqual({ accountId: "acct_ours" })
     expect(h.loadContext).not.toHaveBeenCalled()
   })
 
@@ -124,7 +124,7 @@ describe("loadStoreDraft · what the shelf views read", () => {
   })
 
   it("starts from the counts before the last 7 days when the store skips this week's count", async () => {
-    h.answers.set("store.findFirst", () => ({ draftSkipCount: true }))
+    h.answers.set("store.findMany", () => [{ id: "store_a", name: "Glendale", draftSkipCount: true }])
     h.answers.set("stockCountLine.findMany", () => [
       { canonicalIngredientId: "ci_fries", qtyInRecipeUnit: 90, stockCount: { countedAt: BEFORE } },
     ])

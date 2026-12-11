@@ -88,8 +88,13 @@ export interface StoreInventoryContext {
  * React `cache` memoizes for one server render only. Outside a render (the
  * count actions, the calibration job) it is a plain call per context, the
  * same four reads as before.
+ *
+ * Draft orders also hand the count lines and adjustments to the store's item
+ * flow (`loadItemFlows`' `known`), which would otherwise read the same rows
+ * again; `stockCountId` and `reason` are selected for it. Filters by
+ * `storeId` alone: a caller checks the store is in the account first.
  */
-const loadStoreRows = cache(async (storeId: string) => {
+export const loadStoreRows = cache(async (storeId: string) => {
   const [mappings, countLines, deliveryLines, adjustments] = await Promise.all([
     prisma.otterItemMapping.findMany({
       where: { storeId },
@@ -103,6 +108,7 @@ const loadStoreRows = cache(async (storeId: string) => {
         stockCount: { storeId, status: "COMPLETED" },
       },
       select: {
+        stockCountId: true,
         canonicalIngredientId: true,
         qtyInRecipeUnit: true,
         stockCount: { select: { countedAt: true } },
@@ -123,7 +129,7 @@ const loadStoreRows = cache(async (storeId: string) => {
     }),
     prisma.inventoryAdjustment.findMany({
       where: { storeId },
-      select: { canonicalIngredientId: true, qty: true, occurredAt: true },
+      select: { canonicalIngredientId: true, reason: true, qty: true, occurredAt: true },
     }),
   ])
   return { mappings, countLines, deliveryLines, adjustments }
