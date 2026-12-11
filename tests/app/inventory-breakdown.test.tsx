@@ -99,8 +99,12 @@ describe("the item breakdown", () => {
     expect(draw(tomato()).text).toContain("7 lb is enough for about 143 Chris's Way orders.")
   })
 
-  it("enough for: a menu item is named as is, and a sliver of a plate says nothing", () => {
-    expect(draw(tomato({ enough: { dish: "Smash Burger", per: 0.2, n: 35 } })).text).toContain("7 lb is enough for about 35 Smash Burger.")
+  it("enough for: a menu item is said as orders of it, and a sliver of a plate says nothing", () => {
+    expect(draw(tomato({ enough: { dish: "Smash Burger", per: 0.2, n: 35 } })).text).toContain("7 lb is enough for about 35 orders of Smash Burger.")
+    expect(draw(tomato({ enough: { dish: "Smash Burger", per: 7, n: 1 } })).text).toContain("7 lb is enough for about 1 order of Smash Burger.")
+    expect(draw(tomato({ enough: { dish: "mod: Chris's Way", per: 7, n: 1 } })).text).toContain("7 lb is enough for about 1 Chris's Way order.")
+    // A count item says "each", so a dish named with a number does not run into the figure.
+    expect(draw(tomato({ unit: "each", enough: { dish: "2 Slider Combo", per: 2, n: 867 } })).text).toContain("7 each is enough for about 867 orders of 2 Slider Combo.")
     expect(draw(tomato({ enough: { dish: "Smash Burger", per: 0.2, n: 0 } })).text).not.toContain("enough for")
   })
 
