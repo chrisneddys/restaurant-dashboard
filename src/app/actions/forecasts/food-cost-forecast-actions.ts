@@ -78,6 +78,13 @@ export async function getFoodCostForecast(input: {
   const dayStart = startOfDay(asOf)
   const dayEnd = startOfDay(horizonEnd)
 
+  // The account-wide recipe costs (the all-stores reading) need nothing read
+  // below, so they start now instead of after these three reads: on Decisions
+  // they were the second of two serial phases, ~1.6 s together, the slowest
+  // of the view's nineteen loads (2026-12-10).
+  const batchedCostsP = input.storeId ? null : batchRecipeCosts(user.accountId)
+  batchedCostsP?.catch(() => {})
+
   const [revenueRows, menuRows, mappings] = await Promise.all([
     prisma.forecastDailyRevenue.findMany({
       where: {
@@ -192,7 +199,7 @@ export async function getFoodCostForecast(input: {
   }
   const recipeCostCache = new Map<string, { totalCost: number; partial: boolean }>()
   if (!input.storeId) {
-    const batchedCosts = await batchRecipeCosts(user.accountId)
+    const batchedCosts = await (batchedCostsP ?? batchRecipeCosts(user.accountId))
     for (const recipeId of uniqueRecipeIds) {
       recipeCostCache.set(
         recipeId,

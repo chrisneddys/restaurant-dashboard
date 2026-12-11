@@ -3,6 +3,7 @@ import { withCronAuth } from "@/lib/cron-auth"
 import { withJobRun } from "@/lib/monitoring/job-run"
 import { ingestFromAnomalyEvents } from "@/lib/alerts/ingest"
 import { logger } from "@/lib/logger"
+import { bumpDecisionsGeneration } from "@/lib/cache/closed-range"
 
 export const maxDuration = 120
 
@@ -22,6 +23,13 @@ export const POST = withCronAuth(async (request) => {
   } catch {
     // Empty body is fine — defaults apply.
   }
+
+  // The nightly ML run (and the weather and events sync an hour before it)
+  // wrote the forecasts, evaluations, elasticity and anomalies straight to
+  // Postgres, where no Prisma hook sees them. This call is the moment they are
+  // known to be in: retire every saved Decisions load before anything else.
+  // See `DECISIONS_MODELS` in `@/lib/cache/closed-range`.
+  await bumpDecisionsGeneration()
 
   const result = await withJobRun(
     "alerts.ingest",

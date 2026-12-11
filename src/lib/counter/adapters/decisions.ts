@@ -8,6 +8,9 @@ import {
   type DecisionsView,
 } from "@/app/actions/decisions/get-decisions-view"
 import { prisma } from "@/lib/prisma"
+import { cache } from "react"
+import { cached } from "@/lib/cache/cached"
+import { DECISIONS_TTL, decisionsVersion } from "@/lib/cache/closed-range"
 import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import { resolveStoreContext } from "@/app/actions/forecasts/_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
@@ -872,11 +875,11 @@ export interface SettledDay {
  * we do not know yet.
  */
 export async function loadSettledDays(
-  view: DecisionsView,
+  asOfKey: string,
   storeId: string | undefined,
   accountId: string,
 ): Promise<SettledDay[]> {
-  const asOf = parseDayKey(view.asOf)
+  const asOf = parseDayKey(asOfKey)
   if (asOf === null) return []
   const start = weekStartUTC(asOf)
   // Today is Monday: the week has nothing behind it yet.
@@ -1074,12 +1077,12 @@ export interface DayProvenance {
 }
 
 export async function loadWeekProvenance(
-  view: DecisionsView,
+  asOfKey: string,
   storeId: string | undefined,
   accountId: string,
 ): Promise<Map<string, DayProvenance>> {
   const out = new Map<string, DayProvenance>()
-  const asOf = parseDayKey(view.asOf)
+  const asOf = parseDayKey(asOfKey)
   if (asOf === null) return out
   const start = weekStartUTC(asOf)
   const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000)
@@ -1997,6 +2000,40 @@ export function buildPlanFrom(
  * `getDecisionsSections` below is `awaitSections` over this, so there is one
  * implementation of what a section holds and not two.
  */
+/*
+ * Every load below is saved in Redis under the Decisions version
+ * (`decisionsVersion` in `@/lib/cache/closed-range`). A write any of them
+ * reads (a sale, an invoice, a count, a decision logged, the nightly ML run)
+ * moves the version, so the next look loads again. Until then a look is a
+ * few Redis reads instead of the ~95 queries the page cost every time
+ * (2026-12-10), none of which were cached.
+ *
+ * The version is read once per render, before any data. A load that throws
+ * is never saved (`cached` saves only a value), and `null` is not saved.
+ * Two loads hold `Map`s, which JSON cannot carry: they are saved as entry
+ * lists and rebuilt, and every load was checked to come back deep-equal
+ * through JSON on the live data.
+ */
+const decisionsVersionThisRequest = cache(async (): Promise<string | null> => {
+  try {
+    return await decisionsVersion()
+  } catch (err) {
+    console.error("[cache] decisions version read failed", err)
+    return null
+  }
+})
+
+async function savedDecisions<T>(name: string, scope: string, load: () => Promise<T>): Promise<T> {
+  const version = await decisionsVersionThisRequest()
+  if (version === null) return load()
+  return cached(`counter:decisions:${name}:${scope}:${version}`, DECISIONS_TTL, [], load)
+}
+
+/** A `Map`'s trip through Redis: saved as its entries, rebuilt on the way out. */
+async function savedMap<K, V>(name: string, scope: string, load: () => Promise<Map<K, V>>): Promise<Map<K, V>> {
+  return new Map(await savedDecisions(name, scope, async () => [...(await load())]))
+}
+
 export function getDecisionsSectionPromises(
   input: DecisionsSectionsInput,
 ): StreamedSections<DecisionsSections> {
@@ -2008,11 +2045,15 @@ export function getDecisionsSectionPromises(
   // the menu forecast. Read separately, a load that crossed midnight could
   // see a different week from the others.
   const businessDayKey = ymdUTC(businessQueryDate(new Date()))
+  // The account and the store in view: every saved load below is theirs.
+  const scope = `${input.accountId}:${input.storeId ?? "all"}`
   const viewP: Promise<SectionData<DecisionsView>> = lazy(() => classify(
     async () => {
-      const res = await getDecisionsView({ storeId: input.storeId, asOf: businessDayKey })
-      if (!res.ok) throw new Error(loadError(res.error))
-      return res.data
+      return savedDecisions(`view:${businessDayKey}`, scope, async () => {
+        const res = await getDecisionsView({ storeId: input.storeId, asOf: businessDayKey })
+        if (!res.ok) throw new Error(loadError(res.error))
+        return res.data
+      })
     },
     { retryAction: "retryDecisions" },
   ))
@@ -2043,41 +2084,41 @@ export function getDecisionsSectionPromises(
     )
 
   /*
-   * The week's settled half (N-R14), as a SECOND load hung off the first.
+   * The week's settled half (N-R14) and its provenance, STARTED WITH the view.
    *
-   * It cannot start before `viewP` resolves, because which week it is comes
-   * from `view.asOf` — the server's day, and the one the forward days are
-   * anchored on. Deriving the week from a `new Date()` here instead would
-   * make two halves of one picker capable of disagreeing about which Monday
-   * they belong to, across a midnight boundary or a slow request.
+   * Which week it is comes from `view.asOf`, never from a `new Date()` here:
+   * two halves of one picker must not disagree about which Monday they
+   * belong to across a midnight. `view.asOf` is always `businessDayKey`, the
+   * key this function hands `getDecisionsView`, so both loads start from it
+   * at once instead of waiting for the whole view (2-5 s cold) and then adding
+   * their own 0.4-1.1 s in series. `afterView` keeps every answer the old
+   * chain gave: a failed view yields nothing, and a view whose `asOf` is not
+   * `businessDayKey` (it cannot be today) loads again for its own day.
    *
-   * It never rejects: `loadSettledDays` fails closed to `[]`, which draws the
-   * picker with the forward days alone — exactly what it drew before this
-   * ruling. A settled query that broke must not take the week down with it.
+   * Neither rejects. `loadSettledDays` fails closed to `[]`, which draws the
+   * picker with the forward days alone; missing provenance costs the panel a
+   * `MODEL not recorded` caption, never the panel.
    */
-  const settledP: Promise<SettledDay[]> = lazy(() => viewP
-    .then((sd) => {
+  const afterView = <T,>(early: Promise<T>, load: (asOf: string) => Promise<T>, none: () => T): Promise<T> =>
+    viewP.then((sd) => {
       const view = dataOf(sd)
-      return view === null ? [] : loadSettledDays(view, input.storeId, input.accountId)
+      if (view === null) return none()
+      return view.asOf === businessDayKey ? early : load(view.asOf)
     })
-    .catch(() => []))
 
-  /*
-   * Which model called each day, and whether reconciliation has been over it.
-   *
-   * Hung off `viewP` for the same reason `settledP` is — the week is
-   * `view.asOf`'s week, not `new Date()`'s. Fails closed to an empty map: a
-   * missing provenance row costs the panel a `MODEL not recorded` caption, and
-   * must never cost it the panel.
-   */
-  const provenanceP: Promise<Map<string, DayProvenance>> = lazy(() => viewP
-    .then((sd) => {
-      const view = dataOf(sd)
-      return view === null
-        ? new Map<string, DayProvenance>()
-        : loadWeekProvenance(view, input.storeId, input.accountId)
-    })
-    .catch(() => new Map<string, DayProvenance>()))
+  const settledP: Promise<SettledDay[]> = lazy(() => {
+    const load = (asOf: string) => savedDecisions(`settled:${asOf}`, scope, () => loadSettledDays(asOf, input.storeId, input.accountId))
+    const early = load(businessDayKey)
+    early.catch(() => {})
+    return afterView(early, load, () => []).catch(() => [])
+  })
+
+  const provenanceP: Promise<Map<string, DayProvenance>> = lazy(() => {
+    const load = (asOf: string) => savedMap(`provenance:${asOf}`, scope, () => loadWeekProvenance(asOf, input.storeId, input.accountId))
+    const early = load(businessDayKey)
+    early.catch(() => {})
+    return afterView(early, load, () => new Map<string, DayProvenance>()).catch(() => new Map<string, DayProvenance>())
+  })
 
   /*
    * The shelf against the week. Its OWN load, in parallel with the view rather
@@ -2100,17 +2141,17 @@ export function getDecisionsSectionPromises(
   const runOutLoad = lazy(() => (async () => {
     const resolved = await resolveStoreContext(input.storeId, input.accountId)
     if (!resolved.ok) return null
-    return loadRunOut({
+    return savedDecisions(`runOut:${businessDayKey}`, scope, () => loadRunOut({
       accountId: input.accountId,
       storeIds: resolved.ctx.storeIds,
       asOf: runOutAsOf,
-    })
+    }))
   })())
   // "What will sell": started with the run-out reads, on the same day key.
   const menuLoad = lazy(() => (async () => {
     const resolved = await resolveStoreContext(input.storeId, input.accountId)
     if (!resolved.ok) return null
-    return loadPlanMenu(input.accountId, [...resolved.ctx.storeIds], runOutAsOf)
+    return savedDecisions(`menu:${businessDayKey}`, scope, () => loadPlanMenu(input.accountId, [...resolved.ctx.storeIds], runOutAsOf))
   })().catch(() => null))
   const runOutP: Promise<SectionData<RunOut>> = lazy(() => {
     // Start the run-out reads alongside the view, not after it. The catch
@@ -2171,11 +2212,19 @@ export function getDecisionsSectionPromises(
    * once per store. Plus one read of every store's closed days since last
    * Monday: this week's sold half and last week's total.
    */
-  const planStoresP: Promise<PlanStores> = lazy(() => viewP.then(async (sd) => {
-    const view = dataOf(sd)
-    if (view === null) return { asOf: "", stores: [], closed: new Map() }
-    return loadPlanStores(view.asOf, input.accountId, input.storeId ?? null)
-  }))
+  // Started with the view for the reason `settledP` is; see `afterView`.
+  const planStoresP: Promise<PlanStores> = lazy(() => {
+    const load = async (asOf: string): Promise<PlanStores> => {
+      const saved = await savedDecisions(`planStores:${asOf}`, scope, async () => {
+        const p = await loadPlanStores(asOf, input.accountId, input.storeId ?? null)
+        return { ...p, closed: [...p.closed] }
+      })
+      return { ...saved, closed: new Map(saved.closed) }
+    }
+    const early = load(businessDayKey)
+    early.catch(() => {})
+    return afterView<PlanStores>(early, load, () => ({ asOf: "", stores: [], closed: new Map() }))
+  })
 
   return {
     plan: lazy(() => guardSection(
