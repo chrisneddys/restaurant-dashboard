@@ -393,30 +393,43 @@ export function isInventoryWrite(model: string | undefined, operation: string): 
   return model !== undefined && INVENTORY_MODELS.has(model)
 }
 
-async function incrInventoryGeneration(): Promise<void> {
-  const redis = getRedis()
-  if (!redis) return
-  try {
-    await redis.incr(INV_GEN_KEY)
-  } catch (err) {
-    console.error("[cache] inv-gen bump failed", err)
+/**
+ * One Redis counter, bumped with the coalescing `bumpClosedGeneration` uses:
+ * a bump not yet started is shared by every writer that arrives before it
+ * starts; once it is in flight the next writer queues exactly one more. So a
+ * batch save is never one INCR per row, and a bump always starts after the
+ * write it follows.
+ */
+function coalescedCounter(key: string): () => Promise<void> {
+  let chain: Promise<void> = Promise.resolve()
+  let queued: Promise<void> | null = null
+  const incr = async (): Promise<void> => {
+    const redis = getRedis()
+    if (!redis) return
+    try {
+      await redis.incr(key)
+    } catch (err) {
+      // A failed bump must not fail the write that triggered it; the TTL caps it.
+      console.error(`[cache] ${key} bump failed`, err)
+    }
+  }
+  return () => {
+    if (queued) return queued
+    const next = chain.then(() => {
+      queued = null
+      return incr()
+    })
+    queued = next
+    chain = next
+    return next
   }
 }
 
-// Coalesced exactly as `bumpClosedGeneration` is, for the same reason: a
-// count walk's batch save must not become one INCR per line.
-let invChain: Promise<void> = Promise.resolve()
-let invQueued: Promise<void> | null = null
+const bumpInv = coalescedCounter(INV_GEN_KEY)
 
+/** After a write to an inventory model. A count walk's batch save is at most two INCRs. */
 export function bumpInventoryGeneration(): Promise<void> {
-  if (invQueued) return invQueued
-  const next = invChain.then(() => {
-    invQueued = null
-    return incrInventoryGeneration()
-  })
-  invQueued = next
-  invChain = next
-  return next
+  return bumpInv()
 }
 
 /**
@@ -432,4 +445,100 @@ export async function inventoryVersion(today: string = todayInLA()): Promise<str
   const values = await redis.mget<(number | string | null)[]>(GEN_KEY, INV_GEN_KEY, ...days.map(dayKey))
   const parts = values.map((v) => String(Number(v ?? 0) || 0))
   return `${today}.${parts[0]}.${parts[1]}.${hash(parts.slice(2).join(","))}`
+}
+
+/* ------------------------------------------------------------------------ */
+/* Decisions                                                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Saved Decisions loads (`adapters/decisions.ts`: the view, the settled and
+ * forecast-provenance halves of the week, run-out, and the plan's stores and
+ * menu), on the same scheme with one more counter, `cache:dec-gen`.
+ *
+ * What Decisions reads beyond figures and inventory, and how each moves it:
+ * - Written by the app (the hook in `@/lib/prisma`, `isDecisionsWrite`): the
+ *   decision log, the stored verdict line, alerts, and the ML tables below
+ *   when the app writes them.
+ * - Written by the Python jobs straight to Postgres, which no hook here sees:
+ *   the forecasts, model runs and evaluations, elasticity, growth
+ *   opportunities, anomalies, weather and events. The nightly ML workflow ends
+ *   by calling `/api/cron/alerts-ingest` (the weather and events sync runs an
+ *   hour before it), and that route bumps this counter before it does
+ *   anything else.
+ *
+ * A board's version is this counter, the inventory counter (run-out reads the
+ * shelf), the global generation, and the day counters for the last
+ * `DECISIONS_DAYS` LA days (labour history reaches back 60). The LA date is
+ * part of it, so nothing crosses midnight.
+ *
+ * Known limits, bounded by `DECISIONS_TTL`: a Python job run by hand during
+ * the day (not followed by alerts-ingest), and a scoped sync write older than
+ * `DECISIONS_DAYS`.
+ */
+export const DECISIONS_MODELS: ReadonlySet<string> = new Set([
+  "Alert",
+  "AnomalyEvent",
+  "DecisionLog",
+  "DecisionVerdict",
+  "GrowthOpportunity",
+  "StoreWeatherSignal",
+  "StoreEventSignal",
+  "StoreEventDetailSignal",
+  "MlTrainingRun",
+  "MlForecastEvaluation",
+  "MenuItemElasticity",
+  "OperatorGateDailyVerdict",
+])
+
+/**
+ * One hour. Decisions reads by business day, so "now" does not move its
+ * figures; this bounds only the writes no counter sees.
+ */
+export const DECISIONS_TTL = 60 * 60
+
+/**
+ * The shape of a saved Decisions load, as `INVENTORY_BOARD_SHAPE` is for the
+ * Inventory boards: bump it in any change to what a saved load holds or means
+ * (`DecisionsView`, `SettledDay`, `DayProvenance`, `RunOut`, the plan's stores
+ * or menu), so a deploy never hands new code a load the old code saved. Without
+ * it, that load would be served for up to `DECISIONS_TTL` after the deploy.
+ *
+ * 1: the first saved Decisions loads.
+ */
+export const DECISIONS_SHAPE = 1
+
+/** A saved Decisions load's Redis key (before the environment namespace `cached` adds). */
+export const savedDecisionsKey = (load: string, scope: string, version: string) =>
+  `counter:decisions:v${DECISIONS_SHAPE}:${load}:${scope}:${version}`
+
+/** Day counters a Decisions version reads: labour history's 60 days and a few to spare. */
+export const DECISIONS_DAYS = 63
+
+const DEC_GEN_KEY = "cache:dec-gen"
+
+/** Whether a Prisma operation should bump the Decisions counter. */
+export function isDecisionsWrite(model: string | undefined, operation: string): boolean {
+  if (!WRITE_OPS.has(operation)) return false
+  return model !== undefined && DECISIONS_MODELS.has(model)
+}
+
+const bumpDec = coalescedCounter(DEC_GEN_KEY)
+
+/** After a write Decisions reads, or when the nightly ML run has finished writing. */
+export function bumpDecisionsGeneration(): Promise<void> {
+  return bumpDec()
+}
+
+/**
+ * A Decisions load's version right now, one MGET, or null when Redis is not
+ * configured (then nothing is saved).
+ */
+export async function decisionsVersion(today: string = todayInLA()): Promise<string | null> {
+  const redis = getRedis()
+  if (!redis) return null
+  const days = laDatesBetween(addDaysLA(today, -(DECISIONS_DAYS - 1)), today)
+  const values = await redis.mget<(number | string | null)[]>(GEN_KEY, INV_GEN_KEY, DEC_GEN_KEY, ...days.map(dayKey))
+  const parts = values.map((v) => String(Number(v ?? 0) || 0))
+  return `${today}.${parts[0]}.${parts[1]}.${parts[2]}.${hash(parts.slice(3).join(","))}`
 }

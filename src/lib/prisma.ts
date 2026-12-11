@@ -6,8 +6,10 @@ import { poolIdleMs } from '@/lib/pg-pool-idle'
 import { after } from 'next/server'
 import {
   bumpClosedGeneration,
+  bumpDecisionsGeneration,
   bumpInventoryGeneration,
   inScopedWrites,
+  isDecisionsWrite,
   isFigureWrite,
   isInventoryWrite,
   wroteNoRows,
@@ -190,6 +192,15 @@ const withClosedRangeBust = (client: PrismaClient): PrismaClient =>
           await bumpInventoryGeneration()
           try {
             after(bumpInventoryGeneration)
+          } catch {
+            // Not inside a request.
+          }
+        }
+        // Decisions' own counter (see `DECISIONS_MODELS`), the same way.
+        if (isDecisionsWrite(model, operation) && !wroteNoRows(result)) {
+          await bumpDecisionsGeneration()
+          try {
+            after(bumpDecisionsGeneration)
           } catch {
             // Not inside a request.
           }

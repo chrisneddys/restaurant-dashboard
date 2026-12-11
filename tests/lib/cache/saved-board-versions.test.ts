@@ -1,7 +1,8 @@
-// Saved Inventory boards. The money property: after any write a board reads
-// (a count line, a waste entry, an invoice, the hourly sales sync), the next
-// look never shows the board from before it. The other half: a count walk's
-// taps must not throw away every saved P&L figure.
+// Saved Inventory boards and Decisions loads. The money property: after any
+// write a board reads (a count line, a waste entry, an invoice, the hourly
+// sales sync, a decision logged, the nightly ML run), the next look never
+// shows the board from before it. The other half: a count walk's taps must
+// not throw away every saved P&L figure.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
@@ -61,8 +62,13 @@ vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
 import { cached } from "@/lib/cache/cached"
 import {
   INVENTORY_BOARD_SHAPE,
+  DECISIONS_SHAPE,
+  DECISIONS_TTL,
   INVENTORY_TTL,
   bumpClosedGeneration,
+  bumpDecisionsGeneration,
+  decisionsVersion,
+  isDecisionsWrite,
   bumpDays,
   bumpInventoryGeneration,
   closedRangeVersion,
@@ -70,6 +76,7 @@ import {
   isFigureWrite,
   isInventoryWrite,
   savedBoardKey,
+  savedDecisionsKey,
 } from "@/lib/cache/closed-range"
 
 beforeEach(() => {
@@ -199,5 +206,67 @@ describe("every change the boards read moves their version", () => {
     expect(isFigureWrite("RecipeIngredient", "update")).toBe(true)
     await bumpClosedGeneration()
     expect(await inventoryVersion()).not.toBe(v0)
+  })
+})
+
+describe("decisionsVersion", () => {
+  it("moves on a decision logged, a count, a figure write and a recent sync", async () => {
+    const seen = new Set([await decisionsVersion()])
+    for (const write of [
+      () => bumpDecisionsGeneration(), // a decision logged, or the ML run reported in
+      () => bumpInventoryGeneration(), // run-out reads the shelf
+      () => bumpClosedGeneration(), // an invoice, a recipe
+      () => bumpDays(["2026-11-16"]), // the hourly sync wrote today
+      () => bumpDays(["2026-09-20"]), // inside labour history's 60 days
+    ]) {
+      await write()
+      const v = await decisionsVersion()
+      expect(seen.has(v)).toBe(false)
+      seen.add(v)
+    }
+  })
+
+  it("ignores a day older than Decisions reads", async () => {
+    const v0 = await decisionsVersion()
+    await bumpDays(["2026-08-01"])
+    expect(await decisionsVersion()).toBe(v0)
+  })
+
+  it("is not moved by Decisions' own writes into an Inventory board's version", async () => {
+    const inv = await inventoryVersion()
+    await bumpDecisionsGeneration()
+    expect(await inventoryVersion()).toBe(inv)
+  })
+
+  it("a saved view is loaded again once the nightly ML run has reported in", async () => {
+    const look = async (load: () => Promise<{ verdict: string }>) =>
+      cached(savedDecisionsKey("view", "acct:all", (await decisionsVersion())!), DECISIONS_TTL, [], load)
+    const load = vi.fn(async () => ({ verdict: "old forecast" }))
+    await look(load)
+    await look(load)
+    expect(load).toHaveBeenCalledTimes(1)
+    load.mockResolvedValue({ verdict: "new forecast" })
+    await bumpDecisionsGeneration()
+    expect(await look(load)).toEqual({ verdict: "new forecast" })
+  })
+})
+
+describe("isDecisionsWrite", () => {
+  it("counts writes to what Decisions reads beyond figures and inventory", () => {
+    expect(isDecisionsWrite("DecisionLog", "create")).toBe(true)
+    expect(isDecisionsWrite("Alert", "upsert")).toBe(true)
+    expect(isDecisionsWrite("DecisionVerdict", "upsert")).toBe(true)
+    expect(isDecisionsWrite("DecisionLog", "findMany")).toBe(false)
+    expect(isDecisionsWrite("StockCountLine", "create")).toBe(false)
+  })
+})
+
+describe("a Decisions load saved by older code", () => {
+  it("is keyed by its shape, so a deploy that changes the shape never reads it", async () => {
+    const version = (await decisionsVersion())!
+    const key = savedDecisionsKey("view", "acct:all", version)
+    expect(key).toContain(`:v${DECISIONS_SHAPE}:`)
+    // The Inventory boards and Decisions never share a key.
+    expect(key).not.toBe(savedBoardKey("view", "acct:all", version))
   })
 })
