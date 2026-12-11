@@ -10,7 +10,7 @@ import {
 import { prisma } from "@/lib/prisma"
 import { cache } from "react"
 import { cached } from "@/lib/cache/cached"
-import { DECISIONS_TTL, decisionsVersion } from "@/lib/cache/closed-range"
+import { DECISIONS_TTL, decisionsVersion, savedDecisionsKey } from "@/lib/cache/closed-range"
 import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import { resolveStoreContext } from "@/app/actions/forecasts/_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
@@ -2026,7 +2026,7 @@ const decisionsVersionThisRequest = cache(async (): Promise<string | null> => {
 async function savedDecisions<T>(name: string, scope: string, load: () => Promise<T>): Promise<T> {
   const version = await decisionsVersionThisRequest()
   if (version === null) return load()
-  return cached(`counter:decisions:${name}:${scope}:${version}`, DECISIONS_TTL, [], load)
+  return cached(savedDecisionsKey(name, scope, version), DECISIONS_TTL, [], load)
 }
 
 /** A `Map`'s trip through Redis: saved as its entries, rebuilt on the way out. */

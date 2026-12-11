@@ -497,6 +497,21 @@ export const DECISIONS_MODELS: ReadonlySet<string> = new Set([
  */
 export const DECISIONS_TTL = 60 * 60
 
+/**
+ * The shape of a saved Decisions load, as `INVENTORY_BOARD_SHAPE` is for the
+ * Inventory boards: bump it in any change to what a saved load holds or means
+ * (`DecisionsView`, `SettledDay`, `DayProvenance`, `RunOut`, the plan's stores
+ * or menu), so a deploy never hands new code a load the old code saved. Without
+ * it, that load would be served for up to `DECISIONS_TTL` after the deploy.
+ *
+ * 1: the first saved Decisions loads.
+ */
+export const DECISIONS_SHAPE = 1
+
+/** A saved Decisions load's Redis key (before the environment namespace `cached` adds). */
+export const savedDecisionsKey = (load: string, scope: string, version: string) =>
+  `counter:decisions:v${DECISIONS_SHAPE}:${load}:${scope}:${version}`
+
 /** Day counters a Decisions version reads: labour history's 60 days and a few to spare. */
 export const DECISIONS_DAYS = 63
 

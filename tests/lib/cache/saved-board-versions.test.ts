@@ -62,6 +62,7 @@ vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
 import { cached } from "@/lib/cache/cached"
 import {
   INVENTORY_BOARD_SHAPE,
+  DECISIONS_SHAPE,
   DECISIONS_TTL,
   INVENTORY_TTL,
   bumpClosedGeneration,
@@ -75,6 +76,7 @@ import {
   isFigureWrite,
   isInventoryWrite,
   savedBoardKey,
+  savedDecisionsKey,
 } from "@/lib/cache/closed-range"
 
 beforeEach(() => {
@@ -238,7 +240,7 @@ describe("decisionsVersion", () => {
 
   it("a saved view is loaded again once the nightly ML run has reported in", async () => {
     const look = async (load: () => Promise<{ verdict: string }>) =>
-      cached(`counter:decisions:view:acct:all:${await decisionsVersion()}`, DECISIONS_TTL, [], load)
+      cached(savedDecisionsKey("view", "acct:all", (await decisionsVersion())!), DECISIONS_TTL, [], load)
     const load = vi.fn(async () => ({ verdict: "old forecast" }))
     await look(load)
     await look(load)
@@ -256,5 +258,15 @@ describe("isDecisionsWrite", () => {
     expect(isDecisionsWrite("DecisionVerdict", "upsert")).toBe(true)
     expect(isDecisionsWrite("DecisionLog", "findMany")).toBe(false)
     expect(isDecisionsWrite("StockCountLine", "create")).toBe(false)
+  })
+})
+
+describe("a Decisions load saved by older code", () => {
+  it("is keyed by its shape, so a deploy that changes the shape never reads it", async () => {
+    const version = (await decisionsVersion())!
+    const key = savedDecisionsKey("view", "acct:all", version)
+    expect(key).toContain(`:v${DECISIONS_SHAPE}:`)
+    // The Inventory boards and Decisions never share a key.
+    expect(key).not.toBe(savedBoardKey("view", "acct:all", version))
   })
 })
