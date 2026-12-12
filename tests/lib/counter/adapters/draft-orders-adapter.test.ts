@@ -41,6 +41,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
 vi.mock("@/lib/inventory/latest-vendors", () => ({ loadLatestVendors: h.latestVendors }))
 vi.mock("@/lib/inventory/forecast-depletion", () => ({
   computeForecastShapedDepletion: vi.fn(async () => new Map()),
+  readForecastRows: vi.fn(async () => []),
 }))
 
 import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"

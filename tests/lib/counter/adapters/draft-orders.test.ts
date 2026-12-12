@@ -36,7 +36,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   runningOnHandFromContext: h.onHand,
   dailyDepletionRateFromContext: h.rate,
 }))
-vi.mock("@/lib/inventory/forecast-depletion", () => ({ computeForecastShapedDepletion: h.forecast }))
+vi.mock("@/lib/inventory/forecast-depletion", () => ({ computeForecastShapedDepletion: h.forecast, readForecastRows: vi.fn(async () => []) }))
 // The newest vendor per item is its own raw read (`loadLatestVendors`, #339); kept apart so `$queryRaw` here is the order read alone.
 vi.mock("@/lib/inventory/latest-vendors", () => ({ loadLatestVendors: vi.fn(async () => []) }))
 
