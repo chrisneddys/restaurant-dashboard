@@ -33,7 +33,7 @@ const CameraSheet = dynamic(() => loadSheets().then((m) => m.CameraSheet), { ssr
  */
 
 type Lang = "en" | "es"
-type Who = { pass: string; name: string; firstName: string; startedAt: number }
+type Who = { pass: string; name: string; firstName: string; startedAt: number; kind?: string }
 type Receipt = {
   store: string
   check: { en: string; es: string }
@@ -393,7 +393,11 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   const [screen, setScreen] = useState<Screen>("home")
   const [who, setWho] = useState<Who | null>(null)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
-  const active = view.active
+  // The card the crew member tapped. Morning and Night can be open at once,
+  // and either can be worked on. Once one is picked it stays the one on
+  // screen: if it closes, the list is gone, never swapped for the other.
+  const [picked, setPicked] = useState<string | null>(null)
+  const active = picked ? (view.open.find((a) => a.kind === picked) ?? null) : view.active
 
   // The how-to photos of the open check, fetched and decoded while the phone
   // still has the signal that loaded the page, for the same reason as the
@@ -501,7 +505,7 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   }, [refresh])
 
   // The check closed or was submitted under someone's feet.
-  const listGone = screen === "list" && !active
+  const listGone = (screen === "list" || screen === "pin") && !active
 
   return (
     <main className="ct-root ckc ckb" lang={lang}>
@@ -518,13 +522,17 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
             lang={lang}
             now={now}
             notice={listGone ? t.closedWhile : null}
-            onStart={() => setScreen(who && active && who.pass ? "list" : "pin")}
+            onStart={(kind) => {
+              setPicked(kind)
+              setScreen(who && who.pass && who.kind === kind && view.open.some((a) => a.kind === kind) ? "list" : "pin")
+            }}
           />
         )}
         {screen === "pin" && active && (
           <Pin
             code={code}
             t={t}
+            kind={active.kind}
             checkLabel={active.label[lang]}
             onBack={() => setScreen("home")}
             onOk={(w) => {
@@ -598,7 +606,7 @@ function Home({
   lang: Lang
   now: number
   notice: string | null
-  onStart: () => void
+  onStart: (kind: string) => void
 }) {
   const a = view.active
   const day = new Date(now).toLocaleDateString(lang === "es" ? "es-US" : "en-US", {
@@ -623,17 +631,18 @@ function Home({
         </div>
       ) : (
         view.rows.map((r) => {
-          const live = a?.kind === r.kind
+          const open = view.open.find((o) => o.kind === r.kind)
+          const live = open !== undefined
           let line = t.opensAt(r.opensLabel)
           let tone = "ckb__tone-dim"
-          if (live && a && a.practice) {
+          if (open && open.practice) {
             line = t.practiceOpen
             tone = "ckb__tone-good"
-          } else if (live && a) {
-            const canSubmit = now >= a.submitFrom && now <= a.closesAt
+          } else if (open) {
+            const canSubmit = now >= open.submitFrom && now <= open.closesAt
             line = canSubmit
-              ? t.submitNow(a.dueLabel, durationLabel(a.dueAt - now))
-              : t.openUntil(a.submitFromLabel, a.dueLabel)
+              ? t.submitNow(open.dueLabel, durationLabel(open.dueAt - now))
+              : t.openUntil(open.submitFromLabel, open.dueLabel)
             tone = "ckb__tone-good"
           } else if (r.autoClosed && r.doneAt) {
             line = t.closedItself(r.doneAt, r.tasksDone, r.tasksTotal)
@@ -647,9 +656,9 @@ function Home({
           } else if (r.status === "closed") line = t.closedNow
           else if (r.status === "off") line = t.off
           else if (r.status === "paused") line = t.practiceFrom(r.opensLabel)
-          const c = live && a ? counts(a) : null
+          const c = open ? counts(open) : null
           return (
-            <button key={r.kind} type="button" className="ckb__card" data-live={live} disabled={!live} onClick={onStart}>
+            <button key={r.kind} type="button" className="ckb__card" data-live={live} disabled={!live} onClick={() => onStart(r.kind)}>
               <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <h2>{r.label[lang]}</h2>
                 {live ? (
@@ -682,12 +691,14 @@ function Home({
 function Pin({
   code,
   t,
+  kind,
   checkLabel,
   onBack,
   onOk,
 }: {
   code: string
   t: Tx
+  kind: string
   checkLabel: string
   onBack: () => void
   onOk: (w: Who) => void
@@ -706,7 +717,7 @@ function Pin({
         const res = await fetch(`/api/checks/${encodeURIComponent(code)}/pin`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pin }),
+          body: JSON.stringify({ pin, kind }),
         })
         const body = await res.json().catch(() => ({}))
         if (!res.ok) {
@@ -724,7 +735,7 @@ function Pin({
         setBusy(false)
       }
     },
-    [code, onOk, t.offline],
+    [code, kind, onOk, t.offline],
   )
 
   // The fourth digit sends the PIN. Sent from here, never from inside a

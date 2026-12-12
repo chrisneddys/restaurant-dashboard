@@ -111,7 +111,15 @@ export type CrewView = {
   store: { name: string }
   day: string
   rows: CrewDayRow[]
+  /** The first check open now; `open[0]`, kept for callers that need one. */
   active: ActiveCheck | null
+  /**
+   * Every check crew can work on now. Morning and Night can overlap (Morning
+   * still open while the Night list is up), and an unsent Morning must not
+   * lock Night: crew pick either card. Mark and submit find theirs by the
+   * pass's kind and day.
+   */
+  open: ActiveCheck[]
   /** `opensAt` is epoch ms: the crew page checks back right then instead of polling. */
   next: { label: { en: string; es: string }; opensLabel: string; opensAt: number } | null
   closedToday: boolean
@@ -172,7 +180,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
 
   // The check crew can work on now: a night still open past midnight belongs
   // to yesterday, so the day comes from the window.
-  let active: { kind: CheckKindName; day: string; cell: GridCell } | null = null
+  const openNow: { kind: CheckKindName; day: string; cell: GridCell }[] = []
   const practice = grid?.pausedSince != null
   if (practice) {
     // Practice: any time of day. The check whose list is up now comes first,
@@ -186,7 +194,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
       if (offOn(day, t)) continue
       const cell = cellFor(t.kind, day)
       if (cell && !cell.submission && cell.status !== "off" && cell.status !== "closed") {
-        active = { kind: t.kind, day, cell }
+        openNow.push({ kind: t.kind, day, cell })
         break
       }
     }
@@ -196,10 +204,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
       const day = visibleDay(t, now)
       if (!day) continue
       const cell = cellFor(t.kind, day)
-      if (cell && cell.status === "open") {
-        active = { kind: t.kind, day, cell }
-        break
-      }
+      if (cell && cell.status === "open") openNow.push({ kind: t.kind, day, cell })
     }
   }
 
@@ -207,7 +212,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
     const t = templates.find((x) => x.kind === kind)
     if (!t || !t.enabled) return []
     // Before the morning opens, last night's row is the one still worth showing.
-    const day = active?.kind === kind ? active.day : today
+    const day = openNow.find((o) => o.kind === kind)?.day ?? today
     // Off for the day (Thanksgiving): crew don't see it at all.
     if (offOn(day, t)) return []
     const cell = cellFor(kind, day)
@@ -226,27 +231,28 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
     }]
   })
 
-  let activeCheck: ActiveCheck | null = null
-  if (active) {
-    const t = templates.find((x) => x.kind === active!.kind)!
-    const b = windowBounds(active.day, t)
-    const phase = windowPhase(active.day, t, now)
-    activeCheck = {
-      kind: active.kind,
-      day: active.day,
-      label: CHECK_LABEL[active.kind],
-      submitFrom: b.submitFrom.getTime(),
-      dueAt: b.due.getTime(),
-      closesAt: b.closes.getTime(),
-      canSubmit: practice || phase === "open" || phase === "late",
-      submitFromLabel: minutesLabel(submitFromOn(active.day, t)),
-      dueLabel: minutesLabel(dueAtFor(active.day, t)),
-      sections: await loadSections(store.id, active.kind),
-      marks: markStates(active.cell.marks),
-      people: active.cell.people,
-      practice,
-    }
-  }
+  const open: ActiveCheck[] = await Promise.all(
+    openNow.map(async (active) => {
+      const t = templates.find((x) => x.kind === active.kind)!
+      const b = windowBounds(active.day, t)
+      const phase = windowPhase(active.day, t, now)
+      return {
+        kind: active.kind,
+        day: active.day,
+        label: CHECK_LABEL[active.kind],
+        submitFrom: b.submitFrom.getTime(),
+        dueAt: b.due.getTime(),
+        closesAt: b.closes.getTime(),
+        canSubmit: practice || phase === "open" || phase === "late",
+        submitFromLabel: minutesLabel(submitFromOn(active.day, t)),
+        dueLabel: minutesLabel(dueAtFor(active.day, t)),
+        sections: await loadSections(store.id, active.kind),
+        marks: markStates(active.cell.marks),
+        people: active.cell.people,
+        practice,
+      }
+    }),
+  )
 
   const upcoming = rows.find((r) => r.status === "upcoming")
   const upcomingTemplate = upcoming ? templates.find((x) => x.kind === upcoming.kind) : undefined
@@ -255,7 +261,8 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
     store: { name: store.name },
     day: today,
     rows,
-    active: activeCheck,
+    active: open[0] ?? null,
+    open,
     next:
       upcoming && upcomingTemplate
         ? {

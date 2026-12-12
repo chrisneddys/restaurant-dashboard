@@ -13,7 +13,8 @@ import type { CrewView } from "@/lib/checks/crew"
 
 const now = Date.now()
 const item = (id: string, en: string) => ({ id, en, es: `${en} (es)`, photoRequired: false, help: null })
-const view = (): CrewView => ({
+const view = (): CrewView => {
+  const v: Omit<CrewView, "open"> = {
   store: { name: "Chris N Eddys - Glendale" },
   day: "2026-12-02",
   rows: [
@@ -43,7 +44,9 @@ const view = (): CrewView => ({
   practiceSince: null,
   serverNow: now,
   version: "v1",
-})
+  }
+  return { ...v, open: v.active ? [v.active] : [] }
+}
 
 const fetchMock = vi.fn()
 const scrollIntoView = vi.fn()

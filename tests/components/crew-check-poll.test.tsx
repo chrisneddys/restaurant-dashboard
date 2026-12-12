@@ -14,7 +14,7 @@ import { nextPollDelay } from "@/app/checks/[code]/poll-delay"
  * on screen so the server can answer "unchanged".
  */
 
-const view = (version: string, over: Partial<CrewView> = {}): CrewView => ({
+const view = (version: string, over: Partial<CrewView> = {}): CrewView => withOpen({
   store: { name: "Van Nuys" },
   day: "2026-11-20",
   rows: [],
@@ -27,6 +27,11 @@ const view = (version: string, over: Partial<CrewView> = {}): CrewView => ({
   version,
   ...over,
 })
+
+/** `open` follows `active` unless a test sets it. */
+function withOpen(v: Omit<CrewView, "open"> & { open?: CrewView["open"] }): CrewView {
+  return { ...v, open: v.open ?? (v.active ? [v.active] : []) }
+}
 
 let hidden = false
 const fetchMock = vi.fn()

@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+// Reopening a self-closed check on new hours has its own test (reopen-after-hours).
+vi.mock("@/lib/checks/close", () => ({ reopenAfterHoursChange: vi.fn(async () => 0) }))
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
 vi.mock("@/lib/auth-scope", () => ({ requireOwnerStore: vi.fn() }))
@@ -12,7 +14,7 @@ vi.mock("@/lib/checks/email", () => ({ sendPinEmail: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(),
-    checkTemplate: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
+    checkTemplate: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkSection: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkItem: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     store: { findMany: vi.fn() },

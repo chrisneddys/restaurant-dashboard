@@ -44,8 +44,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const now = new Date()
   const view = await loadCrewView(store, now)
-  const active = view.active
-  if (!active || active.kind !== crew.kind || active.day !== crew.day) {
+  const active = view.open.find((a) => a.kind === crew.kind && a.day === crew.day)
+  if (!active) {
     return NextResponse.json({ error: "This check is closed or already submitted.", view }, { status: 409 })
   }
 

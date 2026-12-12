@@ -48,7 +48,7 @@ async function handle(
   const store = await findStoreByCode(code)
   if (!store) return NextResponse.json({ error: "This QR code is no longer in use." }, { status: 404 })
 
-  const body = (await request.json().catch(() => null)) as { pin?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { pin?: unknown; kind?: unknown } | null
   const pin = typeof body?.pin === "string" ? body.pin : ""
   if (!isValidPin(pin)) return NextResponse.json({ error: "Enter all 4 digits." }, { status: 400 })
 
@@ -62,7 +62,12 @@ async function handle(
 
   const now = new Date()
   const view = await loadCrewView(store, now)
-  if (!view.active) {
+  // The card the crew member tapped. Morning and Night can both be open; an
+  // old page that sends no kind gets the first open check, as before.
+  // A card that closed between the tap and the PIN gets "closed", never a
+  // pass for the other check.
+  const picked = typeof body?.kind === "string" ? view.open.find((a) => a.kind === body.kind) : view.active
+  if (!picked) {
     return NextResponse.json({ error: "No check is open right now." }, { status: 409 })
   }
 
@@ -80,15 +85,15 @@ async function handle(
     where: {
       storeId_kind_businessDate_crewMemberId: {
         storeId: store.id,
-        kind: view.active.kind,
-        businessDate: dayToDb(view.active.day),
+        kind: picked.kind,
+        businessDate: dayToDb(picked.day),
         crewMemberId: crew.id,
       },
     },
     create: {
       storeId: store.id,
-      kind: view.active.kind,
-      businessDate: dayToDb(view.active.day),
+      kind: picked.kind,
+      businessDate: dayToDb(picked.day),
       crewMemberId: crew.id,
     },
     update: {},
@@ -98,9 +103,10 @@ async function handle(
   await bumpChecksGen()
 
   return NextResponse.json({
-    pass: issueCrewPass({ storeId: store.id, crewMemberId: crew.id, kind: view.active.kind, day: view.active.day }),
+    pass: issueCrewPass({ storeId: store.id, crewMemberId: crew.id, kind: picked.kind, day: picked.day }),
     firstName: crew.firstName,
     name: shortName(crew.firstName, crew.lastName),
+    kind: picked.kind,
     startedAt: now.getTime(),
   })
 }
