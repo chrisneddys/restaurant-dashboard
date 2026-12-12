@@ -2,6 +2,7 @@ import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { loadLatestVendors } from "@/lib/inventory/latest-vendors"
 import {
+  loadItemMappings,
   loadStoreInventoryContext,
   runningOnHandFromContext,
   dailyDepletionRateFromContext,
@@ -13,6 +14,7 @@ import {
 import {
   computeForecastShapedDepletion,
   coverDaysFromSeries,
+  readForecastRows,
 } from "@/lib/inventory/forecast-depletion"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { weekDayLabel } from "@/lib/counter/week-window"
@@ -121,7 +123,19 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   }
   if (input.storeIds.length === 0) return empty
 
-  const [ingredients, leadTimeRows, storeRows] = await Promise.all([
+  // Every read at once. The forecast needs the ingredient list only to say
+  // which ingredients to work out, not to read anything: its rows, the
+  // stores' item links and every store's shelf start with the ingredients
+  // instead of after them, and the forecast is worked out from what they
+  // read (`known`), so its own ingredient and link reads are not made again.
+  const forecastStart = new Date(Date.UTC(input.asOf.getUTCFullYear(), input.asOf.getUTCMonth(), input.asOf.getUTCDate()))
+  const forecastRows = readForecastRows(
+    input.accountId,
+    input.storeIds,
+    forecastStart,
+    new Date(forecastStart.getTime() + RUN_OUT_HORIZON_DAYS * MS_PER_DAY),
+  )
+  const [ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
     prisma.canonicalIngredient.findMany({
       where: { accountId: input.accountId },
       orderBy: [{ name: "asc" }],
@@ -148,6 +162,24 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
           rows.filter((r) => input.storeIds.includes(r.id)),
         )
       : Promise.resolve([]),
+    // Each store's item links, as the forecast read them for it (one read
+    // for every store, shared with the shelf's own).
+    Promise.all(input.storeIds.map((storeId) => loadItemMappings(input.accountId, [storeId]))),
+    // Every store's context and latest vendors, read together. This was a loop
+    // that awaited each store in turn, and its vendor read pulled every invoice
+    // line the store ever had just to keep the newest vendor per ingredient.
+    Promise.all(
+      input.storeIds.map(async (storeId) => {
+        const [ctx, vendorLines] = await Promise.all([
+          loadStoreInventoryContext({ storeId, accountId: input.accountId, asOf: input.asOf }),
+          // Newest invoice's vendor per ingredient, one row each.
+          loadLatestVendors(input.accountId, storeId),
+        ])
+        return { storeId, ctx, vendorLines }
+      }),
+    ),
+    // Awaited by the forecasts below; here only so a failure is not left unhandled.
+    forecastRows.then(() => null),
   ])
   if (ingredients.length === 0) return empty
 
@@ -157,14 +189,17 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   )
   const ingredientIds = ingredients.map((i) => i.id)
 
+  // Worked out from the rows above: no read. The ingredients are the
+  // account's own (`accountId`), as the forecast's own read took them.
   const forecastByStore = await Promise.all(
-    input.storeIds.map((storeId) =>
+    input.storeIds.map((storeId, i) =>
       computeForecastShapedDepletion({
         accountId: input.accountId,
         storeIds: [storeId],
         ingredientIds,
         from: input.asOf,
         days: RUN_OUT_HORIZON_DAYS,
+        known: { ingredients, mappings: mappingsByStore[i]!, forecastRows },
       }).then((m) => [storeId, m] as const),
     ),
   )
@@ -172,20 +207,6 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
   const rows: RunOutRow[] = []
   let partial = false
-
-  // Every store's context and latest vendors, read together. This was a loop
-  // that awaited each store in turn, and its vendor read pulled every invoice
-  // line the store ever had just to keep the newest vendor per ingredient.
-  const perStore = await Promise.all(
-    input.storeIds.map(async (storeId) => {
-      const [ctx, vendorLines] = await Promise.all([
-        loadStoreInventoryContext({ storeId, accountId: input.accountId, asOf: input.asOf }),
-        // Newest invoice's vendor per ingredient, one row each.
-        loadLatestVendors(input.accountId, storeId),
-      ])
-      return { storeId, ctx, vendorLines }
-    }),
-  )
 
   for (const { storeId, ctx, vendorLines } of perStore) {
     const vendorByIngredient = new Map<string, string>()

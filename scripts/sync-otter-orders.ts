@@ -41,7 +41,7 @@ async function main() {
       `${process.env.OTTER_EMAIL && process.env.OTTER_PASSWORD ? "login fallback available" : "login fallback unavailable"}`,
   )
 
-  const { runOrdersSync } = await import("../src/lib/otter-orders-sync")
+  const { runOrdersSync, bumpAfterCommit } = await import("../src/lib/otter-orders-sync")
   const { prisma } = await import("../src/lib/prisma")
   const { warnIfNoRedis } = await import("../src/lib/cache/redis")
   warnIfNoRedis("sync-otter-orders")
@@ -53,11 +53,21 @@ async function main() {
     // of them already succeeded in the last 20 minutes this run prints
     // `{"skipped":"recent-success",...}` and writes nothing. A backfill with
     // an explicit window never passes it.
-    const result = await runOrdersSync(days, undefined, {
-      triggeredBy: "github-actions",
-      metadata: { source: "scripts/sync-otter-orders.ts" },
-      skipIfRecentSuccess: process.argv.includes("--skip-if-recent"),
-    })
+    //
+    // `bumpAfterCommit`: the order details are written in transactions whose
+    // hook bump lands before COMMIT, and a script has no `after()` to bump
+    // again; so the generation moves once more after the run, when at least
+    // one detail transaction committed (or the run threw part-way).
+    const result = await bumpAfterCommit(
+      "otter.orders.sync",
+      () =>
+        runOrdersSync(days, undefined, {
+          triggeredBy: "github-actions",
+          metadata: { source: "scripts/sync-otter-orders.ts" },
+          skipIfRecentSuccess: process.argv.includes("--skip-if-recent"),
+        }),
+      (r) => "detailsFetched" in r && r.detailsFetched > 0,
+    )
     console.log(JSON.stringify(result, null, 2))
     console.log(`[otter.orders.sync] completed in ${((Date.now() - started) / 1000).toFixed(1)}s`)
   } finally {

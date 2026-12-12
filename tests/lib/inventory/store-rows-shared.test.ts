@@ -220,7 +220,55 @@ vi.mock("@/lib/prisma", () => ({
       const tagged = Array.isArray(strings)
       const sql = tagged ? (strings as TemplateStringsArray).join("?") : (strings as { strings: string[] }).strings.join("?")
       const values: unknown[] = tagged ? vals : (strings as { values: unknown[] }).values
-      db.raw.push(sql)
+      // A fragment handed in as a value (the sales read's `WITH`) is part of the statement too.
+      const inner = tagged && vals[0] && typeof vals[0] === "object" && "strings" in (vals[0] as object) ? (vals[0] as { strings: string[] }).strings.join("?") : ""
+      db.raw.push(inner + sql)
+      if (sql.includes(`"OtterMenuItem"`)) {
+        // A context's sales with its cutoff worked out in the read (`readSalesCut`):
+        // the asks are the `VALUES` rows (k, account, store, asOf, floor), then the unconverted unit.
+        log(sql.includes("LEFT JOIN LATERAL") ? "raw.sales-before" : "raw.sales-recent")
+        const cutVals = (vals[0] as { values: unknown[] }).values
+        const asksIn: Array<{ k: number; acct: string; store: string; asOf: Date; floor: Date }> = []
+        for (let i = 0; i + 5 <= cutVals.length - 1; i += 5) {
+          const [k, acct, store, asOf, floor] = cutVals.slice(i, i + 5) as [number, string, string, Date, Date]
+          asksIn.push({ k, acct, store, asOf, floor })
+        }
+        const cutOf = (a: (typeof asksIn)[number]) => {
+          const last = new Map<string, number>()
+          for (const l of lines) {
+            const c = counts.find((x) => x.id === l.stockCountId)!
+            if (c.storeId !== a.store || accountOf(c.storeId) !== a.acct || c.status !== "COMPLETED") continue
+            if (c.countedAt.getTime() > a.asOf.getTime() || l.nativeUnit === "partial") continue
+            last.set(l.canonicalIngredientId, Math.max(last.get(l.canonicalIngredientId) ?? -Infinity, c.countedAt.getTime()))
+          }
+          return new Date(Math.min(a.floor.getTime(), ...last.values()))
+        }
+        const mine = (a: (typeof asksIn)[number]) => sales.filter((r) => r.storeId === a.store && accountOf(r.storeId) === a.acct)
+        if (sql.includes("LEFT JOIN LATERAL")) {
+          type Before = { k: number; cutoff: Date; itemName: string | null; fpQuantitySold: number | null; tpQuantitySold: number | null }
+          return asksIn.flatMap((a): Before[] => {
+            const cutoff = cutOf(a)
+            const sums = new Map<string, { fp: number; tp: number }>()
+            for (const r of mine(a)) {
+              if (r.date.getTime() > cutoff.getTime()) continue
+              const g = sums.get(r.itemName) ?? { fp: 0, tp: 0 }
+              g.fp += r.fpQuantitySold
+              g.tp += r.tpQuantitySold
+              sums.set(r.itemName, g)
+            }
+            if (sums.size === 0) return [{ k: a.k, cutoff, itemName: null, fpQuantitySold: null, tpQuantitySold: null }]
+            return [...sums].map(([itemName, g]) => ({ k: a.k, cutoff, itemName, fpQuantitySold: g.fp, tpQuantitySold: g.tp }))
+          })
+        }
+        return asksIn
+          .flatMap((a) => {
+            const cutoff = cutOf(a)
+            return mine(a)
+              .filter((r) => r.date.getTime() > cutoff.getTime() && r.date.getTime() <= a.asOf.getTime())
+              .map((r) => ({ k: a.k, date: r.date, itemName: r.itemName, fpQuantitySold: r.fpQuantitySold, tpQuantitySold: r.tpQuantitySold }))
+          })
+          .sort((x, y) => x.date.getTime() - y.date.getTime())
+      }
       log("raw")
       const many = sql.includes(`DISTINCT ON (i."storeId"`)
       const storeIds = many ? (values.slice(0, values.length - 2) as string[]) : [values[0] as string]
@@ -311,9 +359,11 @@ describe("inventory reads shared across stores in one render", () => {
       "StockCountLine.findMany": 1,
       "InvoiceLineItem.findMany": 1,
       "InventoryAdjustment.findMany": 1,
-      "OtterMenuItem.findMany": 1,
-      // s1 twice with two cutoffs: two sums, still read together.
-      "OtterMenuItem.groupBy": 2,
+      // Every context's sales, its cutoff worked out in the read, with
+      // the count lines rather than after them: one read of the days, one
+      // of the older sums (s1 twice with two cutoffs is two rows of one read).
+      "raw.sales-recent": 1,
+      "raw.sales-before": 1,
       "ForecastMenuItem.findMany": 1,
       "CanonicalIngredient.findMany": 1,
       raw: 1,
@@ -321,14 +371,18 @@ describe("inventory reads shared across stores in one render", () => {
   })
 
   it("keeps the one-store queries when a store is read alone in a render", async () => {
+    const { prisma } = await import("@/lib/prisma")
+    vi.mocked(prisma.otterMenuItem.findMany).mockClear()
     render.on = true
-    await loadStoreInventoryContext({ storeId: "s2", accountId: "a1", asOf })
+    const ctx = await loadStoreInventoryContext({ storeId: "s2", accountId: "a1", asOf })
     await loadLatestVendors("a1", "s2")
     render.on = false
-    const { prisma } = await import("@/lib/prisma")
-    const sold = vi.mocked(prisma.otterMenuItem.findMany).mock.calls.at(-1)![0] as { where: W }
-    expect(sold.where).not.toHaveProperty("OR")
-    expect(sold.where.storeId).toBe("s2")
+    // A store alone in a render still asks for its sales with the count lines: one pair, its own.
+    expect(ops()["raw.sales-recent"]).toBe(1)
+    expect(ops()["raw.sales-before"]).toBe(1)
+    expect(prisma.otterMenuItem.findMany).not.toHaveBeenCalled()
+    const alone = await loadStoreInventoryContext({ storeId: "s2", accountId: "a1", asOf })
+    expect(ctx).toEqual(alone)
     const adj = vi.mocked(prisma.inventoryAdjustment.findMany).mock.calls.at(-1)![0] as { where: W }
     expect(adj.where.storeId).toBe("s2")
     expect(db.raw.at(-1)).toContain(`DISTINCT ON (l."canonicalIngredientId")`)
@@ -365,6 +419,13 @@ describe("inventory reads shared across stores in one render", () => {
     expect(theirs.recipeByItemName.size).toBe(0)
     expect(theirs.sales).toEqual([])
     expect(theirs.salesBefore).toEqual([])
+    // The sales read joins "Store" on each context's own account.
+    const salesSql = db.raw.filter((q) => q.includes(`"OtterMenuItem"`))
+    expect(salesSql.length).toBeGreaterThanOrEqual(2)
+    for (const q of salesSql) {
+      expect(q).toMatch(/JOIN "Store" s ON s\."id" = m\."storeId" AND s\.\? = cut\.acct/)
+      expect(q).toMatch(/st\."accountId" = a\.acct/)
+    }
     const wheres: W[] = [
       ...vi.mocked(prisma.otterItemMapping.findMany).mock.calls.map((c) => (c[0] as { where: W }).where),
       ...vi.mocked(prisma.stockCountLine.findMany).mock.calls.map((c) => (c[0] as { where: W }).where.stockCount as W),

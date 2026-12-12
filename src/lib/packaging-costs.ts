@@ -100,6 +100,32 @@ function packagingGroupFromItemName(itemName: string): ContainerGroup | null {
   return null
 }
 
+/**
+ * `v` as decimal text with the value Postgres gives `v::numeric` for a float8:
+ * the double rounded to 15 significant digits (`%.15g`, the cast
+ * `loadDailyFoodCost` in `pnl-actions.ts` documents), written out without an
+ * exponent so `DecimalSum` can add it exactly. So a JS sum of these equals
+ * `SUM(col::numeric)` over the same rows, whatever order they arrive in.
+ *
+ * One known difference: on an exact tie at the 16th significant digit JS's
+ * `toPrecision` rounds away from zero where glibc's `%g` rounds to even. A
+ * double ties there only at 16 significant integer digits or similar, far
+ * beyond any invoice amount. NaN and ±Infinity pass through as their names,
+ * which `DecimalSum` adds as doubles.
+ */
+export function float8NumericText(v: number): string {
+  if (!Number.isFinite(v)) return String(v)
+  const t = v.toPrecision(15)
+  const m = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(t)
+  if (!m) return t
+  const [, sign, lead, frac = "", expText] = m
+  const digits = lead + frac
+  const point = 1 + Number(expText)
+  if (point <= 0) return `${sign}0.${"0".repeat(-point)}${digits}`
+  if (point >= digits.length) return sign + digits + "0".repeat(point - digits.length)
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
 function emptyMoneyByGroup(): Record<ContainerGroup, number> {
   return {
     medium_6x6: 0,
@@ -210,13 +236,16 @@ export async function getPackagingCostData(
     avoidedCostSignatureRows,
     invoiceLines,
   ] = await Promise.all([
-    // Total COGS: every row of these stores and days, every status and
-    // category — the rows the `aggregate` it replaces read.
+    // Total COGS: every row of these stores and days, every category, except
+    // UNMAPPED rows — the statement's rule (`d."status" <> 'UNMAPPED'`,
+    // `loadDailyFoodCost` in `pnl-actions.ts`): an UNMAPPED row has no recipe
+    // and so no cost to count. Packaging stays in, as it always was here.
     prisma.$queryRaw<Array<{ lineCost: string | null }>>(Prisma.sql`
       SELECT SUM(d."lineCost"::numeric)::text AS "lineCost"
       FROM "DailyCogsItem" d
       JOIN "Store" s ON s."id" = d."storeId"
-      WHERE ${dailySql}`),
+      WHERE ${dailySql}
+        AND d."status" <> 'UNMAPPED'`),
     // The Packaging rows, one group per POS name (each name falls in at most
     // one container group), every status.
     prisma.$queryRaw<
@@ -495,16 +524,23 @@ export async function getPackagingCostData(
   )
   const avoidedDineInCost = summarizeAvoidedDineInCost(avoidedCostRows, unitCosts)
 
+  // Purchased cost per group: `extendedPrice` is float8, and adding the lines
+  // as doubles in the order `findMany` returned them (no order stated) could
+  // move the last bit between two reads of the same lines. Each line is added
+  // as the decimal Postgres's `::numeric` would hold (`float8NumericText`),
+  // exactly, and each group converted once.
   const purchasedUnitsByGroup = emptyContainerCounts()
-  const purchasedCostByGroup = emptyMoneyByGroup()
+  const purchasedCostSums = Object.fromEntries(GROUPS.map((g) => [g, new DecimalSum()])) as Record<ContainerGroup, DecimalSum>
   for (const line of invoiceLines) {
     const canonicalName = line.canonicalIngredient?.name
     if (!canonicalName) continue
     const group = containerGroupForCanonical(canonicalName)
     if (!group) continue
     purchasedUnitsByGroup[group] += invoiceEachUnits(line)
-    purchasedCostByGroup[group] += line.extendedPrice
+    purchasedCostSums[group].add(float8NumericText(line.extendedPrice))
   }
+  const purchasedCostByGroup = emptyMoneyByGroup()
+  for (const group of GROUPS) purchasedCostByGroup[group] = purchasedCostSums[group].toNumber()
 
   const validation: PackagingInvoiceValidationRow[] = GROUPS.map((group) => {
     const purchasedUnits = purchasedUnitsByGroup[group]

@@ -104,8 +104,22 @@ async function main() {
   const args = process.argv.slice(2)
   const isWalk = args[0] === "--walk"
 
-  const { runOrdersSync } = await import("../src/lib/otter-orders-sync")
+  const sync = await import("../src/lib/otter-orders-sync")
   const { prisma } = await import("../src/lib/prisma")
+  // Each sync call, then one generation bump once its detail transactions
+  // have committed (the hook's own bump lands before COMMIT, and a script has
+  // no `after()`). Per call rather than once at the end: a walk runs for a
+  // long time, and between calls it only reads.
+  const runOrdersSync = (
+    days: number,
+    endDate?: Date,
+    opts?: { triggeredBy?: "cron" | "manual"; metadata?: Record<string, unknown> },
+  ) =>
+    sync.bumpAfterCommit(
+      "otter.orders.backfill",
+      () => sync.runOrdersSync(days, endDate, opts),
+      (r) => r.detailsFetched > 0,
+    )
 
   if (isWalk) {
     const chunkDays = Number(args[1] ?? 60)

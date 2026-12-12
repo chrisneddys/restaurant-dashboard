@@ -107,6 +107,13 @@ export async function computeForecastShapedDepletion(input: {
   known?: {
     ingredients: ReadonlyArray<{ id: string; recipeUnit: string | null }>
     mappings: ReadonlyArray<{ storeId: string; otterItemName: string; recipeId: string }>
+    /**
+     * The stores' forecast rows, read before the window was known
+     * (`readForecastRows`) over a span that holds it: only rows of
+     * `storeIds` dated inside the window are used, the rows the read here
+     * would have returned, in the order the wider read gave them.
+     */
+    forecastRows?: Promise<ForecastRow[]>
   }
 }): Promise<Map<string, ForecastDepletionResult>> {
   const out = new Map<string, ForecastDepletionResult>()
@@ -138,29 +145,14 @@ export async function computeForecastShapedDepletion(input: {
           const ids = new Set(input.ingredientIds)
           return rows.filter((r) => ids.has(r.id))
         }),
-    // Every store's forecast for the window in one read per render: run-out
-    // asks store by store, and each store read this table for its own id.
-    // `batchedStoreRows` gives each call only its own stores' rows.
-    batchedStoreRows({
-      group: `forecast-depletion|${input.accountId}|${start.toISOString()}|${end.toISOString()}`,
-      storeIds: input.storeIds,
-      storeOf: (r) => r.storeId,
-      load: (ids: string[]) =>
-        prisma.forecastMenuItem.findMany({
-          where: {
-            storeId: { in: ids },
-            store: { accountId: input.accountId },
-            forecastDate: { gte: start, lt: end },
-          },
-          select: {
-            storeId: true,
-            otterItemSkuId: true,
-            forecastDate: true,
-            predictedQty: true,
-            generatedAt: true,
-          },
-        }),
-    }),
+    known?.forecastRows
+      ? known.forecastRows.then((rows) => {
+          // `forecastDate` is a @db.Date (UTC midnight) and `start`/`end` are
+          // UTC midnights, so this is the read's own `gte`/`lt`.
+          const mine = new Set(input.storeIds)
+          return rows.filter((r) => mine.has(r.storeId) && r.forecastDate >= start && r.forecastDate < end)
+        })
+      : readForecastRows(input.accountId, input.storeIds, start, end),
     // The same links `loadStoreRows` reads for on hand: one read of them.
     known ? known.mappings : loadItemMappings(input.accountId, input.storeIds),
     loadRecipeGraph(input.accountId),
@@ -226,6 +218,49 @@ export async function computeForecastShapedDepletion(input: {
     result.meanPerDay = result.totalQty / result.days.length
   }
   return out
+}
+
+/** One forecast row, as `computeForecastShapedDepletion` reads it. */
+export type ForecastRow = {
+  storeId: string
+  otterItemSkuId: string
+  forecastDate: Date
+  predictedQty: number
+  generatedAt: Date
+}
+
+/**
+ * The stores' menu item forecast dated `[start, end)` (UTC days), filtered
+ * by the account as well as the stores.
+ *
+ * Every store's forecast for a window in one read per render: run-out asks
+ * store by store, and each store read this table for its own id.
+ * `batchedStoreRows` gives each call only its own stores' rows. Exported so
+ * a caller that knows the window only later (draft orders starts it the day
+ * after today once today's sales are in) can start the read with the page
+ * and hand it in as `known.forecastRows`, over a span that holds the window.
+ */
+export function readForecastRows(accountId: string, storeIds: string[], start: Date, end: Date): Promise<ForecastRow[]> {
+  return batchedStoreRows({
+    group: `forecast-depletion|${accountId}|${start.toISOString()}|${end.toISOString()}`,
+    storeIds,
+    storeOf: (r) => r.storeId,
+    load: (ids: string[]) =>
+      prisma.forecastMenuItem.findMany({
+        where: {
+          storeId: { in: ids },
+          store: { accountId },
+          forecastDate: { gte: start, lt: end },
+        },
+        select: {
+          storeId: true,
+          otterItemSkuId: true,
+          forecastDate: true,
+          predictedQty: true,
+          generatedAt: true,
+        },
+      }),
+  })
 }
 
 /**

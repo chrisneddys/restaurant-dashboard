@@ -6,11 +6,7 @@ import { savedRangeRead, savedRangeTtl } from "@/lib/counter/adapters/saved-rang
 import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
-import {
-  purchaseSpendByDay,
-  purchaseSpendByIngredient,
-  type PurchaseScope,
-} from "@/lib/counter/purchases"
+import { purchaseLineFilterSql, type PurchaseScope } from "@/lib/counter/purchases"
 import { count, money, pct, plural, titleCase } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -115,7 +111,10 @@ interface VarianceRow {
 }
 
 interface UsageData {
-  /** `DailyCogsItem.lineCost` — the authoritative theoretical, materialised. */
+  /**
+   * `DailyCogsItem.lineCost` — the authoritative theoretical, materialised —
+   * over the rows the statement's food cost counts for cost (UNMAPPED out).
+   */
   theoretical: number
   /** What the flattened walk could attribute to a named ingredient. */
   attributed: number
@@ -182,8 +181,10 @@ type UsageFigures = Omit<UsageData, "logged" | "rangeLabel">
  * never hands new code a payload old code saved.
  *
  * 1: the first saved Product usage loads.
+ * 2: purchased dollars summed as exact decimals; theoretical leaves UNMAPPED
+ *    rows out (the statement's rule).
  */
-export const USAGE_SHAPE = 1
+export const USAGE_SHAPE = 2
 
 /** The saved logged-adjustments key (before the environment namespace `cached` adds). */
 export const usageLoggedKey = (scope: string, version: string) =>
@@ -275,6 +276,34 @@ export async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   return { ...figures, logged, rangeLabel: rangeLabel(range, "custom") }
 }
 
+/*
+ * The two purchase reads, on the one purchase rule
+ * (`purchaseLineFilterSql`, `src/lib/counter/purchases.ts`). `extendedPrice`
+ * is float8, and a float8 SUM depends on the order Postgres meets the rows;
+ * so each line is cast to `numeric` (the cast `loadDailyFoodCost` in
+ * `pnl-actions.ts` documents), summed exactly, and sent back as text, in a
+ * stated order. Each group's sum is converted once; the headline total adds
+ * the groups' texts exactly (`sumDecimalText`).
+ */
+
+/** Purchase spend per canonical ingredient, ingredient ids in bytewise order. */
+function purchaseTextByIngredient(scope: PurchaseScope) {
+  return prisma.$queryRaw<Array<{ cid: string; spend: string }>>`
+    SELECT li."canonicalIngredientId" AS cid, SUM(li."extendedPrice"::numeric)::text AS spend
+    FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
+    WHERE ${purchaseLineFilterSql(scope)}
+    GROUP BY 1 ORDER BY li."canonicalIngredientId" COLLATE "C"`
+}
+
+/** Purchase spend per invoice day, in day order. */
+function purchaseTextByDay(scope: PurchaseScope) {
+  return prisma.$queryRaw<Array<{ d: Date; v: string }>>`
+    SELECT i."invoiceDate" AS d, SUM(li."extendedPrice"::numeric)::text AS v
+    FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
+    WHERE ${purchaseLineFilterSql(scope)} AND i."invoiceDate" IS NOT NULL
+    GROUP BY 1 ORDER BY 1`
+}
+
 async function readUsageFigures(
   accountId: string,
   storeId: string | null,
@@ -302,9 +331,12 @@ async function readUsageFigures(
   // back in recipe-id order (bytewise), so `attributed` and each ingredient's
   // theoretical are added in one order on every read; the days come back in
   // date order and their total is added exactly (`sumDecimalText`). Rows are
-  // the ones these queries always read: these stores, every status, Packaging
-  // included; the join on "Store" by `accountId` restates the tenancy
-  // `getScopedStores` gave the ids. The per-recipe query no longer returns its
+  // these stores' rows, Packaging included; the join on "Store" by
+  // `accountId` restates the tenancy `getScopedStores` gave the ids. The cost
+  // per day leaves UNMAPPED rows out, as the statement's food cost does
+  // (`d."status" <> 'UNMAPPED'`, `loadDailyFoodCost`): an UNMAPPED row has no
+  // recipe, so no cost to count. Units per recipe need a recipe id, which an
+  // UNMAPPED row does not carry. The per-recipe query no longer returns its
   // cost sum, which nothing read.
   // Names for rows that exist only on the purchased side. Which rows those
   // are is known only once the recipe walk is done, and that walk is the
@@ -312,7 +344,7 @@ async function readUsageFigures(
   // soon as the purchase rows are in, beside the walk rather than after it.
   // The rows that need a name are a subset, and each gets the same name (or
   // "unknown") the after-the-walk lookup gave it.
-  const purchasedP = purchaseSpendByIngredient(purchases)
+  const purchasedP = purchaseTextByIngredient(purchases)
   const namesP = purchasedP.then(async (rows) => {
     if (rows.length === 0) return new Map<string, string>()
     const named = await prisma.canonicalIngredient.findMany({
@@ -343,9 +375,10 @@ async function readUsageFigures(
             FROM "DailyCogsItem" c
             JOIN "Store" s ON s."id" = c."storeId"
             WHERE c."storeId" = ANY(${storeIds}) AND s."accountId" = ${accountId}
+              AND c."status" <> 'UNMAPPED'
               AND c.date >= ${startDate}::date AND c.date <= ${endDate}::date
             GROUP BY 1 ORDER BY 1`,
-      purchaseSpendByDay(purchases),
+      purchaseTextByDay(purchases),
       namesP,
     ])
 
@@ -363,7 +396,7 @@ async function readUsageFigures(
     }
   }
 
-  const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, p.spend]))
+  const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, Number(p.spend)]))
   const ids = new Set([...theoreticalBy.keys(), ...purchasedBy.keys()])
 
   const rows: VarianceRow[] = [...ids]
@@ -389,14 +422,15 @@ async function readUsageFigures(
     ...new Set([...dailyTheoretical.map((r) => iso(r.d)), ...dailyPurchased.map((r) => iso(r.d))]),
   ].sort()
   const theoDay = new Map(dailyTheoretical.map((r) => [iso(r.d), Number(r.v)]))
-  const buyDay = new Map(dailyPurchased.map((r) => [iso(r.d), r.v]))
+  const buyDay = new Map(dailyPurchased.map((r) => [iso(r.d), Number(r.v)]))
 
   return {
     // The days' exact sums added exactly, converted once: the range's
     // `SUM(lineCost)` to the nearest double, whatever order anything came in.
     theoretical: sumDecimalText(dailyTheoretical.map((r) => r.v)),
     attributed,
-    purchased: purchasedByIngredient.reduce((t, p) => t + p.spend, 0),
+    // Every ingredient's exact sum added exactly, converted once.
+    purchased: sumDecimalText(purchasedByIngredient.map((p) => p.spend)),
     rows,
     series: days.map((day) => ({
       day,

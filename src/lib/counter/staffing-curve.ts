@@ -1,8 +1,11 @@
 import { cache } from "react"
+import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { cached, stableKey } from "@/lib/cache/cached"
-import { rangeTtl } from "@/lib/cache/range"
+import { closedRangeVersion, decisionsGeneration, laDatesBetween } from "@/lib/cache/closed-range"
+import { addDaysLA, todayInLA } from "@/lib/dashboard-utils"
+import { MAX_SAVED_DAYS, SAVED_OPEN_TTL, savedRangeKey } from "@/lib/counter/adapters/saved-range-read"
 import { toQueryBounds } from "@/lib/counter/date-range"
 import { serviceDayOrder } from "@/lib/counter/service-profile"
 import { newestGenerationPerHour } from "@/lib/counter/forecast-generation"
@@ -278,19 +281,66 @@ interface ForecastRow {
  * `./store-batch` detects the same way) nothing is shared and each loader
  * runs its own reads.
  *
- * ## Saved in Redis
+ * ## The forecast read: newest generation in the database
+ *
+ * Both forecast reads select the newest generation per `(store, date, hour)`
+ * in Postgres (`DISTINCT ON … ORDER BY "generatedAt" DESC`), not every
+ * generation from the day on: the gap's read returned every generation the
+ * nightly job had written since the day, and was the slowest query on the
+ * page. Same rows `newestGenerationPerHour` keeps, which still runs over
+ * them: `generatedAt` is in the table's unique key (at the column's
+ * millisecond precision, which is what a JS `Date` holds), so no two rows of
+ * one hour tie and both pick the one maximum. The index
+ * `(storeId, forecastDate, hourBucket, generatedAt DESC)` serves the order.
+ * The day is bound as a `date`, never as a timestamp, so the comparison is
+ * on the calendar day as the `@db.Date` bounds of the old query were.
+ *
+ * ## Saved in Redis, under the versions of what they read
  *
  * Both RESULTS are saved (never the rows: their `Date`s would come back as
- * strings, and the gap's rows for a past day run to thousands). The schedule
- * comes from `/api/cron/harri`, which busts `harri` after it writes; the
- * forecast is written by the nightly ML job straight to Postgres, which no
- * Prisma hook sees, so nothing busts for it and the TTL is what bounds it:
- * `rangeTtl`, 60 s for a day from today on (the gap always runs into the
- * future, so it is always 60 s), 300 s for a past day. No closed-range
- * version: a past day's forecast can be backfilled by a Python script that
- * bumps nothing, so a six-hour entry could show an old forecast for hours.
- * `null` (a day with nothing at all) is not saved, as `cached` never saves it.
+ * strings), the curve wrapped as `{ curve }` so a day with nothing is saved
+ * too. The key carries a version that every writer of either table moves:
+ *
+ * | Table (columns read) | Writer | What moves |
+ * | --- | --- | --- |
+ * | `HarriShift` | `/api/cron/harri` (`runHarriScheduleSync` inside `withScopedWrites`) | day counters of every ISO week of its labour and schedule windows, which end at most 21 days past today (LA) |
+ * | `HarriShift` | Store checks' `syncStoreCrew`, `scripts/backfill-harri-schedule.ts` (the same sync, unscoped) | the global generation (Prisma hook; `HarriShift` is a figure model) |
+ * | `ForecastHourlyOrders` (`predictedOrders`, `generatedAt`) | `ml.run_nightly` (raw `INSERT`, no hook) | the Decisions counter: `ml-nightly.yml` POSTs `/api/cron/alerts-ingest` after the pipeline, and that route bumps it before anything else |
+ * | `ForecastHourlyOrders` (`actualOrders`, `errorPct`) | `ml/evaluation/reconcile.py`, `scripts/backfill-reconciliation.ts` | nothing needed: not read here |
+ *
+ * So the version is `closedRangeVersion` over the days read (global
+ * generation + day counters) plus `decisionsGeneration()`. The curve's span
+ * is its day. The gap reads every shift from its day ON, so its span runs to
+ * `GAP_DAYS_AHEAD` days past the later of its day and today: past every day
+ * the cron can bump (today + 21, with a week to spare for a write that
+ * crosses midnight). A shift row further out is written only by the unscoped
+ * sync, which bumps the global generation.
+ *
+ * `SAVED_OPEN_TTL` (10 min) for every day, past ones included, because the
+ * forecast's signal has gaps no counter sees, and the TTL is what bounds them:
+ * - `ml.run_nightly` run by hand, or a nightly run cancelled or timed out
+ *   after it wrote (the ingest step is `if: !cancelled()`), or with
+ *   `APP_URL`/`CRON_SECRET` unset, or a POST that fails before the bump;
+ * - the schedule sync's moved-shift delete (by `harriShiftId`) can remove a
+ *   row whose date is outside the weeks the cron bumps;
+ * - a script run without the Upstash env bumps nothing.
+ * In each case a forecast or schedule can be shown up to 10 minutes old.
+ * What else retires them, at a cost in queries only: the Harri cron bumps
+ * every day of its weeks on every run, changed or not; the hourly Otter sync
+ * bumps today and yesterday, which reloads a curve or gap whose span holds
+ * them (the Labor page asks from the day after its range: tomorrow, for a
+ * range ending today, which it does not touch).
  */
+
+/**
+ * How far past the later of the gap's day and today its version reaches. The
+ * cron rewrites the ISO weeks around `scheduleSyncWindow()`, whose end is
+ * today (UTC, at most a day past LA) + 14, rounded up to a Sunday: today + 21.
+ */
+const GAP_DAYS_AHEAD = 28
+
+/** The saved results' shape; bump with any change to what they hold. */
+const SAVED_SHAPE = 2
 
 interface ShiftRow {
   date: Date
@@ -304,13 +354,32 @@ interface SharedRows {
   forecasts: ForecastRow[]
 }
 
-const FORECAST_SELECT = {
-  storeId: true,
-  forecastDate: true,
-  hourBucket: true,
-  predictedOrders: true,
-  generatedAt: true,
-} as const
+/**
+ * The newest generation of every forecast hour of these stores, on `day`
+ * (`"on"`) or from `day` on (`"from"`); see "The forecast read" above. Joined
+ * to `Store` on the account as well as filtered to the account's stores.
+ */
+function readNewestForecasts(
+  accountId: string,
+  storeIds: string[],
+  day: string,
+  span: "on" | "from",
+): Promise<ForecastRow[]> {
+  const dayFilter =
+    span === "on"
+      ? Prisma.sql`f."forecastDate" = ${day}::date`
+      : Prisma.sql`f."forecastDate" >= ${day}::date`
+  return prisma.$queryRaw<ForecastRow[]>(Prisma.sql`
+    SELECT DISTINCT ON (f."storeId", f."forecastDate", f."hourBucket")
+      f."storeId", f."forecastDate", f."hourBucket", f."predictedOrders", f."generatedAt"
+    FROM "ForecastHourlyOrders" f
+    JOIN "Store" s ON s.id = f."storeId"
+    WHERE s."accountId" = ${accountId}
+      AND f."storeId" IN (${Prisma.join(storeIds)})
+      AND ${dayFilter}
+    ORDER BY f."storeId", f."forecastDate", f."hourBucket", f."generatedAt" DESC
+  `)
+}
 
 interface RequestReads {
   /** `readFromDay` per (account, stores, day). */
@@ -330,9 +399,9 @@ const intentKey = (accountId: string, storeId: string | null, day: string) =>
   `${accountId}|${storeId ?? "*"}|${day}`
 
 /**
- * Every shift (virtual included) and every forecast row of these stores from
- * `fromDate` on: the gap's two queries, unchanged but for the shift columns
- * the curve also needs. Once per request per (account, stores, day).
+ * Every shift (virtual included) of these stores from `fromDate` on, with the
+ * columns the curve also needs, and the newest generation of every forecast
+ * hour from `fromDate` on. Once per request per (account, stores, day).
  */
 function readFromDay(accountId: string, storeIds: string[], fromDate: Date): Promise<SharedRows> {
   const load = async (): Promise<SharedRows> => {
@@ -341,12 +410,9 @@ function readFromDay(accountId: string, storeIds: string[], fromDate: Date): Pro
         where: { storeId: { in: storeIds }, date: { gte: fromDate } },
         select: { date: true, startTime: true, endTime: true, isVirtual: true },
       }),
-      prisma.forecastHourlyOrders.findMany({
-        where: { storeId: { in: storeIds }, forecastDate: { gte: fromDate } },
-        select: FORECAST_SELECT,
-      }),
+      readNewestForecasts(accountId, storeIds, dbDay(fromDate), "from"),
     ])
-    return { shifts, forecasts: forecasts as ForecastRow[] }
+    return { shifts, forecasts }
   }
   if (!inRequest()) return load()
 
@@ -376,8 +442,9 @@ export function curveRows(
   }
 }
 
-/** The curve's own one-day reads, as they always were. */
+/** The curve's own one-day reads: its day's non-virtual shifts and newest forecast. */
 async function readOneDay(
+  accountId: string,
   storeIds: string[],
   startDate: Date,
   endDate: Date,
@@ -391,15 +458,47 @@ async function readOneDay(
       },
       select: { startTime: true, endTime: true },
     }),
-    prisma.forecastHourlyOrders.findMany({
-      where: {
-        storeId: { in: storeIds },
-        forecastDate: { gte: startDate, lte: endDate },
-      },
-      select: FORECAST_SELECT,
-    }),
+    readNewestForecasts(accountId, storeIds, dbDay(startDate), "on"),
   ])
-  return { shifts, forecasts: forecasts as ForecastRow[] }
+  return { shifts, forecasts }
+}
+
+/** One MGET per render per span, and one GET of the forecast counter. */
+const daysVersionThisRequest = cache((from: string, to: string) => closedRangeVersion(from, to))
+const forecastGenThisRequest = cache(() => decisionsGeneration())
+
+/**
+ * Run `read`, saved under the version of the days `from..to` (shifts) and the
+ * Decisions counter (the forecast); see "Saved in Redis" above. Without Redis,
+ * when a version read fails, or for a span too long to version, `read` just
+ * runs. `scope` must hold the account and the store set.
+ */
+async function savedScheduleRead<T>(
+  name: string,
+  scope: Record<string, unknown>,
+  from: string,
+  to: string,
+  read: () => Promise<T>,
+): Promise<T> {
+  if (laDatesBetween(from, to).length > MAX_SAVED_DAYS) return read()
+  let version: string | null
+  try {
+    const [days, forecast] = await Promise.all([
+      daysVersionThisRequest(from, to),
+      forecastGenThisRequest(),
+    ])
+    version = days === null || forecast === null ? null : `${days}.f${forecast}`
+  } catch (err) {
+    console.error("[cache] schedule read version failed", err)
+    version = null
+  }
+  if (version === null) return read()
+  return cached(
+    savedRangeKey(`labor:${name}:v${SAVED_SHAPE}`, stableKey(scope), version),
+    SAVED_OPEN_TTL,
+    [],
+    read,
+  )
 }
 
 /**
@@ -467,20 +566,23 @@ export async function loadStaffingCurve(input: {
   const { startDate, endDate } = toQueryBounds({ start: date, end: date })
   const day = dbDay(startDate)
 
-  return cached(
-    `counter:staffcurve1:${stableKey({ a: accountId, ids: [...storeIds].sort(), day })}`,
-    rangeTtl(endDate),
-    ["harri"],
+  const saved = await savedScheduleRead(
+    "staffcurve",
+    { a: accountId, ids: [...storeIds].sort(), day },
+    day,
+    day,
     async () => {
       const gapReads = inRequest()
         ? readsThisRequest().gapIntents.get(intentKey(accountId, storeId ?? null, day))
         : undefined
       const rows = gapReads !== undefined && (await gapReads)
         ? curveRows(await readFromDay(accountId, storeIds, startDate), day)
-        : await readOneDay(storeIds, startDate, endDate)
-      return curveFromRows(rows)
+        : await readOneDay(accountId, storeIds, startDate, endDate)
+      // Wrapped, so a day with nothing (`null`) is saved too.
+      return { curve: curveFromRows(rows) }
     },
   )
+  return saved.curve
 }
 
 /**
@@ -546,11 +648,13 @@ export async function loadScheduleGap(input: {
     if (stores.length === 0) return []
     const storeIds = stores.map((s) => s.id)
 
-    return await cached(
-      `counter:schedgap1:${stableKey({ a: accountId, ids: [...storeIds].sort(), day })}`,
-      // Always runs into the future, so always the open-range TTL.
-      rangeTtl(new Date(Date.UTC(9999, 11, 31))),
-      ["harri"],
+    // Every shift from the day on: versioned to past any day a sync can write.
+    const today = todayInLA()
+    return await savedScheduleRead(
+      "schedgap",
+      { a: accountId, ids: [...storeIds].sort(), day },
+      day,
+      addDaysLA(day > today ? day : today, GAP_DAYS_AHEAD),
       async () => {
         settle(true)
         return gapFromRows(await readFromDay(accountId, storeIds, fromDate))
