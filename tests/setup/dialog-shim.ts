@@ -66,3 +66,6 @@ if (typeof window !== "undefined") {
   if (!css) (globalThis as { CSS?: unknown }).CSS = { supports: () => false }
   else if (typeof css.supports !== "function") css.supports = () => false
 }
+
+// Makes this file a module, so the setup file can load it with `await import()`.
+export {}

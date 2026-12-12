@@ -5,7 +5,7 @@ import {
   toQueryBounds, isoDay, parseIsoDay, rangeLabel, rangeTitle, rangeSubtitle,
   monthDay, trailingWeeks, MENU_PRESETS, describeRange, compareSentence, canStepForward, weekOf,
 } from "@/lib/counter/date-range"
-import { addDays as addDaysFor } from "date-fns"
+import { addDays as addDaysFor } from "date-fns/addDays"
 
 const TODAY = new Date(2026, 7, 24) // Mon 24 Aug 2026, local midnight
 
