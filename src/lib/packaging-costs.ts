@@ -1,6 +1,7 @@
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
+import { DecimalSum } from "@/lib/exact-sum"
 import {
   CONTAINER_GROUP_LABELS,
   PACKAGING_COST_AWARE_SCENARIO,
@@ -158,10 +159,25 @@ export async function getPackagingCostData(
   const storeNameById = new Map(stores.map((store) => [store.id, store.name]))
   const storeLabel = options.storeId ? stores[0]?.name ?? "Selected store" : "All stores"
 
-  const dailyWhere = {
-    storeId: { in: storeIds },
-    date: { gte: range.start, lte: range.end },
-  }
+  /*
+   * The `DailyCogsItem` rows both cost reads add: these stores, the range's
+   * UTC calendar days (the `@db.Date` column against `range.start`/`range.end`,
+   * which sit at the first day's midnight and the last day's 23:59:59.999 UTC).
+   * The join on "Store" by `accountId` restates the tenancy the store list
+   * above already applied.
+   *
+   * `lineCost` and `qtySold` are float8, and they used to be summed as float8
+   * (an `aggregate`) and row by row in JS (a `findMany`): either depends on the
+   * order the rows are met, so the same rows could total differently in the
+   * last bit. Each value is now cast to `numeric` (Postgres's `float8 ->
+   * numeric`, 15 significant digits, the cast `loadDailyFoodCost` in
+   * `pnl-actions.ts` documents), summed exactly in the database, sent back as
+   * text, and the groups are added exactly (`DecimalSum`) and converted once.
+   */
+  const dailySql = Prisma.sql`d."storeId" = ANY(${storeIds}::text[])
+        AND s."accountId" = ${options.accountId}
+        AND d."date" >= ${toIsoDate(range.start)}::date
+        AND d."date" <= ${toIsoDate(range.end)}::date`
 
   const orderWhere = {
     storeId: { in: storeIds },
@@ -175,7 +191,7 @@ export async function getPackagingCostData(
   }
 
   const [
-    totalCogsAgg,
+    totalCogsRows,
     packagingRows,
     fulfillmentRows,
     recentEligibleOrders,
@@ -183,19 +199,28 @@ export async function getPackagingCostData(
     avoidedCostSignatureRows,
     invoiceLines,
   ] = await Promise.all([
-    prisma.dailyCogsItem.aggregate({
-      where: dailyWhere,
-      _sum: { lineCost: true },
-    }),
-    prisma.dailyCogsItem.findMany({
-      where: { ...dailyWhere, category: "Packaging" },
-      select: {
-        itemName: true,
-        qtySold: true,
-        lineCost: true,
-        partialCost: true,
-      },
-    }),
+    // Total COGS: every row of these stores and days, every status and
+    // category — the rows the `aggregate` it replaces read.
+    prisma.$queryRaw<Array<{ lineCost: string | null }>>(Prisma.sql`
+      SELECT SUM(d."lineCost"::numeric)::text AS "lineCost"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE ${dailySql}`),
+    // The Packaging rows, one group per POS name (each name falls in at most
+    // one container group), every status.
+    prisma.$queryRaw<
+      Array<{ itemName: string; qtySold: string; lineCost: string; partialCost: boolean }>
+    >(Prisma.sql`
+      SELECT d."itemName" AS "itemName",
+             SUM(d."qtySold"::numeric)::text AS "qtySold",
+             SUM(d."lineCost"::numeric)::text AS "lineCost",
+             BOOL_OR(d."partialCost") AS "partialCost"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE ${dailySql}
+        AND d."category" = 'Packaging'
+      GROUP BY d."itemName"
+      ORDER BY d."itemName" COLLATE "C"`),
     prisma.otterOrder.groupBy({
       by: ["fulfillmentMode"],
       where: orderWhere,
@@ -370,8 +395,10 @@ export async function getPackagingCostData(
     }),
   ])
 
-  const unitsByGroup = emptyContainerCounts()
-  const lineCostByGroup = emptyMoneyByGroup()
+  const unitSums = Object.fromEntries(GROUPS.map((g) => [g, new DecimalSum()])) as Record<ContainerGroup, DecimalSum>
+  const costSums = Object.fromEntries(GROUPS.map((g) => [g, new DecimalSum()])) as Record<ContainerGroup, DecimalSum>
+  const allUnits = new DecimalSum()
+  const allCost = new DecimalSum()
   const partialByGroup: Record<ContainerGroup, boolean> = {
     medium_6x6: false,
     large_9x6: false,
@@ -381,14 +408,23 @@ export async function getPackagingCostData(
   for (const row of packagingRows) {
     const group = packagingGroupFromItemName(row.itemName)
     if (!group) continue
-    unitsByGroup[group] += row.qtySold
-    lineCostByGroup[group] += row.lineCost
-    partialByGroup[group] = partialByGroup[group] || row.partialCost
+    unitSums[group].add(row.qtySold)
+    costSums[group].add(row.lineCost)
+    allUnits.add(row.qtySold)
+    allCost.add(row.lineCost)
+    partialByGroup[group] = partialByGroup[group] || Boolean(row.partialCost)
   }
 
-  const totalPackagingCost = GROUPS.reduce((sum, group) => sum + lineCostByGroup[group], 0)
-  const totalPackagingUnits = GROUPS.reduce((sum, group) => sum + unitsByGroup[group], 0)
-  const totalCogs = totalCogsAgg._sum.lineCost ?? 0
+  const unitsByGroup = emptyContainerCounts()
+  const lineCostByGroup = emptyMoneyByGroup()
+  for (const group of GROUPS) {
+    unitsByGroup[group] = unitSums[group].toNumber()
+    lineCostByGroup[group] = costSums[group].toNumber()
+  }
+  // Every grouped row's exact sum, converted once — not the groups' doubles added.
+  const totalPackagingCost = allCost.toNumber()
+  const totalPackagingUnits = allUnits.toNumber()
+  const totalCogs = Number(totalCogsRows[0]?.lineCost ?? 0)
 
   const unitCosts = Object.fromEntries(
     GROUPS.map((group) => [

@@ -13,12 +13,23 @@
  *     as 0% food cost or 100% margin.
  *   - "Packaging - medium" holds cost against no revenue and is not an item.
  *
+ * `cogsRaw` answers the grouped raw reads (`getItemEconomics`, Menu items) and
  * `cogsGroupBy` stands in for `prisma.dailyCogsItem.groupBy` the way the
  * database would answer it, honouring `by`, the filters the adapters use and
  * `_sum`/`_count`, so each test exercises the real fold rather than a canned
  * aggregate.
  */
 import type { ItemDiscountEntry } from "@/lib/counter/item-discounts"
+import { cogsNumericRaw, sqlCall as sqlCallOf } from "../../../helpers/cogs-numeric-sql"
+
+/**
+ * `getItemEconomics` and Menu items' dish query are raw SQL that sums as exact
+ * numeric (`tests/helpers/cogs-numeric-sql.ts`): this answers them over `rows`
+ * the way Postgres would — the same filters `cogsGroupBy` honours, dates
+ * ignored as it ignores them — and hands any other `$queryRaw` to `inner`.
+ */
+export const cogsRaw = (rows: FixtureCogsRow[], inner?: (...args: unknown[]) => unknown) =>
+  cogsNumericRaw(rows, inner)
 
 export interface FixtureCogsRow {
   storeId: string
@@ -165,4 +176,57 @@ export function cogsAggregate(rows: FixtureCogsRow[]) {
       },
     }
   }
+}
+
+type MockFn = {
+  getMockImplementation(): ((...a: never[]) => unknown) | undefined
+  mockImplementation(fn: (...a: never[]) => unknown): unknown
+}
+
+/**
+ * For tests written against the `groupBy` that `getItemEconomics` used to run:
+ * answer its raw grouped query from whatever `dailyCogsItem.groupBy` is mocked
+ * to return AT CALL TIME (the implementation is called directly, so no
+ * `groupBy` call is recorded and query counts see one raw read, as the page
+ * runs), and hand every other `$queryRaw` to the implementation it had when
+ * this was called. Sums go back as the text Postgres would send for those
+ * doubles. Call it after both mocks are set, and again if a test replaces
+ * `$queryRaw`.
+ */
+export function economicsFromGroupBy(db: { dailyCogsItem: { groupBy: unknown }; $queryRaw: unknown }) {
+  const raw = db.$queryRaw as MockFn
+  const inner = raw.getMockImplementation() as ((...a: unknown[]) => unknown) | undefined
+  raw.mockImplementation((async (...args: unknown[]) => {
+    const { text, values } = sqlCallOf(args)
+    if (!(text.includes('FROM "DailyCogsItem" d') && text.includes('d."storeId" AS "storeId"'))) {
+      return inner ? inner(...args) : []
+    }
+    const [storeIds, accountId, first, last, itemName] = values as [string[], string, string, string, string?]
+    const groupBy = (db.dailyCogsItem.groupBy as MockFn).getMockImplementation() as
+      | ((a: unknown) => Promise<Array<Record<string, unknown>>>)
+      | undefined
+    const groups = groupBy
+      ? await groupBy({
+          by: ["storeId", "itemName", "category", "recipeId", "status", "partialCost", "costSource"],
+          where: {
+            storeId: { in: storeIds },
+            store: { accountId },
+            date: { gte: new Date(`${first}T00:00:00.000Z`), lte: new Date(`${last}T23:59:59.000Z`) },
+            ...(itemName !== undefined ? { itemName } : {}),
+          },
+          _sum: { qtySold: true, salesRevenue: true, lineCost: true },
+          _count: { _all: true },
+        })
+      : []
+    return groups.map(({ _sum, _count, ...k }) => {
+      const sum = (_sum ?? {}) as Record<string, number>
+      return {
+        ...k,
+        qtySold: String(sum.qtySold ?? 0),
+        salesRevenue: String(sum.salesRevenue ?? 0),
+        lineCost: String(sum.lineCost ?? 0),
+        rows: (_count as { _all?: number } | undefined)?._all ?? 1,
+      }
+    })
+  }) as never)
 }

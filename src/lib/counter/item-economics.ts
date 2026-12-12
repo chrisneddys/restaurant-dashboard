@@ -1,6 +1,7 @@
-import type { PrismaClient } from "@/generated/prisma/client"
+import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { PACKAGING_CATEGORY } from "@/lib/counter/food-cost-scope"
+import { utcDay } from "@/lib/counter/day-batch"
 import { blendedMargin } from "@/lib/counter/blended-margin"
 import {
   DEAL_THRESHOLD,
@@ -476,13 +477,53 @@ function bucketOf(f: Figures): Bucket {
   }
 }
 
-export type ItemEconomicsDb = Pick<PrismaClient, "$queryRaw" | "dailyCogsItem">
+export type ItemEconomicsDb = Pick<PrismaClient, "$queryRaw">
+
+/** One grouped row as `getItemEconomics`' query returns it: the sums as numeric text. */
+interface EconomicsGroupRow {
+  storeId: string
+  itemName: string
+  category: string
+  recipeId: string | null
+  status: string
+  partialCost: boolean
+  costSource: string | null
+  qtySold: string | null
+  salesRevenue: string | null
+  lineCost: string | null
+  rows: number
+}
 
 /**
  * Load and fold. `startDate`/`endDate` bound both `DailyCogsItem.date` and the
  * order feed's `referenceTimeLocal`, so pass an `endDate` at the end of the
  * last day (`toQueryBounds` does). `db` defaults to the app client; the chat
  * tools pass their own context client.
+ *
+ * ## Why the sums are numeric, and why the order is stated
+ *
+ * `qtySold`, `salesRevenue` and `lineCost` are float8. This used to be a
+ * Prisma `groupBy` with `_sum`, which is a float8 SUM in Postgres: its result
+ * depends on the order the aggregate meets the rows, which no query states, so
+ * two reads of the same rows could differ in the last bit. Here each value is
+ * cast to `numeric` (Postgres's own `float8 -> numeric`, 15 significant
+ * digits, the cast `loadDailyFoodCost` in `pnl-actions.ts` documents) and
+ * summed exactly, sent back as text, and read with `Number()` once.
+ *
+ * The groups then come back in one total order — store, item, category,
+ * recipe (no recipe last), status, partial, cost source (none last), text
+ * compared bytewise (`COLLATE "C"`) — and `foldItemEconomics` adds them in that
+ * order, so every per-item, per-recipe and menu-wide sum below is added in the
+ * same order on every read.
+ *
+ * ## Which rows: the ones the `groupBy` read
+ *
+ * The caller's stores AND the account's (a join on "Store" filtered by
+ * `accountId`, as `store: { accountId }` was); `date` between the UTC calendar
+ * days of `startDate` and `endDate` inclusive (a `Date` bound against the
+ * `@db.Date` column is bound by its UTC day, see `loadDailyFoodCost`); every
+ * status and every category, Packaging included (the fold splits it out); the
+ * one item name when asked. The group key is the `groupBy`'s `by`, unchanged.
  */
 export async function getItemEconomics(input: {
   accountId: string
@@ -500,17 +541,30 @@ export async function getItemEconomics(input: {
   }
 
   const [grouped, discounts] = await Promise.all([
-    db.dailyCogsItem.groupBy({
-      by: ["storeId", "itemName", "category", "recipeId", "status", "partialCost", "costSource"],
-      where: {
-        storeId: { in: storeIds },
-        store: { accountId },
-        date: { gte: startDate, lte: endDate },
-        ...(itemName !== undefined ? { itemName } : {}),
-      },
-      _sum: { qtySold: true, salesRevenue: true, lineCost: true },
-      _count: { _all: true },
-    }),
+    db.$queryRaw<EconomicsGroupRow[]>(Prisma.sql`
+      SELECT d."storeId" AS "storeId",
+             d."itemName" AS "itemName",
+             d."category" AS "category",
+             d."recipeId" AS "recipeId",
+             d."status"::text AS "status",
+             d."partialCost" AS "partialCost",
+             d."costSource" AS "costSource",
+             SUM(d."qtySold"::numeric)::text AS "qtySold",
+             SUM(d."salesRevenue"::numeric)::text AS "salesRevenue",
+             SUM(d."lineCost"::numeric)::text AS "lineCost",
+             COUNT(*)::int AS "rows"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE d."storeId" = ANY(${storeIds}::text[])
+        AND s."accountId" = ${accountId}
+        AND d."date" >= ${utcDay(startDate)}::date
+        AND d."date" <= ${utcDay(endDate)}::date
+        ${itemName !== undefined ? Prisma.sql`AND d."itemName" = ${itemName}` : Prisma.empty}
+      GROUP BY d."storeId", d."itemName", d."category", d."recipeId", d."status",
+               d."partialCost", d."costSource"
+      ORDER BY d."storeId" COLLATE "C", d."itemName" COLLATE "C", d."category" COLLATE "C",
+               d."recipeId" COLLATE "C" NULLS LAST, d."status"::text COLLATE "C",
+               d."partialCost", d."costSource" COLLATE "C" NULLS LAST`),
     getItemDiscounts({ accountId, storeIds, startDate, endDate, itemName, db }),
   ])
 
@@ -522,10 +576,10 @@ export async function getItemEconomics(input: {
     status: String(g.status),
     partialCost: Boolean(g.partialCost),
     costSource: g.costSource ?? null,
-    qtySold: Number(g._sum?.qtySold ?? 0),
-    salesRevenue: Number(g._sum?.salesRevenue ?? 0),
-    lineCost: Number(g._sum?.lineCost ?? 0),
-    rows: Number((g._count as { _all?: number } | undefined)?._all ?? 1),
+    qtySold: Number(g.qtySold ?? 0),
+    salesRevenue: Number(g.salesRevenue ?? 0),
+    lineCost: Number(g.lineCost ?? 0),
+    rows: Number(g.rows ?? 1),
   }))
   const { items, packagingCost } = foldItemEconomics(slices, discounts)
   return { items, menu: menuMargin(items.values()), packagingCost, discounts }

@@ -93,6 +93,7 @@ import { getItemDiscounts } from "@/lib/counter/item-discounts"
 import { bumpClosedGeneration, bumpDays, CLOSED_RANGE_TTL } from "@/lib/cache/closed-range"
 import { loadMenuNow, MENU_HUB_OPEN_TTL, MENU_HUB_SHAPE } from "@/lib/counter/adapters/menu-hub-reads"
 import { getMenuHubSections, type MenuHubInput } from "@/lib/counter/adapters/menu-hub"
+import { sqlCall } from "../../../helpers/cogs-numeric-sql"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asMock = (f: unknown) => f as ReturnType<typeof vi.fn<(...a: any[]) => any>>
@@ -214,6 +215,35 @@ const STORES = [
   { id: "s2", name: "B", accountId: "acct-A", isActive: true },
 ]
 
+/** `getItemEconomics`' grouped sum: COGS in the raw query's shape, sums as numeric text. */
+const COGS_RAW = COGS.map(({ _sum, _count, ...k }) => ({
+  ...k,
+  qtySold: String(_sum.qtySold),
+  salesRevenue: String(_sum.salesRevenue),
+  lineCost: String(_sum.lineCost),
+  rows: _count._all,
+}))
+const isEconomics = (args: unknown[]) => sqlCall(args).text.includes('FROM "DailyCogsItem" d')
+/** The economics reads the page ran. */
+const economicsCalls = () => asMock(prisma.$queryRaw).mock.calls.filter((c) => isEconomics(c))
+/**
+ * `$queryRaw`: the economics read answers COGS_RAW (or throws when `fail`
+ * says so for its first day), anything else is `loadAddOnUses`.
+ */
+function rawImpl(fail?: (firstDay: string) => boolean) {
+  return async (...args: unknown[]) => {
+    if (isEconomics(args)) {
+      if (fail?.(String(sqlCall(args).values[2]))) throw new Error("db down")
+      return COGS_RAW
+    }
+    return [
+      { recipe_id: "r_cheese", uses: 120 },
+      { recipe_id: "r_bacon", uses: 4 },
+      { recipe_id: null, uses: 17 },
+    ]
+  }
+}
+
 /** Every database call the page makes, counted. */
 function queryCount() {
   return (
@@ -249,12 +279,8 @@ beforeEach(() => {
       ["r_slider", { totalCost: 2.5, partial: true, emptyWalk: false }],
     ]),
   )
-  // `loadAddOnUses`' one raw query.
-  asMock(prisma.$queryRaw).mockResolvedValue([
-    { recipe_id: "r_cheese", uses: 120 },
-    { recipe_id: "r_bacon", uses: 4 },
-    { recipe_id: null, uses: 17 },
-  ])
+  // `loadAddOnUses`' one raw query, and `getItemEconomics`' grouped sum.
+  asMock(prisma.$queryRaw).mockImplementation(rawImpl())
 })
 
 /* ── The restructured read gives the old counts ──────────────────────── */
@@ -375,7 +401,7 @@ describe("the Menu hub, saved", () => {
     await bumpDays(["2026-09-29"])
     await getMenuHubSections(PAST, "Oct 1 – Oct 3")
     expect(prisma.otterMenuItem.groupBy).toHaveBeenCalledTimes(1)
-    expect(prisma.dailyCogsItem.groupBy).toHaveBeenCalled()
+    expect(economicsCalls().length).toBeGreaterThan(0)
   })
 
   it("a range that includes today is saved for the short backstop TTL", async () => {
@@ -421,22 +447,23 @@ describe("the Menu hub, saved", () => {
 
   it("a failed comparison window drops the comparison and is not saved", async () => {
     let calls = 0
-    asMock(prisma.dailyCogsItem.groupBy).mockImplementation(async (args: { where: { date: { gte: Date } } }) => {
-      calls++
-      // The comparison window is the one that starts before the range.
-      if (args.where.date.gte < d(1)) throw new Error("db down")
-      return COGS
-    })
+    // The comparison window is the one that starts before the range.
+    asMock(prisma.$queryRaw).mockImplementation(
+      rawImpl((first) => {
+        calls++
+        return first < "2026-10-01"
+      }),
+    )
     const first = await getMenuHubSections(PAST, "Oct 1 – Oct 3")
     expect(first.plain.status).toBe("ready")
     const saved = [...redisStore.keys()].filter((k) => k.includes("counter:menuhub:"))
     expect(saved.map((k) => k.split(":")[3]).sort()).toEqual(["addons", "counts"])
     expect(calls).toBe(2)
-    asMock(prisma.dailyCogsItem.groupBy).mockImplementation(async () => COGS)
+    asMock(prisma.$queryRaw).mockImplementation(rawImpl())
     vi.clearAllMocks()
     await getMenuHubSections(PAST, "Oct 1 – Oct 3")
     // Only the comparison loads again.
-    expect(prisma.dailyCogsItem.groupBy).toHaveBeenCalledTimes(1)
+    expect(economicsCalls()).toHaveLength(1)
     expect(prisma.otterMenuItem.groupBy).not.toHaveBeenCalled()
   })
 })

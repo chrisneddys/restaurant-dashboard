@@ -48,8 +48,10 @@ function text(v: unknown): string {
 /** Every raw query this load ran, with interpolated fragments spliced in. */
 function rawSql(): string[] {
   return asMock(prisma.$queryRaw).mock.calls.map((c) => {
-    const strings = c[0] as string[]
-    const values = c.slice(1)
+    // A tagged template, or a `Prisma.sql` object (Inventory's "used" sum).
+    const sqlObj = Array.isArray(c[0]) ? null : (c[0] as { strings: string[]; values: unknown[] })
+    const strings = sqlObj ? sqlObj.strings : (c[0] as string[])
+    const values = sqlObj ? sqlObj.values : c.slice(1)
     return strings.map((s, i) => s + (i < values.length ? text(values[i]) : "")).join("")
   })
 }
