@@ -90,11 +90,13 @@ const ctx: ChatToolContext = {
     otterDailySummary: {
       findMany: vi.fn(async () => [summary("gln", 20_000), summary("holly", 30_000)]),
     },
-    dailyCogsItem: { findMany: vi.fn(async () => []) },
+    // Which store-days have food-cost rows (the refill caveat).
+    dailyCogsItem: { groupBy: vi.fn(async () => []) },
     harriDailyLabor: { findMany: vi.fn(async () => []) },
     harriPositionDaily: { groupBy: vi.fn(async () => []) },
     storeFixedExpense: { findMany: vi.fn(async () => FIXED_EXPENSES) },
-    // The commission groups — no order rows, so each line falls to the store's rate.
+    // The commission groups and the food cost sums — no rows, so each
+    // commission line falls to the store's rate and food cost is $0.
     $queryRaw: vi.fn(async () => []),
   } as unknown as ChatToolContext["prisma"],
 }
@@ -143,8 +145,9 @@ describe("getPnlSummary — combining stores that do not have the same lines", (
 describe("getPnlSummary — food cost", () => {
   it("reads its cost rows with packaging left out, as the dashboard's food line does", async () => {
     await run()
-    const findMany = ctx.prisma.dailyCogsItem.findMany as unknown as ReturnType<typeof vi.fn>
-    const where = findMany.mock.calls[0]?.[0]?.where
+    const groupBy = ctx.prisma.dailyCogsItem.groupBy as unknown as ReturnType<typeof vi.fn>
+    const where = groupBy.mock.calls[0]?.[0]?.where
     expect(where?.category).toEqual({ not: "Packaging" })
+    expect(where?.store).toEqual({ accountId: "acct-A" })
   })
 })

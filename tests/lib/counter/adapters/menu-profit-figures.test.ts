@@ -272,6 +272,7 @@ vi.mock("@/lib/counter/item-discounts", async (orig) => ({
 
 import { prisma } from "@/lib/prisma"
 import { runDailyFoodCostSql } from "../../../helpers/daily-food-cost-sql"
+import { answerCogsNumericSql } from "../../../helpers/cogs-numeric-sql"
 import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
 import { getMenuProfitSections } from "@/lib/counter/adapters/menu-profit"
@@ -299,9 +300,14 @@ beforeEach(() => {
     return COGS.filter((r) => matches(r, args.where)).map((r) => project(r, args.select))
   }) as never)
   // The food line's grouped sum (`loadDailyFoodCost`), as Postgres runs it.
+  // The food line's grouped sum (`loadDailyFoodCost`) and the item fold's
+  // (`getItemEconomics`), both as Postgres runs them: exact numeric sums.
   vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: { values: unknown[] }) => {
     calls.push({ model: "raw", op: "$queryRaw", where: sql.values })
-    return runDailyFoodCostSql(sql, COGS as never, storeAccount)
+    return (
+      answerCogsNumericSql([sql], COGS as never, { storeAccount }) ??
+      runDailyFoodCostSql(sql, COGS as never, storeAccount)
+    )
   }) as never)
   const gb = groupBy(COGS)
   vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation((async (args: Parameters<typeof gb>[0]) => {
@@ -383,8 +389,10 @@ describe("menu profit · figures unchanged by the lean reads", () => {
     expect(counts).toEqual({
       "store.findMany": expect.any(Number),
       "otterDailySummary.findMany": 1,
-      "raw.$queryRaw": 1,
-      "dailyCogsItem.groupBy": 2,
+      // The food line's sum and the item fold's (`getItemEconomics`, a raw
+      // numeric GROUP BY since 2026-12-11 — it was the second groupBy).
+      "raw.$queryRaw": 2,
+      "dailyCogsItem.groupBy": 1,
       "dailyCogsItem.aggregate": 1,
     })
   })

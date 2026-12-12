@@ -11,7 +11,7 @@ import { counterToday } from "@/lib/counter/today"
 import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
 import type { AdjustmentTotals } from "@/lib/counter/waste-reasons"
 import { isOperational } from "@/lib/store-lifecycle"
-import { buildPeriods, TOTAL_SALES_CODE } from "@/lib/pnl"
+import { buildPeriods, COGS_CODE, TOTAL_SALES_CODE } from "@/lib/pnl"
 import {
   granularityFor,
   loadStatement,
@@ -531,6 +531,27 @@ function salesByDayOf(daily: Statement, range: DateRange): Map<string, number> {
   return out
 }
 
+/**
+ * The statement's food cost, one reading per calendar day, keyed the way
+ * `salesByDayOf` keys its sales: the COGS row (stored negative) of the same
+ * daily statement, flipped. So the plan chart's every bucket is the
+ * statement's cost over the statement's sales, and the days add up, in the
+ * chart, to the same rows the headline's total does.
+ */
+function costByDayOf(daily: Statement, range: DateRange): CogsDay[] {
+  const cogs = rowValues(daily.rows, COGS_CODE) ?? []
+  const out: CogsDay[] = []
+  for (let i = 0; i < dayCount(range); i++) {
+    const d = new Date(
+      range.start.getFullYear(),
+      range.start.getMonth(),
+      range.start.getDate() + i,
+    )
+    out.push({ day: isoDay(d), cost: -(cogs[i] ?? 0) })
+  }
+  return out
+}
+
 /** What every section below is built from: one statement and one cost load. */
 interface CogsData {
   window: CogsWindow
@@ -539,9 +560,13 @@ interface CogsData {
   salesByDay: Map<string, number>
 }
 
-/** True when `DailyCogsItem` carries nothing at all for this range. */
+/**
+ * True when `DailyCogsItem` carries nothing at all for this range: every row
+ * the page reads (UNMAPPED ones included) lists its item, so no item is no
+ * row.
+ */
 function noCostRows(d: CogsData): boolean {
-  return d.byDay.length === 0 && d.items.length === 0
+  return d.items.length === 0
 }
 
 /** The words every COGS section uses when an operational store simply has no rows. */
@@ -1359,6 +1384,15 @@ function loadEverything(input: CogsSectionsInput) {
     const statement = dataOf(scopeSd)
     return statement ? salesByDayOf(statement, range) : new Map<string, number>()
   })
+  // The food cost is the statement's too: its `cogsValue`, the figure the P&L
+  // prints for this range and these stores, and its COGS row by day for the
+  // chart. Neither is summed a second time on this page.
+  const statementCostP = scopeP.then((scopeSd) => {
+    const statement = dataOf(scopeSd)
+    return statement
+      ? { total: statement.cogsValue, byDay: costByDayOf(statement, range) }
+      : { total: 0, byDay: [] as CogsDay[] }
+  })
   // Started NOW, not after the statement: the cost rows do not depend on the
   // statement, only the final division does, and `loadCogs` awaits the sales
   // promise just for that. This was the rollup's ~7 round trips and then the
@@ -1368,22 +1402,24 @@ function loadEverything(input: CogsSectionsInput) {
     storeId,
     accountId,
     sales: salesByDayP.then((m) => Array.from(m.values()).reduce((t, n) => t + n, 0)),
+    cost: statementCostP.then((c) => c.total),
   })
   // Read below through `classify`; this only stops an early rejection from
   // being reported as unhandled while the statement is still loading.
   cogsLoad.catch(() => {})
   salesByDayP.catch(() => {})
+  statementCostP.catch(() => {})
 
   const cogsP = scopeP.then((scopeSd) =>
     chainReady(scopeSd, async () => {
-      const salesByDay = await salesByDayP
+      const [salesByDay, statementCost] = await Promise.all([salesByDayP, statementCostP])
       const sd = await classify(() => cogsLoad, {
         retryAction: "retryCogs",
       })
       return mapReady(sd, (raw) => ({
         window: raw.window,
         items: raw.items,
-        byDay: raw.byDay,
+        byDay: statementCost.byDay,
         salesByDay,
       }))
     }),

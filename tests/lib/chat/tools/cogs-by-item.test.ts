@@ -19,9 +19,10 @@ vi.mock("@/lib/chat/owner-scope", () => ({
 
 import { getCogsByItem } from "@/lib/chat/tools/cogs"
 import type { ChatToolContext } from "@/lib/chat/tools/types"
+import { sqlCall } from "../../../helpers/cogs-numeric-sql"
 import {
   BOGO_ROWS,
-  cogsGroupBy,
+  cogsRaw,
   cogsRow,
   SLIDER,
   SLIDER_FOOD_COST,
@@ -35,22 +36,24 @@ const ROWS = [
 
 /** The tool reads through the context's own client, never the app's. */
 function ctxOver(rows: typeof ROWS, discounts: Array<{ name: string; platform: string; gross: number }> = []) {
-  const groupBy = vi.fn(cogsGroupBy(rows))
-  const $queryRaw = vi.fn(async (strings: TemplateStringsArray) =>
-    // `getItemDiscounts`: the gross query first, then the discounted lines.
-    strings.join("").includes('SUM(i."price" * i."quantity")') ? discounts : [],
+  // `getItemEconomics`' grouped sum is answered over `rows`; the rest is
+  // `getItemDiscounts`: the gross query first, then the discounted lines.
+  const $queryRaw = vi.fn(
+    cogsRaw(rows, async (strings: unknown) =>
+      (strings as string[]).join("").includes('SUM(i."price" * i."quantity")') ? discounts : [],
+    ),
   )
   const ctx: ChatToolContext = {
     ownerId: "u1",
     accountId: "acct-A",
-    prisma: { dailyCogsItem: { groupBy }, $queryRaw } as unknown as ChatToolContext["prisma"],
+    prisma: { $queryRaw } as unknown as ChatToolContext["prisma"],
   }
-  return { ctx, groupBy, $queryRaw }
+  return { ctx, $queryRaw }
 }
 
 describe("getCogsByItem — costed rows only", () => {
   it("never reports an unmapped item at $0 cost and 100% margin", async () => {
-    const { ctx, groupBy } = ctxOver(ROWS)
+    const { ctx, $queryRaw } = ctxOver(ROWS)
     const rows = await getCogsByItem.execute(
       { dateRange: { from: "2026-09-01", to: "2026-09-30" }, topN: 10 },
       ctx,
@@ -58,7 +61,9 @@ describe("getCogsByItem — costed rows only", () => {
     expect(rows.map((r) => r.menuItem)).toEqual(["Burger"])
     // Burger's margin over its costed sales, not inflated by the unmapped half.
     expect(rows[0]).toMatchObject({ revenue: 100, cogs: 40, marginPct: 60 })
-    expect(groupBy.mock.calls[0][0].where).toMatchObject({ store: { accountId: "acct-A" } })
+    const fold = $queryRaw.mock.calls.map((c) => sqlCall(c)).find((c) => c.text.includes('FROM "DailyCogsItem" d'))!
+    expect(fold.text).toContain('s."accountId" =')
+    expect(fold.values.slice(0, 2)).toEqual([["s1"], "acct-A"])
   })
 
   it("prices a buy-one-get-one on what it collected, through the shared definition", async () => {
@@ -68,8 +73,8 @@ describe("getCogsByItem — costed rows only", () => {
     ])
     // The discounted-lines query: one order, 2 × $13.49 at −$13.49, × 50.
     ;(ctx.prisma.$queryRaw as unknown as ReturnType<typeof vi.fn>).mockImplementation(
-      async (strings: TemplateStringsArray) =>
-        strings.join("").includes('SUM(i."price" * i."quantity")')
+      cogsRaw(BOGO_ROWS, async (strings: unknown) =>
+        (strings as string[]).join("").includes('SUM(i."price" * i."quantity")')
           ? [{ name: SLIDER, platform: "ubereats", storeId: "s1", gross: 1349 }]
           : Array.from({ length: 50 }, (_, n) => ({
               orderId: `o${n}`,
@@ -80,6 +85,7 @@ describe("getCogsByItem — costed rows only", () => {
               price: 13.49,
               quantity: 2,
             })),
+      ),
     )
     const rows = await getCogsByItem.execute(
       { dateRange: { from: "2026-10-01", to: "2026-10-02" }, topN: 10 },

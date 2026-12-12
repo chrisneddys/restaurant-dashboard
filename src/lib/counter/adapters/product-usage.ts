@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import {
@@ -167,7 +168,8 @@ function leafCosts(
   return out
 }
 
-async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
+/** Exported for tests (`tests/lib/counter/exact-sums-order.test.ts`). */
+export async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const { accountId, storeId, range } = input
   const { startDate, endDate } = toQueryBounds(range)
 
@@ -186,26 +188,39 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
     to: endDate,
   }
 
+  // The two `DailyCogsItem` reads sum float8 columns as `numeric` (the cast
+  // `loadDailyFoodCost` in `pnl-actions.ts` documents) and send the sums back
+  // as text: a float8 SUM depends on the order Postgres meets the rows, so the
+  // same rows could total differently in the last bit. Units per recipe come
+  // back in recipe-id order (bytewise), so `attributed` and each ingredient's
+  // theoretical are added in one order on every read; the days come back in
+  // date order and their total is added exactly (`sumDecimalText`). Rows are
+  // the ones these queries always read: these stores, every status, Packaging
+  // included; the join on "Store" by `accountId` restates the tenancy
+  // `getScopedStores` gave the ids. The per-recipe query no longer returns its
+  // cost sum, which nothing read.
   const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, logged] =
     await Promise.all([
       batchRecipeCosts(accountId),
       storeIds.length === 0
         ? Promise.resolve([])
-        : prisma.$queryRaw<Array<{ rid: string; units: number; cogs: number }>>`
-            SELECT "recipeId" AS rid, SUM("qtySold")::float AS units,
-                   SUM("lineCost")::float AS cogs
-            FROM "DailyCogsItem"
-            WHERE "storeId" = ANY(${storeIds}) AND "recipeId" IS NOT NULL
-              AND date >= ${startDate}::date AND date <= ${endDate}::date
-            GROUP BY 1`,
+        : prisma.$queryRaw<Array<{ rid: string; units: string }>>`
+            SELECT d."recipeId" AS rid, SUM(d."qtySold"::numeric)::text AS units
+            FROM "DailyCogsItem" d
+            JOIN "Store" s ON s."id" = d."storeId"
+            WHERE d."storeId" = ANY(${storeIds}) AND s."accountId" = ${accountId}
+              AND d."recipeId" IS NOT NULL
+              AND d.date >= ${startDate}::date AND d.date <= ${endDate}::date
+            GROUP BY 1 ORDER BY d."recipeId" COLLATE "C"`,
       purchaseSpendByIngredient(purchases),
       storeIds.length === 0
         ? Promise.resolve([])
-        : prisma.$queryRaw<Array<{ d: Date; v: number }>>`
-            SELECT date AS d, SUM("lineCost")::float AS v
-            FROM "DailyCogsItem"
-            WHERE "storeId" = ANY(${storeIds})
-              AND date >= ${startDate}::date AND date <= ${endDate}::date
+        : prisma.$queryRaw<Array<{ d: Date; v: string }>>`
+            SELECT c.date AS d, SUM(c."lineCost"::numeric)::text AS v
+            FROM "DailyCogsItem" c
+            JOIN "Store" s ON s."id" = c."storeId"
+            WHERE c."storeId" = ANY(${storeIds}) AND s."accountId" = ${accountId}
+              AND c.date >= ${startDate}::date AND c.date <= ${endDate}::date
             GROUP BY 1 ORDER BY 1`,
       purchaseSpendByDay(purchases),
       // What the waste log and "Adjust on hand" wrote in the range, grouped by
@@ -223,8 +238,9 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const theoreticalBy = new Map<string, { name: string; dollars: number }>()
   let attributed = 0
   for (const s of sold) {
+    const units = Number(s.units)
     for (const [id, leaf] of leafCosts(s.rid, costs, memo)) {
-      const dollars = leaf.dollars * s.units
+      const dollars = leaf.dollars * units
       attributed += dollars
       const entry = theoreticalBy.get(id) ?? { name: leaf.name, dollars: 0 }
       entry.dollars += dollars
@@ -265,11 +281,13 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const days = [
     ...new Set([...dailyTheoretical.map((r) => iso(r.d)), ...dailyPurchased.map((r) => iso(r.d))]),
   ].sort()
-  const theoDay = new Map(dailyTheoretical.map((r) => [iso(r.d), r.v]))
+  const theoDay = new Map(dailyTheoretical.map((r) => [iso(r.d), Number(r.v)]))
   const buyDay = new Map(dailyPurchased.map((r) => [iso(r.d), r.v]))
 
   return {
-    theoretical: dailyTheoretical.reduce((t, r) => t + r.v, 0),
+    // The days' exact sums added exactly, converted once: the range's
+    // `SUM(lineCost)` to the nearest double, whatever order anything came in.
+    theoretical: sumDecimalText(dailyTheoretical.map((r) => r.v)),
     attributed,
     purchased: purchasedByIngredient.reduce((t, p) => t + p.spend, 0),
     rows,
