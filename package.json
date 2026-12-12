@@ -69,6 +69,7 @@
     "react-dom": "^19.2.8",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
+    "three": "0.187.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -89,6 +90,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
+    "@types/three": "0.187.0",
     "babel-plugin-react-compiler": "^1.0.0",
     "culori": "^4.0.2",
     "eslint": "^9.39.5",
