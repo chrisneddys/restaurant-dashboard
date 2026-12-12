@@ -5057,3 +5057,25 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   align-items: center;
   justify-content: center;
 }
+
+/*
+ * Refresh link and notification switches are thumb-sized on the phone
+ * (auto-found #357).
+ *
+ * `.cu-fresh__go` ("Updated 4:06 am · Refresh") drew 15px tall and `.sw`
+ * (More › Notifications) 38 x 22. Same overlay as `.mstep`: the touch area
+ * reaches 44px and the drawn word and pill keep their size.
+ */
+.ct-phone .cu-fresh__go,
+.ct-phone .sw { position: relative }
+.ct-phone .cu-fresh__go::after,
+.ct-phone .sw::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 44px;
+}
+.ct-phone .cu-fresh__go::after { width: 100% }
+.ct-phone .sw::after { width: 48px }
