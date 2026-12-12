@@ -8,6 +8,7 @@ import {
   type CanonicalIngredientCost,
 } from "@/lib/canonical-ingredients"
 import { logger } from "@/lib/logger"
+import { savedAccountRead } from "@/lib/cache/saved-account-read"
 
 type ProvenanceRow = {
   canonicalIngredientId: string
@@ -31,43 +32,178 @@ type ProvenanceRow = {
 
 /**
  * Batched equivalent of `getCanonicalIngredientCost` for every canonical on
- * `accountId`. Runs in three batched queries:
- *   1. canonical rows
- *   2. DISTINCT ON for the latest matched invoice line per canonical (FK path)
- *   3. alias fallback for canonicals that have no direct FK match yet
+ * `accountId`.
  *
- * Step 3 was previously omitted "for performance," but that caused listing
- * surfaces to show null cost for canonicals that the single-row path
- * (`getCanonicalIngredientCost`) successfully costs via the alias fallback.
- * Now mirrored so detail and list views agree.
+ * ## The reads, and why they are two deep
+ *
+ * Round 1, all at once, each filtered by the account:
+ *   - the canonical rows;
+ *   - a window of the latest matched invoice lines per canonical (FK path);
+ *   - every vendor SKU match on the account's canonicals;
+ *   - every alias on the account's canonicals.
+ * Round 2, only when some canonical is still unpriced after round 1 and has an
+ * alias: the unmatched invoice lines those aliases name.
+ *
+ * Until 2026-12 these were five reads in a row, each waiting for the last:
+ * the line window, the SKU matches and the aliases were filtered by the id
+ * list the canonical read returned, and the aliases further by "ids still
+ * missing a cost". The id list was only ever "the account's canonicals", so
+ * each of those reads now says that itself (the line window through
+ * `ANY(ARRAY(SELECT id ... WHERE accountId))`, the SKU matches and aliases
+ * through their canonical's `accountId`) and the "still missing" narrowing is
+ * done here in JS on the same rows. The rows are the same sets as before;
+ * their order is what Postgres returns, as it always was (no read here sorts
+ * its SKU matches or aliases, and the line window ties on `invoiceDate`), so
+ * a plan change can reorder rows that tie. Measured on /dashboard/menu the
+ * chain was ~1.2 s of a 1.5 s page.
+ *
+ * What the wider reads cost: an account's SKU matches (one per vendor SKU it
+ * has confirmed) and aliases (one per store and raw name) are both read whole
+ * now, where the alias read used to cover only canonicals still missing a
+ * cost. Both are bounded by the account and are small against the line
+ * window, which was already account-wide.
+ *
+ * Step "alias fallback" was previously omitted "for performance," but that
+ * caused listing surfaces to show null cost for canonicals that the
+ * single-row path (`getCanonicalIngredientCost`) successfully costs via the
+ * alias fallback. Now mirrored so detail and list views agree.
+ *
+ * ## Saved across requests
+ *
+ * The result is saved in Redis under the account, the build and the global
+ * generation (`savedAccountRead`). That key is right only because every table
+ * read here is in `FIGURE_MODELS`, and every in-app writer of them writes
+ * through the hooked Prisma client outside `withScopedWrites`, so the
+ * generation moves after each of those writes:
+ *
+ *   CanonicalIngredient  canonical-ingredient actions, ingredient matching and
+ *                        auto-match, the photo route, cost hydration in
+ *                        `canonical-ingredients.ts` / `ingredient-cost.ts`
+ *   IngredientSkuMatch   ingredient-match actions, auto-match persist,
+ *                        `canonical-ingredients.ts`
+ *   IngredientAlias      `canonical-ingredients.ts`, mapping proposals
+ *   Invoice, InvoiceLineItem
+ *                        the invoice sync route, invoice actions and routes,
+ *                        ingredient matching (raw `$executeRaw`, which counts
+ *                        as a figure write)
+ *   Store                (alias candidates filter by store) settings, deletes
+ *
+ * The scoped writers (the hourly Otter sync, Harri, the COGS sweep, screens)
+ * write none of these. Scripts under `scripts/` that use `@/lib/prisma` bump
+ * when they run with the Upstash env; one with its own client, or SQL by
+ * hand, does not, and the TTL (6 h) is the backstop for those, as it is for
+ * every closed-range figure. Nothing here depends on today: the line window
+ * is a count of lines, not days. The one "now" in the answer, the `asOfDate`
+ * of a manual cost with neither a line nor a `costUpdatedAt`, is saved as
+ * "now" and filled in when the answer is handed out, as it always was.
+ *
+ * The cost-guard warning is logged when the answer is computed, so a saved
+ * answer does not log it again.
  */
 export async function batchCanonicalCosts(
   accountId: string
 ): Promise<Map<string, CanonicalIngredientCost>> {
-  const canonicals = await prisma.canonicalIngredient.findMany({
-    where: { accountId },
-    select: {
-      id: true,
-      recipeUnit: true,
-      costPerRecipeUnit: true,
-      costSource: true,
-      costUpdatedAt: true,
-      yieldFactor: true,
-    },
-  })
+  const saved = await savedAccountRead(SAVED_COSTS_NAME, accountId, () =>
+    loadCanonicalCosts(accountId),
+  )
+  return reviveCanonicalCosts(saved)
+}
 
+/**
+ * The name and payload shape of the saved answer. Bump it with any change to
+ * `SavedCanonicalCosts` or to what a field means. (A change to a costing RULE
+ * needs no bump: the build is part of the key.)
+ */
+export const SAVED_COSTS_NAME = "canonical-costs:v1"
+
+/**
+ * A number as JSON can carry it: JSON has no NaN, Infinity or -0, so those
+ * are tagged. Anything that is not a number passes through untouched.
+ */
+type SavedNumber = number | { n: "NaN" | "Infinity" | "-Infinity" | "-0" }
+
+function saveNumber(x: number): SavedNumber {
+  if (typeof x !== "number") return x
+  if (Number.isNaN(x)) return { n: "NaN" }
+  if (x === Infinity) return { n: "Infinity" }
+  if (x === -Infinity) return { n: "-Infinity" }
+  if (Object.is(x, -0)) return { n: "-0" }
+  return x
+}
+
+function reviveNumber(x: SavedNumber): number {
+  if (x === null || typeof x !== "object") return x
+  return x.n === "-0" ? -0 : Number(x.n)
+}
+
+type SavedCost = Omit<CanonicalIngredientCost, "unitCost" | "asOfDate" | "yieldFactor"> & {
+  unitCost: SavedNumber
+  /** ISO, or null for "now": filled in when the answer is handed out. */
+  asOfDate: string | null
+  yieldFactor: SavedNumber
+}
+
+/**
+ * The answer as plain JSON: entries in the Map's insertion order, each cost
+ * with its fields in the order the costing wrote them. An account with no
+ * canonicals saves `{ entries: [] }`, which is not null, so it is a hit too.
+ */
+export type SavedCanonicalCosts = { entries: Array<[string, SavedCost]> }
+
+/** Hand out a saved (or freshly computed) answer as the Map callers expect. */
+export function reviveCanonicalCosts(saved: SavedCanonicalCosts): Map<string, CanonicalIngredientCost> {
   const out = new Map<string, CanonicalIngredientCost>()
-  if (canonicals.length === 0) return out
+  for (const [id, c] of saved.entries) {
+    // Spread first, then overwrite in place: a key keeps its position, so the
+    // revived object has the same field order as the one the costing built.
+    out.set(id, {
+      ...c,
+      unitCost: reviveNumber(c.unitCost),
+      asOfDate: c.asOfDate === null ? new Date() : new Date(c.asOfDate),
+      yieldFactor: reviveNumber(c.yieldFactor),
+    } as CanonicalIngredientCost)
+  }
+  return out
+}
 
-  const ids = canonicals.map((c) => c.id)
+/** A computed cost, with `asOfDate: null` standing for "now". */
+type ComputedCost = Omit<CanonicalIngredientCost, "asOfDate"> & { asOfDate: Date | null }
 
+function saveCost(c: ComputedCost): SavedCost {
+  return {
+    ...c,
+    unitCost: saveNumber(c.unitCost),
+    asOfDate: c.asOfDate === null ? null : c.asOfDate.toISOString(),
+    yieldFactor: saveNumber(c.yieldFactor),
+  }
+}
+
+/** The reads and the costing, uncached. Exported for tests. */
+export async function loadCanonicalCosts(accountId: string): Promise<SavedCanonicalCosts> {
   // A short window of recent lines per canonical, newest first — not just the
   // newest one. `getCanonicalIngredientCost` pulls the same window so the
   // spike guard has price history to judge the newest line against, and a
   // batch that pulled a single row had nothing to judge and so ran no guard
   // at all. That is how the ingredients LIST showed the $47/lb mis-parse that
   // the ingredient's own DETAIL page rejected, off the same invoice.
-  const rows = await prisma.$queryRaw<ProvenanceRow[]>(Prisma.sql`
+  //
+  // `ANY(ARRAY(SELECT ...))` rather than a join: it is the same
+  // `= ANY(array)` filter the id list used to be, with the array built by the
+  // database instead of handed in, so this read no longer waits for the
+  // canonical read to come back.
+  const [canonicals, rows, vendorMatches, accountAliases] = await Promise.all([
+    prisma.canonicalIngredient.findMany({
+      where: { accountId },
+      select: {
+        id: true,
+        recipeUnit: true,
+        costPerRecipeUnit: true,
+        costSource: true,
+        costUpdatedAt: true,
+        yieldFactor: true,
+      },
+    }),
+    prisma.$queryRaw<ProvenanceRow[]>(Prisma.sql`
     SELECT * FROM (
       SELECT
       ROW_NUMBER() OVER (
@@ -94,13 +230,43 @@ export async function batchCanonicalCosts(
     JOIN "Invoice" i ON i."id" = li."invoiceId"
     WHERE i."accountId" = ${accountId}
       AND i."status"::text = ANY(${[...PRICED_INVOICE_STATUSES]}::text[])
-      AND li."canonicalIngredientId" = ANY(${ids}::text[])
+      AND li."canonicalIngredientId" = ANY(ARRAY(
+        SELECT c."id" FROM "CanonicalIngredient" c WHERE c."accountId" = ${accountId}
+      ))
       AND li."quantity" > 0
       AND i."invoiceDate" IS NOT NULL
     ) ranked
     WHERE rn <= ${COST_HISTORY_WINDOW}
     ORDER BY "canonicalIngredientId", rn
-  `)
+  `),
+    // The vendor-specific conversion the single-row path applies. Without it a
+    // canonical whose vendor SKU carries its own factor was costed one way on
+    // its detail page and another on every list that showed it.
+    prisma.ingredientSkuMatch.findMany({
+      where: { canonicalIngredient: { accountId } },
+      select: {
+        canonicalIngredientId: true,
+        conversionFactor: true,
+        fromUnit: true,
+        toUnit: true,
+      },
+    }),
+    // For the alias fallback below; narrowed to the canonicals still missing a
+    // cost once those are known.
+    prisma.ingredientAlias.findMany({
+      where: { canonicalIngredient: { accountId } },
+      select: {
+        canonicalIngredientId: true,
+        storeId: true,
+        rawName: true,
+        conversionFactor: true,
+        toUnit: true,
+      },
+    }),
+  ])
+
+  const out = new Map<string, ComputedCost>()
+  if (canonicals.length === 0) return { entries: [] }
 
   // Newest first within each canonical, which is the order the guard expects.
   const provenanceWindow = new Map<string, ProvenanceRow[]>()
@@ -112,18 +278,8 @@ export async function batchCanonicalCosts(
     provenanceWindow.set(r.canonicalIngredientId, list)
   }
 
-  // The vendor-specific conversion the single-row path applies. Without it a
-  // canonical whose vendor SKU carries its own factor was costed one way on
-  // its detail page and another on every list that showed it.
-  const vendorMatches = await prisma.ingredientSkuMatch.findMany({
-    where: { canonicalIngredientId: { in: ids } },
-    select: {
-      canonicalIngredientId: true,
-      conversionFactor: true,
-      fromUnit: true,
-      toUnit: true,
-    },
-  })
+  // The first match returned wins, as it always has (and as the single-row
+  // path's `findFirst` does).
   const vendorByCanonical = new Map<
     string,
     { conversionFactor: number; fromUnit: string; toUnit: string }
@@ -151,7 +307,8 @@ export async function batchCanonicalCosts(
         unitCost: c.costPerRecipeUnit!,
         unit: c.recipeUnit!,
         source: c.costSource === "invoice" ? "invoice" : "manual",
-        asOfDate: prov?.invoiceDate ?? c.costUpdatedAt ?? new Date(),
+        // null is "now", filled in by `reviveCanonicalCosts`.
+        asOfDate: prov?.invoiceDate ?? c.costUpdatedAt ?? null,
         sourceInvoiceId: prov?.invoiceId ?? null,
         sourceLineItemId: prov?.lineItemId ?? null,
         sourceVendor: prov?.vendorName ?? null,
@@ -218,16 +375,12 @@ export async function batchCanonicalCosts(
   // tail of `getCanonicalIngredientCost` so listing matches detail.
   const stillMissing = canonicals.filter((c) => !out.has(c.id))
   if (stillMissing.length > 0) {
-    const aliases = await prisma.ingredientAlias.findMany({
-      where: { canonicalIngredientId: { in: stillMissing.map((c) => c.id) } },
-      select: {
-        canonicalIngredientId: true,
-        storeId: true,
-        rawName: true,
-        conversionFactor: true,
-        toUnit: true,
-      },
-    })
+    // The rows the old `canonicalIngredientId IN (stillMissing)` read
+    // returned, in the order they came back.
+    const missingIds = new Set(stillMissing.map((c) => c.id))
+    const aliases = accountAliases.filter(
+      (a) => a.canonicalIngredientId !== null && missingIds.has(a.canonicalIngredientId),
+    )
     if (aliases.length > 0) {
       const aliasByCanonical = new Map<string, typeof aliases>()
       for (const a of aliases) {
@@ -241,6 +394,10 @@ export async function batchCanonicalCosts(
         where: {
           canonicalIngredientId: null,
           invoice: {
+            // The account's own invoices. The store list below already comes
+            // from the account's aliases, so on consistent data this changes
+            // nothing; it makes the boundary this read's own, not inherited.
+            accountId,
             status: { in: [...PRICED_INVOICE_STATUSES] },
             storeId: { in: aliases.map((a) => a.storeId) },
           },
@@ -295,5 +452,5 @@ export async function batchCanonicalCosts(
     }
   }
 
-  return out
+  return { entries: [...out].map(([id, c]) => [id, saveCost(c)]) }
 }

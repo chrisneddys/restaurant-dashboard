@@ -399,6 +399,57 @@ function loadCogsRows(accountId: string, storeIds: string[], start: Date, end: D
 }
 
 /**
+ * `loadCogsRows` for a caller that needs only the food-cost line: the SAME
+ * `where` (stores, account, days, `FOOD_COST_ROWS`) and the same whole-day
+ * batching, selecting the four columns `cogsValuesOf` reads instead of ten.
+ *
+ * Deliberately still one row per `DailyCogsItem`, not a `groupBy` with a
+ * database `SUM`. The food line is a float sum; `summarizeDailyCogs` adds each
+ * store-day's rows in the order the read returns them, and a `SUM` would add
+ * them in whatever order the aggregate sees them, which can differ in the last
+ * bit and so, at a rounding edge, in a printed dollar. Changing only the
+ * column list leaves the scan, and so the row order, as it was.
+ *
+ * Its own batching group: a read shared with `loadCogsRows` would have to
+ * select that one's columns.
+ */
+function loadCogsCostRows(accountId: string, storeIds: string[], start: Date, end: Date) {
+  const read = (r: { gte: Date; lte: Date }) =>
+    prisma.dailyCogsItem.findMany({
+      where: { storeId: { in: storeIds }, store: { accountId }, date: r, ...FOOD_COST_ROWS },
+      select: { storeId: true, date: true, lineCost: true, status: true },
+    })
+  if (start.getTime() !== dayStart(utcDay(start)).getTime()) return read({ gte: start, lte: end })
+  return batchedDayRows({
+    group: `pnl-cogs-cost|${[...storeIds].sort().join(",")}`,
+    range: { first: utcDay(start), last: utcDay(end) },
+    load: (r) => read({ gte: dayStart(r.first), lte: dayStart(r.last) }),
+    dayOf: (row) => utcDay(row.date),
+  })
+}
+
+/**
+ * `summarizeDailyCogs(rows, periods).cogsValues`, and only that: the same
+ * period lookup, the same skip of UNMAPPED rows, the same `+=` in row order
+ * from zero. Kept beside it so the two cannot drift; the lean-reads test
+ * asserts they agree with the statement's COGS row.
+ */
+function cogsValuesOf(
+  rows: Array<Pick<DailyCogsRow, "date" | "lineCost" | "status">>,
+  periods: Period[],
+): number[] {
+  const cogsValues = periods.map(() => 0)
+  const indexOf = periodIndexer(periods)
+  for (const row of rows) {
+    const idx = indexOf(row.date)
+    if (idx === -1) continue
+    if (row.status === CogsStatus.UNMAPPED) continue
+    cogsValues[idx] += row.lineCost
+  }
+  return cogsValues
+}
+
+/**
  * Net Sales per period, and nothing else.
  *
  * Several pages need only the statement's Net Sales row by day (SPLH, the
@@ -525,7 +576,7 @@ export async function getSalesAndCogsRow(input: {
   const end = periods[periods.length - 1].endDate
   const [summaries, cogsRows] = await Promise.all([
     loadSummaryRows(accountId, storeIds, start, end),
-    loadCogsRows(accountId, storeIds, start, end),
+    loadCogsCostRows(accountId, storeIds, start, end),
   ])
   const sumsBy = <R extends { storeId: string }>(rows: R[]) => {
     const m = new Map<string, R[]>()
@@ -544,7 +595,7 @@ export async function getSalesAndCogsRow(input: {
     const net = bucketSummariesByPeriod(sumsByStore.get(store.id) ?? [], periods).map((rows) =>
       salesRowValues(rows).reduce((a, b) => a + b, 0),
     )
-    const cogs = summarizeDailyCogs(cogsByStore.get(store.id) ?? [], periods).cogsValues
+    const cogs = cogsValuesOf(cogsByStore.get(store.id) ?? [], periods)
     return { gross: sum(net), cogsRow: cogs.map((v) => -v) }
   })
   return {
