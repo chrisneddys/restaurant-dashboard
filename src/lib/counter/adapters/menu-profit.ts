@@ -3,10 +3,14 @@ import {
   type MenuEngineeringData,
   type MenuEngineeringRow,
 } from "@/app/actions/forecasts/menu-engineering-actions"
+import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
+import { getSession } from "@/lib/auth-scope"
+import { hasOwnerAccess } from "@/lib/auth"
+import { startOfDayUTC } from "@/lib/date-utils"
+import { savedRangeRead, type SavedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { buildProfitPlain, type ProfitPlain } from "@/lib/counter/menu-profit-plain"
 import { count, money, pct } from "@/lib/counter/format"
 import { dayCount, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
 import { getScopedStores } from "@/lib/account-stores"
 import {
   awaitSections,
@@ -517,6 +521,204 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
   }
 }
 
+/**
+ * Menu profit's one load, saved in Redis.
+ *
+ * In this file rather than its own module because `npm run tokens` lets only
+ * `lib/counter/adapters/**` import a server action.
+ *
+ * ## What it is
+ *
+ * The page prints two things: `getMenuEngineering`'s classifier output and the
+ * statement's Net Sales and COGS row (`getSalesAndCogsRow`). Both are called
+ * here exactly as the adapter called them before, with the same arguments, so
+ * every figure is theirs; this module only saves the answer. Nothing is
+ * recomputed.
+ *
+ * Unsaved, a repeat view ran eight queries, the longest a ~1.2 s
+ * `DailyCogsItem.findMany` inside the COGS row. Saved, a repeat view runs none
+ * of them.
+ *
+ * ## What is saved, and what comes back different
+ *
+ * Saved values are JSON:
+ * - `windowStart`/`windowEnd` come back as strings and are revived below.
+ * - The food cost is saved as the COGS row's SUM, not its negation. The page
+ *   prints `-sum`, and the sum of a row with no cost is `+0`, so its negation
+ *   is `-0`; JSON writes `-0` as `0`. Saving the sum and negating after the
+ *   read keeps the value the page always had, bit for bit.
+ * - `elasticity`/`elasticityConfidence` are saved as `null`. This page prints
+ *   neither, and the nightly ML job writes `MenuItemElasticity` outside this
+ *   Prisma client, so no counter here moves when it does. Saving the fit would
+ *   let a later reader of this load print one up to six hours old; saving
+ *   nothing means it cannot print a stale one at all.
+ *
+ * ## Who may read it
+ *
+ * Both wrapped functions refuse on their own: no session reads as
+ * "unavailable", and the COGS row is owner-only. A saved answer skips them, so
+ * the same two refusals run here first, from the session those functions read
+ * (`getSession`, one per request). The phone page does not gate on the owner
+ * role itself, so without this a non-owner would be served the owner's saved
+ * figures there. A session on another account than the caller's (never, on
+ * the two pages that call this) is answered unsaved.
+ *
+ * ## Invalidation
+ *
+ * Saved by `savedRangeRead` (`./saved-range-read`) under the version of the
+ * days the load reads (`menuProfitSpan`), kept `CLOSED_RANGE_TTL` for a past
+ * range and `SAVED_OPEN_TTL` (10 min) for one through today. What it reads and
+ * what moves that version:
+ * - `DailyCogsItem` (items, coverage, COGS row): the COGS sweep, scoped, bumps
+ *   the days of its window (UTC `startDate`..today, which covers every
+ *   `date` it rewrites); any other recompute (the P&L button, the backfill
+ *   scripts) is unscoped and bumps the generation through the Prisma hook.
+ * - `OtterDailySummary` (Net Sales): the Otter metrics sync, from
+ *   `/api/otter/sync` or `scripts/backfill-otter.ts`, unscoped: generation.
+ * - The order feed (`OtterOrder`, `OtterOrderItem`, for the item discounts):
+ *   the orders sync and details drain (scripts, and the drain action), through
+ *   the Prisma client: generation. Their own tagged cache is versioned inside
+ *   this load (`runInVersionedSave`).
+ * - `Store` (the store set, the active filter): part of the key, and a store
+ *   edit bumps the generation.
+ * - `MenuItemElasticity` is written by the nightly ML job straight to Postgres,
+ *   which moves no version: so it is not saved (see above).
+ * The hourly sync writes only `OtterHourlySummary`, which this does not read;
+ * its day bumps cost a reload of an open range and nothing else.
+ */
+
+/**
+ * Bump in any change to what a saved load holds or means, so a deploy never
+ * reads a load saved by older code.
+ *
+ * 1: the first saved Menu profit load (tagged, 60 s for an open range).
+ * 2: saved under the span's version (`saved-range-read.ts`).
+ */
+export const MENU_PROFIT_SHAPE = 2
+
+export interface MenuProfitLoad {
+  me: MenuEngineeringData
+  totalSales: number
+  /** The statement's COGS line, flipped to positive once — as the page always read it. */
+  foodCost: number
+}
+
+/** What Redis holds. `cogsSum` is the row's sum BEFORE the flip; see above. */
+interface Saved {
+  me: MenuEngineeringData
+  totalSales: number
+  cogsSum: number
+}
+
+export interface MenuProfitReadInput {
+  range: DateRange
+  /** Null for every store. */
+  storeId: string | null
+  accountId: string
+  /**
+   * The stores the load covers, as `getScopedStores` returned them: part of
+   * the key, so a store opening or closing is a different entry.
+   */
+  storeIds: string[]
+}
+
+/** The arguments the two wrapped functions are called with — and the key. */
+function argsOf(range: DateRange, storeId: string | null) {
+  const days = dayCount(range)
+  return {
+    // `lookbackDays` is the gap from the window's first day to `asOf`, not
+    // the day count: the loader reads `[asOf − lookbackDays, asOf]`
+    // inclusive. Same convention as `adapters/analytics.ts`.
+    me: {
+      ...(storeId ? { storeId } : {}),
+      lookbackDays: Math.max(0, days - 1),
+      asOf: range.end,
+    },
+    // Net Sales and the COGS row only — all this page prints of the
+    // statement. Same rows and arithmetic as the statement's.
+    statement: { ...toQueryBounds(range), storeId },
+  }
+}
+
+/** The saved load's name in its key: the shape is part of it. */
+export const MENU_PROFIT_LOAD = `menuprofit:v${MENU_PROFIT_SHAPE}`
+
+/** Everything the answer depends on besides the days' version. */
+export function menuProfitScope(input: MenuProfitReadInput): Record<string, unknown> {
+  const a = argsOf(input.range, input.storeId)
+  return {
+    a: input.accountId,
+    ids: [...input.storeIds].sort(),
+    store: input.storeId,
+    look: a.me.lookbackDays,
+    asOf: a.me.asOf,
+    from: a.statement.startDate,
+    to: a.statement.endDate,
+  }
+}
+
+/**
+ * The days the load reads, for its version: the statement's bounds and the
+ * classifier's window, whichever reaches further, so the version never misses
+ * a day either half read (they are the same days on a UTC server).
+ */
+export function menuProfitSpan(input: MenuProfitReadInput): SavedSpan {
+  const a = argsOf(input.range, input.storeId)
+  const meEnd = startOfDayUTC(a.me.asOf)
+  const meStart = new Date(meEnd)
+  meStart.setUTCDate(meStart.getUTCDate() - a.me.lookbackDays)
+  const meEndInclusive = new Date(meEnd.getTime() + 86_400_000 - 1)
+  return {
+    from: new Date(Math.min(meStart.getTime(), a.statement.startDate.getTime())),
+    to: new Date(Math.max(meEndInclusive.getTime(), a.statement.endDate.getTime())),
+  }
+}
+
+async function loadUnsaved(input: MenuProfitReadInput): Promise<Saved> {
+  const a = argsOf(input.range, input.storeId)
+  const [me, statement] = await Promise.all([
+    getMenuEngineering(a.me),
+    getSalesAndCogsRow(a.statement),
+  ])
+  if (!me || !me.ok) throw new Error("menu engineering unavailable")
+  if ("error" in statement) throw new Error(statement.error)
+  return {
+    me: {
+      ...me.data,
+      rows: me.data.rows.map((r) => ({ ...r, elasticity: null, elasticityConfidence: null })),
+    },
+    totalSales: statement.totalSales,
+    cogsSum: statement.cogsRow.reduce((t, v) => t + v, 0),
+  }
+}
+
+function finish(s: Saved): MenuProfitLoad {
+  return {
+    me: {
+      ...s.me,
+      windowStart: new Date(s.me.windowStart),
+      windowEnd: new Date(s.me.windowEnd),
+    },
+    totalSales: s.totalSales,
+    // Stored NEGATIVE by `computeStorePnL`; flipped once, here.
+    foodCost: -s.cogsSum,
+  }
+}
+
+export async function loadMenuProfit(input: MenuProfitReadInput): Promise<MenuProfitLoad> {
+  const user = (await getSession())?.user
+  // The wrapped functions' own refusals, in the order the page met them.
+  if (!user) throw new Error("menu engineering unavailable")
+  if (!hasOwnerAccess(user.role)) throw new Error("P&L is restricted to owners")
+  if (user.accountId !== input.accountId) return finish(await loadUnsaved(input))
+
+  return finish(
+    await savedRangeRead(MENU_PROFIT_LOAD, menuProfitScope(input), menuProfitSpan(input), () =>
+      loadUnsaved(input),
+    ),
+  )
+}
+
 export function getMenuProfitSectionPromises(
   input: MenuProfitInput,
 ): StreamedSections<MenuProfitSections> {
@@ -531,35 +733,16 @@ export function getMenuProfitSectionPromises(
       // store — so a closed location picked in the switcher printed a Blended
       // margin here and nothing on the other two pages. A store the shared
       // scope does not return reads as empty here too.
-      if (storeId) {
-        const scoped = await getScopedStores(accountId, storeId)
-        if (scoped.length === 0) return { me: null, totalSales: 0, foodCost: 0 }
-      }
-      const [me, statement] = await Promise.all([
-        // `lookbackDays` is the gap from the window's first day to `asOf`, not
-        // the day count: the loader reads `[asOf − lookbackDays, asOf]`
-        // inclusive. Passing `days` read one day more than the page's range
-        // (31 for a 30-day range) while `loadStatement` beside it read exactly
-        // the range. Same convention as `adapters/analytics.ts`.
-        getMenuEngineering({
-          ...(storeId ? { storeId } : {}),
-          lookbackDays: Math.max(0, days - 1),
-          asOf: range.end,
-        }),
-        // Net Sales and the COGS row only — all this page prints of the
-        // statement — so fees, fixed costs and labor are not built for it.
-        // Same rows and arithmetic as the statement's; see `getSalesAndCogsRow`.
-        getSalesAndCogsRow({ ...toQueryBounds(range), storeId: storeId ?? null }),
-      ])
-      if (!me || !me.ok) throw new Error("menu engineering unavailable")
-      if ("error" in statement) throw new Error(statement.error)
-      const cogsRow = statement.cogsRow
-      return {
-        me: me.data,
-        totalSales: statement.totalSales,
-        // Stored NEGATIVE by `computeStorePnL`; flipped once, here.
-        foodCost: -cogsRow.reduce((t, v) => t + v, 0),
-      }
+      const scoped = await getScopedStores(accountId, storeId)
+      if (storeId && scoped.length === 0) return { me: null, totalSales: 0, foodCost: 0 }
+      // `getMenuEngineering` + `getSalesAndCogsRow`, called as they always
+      // were and saved in Redis: see `loadMenuProfit` above.
+      return loadMenuProfit({
+        range,
+        storeId,
+        accountId,
+        storeIds: scoped.map((s) => s.id),
+      })
     },
     {
       retryAction: "retryMenuProfit",

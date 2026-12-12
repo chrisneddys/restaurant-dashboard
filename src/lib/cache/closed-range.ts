@@ -104,18 +104,71 @@ export function isClosedRange(endDate: Date, today: string = todayInLA()): boole
 }
 
 /**
+ * Prefix of the marker for an OPEN range read inside a versioned save (see
+ * `runInVersionedSave`). `cached()` strips it and appends the range's version
+ * to the key, and keeps the caller's TTL and its other tags. Never stored as a
+ * tag set.
+ */
+export const OPEN_VERSIONED_TAG = "__open-versioned__:"
+
+const versionedSave = new AsyncLocalStorage<true>()
+
+/**
+ * Run the loader of a version-keyed save (`adapters/saved-range-read.ts`).
+ *
+ * Why: such a save is retired by a version bump, not by a tag bust, and it is
+ * kept for minutes. A tagged read nested inside it (`getItemDiscounts`, under
+ * `otterRangeTags`) is retired by a tag bust or its 60 s TTL instead, and the
+ * writers of its rows do not all bust its tag: the orders sync and the order
+ * drain write `OtterOrder*` through the Prisma hook (a generation bump) and
+ * bust nothing, and every bump lands before any bust that does follow. So an
+ * outer miss right after a write could find the inner entry from before the
+ * write and save it under the new version for the outer TTL.
+ *
+ * Inside this context `rangeScopedTags` gives an open range the open marker as
+ * well as its tags, so the inner entry is ALSO keyed by its range's version:
+ * a write that moves the outer version moves the inner one, in the same
+ * order (bump after write, version read before data), and the inner read can
+ * never be older than the version the outer saves under.
+ */
+export function runInVersionedSave<T>(fn: () => Promise<T>): Promise<T> {
+  return versionedSave.run(true, fn)
+}
+
+export function inVersionedSave(): boolean {
+  return versionedSave.getStore() === true
+}
+
+/**
  * Tags for a range-scoped read: the closed marker for a past range, otherwise
- * the broad tags plus month tags the caller already used.
+ * the broad tags plus month tags the caller already used (and, inside a
+ * versioned save, the open marker too; see `runInVersionedSave`).
  */
 export function rangeScopedTags(
   startDate: Date,
   endDate: Date,
   openTags: string[],
 ): string[] {
-  if (Number.isNaN(startDate.getTime()) || !isClosedRange(endDate)) return openTags
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return openTags
   const [lo, hi] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate]
   if (laDatesBetween(ymd(lo), ymd(hi)).length > MAX_CLOSED_DAYS) return openTags
-  return [`${CLOSED_RANGE_TAG}${ymd(lo)}:${ymd(hi)}`]
+  if (isClosedRange(endDate)) return [`${CLOSED_RANGE_TAG}${ymd(lo)}:${ymd(hi)}`]
+  if (inVersionedSave()) return [`${OPEN_VERSIONED_TAG}${ymd(lo)}:${ymd(hi)}`, ...openTags]
+  return openTags
+}
+
+/** Parse an open marker back into its range, or null if the tag is not one. */
+export function parseOpenVersionedMarker(tag: string): { from: string; to: string } | null {
+  if (!tag.startsWith(OPEN_VERSIONED_TAG)) return null
+  return parseRange(tag.slice(OPEN_VERSIONED_TAG.length))
+}
+
+function parseRange(s: string): { from: string; to: string } | null {
+  const [from, to] = s.split(":")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? "") || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? "")) {
+    return null
+  }
+  return { from, to }
 }
 
 /** Parse a marker back into its range, or null if the tag is not one. */
