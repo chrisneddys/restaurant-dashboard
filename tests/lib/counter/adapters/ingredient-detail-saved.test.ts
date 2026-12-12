@@ -125,6 +125,11 @@ const SOLD = [
   { rid: "r_burger", qty: 310 },
 ]
 
+// The page's reads are template literals; the usage counters' flush
+// (`cache-stats`) also calls `$queryRaw`, with a `Prisma.sql`, whenever its op
+// count comes up, which depends on how many saved reads ran before. Not ours.
+const rawTemplateCalls = () => asMock(prisma.$queryRaw).mock.calls.filter((c) => Array.isArray(c[0]))
+
 const sqlOf = (c: unknown[]) => (c[0] as TemplateStringsArray).join("?")
 
 function answerRaw(strings: TemplateStringsArray) {
@@ -169,7 +174,7 @@ async function render(storeId: string | null) {
 }
 
 const queriesRun = () =>
-  asMock(prisma.$queryRaw).mock.calls.length +
+  rawTemplateCalls().length +
   asMock(prisma.canonicalIngredient.findFirst).mock.calls.length +
   asMock(prisma.ingredientSkuMatch.findMany).mock.calls.length +
   asMock(prisma.recipeIngredient.findMany).mock.calls.length +
@@ -268,7 +273,7 @@ describe("ingredient detail · saved reads", () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
-    const raws = () => asMock(prisma.$queryRaw).mock.calls.map(sqlOf)
+    const raws = () => rawTemplateCalls().map(sqlOf)
     const soldReads = () => raws().filter((s) => s.includes('"OtterItemMapping"')).length
     const total = queriesRun()
     await bumpDays(["2026-08-10"])
@@ -303,7 +308,7 @@ describe("ingredient detail · saved reads", () => {
     })
     const out = await render(null)
     expect(out.sections.usedIn.status).toBe("ready")
-    const sold = asMock(prisma.$queryRaw).mock.calls.map(sqlOf).find((s) => s.includes('"OtterItemMapping"'))!
+    const sold = rawTemplateCalls().map(sqlOf).find((s) => s.includes('"OtterItemMapping"'))!
     expect(sold).toContain('ri."canonicalIngredientId" =')
     expect(sold).toContain('o."storeId" = m."storeId"')
   })

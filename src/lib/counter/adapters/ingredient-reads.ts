@@ -58,9 +58,10 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
  * hence `savedRangeRead` for the sold volume. Count lines are inventory
  * models, which bump the inventory counter (`INVENTORY_MODELS`).
  *
- * The price move is read UNCACHED inside the figures payload: its own cache
- * (`loadPriceMoves`) is a two-minute TTL under tags, and a value from it could
- * be older than the generation this payload is saved under.
+ * The price move is read uncached inside the figures payload, which is saved
+ * under the same generation `loadPriceMoves` would save it under: a saved
+ * move for this one ingredient would only ever be read by this payload's own
+ * miss.
  *
  * Every payload is keyed by the account; the figures and sold payloads by the
  * store set too. Payloads go through `ingredient-saved-json` so Dates and

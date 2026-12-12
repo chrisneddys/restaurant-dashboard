@@ -5,7 +5,6 @@ import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-re
 import { decodeSaved, encodeSaved } from "@/lib/counter/adapters/ingredient-saved-json"
 import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
 import { splitReach } from "@/lib/counter/ingredient-reach"
-import { loadCanonicalCosts, SAVED_COSTS_NAME } from "@/lib/canonical-cost-batch"
 import { batchRecipeCosts, type RecipeCostResult } from "@/lib/recipe-cost"
 
 /**
@@ -43,13 +42,14 @@ import { batchRecipeCosts, type RecipeCostResult } from "@/lib/recipe-cost"
  * the generation); the order feed by the hourly sync (scoped) and the manual
  * syncs (unscoped). Hence `savedRangeRead` for those two, which reads both.
  *
- * ## "Now" in a saved walk
+ * ## This recipe's walk is not in the fold
  *
- * A canonical cost with neither an invoice line nor a `costUpdatedAt` is dated
- * "now" when it is handed out (`canonical-cost-batch.ts`), and the builder
- * prints that as the price's age ("today"). Saving the walk would freeze
- * that instant, so the fold records which lines carry it and the date is
- * filled in again when the fold is handed out, as it always was.
+ * `walked` is taken from `batchRecipeCosts` when the fold is handed out, not
+ * saved inside it. That function saves the whole account's walk under the
+ * same generation, and it is what fills in a cost dated "now" (a canonical
+ * with neither an invoice line nor a `costUpdatedAt`, which the builder prints
+ * as the price's age, "today") at hand-out time. A copy frozen in the fold
+ * would have to redo that; reading the shared answer cannot get it wrong.
  */
 
 /* -- the row ------------------------------------------------------------ */
@@ -88,7 +88,7 @@ export const readRecipeRow = cache(async (accountId: string, recipeId: string): 
 /* -- the fold: account-wide --------------------------------------------- */
 
 /** The saved fold's name in its key. Bump with any change to `RecipeFold`. */
-export const RECIPE_FOLD_LOAD = "recipe-fold:v1"
+export const RECIPE_FOLD_LOAD = "recipe-fold:v2"
 
 export interface RecipeFold {
   /** This recipe's walk; null when the walk left it out (a cycle). */
@@ -113,27 +113,16 @@ export interface RecipeFold {
   packaging: { n: number; spend: number }
 }
 
-/** As saved: the walk's "now" dates left out and named by line. */
-type SavedFold = Omit<RecipeFold, "walked"> & {
-  walked: RecipeCostResult | null
-  /** Indexes into `walked.lines` whose `sourceInvoiceDate` is "now". */
-  nowLines: number[]
-}
+/** As saved: everything but this recipe's walk (see the module comment). */
+type SavedFold = Omit<RecipeFold, "walked">
 
-/**
- * Which canonical costs are dated "now". The same saved answer the walk's own
- * `batchCanonicalCosts` reads (same key, same generation; `cached` shares one
- * read between the two within a request), before it is revived.
- */
-async function canonicalsDatedNow(accountId: string): Promise<Set<string>> {
-  const saved = await savedAccountRead(SAVED_COSTS_NAME, accountId, () => loadCanonicalCosts(accountId))
-  return new Set(saved.entries.filter(([, c]) => c.asOfDate === null).map(([id]) => id))
-}
-
-async function readFold(accountId: string, recipeId: string): Promise<SavedFold> {
-  const [costs, datedNow, canonicals, allRecipes, posItems, posSubItems, orphanSupplies] = await Promise.all([
-    batchRecipeCosts(accountId),
-    canonicalsDatedNow(accountId),
+async function readFold(
+  accountId: string,
+  recipeId: string,
+  costsP: Promise<Map<string, RecipeCostResult>>,
+): Promise<SavedFold> {
+  const [costs, canonicals, allRecipes, posItems, posSubItems, orphanSupplies] = await Promise.all([
+    costsP,
     prisma.canonicalIngredient.findMany({
       where: { accountId },
       select: { id: true, name: true, category: true, recipeUnit: true, costPerRecipeUnit: true },
@@ -167,7 +156,6 @@ async function readFold(accountId: string, recipeId: string): Promise<SavedFold>
       GROUP BY ci.id`,
   ])
 
-  const walked = costs.get(recipeId) ?? null
   const reach = splitReach(orphanSupplies)
 
   // Sub-recipes that would NOT make a cycle. A recipe already reachable from
@@ -198,18 +186,7 @@ async function readFold(accountId: string, recipeId: string): Promise<SavedFold>
     if (sub) componentCost.push([r.id, sub.totalCost])
   }
 
-  const nowLines: number[] = []
-  const lines = (walked?.lines ?? []).map((l, i) => {
-    if (l.kind === "ingredient" && datedNow.has(l.refId) && l.sourceInvoiceDate instanceof Date) {
-      nowLines.push(i)
-      return { ...l, sourceInvoiceDate: null }
-    }
-    return l
-  })
-
   return {
-    walked: walked ? { ...walked, lines } : null,
-    nowLines,
     componentCost,
     reachable: [...reachable],
     usedIn,
@@ -222,19 +199,18 @@ async function readFold(accountId: string, recipeId: string): Promise<SavedFold>
 }
 
 const foldThisRequest = cache(async (accountId: string, recipeId: string): Promise<RecipeFold> => {
-  const saved = await savedAccountRead(`${RECIPE_FOLD_LOAD}:${recipeId}`, accountId, async () =>
-    encodeSaved(await readFold(accountId, recipeId)),
-  )
-  const { nowLines, ...fold } = decodeSaved<SavedFold>(saved)
-  if (fold.walked && nowLines.length > 0) {
-    const now = new Set(nowLines)
-    fold.walked = {
-      ...fold.walked,
-      // Spread, then overwrite: the key keeps its place in the line.
-      lines: fold.walked.lines.map((l, i) => (now.has(i) ? { ...l, sourceInvoiceDate: new Date() } : l)),
-    }
-  }
-  return fold
+  // Both under the same generation, read side by side; a miss of the fold
+  // folds the same walk it hands out (read only, and encoded before this
+  // returns).
+  const costsP = batchRecipeCosts(accountId)
+  const [saved, costs] = await Promise.all([
+    savedAccountRead(`${RECIPE_FOLD_LOAD}:${recipeId}`, accountId, async () =>
+      encodeSaved(await readFold(accountId, recipeId, costsP)),
+    ),
+    costsP,
+  ])
+  // `walked` first, where `RecipeFold` and the fold before it put it.
+  return { walked: costs.get(recipeId) ?? null, ...decodeSaved<SavedFold>(saved) }
 })
 
 /** The account-wide half of the page, one per request (`getRecipeName` starts it). */

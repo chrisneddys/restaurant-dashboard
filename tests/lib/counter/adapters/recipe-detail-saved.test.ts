@@ -47,8 +47,9 @@ import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
-import { batchRecipeCosts } from "@/lib/recipe-cost"
-import { batchCanonicalCosts } from "@/lib/canonical-cost-batch"
+import { batchRecipeCosts, encodeRecipeCosts, reviveRecipeCosts, SAVED_RECIPE_COSTS_NAME, type RecipeCostResult } from "@/lib/recipe-cost"
+import { batchCanonicalCosts, loadCanonicalCosts, reviveCanonicalCosts, SAVED_COSTS_NAME } from "@/lib/canonical-cost-batch"
+import { savedAccountRead } from "@/lib/cache/saved-account-read"
 import { getRecipeName, getRecipeSectionPromises } from "@/lib/counter/adapters/recipe"
 import { awaitSections } from "@/lib/counter/adapters/types"
 import { bumpClosedGeneration, bumpDays } from "@/lib/cache/closed-range"
@@ -86,6 +87,7 @@ const CANONICALS = [
 ]
 
 type Costs = Awaited<ReturnType<typeof batchCanonicalCosts>>
+const walks = { n: 0 }
 
 /** The walk's answer, built from whichever canonical costs it was handed, as the real walk is. */
 function walkWith(costs: Costs) {
@@ -152,9 +154,22 @@ function arrange() {
   asMock(getScopedStores).mockImplementation(async (_a: string, storeId: string | null) =>
     storeId === null ? [{ id: "store_b" }, { id: "store_a" }] : [{ id: storeId }],
   )
-  asMock(batchRecipeCosts).mockImplementation(async (accountId: string, map?: Costs) =>
-    walkWith(map ?? (await batchCanonicalCosts(accountId))),
-  )
+  walks.n = 0
+  // The real function's shape: with a map, walk it; without, the account-wide
+  // answer saved under `SAVED_RECIPE_COSTS_NAME` through the real codec, the
+  // costs dated "now" found the way `loadRecipeCosts` finds them. `walks`
+  // counts the walks (the `Recipe.findMany` the real one runs).
+  asMock(batchRecipeCosts).mockImplementation(async (accountId: string, map?: Costs) => {
+    if (map) return walkWith(map)
+    const saved = await savedAccountRead(SAVED_RECIPE_COSTS_NAME, accountId, async () => {
+      walks.n++
+      const costsSaved = await savedAccountRead(SAVED_COSTS_NAME, accountId, () => loadCanonicalCosts(accountId))
+      const costs = reviveCanonicalCosts(costsSaved)
+      const now = new Set(costsSaved.entries.filter(([, c]) => c.asOfDate === null).map(([id]) => costs.get(id)!.asOfDate))
+      return encodeRecipeCosts(walkWith(costs) as Map<string, RecipeCostResult>, now)
+    })
+    return reviveRecipeCosts(saved)
+  })
   asMock(prisma.$queryRaw).mockImplementation(answerRaw)
   asMock(prisma.dailyCogsItem.groupBy).mockImplementation(
     cogsGroupBy(
@@ -202,12 +217,14 @@ describe("recipe detail · output unchanged", () => {
   })
 })
 
+// Template-literal reads only: the usage counters' flush (`cache-stats`) also
+// goes through `$queryRaw`, as a `Prisma.sql`, whenever its op count comes up.
 const queriesRun = () =>
-  asMock(prisma.$queryRaw).mock.calls.length +
+  asMock(prisma.$queryRaw).mock.calls.filter((c) => Array.isArray(c[0])).length +
   asMock(prisma.recipe.findFirst).mock.calls.length +
   asMock(prisma.recipe.findMany).mock.calls.length +
   asMock(prisma.canonicalIngredient.findMany).mock.calls.length +
-  asMock(batchRecipeCosts).mock.calls.length
+  walks.n
 
 const rawOf = (needle: string) =>
   asMock(prisma.$queryRaw).mock.calls.filter((c) => {
@@ -244,14 +261,15 @@ describe("recipe detail · saved reads", () => {
     redisState.client = redis
     await render(null)
     const keys = redis.saved().filter((k) => k.includes(":recipe-"))
-    // row, fold, trend, economics
-    expect(keys).toHaveLength(4)
+    // row, fold, trend, economics, and the account's walk (`batchRecipeCosts`)
+    expect(keys).toHaveLength(5)
+    expect(keys.some((k) => k.includes(":recipe-costs:v1:acct_ours:"))).toBe(true)
     for (const k of keys) expect(k).toContain("acct_ours")
     for (const k of keys.filter((k) => /recipe-(trend|economics)/.test(k))) {
       expect(k).toContain("s=[store_a,store_b]")
     }
     await render("store_a")
-    expect(redis.saved().filter((k) => k.includes(":recipe-"))).toHaveLength(6)
+    expect(redis.saved().filter((k) => k.includes(":recipe-"))).toHaveLength(7)
   })
 
   it("a price dated 'now' is still today when a saved fold is read days later", async () => {
@@ -277,7 +295,7 @@ describe("recipe detail · saved reads", () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
-    const walks = asMock(batchRecipeCosts).mock.calls.length
+    const walked = walks.n
     asMock(prisma.recipe.findFirst).mockResolvedValue({ ...RECIPE, itemName: "Triple Slider", isConfirmed: true })
     // `upsertRecipe` / `confirmRecipe` write Recipe and RecipeIngredient: the generation moves.
     await bumpClosedGeneration()
@@ -286,19 +304,19 @@ describe("recipe detail · saved reads", () => {
     expect(after.sections.plain.data.confirmed).toBe(true)
     // (Outside a React render `cache()` shares nothing, so the name's prefetch
     // and the loader each read the fold here; in a render they are one.)
-    expect(asMock(batchRecipeCosts).mock.calls.length).toBeGreaterThan(walks)
+    expect(walks.n).toBeGreaterThan(walked)
   })
 
   it("the COGS sweep's day reloads the trend and the economics, not the fold", async () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
-    const walks = asMock(batchRecipeCosts).mock.calls.length
+    const walked = walks.n
     const trend = rawOf("unit_cost")
     await bumpDays(["2026-08-20"])
     await render(null)
     expect(rawOf("unit_cost")).toBe(trend + 1)
-    expect(asMock(batchRecipeCosts).mock.calls.length).toBe(walks)
+    expect(walks.n).toBe(walked)
   })
 
   it("a recipe that is not this account's is null, and its mappings are read through the account", async () => {

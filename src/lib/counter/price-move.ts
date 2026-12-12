@@ -1,5 +1,7 @@
 import { cache } from "react"
-import { cached, stableKey } from "@/lib/cache/cached"
+import { stableKey } from "@/lib/cache/cached"
+import { savedAccountRead } from "@/lib/cache/saved-account-read"
+import { decodeSaved, encodeSaved, type Saved } from "@/lib/counter/adapters/ingredient-saved-json"
 import { prisma } from "@/lib/prisma"
 import {
   COST_CANDIDATE_WINDOW,
@@ -256,38 +258,30 @@ export function priceMoveWindows(asOf: Date): { day: Date; since: Date; volumeSi
 }
 
 /**
- * What a move set looks like after a trip through Redis: JSON has no Map and
- * no Date. `revivePriceMoves` is the only way back, and it is exact — the
- * dates are ISO strings of the same instants.
+ * What a move set looks like after a trip through Redis: JSON has no Map, no
+ * Date, no NaN or ±Infinity and no -0 — and -0 is real: a price below its
+ * baseline with nothing bought in `VOLUME_DAYS` has `impact30` = (negative) ×
+ * 0. The set is stored as entries through `ingredient-saved-json`, which tags
+ * Dates and those numbers, so `revivePriceMoves` hands back exactly what the
+ * query built. (The two-minute cache this replaced stored plain JSON, so a hit
+ * turned -0 into 0 and would have turned a NaN into null.)
  */
 type StoredPriceMoves = {
-  moves: Array<[string, PriceMove]>
+  moves: Saved
   unpriceable: number
   totalCanonicals: number
 }
 
-const reviveReading = (r: PricedReading): PricedReading => ({ ...r, at: new Date(r.at) })
-
 function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
   return {
-    moves: new Map(
-      stored.moves.map(([id, m]) => [
-        id,
-        {
-          ...m,
-          latestAt: new Date(m.latestAt),
-          setAside: m.setAside.map(reviveReading),
-          readings: m.readings.map(reviveReading),
-        },
-      ]),
-    ),
+    moves: new Map(decodeSaved<Array<[string, PriceMove]>>(stored.moves)),
     unpriceable: stored.unpriceable,
     totalCanonicals: stored.totalCanonicals,
   }
 }
 
-/** Seconds a move set is kept. Short: it also depends on matches and units no invoice write touches. */
-export const PRICE_MOVES_TTL = 120
+/** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
+export const PRICE_MOVES_LOAD = "price-moves:v2"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 
@@ -295,36 +289,49 @@ const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMov
  * Every canonical ingredient's move, for one account (and optionally some stores).
  *
  * Ingredients, Prices, COGS, an ingredient's page and the Ask brief each
- * reloaded this: 120 days of invoice lines every time. It is now saved for
- * `PRICE_MOVES_TTL` seconds under the same tags every invoice-derived read
- * carries (`invoices`, `account:<id>`), which every invoice write already
- * busts; the writers that rematch a line or change an ingredient's unit
- * (`confirmSkuMatch`, merge, pack definition, create) bust them too. The key
- * names the account, the stores, the ingredients and the business day the
- * windows are anchored on, so one account's moves are never served to another.
- * Within one render the stored value is shared, so two sections asking
- * read it once even with Redis off.
+ * reloaded this: 120 days of invoice lines every time. It is saved under the
+ * account, the build and the global generation (`savedAccountRead`), which is
+ * right because every table it reads is in `FIGURE_MODELS` and every in-app
+ * writer of them writes through the hooked Prisma client outside
+ * `withScopedWrites`, so the generation moves after each:
+ *
+ *   CanonicalIngredient   canonical-ingredient actions (create, merge, unit,
+ *                         pack definition), matching and auto-match, cost
+ *                         hydration (`recomputeCanonicalCost`)
+ *   IngredientSkuMatch    ingredient-match actions (`confirmSkuMatch`),
+ *                         auto-match persist, `canonical-ingredients.ts`
+ *   RecipeIngredient      the recipe actions, merge (the `recipes` count)
+ *   Invoice, InvoiceLineItem
+ *                         the invoice sync route, invoice actions and routes,
+ *                         ingredient matching (raw SQL counts as a figure write)
+ *
+ * The scoped writers (hourly Otter sync, Harri, the COGS sweep, screens)
+ * write none of them. The windows hang off the business day of `asOf`, so the
+ * key names that day, with the stores and the ingredients asked for; the
+ * account is in every saved key. Within one render the stored value is shared,
+ * so two sections asking read it once even with Redis off.
  */
 export async function loadPriceMoves(input: PriceMoveInput): Promise<PriceMoveSet> {
   const { accountId, storeIds, ingredientIds } = input
   const { day } = priceMoveWindows(input.asOf)
-  const key = `counter:price-moves:v1:${stableKey({
-    a: accountId,
+  const scope = stableKey({
     s: storeIds ? [...storeIds].sort() : null,
     i: ingredientIds ? [...ingredientIds].sort() : null,
     d: day,
-  })}`
+  })
+  const memoKey = `${accountId}:${scope}`
   const memo = priceMovesThisRequest()
-  let shared = memo.get(key)
+  let shared = memo.get(memoKey)
   if (!shared) {
-    shared = cached(key, PRICE_MOVES_TTL, ["invoices", `account:${accountId}`], async () => {
+    shared = savedAccountRead(`${PRICE_MOVES_LOAD}:${scope}`, accountId, async () => {
       const set = await loadPriceMovesUncached(input)
-      return { moves: [...set.moves], unpriceable: set.unpriceable, totalCanonicals: set.totalCanonicals }
+      return { moves: encodeSaved([...set.moves]), unpriceable: set.unpriceable, totalCanonicals: set.totalCanonicals }
     })
-    memo.set(key, shared)
-    shared.catch(() => memo.delete(key))
+    memo.set(memoKey, shared)
+    shared.catch(() => memo.delete(memoKey))
   }
-  return revivePriceMoves(structuredClone(await shared))
+  // Revived per caller: each gets its own Map, objects and Dates.
+  return revivePriceMoves(await shared)
 }
 
 export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<PriceMoveSet> {

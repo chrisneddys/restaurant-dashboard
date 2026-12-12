@@ -151,8 +151,13 @@ describe("ingredients list · output unchanged", () => {
   })
 })
 
+// The page's reads are template literals; the usage counters' flush
+// (`cache-stats`) also calls `$queryRaw`, with a `Prisma.sql`, whenever its op
+// count comes up, which depends on how many saved reads ran before. Not ours.
+const rawTemplateCalls = () => asMock(prisma.$queryRaw).mock.calls.filter((c) => Array.isArray(c[0]))
+
 const rawCalls = (needle: string) =>
-  asMock(prisma.$queryRaw).mock.calls.filter((c) => (c[0] as TemplateStringsArray).join("?").includes(needle)).length
+  rawTemplateCalls().filter((c) => (c[0] as TemplateStringsArray).join("?").includes(needle)).length
 
 describe("ingredients list · saved reads", () => {
   it("a hit prints what the miss printed (and what it printed before); only the catalogue counts run again", async () => {
@@ -161,11 +166,11 @@ describe("ingredients list · saved reads", () => {
     const before = JSON.parse(readFileSync(FIXTURE, "utf8"))
 
     const miss = await render(null)
-    const ran = asMock(prisma.$queryRaw).mock.calls.length
+    const ran = rawTemplateCalls().length
     expect(ran).toBe(8)
     const hit = await render(null)
     // One query on a repeat view: `recent` counts from this instant.
-    expect(asMock(prisma.$queryRaw).mock.calls.length).toBe(ran + 1)
+    expect(rawTemplateCalls().length).toBe(ran + 1)
     expect(rawCalls('FILTER (WHERE "createdAt"')).toBe(2)
     expect(miss).toEqual(before.all)
     expect(hit).toEqual(miss)
@@ -180,17 +185,18 @@ describe("ingredients list · saved reads", () => {
     redisState.client = redis
     await render(null)
     const keys = redis.saved()
-    expect(keys).toHaveLength(3)
+    // The moves are `loadPriceMoves`'s own saved entry (faked here; its key is
+    // tested in price-move-cache.test.ts), so this page saves two payloads.
+    expect(keys).toHaveLength(2)
     for (const k of keys) expect(k).toContain("acct_ours")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain("s=all")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain(new Date(Date.UTC(2026, 7, 1)).toISOString())
-    expect(keys.find((k) => k.includes("ingredients-moves:v1"))).toContain("s=all")
     expect(keys.find((k) => k.includes("ingredients-modifiers:v1"))).toContain("s=[store_a,store_b]")
     await render("store_a")
-    expect(redis.saved()).toHaveLength(6)
-    // Another range is another main payload and modifier read; the moves are the day's.
+    expect(redis.saved()).toHaveLength(4)
+    // Another range is another main payload and modifier read.
     await awaitSections(getIngredientsSectionPromises({ ...input(null), range: { start: new Date(2026, 7, 2), end: new Date(2026, 7, 26) } }))
-    expect(redis.saved()).toHaveLength(8)
+    expect(redis.saved()).toHaveLength(6)
   })
 
   it("an accepted match (a write the hook sees) shows at once", async () => {
@@ -214,11 +220,11 @@ describe("ingredients list · saved reads", () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
-    const ran = asMock(prisma.$queryRaw).mock.calls.length
+    const ran = rawTemplateCalls().length
     await bumpDays(["2026-08-12"])
     await render(null)
     expect(rawCalls("OtterOrderSubItem")).toBe(2)
     // The modifier read and the live counts.
-    expect(asMock(prisma.$queryRaw).mock.calls.length).toBe(ran + 2)
+    expect(rawTemplateCalls().length).toBe(ran + 2)
   })
 })

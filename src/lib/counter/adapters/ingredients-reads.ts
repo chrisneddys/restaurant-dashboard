@@ -3,8 +3,7 @@ import { stableKey } from "@/lib/cache/cached"
 import { savedAccountRead } from "@/lib/cache/saved-account-read"
 import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { decodeSaved, encodeSaved } from "@/lib/counter/adapters/ingredient-saved-json"
-import { businessDay } from "@/lib/counter/business-date"
-import { loadPriceMovesUncached, type PriceMove } from "@/lib/counter/price-move"
+import { loadPriceMoves, type PriceMove } from "@/lib/counter/price-move"
 import { PLAIN_WEEKS } from "@/lib/counter/ingredients-plain"
 
 /**
@@ -18,8 +17,8 @@ import { PLAIN_WEEKS } from "@/lib/counter/ingredients-plain"
  * |---------------------------------|------------------------------------------|-----------------------------|
  * | main (stores, days, range)      | InvoiceLineItem, Invoice, Store,         | global generation           |
  * |                                 | CanonicalIngredient, RecipeIngredient    |                             |
- * | moves (stores, LA day)          | CanonicalIngredient, IngredientSkuMatch, | global generation           |
- * |                                 | RecipeIngredient, InvoiceLineItem,       |                             |
+ * | moves (stores, LA day):         | CanonicalIngredient, IngredientSkuMatch, | global generation           |
+ * | `loadPriceMoves`'s own entry    | RecipeIngredient, InvoiceLineItem,       |                             |
  * |                                 | Invoice                                  |                             |
  * | modifiers (stores, range)       | OtterOrderSubItem, OtterOrderItem,       | the range's version (global |
  * |                                 | OtterOrder, OtterSubItemMapping, Recipe  | generation + day counters)  |
@@ -38,9 +37,8 @@ import { PLAIN_WEEKS } from "@/lib/counter/ingredients-plain"
  * NOW, which moves every millisecond. That is one indexed count over the
  * account's ingredients, and it stays live in the adapter.
  *
- * The price moves are read uncached inside their payload, for the reason in
- * `ingredient-reads.ts`: their own two-minute cache could hand back a value
- * older than the generation they would be saved under.
+ * The price moves are `loadPriceMoves`, which saves them itself under the
+ * same generation, so this file keeps no payload of its own for them.
  *
  * Every key carries the account (the tenancy boundary) and the store set
  * ("all" when the page is not store-scoped: then the spend reads every
@@ -239,13 +237,12 @@ export async function loadIngredientsMain(input: {
   return decodeSaved<IngredientsMain>(saved)
 }
 
-/** The saved moves' name in its key. Bump with any change to their payload. */
-export const INGREDIENTS_MOVES_LOAD = "ingredients-moves:v1"
-
 /**
  * Every canonical ingredient's price move (`@/lib/counter/price-move`), for
  * the account or the page's stores, as of today's business day. Entries in
- * the order the move set holds them.
+ * the order the move set holds them. `loadPriceMoves` saves the set itself
+ * under the global generation (keyed by account, stores and business day), so
+ * the Prices and COGS pages asking for the same stores read the same entry.
  */
 export async function loadIngredientsMoves(input: {
   accountId: string
@@ -254,12 +251,7 @@ export async function loadIngredientsMoves(input: {
   today: Date
 }): Promise<Map<string, PriceMove>> {
   const { accountId, storeIds, today } = input
-  const scope = stableKey({ s: storeIds === null ? "all" : [...storeIds].sort(), d: businessDay(today) })
-  const saved = await savedAccountRead(`${INGREDIENTS_MOVES_LOAD}:${scope}`, accountId, async () => {
-    const set = await loadPriceMovesUncached({ accountId, storeIds, asOf: today })
-    return encodeSaved({ moves: [...set.moves] })
-  })
-  return new Map(decodeSaved<{ moves: Array<[string, PriceMove]> }>(saved).moves)
+  return (await loadPriceMoves({ accountId, storeIds, asOf: today })).moves
 }
 
 /** The saved modifier volumes' name in its key. Bump with any change to their rows. */
