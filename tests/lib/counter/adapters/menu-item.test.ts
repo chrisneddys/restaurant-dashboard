@@ -60,17 +60,15 @@ const HOLLY = { id: "holly", name: "Hollywood", uberCommissionRate: 0.21, doorda
 const GLENDALE = { id: "gln", name: "Glendale", uberCommissionRate: 0.3, doordashCommissionRate: 0.25 }
 
 /**
- * `$queryRaw` is called four times in one `Promise.all`, in a fixed order:
- * channel rows, modifier rows, the name spread, and nothing else raw. This
- * answers them positionally.
+ * `$queryRaw` answers by query shape (`menu-item-reads.ts`): the per-name
+ * channel scan gets these rows as the burger's, with its slug; the modifier
+ * reads get nothing.
  */
 function rawAnswers(channelRows: unknown[]) {
-  const answers = [channelRows, [], [{ name: "Smash Burger", house: true, market: true }]]
-  let i = 0
-  vi.mocked(prisma.$queryRaw).mockImplementation((() => {
-    const next = answers[i] ?? []
-    i += 1
-    return Promise.resolve(next)
+  vi.mocked(prisma.$queryRaw).mockImplementation(((strings: TemplateStringsArray) => {
+    const sql = strings.join("?")
+    if (sql.includes(`"OtterOrderSubItem"`)) return Promise.resolve([])
+    return Promise.resolve(channelRows.map((r) => ({ name: "Smash Burger", slug: "smash-burger", ...(r as object) })))
   }) as never)
 }
 

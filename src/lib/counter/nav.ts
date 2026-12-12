@@ -272,6 +272,7 @@ export const MONITORING_TABS: readonly SubNavItem[] = [
   { label: "Ingredients", href: "/dashboard/admin/monitoring/ingredient-audit" },
   { label: "Activity", href: "/dashboard/admin/monitoring/activity" },
   { label: "Cache", href: "/dashboard/admin/monitoring/cache" },
+  { label: "Agents", href: "/dashboard/admin/monitoring/agents" },
 ] as const
 
 /**

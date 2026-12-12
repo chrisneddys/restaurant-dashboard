@@ -345,6 +345,56 @@ export function preferRecipeUnitReadings<T extends { cost: { unit: string } }>(
 }
 
 /**
+ * The orders every costing read sorts by, shared with `batchCanonicalCosts`
+ * so the detail page and the lists pick the same row. Each ends on a unique
+ * column, so a choice between rows never depends on the order Postgres
+ * happens to return them in (until 2026-12 none of these reads said).
+ *
+ * Invoice lines: newest invoice date first. Lines dated the same day (the
+ * column is a date) come from the invoice that reached us last first
+ * (`createdAt`), then by invoice id, then in line order on the invoice.
+ */
+export const INVOICE_LINE_ORDER = [
+  { invoice: { invoiceDate: "desc" } },
+  { invoice: { createdAt: "desc" } },
+  { invoice: { id: "desc" } },
+  { lineNumber: "asc" },
+  { id: "asc" },
+] satisfies Prisma.InvoiceLineItemOrderByWithRelationInput[]
+
+/**
+ * A canonical with several vendor SKU matches converts with the most recently
+ * confirmed one. (Several matches with different conversions is a data error;
+ * this only makes the outcome the same every time.)
+ */
+export const SKU_MATCH_ORDER = [
+  { confirmedAt: "desc" },
+  { id: "desc" },
+] satisfies Prisma.IngredientSkuMatchOrderByWithRelationInput[]
+
+/** Aliases newest first; see `newestAliasByStoreAndName`. */
+export const ALIAS_ORDER = [
+  { createdAt: "desc" },
+  { id: "desc" },
+] satisfies Prisma.IngredientAliasOrderByWithRelationInput[]
+
+/**
+ * Aliases keyed by `store::lowercased raw name`, from a list in `ALIAS_ORDER`.
+ * Two aliases can share a key (rawName is unique per store only as written,
+ * not lowercased); the newest one, first in the list, wins.
+ */
+export function newestAliasByStoreAndName<A extends { storeId: string; rawName: string }>(
+  aliases: A[],
+): Map<string, A> {
+  const out = new Map<string, A>()
+  for (const a of aliases) {
+    const key = `${a.storeId}::${a.rawName.toLowerCase()}`
+    if (!out.has(key)) out.set(key, a)
+  }
+  return out
+}
+
+/**
  * Resolve the unit cost of a canonical ingredient.
  *
  * Primary path: direct FK (InvoiceLineItem.canonicalIngredientId). Picks the
@@ -404,7 +454,7 @@ export async function getCanonicalIngredientCost(
           ...(asOf ? { invoiceDate: { lte: asOf } } : {}),
         },
       },
-      orderBy: { invoice: { invoiceDate: "desc" } },
+      orderBy: INVOICE_LINE_ORDER,
       select: {
         id: true,
         invoiceId: true,
@@ -471,7 +521,7 @@ export async function getCanonicalIngredientCost(
           invoice: buildInvoiceWhere(storeId),
           quantity: { not: 0 },
         },
-        orderBy: { invoice: { invoiceDate: "desc" } },
+        orderBy: INVOICE_LINE_ORDER,
         take: COST_HISTORY_WINDOW,
         select: lineSelect,
       })
@@ -485,7 +535,7 @@ export async function getCanonicalIngredientCost(
         invoice: buildInvoiceWhere(),
         quantity: { not: 0 },
       },
-      orderBy: { invoice: { invoiceDate: "desc" } },
+      orderBy: INVOICE_LINE_ORDER,
       take: COST_HISTORY_WINDOW,
       select: lineSelect,
     })
@@ -499,6 +549,7 @@ export async function getCanonicalIngredientCost(
     const vendorMatch = canonical?.recipeUnit
       ? await prisma.ingredientSkuMatch.findFirst({
           where: { canonicalIngredientId },
+          orderBy: SKU_MATCH_ORDER,
           select: { conversionFactor: true, fromUnit: true, toUnit: true },
         })
       : null
@@ -551,6 +602,7 @@ export async function getCanonicalIngredientCost(
   // Fallback: alias-based lookup for canonicals not yet FK-matched.
   const aliases = await prisma.ingredientAlias.findMany({
     where: { canonicalIngredientId },
+    orderBy: ALIAS_ORDER,
     select: {
       storeId: true,
       rawName: true,
@@ -570,7 +622,7 @@ export async function getCanonicalIngredientCost(
       },
       productName: { in: aliases.map((a) => a.rawName) },
     },
-    orderBy: { invoice: { invoiceDate: "desc" } },
+    orderBy: INVOICE_LINE_ORDER,
     take: 50,
     select: {
       id: true,
@@ -588,9 +640,7 @@ export async function getCanonicalIngredientCost(
 
   if (candidates.length === 0) return null
 
-  const aliasLookup = new Map(
-    aliases.map((a) => [`${a.storeId}::${a.rawName.toLowerCase()}`, a])
-  )
+  const aliasLookup = newestAliasByStoreAndName(aliases)
 
   for (const li of candidates) {
     if (!li.invoice.invoiceDate || !li.invoice.storeId) continue

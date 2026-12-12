@@ -18,6 +18,14 @@ vi.mock("@/lib/account-stores", () => ({
 vi.mock("@/app/actions/store/pnl-actions", () => ({
   getSalesAndCogsRow: vi.fn(async () => ({ totalSales: 0, cogsRow: [] })),
 }))
+// The saved load (`loadMenuProfit` in `adapters/menu-profit.ts`) checks the session the wrapped loads
+// would have checked; Redis is off, so it calls straight through.
+vi.mock("@/lib/cache/redis", () => ({ getRedis: () => null }))
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+vi.mock("@/lib/auth-scope", () => ({
+  getSession: vi.fn(async () => ({ user: { accountId: "acct_1", role: "OWNER" } })),
+}))
+vi.mock("@/lib/auth", () => ({ hasOwnerAccess: () => true }))
 vi.mock("@/lib/counter/statement", () => ({
   loadStatement: vi.fn(async () => ({ rows: [], grossSales: 0 })),
   rowValues: vi.fn(() => []),
@@ -39,6 +47,7 @@ describe("menu profit · window", () => {
       storeId: "holly",
       lookbackDays: 29,
       asOf: end,
+      withElasticity: false,
     })
   })
 })

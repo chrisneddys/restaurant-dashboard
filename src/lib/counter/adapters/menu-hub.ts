@@ -1,20 +1,26 @@
-import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, pct, plural } from "@/lib/counter/format"
 import { menuTab, navById, type SubNavItem } from "@/lib/counter/nav"
 import { comparisonWindows, rangeLabel as labelOf, toQueryBounds, type ComparisonId, type DateRange } from "@/lib/counter/date-range"
 import {
+  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { empty, mapReady, ready, type SectionData } from "@/lib/counter/section-data"
 import type { DonutSlice, FigureProps, MListRow, QueueItem } from "@/components/counter"
-import { getItemEconomics, menuMargin, type ItemEconomics, type MenuMargin } from "@/lib/counter/item-economics"
+import { menuMargin, type MenuMargin } from "@/lib/counter/item-economics"
 import { buildMenuPlain, type MenuPlain } from "@/lib/counter/menu-plain"
-import { batchRecipeCosts } from "@/lib/recipe-cost"
-import { loadAddOnUses } from "@/lib/counter/adapters/add-on-uses"
 import { addOnsOf, type AddOnRecipe, type AddOns } from "@/lib/counter/add-ons"
+import {
+  loadAddOnRecipes,
+  loadMenuBefore,
+  loadMenuNow,
+  menuHubSpan,
+  savedMenuHubRead,
+  type MenuNow,
+} from "@/lib/counter/adapters/menu-hub-reads"
 
 /**
  * The Menu hub — `P.menuhub` (`docs/counter/counter-prototype.html:7274`).
@@ -62,7 +68,7 @@ import { addOnsOf, type AddOnRecipe, type AddOns } from "@/lib/counter/add-ons"
  */
 
 /** One slice of the category ring, plus the count behind it. */
-interface MenuCategory {
+export interface MenuCategory {
   category: string
   items: number
 }
@@ -100,7 +106,7 @@ export interface MenuHubSections {
   addOns: SectionData<AddOns>
 }
 
-interface MenuHubInput {
+export interface MenuHubInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -126,33 +132,42 @@ const SLICE_COLOURS = [
 /** Slices drawn by name; the rest folded into one neutral wedge. */
 const NAMED_SLICES = 5
 
-interface MenuCounts {
-  items: number
-  categories: MenuCategory[]
-  /** Items the POS emitted under more than one category in the window. */
-  multiCategory: number
-  /** Items that are ONLY ever uncategorized — the real gap, not the duplicates. */
-  onlyUncategorized: number
-  unmappedItems: number
-  modifiers: number
-  unmappedModifiers: number
-  /** `menuMargin` — see `item-economics.ts`. */
-  menu: MenuMargin
-  /** Every item's economics in the range, for the plain answer's rankings. */
-  economics: ItemEconomics[]
+interface MenuCounts extends MenuNow {
   /** `menuMargin` over the comparison window(s), or null with none. */
   before: MenuMargin | null
   beforeLabel: string | null
 }
 
-async function loadMenuCounts(input: MenuHubInput): Promise<MenuCounts> {
+/**
+ * The range's bounds, the store set and the span every saved read is
+ * versioned over. One function, so the counts and the topping board key their
+ * reads on the same stores and days.
+ */
+async function scopeOf(input: MenuHubInput) {
   const { range, storeId, accountId } = input
   const { startDate, endDate } = toQueryBounds(range)
-
   // Scoped through the account first, the same rule `channel-mix.ts` states at
   // length: without it a null `storeId` would mean every store in the database.
   const stores = await getScopedStores(accountId, storeId ?? null)
-  if (stores.length === 0) {
+  const storeIds = stores.map((s) => s.id)
+  const windows = comparisonWindows(range, input.comparisonId ?? "prev")
+  const windowBounds = windows ? windows.map(toQueryBounds) : null
+  return {
+    accountId,
+    startDate,
+    endDate,
+    storeIds,
+    /** Sorted, for the keys: the same stores in another order are the same read. */
+    ids: [...storeIds].sort(),
+    windows,
+    windowBounds,
+    span: menuHubSpan(startDate, endDate, windowBounds),
+  }
+}
+
+async function loadMenuCounts(input: MenuHubInput): Promise<MenuCounts> {
+  const s = await scopeOf(input)
+  if (s.storeIds.length === 0) {
     return {
       items: 0,
       categories: [],
@@ -167,99 +182,34 @@ async function loadMenuCounts(input: MenuHubInput): Promise<MenuCounts> {
       beforeLabel: null,
     }
   }
-  const storeIds = stores.map((s) => s.id)
-  const where = { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate } }
 
-  // The comparison window(s), through the same economics function, so the
-  // kept share now and before are the one rule applied twice.
-  const windows = comparisonWindows(range, input.comparisonId ?? "prev")
-  const beforeP = windows
-    ? Promise.all(
-        windows.map((w) => {
-          const b = toQueryBounds(w)
-          return getItemEconomics({ accountId, storeIds, startDate: b.startDate, endDate: b.endDate })
-        }),
-      ).catch(() => null) // A failed earlier window drops the comparison, never today's figures.
+  // The comparison is its own saved read, so a failed earlier window drops the
+  // comparison — never today's figures — and is not saved as "no comparison".
+  const windowBounds = s.windowBounds
+  const beforeP = windowBounds
+    ? savedMenuHubRead("before", { a: s.accountId, ids: s.ids, w: windowBounds }, s.span, () =>
+        loadMenuBefore(s.accountId, s.storeIds, windowBounds),
+      )
+        .then((r) => r.before)
+        .catch(() => null)
     : Promise.resolve(null)
 
-  const [sold, mods, mappedItems, mappedMods, economics, beforeAll] = await Promise.all([
-    prisma.otterMenuItem.findMany({
-      where: { ...where, isModifier: false },
-      select: { itemName: true, category: true },
-      distinct: ["itemName", "category"],
-    }),
-    prisma.otterMenuItem.findMany({
-      where: { ...where, isModifier: true },
-      select: { itemName: true },
-      distinct: ["itemName"],
-    }),
-    prisma.otterItemMapping.findMany({
-      where: { storeId: { in: storeIds } },
-      select: { otterItemName: true },
-    }),
-    prisma.otterSubItemMapping.findMany({
-      where: { storeId: { in: storeIds } },
-      select: { otterSubItemName: true },
-    }),
-    getItemEconomics({ accountId, storeIds, startDate, endDate }),
+  const [now, before] = await Promise.all([
+    savedMenuHubRead("counts", { a: s.accountId, ids: s.ids, from: s.startDate, to: s.endDate }, s.span, () =>
+      loadMenuNow(s.accountId, s.storeIds, s.startDate, s.endDate),
+    ),
     beforeP,
   ])
-  const beforeItems = beforeAll ? beforeAll.flatMap((e) => [...e.items.values()]) : []
-  const before = beforeAll && beforeItems.length > 0 ? menuMargin(beforeItems) : null
-
-  const mappedItemNames = new Set(mappedItems.map((m) => m.otterItemName))
-  const mappedModNames = new Set(mappedMods.map((m) => m.otterSubItemName))
-
-  // One row per (itemName, category), so an item sold under two categories is
-  // one item and two category rows. The item COUNT dedupes by name; the ring
-  // counts what each category carries.
-  const names = new Set(sold.map((s) => s.itemName))
-  const byCategory = new Map<string, Set<string>>()
-  for (const s of sold) {
-    // A blank category is "Uncategorized" and is drawn as its own slice, never
-    // folded away — measured, it is the SECOND largest category on this menu
-    // at 11 of 61 items, and a ring that hides its own biggest data gap is
-    // decoration rather than a reading.
-    const key = s.category?.trim() ? s.category : "Uncategorized"
-    const set = byCategory.get(key) ?? new Set<string>()
-    set.add(s.itemName)
-    byCategory.set(key, set)
-  }
-
-  // 7 items in the measured window carry two categories, and FIVE of those
-  // pair a real category with "Uncategorized" — the POS emits the same item
-  // sometimes with a category and sometimes without. So the Uncategorized
-  // slice is not 11 uncategorised items; it is 11 rows, six of which are the
-  // only home their item has. Both numbers go in the note, because "11 items
-  // have no category" would overstate the gap by nearly half.
-  const catsPerItem = new Map<string, Set<string>>()
-  for (const s of sold) {
-    const key = s.category?.trim() ? s.category : "Uncategorized"
-    const set = catsPerItem.get(s.itemName) ?? new Set<string>()
-    set.add(key)
-    catsPerItem.set(s.itemName, set)
-  }
-  const multiCategory = [...catsPerItem.values()].filter((v) => v.size > 1).length
-  const onlyUncategorized = [...catsPerItem.values()].filter(
-    (v) => v.size === 1 && v.has("Uncategorized"),
-  ).length
 
   return {
-    items: names.size,
-    multiCategory,
-    onlyUncategorized,
-    categories: [...byCategory.entries()]
-      .map(([category, set]) => ({ category, items: set.size }))
-      .sort((a, b) => b.items - a.items || a.category.localeCompare(b.category)),
-    unmappedItems: [...names].filter((n) => !mappedItemNames.has(n)).length,
-    modifiers: mods.length,
-    unmappedModifiers: mods.filter((m) => !mappedModNames.has(m.itemName)).length,
-    menu: economics.menu,
-    economics: [...economics.items.values()],
+    ...now,
     before,
-    beforeLabel: windows === null ? null : windows.length === 1 ? labelOf(windows[0], "custom") : "the same weekday, 4 weeks",
+    beforeLabel:
+      s.windows === null ? null : s.windows.length === 1 ? labelOf(s.windows[0], "custom") : "the same weekday, 4 weeks",
   }
 }
+
+export { blendedMargin } from "@/lib/counter/blended-margin"
 
 function headline(c: MenuCounts): MenuHubHeadline {
   const margin = c.menu.marginPct
@@ -450,34 +400,13 @@ function categories(c: MenuCounts, rangeLabel: string): MenuCategoriesSection {
 async function loadAddOnInputs(
   input: MenuHubInput,
 ): Promise<{ recipes: AddOnRecipe[]; unmappedUses: number }> {
-  const { range, storeId, accountId } = input
-  const { startDate, endDate } = toQueryBounds(range)
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  const storeIds = stores.map((s) => s.id)
-  const [recipes, costs, uses] = await Promise.all([
-    prisma.recipe.findMany({
-      where: { accountId },
-      select: { id: true, itemName: true, category: true, _count: { select: { ingredients: true } } },
-    }),
-    batchRecipeCosts(accountId),
-    loadAddOnUses(storeIds, startDate, endDate),
-  ])
-  return {
-    recipes: recipes.map((r) => {
-      const c = costs.get(r.id)
-      return {
-        id: r.id,
-        name: r.itemName,
-        category: r.category,
-        lines: r._count.ingredients,
-        cost: c ? c.totalCost : null,
-        partial: c?.partial ?? false,
-        emptyWalk: c?.emptyWalk ?? false,
-        uses: uses.byRecipe.get(r.id) ?? 0,
-      }
-    }),
-    unmappedUses: uses.unmapped,
-  }
+  const s = await scopeOf(input)
+  // No stores: the board renders empty off the counts and never reads this.
+  // Not saved, so an empty store set cannot share a key with anything.
+  if (s.storeIds.length === 0) return loadAddOnRecipes(s.accountId, s.storeIds, s.startDate, s.endDate)
+  return savedMenuHubRead("addons", { a: s.accountId, ids: s.ids, from: s.startDate, to: s.endDate }, s.span, () =>
+    loadAddOnRecipes(s.accountId, s.storeIds, s.startDate, s.endDate),
+  )
 }
 
 export function getMenuHubSectionPromises(
@@ -553,3 +482,9 @@ export function getMenuHubSectionPromises(
   }
 }
 
+export async function getMenuHubSections(
+  input: MenuHubInput,
+  rangeLabel: string,
+): Promise<MenuHubSections> {
+  return awaitSections(getMenuHubSectionPromises(input, rangeLabel))
+}

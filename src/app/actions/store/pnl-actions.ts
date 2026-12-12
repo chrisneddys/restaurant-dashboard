@@ -6,7 +6,11 @@ import { getSession } from "@/lib/auth-scope"
 import { cache } from "react"
 import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
-import { FOOD_COST_ROWS } from "@/lib/counter/food-cost-scope"
+import {
+  FOOD_COST_ROWS,
+  PACKAGING_CATEGORY,
+  PACKAGING_IN_FOOD_COST,
+} from "@/lib/counter/food-cost-scope"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import {
   buildPeriods,
@@ -24,7 +28,7 @@ import {
   type Period,
 } from "@/lib/pnl"
 import type { UnmappedMenuItem } from "@/types/cogs"
-import { CogsStatus } from "@/generated/prisma/client"
+import { CogsStatus, Prisma } from "@/generated/prisma/client"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
@@ -215,21 +219,27 @@ function periodIndexer(periods: Period[]): (d: Date) => number {
   }
 }
 
+/**
+ * Everything the statement takes from the `DailyCogsItem` rows EXCEPT the food
+ * cost dollars, which come from `foodCostValues` (summed in the database, see
+ * `loadDailyFoodCost`). It used to return `cogsValues` too, added up here in
+ * whatever order the unordered `findMany` returned the rows, so the last bit of
+ * the food line could move between two reads of the same rows; and Menu profit
+ * added its own copy of those rows the same way. Both now read the one sum.
+ */
 function summarizeDailyCogs(rows: DailyCogsRow[], periods: Period[]): {
-  cogsValues: number[]
   unmappedItems: UnmappedMenuItem[]
   missingCostItems: UnmappedMenuItem[]
   rowCountPerPeriod: number[]
   /**
    * Per period, the sales on rows whose food cost is NOT fully in
-   * `cogsValues`: UNMAPPED (no recipe, $0 counted) and MISSING_COST or partly costed
+   * the food line: UNMAPPED (no recipe, $0 counted) and MISSING_COST or partly costed
    * rows (only the priced ingredients counted). The food line reads low by the cost of these.
    */
   uncostedSales: number[]
   /** `YYYY-MM-DD` days with at least one row in range. */
   daysWithRows: Set<string>
 } {
-  const cogsValues = periods.map(() => 0)
   const rowCountPerPeriod = periods.map(() => 0)
   const uncostedSales = periods.map(() => 0)
   const daysWithRows = new Set<string>()
@@ -270,8 +280,6 @@ function summarizeDailyCogs(rows: DailyCogsRow[], periods: Period[]): {
       continue
     }
 
-    cogsValues[idx] += row.lineCost
-
     if (row.status === CogsStatus.MISSING_COST) {
       aggInto(missingCostAgg, row)
       uncostedSales[idx] += row.salesRevenue
@@ -287,7 +295,7 @@ function summarizeDailyCogs(rows: DailyCogsRow[], periods: Period[]): {
   const missingCostItems = Array.from(missingCostAgg.values()).sort(
     (a, b) => b.salesRevenue - a.salesRevenue
   )
-  return { cogsValues, unmappedItems, missingCostItems, rowCountPerPeriod, uncostedSales, daysWithRows }
+  return { unmappedItems, missingCostItems, rowCountPerPeriod, uncostedSales, daysWithRows }
 }
 
 /*
@@ -397,6 +405,123 @@ function loadCogsRows(accountId: string, storeIds: string[], start: Date, end: D
 }
 
 /**
+ * One store-day's food cost, added up in the database.
+ *
+ * `day` is the row's `@db.Date` as `YYYY-MM-DD`. `cost` is
+ * `SUM("lineCost"::numeric)` over that store-day's food-cost rows, sent back as
+ * text and read with `Number()`, which gives the nearest double to the exact
+ * decimal: one rounding per store-day, nothing that depends on row order.
+ */
+export interface DailyFoodCost {
+  storeId: string
+  day: string
+  cost: number
+}
+
+/**
+ * Food cost per (store, day), THE one source of every food-cost dollar in this
+ * file: the statement's COGS row (`getAllStoresPnL`, per store, per period,
+ * combined) and Menu profit's (`getSalesAndCogsRow`). Two pages reading it
+ * cannot disagree, and neither can two reads of the same rows.
+ *
+ * ## Why in the database
+ *
+ * `DailyCogsItem.lineCost` is a float8 (unitCost x qty, unrounded). The food
+ * line used to be those rows added in JS in the order an unordered `findMany`
+ * returned them, and float addition is not associative, so the same rows could
+ * total differently in the last bit from one read to the next. Here each
+ * `lineCost` is cast to `numeric` and summed there: numeric addition is exact,
+ * so the store-day total does not depend on the order Postgres meets the rows.
+ * It also means Menu profit reads one row per store-day instead of thousands.
+ *
+ * The cast is Postgres's own `float8 -> numeric`, which keeps 15 significant
+ * digits (`DBL_DIG`; checked on the production server, PG 17: `(0.1::float8 +
+ * 0.2::float8)::numeric` is `0.3`). That does not depend on any session
+ * setting, unlike `::text::numeric` (which follows `extra_float_digits`). On a
+ * cost of a few dollars it moves a row by at most ~1e-14: nothing a printed
+ * figure can show.
+ *
+ * ## Which rows: exactly the ones the food line always added
+ *
+ * - The account's own stores: `storeId = ANY(ids)` AND a join on "Store"
+ *   filtered by `accountId`, the same two conditions `loadCogsRows` applies.
+ * - Days `first..last` inclusive, compared as dates. A `Date` bound against a
+ *   `@db.Date` column is bound by its UTC calendar day, so this is the day set
+ *   `loadCogsRows` reads for the same bounds.
+ * - `FOOD_COST_ROWS`: Packaging is left out while `PACKAGING_IN_FOOD_COST` is
+ *   false, the same flag that builds that `where`.
+ * - Not UNMAPPED: the statement never added an UNMAPPED row's cost (some carry
+ *   a modifier-only one). COSTED and MISSING_COST rows both count, as before.
+ * - The `idx === -1` skip (a day outside every period) is applied by
+ *   `foodCostValues`, on the same `periodIndexer`, so it drops what it dropped.
+ *
+ * ## Order on the JS side
+ *
+ * The rows come back ordered by store then day, and `foodCostValues` adds a
+ * store's days into each period in day order, from zero; the combined line then
+ * adds stores in the store list's order, as it always has. Every addition left
+ * in JS therefore happens in one fixed order.
+ *
+ * ## Sharing within a render
+ *
+ * Read through `batchedDayRows` (its own group), so the statement and Menu
+ * profit asking in the same render, or several statement ranges, share one
+ * read cut back to each range's days. Always by whole days: the rows ARE days,
+ * so a range starting mid-day still cuts correctly from a wider read (and the
+ * period lookup drops what falls outside its periods, as it did).
+ */
+export function loadDailyFoodCost(
+  accountId: string,
+  storeIds: string[],
+  start: Date,
+  end: Date,
+): Promise<DailyFoodCost[]> {
+  const read = async (r: { first: string; last: string }): Promise<DailyFoodCost[]> => {
+    const rows = await prisma.$queryRaw<Array<{ storeId: string; day: string; cost: string }>>(Prisma.sql`
+      SELECT d."storeId" AS "storeId",
+             to_char(d."date", 'YYYY-MM-DD') AS "day",
+             SUM(d."lineCost"::numeric)::text AS "cost"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE d."storeId" = ANY(${storeIds}::text[])
+        AND s."accountId" = ${accountId}
+        AND d."date" >= ${r.first}::date
+        AND d."date" <= ${r.last}::date
+        AND d."status" <> 'UNMAPPED'
+        ${PACKAGING_IN_FOOD_COST ? Prisma.empty : Prisma.sql`AND d."category" <> ${PACKAGING_CATEGORY}`}
+      GROUP BY d."storeId", d."date"
+      ORDER BY d."storeId", d."date"`)
+    return rows.map((row) => ({ storeId: row.storeId, day: row.day, cost: Number(row.cost) }))
+  }
+  return batchedDayRows({
+    group: `pnl-food-cost|${accountId}|${[...storeIds].sort().join(",")}`,
+    range: { first: utcDay(start), last: utcDay(end) },
+    load: read,
+    dayOf: (row) => row.day,
+  })
+}
+
+/**
+ * One store's food cost per period, from `loadDailyFoodCost`: each day goes to
+ * the period `periodIndexer` puts it in (a day outside every period is
+ * skipped, as a row was), and a period's days are added in day order from
+ * zero. Positive; `computeStorePnL` stores the COGS row negative.
+ */
+function foodCostValues(days: DailyFoodCost[], storeId: string, periods: Period[]): number[] {
+  const values = periods.map(() => 0)
+  const indexOf = periodIndexer(periods)
+  const mine = days
+    .filter((d) => d.storeId === storeId)
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+  for (const d of mine) {
+    const idx = indexOf(dayStart(d.day))
+    if (idx === -1) continue
+    values[idx] += d.cost
+  }
+  return values
+}
+
+/**
  * Net Sales per period, and nothing else.
  *
  * Several pages need only the statement's Net Sales row by day (SPLH, the
@@ -502,6 +627,10 @@ export async function getNetSalesByPeriod(input: {
  * over stores) and its COGS row (each store's `-cogsValues`, summed over
  * stores per period): `cogsRow` is that row, so the caller keeps its own
  * `-sum` and gets the number it always got. `storeId` null means every store.
+ *
+ * The food cost comes from `loadDailyFoodCost`, the statement's own source for
+ * that row: one row per store-day summed in the database, not every
+ * `DailyCogsItem` row.
  */
 export async function getSalesAndCogsRow(input: {
   startDate: Date
@@ -521,9 +650,9 @@ export async function getSalesAndCogsRow(input: {
   const storeIds = stores.map((s) => s.id)
   const start = periods[0].startDate
   const end = periods[periods.length - 1].endDate
-  const [summaries, cogsRows] = await Promise.all([
+  const [summaries, foodCost] = await Promise.all([
     loadSummaryRows(accountId, storeIds, start, end),
-    loadCogsRows(accountId, storeIds, start, end),
+    loadDailyFoodCost(accountId, storeIds, start, end),
   ])
   const sumsBy = <R extends { storeId: string }>(rows: R[]) => {
     const m = new Map<string, R[]>()
@@ -535,14 +664,13 @@ export async function getSalesAndCogsRow(input: {
     return m
   }
   const sumsByStore = sumsBy(summaries)
-  const cogsByStore = sumsBy(cogsRows)
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
   const perStore = stores.map((store) => {
     const net = bucketSummariesByPeriod(sumsByStore.get(store.id) ?? [], periods).map((rows) =>
       salesRowValues(rows).reduce((a, b) => a + b, 0),
     )
-    const cogs = summarizeDailyCogs(cogsByStore.get(store.id) ?? [], periods).cogsValues
+    const cogs = foodCostValues(foodCost, store.id, periods)
     return { gross: sum(net), cogsRow: cogs.map((v) => -v) }
   })
   return {
@@ -591,7 +719,10 @@ export async function getAllStoresPnL(input: {
     // `pnl5:` since 2026-11-04: periods carry laborMissingDays.
     // `pnl7:` since 2026-11-19 (partly costed rows count as uncosted): periods carry laborEstimatedDays,
     // cogsMissingDays and uncostedSales.
-    `pnl7:account:${accountId}:${stableKey({
+    // `pnl8:` since 2026-12-11: the food line is summed in the database
+    // (`loadDailyFoodCost`), exact and order-independent, so it can differ from
+    // a pnl7 entry in its last bits; the two must not be mixed.
+    `pnl8:account:${accountId}:${stableKey({
       s: input.startDate.toISOString(),
       e: input.endDate.toISOString(),
       g: input.granularity,
@@ -648,7 +779,7 @@ export async function getAllStoresPnL(input: {
     const overallStart = periods[0].startDate
     const overallEnd = periods[periods.length - 1].endDate
 
-    // The five loads below are independent of each other: each needs only the
+    // The six loads below are independent of each other: each needs only the
     // store list and the overall bounds. They were awaited one after another,
     // which put five database round trips in a row on every rollup miss; this
     // rollup is the base of Overview, P&L, Analytics, Labor, COGS and Decisions.
@@ -668,7 +799,7 @@ export async function getAllStoresPnL(input: {
     const readFees = (startDate: Date, endDate: Date) =>
       loadOrderFeeGroups({ accountId, storeIds, startDate, endDate })
 
-    const [allSummaries, allFeeGroups, allCogsRows, allFixedExpenses, laborCost] = await Promise.all([
+    const [allSummaries, allFeeGroups, allCogsRows, allFixedExpenses, laborCost, foodCost] = await Promise.all([
       loadSummaryRows(accountId, storeIds, overallStart, overallEnd),
       wholeDays
         ? batchedDayRows({
@@ -690,6 +821,10 @@ export async function getAllStoresPnL(input: {
         startDate: overallStart,
         endDate: overallEnd,
       }),
+      // The food line's dollars, summed in the database: the same sums Menu
+      // profit reads (see `loadDailyFoodCost`). The row read above still feeds
+      // the gap lists, counts and uncosted sales.
+      loadDailyFoodCost(accountId, storeIds, overallStart, overallEnd),
     ])
     const feeGroupsByStore = new Map<string, OrderFeeGroup[]>()
     for (const g of allFeeGroups) {
@@ -740,7 +875,7 @@ export async function getAllStoresPnL(input: {
         bucketed,
         periods,
         store,
-        cogsValues: storeCogs.cogsValues,
+        cogsValues: foodCostValues(foodCost, store.id, periods),
         harriLaborByPeriod,
         customFixedExpenses: toCustomFixedExpenses(expensesByStore.get(store.id) ?? []),
         commission: bucketCommission(

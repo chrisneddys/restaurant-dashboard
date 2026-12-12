@@ -1,13 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
-import { unitsSold } from "@/lib/inventory/usage-math"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import {
-  CHANNEL_FOR_PLATFORM,
-  HOUSE_PLATFORMS,
-  commissionRateFor,
-} from "@/lib/counter/channel-mix"
+import { CHANNEL_FOR_PLATFORM, commissionRateFor } from "@/lib/counter/channel-mix"
 import { channelById, type ChannelId } from "@/lib/counter/channels"
 import { buildItemPlain, type ItemPlain } from "@/lib/counter/menu-item-plain"
 import { loadOrderFeeGroups, totalCommission } from "@/lib/counter/commission"
@@ -15,6 +10,7 @@ import {
   discountShare,
 } from "@/lib/counter/item-discounts"
 import { getItemEconomics } from "@/lib/counter/item-economics"
+import { loadItemSales, slugOf } from "@/lib/counter/adapters/menu-item-reads"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
   awaitSections,
@@ -176,19 +172,12 @@ interface MenuItemInput {
   accountId: string
 }
 
-/** Modifiers listed under "Behind it" before the row stops naming them. */
-const MAX_MODIFIERS = 6
-
 /**
- * The same slug the catalog table builds its links from. Not injective in
- * principle; in practice this menu's sixty-one names produce sixty-one slugs,
- * and a collision resolves to the better-selling item rather than a 404.
+ * The same slug the catalog table builds its links from, now owned by the
+ * reads module (`../menu-item-reads`) that resolves it. Re-exported because
+ * other adapters build links to this page with it.
  */
-export const slugOf = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+export { slugOf }
 
 interface ItemData {
   name: string
@@ -239,42 +228,33 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
   const storeIds = stores.map((s) => s.id)
   if (storeIds.length === 0) return null
 
-  const where = { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate } }
-
-  // The slug is resolved against what actually SOLD in the window, because
-  // that is what every other figure on this page is scoped to. An item that
-  // sold nothing here has no page here.
-  const sold = await prisma.otterMenuItem.findMany({
-    where: { ...where, isModifier: false },
-    select: {
-      itemName: true,
-      category: true,
-      date: true,
-      fpQuantitySold: true,
-      tpQuantitySold: true,
-      fpTotalSales: true,
-      tpTotalSales: true,
-    },
+  // Neither of the next two needs the item, so neither waits for it (query
+  // rule 4). The `.catch` only marks them handled in case the item read throws
+  // first; awaiting them below still throws their own error.
+  //
+  // The picker's options. Every recipe on the account, not only the sellable
+  // ones: an item can legitimately map to a component recipe, and hiding
+  // those would make some mappings impossible to express here.
+  const recipesP = prisma.recipe.findMany({
+    where: { accountId },
+    select: { id: true, itemName: true },
+    orderBy: { itemName: "asc" },
   })
-  const mine = sold.filter((r) => slugOf(r.itemName) === slug)
-  if (mine.length === 0) return null
-  const name = mine[0].itemName
+  const feeGroupsP = loadOrderFeeGroups({ accountId, storeIds, startDate, endDate })
+  recipesP.catch(() => undefined)
+  feeGroupsP.catch(() => undefined)
 
-  const daily = new Map<string, number>()
-  const categories = new Set<string>()
-  let qty = 0
-  let revenue = 0
-  for (const r of mine) {
-    const q = unitsSold(r)
-    qty += q
-    revenue += Number(r.fpTotalSales ?? 0) + Number(r.tpTotalSales ?? 0)
-    categories.add(r.category?.trim() ? r.category.trim() : "Uncategorized")
-    const key = r.date.toISOString().slice(0, 10)
-    daily.set(key, (daily.get(key) ?? 0) + q)
-  }
+  // Every Otter-feed figure on the page, folded and saved (`menu-item-reads.ts`
+  // says what is in it and what invalidates it). The slug is resolved there,
+  // against what actually SOLD in the window; an item that sold nothing here
+  // has no page here.
+  const { item: sales } = await loadItemSales({ accountId, storeIds, slug, startDate, endDate })
+  if (sales === null) return null
+  const { name, modifierRows, channelRows } = sales
 
-  const [economics, mapping, channelRows, modifierRows, feeCount, nameSpread, recipeList] =
-    await Promise.all([
+  // Live, not saved: the mapping actions bust no Redis tag, and this page is
+  // where the mapping is made, so a saved answer would contradict the click.
+  const [economics, mapping, mappedModifierRows, recipeList, feeGroups] = await Promise.all([
     // Plate cost, discount and margin — the shared definition, the same
     // figures the catalog row for this item prints. COSTED rows only: this
     // summed every status, so units sold while the item was unmapped pulled
@@ -284,78 +264,21 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
       where: { storeId: { in: storeIds }, otterItemName: name },
       select: { recipeId: true },
     }),
-    // Grouped by STORE as well as platform, because the commission rate is a
-    // per-store contract (`Store.uberCommissionRate`, `doordashCommissionRate`)
-    // and two stores on one account can hold different ones. Summing the
-    // platform first and applying one rate afterwards would price this item's
-    // commission at whichever store happened to be first.
-    prisma.$queryRaw<{ storeId: string; platform: string; qty: number; revenue: number }[]>`
-      SELECT o."storeId" AS "storeId",
-             o."platform" AS platform,
-             SUM(i."quantity")::float AS qty,
-             SUM(i."price" * i."quantity")::float AS revenue
-      FROM "OtterOrderItem" i
-      JOIN "OtterOrder" o ON o."id" = i."orderId"
-      WHERE o."storeId" = ANY(${storeIds})
-        AND o."referenceTimeLocal" BETWEEN ${startDate} AND ${endDate}
-        AND i."name" = ${name}
-      GROUP BY o."storeId", o."platform"`,
-    prisma.$queryRaw<{ name: string; qty: number; revenue: number }[]>`
-      SELECT s."name" AS name,
-             SUM(s."quantity")::float AS qty,
-             SUM(s."price" * s."quantity")::float AS revenue
-      FROM "OtterOrderSubItem" s
-      JOIN "OtterOrderItem" i ON i."id" = s."orderItemId"
-      JOIN "OtterOrder" o ON o."id" = i."orderId"
-      WHERE o."storeId" = ANY(${storeIds})
-        AND o."referenceTimeLocal" BETWEEN ${startDate} AND ${endDate}
-        AND i."name" = ${name}
-      GROUP BY s."name"
-      ORDER BY 2 DESC
-      LIMIT ${MAX_MODIFIERS}`,
-    prisma.otterOrder.count({
-      where: {
-        storeId: { in: storeIds },
-        referenceTimeLocal: { gte: startDate, lte: endDate },
-        commission: { not: 0 },
-      },
-    }),
-    // Every item name in the window with the two facts that matter: whether
-    // it ever sold in-house and whether it ever sold on a marketplace. One
-    // grouped scan, and it is what tells this page that a name showing three
-    // marketplace channels is not the whole story.
-    prisma.$queryRaw<{ name: string; house: boolean; market: boolean }[]>`
-      SELECT i."name" AS name,
-             bool_or(o."platform" = ANY(${HOUSE_PLATFORMS as string[]})) AS house,
-             bool_or(NOT (o."platform" = ANY(${HOUSE_PLATFORMS as string[]}))) AS market
-      FROM "OtterOrderItem" i
-      JOIN "OtterOrder" o ON o."id" = i."orderId"
-      WHERE o."storeId" = ANY(${storeIds})
-        AND o."referenceTimeLocal" BETWEEN ${startDate} AND ${endDate}
-      GROUP BY i."name"`,
-    // The picker's options. Every recipe on the account, not only the sellable
-    // ones: an item can legitimately map to a component recipe, and hiding
-    // those would make some mappings impossible to express here.
-    prisma.recipe.findMany({
-      where: { accountId },
-      select: { id: true, itemName: true },
-      orderBy: { itemName: "asc" },
-    }),
+    modifierRows.length === 0
+      ? Promise.resolve([] as { otterSubItemName: string }[])
+      : prisma.otterSubItemMapping.findMany({
+          where: {
+            storeId: { in: storeIds },
+            otterSubItemName: { in: modifierRows.map((m) => m.name) },
+          },
+          select: { otterSubItemName: true },
+        }),
+    recipesP,
+    feeGroupsP,
   ])
   const econ = economics.items.get(name) ?? null
   const discount = economics.discounts.get(name) ?? null
-
-  const mappedModifiers = new Set(
-    (
-      await prisma.otterSubItemMapping.findMany({
-        where: {
-          storeId: { in: storeIds },
-          otterSubItemName: { in: modifierRows.map((m) => m.name) },
-        },
-        select: { otterSubItemName: true },
-      })
-    ).map((m) => m.otterSubItemName),
-  )
+  const mappedModifiers = new Set(mappedModifierRows.map((m) => m.otterSubItemName))
 
   // Channels the map does not name are LEFT OUT, not folded into house — the
   // rule `channel-mix.ts` states: folding a marketplace into the house channel
@@ -365,7 +288,6 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
     { qty: number; revenue: number; discount: number; commission: number | null }
   >()
   const ratesByStore = new Map(stores.map((st) => [st.id, st]))
-  const feeGroups = await loadOrderFeeGroups({ accountId, storeIds, startDate, endDate })
   /*
    * The rate this store's marketplace ACTUALLY took on this channel over the
    * range — the one commission function's total (recorded fees plus the
@@ -422,12 +344,12 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
 
   return {
     name,
-    categories: [...categories].sort(),
-    qty,
-    revenue,
+    categories: sales.categories,
+    qty: sales.qty,
+    revenue: sales.revenue,
     discountShare: econ?.discountShare ?? discountShare(discount),
     dealRunning: econ?.dealRunning ?? false,
-    daily: [...daily.entries()].sort().map(([date, q]) => ({ date, qty: q })),
+    daily: sales.daily,
     plateCost: econ?.plateCost ?? null,
     // Over what was COLLECTED: on a BOGO the rung-up revenue is twice the money.
     margin: econ?.marginPct ?? null,
@@ -443,9 +365,9 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
       revenue: Number(m.revenue),
       mapped: mappedModifiers.has(m.name),
     })),
-    feesRecorded: feeCount > 0,
-    namesOnBoth: nameSpread.filter((r) => r.house && r.market).length,
-    namesTotal: nameSpread.length,
+    feesRecorded: sales.feesRecorded,
+    namesOnBoth: sales.namesOnBoth,
+    namesTotal: sales.namesTotal,
     recipes: recipeList.map((r) => ({ id: r.id, name: r.itemName })),
   }
 }

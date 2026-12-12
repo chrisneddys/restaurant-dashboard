@@ -105,6 +105,13 @@ export async function getMenuEngineering(input: {
   /** Items with fewer than this many units in the window are excluded so the
    * classifier doesn't drown in long-tail noise. */
   minSoldQty?: number
+  /**
+   * Read the nightly elasticity fits onto the rows. Default true. A caller
+   * that prints neither `elasticity` nor `elasticityConfidence` (Menu profit,
+   * which saves them as null) passes false and skips the read; the rows then
+   * carry null in both, and every other field is unchanged.
+   */
+  withElasticity?: boolean
 }): Promise<GetMenuEngineeringResult | null> {
   const session = await getCachedSession()
   const user = session?.user ?? null
@@ -154,16 +161,18 @@ export async function getMenuEngineering(input: {
     }),
     // `otterItemSkuId` is populated with the Otter item name (see
     // ml/elasticity/menu_item.py), so it joins straight onto these rows.
-    prisma.menuItemElasticity.findMany({
-      where: { storeId: { in: storeIds } },
-      select: {
-        otterItemSkuId: true,
-        elasticity: true,
-        fitR2: true,
-        sampleSize: true,
-        pricePointCount: true,
-      },
-    }),
+    input.withElasticity === false
+      ? []
+      : prisma.menuItemElasticity.findMany({
+          where: { storeId: { in: storeIds } },
+          select: {
+            otterItemSkuId: true,
+            elasticity: true,
+            fitR2: true,
+            sampleSize: true,
+            pricePointCount: true,
+          },
+        }),
   ])
 
   // Mirrors the confidence rule the chat tool applies: no price variance means

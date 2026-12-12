@@ -19,12 +19,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("next-auth", () => ({
   getServerSession: vi.fn(async () => ({ user: { id: "u1", accountId: "acct-A" } })),
 }))
-vi.mock("@/lib/auth", () => ({ authOptions: {} }))
+// `hasOwnerAccess`: Menu profit's saved load (`loadMenuProfit` in `adapters/menu-profit.ts`) runs the
+// owner check its wrapped COGS row would have run; that row is mocked here.
+vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     store: { findMany: vi.fn() },
     dailyCogsItem: { groupBy: vi.fn(), findMany: vi.fn(), aggregate: vi.fn() },
-    otterMenuItem: { findMany: vi.fn() },
+    otterMenuItem: { findMany: vi.fn(), groupBy: vi.fn() },
     otterItemMapping: { findMany: vi.fn(), findFirst: vi.fn() },
     otterSubItemMapping: { findMany: vi.fn() },
     otterOrder: { count: vi.fn() },
@@ -253,6 +255,13 @@ beforeEach(() => {
           fpTotalSales: p.sales,
           tpTotalSales: 0,
         })),
+  )
+  // The Menu hub's one grouped read: distinct (item, category, modifier?) triples.
+  asMock(prisma.otterMenuItem.groupBy).mockImplementation(async () =>
+    [...new Set(POS.map((p) => `${p.itemName}\u0000${p.category}`))].map((k) => {
+      const [itemName, category] = k.split("\u0000")
+      return { itemName, category, isModifier: false }
+    }),
   )
   asMock(prisma.otterItemMapping.findMany).mockResolvedValue([
     { otterItemName: SLIDER, recipeId: "r_slider", storeId: "s1" },

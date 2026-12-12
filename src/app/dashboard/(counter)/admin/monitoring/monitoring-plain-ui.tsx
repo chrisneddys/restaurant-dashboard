@@ -6,7 +6,7 @@ import { Section } from "@/components/counter"
 import { Answer, Button, ButtonLink, Card, Fold, NeedsYou, Status, Statuses, Tabs } from "@/components/counter/ui"
 import { CountUp } from "@/components/counter/motion/count-up"
 import { money } from "@/lib/counter/format"
-import { MONITORING_PLAIN_TABS, type MonitoringTab } from "@/lib/counter/monitoring-words"
+import { monitoringBarItems, type MonitoringTab } from "@/lib/counter/monitoring-words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MonitoringPlainSections } from "@/lib/counter/adapters/monitoring-plain"
 import type { UsageSections } from "@/lib/counter/adapters/monitoring-usage"
@@ -92,7 +92,7 @@ export function MonitoringView({
       <Tabs
         label="Monitoring views"
         active={tab}
-        items={MONITORING_PLAIN_TABS.map((t) => ({ key: t.key, label: t.label, href: href(t.key) }))}
+        items={monitoringBarItems(base)}
       />
 
       {tab === "summary" && sections.summary ? (

@@ -1,0 +1,450 @@
+{
+  "plain": {
+    "status": "ready",
+    "data": {
+      "sentence": "6 register items aren't linked to a recipe, so what they sell isn't costed. 2 modifiers have no cost yet.",
+      "big": {
+        "label": "Linked to a recipe",
+        "value": "3 of 9",
+        "sub": "4 modifiers · 2 linked"
+      },
+      "statuses": [
+        {
+          "tone": "warn",
+          "text": "3 of 9 items linked"
+        },
+        {
+          "tone": "warn",
+          "text": "2 of 4 modifiers linked"
+        }
+      ],
+      "toLink": [
+        {
+          "key": "item::NFL Promo",
+          "item": "NFL Promo",
+          "sold": "40 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/nfl-promo"
+        },
+        {
+          "key": "item::Mystery Item",
+          "item": "Mystery Item",
+          "sold": "7 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/mystery-item"
+        },
+        {
+          "key": "item::Triple Patty Slider",
+          "item": "Triple Patty Slider",
+          "sold": "7 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/triple-patty-slider"
+        },
+        {
+          "key": "item::Baseball Cap",
+          "item": "Baseball Cap",
+          "sold": "1 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/baseball-cap"
+        },
+        {
+          "key": "item::Open item #1",
+          "item": "Open item #1",
+          "sold": "1 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/open-item-1"
+        },
+        {
+          "key": "item::loadfries 24",
+          "item": "loadfries 24",
+          "sold": "1 sold",
+          "match": null,
+          "href": "/dashboard/menu/catalog/loadfries-24"
+        }
+      ],
+      "more": 0
+    }
+  },
+  "headline": {
+    "status": "ready",
+    "data": {
+      "cells": [
+        {
+          "label": "Items",
+          "value": "9",
+          "delta": "5 categories",
+          "deltaTone": "is-flat"
+        },
+        {
+          "label": "Mapped to a recipe",
+          "value": "3",
+          "delta": "33.3%",
+          "deltaTone": "is-flat"
+        },
+        {
+          "label": "Unmapped",
+          "value": "6",
+          "delta": "$636 of sales",
+          "deltaTone": "is-down"
+        },
+        {
+          "label": "Modifiers",
+          "value": "4",
+          "delta": "2 costed",
+          "deltaTone": "is-flat"
+        }
+      ],
+      "phoneCells": [
+        {
+          "label": "Mapped to a recipe",
+          "value": "3",
+          "delta": "33.3%",
+          "deltaTone": "is-flat"
+        },
+        {
+          "label": "Unmapped",
+          "value": "6",
+          "delta": "$636 of sales",
+          "deltaTone": "is-down"
+        }
+      ]
+    }
+  },
+  "list": {
+    "status": "ready",
+    "data": {
+      "rows": [
+        {
+          "key": "mod::Add Pickles",
+          "item": "Add Pickles",
+          "category": "Modifier",
+          "price": "$0.00",
+          "sold": "241",
+          "soldQty": 241,
+          "mapped": false,
+          "isModifier": true,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/add-pickles"
+        },
+        {
+          "key": "item::Signature Slider",
+          "item": "Signature Slider",
+          "category": "On The Side",
+          "price": "$6.75 of $13.49",
+          "sold": "100",
+          "soldQty": 100,
+          "mapped": true,
+          "isModifier": false,
+          "plateCost": "$1.55",
+          "margin": "77.0% · deal",
+          "dealRunning": true,
+          "href": "/dashboard/menu/catalog/signature-slider"
+        },
+        {
+          "key": "mod::Add Sauce",
+          "item": "Add Sauce",
+          "category": "Modifier",
+          "price": "$0.00",
+          "sold": "55",
+          "soldQty": 55,
+          "mapped": true,
+          "isModifier": true,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/add-sauce"
+        },
+        {
+          "key": "item::Fries",
+          "item": "Fries",
+          "category": "Sides",
+          "price": "$5.01",
+          "sold": "50",
+          "soldQty": 50,
+          "mapped": true,
+          "isModifier": false,
+          "plateCost": "$1.50",
+          "margin": "70.0%",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/fries"
+        },
+        {
+          "key": "item::NFL Promo",
+          "item": "NFL Promo",
+          "category": "NFL Promo",
+          "price": "$10.01",
+          "sold": "40",
+          "soldQty": 40,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/nfl-promo"
+        },
+        {
+          "key": "mod:: Add Sauce",
+          "item": " Add Sauce",
+          "category": "Modifier",
+          "price": "$0.00",
+          "sold": "34",
+          "soldQty": 34,
+          "mapped": false,
+          "isModifier": true,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/add-sauce"
+        },
+        {
+          "key": "mod::Bacon",
+          "item": "Bacon",
+          "category": "Modifier",
+          "price": "$1.99",
+          "sold": "15",
+          "soldQty": 15,
+          "mapped": true,
+          "isModifier": true,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/bacon"
+        },
+        {
+          "key": "item::Loaded Fries",
+          "item": "Loaded Fries",
+          "category": "Loaded Fries · Sides",
+          "price": "$8.99",
+          "sold": "14",
+          "soldQty": 14,
+          "mapped": true,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/loaded-fries"
+        },
+        {
+          "key": "item::Mystery Item",
+          "item": "Mystery Item",
+          "category": "On The Side",
+          "price": "$10.00",
+          "sold": "7",
+          "soldQty": 7,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/mystery-item"
+        },
+        {
+          "key": "item::Triple Patty Slider",
+          "item": "Triple Patty Slider",
+          "category": "On The Side",
+          "price": "$15.99",
+          "sold": "7",
+          "soldQty": 7,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/triple-patty-slider"
+        },
+        {
+          "key": "item::Baseball Cap",
+          "item": "Baseball Cap",
+          "category": "Uncategorized",
+          "price": "$48.00",
+          "sold": "1",
+          "soldQty": 1,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/baseball-cap"
+        },
+        {
+          "key": "item::Open item #1",
+          "item": "Open item #1",
+          "category": "Uncategorized",
+          "price": "$3.10",
+          "sold": "1",
+          "soldQty": 1,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/open-item-1"
+        },
+        {
+          "key": "item::loadfries 24",
+          "item": "loadfries 24",
+          "category": "Uncategorized",
+          "price": "$2.99",
+          "sold": "1",
+          "soldQty": 1,
+          "mapped": false,
+          "isModifier": false,
+          "plateCost": "—",
+          "margin": "—",
+          "dealRunning": false,
+          "href": "/dashboard/menu/catalog/loadfries-24"
+        }
+      ],
+      "totalItems": 9,
+      "totalModifiers": 4,
+      "unmappedItems": 6,
+      "unmappedModifiers": 2,
+      "phoneUnmapped": [
+        {
+          "key": "mod::Add Pickles",
+          "title": "Add Pickles",
+          "detail": "Modifier · free",
+          "value": "241",
+          "note": "servings, no recipe",
+          "noteTone": "down",
+          "href": "/dashboard/menu/catalog/add-pickles"
+        },
+        {
+          "key": "mod:: Add Sauce",
+          "title": " Add Sauce",
+          "detail": "Modifier · free",
+          "value": "34",
+          "note": "servings, no recipe",
+          "noteTone": "down",
+          "href": "/dashboard/menu/catalog/add-sauce"
+        }
+      ],
+      "phoneTop": [
+        {
+          "key": "item::Signature Slider",
+          "title": "Signature Slider",
+          "detail": "On The Side · 100 sold",
+          "value": "$6.75 of $13.49",
+          "note": "77.0% · deal margin",
+          "noteTone": "up",
+          "href": "/dashboard/menu/catalog/signature-slider"
+        },
+        {
+          "key": "item::Fries",
+          "title": "Fries",
+          "detail": "Sides · 50 sold",
+          "value": "$5.01",
+          "note": "70.0% margin",
+          "noteTone": "up",
+          "href": "/dashboard/menu/catalog/fries"
+        },
+        {
+          "key": "item::NFL Promo",
+          "title": "NFL Promo",
+          "detail": "NFL Promo · 40 sold",
+          "value": "$10.01",
+          "note": "not costed",
+          "noteTone": "down",
+          "href": "/dashboard/menu/catalog/nfl-promo"
+        },
+        {
+          "key": "item::Loaded Fries",
+          "title": "Loaded Fries",
+          "detail": "Loaded Fries · Sides · 14 sold",
+          "value": "$8.99",
+          "note": "not costed",
+          "noteTone": "down",
+          "href": "/dashboard/menu/catalog/loaded-fries"
+        }
+      ]
+    }
+  },
+  "gaps": {
+    "status": "ready",
+    "data": {
+      "items": [
+        {
+          "key": "modifiers",
+          "tone": "bad",
+          "lead": "275",
+          "title": "275 modifier servings left the kitchen with no cost",
+          "body": "1 of 4 modifiers carry no recipe. 2 of them are FREE, so they earn nothing and never appear in anything ranked by revenue — but the food still went out. Add Pickles 241. A further 1 are the same name as a mapped modifier with a stray space, which is a trim in the sync rather than a recipe.",
+          "act": "Map the modifiers",
+          "href": "/dashboard/recipes"
+        },
+        {
+          "key": "items",
+          "tone": "warn",
+          "lead": "6",
+          "title": "6 items sell with no recipe behind them",
+          "body": "$636 of sales, which is the whole of this gap. Most of these are single open-item rows the POS emitted once — a mapping loop will not help them, and merchandise has no recipe by nature.",
+          "act": "See which items",
+          "href": "/dashboard/menu/catalog?filter=unmapped"
+        }
+      ],
+      "phoneRows": [
+        {
+          "key": "modifiers",
+          "title": "275 modifier servings left the kitchen with no cost",
+          "value": "275",
+          "note": "servings",
+          "noteTone": "down"
+        },
+        {
+          "key": "items",
+          "title": "6 items sell with no recipe behind them",
+          "value": "6",
+          "note": "items",
+          "noteTone": "down"
+        }
+      ],
+      "meta": "275 servings · $636 of sales"
+    }
+  },
+  "categories": {
+    "status": "ready",
+    "data": {
+      "slices": [
+        {
+          "name": "On The Side",
+          "value": 64.82623994850928,
+          "color": "var(--mx-1)"
+        },
+        {
+          "name": "NFL Promo",
+          "value": 16.954678839256605,
+          "color": "var(--mx-2)"
+        },
+        {
+          "name": "Sides",
+          "value": 13.263945053967879,
+          "color": "var(--mx-3)"
+        },
+        {
+          "name": "Loaded Fries",
+          "value": 2.6647301182677774,
+          "color": "var(--mx-4)"
+        },
+        {
+          "name": "Uncategorized",
+          "value": 2.290406039998476,
+          "color": "var(--ink-3)"
+        }
+      ],
+      "centre": "9",
+      "meta": "sales share · POS categories",
+      "note": "These are the POS's categories, and they do not describe the food. On The Side is 64.8% of sales and holds Signature Slider — 100 sold, the biggest seller on this menu. NFL Promo and Loaded Fries hold one item each. Read the ring as a picture of the filing, not of what the restaurant sells."
+    }
+  },
+  "proposals": {
+    "status": "ready",
+    "data": {
+      "pending": [],
+      "unmapped": 6,
+      "meta": "none waiting · 6 unmapped",
+      "note": "Nothing is waiting on a decision. That is not the same as nothing to do: 6 sold item names still carry no recipe, and proposing matches for them is what fills this queue. A normalised exact-name match costs nothing; the rest go to the model, one billed call each, so this page never generates on its own."
+    }
+  }
+}

@@ -19,6 +19,19 @@ export const MONITORING_PLAIN_TABS = [
 ] as const
 export type MonitoringTab = (typeof MONITORING_PLAIN_TABS)[number]["key"]
 
+/**
+ * The tab bar Monitoring shows: its five views, then Agents, which is its own
+ * page (`/agents` under the same base) and not a view of this one. The owner
+ * looks for the agent team in this bar (2026-12-12), so it sits here as a
+ * link, and the Agents page draws the same bar with itself picked.
+ */
+export function monitoringBarItems(base: string): { key: string; label: string; href: string }[] {
+  return [
+    ...MONITORING_PLAIN_TABS.map((t) => ({ key: t.key, label: t.label, href: t.key === "summary" ? base : `${base}?tab=${t.key}` })),
+    { key: "agents", label: "Agents", href: `${base}/agents` },
+  ]
+}
+
 export function monitoringTabOf(value: string | string[] | undefined): MonitoringTab {
   const v = Array.isArray(value) ? value[0] : value
   return MONITORING_PLAIN_TABS.some((t) => t.key === v) ? (v as MonitoringTab) : "summary"
