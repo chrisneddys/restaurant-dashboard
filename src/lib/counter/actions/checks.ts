@@ -16,8 +16,9 @@ import {
   pickPin,
   syncCrewFromHarri,
 } from "@/lib/checks/setup"
-import { dayToDb } from "@/lib/checks/time"
+import { dayToDb, WINDOW_SELECT } from "@/lib/checks/time"
 import { setChecksQuietUntil } from "@/lib/checks/quiet"
+import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
@@ -207,8 +208,15 @@ export async function saveChecklist(
       }
       // One query per task over Neon; the 5 s default is too tight for a long list.
     }, { timeout: 20_000 })
+    // New hours can put a check that already closed itself back inside its
+    // window (a fixed holiday close, a later due time): open it again.
+    const window = await prisma.checkTemplate.findUniqueOrThrow({ where: { id: tpl.id }, select: WINDOW_SELECT })
+    const reopened = await reopenAfterHoursChange({ storeId: input.storeId, kind: input.kind, window, now: new Date() })
     await revalidateChecks()
-    return { ok: true, message: "Saved. Crew see the new list straight away.", saved }
+    const message = reopened > 0
+      ? "Saved. The check that had closed itself is open again under the new hours."
+      : "Saved. Crew see the new list straight away."
+    return { ok: true, message, saved }
   } catch (err) {
     return fail(err)
   }

@@ -7,7 +7,17 @@ import { currentMarks, type SubmissionContent } from "./data"
 import { loadSections } from "./sections"
 import { bumpChecksGen } from "./state-gate"
 import { isUniqueViolation } from "./setup"
-import { dayToDb, lateMinutes, windowBounds, type CheckKindName, type CheckWindow } from "./time"
+import {
+  addDays,
+  dayToDb,
+  lateMinutes,
+  offOn,
+  todayLA,
+  windowBounds,
+  windowPhase,
+  type CheckKindName,
+  type CheckWindow,
+} from "./time"
 
 /**
  * Checks close themselves. When a check's window ends (due time plus grace)
@@ -159,6 +169,38 @@ export async function autoCloseChecks(opts: {
   }
   if (written > 0) await bumpChecksGen()
   return written
+}
+
+/**
+ * After the owner saves new hours: a check that closed itself (nobody sent
+ * it) whose window is open again under the new hours is opened again. Crew
+ * ticks live in `CheckMark`, so nothing they did is lost; if the new window
+ * ends unsent, it closes itself again then.
+ *
+ * Why (2026-12-11): Thursday Night at Glendale and Van Nuys still had the
+ * Thanksgiving close of 6 pm, closed itself at 6, and stayed closed after
+ * the owner fixed the hours at 8:26 pm, because the closed record stood.
+ * Only last night's and today's checks are looked at, and a check crew sent
+ * themselves is never touched.
+ */
+export async function reopenAfterHoursChange(opts: {
+  storeId: string
+  kind: CheckKindName
+  window: CheckWindow
+  now: Date
+}): Promise<number> {
+  const today = todayLA(opts.now)
+  const days = [addDays(today, -1), today].filter((day) => {
+    if (offOn(day, opts.window)) return false
+    const phase = windowPhase(day, opts.window, opts.now)
+    return phase === "preview" || phase === "open" || phase === "late"
+  })
+  if (days.length === 0) return 0
+  const { count } = await prisma.checkSubmission.deleteMany({
+    where: { storeId: opts.storeId, kind: opts.kind, autoClosed: true, businessDate: { in: days.map(dayToDb) } },
+  })
+  if (count > 0) await bumpChecksGen()
+  return count
 }
 
 async function emailReport(id: string): Promise<void> {
