@@ -52,7 +52,10 @@ beforeEach(() => {
   storeN += 1
   store = { id: `s${storeN}`, name: "Van Nuys", accountId: "acc1" }
   crew.findStoreByCode.mockResolvedValue(store)
-  crew.loadCrewView.mockResolvedValue({ active: { kind: "MORNING", day: "2026-11-20" } })
+  crew.loadCrewView.mockResolvedValue({
+    active: { kind: "MORNING", day: "2026-11-20" },
+    open: [{ kind: "MORNING", day: "2026-11-20" }],
+  })
   db.crewMember.findFirst.mockImplementation(async ({ where }: { where: { pin: string } }) =>
     where.pin === GOOD_PIN ? { id: "c1", firstName: "Ana", lastName: "Lopez" } : null,
   )

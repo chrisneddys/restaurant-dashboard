@@ -27,7 +27,7 @@ const RETRY_MS = 10_000
 export function nextPollDelay(view: CrewView, idle: boolean, now: number): number {
   const base = idle ? IDLE_POLL_MS : ACTIVE_POLL_MS
   const events: number[] = []
-  if (view.active) events.push(view.active.submitFrom, view.active.dueAt, view.active.closesAt)
+  for (const a of view.open ?? []) events.push(a.submitFrom, a.dueAt, a.closesAt)
   if (view.next) events.push(view.next.opensAt)
   // An event that just passed but whose change hasn't shown up yet (the
   // server's clock a little behind, a slow answer): try again shortly.

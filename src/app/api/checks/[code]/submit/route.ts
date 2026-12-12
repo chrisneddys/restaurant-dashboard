@@ -35,8 +35,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const now = new Date()
   const view = await loadCrewView(store, now)
-  const active = view.active
-  if (!active || active.kind !== crew.kind || active.day !== crew.day) {
+  const active = view.open.find((a) => a.kind === crew.kind && a.day === crew.day)
+  if (!active) {
     const already = await prisma.checkSubmission.findUnique({
       where: { storeId_kind_businessDate: { storeId: store.id, kind: crew.kind as never, businessDate: dayToDb(crew.day) } },
       select: { crewName: true, submittedAt: true },
