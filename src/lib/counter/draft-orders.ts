@@ -23,23 +23,7 @@ import { computeReorderRecommendation, type ReorderStatus } from "@/lib/inventor
  * to whole cases, because you cannot order 0.3 of a case.
  */
 
-/**
- * How many days an order should last after it arrives. Chosen on the page.
- * The stores order twice a week, so the default carries a store to the next
- * delivery: half a week, rounded up to 4 days.
- */
-export const COVER_DAY_CHOICES = [4, 7, 14] as const
 export const DEFAULT_COVER_DAYS = 4
-export const COVER_LABELS: Record<(typeof COVER_DAY_CHOICES)[number], string> = {
-  4: "Until the next order",
-  7: "A week",
-  14: "Two weeks",
-}
-
-export function parseCoverDays(raw: string | undefined | null): number {
-  const n = Number(raw)
-  return (COVER_DAY_CHOICES as readonly number[]).includes(n) ? n : DEFAULT_COVER_DAYS
-}
 
 /**
  * Expected use over `days` (may be fractional) from today: the daily series
@@ -59,7 +43,7 @@ export function demandOver(series: number[], tailRate: number, days: number): nu
   return total
 }
 
-export interface DraftInput {
+interface DraftInput {
   /** Recipe units on the shelf now. */
   onHand: number
   /** Expected use per day from today, in recipe units. */

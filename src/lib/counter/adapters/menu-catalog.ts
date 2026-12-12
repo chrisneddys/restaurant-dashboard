@@ -13,7 +13,6 @@ import {
 } from "@/lib/counter/menu-catalog-reads"
 import { buildCatalogPlain, type CatalogPlain } from "@/lib/counter/catalog-plain"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -200,7 +199,7 @@ export interface MenuCatalogSections {
   proposals: SectionData<CatalogProposals>
 }
 
-export interface MenuCatalogInput {
+interface MenuCatalogInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -723,8 +722,3 @@ export function proposalsOf(
   }
 }
 
-export async function getMenuCatalogSections(
-  input: MenuCatalogInput,
-): Promise<MenuCatalogSections> {
-  return awaitSections(getMenuCatalogSectionPromises(input))
-}

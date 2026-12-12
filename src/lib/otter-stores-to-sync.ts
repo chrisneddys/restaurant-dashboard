@@ -19,7 +19,7 @@ const WINDOW_SLACK_MS = 60 * 60 * 1000
  * and `--daily-only` runs skip categories, items and ratings — neither may
  * stand in for the scheduled sync.
  */
-export function coversScheduledWindow(startedAt: Date, metadata: unknown): boolean {
+function coversScheduledWindow(startedAt: Date, metadata: unknown): boolean {
   if (!metadata || typeof metadata !== "object") return false
   const m = metadata as Record<string, unknown>
   if (m.dailyOnly !== false || m.includeRatings !== true) return false
@@ -33,7 +33,7 @@ export function coversScheduledWindow(startedAt: Date, metadata: unknown): boole
   return end >= t - WINDOW_SLACK_MS && start <= t - SCHEDULED_LOOKBACK_MS + WINDOW_SLACK_MS
 }
 
-export type OtterSyncStore = { storeId: string; name: string; otterStoreIds: string[] }
+type OtterSyncStore = { storeId: string; name: string; otterStoreIds: string[] }
 
 /**
  * Active stores with their Otter UUIDs, sorted by name. With `skipRecent`,

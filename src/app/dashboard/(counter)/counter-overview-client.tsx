@@ -115,7 +115,7 @@ import type {
  * renders identically when it is handed finished data, which is what every
  * test of it does and what makes those tests worth anything.
  */
-export type OverviewClientSections = SectionSources<OverviewSections>
+type OverviewClientSections = SectionSources<OverviewSections>
 
 /**
  * The dispatch line's three facts, and nowhere else to get them.

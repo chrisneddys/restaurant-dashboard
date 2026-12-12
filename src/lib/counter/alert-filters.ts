@@ -28,7 +28,7 @@ import type { AlertSeverity, AlertSource } from "@/generated/prisma/client"
  * than either.
  */
 
-export interface AlertFilterOption<Id extends string> {
+interface AlertFilterOption<Id extends string> {
   id: Id
   label: string
   /**

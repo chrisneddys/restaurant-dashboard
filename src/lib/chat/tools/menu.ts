@@ -24,7 +24,7 @@ const menuPricesParams = z
   })
   .strict()
 
-export type MenuPriceRow = {
+type MenuPriceRow = {
   store: string
   menuItem: string
   category: string
@@ -120,7 +120,7 @@ const searchMenuParams = z
   })
   .strict()
 
-export type MenuSearchRow = {
+type MenuSearchRow = {
   menuItemId: string
   itemName: string
   category: string
@@ -196,7 +196,7 @@ const itemDetailsParams = z
   })
   .strict()
 
-export type MenuItemDailyRow = {
+type MenuItemDailyRow = {
   date: string
   qty: number
   revenue: number
@@ -204,7 +204,7 @@ export type MenuItemDailyRow = {
   avgPrice: number | null
 }
 
-export type MenuItemDetailsResult = {
+type MenuItemDetailsResult = {
   store: string
   storeId: string
   itemName: string
@@ -309,7 +309,7 @@ const topMenuItemsParams = z
   })
   .strict()
 
-export type TopMenuItemRow = {
+type TopMenuItemRow = {
   itemName: string
   category: string
   qty: number

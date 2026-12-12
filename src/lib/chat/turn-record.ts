@@ -18,7 +18,7 @@ export type StepUsage = {
 export type UnfinishedKind = "STOPPED" | "ERROR" | "RATE_LIMITED"
 
 /** Sum per-step usage — the same totals `totalUsage` gives a finished turn. */
-export function sumUsage(usages: readonly (StepUsage | undefined)[]): {
+function sumUsage(usages: readonly (StepUsage | undefined)[]): {
   inputTokens: number
   outputTokens: number
   cachedTokens: number
@@ -42,7 +42,7 @@ export function unfinishedKindOf(error: unknown): Exclude<UnfinishedKind, "STOPP
 }
 
 /** The stored assistant message for a turn that did not finish: what was shown, then why it stopped. */
-export function unfinishedContent(shown: string, kind: UnfinishedKind): string {
+function unfinishedContent(shown: string, kind: UnfinishedKind): string {
   const note =
     kind === "STOPPED"
       ? "[Stopped before the answer finished.]"
@@ -71,7 +71,7 @@ export function ownerErrorMessage(error: unknown): string {
   return "This answer failed before it finished — the AI call returned an error. Ask again; if it keeps failing, the error is recorded on this turn."
 }
 
-export interface UnfinishedTurn {
+interface UnfinishedTurn {
   kind: UnfinishedKind
   /** Usage of each step that finished — what the provider already billed. */
   usages: readonly StepUsage[]

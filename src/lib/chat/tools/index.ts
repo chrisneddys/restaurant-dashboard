@@ -78,7 +78,7 @@ import { getShopOrders } from "./shop"
 import { getStoreSettings } from "./store-settings"
 import { queryData } from "./query-data"
 
-export type { ChatTool, ChatToolContext } from "./types"
+export type { ChatToolContext } from "./types"
 
 /**
  * The complete chat tool surface. Every tool is owner-scoped via its own

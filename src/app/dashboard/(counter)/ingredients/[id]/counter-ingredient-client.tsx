@@ -44,7 +44,7 @@ import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
  * column — and the prototype's whole narrative is an ingredient getting more
  * expensive, where this one got cheaper.
  */
-export type CounterIngredientSections = SectionSources<IngredientSections>
+type CounterIngredientSections = SectionSources<IngredientSections>
 
 /**
  * CORRECTING THE PRICE — the one figure on this page the owner can be right

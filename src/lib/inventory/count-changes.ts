@@ -72,7 +72,7 @@ export function readChanges(breakdown: unknown): CountChange[] {
 }
 
 /** How many of the latest changes a line keeps, besides its first. */
-export const CHANGE_LOG_RECENT = 30
+const CHANGE_LOG_RECENT = 30
 
 /** The first change (the as-sent numbers) and the most recent 30. */
 export function capChanges(log: CountChange[]): CountChange[] {

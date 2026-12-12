@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { JobStatus } from "@/generated/prisma/client"
 
 /** Number of consecutive failed runs of a job before we raise an alert. */
-export const FAILURE_STREAK_THRESHOLD = 3
+const FAILURE_STREAK_THRESHOLD = 3
 
 /**
  * Decide whether a job's run history just crossed into a failure streak.

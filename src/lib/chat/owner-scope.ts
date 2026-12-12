@@ -11,7 +11,7 @@ import { getAccountStoreRows } from "@/lib/account-stores"
  * check.
  */
 
-export class OwnerScopeError extends Error {
+class OwnerScopeError extends Error {
   readonly code: "UNAUTHORIZED" | "STORE_NOT_OWNED" | "EMPTY_STORE_LIST"
   constructor(
     code: "UNAUTHORIZED" | "STORE_NOT_OWNED" | "EMPTY_STORE_LIST",

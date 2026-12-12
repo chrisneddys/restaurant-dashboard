@@ -44,7 +44,7 @@ import { DEFAULT_PRESET } from "@/lib/counter/url-state"
  */
 
 /** Typing starts once the door has crossed the centre of the screen. */
-export const WELCOME_TYPE_DELAY_MS = 300
+const WELCOME_TYPE_DELAY_MS = 300
 /** After the last character: enough to read the second line before the route changes. */
 const WELCOME_SETTLE_MS = 320
 /** The door's own wipe; the hold is never shorter than it. */

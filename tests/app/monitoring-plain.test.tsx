@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 vi.mock("next/navigation", () => ({
@@ -7,12 +7,53 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/admin/monitoring",
   useSearchParams: () => new URLSearchParams(),
 }))
-vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+// The views are private to the adapter, so they are read the way the page reads
+// them: through `getMonitoringPlainSectionPromises`, over a prisma that answers
+// each query with the fixture it asks for.
+const db = vi.hoisted(() => ({ data: null as null | Record<string, any> }))
+vi.mock("@/lib/prisma", () => {
+  const raw = (strings: TemplateStringsArray) => {
+    const d = db.data!
+    const q = strings.join("?")
+    if (q.includes('"JobRun"')) {
+      if (q.includes("DISTINCT ON")) return Promise.resolve(d.jobs.lastDone)
+      if (q.includes('"lastAt"')) return Promise.resolve(d.jobs.spans)
+      return Promise.resolve(d.jobs.days)
+    }
+    if (q.includes('"ErrorEvent"')) {
+      if (q.includes("LIMIT 1000")) return Promise.resolve(d.errors.rows)
+      if (d.errors.perDay) return Promise.resolve(d.errors.perDay)
+      const per = new Map<string, number>()
+      for (const r of d.errors.rows as Array<{ at: Date }>) {
+        const day = r.at.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" })
+        per.set(day, (per.get(day) ?? 0) + 1)
+      }
+      return Promise.resolve([...per].map(([day, n]) => ({ day, n })))
+    }
+    if (q.includes('"AiUsageEvent"')) return Promise.resolve(d.ai.rows)
+    if (q.includes('"PageView"')) {
+      return Promise.resolve(q.includes("LIMIT 3") ? d.people.routes : [{ opens: d.people.opens, people: d.people.people }])
+    }
+    if (q.includes('"ForecastDailyRevenue"')) return Promise.resolve(d.fc.points)
+    throw new Error(`unexpected query: ${q}`)
+  }
+  return {
+    prisma: {
+      $queryRaw: raw,
+      dbSnapshot: { findFirst: async () => (db.data!.ai.dbBytes === null ? null : { totalBytes: BigInt(db.data!.ai.dbBytes) }) },
+      store: { findMany: async () => db.data!.fc.stores },
+      mlTrainingRun: {
+        findMany: async () =>
+          (db.data!.fc.runs as Array<{ error: string | null }>).map((r) => ({ ...r, errorMessage: r.error })),
+      },
+    },
+  }
+})
 
-import { ready } from "@/lib/counter/section-data"
+import { awaitSections } from "@/lib/counter/adapters/types"
 import {
+  getMonitoringPlainSectionPromises,
   jobStates,
-  monitoringPlainViews as v,
   runKind,
   type AiData,
   type ErrorsData,
@@ -95,14 +136,23 @@ const empty = {
   fc: { now, stores: [], runs: [], points: [] } as ForecastData,
 }
 
-const sectionsOf = (j: JobsData, e: ErrorsData, a: AiData, p: PeopleData, f: ForecastData) => ({
-  head: ready(v.headOf(j)),
-  summary: ready(v.summaryOf(j, p, a)),
-  syncs: ready(v.syncsOf(j)),
-  problems: ready(v.problemsOf(e, j)),
-  spending: ready(v.spendingOf(a)),
-  forecasts: ready(v.forecastsOf(f)),
-})
+const full = { jobs, errors, ai, people, fc }
+const load = (d: typeof full) => {
+  db.data = d
+  return awaitSections(getMonitoringPlainSectionPromises({ accountId: "acct", now }))
+}
+/** The data of each section of one tab-set, the way the page draws them. */
+async function views(over: Partial<typeof full> = {}) {
+  const s = await load({ ...full, ...over })
+  const data = <T,>(x: { status: string; data?: T }): T => {
+    expect(x.status).toBe("ready")
+    return x.data as T
+  }
+  return {
+    head: data(s.head), summary: data(s.summary), syncs: data(s.syncs),
+    problems: data(s.problems), spending: data(s.spending), forecasts: data(s.forecasts),
+  }
+}
 
 describe("monitoring words", () => {
   it("reads ?tab= and falls back to Summary", () => {
@@ -135,27 +185,27 @@ describe("monitoring words", () => {
 })
 
 describe("monitoring views", () => {
-  it("is red only when the latest try failed", () => {
+  it("is red only when the latest try failed", async () => {
     const states = jobStates(jobs)
     const backup = states.find((s) => s.code === "db.backup")!
     expect(backup.tone).toBe("good")
     expect(backup.bad7).toBe(2)
     expect(backup.cells).toEqual(["bad", "mixed", "none", "none", "none", "none", "ok"])
-    expect(v.headOf(jobs).sentence).toMatch(/^Everything is running\. All 3 automatic jobs/)
-    expect(v.headOf(jobs).chips[0].text).toBe("2 failed tries this week, all fixed")
-    const down = v.headOf(broken)
+    expect((await views()).head.sentence).toMatch(/^Everything is running\. All 3 automatic jobs/)
+    expect((await views()).head.chips[0].text).toBe("2 failed tries this week, all fixed")
+    const down = (await views({ jobs: broken })).head
     expect(down.tone).toBe("bad")
     expect(down.sentence).toBe("1 of 3 automatic jobs needs a look: Sales from Otter.")
-    expect(v.summaryOf(broken, people, ai).needs).toHaveLength(1)
+    expect((await views({ jobs: broken })).summary.needs).toHaveLength(1)
   })
-  it("says times in Pacific", () => {
-    const s = v.summaryOf(jobs, people, ai)
+  it("says times in Pacific", async () => {
+    const s = (await views()).summary
     expect(s.feeds.find((f) => f.key === "sales")!.line).toBe("Otter · 6:01 PM")
     expect(s.feeds.find((f) => f.key === "backup")!.line).toBe("Saved · 9:29 AM")
     expect(s.feeds.find((f) => f.key === "invoices")!.tone).toBe("bad")
   })
-  it("groups problems by cause", () => {
-    const p = v.problemsOf(errors, jobs)
+  it("groups problems by cause", async () => {
+    const p = (await views()).problems
     expect(p.total).toBe(3)
     expect(p.rows.map((r) => r.title)).toEqual([
       "A page stopped loading partway",
@@ -165,8 +215,8 @@ describe("monitoring views", () => {
     expect(p.rows[2].word).toBe("Working again")
     expect(p.days.at(-1)!.n).toBe(2)
   })
-  it("counts every error, past the 1000 rows kept for grouping", () => {
-    const p = v.problemsOf({ ...errors, perDay: [{ day: "2026-11-28", n: 1500 }, { day: "2026-11-23", n: 2 }] }, jobs)
+  it("counts every error, past the 1000 rows kept for grouping", async () => {
+    const p = (await views({ errors: { ...errors, perDay: [{ day: "2026-11-28", n: 1500 }, { day: "2026-11-23", n: 2 }] } })).problems
     expect(p.total).toBe(1502)
     expect(p.days.at(-1)!.n).toBe(1500)
   })
@@ -174,16 +224,16 @@ describe("monitoring views", () => {
     const part: JobsData = { ...jobs, days: [{ job: "db.backup", day: "2026-11-28", runs: 1, bad: 0, partial: 1 }] }
     expect(jobStates(part).find((s) => s.code === "db.backup")!.cells.at(-1)).toBe("mixed")
   })
-  it("adds up AI cost over 30 days and the 30 before", () => {
-    const s = v.spendingOf(ai)
+  it("adds up AI cost over 30 days and the 30 before", async () => {
+    const s = (await views()).spending
     expect(s.last30).toBeCloseTo(0.83)
     expect(s.prev30).toBeCloseTo(0.64)
     expect(s.parts[0].label).toBe("Reading invoices")
     expect(s.sentence).toMatch(/almost all of it/)
     expect(s.db).toBe("533.0 MB")
   })
-  it("checks forecasts against sales and says which stores wait on history", () => {
-    const f = v.forecastsOf(fc)
+  it("checks forecasts against sales and says which stores wait on history", async () => {
+    const f = (await views()).forecasts
     expect(f.accuracy).toMatchObject({ store: "Hollywood", inside: 2, of: 2 })
     expect(f.rows.find((r) => r.stores === "Van Nuys")!.word).toBe("Waiting on history")
     expect(f.chart!.points).toHaveLength(15)
@@ -191,11 +241,8 @@ describe("monitoring views", () => {
 })
 
 describe("MonitoringView", () => {
-  it.each(MONITORING_PLAIN_TABS.map((t) => t.key))("draws the %s tab with data and with none", (tab) => {
-    for (const s of [
-      sectionsOf(jobs, errors, ai, people, fc),
-      sectionsOf(empty.jobs, empty.errors, empty.ai, empty.people, empty.fc),
-    ]) {
+  it.each(MONITORING_PLAIN_TABS.map((t) => t.key))("draws the %s tab with data and with none", async (tab) => {
+    for (const s of [await load(full), await load(empty)]) {
       const { container, unmount } = render(
         <MonitoringView
           sections={s}

@@ -29,7 +29,7 @@ import type { Vs } from "@/components/counter/ui"
  */
 
 /** A move smaller than this reads "held its price". The catalogue's own bar. */
-export const FLAT_PCT = 2
+const FLAT_PCT = 2
 /** Weeks on the spend bars and on each price line. */
 export const PLAIN_WEEKS = 12
 /** Photo cards on Summary. */
@@ -180,7 +180,7 @@ const pctWord = (fraction: number) => `${Math.abs(fraction * 100).toFixed(0)}%`
 const perUnit = (v: number, unit: string) => `${unitCost(v)} a ${unit}`
 
 /** "−$6,574" / "+$345": a signed figure for a change, never brackets. */
-export function signedMoney(v: number): string {
+function signedMoney(v: number): string {
   const body = money(Math.abs(v))
   return v < 0 ? `−${body}` : `+${body}`
 }

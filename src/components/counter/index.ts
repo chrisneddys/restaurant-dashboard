@@ -8,14 +8,14 @@
  * exists to prevent. `tests/components/counter/boundary.test.ts` enforces it.
  */
 export { Section } from "./surface/section"
-export { RevealOrder, RevealOrderContext, createRevealChain, revealKeyFor, type RevealChain } from "./surface/reveal-order"
+export { RevealOrder, RevealOrderContext, createRevealChain, revealKeyFor } from "./surface/reveal-order"
 export { LoadingBlock } from "./surface/loading-block"
 export { Strip } from "./surface/strip"
-export { Chart, type ChartProps, type ChartSeries } from "./surface/chart"
+export { Chart, type ChartProps } from "./surface/chart"
 export { Figure, type FigureProps, type DeltaTone } from "./surface/figure"
 export { Bullet } from "./surface/bullet"
 export { Spark } from "./surface/spark"
-export { Table, type Column, type Row, type Cell, type CellObject } from "./surface/table"
+export { Table, type Column, type Row, type CellObject } from "./surface/table"
 export { Queue, type QueueItem } from "./surface/queue"
 export { Kv, type KvRow } from "./surface/kv"
 /* `toneStyle` travels with `Tone` because a page that has a tone and no way to
@@ -26,19 +26,19 @@ export { Meter } from "./surface/meter"
 export { CostBar, type CostBand } from "./surface/cost-bar"
 export { RowLine } from "./surface/row-line"
 export { RankBars, type RankBar } from "./surface/rank-bars"
-export { Matrix, type MatrixPoint, type MatrixSpec, type MenuQuadrant } from "./surface/matrix"
-export { Donut, type DonutProps, type DonutSlice } from "./surface/donut"
+export { Matrix, type MatrixPoint } from "./surface/matrix"
+export { Donut, type DonutSlice } from "./surface/donut"
 export { MoneyLines, type MoneyLine } from "./surface/money-lines"
 export { Cascade, type CascadeLead, type CascadeStart, type CascadeCut, type CascadeEnd } from "./surface/cascade"
 export { Caret } from "./surface/caret"
 export { Drill } from "./surface/drill"
-export { GapBar, type GapCause, type GapResidual, type GapTone } from "./surface/gap-bar"
+export { GapBar, type GapCause, type GapTone } from "./surface/gap-bar"
 export { ChannelRows, type ChannelRow } from "./surface/channel-rows"
 export { StoreCards, stageLabel, type StoreCard, type TradingStore, type PreOpenStore } from "./surface/store-cards"
 export { StoreRows } from "./surface/store-rows"
-export { Toast, type ToastTone } from "./surface/toast"
+export { Toast } from "./surface/toast"
 export { Dispatch, type DispatchItem } from "./surface/dispatch"
-export { HeadBlock, LeadFigure, type HeadFigure } from "./surface/head-block"
+export { HeadBlock, LeadFigure } from "./surface/head-block"
 export { Say } from "./surface/say"
 export {
   WelcomeLine,
@@ -46,7 +46,6 @@ export {
   welcomeNext,
   welcomeHoldMs,
   DOOR_WIPE_MS,
-  WELCOME_TYPE_DELAY_MS,
 } from "./surface/welcome-line"
 export { FloorMeter } from "./surface/floor-meter"
 export { Stars } from "./surface/stars"
@@ -54,7 +53,7 @@ export { Note } from "./surface/note"
 export { Lede } from "./surface/lede"
 export { Moving, type MovingCell } from "./surface/moving"
 export { AskGlyph } from "./surface/ask-glyph"
-export { WeekTable, type WeekRow, type WeekTableProps } from "./surface/week-table"
+export { WeekTable, type WeekRow } from "./surface/week-table"
 export { Filters, Toggles, type FilterToggle } from "./surface/filters"
 export { SearchGlyph } from "./surface/search-glyph"
 export { MathLines, type MathRow } from "./surface/math-line"
@@ -65,7 +64,7 @@ export { Tag, StatusPill, type TagTone, type PillSeverity } from "./surface/tag"
 export { WeekPicker, type WeekDay } from "./surface/week-picker"
 /* The labour week's own strip. Same two classes as `WeekPicker`, deliberately
    not the same component — see its docblock (L-R15). */
-export { WeekStrip, type WeekStripDay } from "./surface/week-strip"
+export { WeekStrip } from "./surface/week-strip"
 export { Record, type RecordMark } from "./surface/record"
 /* The week ahead's three. `Attribution` draws the TreeSHAP waterfall that
    `ml/models/attribution.py` has been writing since 2026-08-19 with nothing to
@@ -74,10 +73,8 @@ export {
   Attribution,
   Sureness,
   Provenance,
-  type AttributionProps,
-  type AttributionGroup,
 } from "./surface/attribution"
-export { RunOut, RunOutKey, type RunOutBarRow } from "./surface/run-out"
+export { RunOut, RunOutKey } from "./surface/run-out"
 /* The route-level failure, for an `error.tsx`. Reuses `Failed` so a route
    failure and a section failure cannot look like two different things. */
 export { RouteFailed } from "./surface/route-failed"
@@ -112,7 +109,7 @@ export { Calendar } from "./shell/calendar"
 export { RangeWeeks } from "./shell/range-weeks"
 export { Logo } from "./shell/logo"
 export { StoreSwitcher, STAGE_TAG, type SwitchableStore } from "./shell/store-switcher"
-export { DateControl, type DateControlProps } from "./shell/date-control"
+export { DateControl } from "./shell/date-control"
 export { Topbar } from "./shell/topbar"
 
 /* The phone's own three. `.mhead`, `.mstrip` and `.mlist` had no emitter
@@ -132,20 +129,20 @@ export { MTop, type MTopProps } from "./shell/m-top"
    still on the editorial design too. */
 export { MTabs } from "./shell/m-tabs"
 export { useOnPhone, useSurfaceHref } from "./shell/use-surface"
-export { MDateSheet, type MDateSheetProps } from "./shell/m-date-sheet"
+export { MDateSheet } from "./shell/m-date-sheet"
 export { PhoneSheet } from "./shell/phone-sheet"
 export { StoreBar, StoreBarStores, StoreNames, type StoreBarFigure, type StoreBarProps } from "./shell/store-bar"
 export { ModalDialog } from "./modal-dialog"
 
-export { useEntry, ENTRY_STAGGER_MS, ENTRY_DURATION_MS, ENTRY_TOTAL_MS } from "./motion/use-entry"
+export { useEntry, ENTRY_STAGGER_MS, ENTRY_TOTAL_MS } from "./motion/use-entry"
 export { useCountUp, COUNT_UP_MS } from "./motion/use-count-up"
 export { CountUp, Arriving, type Arrival } from "./motion/count-up"
 export { useTypewriter, TYPE_CHAR_MS } from "./motion/use-typewriter"
-export { useChanged, CHANGED_MS } from "./motion/use-changed"
-export { useFreshKeys, FRESH_MS } from "./motion/use-fresh-keys"
-export { useFlip, FLIP_MS } from "./motion/use-flip"
+export { useChanged } from "./motion/use-changed"
+export { useFreshKeys } from "./motion/use-fresh-keys"
+export { useFlip } from "./motion/use-flip"
 export { useChartDraw, LINE_DRAW_MS, BAR_STAGGER_MS } from "./motion/use-chart-draw"
 export { useReducedMotion } from "./motion/use-reduced-motion"
 
 export { CounterThemeProvider, useCounterTheme, themeNoFlashScript } from "./theme-provider"
-export { ThemeToggle, ThemeRow } from "./theme-toggle"
+export { ThemeRow } from "./theme-toggle"

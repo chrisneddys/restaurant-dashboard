@@ -20,7 +20,7 @@ import { createHmac } from "node:crypto"
  * does in every Prisma query.
  */
 
-export type ShopConfig = { baseUrl: string; secret: string; accountId: string }
+type ShopConfig = { baseUrl: string; secret: string; accountId: string }
 
 /** A site path (`/shop/x.webp`) made absolute against the shop's own origin. */
 export function shopAssetUrl(url: string | null | undefined): string | null {
@@ -30,7 +30,7 @@ export function shopAssetUrl(url: string | null | undefined): string | null {
   return cfg && url.startsWith("/") ? `${cfg.baseUrl}${url}` : null
 }
 
-export function shopConfig(): ShopConfig | null {
+function shopConfig(): ShopConfig | null {
   const baseUrl = process.env.SHOP_API_URL?.trim().replace(/\/+$/, "")
   const secret = process.env.SHOP_INTERNAL_API_SECRET?.trim()
   const accountId = process.env.SHOP_ACCOUNT_ID?.trim()
@@ -44,7 +44,7 @@ export function shopEnabledFor(accountId: string): boolean {
   return cfg !== null && cfg.accountId === accountId
 }
 
-export function signShopRequest(
+function signShopRequest(
   secret: string,
   method: string,
   pathWithSearch: string,
@@ -138,7 +138,7 @@ export type ShopOrderStatus =
   | "cancelled"
 export type ShopFulfilment = "ship" | "pickup"
 
-export type ShopSummary = {
+type ShopSummary = {
   generatedAt: string
   counts: {
     toShip: number
@@ -271,9 +271,9 @@ export type ShopProduct = {
 }
 
 /** The fields the dashboard edits. The site validates each one with the admin's own rules. */
-export type ShopProductField = "displayName1" | "displayName2" | "eyebrow" | "description" | "priceCents" | "perOrderLimit"
+type ShopProductField = "displayName1" | "displayName2" | "eyebrow" | "description" | "priceCents" | "perOrderLimit"
 
-export type ShopCustomerRow = {
+type ShopCustomerRow = {
   key: string
   email: string
   name: string | null
@@ -314,7 +314,7 @@ export type ShopSettings = {
 }
 
 /** What the dashboard's Settings tab may change. */
-export type ShopSettingsPatch = Partial<
+type ShopSettingsPatch = Partial<
   Pick<ShopSettings, "pickupEnabled" | "pickupAddress" | "shippingFlatCents" | "shippingFreeOverCents" | "shipsWithin" | "shopPaused" | "pauseNote" | "supportEmail">
 >
 

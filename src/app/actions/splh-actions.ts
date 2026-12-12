@@ -45,12 +45,12 @@ const ROLLING_WEEKS = 8
  * before calling; handing the raw `end` in would silently drop the last day
  * of every range, which is the whole reason that helper exists.
  */
-export interface SplhRange {
+interface SplhRange {
   startDate: Date
   endDate: Date
 }
 
-export interface SplhSeries {
+interface SplhSeries {
   storeId: string
   storeName: string
   points: SplhPoint[]

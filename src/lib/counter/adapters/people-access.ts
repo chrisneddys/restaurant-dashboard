@@ -67,7 +67,7 @@ function short(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })
 }
 
-export async function loadPeopleAccess(opts: { accountId: string; userId: string; now?: Date }): Promise<PeopleAccessData> {
+async function loadPeopleAccess(opts: { accountId: string; userId: string; now?: Date }): Promise<PeopleAccessData> {
   const now = opts.now ?? new Date()
   const [users, invites] = await Promise.all([
     prisma.user.findMany({

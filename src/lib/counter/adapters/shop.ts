@@ -55,7 +55,7 @@ const dateTime = new Intl.DateTimeFormat("en-US", {
 })
 const shortDay = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" })
 
-export function whenLabel(iso: string | null): string | null {
+function whenLabel(iso: string | null): string | null {
   if (!iso) return null
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? null : dateTime.format(d).replace(" AM", " am").replace(" PM", " pm")
@@ -348,7 +348,7 @@ export function stockView(inv: ShopInventory): StockView {
   return { mode: "untracked", label: "Not counted" }
 }
 
-export const STAGE_LABEL: Record<ShopProductStatus, string> = { draft: "Draft", published: "Live", archived: "Archived" }
+const STAGE_LABEL: Record<ShopProductStatus, string> = { draft: "Draft", published: "Live", archived: "Archived" }
 
 /** The status changes an owner can make from where a product is now. */
 export type ProductMove = { to: ShopProductStatus; label: string; primary: boolean }

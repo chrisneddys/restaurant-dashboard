@@ -83,13 +83,13 @@ const PREFIX = "chat:answer"
 const TTL_SECONDS = 12 * 60 * 60
 
 /** One tool call, as much of it as the client needs to rebuild the answer. */
-export interface CachedToolCall {
+interface CachedToolCall {
   toolName: string
   input: unknown
   output: unknown
 }
 
-export interface CachedAnswer {
+interface CachedAnswer {
   /** The assistant's prose, exactly as it streamed. */
   text: string
   /**

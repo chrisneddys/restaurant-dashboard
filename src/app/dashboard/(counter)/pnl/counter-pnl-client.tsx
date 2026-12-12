@@ -105,7 +105,7 @@ import { PlainDays, PlainDollar, PlainHero, PlainStatuses, PlainStores, PlainTod
  * renders identically when it is handed finished data, which is what every
  * test of it does and what makes those tests worth anything.
  */
-export type CounterPnlSections = SectionSources<PnlSections>
+type CounterPnlSections = SectionSources<PnlSections>
 
 /** "the prior period" — the comparison named the way a sentence names it. */
 function comparisonName(id: ComparisonId): string {

@@ -24,7 +24,7 @@ import { buildScheduleWeekUrl, harriFetch, type HarriEnvelope } from "@/lib/harr
 import { flattenSchedule, type HarriScheduleResponse } from "@/lib/harri-schedule"
 import { isoMondayUTC, isoWeekStartsCovering, addDaysUTC } from "@/lib/labor-week"
 
-export type HarriScheduleSyncResult = {
+type HarriScheduleSyncResult = {
   weeksRequested: number
   weeksOk: number
   shiftsWritten: number

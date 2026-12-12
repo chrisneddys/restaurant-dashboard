@@ -49,7 +49,6 @@ import { prisma } from "@/lib/prisma"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
 import {
   mergeCanonicalIngredients,
-  createCanonicalIngredient,
 } from "@/app/actions/canonical-ingredient-actions"
 
 const scope = { ownerId: "u1", accountId: "acct-A" }
@@ -155,17 +154,6 @@ describe("mergeCanonicalIngredients", () => {
 // from has to refresh it inline or that ingredient is permanently invisible to
 // similarity search.
 describe("embedding freshness", () => {
-  it("writes an embedding for a canonical created from the pantry UI", async () => {
-    vi.mocked(prisma.canonicalIngredient.create).mockResolvedValue({
-      id: "canon-new",
-      name: "Kosher Salt",
-    } as never)
-
-    await createCanonicalIngredient({ name: "Kosher Salt", defaultUnit: "lb" })
-
-    expect(syncCanonicalEmbedding).toHaveBeenCalledWith("canon-new")
-  })
-
   it("refreshes the target's embedding after a merge absorbs the source's aliases", async () => {
     // buildCanonicalIngredientText folds alias rawNames into the embedded
     // text, so a merge changes what the target's vector should mean.

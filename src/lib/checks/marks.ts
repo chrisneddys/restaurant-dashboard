@@ -12,7 +12,7 @@ import { dayToDb } from "./time"
  * rather than from whichever phone pressed the button.
  */
 
-export type PassCrew = { id: string; name: string; firstName: string; kind: string; day: string }
+type PassCrew = { id: string; name: string; firstName: string; kind: string; day: string }
 
 /** The crew member a pass names, if the pass is good for this store and they are still on. */
 export async function crewFromPass(store: CrewStore, token: string): Promise<PassCrew | null> {
@@ -51,9 +51,9 @@ export async function loadMarkRows(store: CrewStore, kind: ActiveCheck["kind"], 
   }).then(withoutPurgedPhotos)
 }
 
-export type FormProblem = { error: string }
+type FormProblem = { error: string }
 
-export type FormSnapshot = {
+type FormSnapshot = {
   content: SubmissionContent
   flagged: number
   photos: Array<{ sectionName: string; storageKey: string; contentType: string; size: number }>
@@ -102,7 +102,7 @@ export function snapshotForm(active: ActiveCheck, rows: MarkRow[]): FormSnapshot
 /** What the latest row on a task says, as the server sees it now. */
 export type LatestMark = { id: string; done: boolean; note: string | null; crewName: string; photoKey: string | null } | null
 
-export type MarkRequest = {
+type MarkRequest = {
   done: boolean
   note: string | null
   /** The tap carries a photo. */

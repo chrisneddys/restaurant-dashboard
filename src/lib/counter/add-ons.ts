@@ -120,8 +120,6 @@ const grilledOnion: PhotoFrame = {
   zoom: 100,
 }
 
-export const ADD_ON_PHOTO_FILES = ["grilled-onion"] as const
-
 export function addOnPhoto(name: string): PhotoFrame | null {
   const bare = displayName(name)
   for (const [re, f] of PHOTO_RULES) if (re.test(bare)) return f()

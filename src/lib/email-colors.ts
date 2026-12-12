@@ -28,26 +28,6 @@ export const EMAIL_TOKENS = {
   brandYellow: "oklch(81.8% 0.157 82)",
 } as const
 
-/** The `--ct-*` token each key mirrors, for the drift test. */
-export const EMAIL_TOKEN_SOURCE: Record<keyof typeof EMAIL_TOKENS, string> = {
-  ink: "--ct-ink",
-  ink2: "--ct-ink-2",
-  ink3: "--ct-ink-3",
-  surface: "--ct-surface",
-  paper: "--ct-paper",
-  sunk: "--ct-sunk",
-  line: "--ct-line",
-  lineStrong: "--ct-line-strong",
-  warn: "--ct-warn",
-  bad: "--ct-bad",
-  badWash: "--ct-bad-wash",
-  brandInk: "--ct-brand-ink",
-  brandLine: "--ct-brand-line",
-  brandRed: "--ct-brand-red",
-  brandCream: "--ct-brand-cream",
-  brandYellow: "--ct-brand-yellow",
-}
-
 /** `oklch(L% C H)` to `#rrggbb` (sRGB, clipped to gamut). */
 export function oklchToHex(value: string): string {
   const m = value.match(/oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)\s*\)/)

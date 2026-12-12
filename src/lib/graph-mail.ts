@@ -3,7 +3,7 @@ import { fetchWithTimeout } from "@/lib/fetch-with-timeout"
 
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 
-export interface SendGraphMailResult {
+interface SendGraphMailResult {
   sent: boolean
   error?: string
 }

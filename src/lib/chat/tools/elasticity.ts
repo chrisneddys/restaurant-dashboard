@@ -46,7 +46,7 @@ const elasticityListParams = z
   })
   .strict()
 
-export type ElasticityChatRow = {
+type ElasticityChatRow = {
   itemSkuId: string
   /** Negative = demand falls when price rises (typical). Positive = anomalous. */
   elasticity: number
@@ -137,7 +137,7 @@ const simulateParams = z
   })
   .strict()
 
-export type PriceSimChatResult =
+type PriceSimChatResult =
   | {
       ok: true
       itemSkuId: string

@@ -50,7 +50,7 @@ export interface Reference {
   series?: number[]
 }
 
-export type BulletStatus = "ok" | "near" | "breach"
+type BulletStatus = "ok" | "near" | "breach"
 
 /**
  * Whether this reference is judged at all — the prototype's
@@ -108,12 +108,12 @@ export function bwords(r: Reference): { status: Exclude<BulletStatus, "ok">; wor
 }
 
 /** One absolutely-positioned part of the meter, in percent of the track. */
-export interface BulletSpan {
+interface BulletSpan {
   left: string
   width: string
 }
 
-export interface BulletGeometry {
+interface BulletGeometry {
   status: BulletStatus
   /** The acceptable range, when there is one. */
   band: BulletSpan | null
@@ -190,9 +190,9 @@ export function bulletGeometry(r: Reference): BulletGeometry {
 export const SPARK_WIDTH = 100
 export const SPARK_HEIGHT = 15
 /** Vertical padding, so the line never touches the top or bottom edge. */
-export const SPARK_PAD = 1.6
+const SPARK_PAD = 1.6
 
-export interface SparkGeometry {
+interface SparkGeometry {
   /** The closed area path — the line, then down to the baseline and back. */
   area: string
   /** The open line path. */

@@ -33,7 +33,7 @@ import { InvoiceGlyph, Tiles, type InvoiceGlyphKind } from "../invoices-ui"
  *
  * No `DateControl`: an invoice is a record, and a date range cannot narrow one.
  */
-export type CounterInvoiceSections = SectionSources<InvoiceSections>
+type CounterInvoiceSections = SectionSources<InvoiceSections>
 
 const LINE_COLUMNS: Column[] = [
   { key: "n", label: "#", numeric: true },

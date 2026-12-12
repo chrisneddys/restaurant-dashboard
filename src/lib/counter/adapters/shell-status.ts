@@ -35,10 +35,10 @@ import type { SyncState } from "@/components/counter/shell/sync-chip"
  * invisible, and it keeps two extra queries off every navigation.
  */
 
-export const STALE_AFTER_HOURS = 6
+const STALE_AFTER_HOURS = 6
 const SYNC_JOB = "otter.metrics.sync"
 
-export interface ShellStatus {
+interface ShellStatus {
   sync: { state: SyncState; at?: Date } | null
   needsYou: number
 }

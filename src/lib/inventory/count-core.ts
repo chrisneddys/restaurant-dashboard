@@ -26,14 +26,14 @@ import { REFUSALS, noUnitText } from "@/lib/inventory/count-refusals"
 
 export { CHANGE_CLOSED, COUNT_CLOSED, COUNT_MOVED, WEEK_DONE }
 
-export type CountResult = { ok: true; id?: string } | { ok: false; error: string }
+type CountResult = { ok: true; id?: string } | { ok: false; error: string }
 
 /** Counts left open this long are dropped rather than resumed. */
 export const STALE_OPEN_DAYS = 7
 const DAY_MS = 86_400_000
 
 /** Whose count this is to reach. `storeId` narrows it to one store (crew). */
-export type CountScope = { accountId: string; storeId?: string }
+type CountScope = { accountId: string; storeId?: string }
 
 const countWhere = (id: string, scope: CountScope) => ({
   id,
@@ -41,7 +41,7 @@ const countWhere = (id: string, scope: CountScope) => ({
   ...(scope.storeId ? { storeId: scope.storeId } : {}),
 })
 
-export type WeekCount = { id: string; at: Date; by: string | null }
+type WeekCount = { id: string; at: Date; by: string | null }
 
 /**
  * The store's finished count for this week, if there is one. While there is,
@@ -351,7 +351,7 @@ export function changeOpen(countedAt: Date, now: Date): boolean {
 }
 
 /** Who is changing a sent count: an owner (`userId`) or a crew member with a count pass (`crewMemberId`). */
-export type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
+type ChangeBy = { name: string; userId?: string; crewMemberId?: string }
 
 /**
  * Changes one item on a count that was already sent, until the count's week

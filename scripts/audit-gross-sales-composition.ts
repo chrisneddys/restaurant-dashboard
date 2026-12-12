@@ -21,7 +21,7 @@
 //   correct if gross already carries it. Adding service charges is only
 //   correct if gross does not.
 //
-//   `computeDeposit` in src/lib/deposit.ts starts from NET and ADDS
+//   `computeDeposit` (formerly src/lib/deposit.ts, removed as unused 2026-12-12) starts from NET and ADDS
 //   `taxCollected` back, which is only correct if net excludes tax.
 //
 // Those are mutually consistent — gross carries tax, net does not — but

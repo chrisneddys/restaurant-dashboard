@@ -162,7 +162,7 @@ export function parseVerdictLine(raw: string, facts: VerdictFacts): string | nul
   return line
 }
 
-export interface VerdictResult {
+interface VerdictResult {
   line: string
   /** Null when the sentence came from the deterministic composer. */
   model: string | null

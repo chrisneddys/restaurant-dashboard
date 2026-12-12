@@ -2,7 +2,7 @@
 // database as exact numeric, in a stated order, and convert once:
 //
 //   getItemEconomics (item-economics.ts), loadMenuItems (adapters/menu-items.ts),
-//   loadInventory's "used" (adapters/inventory.ts), loadUsage
+//   loadUsage
 //   (adapters/product-usage.ts), getPackagingCostData (packaging-costs.ts).
 //
 // For each:
@@ -48,7 +48,6 @@ import { getItemDiscounts, type ItemDiscountEntry } from "@/lib/counter/item-dis
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { foldItemEconomics, getItemEconomics, type ItemEconomicsResult } from "@/lib/counter/item-economics"
 import { loadMenuItems } from "@/lib/counter/adapters/menu-items"
-import { loadInventory } from "@/lib/counter/adapters/inventory"
 import { loadUsage } from "@/lib/counter/adapters/product-usage"
 import { getPackagingCostData } from "@/lib/packaging-costs"
 import { answerCogsNumericSql, type NumericCogsRow } from "../../helpers/cogs-numeric-sql"
@@ -282,40 +281,6 @@ describe("loadMenuItems", () => {
     expect(d.needs.find((n) => n.title === "Mystery")!.weight).toBe(
       mystery.reduce((t, r) => t + r.salesRevenue, 0),
     )
-  })
-})
-
-/* ── loadInventory: used ───────────────────────────────────────────────── */
-
-describe("loadInventory · used", () => {
-  beforeEach(() => {
-    asMock(prisma.store.findFirst).mockResolvedValue({ id: "s1", name: "Hollywood" })
-    asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([])
-    asMock(prisma.stockCount.findMany).mockResolvedValue([])
-    asMock(prisma.stockCountLine.findMany).mockResolvedValue([])
-    asMock(prisma.invoice.findFirst).mockResolvedValue({ invoiceDate: new Date(Date.UTC(2026, 10, 3)) })
-    asMock(prisma.invoiceLineItem.aggregate).mockResolvedValue({ _sum: { extendedPrice: 0 } })
-  })
-  const load = () => loadInventory({ accountId: "acct-A", storeId: "s1", today: new Date("2026-11-20T12:00:00Z") })
-
-  it("the row order changes no output bit", async () => {
-    const outs = new Set<string>()
-    for (const seed of SEEDS) {
-      useRows(shuffled(FLOATS, seed))
-      outs.add(bits((await load()).used))
-    }
-    expect(outs.size).toBe(1)
-  })
-
-  it("on exact values, is the old sum: the store's rows from the window's first day, every status, Packaging in", async () => {
-    useRows(shuffled(EXACT, 9))
-    const want = EXACT.filter((r) => r.storeId === "s1" && r.date >= new Date(Date.UTC(2026, 10, 3)))
-    expect((await load()).used).toBe(want.reduce((t, r) => t + r.lineCost, 0))
-  })
-
-  it("reads 0 when there are no rows", async () => {
-    useRows([])
-    expect((await load()).used).toBe(0)
   })
 })
 

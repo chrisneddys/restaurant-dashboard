@@ -87,7 +87,7 @@ export interface MenuEngineeringData {
   menu: MenuMargin
 }
 
-export type GetMenuEngineeringResult =
+type GetMenuEngineeringResult =
   | { ok: true; data: MenuEngineeringData }
   | { ok: false; error: "store_not_in_account" }
 

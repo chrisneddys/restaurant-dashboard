@@ -27,9 +27,9 @@ export const CRITICAL_AGE_DAYS = 26
 
 const MS_PER_DAY = 86_400_000
 
-export type HealthLevel = "ok" | "warn" | "critical"
+type HealthLevel = "ok" | "warn" | "critical"
 
-export type AgeVerdict = {
+type AgeVerdict = {
   /** Days since the token last landed in the GitHub Actions secret. */
   ageDays: number
   /** Days remaining before the 30-day Cognito expiry. Negative = already dead. */
@@ -96,13 +96,13 @@ import { summarizeLegs, type LegSpec, type LegStatus } from "./rotation-health"
 export type { LegStatus }
 export type LegName = "envLocal" | "vercel" | "github"
 
-export const LEG_LABELS: Record<LegName, string> = {
+const LEG_LABELS: Record<LegName, string> = {
   envLocal: ".env.local",
   vercel: "Vercel",
   github: "GitHub Actions",
 }
 
-export type RotationVerdict = {
+type RotationVerdict = {
   /** True only when every required leg landed. Drives the process exit code. */
   ok: boolean
   /** Required legs that did not land, with the reason baked into the status. */

@@ -41,7 +41,7 @@ import { getCachedSession, resolveStoreContext } from "./_shared"
 
 const DEFAULT_LOOKBACK_DAYS = 90
 
-export interface ChannelMixRow {
+interface ChannelMixRow {
   platform: string
   isFirstParty: boolean
   grossSales: number
@@ -57,7 +57,7 @@ export interface ChannelMixRow {
   shareOfGross: number
 }
 
-export interface ChannelMixSimulation {
+interface ChannelMixSimulation {
   shiftPct: number
   fromPlatform: string
   toPlatform: string
@@ -68,7 +68,7 @@ export interface ChannelMixSimulation {
   oldBlendedNetRatePct: number
 }
 
-export interface ChannelMixData {
+interface ChannelMixData {
   storeId: string | null
   storeName: string | null
   windowStart: Date
@@ -82,7 +82,7 @@ export interface ChannelMixData {
   simulation: ChannelMixSimulation | null
 }
 
-export type GetChannelMixResult =
+type GetChannelMixResult =
   | { ok: true; data: ChannelMixData }
   | { ok: false; error: "store_not_in_account" | "no_data" }
 

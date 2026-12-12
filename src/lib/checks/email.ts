@@ -10,7 +10,7 @@
 
 import { shortStoreName } from "./names"
 
-export type PinEmail = {
+type PinEmail = {
   to: string
   firstName: string
   storeName: string
@@ -18,7 +18,7 @@ export type PinEmail = {
   link: string
 }
 
-export type SendResult = { ok: true } | { ok: false; reason: string }
+type SendResult = { ok: true } | { ok: false; reason: string }
 
 export function emailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY && (process.env.CHECKS_EMAIL_FROM || process.env.EMAIL_FROM))

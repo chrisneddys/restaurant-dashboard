@@ -44,10 +44,10 @@
  * `HarriPositionDaily` even records. Whichever of the two is larger is the
  * allowance.
  */
-export const SCHEDULE_FLAT_SHARE = 0.02
+const SCHEDULE_FLAT_SHARE = 0.02
 
 /** The floor under the share, in hours — see `SCHEDULE_FLAT_SHARE`. */
-export const SCHEDULE_FLAT_FLOOR = 0.25
+const SCHEDULE_FLAT_FLOOR = 0.25
 
 /**
  * Did the hours worked hold to the hours published?
@@ -74,7 +74,7 @@ export function scheduleHeld(gap: number, scheduled: number): boolean {
  * - `waiting`: shifts are published, but no store-day has hours yet.
  * - `held` / `over` / `under`: read on the matched store-days only.
  */
-export type ScheduleReading =
+type ScheduleReading =
   | { kind: "none" }
   | { kind: "waiting"; published: number }
   | { kind: "held" | "over" | "under"; gap: number; published: number; worked: number }

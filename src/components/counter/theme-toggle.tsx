@@ -30,7 +30,7 @@ const OPTIONS: Array<{ value: Exclude<Theme, "system">; label: string }> = [
 
 const SWITCH_MS = 320
 
-export function ThemeToggle() {
+function ThemeToggle() {
   const { theme, setTheme } = useCounterTheme()
   const shown: Exclude<Theme, "system"> = theme === "dark" ? "dark" : "light"
 

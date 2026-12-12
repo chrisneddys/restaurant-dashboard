@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { money, moneyCompact, pct, delta, deltaSign, count, points, TABULAR } from "@/lib/counter/format"
+import { money, moneyCompact, pct, delta, deltaSign, count, points } from "@/lib/counter/format"
 
 describe("format", () => {
   it("money is whole dollars by default — cents are noise at a glance", () => {
@@ -87,10 +87,6 @@ describe("format", () => {
   it("points has no reading for an absent change", () => {
     expect(points(null)).toBe("—")
     expect(points(NaN)).toBe("—")
-  })
-
-  it("TABULAR is the class every figure carries", () => {
-    expect(TABULAR).toBe("tabular-nums lining-nums")
   })
 
   it("a null figure is an em-dash, not a zero — absent is not the same as none", () => {

@@ -81,7 +81,7 @@ const PROMO_BASELINE_MULTIPLIER = 1.5
  */
 const PROMO_BASELINE_MIN_SAMPLES = 2
 
-export interface PromoEvent {
+interface PromoEvent {
   date: Date
   weekday: number
   grossSales: number
@@ -100,7 +100,7 @@ export interface PromoEvent {
   liftCI80High: number | null
 }
 
-export interface PromoRoiData {
+interface PromoRoiData {
   storeId: string | null
   storeName: string | null
   windowStart: Date
@@ -117,7 +117,7 @@ export interface PromoRoiData {
   blendedRoi: number | null
 }
 
-export type GetPromoRoiResult =
+type GetPromoRoiResult =
   | { ok: true; data: PromoRoiData }
   | { ok: false; error: "store_not_in_account" | "no_data" }
 

@@ -53,7 +53,7 @@ export interface RevenueForecastData {
   openedAt: Date | null
 }
 
-export type GetRevenueForecastResult =
+type GetRevenueForecastResult =
   | { ok: true; data: RevenueForecastData }
   | { ok: false; error: "store_not_in_account" }
 

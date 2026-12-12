@@ -3,7 +3,7 @@
 // by-store comparison and the one-item page.
 
 import { describe, it, expect } from "vitest"
-import { biggestShort, gapBars, gapCantTell, gapChange, gapCoverage, gapHeadline, gapMatches, gapTotals, gapVerdict } from "@/lib/counter/gap-picture"
+import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapMatches, gapTotals, gapVerdict } from "@/lib/counter/gap-picture"
 
 describe("gapHeadline", () => {
   it("adds the shortages only: an extra is never netted against them", () => {
@@ -61,19 +61,6 @@ describe("gapVerdict", () => {
   it("does not call two empty shelves a gap, nor a real one a match", () => {
     expect(gapVerdict({ should: 0, counted: 0, missing: 0 })).toBe("match")
     expect(gapVerdict({ should: 3, counted: 0, missing: 3 })).toBe("short")
-  })
-})
-
-describe("gapBars", () => {
-  it("draws both bars on the scale of the bigger", () => {
-    expect(gapBars({ should: 200, counted: 50 })).toEqual({ should: 1, counted: 0.25 })
-    expect(gapBars({ should: 50, counted: 200 })).toEqual({ should: 0.25, counted: 1 })
-  })
-
-  it("draws an empty bar for a should-have below zero, and nothing for two empties", () => {
-    expect(gapBars({ should: -569, counted: 175.5 })).toEqual({ should: 0, counted: 1 })
-    expect(gapBars({ should: 0, counted: 0 })).toEqual({ should: 0, counted: 0 })
-    expect(gapBars({ should: -5, counted: 0 })).toEqual({ should: 0, counted: 0 })
   })
 })
 
@@ -138,25 +125,3 @@ describe("gapChange", () => {
   })
 })
 
-describe("biggestShort", () => {
-  const row = (name: string, should: number, counted: number, cost: number) => ({ name, should, counted, missing: should - counted, missingDollars: (should - counted) * cost, untold: false })
-
-  it("names only rows the list calls short, biggest first", () => {
-    const rows = [
-      row("Cups", 1000, 960, 1), // $40 gap, but within 5%: a match on the list
-      row("Fries", 100, 80, 1.5), // $30 short
-      row("Buns", 50, 10, 2), // $80 short
-      row("Oil", 10, 30, 5), // extra
-    ]
-    expect(biggestShort(rows).map((r) => r.name)).toEqual(["Buns", "Fries"])
-    expect(biggestShort(rows, 1).map((r) => r.name)).toEqual(["Buns"])
-  })
-
-  it("names nothing when the whole total is small gaps on rows that match", () => {
-    const rows = [row("Cups", 1000, 960, 1), row("Lids", 2000, 1950, 1)]
-    // $90 "went missing", and every row is a match: there is no item to point at.
-    expect(gapHeadline(rows).missingDollars).toBe(90)
-    expect(rows.every((r) => gapVerdict(r) === "match")).toBe(true)
-    expect(biggestShort(rows)).toEqual([])
-  })
-})

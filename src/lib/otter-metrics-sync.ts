@@ -40,7 +40,7 @@ type OtterRow = Record<string, any>
 
 export type ProgressEmitter = (event: SyncProgressEvent) => void
 
-export const PHASE_WEIGHTS = {
+const PHASE_WEIGHTS = {
   daily: 0.20,
   categories: 0.15,
   items: 0.28,
@@ -152,7 +152,7 @@ const MENU_VALUE_COLUMNS: ColumnSpec[] = [
 ]
 
 /** @@unique([storeId, date, platform, paymentMethod]) */
-export const DAILY_SUMMARY_UPSERT: ChangedUpsertSpec = {
+const DAILY_SUMMARY_UPSERT: ChangedUpsertSpec = {
   table: "OtterDailySummary",
   conflict: [
     { name: "storeId", type: "text" },
@@ -175,7 +175,7 @@ export const DAILY_SUMMARY_UPSERT: ChangedUpsertSpec = {
 }
 
 /** @@unique([storeId, date, category]) */
-export const MENU_CATEGORY_UPSERT: ChangedUpsertSpec = {
+const MENU_CATEGORY_UPSERT: ChangedUpsertSpec = {
   table: "OtterMenuCategory",
   conflict: [
     { name: "storeId", type: "text" },
@@ -187,7 +187,7 @@ export const MENU_CATEGORY_UPSERT: ChangedUpsertSpec = {
 }
 
 /** @@unique([storeId, date, category, itemName, isModifier]) */
-export const MENU_ITEM_UPSERT: ChangedUpsertSpec = {
+const MENU_ITEM_UPSERT: ChangedUpsertSpec = {
   table: "OtterMenuItem",
   conflict: [
     { name: "storeId", type: "text" },
@@ -201,7 +201,7 @@ export const MENU_ITEM_UPSERT: ChangedUpsertSpec = {
 }
 
 /** @@unique([storeId, externalReviewId]) */
-export const RATING_UPSERT: ChangedUpsertSpec = {
+const RATING_UPSERT: ChangedUpsertSpec = {
   table: "OtterRating",
   conflict: [
     { name: "storeId", type: "text" },
@@ -357,7 +357,7 @@ function menuFields(row: OtterRow): Record<string, number> {
   }
 }
 
-export interface MetricsSyncOpts {
+interface MetricsSyncOpts {
   triggeredBy: "cron" | "manual" | "github-actions" | "internal" | "webhook"
   /** Skip categories, items, modifiers (used by chunked backfill). */
   dailyOnly?: boolean

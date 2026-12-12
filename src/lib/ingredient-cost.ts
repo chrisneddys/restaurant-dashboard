@@ -8,24 +8,18 @@ import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
   COST_HISTORY_WINDOW,
   deriveCostFromLineItem,
-  getLineItemBaseQty,
   selectNonSpikeCostIndex,
-  type IngredientConversion,
-  type LineItemForCost,
 } from "@/lib/invoice-line-shape"
 
 export {
   deriveCostFromLineItem,
-  getLineItemBaseQty,
-  type IngredientConversion,
-  type LineItemForCost,
 }
 
-export type RecomputeResult =
+type RecomputeResult =
   | { status: "updated"; before: number | null; after: number; unit: string }
   | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" | "same-value" }
 
-export type DeriveResult =
+type DeriveResult =
   | {
       status: "derived"
       before: number | null

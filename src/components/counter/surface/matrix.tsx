@@ -9,7 +9,7 @@ import {
   type PlacedPoint,
 } from "@/lib/counter/matrix-geometry"
 
-export type { MatrixPoint, MatrixSpec, MenuQuadrant } from "@/lib/counter/matrix-geometry"
+export type { MatrixPoint } from "@/lib/counter/matrix-geometry"
 
 /**
  * The menu matrix: volume against margin, split at the medians, with the four

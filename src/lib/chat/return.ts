@@ -59,7 +59,7 @@ const MAX_FOLLOW_UPS = 3
 
 /** The department the model files when the question is out of scope. Drives
  * the empty form regardless of what else was filed. */
-export const NO_DATA_DEPARTMENT = "No data"
+const NO_DATA_DEPARTMENT = "No data"
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
@@ -184,7 +184,7 @@ function isPresentation(v: unknown): v is Presentation {
 }
 
 /** The `present` a tool attached to its own result, if it drew one. */
-export function presentFromOutput(output: unknown): Presentation | null {
+function presentFromOutput(output: unknown): Presentation | null {
   if (!isRecord(output)) return null
   const p = output.present
   return isPresentation(p) ? p : null

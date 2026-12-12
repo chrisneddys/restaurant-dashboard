@@ -15,7 +15,7 @@ const params = z
   })
   .strict()
 
-export type PlatformBreakdownRow = {
+type PlatformBreakdownRow = {
   platform: string
   gross: number
   net: number

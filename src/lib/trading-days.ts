@@ -23,28 +23,6 @@ export function tradingDayKey(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
-/**
- * Index rows by the store that traded and the day it traded on.
- *
- * `soldSomething` decides what counts as trading: a row with zero quantity
- * and zero revenue is a published row for an item that did not sell, not
- * evidence the doors were open.
- */
-export function tradedDaysByStore<T>(
-  rows: T[],
-  read: (row: T) => { storeId: string; date: Date; soldSomething: boolean },
-): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>()
-  for (const row of rows) {
-    const { storeId, date, soldSomething } = read(row)
-    if (!soldSomething) continue
-    const days = out.get(storeId) ?? new Set<string>()
-    days.add(tradingDayKey(date))
-    out.set(storeId, days)
-  }
-  return out
-}
-
 /** The store's trading days in the window, oldest first. */
 export function tradingDaysIn(
   tradedDayKeys: Set<string>,

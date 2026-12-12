@@ -6,14 +6,14 @@ const waitUntil = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/usage/raw-redis", () => ({ rawRedis: () => redis.client }))
 vi.mock("@vercel/functions", () => ({ waitUntil }))
 
-import { count, resetMeterForTest, takePending } from "@/lib/usage/meter"
-import { FLUSH_AFTER_MS, flushNow, installShutdownFlush, maybeFlush, PENDING_KEY, resetFlushForTest, SHUTDOWN_WAIT_MS } from "@/lib/usage/flush"
+import { count, takePending } from "@/lib/usage/meter"
+import { resetMeterForTest } from "./reset-meter"
+import { FLUSH_AFTER_MS, flushNow, maybeFlush, PENDING_KEY, SHUTDOWN_WAIT_MS } from "@/lib/usage/flush"
 
 describe("flush", () => {
   beforeEach(() => {
     vi.stubEnv("VERCEL_ENV", "production")
     resetMeterForTest()
-    resetFlushForTest()
     waitUntil.mockReset()
     redis.client = { rpush: vi.fn().mockResolvedValue(1) }
   })
@@ -85,6 +85,9 @@ describe("flush", () => {
   })
 
   it("sends what is pending when the instance is told to stop", async () => {
+    // A fresh copy of the module: it remembers whether it already installed the listener.
+    vi.resetModules()
+    const { installShutdownFlush } = await import("@/lib/usage/flush")
     const before = process.listeners("SIGTERM")
     installShutdownFlush()
     installShutdownFlush()
@@ -100,8 +103,9 @@ describe("flush", () => {
     vi.useFakeTimers()
     try {
       const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never)
+      vi.resetModules()
+      const { installShutdownFlush } = await import("@/lib/usage/flush")
       const before = process.listeners("SIGTERM")
-      resetFlushForTest()
       installShutdownFlush()
       const added = process.listeners("SIGTERM").filter((l) => !before.includes(l))
       process.off("SIGTERM", added[0])

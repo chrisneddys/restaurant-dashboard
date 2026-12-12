@@ -240,7 +240,7 @@ describe("every Inventory screen, rendered", () => {
           return [...looks.map((l) => l.verdict), f?.lead ?? "", f?.detail ?? "", f?.gaps ?? ""]
         }),
       ]),
-      ...Object.values(words.boughtLine(null)), ...Object.values(words.SURE_WORDS),
+      ...Object.values(words.boughtLine(null)),
       words.itemVerdict(null, 4, "cases"), words.itemVerdict(4, null, "cases"), words.itemVerdict(40, 4, "cases"), words.itemVerdict(4, 40, "cases"), words.itemVerdict(4, 4, "cases"),
     ].map(String)
     expect(said.filter(Boolean).length).toBeGreaterThan(150)
@@ -319,8 +319,6 @@ describe("what the server actions answer when they refuse", () => {
     ["moveCountItem", () => actions.moveCountItem({ id: "ci1", dir: "up" })],
     ["removeCountItem", () => actions.removeCountItem("ci1")],
     ["addTopSpendItems", () => actions.addTopSpendItems()],
-    ["setDraftSkipCount · on", () => actions.setDraftSkipCount("s_hw", true)],
-    ["setDraftSkipCount · off", () => actions.setDraftSkipCount("s_hw", false)],
   ]
   /** Refusals written by files this branch may not edit. Each is on the walk, not on a page listed above. */
   const OTHER_BRANCH_ANSWERS = ["This item's setup changed. Reload and count it again"]
@@ -370,7 +368,6 @@ const SOURCES = [
   ...tsFilesUnder("src/app/dashboard/(counter)/operations/inventory"),
   ...tsFilesUnder("src/app/(mobile)/m/(counter)/operations/inventory"),
   "src/lib/counter/actions/count.ts",
-  "src/app/actions/inventory/count-entry-actions.ts",
   "src/app/actions/inventory/stock-count-actions.ts",
   "src/lib/counter/use-count-entry.ts",
   "src/lib/counter/ask-context.ts",

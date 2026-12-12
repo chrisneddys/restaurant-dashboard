@@ -57,7 +57,7 @@ import type {
  * this file renders it directly under the ring, where a reader meets the
  * caveat and the picture together.
  */
-export type CounterCatalogSections = SectionSources<MenuCatalogSections>
+type CounterCatalogSections = SectionSources<MenuCatalogSections>
 
 const COLUMNS: Column[] = [
   { key: "item", label: "Item" },

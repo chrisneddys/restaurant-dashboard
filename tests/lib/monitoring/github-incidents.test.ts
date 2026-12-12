@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   buildIncidentIssueBody,
   findExistingIncidentIssue,
-  summarizeCronFailure,
   tailLogLines,
 } from "@/lib/monitoring/github-incidents"
 
@@ -39,22 +38,6 @@ describe("github incident helpers", () => {
 
     expect(findExistingIncidentIssue(issues, "[Auto] DB Snapshot failing", "cron-failure")).toBe(2)
     expect(findExistingIncidentIssue(issues, "[Auto] Missing failing", "cron-failure")).toBeNull()
-  })
-
-  it("preserves non-2xx response bodies in cron failure summaries", () => {
-    const summary = summarizeCronFailure({
-      command: "curl POST /api/cron/db",
-      exitCode: 22,
-      httpStatus: 500,
-      responseBody: '{"error":"database unavailable"}',
-      stderr: "curl: (22) The requested URL returned error: 500",
-    })
-
-    expect(summary).toContain("curl POST /api/cron/db")
-    expect(summary).toContain("exit code 22")
-    expect(summary).toContain("HTTP 500")
-    expect(summary).toContain('{"error":"database unavailable"}')
-    expect(summary).toContain("curl: (22)")
   })
 
   it("tails logs by line count", () => {

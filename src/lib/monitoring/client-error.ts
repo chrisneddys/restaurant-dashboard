@@ -8,13 +8,13 @@ import { createDedupe, ERROR_DEDUPE_MS } from "@/lib/monitoring/error-dedupe"
  * browser: it never throws, never waits, and sends at most `MAX_PER_LOAD`
  * reports per page load, each distinct one once per ten minutes.
  */
-export const CLIENT_ERROR_ENDPOINT = "/api/telemetry/client-error"
+const CLIENT_ERROR_ENDPOINT = "/api/telemetry/client-error"
 const MAX_PER_LOAD = 10
 
 const shouldSend = createDedupe(ERROR_DEDUPE_MS, 50)
 let sent = 0
 
-export interface ClientErrorReport {
+interface ClientErrorReport {
   /** What caught it: "route", "global", "window", "rejection", or a component name. */
   kind: string
   message: string
@@ -46,7 +46,3 @@ export function reportClientError(report: ClientErrorReport): void {
   }
 }
 
-/** Test seam: forget what was sent. */
-export function resetClientErrorReporter(): void {
-  sent = 0
-}

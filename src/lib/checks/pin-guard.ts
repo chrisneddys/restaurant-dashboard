@@ -32,11 +32,11 @@ import { dayLabel, todayLA } from "./time"
  * through while over budget would let an over-budget guesser keep trying for
  * free and learn the moment one works.
  */
-export const PIN_WRONG_PER_DEVICE = { limit: 5, windowMs: 10 * 60_000 }
-export const PIN_WRONG_PER_DEVICE_HARDENED = { limit: 2, windowMs: 10 * 60_000 }
-export const PIN_WRONG_PER_IP = { limit: 30, windowMs: 10 * 60_000 }
-export const PIN_WRONG_PER_IP_HARDENED = { limit: 10, windowMs: 10 * 60_000 }
-export const PIN_WRONG_PER_STORE_DAY = { limit: 50, windowMs: 24 * 60 * 60_000 }
+const PIN_WRONG_PER_DEVICE = { limit: 5, windowMs: 10 * 60_000 }
+const PIN_WRONG_PER_DEVICE_HARDENED = { limit: 2, windowMs: 10 * 60_000 }
+const PIN_WRONG_PER_IP = { limit: 30, windowMs: 10 * 60_000 }
+const PIN_WRONG_PER_IP_HARDENED = { limit: 10, windowMs: 10 * 60_000 }
+const PIN_WRONG_PER_STORE_DAY = { limit: 50, windowMs: 24 * 60 * 60_000 }
 
 type PinStore = { id: string; name: string }
 

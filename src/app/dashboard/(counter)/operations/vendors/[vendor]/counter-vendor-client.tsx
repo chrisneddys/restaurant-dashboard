@@ -28,7 +28,7 @@ import type { VendorSections } from "@/lib/counter/adapters/vendor"
  * and the basket is compared against whichever vendor is cheapest rather than
  * the one rival the prototype names.
  */
-export type CounterVendorSections = SectionSources<VendorSections>
+type CounterVendorSections = SectionSources<VendorSections>
 
 const INVOICE_COLUMNS: Column[] = [
   { key: "invoice", label: "Invoice" },

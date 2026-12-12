@@ -235,7 +235,7 @@ export interface DecisionsView {
   }
 }
 
-export type GetDecisionsViewResult =
+type GetDecisionsViewResult =
   | { ok: true; data: DecisionsView }
   | { ok: false; error: "no_session" | "store_not_in_account" | "no_stores" }
 

@@ -10,7 +10,7 @@ import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
  * Client-safe: no Prisma, only arithmetic.
  */
 
-export type GapFigureRow = {
+type GapFigureRow = {
   /** should − counted, in dollars. Null when the item has no price on file. */
   missingDollars: number | null
   /** `gapCantTell`: the expected amount is below zero, so the row is in no total. */
@@ -87,7 +87,7 @@ export function gapHeadline(rows: ReadonlyArray<GapFigureRow>): GapHeadline {
   }
 }
 
-export type GapChangeRow = GapFigureRow & { ingredientId: string }
+type GapChangeRow = GapFigureRow & { ingredientId: string }
 
 export type GapChange =
   /** `items`: the priced items the two figures are both of. `sameItems`: the two pairs compared the same list. */
@@ -121,7 +121,7 @@ export function gapChange(now: ReadonlyArray<GapChangeRow>, before: ReadonlyArra
   return { kind: d > 0 ? "more" : "less", dollars: Math.abs(d), ...of }
 }
 
-export type GapAmounts = { should: number; counted: number; missing: number }
+type GapAmounts = { should: number; counted: number; missing: number }
 
 /** Within 5% of the bigger of the two amounts: the count agrees with the numbers. */
 export function gapMatches(r: GapAmounts): boolean {
@@ -132,29 +132,6 @@ export type GapVerdict = "match" | "short" | "extra"
 
 export function gapVerdict(r: GapAmounts): GapVerdict {
   return gapMatches(r) ? "match" : r.missing > 0 ? "short" : "extra"
-}
-
-/**
- * The names the headline may point at: rows the list below it calls SHORT,
- * biggest first. A row within 5% is a match on the list, so it is never named
- * as where the money went, even though its small gap is in the total.
- */
-export function biggestShort<T extends GapAmounts & GapFigureRow>(rows: ReadonlyArray<T>, n = 3): T[] {
-  return rows
-    .filter((r) => gapVerdict(r) === "short" && (r.missingDollars ?? 0) > 0)
-    .sort((a, b) => (b.missingDollars ?? 0) - (a.missingDollars ?? 0))
-    .slice(0, n)
-}
-
-/**
- * The two bars of one row on one scale: "should have" and "counted" as shares
- * of the bigger. A "should have" below zero (more used than was there) draws
- * as an empty bar; the words beside it carry the number.
- */
-export function gapBars(r: Pick<GapAmounts, "should" | "counted">): { should: number; counted: number } {
-  const max = Math.max(r.should, r.counted, 0)
-  if (max <= 0) return { should: 0, counted: 0 }
-  return { should: Math.max(0, r.should) / max, counted: Math.max(0, r.counted) / max }
 }
 
 export type GapCoverage = {

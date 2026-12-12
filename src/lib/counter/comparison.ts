@@ -67,7 +67,7 @@ export function comparisonContext(
 }
 
 /** A head figure's change, and how it should read. */
-export interface ComparisonReading {
+interface ComparisonReading {
   text: string
   /** The `.d` class. Undefined reads as a rise. */
   tone?: DeltaTone

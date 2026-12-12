@@ -33,7 +33,7 @@ import type { VendorsSections } from "@/lib/counter/adapters/vendors"
  * one row per VENDOR rather than per spelling, which is what makes Sysco
  * $155,430 instead of $104,038.
  */
-export type CounterVendorsSections = SectionSources<VendorsSections>
+type CounterVendorsSections = SectionSources<VendorsSections>
 
 const VENDOR_COLUMNS: Column[] = [
   { key: "vendor", label: "Vendor" },

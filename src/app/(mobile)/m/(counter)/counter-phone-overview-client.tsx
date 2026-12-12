@@ -34,7 +34,6 @@ import { dayCount, rangeLabel, rangeSubtitle, rangeTitle } from "@/lib/counter/d
 import { count, money } from "@/lib/counter/format"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
-  OverviewSections,
   OverviewStoreCard,
   QueueEntry,
 } from "@/lib/counter/adapters/overview"

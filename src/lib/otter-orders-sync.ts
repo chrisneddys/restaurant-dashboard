@@ -106,7 +106,7 @@ function orderHeaderRowSql(d: OrderHeaderData, syncedAt: Date): Prisma.Sql {
   )`
 }
 
-export type OrdersSyncResult = {
+type OrdersSyncResult = {
   storesProcessed: number
   ordersFetched: number
   ordersCreated: number
@@ -117,7 +117,7 @@ export type OrdersSyncResult = {
   windowDays: number
 }
 
-export type DetailsDrainResult = {
+type DetailsDrainResult = {
   storeId: string
   pendingBefore: number
   detailsFetched: number
@@ -169,7 +169,7 @@ async function fetchAndPersistDetails(
   return true
 }
 
-export type OrdersSyncOpts = {
+type OrdersSyncOpts = {
   // Same union runOrdersSyncForStore accepts. scripts/sync-otter-orders.ts
   // has always passed "github-actions"; the narrower union here only ever
   // meant the call didn't typecheck, and scripts/ wasn't typechecked.

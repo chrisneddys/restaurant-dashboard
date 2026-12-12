@@ -46,7 +46,7 @@ import { MenuPlainView } from "./menu-plain-ui";
  * adapter's note says so on the page rather than leaving a reader to wonder
  * which ring lied.
  */
-export type CounterMenuHubSections = SectionSources<MenuHubSections>;
+type CounterMenuHubSections = SectionSources<MenuHubSections>;
 
 const ASK_SUGGESTIONS = [
   "Which menu items have no recipe yet?",

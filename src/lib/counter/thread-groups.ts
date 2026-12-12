@@ -34,7 +34,7 @@
  */
 
 /** The shape both surfaces' rows share — the adapter's `AskConversation`. */
-export interface DatedThread {
+interface DatedThread {
   updatedAt: string | Date
 }
 

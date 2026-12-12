@@ -218,7 +218,7 @@ function withOut(vendors: ReadonlyArray<DraftVendor>, out: StoreDraft["outRows"]
 }
 
 /** Bought against sold, every store: the four finished weeks together, or the one week asked for. */
-export async function loadBoughtBoard(accountId: string, week?: string): Promise<BvsView | null> {
+async function loadBoughtBoard(accountId: string, week?: string): Promise<BvsView | null> {
   const loaded = await loadBoughtVsSold(accountId)
   return loaded ? viewOf(loaded, week ?? LAST_4_WEEKS) : null
 }

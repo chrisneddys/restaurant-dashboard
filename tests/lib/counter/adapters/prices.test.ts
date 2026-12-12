@@ -20,7 +20,10 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { getPriceSections } from "@/lib/counter/adapters/prices"
+import { getPriceSectionPromises } from "@/lib/counter/adapters/prices"
+import { awaitSections } from "@/lib/counter/adapters/types"
+
+const getPriceSections = (accountId: string) => awaitSections(getPriceSectionPromises(accountId))
 import { hasData } from "@/lib/counter/section-data"
 
 /* ── Fixtures ─────────────────────────────────────────────────────────── */

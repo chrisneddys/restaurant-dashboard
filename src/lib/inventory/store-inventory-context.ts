@@ -23,7 +23,7 @@ import type { RunningOnHandResult } from "./running-on-hand"
  * loader (`computeDailyDepletionRate`, `depletion-rate.ts`) had no callers
  * left and was deleted on 2026-11-20; the batched maths below is the one copy.
  */
-export interface DailyDepletionRateResult {
+interface DailyDepletionRateResult {
   asOf: Date
   storeId: string
   ingredientId: string

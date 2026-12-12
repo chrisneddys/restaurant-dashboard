@@ -10,7 +10,7 @@ export type MatchCandidate = {
   score: number
 }
 
-export type Classification =
+type Classification =
   | { kind: "auto"; candidate: MatchCandidate; margin: number }
   | { kind: "ambiguous"; candidates: MatchCandidate[] }
   | { kind: "new" }

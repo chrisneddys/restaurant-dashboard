@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react"
 import { useReducedMotion } from "./use-reduced-motion"
 
-export const FLIP_MS = 220
+const FLIP_MS = 220
 
 /**
  * Rows travel to their new places instead of being redrawn there (D11).

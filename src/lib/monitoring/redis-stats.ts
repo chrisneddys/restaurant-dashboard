@@ -15,7 +15,7 @@ import { limitFor } from "@/lib/usage/limits"
  * `available.keys` / `available.memory` / `available.commands` tell the panel
  * which cells to render vs. mask.
  */
-export type RedisLive = {
+type RedisLive = {
   available: {
     keys: boolean
     memory: boolean

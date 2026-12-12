@@ -6,15 +6,15 @@ import { SERVICES } from "./service-list"
  * either the clean value or the words to show beside the field.
  */
 
-export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
+type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export const KEY_LABEL_MAX = 60
-export const KEY_NOTE_MAX = 200
+const KEY_LABEL_MAX = 60
+const KEY_NOTE_MAX = 200
 /** Vercel's dashboard figure is for one month; anything past this is a typo. */
-export const CPU_HOURS_MAX = 744
+const CPU_HOURS_MAX = 744
 
-export type KeyInput = { id?: string | null; service: string; label: string; endsAt: string; note: string }
-export type CleanKey = { id: string | null; service: string; label: string; endsAt: Date | null; note: string | null }
+type KeyInput = { id?: string | null; service: string; label: string; endsAt: string; note: string }
+type CleanKey = { id: string | null; service: string; label: string; endsAt: Date | null; note: string | null }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 

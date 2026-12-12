@@ -58,7 +58,7 @@ const FEEDS: Array<{ job: string; label: string; note: string }> = [
   { job: "alerts.ingest", label: "What needs you", note: "nightly" },
 ]
 
-export interface FeedLine {
+interface FeedLine {
   key: string
   label: string
   /** "synced 3h ago", "last run failed", "last run never finished", "no run recorded". */

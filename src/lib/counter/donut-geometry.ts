@@ -33,7 +33,7 @@ export interface DonutSlice {
   color: string
 }
 
-export interface DonutArc {
+interface DonutArc {
   name: string
   value: number
   color: string
@@ -41,7 +41,7 @@ export interface DonutArc {
   d: string
 }
 
-export interface DonutGeometry {
+interface DonutGeometry {
   /** One arc per slice, in the caller's order. Empty when `total <= 0` — see below. */
   arcs: DonutArc[]
   /** The sum of every slice's `value`. Governs proportion only; the legend prints each slice's own `value`, not a share of this. */

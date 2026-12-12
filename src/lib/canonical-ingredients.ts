@@ -34,7 +34,7 @@ function normalizeProductName(raw: string): string {
     .trim()
 }
 
-export type SeedResult = {
+type SeedResult = {
   canonicalsCreated: number
   aliasesCreated: number
   skuMatchesCreated: number
@@ -278,7 +278,7 @@ function shouldSkipRawInvoiceUnitFallback(
   )
 }
 
-export type InvoiceLineForCost = {
+type InvoiceLineForCost = {
   quantity: number
   unit: string | null
   packSize: number | null

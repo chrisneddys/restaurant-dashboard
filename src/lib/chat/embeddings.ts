@@ -11,7 +11,7 @@ import {
  * invisible to the daily spend cap. `userId` is what the cap sums by; a
  * background sync has none and is recorded for the ledger only.
  */
-export interface EmbedBilling {
+interface EmbedBilling {
   feature?: string
   userId?: string | null
 }

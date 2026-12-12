@@ -9,7 +9,7 @@ import { createHmac, timingSafeEqual } from "node:crypto"
  * in the page's memory only, so closing the tab signs the person out.
  */
 
-export type CrewPass = {
+type CrewPass = {
   storeId: string
   crewMemberId: string
   kind: string

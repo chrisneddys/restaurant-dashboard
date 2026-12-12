@@ -10,7 +10,7 @@ import { useId, type CSSProperties } from "react"
  * choose the periods. The rows rise in again when the pair changes, so a
  * new comparison reads as new.
  */
-export type CompareRow = {
+type CompareRow = {
   key: string
   label: string
   a: string
@@ -21,7 +21,7 @@ export type CompareRow = {
   tone: "up" | "down" | "flat"
 }
 
-export type CompareOption = { key: string; label: string }
+type CompareOption = { key: string; label: string }
 
 export function Compare({
   a,

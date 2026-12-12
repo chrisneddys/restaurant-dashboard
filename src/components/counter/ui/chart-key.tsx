@@ -4,7 +4,7 @@
  * Shared block: `fill` is the measured part, `base` what it is measured
  * against, `hatched` a figure with an input missing, `mark` a reference line.
  */
-export type ChartKeyItem = { kind: "fill" | "base" | "hatched" | "mark"; label: string }
+type ChartKeyItem = { kind: "fill" | "base" | "hatched" | "mark"; label: string }
 
 export function ChartKey({ items }: { items: ChartKeyItem[] }) {
   if (items.length === 0) return null

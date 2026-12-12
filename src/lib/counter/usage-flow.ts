@@ -30,8 +30,8 @@ export type FlowInput = {
   resources: { key: string; label: string; sub: string; shares: Record<string, number> }[]
 }
 
-export type FlowNode = { key: string; label: string; sub: string; y: number; h: number; labelY: number }
-export type FlowBand = {
+type FlowNode = { key: string; label: string; sub: string; y: number; h: number; labelY: number }
+type FlowBand = {
   source: string
   resource: string
   thickness: number
@@ -43,7 +43,7 @@ export type FlowBand = {
   /** The band's middle line, for the moving dashes. */
   mid: string
 }
-export type FlowLayout = { w: number; h: number; sources: FlowNode[]; resources: FlowNode[]; bands: FlowBand[] }
+type FlowLayout = { w: number; h: number; sources: FlowNode[]; resources: FlowNode[]; bands: FlowBand[] }
 
 const f1 = (n: number) => n.toFixed(1)
 const share = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.min(1, n) : 0)

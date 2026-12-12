@@ -24,7 +24,7 @@ export const COUNT_AREAS = [
   { id: "packaging", label: "Packaging" },
   { id: "cleaning", label: "Cleaning & paper" },
 ] as const
-export type CountArea = (typeof COUNT_AREAS)[number]["id"]
+type CountArea = (typeof COUNT_AREAS)[number]["id"]
 
 /** The first four sections the count shipped with, and where each now lives. */
 const LEGACY_AREAS: Record<string, CountArea> = { freezer: "frozen", walk_in: "fridge", line: "fridge" }
@@ -43,10 +43,6 @@ export function storedAreasFor(id: string): string[] {
 export function areaLabel(id: string): string {
   const n = normalizeArea(id)
   return COUNT_AREAS.find((a) => a.id === n)?.label ?? id
-}
-
-export function isCountArea(id: string): id is CountArea {
-  return COUNT_AREAS.some((a) => a.id === id)
 }
 
 /** What the owner types in setup: one `label` holds `qty` of `of`. */
@@ -70,7 +66,7 @@ export interface Layer extends LayerInput {
   per: number
 }
 
-export type ResolveResult = { ok: true; layers: Layer[] } | { ok: false; error: string }
+type ResolveResult = { ok: true; layers: Layer[] } | { ok: false; error: string }
 
 /**
  * Works out `per` for every layer, from the bottom up, so "Case holds 4
@@ -257,8 +253,6 @@ export function describeShelf(layers: Layer[], values: ReadonlyArray<number | nu
  */
 export const WASTE_REASONS = WASTE_LOG_REASONS
 export type WasteReason = (typeof WASTE_REASONS)[number]["id"]
-/** The reasons the waste log's form offers and writes. What the Waste tab LISTS is wider: `isThrownOut` in `waste-reasons.ts`. */
-export const WASTE_REASON_IDS: WasteReason[] = WASTE_REASONS.map((r) => r.id)
 
 export function wasteReasonLabel(id: string): string {
   return reasonLabel(id)

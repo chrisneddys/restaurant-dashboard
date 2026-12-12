@@ -22,7 +22,7 @@ import { OutcomeLine, type Outcome } from "../checks/checks-ui"
  * shows the site's own sentence when it refuses.
  */
 
-export { OutcomeLine, type Outcome }
+export { OutcomeLine }
 
 export function ShopHead({ sub, children }: { sub: string; children?: ReactNode }) {
   const href = useSurfaceHref()

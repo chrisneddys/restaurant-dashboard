@@ -30,7 +30,7 @@ const params = z
 type Counted = "on_time" | "late" | "partial" | "missed" | "open" | "closed"
 const COUNTED: readonly Counted[] = ["on_time", "late", "partial", "missed", "open", "closed"]
 
-export type CleaningChecksResult = {
+type CleaningChecksResult = {
   from: string
   to: string
   stores: Array<{

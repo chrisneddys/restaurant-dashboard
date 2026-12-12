@@ -1,6 +1,6 @@
 import { checkThumbKey, getCheckPhotoStream } from "@/lib/blob"
 
-export type PhotoSize = "full" | "thumb"
+type PhotoSize = "full" | "thumb"
 
 export function photoSizeFrom(url: string): PhotoSize {
   return new URL(url).searchParams.get("size") === "thumb" ? "thumb" : "full"

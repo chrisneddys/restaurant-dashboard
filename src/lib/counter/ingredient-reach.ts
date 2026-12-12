@@ -44,12 +44,12 @@ const FOOD_CATEGORIES = new Set([
   "spices",
 ])
 
-export function isFoodCategory(category: string | null | undefined): boolean {
+function isFoodCategory(category: string | null | undefined): boolean {
   if (!category) return false
   return FOOD_CATEGORIES.has(category.trim().toLowerCase())
 }
 
-export interface ReachRow {
+interface ReachRow {
   id: string
   name: string
   category: string | null
@@ -123,6 +123,6 @@ export function splitReach(rows: ReachRow[]): ReachSplit {
  * different reason: a "Return/Cancelled Order" row is not something anyone
  * counts on a shelf, so it does not belong in a queue of things to define.
  */
-export function isCreditArtifact(name: string): boolean {
+function isCreditArtifact(name: string): boolean {
   return /\b(return|cancelled|canceled|credit\s+memo)\b/i.test(name)
 }

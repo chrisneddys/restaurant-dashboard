@@ -1,9 +1,7 @@
-import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { count, money } from "@/lib/counter/format"
-import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
+import { rangeLabel } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -90,7 +88,7 @@ export interface StoreFixedSections {
   fixed: SectionData<StoreFixed>
 }
 
-export interface PnlStoreInput extends PnlSectionsInput {
+interface PnlStoreInput extends PnlSectionsInput {
   /** Required here — these sections are about one store. */
   storeId: string
 }
@@ -261,23 +259,6 @@ function fixedOf(d: Loaded): StoreFixed {
   }
 }
 
-/**
- * The store's name, for the masthead and the breadcrumb — and the 404.
- *
- * Same shape as the other detail routes: one indexed lookup rather than
- * awaiting the loader, which `no-awaited-loader` forbids outside the two order
- * routes it exempts by name.
- */
-export async function getStoreName(
-  storeId: string,
-  accountId: string,
-): Promise<{ name: string } | null> {
-  // The request's one store read (`@/lib/account-stores`), by id: the same
-  // account boundary, and no second round trip beside the layout's own.
-  const row = (await getAccountStoreRows(accountId)).find((s) => s.id === storeId)
-  return row ? { name: row.name } : null
-}
-
 /* -- assembly --------------------------------------------------------- */
 
 /**
@@ -303,8 +284,3 @@ export function getStoreFixedSectionPromises(
   return { fixed: s(fixedOf) }
 }
 
-export async function getStoreFixedSections(
-  input: PnlStoreInput,
-): Promise<StoreFixedSections> {
-  return awaitSections(getStoreFixedSectionPromises(input))
-}

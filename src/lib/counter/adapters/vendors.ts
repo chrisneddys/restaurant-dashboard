@@ -13,7 +13,6 @@ import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-ra
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -81,7 +80,7 @@ export interface VendorsSections {
   list: SectionData<VendorList>
 }
 
-export interface VendorsInput {
+interface VendorsInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -607,6 +606,3 @@ export function getVendorsSectionPromises(
   }
 }
 
-export async function getVendorsSections(input: VendorsInput): Promise<VendorsSections> {
-  return awaitSections(getVendorsSectionPromises(input))
-}

@@ -5,8 +5,6 @@ import { readR2 } from "./r2"
 import { readUpstash } from "./upstash"
 import { failed, type ReadResult } from "./types"
 
-export type { Reading, ReadResult } from "./types"
-
 const READERS: [service: string, read: () => Promise<ReadResult>][] = [
   ["neon", readNeon],
   ["upstash", readUpstash],
@@ -37,7 +35,7 @@ export async function readAllServices(
 
 /** What the roll-up writes to `ServiceUsage`: each reading, or one row that
  * records a read that failed. */
-export type ServiceUsageRow = { service: string; metric: string; value: number; ok: boolean; note: string | null }
+type ServiceUsageRow = { service: string; metric: string; value: number; ok: boolean; note: string | null }
 
 export function toServiceUsageRows(results: ReadResult[]): ServiceUsageRow[] {
   return results.flatMap((r): ServiceUsageRow[] =>

@@ -49,11 +49,9 @@ import {
   toQueryBounds,
   trailingWeeks,
   type DateRange,
-  type WeekWindow,
 } from "@/lib/counter/date-range"
 import type { ChartSeries, ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   lazy,
@@ -160,10 +158,10 @@ import type { DeltaTone, FigureProps, MListRow, TagTone, Tone } from "@/componen
 /* ── The shapes the pages' primitives render ──────────────────────────── */
 
 /** One strip cell, exactly `Figure`'s props — the same alias every Counter adapter uses. */
-export type StripCell = FigureProps
+type StripCell = FigureProps
 
 /** A chart, as `chart-geometry` specifies it. `fmt` is the page's — a function cannot cross the RSC boundary. */
-export type ChartData = ChartSpec
+type ChartData = ChartSpec
 
 /**
  * The verdict beside the lead figure — `Say`'s three props.
@@ -173,7 +171,7 @@ export type ChartData = ChartSpec
  * that carries it, WHICH figure that is is a judgement about the data, and an
  * adapter is a server module that writes prose and never markup.
  */
-export interface LaborVerdict {
+interface LaborVerdict {
   tone: Tone
   headline: string
   body: ReadingSegment[]
@@ -208,7 +206,7 @@ export interface LaborHeadline {
  * verdict, and there is no `hit`/`miss` here because there is nothing published
  * to hit (L-R1).
  */
-export interface WeekStripDay {
+interface WeekStripDay {
   key: string
   /** "Wed Aug 26". */
   label: string
@@ -392,7 +390,7 @@ export interface StoreLaborSections {
   trend: SectionData<TrendSection>
 }
 
-export interface LaborSectionsInput {
+interface LaborSectionsInput {
   range: DateRange
   /** `null` = every store on the account. */
   storeId: string | null
@@ -2121,15 +2119,6 @@ export function getLaborSectionPromises(
   }
 }
 
-/**
- * The same eight sections, awaited. `awaitSections` over the streaming variant
- * rather than a second body — two implementations of "what is in the strip" is
- * how two surfaces come to print two different numbers for one day.
- */
-export async function getLaborSections(input: LaborSectionsInput): Promise<LaborSections> {
-  return awaitSections(getLaborSectionPromises(input))
-}
-
 /* ── The store page ───────────────────────────────────────────────────── */
 
 /**
@@ -2228,8 +2217,3 @@ export function getStoreLaborSectionPromises(
   }
 }
 
-export async function getStoreLaborSections(
-  input: LaborSectionsInput,
-): Promise<StoreLaborSections> {
-  return awaitSections(getStoreLaborSectionPromises(input))
-}

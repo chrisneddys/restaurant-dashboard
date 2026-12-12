@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useMemo, type ReactNode } from "react"
-import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { PageHead, SubNav, useSurfaceHref, type FigureProps } from "@/components/counter"
 import { INVOICES_TABS } from "@/lib/counter/nav"

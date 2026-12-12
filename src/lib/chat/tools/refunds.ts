@@ -22,7 +22,7 @@ const params = z
   })
   .strict()
 
-export type RefundRow = {
+type RefundRow = {
   /** Present when groupBy === 'day'. */
   date?: string
   /** Present when groupBy === 'platform'. */

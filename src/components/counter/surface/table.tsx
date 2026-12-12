@@ -25,7 +25,7 @@ export interface CellObject {
   cls?: string
 }
 
-export type Cell = ReactNode | CellObject
+type Cell = ReactNode | CellObject
 
 interface RowBase {
   key: string

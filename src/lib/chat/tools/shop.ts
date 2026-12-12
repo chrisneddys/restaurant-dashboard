@@ -28,7 +28,7 @@ const params = z
 
 const dollars = (cents: number) => Math.round(cents) / 100
 
-export type ShopResult =
+type ShopResult =
   | { connected: false; note: string }
   | {
       connected: true

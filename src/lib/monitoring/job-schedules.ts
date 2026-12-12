@@ -2,7 +2,7 @@
  * Known cadence per job. Used by the monitoring page to compute "next expected"
  * and by the alert evaluator to detect overdue jobs (overdue = past 1.5× cadence).
  */
-export type JobSchedule = {
+type JobSchedule = {
   cadenceMinutes: number
   description: string
 }
@@ -52,7 +52,7 @@ export const JOB_SCHEDULES: Record<string, JobSchedule> = {
   "alerts.ingest":          { cadenceMinutes: 60 * 24, description: "daily" },
 }
 
-export const OVERDUE_MULTIPLIER = 1.5
+const OVERDUE_MULTIPLIER = 1.5
 
 /**
  * How far past cadence "it has not run" stops being an observation and becomes
@@ -112,8 +112,8 @@ export function isFarOverdue(
  * from GitHub Actions scripts with no tight limit; an hour is several times
  * the longest healthy run any of them records.
  */
-export const RUNNING_STALL_FLOOR_MINUTES = 15
-export const RUNNING_STALL_DEFAULT_MINUTES = 60
+const RUNNING_STALL_FLOOR_MINUTES = 15
+const RUNNING_STALL_DEFAULT_MINUTES = 60
 const RUNNING_STALL_MINUTES: Record<string, number> = {
   // Vercel routes: 2x maxDuration, floored at 15 min.
   "alerts.ingest": 15, // maxDuration 120s

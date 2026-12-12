@@ -13,7 +13,7 @@ import type { ItemGlyph, MenuItemsData, MenuItemRow, NeedRow } from "@/lib/count
 export type ItemsPlainTone = "good" | "warn" | "bad" | "wait"
 
 /** A dish's status in words, and the tone it is drawn in. */
-export const STATUS_WORDS: Record<ItemGlyph, { text: string; tone: ItemsPlainTone }> = {
+const STATUS_WORDS: Record<ItemGlyph, { text: string; tone: ItemsPlainTone }> = {
   ok: { text: "Costed", tone: "good" },
   open: { text: "Needs your eye", tone: "warn" },
   miss: { text: "Not costed", tone: "bad" },

@@ -58,7 +58,7 @@ function severity(code: number | null): number {
   return code
 }
 
-export type WeatherEventsResult = {
+type WeatherEventsResult = {
   from: string
   to: string
   /**

@@ -86,10 +86,18 @@ vi.mock("@/lib/cache/redis", async (orig) => ({
 }))
 vi.mock("@/lib/prisma", () => ({ prisma }))
 
-import { contentFor } from "@/lib/screens/data"
+import { freshContentFor, savedContentFor } from "@/lib/screens/data"
 import { forgetTvs, seenAt } from "@/lib/screens/tv-cache"
 import { pingAccountTvs, pingTvs, tvChannel } from "@/lib/screens/push"
 import { ONLINE_WINDOW_MS, PLAYER_VERSION, SEEN_NOTE_EVERY_MS, TV_PUSHED_POLL_MS } from "@/lib/screens/limits"
+
+// What a TV should show now: the saved answer while nothing has changed, the database otherwise.
+async function contentFor(tokenHash: string, device: string | null, live = false) {
+  const saved = await savedContentFor(tokenHash, device, live)
+  if (!saved.content) return freshContentFor(tokenHash, device, saved.gen)
+  await saved.afterwards?.()
+  return saved.content
+}
 
 const dbReads = () => prisma.screen.findUnique.mock.calls.length
 

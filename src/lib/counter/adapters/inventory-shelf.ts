@@ -3,7 +3,6 @@ import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import {
-  COUNT_AREAS,
   areaLabel,
   describeShelf,
   layersFor,
@@ -13,15 +12,11 @@ import {
   valuesFit,
 } from "@/lib/counter/count-layers"
 import { countedAgo } from "@/lib/counter/counted-ago"
-import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { plainName } from "@/lib/counter/plain-names"
 import {
   ALL_STORES,
   SHELF_STATE_LABEL,
-  orderSoonTitle,
-  shelfCoverage,
   shelfState,
-  stateCounts,
   toOrderNow,
   type ShelfCoverage,
   type ShelfState,
@@ -29,14 +24,10 @@ import {
 import {
   countItems,
   dayLabel,
-  loadLatestGap,
-  loadWeekWaste,
   type ItemRow,
   type LatestGap,
 } from "./count"
 import { STALE_COUNT_DAYS, loadStoreDraft, type StoreDraft } from "./draft-orders"
-import { classify, guardSection, type StreamedSections } from "./types"
-import type { SectionData } from "@/lib/counter/section-data"
 
 /**
  * Inventory — the Overview, the Shelf tab and the store switcher.
@@ -70,10 +61,6 @@ import type { SectionData } from "@/lib/counter/section-data"
  */
 
 const DAY_MS = 86_400_000
-/** An open count older than this is not resumed (the same cutoff the walk uses). */
-const OPEN_COUNT_DAYS = 7
-/** The days-left bar's full span. */
-const BAR_DAYS = 7
 
 export type ShelfLine = {
   /** The count item (one stop of the walk). */
@@ -119,7 +106,7 @@ export type ShelfLine = {
   last: { day: string; typed: string } | null
 }
 
-export type LastCount = {
+type LastCount = {
   day: string
   ago: string
   stale: boolean
@@ -160,23 +147,6 @@ export type SwitcherData = {
   /** Σ of the counted stores' `toOrder`. Null when no store is counted. */
   total: number | null
 }
-
-export type ShelfData = SwitcherData & {
-  /** "all", or the id of the store shown. */
-  view: string
-  /** Every store on "all", otherwise the one shown. */
-  shelves: StoreShelf[]
-  areas: Array<{ id: string; label: string }>
-  barDays: number
-  /**
-   * One line on which stores have a recent finished count, for the All stores
-   * view: "Recent count: Van Nuys (Nov 12). Old count: Burbank (Sep 3). Not
-   * counted yet: Glendale." See `lastCountsSay`.
-   */
-  countedSay: string
-}
-
-export type ShelfSections = { shelf: SectionData<ShelfData | null> }
 
 export type CountLine = {
   canonicalIngredientId: string
@@ -518,46 +488,6 @@ export const loadStoreLines = cache(async (accountId: string, storeId: string, c
   }
 })
 
-/** The full shelf of one store: its lines, plus the open count and the two money figures borrowed from Waste and Report. */
-async function loadStoreShelf(accountId: string, store: { id: string; name: string }): Promise<StoreShelf> {
-  const [base, open, waste, missing] = await Promise.all([
-    loadStoreLines(accountId, store.id, DEFAULT_COVER_DAYS),
-    prisma.stockCount.findFirst({
-      where: {
-        storeId: store.id,
-        store: { accountId },
-        status: "IN_PROGRESS",
-        startedAt: { gte: new Date(Date.now() - OPEN_COUNT_DAYS * DAY_MS) },
-      },
-      orderBy: { startedAt: "desc" },
-      select: { _count: { select: { lines: true } } },
-    }),
-    loadWeekWaste(accountId, store.id),
-    loadLatestGap(accountId, store.id),
-  ])
-  return {
-    id: store.id,
-    name: store.name,
-    lines: base.lines,
-    lastCount: base.lastCount,
-    skip: base.skip,
-    toOrder: base.toOrder,
-    draftVendors: base.draftVendors,
-    openCount: open ? open._count.lines : null,
-    counts: stateCounts(base.lines),
-    coverage: shelfCoverage(base.lines),
-    soonTitle: orderSoonTitle(base.lines.filter((l) => l.state === "order_soon").map((l) => l.when)),
-    missing,
-    waste: { dollars: waste.dollars, entries: waste.entries, unpriced: waste.unpriced },
-  }
-}
-
-/** Every active store's full shelf, once per request. */
-const loadShelves = cache(async (accountId: string): Promise<StoreShelf[]> => {
-  const stores = await loadStores(accountId)
-  return Promise.all(stores.map((s) => loadStoreShelf(accountId, s)))
-})
-
 export function switcherOf(stores: SwitchStore[]): SwitcherData {
   const counted = stores.filter((s) => s.toOrder !== null)
   return {
@@ -590,28 +520,6 @@ export function pickShelfView(stores: Array<{ id: string }>, requested: string |
   if (stores.length === 0) return null
   if (stores.length === 1) return stores[0].id
   return stores.find((s) => s.id === requested)?.id ?? ALL_STORES
-}
-
-/** The Overview and the Shelf tab: both draw the same shelves. */
-export function getInventoryShelfSectionPromises(opts: { accountId: string; storeId?: string }): StreamedSections<ShelfSections> {
-  return {
-    shelf: guardSection(
-      classify(async (): Promise<ShelfData | null> => {
-        const shelves = await loadShelves(opts.accountId)
-        const view = pickShelfView(shelves, opts.storeId)
-        if (view === null) return null
-        return {
-          ...switcherOf(shelves.map((s) => ({ id: s.id, name: s.name, toOrder: s.toOrder }))),
-          view,
-          shelves: view === ALL_STORES ? shelves : shelves.filter((s) => s.id === view),
-          areas: COUNT_AREAS.map((a) => ({ id: a.id, label: a.label })),
-          barDays: BAR_DAYS,
-          countedSay: lastCountsSay(shelves),
-        }
-      }, { retryAction: "count.shelf", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.shelf",
-    ),
-  }
 }
 
 /**

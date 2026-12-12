@@ -23,7 +23,7 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { getBoughtVsSoldSectionPromises, weekLabel, type BvsView } from "@/lib/counter/adapters/bought-vs-sold"
+import { loadBoughtVsSold, viewOf, weekLabel, type BvsView } from "@/lib/counter/adapters/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -98,10 +98,9 @@ beforeEach(() => {
 
 /** Last week unless a week is named; `null` is the page's own default. */
 async function load(picked: string | null = "2026-11-23"): Promise<BvsView> {
-  const week = picked ?? undefined
-  const s = await getBoughtVsSoldSectionPromises({ accountId: ACCOUNT, week, now: NOW }).summary
-  if (s.status !== "ready") throw new Error(`section is ${s.status}`)
-  return s.data as BvsView
+  const loaded = await loadBoughtVsSold(ACCOUNT, NOW.getTime())
+  if (!loaded) throw new Error("no stores")
+  return viewOf(loaded, picked ?? undefined)
 }
 const rowOf = (rows: BvsView["company"]["rows"], id: string) => rows.find((r) => r.ingredientId === id)!
 let billNo = 0
@@ -371,16 +370,9 @@ describe("tenancy and empties", () => {
     })
   })
 
-  it("no stores is an empty section and reads no orders", async () => {
+  it("no stores is nothing to show and reads no orders", async () => {
     stores = []
-    const s = await getBoughtVsSoldSectionPromises({ accountId: ACCOUNT, now: NOW }).summary
-    expect(s.status).toBe("empty")
+    expect(await loadBoughtVsSold(ACCOUNT, NOW.getTime())).toBeNull()
     expect(asMock(prisma.$queryRaw)).not.toHaveBeenCalled()
-  })
-
-  it("a failed read is a failed section, not a thrown page", async () => {
-    asMock(prisma.stockCount.findMany).mockRejectedValue(new Error("boom"))
-    const s = await getBoughtVsSoldSectionPromises({ accountId: ACCOUNT, now: NOW }).summary
-    expect(s.status).toBe("failed")
   })
 })

@@ -4,21 +4,7 @@ import {
 } from "@/lib/counter/section-data"
 import { reportServerError } from "@/lib/monitoring/server-error-hook"
 
-/**
- * What every Counter page adapter returns.
- *
- * An adapter is the ONLY new server code a page needs. It calls the actions
- * and library functions that already exist, and its entire job is to classify
- * each result into one of the six states. Everything downstream — the six
- * renderings, the retry, the em-dashes — is already built.
- *
- * `npm run tokens` forbids a page from importing Prisma or an action directly,
- * and from inspecting `SectionData.status`. This is where both of those live
- * instead.
- */
-export type PageSections = Record<string, SectionData<unknown>>
-
-export interface ClassifyOptions<T> {
+interface ClassifyOptions<T> {
   /** A name a client can map to a handler. Not a function — a SectionData must stay serialisable. */
   retryAction: string
   /** When set, the loader is never called and the section reports owed work. */

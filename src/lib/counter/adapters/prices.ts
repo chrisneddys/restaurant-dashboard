@@ -1,11 +1,9 @@
-import { prisma } from "@/lib/prisma"
 import { count, money, pct, unitCost } from "@/lib/counter/format"
 import { COST_SPIKE_THRESHOLD } from "@/lib/invoice-line-shape"
 import { loadPriceMoves, VOLUME_DAYS } from "@/lib/counter/price-move"
 import { counterToday } from "@/lib/counter/today"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -76,7 +74,7 @@ interface Delivery {
   qty: number
 }
 
-export interface Mover {
+interface Mover {
   id: string
   name: string
   unit: string
@@ -100,7 +98,7 @@ export interface Mover {
   history: Delivery[]
 }
 
-export interface PriceData {
+interface PriceData {
   movers: Mover[]
   held: Mover[]
   /** Canonicals that could not be priced at all, and why. */
@@ -395,6 +393,3 @@ export function getPriceSectionPromises(accountId: string): StreamedSections<Pri
   }
 }
 
-export async function getPriceSections(accountId: string): Promise<PriceSections> {
-  return awaitSections(getPriceSectionPromises(accountId))
-}

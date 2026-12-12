@@ -13,7 +13,7 @@ import {
 export const PRIMARY_MODEL = "gpt-4.1-mini"
 export const FALLBACK_MODEL = "gemini-2.5-flash"
 
-export interface InvoiceExtractionResult {
+interface InvoiceExtractionResult {
   extraction: InvoiceExtraction
   /** ID of the model that actually produced the extraction (primary or fallback). */
   model: string
@@ -452,9 +452,9 @@ Return valid JSON matching this schema EXACTLY (every field must be present):
  * that is nearly the whole budget; after a primary that ran its full 40s it
  * is about 12s, and below `MIN_FALLBACK_MS` it is not started at all.
  */
-export const PRIMARY_TIMEOUT_MS = 40_000
-export const FALLBACK_TIMEOUT_MS = 45_000
-export const DEFAULT_BUDGET_MS = 52_000
+const PRIMARY_TIMEOUT_MS = 40_000
+const FALLBACK_TIMEOUT_MS = 45_000
+const DEFAULT_BUDGET_MS = 52_000
 /** Below this much time left, a fallback read is not started: it could not finish. */
 const MIN_FALLBACK_MS = 10_000
 

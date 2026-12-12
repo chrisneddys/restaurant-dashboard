@@ -9,7 +9,6 @@ import {
   buildVerdictFacts,
   composeVerdict,
   verdictFactBlock,
-  splitVerdictChunks,
   verdictInputsHash,
   verdictSources,
   type VerdictFacts,
@@ -232,107 +231,5 @@ describe("verdictInputsHash", () => {
     expect(verdictInputsHash(facts({ laborGapHours: -11, laborStatus: "short" }))).not.toBe(
       verdictInputsHash(facts({ laborGapHours: 11, laborStatus: "heavy" })),
     )
-  })
-})
-
-// Tripwire #2: Fraunces italic is prose and display only. A Fraunces-italic
-// dollar amount fails the system, so the figures have to be liftable out of the
-// sentence and set in DM Sans tabular.
-describe("splitVerdictChunks", () => {
-  it("lifts a currency figure out whole, dollar sign included", () => {
-    expect(splitVerdictChunks("SAT carries $9,240 today.")).toEqual([
-      { kind: "text", value: "SAT carries ", flagged: false },
-      { kind: "num", value: "$9,240", flagged: false },
-      { kind: "text", value: " today.", flagged: false },
-    ])
-  })
-
-  it("keeps a percent sign with its figure", () => {
-    const chunks = splitVerdictChunks("The model misses by 6.4% on average.")
-    expect(chunks.find((c) => c.kind === "num")?.value).toBe("6.4%")
-  })
-
-  it("handles several figures in one sentence", () => {
-    const nums = splitVerdictChunks("SAT is $9,240 and you are 11 hours short.")
-      .filter((c) => c.kind === "num")
-      .map((c) => c.value)
-    expect(nums).toEqual(["$9,240", "11"])
-  })
-
-  it("passes a sentence with no figures through as one chunk", () => {
-    expect(splitVerdictChunks("The schedule is thin.")).toEqual([
-      { kind: "text", value: "The schedule is thin.", flagged: false },
-    ])
-  })
-
-  // Reassembly must be lossless, or the masthead silently drops words.
-  it("rejoins to exactly the original line", () => {
-    for (const line of [
-      "SAT is the week's biggest day at $9,240, and you are 11 hours short on the schedule.",
-      "No forecast for Hollywood this week yet.",
-      "$2,140 a week is sitting in actions you haven't called yet.",
-    ]) {
-      expect(splitVerdictChunks(line).map((c) => c.value).join("")).toBe(line)
-    }
-  })
-})
-
-// The concept sets "11 hours short" in accent so the sentence has a subject.
-// Live couldn't: the narrator returns plain prose and nothing marked a clause.
-// The rule lives here rather than in the prompt — principle #7 does not let the
-// model decide anything about the page, emphasis included.
-describe("splitVerdictChunks — the flagged clause", () => {
-  const joined = (cs: ReturnType<typeof splitVerdictChunks>) =>
-    cs.filter((c) => c.flagged).map((c) => c.value).join("")
-
-  it("flags nothing unless the week is actually short", () => {
-    const cs = splitVerdictChunks("You are 11 hours short on the line.", false)
-    expect(cs.every((c) => !c.flagged)).toBe(true)
-  })
-
-  it("flags the clause the owner has to act on", () => {
-    expect(joined(splitVerdictChunks("SAT carries $9,240 and you are 11 hours short.", true)))
-      .toBe("11 hours short")
-  })
-
-  it("carries the rest of the clause with it", () => {
-    expect(joined(splitVerdictChunks("You are 11.2 hours short on the line today.", true)))
-      .toBe("11.2 hours short on the line today")
-  })
-
-  it("flags an overstaffed clause too", () => {
-    expect(joined(splitVerdictChunks("The schedule runs 22 hours over what it earns.", true)))
-      .toBe("22 hours over what it earns")
-  })
-
-  it("flags the narrator's phrasing as well as the composer's", () => {
-    expect(joined(splitVerdictChunks("This week peaks on SAT, a labor gap of 11.2 hours.", true)))
-      .toBe("a labor gap of 11.2 hours")
-  })
-
-  // Tripwire #2: Fraunces never sets a number, red or otherwise. A flagged
-  // clause must still hand its figure to the sans chunk.
-  it("keeps the figure inside a flagged clause in its own num chunk", () => {
-    const cs = splitVerdictChunks("You are 11 hours short.", true)
-    const num = cs.find((c) => c.kind === "num")
-    expect(num).toEqual({ kind: "num", value: "11", flagged: true })
-  })
-
-  it("reassembles the original sentence exactly, flagged or not", () => {
-    for (const line of [
-      "SAT carries $9,240 and you are 11 hours short.",
-      "The schedule runs 22 hours over what it earns.",
-      "Nothing numeric here at all.",
-      "This week peaks on SAT, a labor gap of 11.2 hours to level.",
-    ]) {
-      for (const flag of [true, false]) {
-        expect(splitVerdictChunks(line, flag).map((c) => c.value).join("")).toBe(line)
-      }
-    }
-  })
-
-  it("never emits an empty chunk", () => {
-    const cs = splitVerdictChunks("11 hours short.", true)
-    expect(cs.every((c) => c.value.length > 0)).toBe(true)
   })
 })

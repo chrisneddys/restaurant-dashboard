@@ -62,7 +62,7 @@ export const JOB_GROUP_TITLES: Record<JobGroup, string> = {
   safe: "Keeps things safe",
 }
 
-export interface JobWords {
+interface JobWords {
   name: string
   group: JobGroup
   icon: MonIcon
@@ -255,7 +255,7 @@ export function pageName(route: string | null | undefined): string {
 
 /* ── errors ───────────────────────────────────────────────────────────── */
 
-export interface ErrorCause {
+interface ErrorCause {
   /** Groups errors that mean the same thing to the owner. */
   key: string
   title: string

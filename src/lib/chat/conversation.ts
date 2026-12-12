@@ -16,21 +16,21 @@ export class ConversationAccessError extends Error {
   }
 }
 
-export interface ToolCallRecord {
+interface ToolCallRecord {
   toolName: string
   args: unknown
   result: unknown
   durationMs: number
 }
 
-export interface AppendMessageInput {
+interface AppendMessageInput {
   conversationId: string
   role: "user" | "assistant" | "tool"
   content: string
   toolCalls?: ToolCallRecord[]
 }
 
-export interface ConversationFigure {
+interface ConversationFigure {
   value: string
   delta: string | null
   direction: "up" | "down" | null
@@ -50,7 +50,7 @@ function figureFromReturn(result: unknown): ConversationFigure | null {
   }
 }
 
-export interface ConversationSummary {
+interface ConversationSummary {
   id: string
   title: string | null
   createdAt: Date
@@ -84,7 +84,7 @@ export interface ConversationSummary {
   lastFigure: ConversationFigure | null
 }
 
-export interface ConversationDetail extends ConversationSummary {
+interface ConversationDetail extends ConversationSummary {
   messages: Array<{
     id: string
     role: string
@@ -272,55 +272,6 @@ export async function searchConversations(
       lastFigure: figureFromReturn(last?.toolCalls?.[0]?.result ?? null),
     }
   })
-}
-
-/** Lists conversations on the caller's account, newest-updated first. */
-export async function listConversations(
-  prisma: PrismaClient,
-  accountId: string,
-  limit = 50,
-): Promise<ConversationSummary[]> {
-  const rows = await prisma.conversation.findMany({
-    where: { accountId },
-    orderBy: { updatedAt: "desc" },
-    take: limit,
-    select: {
-      id: true,
-      title: true,
-      createdAt: true,
-      updatedAt: true,
-      _count: { select: { messages: true } },
-      /*
-       * The ANSWERS, as ids only, in the same round trip.
-       *
-       * Prisma's filtered relation count is keyed by the relation's own name,
-       * so one `_count` cannot ask for "all messages" and "assistant messages"
-       * at once — and a second `groupBy` would be a second query for a number
-       * this one can carry. Ids are the smallest column that can be counted,
-       * so nothing of an answer's text is loaded to find out that it exists.
-       *
-       * A thread with no assistant row comes back with an empty array, which
-       * is the answer and not a gap: those are the threads whose turn failed
-       * before an answer was written.
-       */
-      messages: {
-        where: { role: "assistant" },
-        select: { id: true },
-        orderBy: { createdAt: "asc" },
-      },
-    },
-  })
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    messageCount: r._count.messages,
-    answerCount: r.messages.length,
-    lastAnswerId: r.messages.length > 0 ? r.messages[r.messages.length - 1].id : null,
-    // The plain listing loads no tool calls; the rail reads `searchConversations`.
-    lastFigure: null,
-  }))
 }
 
 /** Loads one conversation with all messages + tool calls. Throws if the

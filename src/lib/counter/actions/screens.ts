@@ -23,7 +23,7 @@ import { recordScreenEvent } from "@/lib/screens/events"
  * anything changes.
  */
 
-export type ScreensResult = { ok: true; id?: string } | { ok: false; error: string }
+type ScreensResult = { ok: true; id?: string } | { ok: false; error: string }
 
 class Refused extends Error {}
 
