@@ -437,26 +437,64 @@ export async function getNetSalesByPeriod(input: {
   if (stores.length === 0 || periods.length === 0) return { periods, combined: [], perStore: [] }
 
   const storeIds = stores.map((s) => s.id)
-  const summaries = await loadSummaryRows(
-    accountId,
-    storeIds,
-    periods[0].startDate,
-    periods[periods.length - 1].endDate,
+  /*
+   * Saved in Redis the way `getAllStoresPnL` is, because its figure is that
+   * statement's Net Sales row and it reads the same summary rows: same TTL,
+   * same tags (the broad "pnl" bust, the account, the months it covers), and
+   * the same closed-range handling (a range that ended before today is kept
+   * for hours under its days' version). Every writer that clears the statement
+   * therefore clears this. The key carries the store set as well as the
+   * account, so a store opening or closing is a different entry, not a stale
+   * one. A failed read throws out of `cached` and is never saved.
+   *
+   * `periods[].startDate`/`endDate` come back from Redis as strings and are
+   * revived below; `combined` and `perStore` are plain numbers and arrays, so
+   * they round-trip as they are.
+   */
+  const result = await cached(
+    `pnlnet1:account:${accountId}:${stableKey({
+      ids: [...storeIds].sort(),
+      s: input.startDate.toISOString(),
+      e: input.endDate.toISOString(),
+      g: input.granularity,
+    })}`,
+    600,
+    rangeScopedTags(input.startDate, input.endDate, [
+      "pnl",
+      `account:${accountId}`,
+      ...monthTags(input.startDate, input.endDate),
+    ]),
+    async () => {
+      const summaries = await loadSummaryRows(
+        accountId,
+        storeIds,
+        periods[0].startDate,
+        periods[periods.length - 1].endDate,
+      )
+      const byStore = new Map<string, typeof summaries>()
+      for (const s of summaries) {
+        const arr = byStore.get(s.storeId) ?? []
+        arr.push(s)
+        byStore.set(s.storeId, arr)
+      }
+      const perStore = stores.map((store) => ({
+        storeId: store.id,
+        net: bucketSummariesByPeriod(byStore.get(store.id) ?? [], periods).map((rows) =>
+          salesRowValues(rows).reduce((a, b) => a + b, 0),
+        ),
+      }))
+      const combined = periods.map((_, pi) => perStore.reduce((acc, st) => acc + (st.net[pi] ?? 0), 0))
+      return { periods, combined, perStore }
+    },
   )
-  const byStore = new Map<string, typeof summaries>()
-  for (const s of summaries) {
-    const arr = byStore.get(s.storeId) ?? []
-    arr.push(s)
-    byStore.set(s.storeId, arr)
+  return {
+    ...result,
+    periods: result.periods.map((p) => ({
+      ...p,
+      startDate: new Date(p.startDate),
+      endDate: new Date(p.endDate),
+    })),
   }
-  const perStore = stores.map((store) => ({
-    storeId: store.id,
-    net: bucketSummariesByPeriod(byStore.get(store.id) ?? [], periods).map((rows) =>
-      salesRowValues(rows).reduce((a, b) => a + b, 0),
-    ),
-  }))
-  const combined = periods.map((_, pi) => perStore.reduce((acc, st) => acc + (st.net[pi] ?? 0), 0))
-  return { periods, combined, perStore }
 }
 
 /**

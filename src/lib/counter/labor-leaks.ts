@@ -6,6 +6,7 @@ import { rangeScopedTags } from "@/lib/cache/closed-range"
 import { isoDay, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { businessCalendarDate } from "@/lib/counter/business-date"
 import { shortStoreName } from "@/lib/checks/names"
+import { readHarriAlertRows } from "@/lib/counter/labor-crew-load"
 import {
   MISSED_CLOCK_IN_CODES,
   MISSED_CLOCK_OUT_CODES,
@@ -205,7 +206,8 @@ export function leakLedger(
  *
  * ONE query against `HarriTimekeepingAlert` answers the whole ledger — every
  * alert in range, for the account's active stores, folded by
- * `leakLedger` above.
+ * `leakLedger` above. That read is `readHarriAlertRows`, shared per request
+ * with the crew's Time clock rows, so a cold Labor page reads the alerts once.
  */
 export async function loadLeakLedger(input: {
   range: DateRange
@@ -236,11 +238,13 @@ export async function loadLeakLedger(input: {
     // busts `harri`, `dash` and the months it wrote. No Otter table here, so
     // no `otter` tag — an hourly sales sync should not evict a timekeeping ledger.
     rangeScopedTags(startDate, endDate, ["harri", "dash", ...monthTags(startDate, endDate)]),
-    () =>
-      prisma.harriTimekeepingAlert.findMany({
-        where: { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate } },
-        select: { alertCode: true, timeDiffSec: true, userId: true },
-      }),
+    // The same read as the crew's Time clock rows (`readHarriAlertRows`), shared
+    // within the request; mapped back to the three columns this ledger has
+    // always saved, so the cached payload and its key are unchanged.
+    async () =>
+      (await readHarriAlertRows([...storeIds].sort().join(","), startDate.toISOString(), endDate.toISOString())).map(
+        (r) => ({ alertCode: r.alertCode, timeDiffSec: r.timeDiffSec, userId: r.userId }),
+      ),
   )
 
   return leakLedger(alerts, blendedRate)

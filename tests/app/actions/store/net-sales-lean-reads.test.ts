@@ -2,7 +2,7 @@
 // return exactly the figures the whole statement (getAllStoresPnL) holds for
 // the same rows: the Net Sales row, per store and consolidated, and the COGS row.
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("next-auth", () => ({
   getServerSession: vi.fn(async () => ({ user: { id: "u1", accountId: "acct-A", role: "OWNER" } })),
@@ -30,6 +30,7 @@ vi.mock("@/lib/counter/labor-cost", async (orig) => ({
 }))
 
 import { prisma } from "@/lib/prisma"
+import { cached } from "@/lib/cache/cached"
 import { COGS_CODE, TOTAL_SALES_CODE } from "@/lib/pnl"
 import {
   getAllStoresPnL,
@@ -141,6 +142,78 @@ describe("getNetSalesByPeriod", () => {
     if ("error" in lean) throw new Error(lean.error)
     expect(lean.combined).toEqual(row(full.consolidatedRows, TOTAL_SALES_CODE))
     expect(lean.perStore).toEqual([])
+  })
+})
+
+describe("getNetSalesByPeriod through Redis", () => {
+  afterEach(() => {
+    vi.mocked(cached).mockImplementation(async (_k, _t, _tags, fn) => fn())
+  })
+
+  // Redis stores JSON: a hit hands back what JSON.parse(JSON.stringify(v)) gives.
+  function jsonRedis() {
+    const store = new Map<string, unknown>()
+    const calls: Array<{ key: string; ttl: number; tags: string[] }> = []
+    vi.mocked(cached).mockImplementation(async (key, ttl, tags, fn) => {
+      calls.push({ key, ttl, tags })
+      if (store.has(key)) return store.get(key) as never
+      const v = await fn()
+      store.set(key, JSON.parse(JSON.stringify(v)))
+      return v
+    })
+    return calls
+  }
+
+  it("a hit is the same answer as the read, Dates included, with no query", async () => {
+    jsonRedis()
+    const miss = await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
+    vi.mocked(prisma.otterDailySummary.findMany).mockClear()
+    const hit = await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
+    expect(prisma.otterDailySummary.findMany).not.toHaveBeenCalled()
+    if ("error" in miss || "error" in hit) throw new Error("unexpected error")
+    expect(hit).toEqual(miss)
+    for (const p of hit.periods) {
+      expect(p.startDate).toBeInstanceOf(Date)
+      expect(p.endDate).toBeInstanceOf(Date)
+    }
+    // And what the Labor trend makes of it is unchanged too.
+    const { salesMapsOfNet } = await import("@/lib/counter/labor-figures")
+    const range = { start: new Date(2026, 10, 2), end: new Date(2026, 10, 8) }
+    for (const storeId of [null, "s1", "s2"]) {
+      expect(salesMapsOfNet(hit, range, storeId)).toEqual(salesMapsOfNet(miss, range, storeId))
+    }
+  })
+
+  it("is keyed by account and store set, and saved like the statement", async () => {
+    const calls = jsonRedis()
+    await statement()
+    await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
+    const pnl = calls.find((c) => c.key.startsWith("pnl7:"))!
+    const net = calls.find((c) => c.key.startsWith("pnlnet1:"))!
+    expect(net.key).toContain("account:acct-A")
+    expect(net.key).toContain("ids=[s1,s2]")
+    expect(net.ttl).toBe(pnl.ttl)
+    expect(net.tags).toEqual(pnl.tags)
+
+    // A different store set is a different entry.
+    vi.mocked(prisma.store.findMany).mockResolvedValue([store("s1", "A")] as never)
+    const before = calls.length
+    await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
+    const again = calls.slice(before).find((c) => c.key.startsWith("pnlnet1:"))!
+    expect(again.key).toContain("ids=[s1]")
+    expect(again.key).not.toBe(net.key)
+  })
+
+  it("does not save a failed read", async () => {
+    const store = new Map<string, unknown>()
+    vi.mocked(cached).mockImplementation(async (key, _t, _tags, fn) => {
+      const v = await fn()
+      store.set(key, v)
+      return v
+    })
+    vi.mocked(prisma.otterDailySummary.findMany).mockRejectedValueOnce(new Error("db down"))
+    await expect(getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })).rejects.toThrow("db down")
+    expect(store.size).toBe(0)
   })
 })
 

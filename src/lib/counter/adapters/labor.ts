@@ -1638,28 +1638,47 @@ function loadEverything(input: LaborSectionsInput) {
    *
    * This is a DIFFERENT range asking a different question than `dailyP`
    * above, not a second rollup of the SAME range (A-R13's one-rollup rule is
-   * about the latter) — `getAllStoresPnL` is cached 600s per (account, range,
-   * granularity), so this is one more cheap call, exactly as the Analytics
-   * adapter already makes one for its comparison window.
+   * about the latter). It reads Net Sales alone (`getNetSalesByPeriod`), which
+   * is saved in Redis under the statement's own TTL and tags, so a warm view
+   * runs no query for it. On a miss its summary read goes through the same
+   * `batchedDayRows` group as the statement's, so the two share one read when
+   * they arrive together and the trend's span covers the range.
    */
   const trendLoadP = lazy(() => classify(
     async () => {
       const trendWindows = trailingWeeks(range.end, TREND_WEEKS)
-      let salesByDay = new Map<string, number>()
-      let salesByStoreDay = new Map<string, Map<string, number>>()
-      if (trendWindows.length > 0) {
-        const trendRange: DateRange = {
-          start: trendWindows[0].start,
-          end: trendWindows[trendWindows.length - 1].end,
-        }
-        // Net Sales only: the trend folds per-day sales and nothing else off
-        // the statement, so the whole statement (fees, food cost, fixed costs,
-        // labor) is not built for it. Same figures — see `getNetSalesByPeriod`.
-        const net = await getNetSalesByPeriod({ ...toQueryBounds(trendRange), granularity: "daily" })
-        if ("error" in net) throw new Error(net.error)
-        ;({ salesByDay, salesByStoreDay } = salesMapsOfNet(net, trendRange, storeId))
+      if (trendWindows.length === 0) {
+        return loadLaborTrend({
+          storeId,
+          accountId,
+          weeks: TREND_WEEKS,
+          endingOn: range.end,
+          salesByDay: new Map<string, number>(),
+          salesByStoreDay: new Map<string, Map<string, number>>(),
+        })
       }
-      return loadLaborTrend({
+      const trendRange: DateRange = {
+        start: trendWindows[0].start,
+        end: trendWindows[trendWindows.length - 1].end,
+      }
+      // Net Sales only: the trend folds per-day sales and nothing else off
+      // the statement, so the whole statement (fees, food cost, fixed costs,
+      // labor) is not built for it. Same figures — see `getNetSalesByPeriod`.
+      const salesP = getNetSalesByPeriod({ ...toQueryBounds(trendRange), granularity: "daily" }).then(
+        (net) => {
+          if ("error" in net) throw new Error(net.error)
+          return salesMapsOfNet(net, trendRange, storeId)
+        },
+      )
+      // Handed over as PROMISES, as the labour week's are: the Harri fold
+      // starts now, alongside the sales read, and `loadLaborTrend` awaits the
+      // sales only after it. It can return before awaiting them (no stores),
+      // so these two get a handler here; the outcome is read off `salesP`.
+      const salesByDay = salesP.then((m) => m.salesByDay)
+      const salesByStoreDay = salesP.then((m) => m.salesByStoreDay)
+      salesByDay.catch(() => {})
+      salesByStoreDay.catch(() => {})
+      const trendP = loadLaborTrend({
         storeId,
         accountId,
         weeks: TREND_WEEKS,
@@ -1667,6 +1686,13 @@ function loadEverything(input: LaborSectionsInput) {
         salesByDay,
         salesByStoreDay,
       })
+      // Settle both, then fail the way the sequential load did: a sales
+      // failure is THE failure (before, the Harri reads never started without
+      // the sales), even when the trend returned without needing them.
+      const [sales, trend] = await Promise.allSettled([salesP, trendP])
+      if (sales.status === "rejected") throw sales.reason
+      if (trend.status === "rejected") throw trend.reason
+      return trend.value
     },
     { retryAction: "retryTrend" },
   ))

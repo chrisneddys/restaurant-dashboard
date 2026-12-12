@@ -1,5 +1,8 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
+import { cached, stableKey } from "@/lib/cache/cached"
+import { rangeTtl } from "@/lib/cache/range"
 import { toQueryBounds } from "@/lib/counter/date-range"
 import { serviceDayOrder } from "@/lib/counter/service-profile"
 import { newestGenerationPerHour } from "@/lib/counter/forecast-generation"
@@ -231,34 +234,155 @@ interface ForecastRow {
   generatedAt: Date
 }
 
+/* ------------------------------------------------------------------------ */
+/* The reads                                                                */
+/* ------------------------------------------------------------------------ */
+
 /**
- * The staffing curve for one day, queried.
+ * ## One read for the curve and the gap
  *
- * `null` when the account has no matching store (a `storeId` not on this
- * account resolves to no stores, never to the whole account — same rule as
- * `loadChannelMix`), or when the day carries neither a published shift nor a
- * forecast row at all: nothing to draw is `not_computed`, not an empty
- * chart (A-R12/L-R12's rule, applied here).
+ * The group Labor page asks for both in one render, for the same day: the
+ * curve for that day, the gap from that day on. The gap's two reads (every
+ * `HarriShift` and every `ForecastHourlyOrders` row from the day on) are
+ * supersets of the curve's two (that day only, the curve's shifts without
+ * virtual slots), so the render read the same rows twice, and the forecast
+ * reads are the slowest queries on the page. Now the gap reads once from the
+ * day on (`readFromDay`, memoised per request) and the curve cuts its day out
+ * of that same result (`curveRows`), which is exactly what its own query
+ * returned:
  *
- * Virtual shifts (`isVirtual: true` — an unfilled slot the manager left on
- * the grid) are excluded from `scheduled`, matching `loadLaborWeek`'s
- * `scheduledHours` and `labor-productivity-actions.ts`'s reading: an
- * unfilled slot has no person on the floor.
+ * - Both columns are `@db.Date`, so the curve's `[day 00:00, day 23:59:59]`
+ *   bounds from `toQueryBounds` match one calendar day, and a row is on that
+ *   day exactly when `dbDay(row.date)` is the day's key. The gap's
+ *   `gte: startDate` is the same lower bound the shared read uses.
+ * - The curve's `isVirtual: false` filter moves into JS; the gap keeps
+ *   virtual rows, as its query always did.
+ * - Row order is not part of either result: shifts are counted, and the
+ *   forecast dedupe keys on `(store, date, hour)` with `generatedAt` in the
+ *   table's unique key, so there are no ties for order to break.
+ *
+ * ## Only when the gap is reading anyway
+ *
+ * The curve alone (the store page, the phone) keeps its one-day reads. The
+ * shared read runs from the day to the end of the table, and for a day in the
+ * past that is every forecast generation written since: fine when the gap is
+ * paying for it anyway, much more than one day when it is not. So the gap
+ * says, the moment it is called, that it will read (`gapIntents`), and
+ * settles that to `true` only if its Redis entry missed and it really reads.
+ * The curve, on its own miss, waits for that answer: `true` and it cuts its
+ * day from the gap's read; `false` or no gap at all and it reads its day.
+ * Nothing waits on the curve, so the wait cannot deadlock, and every path
+ * returns the same figures; only the number of queries differs.
+ *
+ * Outside a render (`cache` hands out a fresh object per call, as
+ * `./store-batch` detects the same way) nothing is shared and each loader
+ * runs its own reads.
+ *
+ * ## Saved in Redis
+ *
+ * Both RESULTS are saved (never the rows: their `Date`s would come back as
+ * strings, and the gap's rows for a past day run to thousands). The schedule
+ * comes from `/api/cron/harri`, which busts `harri` after it writes; the
+ * forecast is written by the nightly ML job straight to Postgres, which no
+ * Prisma hook sees, so nothing busts for it and the TTL is what bounds it:
+ * `rangeTtl`, 60 s for a day from today on (the gap always runs into the
+ * future, so it is always 60 s), 300 s for a past day. No closed-range
+ * version: a past day's forecast can be backfilled by a Python script that
+ * bumps nothing, so a six-hour entry could show an old forecast for hours.
+ * `null` (a day with nothing at all) is not saved, as `cached` never saves it.
  */
-export async function loadStaffingCurve(input: {
+
+interface ShiftRow {
   date: Date
-  storeId: string | null
-  accountId: string
-}): Promise<StaffingCurve | null> {
-  const { date, storeId, accountId } = input
+  startTime: Date
+  endTime: Date
+  isVirtual: boolean
+}
 
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  if (stores.length === 0) return null
-  const storeIds = stores.map((s) => s.id)
+interface SharedRows {
+  shifts: ShiftRow[]
+  forecasts: ForecastRow[]
+}
 
-  const { startDate, endDate } = toQueryBounds({ start: date, end: date })
+const FORECAST_SELECT = {
+  storeId: true,
+  forecastDate: true,
+  hourBucket: true,
+  predictedOrders: true,
+  generatedAt: true,
+} as const
 
-  const [shiftRows, forecastRows] = await Promise.all([
+interface RequestReads {
+  /** `readFromDay` per (account, stores, day). */
+  fromDay: Map<string, Promise<SharedRows>>
+  /** Per (account, storeId argument, day): will the gap read from that day? */
+  gapIntents: Map<string, Promise<boolean>>
+}
+
+const readsThisRequest = cache((): RequestReads => ({ fromDay: new Map(), gapIntents: new Map() }))
+
+function inRequest(): boolean {
+  return readsThisRequest() === readsThisRequest()
+}
+
+/** The key both loaders know before their stores resolve. */
+const intentKey = (accountId: string, storeId: string | null, day: string) =>
+  `${accountId}|${storeId ?? "*"}|${day}`
+
+/**
+ * Every shift (virtual included) and every forecast row of these stores from
+ * `fromDate` on: the gap's two queries, unchanged but for the shift columns
+ * the curve also needs. Once per request per (account, stores, day).
+ */
+function readFromDay(accountId: string, storeIds: string[], fromDate: Date): Promise<SharedRows> {
+  const load = async (): Promise<SharedRows> => {
+    const [shifts, forecasts] = await Promise.all([
+      prisma.harriShift.findMany({
+        where: { storeId: { in: storeIds }, date: { gte: fromDate } },
+        select: { date: true, startTime: true, endTime: true, isVirtual: true },
+      }),
+      prisma.forecastHourlyOrders.findMany({
+        where: { storeId: { in: storeIds }, forecastDate: { gte: fromDate } },
+        select: FORECAST_SELECT,
+      }),
+    ])
+    return { shifts, forecasts: forecasts as ForecastRow[] }
+  }
+  if (!inRequest()) return load()
+
+  const reads = readsThisRequest().fromDay
+  const key = `${accountId}|${[...storeIds].sort().join(",")}|${dbDay(fromDate)}`
+  let read = reads.get(key)
+  if (!read) {
+    read = load()
+    reads.set(key, read)
+    // A failed read is dropped so a later caller in the render reads again.
+    read.catch(() => reads.delete(key))
+  }
+  return read
+}
+
+/**
+ * The curve's rows out of a from-day read: that day's non-virtual shifts and
+ * that day's forecast rows. Exported for the equivalence test.
+ */
+export function curveRows(
+  rows: SharedRows,
+  day: string,
+): { shifts: Array<{ startTime: Date; endTime: Date }>; forecasts: ForecastRow[] } {
+  return {
+    shifts: rows.shifts.filter((s) => !s.isVirtual && dbDay(s.date) === day),
+    forecasts: rows.forecasts.filter((r) => dbDay(r.forecastDate) === day),
+  }
+}
+
+/** The curve's own one-day reads, as they always were. */
+async function readOneDay(
+  storeIds: string[],
+  startDate: Date,
+  endDate: Date,
+): Promise<{ shifts: Array<{ startTime: Date; endTime: Date }>; forecasts: ForecastRow[] }> {
+  const [shifts, forecasts] = await Promise.all([
     prisma.harriShift.findMany({
       where: {
         storeId: { in: storeIds },
@@ -272,29 +396,91 @@ export async function loadStaffingCurve(input: {
         storeId: { in: storeIds },
         forecastDate: { gte: startDate, lte: endDate },
       },
-      select: {
-        storeId: true,
-        forecastDate: true,
-        hourBucket: true,
-        predictedOrders: true,
-        generatedAt: true,
-      },
+      select: FORECAST_SELECT,
     }),
   ])
+  return { shifts, forecasts: forecasts as ForecastRow[] }
+}
 
-  if (shiftRows.length === 0 && forecastRows.length === 0) return null
+/**
+ * Pure: the curve from its day's rows. `null` when the day has no shift and
+ * no forecast row at all.
+ */
+export function curveFromRows(rows: {
+  shifts: Array<{ startTime: Date; endTime: Date }>
+  forecasts: ForecastRow[]
+}): StaffingCurve | null {
+  if (rows.shifts.length === 0 && rows.forecasts.length === 0) return null
 
-  const shifts = shiftRows.map((s) => ({
+  const shifts = rows.shifts.map((s) => ({
     startHour: s.startTime.getUTCHours(),
     endHour: s.endTime.getUTCHours(),
   }))
 
   const demand = new Map<number, number>()
-  for (const r of newestGenerationPerHour(forecastRows as ForecastRow[])) {
+  for (const r of newestGenerationPerHour(rows.forecasts)) {
     demand.set(r.hourBucket, (demand.get(r.hourBucket) ?? 0) + r.predictedOrders)
   }
 
   return staffingCurve(shifts, demand)
+}
+
+/**
+ * Pure: the gap from a from-day read. ANY shift row makes a date scheduled,
+ * virtual included (see `loadScheduleGap`).
+ */
+export function gapFromRows(rows: SharedRows): Array<{ date: string; forecastOrders: number }> {
+  return scheduleGap({
+    scheduledDates: new Set(rows.shifts.map((s) => dbDay(s.date))),
+    forecastRows: rows.forecasts,
+  })
+}
+
+/**
+ * The staffing curve for one day, queried.
+ *
+ * `null` when the account has no matching store (a `storeId` not on this
+ * account resolves to no stores, never to the whole account — same rule as
+ * `loadChannelMix`), or when the day carries neither a published shift nor a
+ * forecast row at all: nothing to draw is `not_computed`, not an empty
+ * chart (A-R12/L-R12's rule, applied here).
+ *
+ * Virtual shifts (`isVirtual: true` — an unfilled slot the manager left on
+ * the grid) are excluded from `scheduled`, matching `loadLaborWeek`'s
+ * `scheduledHours` and `labor-productivity-actions.ts`'s reading: an
+ * unfilled slot has no person on the floor.
+ *
+ * Reads its day alone, or cuts it from the gap's read when the gap is reading
+ * in the same render; see "One read for the curve and the gap" above.
+ */
+export async function loadStaffingCurve(input: {
+  date: Date
+  storeId: string | null
+  accountId: string
+}): Promise<StaffingCurve | null> {
+  const { date, storeId, accountId } = input
+
+  const stores = await getScopedStores(accountId, storeId ?? null)
+  if (stores.length === 0) return null
+  const storeIds = stores.map((s) => s.id)
+
+  const { startDate, endDate } = toQueryBounds({ start: date, end: date })
+  const day = dbDay(startDate)
+
+  return cached(
+    `counter:staffcurve1:${stableKey({ a: accountId, ids: [...storeIds].sort(), day })}`,
+    rangeTtl(endDate),
+    ["harri"],
+    async () => {
+      const gapReads = inRequest()
+        ? readsThisRequest().gapIntents.get(intentKey(accountId, storeId ?? null, day))
+        : undefined
+      const rows = gapReads !== undefined && (await gapReads)
+        ? curveRows(await readFromDay(accountId, storeIds, startDate), day)
+        : await readOneDay(storeIds, startDate, endDate)
+      return curveFromRows(rows)
+    },
+  )
 }
 
 /**
@@ -333,6 +519,9 @@ export function scheduleGap(input: {
  * covers, deduped. Measured: from 2026-08-27, the schedule runs through
  * 2026-08-30 while the forecast runs to 2026-09-09 — the gap starts
  * 2026-08-31, not 2026-08-30, which has a schedule (however short).
+ *
+ * Its read is the one the curve shares in the same render; see "One read for
+ * the curve and the gap" above.
  */
 export async function loadScheduleGap(input: {
   storeId: string | null
@@ -340,34 +529,36 @@ export async function loadScheduleGap(input: {
   from: Date
 }): Promise<Array<{ date: string; forecastOrders: number }>> {
   const { storeId, accountId, from } = input
-
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  if (stores.length === 0) return []
-  const storeIds = stores.map((s) => s.id)
-
   const { startDate: fromDate } = toQueryBounds({ start: from, end: from })
+  const day = dbDay(fromDate)
 
-  const [shiftRows, forecastRows] = await Promise.all([
-    prisma.harriShift.findMany({
-      where: { storeId: { in: storeIds }, date: { gte: fromDate } },
-      select: { date: true },
-    }),
-    prisma.forecastHourlyOrders.findMany({
-      where: { storeId: { in: storeIds }, forecastDate: { gte: fromDate } },
-      select: {
-        storeId: true,
-        forecastDate: true,
-        hourBucket: true,
-        predictedOrders: true,
-        generatedAt: true,
+  // Said at once, before any await, so a curve for the same day in this render
+  // knows to wait for the answer rather than read its day on its own.
+  let settle: (reads: boolean) => void = () => {}
+  if (inRequest()) {
+    const intents = readsThisRequest().gapIntents
+    const key = intentKey(accountId, storeId ?? null, day)
+    if (!intents.has(key)) intents.set(key, new Promise<boolean>((resolve) => { settle = resolve }))
+  }
+
+  try {
+    const stores = await getScopedStores(accountId, storeId ?? null)
+    if (stores.length === 0) return []
+    const storeIds = stores.map((s) => s.id)
+
+    return await cached(
+      `counter:schedgap1:${stableKey({ a: accountId, ids: [...storeIds].sort(), day })}`,
+      // Always runs into the future, so always the open-range TTL.
+      rangeTtl(new Date(Date.UTC(9999, 11, 31))),
+      ["harri"],
+      async () => {
+        settle(true)
+        return gapFromRows(await readFromDay(accountId, storeIds, fromDate))
       },
-    }),
-  ])
-
-  const scheduledDates = new Set(shiftRows.map((s) => dbDay(s.date)))
-
-  return scheduleGap({
-    scheduledDates,
-    forecastRows: forecastRows as ForecastRow[],
-  })
+    )
+  } finally {
+    // A hit, no stores, or a failure: the gap did not read, so the curve must
+    // not wait to share. A promise settles once, so after `true` this is a no-op.
+    settle(false)
+  }
 }
