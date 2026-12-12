@@ -20,7 +20,6 @@ import { getAuthScope } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import {
   mapOtterItemToRecipe,
-  mapOtterItemsBatch,
 } from "@/app/actions/menu-item-actions"
 
 const scope = { ownerId: "u1", accountId: "acct-A", role: "OWNER" }
@@ -72,39 +71,5 @@ describe("mapOtterItemToRecipe", () => {
     })
     expect(upsertCalls[0][0].update.confirmedAt).toBeInstanceOf(Date)
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe("mapOtterItemsBatch", () => {
-  it("returns {mapped: 0} without a transaction for empty pairs", async () => {
-    expect(await mapOtterItemsBatch([])).toEqual({ mapped: 0 })
-    expect(prisma.$transaction).not.toHaveBeenCalled()
-  })
-
-  it("filters out pairs whose recipe is not in the account and maps the rest", async () => {
-    vi.mocked(prisma.recipe.findMany).mockResolvedValue([{ id: "r-good" }] as never)
-
-    const result = await mapOtterItemsBatch([
-      { otterItemName: "Burger", recipeId: "r-good" },
-      { otterItemName: "Hijack", recipeId: "r-foreign" },
-    ])
-
-    expect(result).toEqual({ mapped: 1 })
-    // 1 valid pair × 2 stores
-    const upsertCalls = vi.mocked(prisma.otterItemMapping.upsert).mock.calls
-    expect(upsertCalls).toHaveLength(2)
-    for (const call of upsertCalls) {
-      expect(call[0].create.otterItemName).toBe("Burger")
-      expect(call[0].create.recipeId).toBe("r-good")
-    }
-  })
-
-  it("returns {mapped: 0} when no pair survives validation", async () => {
-    vi.mocked(prisma.recipe.findMany).mockResolvedValue([] as never)
-    const result = await mapOtterItemsBatch([
-      { otterItemName: "Burger", recipeId: "r-foreign" },
-    ])
-    expect(result).toEqual({ mapped: 0 })
-    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })

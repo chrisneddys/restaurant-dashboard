@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { resetMeterForTest, setDefaultSource, takePending } from "@/lib/usage/meter"
+import { setDefaultSource, takePending } from "@/lib/usage/meter"
+import { resetMeterForTest } from "./reset-meter"
 import { withUsageCount } from "@/lib/usage/prisma-count"
 import { countedRedis } from "@/lib/usage/redis-count"
 import { countS3 } from "@/lib/usage/s3-count"

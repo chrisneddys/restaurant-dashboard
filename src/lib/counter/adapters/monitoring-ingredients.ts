@@ -3,7 +3,6 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, money, pct } from "@/lib/counter/format"
 import { isNonIngredientRow } from "@/lib/invoice-charges"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -470,8 +469,3 @@ export function getAuditSectionPromises(
   }
 }
 
-export async function getAuditSections(
-  input: MonitoringInput,
-): Promise<AuditSections> {
-  return awaitSections(getAuditSectionPromises(input))
-}

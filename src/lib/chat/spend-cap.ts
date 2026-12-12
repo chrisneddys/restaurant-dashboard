@@ -85,7 +85,3 @@ export async function checkDailyBudget(accountId: string): Promise<SpendCapVerdi
   }
 }
 
-/** Drop the cached figure for one account — used by tests. */
-export function resetSpendCapCache(): void {
-  cache.clear()
-}

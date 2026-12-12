@@ -93,15 +93,6 @@ function pick<const T extends readonly AdjustmentReason[]>(ids: T) {
  */
 export const WASTE_LOG_REASONS = pick(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "DAMAGE", "OTHER", "THEFT", "SUPPLIER_RETURN"] as const)
 
-/** Inventory's "Adjust on hand": stock that left for a reason other than the line. */
-export const ADJUST_FORM_REASONS = pick([
-  "EXPIRY",
-  "DAMAGE",
-  "THEFT",
-  "SUPPLIER_RETURN",
-  "OTHER",
-] as const)
-
 /**
  * WHAT "THROWN OUT" IS ON THE INVENTORY TABS. One set, read by the Waste tab's
  * total, the Inventory overview's tile, the Report's "Thrown out, logged"

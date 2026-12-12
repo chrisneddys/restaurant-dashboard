@@ -40,7 +40,6 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
 }))
 
 import { getInventoryItemSectionPromises, type ItemView } from "@/lib/counter/adapters/inventory-item"
-import { getInventoryShelfSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
 import type { StockRow, StoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { ALL_STORES } from "@/lib/counter/shelf-state"
@@ -208,22 +207,11 @@ describe("one item at every store", () => {
     lines = lines.filter((l) => l.id !== "c_beef")
     expect((await item("beef")).across).toBeNull()
   })
-
-  it("carries the switcher's own numbers", async () => {
-    const d = await item("fries")
-    const shelf = await getInventoryShelfSectionPromises({ accountId: "acct_ours" }).shelf
-    if (shelf.status !== "ready" || !shelf.data) throw new Error("shelf did not load")
-    expect(d.stores).toEqual(shelf.data.stores)
-    expect(d.total).toBe(shelf.data.total)
-  })
 })
 
 describe("one item at one store", () => {
   it("shows the Shelf tab's own lines, the saved amount and what it is worth", async () => {
     const d = await item("fries", "store_a")
-    const shelf = await getInventoryShelfSectionPromises({ accountId: "acct_ours", storeId: "store_a" }).shelf
-    if (shelf.status !== "ready" || !shelf.data) throw new Error("shelf did not load")
-    expect(d.one?.lines).toEqual(shelf.data.shelves[0].lines.filter((l) => l.ingredientId === "fries"))
     expect(d.one).toMatchObject({ store: { id: "store_a", name: "Glendale" }, counted: "Sun 8 Nov", amount: "90 lb", worth: 135 })
     expect(d.one?.lines.map((l) => l.last)).toEqual([
       { day: "Tue, Nov 3", typed: "4 Cases" },

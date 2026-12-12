@@ -15,29 +15,6 @@ export type DashboardRange =
  */
 export const DEFAULT_DASHBOARD_DAYS = -1
 
-/** Parse /dashboard URL searchParams into a typed date range. Defaults to yesterday. */
-export function parseDashboardRange(sp: {
-  start?: string
-  end?: string
-  days?: string
-}): DashboardRange {
-  return parseRangeWithDefault(sp, DEFAULT_DASHBOARD_DAYS)
-}
-
-/** Parse searchParams with a route-specific default preset (e.g. 7 or 30 days). */
-function parseRangeWithDefault(
-  sp: { start?: string; end?: string; days?: string },
-  defaultDays: number
-): DashboardRange {
-  if (sp.start && sp.end) {
-    return { kind: "custom", startDate: sp.start, endDate: sp.end }
-  }
-  const parsed = sp.days ? Number.parseInt(sp.days, 10) : defaultDays
-  const days =
-    Number.isFinite(parsed) && parsed !== 0 ? parsed : defaultDays
-  return { kind: "days", days }
-}
-
 /** YYYY-MM-DD `n` days after `dateStr` (negative goes back). LA-naive via UTC noon. */
 export function addDaysLA(dateStr: string, n: number): string {
   const d = new Date(dateStr + "T12:00:00Z")

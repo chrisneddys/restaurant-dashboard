@@ -32,7 +32,6 @@ import { ASK_PHONE_ROUTE, ASK_STARTERS, describeAskContext } from "@/lib/counter
 import { MorningBrief, StarterChips } from "@/components/counter/ask/morning-brief"
 import type { AskBrief } from "@/lib/counter/adapters/ask-brief"
 import type { SectionData } from "@/lib/counter/section-data"
-import { rangeLabel } from "@/lib/counter/date-range"
 import { readCounterParams } from "@/lib/counter/url-state"
 import {
   askAnswer,
@@ -274,8 +273,6 @@ export function CounterPhoneAskClient({
     askedRef.current = null
     router.push(qs ? `${ASK_PHONE_ROUTE}?${qs}` : ASK_PHONE_ROUTE, { scroll: false })
   }, [params, router, reset])
-
-  const windowLabel = rangeLabel(counterParams.range, "custom")
 
   /*
    * The scope the PAGE is set to, for an answer to compare itself against —

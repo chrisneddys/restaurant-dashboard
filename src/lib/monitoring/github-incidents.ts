@@ -14,14 +14,6 @@ type IncidentIssueBodyInput = {
   maxLogLines?: number
 }
 
-type CronFailureSummaryInput = {
-  command: string
-  exitCode: string | number
-  httpStatus?: string | number | null
-  responseBody?: string | null
-  stderr?: string | null
-}
-
 const DEFAULT_LOG_TAIL_LINES = 180
 
 export function tailLogLines(logText: string, maxLines = DEFAULT_LOG_TAIL_LINES): string {
@@ -44,25 +36,6 @@ export function findExistingIncidentIssue(
     })
   })
   return match?.number ?? null
-}
-
-export function summarizeCronFailure(input: CronFailureSummaryInput): string {
-  const parts = [
-    `Command: ${input.command}`,
-    `Result: exit code ${input.exitCode}`,
-  ]
-
-  if (input.httpStatus != null && input.httpStatus !== "") {
-    parts.push(`HTTP ${input.httpStatus}`)
-  }
-  if (input.stderr?.trim()) {
-    parts.push(`stderr:\n${input.stderr.trim()}`)
-  }
-  if (input.responseBody?.trim()) {
-    parts.push(`response body:\n${input.responseBody.trim()}`)
-  }
-
-  return parts.join("\n\n")
 }
 
 export function buildIncidentIssueBody(input: IncidentIssueBodyInput): string {

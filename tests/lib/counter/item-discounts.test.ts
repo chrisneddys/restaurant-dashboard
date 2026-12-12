@@ -7,8 +7,6 @@ import {
   allocateOrderDiscount,
   discountShare,
   getItemDiscounts,
-  isDealRunning,
-  netOfDiscount,
 } from "@/lib/counter/item-discounts"
 
 const SLIDER = "Signature Slider"
@@ -54,12 +52,9 @@ describe("allocateOrderDiscount", () => {
 })
 
 describe("share helpers", () => {
-  it("nets revenue by the share and flags a deal over 10%", () => {
+  it("takes the discount as a share of gross", () => {
     const bogo = { gross: 26.98, discount: 13.49 }
     expect(discountShare(bogo)).toBeCloseTo(0.5)
-    expect(netOfDiscount(100, bogo)).toBeCloseTo(50)
-    expect(isDealRunning(bogo)).toBe(true)
-    expect(isDealRunning({ gross: 100, discount: 4 })).toBe(false)
     expect(discountShare(undefined)).toBe(0)
     expect(discountShare({ gross: 0, discount: 5 })).toBe(0)
     expect(discountShare({ gross: 10, discount: 50 })).toBe(1)

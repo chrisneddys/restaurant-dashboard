@@ -93,18 +93,6 @@ type Paired = Extract<TvContent, { paired: true }>
 type SavedPaired = Omit<Paired, "clock">
 
 /**
- * What a TV should show now. From the saved answer while nothing has changed
- * (tv-cache.ts), so a check-in does not wake the database; from the database
- * otherwise, noting there that the TV was seen, at most once a minute.
- */
-export async function contentFor(tokenHash: string, device: string | null, live = false): Promise<TvContent> {
-  const saved = await savedContentFor(tokenHash, device, live)
-  if (!saved.content) return freshContentFor(tokenHash, device, saved.gen)
-  await saved.afterwards?.()
-  return saved.content
-}
-
-/**
  * The answer from Redis, or null when it must come from the database. Costs one
  * Redis command. `gen` goes to `freshContentFor` on a miss.
  *

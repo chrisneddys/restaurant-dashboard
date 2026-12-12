@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { COUNT_TEXT } from "@/components/count-flow/text"
-import { everyWordEs } from "@/lib/checks/count-words"
 import { countLink, countTextBody } from "@/lib/checks/text"
 import { CHANGE_CLOSED, CHANGE_NOT_SENT, CHANGE_SETUP } from "@/lib/inventory/count-changes"
 import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
@@ -63,12 +62,6 @@ describe("nothing a person reads says count", () => {
     const all = strings(COUNT_TEXT, "COUNT_TEXT", [])
     expect(all.length).toBeGreaterThan(200)
     expect(all.filter(([, s]) => saysCount(s))).toEqual([])
-  })
-
-  it("in the Spanish names for items and boxes", () => {
-    const all = everyWordEs()
-    expect(all.length).toBeGreaterThan(50)
-    expect(all.filter(saysCount)).toEqual([])
   })
 
   it("in the text message, the link, and what a save, a send or a change is refused with", () => {

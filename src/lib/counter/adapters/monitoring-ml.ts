@@ -4,7 +4,6 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, money, pct } from "@/lib/counter/format"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -358,8 +357,6 @@ export interface MlHeadline {
 
 function headlineOf(d: MlData): MlHeadline {
   const revenue = d.targets.find((t) => t.target === "REVENUE")
-  const wins = d.targets.reduce((s, t) => s + t.wins, 0)
-  const evals = d.targets.reduce((s, t) => s + t.evaluations, 0)
   const gate3 = d.gates.find((g) => g.gate.startsWith("gate3"))
 
   const cells: FigureProps[] = [
@@ -605,8 +602,3 @@ export function getMlSectionPromises(
   }
 }
 
-export async function getMlSections(
-  input: MonitoringInput,
-): Promise<MlSections> {
-  return awaitSections(getMlSectionPromises(input))
-}

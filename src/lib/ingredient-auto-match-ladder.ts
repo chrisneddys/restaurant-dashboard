@@ -73,7 +73,6 @@ export async function runLadder(input: {
 }): Promise<LadderResult> {
   const { accountId, ownerId, groups } = input
   const resolved: ResolvedGroup[] = []
-  const suggestions: SuggestedGroup[] = []
   let failed = 0
 
   // Suppression: never re-propose a (groupKey, canonicalIngredientId) pair a

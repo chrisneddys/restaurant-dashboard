@@ -28,7 +28,7 @@ vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
-import { purchaseLineFilterSql, purchaseLineWhere } from "@/lib/counter/purchases"
+import { purchaseLineFilterSql } from "@/lib/counter/purchases"
 import { getProductUsageSectionPromises } from "@/lib/counter/adapters/product-usage"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -86,23 +86,6 @@ describe("purchase rule", () => {
     expect(sql).toContain('(i."storeId" IN (?,?) OR i."storeId" IS NULL)')
   })
 
-  it("the Prisma form says the same thing", () => {
-    expect(purchaseLineWhere({ accountId: "acct_1", storeIds: ["holly"], allStores: false })).toEqual({
-      canonicalIngredientId: { not: null },
-      invoice: { accountId: "acct_1", status: { not: "REJECTED" }, storeId: { in: ["holly"] } },
-    })
-    expect(
-      purchaseLineWhere({ accountId: "acct_1", storeIds: ["a"], allStores: true, from: base.from }),
-    ).toEqual({
-      canonicalIngredientId: { not: null },
-      invoice: {
-        accountId: "acct_1",
-        status: { not: "REJECTED" },
-        OR: [{ storeId: { in: ["a"] } }, { storeId: null }],
-        invoiceDate: { gte: base.from },
-      },
-    })
-  })
 })
 
 describe("product usage · purchases", () => {

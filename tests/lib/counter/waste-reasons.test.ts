@@ -31,7 +31,6 @@ import { runningOnHandFromContext } from "@/lib/inventory/store-inventory-contex
 import { InventoryAdjustmentReason } from "@/generated/prisma/enums"
 import {
   ADJUSTMENT_REASONS,
-  ADJUST_FORM_REASONS,
   THROWN_OUT_REASON_IDS,
   WASTE_LOG_REASONS,
   isThrownOut,
@@ -54,13 +53,6 @@ describe("thrown out", () => {
     const log = WASTE_LOG_REASONS.map((r) => r.id)
     for (const id of THROWN_OUT_REASON_IDS) expect(log).toContain(id)
     expect(log.filter((id) => !isThrownOut(id)).sort()).toEqual(["SUPPLIER_RETURN", "THEFT"])
-  })
-
-  it("logs theft and sent back on the Waste tab under the adjust form's stored values and labels", () => {
-    for (const id of ["THEFT", "SUPPLIER_RETURN"] as const) {
-      expect(WASTE_LOG_REASONS.find((r) => r.id === id)?.label).toBe(ADJUST_FORM_REASONS.find((r) => r.id === id)?.label)
-      expect(isThrownOut(id)).toBe(false)
-    }
   })
 
   it("never takes in theft or what was sent back, or a reason it does not know", () => {
@@ -94,19 +86,14 @@ describe("the reason taxonomy", () => {
     expect(reasonClass("SOMETHING_NEW")).toBe("other")
   })
 
-  it("labels EXPIRY the same on both forms", () => {
+  it("labels EXPIRY \"Went bad\"", () => {
     const onLog = WASTE_LOG_REASONS.find((r) => r.id === "EXPIRY")!.label
-    const onAdjust = ADJUST_FORM_REASONS.find((r) => r.id === "EXPIRY")!.label
     expect(onLog).toBe("Went bad")
-    expect(onAdjust).toBe(onLog)
     expect(reasonLabel("EXPIRY")).toBe("Went bad")
   })
 
-  it("keeps the stored values each form already writes", () => {
+  it("keeps the stored values the form already writes", () => {
     expect(WASTE_REASONS.map((r) => r.id)).toEqual(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "DAMAGE", "THEFT", "SUPPLIER_RETURN", "OTHER"])
-    expect(ADJUST_FORM_REASONS.map((r) => r.id).sort()).toEqual(
-      ["DAMAGE", "EXPIRY", "OTHER", "SUPPLIER_RETURN", "THEFT"],
-    )
   })
 
   it("values entries by class", () => {

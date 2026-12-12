@@ -273,10 +273,6 @@ function ledgerOf({ d }: Data): PackagingLedger {
     }
   })
 
-  const worst = [...d.validation]
-    .filter((v) => v.utilizationPct !== null)
-    .sort((a, b) => (offBy(b.utilizationPct) ?? 0) - (offBy(a.utilizationPct) ?? 0))[0]
-
   return {
     rows,
     phoneRows: d.containers.slice(0, PHONE_ROWS).map((c) => {

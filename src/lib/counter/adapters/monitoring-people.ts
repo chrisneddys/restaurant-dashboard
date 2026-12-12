@@ -3,7 +3,6 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, pct } from "@/lib/counter/format"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -389,12 +388,6 @@ export function getPeopleSectionPromises(
   }
 }
 
-export async function getPeopleSections(
-  input: MonitoringInput,
-): Promise<PeopleSections> {
-  return awaitSections(getPeopleSectionPromises(input))
-}
-
 /* ── Activity ─────────────────────────────────────────────────────────── */
 
 export interface ActivityHeadline {
@@ -726,8 +719,3 @@ export function getActivitySectionPromises(
   }
 }
 
-export async function getActivitySections(
-  input: MonitoringInput,
-): Promise<ActivitySections> {
-  return awaitSections(getActivitySectionPromises(input))
-}

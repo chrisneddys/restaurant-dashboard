@@ -43,7 +43,8 @@ vi.mock("@/lib/counter/adapters/draft-orders", () => ({
 
 import {
   buildShelfLines,
-  getInventoryShelfSectionPromises,
+  loadStoreLines,
+  loadStores,
   pickShelfView,
   lastCountsSay,
   type CountLine,
@@ -457,10 +458,17 @@ describe("the shelf loaders", () => {
     return where.accountId === accountId || store?.accountId === accountId || viaCount?.accountId === accountId
   }
 
+  /** Every store's lines, or the one asked for: what the Shelf tab drew before its own loader went. */
   async function shelfOf(storeId?: string) {
-    const shelf = await getInventoryShelfSectionPromises({ accountId: "acct_ours", storeId }).shelf
-    if (shelf.status !== "ready" || !shelf.data) throw new Error("shelf did not load")
-    return shelf.data
+    const stores = await loadStores("acct_ours")
+    const shelves = await Promise.all(
+      stores.map(async (st) => {
+        const base = await loadStoreLines("acct_ours", st.id, DEFAULT_COVER_DAYS)
+        return { id: st.id, name: st.name, ...base, coverage: shelfCoverage(base.lines) }
+      }),
+    )
+    const view = pickShelfView(shelves, storeId)
+    return { view, shelves: view === ALL_STORES ? shelves : shelves.filter((x) => x.id === view) }
   }
 
   it("sends no query without the account on it", async () => {

@@ -8,9 +8,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 
-vi.mock("@/lib/prisma", () => ({ prisma: {} }))
-vi.mock("@/lib/cache/redis", () => ({ getRedis: () => null }))
-vi.mock("@/lib/screens/push", () => ({ openTvChannels: vi.fn() }))
+const db = vi.hoisted(() => ({ $queryRaw: vi.fn(), serviceKey: { findMany: vi.fn() } }))
+const redis = vi.hoisted(() => ({ client: null as null | { lrange: ReturnType<typeof vi.fn> } }))
+const openTvChannels = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/prisma", () => ({ prisma: db }))
+vi.mock("@/lib/cache/redis", () => ({ getRedis: () => redis.client }))
+vi.mock("@/lib/screens/push", () => ({ openTvChannels }))
 vi.mock("@/lib/chat/spend-cap", () => ({ CHAT_DAILY_BUDGET_USD: 25 }))
 const actions = vi.hoisted(() => ({
   saveServiceKey: vi.fn(async () => ({ ok: true as const })),
@@ -20,10 +23,11 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/lib/counter/actions/usage", () => actions)
 
 import { ready } from "@/lib/counter/section-data"
-import { usageViews, type UsageData } from "@/lib/counter/adapters/monitoring-usage"
+import type { UsageData } from "@/lib/counter/adapters/monitoring-usage"
 import { UsageView } from "@/app/dashboard/(counter)/admin/monitoring/usage/usage-ui"
 import { usageTabOf, USAGE_TABS } from "@/lib/counter/usage-tabs"
 import { usageSnapshot } from "../fixtures/usage-snapshot"
+import { usageViewsOf } from "../fixtures/usage-views"
 import { fireEvent, waitFor, within } from "@testing-library/react"
 
 const day = "2026-11-28"
@@ -47,27 +51,27 @@ const full: UsageData = {
 }
 const empty: UsageData = { ...full, days: [], hours: [], readings: [], aiToday: 0, aiMonth: 0 }
 
-const sectionsOf = (d: UsageData) => ({
-  head: ready(usageViews.headOf(d)),
-  summary: ready(usageViews.summaryOf(d)),
-  sources: ready(usageViews.sourcesOf(d)),
-  services: ready(usageViews.servicesOf(d)),
-  live: ready(usageViews.liveOf(d)),
-  days: ready(usageViews.daysOf(d)),
-})
+/** The page's sections for a snapshot, loaded the way the page loads them. */
+const sectionsOf = async (d: UsageData) => {
+  const v = await usageViewsOf(d, { db, redis, openTvChannels })
+  return {
+    head: ready(v.head), summary: ready(v.summary), sources: ready(v.sources),
+    services: ready(v.services), live: ready(v.live), days: ready(v.days),
+  }
+}
 
 describe("UsageView", () => {
-  it("falls back to the first tab for an unknown ?tab=", () => {
+  it("falls back to the first tab for an unknown ?tab=", async () => {
     expect(usageTabOf("days")).toBe("days")
     expect(usageTabOf("nope")).toBe("summary")
     expect(usageTabOf(undefined)).toBe("summary")
     expect(usageTabOf(["live", "x"])).toBe("live")
   })
 
-  it.each(USAGE_TABS.map((t) => t.key))("draws the %s tab with data, with a fuller month and with none", (tab) => {
+  it.each(USAGE_TABS.map((t) => t.key))("draws the %s tab with data, with a fuller month and with none", async (tab) => {
     for (const d of [full, usageSnapshot(), empty]) {
       const { container, unmount } = render(
-        <UsageView sections={sectionsOf(d)} tab={tab} base="/dashboard/admin/monitoring/usage" pending={false} />,
+        <UsageView sections={await sectionsOf(d)} tab={tab} base="/dashboard/admin/monitoring/usage" pending={false} />,
       )
       expect(container.textContent).not.toMatch(/NaN|undefined|\[object/)
       expect(screen.getAllByRole("link", { name: "Days" })[0].getAttribute("href")).toBe(
@@ -77,9 +81,9 @@ describe("UsageView", () => {
     }
   })
 
-  it("answers the question at the top and shows eight services first", () => {
+  it("answers the question at the top and shows eight services first", async () => {
     const { container } = render(
-      <UsageView sections={sectionsOf(full)} tab="services" base="/m/monitoring/usage" pending={false} />,
+      <UsageView sections={await sectionsOf(full)} tab="services" base="/m/monitoring/usage" pending={false} />,
     )
     expect(container.textContent).toContain("One limit needs action")
     expect(container.textContent).toContain("Show all 15")
@@ -87,9 +91,9 @@ describe("UsageView", () => {
     expect(container.textContent).not.toContain("Shop site")
   })
 
-  it("draws the flow and its stacked form, and a picked source lights only its bands", () => {
+  it("draws the flow and its stacked form, and a picked source lights only its bands", async () => {
     const { container } = render(
-      <UsageView sections={sectionsOf(usageSnapshot())} tab="summary" base="/dashboard/admin/monitoring/usage" pending={false} />,
+      <UsageView sections={await sectionsOf(usageSnapshot())} tab="summary" base="/dashboard/admin/monitoring/usage" pending={false} />,
     )
     const svg = container.querySelector(".us-flow__svg")!
     expect(svg.getAttribute("role")).toBe("img")
@@ -108,9 +112,9 @@ describe("UsageView", () => {
     expect(screen.queryByRole("button", { name: /live view/ })).toBeNull()
   })
 
-  it("draws 24 hours, the ones still ahead marked, with a key of sources", () => {
+  it("draws 24 hours, the ones still ahead marked, with a key of sources", async () => {
     const { container } = render(
-      <UsageView sections={sectionsOf(usageSnapshot())} tab="summary" base="/dashboard/admin/monitoring/usage" pending={false} />,
+      <UsageView sections={await sectionsOf(usageSnapshot())} tab="summary" base="/dashboard/admin/monitoring/usage" pending={false} />,
     )
     const cols = container.querySelectorAll(".us-hours__col")
     expect(cols).toHaveLength(24)
@@ -119,8 +123,8 @@ describe("UsageView", () => {
     expect(within(container.querySelector(".us-key")! as HTMLElement).getByText("Scheduled syncs")).toBeTruthy()
   })
 
-  it("shows the month as a calendar and opens a picked day", () => {
-    render(<UsageView sections={sectionsOf(usageSnapshot())} tab="days" base="/m/monitoring/usage" pending={false} />)
+  it("shows the month as a calendar and opens a picked day", async () => {
+    render(<UsageView sections={await sectionsOf(usageSnapshot())} tab="days" base="/m/monitoring/usage" pending={false} />)
     const grid = screen.getByRole("group", { name: "November, day by day" })
     expect(within(grid).getAllByRole("button")).toHaveLength(30)
     expect((screen.getByRole("button", { name: "November 30: not yet" }) as HTMLButtonElement).disabled).toBe(true)
@@ -132,7 +136,7 @@ describe("UsageView", () => {
 
   it("lets a developer add a key end date and type Vercel's figure, and shows nothing to edit to anyone else", async () => {
     const { unmount } = render(
-      <UsageView sections={sectionsOf(usageSnapshot())} tab="services" base="/dashboard/admin/monitoring/usage" pending={false} />,
+      <UsageView sections={await sectionsOf(usageSnapshot())} tab="services" base="/dashboard/admin/monitoring/usage" pending={false} />,
     )
     expect(screen.getByText("Measured by the app")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Add a key end date" })).toBeNull()
@@ -140,7 +144,7 @@ describe("UsageView", () => {
     unmount()
 
     render(
-      <UsageView sections={sectionsOf(usageSnapshot())} tab="services" base="/dashboard/admin/monitoring/usage" pending={false} canEdit />,
+      <UsageView sections={await sectionsOf(usageSnapshot())} tab="services" base="/dashboard/admin/monitoring/usage" pending={false} canEdit />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Add a key end date" }))
     fireEvent.change(screen.getByLabelText("Service"), { target: { value: "resend" } })

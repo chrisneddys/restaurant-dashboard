@@ -63,15 +63,6 @@ export function discountShare(d: ItemDiscount | null | undefined): number {
   return Math.min(1, d.discount / d.gross)
 }
 
-export function isDealRunning(d: ItemDiscount | null | undefined): boolean {
-  return discountShare(d) > DEAL_THRESHOLD
-}
-
-/** `revenue` less the item's discount share — what was actually collected. */
-export function netOfDiscount(revenue: number, d: ItemDiscount | null | undefined): number {
-  return revenue * (1 - discountShare(d))
-}
-
 /** One line of a discounted order, as `allocateOrderDiscount` reads it. */
 interface OrderLine {
   name: string

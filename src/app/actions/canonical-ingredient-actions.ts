@@ -26,36 +26,6 @@ async function revalidateIngredientPages(
   if (catalog) revalidatePath("/dashboard/menu/catalog")
 }
 
-export async function createCanonicalIngredient(input: {
-  name: string
-  defaultUnit: string
-  category?: string | null
-  notes?: string | null
-}) {
-  const scope = await getAuthScope()
-  if (!scope) throw new Error("Not authenticated")
-
-  const created = await prisma.canonicalIngredient.create({
-    data: {
-      ownerId: scope.ownerId,
-      accountId: scope.accountId,
-      name: input.name.trim(),
-      defaultUnit: input.defaultUnit,
-      category: input.category ?? null,
-      notes: input.notes ?? null,
-    },
-  })
-  // Without this the new ingredient has no CanonicalIngredientEmbedding row,
-  // and nothing back-fills those on a schedule — so it would be permanently
-  // invisible to the auto-match ladder's similarity rung (and to the
-  // adjudicator's shortlist, which is drawn from it). Never throws.
-  await syncCanonicalEmbedding(created.id)
-
-  // A new ingredient has no cost yet, so no margin on the catalogue moves.
-  await revalidateIngredientPages(scope.accountId, { catalog: false })
-  return created
-}
-
 /**
  * Update the "recipe unit + cost per unit" fields on a canonical. Setting any
  * of these flags the canonical as manually edited (`costSource = "manual"`,

@@ -134,29 +134,6 @@ export function gapVerdict(r: GapAmounts): GapVerdict {
   return gapMatches(r) ? "match" : r.missing > 0 ? "short" : "extra"
 }
 
-/**
- * The names the headline may point at: rows the list below it calls SHORT,
- * biggest first. A row within 5% is a match on the list, so it is never named
- * as where the money went, even though its small gap is in the total.
- */
-export function biggestShort<T extends GapAmounts & GapFigureRow>(rows: ReadonlyArray<T>, n = 3): T[] {
-  return rows
-    .filter((r) => gapVerdict(r) === "short" && (r.missingDollars ?? 0) > 0)
-    .sort((a, b) => (b.missingDollars ?? 0) - (a.missingDollars ?? 0))
-    .slice(0, n)
-}
-
-/**
- * The two bars of one row on one scale: "should have" and "counted" as shares
- * of the bigger. A "should have" below zero (more used than was there) draws
- * as an empty bar; the words beside it carry the number.
- */
-export function gapBars(r: Pick<GapAmounts, "should" | "counted">): { should: number; counted: number } {
-  const max = Math.max(r.should, r.counted, 0)
-  if (max <= 0) return { should: 0, counted: 0 }
-  return { should: Math.max(0, r.should) / max, counted: Math.max(0, r.counted) / max }
-}
-
 export type GapCoverage = {
   /** Lines on the count list. */
   lines: number

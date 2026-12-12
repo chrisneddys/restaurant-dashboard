@@ -3,7 +3,6 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -717,8 +716,3 @@ export function getCostsSectionPromises(
   }
 }
 
-export async function getCostsSections(
-  input: MonitoringInput,
-): Promise<CostsSections> {
-  return awaitSections(getCostsSectionPromises(input))
-}

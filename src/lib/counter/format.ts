@@ -7,9 +7,6 @@
  * The prototype uses an em-dash for exactly this and so do we.
  */
 
-/** Applied to every figure. DM Sans carries tabular lining numerals; without this, columns of numbers do not line up. */
-export const TABULAR = "tabular-nums lining-nums"
-
 const DASH = "—"
 
 export function money(v: number | null, opts: { cents?: boolean } = {}): string {

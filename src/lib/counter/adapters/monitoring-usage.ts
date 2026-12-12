@@ -973,6 +973,4 @@ export function getUsageSectionPromises(): StreamedSections<UsageSections> {
   }
 }
 
-/** For tests: the pure views over a loaded snapshot. */
-export const usageViews = { headOf, summaryOf, sourcesOf, servicesOf, liveOf, daysOf, loadUsage }
 export type { UsageData }

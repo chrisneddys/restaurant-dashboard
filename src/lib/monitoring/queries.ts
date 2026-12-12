@@ -7,30 +7,20 @@
 
 export {
   getSyncs,
-  getSyncsByStore,
-  getPendingOrderDetails,
-  getStaleStores,
 } from "./queries/sync-health"
 
 export {
   getErrorCount24h,
-  getErrorsByHour,
 } from "./queries/errors"
 
 // Every one of these takes an `accountId` as its first argument — see the
 // header of `queries/ai-chat.ts` for why that is required rather than
 // optional.
 export {
-  getAiCostByHour,
 } from "./queries/ai-chat"
 
 export {
-  getRecentActivity,
-  getLoginsByHour,
-  getBridgeEvents,
 } from "./queries/feeds"
 
 export {
-  getBusyHoursModelStatus,
-  getExternalSignalStatus,
 } from "./queries/ml-status"

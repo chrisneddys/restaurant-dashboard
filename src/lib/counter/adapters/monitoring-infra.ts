@@ -230,8 +230,6 @@ function headlineOf(d: InfraData): InfraHeadline {
   const real = d.jobs.filter((j) => !j.verdictJob)
   const realFailures = real.reduce((s, j) => s + j.failures, 0)
   const realRuns = real.reduce((s, j) => s + j.runs, 0)
-  const verdictFailures = d.jobs.filter((j) => j.verdictJob).reduce((s, j) => s + j.failures, 0)
-  const worst = real.filter((j) => j.failures > 0).sort((a, b) => b.failures - a.failures)[0]
   const growth = d.dbBytes !== null && d.dbBytesThen !== null ? d.dbBytes - d.dbBytesThen : null
 
   const cells: FigureProps[] = [

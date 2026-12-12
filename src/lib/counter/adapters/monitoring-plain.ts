@@ -899,5 +899,3 @@ export function getMonitoringPlainSectionPromises(
   }
 }
 
-/** For tests: the pure views over loaded rows. */
-export const monitoringPlainViews = { headOf, summaryOf, syncsOf, problemsOf, spendingOf, forecastsOf }

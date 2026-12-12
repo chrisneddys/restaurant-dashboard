@@ -558,7 +558,7 @@ export function plainOf(d: MixData): MixPlain {
 }
 
 function bridgeOf(d: MixData): MixBridge {
-  const { now, prior } = d
+  const { prior } = d
   if (!prior) {
     return {
       rows: [],

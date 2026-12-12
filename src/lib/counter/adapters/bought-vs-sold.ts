@@ -16,8 +16,6 @@ import {
   type SoldAddOnRow, type SoldItemRow, type Use, type UseBook,
 } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
-import { classify, guardSection, type StreamedSections } from "./types"
-import type { SectionData } from "@/lib/counter/section-data"
 
 /**
  * Inventory — Summary: bought versus sold for a count week, the company
@@ -89,8 +87,6 @@ export type BvsView = {
   /** `items` are the kitchen names the gap is about, where it is about items. */
   gaps: Array<{ storeId: string | null; kind: "bills" | "orders" | "sizes"; text: string; store: string; items: string[] }>
 }
-
-type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
@@ -532,14 +528,3 @@ export function viewOf(d: Loaded, picked: string | undefined): BvsView {
   }
 }
 
-export function getBoughtVsSoldSectionPromises(opts: { accountId: string; week?: string; now?: Date }): StreamedSections<BoughtVsSoldSections> {
-  return {
-    summary: guardSection(
-      classify(async (): Promise<BvsView | null> => {
-        const loaded = await loadBoughtVsSold(opts.accountId, opts.now?.getTime())
-        return loaded ? viewOf(loaded, opts.week) : null
-      }, { retryAction: "count.summary", isEmpty: (d) => d === null, emptyReason: "no_stores" }),
-      "count.summary",
-    ),
-  }
-}

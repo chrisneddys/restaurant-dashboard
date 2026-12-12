@@ -138,34 +138,3 @@ export function buildWaterfall(
   return { base: a.base, basePct: Math.min(1, a.base / scale), total, bars }
 }
 
-interface IntervalReading {
-  /** Where the actual sits on the p10→p90 track, 0–1, clamped. */
-  markPct: number
-  /** Where the point forecast sits on the same track, 0–1. */
-  forecastPct: number
-  inside: boolean
-}
-
-/**
- * Position of the day's actual against the model's predictive interval. Returns
- * null rather than a degenerate track when p10 and p90 collapse — a zero-width
- * interval is a pipeline problem, not something to draw.
- */
-export function readInterval(input: {
-  p10: number | null
-  p90: number | null
-  forecast: number
-  actual: number
-}): IntervalReading | null {
-  const { p10, p90, forecast, actual } = input
-  if (p10 == null || p90 == null) return null
-  if (!Number.isFinite(p10) || !Number.isFinite(p90)) return null
-  if (!(p90 > p10)) return null
-
-  const pct = (v: number) => Math.min(1, Math.max(0, (v - p10) / (p90 - p10)))
-  return {
-    markPct: pct(actual),
-    forecastPct: pct(forecast),
-    inside: actual >= p10 && actual <= p90,
-  }
-}

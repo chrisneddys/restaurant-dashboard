@@ -156,11 +156,3 @@ export function takePending(opts: { cpu?: boolean } = {}): FlushPayload | null {
   }
 }
 
-export function resetMeterForTest(): void {
-  state.counts = new Map()
-  state.oldest = 0
-  state.lastCpu = process.cpuUsage()
-  state.traces.clear()
-  state.ended.clear()
-  state.defaultSource = "other"
-}

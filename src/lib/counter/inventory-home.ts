@@ -24,7 +24,6 @@ export const ALL = ALL_STORES_SCOPE
 
 /** How far a figure can be trusted. "sure" draws no tag. */
 type Sure = "sure" | "rough" | "cant"
-export const SURE_WORDS: Record<Exclude<Sure, "sure">, string> = { rough: "Rough figure", cant: "Can't tell yet" }
 
 type HomeLineSay = { answer: string; sub: string; sure: Sure }
 
