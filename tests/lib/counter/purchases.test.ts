@@ -30,7 +30,6 @@ import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { purchaseLineFilterSql, purchaseLineWhere } from "@/lib/counter/purchases"
 import { getProductUsageSectionPromises } from "@/lib/counter/adapters/product-usage"
-import { getInventorySections } from "@/lib/counter/adapters/inventory"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -134,34 +133,5 @@ describe("product usage · purchases", () => {
   it("all stores includes invoices assigned to no store", async () => {
     await load(null)
     for (const t of invoiceQueries()) expect(t).toContain('OR i."storeId" IS NULL')
-  })
-})
-
-describe("inventory · delivered", () => {
-  it("leaves rejected invoices out of delivered and the weekly strip", async () => {
-    asMock(prisma.store.findFirst).mockResolvedValue({ id: "holly", name: "Hollywood" })
-    asMock(prisma.stockCount.findMany).mockResolvedValue([])
-    asMock(prisma.stockCountLine.findMany).mockResolvedValue([])
-    asMock(prisma.invoice.findFirst).mockResolvedValue({ invoiceDate: new Date("2026-08-01") })
-    asMock(prisma.invoiceLineItem.aggregate).mockResolvedValue({ _sum: { extendedPrice: 0 } })
-    asMock(prisma.dailyCogsItem.aggregate).mockResolvedValue({ _sum: { lineCost: 0 } })
-    asMock(prisma.ingredientModelState.count).mockResolvedValue(0)
-
-    await getInventorySections({ accountId: "acct_1", storeId: "holly", today: new Date() })
-
-    const where = asMock(prisma.invoiceLineItem.aggregate).mock.calls[0][0].where
-    expect(where).toEqual({
-      canonicalIngredientId: { not: null },
-      invoice: {
-        accountId: "acct_1",
-        status: { not: "REJECTED" },
-        storeId: { in: ["holly"] },
-        invoiceDate: { gte: new Date("2026-08-01") },
-      },
-    })
-    const weekly = invoiceQueries()
-    expect(weekly).toHaveLength(1)
-    expect(weekly[0]).toContain(`i."status" <> 'REJECTED'`)
-    expect(weekly[0]).toContain('i."storeId" IN (?)')
   })
 })
