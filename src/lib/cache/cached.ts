@@ -13,7 +13,9 @@ import { cacheNamespace } from "./namespace"
 import {
   CLOSED_RANGE_TTL,
   closedRangeVersion,
+  OPEN_VERSIONED_TAG,
   parseClosedMarker,
+  parseOpenVersionedMarker,
 } from "./closed-range"
 
 /**
@@ -170,13 +172,17 @@ export async function cached<T>(
   loader: () => Promise<T>,
 ): Promise<T> {
   const inflight = requestInflight()
-  let run = inflight.get(key) as Promise<T> | undefined
+  // A read inside a versioned save (`OPEN_VERSIONED_TAG`) must not join the
+  // same key's tagged read from outside one: that one may be served the entry
+  // the versioned read exists to avoid.
+  const flightKey = tags.some((t) => t.startsWith(OPEN_VERSIONED_TAG)) ? `${key}#ov` : key
+  let run = inflight.get(flightKey) as Promise<T> | undefined
   if (!run) {
     run = cachedUncoalesced(key, ttlSeconds, tags, loader)
-    inflight.set(key, run)
+    inflight.set(flightKey, run)
     // A failed load must not poison the rest of the render: drop it so the
     // next caller retries.
-    run.catch(() => inflight.delete(key))
+    run.catch(() => inflight.delete(flightKey))
   }
   // EVERY caller gets its own copy, the first included, so a section that
   // sorts or pushes into its result cannot change what a later one reads.
@@ -214,6 +220,24 @@ async function cachedUncoalesced<T>(
     key = `${key}:cv${version}`
     ttlSeconds = CLOSED_RANGE_TTL
     tags = []
+  }
+
+  // An open-range read inside a versioned save (see `runInVersionedSave` in
+  // `./closed-range`): ALSO keyed by the range's version, so a write that
+  // retires the save retires this too. Keeps the caller's TTL and its tags.
+  const open = closed ? null : tags.map(parseOpenVersionedMarker).find((m) => m !== null)
+  if (open) {
+    let version: string | null
+    try {
+      version = await closedRangeVersion(open.from, open.to)
+    } catch (err) {
+      console.error("[cache] open-range version read failed", { key, err })
+      bumpFailure(prefix)
+      return loader()
+    }
+    if (version === null) return loader()
+    key = `${key}:ov${version}`
+    tags = tags.filter((t) => !t.startsWith(OPEN_VERSIONED_TAG))
   }
 
   try {

@@ -1,0 +1,682 @@
+{
+  "smash-burger": {
+    "plain": {
+      "status": "ready",
+      "data": {
+        "sentence": "Sold 93. Each one keeps $5.18 after food, deals and app commission. It keeps $6.71 on In-house but only $3.83 on Uber Eats, because of the deal and the commission.",
+        "big": {
+          "label": "Kept per plate",
+          "value": "$5.18",
+          "sub": "plate costs $3.29",
+          "missing": "1 channel not counted"
+        },
+        "bars": [
+          {
+            "key": "Uber Eats",
+            "channel": "Uber Eats",
+            "tint": "var(--ch-ue)",
+            "value": "$3.83",
+            "share": 0.5708924933199272,
+            "sold": "43 sold"
+          },
+          {
+            "key": "In-house",
+            "channel": "In-house",
+            "tint": "var(--ch-house)",
+            "value": "$6.71",
+            "share": 1,
+            "sold": "30 sold"
+          },
+          {
+            "key": "DoorDash",
+            "channel": "DoorDash",
+            "tint": "var(--ch-dd)",
+            "value": "$6.21",
+            "share": 0.9254385964912281,
+            "sold": "12 sold"
+          },
+          {
+            "key": "Grubhub",
+            "channel": "Grubhub",
+            "tint": "var(--ch-gh)",
+            "value": "no rate on file",
+            "share": 0,
+            "sold": "4 sold"
+          }
+        ],
+        "statuses": [
+          {
+            "tone": "good",
+            "text": "Recipe linked"
+          },
+          {
+            "tone": "warn",
+            "text": "Deal running"
+          },
+          {
+            "tone": "warn",
+            "text": "1 channel with no rate on file"
+          },
+          {
+            "tone": "warn",
+            "text": "4 modifiers not costed"
+          }
+        ],
+        "recipe": {
+          "label": "Open the recipe",
+          "href": "/dashboard/recipes/r1"
+        }
+      }
+    },
+    "headline": {
+      "status": "ready",
+      "data": {
+        "title": "Smash Burger",
+        "sub": "Burgers · Specials · 4 channels",
+        "cells": [
+          {
+            "label": "Sold",
+            "value": "93",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Charged",
+            "value": "$1,114",
+            "delta": "before $168 of discounts",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Kept",
+            "value": "—",
+            "delta": "no rate on file",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Plate cost",
+            "value": "$3.29",
+            "delta": "per unit sold",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "67.3%",
+            "delta": "deal running · 15.1% off, after discounts",
+            "deltaTone": "is-down"
+          }
+        ],
+        "phoneCells": [
+          {
+            "label": "Sold",
+            "value": "93",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "67.3%",
+            "delta": "deal running · 15.1% off, after discounts",
+            "deltaTone": "is-down"
+          }
+        ]
+      }
+    },
+    "series": {
+      "status": "ready",
+      "data": {
+        "chart": {
+          "type": "bars",
+          "h": 148,
+          "zero": true,
+          "labels": [
+            "08-18",
+            "08-19"
+          ],
+          "series": [
+            {
+              "name": "Units",
+              "color": "var(--ink)",
+              "data": [
+                50,
+                43
+              ]
+            }
+          ],
+          "alt": "Smash Burger units sold"
+        },
+        "meta": "93 over 2 days"
+      }
+    },
+    "channels": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "ubereats",
+            "channel": "Uber Eats",
+            "tint": "var(--ch-ue)",
+            "price": "$12.90",
+            "sold": "43",
+            "commission": "$98",
+            "netEach": "$7.12",
+            "margin": "65.0%"
+          },
+          {
+            "key": "house",
+            "channel": "In-house",
+            "tint": "var(--ch-house)",
+            "price": "$10.00",
+            "sold": "30",
+            "commission": "$0",
+            "netEach": "$10.00",
+            "margin": "67.1%"
+          },
+          {
+            "key": "doordash",
+            "channel": "DoorDash",
+            "tint": "var(--ch-dd)",
+            "price": "$13.50",
+            "sold": "12",
+            "commission": "$38",
+            "netEach": "$9.50",
+            "margin": "74.0%"
+          },
+          {
+            "key": "grubhub",
+            "channel": "Grubhub",
+            "tint": "var(--ch-gh)",
+            "price": "$14.00",
+            "sold": "4",
+            "commission": "no rate on file",
+            "netEach": "no rate on file",
+            "margin": "76.5%"
+          }
+        ],
+        "phoneRows": [
+          {
+            "key": "ubereats",
+            "title": "Uber Eats",
+            "detail": "43 sold",
+            "value": "$12.90",
+            "note": "each"
+          },
+          {
+            "key": "house",
+            "title": "In-house",
+            "detail": "30 sold",
+            "value": "$10.00",
+            "note": "each"
+          },
+          {
+            "key": "doordash",
+            "title": "DoorDash",
+            "detail": "12 sold",
+            "value": "$13.50",
+            "note": "each"
+          },
+          {
+            "key": "grubhub",
+            "title": "Grubhub",
+            "detail": "4 sold",
+            "value": "$14.00",
+            "note": "each"
+          }
+        ],
+        "meta": "4 channels · by units",
+        "note": "The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about -4.3% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+      }
+    },
+    "behind": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "recipe",
+            "title": "Smash Burger",
+            "detail": "Recipe · mapped to this item",
+            "mapped": true
+          },
+          {
+            "key": "mod-Extra Cheese",
+            "title": "Extra Cheese",
+            "detail": "Modifier · 36 sold · $1.00",
+            "mapped": false
+          },
+          {
+            "key": "mod-Bacon",
+            "title": "Bacon",
+            "detail": "Modifier · 32 sold · $2.00",
+            "mapped": true
+          },
+          {
+            "key": "mod-No Onion",
+            "title": "No Onion",
+            "detail": "Modifier · 28 sold · free",
+            "mapped": false
+          },
+          {
+            "key": "mod-Pickles",
+            "title": "Pickles",
+            "detail": "Modifier · 24 sold · free",
+            "mapped": true
+          },
+          {
+            "key": "mod-Jalapeño",
+            "title": "Jalapeño",
+            "detail": "Modifier · 20 sold · $0.50",
+            "mapped": false
+          },
+          {
+            "key": "mod-Avocado",
+            "title": "Avocado",
+            "detail": "Modifier · 16 sold · $1.50",
+            "mapped": false
+          }
+        ],
+        "otterItemName": "Smash Burger",
+        "mapped": true,
+        "recipes": [
+          {
+            "id": "r1",
+            "name": "Burger recipe"
+          },
+          {
+            "id": "r2",
+            "name": "Soda cup"
+          }
+        ],
+        "actions": [
+          {
+            "label": "Back to the catalog",
+            "href": "/dashboard/menu/catalog"
+          }
+        ],
+        "unmappedModifiers": 4,
+        "meta": "recipe and 6 modifiers"
+      }
+    }
+  },
+  "soda": {
+    "plain": {
+      "status": "ready",
+      "data": {
+        "sentence": "Sold 51. Each one keeps $2.11 after food, deals and app commission.",
+        "big": {
+          "label": "Kept per plate",
+          "value": "$2.11",
+          "sub": "plate costs $0.39"
+        },
+        "bars": [
+          {
+            "key": "In-house",
+            "channel": "In-house",
+            "tint": "var(--ch-house)",
+            "value": "$2.11",
+            "share": 1,
+            "sold": "51 sold"
+          }
+        ],
+        "statuses": [
+          {
+            "tone": "bad",
+            "text": "No recipe linked"
+          }
+        ],
+        "recipe": null
+      }
+    },
+    "headline": {
+      "status": "ready",
+      "data": {
+        "title": "Soda",
+        "sub": "Drinks · 1 channel",
+        "cells": [
+          {
+            "label": "Sold",
+            "value": "51",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Charged",
+            "value": "$128",
+            "delta": "before commission",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Kept",
+            "value": "$128",
+            "delta": "after commission",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Plate cost",
+            "value": "$0.39",
+            "delta": "per unit sold",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "84.3%",
+            "delta": "after discounts, before the marketplace's share",
+            "deltaTone": "is-flat"
+          }
+        ],
+        "phoneCells": [
+          {
+            "label": "Sold",
+            "value": "51",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "84.3%",
+            "delta": "after discounts, before the marketplace's share",
+            "deltaTone": "is-flat"
+          }
+        ]
+      }
+    },
+    "series": {
+      "status": "ready",
+      "data": {
+        "chart": {
+          "type": "bars",
+          "h": 148,
+          "zero": true,
+          "labels": [
+            "08-18"
+          ],
+          "series": [
+            {
+              "name": "Units",
+              "color": "var(--ink)",
+              "data": [
+                51
+              ]
+            }
+          ],
+          "alt": "Soda units sold"
+        },
+        "meta": "51 over 1 day"
+      }
+    },
+    "channels": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "house",
+            "channel": "In-house",
+            "tint": "var(--ch-house)",
+            "price": "$2.50",
+            "sold": "51",
+            "commission": "$0",
+            "netEach": "$2.50",
+            "margin": "84.3%"
+          }
+        ],
+        "phoneRows": [
+          {
+            "key": "house",
+            "title": "In-house",
+            "detail": "51 sold",
+            "value": "$2.50",
+            "note": "each"
+          }
+        ],
+        "meta": "1 channel · by units",
+        "note": "This name sells only in-house, and only 2 of 4 names on this account sell on both the POS and a marketplace — so the marketplaces very likely carry the same food under another name. The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about 0.0% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+      }
+    },
+    "behind": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "recipe",
+            "title": "Soda",
+            "detail": "No recipe is mapped to this item",
+            "mapped": false
+          }
+        ],
+        "otterItemName": "Soda",
+        "mapped": false,
+        "recipes": [
+          {
+            "id": "r1",
+            "name": "Burger recipe"
+          },
+          {
+            "id": "r2",
+            "name": "Soda cup"
+          }
+        ],
+        "actions": [
+          {
+            "label": "Back to the catalog",
+            "href": "/dashboard/menu/catalog"
+          }
+        ],
+        "unmappedModifiers": 0,
+        "meta": "the recipe · no modifiers sold with it"
+      }
+    }
+  },
+  "shake": {
+    "plain": {
+      "status": "ready",
+      "data": {
+        "sentence": "Sold 10. No recipe costs it yet, so what a plate keeps isn't counted.",
+        "big": {
+          "label": "Kept per plate",
+          "value": null,
+          "sub": "no plate cost"
+        },
+        "bars": [
+          {
+            "key": "DoorDash",
+            "channel": "DoorDash",
+            "tint": "var(--ch-dd)",
+            "value": "not costed",
+            "share": 0,
+            "sold": "7 sold"
+          },
+          {
+            "key": "Uber Eats",
+            "channel": "Uber Eats",
+            "tint": "var(--ch-ue)",
+            "value": "not costed",
+            "share": 0,
+            "sold": "3 sold"
+          }
+        ],
+        "statuses": [
+          {
+            "tone": "bad",
+            "text": "No recipe linked"
+          }
+        ],
+        "recipe": null
+      }
+    },
+    "headline": {
+      "status": "ready",
+      "data": {
+        "title": "Shake",
+        "sub": "Uncategorized · 2 channels",
+        "cells": [
+          {
+            "label": "Sold",
+            "value": "10",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Charged",
+            "value": "$60",
+            "delta": "before commission",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Kept",
+            "value": "$44",
+            "delta": "after commission",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Plate cost",
+            "value": "—",
+            "delta": "no recipe costed it",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "—",
+            "delta": "no costed sales",
+            "deltaTone": "is-flat"
+          }
+        ],
+        "phoneCells": [
+          {
+            "label": "Sold",
+            "value": "10",
+            "delta": "in this range",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Counter margin",
+            "value": "—",
+            "delta": "no costed sales",
+            "deltaTone": "is-flat"
+          }
+        ]
+      }
+    },
+    "series": {
+      "status": "ready",
+      "data": {
+        "chart": {
+          "type": "bars",
+          "h": 148,
+          "zero": true,
+          "labels": [
+            "08-19"
+          ],
+          "series": [
+            {
+              "name": "Units",
+              "color": "var(--ink)",
+              "data": [
+                10
+              ]
+            }
+          ],
+          "alt": "Shake units sold"
+        },
+        "meta": "10 over 1 day"
+      }
+    },
+    "channels": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "doordash",
+            "channel": "DoorDash",
+            "tint": "var(--ch-dd)",
+            "price": "$6.00",
+            "sold": "7",
+            "commission": "$11",
+            "netEach": "$4.50",
+            "margin": "—"
+          },
+          {
+            "key": "ubereats",
+            "channel": "Uber Eats",
+            "tint": "var(--ch-ue)",
+            "price": "$6.00",
+            "sold": "3",
+            "commission": "$5",
+            "netEach": "$4.20",
+            "margin": "—"
+          }
+        ],
+        "phoneRows": [
+          {
+            "key": "doordash",
+            "title": "DoorDash",
+            "detail": "7 sold",
+            "value": "$6.00",
+            "note": "each"
+          },
+          {
+            "key": "ubereats",
+            "title": "Uber Eats",
+            "detail": "3 sold",
+            "value": "$6.00",
+            "note": "each"
+          }
+        ],
+        "meta": "2 channels · by units",
+        "note": "This name sells only on the marketplaces. The in-house POS uses DIFFERENT names for the same food — only 2 of 4 names on this account sell on both — so the same item is very likely in the restaurant under another name, and no figure here includes it. The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about 0.0% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+      }
+    },
+    "behind": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "recipe",
+            "title": "Shake",
+            "detail": "No recipe is mapped to this item",
+            "mapped": false
+          }
+        ],
+        "otterItemName": "Shake",
+        "mapped": false,
+        "recipes": [
+          {
+            "id": "r1",
+            "name": "Burger recipe"
+          },
+          {
+            "id": "r2",
+            "name": "Soda cup"
+          }
+        ],
+        "actions": [
+          {
+            "label": "Back to the catalog",
+            "href": "/dashboard/menu/catalog"
+          }
+        ],
+        "unmappedModifiers": 0,
+        "meta": "the recipe · no modifiers sold with it"
+      }
+    }
+  },
+  "nope": {
+    "plain": {
+      "status": "empty",
+      "reason": "no_match"
+    },
+    "headline": {
+      "status": "empty",
+      "reason": "no_match"
+    },
+    "series": {
+      "status": "empty",
+      "reason": "no_match"
+    },
+    "channels": {
+      "status": "empty",
+      "reason": "no_match"
+    },
+    "behind": {
+      "status": "empty",
+      "reason": "no_match"
+    }
+  }
+}

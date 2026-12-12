@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    otterMenuItem: { findMany: vi.fn() },
+    otterMenuItem: { groupBy: vi.fn() },
     otterItemMapping: { findMany: vi.fn() },
     otterSubItemMapping: { findMany: vi.fn() },
     dailyCogsItem: { groupBy: vi.fn() },
@@ -47,16 +47,15 @@ beforeEach(() => {
   asMock(getScopedStores).mockResolvedValue([{ id: "s1" }])
   asMock(listMappingProposals).mockResolvedValue([])
   asMock(getItemDiscounts).mockResolvedValue(new Map())
-  asMock(prisma.otterMenuItem.findMany).mockImplementation(async (args: { where: { isModifier: boolean } }) =>
+  // The catalog's grouped sales reads (`menu-catalog-reads.ts`): one group per name here.
+  // Items only; the modifier half is empty.
+  asMock(prisma.otterMenuItem.groupBy).mockImplementation(async (args: { where: { isModifier: boolean } }) =>
     args.where.isModifier
       ? []
       : ["Burger", "Fries", "Shake"].map((itemName) => ({
           itemName,
           category: "Food",
-          fpQuantitySold: 20,
-          tpQuantitySold: 0,
-          fpTotalSales: 200,
-          tpTotalSales: 0,
+          _sum: { fpQuantitySold: 20, tpQuantitySold: 0, fpTotalSales: 200, tpTotalSales: 0 },
         })),
   )
   asMock(prisma.otterItemMapping.findMany).mockResolvedValue([

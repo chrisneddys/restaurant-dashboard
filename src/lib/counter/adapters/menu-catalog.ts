@@ -1,10 +1,16 @@
 import { listMappingProposals } from "@/app/actions/mapping-proposal-actions"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
-import { unitsSold } from "@/lib/inventory/usage-math"
 import { count, money, pct } from "@/lib/counter/format"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import { getItemEconomics, type ItemEconomics } from "@/lib/counter/item-economics"
+import {
+  emptyFold,
+  getCatalogFold,
+  type CatalogEconomics,
+  type CatalogFold,
+  type ReadCatalogSales,
+  type SalesGroup,
+} from "@/lib/counter/menu-catalog-reads"
 import { buildCatalogPlain, type CatalogPlain } from "@/lib/counter/catalog-plain"
 import {
   awaitSections,
@@ -217,19 +223,18 @@ interface CatalogData {
   mappedItems: Set<string>
   mappedModifiers: Set<string>
   /** Per POS item name — price, discount, plate cost and margin (`item-economics.ts`). */
-  economics: Map<string, ItemEconomics>
+  economics: Map<string, CatalogEconomics>
   categoryRevenue: Map<string, number>
   categoryItems: Map<string, Set<string>>
 }
 
 /**
- * A blank category is `Uncategorized` and is counted as its own, never folded
- * away — the Menu hub's rule, for the Menu hub's reason: eleven items here
- * have no category and a report that hides its own biggest filing gap is
- * decoration.
+ * The sales fold comes from `getCatalogFold` (`@/lib/counter/menu-catalog-reads`),
+ * which reads `OtterMenuItem` once, grouped, and saves the result; see its
+ * module comment for why that is the same page and what invalidates it. The
+ * mapping sets are read here, live, every time: this page is where an owner
+ * edits them, and their writers bust no tag.
  */
-const categoryOf = (raw: string | null) => (raw?.trim() ? raw.trim() : "Uncategorized")
-
 async function loadCatalog(input: MenuCatalogInput): Promise<CatalogData> {
   const { range, storeId, accountId } = input
   const { startDate, endDate } = toQueryBounds(range)
@@ -238,34 +243,10 @@ async function loadCatalog(input: MenuCatalogInput): Promise<CatalogData> {
   // every store in the database.
   const stores = await getScopedStores(accountId, storeId ?? null)
   const storeIds = stores.map((s) => s.id)
-  const empty: CatalogData = {
-    items: new Map(),
-    modifiers: new Map(),
-    mappedItems: new Set(),
-    mappedModifiers: new Set(),
-    economics: new Map(),
-    categoryRevenue: new Map(),
-    categoryItems: new Map(),
-  }
-  if (storeIds.length === 0) return empty
+  if (storeIds.length === 0) return dataOfFold(emptyFold(), [], [])
 
-  const where = { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate } }
-  const sales = {
-    fpQuantitySold: true,
-    tpQuantitySold: true,
-    fpTotalSales: true,
-    tpTotalSales: true,
-  } as const
-
-  const [rawItems, rawMods, itemMaps, modMaps, economics] = await Promise.all([
-    prisma.otterMenuItem.findMany({
-      where: { ...where, isModifier: false },
-      select: { itemName: true, category: true, ...sales },
-    }),
-    prisma.otterMenuItem.findMany({
-      where: { ...where, isModifier: true },
-      select: { itemName: true, ...sales },
-    }),
+  const [fold, itemMaps, modMaps] = await Promise.all([
+    getCatalogFold({ accountId, storeIds, startDate, endDate }, readCatalogSales),
     prisma.otterItemMapping.findMany({
       where: { storeId: { in: storeIds } },
       select: { otterItemName: true },
@@ -274,53 +255,50 @@ async function loadCatalog(input: MenuCatalogInput): Promise<CatalogData> {
       where: { storeId: { in: storeIds } },
       select: { otterSubItemName: true },
     }),
-    // The shared definition. Plate cost and margin are over COSTED rows only:
-    // the materializer also writes UNMAPPED and MISSING_COST rows, which carry
-    // real revenue and quantity at $0 `lineCost`, and grouping them in printed
-    // a $0.00 plate cost and a 100% margin for an item nothing has costed. An
-    // item with no COSTED row has `costed: null`, and `rowsOf` prints "—".
-    getItemEconomics({ accountId, storeIds, startDate, endDate }),
   ])
 
-  const items = new Map<string, Agg>()
-  const categoryRevenue = new Map<string, number>()
-  const categoryItems = new Map<string, Set<string>>()
-  for (const r of rawItems) {
-    // Both channels, added — the one function, `unitsSold` in
-    // `@/lib/inventory/usage-math`: an item sold in-house and on a
-    // marketplace is one item at one price, not two rows.
-    const qty = unitsSold(r)
-    const revenue = Number(r.fpTotalSales ?? 0) + Number(r.tpTotalSales ?? 0)
-    const category = categoryOf(r.category)
+  return dataOfFold(
+    fold,
+    itemMaps.map((m) => m.otterItemName),
+    modMaps.map((m) => m.otterSubItemName),
+  )
+}
 
-    const agg = items.get(r.itemName) ?? { categories: new Set<string>(), qty: 0, revenue: 0 }
-    agg.categories.add(category)
-    agg.qty += qty
-    agg.revenue += revenue
-    items.set(r.itemName, agg)
+/**
+ * The grouped sales read `getCatalogFold` saves: items and modifiers, each one
+ * row per (name, category) instead of one per name per store per day. Two
+ * reads because they are the two halves of the index's `isModifier` column;
+ * see `menu-catalog-reads.ts`.
+ */
+const readCatalogSales: ReadCatalogSales = async ({ storeIds, startDate, endDate }) => {
+  const read = (isModifier: boolean) =>
+    prisma.otterMenuItem.groupBy({
+      by: ["itemName", "category"],
+      where: { storeId: { in: storeIds }, isModifier, date: { gte: startDate, lte: endDate } },
+      _sum: { fpQuantitySold: true, tpQuantitySold: true, fpTotalSales: true, tpTotalSales: true },
+      orderBy: [{ itemName: "asc" }, { category: "asc" }],
+    })
+  const [items, modifiers] = await Promise.all([read(false), read(true)])
+  return [
+    ...items.map((g): SalesGroup => ({ ...g, isModifier: false })),
+    ...modifiers.map((g): SalesGroup => ({ ...g, isModifier: true })),
+  ]
+}
 
-    categoryRevenue.set(category, (categoryRevenue.get(category) ?? 0) + revenue)
-    const named = categoryItems.get(category) ?? new Set<string>()
-    named.add(r.itemName)
-    categoryItems.set(category, named)
-  }
-
-  const modifiers = new Map<string, Agg>()
-  for (const r of rawMods) {
-    const agg = modifiers.get(r.itemName) ?? { categories: new Set<string>(), qty: 0, revenue: 0 }
-    agg.qty += unitsSold(r)
-    agg.revenue += Number(r.fpTotalSales ?? 0) + Number(r.tpTotalSales ?? 0)
-    modifiers.set(r.itemName, agg)
-  }
-
+/** The saved fold (plain JSON) back into the maps and sets the sections read. */
+function dataOfFold(fold: CatalogFold, mappedItems: string[], mappedModifiers: string[]): CatalogData {
   return {
-    items,
-    modifiers,
-    mappedItems: new Set(itemMaps.map((m) => m.otterItemName)),
-    mappedModifiers: new Set(modMaps.map((m) => m.otterSubItemName)),
-    economics: economics.items,
-    categoryRevenue,
-    categoryItems,
+    items: new Map(
+      fold.items.map((i) => [i.name, { categories: new Set(i.categories), qty: i.qty, revenue: i.revenue }]),
+    ),
+    modifiers: new Map(
+      fold.modifiers.map((m) => [m.name, { categories: new Set<string>(), qty: m.qty, revenue: m.revenue }]),
+    ),
+    mappedItems: new Set(mappedItems),
+    mappedModifiers: new Set(mappedModifiers),
+    economics: new Map(fold.economics),
+    categoryRevenue: new Map(fold.categoryRevenue),
+    categoryItems: new Map(fold.categoryItems.map(([c, names]) => [c, new Set(names)])),
   }
 }
 
