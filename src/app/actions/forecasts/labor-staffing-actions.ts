@@ -21,6 +21,7 @@ import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { daysFromTo, readRevenueForecastDays, readWeatherDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { getCachedSession, resolveStoreContext } from "./_shared"
 
 import {
@@ -159,18 +160,14 @@ export async function getLaborStaffingForecast(input: {
         generatedAt: true,
       },
     }),
-    prisma.forecastDailyRevenue.findMany({
-      where: {
-        storeId: { in: storeIds },
-        hourBucket: 0,
-        forecastDate: { gte: today, lt: horizonEnd },
-      },
-      select: {
-        storeId: true,
-        forecastDate: true,
-        predictedRevenue: true,
-        generatedAt: true,
-      },
+    // The same whole-day forecast rows the revenue forecast reads for its
+    // own fortnight (Decisions asks for both): one read of the union of the
+    // two windows, cut back to this week. See
+    // @/lib/counter/adapters/decisions-forecast-reads.
+    readRevenueForecastDays({
+      accountId: user.accountId,
+      storeIds,
+      range: daysFromTo(today, horizonEnd),
     }),
     prisma.otterHourlySummary.findMany({
       where: {
@@ -200,21 +197,11 @@ export async function getLaborStaffingForecast(input: {
       orderBy: { date: "asc" },
       select: { date: true, actualCost: true, forecastCost: true },
     }),
-    prisma.storeWeatherSignal.findMany({
-      where: {
-        storeId: { in: storeIds },
-        date: { gte: today, lt: horizonEnd },
-      },
-      select: {
-        date: true,
-        hour: true,
-        precipitationMm: true,
-        precipitationProbabilityPct: true,
-        temperatureC: true,
-        apparentTemperatureC: true,
-        windSpeedKph: true,
-        weatherCode: true,
-      },
+    // Shared with the Decisions view's weather read of the same stores, as above.
+    readWeatherDays({
+      accountId: user.accountId,
+      storeIds,
+      range: daysFromTo(today, horizonEnd),
     }),
     loadEventSignalRows(storeIds, today, horizonEnd),
   ])

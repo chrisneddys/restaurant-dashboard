@@ -29,7 +29,7 @@ const flow = vi.hoisted(() => ({ loadItemFlows: vi.fn() }))
 vi.mock("@/lib/counter/adapters/item-flow", () => flow)
 vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({ loadBoughtVsSold: vi.fn(async () => null), viewOf: vi.fn() }))
 // The store's rows, as To order's draft reads them: handed to the flow so it does not read them again.
-const storeRows = vi.hoisted(() => ({ loadStoreRows: vi.fn(async (storeId: string) => ({ storeId, mappings: [], countLines: [], deliveryLines: [], adjustments: [] })) }))
+const storeRows = vi.hoisted(() => ({ loadStoreRows: vi.fn(async (accountId: string, storeId: string) => ({ accountId, storeId, mappings: [], countLines: [], deliveryLines: [], adjustments: [] })) }))
 vi.mock("@/lib/inventory/store-inventory-context", () => storeRows)
 
 import { prisma } from "@/lib/prisma"
@@ -189,7 +189,7 @@ describe("not accounted for", () => {
     // Each store with two inventories gets one flow read between them, nothing for the others.
     expect(flow.loadItemFlows.mock.calls).toEqual([[{ accountId: ACCOUNT, storeId: HW, from: { countId: "hw_prev", at: FROM.countedAt }, to: { countId: "hw_cur", at: TO.countedAt }, known: expect.any(Promise) }]])
     // The flow is handed that store's own rows (the draft's read), not another store's.
-    await expect(flow.loadItemFlows.mock.calls[0]![0].known).resolves.toMatchObject({ storeId: HW })
+    await expect(flow.loadItemFlows.mock.calls[0]![0].known).resolves.toMatchObject({ accountId: ACCOUNT, storeId: HW })
     const p = board.stores.find((s) => s.id === HW)!.pair!
     expect(p).toMatchObject({ fromAt: FROM.countedAt.toISOString(), toAt: TO.countedAt.toISOString(), shortItems: 1, compared: 1, leftOut: 0 })
     const r = p.rows[0]

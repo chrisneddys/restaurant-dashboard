@@ -103,6 +103,13 @@ const ingredients = [
   { id: "other", accountId: "a2", recipeUnit: "ea" },
 ]
 
+/** Every store here is account a1's. */
+const accountOf = (storeId: string | null) => (storeId && S.includes(storeId) ? "a1" : null)
+/** A `store: { accountId }` filter, when the query carries one, must match the store's account. */
+const accountMatch = (where: W | undefined, storeId: string | null) => {
+  const st = where?.store as { accountId?: string } | undefined
+  return !st?.accountId || st.accountId === accountOf(storeId)
+}
 const storeMatch = (want: unknown, id: string | null) =>
   typeof want === "string" ? want === id : (want as { in: string[] }).in.includes(id as string)
 const dateMatch = (want: W | undefined, d: Date) => {
@@ -139,7 +146,7 @@ vi.mock("@/lib/prisma", () => ({
     otterItemMapping: {
       findMany: vi.fn(async ({ where, select }: { where: W; select: W }) => {
         log("OtterItemMapping.findMany")
-        return mappings.filter((m) => storeMatch(where.storeId, m.storeId)).map((m) => pick(m, select))
+        return mappings.filter((m) => storeMatch(where.storeId, m.storeId) && accountMatch(where, m.storeId)).map((m) => pick(m, select))
       }),
     },
     stockCountLine: {
@@ -148,7 +155,7 @@ vi.mock("@/lib/prisma", () => ({
         const sc = where.stockCount as W
         return lines
           .map((l) => ({ ...l, stockCount: counts.find((c) => c.id === l.stockCountId)! }))
-          .filter((l) => l.nativeUnit !== "partial" && l.stockCount.status === sc.status && storeMatch(sc.storeId, l.stockCount.storeId))
+          .filter((l) => l.nativeUnit !== "partial" && l.stockCount.status === sc.status && storeMatch(sc.storeId, l.stockCount.storeId) && accountMatch(sc, l.stockCount.storeId))
           .sort((a, b) => b.stockCount.countedAt.getTime() - a.stockCount.countedAt.getTime())
           .map((l) => pick(l as unknown as W, select))
       }),
@@ -159,14 +166,14 @@ vi.mock("@/lib/prisma", () => ({
         const inv = where.invoice as W
         return invoiceLines
           .map((l) => ({ ...l, invoice: invoices.find((i) => i.id === l.invoiceId)! }))
-          .filter((l) => l.canonicalIngredientId !== null && storeMatch(inv.storeId, l.invoice.storeId))
+          .filter((l) => l.canonicalIngredientId !== null && storeMatch(inv.storeId, l.invoice.storeId) && accountMatch(inv, l.invoice.storeId))
           .map((l) => pick(l as unknown as W, select))
       }),
     },
     inventoryAdjustment: {
       findMany: vi.fn(async ({ where, select }: { where: W; select: W }) => {
         log("InventoryAdjustment.findMany")
-        return adjustments.filter((a) => storeMatch(where.storeId, a.storeId)).map((a) => pick(a, select))
+        return adjustments.filter((a) => storeMatch(where.storeId, a.storeId) && accountMatch(where, a.storeId)).map((a) => pick(a, select))
       }),
     },
     otterMenuItem: {
@@ -174,7 +181,7 @@ vi.mock("@/lib/prisma", () => ({
         log("OtterMenuItem.findMany")
         const ors = (where.OR as W[] | undefined) ?? [where]
         return sales
-          .filter((r) => ors.some((o) => o.storeId === r.storeId && dateMatch(o.date as W, r.date)))
+          .filter((r) => ors.some((o) => o.storeId === r.storeId && accountMatch(o, r.storeId) && dateMatch(o.date as W, r.date)))
           .sort((a, b) => a.date.getTime() - b.date.getTime())
           .map((r) => pick(r, select))
       }),
@@ -183,7 +190,7 @@ vi.mock("@/lib/prisma", () => ({
         const ors = (where.OR as W[] | undefined) ?? [where]
         const groups = new Map<string, W & { _sum: { fpQuantitySold: number; tpQuantitySold: number } }>()
         for (const r of sales) {
-          if (!ors.some((o) => o.storeId === r.storeId && dateMatch(o.date as W, r.date))) continue
+          if (!ors.some((o) => o.storeId === r.storeId && accountMatch(o, r.storeId) && dateMatch(o.date as W, r.date))) continue
           const key = by.map((k) => (r as W)[k]).join("|")
           const g = groups.get(key) ?? { ...Object.fromEntries(by.map((k) => [k, (r as W)[k]])), _sum: { fpQuantitySold: 0, tpQuantitySold: 0 } }
           g._sum.fpQuantitySold += r.fpQuantitySold
@@ -197,7 +204,7 @@ vi.mock("@/lib/prisma", () => ({
       findMany: vi.fn(async ({ where, select }: { where: W; select: W }) => {
         log("ForecastMenuItem.findMany")
         return forecastMenu
-          .filter((r) => storeMatch(where.storeId, r.storeId) && dateMatch(where.forecastDate as W, r.forecastDate))
+          .filter((r) => storeMatch(where.storeId, r.storeId) && accountMatch(where, r.storeId) && dateMatch(where.forecastDate as W, r.forecastDate))
           .map((r) => pick(r, select))
       }),
     },
@@ -251,7 +258,7 @@ const asks = [
 const loadAll = () =>
   Promise.all([
     Promise.all(asks.map((a) => loadStoreInventoryContext({ storeId: a.storeId, accountId: "a1", asOf: a.asOf }))),
-    Promise.all(S.map((s) => loadStoreRows(s))),
+    Promise.all(S.map((s) => loadStoreRows("a1", s))),
     Promise.all(
       S.map((s) =>
         computeForecastShapedDepletion({ accountId: "a1", storeIds: [s], ingredientIds: ["beef", "bun", "potato", "other"], from: ts("2026-11-20", 5), days: 3 }),
@@ -329,11 +336,45 @@ describe("inventory reads shared across stores in one render", () => {
 
   it("tells each store only its own rows when several share a read", async () => {
     render.on = true
-    const [r1, r3] = await Promise.all([loadStoreRows("s1"), loadStoreRows("s3")])
+    const [r1, r3] = await Promise.all([loadStoreRows("a1", "s1"), loadStoreRows("a1", "s3")])
     render.on = false
     expect(r1.adjustments.map((a) => a.qty)).toEqual([1.5])
     expect(r3.adjustments.map((a) => a.qty)).toEqual([4])
     expect(r1.countLines.map((l) => l.qtyInRecipeUnit)).toEqual([31.5, 12.25, 40])
     expect(r3.deliveryLines.map((l) => l.quantity)).toEqual([3])
+  })
+
+  it("filters every read by the account, so another account's store reads nothing", async () => {
+    const { prisma } = await import("@/lib/prisma")
+    vi.mocked(prisma.otterItemMapping.findMany).mockClear()
+    vi.mocked(prisma.stockCountLine.findMany).mockClear()
+    vi.mocked(prisma.invoiceLineItem.findMany).mockClear()
+    vi.mocked(prisma.inventoryAdjustment.findMany).mockClear()
+    vi.mocked(prisma.otterMenuItem.findMany).mockClear()
+    vi.mocked(prisma.otterMenuItem.groupBy).mockClear()
+    render.on = true
+    const [mine, theirs] = await Promise.all([
+      loadStoreInventoryContext({ storeId: "s1", accountId: "a1", asOf }),
+      loadStoreInventoryContext({ storeId: "s2", accountId: "a2", asOf }),
+    ])
+    render.on = false
+    expect(mine.lastCountByIngredient.size).toBeGreaterThan(0)
+    expect(theirs.lastCountByIngredient.size).toBe(0)
+    expect(theirs.deliveriesByIngredient.size).toBe(0)
+    expect(theirs.adjustmentsByIngredient.size).toBe(0)
+    expect(theirs.recipeByItemName.size).toBe(0)
+    expect(theirs.sales).toEqual([])
+    expect(theirs.salesBefore).toEqual([])
+    const wheres: W[] = [
+      ...vi.mocked(prisma.otterItemMapping.findMany).mock.calls.map((c) => (c[0] as { where: W }).where),
+      ...vi.mocked(prisma.stockCountLine.findMany).mock.calls.map((c) => (c[0] as { where: W }).where.stockCount as W),
+      ...vi.mocked(prisma.invoiceLineItem.findMany).mock.calls.map((c) => (c[0] as { where: W }).where.invoice as W),
+      ...vi.mocked(prisma.inventoryAdjustment.findMany).mock.calls.map((c) => (c[0] as { where: W }).where),
+      ...[...vi.mocked(prisma.otterMenuItem.findMany).mock.calls, ...vi.mocked(prisma.otterMenuItem.groupBy).mock.calls].flatMap(
+        (c) => ((c[0] as { where: W }).where.OR as W[] | undefined) ?? [(c[0] as { where: W }).where],
+      ),
+    ]
+    expect(wheres.length).toBeGreaterThanOrEqual(6)
+    for (const w of wheres) expect(w.store).toEqual({ accountId: expect.any(String) })
   })
 })

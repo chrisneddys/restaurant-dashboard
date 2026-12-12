@@ -7,6 +7,7 @@ import { ymdUTC as ymd } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows, sumByDate } from "@/lib/counter/store-batch"
+import { daysFromThrough, readWeatherDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { Prisma } from "@/generated/prisma/client"
 import { weekdayTargets, type SplhInput } from "@/lib/splh"
@@ -358,18 +359,15 @@ export async function getDecisionsView(input: {
     // builds the all-stores view and one view per store in the same render,
     // and those share one read of every store, cut back to each view's
     // stores. See @/lib/counter/store-batch.
-    batchedStoreRows({ group: `decisions-weather|${todayKey}`, storeIds, storeOf: (r) => r.storeId, load: (ids: string[]) => prisma.storeWeatherSignal.findMany({
-      where: {
-        storeId: { in: ids },
-        date: { gte: today, lte: addDays(today, AHEAD_DAYS) },
-      },
-      select: {
-        storeId: true,
-        date: true,
-        temperatureC: true,
-        precipitationMm: true,
-      },
-    }) }),
+    // Shared, as above, and with the labor forecast's weather read of the
+    // same stores (its week sits inside this fortnight): one read of the
+    // union, cut back to these stores and days. See
+    // @/lib/counter/adapters/decisions-forecast-reads.
+    readWeatherDays({
+      accountId,
+      storeIds,
+      range: daysFromThrough(today, addDays(today, AHEAD_DAYS)),
+    }),
     // Shared, as above.
     batchedStoreRows({ group: `decisions-events|${todayKey}`, storeIds, storeOf: (r) => r.storeId, load: (ids: string[]) => prisma.storeEventSignal.findMany({
       where: {

@@ -24,6 +24,7 @@ import { REASON_CLASS_LABEL, isThrownOut, reasonClass, sumAdjustments, type Valu
 import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/counter/waste-picture"
 import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
 import { classify, guardSection, type StreamedSections } from "./types"
+import { newestFinishedCounts } from "./inventory-home-counts"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
 
@@ -837,12 +838,10 @@ export type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: str
  * One read, once per request.
  */
 export const latestTwoCounts = cache(async (accountId: string, storeId: string): Promise<{ cur: CountMoment; prev: CountMoment } | null> => {
-  const [cur, prev] = await prisma.stockCount.findMany({
-    where: { storeId, store: { accountId }, status: "COMPLETED" },
-    orderBy: { countedAt: "desc" },
-    take: 2,
-    select: { id: true, countedAt: true },
-  })
+  // Read with every other store's newest counts asked for in this render
+  // (Inventory's home asks for each store's, and each store's draft order for
+  // its last one): one query for all of them. See the helper.
+  const [cur, prev] = await newestFinishedCounts(accountId, storeId)
   return cur && prev ? { cur, prev } : null
 })
 

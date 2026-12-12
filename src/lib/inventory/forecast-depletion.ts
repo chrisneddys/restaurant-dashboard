@@ -142,13 +142,14 @@ export async function computeForecastShapedDepletion(input: {
     // asks store by store, and each store read this table for its own id.
     // `batchedStoreRows` gives each call only its own stores' rows.
     batchedStoreRows({
-      group: `forecast-depletion|${start.toISOString()}|${end.toISOString()}`,
+      group: `forecast-depletion|${input.accountId}|${start.toISOString()}|${end.toISOString()}`,
       storeIds: input.storeIds,
       storeOf: (r) => r.storeId,
       load: (ids: string[]) =>
         prisma.forecastMenuItem.findMany({
           where: {
             storeId: { in: ids },
+            store: { accountId: input.accountId },
             forecastDate: { gte: start, lt: end },
           },
           select: {
@@ -161,7 +162,7 @@ export async function computeForecastShapedDepletion(input: {
         }),
     }),
     // The same links `loadStoreRows` reads for on hand: one read of them.
-    known ? known.mappings : loadItemMappings(input.storeIds),
+    known ? known.mappings : loadItemMappings(input.accountId, input.storeIds),
     loadRecipeGraph(input.accountId),
   ])
 
