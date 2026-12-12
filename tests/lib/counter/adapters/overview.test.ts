@@ -38,6 +38,21 @@ vi.mock("@/lib/counter/adapters/feed-health", () => ({ getFeedHealth: vi.fn() })
  * Overview's own rollups, and the P&L adapter has its own suite.
  */
 vi.mock("@/lib/counter/adapters/pnl", () => ({ getPnlSectionPromises: vi.fn() }))
+/*
+ * The saved wrappers (`./overview-reads`) import the Redis cache, which reaches
+ * Prisma at load. Passed straight through to the mocked reads here: what they
+ * save is `tests/lib/counter/adapters/overview-reads.test.ts`'s business.
+ */
+vi.mock("@/lib/counter/adapters/overview-reads", async () => {
+  const { getAlertInbox } = await import("@/app/actions/alerts/inbox-actions")
+  const { getRatingsSummary } = await import("@/app/actions/ratings/ratings-actions")
+  const { loadTimeRecordsNeed } = await import("@/lib/counter/labor-leaks")
+  return {
+    savedAlertInbox: ({ storeId }: { storeId: string | null }) => getAlertInbox({ storeId }),
+    savedRatingsSummary: ({ storeId }: { storeId: string | null }) => getRatingsSummary({ storeId }),
+    savedTimeRecordsNeed: (input: Parameters<typeof loadTimeRecordsNeed>[0]) => loadTimeRecordsNeed(input),
+  }
+})
 
 import { getStores } from "@/app/actions/store/crud-actions"
 import { getAllStoresPnL } from "@/app/actions/store/pnl-actions"

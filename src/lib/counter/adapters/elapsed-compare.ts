@@ -8,6 +8,7 @@ import {
   mayBeIncomplete,
   priorElapsedWindow,
   type ElapsedCompare,
+  type HourlyRow,
   type LaClock,
 } from "@/lib/counter/elapsed-compare"
 
@@ -23,9 +24,27 @@ const dayKey = (d: Date) => d.toISOString().slice(0, 10)
  *
  * Returns null when the last day is complete, which means: compare in full,
  * exactly as before. Every read is bounded by `accountId` — hourly rows
- * through `store: { accountId }`, sync runs by the account's own store ids
+ * through `store: { accountId }`, sync runs through the run's own store
  * (a run with no store is the platform's own and counts for everyone, as in
  * `shell-status.ts`).
+ *
+ * ## One round, not three
+ *
+ * This used to wait for the store list, then read the sync run and the newest
+ * hourly row, then read the hourly rows: three round trips one after another,
+ * the last ~260 ms of the Overview. None of the later reads needs an earlier
+ * one's answer to be WRITTEN:
+ *
+ * - The store filter is the relation (`store: { accountId }`, and the store
+ *   asked for), which names the same rows `storeId IN (<the account's
+ *   stores>)` did. The store list is still read, beside them, for the one
+ *   thing only it says: an account (or a store) with no stores answers null.
+ * - When the range ends today the state is "today" whatever the sync says
+ *   (`lastDayState` returns before it looks at a signal), so the sync run is
+ *   not read at all and the hourly rows, whose window depends only on the
+ *   range and the clock, are read in the same round.
+ * - Only a range ending on a recent PAST day still reads the rows after the
+ *   state, since a complete day reads none.
  */
 export async function loadElapsedCompare(input: {
   range: DateRange
@@ -36,53 +55,61 @@ export async function loadElapsedCompare(input: {
   const { range, storeId, accountId, now } = input
   if (!mayBeIncomplete(range, now)) return null
 
-  // The request's one store read (`@/lib/account-stores`), narrowed to one store.
-  const stores = (await getAccountStoreRows(accountId)).filter((s) => !storeId || s.id === storeId)
-  const storeIds = stores.map((s) => s.id)
-  if (storeIds.length === 0) return null
+  // Read-free: a range ending today is "today" whatever the signals say.
+  const endsToday = lastDayState({ range, now, lastSyncAt: null, newestHourly: null }) === "today"
 
-  const hourlyScope = { store: { accountId }, storeId: { in: storeIds } }
-  const [run, newest] = await Promise.all([
-    prisma.jobRun.findFirst({
-      where: {
-        jobName: SYNC_JOB,
-        status: "SUCCESS",
-        OR: [{ storeId: null }, { storeId: { in: storeIds } }],
-      },
-      orderBy: { startedAt: "desc" },
-      select: { startedAt: true },
-    }),
+  const storeScope = storeId ? { accountId, id: storeId } : { accountId }
+  const hourlyScope = { store: { accountId }, ...(storeId ? { storeId } : {}) }
+
+  const cur = toQueryBounds(currentElapsedWindow(range, now))
+  const priorWindow = priorElapsedWindow(range, now)
+  const prior = priorWindow ? toQueryBounds(priorWindow) : null
+  const readRows = (): Promise<HourlyRow[]> =>
+    prisma.otterHourlySummary
+      .findMany({
+        where: {
+          ...hourlyScope,
+          OR: [
+            { date: { gte: cur.startDate, lte: cur.endDate } },
+            ...(prior ? [{ date: { gte: prior.startDate, lte: prior.endDate } }] : []),
+          ],
+        },
+        select: { storeId: true, date: true, hour: true, netSales: true },
+      })
+      .then((rows) => rows.map((r) => ({ storeId: r.storeId, day: dayKey(r.date), hour: r.hour, netSales: r.netSales })))
+
+  const [stores, run, newest, early] = await Promise.all([
+    // The request's one store read (`@/lib/account-stores`), narrowed to one store.
+    getAccountStoreRows(accountId),
+    endsToday
+      ? Promise.resolve(null)
+      : prisma.jobRun.findFirst({
+          where: {
+            jobName: SYNC_JOB,
+            status: "SUCCESS",
+            OR: [{ storeId: null }, { store: storeScope }],
+          },
+          orderBy: { startedAt: "desc" },
+          select: { startedAt: true },
+        }),
     prisma.otterHourlySummary.findFirst({
       where: hourlyScope,
       orderBy: [{ date: "desc" }, { hour: "desc" }],
       select: { date: true, hour: true },
     }),
+    endsToday ? readRows() : Promise.resolve(null),
   ])
+  if (!stores.some((s) => !storeId || s.id === storeId)) return null
   const newestHourly: LaClock | null = newest ? { day: dayKey(newest.date), hour: newest.hour } : null
 
   const state = lastDayState({ range, now, lastSyncAt: run?.startedAt ?? null, newestHourly })
   if (state === "complete") return null
 
-  const cur = toQueryBounds(currentElapsedWindow(range, now))
-  const priorWindow = priorElapsedWindow(range, now)
-  const prior = priorWindow ? toQueryBounds(priorWindow) : null
-  const rows = await prisma.otterHourlySummary.findMany({
-    where: {
-      ...hourlyScope,
-      OR: [
-        { date: { gte: cur.startDate, lte: cur.endDate } },
-        ...(prior ? [{ date: { gte: prior.startDate, lte: prior.endDate } }] : []),
-      ],
-    },
-    select: { storeId: true, date: true, hour: true, netSales: true },
-  })
-
   return buildElapsedCompare({
     range,
     state,
     now,
-    rows: rows.map((r) => ({ storeId: r.storeId, day: dayKey(r.date), hour: r.hour, netSales: r.netSales })),
+    rows: early ?? (await readRows()),
     newestHourly,
   })
 }
-
