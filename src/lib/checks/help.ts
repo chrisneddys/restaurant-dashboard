@@ -28,7 +28,7 @@ export function isHelpPhotoKey(accountId: string, key: string): boolean {
 }
 
 /** Steps from the stored text: one per line, blank lines dropped. */
-export function helpSteps(text: string | null | undefined): string[] {
+function helpSteps(text: string | null | undefined): string[] {
   return (text ?? "")
     .split(/\r?\n/)
     .map((l) => l.trim())

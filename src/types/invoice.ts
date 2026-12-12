@@ -62,29 +62,5 @@ export interface InvoiceKpis {
   spendByCategory: Array<{ category: string; total: number }>
 }
 
-export interface IngredientPricePoint {
-  /** ISO date (YYYY-MM-DD) of the invoice. */
-  date: string
-  /** $/recipe unit after pack-size + unit conversion. Null when the line cannot be normalized. */
-  normalizedUnitPrice: number | null
-  /** Recipe unit used for the normalized price. */
-  normalizedUnit: string | null
-  /** $/unit as captured on the invoice line. */
-  rawUnitPrice: number
-  /** Unit string on the invoice line (e.g. "CASE", "LB"). */
-  rawUnit: string | null
-  /** Quantity on the line. */
-  quantity: number
-  vendor: string
-  sku: string | null
-  invoiceId: string
-  invoiceNumber: string
-}
-
-export interface IngredientPriceHistory {
-  /** Oldest → newest. */
-  points: IngredientPricePoint[]
-}
-
 // ─── Store/Vendor breakdown (dashboard snapshot) ───
 

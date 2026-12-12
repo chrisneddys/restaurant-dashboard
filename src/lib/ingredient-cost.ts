@@ -8,13 +8,11 @@ import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
   COST_HISTORY_WINDOW,
   deriveCostFromLineItem,
-  getLineItemBaseQty,
   selectNonSpikeCostIndex,
 } from "@/lib/invoice-line-shape"
 
 export {
   deriveCostFromLineItem,
-  getLineItemBaseQty,
 }
 
 type RecomputeResult =

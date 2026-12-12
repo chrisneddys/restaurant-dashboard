@@ -6,15 +6,15 @@ import type { CheckKindName } from "./time"
  * list. Spanish is a first draft for the owner to correct on the Checklists
  * page. The third entry of an item marks a task that needs a photo.
  */
-export type DefaultItem = [en: string, es: string, photo?: true]
+type DefaultItem = [en: string, es: string, photo?: true]
 
-export type DefaultSection = {
+type DefaultSection = {
   nameEn: string
   nameEs: string
   items: DefaultItem[]
 }
 
-export type DefaultTemplate = {
+type DefaultTemplate = {
   kind: CheckKindName
   opensAtMin: number
   submitFromMin: number

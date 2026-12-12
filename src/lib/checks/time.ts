@@ -62,9 +62,9 @@ export const WINDOW_SELECT = {
   thanksgivingDueMin: true,
 } as const
 
-export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
 /** Spanish weekday shorts, for the bilingual poster. */
-export const WEEKDAY_SHORT_ES = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"] as const
+const WEEKDAY_SHORT_ES = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"] as const
 
 /** 0 = Sunday, for a business day "YYYY-MM-DD". */
 export function weekdayOf(day: string): number {
@@ -107,7 +107,7 @@ export function dueAtFor(day: string, w: CheckWindow): number {
 }
 
 /** When Submit unlocks, in the same minutes as `opensAtMin`. */
-export function submitFromFor(w: CheckWindow): number {
+function submitFromFor(w: CheckWindow): number {
   return w.submitFromMin ?? w.opensAtMin
 }
 
@@ -186,7 +186,7 @@ export function todayLA(now: Date): string {
   return businessDay(now)
 }
 
-export type WindowBounds = { opens: Date; submitFrom: Date; due: Date; closes: Date }
+type WindowBounds = { opens: Date; submitFrom: Date; due: Date; closes: Date }
 
 export function windowBounds(day: string, w: CheckWindow): WindowBounds {
   const dueAtMin = dueAtFor(day, w)
@@ -206,7 +206,7 @@ export function windowBounds(day: string, w: CheckWindow): WindowBounds {
  *   late      past due, inside the grace period — still takes a submission
  *   closed    past due plus grace
  */
-export type WindowPhase = "upcoming" | "preview" | "open" | "late" | "closed"
+type WindowPhase = "upcoming" | "preview" | "open" | "late" | "closed"
 
 export function windowPhase(day: string, w: CheckWindow, now: Date): WindowPhase {
   const b = windowBounds(day, w)

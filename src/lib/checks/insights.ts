@@ -15,11 +15,11 @@ import { CHECK_LABEL, clockLabel, durationLabel, weekdayOf, windowBounds, type C
  */
 
 /** Ticks this close together by one person read as ticked at the end, not as the work was done. */
-export const BURST_WINDOW_MS = 3 * 60_000
+const BURST_WINDOW_MS = 3 * 60_000
 /** ...when there are at least this many of them. */
 export const BURST_MIN = 6
 
-export type Burst = { count: number; from: Date; to: Date; by: string }
+type Burst = { count: number; from: Date; to: Date; by: string }
 
 /**
  * The biggest run of tasks one person ticked within three minutes, among the

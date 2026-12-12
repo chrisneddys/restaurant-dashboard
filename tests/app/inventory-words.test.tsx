@@ -370,7 +370,6 @@ const SOURCES = [
   ...tsFilesUnder("src/app/dashboard/(counter)/operations/inventory"),
   ...tsFilesUnder("src/app/(mobile)/m/(counter)/operations/inventory"),
   "src/lib/counter/actions/count.ts",
-  "src/app/actions/inventory/count-entry-actions.ts",
   "src/app/actions/inventory/stock-count-actions.ts",
   "src/lib/counter/use-count-entry.ts",
   "src/lib/counter/ask-context.ts",

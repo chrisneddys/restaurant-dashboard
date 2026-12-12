@@ -14,7 +14,7 @@ import { EMAIL } from "@/lib/email-colors"
  * Recipients are the account's `checkReportEmails`, edited on Store checks.
  */
 
-export type CheckReport = { subject: string; text: string; html: string }
+type CheckReport = { subject: string; text: string; html: string }
 
 type ReportItem = { section: string; text: string; done: boolean; flag: string | null; by: string | null; at: string | null; photo: boolean }
 

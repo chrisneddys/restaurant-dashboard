@@ -122,7 +122,7 @@ export function harriIsActive(status: string | null): boolean {
 /** Why a crew member is off when an owner switched them off. The sync never undoes it. */
 export const OWNER_OFF = "Turned off by owner"
 
-export type CrewSyncResult = { added: number; reactivated: number; deactivated: number; updated: number }
+type CrewSyncResult = { added: number; reactivated: number; deactivated: number; updated: number }
 
 /**
  * Brings a store's Harri crew in line with `HarriEmployee`.

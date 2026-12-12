@@ -34,7 +34,7 @@ function normalizeProductName(raw: string): string {
     .trim()
 }
 
-export type SeedResult = {
+type SeedResult = {
   canonicalsCreated: number
   aliasesCreated: number
   skuMatchesCreated: number

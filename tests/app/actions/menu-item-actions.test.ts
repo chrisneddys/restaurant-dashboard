@@ -6,7 +6,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/auth-scope", () => ({ getAuthScope: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-vi.mock("@/lib/otter-subitem-aggregation", () => ({ attachSubItemMappings: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     store: { findMany: vi.fn() },
