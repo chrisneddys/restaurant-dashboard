@@ -5040,3 +5040,20 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   transform: translateY(-50%);
   height: 44px;
 }
+
+/*
+ * Section switcher links are thumb-sized on the phone (auto-found #356).
+ *
+ * The shared `SubNav` (`nav.seg` of links: Store checks, Needs you, Shop,
+ * the store chips on P&L/Labor/Analytics) drew 25px tall, and on Store
+ * checks six of them sit in a 3 x 2 grid where a thumb lands on the
+ * neighbour. An overlay cannot help in a grid with a 2px gap, so the links
+ * themselves grow to 44px — what Inventory's own switcher already does
+ * (counter-count.css). Links only: in-page `.seg` buttons are not touched.
+ */
+.ct-phone nav.seg > a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
