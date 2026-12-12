@@ -100,8 +100,10 @@ interface Data {
  * payload old code saved.
  *
  * 1: the first saved Packaging load.
+ * 2: purchased cost added as exact decimals; total COGS leaves UNMAPPED rows
+ *    out (the statement's rule).
  */
-export const PACKAGING_SHAPE = 1
+export const PACKAGING_SHAPE = 2
 
 /**
  * `getPackagingCostData` returns null when it cannot build the model at all —

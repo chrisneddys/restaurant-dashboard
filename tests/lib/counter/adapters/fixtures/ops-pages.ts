@@ -109,19 +109,20 @@ export function installUsage(prisma: AnyMock, batchRecipeCosts: AnyMock) {
         { d: new Date(Date.UTC(2026, 7, 21)), v: "731.04" },
       ]
     }
+    // Purchased: exact numeric sums, sent back as text.
     if (t.includes("AS cid")) {
       return [
-        { cid: "ci_beef", spend: 2150.4 },
-        { cid: "ci_bun", spend: 301.25 },
-        { cid: "ci_cups", spend: 880 },
-        { cid: "ci_gloves", spend: 120.5 },
-        { cid: "ci_orphan", spend: 12 },
+        { cid: "ci_beef", spend: "2150.40000000000" },
+        { cid: "ci_bun", spend: "301.25" },
+        { cid: "ci_cups", spend: "880" },
+        { cid: "ci_gloves", spend: "120.5" },
+        { cid: "ci_orphan", spend: "12" },
       ]
     }
     if (t.includes('i."invoiceDate" AS d')) {
       return [
-        { d: new Date(Date.UTC(2026, 7, 19)), v: 1800.15 },
-        { d: new Date(Date.UTC(2026, 7, 20)), v: 1664 },
+        { d: new Date(Date.UTC(2026, 7, 19)), v: "1800.15" },
+        { d: new Date(Date.UTC(2026, 7, 20)), v: "1664" },
       ]
     }
     throw new Error(`unexpected raw query: ${t}`)

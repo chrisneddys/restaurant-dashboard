@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { getMenuProfitSectionPromises } from "@/lib/counter/adapters/menu-profit"
 import { CounterPhoneMenuProfitClient } from "./counter-phone-menu-profit-client"
@@ -15,6 +15,13 @@ export const dynamic = "force-dynamic"
  * Calls `getMenuProfitSectionPromises`, the same function the desk page calls.
  * The two surfaces show different sections of it; neither derives a figure the
  * other does not have.
+ *
+ * Owner-gated like the desk page, and for the same reason: Revenue and Food
+ * cost are the statement's own lines and the contribution column is money
+ * throughout, so there is nothing for a reader without owner access. A
+ * non-owner goes to the phone's Menu, as the desk page sends one to the
+ * desk's. `loadMenuProfit` refuses a non-owner too, before any saved read;
+ * that stays as the backstop, not the gate.
  */
 export default async function MobileMenuProfitPage({
   searchParams,
@@ -23,6 +30,7 @@ export default async function MobileMenuProfitPage({
 }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
+  if (!hasOwnerAccess(session.user.role)) redirect("/m/menu")
 
   const sp = await searchParams
   const params = new URLSearchParams()

@@ -4,14 +4,14 @@
  *
  *   - `getItemEconomics` (src/lib/counter/item-economics.ts)
  *   - the dish query in `loadMenuItems` (src/lib/counter/adapters/menu-items.ts)
- *   - Inventory's "used" (src/lib/counter/adapters/inventory.ts)
  *   - Product usage's units per recipe and cost per day
  *     (src/lib/counter/adapters/product-usage.ts)
  *   - the Packaging page's total and per-name sums (src/lib/packaging-costs.ts)
  *
  * Each query is recognised by its text, its bound values are read in the order
  * the query binds them, the same filters are applied (the join on "Store" is
- * `storeAccount`), and each sum is `numericSum` from `daily-food-cost-sql.ts`:
+ * `storeAccount`; a query that says `"status" <> 'UNMAPPED'` leaves those rows
+ * out), and each sum is `numericSum` from `daily-food-cost-sql.ts`:
  * every float8 cast to numeric at 15 significant digits, then added exactly.
  * So the answer does not depend on the order of `rows`, as the database's does
  * not, and groups come back in the order each query states (text by code unit,
@@ -120,6 +120,8 @@ export function answerCogsNumericSql(
 ): unknown[] | null {
   const { text, values } = sqlCall(args)
   if (!text.includes('"DailyCogsItem"') || !text.includes("::numeric")) return null
+  // The statement's rule, where a query states it: UNMAPPED rows out.
+  if (/"status" <> 'UNMAPPED'/.test(text)) rows = rows.filter((r) => r.status !== "UNMAPPED")
 
   // getItemEconomics: storeIds, accountId, first, last[, itemName]
   if (text.includes('d."storeId" AS "storeId"') && text.includes('AS "rows"')) {
@@ -175,13 +177,6 @@ export function answerCogsNumericSql(
           cmpText(a.key.costSource, b.key.costSource),
       )
       .map((g) => ({ ...g.key, ...sums(g.rows) }))
-  }
-
-  // Inventory "used": storeId, accountId[, first day]
-  if (text.includes('AS "used"')) {
-    const [storeId, accountId, first] = values as [string, string, string?]
-    const hit = rows.filter((r) => inScope(r, [storeId], accountId, first, undefined, opts))
-    return [{ used: hit.length ? numericSum(hit.map((r) => r.lineCost)) : null }]
   }
 
   // Product usage, units per recipe: storeIds, accountId, start, end

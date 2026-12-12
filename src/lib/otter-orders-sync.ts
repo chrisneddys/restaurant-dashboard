@@ -10,6 +10,53 @@ import {
 } from "@/lib/otter"
 import { recentSuccessSkip, withJobRun, type RecentSuccessSkip } from "@/lib/monitoring/job-run"
 import { shouldSyncStore } from "@/lib/store-lifecycle"
+import { bumpClosedGeneration } from "@/lib/cache/closed-range"
+
+/**
+ * Run a script's sync, then move the saved-figure generation once its writes
+ * have committed.
+ *
+ * Order details are written in interactive transactions
+ * (`fetchAndPersistDetails`), and the Prisma write hook (`src/lib/prisma.ts`)
+ * bumps the generation on the first write INSIDE each one, before COMMIT. In a
+ * request an `after()` bump covers that; a script has no `after()`. Each
+ * transaction's commit is covered by the next transaction's bump, so the gap
+ * that stays open is the LAST one: a page reading between that bump and the
+ * commit saves the old rows under the new generation, for up to ten minutes
+ * (a range with today in it). One bump after the run, which starts only once
+ * every write has returned, closes it. Once per run rather than per batch:
+ * mid-run gaps already close at the next transaction's bump.
+ *
+ * `committed(result)` says whether the run committed any transaction; a run
+ * that wrote nothing (skipped, nothing pending) does not bump, because a bump
+ * reloads every saved figure on the account. A run that throws bumps anyway:
+ * some of its transactions may have committed before the error.
+ *
+ * A failed bump is logged and never fails the sync: the TTL bounds it.
+ */
+export async function bumpAfterCommit<T>(
+  label: string,
+  run: () => Promise<T>,
+  committed: (result: T) => boolean,
+): Promise<T> {
+  let result: T
+  try {
+    result = await run()
+  } catch (err) {
+    await bumpLogged(label)
+    throw err
+  }
+  if (committed(result)) await bumpLogged(label)
+  return result
+}
+
+async function bumpLogged(label: string): Promise<void> {
+  try {
+    await bumpClosedGeneration()
+  } catch (err) {
+    console.error(`[${label}] saved-figure generation bump failed`, err)
+  }
+}
 
 /**
  * Replace an order's line items + sub-items inside an open transaction.

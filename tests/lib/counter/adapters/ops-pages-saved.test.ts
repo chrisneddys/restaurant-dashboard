@@ -294,12 +294,12 @@ describe("Product usage, saved", () => {
     await load({ accountId: "acct_2" })
     await load({ storeId: "holly" })
     await load({ range: { start: new Date(2026, 7, 11), end: new Date(2026, 7, 17) } })
-    const figures = savedKeys("counter:usage:v1:figures:")
+    const figures = savedKeys(`counter:usage:v${USAGE_SHAPE}:figures:`)
     expect(figures).toHaveLength(4)
     expect(figures.filter((k) => k.includes("acct_2"))).toHaveLength(1)
     expect(figures.filter((k) => k.includes("stores=[glen,holly]"))).toHaveLength(3)
     expect(figures.filter((k) => k.includes("2026-08-11"))).toHaveLength(1)
-    expect(savedKeys("counter:usage:v1:logged:")).toHaveLength(4)
+    expect(savedKeys(`counter:usage:v${USAGE_SHAPE}:logged:`)).toHaveLength(4)
   })
 
   it("a write to a figure model reloads both halves", async () => {

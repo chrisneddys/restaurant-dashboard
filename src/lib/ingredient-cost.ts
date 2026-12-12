@@ -83,6 +83,11 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
   // Per-ingredient conversion stored on the SKU match (future use for weird units).
   const vendorMatch = await prisma.ingredientSkuMatch.findFirst({
     where: { canonicalIngredientId: canonicalId },
+    // The most recently confirmed match wins, as on the read paths. This is
+    // `SKU_MATCH_ORDER` from `@/lib/canonical-ingredients`, written out because
+    // that module imports this one. Without an order, which match's conversion
+    // the stored cost used was whatever row Postgres returned first.
+    orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
     select: { conversionFactor: true, fromUnit: true, toUnit: true },
   })
   const conv = vendorMatch

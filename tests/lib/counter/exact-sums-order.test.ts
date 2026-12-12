@@ -11,7 +11,10 @@
 // - on values a double holds exactly, the figures are the ones the old row
 //   order sums gave;
 // - the rows that count are the ones they counted (account, stores, days,
-//   status, Packaging in or out).
+//   status, Packaging in or out) — except that Product
+//   usage's theoretical and Packaging's total COGS now leave UNMAPPED rows out,
+//   the statement's rule, which on rows whose UNMAPPED cost is $0 (real data)
+//   changes nothing.
 //
 // The fake database is `tests/helpers/cogs-numeric-sql.ts`: each float8 cast
 // to numeric at 15 significant digits, then summed exactly, as Postgres does.
@@ -140,6 +143,10 @@ function fixture(money: (rand: () => number) => number): NumericCogsRow[] {
 const FLOATS = fixture((rand) => rand() + rand() * 1e-7)
 /** Every amount a multiple of 1/64: every sum of them is exact in a double. */
 const EXACT = fixture((rand) => Math.floor(rand() * 512) / 64)
+
+/** The same rows with every UNMAPPED row's cost at $0 — what real data holds (156 rows, $0). */
+const unmappedFree = (rows: NumericCogsRow[]) =>
+  rows.map((r) => (r.status === "UNMAPPED" ? { ...r, lineCost: 0 } : r))
 
 let current: NumericCogsRow[] = []
 function useRows(rows: NumericCogsRow[]) {
@@ -319,15 +326,23 @@ describe("loadUsage", () => {
     expect(outs.size).toBe(1)
   })
 
-  it("on exact values, theoretical is the old sum: every status, Packaging in, this account's stores", async () => {
+  it("on exact values, theoretical is the old sum: Packaging in, UNMAPPED out, this account's stores", async () => {
     useRows(shuffled(EXACT, 9))
     const d = await load()
-    const kept = EXACT.filter((r) => inRange(r) && storeAccount.get(r.storeId) === "acct-A")
+    const kept = EXACT.filter(
+      (r) => inRange(r) && storeAccount.get(r.storeId) === "acct-A" && r.status !== "UNMAPPED",
+    )
     expect(d.theoretical).toBe(kept.reduce((t, r) => t + r.lineCost, 0))
     const day = d.series.find((s) => s.day === "2026-11-05")!
     expect(day.theoretical).toBe(
       kept.filter((r) => r.date.getTime() === Date.UTC(2026, 10, 5)).reduce((t, r) => t + r.lineCost, 0),
     )
+  })
+
+  it("with UNMAPPED rows at $0, as on real data, theoretical is the old every-status sum", async () => {
+    useRows(shuffled(unmappedFree(EXACT), 9))
+    const kept = unmappedFree(EXACT).filter((r) => inRange(r) && storeAccount.get(r.storeId) === "acct-A")
+    expect((await load()).theoretical).toBe(kept.reduce((t, r) => t + r.lineCost, 0))
   })
 })
 
@@ -359,7 +374,9 @@ describe("getPackagingCostData", () => {
     const d = (await load())!
     const kept = EXACT.filter((r) => inRange(r) && storeAccount.get(r.storeId) === "acct-A")
     const sum = (rs: NumericCogsRow[], k: "lineCost" | "qtySold") => rs.reduce((t, r) => t + r[k], 0)
-    expect(d.totals.totalCogs).toBe(sum(kept, "lineCost"))
+    // Total COGS: the statement's rule, UNMAPPED out. The Packaging rows below
+    // keep every status, as they always did.
+    expect(d.totals.totalCogs).toBe(sum(kept.filter((r) => r.status !== "UNMAPPED"), "lineCost"))
     const name = { medium_6x6: "Packaging - medium 6x6", large_9x6: "Packaging - 9x6", one_compartment: "Packaging - 1-compartment" }
     for (const c of d.containers) {
       const mine = kept.filter((r) => r.itemName === name[c.group])
@@ -371,5 +388,12 @@ describe("getPackagingCostData", () => {
     const grouped = kept.filter((r) => Object.values(name).includes(r.itemName))
     expect(d.totals.packagingCogs).toBe(sum(grouped, "lineCost"))
     expect(d.totals.packagingUnits).toBe(sum(grouped, "qtySold"))
+  })
+
+  it("with UNMAPPED rows at $0, as on real data, total COGS is the old every-status sum", async () => {
+    useRows(shuffled(unmappedFree(EXACT), 9))
+    const d = (await load())!
+    const kept = unmappedFree(EXACT).filter((r) => inRange(r) && storeAccount.get(r.storeId) === "acct-A")
+    expect(d.totals.totalCogs).toBe(kept.reduce((t, r) => t + r.lineCost, 0))
   })
 })
