@@ -45,6 +45,12 @@ vi.mock("@/lib/recipe-cost", async (importOriginal) => ({
   batchRecipeCosts: vi.fn(),
   computeRecipeCost: vi.fn(),
 }))
+// The recipe page reads which canonical costs are dated "now" from the saved
+// canonical costs (`recipe-reads.ts`); this file's walk is mocked, so they are none.
+vi.mock("@/lib/canonical-cost-batch", async (orig) => ({
+  ...(await orig<typeof import("@/lib/canonical-cost-batch")>()),
+  loadCanonicalCosts: vi.fn(async () => ({ entries: [] })),
+}))
 vi.mock("@/lib/recipe-cost-batch", () => ({ batchRecipeCosts: vi.fn() }))
 vi.mock("@/app/actions/mapping-proposal-actions", () => ({ listMappingProposals: vi.fn(async () => []) }))
 vi.mock("@/lib/cache/cached", () => ({

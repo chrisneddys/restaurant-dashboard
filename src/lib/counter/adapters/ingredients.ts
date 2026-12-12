@@ -12,8 +12,13 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { loadPriceMoves, movePctOf, priceMoveWindows, type PriceMove } from "@/lib/counter/price-move"
-import { ingredientsPlainOf, PLAIN_WEEKS, type IngredientsPlain, type SpendCell } from "@/lib/counter/ingredients-plain"
+import { movePctOf, priceMoveWindows, type PriceMove } from "@/lib/counter/price-move"
+import {
+  loadIngredientsMain,
+  loadIngredientsModifiers,
+  loadIngredientsMoves,
+} from "@/lib/counter/adapters/ingredients-reads"
+import { ingredientsPlainOf, type IngredientsPlain, type SpendCell } from "@/lib/counter/ingredients-plain"
 import type { FigureProps, QueueItem, Row } from "@/components/counter"
 
 /**
@@ -104,8 +109,6 @@ import type { FigureProps, QueueItem, Row } from "@/components/counter"
 const CATALOGUE_ROWS = 10
 const MODIFIER_ROWS = 8
 const INBOX_ROWS = 5
-/** The catalogue's tie-break window (`spend_chart`), in weeks. */
-const WEEKS = 8
 /** A price move smaller than this reads "flat". */
 const FLAT_PCT = 2
 export interface IngredientHeadline {
@@ -288,17 +291,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
-  const [
-    catalogueCounts,
-    lineCounts,
-    catalogue,
-    spendRows,
-    unmatched,
-    modifiers,
-    orphanRows,
-    categories,
-    priceMoves,
-  ] = await Promise.all([
+  const [catalogueCounts, main, modifiers, moves] = await Promise.all([
     /*
      * THREE COUNTS OVER ONE TABLE, asked once.
      *
@@ -316,164 +309,16 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
              (SELECT COUNT(*)::int FROM "Recipe" r WHERE r."accountId" = ${accountId}) AS recipes
       FROM "CanonicalIngredient"
       WHERE "accountId" = ${accountId}`,
-    prisma.$queryRaw<Array<{ lines: number; matched: number }>>`
-      SELECT COUNT(*)::int AS lines,
-             COUNT(l."canonicalIngredientId")::int AS matched
-      FROM "InvoiceLineItem" l JOIN "Invoice" i ON i.id = l."invoiceId"
-      WHERE i."accountId" = ${accountId}`,
-    // `unitPrice` is a COLUMN, not extendedPrice/quantity: a derived unit price
-    // over lines whose pack size changed mid-window reads as a price move that
-    // never happened. Fries showed +31% that way and −13% on the printed one.
-    //
-    // The MOVE is not computed here at all — it is `loadPriceMoves`, below.
-    // Two single readings 30 days apart put fries at −40% where eight weekly
-    // medians put them at −13%, because "CS" covers two different case sizes;
-    // the shared function compares normalised costs, so case size drops out.
-    prisma.$queryRaw<
-      Array<{
-        id: string
-        name: string
-        category: string | null
-        vendors: number
-        last_price: number | null
-        last_unit: string | null
-        recipes: number
-        spend30: number | null
-        spend_chart: number | null
-        costed: boolean
-        cost: number | null
-        recipe_unit: string | null
-      }>
-    >`
-      WITH l AS (
-        SELECT li."canonicalIngredientId" AS cid, i."vendorName" AS vendor,
-               i."invoiceDate" AS d, li."unitPrice" AS px, li.unit AS u,
-               li."extendedPrice" AS ep
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE i."accountId" = ${accountId} AND li."canonicalIngredientId" IS NOT NULL
-          AND li."unitPrice" > 0
-      ), newest AS (
-        SELECT DISTINCT ON (cid) cid, px, u FROM l ORDER BY cid, d DESC
-      ), agg AS (
-        SELECT l.cid,
-          COUNT(DISTINCT UPPER(REGEXP_REPLACE(l.vendor, '[^A-Za-z]', '', 'g')))::int AS vendors,
-          -- The READER'S window, both ends. Not a 30-day offset from today:
-          -- a range that ends in the past is a range somebody stepped back to,
-          -- and an open upper bound would quietly hand them today's spend.
-          COALESCE(SUM(l.ep) FILTER (WHERE l.d >= ${startDate} AND l.d <= ${endDate}), 0)::float
-            AS spend30,
-          -- A fixed 8 weeks: the catalogue's tie-break when the range is quiet.
-          COALESCE(SUM(l.ep) FILTER (
-            WHERE l.d >= DATE_TRUNC('week', ${today}::date) - MAKE_INTERVAL(weeks => ${WEEKS - 1})
-          ), 0)::float AS spend_chart
-        FROM l GROUP BY l.cid
-      )
-      SELECT ci.id, ci.name, ci.category, a.vendors,
-             n.px::float AS last_price, n.u AS last_unit,
-             (SELECT COUNT(*)::int FROM "RecipeIngredient" ri
-               WHERE ri."canonicalIngredientId" = ci.id) AS recipes,
-             a.spend30, a.spend_chart,
-             (ci."costPerRecipeUnit" IS NOT NULL) AS costed,
-             ci."costPerRecipeUnit"::float AS cost, ci."recipeUnit" AS recipe_unit
-      FROM agg a
-      JOIN "CanonicalIngredient" ci ON ci.id = a.cid
-      LEFT JOIN newest n ON n.cid = a.cid
-      -- Range spend first. The eight-week figure is the TIE-BREAK, because a
-      -- quiet range (the default is one day) leaves most of this column at
-      -- zero and a table ordered on a field of ties is a table in no order.
-      ORDER BY a.spend30 DESC NULLS LAST, a.spend_chart DESC NULLS LAST`,
-    /*
-     * THE PLAIN TABS' MONEY, ONE LOAD. Invoice-line money for the last
-     * `PLAIN_WEEKS` weeks by day, store, vendor and ingredient group; the
-     * builder slices it into 30 days, the 30 before, 12 weeks, groups, stores
-     * and vendors (query rules: the widest span once, sliced). Store-scoped
-     * when the page is; otherwise every invoice on the account, including
-     * ones the sync could not put on a store — the same rule the price move
-     * follows. `ago` is counted from the price-move windows' business day, so
-     * "last 30 days" here and the move's 30-day volume end on the same day.
-     */
-    prisma.$queryRaw<
-      Array<{ ago: number; store: string | null; vendor: string; grp: string | null; matched: boolean; spend: number }>
-    >`
-      SELECT (${day}::date - i."invoiceDate")::int AS ago, s.name AS store, i."vendorName" AS vendor,
-             ci.category AS grp, (li."canonicalIngredientId" IS NOT NULL) AS matched,
-             SUM(li."extendedPrice")::float AS spend
-      FROM "InvoiceLineItem" li
-      JOIN "Invoice" i ON i.id = li."invoiceId"
-      LEFT JOIN "Store" s ON s.id = i."storeId"
-      LEFT JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
-      WHERE i."accountId" = ${accountId}
-        AND i."invoiceDate" > ${day}::date - ${PLAIN_WEEKS * 7}::int AND i."invoiceDate" <= ${day}::date
-        AND (${storeId === null}::boolean OR i."storeId" = ANY(${storeIds}))
-      GROUP BY 1, 2, 3, 4, 5`,
-    prisma.$queryRaw<
-      Array<{
-        product: string
-        vendor: string
-        sku: string | null
-        n: number
-        spend: number
-        sample: string
-      }>
-    >`
-      SELECT li."productName" AS product, i."vendorName" AS vendor, li.sku AS sku,
-             COUNT(*)::int AS n, SUM(li."extendedPrice")::float AS spend,
-             -- ONE line id per group, so the inbox can act on the cluster.
-             -- confirmSkuMatch takes a single lineItemId, reads its
-             -- (vendor, sku, productName) and BACKFILLS every other line that
-             -- matches, so one id per spelling is all a cluster needs; the
-             -- newest is the one whose wording the alias should learn.
-             (ARRAY_AGG(li.id ORDER BY i."invoiceDate" DESC NULLS LAST))[1] AS sample
-      FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-      WHERE i."accountId" = ${accountId} AND li."canonicalIngredientId" IS NULL
-      GROUP BY 1, 2, 3 ORDER BY 5 DESC`,
-    storeIds.length === 0
-      ? Promise.resolve([])
-      : prisma.$queryRaw<
-          Array<{ name: string; sold: number; price: number | null; maps_to: string | null }>
-        >`
-          SELECT s."name" AS name, SUM(s.quantity)::int AS sold,
-                 AVG(NULLIF(s.price, 0))::float AS price,
-                 MAX(r."itemName") AS maps_to
-          FROM "OtterOrderSubItem" s
-          JOIN "OtterOrderItem" oi ON oi.id = s."orderItemId"
-          JOIN "OtterOrder" o ON o.id = oi."orderId"
-          LEFT JOIN "OtterSubItemMapping" m
-            ON m."otterSubItemName" = s."name" AND m."storeId" = o."storeId"
-          LEFT JOIN "Recipe" r ON r.id = m."recipeId"
-          WHERE o."storeId" = ANY(${storeIds})
-            AND o."referenceTimeLocal" >= ${startDate}
-            AND o."referenceTimeLocal" <= ${endDate}
-          GROUP BY 1 ORDER BY 2 DESC LIMIT 40`,
-    prisma.$queryRaw<
-      Array<{ id: string; name: string; category: string | null; spend: number }>
-    >`
-      SELECT ci.id, ci.name, ci.category, COALESCE(SUM(li."extendedPrice"), 0)::float AS spend
-      FROM "CanonicalIngredient" ci
-      LEFT JOIN "InvoiceLineItem" li ON li."canonicalIngredientId" = ci.id
-      WHERE ci."accountId" = ${accountId}
-        AND NOT EXISTS (
-          SELECT 1 FROM "RecipeIngredient" ri WHERE ri."canonicalIngredientId" = ci.id
-        )
-      GROUP BY ci.id ORDER BY 4 DESC`,
-    prisma.$queryRaw<
-      Array<{ category: string; items: number; costed: number; spend30: number }>
-    >`
-      SELECT COALESCE(ci.category, 'Uncategorised') AS category,
-             COUNT(DISTINCT ci.id)::int AS items,
-             COUNT(DISTINCT ci.id) FILTER (WHERE ci."costPerRecipeUnit" IS NOT NULL)::int AS costed,
-             COALESCE(SUM(li."extendedPrice") FILTER (
-               WHERE i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}
-             ), 0)::float AS spend30
-      FROM "CanonicalIngredient" ci
-      LEFT JOIN "InvoiceLineItem" li ON li."canonicalIngredientId" = ci.id
-      LEFT JOIN "Invoice" i ON i.id = li."invoiceId"
-      WHERE ci."accountId" = ${accountId}
-      GROUP BY 1 ORDER BY 4 DESC, 2 DESC`,
+    // Everything account-wide, saved under the global generation.
+    loadIngredientsMain({ accountId, storeId, storeIds, startDate, endDate, today, day }),
+    // The order feed, saved under the range's version.
+    loadIngredientsModifiers({ accountId, storeIds, startDate, endDate }),
     // The move column — the one definition every page that prints a price
     // move reads. Store-scoped when the page is.
-    loadPriceMoves({ accountId, storeIds: storeId ? storeIds : null, asOf: today }),
+    loadIngredientsMoves({ accountId, storeIds: storeId ? storeIds : null, today }),
   ])
+  const { lineCounts, catalogue, spendRows, unmatched, orphanRows, categories } = main
+  const priceMoves = { moves }
 
   // The move column is `@/lib/counter/price-move`'s, so it is the same figure
   // the ingredient's own page, COGS and the Prices page print.
