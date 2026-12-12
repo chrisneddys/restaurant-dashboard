@@ -842,12 +842,18 @@ export async function loadLaborTrend(input: {
   /** How many weeks back from the range's end. Twelve on both pages. */
   weeks: number
   endingOn: Date
-  /** Per-day Total Sales over the trend's span, keyed `YYYY-MM-DD`. See above. */
-  salesByDay: Map<string, number>
+  /**
+   * Per-day Total Sales over the trend's span, keyed `YYYY-MM-DD`. See above.
+   * May be a promise, as in `loadLaborWeek`: the labour fold does not need
+   * it, so the Harri reads start alongside the sales read instead of after it.
+   * Awaited only after the fold; a caller passing a promise handles its
+   * rejection itself, since an early return below never awaits it.
+   */
+  salesByDay: Map<string, number> | Promise<Map<string, number>>
   /** The same per store and day — see `salesByStoreDayOf`. */
-  salesByStoreDay: Map<string, Map<string, number>>
+  salesByStoreDay: Map<string, Map<string, number>> | Promise<Map<string, Map<string, number>>>
 }): Promise<LaborTrendWeek[]> {
-  const { storeId, accountId, weeks, endingOn, salesByDay, salesByStoreDay } = input
+  const { storeId, accountId, weeks, endingOn } = input
 
   const stores = await getScopedStores(accountId, storeId ?? null)
   if (stores.length === 0) return []
@@ -869,6 +875,7 @@ export async function loadLaborTrend(input: {
     () => foldLaborTrendRows({ accountId, storeIds, startDate, endDate }),
   )
 
+  const [salesByDay, salesByStoreDay] = await Promise.all([input.salesByDay, input.salesByStoreDay])
   const missing = missingLaborByDay(missingByDay, salesByStoreDay)
 
   return windows.map((w) => {
