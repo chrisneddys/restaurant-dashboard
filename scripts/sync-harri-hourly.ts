@@ -114,12 +114,25 @@ async function main() {
         )
       }
       try {
-        const r = await runHarriLaborSync({
-          storeId: b.storeId,
-          startDate: storeStart,
-          endDate,
-          triggeredBy: "github-actions",
-        })
+        const sync = (from: Date) =>
+          runHarriLaborSync({
+            storeId: b.storeId,
+            startDate: from,
+            endDate,
+            triggeredBy: "github-actions",
+          })
+        // One bad day fails the whole range and the newest stored day never
+        // moves, so a failing catch-up would block today's labor for up to
+        // 14 days. Fall back to the normal window once so today still lands.
+        const r =
+          storeStart < startDate
+            ? await sync(storeStart).catch((err) => {
+                console.warn(
+                  `[harri.sync]   catch-up failed (${err instanceof Error ? err.message : String(err)}); retrying normal window`
+                )
+                return sync(startDate)
+              })
+            : await sync(startDate)
         console.log(
           `[harri.sync]   daysWritten=${r.daysWritten} positionsWritten=${r.positionsWritten} alertsWritten=${r.alertsWritten}`
         )
