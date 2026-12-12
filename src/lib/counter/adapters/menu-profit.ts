@@ -551,7 +551,9 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  *   neither, and the nightly ML job writes `MenuItemElasticity` outside this
  *   Prisma client, so no counter here moves when it does. Saving the fit would
  *   let a later reader of this load print one up to six hours old; saving
- *   nothing means it cannot print a stale one at all.
+ *   nothing means it cannot print a stale one at all. Since the page prints
+ *   neither, the load does not read the fits either (`withElasticity: false`);
+ *   the nulling in `loadUnsaved` stays as the guarantee.
  *
  * ## Who may read it
  *
@@ -582,7 +584,7 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  * - `Store` (the store set, the active filter): part of the key, and a store
  *   edit bumps the generation.
  * - `MenuItemElasticity` is written by the nightly ML job straight to Postgres,
- *   which moves no version: so it is not saved (see above).
+ *   which moves no version: so it is neither read nor saved (see above).
  * The hourly sync writes only `OtterHourlySummary`, which this does not read;
  * its day bumps cost a reload of an open range and nothing else.
  */
@@ -633,6 +635,9 @@ function argsOf(range: DateRange, storeId: string | null) {
       ...(storeId ? { storeId } : {}),
       lookbackDays: Math.max(0, days - 1),
       asOf: range.end,
+      // This page prints no elasticity and saves it as null (`loadUnsaved`),
+      // so it does not read the fits at all.
+      withElasticity: false,
     },
     // Net Sales and the COGS row only — all this page prints of the
     // statement. Same rows and arithmetic as the statement's.

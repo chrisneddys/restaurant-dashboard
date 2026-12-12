@@ -632,8 +632,9 @@ export async function computeRecipeCost(
  * serially.** No page section can be built on that.
  *
  * This runs the SAME `walk` against two prefetched maps — every recipe with
- * its lines in one query, every canonical cost in `batchCanonicalCosts`' three
- * — and shares ONE memo across the whole set. Not "the same arithmetic": the
+ * its lines in one query, every canonical cost from `batchCanonicalCosts` (two
+ * rounds of reads on a miss, none when its saved answer is current; the recipe
+ * query runs alongside it) — and shares ONE memo across the whole set. Not "the same arithmetic": the
  * same function. A figure here cannot disagree with a figure on the builder,
  * because there is nothing here that could disagree.
  *

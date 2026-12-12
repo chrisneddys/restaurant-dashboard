@@ -200,7 +200,13 @@ beforeEach(() => {
 describe("menu profit · saved load", () => {
   it("calls the two loads with the arguments the adapter always passed", async () => {
     await loadMenuProfit({ ...input, storeId: "holly", storeIds: ["holly"] })
-    expect(getMenuEngineering).toHaveBeenCalledWith({ storeId: "holly", lookbackDays: 29, asOf: range.end })
+    expect(getMenuEngineering).toHaveBeenCalledWith({
+      storeId: "holly",
+      lookbackDays: 29,
+      asOf: range.end,
+      // The page prints no elasticity, so it does not read the fits.
+      withElasticity: false,
+    })
     expect(getSalesAndCogsRow).toHaveBeenCalledWith({
       startDate: new Date(Date.UTC(2026, 8, 1)),
       endDate: new Date(Date.UTC(2026, 8, 30, 23, 59, 59)),

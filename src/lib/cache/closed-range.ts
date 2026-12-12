@@ -204,6 +204,20 @@ export async function closedRangeVersion(from: string, to: string): Promise<stri
   return `${parts[0]}.${hash(parts.slice(1).join(","))}`
 }
 
+/**
+ * The global generation alone, one GET, or null when Redis is not configured.
+ *
+ * For a saved read that is not dated at all (`saved-account-read.ts`: the
+ * account's ingredient costs), so no day counter applies. Throws when the
+ * read fails; the caller then does not save.
+ */
+export async function closedGeneration(): Promise<string | null> {
+  const redis = getRedis()
+  if (!redis) return null
+  const value = await redis.get<number | string | null>(GEN_KEY)
+  return String(Number(value ?? 0) || 0)
+}
+
 /* ------------------------------------------------------------------------ */
 /* Writers                                                                  */
 /* ------------------------------------------------------------------------ */
