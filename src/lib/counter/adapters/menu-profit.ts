@@ -536,8 +536,9 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  * recomputed.
  *
  * Unsaved, a repeat view ran eight queries, the longest a ~1.2 s
- * `DailyCogsItem.findMany` inside the COGS row. Saved, a repeat view runs none
- * of them.
+ * `DailyCogsItem.findMany` inside the COGS row; that read is now one grouped
+ * sum per store-day (`loadDailyFoodCost`), the same sums the statement's food
+ * line reads. Saved, a repeat view runs none of them.
  *
  * ## What is saved, and what comes back different
  *
@@ -595,8 +596,11 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  *
  * 1: the first saved Menu profit load (tagged, 60 s for an open range).
  * 2: saved under the span's version (`saved-range-read.ts`).
+ * 3: the food cost is the statement's database-summed food line
+ *    (`loadDailyFoodCost` in pnl-actions), exact and order-independent; a v2
+ *    load added the rows in JS and can differ in its last bits.
  */
-export const MENU_PROFIT_SHAPE = 2
+export const MENU_PROFIT_SHAPE = 3
 
 export interface MenuProfitLoad {
   me: MenuEngineeringData

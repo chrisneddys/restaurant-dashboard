@@ -9,6 +9,12 @@
 // 3. Saved: a hit equals the miss and runs no query; a generation bump (what
 //    the Prisma hook does after a write) loads again; a failed generation
 //    read saves nothing.
+// 4. Row order is not load-bearing. Every choice between rows (which SKU
+//    match converts, which of two colliding aliases, which of several lines
+//    dated the same day) follows a stated order, so the fake database can
+//    return its rows in any order and the answer stays the snapshot's. The
+//    fixture's tie rows sit where the old chain's heap order happened to agree
+//    with that order, which is why the snapshot still holds.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { readFileSync } from "node:fs"
@@ -77,6 +83,12 @@ import {
   SAVED_COSTS_NAME,
   type SavedCanonicalCosts,
 } from "@/lib/canonical-cost-batch"
+import {
+  ALIAS_ORDER,
+  INVOICE_LINE_ORDER,
+  newestAliasByStoreAndName,
+  SKU_MATCH_ORDER,
+} from "@/lib/canonical-ingredients"
 import { bumpClosedGeneration } from "@/lib/cache/closed-range"
 import { buildIdentity, savedAccountKey } from "@/lib/cache/saved-account-read"
 
@@ -130,12 +142,109 @@ describe("the flattened reads give the old chain's answer", () => {
     expect(OLD.acct_b.costs.map((e) => (e as [string])[0])).toEqual(["ci_b_onion"])
   })
 
-  it("the first SKU match returned wins (so row order there is load-bearing)", async () => {
+  it("the most recently confirmed SKU match wins", async () => {
     const first = (await fake.pump(() => batchCanonicalCosts("acct_a"))).value.get("ci_sauce")
-    db.skuMatches.reverse()
-    const swapped = (await fake.pump(() => batchCanonicalCosts("acct_a"))).value.get("ci_sauce")
-    expect(first?.unitCost).toBe(1.6) // 6.40/lb at 4 each per lb
-    expect(swapped?.unitCost).toBeCloseTo(1.28) // the second match, 5 per lb
+    expect(first?.unitCost).toBe(1.6) // 6.40/lb at 4 each per lb: m_sauce_1, confirmed last
+    // Confirm the other one later and it takes over.
+    db.skuMatches.find((m) => m.id === "m_sauce_2")!.confirmedAt = new Date("2026-09-01T00:00:00.000Z")
+    const after = (await fake.pump(() => batchCanonicalCosts("acct_a"))).value.get("ci_sauce")
+    expect(after?.unitCost).toBeCloseTo(1.28) // 5 per lb
+  })
+})
+
+describe("row order is not load-bearing", () => {
+  /** Run with the fake returning `mutate`d rows, from a fresh fixture. */
+  async function costsWith(mutate: (db: FakeDb) => void) {
+    db = buildFixture()
+    mutate(db)
+    fake = makeFakePrisma(db)
+    return describeCostMap((await fake.pump(() => batchCanonicalCosts("acct_a"))).value)
+  }
+
+  it("SKU matches in any order: the same conversion", async () => {
+    expect(await costsWith((d) => d.skuMatches.reverse())).toEqual(OLD.acct_a.costs)
+  })
+
+  it("aliases in any order: the newest of two colliding aliases still wins", async () => {
+    expect(await costsWith((d) => d.aliases.reverse())).toEqual(OLD.acct_a.costs)
+  })
+
+  it("lines dated the same day in any order: the same line in the window and the alias fallback", async () => {
+    expect(await costsWith((d) => d.lines.reverse())).toEqual(OLD.acct_a.costs)
+    expect(await costsWith((d) => d.invoices.reverse())).toEqual(OLD.acct_a.costs)
+  })
+
+  it("everything reversed at once", async () => {
+    expect(
+      await costsWith((d) => {
+        d.skuMatches.reverse()
+        d.aliases.reverse()
+        d.lines.reverse()
+        d.invoices.reverse()
+      }),
+    ).toEqual(OLD.acct_a.costs)
+  })
+
+  it("the ties are real: each tie row would win if it came first in the stated order", async () => {
+    // Received later than inv_a3 -> l_steady_2_early (46 / 10) is ci_steady's cost.
+    const steady = await costsWith((d) => {
+      d.invoices.find((i) => i.id === "inv_a3_early")!.createdAt = new Date("2026-09-16T00:00:00.000Z")
+    })
+    const steadyCost = (steady.find((e) => (e as [string])[0] === "ci_steady") as [string, [string, unknown][]])[1]
+    expect(Object.fromEntries(steadyCost).sourceLineItemId).toBe("l_steady_2_early")
+
+    // An earlier line number on the same invoice -> l_yield_ln9 is ci_yield's line.
+    const yieldRun = await costsWith((d) => {
+      d.lines.find((l) => l.id === "l_yield_ln9")!.lineNumber = 2
+    })
+    const yieldCost = (yieldRun.find((e) => (e as [string])[0] === "ci_yield") as [string, [string, unknown][]])[1]
+    expect(Object.fromEntries(yieldCost).sourceLineItemId).toBe("l_yield_ln9")
+
+    // The older Cilantro alias made newest -> its factor (6) prices ci_alias_only.
+    const aliasRun = await costsWith((d) => {
+      d.aliases.find((a) => a.id === "a_cil_old")!.createdAt = new Date("2026-07-01T00:00:00.000Z")
+    })
+    const cil = (aliasRun.find((e) => (e as [string])[0] === "ci_alias_only") as [string, [string, unknown][]])[1]
+    expect(Object.fromEntries(cil).unitCost).toBe(24 / (2 * 6))
+
+    // c_rom_early's invoice received later -> it prices ci_unpriced_alias.
+    const romRun = await costsWith((d) => {
+      d.invoices.find((i) => i.id === "inv_a2_early")!.createdAt = new Date("2026-09-09T12:00:00.000Z")
+    })
+    const rom = (romRun.find((e) => (e as [string])[0] === "ci_unpriced_alias") as [string, [string, unknown][]])[1]
+    expect(Object.fromEntries(rom).sourceLineItemId).toBe("c_rom_early")
+  })
+
+  it("every read that a choice depends on states a total order, the same one the single-row path uses", async () => {
+    await fake.pump(() => batchCanonicalCosts("acct_a"))
+    const p = fake.prisma
+    expect(p.ingredientSkuMatch.findMany.mock.calls[0][0].orderBy).toEqual(SKU_MATCH_ORDER)
+    expect(p.ingredientAlias.findMany.mock.calls[0][0].orderBy).toEqual(ALIAS_ORDER)
+    expect(p.invoiceLineItem.findMany.mock.calls[0][0].orderBy).toEqual(INVOICE_LINE_ORDER)
+    expect(SKU_MATCH_ORDER).toEqual([{ confirmedAt: "desc" }, { id: "desc" }])
+    expect(ALIAS_ORDER).toEqual([{ createdAt: "desc" }, { id: "desc" }])
+    expect(INVOICE_LINE_ORDER).toEqual([
+      { invoice: { invoiceDate: "desc" } },
+      { invoice: { createdAt: "desc" } },
+      { invoice: { id: "desc" } },
+      { lineNumber: "asc" },
+      { id: "asc" },
+    ])
+    const sql = (p.$queryRaw.mock.calls[0][0] as { strings: readonly string[] }).strings.join("?").replace(/\s+/g, " ")
+    expect(sql).toContain(
+      'ORDER BY i."invoiceDate" DESC, i."createdAt" DESC, i."id" DESC, li."lineNumber" ASC, li."id" ASC )',
+    )
+  })
+
+  it("newestAliasByStoreAndName keeps the first alias per store and lowercased name", () => {
+    const m = newestAliasByStoreAndName([
+      { id: "new", storeId: "s", rawName: "Cilantro" },
+      { id: "old", storeId: "s", rawName: "CILANTRO" },
+      { id: "other", storeId: "t", rawName: "cilantro" },
+    ])
+    expect(m.get("s::cilantro")?.id).toBe("new")
+    expect(m.get("t::cilantro")?.id).toBe("other")
+    expect(m.size).toBe(2)
   })
 })
 
@@ -185,8 +294,15 @@ describe("depth and bounds", () => {
       take: number
     }
     // ci_beef's alias ("Beef Chuck") is not asked for: ci_beef is priced.
-    expect(cand.where.productName.in).toEqual(["Romaine Hearts", "Cilantro Bunch", "Parsley", "Nothing Sold As This"])
-    expect(cand.where.invoice.storeId.in).toEqual(["st_a1", "st_a2", "st_a2", "st_a1"])
+    // Newest alias first (ALIAS_ORDER); the lists' order changes nothing.
+    expect(cand.where.productName.in).toEqual([
+      "Nothing Sold As This",
+      "Parsley",
+      "Cilantro Bunch",
+      "Romaine Hearts",
+      "CILANTRO BUNCH",
+    ])
+    expect(cand.where.invoice.storeId.in).toEqual(["st_a1", "st_a2", "st_a2", "st_a1", "st_a2"])
     // Five canonicals missing after the FK pass.
     expect(cand.take).toBe(250)
   })
