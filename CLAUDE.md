@@ -142,6 +142,11 @@ keep anything DOM-only in `tests/setup/testing-library.ts` behind its
 `document` check. Both exist because the cost is paid once per test file,
 556 times a run.
 
+The merge gate is four checks that run side by side: `Unit tests`,
+`Typecheck, hooks lint, Counter rules` and `ml` from `ci.yml`, and bundle
+budget's `check`. The `e2e` browser tests are report-only in their own
+workflow (`e2e.yml`); do not wait for them before merging.
+
 ## Database queries
 
 **Read [`docs/query-rules.md`](docs/query-rules.md) before adding or changing
