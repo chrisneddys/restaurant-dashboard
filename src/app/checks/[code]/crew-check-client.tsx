@@ -505,7 +505,7 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   }, [refresh])
 
   // The check closed or was submitted under someone's feet.
-  const listGone = screen === "list" && !active
+  const listGone = (screen === "list" || screen === "pin") && !active
 
   return (
     <main className="ct-root ckc ckb" lang={lang}>

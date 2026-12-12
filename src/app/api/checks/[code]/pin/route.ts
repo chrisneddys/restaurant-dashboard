@@ -64,7 +64,9 @@ async function handle(
   const view = await loadCrewView(store, now)
   // The card the crew member tapped. Morning and Night can both be open; an
   // old page that sends no kind gets the first open check, as before.
-  const picked = view.open.find((a) => a.kind === body?.kind) ?? view.active
+  // A card that closed between the tap and the PIN gets "closed", never a
+  // pass for the other check.
+  const picked = typeof body?.kind === "string" ? view.open.find((a) => a.kind === body.kind) : view.active
   if (!picked) {
     return NextResponse.json({ error: "No check is open right now." }, { status: 409 })
   }
