@@ -3,8 +3,12 @@ import { prisma } from "@/lib/prisma"
 import { COST_HISTORY_WINDOW, selectNonSpikeCostIndex } from "@/lib/invoice-line-shape"
 import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
+  ALIAS_ORDER,
+  INVOICE_LINE_ORDER,
+  newestAliasByStoreAndName,
   preferRecipeUnitReadings,
   resolveLineUnitCost,
+  SKU_MATCH_ORDER,
   type CanonicalIngredientCost,
 } from "@/lib/canonical-ingredients"
 import { logger } from "@/lib/logger"
@@ -51,11 +55,23 @@ type ProvenanceRow = {
  * each of those reads now says that itself (the line window through
  * `ANY(ARRAY(SELECT id ... WHERE accountId))`, the SKU matches and aliases
  * through their canonical's `accountId`) and the "still missing" narrowing is
- * done here in JS on the same rows. The rows are the same sets as before;
- * their order is what Postgres returns, as it always was (no read here sorts
- * its SKU matches or aliases, and the line window ties on `invoiceDate`), so
- * a plan change can reorder rows that tie. Measured on /dashboard/menu the
- * chain was ~1.2 s of a 1.5 s page.
+ * done here in JS on the same rows. The rows are the same sets as before.
+ * Measured on /dashboard/menu the chain was ~1.2 s of a 1.5 s page.
+ *
+ * ## Every choice between rows has a stated order
+ *
+ * Until 2026-12 three choices here took whichever row Postgres returned
+ * first, which no read pinned down, so a plan change could change a cost:
+ *   - a canonical with several SKU matches used the first one returned;
+ *   - two aliases of one canonical for the same store and (lowercased) raw
+ *     name: the later one returned won;
+ *   - invoice lines dated the same day came back in any order, in the line
+ *     window and in the alias candidates (whose `take` can cut between them).
+ * Now each read is sorted, ending on a unique column, by the rules
+ * `canonical-ingredients.ts` declares for the single-row path too: the most
+ * recently confirmed SKU match, the newest alias, and lines newest invoice
+ * date first, then the invoice that reached us last (`createdAt`), then
+ * invoice id, then line order on the invoice.
  *
  * What the wider reads cost: an account's SKU matches (one per vendor SKU it
  * has confirmed) and aliases (one per store and raw name) are both read whole
@@ -112,9 +128,10 @@ export async function batchCanonicalCosts(
 /**
  * The name and payload shape of the saved answer. Bump it with any change to
  * `SavedCanonicalCosts` or to what a field means. (A change to a costing RULE
- * needs no bump: the build is part of the key.)
+ * needs no bump: the build is part of the key.) v2: the 2026-12 row orders
+ * changed which same-day line some entries cite, so no v1 entry is served.
  */
-export const SAVED_COSTS_NAME = "canonical-costs:v1"
+export const SAVED_COSTS_NAME = "canonical-costs:v2"
 
 /**
  * A number as JSON can carry it: JSON has no NaN, Infinity or -0, so those
@@ -191,6 +208,9 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
   // `= ANY(array)` filter the id list used to be, with the array built by the
   // database instead of handed in, so this read no longer waits for the
   // canonical read to come back.
+  //
+  // The window's ORDER BY is `INVOICE_LINE_ORDER` written in SQL; keep the
+  // two the same.
   const [canonicals, rows, vendorMatches, accountAliases] = await Promise.all([
     prisma.canonicalIngredient.findMany({
       where: { accountId },
@@ -207,7 +227,9 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     SELECT * FROM (
       SELECT
       ROW_NUMBER() OVER (
-        PARTITION BY li."canonicalIngredientId" ORDER BY i."invoiceDate" DESC
+        PARTITION BY li."canonicalIngredientId"
+        ORDER BY i."invoiceDate" DESC, i."createdAt" DESC, i."id" DESC,
+                 li."lineNumber" ASC, li."id" ASC
       ) AS rn,
       li."canonicalIngredientId" AS "canonicalIngredientId",
       li."id"            AS "lineItemId",
@@ -244,6 +266,7 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     // its detail page and another on every list that showed it.
     prisma.ingredientSkuMatch.findMany({
       where: { canonicalIngredient: { accountId } },
+      orderBy: SKU_MATCH_ORDER,
       select: {
         canonicalIngredientId: true,
         conversionFactor: true,
@@ -255,6 +278,7 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     // cost once those are known.
     prisma.ingredientAlias.findMany({
       where: { canonicalIngredient: { accountId } },
+      orderBy: ALIAS_ORDER,
       select: {
         canonicalIngredientId: true,
         storeId: true,
@@ -278,8 +302,8 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     provenanceWindow.set(r.canonicalIngredientId, list)
   }
 
-  // The first match returned wins, as it always has (and as the single-row
-  // path's `findFirst` does).
+  // The most recently confirmed match wins (`SKU_MATCH_ORDER`), as in the
+  // single-row path's `findFirst`.
   const vendorByCanonical = new Map<
     string,
     { conversionFactor: number; fromUnit: string; toUnit: string }
@@ -403,7 +427,7 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
           },
           productName: { in: aliases.map((a) => a.rawName) },
         },
-        orderBy: { invoice: { invoiceDate: "desc" } },
+        orderBy: INVOICE_LINE_ORDER,
         take: 50 * stillMissing.length,
         select: {
           id: true,
@@ -422,9 +446,7 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
       for (const c of stillMissing) {
         const aliasList = aliasByCanonical.get(c.id)
         if (!aliasList) continue
-        const aliasLookup = new Map(
-          aliasList.map((a) => [`${a.storeId}::${a.rawName.toLowerCase()}`, a])
-        )
+        const aliasLookup = newestAliasByStoreAndName(aliasList)
         for (const li of candidates) {
           if (!li.invoice.invoiceDate || !li.invoice.storeId) continue
           if (!isLinePriceable(li.invoice, li.lineNumber)) continue

@@ -9,6 +9,14 @@
  * call) must keep matching it exactly — pretty-format prints numbers in their
  * shortest round-trip form and keeps `-0`, so a match is bit for bit.
  *
+ * One deliberate exception, 2026-12-11: the food line is now summed in the
+ * database as exact decimals (`loadDailyFoodCost`) instead of added in JS in
+ * row order, which the owner approved moving in its last bits once. The
+ * `getSalesAndCogsRow` snapshot was regenerated for that: its COGS row moved
+ * by at most a few units in the last place, and its second entry is now the
+ * grouped query's bound values (stores, account, days, Packaging) instead of
+ * the row read's `where`. Every rendered section stayed identical.
+ *
  * The fixture is the adversarial shape: three active stores and one closed
  * one, thirty-two days (one each side of the window), rows in a shuffled
  * "heap" order, several rows per store-day, non-round line costs, cents
@@ -230,6 +238,7 @@ vi.mock("@/lib/prisma", () => ({
     dailyCogsItem: { findMany: vi.fn(), groupBy: vi.fn(), aggregate: vi.fn() },
     menuItemElasticity: { findMany: vi.fn() },
     storeFixedExpense: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(),
   },
 }))
 vi.mock("@/lib/cache/redis", () => ({ getRedis: () => null }))
@@ -262,6 +271,7 @@ vi.mock("@/lib/counter/item-discounts", async (orig) => ({
 }))
 
 import { prisma } from "@/lib/prisma"
+import { runDailyFoodCostSql } from "../../../helpers/daily-food-cost-sql"
 import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
 import { getMenuProfitSections } from "@/lib/counter/adapters/menu-profit"
@@ -287,6 +297,11 @@ beforeEach(() => {
   ) => {
     log("dailyCogsItem", "findMany")(args)
     return COGS.filter((r) => matches(r, args.where)).map((r) => project(r, args.select))
+  }) as never)
+  // The food line's grouped sum (`loadDailyFoodCost`), as Postgres runs it.
+  vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: { values: unknown[] }) => {
+    calls.push({ model: "raw", op: "$queryRaw", where: sql.values })
+    return runDailyFoodCostSql(sql, COGS as never, storeAccount)
   }) as never)
   const gb = groupBy(COGS)
   vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation((async (args: Parameters<typeof gb>[0]) => {
@@ -322,8 +337,10 @@ describe("menu profit · figures unchanged by the lean reads", () => {
     const all = await getSalesAndCogsRow({ ...statementBounds, storeId: null })
     const one = await getSalesAndCogsRow({ ...statementBounds, storeId: "s2" })
     expect({ all, one }).toMatchSnapshot()
-    // The rows read are the statement's rows: same filter, account-scoped.
-    const reads = calls.filter((c) => c.model === "dailyCogsItem").map((c) => c.where)
+    // The food cost is the statement's database sum, account-scoped: one
+    // grouped query per call, bound to the stores, the account and the days.
+    expect(calls.filter((c) => c.model === "dailyCogsItem")).toEqual([])
+    const reads = calls.filter((c) => c.model === "raw").map((c) => c.where)
     expect(reads).toMatchSnapshot()
   })
 
@@ -353,21 +370,20 @@ describe("menu profit · figures unchanged by the lean reads", () => {
     })
   })
 
-  it("a miss reads no elasticity, and the cost rows' four columns only", async () => {
+  it("a miss reads no elasticity and no cost rows: the food cost is one grouped sum", async () => {
     vi.mocked(prisma.dailyCogsItem.findMany).mockClear()
     vi.mocked(prisma.menuItemElasticity.findMany).mockClear()
     await getMenuProfitSections({ range, storeId: null, accountId: ACCOUNT })
     expect(prisma.menuItemElasticity.findMany).not.toHaveBeenCalled()
-    const reads = vi.mocked(prisma.dailyCogsItem.findMany).mock.calls
-    expect(reads).toHaveLength(1)
-    expect(reads[0][0]?.select).toEqual({ storeId: true, date: true, lineCost: true, status: true })
-    expect(reads[0][0]?.where).toMatchObject({ store: { accountId: ACCOUNT } })
+    expect(prisma.dailyCogsItem.findMany).not.toHaveBeenCalled()
+    const raw = vi.mocked(prisma.$queryRaw).mock.calls.at(-1)![0] as unknown as { values: unknown[] }
+    expect(raw.values[1]).toBe(ACCOUNT)
     const counts: Record<string, number> = {}
     for (const c of calls) counts[`${c.model}.${c.op}`] = (counts[`${c.model}.${c.op}`] ?? 0) + 1
     expect(counts).toEqual({
       "store.findMany": expect.any(Number),
       "otterDailySummary.findMany": 1,
-      "dailyCogsItem.findMany": 1,
+      "raw.$queryRaw": 1,
       "dailyCogsItem.groupBy": 2,
       "dailyCogsItem.aggregate": 1,
     })
