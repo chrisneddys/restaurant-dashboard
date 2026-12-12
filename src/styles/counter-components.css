@@ -5020,3 +5020,62 @@ button.setrow--pick.is-on { background: var(--accent-wash) }
 :where(dialog.ct-dialog){margin:0;padding:0;border:0;width:auto;height:auto;max-width:none;max-height:none;background:none;color:inherit;overflow:visible}
 dialog.ct-dialog:modal{overscroll-behavior:contain}
 dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:contain}
+
+/*
+ * The phone's store picker is thumb-sized (auto-found #355).
+ *
+ * `.mtop .st` draws 23px tall, and it is the control a reader touches on
+ * nearly every screen. Same repair as `.mdate`/`.mback`/`.mstep` above: an
+ * `::after` overlay grows the TOUCH area to 44px tall into `.mtop`'s padding,
+ * and the button the reader sees keeps its drawn size. Vertical only — the
+ * long-name ellipsis at 320px (PR #257) is untouched.
+ */
+.mtop .st { position: relative }
+.mtop .st::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 44px;
+}
+
+/*
+ * Section switcher links are thumb-sized on the phone (auto-found #356).
+ *
+ * The shared `SubNav` (`nav.seg` of links: Store checks, Needs you, Shop,
+ * the store chips on P&L/Labor/Analytics) drew 25px tall, and on Store
+ * checks six of them sit in a 3 x 2 grid where a thumb lands on the
+ * neighbour. An overlay cannot help in a grid with a 2px gap, so the links
+ * themselves grow to 44px — what Inventory's own switcher already does
+ * (counter-count.css). Links only: in-page `.seg` buttons are not touched.
+ */
+.ct-phone nav.seg > a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/*
+ * Refresh link and notification switches are thumb-sized on the phone
+ * (auto-found #357).
+ *
+ * `.cu-fresh__go` ("Updated 4:06 am · Refresh") drew 15px tall and `.sw`
+ * (More › Notifications) 38 x 22. Same overlay as `.mstep`: the touch area
+ * reaches 44px and the drawn word and pill keep their size.
+ */
+.ct-phone .cu-fresh__go,
+.ct-phone .sw { position: relative }
+.ct-phone .cu-fresh__go::after,
+.ct-phone .sw::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 44px;
+}
+.ct-phone .cu-fresh__go::after { width: 100% }
+.ct-phone .sw::after { width: 48px }
