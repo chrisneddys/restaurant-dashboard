@@ -129,6 +129,19 @@ CPU-minutes, with a preview build for every push before it.
 - The production branch itself is a Vercel project setting (Settings →
   Environments → Production → Branch Tracking), not in this repo.
 
+## CI and build speed
+
+**Read [`docs/ci-speed.md`](docs/ci-speed.md) before changing how tests run,
+what CI waits for, or how Vercel builds.** It holds what was measured on
+2026-12-11, the plan the owner agreed, and what was decided against and why
+(sharding, `isolate: false`, `npm install` on Vercel, affected-only test
+runs). Build on that list and update its status table; do not re-profile from
+scratch or reach for a rejected lever without new numbers. Two rules came out
+of it: import `date-fns` by subpath (`date-fns/format`), never the index, and
+keep anything DOM-only in `tests/setup/testing-library.ts` behind its
+`document` check. Both exist because the cost is paid once per test file,
+556 times a run.
+
 ## Database queries
 
 **Read [`docs/query-rules.md`](docs/query-rules.md) before adding or changing

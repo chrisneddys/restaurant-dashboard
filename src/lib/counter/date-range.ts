@@ -1,7 +1,14 @@
-import {
-  addDays, addMonths, differenceInCalendarDays, isSameDay, startOfDay,
-  startOfWeek, startOfMonth, startOfQuarter, startOfYear,
-} from "date-fns"
+// One function per subpath, never the "date-fns" index: the index costs about
+// 630 ms to load, and 150 test files reach this module. See docs/ci-speed.md.
+import { addDays } from "date-fns/addDays"
+import { addMonths } from "date-fns/addMonths"
+import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays"
+import { isSameDay } from "date-fns/isSameDay"
+import { startOfDay } from "date-fns/startOfDay"
+import { startOfWeek } from "date-fns/startOfWeek"
+import { startOfMonth } from "date-fns/startOfMonth"
+import { startOfQuarter } from "date-fns/startOfQuarter"
+import { startOfYear } from "date-fns/startOfYear"
 
 /**
  * The logic under the most-used control in the product.

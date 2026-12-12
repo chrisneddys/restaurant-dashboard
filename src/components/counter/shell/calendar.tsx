@@ -1,6 +1,7 @@
 "use client"
 
-import { isSameDay, startOfMonth } from "date-fns"
+import { isSameDay } from "date-fns/isSameDay"
+import { startOfMonth } from "date-fns/startOfMonth"
 import {
   Calendar as SdkCalendar,
   CalendarDay,

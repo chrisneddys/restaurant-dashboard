@@ -1,4 +1,5 @@
-import { isAfter, isBefore } from "date-fns"
+import { isAfter } from "date-fns/isAfter"
+import { isBefore } from "date-fns/isBefore"
 import { hasFixedLabor, payrollTaxRateOf } from "@/lib/counter/labor-cost-core"
 import { isFirstPartyPlatform } from "@/lib/first-party-platforms"
 // UTC-floor on purpose: OtterDailySummary.date is a Postgres @db.Date stored

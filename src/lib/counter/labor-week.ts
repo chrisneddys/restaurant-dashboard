@@ -1,5 +1,5 @@
 import { loadHarriPositionRows } from "@/lib/harri-position-rows"
-import { addDays } from "date-fns"
+import { addDays } from "date-fns/addDays"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { cached, stableKey } from "@/lib/cache/cached"
