@@ -12,8 +12,8 @@ given there.
 |---|---|---|
 | 1 | Import `date-fns` by subpath | Done, #349 |
 | 2 | Load testing-library only where there is a DOM | Done, #349 |
-| 3 | Move the e2e job out of the merge gate, into its own workflow | Done, #350 |
-| 3b | Run typecheck, lint and Counter rules beside the unit tests, not before them | Done, #350 |
+| 3 | Move the e2e job out of the merge gate, into its own workflow | Done, #352 |
+| 3b | Run typecheck, lint and Counter rules beside the unit tests, not before them | Done, #352 |
 | 4 | Remove the daily redeploy from `scripts/refresh-otter-jwt.ts` | To do; verify the fallback first (below) |
 | 5 | Run `prisma generate` once per Vercel build | To do |
 
@@ -26,6 +26,12 @@ Import went from 219 to 323s down to 91s and setup from 51 to 82s down to 17s
 themselves (83s) and starting jsdom (74s), which these two changes do not
 touch. The `web` job was 192s and 209s; e2e blocks nothing but is still
 waited for, which is change 3.
+
+**CI after 3 and 3b (#352, first run, 2026-12-12):** the gate was 110s, the
+`Unit tests` job (install 17s, tests 83s). `static` took 73s and `ml` 61s
+beside it; `e2e` took 137s in its own workflow and was not waited for. Before
+#349 the same wait was 210 to 310s. One run, and the test step has ranged
+from 83s to 129s since #349, so expect 110 to 155s.
 
 ## What the merge gate is
 
