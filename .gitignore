@@ -108,3 +108,6 @@ ml/.venv/
 
 # store check photos written locally when R2 is not configured (dev only)
 /.check-photos
+
+# Ingredient-match eval reports are outputs; runs/llm-raw stays (analyze-llm re-reads it).
+scripts/eval-ingredient-match/runs/*.md
