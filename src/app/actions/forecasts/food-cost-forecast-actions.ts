@@ -14,6 +14,8 @@ import { startOfDayLocal as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 // p10/p90 spread on each input.
 
 import { prisma } from "@/lib/prisma"
+import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
+import { loadItemMappings } from "@/lib/inventory/store-inventory-context"
 import { computeRecipeCost } from "@/lib/recipe-cost"
 import { batchRecipeCosts } from "@/lib/recipe-cost-batch"
 import {
@@ -86,24 +88,13 @@ export async function getFoodCostForecast(input: {
   batchedCostsP?.catch(() => {})
 
   const [revenueRows, menuRows, mappings] = await Promise.all([
-    prisma.forecastDailyRevenue.findMany({
-      where: {
-        storeId: { in: storeIds },
-        hourBucket: 0,
-        forecastDate: { gte: dayStart, lt: dayEnd },
-      },
-      select: {
-        storeId: true,
-        forecastDate: true,
-        predictedRevenue: true,
-        p10: true,
-        p90: true,
-        generatedAt: true,
-        reconciledRevenue: true,
-        reconciledP10: true,
-        reconciledP90: true,
-        reconciledAt: true,
-      },
+    // The same whole-day forecast rows the revenue and labor forecasts read
+    // for their own windows (Decisions asks for all three): one read, cut
+    // back to this week. See @/lib/counter/adapters/decisions-forecast-reads.
+    readRevenueForecastDays({
+      accountId: user.accountId,
+      storeIds,
+      range: daysFromTo(dayStart, dayEnd),
     }),
     prisma.forecastMenuItem.findMany({
       where: {
@@ -122,10 +113,9 @@ export async function getFoodCostForecast(input: {
         reconciledAt: true,
       },
     }),
-    prisma.otterItemMapping.findMany({
-      where: { storeId: { in: storeIds } },
-      select: { storeId: true, otterItemName: true, recipeId: true },
-    }),
+    // The stores' menu item -> recipe links, read once per render with every
+    // other caller's (run-out's on-hand and forecast read the same rows).
+    loadItemMappings(user.accountId, storeIds),
   ])
 
   type RevenueRow = (typeof revenueRows)[number]

@@ -129,8 +129,11 @@ describe("monitoring · ingredient audit tab", () => {
 
     expect(asMock(prisma.ingredientMatchDecision.findMany).mock.calls[0][0].where)
       .toMatchObject({ accountId: OURS })
-    expect(asMock(prisma.ingredientMatchDecision.count).mock.calls[0][0].where)
-      .toMatchObject({ accountId: OURS })
+    // The per-status counts and the undone count are one statement now.
+    const counts = statementsMentioning("IngredientMatchDecision")
+    expect(counts.length).toBe(1)
+    expect(counts[0].sql).toMatch(/"accountId" =/)
+    expect(counts[0].params).toContain(OURS)
   })
 
   it("reaches InvoiceLineItem's account through its invoice", async () => {

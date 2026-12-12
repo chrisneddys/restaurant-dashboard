@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma"
+import { savedAccountRead } from "@/lib/cache/saved-account-read"
+import { decodeSaved, encodeSaved, type Saved } from "@/lib/counter/adapters/ingredient-saved-json"
 import { getCanonicalIngredientCost } from "@/lib/canonical-ingredients"
 import {
   canonicalizeUnit,
@@ -643,23 +645,86 @@ export async function computeRecipeCost(
  * as-of provenance query per ingredient and belongs in `computeRecipeCost`.
  * Taking an `asOf` here and quietly ignoring it would be worse than not
  * offering it.
+ *
+ * ## Saved across requests (the account-wide call only)
+ *
+ * Without a `canonicalCostMap` the answer is saved in Redis under the
+ * account, the build and the global generation (`savedAccountRead`,
+ * `SAVED_RECIPE_COSTS_NAME`). On a first view of every page that walks
+ * recipes the `Recipe.findMany` here was the long pole (0.5–1.0 s); on a
+ * saved answer it does not run. The key is right because every table the
+ * answer reads is in `FIGURE_MODELS` and every in-app writer of it writes
+ * through the hooked Prisma client outside `withScopedWrites`:
+ *
+ *   Recipe, RecipeIngredient  the recipe actions (`upsertRecipe` in an
+ *                             interactive transaction: the hook bumps on each
+ *                             write and again in `after`, once the commit has
+ *                             landed; `deleteRecipe`, `confirmRecipe`), the
+ *                             mapping-proposal and canonical-ingredient
+ *                             actions (merge repoints recipe lines)
+ *   CanonicalIngredient (+ IngredientSkuMatch, IngredientAlias, Invoice,
+ *   InvoiceLineItem, Store)   the canonical-cost writers listed in
+ *                             `canonical-cost-batch.ts`
+ *
+ * The scoped writers (hourly Otter sync, Harri, the COGS sweep, screens)
+ * write none of them. Nothing here depends on today.
+ *
+ * A call WITH its own `canonicalCostMap` neither reads nor writes the saved
+ * answer: its answer is a function of that map, which no key can name.
+ *
+ * Every call gets its own Map and its own result objects (they are rebuilt
+ * from the saved JSON each time), so a caller that sorts or edits what it was
+ * handed cannot change what the next caller reads.
+ *
+ * "Now": a canonical cost with neither an invoice line nor a `costUpdatedAt`
+ * is dated when it is handed out (`reviveCanonicalCosts`), and a line priced
+ * from it carries that date as `sourceInvoiceDate`. The saved answer records
+ * which lines those are and fills in `new Date()` again when it is handed out
+ * — one instant per ingredient, shared by its lines, as before. A cycle's
+ * warning is logged when the answer is computed, not on a saved hand-out.
  */
 export async function batchRecipeCosts(
   accountId: string,
   canonicalCostMap?: Map<string, ResolvedCost>
 ): Promise<Map<string, RecipeCostResult>> {
-  const { batchCanonicalCosts } = await import("@/lib/canonical-cost-batch")
+  if (canonicalCostMap) return walkAll(accountId, Promise.resolve(canonicalCostMap))
+  const saved = await savedAccountRead(SAVED_RECIPE_COSTS_NAME, accountId, () => loadRecipeCosts(accountId))
+  return reviveRecipeCosts(saved)
+}
 
-  const [recipes, costs] = await Promise.all([
+/**
+ * The saved answer's name. Bump with any change to `SavedRecipeCosts` or to
+ * what a field of `RecipeCostResult` means. (A change to the walk's RULES
+ * needs no bump: the build is part of the key.)
+ */
+export const SAVED_RECIPE_COSTS_NAME = "recipe-costs:v1"
+
+/**
+ * The answer as JSON (`ingredient-saved-json`: Dates and non-finite numbers
+ * tagged). `entries` in the memo's insertion order; `now` names the lines
+ * whose `sourceInvoiceDate` is "now" as [entry index, line index, canonical
+ * id], saved as null in the entry.
+ */
+export type SavedRecipeCosts = {
+  entries: Array<[string, Saved]>
+  now: Array<[number, number, string]>
+}
+
+/** Every recipe on the account through the one walk, against `costs`. */
+async function walkAll(
+  accountId: string,
+  costs: Promise<Map<string, ResolvedCost>>,
+): Promise<Map<string, RecipeCostResult>> {
+  const [recipes, costMap] = await Promise.all([
     prisma.recipe.findMany({ where: { accountId }, select: RECIPE_COST_SELECT }),
-    canonicalCostMap ? Promise.resolve(canonicalCostMap) : batchCanonicalCosts(accountId),
+    costs,
   ])
 
   const byId = new Map(recipes.map((r) => [r.id, r]))
   const memo = new Map<string, RecipeCostResult>()
   const io: WalkIO = {
     loadRecipe: (id) => byId.get(id) ?? null,
-    resolveCost: (id) => costs.get(id) ?? null,
+    resolveCost: (id) => costMap.get(id) ?? null,
   }
 
   for (const r of recipes) {
@@ -678,6 +743,72 @@ export async function batchRecipeCosts(
   }
 
   return memo
+}
+
+/** The reads and the walk, uncached, as the saved JSON. Exported for tests. */
+export async function loadRecipeCosts(accountId: string): Promise<SavedRecipeCosts> {
+  const { SAVED_COSTS_NAME, loadCanonicalCosts, reviveCanonicalCosts } = await import(
+    "@/lib/canonical-cost-batch"
+  )
+  // `batchCanonicalCosts`, opened up: the same saved answer under the same
+  // key, read before it is revived so the costs dated "now" are known. The
+  // revived Date of each is the very object the walk copies onto its lines.
+  const datedNow = new Set<Date>()
+  const costs = savedAccountRead(SAVED_COSTS_NAME, accountId, () => loadCanonicalCosts(accountId)).then(
+    (saved) => {
+      const map = reviveCanonicalCosts(saved)
+      for (const [id, c] of saved.entries) if (c.asOfDate === null) datedNow.add(map.get(id)!.asOfDate)
+      return map
+    },
+  )
+  return encodeRecipeCosts(await walkAll(accountId, costs), datedNow)
+}
+
+/**
+ * A walk's answer as the saved JSON. `datedNow` holds the very Date objects
+ * handed to the walk for costs dated "now"; a line carrying one of them is
+ * named in `now` and saved without it.
+ */
+export function encodeRecipeCosts(
+  memo: Map<string, RecipeCostResult>,
+  datedNow: ReadonlySet<Date>,
+): SavedRecipeCosts {
+  const now: SavedRecipeCosts["now"] = []
+  const entries: SavedRecipeCosts["entries"] = [...memo].map(([id, result], e) => {
+    const lines = result.lines.map((l, i) => {
+      if (l.sourceInvoiceDate instanceof Date && datedNow.has(l.sourceInvoiceDate)) {
+        now.push([e, i, l.refId])
+        return { ...l, sourceInvoiceDate: null }
+      }
+      return l
+    })
+    return [id, encodeSaved({ ...result, lines })]
+  })
+  return { entries, now }
+}
+
+/** Hand out a saved (or freshly computed) answer as the Map callers expect. */
+export function reviveRecipeCosts(saved: SavedRecipeCosts): Map<string, RecipeCostResult> {
+  const out = new Map<string, RecipeCostResult>()
+  const results: RecipeCostResult[] = []
+  for (const [id, s] of saved.entries) {
+    // `asOf` is the walk's last field and is undefined on this path, which
+    // JSON drops; put it back where it was.
+    const result = { ...decodeSaved<RecipeCostResult>(s), asOf: undefined }
+    out.set(id, result)
+    results.push(result)
+  }
+  // One instant per ingredient, shared by every line priced from it, as
+  // `reviveCanonicalCosts` hands it to the walk.
+  const nowByRef = new Map<string, Date>()
+  for (const [e, i, ref] of saved.now) {
+    let at = nowByRef.get(ref)
+    if (!at) nowByRef.set(ref, (at = new Date()))
+    // A fresh object from `decodeSaved`, and the key is already there (null):
+    // assigning keeps its place in the line.
+    results[e].lines[i].sourceInvoiceDate = at
+  }
+  return out
 }
 
 /**

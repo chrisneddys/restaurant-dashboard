@@ -1,3 +1,6 @@
+import { after } from "next/server"
+import { randomUUID } from "node:crypto"
+import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 
 type Counter = { hits: number; misses: number; writes: number; busts: number; failures: number }
@@ -21,12 +24,32 @@ function getOrCreate(prefix: string): Counter {
   return c
 }
 
+function runFlush(): Promise<void> {
+  return flushCacheStats().then(
+    () => undefined,
+    (err) => console.error("[cache-stats] flush failed", err),
+  )
+}
+
+/**
+ * Every FLUSH_EVERY_OPS operations, schedule a flush for after the response
+ * (`after`), so the write neither delays nor shares a connection with the
+ * render. Outside a request (scripts, and anything else `after` refuses) it
+ * throws synchronously; then the flush runs fire-and-forget, with its own
+ * catch, so it can never become an unhandled rejection.
+ *
+ * The counter resets when the flush is scheduled, not when it runs, so one
+ * request schedules one flush per 25 operations. The flush snapshots the map
+ * when it runs, so a later flush finding it empty is a no-op.
+ */
 function maybeFlush() {
   opsSinceFlush++
-  if (opsSinceFlush >= FLUSH_EVERY_OPS) {
-    void flushCacheStats().catch((err) =>
-      console.error("[cache-stats] maybeFlush failed", err),
-    )
+  if (opsSinceFlush < FLUSH_EVERY_OPS) return
+  opsSinceFlush = 0
+  try {
+    after(runFlush)
+  } catch {
+    void runFlush()
   }
 }
 
@@ -37,23 +60,29 @@ export function bumpBust(prefix: string)    { getOrCreate(prefix).busts++;    ma
 export function bumpFailure(prefix: string) { getOrCreate(prefix).failures++; maybeFlush() }
 
 /**
- * Upsert all in-process counters into CacheStat. Called from the 10-min
- * cron and opportunistically every FLUSH_EVERY_OPS operations. Snapshots
- * + clears the in-process map atomically before doing DB work, so
- * concurrent bumps during the flush land in the next bucket.
+ * Add all in-process counters to CacheStat in ONE statement: a multi-row
+ * `INSERT … ON CONFLICT ("hourBucket", "keyPrefix") DO UPDATE` that adds each
+ * row's counts to the stored ones. Snapshots and clears the in-process map
+ * synchronously before the DB work, so bumps during the flush land in the
+ * next one and two overlapping flushes write disjoint counts; the additive
+ * `DO UPDATE` is atomic per row, so two statements on the same bucket both
+ * land.
  *
- * On per-prefix failure, restores that prefix's counts so the next pass
- * retries — counts are never lost to a transient DB blip.
+ * The statement is all-or-nothing: on failure every snapshotted count is
+ * restored for the next pass, never lost and never written twice.
+ *
+ * Sent through `$queryRaw`, not `$executeRaw`: the Prisma write hook
+ * (`withClosedRangeBust` in `@/lib/prisma`) treats any `$executeRaw` as a
+ * figure write and would bump the global generation — dropping every saved
+ * figure — every 25 cache operations. CacheStat is monitoring, not a figure,
+ * so it must move no version; `$queryRaw` is not a write op to the hook.
  *
  * Note on serverless: counters are PER-PROCESS. On Vercel each lambda
- * instance has its own Map. Counts below FLUSH_EVERY_OPS that haven't
- * been picked up by the 10-min cron are lost when the process exits.
- * The CacheStat panel is therefore directional, not exact — typically
- * within a few percent of true on steady traffic; can drift more on
- * bursty cold-start workloads. Acceptable for monitoring; not for
- * billing.
+ * instance has its own Map. Counts below FLUSH_EVERY_OPS are lost when the
+ * process exits. The CacheStat panel is therefore directional, not exact.
+ * Acceptable for monitoring; not for billing.
  */
-async function flushCacheStats(): Promise<{ flushed: number }> {
+export async function flushCacheStats(): Promise<{ flushed: number }> {
   if (counters.size === 0) return { flushed: 0 }
 
   const snapshot = new Map(counters)
@@ -63,24 +92,30 @@ async function flushCacheStats(): Promise<{ flushed: number }> {
   const hour = new Date()
   hour.setMinutes(0, 0, 0)
 
-  let flushed = 0
-  for (const [prefix, c] of snapshot) {
-    try {
-      await prisma.cacheStat.upsert({
-        where: { hourBucket_keyPrefix: { hourBucket: hour, keyPrefix: prefix } },
-        create: { hourBucket: hour, keyPrefix: prefix, ...c },
-        update: {
-          hits:     { increment: c.hits },
-          misses:   { increment: c.misses },
-          writes:   { increment: c.writes },
-          busts:    { increment: c.busts },
-          failures: { increment: c.failures },
-        },
-      })
-      flushed++
-    } catch (err) {
-      console.error("[cache-stats] flush failed for", prefix, err)
-      // Restore counts so we don't lose them on the next pass
+  const rows = [...snapshot].map(
+    ([prefix, c]) => Prisma.sql`(
+      ${randomUUID()}, ${hour}, ${prefix},
+      ${c.hits}, ${c.misses}, ${c.writes}, ${c.busts}, ${c.failures}
+    )`,
+  )
+
+  try {
+    await prisma.$queryRaw(Prisma.sql`
+      INSERT INTO "CacheStat"
+        ("id", "hourBucket", "keyPrefix", "hits", "misses", "writes", "busts", "failures")
+      VALUES ${Prisma.join(rows)}
+      ON CONFLICT ("hourBucket", "keyPrefix") DO UPDATE SET
+        "hits"     = "CacheStat"."hits"     + EXCLUDED."hits",
+        "misses"   = "CacheStat"."misses"   + EXCLUDED."misses",
+        "writes"   = "CacheStat"."writes"   + EXCLUDED."writes",
+        "busts"    = "CacheStat"."busts"    + EXCLUDED."busts",
+        "failures" = "CacheStat"."failures" + EXCLUDED."failures"
+    `)
+    return { flushed: snapshot.size }
+  } catch (err) {
+    console.error("[cache-stats] flush failed", err)
+    // Restore counts so the next pass writes them.
+    for (const [prefix, c] of snapshot) {
       const restore = getOrCreate(prefix)
       restore.hits     += c.hits
       restore.misses   += c.misses
@@ -88,8 +123,8 @@ async function flushCacheStats(): Promise<{ flushed: number }> {
       restore.busts    += c.busts
       restore.failures += c.failures
     }
+    return { flushed: 0 }
   }
-  return { flushed }
 }
 
 /**

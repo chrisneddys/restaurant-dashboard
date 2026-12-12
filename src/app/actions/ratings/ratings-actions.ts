@@ -20,7 +20,7 @@ import { parseOrderItems } from "@/lib/ratings/order-items"
  * scripts/backfill-otter.ts; this reader stays tolerant of a stale table.
  */
 
-interface RatingsSummary {
+export interface RatingsSummary {
   windowDays: number
   /**
    * True when the window had no reviews and we fell back to the most recent

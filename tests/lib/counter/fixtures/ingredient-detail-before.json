@@ -1,0 +1,724 @@
+{
+  "all": {
+    "name": {
+      "name": "Ground Beef 73/27"
+    },
+    "sections": {
+      "head": {
+        "status": "ready",
+        "data": {
+          "title": "Ground Beef 73/27",
+          "sub": "Canonical ingredient · recipe unit: lb · Meat",
+          "cells": [
+            {
+              "label": "Price now",
+              "value": "$4.39 / lb",
+              "delta": "▼ 5% vs 120-day median",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "Vendors",
+              "value": "3",
+              "delta": "Premier Meats & Crystal Bay, Sysco",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "In recipes",
+              "value": "4",
+              "delta": "2.5% of food spend",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "On hand",
+              "value": "2",
+              "delta": "count lines",
+              "deltaTone": "is-down"
+            },
+            {
+              "label": "Spend",
+              "value": "$1,235",
+              "delta": "Aug 1 – Aug 26",
+              "deltaTone": "is-flat"
+            }
+          ],
+          "phoneCells": [
+            {
+              "label": "Price now",
+              "value": "$4.39 / lb",
+              "delta": "▼ 5% vs 120-day median",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "On hand",
+              "value": "2",
+              "delta": "count lines",
+              "deltaTone": "is-down"
+            }
+          ]
+        }
+      },
+      "prices": {
+        "status": "ready",
+        "data": {
+          "chart": {
+            "type": "line",
+            "h": 158,
+            "ticks": true,
+            "legend": true,
+            "labels": [
+              "Jul 6",
+              "Jul 13",
+              "Aug 17"
+            ],
+            "series": [
+              {
+                "name": "Premier Meats & Crystal Bay",
+                "color": "var(--bad)",
+                "data": [
+                  4.61,
+                  4.55,
+                  4.39
+                ],
+                "fill": true
+              },
+              {
+                "name": "Sysco",
+                "color": "var(--ink-3)",
+                "data": [
+                  null,
+                  4.3,
+                  null
+                ],
+                "fill": false
+              }
+            ],
+            "alt": "Unit price by week and vendor"
+          },
+          "phoneChart": {
+            "type": "line",
+            "h": 112,
+            "ticks": false,
+            "legend": true,
+            "labels": [
+              "Jul 6",
+              "Jul 13",
+              "Aug 17"
+            ],
+            "series": [
+              {
+                "name": "Premier Meats & Crystal Bay",
+                "color": "var(--bad)",
+                "data": [
+                  4.61,
+                  4.55,
+                  4.39
+                ],
+                "fill": true
+              },
+              {
+                "name": "Sysco",
+                "color": "var(--ink-3)",
+                "data": [
+                  null,
+                  4.3,
+                  null
+                ],
+                "fill": false
+              }
+            ],
+            "alt": "Unit price by week and vendor"
+          },
+          "meta": "3 weeks · 2 vendors",
+          "note": "Sysco has a single delivery in the window, so it is a point rather than a trend — drawn as one, not joined into a line the data cannot support."
+        }
+      },
+      "deliveries": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "li_3",
+              "cells": {
+                "date": "Aug 24",
+                "vendor": "Premier Meats & Crystal Bay",
+                "qty": "2 cs",
+                "recipeQty": "80 lb",
+                "value": "$353"
+              }
+            },
+            {
+              "key": "li_2",
+              "cells": {
+                "date": "Aug 20",
+                "vendor": "Premier Meats & Crystal Bay",
+                "qty": "-1 cs",
+                "recipeQty": "-40 lb",
+                "value": "($176)"
+              }
+            },
+            {
+              "key": "li_1",
+              "cells": {
+                "date": "Dec 30, 2025",
+                "vendor": "Restaurant Depot",
+                "qty": "3 bag",
+                "recipeQty": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "value": "$62"
+              }
+            }
+          ],
+          "phoneRows": [
+            {
+              "key": "li_3",
+              "title": "Aug 24",
+              "detail": "Premier Meats & Crystal Bay · 2 cs",
+              "value": "80 lb"
+            },
+            {
+              "key": "li_2",
+              "title": "Aug 20",
+              "detail": "Premier Meats & Crystal Bay · -1 cs",
+              "value": "-40 lb"
+            },
+            {
+              "key": "li_1",
+              "title": "Dec 30, 2025",
+              "detail": "Restaurant Depot · 3 bag",
+              "value": "—"
+            }
+          ],
+          "unit": "lb",
+          "meta": "2 days ago · 3 deliveries",
+          "note": "3 deliveries, 40 lb in total. 1 of these 3 lines is billed in a unit that will not convert to lb, so it is left out of that figure — what actually arrived is understated by an unknown amount. 1 of these rows carries a negative quantity: a credit, not an arrival."
+        }
+      },
+      "skus": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "Premier Meats & Crystal Bay:0014046-01",
+              "cells": {
+                "vendor": "Premier Meats & Crystal Bay",
+                "product": "GROUND BEEF 73/27 CHUB",
+                "pack": "6 × 10.00 lb",
+                "conversion": "40 cs to lb",
+                "price": "$4.41",
+                "seen": "Aug 24",
+                "lines": "13"
+              }
+            },
+            {
+              "key": "Sysco:9921847",
+              "cells": {
+                "vendor": "Sysco",
+                "product": {
+                  "v": "BEEF GROUND 75/25",
+                  "cls": "hot"
+                },
+                "pack": "1 × 40.00 lb",
+                "conversion": "1 lb",
+                "price": "$4.20",
+                "seen": {
+                  "v": "Jun 2, 2025",
+                  "cls": "hot"
+                },
+                "lines": "5"
+              }
+            },
+            {
+              "key": "Restaurant Depot:none",
+              "cells": {
+                "vendor": "Restaurant Depot",
+                "product": {
+                  "v": "HALAL GROUND BEEF",
+                  "cls": "hot"
+                },
+                "pack": "—",
+                "conversion": {
+                  "v": "not learned",
+                  "cls": "hot"
+                },
+                "price": "—",
+                "seen": "—",
+                "lines": "2"
+              }
+            }
+          ],
+          "meta": "3 · 1 learned",
+          "note": "2 of these bill against this ingredient under a different product — BEEF GROUND 75/25, HALAL GROUND BEEF — so their price is part of what this ingredient costs, and that cost feeds every recipe beside this table. That may be a deliberate substitution; nothing in the data says, and nothing else in the product mentions it. 1 of these has not been billed in six months, so the pack, the conversion and the last price beside it are the last ones seen rather than a current quote."
+        }
+      },
+      "usedIn": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "r_burger",
+              "href": "/dashboard/recipes/r_burger",
+              "cells": {
+                "recipe": "Smash Burger",
+                "qty": "0.25 lb",
+                "cost": "$1.10",
+                "sold": "310",
+                "move": {
+                  "v": "−$17",
+                  "cls": ""
+                }
+              }
+            },
+            {
+              "key": "r_slider",
+              "href": "/dashboard/recipes/r_slider",
+              "cells": {
+                "recipe": "Double Slider",
+                "qty": "4 oz",
+                "cost": "$1.10",
+                "sold": "40",
+                "move": {
+                  "v": "−$2",
+                  "cls": ""
+                }
+              }
+            },
+            {
+              "key": "r_wrap",
+              "href": "/dashboard/recipes/r_wrap",
+              "cells": {
+                "recipe": "Beef Wrap",
+                "qty": "2 oz",
+                "cost": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "sold": {
+                  "v": "none",
+                  "cls": "hot"
+                },
+                "move": "—"
+              }
+            },
+            {
+              "key": "r_cycle",
+              "href": "/dashboard/recipes/r_cycle",
+              "cells": {
+                "recipe": "Cyclic Thing",
+                "qty": "1 head",
+                "cost": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "sold": {
+                  "v": "none",
+                  "cls": "hot"
+                },
+                "move": "—"
+              }
+            }
+          ],
+          "phoneRows": [
+            {
+              "key": "r_burger",
+              "href": "/dashboard/recipes/r_burger",
+              "title": "Smash Burger",
+              "detail": "0.25 lb · 310 sold",
+              "value": "$1.10"
+            },
+            {
+              "key": "r_slider",
+              "href": "/dashboard/recipes/r_slider",
+              "title": "Double Slider",
+              "detail": "4 oz · 40 sold",
+              "value": "$1.10"
+            },
+            {
+              "key": "r_wrap",
+              "href": "/dashboard/recipes/r_wrap",
+              "title": "Beef Wrap",
+              "detail": "2 oz · none sold",
+              "value": "—"
+            }
+          ],
+          "meta": "4 recipes",
+          "note": "▼ 5% against its 120-day median is about $19 less than these recipes would have cost at the median price, across what they sold in Aug 1 – Aug 26. Saved, because the price fell."
+        }
+      },
+      "cost": {
+        "status": "ready",
+        "data": {
+          "ingredientId": "ci_beef",
+          "costNow": 4.39,
+          "costSource": "invoice",
+          "recipeUnit": "lb",
+          "costLocked": false,
+          "meta": "invoice",
+          "note": "Derived from invoice lines. Correct it here when the pack size was misread — a case price stored as a unit price multiplies straight through into COGS. Lock it to stop the next sync from putting the bad figure back."
+        }
+      }
+    }
+  },
+  "one": {
+    "name": {
+      "name": "Ground Beef 73/27"
+    },
+    "sections": {
+      "head": {
+        "status": "ready",
+        "data": {
+          "title": "Ground Beef 73/27",
+          "sub": "Canonical ingredient · recipe unit: lb · Meat",
+          "cells": [
+            {
+              "label": "Price now",
+              "value": "$4.39 / lb",
+              "delta": "▼ 2% vs 120-day median",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "Vendors",
+              "value": "3",
+              "delta": "Premier Meats & Crystal Bay, Sysco",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "In recipes",
+              "value": "4",
+              "delta": "2.5% of food spend",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "On hand",
+              "value": "2",
+              "delta": "count lines",
+              "deltaTone": "is-down"
+            },
+            {
+              "label": "Spend",
+              "value": "$1,235",
+              "delta": "Aug 1 – Aug 26",
+              "deltaTone": "is-flat"
+            }
+          ],
+          "phoneCells": [
+            {
+              "label": "Price now",
+              "value": "$4.39 / lb",
+              "delta": "▼ 2% vs 120-day median",
+              "deltaTone": "is-flat"
+            },
+            {
+              "label": "On hand",
+              "value": "2",
+              "delta": "count lines",
+              "deltaTone": "is-down"
+            }
+          ]
+        }
+      },
+      "prices": {
+        "status": "ready",
+        "data": {
+          "chart": {
+            "type": "line",
+            "h": 158,
+            "ticks": true,
+            "legend": true,
+            "labels": [
+              "Jul 6",
+              "Jul 13",
+              "Aug 17"
+            ],
+            "series": [
+              {
+                "name": "Premier Meats & Crystal Bay",
+                "color": "var(--bad)",
+                "data": [
+                  4.61,
+                  4.55,
+                  4.39
+                ],
+                "fill": true
+              },
+              {
+                "name": "Sysco",
+                "color": "var(--ink-3)",
+                "data": [
+                  null,
+                  4.3,
+                  null
+                ],
+                "fill": false
+              }
+            ],
+            "alt": "Unit price by week and vendor"
+          },
+          "phoneChart": {
+            "type": "line",
+            "h": 112,
+            "ticks": false,
+            "legend": true,
+            "labels": [
+              "Jul 6",
+              "Jul 13",
+              "Aug 17"
+            ],
+            "series": [
+              {
+                "name": "Premier Meats & Crystal Bay",
+                "color": "var(--bad)",
+                "data": [
+                  4.61,
+                  4.55,
+                  4.39
+                ],
+                "fill": true
+              },
+              {
+                "name": "Sysco",
+                "color": "var(--ink-3)",
+                "data": [
+                  null,
+                  4.3,
+                  null
+                ],
+                "fill": false
+              }
+            ],
+            "alt": "Unit price by week and vendor"
+          },
+          "meta": "3 weeks · 2 vendors",
+          "note": "Sysco has a single delivery in the window, so it is a point rather than a trend — drawn as one, not joined into a line the data cannot support."
+        }
+      },
+      "deliveries": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "li_3",
+              "cells": {
+                "date": "Aug 24",
+                "vendor": "Premier Meats & Crystal Bay",
+                "qty": "2 cs",
+                "recipeQty": "80 lb",
+                "value": "$353"
+              }
+            },
+            {
+              "key": "li_2",
+              "cells": {
+                "date": "Aug 20",
+                "vendor": "Premier Meats & Crystal Bay",
+                "qty": "-1 cs",
+                "recipeQty": "-40 lb",
+                "value": "($176)"
+              }
+            },
+            {
+              "key": "li_1",
+              "cells": {
+                "date": "Dec 30, 2025",
+                "vendor": "Restaurant Depot",
+                "qty": "3 bag",
+                "recipeQty": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "value": "$62"
+              }
+            }
+          ],
+          "phoneRows": [
+            {
+              "key": "li_3",
+              "title": "Aug 24",
+              "detail": "Premier Meats & Crystal Bay · 2 cs",
+              "value": "80 lb"
+            },
+            {
+              "key": "li_2",
+              "title": "Aug 20",
+              "detail": "Premier Meats & Crystal Bay · -1 cs",
+              "value": "-40 lb"
+            },
+            {
+              "key": "li_1",
+              "title": "Dec 30, 2025",
+              "detail": "Restaurant Depot · 3 bag",
+              "value": "—"
+            }
+          ],
+          "unit": "lb",
+          "meta": "2 days ago · 3 deliveries",
+          "note": "3 deliveries, 40 lb in total. 1 of these 3 lines is billed in a unit that will not convert to lb, so it is left out of that figure — what actually arrived is understated by an unknown amount. 1 of these rows carries a negative quantity: a credit, not an arrival."
+        }
+      },
+      "skus": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "Premier Meats & Crystal Bay:0014046-01",
+              "cells": {
+                "vendor": "Premier Meats & Crystal Bay",
+                "product": "GROUND BEEF 73/27 CHUB",
+                "pack": "6 × 10.00 lb",
+                "conversion": "40 cs to lb",
+                "price": "$4.41",
+                "seen": "Aug 24",
+                "lines": "13"
+              }
+            },
+            {
+              "key": "Sysco:9921847",
+              "cells": {
+                "vendor": "Sysco",
+                "product": {
+                  "v": "BEEF GROUND 75/25",
+                  "cls": "hot"
+                },
+                "pack": "1 × 40.00 lb",
+                "conversion": "1 lb",
+                "price": "$4.20",
+                "seen": {
+                  "v": "Jun 2, 2025",
+                  "cls": "hot"
+                },
+                "lines": "5"
+              }
+            },
+            {
+              "key": "Restaurant Depot:none",
+              "cells": {
+                "vendor": "Restaurant Depot",
+                "product": {
+                  "v": "HALAL GROUND BEEF",
+                  "cls": "hot"
+                },
+                "pack": "—",
+                "conversion": {
+                  "v": "not learned",
+                  "cls": "hot"
+                },
+                "price": "—",
+                "seen": "—",
+                "lines": "2"
+              }
+            }
+          ],
+          "meta": "3 · 1 learned",
+          "note": "2 of these bill against this ingredient under a different product — BEEF GROUND 75/25, HALAL GROUND BEEF — so their price is part of what this ingredient costs, and that cost feeds every recipe beside this table. That may be a deliberate substitution; nothing in the data says, and nothing else in the product mentions it. 1 of these has not been billed in six months, so the pack, the conversion and the last price beside it are the last ones seen rather than a current quote."
+        }
+      },
+      "usedIn": {
+        "status": "ready",
+        "data": {
+          "rows": [
+            {
+              "key": "r_burger",
+              "href": "/dashboard/recipes/r_burger",
+              "cells": {
+                "recipe": "Smash Burger",
+                "qty": "0.25 lb",
+                "cost": "$1.10",
+                "sold": "310",
+                "move": {
+                  "v": "−$9",
+                  "cls": ""
+                }
+              }
+            },
+            {
+              "key": "r_slider",
+              "href": "/dashboard/recipes/r_slider",
+              "cells": {
+                "recipe": "Double Slider",
+                "qty": "4 oz",
+                "cost": "$1.10",
+                "sold": "40",
+                "move": {
+                  "v": "−$1",
+                  "cls": ""
+                }
+              }
+            },
+            {
+              "key": "r_wrap",
+              "href": "/dashboard/recipes/r_wrap",
+              "cells": {
+                "recipe": "Beef Wrap",
+                "qty": "2 oz",
+                "cost": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "sold": {
+                  "v": "none",
+                  "cls": "hot"
+                },
+                "move": "—"
+              }
+            },
+            {
+              "key": "r_cycle",
+              "href": "/dashboard/recipes/r_cycle",
+              "cells": {
+                "recipe": "Cyclic Thing",
+                "qty": "1 head",
+                "cost": {
+                  "v": "—",
+                  "cls": "hot"
+                },
+                "sold": {
+                  "v": "none",
+                  "cls": "hot"
+                },
+                "move": "—"
+              }
+            }
+          ],
+          "phoneRows": [
+            {
+              "key": "r_burger",
+              "href": "/dashboard/recipes/r_burger",
+              "title": "Smash Burger",
+              "detail": "0.25 lb · 310 sold",
+              "value": "$1.10"
+            },
+            {
+              "key": "r_slider",
+              "href": "/dashboard/recipes/r_slider",
+              "title": "Double Slider",
+              "detail": "4 oz · 40 sold",
+              "value": "$1.10"
+            },
+            {
+              "key": "r_wrap",
+              "href": "/dashboard/recipes/r_wrap",
+              "title": "Beef Wrap",
+              "detail": "2 oz · none sold",
+              "value": "—"
+            }
+          ],
+          "meta": "4 recipes",
+          "note": "▼ 2% against its 120-day median is about $10 less than these recipes would have cost at the median price, across what they sold in Aug 1 – Aug 26. Saved, because the price fell."
+        }
+      },
+      "cost": {
+        "status": "ready",
+        "data": {
+          "ingredientId": "ci_beef",
+          "costNow": 4.39,
+          "costSource": "invoice",
+          "recipeUnit": "lb",
+          "costLocked": false,
+          "meta": "invoice",
+          "note": "Derived from invoice lines. Correct it here when the pack size was misread — a case price stored as a unit price multiplies straight through into COGS. Lock it to stop the next sync from putting the bad figure back."
+        }
+      }
+    }
+  }
+}

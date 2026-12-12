@@ -1,9 +1,17 @@
-import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { getScopedStores } from "@/lib/account-stores"
-import { batchRecipeCosts } from "@/lib/recipe-cost"
-import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { HISTORY_DAYS, loadPriceMoves, movePctOf } from "@/lib/counter/price-move"
+import { HISTORY_DAYS } from "@/lib/counter/price-move"
+import {
+  WEEKS,
+  loadIngredientCatalog,
+  loadIngredientCounts,
+  loadIngredientFigures,
+  loadIngredientSold,
+  prefetchIngredientCatalog,
+  readIngredientRow,
+  type DeliveryLineRow,
+  type SkuRow,
+} from "@/lib/counter/adapters/ingredient-reads"
 import {
   MS_PER_DAY,
   convertDelivered,
@@ -50,22 +58,12 @@ import type { FigureProps, MListRow, Row } from "@/components/counter"
  * account for; only `costOf`'s are written there so far.
  */
 
-/** Weeks of price history the chart draws. */
-const WEEKS = 8
 /** Series before the rest is dropped — one per vendor, biggest first. */
 const SERIES = 3
 /** Rows on the phone's list. */
 const PHONE_ROWS = 3
 /** A move smaller than this reads "flat". */
 const FLAT_PCT = 2
-/**
- * Deliveries on the list, newest first.
- *
- * The total under the table is Σ over exactly these rows and says so, so the
- * limit is a display choice rather than a window the figure is a claim about —
- * there is no range here that a reader could mistake for the date control's.
- */
-const DELIVERIES = 8
 /**
  * A SKU nobody has bought in more than this many days is marked on the
  * matched-SKU table, and the note under it says "six months".
@@ -158,34 +156,6 @@ interface IngredientInput {
 
 /* -- loading ---------------------------------------------------------- */
 
-interface SkuRow {
-  vendor: string
-  sku: string | null
-  product: string
-  lines: number
-  packSize: number | null
-  unitSize: number | null
-  unitSizeUom: string | null
-  lastPrice: number | null
-  lineUnit: string | null
-  confirmed: boolean
-  conversion: number | null
-  fromUnit: string | null
-  toUnit: string | null
-  /** The newest `Invoice.invoiceDate` any line under this (vendor, SKU) carries. */
-  lastSeen: Date | null
-}
-
-/** One invoice line, as an arrival rather than as a price. */
-interface DeliveryLineRow {
-  id: string
-  date: Date
-  vendor: string
-  quantity: number
-  unit: string | null
-  value: number
-}
-
 interface UseRow {
   recipeId: string
   recipe: string
@@ -223,189 +193,40 @@ interface Loaded {
   rangeLabel: string
 }
 
+/**
+ * Every read in one wave, each saved under the version it may be keyed on —
+ * see `./ingredient-reads` for the table of tables, writers and versions.
+ * The row is the masthead's own read (one per request), and the catalog was
+ * started by `getIngredientName`; the only step before the wave is the
+ * account's store list, which the shell has already read this request.
+ */
 async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
   const { ingredientId, accountId, storeId, range, today } = input
   const { startDate, endDate } = toQueryBounds(range)
 
-  const ing = await prisma.canonicalIngredient.findFirst({
-    where: { id: ingredientId, accountId },
-    select: {
-      id: true,
-      name: true,
-      recipeUnit: true,
-      category: true,
-      costPerRecipeUnit: true,
-      costSource: true,
-      costLocked: true,
-      // The pack is the CS -> recipe-unit factor `convertDelivered` needs.
-      // Without it every case-billed delivery is dropped from the total under
-      // the deliveries table — see that function's docblock in
-      // `@/lib/inventory/usage-math`, which measures what omitting it cost the
-      // inventory walk.
-      caseUnit: true,
-      recipeUnitsPerCase: true,
-      innerPackUnit: true,
-      innerPacksPerCase: true,
-    },
-  })
+  const storeIdsP = getScopedStores(accountId, storeId ?? null).then((stores) => stores.map((s) => s.id))
+
+  const [ing, catalog, figures, sold, counts] = await Promise.all([
+    readIngredientRow(accountId, ingredientId),
+    loadIngredientCatalog(accountId, ingredientId, today),
+    storeIdsP.then((storeIds) =>
+      loadIngredientFigures({
+        accountId,
+        ingredientId,
+        storeIds: storeId ? storeIds : null,
+        today,
+        startDate,
+        endDate,
+      }),
+    ),
+    // Sold volume per recipe, over the reader's range.
+    storeIdsP.then((storeIds) => loadIngredientSold({ accountId, ingredientId, storeIds, startDate, endDate })),
+    loadIngredientCounts(accountId, ingredientId),
+  ])
   if (!ing) return null
 
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  const storeIds = stores.map((s) => s.id)
-
-  const [
-    lines,
-    weekly,
-    skuMatches,
-    recipeUses,
-    costs,
-    onHand,
-    allCounts,
-    spend,
-    deliveries,
-    priceMoves,
-  ] = await Promise.all([
-      prisma.$queryRaw<
-        Array<{
-          vendor: string
-          sku: string | null
-          product: string
-          n: number
-          pack: number | null
-          unit_size: number | null
-          uom: string | null
-          last_px: number | null
-          line_unit: string | null
-          last_seen: Date | null
-        }>
-      >`
-        SELECT i."vendorName" AS vendor, li.sku AS sku,
-               (ARRAY_AGG(li."productName" ORDER BY i."invoiceDate" DESC))[1] AS product,
-               COUNT(*)::int AS n,
-               MAX(li."packSize")::int AS pack, MAX(li."unitSize")::float AS unit_size,
-               MAX(li."unitSizeUom") AS uom,
-               (ARRAY_AGG(li."unitPrice" ORDER BY i."invoiceDate" DESC))[1]::float AS last_px,
-               MAX(li.unit) AS line_unit,
-               -- Which of these codes is still a code you buy under. NULL when
-               -- every line under it is undated, which is not the same finding
-               -- as "long ago" and is not rendered as one.
-               MAX(i."invoiceDate") AS last_seen
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
-        GROUP BY 1, 2 ORDER BY 4 DESC`,
-      prisma.$queryRaw<Array<{ wk: Date; vendor: string; px: number }>>`
-        SELECT DATE_TRUNC('week', i."invoiceDate")::date AS wk, i."vendorName" AS vendor,
-               (PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY li."unitPrice"))::float AS px
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
-          AND li."unitPrice" > 0
-          AND i."invoiceDate" >= DATE_TRUNC('week', ${businessQueryDate(today)}::date) - MAKE_INTERVAL(weeks => ${WEEKS - 1})
-        GROUP BY 1, 2 ORDER BY 1`,
-      prisma.ingredientSkuMatch.findMany({
-        where: { canonicalIngredientId: ingredientId },
-        select: {
-          vendorName: true,
-          sku: true,
-          conversionFactor: true,
-          fromUnit: true,
-          toUnit: true,
-          confirmedAt: true,
-        },
-      }),
-      prisma.recipeIngredient.findMany({
-        where: { canonicalIngredientId: ingredientId },
-        select: { quantity: true, unit: true, recipe: { select: { id: true, itemName: true } } },
-      }),
-      batchRecipeCosts(accountId),
-      prisma.stockCountLine.count({ where: { canonicalIngredientId: ingredientId } }),
-      prisma.stockCountLine.count({ where: { stockCount: { store: { accountId } } } }),
-      prisma.$queryRaw<Array<{ mine: number; all: number }>>`
-        SELECT COALESCE(SUM(li."extendedPrice") FILTER (
-                 WHERE li."canonicalIngredientId" = ${ingredientId}), 0)::float AS mine,
-               COALESCE(SUM(li."extendedPrice"), 0)::float AS all
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE i."accountId" = ${accountId}
-          AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
-      // THE ARRIVALS. Not scoped to the reader's range on purpose: "when did
-      // this last turn up" is the question a range cannot be allowed to answer
-      // "never" to just because the reader stepped the control back a week.
-      // The rows are the newest `DELIVERIES` of them and the section's total is
-      // Σ over exactly those, which is what its copy claims.
-      //
-      // No `isReturn` filter. A credit memo's quantity is stored with its
-      // natural negative sign (schema comment on `Invoice.isReturn`), so
-      // leaving it in nets it out of the total rather than overstating what
-      // arrived; it shows on the list as a negative row, and the note names it.
-      prisma.$queryRaw<
-        Array<{
-          id: string
-          d: Date
-          vendor: string
-          qty: number
-          unit: string | null
-          ext: number
-        }>
-      >`
-        SELECT li.id AS id, i."invoiceDate" AS d, i."vendorName" AS vendor,
-               li.quantity::float AS qty, li.unit AS unit,
-               li."extendedPrice"::float AS ext
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
-          AND i."invoiceDate" IS NOT NULL
-        ORDER BY i."invoiceDate" DESC, li.id DESC
-        LIMIT ${DELIVERIES}`,
-      // The move: the one definition the list, COGS and the Prices page read.
-      loadPriceMoves({
-        accountId,
-        storeIds: storeId ? storeIds : null,
-        asOf: today,
-        ingredientIds: [ingredientId],
-      }),
-    ])
-
-  // Sold volume per recipe, over the reader's range.
-  const recipeIds = recipeUses.map((r) => r.recipe.id)
-  const sold =
-    storeIds.length === 0 || recipeIds.length === 0
-      ? []
-      : await prisma.$queryRaw<Array<{ rid: string; qty: number }>>`
-          SELECT m."recipeId" AS rid, SUM(oi.quantity)::int AS qty
-          FROM "OtterItemMapping" m
-          JOIN "OtterOrderItem" oi ON oi.name = m."otterItemName"
-          JOIN "OtterOrder" o ON o.id = oi."orderId"
-            -- A mapping is per store: (storeId, otterItemName) is its key. Without
-            -- this a line counted once per store that maps the same POS name.
-            AND o."storeId" = m."storeId"
-          WHERE m."recipeId" = ANY(${recipeIds})
-            AND o."storeId" = ANY(${storeIds})
-            AND o."referenceTimeLocal" >= ${startDate}
-            AND o."referenceTimeLocal" <= ${endDate}
-          GROUP BY 1`
   const soldById = new Map(sold.map((s) => [s.rid, s.qty]))
-
-  // The learned match, keyed the way the matcher keys it, so a row stored
-  // against "Sysco" is found by a line that says "Sysco Los Angeles, Inc.".
-  const matchKey = (vendor: string, sku: string | null) =>
-    `${normalizeVendorName(vendor).toLowerCase()} ${(sku ?? "").toUpperCase()}`
-  const learned = new Map(skuMatches.map((m) => [matchKey(m.vendorName, m.sku), m]))
-
-  // Weekly medians, normalized vendor, oldest first — the chart's series.
-  // The move is NOT read off it: it is `loadPriceMoves`, normalised per recipe
-  // unit, so this page prints the figure the catalogue and COGS print.
-  const points = weekly.map((w) => ({
-    week: w.wk.toISOString().slice(0, 10),
-    vendor: normalizeVendorName(w.vendor),
-    price: w.px,
-  }))
-  const priced = priceMoves.moves.get(ingredientId)
-  const move = movePctOf(priced)
-  const perUnitMove = priced && !priced.held ? priced.latest - priced.baseline : null
-
-  const costOf = (recipeId: string): number | null => {
-    const walked = costs.get(recipeId)
-    const line = walked?.lines.find((l) => l.refId === ingredientId)
-    return line && !line.missingCost ? line.lineCost : null
-  }
+  const spend = figures.spend
 
   return {
     id: ing.id,
@@ -415,32 +236,17 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
     costNow: ing.costPerRecipeUnit,
     costSource: ing.costSource,
     costLocked: ing.costLocked,
-    vendors: new Set(lines.map((l) => normalizeVendorName(l.vendor))).size,
-    spendRange: spend[0]?.mine ?? 0,
-    spendShare:
-      (spend[0]?.all ?? 0) > 0 ? ((spend[0]?.mine ?? 0) / (spend[0]?.all ?? 1)) * 100 : null,
-    weekly: points,
-    move,
-    perUnitMove,
-    skus: foldSkus(lines, learned, matchKey),
-    uses: recipeUses
-      .map((r) => ({
-        recipeId: r.recipe.id,
-        recipe: r.recipe.itemName,
-        quantity: r.quantity,
-        unit: r.unit,
-        lineCost: costOf(r.recipe.id),
-        sold: soldById.get(r.recipe.id) ?? 0,
-      }))
+    vendors: catalog.vendors,
+    spendRange: spend?.mine ?? 0,
+    spendShare: (spend?.all ?? 0) > 0 ? ((spend?.mine ?? 0) / (spend?.all ?? 1)) * 100 : null,
+    weekly: catalog.weekly,
+    move: figures.move,
+    perUnitMove: figures.perUnitMove,
+    skus: catalog.skus,
+    uses: catalog.uses
+      .map((u) => ({ ...u, sold: soldById.get(u.recipeId) ?? 0 }))
       .sort((a, b) => b.sold - a.sold),
-    deliveries: deliveries.map((l) => ({
-      id: l.id,
-      date: l.d,
-      vendor: normalizeVendorName(l.vendor),
-      quantity: l.qty,
-      unit: l.unit,
-      value: l.ext,
-    })),
+    deliveries: catalog.deliveries,
     pack: {
       caseUnit: ing.caseUnit,
       recipeUnitsPerCase: ing.recipeUnitsPerCase,
@@ -448,85 +254,10 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
       innerPacksPerCase: ing.innerPacksPerCase,
     },
     asOf: businessQueryDate(today),
-    onHandLines: onHand,
-    accountCountLines: allCounts,
+    onHandLines: counts.onHand,
+    accountCountLines: counts.all,
     rangeLabel: rangeLabel(range, "custom"),
   }
-}
-
-/**
- * One row per (vendor, SKU) — after the vendor name is normalized, not before.
- *
- * The SQL groups on the raw `vendorName`, so `Premier Meats & Crystal Bay` and
- * `Premier Meats` come back as two rows carrying the SAME part number,
- * `0014046-01`. They are one supplier billing one product under two spellings,
- * and rendering them as two rows says this ingredient has two sources when it
- * has one. (React noticed before a reader would: both rows keyed to the same
- * normalized vendor and SKU, which is the collision that exposed this.)
- *
- * Folding is the fourth page this same vendor-identity fact has surfaced on,
- * and the first where it changes a row COUNT rather than a total. Lines add;
- * the newest price and product name win, because the fold is ordered by the
- * SQL's own `invoiceDate DESC` aggregation and the first row seen is the most
- * recent. Pack shape takes the largest seen — catch-weight cases genuinely
- * vary delivery to delivery, so a single figure there is indicative, not exact.
- *
- * `lastSeen` takes the LATER of the two, for the same reason the lines add: a
- * supplier who billed this part number last week under one spelling and
- * eighteen months ago under another has been buying it for eighteen months and
- * bought it last week. Taking the earlier date would age the row the fold just
- * merged into and mark a current SKU as history.
- */
-function foldSkus(
-  lines: ReadonlyArray<{
-    vendor: string
-    sku: string | null
-    product: string
-    n: number
-    pack: number | null
-    unit_size: number | null
-    uom: string | null
-    last_px: number | null
-    line_unit: string | null
-    last_seen: Date | null
-  }>,
-  learned: Map<string, { confirmedAt: Date | null; conversionFactor: number; fromUnit: string | null; toUnit: string | null }>,
-  matchKey: (vendor: string, sku: string | null) => string,
-): SkuRow[] {
-  const out = new Map<string, SkuRow>()
-  for (const l of lines) {
-    const vendor = normalizeVendorName(l.vendor)
-    const key = `${vendor}\u0000${(l.sku ?? "").toUpperCase()}`
-    const seen = out.get(key)
-    if (seen) {
-      seen.lines += l.n
-      seen.packSize = Math.max(seen.packSize ?? 0, l.pack ?? 0) || null
-      seen.unitSize = Math.max(seen.unitSize ?? 0, l.unit_size ?? 0) || null
-      seen.lastSeen =
-        seen.lastSeen === null || (l.last_seen !== null && l.last_seen > seen.lastSeen)
-          ? l.last_seen
-          : seen.lastSeen
-      continue
-    }
-    const m = learned.get(matchKey(l.vendor, l.sku))
-    out.set(key, {
-      vendor,
-      sku: l.sku,
-      product: l.product,
-      lines: l.n,
-      packSize: l.pack,
-      unitSize: l.unit_size,
-      unitSizeUom: l.uom,
-      lastPrice: l.last_px,
-      lineUnit: l.line_unit,
-      confirmed: m?.confirmedAt != null,
-      conversion: m?.conversionFactor ?? null,
-      fromUnit: m?.fromUnit ?? null,
-      toUnit: m?.toUnit ?? null,
-      lastSeen: l.last_seen,
-    })
-  }
-  return [...out.values()].sort((a, b) => b.lines - a.lines)
 }
 
 /* -- helpers ---------------------------------------------------------- */
@@ -1054,10 +785,11 @@ export async function getIngredientName(
   ingredientId: string,
   accountId: string,
 ): Promise<{ name: string } | null> {
-  const row = await prisma.canonicalIngredient.findFirst({
-    where: { id: ingredientId, accountId },
-    select: { name: true },
-  })
+  // The loader reads this same row (one read per request, `readIngredientRow`),
+  // and the slow account-wide half of the page starts now rather than after
+  // the page has its name.
+  prefetchIngredientCatalog(accountId, ingredientId)
+  const row = await readIngredientRow(accountId, ingredientId)
   return row ? { name: titleCase(row.name) } : null
 }
 

@@ -1,7 +1,12 @@
-import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
-import { batchRecipeCosts, type RecipeCostLine } from "@/lib/recipe-cost"
-import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
+import type { RecipeCostLine } from "@/lib/recipe-cost"
+import {
+  loadRecipeEconomics,
+  loadRecipeFold,
+  loadRecipeTrend,
+  prefetchRecipeFold,
+  readRecipeRow,
+} from "@/lib/counter/adapters/recipe-reads"
 import { count, money, pct, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -301,112 +306,35 @@ export interface Loaded {
   packaging: { n: number; spend: number }
 }
 
+/**
+ * Every read in one wave, each saved under the version it may be keyed on —
+ * see `./recipe-reads` for the table of tables, writers and versions. The row
+ * is the masthead's own read (one per request) and the account-wide fold was
+ * started by `getRecipeName`; the only step before the wave is the account's
+ * store list, which the shell has already read this request.
+ */
 async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
   const { recipeId, accountId, storeId, range } = input
   const { startDate, endDate } = toQueryBounds(range)
 
-  const recipe = await prisma.recipe.findFirst({
-    where: { id: recipeId, accountId },
-    select: {
-      id: true, itemName: true, category: true, servingSize: true, notes: true,
-      isSellable: true, isConfirmed: true, foodCostOverride: true, yieldUnit: true,
-    },
-  })
+  const storeIdsP = getScopedStores(accountId, storeId ?? null).then((stores) => stores.map((s) => s.id))
+
+  const [recipe, fold, trend, econ] = await Promise.all([
+    readRecipeRow(accountId, recipeId),
+    loadRecipeFold(accountId, recipeId),
+    // Scoped by store, like the economics beside it — see `loadRecipeTrend`.
+    storeIdsP.then((storeIds) => loadRecipeTrend({ accountId, recipeId, storeIds, endDate, days: TREND_DAYS })),
+    // Sold, collected, booked plate cost and margin — the shared definition,
+    // the same figures the Recipes catalogue and the Menu items row print.
+    // It used to be AVG(line price) over the order feed: an unweighted mean
+    // of line prices, before discounts, beside a cost at today's prices.
+    storeIdsP.then((storeIds) => loadRecipeEconomics({ accountId, recipeId, storeIds, startDate, endDate })),
+  ])
   if (!recipe) return null
 
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  const storeIds = stores.map((s) => s.id)
-
-  const [costs, canonicals, allRecipes, posItems, posSubItems, trend, sold, orphanSupplies] =
-    await Promise.all([
-      batchRecipeCosts(accountId),
-      prisma.canonicalIngredient.findMany({
-        where: { accountId },
-        select: { id: true, name: true, category: true, recipeUnit: true, costPerRecipeUnit: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.recipe.findMany({
-        where: { accountId, id: { not: recipeId } },
-        select: { id: true, itemName: true, yieldUnit: true, category: true },
-        orderBy: { itemName: "asc" },
-      }),
-      prisma.$queryRaw<Array<{ name: string; stores: number }>>`
-        SELECT "otterItemName" AS name, COUNT(DISTINCT "storeId")::int AS stores
-        FROM "OtterItemMapping" WHERE "recipeId" = ${recipeId} GROUP BY 1 ORDER BY 2 DESC, 1`,
-      prisma.$queryRaw<Array<{ name: string; stores: number }>>`
-        SELECT "otterSubItemName" AS name, COUNT(DISTINCT "storeId")::int AS stores
-        FROM "OtterSubItemMapping" WHERE "recipeId" = ${recipeId} GROUP BY 1 ORDER BY 2 DESC, 1`,
-      // Scoped by store, like `sold` below it. Without the `storeId` clause
-      // this averaged every store's cost for the recipe while the strip above
-      // the chart honoured the switcher — so picking one store moved the
-      // figures and left the chart alone.
-      //
-      // At "All stores" the clause is NOT a no-op, and it is worth being exact
-      // about why: `getScopedStores` -> `getAccountStores` ends in
-      // `rows.filter((s) => s.isActive)`, which that function's own docblock
-      // calls its contract. So a CLOSED location's days drop out of this
-      // average. That is the same set `sold` beside it has always used, so the
-      // chart and the strip now agree — which is the whole point of the fix —
-      // but an account that shut a store will see this trend move, with no
-      // control on the page to explain it. An account whose stores are all
-      // inactive gets the empty guard below and no chart at all.
-      storeIds.length === 0
-        ? Promise.resolve(
-            [] as Array<{ d: Date; unit_cost: number | null; qty: number; partial: boolean }>,
-          )
-        : prisma.$queryRaw<
-            Array<{ d: Date; unit_cost: number | null; qty: number; partial: boolean }>
-          >`
-            SELECT date AS d, AVG("unitCost")::float AS unit_cost,
-                   SUM("qtySold")::int AS qty, BOOL_OR("partialCost") AS partial
-            FROM "DailyCogsItem"
-            WHERE "recipeId" = ${recipeId}
-              AND "storeId" = ANY(${storeIds})
-              AND date >= (${endDate}::date - MAKE_INTERVAL(days => ${TREND_DAYS - 1}))
-              AND date <= ${endDate}::date
-            GROUP BY 1 ORDER BY 1`,
-      // Sold, collected, booked plate cost and margin — the shared definition,
-      // the same figures the Recipes catalogue and the Menu items row print.
-      // It used to be AVG(line price) over the order feed: an unweighted mean
-      // of line prices, before discounts, beside a cost at today's prices.
-      getItemEconomics({ accountId, storeIds, startDate, endDate }),
-      prisma.$queryRaw<Array<{ id: string; name: string; category: string | null; spend: number }>>`
-        SELECT ci.id, ci.name, ci.category, COALESCE(SUM(li."extendedPrice"), 0)::float AS spend
-        FROM "CanonicalIngredient" ci
-        LEFT JOIN "InvoiceLineItem" li ON li."canonicalIngredientId" = ci.id
-        WHERE ci."accountId" = ${accountId}
-          AND NOT EXISTS (
-            SELECT 1 FROM "RecipeIngredient" ri WHERE ri."canonicalIngredientId" = ci.id
-          )
-        GROUP BY ci.id`,
-    ])
-
-  const walked = costs.get(recipeId)
-  const econ = rollUpByRecipe(sold.items.values()).get(recipeId) ?? null
-  const { splitReach } = await import("@/lib/counter/ingredient-reach")
-  const reach = splitReach(orphanSupplies)
-
-  // Sub-recipes that would NOT make a cycle. A recipe already reachable from
-  // this one cannot also contain it, and `upsertRecipe` would reject the save
-  // — better to leave it out of the picker than to offer a choice that throws.
-  const reachable = new Set<string>()
-  const mark = (id: string) => {
-    if (reachable.has(id)) return
-    reachable.add(id)
-    for (const l of costs.get(id)?.lines ?? []) if (l.kind === "component") mark(l.refId)
-  }
-  mark(recipeId)
-
-  // Who would break if this recipe were deleted. `deleteRecipe` refuses when
-  // anything uses it as a component, so the page says so up front instead of
-  // offering a button that always throws.
-  const usedIn: Array<{ id: string; name: string }> = []
-  for (const [id, result] of costs) {
-    if (id === recipeId) continue
-    if (result.lines.some((l) => l.kind === "component" && l.refId === recipeId)) {
-      usedIn.push({ id, name: result.itemName })
-    }
-  }
+  const { walked, canonicals, allRecipes, posItems, posSubItems, usedIn } = fold
+  const reachable = new Set(fold.reachable)
+  const componentCost = new Map(fold.componentCost)
 
   return {
     id: recipe.id,
@@ -462,12 +390,12 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
     components: allRecipes
       .filter((r) => !reachable.has(r.id))
       .map((r) => {
-        const walkedSub = costs.get(r.id)
+        const subCost = componentCost.get(r.id)
         const per = r.yieldUnit ?? PORTION_UNIT_LABEL
         return {
           id: r.id,
           name: r.itemName,
-          price: walkedSub ? `${unitCost(walkedSub.totalCost)} / ${per}` : "no cost",
+          price: subCost !== undefined ? `${unitCost(subCost)} / ${per}` : "no cost",
           unit: per,
           kind: "component" as const,
           unitOptions: r.yieldUnit ? unitChoices(r.yieldUnit) : [PORTION_UNIT_LABEL],
@@ -477,19 +405,14 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
       ...posItems.map((p) => ({ kind: "item", name: p.name, stores: p.stores })),
       ...posSubItems.map((p) => ({ kind: "modifier", name: p.name, stores: p.stores })),
     ],
-    trend: trend.map((t) => ({
-      date: t.d.toISOString().slice(0, 10),
-      cost: t.unit_cost,
-      qty: t.qty,
-      partial: t.partial,
-    })),
+    trend,
     soldQty: econ?.units ?? 0,
     revenue: econ?.collected ?? 0,
     price: econ && econ.units > 0 ? econ.collectedUnitPrice : null,
     bookedPlate: econ?.plateCost ?? null,
     margin: econ?.marginPct ?? null,
     rangeLabel: rangeLabel(range, "custom"),
-    packaging: { n: reach.supplies.n, spend: reach.supplies.spend },
+    packaging: fold.packaging,
   }
 }
 
@@ -1021,10 +944,11 @@ export async function getRecipeName(
   recipeId: string,
   accountId: string,
 ): Promise<{ name: string; category: string } | null> {
-  const row = await prisma.recipe.findFirst({
-    where: { id: recipeId, accountId },
-    select: { itemName: true, category: true },
-  })
+  // The loader reads this same row (one read per request, `readRecipeRow`),
+  // and the slow account-wide half of the page starts now rather than after
+  // the page has its name.
+  prefetchRecipeFold(accountId, recipeId)
+  const row = await readRecipeRow(accountId, recipeId)
   return row ? { name: row.itemName, category: row.category } : null
 }
 

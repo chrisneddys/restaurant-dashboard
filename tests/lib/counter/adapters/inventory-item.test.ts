@@ -37,6 +37,8 @@ vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadItemFlows: h.loadItemFl
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: h.loadCtx,
   runningOnHandFromContext: h.running,
+  // Not accounted for hands the flow the store's rows; the flow is mocked here.
+  loadStoreRows: vi.fn(async () => ({ mappings: [], countLines: [], deliveryLines: [], adjustments: [] })),
 }))
 
 import { getInventoryItemSectionPromises, type ItemView } from "@/lib/counter/adapters/inventory-item"
@@ -235,7 +237,7 @@ describe("one item at one store", () => {
     expect(d.one?.gapWhy).toBeNull()
     expect(d.one?.gap).toMatchObject({ from: "Tue 3 Nov", to: "Sun 8 Nov", verdict: "short" })
     // The flow between the store's last two counts, read once for this store.
-    expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST } }]])
+    expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST }, known: expect.any(Promise) }]])
     // 150 + 40 − 90 sold = 100 should be there, 90 found: 10 lb at $1.50.
     expect(d.one?.gap?.row).toMatchObject({ ingredientId: "fries", unit: "lb", start: 150, cameIn: 40, sold: 90, expected: 100, found: 90, dollars: 15, untold: false, trim: { state: "not_measured" } })
   })

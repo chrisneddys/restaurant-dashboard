@@ -129,4 +129,22 @@ describe("getRevenueForecast", () => {
       select: { mape: true },
     })
   })
+
+  it("reads openedAt from the account's store rows, inactive stores included, not a lookup of its own", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(sessionWith() as never)
+    const opened = new Date("2026-04-01T00:00:00.000Z")
+    vi.mocked(prisma.store.findMany).mockResolvedValue([
+      { id: "s1", name: "Store 1", accountId: "acct-A", isActive: false, openedAt: opened },
+    ] as never)
+    vi.mocked(prisma.forecastDailyRevenue.findMany).mockResolvedValue([] as never)
+
+    const result = await getRevenueForecast({ storeId: "s1" })
+    if (!result || !result.ok) throw new Error("expected ok result")
+    expect(result.data.openedAt).toEqual(opened)
+    expect(prisma.store.findUnique).not.toHaveBeenCalled()
+    // The forecast rows: these stores, this account, whole days only.
+    expect(vi.mocked(prisma.forecastDailyRevenue.findMany).mock.calls[0]![0]).toMatchObject({
+      where: { storeId: { in: ["s1"] }, store: { accountId: "acct-A" }, hourBucket: 0 },
+    })
+  })
 })

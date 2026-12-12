@@ -88,11 +88,11 @@ export interface AlertInboxData {
   stores: Array<{ id: string; name: string }>
 }
 
-type AlertInboxResult =
+export type AlertInboxResult =
   | { ok: true; data: AlertInboxData }
   | { ok: false; error: "unauthorized" }
 
-interface AlertInboxFilters {
+export interface AlertInboxFilters {
   storeId?: string | null
   severity?: AlertSeverity | null
   source?: AlertSource | null
@@ -118,51 +118,36 @@ function emptyBySource(): Record<AlertSource, number> {
   return Object.fromEntries(ALL_SOURCES.map((s) => [s, 0])) as Record<AlertSource, number>
 }
 
-export async function getAlertInbox(
-  filters: AlertInboxFilters = {},
-): Promise<AlertInboxResult> {
-  const session = await getSession()
-  if (!session?.user || !hasOwnerAccess(session.user.role)) {
-    return { ok: false, error: "unauthorized" }
-  }
-  const accountId = session.user.accountId
+const INBOX_ORDER = [
+  { severity: "desc" as const },
+  { occurredOn: "desc" as const },
+  { detectedAt: "desc" as const },
+]
 
-  // The one store query a request makes — `@/lib/account-stores` — with this
-  // caller's own `isActive` filter applied over it.
-  const stores = (await getAccountStoreRows(accountId)).filter((s) => s.isActive)
-  const storeName = new Map(stores.map((s) => [s.id, s.name]))
-  const scopedStoreIds =
-    filters.storeId && storeName.has(filters.storeId)
-      ? [filters.storeId]
-      : stores.map((s) => s.id)
-
-  if (scopedStoreIds.length === 0) {
-    return {
-      ok: true,
-      data: {
-        alerts: [],
-        counts: { open: 0, critical: 0, watch: 0, info: 0, acknowledged: 0, dismissed: 0 },
-        bySource: emptyBySource(),
-        muteRules: [],
-        stores,
-      },
-    }
-  }
-
+/**
+ * The inbox's page of rows and its one cross-tab, over `scope` (which stores).
+ * Used only by `getAlertInbox`.
+ */
+function readInbox(
+  scope:
+    | { storeId: { in: string[] } }
+    | { storeId?: string; store: { accountId: string; isActive: true } },
+  filters: AlertInboxFilters,
+) {
   // Same relevance horizon the anomaly feed uses — an alert nobody acted on
   // three months ago is history, not an inbox item.
   const where = {
-    storeId: { in: scopedStoreIds },
+    ...scope,
     occurredOn: { gte: anomalyHorizon() },
     ...(filters.includeResolved ? {} : { status: "OPEN" as const }),
     ...(filters.severity ? { severity: filters.severity } : {}),
     ...(filters.source ? { source: filters.source } : {}),
   }
 
-  const [rows, tally, muteRules] = await Promise.all([
+  return Promise.all([
     prisma.alert.findMany({
       where,
-      orderBy: [{ severity: "desc" }, { occurredOn: "desc" }, { detectedAt: "desc" }],
+      orderBy: INBOX_ORDER,
       take: PAGE_SIZE,
       select: {
         id: true,
@@ -195,17 +180,84 @@ export async function getAlertInbox(
     prisma.alert.groupBy({
       by: ["severity", "status", "source"],
       where: {
-        storeId: { in: scopedStoreIds },
+        ...scope,
         occurredOn: { gte: anomalyHorizon() },
       },
       _count: { _all: true },
     }),
-    // The account's hard mutes. Zero rows today; asked for rather than assumed
-    // so the inbox's "Muted" segment reports a measurement.
-    prisma.alertPreference.findMany({
-      where: { accountId, muted: true },
-      select: { storeId: true, target: true },
-    }),
+  ])
+}
+
+/**
+ * The account's hard mutes. Zero rows today; asked for rather than assumed so
+ * the inbox's "Muted" segment reports a measurement. Used only by
+ * `getAlertInbox`.
+ */
+function readMuteRules(accountId: string) {
+  return prisma.alertPreference.findMany({
+    where: { accountId, muted: true },
+    select: { storeId: true, target: true },
+  })
+}
+
+export async function getAlertInbox(
+  filters: AlertInboxFilters = {},
+): Promise<AlertInboxResult> {
+  const session = await getSession()
+  if (!session?.user || !hasOwnerAccess(session.user.role)) {
+    return { ok: false, error: "unauthorized" }
+  }
+  const accountId = session.user.accountId
+
+  /*
+   * The three reads start alongside the store list instead of after it: they
+   * scope through the relation (`store: { accountId, isActive: true }`, plus
+   * the asked store), which is the same row set the store-id list the store
+   * read produces would give. Only one case differs: a `storeId` that is not
+   * an active store of the account, which has always fallen back to every
+   * active store. The relation-scoped read finds nothing for it, so that rare
+   * case reads again over the resolved list — exactly the old scope.
+   */
+  const askedStoreId = filters.storeId || null
+  const storesPromise = getAccountStoreRows(accountId)
+  const muteRulesPromise = readMuteRules(accountId)
+  const optimistic = readInbox(
+    {
+      ...(askedStoreId ? { storeId: askedStoreId } : {}),
+      store: { accountId, isActive: true },
+    },
+    filters,
+  )
+  // Settled now so a rejection while the store read is pending is never
+  // unhandled; re-thrown below where it would have surfaced.
+  optimistic.catch(() => {})
+  muteRulesPromise.catch(() => {})
+
+  // The one store query a request makes — `@/lib/account-stores` — with this
+  // caller's own `isActive` filter applied over it.
+  const stores = (await storesPromise).filter((s) => s.isActive)
+  const storeName = new Map(stores.map((s) => [s.id, s.name]))
+  const askedIsActive = askedStoreId !== null && storeName.has(askedStoreId)
+  const scopedStoreIds = askedIsActive ? [askedStoreId] : stores.map((s) => s.id)
+
+  if (scopedStoreIds.length === 0) {
+    return {
+      ok: true,
+      data: {
+        alerts: [],
+        counts: { open: 0, critical: 0, watch: 0, info: 0, acknowledged: 0, dismissed: 0 },
+        bySource: emptyBySource(),
+        muteRules: [],
+        stores,
+      },
+    }
+  }
+
+  const [[rows, tally], muteRules] = await Promise.all([
+    askedStoreId !== null && !askedIsActive
+      ? readInbox({ storeId: { in: scopedStoreIds } }, filters)
+      : optimistic,
+    muteRulesPromise,
   ])
 
   const sum = (pick: (r: (typeof tally)[number]) => boolean) =>
@@ -240,7 +292,7 @@ export async function getAlertInbox(
   }
 }
 
-type AlertActionResult =
+export type AlertActionResult =
   | { ok: true }
   | { ok: false; error: "unauthorized" | "not_found" | "not_in_account" }
 
@@ -345,6 +397,27 @@ export async function dismissAlert(input: {
 }
 
 /**
+ * Open-alert count for the topbar dispatch strip. Never throws — a failure
+ * yields null and the caller omits the badge rather than showing a fake zero.
+ */
+export async function getOpenAlertCount(): Promise<number | null> {
+  try {
+    const session = await getSession()
+    if (!session?.user || !hasOwnerAccess(session.user.role)) return null
+    return await prisma.alert.count({
+      where: {
+        store: { accountId: session.user.accountId, isActive: true },
+        status: "OPEN",
+        occurredOn: { gte: anomalyHorizon() },
+      },
+    })
+  } catch (error) {
+    console.error("getOpenAlertCount error:", error)
+    return null
+  }
+}
+
+/**
  * What "Clear all" on Needs you clears.
  *
  * `ids` — the desk passes the alerts behind the rows it is showing, so the
@@ -360,7 +433,7 @@ export interface ClearAlertsScope {
   search?: string
 }
 
-type ClearAlertsResult =
+export type ClearAlertsResult =
   | { ok: true; ids: string[]; at: string }
   | { ok: false; error: "unauthorized" }
 

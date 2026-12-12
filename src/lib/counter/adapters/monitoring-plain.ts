@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { BUSINESS_TIME_ZONE } from "@/lib/counter/business-date"
 import { bytes, money } from "@/lib/counter/format"
 import { isFarOverdue, isOverdue, isStalledRunning } from "@/lib/monitoring/job-schedules"
@@ -12,7 +13,7 @@ import {
   type JobGroup,
   type MonIcon,
 } from "@/lib/counter/monitoring-words"
-import { classify, guardSection, lazy, type StreamedSections } from "@/lib/counter/adapters/types"
+import { awaitSections, classify, guardSection, lazy, type StreamedSections } from "@/lib/counter/adapters/types"
 import type { SectionData } from "@/lib/counter/section-data"
 import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 
@@ -48,7 +49,7 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
  * forecast tables.
  */
 
-type MonitoringPlainInput = MonitoringInput & { now?: Date }
+export type MonitoringPlainInput = MonitoringInput & { now?: Date }
 
 export type Tone = "good" | "warn" | "bad" | "off"
 
@@ -65,7 +66,7 @@ const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE
 const shortFmt = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, month: "short", day: "numeric" })
 
 /** "2026-11-28", in Pacific time. */
-function dayKey(d: Date): string {
+export function dayKey(d: Date): string {
   return dayFmt.format(d)
 }
 
@@ -80,7 +81,7 @@ function addDays(key: string, n: number): string {
 }
 
 /** "6:01 PM" today, "yesterday 6:01 PM", else "Nov 26, 6:01 PM". */
-function whenText(d: Date, now: Date): string {
+export function whenText(d: Date, now: Date): string {
   const k = dayKey(d)
   const today = dayKey(now)
   const clock = clockFmt.format(d)
@@ -103,7 +104,7 @@ export interface DayLabel {
 }
 
 /** The last seven days, oldest first, ending today. */
-function lastDays(now: Date, n = 7): DayLabel[] {
+export function lastDays(now: Date, n = 7): DayLabel[] {
   const today = dayKey(now)
   return Array.from({ length: n }, (_, i) => {
     const key = addDays(today, i - (n - 1))
@@ -248,11 +249,10 @@ async function loadPeople(accountId: string, now: Date): Promise<PeopleData> {
 }
 
 async function loadForecasts(accountId: string, now: Date): Promise<ForecastData> {
-  const stores = await prisma.store.findMany({
-    where: { accountId },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  })
+  // The request's one `Store` read (`getAccountStoreRows`), which the Counter
+  // layout has already asked for this account: every store, active or not,
+  // by name, the same rows and order the `where: { accountId }` read here had.
+  const stores = (await getAccountStoreRows(accountId)).map((s) => ({ id: s.id, name: s.name }))
   const ids = stores.map((s) => s.id)
   const since14 = new Date(now.getTime() - 14 * DAY)
   const from = addDays(dayKey(now), -14)
@@ -293,7 +293,7 @@ async function loadForecasts(accountId: string, now: Date): Promise<ForecastData
 
 export type CellState = "ok" | "bad" | "mixed" | "none"
 
-interface JobState {
+export interface JobState {
   code: string
   name: string
   group: JobGroup
@@ -438,7 +438,7 @@ export interface Feed {
   word: string
 }
 
-interface NeedsGroup {
+export interface NeedsGroup {
   key: string
   what: string
   why: string
@@ -518,7 +518,7 @@ function summaryOf(j: JobsData, p: PeopleData, a: AiData): MonSummary {
 
 /* ── syncs ────────────────────────────────────────────────────────────── */
 
-interface SyncRow {
+export interface SyncRow {
   key: string
   name: string
   icon: MonIcon
@@ -580,7 +580,7 @@ function syncsOf(d: JobsData): MonSyncs {
 
 /* ── problems ─────────────────────────────────────────────────────────── */
 
-interface ProblemRow {
+export interface ProblemRow {
   key: string
   title: string
   icon: MonIcon
@@ -899,3 +899,9 @@ export function getMonitoringPlainSectionPromises(
   }
 }
 
+export async function getMonitoringPlainSections(input: MonitoringPlainInput): Promise<MonitoringPlainSections> {
+  return awaitSections(getMonitoringPlainSectionPromises(input))
+}
+
+/** For tests: the pure views over loaded rows. */
+export const monitoringPlainViews = { headOf, summaryOf, syncsOf, problemsOf, spendingOf, forecastsOf }

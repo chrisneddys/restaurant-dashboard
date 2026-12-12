@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({ loadContext: vi.fn(), onHand: vi.fn(), rate: vi.fn
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     store: { findMany: vi.fn() },
-    stockCount: { findFirst: vi.fn() },
+    stockCount: { findFirst: vi.fn(), findMany: vi.fn() },
     vendorLeadTime: { findMany: vi.fn() },
     countItem: { findMany: vi.fn() },
     stockCountLine: { findMany: vi.fn() },
@@ -41,7 +41,7 @@ vi.mock("@/lib/inventory/forecast-depletion", () => ({ computeForecastShapedDepl
 vi.mock("@/lib/inventory/latest-vendors", () => ({ loadLatestVendors: vi.fn(async () => []) }))
 
 import { prisma } from "@/lib/prisma"
-import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
+import { lastFinishedCount, loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -95,7 +95,9 @@ beforeEach(() => {
     deliveryLines: [],
     adjustments: [],
   }))
-  asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c0", countedAt: OPEN })
+  // The store's newest finished inventories (`newestFinishedCounts`), newest first.
+  asMock(prisma.stockCount.findMany).mockResolvedValue([{ id: "c0", countedAt: OPEN }])
+  asMock(prisma.stockCount.findFirst).mockResolvedValue(null)
   asMock(prisma.vendorLeadTime.findMany).mockResolvedValue([])
   asMock(prisma.countItem.findMany).mockResolvedValue([TOMATO, HALAL, BEEF].map((i) => ({ layers: [], canonicalIngredient: i })))
   // Two reads of the account's ingredients: the draft's list, and the flow's trims (only listed items).
@@ -238,8 +240,10 @@ describe("To order · on hand from the item flow", () => {
     ]
     addOns = [{ storeId: HW, seg: 0, canceled: false, parentName: "Signature Double", skuId: "sku_halal", name: "Halal Meat", subHeader: null, uses: 120 }]
     await draft()
-    const where = asMock(prisma.stockCount.findFirst).mock.calls[0][0].where
-    expect(where).toMatchObject({ storeId: HW, store: { accountId: ACCOUNT }, status: "COMPLETED", countedAt: { lte: NOW } })
+    const args = asMock(prisma.stockCount.findMany).mock.calls[0][0]
+    expect(args).toMatchObject({ where: { storeId: HW, store: { accountId: ACCOUNT }, status: "COMPLETED" }, orderBy: { countedAt: "desc" }, take: 2 })
+    // The newest finished inventory is at or before now: no second look.
+    expect(asMock(prisma.stockCount.findFirst)).not.toHaveBeenCalled()
     // The forecast is only asked about items the flow cannot rate.
     const asked = h.forecast.mock.calls.flatMap((c) => c[0].ingredientIds as string[])
     expect(asked).not.toContain("tomato")
@@ -248,7 +252,7 @@ describe("To order · on hand from the item flow", () => {
 
   it("an inventory finished hours ago: on hand from it, the rate from the week before", async () => {
     const LATEST = new Date(NOW.getTime() - 5 * 3_600_000)
-    asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c1", countedAt: LATEST })
+    asMock(prisma.stockCount.findMany).mockResolvedValue([{ id: "c1", countedAt: LATEST }, { id: "c0", countedAt: OPEN }])
     lines.push({ stockCountId: "c1", canonicalIngredientId: "tomato", qtyInRecipeUnit: 50 })
     // The orders come back in two stretches: seg 0 is the week before the
     // inventory (100 salads), seg 1 since it (nothing yet).
@@ -258,7 +262,7 @@ describe("To order · on hand from the item flow", () => {
     // whose count lines are the store's own, read once for the old engine too.
     expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
     expect(asMock(prisma.stockCountLine.findMany)).not.toHaveBeenCalled()
-    expect(h.storeRows).toHaveBeenCalledWith(HW)
+    expect(h.storeRows).toHaveBeenCalledWith(ACCOUNT, HW)
     expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null })
     const row = d.stock.find((r) => r.id === "tomato")!
     const rate = (10 + 10 * (1 / 0.77 - 1)) / 7
@@ -267,11 +271,50 @@ describe("To order · on hand from the item flow", () => {
   })
 
   it("with no finished inventory at all, the old engine drafts as before", async () => {
-    asMock(prisma.stockCount.findFirst).mockResolvedValue(null)
+    asMock(prisma.stockCount.findMany).mockResolvedValue([])
     h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "beef" ? 3 : 0 }))
     const d = await draft()
     expect(asMock(prisma.stockCountLine.findMany)).not.toHaveBeenCalled()
     expect(d.notCountedIds).toEqual(["beef"])
     expect(d.stock.find((r) => r.id === "beef")!.perDay).toBe("3 lb")
+  })
+})
+
+describe("To order · which finished inventory the flow starts from", () => {
+  const DAY = 86_400_000
+  const skipOn = () =>
+    asMock(prisma.store.findMany).mockImplementation(async (args: { where: { accountId: string } }) =>
+      args.where.accountId === ACCOUNT ? [{ id: HW, draftSkipCount: true }] : [],
+    )
+
+  it("skip on: the newer of the store's two inventories before the last week, with no second read", async () => {
+    skipOn()
+    const OLD = new Date(NOW.getTime() - 9 * DAY)
+    asMock(prisma.stockCount.findMany).mockResolvedValue([{ id: "c1", countedAt: new Date(NOW.getTime() - 2 * DAY) }, { id: "c0", countedAt: OLD }])
+    await draft()
+    expect(asMock(prisma.stockCount.findFirst)).not.toHaveBeenCalled()
+    // The flow starts from c0, the inventory before the skipped week.
+    const before = new Date(NOW.getTime() - 7 * DAY)
+    expect(await lastFinishedCount(ACCOUNT, HW, before, NOW)).toEqual({ id: "c0", countedAt: OLD })
+    expect(await lastFinishedCount(ACCOUNT, HW, null, NOW)).toEqual({ id: "c1", countedAt: new Date(NOW.getTime() - 2 * DAY) })
+  })
+
+  it("skip on and both newest inventories inside the last week: asks the store alone, as it always did", async () => {
+    skipOn()
+    asMock(prisma.stockCount.findMany).mockResolvedValue([
+      { id: "c2", countedAt: new Date(NOW.getTime() - 1 * DAY) },
+      { id: "c1", countedAt: new Date(NOW.getTime() - 3 * DAY) },
+    ])
+    asMock(prisma.stockCount.findFirst).mockResolvedValue({ id: "c0", countedAt: OPEN })
+    await draft()
+    const where = asMock(prisma.stockCount.findFirst).mock.calls[0][0].where
+    expect(where).toMatchObject({ storeId: HW, store: { accountId: ACCOUNT }, status: "COMPLETED", countedAt: { lt: new Date(NOW.getTime() - 7 * DAY) } })
+  })
+
+  it("skip on with a single finished inventory inside the last week: none before it, no second read", async () => {
+    skipOn()
+    asMock(prisma.stockCount.findMany).mockResolvedValue([{ id: "c2", countedAt: new Date(NOW.getTime() - 1 * DAY) }])
+    await draft()
+    expect(asMock(prisma.stockCount.findFirst)).not.toHaveBeenCalled()
   })
 })

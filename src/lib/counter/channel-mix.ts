@@ -3,8 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { CHANNELS, type ChannelId } from "@/lib/counter/channels"
 import { FIRST_PARTY_PLATFORMS } from "@/lib/first-party-platforms"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import { otterRangeTags, rangeTtl } from "@/lib/cache/range"
-import { cached, stableKey } from "@/lib/cache/cached"
+import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { getScopedStores } from "@/lib/account-stores"
 import { rowSales, summarySlices } from "@/lib/pnl"
 import {
@@ -177,7 +176,7 @@ export async function loadChannelMix(
   const storeIds = stores.map((s) => s.id)
 
   const [rows, groups] = await Promise.all([
-    queryChannelRows(storeIds, startDate, endDate),
+    queryChannelRows(accountId, storeIds, startDate, endDate),
     loadOrderFeeGroups({ accountId, storeIds, startDate, endDate }),
   ])
 
@@ -211,7 +210,7 @@ export async function loadChannelMixByStore(
   const ratesByStore = new Map<string, StoreRates>(stores.map((s) => [s.id, s]))
   const storeIds = stores.map((s) => s.id)
   const [rows, groups] = await Promise.all([
-    queryChannelRows(storeIds, startDate, endDate),
+    queryChannelRows(accountId, storeIds, startDate, endDate),
     loadOrderFeeGroups({ accountId, storeIds, startDate, endDate }),
   ])
 
@@ -253,23 +252,36 @@ export async function loadChannelMixByStore(
  * memory, and `foldToChannels` is deliberately the single implementation of
  * that arithmetic — caching its output per shape would reintroduce the second
  * copy the docblock below exists to prevent.
+ *
+ * ## Saved under the range's version
+ *
+ * `savedRangeRead`, not a tagged 60-second entry: the one table read,
+ * `OtterDailySummary`, is written only by `runMetricsSyncForStore`
+ * (`@/lib/otter-metrics-sync`, run by `/api/otter/sync` and by
+ * `scripts/backfill-otter.ts`, the scheduled daily sync). Both write through
+ * the app's Prisma client with `$executeRaw`, outside `withScopedWrites`, so
+ * the hook in `@/lib/prisma` bumps the global generation after any write that
+ * changed a row, and a Store delete (its cascade) is a figure write too. The
+ * hourly sync (`withScopedWrites`) writes `OtterHourlySummary`, not this
+ * table. The ML jobs only read it. So a range that includes today is safe to
+ * save as well; its TTL is the 10-minute backstop. The store list is resolved
+ * outside (`getScopedStores`) and is part of the key, with the account.
  */
 function queryChannelRows(
+  accountId: string,
   storeIds: string[],
   startDate: Date,
   endDate: Date,
 ): Promise<SummaryRow[]> {
-  return cached(
-    // Store ids rather than the account: `getScopedStores` has already resolved
-    // the account and the store filter into this exact list, so two readers with
-    // different scopes cannot collide on one key.
-    `counter:chanrows3:${stableKey({
+  return savedRangeRead(
+    "chanrows:v1",
+    {
+      account: accountId,
       ids: [...storeIds].sort(),
-      from: startDate,
-      to: endDate,
-    })}`,
-    rangeTtl(endDate),
-    otterRangeTags(startDate, endDate),
+      from: startDate.toISOString(),
+      to: endDate.toISOString(),
+    },
+    savedSpan(startDate, endDate),
     () => queryChannelRowsUncached(storeIds, startDate, endDate),
   )
 }

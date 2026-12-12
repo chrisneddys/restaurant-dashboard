@@ -16,7 +16,10 @@ import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-ord
 import { countedAgo } from "@/lib/counter/counted-ago"
 import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
+import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
+import { newestFinishedCounts } from "./inventory-home-counts"
+import type { SectionData } from "@/lib/counter/section-data"
 
 /**
  * Count & waste — Orders: a draft of what each vendor should bring a store,
@@ -276,6 +279,36 @@ const loadLeadTimes = cache((accountId: string) =>
   }),
 )
 
+/**
+ * The store's last finished inventory before `countsBefore` (the skip is on)
+ * or at or before `asOf`. Its newest two come from the read every store's
+ * draft and Not accounted for share (`newestFinishedCounts`): the first of
+ * them inside the bound is the answer, as it is the newest count inside it.
+ * When neither is, an older one may be, and only then is the store asked on
+ * its own, with the query this always ran. Exported for the test.
+ */
+export async function lastFinishedCount(
+  accountId: string,
+  storeId: string,
+  countsBefore: Date | null,
+  asOf: Date,
+): Promise<{ id: string; countedAt: Date } | null> {
+  const inBound = (at: Date) => {
+    if (countsBefore) return at.getTime() < countsBefore.getTime()
+    return at.getTime() <= asOf.getTime()
+  }
+  const newest = await newestFinishedCounts(accountId, storeId)
+  const hit = newest.find((c) => inBound(c.countedAt))
+  if (hit) return hit
+  // Fewer than two finished counts: every one was looked at, and none is in.
+  if (newest.length < 2) return null
+  return prisma.stockCount.findFirst({
+    where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
+    orderBy: { countedAt: "desc" },
+    select: { id: true, countedAt: true },
+  })
+}
+
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
   const asOf = new Date()
   // The account boundary, before any store-scoped read below. The account's
@@ -289,18 +322,13 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // The store's mappings, finished-count lines and adjustments, read once:
   // the inventory context below reads them through the same `cache()`d
   // loader, and the flow and the forecast take theirs from it.
-  const storeRows = loadStoreRows(storeId)
+  const storeRows = loadStoreRows(accountId, storeId)
 
   // The store's last finished inventory (before the skipped week, with the
   // skip on), and each item's flow from it to now. The flow's orders are read
   // back a week further when the inventory is younger than that, for the rate:
   // one read either way.
-  const flowRead = prisma.stockCount
-    .findFirst({
-      where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
-      orderBy: { countedAt: "desc" },
-      select: { id: true, countedAt: true },
-    })
+  const flowRead = lastFinishedCount(accountId, storeId, countsBefore, asOf)
     .then(async (last) =>
       last
         ? {
