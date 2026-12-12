@@ -1,4 +1,7 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { loadItemMappings } from "./store-inventory-context"
 import {
   loadRecipeGraph,
   walkRecipeForIngredientSync,
@@ -127,32 +130,38 @@ export async function computeForecastShapedDepletion(input: {
   const [ingredients, forecastRows, mappings, graph] = await Promise.all([
     known
       ? known.ingredients.filter((i) => wanted!.has(i.id))
-      : prisma.canonicalIngredient.findMany({
+      : accountIngredientUnits(input.accountId).then((rows) => {
           // The tenancy boundary. An ingredient id from a query string reaches
-          // this function untrusted; filtering on `accountId` is what makes the
-          // id safe rather than the caller's promise about where it came from.
-          where: { accountId: input.accountId, id: { in: input.ingredientIds } },
-          select: { id: true, recipeUnit: true },
+          // this function untrusted; reading only the account's own ingredients
+          // (`accountId`) is what makes the id safe rather than the caller's
+          // promise about where it came from.
+          const ids = new Set(input.ingredientIds)
+          return rows.filter((r) => ids.has(r.id))
         }),
-    prisma.forecastMenuItem.findMany({
-      where: {
-        storeId: { in: input.storeIds },
-        forecastDate: { gte: start, lt: end },
-      },
-      select: {
-        storeId: true,
-        otterItemSkuId: true,
-        forecastDate: true,
-        predictedQty: true,
-        generatedAt: true,
-      },
+    // Every store's forecast for the window in one read per render: run-out
+    // asks store by store, and each store read this table for its own id.
+    // `batchedStoreRows` gives each call only its own stores' rows.
+    batchedStoreRows({
+      group: `forecast-depletion|${start.toISOString()}|${end.toISOString()}`,
+      storeIds: input.storeIds,
+      storeOf: (r) => r.storeId,
+      load: (ids: string[]) =>
+        prisma.forecastMenuItem.findMany({
+          where: {
+            storeId: { in: ids },
+            forecastDate: { gte: start, lt: end },
+          },
+          select: {
+            storeId: true,
+            otterItemSkuId: true,
+            forecastDate: true,
+            predictedQty: true,
+            generatedAt: true,
+          },
+        }),
     }),
-    known
-      ? known.mappings
-      : prisma.otterItemMapping.findMany({
-          where: { storeId: { in: input.storeIds } },
-          select: { storeId: true, otterItemName: true, recipeId: true },
-        }),
+    // The same links `loadStoreRows` reads for on hand: one read of them.
+    known ? known.mappings : loadItemMappings(input.storeIds),
     loadRecipeGraph(input.accountId),
   ])
 
@@ -217,6 +226,18 @@ export async function computeForecastShapedDepletion(input: {
   }
   return out
 }
+
+/**
+ * The account's ingredients and their recipe units, once per render: run-out
+ * asks for every store's forecast with the same ingredient list, and each
+ * call read these rows again. Each call keeps only the ids it asked for.
+ */
+const accountIngredientUnits = cache((accountId: string) =>
+  prisma.canonicalIngredient.findMany({
+    where: { accountId },
+    select: { id: true, recipeUnit: true },
+  }),
+)
 
 /** A cycle is a data defect, not a crash: the ingredient reports partial. */
 function walkSafe(

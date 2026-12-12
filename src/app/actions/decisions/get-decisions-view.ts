@@ -7,6 +7,7 @@ import { ymdUTC as ymd } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows, sumByDate } from "@/lib/counter/store-batch"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { Prisma } from "@/generated/prisma/client"
 import { weekdayTargets, type SplhInput } from "@/lib/splh"
 import { foldSplhHistory, type SplhHistoryRow } from "@/lib/decisions/splh-history"
@@ -342,12 +343,15 @@ export async function getDecisionsView(input: {
     // `cogsLine` has two branches and production could only ever reach the
     // target-less one, which reports a percentage and passes no judgment.
     // The target is per-store, so the portfolio view keeps the neutral branch.
+    // From the account's store rows `resolveStoreContext` already read (one
+    // read per render, whole rows), not a lookup of its own: Week ahead builds
+    // a view per store, and each looked this one column up again.
     isAggregate
       ? Promise.resolve(null)
-      : prisma.store
-          .findUnique({
-            where: { id: storeIds[0] },
-            select: { targetCogsPct: true },
+      : getAccountStoreRows(accountId)
+          .then((rows) => {
+            const store = rows.find((r) => r.id === storeIds[0])
+            return store ? { targetCogsPct: store.targetCogsPct } : null
           })
           .catch(() => null),
     // The reads marked "shared" go through `batchedStoreRows`: Week ahead
@@ -401,20 +405,17 @@ export async function getDecisionsView(input: {
       },
     }) }).catch(() => []),
     // Hourly demand forecast for the week, newest generation only.
-    prisma.forecastHourlyOrders.findMany({
-      where: {
-        storeId: { in: storeIds },
-        forecastDate: { gte: today, lte: addDays(today, AHEAD_DAYS) },
-      },
-      orderBy: { generatedAt: "desc" },
-      take: 24 * (AHEAD_DAYS + 1) * 2 * Math.max(1, storeIds.length),
-      select: {
-        forecastDate: true,
-        hourBucket: true,
-        predictedOrders: true,
-        generatedAt: true,
-      },
-    }).catch(() => []),
+    // One store: shared with every other one-store view in the render (see
+    // `newestOfOneStore`). Several: the union's newest, as it always was.
+    (storeIds.length === 1
+      ? newestOfOneStore({
+          group: `decisions-hourly-newest|${todayKey}`,
+          storeId: storeIds[0]!,
+          one: (id) => readHourlyNewest([id], today, HOURLY_TAKE_PER_STORE),
+          many: (ids) => readHourlyNewestPerStore(accountId, ids, todayKey, HOURLY_TAKE_PER_STORE),
+        })
+      : readHourlyNewest(storeIds, today, HOURLY_TAKE_PER_STORE * storeIds.length)
+    ).catch(() => []),
     // Orders actually taken, for the throughput denominator's other half.
     // Shared, as above: read per (store, date), summed back to per date.
     batchedStoreRows({ group: `decisions-hourly-history|${todayKey}`, storeIds, storeOf: (r) => r.storeId, load: (ids: string[]) => prisma.otterHourlySummary.groupBy({
@@ -435,17 +436,16 @@ export async function getDecisionsView(input: {
     // The forecast's own explanation. Read here rather than through
     // getRevenueForecast so that shared action keeps its shape; merging across
     // stores is sound because SHAP contributions are additive.
-    prisma.forecastDailyRevenue.findMany({
-      where: {
-        storeId: { in: storeIds },
-        hourBucket: 0,
-        forecastDate: { gte: today, lte: addDays(today, AHEAD_DAYS) },
-        attribution: { not: Prisma.DbNull },
-      },
-      orderBy: { generatedAt: "desc" },
-      take: (AHEAD_DAYS + 1) * 4 * Math.max(1, storeIds.length),
-      select: { storeId: true, forecastDate: true, attribution: true },
-    }).catch(() => []),
+    // One store: shared, as the hourly forecast above.
+    (storeIds.length === 1
+      ? newestOfOneStore({
+          group: `decisions-attribution-newest|${todayKey}`,
+          storeId: storeIds[0]!,
+          one: (id) => readAttributionNewest([id], today, ATTRIBUTION_TAKE_PER_STORE),
+          many: (ids) => readAttributionNewestPerStore(accountId, ids, todayKey, ATTRIBUTION_TAKE_PER_STORE),
+        })
+      : readAttributionNewest(storeIds, today, ATTRIBUTION_TAKE_PER_STORE * storeIds.length)
+    ).catch(() => []),
     // What the owner already decided. The page's memory.
     lite ? [] : prisma.decisionLog.findMany({
       where: { storeId: { in: storeIds } },
@@ -797,6 +797,124 @@ const SPLH_SPARK_DAYS = 14
 const AHEAD_DAYS = 14
 
 /**
+ * How many of a store's newest hourly-forecast rows a view reads: two
+ * generations of the fortnight's hours. A view of several stores reads this
+ * many per store, as the union's newest.
+ */
+const HOURLY_TAKE_PER_STORE = 24 * (AHEAD_DAYS + 1) * 2
+/** And of its newest whole-day attribution rows. */
+const ATTRIBUTION_TAKE_PER_STORE = (AHEAD_DAYS + 1) * 4
+
+/**
+ * A one-store view's newest rows, read together with every other one-store
+ * view in the render.
+ *
+ * Week ahead builds a view per store, and each read the newest rows of its
+ * own store: one query per store per table. A read of "each store's newest
+ * N" (a window over the store) returns, for every store, the rows that
+ * store's own `ORDER BY generatedAt DESC LIMIT N` returns, so the stores
+ * asked for in the same few milliseconds share it (`batchedStoreRows`) and
+ * each view keeps its own store's rows, newest first. A store read alone is
+ * the query it always was.
+ *
+ * One caveat, the same as before: a generation shares one `generatedAt`, so
+ * when N falls inside the oldest generation read, WHICH of its rows make the
+ * cut is defined by neither query. Checked on the live data (2026-12-11):
+ * only that boundary generation's rows differed, and the hours and waterfalls
+ * built from them were identical.
+ */
+function newestOfOneStore<Row extends { storeId: string }>(opts: {
+  group: string
+  storeId: string
+  one: (storeId: string) => Promise<Row[]>
+  many: (storeIds: string[]) => Promise<Row[]>
+}): Promise<Row[]> {
+  return batchedStoreRows({
+    group: opts.group,
+    storeIds: [opts.storeId],
+    storeOf: (r) => r.storeId,
+    load: (ids: string[]) => (ids.length === 1 ? opts.one(ids[0]!) : opts.many(ids)),
+  })
+}
+
+type HourlyRow = { storeId: string; forecastDate: Date; hourBucket: number; predictedOrders: number; generatedAt: Date }
+type AttributionRow = { storeId: string; forecastDate: Date; attribution: Prisma.JsonValue }
+
+/** Hourly demand forecast for the fortnight, newest generation first, `take` rows. */
+function readHourlyNewest(storeIds: string[], today: Date, take: number): Promise<HourlyRow[]> {
+  return prisma.forecastHourlyOrders.findMany({
+    where: {
+      storeId: { in: storeIds },
+      forecastDate: { gte: today, lte: addDays(today, AHEAD_DAYS) },
+    },
+    orderBy: { generatedAt: "desc" },
+    take,
+    select: {
+      storeId: true,
+      forecastDate: true,
+      hourBucket: true,
+      predictedOrders: true,
+      generatedAt: true,
+    },
+  })
+}
+
+/** `readHourlyNewest` for one store, for each of these stores, in one read. */
+function readHourlyNewestPerStore(accountId: string, storeIds: string[], todayKey: string, take: number): Promise<HourlyRow[]> {
+  const last = ymd(addDays(new Date(`${todayKey}T00:00:00.000Z`), AHEAD_DAYS))
+  return prisma.$queryRaw<HourlyRow[]>(Prisma.sql`
+    SELECT "storeId", "forecastDate", "hourBucket", "predictedOrders", "generatedAt"
+    FROM (
+      SELECT h."storeId", h."forecastDate", h."hourBucket", h."predictedOrders", h."generatedAt",
+             ROW_NUMBER() OVER (PARTITION BY h."storeId" ORDER BY h."generatedAt" DESC) AS rn
+      FROM "ForecastHourlyOrders" h
+      JOIN "Store" s ON s."id" = h."storeId"
+      WHERE h."storeId" IN (${Prisma.join(storeIds)})
+        AND s."accountId" = ${accountId}
+        AND h."forecastDate" >= ${todayKey}::date
+        AND h."forecastDate" <= ${last}::date
+    ) t
+    WHERE t.rn <= ${take}
+    ORDER BY "storeId", "generatedAt" DESC`)
+}
+
+/** The forecast's own explanation for the fortnight, newest generation first, `take` rows. */
+function readAttributionNewest(storeIds: string[], today: Date, take: number): Promise<AttributionRow[]> {
+  return prisma.forecastDailyRevenue.findMany({
+    where: {
+      storeId: { in: storeIds },
+      hourBucket: 0,
+      forecastDate: { gte: today, lte: addDays(today, AHEAD_DAYS) },
+      attribution: { not: Prisma.DbNull },
+    },
+    orderBy: { generatedAt: "desc" },
+    take,
+    select: { storeId: true, forecastDate: true, attribution: true },
+  })
+}
+
+/** `readAttributionNewest` for one store, for each of these stores, in one read. */
+function readAttributionNewestPerStore(accountId: string, storeIds: string[], todayKey: string, take: number): Promise<AttributionRow[]> {
+  const last = ymd(addDays(new Date(`${todayKey}T00:00:00.000Z`), AHEAD_DAYS))
+  return prisma.$queryRaw<AttributionRow[]>(Prisma.sql`
+    SELECT "storeId", "forecastDate", "attribution"
+    FROM (
+      SELECT f."storeId", f."forecastDate", f."attribution", f."generatedAt",
+             ROW_NUMBER() OVER (PARTITION BY f."storeId" ORDER BY f."generatedAt" DESC) AS rn
+      FROM "ForecastDailyRevenue" f
+      JOIN "Store" s ON s."id" = f."storeId"
+      WHERE f."storeId" IN (${Prisma.join(storeIds)})
+        AND s."accountId" = ${accountId}
+        AND f."hourBucket" = 0
+        AND f."forecastDate" >= ${todayKey}::date
+        AND f."forecastDate" <= ${last}::date
+        AND f."attribution" IS NOT NULL
+    ) t
+    WHERE t.rn <= ${take}
+    ORDER BY "storeId", "generatedAt" DESC`)
+}
+
+/**
  * One row per day, account-wide: hours worked and the statement's Net Sales
  * for the stores that worked it. See `foldSplhHistory` for the rules.
  */
@@ -806,8 +924,16 @@ async function loadSplhHistoryRows(
   from: Date,
   to: Date,
 ): Promise<SplhHistoryRow[]> {
+  // Hours are read for every store on the account and cut to this view's:
+  // Week ahead builds the all-stores view and one view per store, and each
+  // read the same days of the same table for its own stores (four reads for
+  // three stores). One store set means one `loadHarriPositionRows` group, so
+  // one read. A view's own rows are exactly the ones its own read returned.
+  const mine = new Set(storeIds)
   const [hourRows, pnl] = await Promise.all([
-    loadHarriPositionRows({ accountId, storeIds, startDate: from, endDate: to }).then(actualSecondsByStoreDay),
+    getAccountStoreRows(accountId)
+      .then((stores) => loadHarriPositionRows({ accountId, storeIds: stores.map((st) => st.id), startDate: from, endDate: to }))
+      .then((rows) => actualSecondsByStoreDay(rows.filter((r) => mine.has(r.storeId)))),
     getNetSalesByPeriod({ startDate: from, endDate: to, granularity: "daily" }),
   ])
   const net = new Map<string, number>()

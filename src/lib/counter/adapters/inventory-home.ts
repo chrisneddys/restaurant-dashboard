@@ -20,6 +20,7 @@ import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./cou
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import { loadStoreRows } from "@/lib/inventory/store-inventory-context"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -238,6 +239,13 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
     storeId,
     from: { countId: prev.id, at: prev.countedAt },
     to: { countId: cur.id, at: cur.countedAt },
+    // The store's finished-count lines and logged adjustments, as To order's
+    // draft already read them this request (`loadStoreRows`, one read for
+    // every store): the flow picks its two inventories and its stretch out
+    // of them instead of reading both again, store by store. The store is in
+    // the account: `latestTwoCounts` found its counts through
+    // `store: { accountId }`.
+    known: loadStoreRows(storeId),
   })
   const ingredient = new Map(items.map((i) => [i.canonicalIngredientId, i.canonicalIngredient]))
   const rows: MissingRow[] = []
