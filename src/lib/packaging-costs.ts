@@ -36,6 +36,15 @@ type PackagingCostOptions = {
   startDate?: string
   endDate?: string
   exampleLimit?: number
+  /**
+   * Whether to read the recent example orders (`examples`). Default true.
+   * The Counter page prints totals, containers and validation only, and these
+   * were the two heaviest reads of the load (whole order rows with their
+   * items and sub-items, filtered by a case-insensitive `contains`), so it
+   * passes false and gets `examples: []`. Nothing else changes: no figure is
+   * computed from the examples.
+   */
+  includeExamples?: boolean
 }
 
 const GROUPS = Object.keys(CONTAINER_GROUP_LABELS) as ContainerGroup[]
@@ -184,6 +193,8 @@ export async function getPackagingCostData(
     referenceTimeLocal: { gte: range.start, lte: range.end },
   }
 
+  const includeExamples = options.includeExamples ?? true
+
   const invoiceWhere = {
     accountId: options.accountId,
     invoiceDate: { not: null, gte: range.start, lte: range.end },
@@ -226,7 +237,9 @@ export async function getPackagingCostData(
       where: orderWhere,
       _count: { _all: true },
     }),
-    prisma.otterOrder.findMany({
+    !includeExamples
+      ? Promise.resolve([])
+      : prisma.otterOrder.findMany({
       where: {
         ...orderWhere,
         OR: [
@@ -260,7 +273,9 @@ export async function getPackagingCostData(
       orderBy: { referenceTimeLocal: "desc" },
       take: Math.max(1, Math.min(options.exampleLimit ?? 12, 18)),
     }),
-    prisma.otterOrder.findMany({
+    !includeExamples
+      ? Promise.resolve([])
+      : prisma.otterOrder.findMany({
       where: {
         ...orderWhere,
         OR: [

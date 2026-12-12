@@ -1,4 +1,6 @@
 import { getPackagingCostData } from "@/lib/packaging-costs"
+import { getAccountStoreRows } from "@/lib/account-stores"
+import { savedRangeRead } from "@/lib/counter/adapters/saved-range-read"
 import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
@@ -84,10 +86,22 @@ export interface PackagingInput {
 
 /* -- loading ---------------------------------------------------------- */
 
+/** What this page reads of the model: no examples, no per-mode table. */
+type PackagingFigures = Pick<PackagingCostData, "totals" | "containers" | "validation">
+
 interface Data {
-  d: PackagingCostData
+  d: PackagingFigures
   rangeLabel: string
 }
+
+/**
+ * The shape of the saved load. Bump it with any change to what
+ * `PackagingFigures` holds or means, so a deploy never hands new code a
+ * payload old code saved.
+ *
+ * 1: the first saved Packaging load.
+ */
+export const PACKAGING_SHAPE = 1
 
 /**
  * `getPackagingCostData` returns null when it cannot build the model at all —
@@ -97,19 +111,67 @@ interface Data {
  * question that has an answer.
  */
 
+/*
+ * ## Saved under the range's version
+ *
+ * The folded model (totals, containers, validation) is saved with
+ * `savedRangeRead`: the global generation plus one counter per day of the
+ * range. What it reads, who writes it, and what that moves:
+ *
+ *   DailyCogsItem          the COGS sweep (`withScopedWrites`, bumps the days
+ *                          it recomputed) -> day counters; a recompute outside
+ *                          the sweep -> generation
+ *   OtterOrder, -Item,     the hourly Otter sync (`withScopedWrites`, bumps the
+ *   -SubItem               days it wrote) -> day counters; the orders sync and
+ *                          the order-detail drain (hooked client, not scoped)
+ *                          -> generation
+ *   Invoice,               the invoice sync route and the invoice actions
+ *   InvoiceLineItem,       (hooked client, not scoped) -> generation
+ *   CanonicalIngredient
+ *   Store                  store settings -> generation
+ *
+ * The page has nothing the owner edits on it. A write the app never sees
+ * (SQL by hand, a script without the Upstash env) is bounded by the TTL: ten
+ * minutes for a range that includes today, six hours for a past one.
+ *
+ * The key carries the account, the store picked, the account's store set the
+ * model scopes to (`getAccountStoreRows`, the read `getPackagingCostData`
+ * itself makes, shared through React `cache`), and the range.
+ *
+ * The example orders are not read at all (`includeExamples: false`): the page
+ * never printed them, and they were the load's two heaviest reads.
+ */
 async function loadPackaging(input: PackagingInput): Promise<Data | null> {
   const { accountId, storeId, range } = input
   const { startDate, endDate } = toQueryBounds(range)
   const iso = (d: Date) => d.toISOString().slice(0, 10)
 
-  const d = await getPackagingCostData({
-    accountId,
-    ...(storeId ? { storeId } : {}),
-    startDate: iso(startDate),
-    endDate: iso(endDate),
-  })
+  const stores = (await getAccountStoreRows(accountId)).filter((s) => !storeId || s.id === storeId)
 
-  return d === null ? null : { d, rangeLabel: rangeLabel(range, "custom") }
+  const saved = await savedRangeRead(
+    `packaging:v${PACKAGING_SHAPE}`,
+    {
+      accountId,
+      storeId: storeId ?? null,
+      stores: stores.map((s) => s.id).sort(),
+      from: iso(startDate),
+      to: iso(endDate),
+    },
+    { from: startDate, to: endDate },
+    async (): Promise<{ d: PackagingFigures | null }> => {
+      const d = await getPackagingCostData({
+        accountId,
+        ...(storeId ? { storeId } : {}),
+        startDate: iso(startDate),
+        endDate: iso(endDate),
+        includeExamples: false,
+      })
+      // `cached` never stores a null, so the answer is wrapped.
+      return { d: d === null ? null : { totals: d.totals, containers: d.containers, validation: d.validation } }
+    },
+  )
+
+  return saved.d === null ? null : { d: saved.d, rangeLabel: rangeLabel(range, "custom") }
 }
 
 /* -- helpers ---------------------------------------------------------- */
@@ -214,7 +276,7 @@ function headlineOf({ d, rangeLabel: label }: Data): PackagingHeadline {
  * is none, the honest sentence names what is missing, and the dine-in share is
  * now the number itself rather than a judgement about it.
  */
-function containersNote(d: PackagingCostData): string {
+function containersNote(d: PackagingFigures): string {
   const measured = d.validation.filter((v) => v.utilizationPct !== null)
   const worst = [...measured].sort(
     (a, b) => (offBy(b.utilizationPct) ?? 0) - (offBy(a.utilizationPct) ?? 0),
