@@ -12,7 +12,8 @@ given there.
 |---|---|---|
 | 1 | Import `date-fns` by subpath | Done, #349 |
 | 2 | Load testing-library only where there is a DOM | Done, #349 |
-| 3 | Move the e2e job out of the merge gate, into its own workflow | To do |
+| 3 | Move the e2e job out of the merge gate, into its own workflow | Done, #350 |
+| 3b | Run typecheck, lint and Counter rules beside the unit tests, not before them | Done, #350 |
 | 4 | Remove the daily redeploy from `scripts/refresh-otter-jwt.ts` | To do; verify the fallback first (below) |
 | 5 | Run `prisma generate` once per Vercel build | To do |
 
@@ -25,6 +26,21 @@ Import went from 219 to 323s down to 91s and setup from 51 to 82s down to 17s
 themselves (83s) and starting jsdom (74s), which these two changes do not
 touch. The `web` job was 192s and 209s; e2e blocks nothing but is still
 waited for, which is change 3.
+
+## What the merge gate is
+
+Merge when these four checks pass: `Unit tests`, `Typecheck, hooks lint,
+Counter rules` and `ml` from `.github/workflows/ci.yml`, and `check` from
+`bundle-budget.yml`. They run side by side, so the gate takes as long as the
+slowest, which is the unit tests.
+
+`e2e` (`.github/workflows/e2e.yml`, "Browser tests") is not in the gate. It
+runs on the same PRs and reports, but it is `continue-on-error` and cannot
+fail, so do not wait for it. `gh pr checks <n> --watch` waits for everything,
+that job included; watch the four above instead.
+
+`main` has no branch protection, so none of this is enforced by GitHub. It is
+what people and agents wait for.
 
 ## What was measured (2026-12-11 and 12)
 
@@ -76,7 +92,15 @@ was not verified, and must be before the redeploy is removed.
    which file runs where. A node test that calls a DOM matcher now fails
    loudly, which is correct.
 3. **e2e in its own workflow.** It is report-only (`continue-on-error`), so
-   it cannot stop a merge, yet "CI is green" waits for it.
+   it cannot stop a merge, yet "CI is green" waited for it. If it is ever
+   made blocking, that is 2.5 minutes back on every merge: decide it, do not
+   drift into it.
+
+   **3b, added 2026-12-12: the unit tests get a job to themselves.** They
+   used to wait behind typecheck (9s), hooks lint (24s) and Counter rules in
+   one job. Those now run in `static`, beside them. One more job and one more
+   `npm ci`, on free runners. This is not sharding: the tests still run as
+   one readable job.
 4. **Drop the daily redeploy**, after the check above.
 5. **One `prisma generate` per Vercel build.** It runs in `postinstall` and
    again in `buildCommand`, about 3s each.
