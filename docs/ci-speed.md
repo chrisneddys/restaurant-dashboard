@@ -10,13 +10,20 @@ given there.
 
 | # | Change | Status |
 |---|---|---|
-| 1 | Import `date-fns` by subpath | Done (this change) |
-| 2 | Load testing-library only where there is a DOM | Done (this change) |
+| 1 | Import `date-fns` by subpath | Done, #349 |
+| 2 | Load testing-library only where there is a DOM | Done, #349 |
 | 3 | Move the e2e job out of the merge gate, into its own workflow | To do |
 | 4 | Remove the daily redeploy from `scripts/refresh-otter-jwt.ts` | To do; verify the fallback first (below) |
 | 5 | Run `prisma generate` once per Vercel build | To do |
 
 Update this table when one lands, with the CI timing before and after.
+
+**CI after 1 and 2 (#349, one run, 2026-12-12):** "Unit tests" 119s, against
+145 to 228s over the twelve runs before it. Import went from 219 to 323s down
+to 91s and setup from 51 to 82s down to 17s (summed across workers). The
+runner was a slow one: the tests bucket itself read 83s against the usual 62
+to 88s, so read 119s as the upper end. The `web` job was 192s; e2e still sets
+nothing but is waited for, which is change 3.
 
 ## What was measured (2026-12-11 and 12)
 
@@ -75,8 +82,8 @@ was not verified, and must be before the redeploy is removed.
 
 Measured locally for 1 and 2 together, same machine, four workers, back to
 back: 88.0s on `main`, 48.7s with both (import 159s to 47s, setup 48s to 10s,
-summed across workers). CI runs about twice as slow as that machine, so
-expect the test step near 85 to 110s. Record the real figure in the table.
+summed across workers). The CI figure is under the status table above; it came in a little above
+the 85 to 110s that was estimated from these.
 
 ## Decided against, and why
 
