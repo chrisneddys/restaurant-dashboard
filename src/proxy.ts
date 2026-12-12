@@ -308,7 +308,8 @@ export const config = {
     // stock pictures with nothing private in them (the food shots are the
     // public site's own). Running the sign-in check on each one cost a
     // function call per picture on every page view, and a cold one is most
-    // of a second on a phone, so they skip it like `icons/` does.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|api/tv/|tv-app/|tv$|[^/]+\\.(?:png|svg)$).*)",
+    // of a second on a phone, so they skip it like `icons/` does. `agents/`
+    // holds the four robot pictures on Monitoring › Agents, likewise stock.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|agents/|api/tv/|tv-app/|tv$|[^/]+\\.(?:png|svg)$).*)",
   ],
 }
