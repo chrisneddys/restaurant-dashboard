@@ -598,6 +598,20 @@ export function bumpDecisionsGeneration(): Promise<void> {
 }
 
 /**
+ * The Decisions counter alone, one GET, or null when Redis is not configured.
+ * For a saved read whose only unhooked input is an ML table (the Labor
+ * page's schedule reads, `staffing-curve.ts`), so the inventory counter and
+ * the LA date `decisionsVersion` carries do not retire it. Throws when the
+ * read fails; the caller then does not save.
+ */
+export async function decisionsGeneration(): Promise<string | null> {
+  const redis = getRedis()
+  if (!redis) return null
+  const value = await redis.get<number | string | null>(DEC_GEN_KEY)
+  return String(Number(value ?? 0) || 0)
+}
+
+/**
  * A Decisions load's version right now, one MGET, or null when Redis is not
  * configured (then nothing is saved).
  */
