@@ -5020,3 +5020,23 @@ button.setrow--pick.is-on { background: var(--accent-wash) }
 :where(dialog.ct-dialog){margin:0;padding:0;border:0;width:auto;height:auto;max-width:none;max-height:none;background:none;color:inherit;overflow:visible}
 dialog.ct-dialog:modal{overscroll-behavior:contain}
 dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:contain}
+
+/*
+ * The phone's store picker is thumb-sized (auto-found #355).
+ *
+ * `.mtop .st` draws 23px tall, and it is the control a reader touches on
+ * nearly every screen. Same repair as `.mdate`/`.mback`/`.mstep` above: an
+ * `::after` overlay grows the TOUCH area to 44px tall into `.mtop`'s padding,
+ * and the button the reader sees keeps its drawn size. Vertical only — the
+ * long-name ellipsis at 320px (PR #257) is untouched.
+ */
+.mtop .st { position: relative }
+.mtop .st::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 44px;
+}
