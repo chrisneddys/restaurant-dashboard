@@ -145,6 +145,38 @@ export async function sendPinEmail(e: PinEmail): Promise<SendResult> {
   return sendEmail({ to: [e.to], ...pinEmailContent(e) })
 }
 
+/**
+ * Several PIN emails in one Resend batch call (up to 100 per call), so
+ * "Email all PINs" is one request instead of one per person and stays under
+ * Resend's per-second limit. All or nothing: Resend accepts or refuses the
+ * whole batch.
+ */
+export async function sendPinEmails(list: PinEmail[]): Promise<SendResult> {
+  const key = process.env.RESEND_API_KEY
+  const from = process.env.CHECKS_EMAIL_FROM || process.env.EMAIL_FROM
+  if (!key || !from) return { ok: false, reason: "Email isn't set up for the dashboard yet" }
+  if (list.length === 0) return { ok: false, reason: "Nobody to send it to" }
+  try {
+    for (let i = 0; i < list.length; i += 100) {
+      const body = list.slice(i, i + 100).map((e) => ({ from, to: [e.to], ...pinEmailContent(e) }))
+      const res = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) {
+        const text = await res.text().catch(() => "")
+        console.warn(`[checks.email] Resend batch ${res.status}: ${text.slice(0, 200)}`)
+        return { ok: false, reason: "The email service refused the message" }
+      }
+    }
+    return { ok: true }
+  } catch (err) {
+    console.warn("[checks.email] batch send failed", err)
+    return { ok: false, reason: "Couldn't reach the email service" }
+  }
+}
+
 export function escapeEmailHtml(s: string): string {
   return escapeHtml(s)
 }
