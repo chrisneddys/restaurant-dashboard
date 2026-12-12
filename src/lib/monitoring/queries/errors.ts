@@ -4,14 +4,6 @@ import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { windowFromArg, truncLiteral, type TimeWindow } from "../time-range"
 
-export async function getRecentErrors(limit = 50) {
-  return prisma.errorEvent.findMany({
-    orderBy: { occurredAt: "desc" },
-    take: limit,
-    select: { id: true, occurredAt: true, source: true, route: true, status: true, message: true, stack: true },
-  })
-}
-
 export async function getErrorCount24h() {
   const since = new Date(Date.now() - 24 * 3600_000)
   return prisma.errorEvent.count({ where: { occurredAt: { gte: since } } })

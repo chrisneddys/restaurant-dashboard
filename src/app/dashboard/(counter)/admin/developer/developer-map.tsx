@@ -7,7 +7,7 @@ import type { ConnectionStatus, DeveloperMap, DeveloperMapConnection } from "@/l
 import { HUB, layoutMap, type PlacedGroup } from "./map-layout"
 
 /** What a status dot means, in words. Shown in the key under the map and on every card. */
-export const STATUS_WORDS: Record<ConnectionStatus, string> = {
+const STATUS_WORDS: Record<ConnectionStatus, string> = {
   ready: "Key set on this server",
   missing: "No key on this server",
   elsewhere: "Kept elsewhere",

@@ -375,10 +375,6 @@ export function getCacheSectionPromises(): StreamedSections<CacheSections> {
   }
 }
 
-export async function getCacheSections(): Promise<CacheSections> {
-  return awaitSections(getCacheSectionPromises())
-}
-
 /* ── Costs ────────────────────────────────────────────────────────────── */
 
 export interface CostsHeadline {

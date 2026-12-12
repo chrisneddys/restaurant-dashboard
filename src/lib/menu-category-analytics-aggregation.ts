@@ -18,7 +18,7 @@ export type ItemAggregateRow = CategoryAggregateRow & {
   itemName: string
 }
 
-export type ShapedMenuCategoryAnalytics = {
+type ShapedMenuCategoryAnalytics = {
   categories: MenuCategoryWithItems[]
   totals: {
     fpQuantitySold: number

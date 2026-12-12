@@ -22,7 +22,7 @@ export interface ConversionInputs {
   conversions: ConversionEntry[]
 }
 
-export type ConversionResult =
+type ConversionResult =
   | { ok: true; qtyInRecipeUnit: number }
   | { ok: false; reason: "invalid_qty" | "invalid_unit" | "missing_conversion"; fromUnit?: string; toUnit?: string }
 

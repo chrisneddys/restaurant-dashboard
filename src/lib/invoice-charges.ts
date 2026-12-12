@@ -27,7 +27,7 @@
  * Exact `productName` values that sit outside their invoice's printed
  * subtotal. Compared case-sensitively and whole — see the module note.
  */
-export const CHARGE_ROW_NAMES: readonly string[] = [
+const CHARGE_ROW_NAMES: readonly string[] = [
   "Fuel Charge",
   "Pallet Charge",
   "Miscellaneous Charge",
@@ -37,7 +37,7 @@ export const CHARGE_ROW_NAMES: readonly string[] = [
 const CHARGE_ROWS = new Set(CHARGE_ROW_NAMES)
 
 /** True when this line is a delivery surcharge printed below the subtotal. */
-export function isChargeRow(productName: string | null | undefined): boolean {
+function isChargeRow(productName: string | null | undefined): boolean {
   return productName != null && CHARGE_ROWS.has(productName)
 }
 
@@ -55,25 +55,6 @@ function readPrice(value: unknown): number | null {
   if (typeof value === "string" && value.trim() === "") return null
   const price = Number(value)
   return Number.isFinite(price) ? price : null
-}
-
-/**
- * Sum of the line prices that the printed subtotal is supposed to cover.
- *
- * Lines with no readable price are dropped rather than counted as zero — see
- * `readPrice`.
- */
-export function goodsSum(
-  lines: ReadonlyArray<{ productName: string; extendedPrice: unknown }>
-): number {
-  let total = 0
-  for (const line of lines) {
-    if (isChargeRow(line.productName)) continue
-    const price = readPrice(line.extendedPrice)
-    if (price === null) continue
-    total += price
-  }
-  return total
 }
 
 /** Lines that carry a readable price and are goods. */

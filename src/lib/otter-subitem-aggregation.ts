@@ -35,7 +35,7 @@ export type SubItemAggregateRow = {
   storeIds: string[]
 }
 
-export type SubItemMapping = {
+type SubItemMapping = {
   skuId: string
   recipeId: string
   recipeName: string

@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { packToppingMultiplierSql } from "@/lib/pack-toppings"
 import { prisma } from "@/lib/prisma"
 
-export interface AddOnUses {
+interface AddOnUses {
   /** Uses per mapped recipe id over the range. */
   byRecipe: Map<string, number>
   /** Uses rung on modifiers no recipe is mapped to, costed at nothing by COGS. */

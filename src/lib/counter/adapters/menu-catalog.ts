@@ -7,7 +7,6 @@ import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { getItemEconomics, type ItemEconomics } from "@/lib/counter/item-economics"
 import { buildCatalogPlain, type CatalogPlain } from "@/lib/counter/catalog-plain"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -194,7 +193,7 @@ export interface MenuCatalogSections {
   proposals: SectionData<CatalogProposals>
 }
 
-export interface MenuCatalogInput {
+interface MenuCatalogInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -745,8 +744,3 @@ export function proposalsOf(
   }
 }
 
-export async function getMenuCatalogSections(
-  input: MenuCatalogInput,
-): Promise<MenuCatalogSections> {
-  return awaitSections(getMenuCatalogSectionPromises(input))
-}

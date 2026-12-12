@@ -88,11 +88,11 @@ export interface AlertInboxData {
   stores: Array<{ id: string; name: string }>
 }
 
-export type AlertInboxResult =
+type AlertInboxResult =
   | { ok: true; data: AlertInboxData }
   | { ok: false; error: "unauthorized" }
 
-export interface AlertInboxFilters {
+interface AlertInboxFilters {
   storeId?: string | null
   severity?: AlertSeverity | null
   source?: AlertSource | null
@@ -240,7 +240,7 @@ export async function getAlertInbox(
   }
 }
 
-export type AlertActionResult =
+type AlertActionResult =
   | { ok: true }
   | { ok: false; error: "unauthorized" | "not_found" | "not_in_account" }
 
@@ -345,27 +345,6 @@ export async function dismissAlert(input: {
 }
 
 /**
- * Open-alert count for the topbar dispatch strip. Never throws — a failure
- * yields null and the caller omits the badge rather than showing a fake zero.
- */
-export async function getOpenAlertCount(): Promise<number | null> {
-  try {
-    const session = await getSession()
-    if (!session?.user || !hasOwnerAccess(session.user.role)) return null
-    return await prisma.alert.count({
-      where: {
-        store: { accountId: session.user.accountId, isActive: true },
-        status: "OPEN",
-        occurredOn: { gte: anomalyHorizon() },
-      },
-    })
-  } catch (error) {
-    console.error("getOpenAlertCount error:", error)
-    return null
-  }
-}
-
-/**
  * What "Clear all" on Needs you clears.
  *
  * `ids` — the desk passes the alerts behind the rows it is showing, so the
@@ -381,7 +360,7 @@ export interface ClearAlertsScope {
   search?: string
 }
 
-export type ClearAlertsResult =
+type ClearAlertsResult =
   | { ok: true; ids: string[]; at: string }
   | { ok: false; error: "unauthorized" }
 

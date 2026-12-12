@@ -7,7 +7,6 @@ import { unstable_cache } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows, getAccountStores } from "@/lib/account-stores"
 import { Prisma } from "@/generated/prisma/client"
-import { persistOrderItems } from "@/lib/otter-orders-sync"
 import { HOUSE_PLATFORMS } from "@/lib/counter/channel-mix"
 import {
   fulfillmentKind,
@@ -40,7 +39,7 @@ const getPlatformsForAccount = unstable_cache(
   { revalidate: 3600, tags: ["order-platforms"] }
 )
 
-export type OrderListFilters = {
+type OrderListFilters = {
   storeId?: string | null
   platform?: string | null
   /**
@@ -573,12 +572,6 @@ export type OrderDetail = {
   }>
 }
 
-export async function getOrderDetail(
-  orderId: string
-): Promise<OrderDetail | null> {
-  return (await getOrderDetailWithStoreId(orderId))?.order ?? null
-}
-
 /**
  * `getOrderDetail`, and the id of the store the order belongs to, from the
  * one read. `OrderDetail` carries the store's NAME; a caller that needs the id
@@ -641,44 +634,3 @@ export async function getOrderDetailWithStoreId(
   return { order: detail, storeId: order.storeId }
 }
 
-/**
- * Force a re-fetch of OrderDetails from Otter GraphQL for a single order.
- * Useful on the detail page when details are missing or look stale.
- */
-export async function refetchOrderDetail(
-  orderId: string
-): Promise<{ ok: boolean; message?: string }> {
-  const session = await getSession()
-  if (!session?.user) return { ok: false, message: "Unauthorized" }
-
-  const order = await prisma.otterOrder.findFirst({
-    where: { id: orderId, store: { accountId: session.user.accountId } },
-    select: { id: true, otterOrderId: true },
-  })
-  if (!order) return { ok: false, message: "Not found" }
-
-  const { fetchOrderDetails } = await import("@/lib/otter")
-  try {
-    const details = await fetchOrderDetails(order.otterOrderId)
-    if (!details) return { ok: false, message: "Otter returned no details" }
-
-    await prisma.$transaction(async (tx) => {
-      await persistOrderItems(tx, order.id, details.items)
-      await tx.otterOrder.update({
-        where: { id: order.id },
-        data: {
-          detailsFetchedAt: new Date(),
-          customerName: details.details.customerName,
-          fulfillmentMode: details.details.fulfillmentMode ?? undefined,
-        },
-      })
-    })
-
-    return { ok: true }
-  } catch (err) {
-    return {
-      ok: false,
-      message: err instanceof Error ? err.message : "Refetch failed",
-    }
-  }
-}

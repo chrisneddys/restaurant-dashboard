@@ -116,7 +116,7 @@ export function pickHalalBeefs<T extends { name: string; recipeUnit: string | nu
  * per unit. Either beef or a price missing means `prices` is null and the
  * premium is $0 — an unpriced swap must not crash the day's costing.
  */
-export async function halalPremiumPerUse(
+async function halalPremiumPerUse(
   parent: RecipeCostResult,
   prices: HalalBeefPrices | null,
   costFor: (recipeId: string) => Promise<RecipeCostResult | null>
@@ -171,7 +171,7 @@ export async function removalCreditPerUse(
   return 0
 }
 
-export type ComputedRow = {
+type ComputedRow = {
   storeId: string
   date: Date
   itemName: string
@@ -452,7 +452,7 @@ async function recomputeDailyCogsForDay(input: {
 }
 
 /** Shape of one order sub-item row as fetched for modifier bucketing. */
-export type SubItemUsageRow = {
+type SubItemUsageRow = {
   skuId: string | null
   name: string
   quantity: number | null

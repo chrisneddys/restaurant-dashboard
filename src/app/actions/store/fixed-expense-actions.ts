@@ -11,7 +11,7 @@ import { invalidateOwnerStoreCache } from "@/lib/chat/owner-scope"
 import { bustTags } from "@/lib/cache/cached"
 import { ExpenseFrequency } from "@/generated/prisma/client"
 
-export type StoreFixedExpenseDTO = {
+type StoreFixedExpenseDTO = {
   id: string
   label: string
   amount: number

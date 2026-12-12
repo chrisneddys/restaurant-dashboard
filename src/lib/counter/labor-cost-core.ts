@@ -53,7 +53,7 @@ export function payrollTaxRateOf(v: number | null | undefined): number {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0
 }
 
-export type LaborSource = "daily" | "positions"
+type LaborSource = "daily" | "positions"
 
 export interface LaborDayCost {
   /**
@@ -90,14 +90,14 @@ export function combineLaborDay(
   return null
 }
 
-export interface DailyLaborRow {
+interface DailyLaborRow {
   storeId: string
   /** `YYYY-MM-DD`. */
   day: string
   actualCost: number | null
 }
 
-export interface PositionLaborRow {
+interface PositionLaborRow {
   storeId: string
   /** `YYYY-MM-DD`. */
   day: string

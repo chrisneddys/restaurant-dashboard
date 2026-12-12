@@ -46,7 +46,7 @@ export function ItemRow({
   )
 }
 
-export type Room = { area: string; label: string; total: number; done: number }
+type Room = { area: string; label: string; total: number; done: number }
 
 /** The rooms on the list, in list order, with how much of each is counted. */
 export function roomsOf(items: CrewCountItem[], saved: Record<string, number[]>): Room[] {

@@ -56,7 +56,7 @@ import { bstat, bwords, isJudged, type Reference } from "@/lib/counter/bullet-st
  *
  * `Section` is the sole state renderer (R3).
  */
-export interface HeadFigure {
+interface HeadFigure {
   /** `.k` — what the figure is. Upper-cased by the ported rule. */
   label: string
   /** `.v` — pre-formatted. Formatting belongs to `@/lib/counter/format`. */

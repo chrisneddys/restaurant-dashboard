@@ -4,7 +4,7 @@ import { titleCase } from "@/lib/counter/format"
  * The words for a `ReviewReason.kind` (`src/lib/invoice-sanity.ts`), in one
  * place so the Needs you queue and the invoice page name a reason the same way.
  */
-export const REASON_LABEL: Record<string, string> = {
+const REASON_LABEL: Record<string, string> = {
   no_lines: "Nothing was extracted",
   total_reconciliation: "The lines do not sum to the subtotal",
   line_math: "A line's arithmetic does not hold",

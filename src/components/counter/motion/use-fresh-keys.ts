@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useReducedMotion } from "./use-reduced-motion"
 
 /** How long a row that arrived after first paint wears its mark. */
-export const FRESH_MS = 1500
+const FRESH_MS = 1500
 
 const SEP = "\n"
 

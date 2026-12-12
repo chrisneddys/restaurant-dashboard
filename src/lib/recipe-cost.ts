@@ -230,7 +230,7 @@ export function computeIngredientLineCost(args: {
 /* -- the walk --------------------------------------------------------- */
 
 /** One recipe as the walk needs it, however it was fetched. */
-export type RecipeRowForCost = {
+type RecipeRowForCost = {
   id: string
   itemName: string
   servingSize: number
@@ -269,7 +269,7 @@ type WalkIO = {
 }
 
 /** The `select` both fetch paths use, so neither can drift from the other. */
-export const RECIPE_COST_SELECT = {
+const RECIPE_COST_SELECT = {
   id: true,
   itemName: true,
   servingSize: true,

@@ -22,7 +22,7 @@
 const FILE_RETURN_TOOL = "fileReturn"
 
 /** The two fields of a finished step this reads, structurally. */
-export interface StopStep {
+interface StopStep {
   text: string
   toolResults: ReadonlyArray<{ toolName: string }>
 }

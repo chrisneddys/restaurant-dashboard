@@ -6,14 +6,13 @@ import { count, money, pct, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { PORTION_UNIT_LABEL, unitsCompatibleWith } from "@/lib/unit-conversion"
-import type { CostBand, FigureProps, MoneyLine, Row } from "@/components/counter"
+import type { CostBand, FigureProps, MoneyLine } from "@/components/counter"
 
 /**
  * One recipe — `P.recipe` (`docs/counter/counter-prototype.html:6151`).
@@ -245,7 +244,7 @@ export interface RecipeSections {
   trend: SectionData<RecipeTrend>
 }
 
-export interface RecipeInput {
+interface RecipeInput {
   recipeId: string
   storeId: string | null
   accountId: string
@@ -585,16 +584,6 @@ function ageOf(date: Date | null | undefined, today: Date): { days: number; labe
     label: days === 0 ? "today" : days === 1 ? "yesterday" : `${count(days)} days ago`,
   }
 }
-
-/**
- * A price older than this is called out on the line.
- *
- * Not a hard error and not a threshold anybody can act on directly — it is the
- * point past which "$6.20 / gal" stops being a fact about this week. Recipes
- * showed a vendor, a part number and a price with no date at all, so an owner
- * had no way to tell a figure invoiced on Tuesday from one invoiced in March.
- */
-const STALE_PRICE_DAYS = 45
 
 /** One short phrase naming what is wrong with a line, for the row itself. */
 function whyMissing(l: RecipeCostLine): string | null {
@@ -1149,6 +1138,3 @@ export function getRecipeSectionPromises(input: RecipeInput): StreamedSections<R
   }
 }
 
-export async function getRecipeSections(input: RecipeInput): Promise<RecipeSections> {
-  return awaitSections(getRecipeSectionPromises(input))
-}

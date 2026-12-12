@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma"
 import { monthlyCostForDays } from "@/lib/pnl"
 import { count, money, pct, plural, pluralWord, titleCase } from "@/lib/counter/format"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -112,7 +111,7 @@ export interface StoresSections {
   work: SectionData<StoresWork>
 }
 
-export interface StoresInput {
+interface StoresInput {
   accountId: string
 }
 
@@ -553,10 +552,6 @@ export function getStoresSectionPromises(
   return { headline: s(headlineOf), table: s(tableOf), work: s(workOf) }
 }
 
-export async function getStoresSections(input: StoresInput): Promise<StoresSections> {
-  return awaitSections(getStoresSectionPromises(input))
-}
-
 /* ── One store's file ─────────────────────────────────────────────────── */
 
 export interface StoreFileHead {
@@ -663,7 +658,7 @@ export interface StoreFileExpenses {
 }
 
 /** An editrow pair: a name, and the figure the owner typed. */
-export interface StoreFileRate {
+interface StoreFileRate {
   key: string
   label: string
   value: string
@@ -722,7 +717,7 @@ export interface StoreFileSections {
   editable: SectionData<StoreFileEditable>
 }
 
-export interface StoreFileInput {
+interface StoreFileInput {
   storeId: string
   accountId: string
   /**
@@ -1180,8 +1175,3 @@ function expensesMonthly(store: StoreFileRow): number {
   return store.expenses.reduce((sum, e) => sum + e.monthly, 0)
 }
 
-export async function getStoreFileSections(
-  input: StoreFileInput,
-): Promise<StoreFileSections> {
-  return awaitSections(getStoreFileSectionPromises(input))
-}

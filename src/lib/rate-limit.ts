@@ -233,7 +233,7 @@ export async function isOverLimitKey(key: string, config: RateLimitConfig): Prom
  * - `over`: counted, and past the limit.
  * - `unavailable`: Redis is set up and did not answer, so nothing was counted.
  */
-export type AttemptCharge = "allowed" | "over" | "unavailable"
+type AttemptCharge = "allowed" | "over" | "unavailable"
 
 /** Either Upstash setting present means this deployment is meant to count in Redis. */
 function redisIsSetUp(): boolean {

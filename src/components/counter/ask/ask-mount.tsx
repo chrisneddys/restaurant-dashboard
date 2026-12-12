@@ -32,7 +32,7 @@ import { useAsk } from "@/lib/counter/use-ask"
  * same pattern the chat drawer already uses in
  * `src/components/chat/chat-drawer-client.tsx`.
  */
-export type AskMountProps = Omit<
+type AskMountProps = Omit<
   ComponentProps<typeof AskSurface>,
   "onSubmit" | "askState" | "onAskBack" | "onStop"
 >

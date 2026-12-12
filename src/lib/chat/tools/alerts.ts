@@ -69,7 +69,7 @@ const params = z
   })
   .strict()
 
-export type AlertChatRow = {
+type AlertChatRow = {
   source: string
   target: string
   /** Menu-item sku, ingredient id or vendor id. Null for store-wide signals. */
@@ -84,7 +84,7 @@ export type AlertChatRow = {
   storeName: string
 }
 
-export type AlertsChatResult = {
+type AlertsChatResult = {
   alerts: AlertChatRow[]
   /** Counts across the whole matching set, not just the returned page. */
   counts: { critical: number; watch: number; info: number; total: number }

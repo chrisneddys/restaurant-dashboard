@@ -39,7 +39,6 @@ import {
 } from "@/lib/counter/date-range"
 import type { ChartSeries, ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -192,10 +191,10 @@ import type { DeltaTone, FigureProps, MListRow, TagTone, Tone } from "@/componen
 /* ── The shapes the pages' primitives render ──────────────────────────── */
 
 /** One strip cell, exactly `Figure`'s props — the same alias every Counter adapter uses. */
-export type StripCell = FigureProps
+type StripCell = FigureProps
 
 /** A chart, as `chart-geometry` specifies it. `fmt` is the page's — a function cannot cross the RSC boundary. */
-export type ChartData = ChartSpec
+type ChartData = ChartSpec
 
 /**
  * The verdict beside the lead figure — `Say`'s three props.
@@ -205,7 +204,7 @@ export type ChartData = ChartSpec
  * that carries it, which figure that is is a judgement about the data, and an
  * adapter is a server module that writes prose and never markup.
  */
-export interface CogsVerdict {
+interface CogsVerdict {
   tone: Tone
   headline: string
   body: ReadingSegment[]
@@ -342,7 +341,7 @@ export interface StoreCogsSections {
   worst: SectionData<WorstSection>
 }
 
-export interface CogsSectionsInput {
+interface CogsSectionsInput {
   range: DateRange
   /** `null` = every store on the account. */
   storeId: string | null
@@ -1567,15 +1566,6 @@ export function getCogsSectionPromises(
   }
 }
 
-/**
- * The same five sections, awaited. `awaitSections` over the streaming variant
- * rather than a second body — two implementations of "what is in the strip"
- * is how two surfaces come to print two different numbers for one week.
- */
-export async function getCogsSections(input: CogsSectionsInput): Promise<CogsSections> {
-  return awaitSections(getCogsSectionPromises(input))
-}
-
 /* ── The store page ───────────────────────────────────────────────────── */
 
 /**
@@ -1635,8 +1625,3 @@ export function getStoreCogsSectionPromises(
   }
 }
 
-export async function getStoreCogsSections(
-  input: CogsSectionsInput,
-): Promise<StoreCogsSections> {
-  return awaitSections(getStoreCogsSectionPromises(input))
-}

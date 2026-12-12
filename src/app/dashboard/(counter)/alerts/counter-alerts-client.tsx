@@ -34,7 +34,7 @@ import type {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { closeAlertRow } from "@/lib/counter/actions/alert"
 import { clearQuestion, useClearAlerts } from "@/lib/counter/use-clear-alerts"
-import type { AlertSeverity, AlertSource, AlertStatus } from "@/generated/prisma/client"
+import type { AlertSeverity, AlertSource } from "@/generated/prisma/client"
 
 /**
  * Counter Needs-you — "Open right now", the desk surface (`P.alerts.desk`,
@@ -99,7 +99,7 @@ import type { AlertSeverity, AlertSource, AlertStatus } from "@/generated/prisma
  *   `href`, so an inert row cannot advertise a click that does nothing.
  * - **An `.empty` state, in any segment.** See the adapter's note on `table`.
  */
-export type CounterAlertsSections = SectionSources<AlertsSections>
+type CounterAlertsSections = SectionSources<AlertsSections>
 
 /** See `counter-orders-client.tsx` — the box holds the keystrokes, the URL
  *  holds the filter, and this is how long the first waits to become the second. */

@@ -30,11 +30,3 @@ export function Fold({
   )
 }
 
-/** Opens the fold with this id and brings it into view. */
-export function openFold(id: string) {
-  const el = document.getElementById(id)
-  if (!(el instanceof HTMLDetailsElement)) return
-  el.open = true
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
-}

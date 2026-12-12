@@ -32,7 +32,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const round1 = (n: number) => Math.round(n * 10) / 10
 const orNull = (n: number | null, f: (n: number) => number) => (n === null ? null : f(n))
 
-export type LaborActualsResult = {
+type LaborActualsResult = {
   storeId: string | null
   from: string
   to: string

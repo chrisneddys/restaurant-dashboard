@@ -119,7 +119,7 @@ export type ShelfLine = {
   last: { day: string; typed: string } | null
 }
 
-export type LastCount = {
+type LastCount = {
   day: string
   ago: string
   stale: boolean
@@ -161,7 +161,7 @@ export type SwitcherData = {
   total: number | null
 }
 
-export type ShelfData = SwitcherData & {
+type ShelfData = SwitcherData & {
   /** "all", or the id of the store shown. */
   view: string
   /** Every store on "all", otherwise the one shown. */
@@ -176,7 +176,7 @@ export type ShelfData = SwitcherData & {
   countedSay: string
 }
 
-export type ShelfSections = { shelf: SectionData<ShelfData | null> }
+type ShelfSections = { shelf: SectionData<ShelfData | null> }
 
 export type CountLine = {
   canonicalIngredientId: string

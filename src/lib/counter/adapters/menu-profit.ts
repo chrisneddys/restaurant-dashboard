@@ -9,7 +9,6 @@ import { dayCount, toQueryBounds, type DateRange } from "@/lib/counter/date-rang
 import { getSalesAndCogsRow } from "@/app/actions/store/pnl-actions"
 import { getScopedStores } from "@/lib/account-stores"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -147,7 +146,7 @@ export interface MenuProfitSections {
   ledger: SectionData<LedgerSection>
 }
 
-export interface MenuProfitInput {
+interface MenuProfitInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -596,8 +595,3 @@ export function getMenuProfitSectionPromises(
   }
 }
 
-export async function getMenuProfitSections(
-  input: MenuProfitInput,
-): Promise<MenuProfitSections> {
-  return awaitSections(getMenuProfitSectionPromises(input))
-}

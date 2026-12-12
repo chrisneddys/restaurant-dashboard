@@ -3,7 +3,7 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-export interface MedianLeadDaysResult {
+interface MedianLeadDaysResult {
   sampleSize: number
   medianLeadDays: number | null
 }
@@ -49,7 +49,7 @@ export function computeMedianLeadDaysFromInvoices(
 const DEFAULT_FALLBACK_LEAD_DAYS = 3
 const MIN_TRUSTED_SAMPLE_SIZE = 3
 
-export interface RecomputeLeadTimesResult {
+interface RecomputeLeadTimesResult {
   vendorsProcessed: number
   vendorsWithSignal: number
   rowsUpserted: number

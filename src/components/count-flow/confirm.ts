@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react"
 export const CONFIRM_MS = 700
 
 /** Not asked yet; asked but too fresh to answer; ready for the confirming tap. */
-export type ConfirmState = "off" | "wait" | "ready"
+type ConfirmState = "off" | "wait" | "ready"
 
 /**
  * THE ONE PLACE every two-step confirmation on the inventory screens goes

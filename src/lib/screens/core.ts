@@ -125,17 +125,13 @@ export function drawsFullHd(device: string | null | undefined): boolean {
 }
 
 /** Accepted uploads. */
-export const SCREEN_MEDIA_TYPES = {
+const SCREEN_MEDIA_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
 } as const
 
-export type ScreenMediaType = keyof typeof SCREEN_MEDIA_TYPES
-
-export function isScreenMediaType(t: string): t is ScreenMediaType {
-  return Object.hasOwn(SCREEN_MEDIA_TYPES, t)
-}
+type ScreenMediaType = keyof typeof SCREEN_MEDIA_TYPES
 
 /** What the bytes really are, whatever the browser called them. */
 export function sniffImage(b: Uint8Array): ScreenMediaType | null {

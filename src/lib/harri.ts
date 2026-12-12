@@ -338,7 +338,7 @@ export type HarriLaborCategoriesResponse = {
   date: string
 }
 
-export type HarriPositionCost = {
+type HarriPositionCost = {
   bonus_amount?: number
   net_amount?: number
   overtime_amount?: number
@@ -350,7 +350,7 @@ export type HarriPositionCost = {
   holiday_accruals_amount?: number
 }
 
-export type HarriHourlyPosition = {
+type HarriHourlyPosition = {
   cost: HarriPositionCost
   total_shift_count: number
   total_shift_weights: number
@@ -359,7 +359,7 @@ export type HarriHourlyPosition = {
   total_labor: number
 }
 
-export type HarriSalariedPosition = {
+type HarriSalariedPosition = {
   total_shift_count: number
   user_ids: number[]
   actual_seconds: number
@@ -367,7 +367,7 @@ export type HarriSalariedPosition = {
   total_labor: number
 }
 
-export type HarriPosition = {
+type HarriPosition = {
   code: string
   name: string
   hourly?: HarriHourlyPosition
@@ -399,7 +399,7 @@ export type HarriAlert = {
 export type HarriAlertsResponse = { alerts: HarriAlert[] }
 
 // Cents → dollars at the persistence layer.
-export const CENTS_TO_USD = 100
+const CENTS_TO_USD = 100
 
 /** Convert Harri's native cents value (sometimes a fraction) to USD. Returns null for null/undefined. */
 export function harriCentsToUSD(v: number | null | undefined): number | null {

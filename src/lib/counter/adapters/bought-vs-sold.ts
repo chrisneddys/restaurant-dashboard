@@ -90,7 +90,7 @@ export type BvsView = {
   gaps: Array<{ storeId: string | null; kind: "bills" | "orders" | "sizes"; text: string; store: string; items: string[] }>
 }
 
-export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
+type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })

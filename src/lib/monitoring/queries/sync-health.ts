@@ -6,7 +6,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { JOB_SCHEDULES, isOverdue } from "../job-schedules"
 
-export type SyncRow = {
+type SyncRow = {
   jobName: string
   lastRunAt: Date | null
   status: "RUNNING" | "SUCCESS" | "FAILURE" | "PARTIAL" | null
@@ -62,7 +62,7 @@ export async function getSyncs(storeId?: string | null): Promise<SyncRow[]> {
 // getStaleStores flags stores whose Otter sync hasn't completed recently.
 // ───────────────────────────────────────────────────────────────────────
 
-export type StoreSyncCell = {
+type StoreSyncCell = {
   storeId: string
   jobName: string
   lastRunAt: Date | null
@@ -74,13 +74,13 @@ export type StoreSyncCell = {
   flagReason: string | null
 }
 
-export type StoreSyncGridStore = {
+type StoreSyncGridStore = {
   storeId: string
   storeName: string
   isActive: boolean
 }
 
-export type StoreSyncGrid = {
+type StoreSyncGrid = {
   stores: StoreSyncGridStore[]
   jobNames: string[]
   /** Keyed by `${storeId}|${jobName}`. */
@@ -174,7 +174,7 @@ export async function getSyncsByStore(): Promise<StoreSyncGrid> {
   }
 }
 
-export type PendingDetailsRow = {
+type PendingDetailsRow = {
   storeId: string
   storeName: string
   pending: number
@@ -224,7 +224,7 @@ export async function getPendingOrderDetails(): Promise<PendingDetailsRow[]> {
   })
 }
 
-export type StaleStoreRow = {
+type StaleStoreRow = {
   storeId: string
   storeName: string
   lastSyncAt: Date | null

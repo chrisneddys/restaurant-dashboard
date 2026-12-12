@@ -15,14 +15,14 @@ const breakdownParams = z
   })
   .strict()
 
-export type StoreBreakdownPlatformRow = {
+type StoreBreakdownPlatformRow = {
   platform: string
   gross: number
   net: number
   count: number
 }
 
-export type StoreBreakdownRow = {
+type StoreBreakdownRow = {
   storeId: string
   storeName: string
   gross: number
@@ -130,7 +130,7 @@ const operationalParams = z
   })
   .strict()
 
-export type OperationalCostRow = {
+type OperationalCostRow = {
   storeId: string
   storeName: string
   fixedMonthlyLabor: number | null

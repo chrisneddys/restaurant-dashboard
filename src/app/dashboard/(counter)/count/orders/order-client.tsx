@@ -7,8 +7,22 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { OrderSections } from "@/lib/counter/adapters/inventory-home"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import {
-  ALL, daysLeftSay, orderDoubt, daysLeftShare, orderDoubtSay, orderFigure, orderFromSay, orderSay, orderText, orderTotals, orderUnsizedSay, orderWhereSay, qtySay, usd, vendorWhen,
-  type OrderBoard, type OrderStore,
+  ALL,
+  daysLeftSay,
+  daysLeftShare,
+  orderDoubtSay,
+  orderFigure,
+  orderFromSay,
+  orderSay,
+  orderText,
+  orderTotals,
+  orderUnsizedSay,
+  orderWhereSay,
+  qtySay,
+  usd,
+  vendorWhen,
+  type OrderBoard,
+  type OrderStore,
 } from "@/lib/counter/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { Chevron, FigureSkeleton, HOME, Icon, Photo, Pill, Rise, Screen, ScreenSays, useInv, useStore } from "../inventory-ui"

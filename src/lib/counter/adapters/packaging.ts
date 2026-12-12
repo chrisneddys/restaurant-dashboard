@@ -2,7 +2,6 @@ import { getPackagingCostData } from "@/lib/packaging-costs"
 import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -76,7 +75,7 @@ export interface PackagingSections {
   work: SectionData<PackagingWork>
 }
 
-export interface PackagingInput {
+interface PackagingInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -382,6 +381,3 @@ export function getPackagingSectionPromises(
   }
 }
 
-export async function getPackagingSections(input: PackagingInput): Promise<PackagingSections> {
-  return awaitSections(getPackagingSectionPromises(input))
-}

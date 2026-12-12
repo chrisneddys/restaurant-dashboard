@@ -10,7 +10,6 @@ import { count, money, pct, plural, titleCase } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -92,7 +91,7 @@ export interface ProductUsageSections {
   work: SectionData<UsageWork>
 }
 
-export interface ProductUsageInput {
+interface ProductUsageInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -583,8 +582,3 @@ export function getProductUsageSectionPromises(
   }
 }
 
-export async function getProductUsageSections(
-  input: ProductUsageInput,
-): Promise<ProductUsageSections> {
-  return awaitSections(getProductUsageSectionPromises(input))
-}

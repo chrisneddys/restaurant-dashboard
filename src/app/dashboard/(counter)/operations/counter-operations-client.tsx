@@ -30,7 +30,7 @@ import type { OperationsSections } from "@/lib/counter/adapters/operations"
  * have no source, and what replaces them is the reason: how many areas are
  * still being touched, and how many counts were started and left.
  */
-export type CounterOperationsSections = SectionSources<OperationsSections>
+type CounterOperationsSections = SectionSources<OperationsSections>
 
 const AREA_COLUMNS: Column[] = [
   { key: "area", label: "Area" },

@@ -9,7 +9,7 @@ import type {
 } from "@/lib/counter/adapters/stock-counts"
 
 /** What a box is doing since it was last touched. */
-export type SaveState = "saving" | "ok" | "failed"
+type SaveState = "saving" | "ok" | "failed"
 
 /**
  * Typing a count, once — for the desk's table and the phone's list alike.

@@ -70,7 +70,7 @@ export function mergeAttributions(list: Attribution[]): Attribution | null {
   return { base, groups: order.map((label) => ({ label, value: byLabel.get(label)! })) }
 }
 
-export interface WaterfallBar {
+interface WaterfallBar {
   label: string
   value: number
   /** Fraction of the chart width this bar's magnitude occupies, 0–1. */
@@ -80,7 +80,7 @@ export interface WaterfallBar {
   direction: "up" | "down"
 }
 
-export interface Waterfall {
+interface Waterfall {
   base: number
   basePct: number
   total: number
@@ -138,7 +138,7 @@ export function buildWaterfall(
   return { base: a.base, basePct: Math.min(1, a.base / scale), total, bars }
 }
 
-export interface IntervalReading {
+interface IntervalReading {
   /** Where the actual sits on the p10→p90 track, 0–1, clamped. */
   markPct: number
   /** Where the point forecast sits on the same track, 0–1. */

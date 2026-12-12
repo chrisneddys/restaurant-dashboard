@@ -30,7 +30,7 @@ import { NAV_GROUPS, type NavGroup } from "./nav"
  * route segment, so an admin page added later is hidden by the rule that gates
  * it with nothing to remember.
  */
-export const DEVELOPER_ONLY_SEGMENT = "/dashboard/admin"
+const DEVELOPER_ONLY_SEGMENT = "/dashboard/admin"
 
 /**
  * `NAV_GROUPS`, with anything this reader cannot open removed — and with any

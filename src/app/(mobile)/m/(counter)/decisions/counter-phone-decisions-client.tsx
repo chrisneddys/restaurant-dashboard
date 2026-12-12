@@ -18,7 +18,7 @@ import {
 } from "@/components/counter"
 import { PHONE_ALERT_TABS } from "@/lib/counter/nav"
 import { readCounterParams } from "@/lib/counter/url-state"
-import type { DecisionsSections, PhoneQueue } from "@/lib/counter/adapters/decisions"
+import type { PhoneQueue } from "@/lib/counter/adapters/decisions"
 import { recordDecision } from "@/lib/counter/actions/decision"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 

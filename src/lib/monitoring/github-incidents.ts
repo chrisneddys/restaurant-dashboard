@@ -4,7 +4,7 @@ export type IncidentIssue = {
   labels?: Array<string | { name?: string | null }>
 }
 
-export type IncidentIssueBodyInput = {
+type IncidentIssueBodyInput = {
   workflowName: string
   runUrl: string
   startedAt: string
@@ -14,7 +14,7 @@ export type IncidentIssueBodyInput = {
   maxLogLines?: number
 }
 
-export type CronFailureSummaryInput = {
+type CronFailureSummaryInput = {
   command: string
   exitCode: string | number
   httpStatus?: string | number | null

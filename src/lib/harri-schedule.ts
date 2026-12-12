@@ -15,7 +15,7 @@
 
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
 
-export interface HarriShiftRow {
+interface HarriShiftRow {
   harriShiftId: number
   date: Date
   weekStart: Date

@@ -12,7 +12,7 @@
  * (which must not trust the client). Pure: no Prisma, no session.
  */
 
-export type RatePercentResult =
+type RatePercentResult =
   | { ok: true; /** Percent 0..100, or null for a cleared optional rate. */ value: number | null }
   | { ok: false; error: string }
 

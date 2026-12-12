@@ -23,10 +23,10 @@ import type { Enough } from "@/lib/counter/adapters/item-flow"
 export const ALL = ALL_STORES_SCOPE
 
 /** How far a figure can be trusted. "sure" draws no tag. */
-export type Sure = "sure" | "rough" | "cant"
+type Sure = "sure" | "rough" | "cant"
 export const SURE_WORDS: Record<Exclude<Sure, "sure">, string> = { rough: "Rough figure", cant: "Can't tell yet" }
 
-export type HomeLineSay = { answer: string; sub: string; sure: Sure }
+type HomeLineSay = { answer: string; sub: string; sure: Sure }
 
 export const usd = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`
@@ -46,7 +46,7 @@ export function shortDay(iso: string): string {
   return shortDayFmt.format(new Date(iso))
 }
 /** "Today 9:41 AM", or "Sun 6 Dec" for any other day. `today` is the store's day, YYYY-MM-DD. */
-export function whenSay(iso: string, today: string): string {
+function whenSay(iso: string, today: string): string {
   const at = new Date(iso)
   return dayKeyFmt.format(at) === today ? `Today ${timeFmt.format(at)}` : daySay(iso)
 }
@@ -86,7 +86,7 @@ export type WeekBoard = {
 export const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
 
 /** Sunday is the last day: an inventory still not sent then is late. */
-export const isLate = (board: Pick<WeekBoard, "weekday">, s: Pick<WeekStore, "state">) => s.state !== "finished" && board.weekday === 6
+const isLate = (board: Pick<WeekBoard, "weekday">, s: Pick<WeekStore, "state">) => s.state !== "finished" && board.weekday === 6
 
 export type StatePill = { words: string; tone: "good" | "warn" | "bad" | "quiet" }
 
@@ -117,7 +117,7 @@ export function closesSay(board: Pick<WeekBoard, "weekday">): string {
   return left === 0 ? "closes tonight" : `closes Sun night · ${left} ${left === 1 ? "day" : "days"}`
 }
 
-export type DoFirst = {
+type DoFirst = {
   text: string
   button: string
   /** Where the button goes: the week screen, or one store's inventory (at its last step when it only needs sending). */
@@ -229,7 +229,7 @@ export type OrderStore = {
 export type OrderBoard = { list: number; today: string; stores: OrderStore[] }
 
 /** Past this many days, an inventory is too old to order from without saying so. */
-export const ORDER_STALE_DAYS = 7
+const ORDER_STALE_DAYS = 7
 
 const dayNumber = (day: string) => Math.round(Date.parse(`${day}T12:00:00Z`) / 86_400_000)
 
@@ -247,7 +247,7 @@ export function orderDoubt(board: Pick<OrderBoard, "list" | "today">, s: Pick<Or
   return dayNumber(board.today) - dayNumber(dayKeyFmt.format(new Date(s.from.at))) > ORDER_STALE_DAYS
 }
 
-export function orderScope(board: OrderBoard, scope: string): OrderStore[] {
+function orderScope(board: OrderBoard, scope: string): OrderStore[] {
   return scope === ALL ? board.stores : board.stores.filter((s) => s.id === scope)
 }
 
@@ -404,7 +404,7 @@ export function axisShare(dollars: number | null, biggest: number): number {
 }
 
 // The rule for a row marked "invoices missing" lives beside the totals that leave those rows out.
-export { INVOICES_MISSING_WEEKS, invoicesMissing, noInvoiceWeeks } from "@/lib/counter/bought-vs-sold"
+export { invoicesMissing, noInvoiceWeeks } from "@/lib/counter/bought-vs-sold"
 
 /** "3 rows are marked invoices missing: …". Null when none is. */
 export function missingMarkSay(n: number): string | null {
@@ -442,7 +442,7 @@ export type ItemStoreLook = {
 const round1 = (n: number) => (Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n))
 export const boxNum = (n: number) => round1(n).toLocaleString("en-US")
 /** "1 box", "12 boxes": an amount in the sheet's box, singular when it reads as one. */
-export const boxSay = (n: number, box: string) => `${boxNum(n)} ${boxNum(n) === "1" ? singular(box) : box}`
+const boxSay = (n: number, box: string) => `${boxNum(n)} ${boxNum(n) === "1" ? singular(box) : box}`
 
 /** "40 cases more came in", "15 cases more were used", "About even", or that invoices are missing for some weeks. */
 export function itemVerdict(cameIn: number | null, used: number | null, box: string, noInvoiceWeeks = 0, weeks = 4): string {
@@ -712,7 +712,7 @@ export const shortRows = (rows: ReadonlyArray<MissingRow>) => rows.filter((r) =>
  * A sum of no shortages is not "$0 short": it says how many were compared,
  * and how many the app could not do the sum for.
  */
-export function noneShortSay(compared: number, leftOut: number): string {
+function noneShortSay(compared: number, leftOut: number): string {
   return `None short ${comparedSay(compared, leftOut)}`
 }
 
@@ -797,7 +797,7 @@ export function rowBox(box: { label: string; per: number } | null, recipeUnit: s
 }
 
 /** A menu add-on's name as the owner says it: "Mod: Chris's Way" is "Chris's Way". */
-export const dishSay = (dish: string) => dish.replace(/^mod:\s*/i, "").trim()
+const dishSay = (dish: string) => dish.replace(/^mod:\s*/i, "").trim()
 
 const NO_VALUE = "—"
 const trimQty = (r: Pick<MissingRow, "trim" | "sold">) => (r.trim.state === "measured" && r.trim.qty !== null && (r.sold ?? 0) > 0 ? r.trim.qty : null)
@@ -809,7 +809,7 @@ const trimQty = (r: Pick<MissingRow, "trim" | "sold">) => (r.trim.state === "mea
  * shown lines added up, and short is shown Should less shown Found, so
  * "37 − 30" reads "7", never "7.3". Dollars stay the exact figure's.
  */
-export type FlowFigures = {
+type FlowFigures = {
   start: number; cameIn: number | null; sold: number | null; trim: number | null
   thrownOut: number; otherLogged: number; should: number | null; found: number
   /** should − found. Null when should is not known. */
@@ -819,7 +819,7 @@ export type FlowFigures = {
   say: (n: number) => string
 }
 
-export function flowFigures(r: MissingRow): FlowFigures {
+function flowFigures(r: MissingRow): FlowFigures {
   const exact = [r.start, r.cameIn, r.sold, trimQty(r), r.thrownOut, r.otherLogged, r.expected, r.found]
   const p = exact.some((n) => n !== null && Math.abs(n) >= 10) ? 0 : 1
   const f = 10 ** p
@@ -876,7 +876,7 @@ export function flowLines(r: MissingRow, from: string, to: string, box: FlowBox)
 }
 
 /** The last line: Short, or More than expected, said as a size and never as a negative short. */
-export function flowAnswer(r: MissingRow, g: FlowFigures = flowFigures(r)): FlowLine {
+function flowAnswer(r: MissingRow, g: FlowFigures = flowFigures(r)): FlowLine {
   const short = r.untold ? null : g.short
   const u = unitSay(r.unit)
   const money = r.dollars === null ? "no price" : usd(r.dollars)
@@ -995,7 +995,7 @@ export function wasteLine(board: WasteBoard, scope: string): HomeLineSay {
 }
 
 const dayOf = (iso: string) => dayKeyFmt.format(new Date(iso))
-export const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"]
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"]
 /** The weekday letter of a YYYY-MM-DD day. */
 export const dayLetter = (day: string) => DAY_LETTERS[new Date(`${day}T12:00:00Z`).getUTCDay()]
 

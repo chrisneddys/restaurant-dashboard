@@ -2,7 +2,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 export type ReorderStatus = "ok" | "reorder_soon" | "reorder_now" | "urgent" | "no_signal"
 
-export interface ReorderRecommendation {
+interface ReorderRecommendation {
   status: ReorderStatus
   /** onHand / ratePerDay; null when ratePerDay is 0 or onHand is negative. */
   daysOfCover: number | null

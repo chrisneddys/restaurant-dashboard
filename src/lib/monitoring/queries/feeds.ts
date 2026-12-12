@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { windowFromArg, truncLiteral, type TimeWindow } from "../time-range"
 
-export type ActivityRow = {
+type ActivityRow = {
   id: string
   occurredAt: Date
   kind: "sync" | "error"
@@ -73,7 +73,7 @@ export async function getLoginsByHour(arg: number | TimeWindow = 24) {
   }))
 }
 
-export type BridgeEventRow = {
+type BridgeEventRow = {
   id: string
   occurredAt: Date
   kind: "sync" | "error" | "login"

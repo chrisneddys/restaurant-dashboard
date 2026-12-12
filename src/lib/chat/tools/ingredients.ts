@@ -37,7 +37,7 @@ const pricesParams = z
   })
   .strict()
 
-export type IngredientPriceRow = {
+type IngredientPriceRow = {
   ingredient: string
   /** Recipe unit when set, else the ingredient's default unit. */
   unit: string
@@ -125,7 +125,7 @@ const searchParams = z
   })
   .strict()
 
-export type CanonicalIngredientSearchRow = {
+type CanonicalIngredientSearchRow = {
   canonicalIngredientId: string
   name: string
   category: string | null
@@ -181,7 +181,7 @@ const byIdParams = z
   })
   .strict()
 
-export type IngredientPriceCheckRow = {
+type IngredientPriceCheckRow = {
   vendor: string
   productName: string
   unit: string | null
@@ -189,7 +189,7 @@ export type IngredientPriceCheckRow = {
   invoiceDate: string | null
 }
 
-export type IngredientPriceResult = {
+type IngredientPriceResult = {
   canonicalIngredientId: string
   name: string
   category: string | null
@@ -280,7 +280,7 @@ const historyParams = z
   })
   .strict()
 
-export type IngredientPriceHistoryRow = {
+type IngredientPriceHistoryRow = {
   invoiceDate: string
   vendor: string
   productName: string
@@ -289,7 +289,7 @@ export type IngredientPriceHistoryRow = {
   extendedPrice: number
 }
 
-export type IngredientPriceHistoryResult = {
+type IngredientPriceHistoryResult = {
   canonicalIngredientId: string
   name: string
   windowDays: number
@@ -372,7 +372,7 @@ const compareParams = z
   })
   .strict()
 
-export type VendorPriceRow = {
+type VendorPriceRow = {
   vendor: string
   /** Most recent unit price observed for this vendor. */
   latestUnitPrice: number
@@ -382,7 +382,7 @@ export type VendorPriceRow = {
   lineCount: number
 }
 
-export type CompareVendorPricesResult = {
+type CompareVendorPricesResult = {
   canonicalIngredientId: string
   name: string
   windowDays: number
@@ -502,7 +502,7 @@ const recipesByIngredientParams = z
   })
   .strict()
 
-export type RecipesUsingIngredientRow = {
+type RecipesUsingIngredientRow = {
   recipeId: string
   itemName: string
   category: string
@@ -551,7 +551,7 @@ export const listRecipesByIngredient: ChatTool<typeof recipesByIngredientParams,
 
 const gapsParams = z.object({}).strict()
 
-export type IngredientGapRow = {
+type IngredientGapRow = {
   canonicalIngredientId: string
   name: string
   category: string | null

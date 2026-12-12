@@ -31,10 +31,10 @@ import { comparisonWindows, dayCount, isoDay, rangeLabel, type DateRange } from 
  */
 
 /** Data through this LA hour on the morning after counts as the whole day (stores close 1-2am). */
-export const DAY_COMPLETE_THROUGH_HOUR = 3
+const DAY_COMPLETE_THROUGH_HOUR = 3
 
 /** How many days back a range's last day can still be unsynced; older days are taken as complete without a read. */
-export const INCOMPLETE_LOOKBACK_DAYS = 3
+const INCOMPLETE_LOOKBACK_DAYS = 3
 
 /** An LA wall-clock reading: business day key and hour 0-23. */
 export interface LaClock {
@@ -59,7 +59,7 @@ const atOrAfter = (a: LaClock, b: LaClock) => a.day > b.day || (a.day === b.day 
 export type DayState = "complete" | "today" | "syncing"
 
 /** The range's last day that can have trading: its end, or today when the range runs past today. */
-export function lastTradingDay(range: DateRange, now: Date): Date {
+function lastTradingDay(range: DateRange, now: Date): Date {
   const today = businessCalendarDate(now)
   return range.end.getTime() > today.getTime() ? today : range.end
 }
@@ -72,7 +72,7 @@ export function mayBeIncomplete(range: DateRange, now: Date): boolean {
   return isoDay(last) >= isoDay(addDays(today, -INCOMPLETE_LOOKBACK_DAYS))
 }
 
-export interface DayStateInput {
+interface DayStateInput {
   range: DateRange
   now: Date
   /** Start of the latest SUCCESSFUL Otter sync run for the stores in scope, or null with none on file. */
@@ -135,7 +135,7 @@ export function hourWords(h: number): string {
   return x < 12 ? `${x} am` : `${x - 12} pm`
 }
 
-export interface ElapsedInput {
+interface ElapsedInput {
   range: DateRange
   state: Exclude<DayState, "complete">
   now: Date

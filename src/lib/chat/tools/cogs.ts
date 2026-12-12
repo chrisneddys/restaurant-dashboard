@@ -23,7 +23,7 @@ const params = z
   })
   .strict()
 
-export type CogsByItemRow = {
+type CogsByItemRow = {
   menuItem: string
   category: string
   soldQty: number

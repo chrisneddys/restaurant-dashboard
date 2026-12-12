@@ -5,7 +5,6 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -70,7 +69,7 @@ export interface OperationsSections {
   areas: SectionData<OperationsAreas>
 }
 
-export interface OperationsInput {
+interface OperationsInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -625,8 +624,3 @@ export function getOperationsSectionPromises(
   }
 }
 
-export async function getOperationsSections(
-  input: OperationsInput,
-): Promise<OperationsSections> {
-  return awaitSections(getOperationsSectionPromises(input))
-}

@@ -14,7 +14,7 @@ interface SessionLike {
 export const getCachedSession = async (): Promise<SessionLike | null> =>
   (await getSession()) as SessionLike | null
 
-export interface StoreContext {
+interface StoreContext {
   storeIds: string[]
   storeName: string
   /** Single store id when scoped, null in aggregate. */
@@ -23,7 +23,7 @@ export interface StoreContext {
   storeNameById: Map<string, string>
 }
 
-export type ResolveStoreResult =
+type ResolveStoreResult =
   | { ok: true; ctx: StoreContext }
   | { ok: false; error: "store_not_in_account" }
 

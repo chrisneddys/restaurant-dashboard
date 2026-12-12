@@ -7,7 +7,6 @@ import { addOnsOf, isAddOn, REMOVAL_NAME, type AddOns } from "@/lib/counter/add-
 import { count, money, pct, plural, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -114,7 +113,7 @@ export interface RecipesSections {
   toppings: SectionData<RecipeToppings>
 }
 
-export interface RecipesInput {
+interface RecipesInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -787,6 +786,3 @@ export function getRecipesSectionPromises(
   }
 }
 
-export async function getRecipesSections(input: RecipesInput): Promise<RecipesSections> {
-  return awaitSections(getRecipesSectionPromises(input))
-}

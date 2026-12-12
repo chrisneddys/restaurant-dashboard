@@ -55,7 +55,7 @@ export const CLOSED_RANGE_TTL = 6 * 60 * 60
  * Prefix of the marker tag. `cached()` sees it, strips it, appends the
  * version to the key and uses `CLOSED_RANGE_TTL`. Never stored as a tag set.
  */
-export const CLOSED_RANGE_TAG = "__closed-range__:"
+const CLOSED_RANGE_TAG = "__closed-range__:"
 
 /** Ranges longer than this are not saved (one Redis key per day is read). */
 const MAX_CLOSED_DAYS = 400
@@ -214,7 +214,7 @@ export async function bumpDays(dates: string[]): Promise<void> {
  * Adding a cached closed-range reader that reads a model not listed here is
  * how this goes stale: add the model in the same change.
  */
-export const FIGURE_MODELS: ReadonlySet<string> = new Set([
+const FIGURE_MODELS: ReadonlySet<string> = new Set([
   "Account",
   "Store",
   "StoreFixedExpense",
@@ -348,7 +348,7 @@ export async function withScopedWrites<T>(
  *   Prisma client, so no write here can bump for it: a new night's forecast
  *   reaches the boards when the TTL runs out.
  */
-export const INVENTORY_MODELS: ReadonlySet<string> = new Set([
+const INVENTORY_MODELS: ReadonlySet<string> = new Set([
   "StockCount",
   "StockCountLine",
   "InventoryAdjustment",
@@ -381,7 +381,7 @@ export const savedBoardKey = (board: string, accountId: string, version: string)
   `counter:inventory:v${INVENTORY_BOARD_SHAPE}:${board}:${accountId}:${version}`
 
 /** Day counters an Inventory board's version reads: Bought vs sold's five weeks, and a week to spare. */
-export const INVENTORY_DAYS = 42
+const INVENTORY_DAYS = 42
 
 const INV_GEN_KEY = "cache:inv-gen"
 
@@ -476,7 +476,7 @@ export async function inventoryVersion(today: string = todayInLA()): Promise<str
  * the day (not followed by alerts-ingest), and a scoped sync write older than
  * `DECISIONS_DAYS`.
  */
-export const DECISIONS_MODELS: ReadonlySet<string> = new Set([
+const DECISIONS_MODELS: ReadonlySet<string> = new Set([
   "Alert",
   "AnomalyEvent",
   "DecisionLog",
@@ -513,7 +513,7 @@ export const savedDecisionsKey = (load: string, scope: string, version: string) 
   `counter:decisions:v${DECISIONS_SHAPE}:${load}:${scope}:${version}`
 
 /** Day counters a Decisions version reads: labour history's 60 days and a few to spare. */
-export const DECISIONS_DAYS = 63
+const DECISIONS_DAYS = 63
 
 const DEC_GEN_KEY = "cache:dec-gen"
 

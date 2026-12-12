@@ -11,7 +11,7 @@ import type { ReactNode } from "react"
  * `tone` only colours the number, for a row of counts where several can be
  * good or bad at once. An `href` makes the tile a link.
  */
-export type TileTone = "good" | "warn" | "bad"
+type TileTone = "good" | "warn" | "bad"
 
 export function Tile({
   label,

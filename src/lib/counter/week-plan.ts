@@ -123,7 +123,7 @@ export interface PlanMenuInput {
 }
 
 /** "What will sell": the week's top menu items by forecast quantity. */
-export interface PlanSellers {
+interface PlanSellers {
   /** "Today to Sunday" or "Monday to Sunday". */
   span: string
   rows: Array<{ item: string; qty: number; qtyText: string; share: number }>
@@ -132,7 +132,7 @@ export interface PlanSellers {
 }
 
 /** Rows "What will sell" lists. */
-export const SELLERS_SHOWN = 5
+const SELLERS_SHOWN = 5
 
 export interface PlanTodo {
   key: string
@@ -145,7 +145,7 @@ export interface PlanTodo {
   bad: boolean
 }
 
-export interface PlanHourBar {
+interface PlanHourBar {
   hour: number
   label: string
   staffed: number
@@ -191,7 +191,7 @@ export interface PlanDay {
   detail: PlanDayDetail
 }
 
-export interface PlanStoreCard {
+interface PlanStoreCard {
   id: string
   name: string
   href: string
@@ -266,7 +266,7 @@ function fullDate(key: string): string {
 }
 
 /** "2pm", "11am", "12am". */
-export function clockWord(hour: number): string {
+function clockWord(hour: number): string {
   const h = ((hour % 24) + 24) % 24
   const twelve = h % 12 === 0 ? 12 : h % 12
   return `${twelve}${h < 12 ? "am" : "pm"}`
@@ -289,7 +289,7 @@ export function defaultWeekFor(asOf: string): PlanWeekKey {
 }
 
 /** One store's day, in words. */
-export function staffWord(d: PlanStoreDayInput | undefined): { tone: PlanTone; text: string } {
+function staffWord(d: PlanStoreDayInput | undefined): { tone: PlanTone; text: string } {
   if (d === undefined || d.forecast === null) return { tone: "wait", text: "No forecast" }
   switch (d.status) {
     case "short":

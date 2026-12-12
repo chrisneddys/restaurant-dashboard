@@ -12,7 +12,7 @@ import {
   type JobGroup,
   type MonIcon,
 } from "@/lib/counter/monitoring-words"
-import { awaitSections, classify, guardSection, lazy, type StreamedSections } from "@/lib/counter/adapters/types"
+import { classify, guardSection, lazy, type StreamedSections } from "@/lib/counter/adapters/types"
 import type { SectionData } from "@/lib/counter/section-data"
 import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 
@@ -48,7 +48,7 @@ import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
  * forecast tables.
  */
 
-export type MonitoringPlainInput = MonitoringInput & { now?: Date }
+type MonitoringPlainInput = MonitoringInput & { now?: Date }
 
 export type Tone = "good" | "warn" | "bad" | "off"
 
@@ -65,7 +65,7 @@ const clockFmt = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE
 const shortFmt = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, month: "short", day: "numeric" })
 
 /** "2026-11-28", in Pacific time. */
-export function dayKey(d: Date): string {
+function dayKey(d: Date): string {
   return dayFmt.format(d)
 }
 
@@ -80,7 +80,7 @@ function addDays(key: string, n: number): string {
 }
 
 /** "6:01 PM" today, "yesterday 6:01 PM", else "Nov 26, 6:01 PM". */
-export function whenText(d: Date, now: Date): string {
+function whenText(d: Date, now: Date): string {
   const k = dayKey(d)
   const today = dayKey(now)
   const clock = clockFmt.format(d)
@@ -103,7 +103,7 @@ export interface DayLabel {
 }
 
 /** The last seven days, oldest first, ending today. */
-export function lastDays(now: Date, n = 7): DayLabel[] {
+function lastDays(now: Date, n = 7): DayLabel[] {
   const today = dayKey(now)
   return Array.from({ length: n }, (_, i) => {
     const key = addDays(today, i - (n - 1))
@@ -293,7 +293,7 @@ async function loadForecasts(accountId: string, now: Date): Promise<ForecastData
 
 export type CellState = "ok" | "bad" | "mixed" | "none"
 
-export interface JobState {
+interface JobState {
   code: string
   name: string
   group: JobGroup
@@ -438,7 +438,7 @@ export interface Feed {
   word: string
 }
 
-export interface NeedsGroup {
+interface NeedsGroup {
   key: string
   what: string
   why: string
@@ -518,7 +518,7 @@ function summaryOf(j: JobsData, p: PeopleData, a: AiData): MonSummary {
 
 /* ── syncs ────────────────────────────────────────────────────────────── */
 
-export interface SyncRow {
+interface SyncRow {
   key: string
   name: string
   icon: MonIcon
@@ -580,7 +580,7 @@ function syncsOf(d: JobsData): MonSyncs {
 
 /* ── problems ─────────────────────────────────────────────────────────── */
 
-export interface ProblemRow {
+interface ProblemRow {
   key: string
   title: string
   icon: MonIcon
@@ -897,10 +897,6 @@ export function getMonitoringPlainSectionPromises(
     spending: s(async () => spendingOf(await ai)),
     forecasts: s(async () => forecastsOf(await forecasts)),
   }
-}
-
-export async function getMonitoringPlainSections(input: MonitoringPlainInput): Promise<MonitoringPlainSections> {
-  return awaitSections(getMonitoringPlainSectionPromises(input))
 }
 
 /** For tests: the pure views over loaded rows. */

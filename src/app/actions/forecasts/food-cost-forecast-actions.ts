@@ -50,7 +50,7 @@ export interface FoodCostForecastData {
   blendedFoodCostPct: number | null
 }
 
-export type GetFoodCostForecastResult =
+type GetFoodCostForecastResult =
   | { ok: true; data: FoodCostForecastData }
   | { ok: false; error: "store_not_in_account" }
 

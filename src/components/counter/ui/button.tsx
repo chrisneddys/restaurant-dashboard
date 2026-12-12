@@ -2,7 +2,7 @@ import Link from "next/link"
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import type { ActState } from "./act"
 
-export type ButtonVariant = "primary" | "plain" | "quiet"
+type ButtonVariant = "primary" | "plain" | "quiet"
 
 function cls(variant: ButtonVariant, extra?: string) {
   return `cu-btn cu-btn--${variant}${extra ? ` ${extra}` : ""}`

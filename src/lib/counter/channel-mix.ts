@@ -65,7 +65,7 @@ export interface ChannelReading {
   ticket: number | null
 }
 
-export interface ChannelMixInput {
+interface ChannelMixInput {
   range: DateRange
   /** null = every active store on the account. */
   storeId: string | null
@@ -143,7 +143,7 @@ interface SummaryRow {
   tpRefundsAdjustments: number | null
 }
 
-export type StoreRates = StoreCommissionRates & { id: string }
+type StoreRates = StoreCommissionRates & { id: string }
 
 /**
  * The DELIVERY commission rate this store has set for a channel, or `null`

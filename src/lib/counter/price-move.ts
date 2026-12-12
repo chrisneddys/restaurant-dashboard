@@ -97,7 +97,7 @@ export interface PricedReading {
   shape: number
 }
 
-export interface PriceMoveFigures {
+interface PriceMoveFigures {
   /** The spike-guarded latest cost per recipe unit. */
   latest: number
   latestAt: Date
@@ -127,7 +127,7 @@ export interface PriceMove extends PriceMoveFigures {
   recipes: number
 }
 
-export interface PriceMoveSet {
+interface PriceMoveSet {
   moves: Map<string, PriceMove>
   /** Ingredients with invoice lines in the window that could not be priced at all. */
   unpriceable: number
@@ -135,7 +135,7 @@ export interface PriceMoveSet {
   totalCanonicals: number
 }
 
-export interface PriceMoveInput {
+interface PriceMoveInput {
   accountId: string
   /** A store-scoped page passes its stores; omitted means every invoice on the account. */
   storeIds?: string[] | null

@@ -343,15 +343,6 @@ function gateLabel(gate: string): string {
   return stripped.charAt(0).toUpperCase() + stripped.slice(1)
 }
 
-/** A version string is `xgboost-<sha>-<stamp>-<variant>`; the date is what reads. */
-function versionDate(version: string | null): string {
-  if (!version) return "—"
-  // Greedy prefix: the sha is also eight digits, so anchor on the LAST stamp.
-  const m = version.match(/.*-(\d{8})-\d{4}/)
-  if (!m) return version
-  return `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`
-}
-
 function ago(at: Date | null): string {
   if (!at) return "—"
   const hours = Math.round((Date.now() - at.getTime()) / 3_600_000)

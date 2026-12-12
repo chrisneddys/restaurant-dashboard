@@ -41,7 +41,7 @@
  * `Section` is the sole state renderer (R3): this takes plain, pre-formatted
  * data and renders it.
  */
-export type WeekStripDay = {
+type WeekStripDay = {
   /** Stable id — an ISO day. */
   key: string
   /** The full day, "Wed Aug 26". Not printed; it is the cell's hover title. */

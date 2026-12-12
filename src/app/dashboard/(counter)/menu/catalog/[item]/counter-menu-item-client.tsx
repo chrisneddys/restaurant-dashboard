@@ -20,24 +20,10 @@ import {
 } from "@/components/counter"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { dataOf } from "@/lib/counter/section-data"
-import type { SectionSources } from "@/lib/counter/adapters/types"
 import { PageTabs } from "@/components/counter/ui"
 import { ItemPlainView } from "./item-plain-ui"
 import { mapItemToRecipe } from "@/lib/counter/actions/menu-item"
 import type { ItemBehind, MenuItemSections } from "@/lib/counter/adapters/menu-item"
-
-/**
- * One POS item, composed from `P.catalogitem.desk()`
- * (`docs/counter/counter-prototype.html:6934`): the strip, the units chart,
- * then the split of the channel table and what is behind the item.
- *
- * The channel table's Commission and Net columns are priced at the store's
- * contract rate, not from the recorded per-order fee, which is empty for the
- * trailing window — the section's note says so, and the adapter's docblock has
- * the measurement. A channel the schema holds no rate for reads "no rate on
- * file" rather than a zero.
- */
-export type CounterMenuItemSections = SectionSources<MenuItemSections>
 
 const CHANNEL_COLUMNS: Column[] = [
   { key: "channel", label: "Channel" },

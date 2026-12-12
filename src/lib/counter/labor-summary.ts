@@ -37,7 +37,7 @@ const ROLES_SHOWN = 6
 /** The day bars never scale tighter than this share, so a calm week does not look alarming. */
 const DAY_SCALE_FLOOR = 40
 
-export type LaborTone = "good" | "warn" | "bad"
+type LaborTone = "good" | "warn" | "bad"
 
 export interface LaborDayBar {
   key: string
@@ -359,7 +359,7 @@ export function buildLaborWeeks(
   return { weeks: cells, sentence, compare: a !== null && b !== null ? { a: a.key, b: b.key } : null }
 }
 
-export interface LaborCompareRow {
+interface LaborCompareRow {
   key: string
   label: string
   a: string

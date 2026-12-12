@@ -18,11 +18,9 @@ import {
   SearchGlyph,
   Section,
   Strip,
-  Table,
   Tag,
   useCounterTransition,
   usePageChrome,
-  type Column,
   type SwitchableStore,
   useSurfaceHref,
 } from "@/components/counter"
@@ -37,7 +35,6 @@ import {
 } from "@/lib/counter/actions/recipe"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { DishPhoto } from "./dish-photo"
-import { Fold } from "@/components/counter/ui/fold"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { photoFrame } from "@/lib/counter/menu-photos"
 import type {
@@ -133,7 +130,7 @@ const RecipePlainView = dynamic(() => import("./recipe-plain-ui").then((m) => m.
  * already superseded. Nothing re-syncs mid-edit: a row edited and not saved
  * is still the only truth until Save.
  */
-export type CounterRecipeSections = SectionSources<RecipeSections>
+type CounterRecipeSections = SectionSources<RecipeSections>
 
 const ASK_SUGGESTIONS = [
   "What is this plate's food cost?",

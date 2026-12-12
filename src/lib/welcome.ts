@@ -22,20 +22,6 @@ export function extractFirstName(name: string | null | undefined): string | null
   return first || null
 }
 
-export async function getFirstNameByKid(): Promise<string | null> {
-  try {
-    const redis = getRedis()
-    if (!redis) return null
-    const store = await cookies()
-    const kid = store.get(COOKIE_NAME)?.value
-    if (!kid) return null
-    const record = await redis.get<WelcomeRecord>(welcomeKey(kid))
-    return record?.firstName ?? null
-  } catch {
-    return null
-  }
-}
-
 export async function markSignIn(args: {
   userId: string
   name: string | null | undefined

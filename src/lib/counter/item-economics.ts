@@ -60,7 +60,7 @@ import {
  */
 
 /** One grouped `DailyCogsItem` slice — or one raw row, with `rows` 1. */
-export interface CogsSlice {
+interface CogsSlice {
   /** The store the slice sold at — the discount share is that store's deal. */
   storeId?: string
   itemName: string
@@ -173,7 +173,7 @@ export interface MenuMargin {
   items: number
 }
 
-export interface ItemEconomicsResult {
+interface ItemEconomicsResult {
   /** Keyed by POS item name (`DailyCogsItem.itemName`). Packaging excluded. */
   items: Map<string, ItemEconomics>
   /** `menuMargin(items)`. */
@@ -427,7 +427,7 @@ export function menuMargin(items: Iterable<ItemEconomics>): MenuMargin {
 }
 
 /** Per-recipe roll-up of the same figures, for the pages that list dishes. */
-export interface RecipeEconomics extends Figures {
+interface RecipeEconomics extends Figures {
   recipeId: string
   /** POS item names whose rows were booked against it. */
   itemNames: string[]
@@ -476,7 +476,7 @@ function bucketOf(f: Figures): Bucket {
   }
 }
 
-export type ItemEconomicsDb = Pick<PrismaClient, "$queryRaw" | "dailyCogsItem">
+type ItemEconomicsDb = Pick<PrismaClient, "$queryRaw" | "dailyCogsItem">
 
 /**
  * Load and fold. `startDate`/`endDate` bound both `DailyCogsItem.date` and the

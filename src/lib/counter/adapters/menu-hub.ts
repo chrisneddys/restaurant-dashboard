@@ -4,7 +4,6 @@ import { count, pct, plural } from "@/lib/counter/format"
 import { menuTab, navById, type SubNavItem } from "@/lib/counter/nav"
 import { comparisonWindows, rangeLabel as labelOf, toQueryBounds, type ComparisonId, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -63,7 +62,7 @@ import { addOnsOf, type AddOnRecipe, type AddOns } from "@/lib/counter/add-ons"
  */
 
 /** One slice of the category ring, plus the count behind it. */
-export interface MenuCategory {
+interface MenuCategory {
   category: string
   items: number
 }
@@ -101,7 +100,7 @@ export interface MenuHubSections {
   addOns: SectionData<AddOns>
 }
 
-export interface MenuHubInput {
+interface MenuHubInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -261,8 +260,6 @@ async function loadMenuCounts(input: MenuHubInput): Promise<MenuCounts> {
     beforeLabel: windows === null ? null : windows.length === 1 ? labelOf(windows[0], "custom") : "the same weekday, 4 weeks",
   }
 }
-
-export { blendedMargin } from "@/lib/counter/blended-margin"
 
 function headline(c: MenuCounts): MenuHubHeadline {
   const margin = c.menu.marginPct
@@ -556,9 +553,3 @@ export function getMenuHubSectionPromises(
   }
 }
 
-export async function getMenuHubSections(
-  input: MenuHubInput,
-  rangeLabel: string,
-): Promise<MenuHubSections> {
-  return awaitSections(getMenuHubSectionPromises(input, rangeLabel))
-}

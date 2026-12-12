@@ -53,7 +53,7 @@ export function bumpFailure(prefix: string) { getOrCreate(prefix).failures++; ma
  * bursty cold-start workloads. Acceptable for monitoring; not for
  * billing.
  */
-export async function flushCacheStats(): Promise<{ flushed: number }> {
+async function flushCacheStats(): Promise<{ flushed: number }> {
   if (counters.size === 0) return { flushed: 0 }
 
   const snapshot = new Map(counters)

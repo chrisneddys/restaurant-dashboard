@@ -28,8 +28,8 @@ import { Review } from "./review"
  */
 
 export { COUNT_TEXT, type CountText, type Lang } from "./text"
-export { BIG_NUMBER, cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "./numbers"
-export type { CountApi, CountFinishResult, CountSaveResult } from "./api"
+export { cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "./numbers"
+export type { CountApi } from "./api"
 
 /** How long after a screen changes a tap is ignored: a second tap meant for the old screen's button. */
 export const SETTLE_MS = 400

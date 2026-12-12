@@ -101,7 +101,7 @@ type CogsRow = {
   status: CogsStatus
 }
 
-export interface PnlTotals {
+interface PnlTotals {
   grossSales: number
   netAfterCommissions: number
   cogsDollars: number
@@ -129,7 +129,7 @@ export interface PnlTotals {
   breakEvenSales: number | null
 }
 
-export interface PnlPeriodCell {
+interface PnlPeriodCell {
   label: string
   startDate: string
   endDate: string
@@ -137,13 +137,13 @@ export interface PnlPeriodCell {
   isPartial: boolean
 }
 
-export interface PnlChannelCell {
+interface PnlChannelCell {
   channel: string
   amount: number
   pctOfTotal: number
 }
 
-export interface PnlStoreBlock {
+interface PnlStoreBlock {
   storeId: string
   storeName: string
   rows: PnLRow[]
@@ -151,7 +151,7 @@ export interface PnlStoreBlock {
   channelMix: PnlChannelCell[]
 }
 
-export interface PnlSummaryResult {
+interface PnlSummaryResult {
   scope: {
     storeCount: number
     storeNames: string[]

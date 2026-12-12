@@ -61,7 +61,7 @@ export interface AskBrief {
   syncedAt: string | null
 }
 
-export interface AskBriefInput {
+interface AskBriefInput {
   accountId: string
   /** One store, or null for every store the account has. */
   storeId: string | null
@@ -197,7 +197,7 @@ async function invoiceSignal(accountId: string, storeId: string | null): Promise
   }
 }
 
-export async function loadAskBrief(input: AskBriefInput): Promise<AskBrief> {
+async function loadAskBrief(input: AskBriefInput): Promise<AskBrief> {
   const { accountId, storeId } = input
   const today = businessCalendarDate(input.today)
   const dayKey = businessQueryDate(input.today).toISOString().slice(0, 10)

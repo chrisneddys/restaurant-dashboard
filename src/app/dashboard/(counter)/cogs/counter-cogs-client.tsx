@@ -108,7 +108,7 @@ import type { CogsSections, MovedSection, ItemsSection } from "@/lib/counter/ada
  */
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
-export type CounterCogsSections = SectionSources<CogsSections>
+type CounterCogsSections = SectionSources<CogsSections>
 
 /**
  * The prototype's `PCT`. The plan chart's readings are already 0..100 — a

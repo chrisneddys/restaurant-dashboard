@@ -24,11 +24,11 @@ import type { FrozenDay } from "@/lib/decisions/decision-outcome"
 /** Days of forecast frozen at commit time. Long enough to judge a week. */
 const FREEZE_HORIZON_DAYS = 14
 
-export type DecisionActionResult =
+type DecisionActionResult =
   | { ok: true }
   | { ok: false; error: "unauthorized" | "store_not_in_account" | "not_found" }
 
-export interface DecisionRef {
+interface DecisionRef {
   storeId: string
   opportunityType: OpportunityType
   opportunityTitle: string
@@ -194,23 +194,3 @@ export async function dismissDecision(
   return { ok: true }
 }
 
-/** Undo — the card returns to the open ledger and the record is removed. */
-export async function undoDecision(input: {
-  storeId: string
-  opportunityType: OpportunityType
-  opportunityTitle: string
-}): Promise<DecisionActionResult> {
-  const auth = await authorize(input.storeId)
-  if (!auth.ok) return auth
-
-  await prisma.decisionLog.deleteMany({
-    where: {
-      storeId: input.storeId,
-      opportunityType: input.opportunityType,
-      opportunityTitle: input.opportunityTitle,
-    },
-  })
-
-  revalidatePath("/dashboard/decisions")
-  return { ok: true }
-}

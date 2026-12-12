@@ -18,7 +18,7 @@
  * Token shape is knowable at read time, so check it at read time.
  */
 
-export type GitHubTokenShape =
+type GitHubTokenShape =
   | "classic-pat"
   | "fine-grained-pat"
   | "oauth-cli"
@@ -26,7 +26,7 @@ export type GitHubTokenShape =
   | "user-to-server"
   | "unknown"
 
-export interface GitHubCredential {
+interface GitHubCredential {
   token: string
   shape: GitHubTokenShape
   /** False when this kind of token rotates or expires out from under CI. */

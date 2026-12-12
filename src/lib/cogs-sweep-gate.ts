@@ -16,9 +16,9 @@ import { prisma } from "@/lib/prisma"
  * actually materialized this store's window began.
  */
 /** A change stamped this long before a sweep started may not have been committed when it read. */
-export const SETTLE_MS = 10 * 60 * 1000
+const SETTLE_MS = 10 * 60 * 1000
 /** A window is recomputed at least this often, so a delete is picked up within a day. */
-export const MAX_SKIP_AGE_MS = 24 * 60 * 60 * 1000
+const MAX_SKIP_AGE_MS = 24 * 60 * 60 * 1000
 
 export async function shouldSkipCogsSweep(input: {
   storeId: string
@@ -108,7 +108,7 @@ export async function getLastSuccessfulCogsSweepAt(
   return rows[0]?.startedAt ?? null
 }
 
-export async function getLatestCogsSourceChangeAt(input: {
+async function getLatestCogsSourceChangeAt(input: {
   storeId: string
   accountId: string
   startDate: Date

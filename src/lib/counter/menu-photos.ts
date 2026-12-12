@@ -20,7 +20,7 @@
 
 export type MenuWay = "chris" | "eddy"
 
-export interface MenuPhoto {
+interface MenuPhoto {
   /** Basename in `/menu-photos`, without `.webp`. Chris's Way when shot both ways. */
   photo: string
   /** The Eddy's Way shot, for items photographed both ways. */

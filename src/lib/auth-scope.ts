@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma"
  * scope a Prisma query — `accountId` is the access boundary; `ownerId` is
  * just the actor.
  */
-export type AuthScope = {
+type AuthScope = {
   ownerId: string
   accountId: string
 }
@@ -30,12 +30,6 @@ export async function getAuthScope(): Promise<AuthScope | null> {
   const session = await getSession()
   if (!session?.user) return null
   return { ownerId: session.user.id, accountId: session.user.accountId }
-}
-
-export async function requireAuthScope(): Promise<AuthScope> {
-  const scope = await getAuthScope()
-  if (!scope) throw new Error("Not authenticated")
-  return scope
 }
 
 /** Full session user (id, email, name, role, accountId) or null. */

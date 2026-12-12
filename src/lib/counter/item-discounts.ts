@@ -73,7 +73,7 @@ export function netOfDiscount(revenue: number, d: ItemDiscount | null | undefine
 }
 
 /** One line of a discounted order, as `allocateOrderDiscount` reads it. */
-export interface OrderLine {
+interface OrderLine {
   name: string
   price: number
   quantity: number

@@ -37,7 +37,7 @@ import { RecipesToppingsView } from "./recipes-toppings-ui"
  * than a count of unconfirmed recipes. This file renders what it is handed and
  * prints each reason under the section it belongs to.
  */
-export type CounterRecipesSections = SectionSources<RecipesSections>
+type CounterRecipesSections = SectionSources<RecipesSections>
 
 const CATALOGUE_COLUMNS: Column[] = [
   { key: "recipe", label: "Recipe" },

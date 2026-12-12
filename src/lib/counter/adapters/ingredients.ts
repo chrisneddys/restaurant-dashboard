@@ -1,12 +1,10 @@
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
-import { isNonIngredientRow } from "@/lib/invoice-charges"
 import { splitReach, type ReachSplit } from "@/lib/counter/ingredient-reach"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -182,7 +180,7 @@ export interface IngredientsSections {
   pantry: SectionData<IngredientPantry>
 }
 
-export interface IngredientsInput {
+interface IngredientsInput {
   storeId: string | null
   accountId: string
   /** The reader's window — what the masthead's `DateControl` is set to. */
@@ -546,13 +544,6 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
 }
 
 /* -- helpers ---------------------------------------------------------- */
-
-const D = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  })
 
 const moveText = (m: number | null) =>
   m === null ? "no prior" : Math.abs(m) < FLAT_PCT ? "flat" : `${m > 0 ? "▲" : "▼"} ${Math.abs(m).toFixed(0)}%`
@@ -966,8 +957,3 @@ export function getIngredientsSectionPromises(
   }
 }
 
-export async function getIngredientsSections(
-  input: IngredientsInput,
-): Promise<IngredientsSections> {
-  return awaitSections(getIngredientsSectionPromises(input))
-}

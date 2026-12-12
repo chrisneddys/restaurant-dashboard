@@ -4,7 +4,6 @@
 import "server-only"
 import { getSession } from "@/lib/auth-scope"
 import { cache } from "react"
-import { revalidatePath } from "next/cache"
 import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { FOOD_COST_ROWS } from "@/lib/counter/food-cost-scope"
@@ -25,7 +24,6 @@ import {
   type Period,
 } from "@/lib/pnl"
 import type { UnmappedMenuItem } from "@/types/cogs"
-import { recomputeDailyCogsForRange } from "@/lib/cogs-materializer"
 import { CogsStatus } from "@/generated/prisma/client"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
@@ -910,44 +908,3 @@ function reviveAllStoresPnL(result: AllStoresPnLResult): AllStoresPnLResult {
   }
 }
 
-export async function recomputeCogsForStore(input: {
-  storeId: string
-  lookbackDays?: number
-}): Promise<
-  | { daysProcessed: number; rowsUpserted: number; rowsDeleted: number }
-  | { error: string }
-> {
-  try {
-    const session = await getSession()
-    if (!session?.user) return { error: "Unauthorized" }
-    if (!hasOwnerAccess(session.user.role))
-      return { error: "P&L is restricted to owners" }
-
-    const store = await prisma.store.findFirst({
-      where: { id: input.storeId, accountId: session.user.accountId },
-      select: { id: true },
-    })
-    if (!store) return { error: "Store not found" }
-
-    const lookbackDays = input.lookbackDays ?? 90
-    const endDate = new Date()
-    endDate.setUTCHours(0, 0, 0, 0)
-    const startDate = new Date(endDate)
-    startDate.setUTCDate(startDate.getUTCDate() - lookbackDays)
-
-    const result = await recomputeDailyCogsForRange({
-      storeId: store.id,
-      startDate,
-      endDate,
-      accountId: session.user.accountId,
-    })
-
-    revalidatePath(`/dashboard/pnl/${store.id}`)
-    revalidatePath(`/dashboard/pnl`)
-    return result
-  } catch (error) {
-    console.error("recomputeCogsForStore error:", error)
-    const msg = error instanceof Error ? error.message : String(error)
-    return { error: `Failed to recompute COGS: ${msg.slice(0, 300)}` }
-  }
-}

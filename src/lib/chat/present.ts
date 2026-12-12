@@ -267,7 +267,7 @@ export const SHOWABLE_TOOLS = [
   "getForecastQuality",
 ] as const
 
-export type ShowableTool = (typeof SHOWABLE_TOOLS)[number]
+type ShowableTool = (typeof SHOWABLE_TOOLS)[number]
 
 /**
  * One builder per tool that has a picture worth drawing.

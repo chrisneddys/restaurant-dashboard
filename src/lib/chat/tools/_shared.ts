@@ -17,7 +17,7 @@ export const dateRangeSchema = z
   })
   .strict()
 
-export type DateRangeInput = z.infer<typeof dateRangeSchema>
+type DateRangeInput = z.infer<typeof dateRangeSchema>
 
 export function parseDateRange(input: DateRangeInput): { from: Date; to: Date } {
   const from = new Date(`${input.from}T00:00:00.000Z`)

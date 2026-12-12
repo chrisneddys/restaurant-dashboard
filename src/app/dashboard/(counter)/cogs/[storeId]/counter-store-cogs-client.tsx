@@ -55,7 +55,7 @@ import type {
  * "over" about a restaurant inside plan is worse than a page that says nothing
  * (C-R2), so nothing is ported.
  */
-export type CounterStoreCogsSections = SectionSources<StoreCogsSections>
+type CounterStoreCogsSections = SectionSources<StoreCogsSections>
 
 /** Same five columns the group page's table uses, so one movement reads one way. */
 const MOVED_COLUMNS: Column[] = [

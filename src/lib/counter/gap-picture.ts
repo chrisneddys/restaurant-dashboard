@@ -10,7 +10,7 @@ import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
  * Client-safe: no Prisma, only arithmetic.
  */
 
-export type GapFigureRow = {
+type GapFigureRow = {
   /** should − counted, in dollars. Null when the item has no price on file. */
   missingDollars: number | null
   /** `gapCantTell`: the expected amount is below zero, so the row is in no total. */
@@ -87,7 +87,7 @@ export function gapHeadline(rows: ReadonlyArray<GapFigureRow>): GapHeadline {
   }
 }
 
-export type GapChangeRow = GapFigureRow & { ingredientId: string }
+type GapChangeRow = GapFigureRow & { ingredientId: string }
 
 export type GapChange =
   /** `items`: the priced items the two figures are both of. `sameItems`: the two pairs compared the same list. */
@@ -121,7 +121,7 @@ export function gapChange(now: ReadonlyArray<GapChangeRow>, before: ReadonlyArra
   return { kind: d > 0 ? "more" : "less", dollars: Math.abs(d), ...of }
 }
 
-export type GapAmounts = { should: number; counted: number; missing: number }
+type GapAmounts = { should: number; counted: number; missing: number }
 
 /** Within 5% of the bigger of the two amounts: the count agrees with the numbers. */
 export function gapMatches(r: GapAmounts): boolean {

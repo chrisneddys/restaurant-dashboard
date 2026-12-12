@@ -1,4 +1,4 @@
-export type ToastTone = "ok" | "warn" | "bad"
+type ToastTone = "ok" | "warn" | "bad"
 
 const TONE: Record<ToastTone, string> = {
   ok: "border-ct-good bg-ct-good-wash text-ct-ink",

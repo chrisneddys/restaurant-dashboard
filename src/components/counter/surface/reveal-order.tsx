@@ -28,7 +28,7 @@ import { createContext, useState, type ReactNode } from "react"
 
 type Tracked<T> = Promise<T> & { status?: "pending" | "fulfilled" | "rejected"; value?: T }
 
-export type RevealChain = {
+type RevealChain = {
   gate<T>(source: Promise<T>, occurrence: string): Promise<T>
 }
 

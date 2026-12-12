@@ -35,7 +35,7 @@ import {
  * at most, each holding one thing.
  */
 
-export interface DetailLink {
+interface DetailLink {
   label: string
   href: string
 }

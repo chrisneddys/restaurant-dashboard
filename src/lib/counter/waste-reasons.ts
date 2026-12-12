@@ -29,7 +29,7 @@ import type { InventoryAdjustmentReason } from "@/generated/prisma/enums"
 
 export type ReasonClass = "waste" | "shrink" | "return" | "other"
 
-export interface AdjustmentReasonInfo {
+interface AdjustmentReasonInfo {
   id: InventoryAdjustmentReason
   label: string
   class: ReasonClass
@@ -58,7 +58,7 @@ export const REASON_CLASS_LABEL: Record<ReasonClass, string> = {
   other: "Other",
 }
 
-export function reasonInfo(id: string): AdjustmentReasonInfo | undefined {
+function reasonInfo(id: string): AdjustmentReasonInfo | undefined {
   return ADJUSTMENT_REASONS.find((r) => r.id === id)
 }
 
@@ -102,8 +102,6 @@ export const ADJUST_FORM_REASONS = pick([
   "OTHER",
 ] as const)
 
-export type AdjustFormReason = (typeof ADJUST_FORM_REASONS)[number]["id"]
-
 /**
  * WHAT "THROWN OUT" IS ON THE INVENTORY TABS. One set, read by the Waste tab's
  * total, the Inventory overview's tile, the Report's "Thrown out, logged"
@@ -117,7 +115,7 @@ export type AdjustFormReason = (typeof ADJUST_FORM_REASONS)[number]["id"]
  * This is wider than the `waste` CLASS above by "Other": Product usage and
  * COGS still print the class, under their own "Waste logged" label.
  */
-export const THROWN_OUT_REASONS = pick(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "DAMAGE", "OTHER"] as const)
+const THROWN_OUT_REASONS = pick(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "DAMAGE", "OTHER"] as const)
 
 export const THROWN_OUT_REASON_IDS: AdjustmentReason[] = THROWN_OUT_REASONS.map((r) => r.id)
 

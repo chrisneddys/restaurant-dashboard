@@ -2,7 +2,7 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 import { Status, type StatusTone } from "./status"
 
-export type StoreCardProps = {
+type StoreCardProps = {
   name: string
   status: { tone: StatusTone; label: string }
   figures: { label: string; value: string }[]

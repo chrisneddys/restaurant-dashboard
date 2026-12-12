@@ -16,9 +16,7 @@ import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-ord
 import { countedAgo } from "@/lib/counter/counted-ago"
 import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
-import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
-import type { SectionData } from "@/lib/counter/section-data"
 
 /**
  * Count & waste — Orders: a draft of what each vendor should bring a store,

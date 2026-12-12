@@ -117,7 +117,7 @@ const dailySalesParams = z
   })
   .strict()
 
-export type DailySalesRow = {
+type DailySalesRow = {
   /** Present when groupBy === 'day'. */
   date?: string
   /** Present when groupBy === 'platform'. */
@@ -225,7 +225,7 @@ const hourlyTrendParams = z
   })
   .strict()
 
-export type HourlyTrendRow = {
+type HourlyTrendRow = {
   hour: number
   count: number
   netSales: number
@@ -283,7 +283,7 @@ const compareSalesParams = z
   })
   .strict()
 
-export type CompareSalesPeriodTotals = {
+type CompareSalesPeriodTotals = {
   label: "A" | "B"
   from: string
   to: string
@@ -296,7 +296,7 @@ export type CompareSalesPeriodTotals = {
   count: number
 }
 
-export type CompareSalesResult = {
+type CompareSalesResult = {
   periodA: CompareSalesPeriodTotals
   periodB: CompareSalesPeriodTotals
   delta: {

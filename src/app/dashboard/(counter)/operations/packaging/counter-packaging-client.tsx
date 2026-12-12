@@ -40,7 +40,7 @@ import type { PackagingSections } from "@/lib/counter/adapters/packaging"
  * have, whose whole payload was one sentence about the per-order denominator.
  * It is the last line of the ledger's note now.
  */
-export type CounterPackagingSections = SectionSources<PackagingSections>
+type CounterPackagingSections = SectionSources<PackagingSections>
 
 const LEDGER_COLUMNS: Column[] = [
   { key: "container", label: "Container" },

@@ -50,13 +50,13 @@ import {
  */
 
 /** One day of predicted consumption for one ingredient, in recipe units. */
-export interface ForecastDepletionDay {
+interface ForecastDepletionDay {
   /** ISO day, UTC. */
   date: string
   qty: number
 }
 
-export interface ForecastDepletionResult {
+interface ForecastDepletionResult {
   ingredientId: string
   recipeUnit: string
   /** Ordered from the window's first day forward. One entry per day asked for. */
@@ -237,7 +237,7 @@ function walkSafe(
   }
 }
 
-export interface CoverFromSeries {
+interface CoverFromSeries {
   /**
    * Days of cover, fractional. `null` when the series consumes nothing at all
    * and no tail rate is known — an ingredient nothing on the menu uses has no

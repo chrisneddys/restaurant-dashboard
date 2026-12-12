@@ -53,7 +53,7 @@ interface RecipePayload {
   ingredients: RecipeIngredientPayload[]
 }
 
-export type RecipeIngredientRow = {
+type RecipeIngredientRow = {
   ingredientId: string | null
   /** What the recipe shows: canonical name, component-recipe name, or the
    *  free-text fallback. */
@@ -71,7 +71,7 @@ export type RecipeIngredientRow = {
   notes: string | null
 }
 
-export type RecipeResult = {
+type RecipeResult = {
   recipeId: string
   itemName: string
   category: string
@@ -206,7 +206,7 @@ const searchParams = z
   })
   .strict()
 
-export type RecipeSearchRow = {
+type RecipeSearchRow = {
   recipeId: string
   itemName: string
   category: string
@@ -323,7 +323,7 @@ const marginParams = z
   })
   .strict()
 
-export type MenuMarginResult = {
+type MenuMarginResult = {
   recipeId: string
   itemName: string
   category: string
@@ -484,7 +484,7 @@ const rankParams = z
   })
   .strict()
 
-export type RankRecipesRow = {
+type RankRecipesRow = {
   recipeId: string
   itemName: string
   category: string
@@ -621,7 +621,7 @@ const byCategoryParams = z
   })
   .strict()
 
-export type RecipeByCategoryRow = {
+type RecipeByCategoryRow = {
   recipeId: string
   itemName: string
   category: string

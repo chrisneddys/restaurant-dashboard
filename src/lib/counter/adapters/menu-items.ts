@@ -46,7 +46,7 @@ import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
  * on it.
  */
 
-export const STALE_DAYS = 90
+const STALE_DAYS = 90
 
 /** POS "open item" keys are a cashier typing a price, not a dish. */
 const OPEN_ITEM = /^open item\b/i
@@ -110,7 +110,7 @@ export interface MenuItemsSections {
   items: SectionData<MenuItemsData>
 }
 
-export interface MenuItemsInput {
+interface MenuItemsInput {
   range: DateRange
   storeId: string | null
   accountId: string

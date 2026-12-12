@@ -18,7 +18,7 @@ import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
  * A start that is not a UTC midnight reads on its own, as `getAllStoresPnL`'s
  * reads do, because only whole days can be cut from a shared read.
  */
-export interface HarriPositionRow {
+interface HarriPositionRow {
   storeId: string
   date: Date
   positionCode: string

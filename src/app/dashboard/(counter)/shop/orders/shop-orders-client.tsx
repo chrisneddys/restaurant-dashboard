@@ -128,7 +128,7 @@ function Orders({ data }: { data: OrdersData }) {
   )
 }
 
-export function OrderDrawer({ o, onClose }: { o: OrderView; onClose: () => void }) {
+function OrderDrawer({ o, onClose }: { o: OrderView; onClose: () => void }) {
   const { busy, outcome, run } = useShopAction()
   const [refunding, setRefunding] = useState(false)
   const hasEdition = o.lines.some((l) => l.detail.includes("Number "))

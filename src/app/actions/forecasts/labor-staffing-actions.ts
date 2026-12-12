@@ -55,7 +55,7 @@ type EventSignalRow = {
   highLocalRankEventCount?: number
 }
 
-export interface LaborStaffingHour {
+interface LaborStaffingHour {
   hour: number
   predictedOrders: number
   p10: number | null
@@ -65,15 +65,15 @@ export interface LaborStaffingHour {
   drivers: ExternalDemandDriver[]
 }
 
-export type StaffingRisk = "balanced" | "understaffed" | "overstaffed" | "missing_schedule"
+type StaffingRisk = "balanced" | "understaffed" | "overstaffed" | "missing_schedule"
 
-export interface ExternalDemandDriver {
+interface ExternalDemandDriver {
   kind: "weather" | "event"
   label: string
   severity: "low" | "medium" | "high"
 }
 
-export interface LaborStaffingDay {
+interface LaborStaffingDay {
   date: Date
   weekday: number
   predictedRevenue: number | null
@@ -87,7 +87,7 @@ export interface LaborStaffingDay {
   hours: LaborStaffingHour[]
 }
 
-export interface LaborStaffingData {
+interface LaborStaffingData {
   /** Null when aggregating across all stores. */
   storeId: string | null
   storeName: string
@@ -103,13 +103,13 @@ export interface LaborStaffingData {
   harriActuals: HarriActualRow[]
 }
 
-export interface HarriActualRow {
+interface HarriActualRow {
   date: string // YYYY-MM-DD
   actualUsd: number | null
   forecastUsd: number | null
 }
 
-export type GetLaborStaffingResult =
+type GetLaborStaffingResult =
   | { ok: true; data: LaborStaffingData }
   | { ok: false; error: "store_not_in_account" }
   | { ok: false; error: "insufficient_history" }

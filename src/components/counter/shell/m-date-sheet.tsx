@@ -121,7 +121,7 @@ const CMP_ROW: CSSProperties = {
   flexWrap: "wrap",
 }
 
-export interface MDateSheetProps {
+interface MDateSheetProps {
   presetId: RangeId
   comparisonId: ComparisonId
   range: DateRange

@@ -40,7 +40,7 @@ const DAY_MS = 86_400_000
 
 export type StoreOption = { id: string; name: string }
 
-export async function accountStores(accountId: string): Promise<StoreOption[]> {
+async function accountStores(accountId: string): Promise<StoreOption[]> {
   // The request's one store read (`@/lib/account-stores`): active, by name.
   return (await getAccountStores(accountId)).map(({ id, name }) => ({ id, name }))
 }
@@ -268,7 +268,7 @@ export type WasteEntry = {
   dollars: number | null
   note: string | null
 }
-export type WasteData = {
+type WasteData = {
   stores: StoreOption[]
   store: StoreOption
   items: WasteItem[]
@@ -276,15 +276,15 @@ export type WasteData = {
   /** The last 7 days added up: what the total is, and how many entries it is the value of. */
   week: WasteSummary
 }
-export type WasteSections = { waste: SectionData<WasteData | null> }
+type WasteSections = { waste: SectionData<WasteData | null> }
 
 /** A store's waste log for the last 7 days: the entries, and what they add up to. */
-export type WeekWaste = WasteSummary & { list: WasteEntry[] }
+type WeekWaste = WasteSummary & { list: WasteEntry[] }
 
 /** A reason kept apart from waste: theft, sent back. */
-export type ApartFigure = Pick<WasteReasonBar, "id" | "label" | "entries" | "unpriced" | "dollars">
+type ApartFigure = Pick<WasteReasonBar, "id" | "label" | "entries" | "unpriced" | "dollars">
 
-export type StoreWaste = {
+type StoreWaste = {
   /** Thrown out, last 7 days. */
   week: WeekWaste
   /** The 7 days before those, for "more or less than". */
@@ -406,7 +406,7 @@ export function wasteItemsOf(items: ReadonlyArray<ItemRow>): WasteItem[] {
 }
 
 /** The waste form's data for one store (what can be thrown out, in which units) and its last 7 days. */
-export async function loadWasteData(accountId: string, stores: StoreOption[], store: StoreOption): Promise<WasteData> {
+async function loadWasteData(accountId: string, stores: StoreOption[], store: StoreOption): Promise<WasteData> {
   const [items, week] = await Promise.all([countItems(accountId), loadWeekWaste(accountId, store.id)])
   return {
     stores,
@@ -488,7 +488,7 @@ export type OrderRow = {
   every: string
 }
 
-export type ReportData = {
+type ReportData = {
   stores: StoreOption[]
   store: StoreOption
   counts: Array<{ id: string; label: string }>
@@ -541,7 +541,7 @@ export type ReportData = {
 }
 
 /** One class kept apart from waste on the Report: what was logged and what of it can be valued. */
-export type GapApart = {
+type GapApart = {
   id: "shrink" | "return"
   /** "Theft", "Sent back". */
   label: string
@@ -550,7 +550,7 @@ export type GapApart = {
   /** Σ of the priced entries. Null when none has a price: an unknown, never $0. */
   dollars: number | null
 }
-export type ReportSections = { report: SectionData<ReportData | null> }
+type ReportSections = { report: SectionData<ReportData | null> }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
@@ -626,7 +626,7 @@ export async function orderFrequency(accountId: string, storeId: string, ingredi
  * which costs a second walk of the store's history; the chat tool reads the
  * rows and totals only and leaves it off.
  */
-export async function loadReport(opts: {
+async function loadReport(opts: {
   accountId: string
   stores: StoreOption[]
   store: StoreOption
@@ -712,7 +712,7 @@ type GapPart = Pick<
  * both times, and the totals those rows add up to. The Report tab and the
  * Inventory overview's "Went missing" both read this, so they print one figure.
  */
-export async function loadGap(
+async function loadGap(
   accountId: string,
   storeId: string,
   cur: { id: string; countedAt: Date },
@@ -829,7 +829,7 @@ export type LatestGap = GapHeadline & {
 }
 
 /** The pair itself: its rows, and the two moments it runs between. */
-export type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: string; extraDollars: number; thrownEntries: number }
+type LatestPair = LatestGap & { rows: GapRow[]; fromAt: string; toAt: string; extraDollars: number; thrownEntries: number }
 
 /**
  * A store's two most recent finished counts, newest first: the pair every
@@ -847,14 +847,14 @@ export const latestTwoCounts = cache(async (accountId: string, storeId: string):
 })
 
 /** A finished count: which one, and when. */
-export type CountMoment = { id: string; countedAt: Date }
+type CountMoment = { id: string; countedAt: Date }
 
 /**
  * A store's two most recent finished counts and the gap between them, once
  * per request: the Overview tile, the Report tab's by-store comparison and
  * the one-item page all start here.
  */
-export const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
+const loadLatestPair = cache(async (accountId: string, storeId: string): Promise<LatestPair | null> => {
   const two = await latestTwoCounts(accountId, storeId)
   if (!two) return null
   const { cur, prev } = two

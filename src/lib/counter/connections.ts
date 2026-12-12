@@ -97,7 +97,7 @@ export const CONNECTION_ICONS = [
 
 export type ConnectionIcon = (typeof CONNECTION_ICONS)[number]
 
-export interface ConnectionGroup {
+interface ConnectionGroup {
   id: ConnectionGroupId
   label: string
 }
@@ -494,7 +494,7 @@ export const NEVER_SHOWN_KEY_NAMES: readonly string[] = ["NEXTAUTH_SECRET", "CHE
 export const KEY_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/
 
 /** A key together with the connection it belongs to. */
-export interface KnownKey extends KeyDef {
+interface KnownKey extends KeyDef {
   where: KeyWhere
   connection: Connection
 }

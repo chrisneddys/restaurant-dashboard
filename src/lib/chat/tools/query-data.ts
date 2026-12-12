@@ -287,7 +287,7 @@ export const DATASETS = {
   },
 } satisfies Record<string, Dataset>
 
-export type DatasetName = keyof typeof DATASETS
+type DatasetName = keyof typeof DATASETS
 const DATASET_NAMES = Object.keys(DATASETS) as [DatasetName, ...DatasetName[]]
 
 const MAX_ROWS = 200
@@ -334,7 +334,7 @@ const params = z
   })
   .strict()
 
-export type QueryDataResult = {
+type QueryDataResult = {
   dataset: DatasetName
   rows: Array<Record<string, string | number | boolean | null>>
   /** True when more rows matched than were returned. */
@@ -452,7 +452,7 @@ export function buildQuery(
  * to + 1 day`, with the bounds converted from the dataset's zone to the
  * column's when the column holds UTC. Same rows as the cast.
  */
-export function dateRangeSql(ds: Dataset, from: Date, to: Date): Prisma.Sql {
+function dateRangeSql(ds: Dataset, from: Date, to: Date): Prisma.Sql {
   if (!ds.dateRaw || !ds.date) {
     return Prisma.sql`${Prisma.raw(ds.date as string)} BETWEEN ${from}::date AND ${to}::date`
   }

@@ -17,7 +17,7 @@ import { stripCategoryBracket } from "@/lib/item-name-normalize"
 
 export const PROPOSAL_MODEL = "gpt-4.1-mini"
 
-export type ProposalDraftComponent = {
+type ProposalDraftComponent = {
   type: "recipe" | "ingredient"
   name: string
   quantity: number
@@ -26,7 +26,7 @@ export type ProposalDraftComponent = {
 
 export type ProposalDraftKind = "MATCH" | "COMBO_DECOMPOSITION" | "NEW_RECIPE"
 
-export type ProposalDraft = {
+type ProposalDraft = {
   itemName: string
   kind: ProposalDraftKind
   /** kind=MATCH: the existing recipe this item IS (exact name). */

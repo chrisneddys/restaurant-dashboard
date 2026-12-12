@@ -29,7 +29,7 @@ import {
   rowValues,
   type Statement,
 } from "@/lib/counter/statement"
-import { loadLaborWeek, type LaborDay } from "@/lib/counter/labor-week"
+import { loadLaborWeek } from "@/lib/counter/labor-week"
 import { loadTimeRecordsNeed } from "@/lib/counter/labor-leaks"
 import { splhLead, type SplhLead } from "@/lib/counter/splh-lead"
 import { hoursText } from "@/lib/counter/schedule-hold"
@@ -342,7 +342,7 @@ export interface RatingsTile {
   lowCount: number
 }
 
-export interface OverviewSectionsInput {
+interface OverviewSectionsInput {
   range: DateRange
   /**
    * Which comparison the reader chose. `"none"` (the default here) draws no
@@ -496,8 +496,6 @@ export const getOverviewStores = cache(async function getOverviewStores(): Promi
 })
 
 /* ── Plumbing ─────────────────────────────────────────────────────────── */
-
-const BUCKET_WORD: Record<Bucket, string> = { day: "daily", week: "weekly", month: "monthly" }
 
 /** One P&L row's per-bucket share of sales, as a percent. Expense percents are stored negative. */
 function rowPercents(rows: PnLRow[], code: string): number[] | null {

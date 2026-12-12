@@ -206,7 +206,7 @@ export function describeAskContext({
 }
 
 /** The Counter Ask page. `nav.ts` has pointed here since the rail was built. */
-export const ASK_ROUTE = "/dashboard/ask"
+const ASK_ROUTE = "/dashboard/ask"
 
 /**
  * The same page on the phone. `src/proxy.ts` redirects `/dashboard/ask`

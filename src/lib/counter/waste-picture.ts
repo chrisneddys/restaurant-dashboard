@@ -13,7 +13,7 @@ import { reasonLabel } from "@/lib/counter/waste-reasons"
  * Client-safe: no Prisma, only arithmetic.
  */
 
-export type WasteLine = {
+type WasteLine = {
   /** The stored reason id ("DROPPED", "EXPIRY"…). */
   reason: string
   /** Null when the item has no price on file. */
@@ -101,9 +101,9 @@ export function mergeWaste(parts: ReadonlyArray<WasteSummary>): WasteSummary {
 }
 
 /** The part of a summary a comparison needs. */
-export type MoneyFigure = Pick<WasteSummary, "entries" | "unpriced" | "dollars">
+type MoneyFigure = Pick<WasteSummary, "entries" | "unpriced" | "dollars">
 
-export type MoneyChange =
+type MoneyChange =
   | { kind: "more" | "less"; dollars: number }
   | { kind: "same" }
   /** Nothing in the earlier window to compare with. */

@@ -43,7 +43,7 @@ export interface VerdictFacts {
   topBriefing: string | null
 }
 
-export const fmtUsd = (n: number): string =>
+const fmtUsd = (n: number): string =>
   n.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
@@ -255,7 +255,7 @@ export function composeVerdict(f: VerdictFacts): string {
   return `${peak}, and the schedule matches what the week earns.`
 }
 
-export interface VerdictChunk {
+interface VerdictChunk {
   kind: "text" | "num"
   value: string
   /**

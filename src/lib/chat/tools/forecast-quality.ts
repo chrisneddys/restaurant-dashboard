@@ -42,7 +42,7 @@ const params = z
   })
   .strict()
 
-export type ForecastQualityRow = {
+type ForecastQualityRow = {
   storeName: string
   target: string
   /** 0 for a whole-day evaluation; the hour bucket for BUSY_HOURS. */
@@ -73,7 +73,7 @@ export type ForecastQualityRow = {
   computedAt: string
 }
 
-export type TrainingRunRow = {
+type TrainingRunRow = {
   target: string
   modelType: string
   status: string
@@ -85,7 +85,7 @@ export type TrainingRunRow = {
   errorMessage: string | null
 }
 
-export type ForecastQualityResult = {
+type ForecastQualityResult = {
   /**
    * THE HEADLINE, and the same number /dashboard/decisions prints.
    *

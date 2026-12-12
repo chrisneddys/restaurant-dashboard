@@ -15,7 +15,7 @@ export type ShopGlyph = "open" | "late" | "ok" | "miss" | "up"
 
 export type ShopNextStep = "ship" | "ready" | "picked_up"
 
-export type OrderState = {
+type OrderState = {
   glyph: ShopGlyph
   label: string
   next: ShopNextStep | null
@@ -25,7 +25,7 @@ export type OrderState = {
 }
 
 /** A paid ship order is late once it has waited this long. */
-export const LATE_TO_SHIP_MS = 24 * 60 * 60 * 1000
+const LATE_TO_SHIP_MS = 24 * 60 * 60 * 1000
 
 const REFUNDABLE: readonly ShopOrderStatus[] = ["paid", "fulfilled", "ready_for_pickup", "picked_up"]
 

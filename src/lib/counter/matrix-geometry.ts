@@ -50,7 +50,7 @@ export interface PlacedPoint extends MatrixPoint {
   bottom: number
 }
 
-export interface MatrixPlacement {
+interface MatrixPlacement {
   points: PlacedPoint[]
   /** Percent from the left where the vertical median line sits. */
   splitLeft: number

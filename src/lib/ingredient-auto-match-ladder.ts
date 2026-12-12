@@ -52,7 +52,7 @@ import {
 
 const VECTOR_CANDIDATE_LIMIT = 10
 
-export type LadderResult = {
+type LadderResult = {
   resolved: ResolvedGroup[]
   /** Groups the ladder declined to link but had a best candidate for. These
    * link nothing — they exist so the review inbox can pre-fill the pick. A

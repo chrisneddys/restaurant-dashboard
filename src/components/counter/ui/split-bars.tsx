@@ -12,7 +12,7 @@ import type { CSSProperties } from "react"
  * container, so there the figure prints over the open bar only and every
  * third bar is dated; each bar still says all of it to a screen reader.
  */
-export type SplitBar = {
+type SplitBar = {
   key: string
   /** "11/9" */
   label: string

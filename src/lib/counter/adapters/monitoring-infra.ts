@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { bytes, count, plural } from "@/lib/counter/format"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -451,6 +450,3 @@ export function getInfraSectionPromises(): StreamedSections<InfraSections> {
   }
 }
 
-export async function getInfraSections(): Promise<InfraSections> {
-  return awaitSections(getInfraSectionPromises())
-}

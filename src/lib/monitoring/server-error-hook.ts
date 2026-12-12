@@ -10,7 +10,7 @@
  * edge runtime and in unit tests nothing is installed and a report is a no-op.
  */
 
-export interface ServerErrorReport {
+interface ServerErrorReport {
   source: "section" | "render" | "server-action" | "api" | "proxy"
   route?: string | null
   method?: string | null

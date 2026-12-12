@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { Tabs } from "./tabs"
 import { RevealOrder, revealKeyFor } from "@/components/counter/surface/reveal-order"
 
-export type PageTab = {
+type PageTab = {
   key: string
   label: string
   content: ReactNode

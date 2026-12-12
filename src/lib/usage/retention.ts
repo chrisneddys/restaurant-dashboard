@@ -6,7 +6,6 @@
 export const USAGE_HOUR_DAYS = 35
 import { USAGE_TIME_ZONE } from "./store-day"
 
-export { USAGE_TIME_ZONE }
 
 type RawClient = {
   $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<number>

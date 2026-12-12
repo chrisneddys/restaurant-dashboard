@@ -204,8 +204,8 @@ export async function sendFreshLink(input: { inviteId: string; send?: boolean })
   })
 }
 
-export type FreshLinkOutcome = { inviteId: string; name: string; sent: boolean; link: string; reason?: string }
-export type FreshLinksResult =
+type FreshLinkOutcome = { inviteId: string; name: string; sent: boolean; link: string; reason?: string }
+type FreshLinksResult =
   | { ok: true; message: string; link?: string; results: FreshLinkOutcome[] }
   | { ok: false; error: string }
 

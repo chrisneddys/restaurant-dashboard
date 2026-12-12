@@ -18,7 +18,7 @@ import { recentSuccessSkip, withJobRun, type RecentSuccessSkip } from "@/lib/mon
 import { computeOrderNetSales } from "@/lib/hourly-sync-helpers"
 import { shouldSyncStore } from "@/lib/store-lifecycle"
 
-export interface HourlySyncResult {
+interface HourlySyncResult {
   storesProcessed: number
   rowsFetched: number
   /** Buckets in the window after the sync (new, changed or unchanged). */
@@ -30,7 +30,7 @@ export interface HourlySyncResult {
 }
 
 /** @@unique([storeId, date, hour]) */
-export const HOURLY_SUMMARY_UPSERT: ChangedUpsertSpec = {
+const HOURLY_SUMMARY_UPSERT: ChangedUpsertSpec = {
   table: "OtterHourlySummary",
   conflict: [
     { name: "storeId", type: "text" },
@@ -55,7 +55,7 @@ interface BucketValue {
   netSales: number
 }
 
-export type HourlySyncOpts = {
+type HourlySyncOpts = {
   windowDays?: number  // default 2 (today + yesterday)
   rowLimit?: number    // default 10000
   // Last LA date the window should cover ("YYYY-MM-DD"). Defaults to today in

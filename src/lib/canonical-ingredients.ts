@@ -278,7 +278,7 @@ function shouldSkipRawInvoiceUnitFallback(
   )
 }
 
-export type InvoiceLineForCost = {
+type InvoiceLineForCost = {
   quantity: number
   unit: string | null
   packSize: number | null

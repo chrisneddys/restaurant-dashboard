@@ -16,13 +16,7 @@ export const ALL_STORES_SCOPE = "all"
 export const LAST_4_WEEKS = "4w"
 
 /** One sentence, shown wherever a difference is: what it still holds. */
-export const UNTRACKED_NOTE = "Staff meals, comps and remakes aren't recorded, so they are part of any gap."
-
-/** Shown wherever bought is set against sold with no inventories at both ends. */
-export const TIMING_NOTE = "Bought is by the invoice date, so one late delivery can swing a week by hundreds of dollars."
-
-/** Shown with a four-week difference that has no inventories behind it. */
-export const FOUR_WEEK_NOTE = "This is bought against sold over four weeks, not what is missing."
+const UNTRACKED_NOTE = "Staff meals, comps and remakes aren't recorded, so they are part of any gap."
 
 export function listWords(names: ReadonlyArray<string>): string {
   if (names.length <= 1) return names.join("")

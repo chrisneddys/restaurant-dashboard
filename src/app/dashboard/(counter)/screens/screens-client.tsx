@@ -96,7 +96,7 @@ function before(data: ScreensData, changes: Change[]): Change[] {
 }
 
 /** What a TV shows this minute, and which of its lists that is. */
-export function showing(s: ScreenRow): { timeId: string | null; slides: SlideRow[]; during: string | null } {
+function showing(s: ScreenRow): { timeId: string | null; slides: SlideRow[]; during: string | null } {
   const t = s.times.find((x) => x.id === s.onNow)
   return t ? { timeId: t.id, slides: t.slides, during: t.name } : { timeId: null, slides: s.slides, during: null }
 }

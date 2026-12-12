@@ -48,7 +48,7 @@ export function PlainHead({
 }
 
 /** When the ticks happened against the due time and the grace after it. */
-export function TickStrip({ cell }: { cell: CellView }) {
+function TickStrip({ cell }: { cell: CellView }) {
   const t = cell.timeline
   if (!t) return null
   return (
@@ -71,7 +71,7 @@ export function TickStrip({ cell }: { cell: CellView }) {
 }
 
 /** "9 tasks ticked 1:10–1:13 am by Jose M." */
-export function BurstNote({ cell }: { cell: CellView }) {
+function BurstNote({ cell }: { cell: CellView }) {
   if (!cell.burst) return null
   return (
     <div className="ck-burst" role="note">
@@ -82,7 +82,7 @@ export function BurstNote({ cell }: { cell: CellView }) {
 }
 
 /** The record task by task, a fold per section with its count; missed tasks first in each. */
-export function RecordSections({ cell, open }: { cell: CellView; open?: boolean }) {
+function RecordSections({ cell, open }: { cell: CellView; open?: boolean }) {
   if (cell.tasks.length === 0) return null
   return (
     <div className="ck-rec">
@@ -123,7 +123,7 @@ export function RecordSections({ cell, open }: { cell: CellView; open?: boolean 
  * Said in place of photos the nightly cleanup deleted to save space, so an
  * old check reads "removed" rather than showing broken images.
  */
-export function PhotosRemoved({ cell }: { cell: CellView }) {
+function PhotosRemoved({ cell }: { cell: CellView }) {
   const r = cell.photosRemoved
   if (!r) return null
   return (
@@ -135,7 +135,7 @@ export function PhotosRemoved({ cell }: { cell: CellView }) {
 }
 
 /** Each task's photo, large enough to judge, with Looks good / Redo. */
-export function PhotoReview({ cell, caption }: { cell: CellView; caption: string }) {
+function PhotoReview({ cell, caption }: { cell: CellView; caption: string }) {
   const [open, setOpen] = useState<{ id: string; task: string } | null>(null)
   if (cell.markPhotos.length === 0) {
     if (!cell.photosRemoved) return null
@@ -440,7 +440,7 @@ function wideSentence(cell: CellView): string {
  * "All the rest look good" for a clean night. The column stays one height
  * whether a check has three photos or fifteen.
  */
-export function PhotoViewer({ cell, caption }: { cell: CellView; caption: string }) {
+function PhotoViewer({ cell, caption }: { cell: CellView; caption: string }) {
   const photos = cell.markPhotos
   const [at, setAt] = useState(() => Math.max(0, photos.findIndex((p) => p.review === null)))
   const [open, setOpen] = useState(false)

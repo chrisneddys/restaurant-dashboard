@@ -10,7 +10,7 @@ import { Boxes, looseValues, startOf, type Typed } from "./boxes"
 import { Photo } from "./photo"
 
 /** The ways off an item: the one before it, the whole list, or Find. */
-export type Nav = "prev" | "list" | "find"
+type Nav = "prev" | "list" | "find"
 
 /**
  * What the screen is doing with the item:

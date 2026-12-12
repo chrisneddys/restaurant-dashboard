@@ -67,7 +67,7 @@ import type { Store } from "@/generated/prisma/client"
  * four callers (the chat owner scope, the COGS lifecycle read, the mobile
  * fixed-expense snapshot) back to the database for columns they already had.
  */
-export type AccountStore = Store
+type AccountStore = Store
 
 /**
  * THE store query. One per request per account, whole rows, every store.

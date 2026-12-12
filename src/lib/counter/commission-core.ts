@@ -53,7 +53,7 @@ export const COMMISSION_LINES: readonly CommissionLine[] = [
   "other",
 ]
 
-export function commissionLineFor(platform: string): CommissionLine {
+function commissionLineFor(platform: string): CommissionLine {
   if (platform === "ubereats" || platform === "doordash" || platform === "grubhub") return platform
   return "other"
 }
@@ -224,7 +224,7 @@ export interface SalesSlice {
 }
 
 /** Day key of an `OtterDailySummary.date` (a `@db.Date`, read back as UTC midnight). */
-export function summaryDay(date: Date | string): string {
+function summaryDay(date: Date | string): string {
   return typeof date === "string" ? date.slice(0, 10) : date.toISOString().slice(0, 10)
 }
 
@@ -338,11 +338,6 @@ export function addCommission(parts: CommissionTotals[]): CommissionTotals {
   return finish(acc)
 }
 
-/** Share of the counted orders whose fee came from Otter, 0..1, or null with no orders. */
-export function recordedShare(t: CommissionTotals): number | null {
-  return t.orders > 0 ? t.ordersRecorded / t.orders : null
-}
-
 /** True when any part of the figure is not a recorded fee: estimated at a rate, off daily sales, or unpriced. */
 export function commissionIsEstimated(t: CommissionTotals): boolean {
   return t.ordersEstimated > 0 || t.unknownOrders > 0 || (t.ordersFromSales ?? 0) > 0
@@ -371,7 +366,7 @@ export function commissionBasis(t: CommissionTotals): string {
 export type PeriodCommission = Record<CommissionLine, CommissionTotals>
 
 /** Parse a `YYYY-MM-DD` day key to the UTC-midnight instant `OtterDailySummary.date` uses. */
-export function dayInstant(day: string): number {
+function dayInstant(day: string): number {
   return Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)))
 }
 

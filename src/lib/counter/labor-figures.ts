@@ -67,7 +67,7 @@ function dayMap(net: number[], range: DateRange): Map<string, number> {
   return out
 }
 
-export interface LaborFigures {
+interface LaborFigures {
   week: LaborWeek
   days: LaborDay[]
   roles: LaborRole[]

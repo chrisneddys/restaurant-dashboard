@@ -14,9 +14,9 @@ import type { ItemEconomics, MenuMargin } from "@/lib/counter/item-economics"
  */
 
 /** Plates below this many costed units are too few to call the thinnest (Menu profit's own cut). */
-export const MIN_PLATES = 5
+const MIN_PLATES = 5
 /** Rows in each ranked list. */
-export const RANKED = 3
+const RANKED = 3
 
 export interface MenuPlainInput {
   menu: MenuMargin

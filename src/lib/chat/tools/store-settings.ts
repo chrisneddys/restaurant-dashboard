@@ -40,7 +40,7 @@ const STAGE: Record<string, string> = {
   ready: "Open",
 }
 
-export type StoreSettingsResult = {
+type StoreSettingsResult = {
   stores: Array<{
     storeId: string
     storeName: string

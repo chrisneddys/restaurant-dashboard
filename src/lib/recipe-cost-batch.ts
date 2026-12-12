@@ -19,4 +19,3 @@
  * superset, so every caller reads the same two fields off a richer object.
  */
 export { batchRecipeCosts } from "@/lib/recipe-cost"
-export type { RecipeCostResult } from "@/lib/recipe-cost"

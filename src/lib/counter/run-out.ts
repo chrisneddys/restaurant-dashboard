@@ -55,11 +55,11 @@ import type { Tone } from "@/components/counter"
 
 const DEFAULT_FALLBACK_LEAD_DAYS = 3
 /** How far the forecast can shape demand. Past this the tail is extrapolated. */
-export const RUN_OUT_HORIZON_DAYS = 14
+const RUN_OUT_HORIZON_DAYS = 14
 /** How many rows the desk draws. The rest are ranked behind them. */
-export const RUN_OUT_SHOWN = 4
+const RUN_OUT_SHOWN = 4
 /** The bar's full span, in days. A row with more cover than this fills it. */
-export const RUN_OUT_SCALE_DAYS = 7
+const RUN_OUT_SCALE_DAYS = 7
 
 export interface RunOutRow {
   key: string
@@ -102,7 +102,7 @@ export interface RunOut {
   scaleDays: number
 }
 
-export interface RunOutInput {
+interface RunOutInput {
   accountId: string
   /** Already resolved. See the file note. */
   storeIds: string[]

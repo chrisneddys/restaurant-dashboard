@@ -22,7 +22,6 @@ import {
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -149,7 +148,7 @@ export interface IngredientSections {
   cost: SectionData<IngredientCost>
 }
 
-export interface IngredientInput {
+interface IngredientInput {
   ingredientId: string
   storeId: string | null
   accountId: string
@@ -1145,8 +1144,3 @@ function costOf(d: Loaded): IngredientCost {
   }
 }
 
-export async function getIngredientSections(
-  input: IngredientInput,
-): Promise<IngredientSections> {
-  return awaitSections(getIngredientSectionPromises(input))
-}

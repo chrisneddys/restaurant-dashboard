@@ -8,14 +8,14 @@
  * Alerts page's own button, which opens the page where that kind of alert is
  * dealt with.
  */
-export interface AlertGroupWords {
+interface AlertGroupWords {
   one: string
   many: string
   label: string
   fix: { label: string; href: string }
 }
 
-export const ALERT_GROUP: Record<string, AlertGroupWords> = {
+const ALERT_GROUP: Record<string, AlertGroupWords> = {
   MENU_ITEM: {
     one: "menu item sold far above or below normal",
     many: "menu items sold far above or below normal",

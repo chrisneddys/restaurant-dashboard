@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent } from "react"
 
-export type DragItem = { kind: "pic" | "tv" | "slide"; id: string }
+type DragItem = { kind: "pic" | "tv" | "slide"; id: string }
 
 const ITEM = "data-sc-drag"
 const DROP = "data-sc-drop"

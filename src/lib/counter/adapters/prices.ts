@@ -1,4 +1,3 @@
-import { prisma } from "@/lib/prisma"
 import { count, money, pct, unitCost } from "@/lib/counter/format"
 import { COST_SPIKE_THRESHOLD } from "@/lib/invoice-line-shape"
 import { loadPriceMoves, VOLUME_DAYS } from "@/lib/counter/price-move"
@@ -76,7 +75,7 @@ interface Delivery {
   qty: number
 }
 
-export interface Mover {
+interface Mover {
   id: string
   name: string
   unit: string
@@ -100,7 +99,7 @@ export interface Mover {
   history: Delivery[]
 }
 
-export interface PriceData {
+interface PriceData {
   movers: Mover[]
   held: Mover[]
   /** Canonicals that could not be priced at all, and why. */

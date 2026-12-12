@@ -20,7 +20,7 @@ async function loadStoreIdsForAccount(accountId: string): Promise<string[]> {
 // startOrResumeStockCount
 // ---------------------------------------------------------------------------
 
-export type StartOrResumeStockCountResult =
+type StartOrResumeStockCountResult =
   | { ok: true; stockCountId: string; resumed: boolean }
   | { ok: false; error: "store_not_in_account" }
   /** The store's count for this week is already finished (`count-week.ts`). */
@@ -65,7 +65,7 @@ export async function startOrResumeStockCount(input: {
 // getCountEntryData
 // ---------------------------------------------------------------------------
 
-export interface CountEntryIngredient {
+interface CountEntryIngredient {
   id: string
   name: string
   category: string
@@ -91,7 +91,7 @@ export interface CountEntryIngredient {
   } | null
 }
 
-export interface CountEntryHeader {
+interface CountEntryHeader {
   id: string
   storeId: string
   storeName: string
@@ -99,7 +99,7 @@ export interface CountEntryHeader {
   countedAt: Date
 }
 
-export type GetCountEntryDataResult =
+type GetCountEntryDataResult =
   | { ok: true; count: CountEntryHeader; ingredients: CountEntryIngredient[] }
   | { ok: false; error: "count_not_found" }
   | { ok: false; error: "count_not_in_account" }
