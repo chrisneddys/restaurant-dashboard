@@ -48,7 +48,7 @@ import { getScopedStores } from "@/lib/account-stores"
 import { getMenuItemSectionPromises } from "@/lib/counter/adapters/menu-item"
 import { hasData, isMissing } from "@/lib/counter/section-data"
 import { getItemDiscounts } from "@/lib/counter/item-discounts"
-import { cogsGroupBy, cogsRow } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRow, economicsFromGroupBy } from "../fixtures/item-economics"
 
 /* ── Fixtures ─────────────────────────────────────────────────────────── */
 
@@ -106,6 +106,8 @@ function setup(channelRows: unknown[], stores = [HOLLY]) {
   vi.mocked(prisma.recipe.findMany).mockResolvedValue([] as never)
   vi.mocked(prisma.otterSubItemMapping.findMany).mockResolvedValue([] as never)
   rawAnswers(channelRows)
+  // `getItemEconomics` reads raw now: answer it from the groupBy rows above.
+  economicsFromGroupBy(prisma)
 }
 
 async function load() {

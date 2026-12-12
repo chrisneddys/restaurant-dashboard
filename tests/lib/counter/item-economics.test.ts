@@ -91,6 +91,7 @@ import {
   cogsAggregate,
   cogsFindMany,
   cogsGroupBy,
+  cogsRaw,
   cogsRow,
   FIXTURE_MENU_MARGIN,
   FRIES,
@@ -277,7 +278,7 @@ beforeEach(() => {
   asMock(prisma.recipe.count).mockResolvedValue(0)
   asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([])
   asMock(prisma.menuItemElasticity.findMany).mockResolvedValue([])
-  asMock(prisma.$queryRaw).mockResolvedValue([])
+  asMock(prisma.$queryRaw).mockImplementation(cogsRaw(BOGO_ROWS))
   asMock(getItemDiscounts).mockImplementation(async () => bogoDiscounts())
   asMock(batchRecipeCosts).mockResolvedValue(WALK)
   asMock(batchForChat).mockResolvedValue(WALK)
@@ -359,7 +360,7 @@ describe("a BOGO item reads the same food cost on every screen", () => {
   })
 
   it("COGS: the hurting-food-cost ranking sees the BOGO's real food cost", async () => {
-    const { items } = await loadCogs({ ...input, sales: 2000 })
+    const { items } = await loadCogs({ ...input, sales: 2000, cost: 0 })
     const slider = items.find((i) => i.itemName === SLIDER)!
     expect(slider.foodPct).toBeCloseTo(SLIDER_FOOD_COST)
     expect(slider.revenue).toBeCloseTo(674.5)
@@ -421,6 +422,7 @@ describe("a POS name booked against two recipes credits each with its own rows",
   it("Menu items shows each recipe's own sold, plate and keep", async () => {
     asMock(prisma.store.findMany).mockResolvedValue([STORE, { ...STORE, id: "s2", name: "Glendale" }])
     asMock(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy(SPLIT))
+    asMock(prisma.$queryRaw).mockImplementation(cogsRaw(SPLIT))
     asMock(prisma.dailyCogsItem.findMany).mockImplementation(cogsFindMany(SPLIT))
     asMock(prisma.recipe.findMany).mockResolvedValue(
       ["r_a", "r_b"].map((id) => ({ ...RECIPES[0], id, itemName: `Recipe ${id}` })),
@@ -497,6 +499,7 @@ describe("the three Blended margin cells agree for any selection", () => {
       cogsRow({ itemName: "Adjustment", qtySold: 0, salesRevenue: 10, lineCost: 4 }),
     ]
     asMock(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy(rows))
+    asMock(prisma.$queryRaw).mockImplementation(cogsRaw(rows))
     const s = getProductMixSectionPromises(input)
     const [head, bridge] = await Promise.all([s.headline, s.bridge])
     if (!hasData(head) || !hasData(bridge)) throw new Error("mix")

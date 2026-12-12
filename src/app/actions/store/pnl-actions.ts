@@ -30,7 +30,7 @@ import {
 } from "@/lib/pnl"
 import type { UnmappedMenuItem } from "@/types/cogs"
 import { recomputeDailyCogsForRange } from "@/lib/cogs-materializer"
-import { CogsStatus, Prisma } from "@/generated/prisma/client"
+import { CogsStatus, Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
@@ -471,15 +471,24 @@ export interface DailyFoodCost {
  * read cut back to each range's days. Always by whole days: the rows ARE days,
  * so a range starting mid-day still cuts correctly from a wider read (and the
  * period lookup drops what falls outside its periods, as it did).
+ *
+ * ## Other readers
+ *
+ * The Food cost page takes its total and its days off the statement itself.
+ * The assistant's P&L (`src/lib/chat/tools/pnl.ts`) has no session to build
+ * the statement with, so it reads these same sums and buckets them with
+ * `foodCostValues`, the statement's own arithmetic; `db` is its client (the
+ * chat layer's, on the same pool). Leave it out everywhere else.
  */
 export function loadDailyFoodCost(
   accountId: string,
   storeIds: string[],
   start: Date,
   end: Date,
+  db: Pick<PrismaClient, "$queryRaw"> = prisma,
 ): Promise<DailyFoodCost[]> {
   const read = async (r: { first: string; last: string }): Promise<DailyFoodCost[]> => {
-    const rows = await prisma.$queryRaw<Array<{ storeId: string; day: string; cost: string }>>(Prisma.sql`
+    const rows = await db.$queryRaw<Array<{ storeId: string; day: string; cost: string }>>(Prisma.sql`
       SELECT d."storeId" AS "storeId",
              to_char(d."date", 'YYYY-MM-DD') AS "day",
              SUM(d."lineCost"::numeric)::text AS "cost"
@@ -508,8 +517,11 @@ export function loadDailyFoodCost(
  * the period `periodIndexer` puts it in (a day outside every period is
  * skipped, as a row was), and a period's days are added in day order from
  * zero. Positive; `computeStorePnL` stores the COGS row negative.
+ *
+ * Exported for the assistant's P&L, which buckets `loadDailyFoodCost` with it
+ * so its food line is this one, addition for addition.
  */
-function foodCostValues(days: DailyFoodCost[], storeId: string, periods: Period[]): number[] {
+export function foodCostValues(days: DailyFoodCost[], storeId: string, periods: Period[]): number[] {
   const values = periods.map(() => 0)
   const indexOf = periodIndexer(periods)
   const mine = days

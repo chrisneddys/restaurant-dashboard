@@ -1,4 +1,7 @@
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@/generated/prisma/client"
+import { DecimalSum } from "@/lib/exact-sum"
+import { utcDay } from "@/lib/counter/day-batch"
 import { PACKAGING_CATEGORY } from "@/lib/counter/food-cost-scope"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, money, pct } from "@/lib/counter/format"
@@ -42,8 +45,8 @@ import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
  * - a dish costed from a typed-in `foodCostOverride` instead of its lines.
  *
  * Tenancy: stores come from `getScopedStores(accountId)`, recipes and
- * invoices are filtered on `accountId`, and the raw query joins `"Invoice"`
- * on it.
+ * invoices are filtered on `accountId`, the price query joins `"Invoice"` on
+ * it and the dish query joins `"Store"` on it.
  */
 
 export const STALE_DAYS = 90
@@ -129,6 +132,66 @@ interface Agg {
 
 const DAY = 86_400_000
 
+/** One group of the dish query: sums as Postgres `numeric` text. */
+interface DishRow {
+  recipeId: string | null
+  itemName: string
+  category: string
+  status: string
+  partialCost: boolean
+  costSource: string | null
+  qtySold: string
+  salesRevenue: string
+  lineCost: string
+  /** Store-day rows in the group. */
+  rows: number
+}
+
+/**
+ * The range's `DailyCogsItem` rows, grouped by everything the dish fold reads
+ * (recipe, POS name, category, status, partial, cost source), with units,
+ * revenue and cost summed in the database as exact decimals.
+ *
+ * It used to be the rows themselves (`findMany`), added up in JS in the order
+ * they came back, so a dish's cost could differ in the last bit between two
+ * reads of the same rows. `lineCost` and the rest are float8: each is cast to
+ * `numeric` (Postgres's `float8 -> numeric`, 15 significant digits, the cast
+ * `loadDailyFoodCost` in `pnl-actions.ts` documents), summed exactly and sent
+ * back as text, and the fold adds the groups' text exactly (`DecimalSum`), so
+ * no total depends on row or group order. `rows` keeps "store-days short"
+ * a count of rows, as it was.
+ *
+ * Which rows are unchanged: these stores, the range's UTC calendar days
+ * (`toQueryBounds`' bounds against the `@db.Date` column), every status, and
+ * never Packaging, whatever `PACKAGING_IN_FOOD_COST` says. The join on "Store"
+ * by `accountId` is new and only restates the tenancy `getScopedStores`
+ * already gave the store ids. Groups come back in one stated order (text
+ * bytewise, nulls last).
+ */
+function loadDishRows(accountId: string, storeIds: string[], startDate: Date, endDate: Date) {
+  return prisma.$queryRaw<DishRow[]>(Prisma.sql`
+    SELECT d."recipeId" AS "recipeId",
+           d."itemName" AS "itemName",
+           d."category" AS "category",
+           d."status"::text AS "status",
+           d."partialCost" AS "partialCost",
+           d."costSource" AS "costSource",
+           SUM(d."qtySold"::numeric)::text AS "qtySold",
+           SUM(d."salesRevenue"::numeric)::text AS "salesRevenue",
+           SUM(d."lineCost"::numeric)::text AS "lineCost",
+           COUNT(*)::int AS "rows"
+    FROM "DailyCogsItem" d
+    JOIN "Store" s ON s."id" = d."storeId"
+    WHERE d."storeId" = ANY(${storeIds}::text[])
+      AND s."accountId" = ${accountId}
+      AND d."date" >= ${utcDay(startDate)}::date
+      AND d."date" <= ${utcDay(endDate)}::date
+      AND d."category" <> ${PACKAGING_CATEGORY}
+    GROUP BY d."recipeId", d."itemName", d."category", d."status", d."partialCost", d."costSource"
+    ORDER BY d."recipeId" COLLATE "C" NULLS LAST, d."itemName" COLLATE "C", d."category" COLLATE "C",
+             d."status"::text COLLATE "C", d."partialCost", d."costSource" COLLATE "C" NULLS LAST`)
+}
+
 export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsData> {
   const { accountId } = input
   const now = input.now ?? new Date()
@@ -148,26 +211,7 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
         ingredients: { select: { canonicalIngredientId: true, componentRecipeId: true } },
       },
     }),
-    storeIds.length
-      ? prisma.dailyCogsItem.findMany({
-          // Packaging rows ("Packaging - 9x6", one per container group) are
-          // never a dish: without this they landed under "no recipe" and in
-          // the not-costed count. Always out here, whatever
-          // `PACKAGING_IN_FOOD_COST` says about the food-cost figures.
-          where: { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate }, category: { not: PACKAGING_CATEGORY } },
-          select: {
-            recipeId: true,
-            itemName: true,
-            category: true,
-            qtySold: true,
-            salesRevenue: true,
-            lineCost: true,
-            status: true,
-            partialCost: true,
-            costSource: true,
-          },
-        })
-      : Promise.resolve([]),
+    storeIds.length ? loadDishRows(accountId, storeIds, startDate, endDate) : Promise.resolve([]),
     storeIds.length
       ? prisma.otterItemMapping.findMany({
           where: { storeId: { in: storeIds }, recipe: { accountId } },
@@ -192,29 +236,64 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
   // its rows in the range still say UNMAPPED until the next run.
   const mappedNames = new Set(maps.map((m) => m.otterItemName.trim().toLowerCase()))
 
-  const agg = new Map<string, Agg>()
-  const unmapped = new Map<string, { name: string; category: string; sold: number; revenue: number }>()
+  // Each group's sums are exact decimal text; a dish's (or a POS name's) total
+  // is their exact sum, converted once — the same figure whatever order the
+  // groups come back in.
+  const sums = new Map<string, { sold: DecimalSum; revenue: DecimalSum; cost: DecimalSum; partialDays: number; override: boolean; missing: boolean }>()
+  const unmappedSums = new Map<string, { name: string; category: string; sold: DecimalSum; revenue: DecimalSum }>()
   for (const c of cogs) {
     if (c.status === "UNMAPPED" || !c.recipeId) {
       if (OPEN_ITEM.test(c.itemName.trim()) || mappedNames.has(c.itemName.trim().toLowerCase())) continue
       const key = `${c.itemName.trim()}\u0000${c.category.trim()}`
-      const u = unmapped.get(key) ?? { name: c.itemName.trim(), category: c.category.trim(), sold: 0, revenue: 0 }
-      u.sold += c.qtySold
-      u.revenue += c.salesRevenue
-      unmapped.set(key, u)
+      const u = unmappedSums.get(key) ?? {
+        name: c.itemName.trim(),
+        category: c.category.trim(),
+        sold: new DecimalSum(),
+        revenue: new DecimalSum(),
+      }
+      u.sold.add(c.qtySold)
+      u.revenue.add(c.salesRevenue)
+      unmappedSums.set(key, u)
       continue
     }
     const r = byId.get(c.recipeId)
     if (!r || NOT_A_DISH.has(r.category.trim().toLowerCase())) continue
-    const a = agg.get(c.recipeId) ?? { sold: 0, revenue: 0, cost: 0, partialDays: 0, override: false, missing: false }
-    a.sold += c.qtySold
-    a.revenue += c.salesRevenue
-    a.cost += c.lineCost
-    if (c.partialCost) a.partialDays += 1
+    const a = sums.get(c.recipeId) ?? {
+      sold: new DecimalSum(),
+      revenue: new DecimalSum(),
+      cost: new DecimalSum(),
+      partialDays: 0,
+      override: false,
+      missing: false,
+    }
+    a.sold.add(c.qtySold)
+    a.revenue.add(c.salesRevenue)
+    a.cost.add(c.lineCost)
+    // A store-day row with a short line counted one day each, as it did row by row.
+    if (c.partialCost) a.partialDays += c.rows
     if (c.costSource === "override") a.override = true
     if (c.status === "MISSING_COST") a.missing = true
-    agg.set(c.recipeId, a)
+    sums.set(c.recipeId, a)
   }
+  const agg = new Map<string, Agg>(
+    [...sums].map(([id, a]) => [
+      id,
+      {
+        sold: a.sold.toNumber(),
+        revenue: a.revenue.toNumber(),
+        cost: a.cost.toNumber(),
+        partialDays: a.partialDays,
+        override: a.override,
+        missing: a.missing,
+      },
+    ]),
+  )
+  const unmapped = new Map(
+    [...unmappedSums].map(([key, u]) => [
+      key,
+      { name: u.name, category: u.category, sold: u.sold.toNumber(), revenue: u.revenue.toNumber() },
+    ]),
+  )
 
   // Ingredients a selling dish uses, directly or through one component recipe.
   const selling = dishes.filter((d) => (agg.get(d.id)?.sold ?? 0) > 0)

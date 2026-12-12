@@ -1,5 +1,7 @@
 import { ADJUST_FORM_REASONS } from "@/lib/counter/waste-reasons"
 import { prisma } from "@/lib/prisma"
+import { Prisma } from "@/generated/prisma/client"
+import { utcDay } from "@/lib/counter/day-batch"
 import { purchaseLineFilterSql, purchaseLineWhere } from "@/lib/counter/purchases"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { isNonIngredientRow } from "@/lib/invoice-charges"
@@ -241,7 +243,8 @@ interface InventoryData {
   storeId: string | null
 }
 
-async function loadInventory(input: InventoryInput): Promise<InventoryData> {
+/** Exported for tests (`tests/lib/counter/exact-sums-order.test.ts`). */
+export async function loadInventory(input: InventoryInput): Promise<InventoryData> {
   const { accountId, storeId, today } = input
 
   const store = await prisma.store.findFirst({
@@ -307,7 +310,7 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
 
   // The two settle figures, measured rather than reconstructed. Both are
   // scoped to the window and to this store, so they answer the same question.
-  const [deliveredAgg, usedAgg] = await Promise.all([
+  const [deliveredAgg, usedRows] = await Promise.all([
     // "Delivered" is a purchase in the sense Product usage uses — one rule,
     // `src/lib/counter/purchases.ts` — so a rejected invoice is out of both.
     prisma.invoiceLineItem.aggregate({
@@ -319,13 +322,21 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
       }),
       _sum: { extendedPrice: true },
     }),
-    prisma.dailyCogsItem.aggregate({
-      where: {
-        storeId: store.id,
-        ...(windowFrom ? { date: { gte: windowFrom } } : {}),
-      },
-      _sum: { lineCost: true },
-    }),
+    // "Used": every `DailyCogsItem` row of this store from the window's first
+    // day — every status, Packaging included, as the `aggregate` it replaces
+    // read. Summed as exact decimals (`lineCost::numeric`, the cast
+    // `loadDailyFoodCost` in `pnl-actions.ts` documents) and converted once:
+    // a float8 SUM depends on the order Postgres meets the rows, so the same
+    // rows could total differently in the last bit from one read to the next.
+    // `windowFrom` is an `@db.Date`, so its UTC day is the bound it was. The
+    // join on "Store" restates the tenancy the store lookup above checked.
+    prisma.$queryRaw<Array<{ used: string | null }>>(Prisma.sql`
+      SELECT SUM(d."lineCost"::numeric)::text AS "used"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE d."storeId" = ${store.id}
+        AND s."accountId" = ${accountId}
+        ${windowFrom ? Prisma.sql`AND d."date" >= ${utcDay(windowFrom)}::date` : Prisma.empty}`),
   ])
 
   // Ordered newest-first by the query, so the first write per ingredient wins.
@@ -381,7 +392,7 @@ async function loadInventory(input: InventoryInput): Promise<InventoryData> {
     windowFrom,
     today,
     delivered: deliveredAgg._sum.extendedPrice ?? 0,
-    used: usedAgg._sum.lineCost ?? 0,
+    used: Number(usedRows[0]?.used ?? 0),
     weekly: weeklyRows.map((r) => ({ week: r.w, value: r.v })),
     storeName: store.name,
     storeId: store.id,

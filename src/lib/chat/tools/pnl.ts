@@ -16,7 +16,6 @@ import {
   type Period,
   type PnLRow,
 } from "@/lib/pnl"
-import { CogsStatus } from "@/generated/prisma/client"
 import { loadLaborCost, laborByPeriods, hasFixedLabor } from "@/lib/counter/labor-cost"
 import {
   bucketCommission,
@@ -31,6 +30,7 @@ import {
 } from "./_shared"
 import type { ChatTool, ChatToolContext } from "./types"
 import { FOOD_COST_ROWS } from "@/lib/counter/food-cost-scope"
+import { foodCostValues, loadDailyFoodCost } from "@/app/actions/store/pnl-actions"
 
 /**
  * P&L summary for the chat assistant.
@@ -42,6 +42,14 @@ import { FOOD_COST_ROWS } from "@/lib/counter/food-cost-scope"
  *
  * All numbers come from `computeStorePnL` — the same pure function the
  * dashboard's /pnl pages use — so chat answers track the dashboard exactly.
+ *
+ * Food cost is the statement's own: `loadDailyFoodCost` (food cost per
+ * store-day, summed in the database as exact decimals, COSTED and
+ * MISSING_COST rows, Packaging and UNMAPPED out, the account's stores only),
+ * bucketed by `foodCostValues`, the statement's arithmetic. It used to add the
+ * rows here in whatever order `findMany` returned them and count COSTED rows
+ * only, so it could read lower than the P&L page by a MISSING_COST row's
+ * partial cost and differ from it in the last bits.
  *
  * Sign convention (matches `computeStorePnL`): in `rows[].values[]`, sales
  * rows are positive; commissions, COGS, labor, rent, cleaning, towels are
@@ -94,11 +102,10 @@ type SummaryRow = OtterSummaryRow & {
   tpOrderCount: number | null
 }
 
-type CogsRow = {
+/** A store-day that has at least one food-cost row, of any status. */
+type CogsDay = {
   storeId: string
   date: Date
-  lineCost: number
-  status: CogsStatus
 }
 
 export interface PnlTotals {
@@ -187,25 +194,20 @@ function defaultGranularity(from: Date, to: Date): Granularity {
   return days <= 14 ? "daily" : "weekly"
 }
 
-/** Bucket COGS rows into [period][cogsValue, anyRowCount] arrays. Only
- * COSTED rows contribute to cogsValue; all statuses count toward rowCount
- * so we can detect "refill hasn't run yet" gaps. */
-function bucketCogs(rows: CogsRow[], periods: Period[]): {
-  cogsValues: number[]
-  rowCountPerPeriod: number[]
-} {
-  const cogsValues = periods.map(() => 0)
-  const rowCountPerPeriod = periods.map(() => 0)
-  for (const r of rows) {
+/** Store-days with any food-cost row (every status) per period, so a period
+ * with sales and no rows at all reads as "refill hasn't run yet". The dollars
+ * are not here: they come from `loadDailyFoodCost`. */
+function costedDaysPerPeriod(days: CogsDay[], periods: Period[]): number[] {
+  const counts = periods.map(() => 0)
+  for (const r of days) {
     const t = r.date.getTime()
     const idx = periods.findIndex(
       (p) => t >= p.startDate.getTime() && t <= p.endDate.getTime(),
     )
     if (idx === -1) continue
-    rowCountPerPeriod[idx]++
-    if (r.status === CogsStatus.COSTED) cogsValues[idx] += r.lineCost
+    counts[idx]++
   }
-  return { cogsValues, rowCountPerPeriod }
+  return counts
 }
 
 /** Sum (fpOrderCount + tpOrderCount) per period. */
@@ -248,6 +250,15 @@ function buildTotals(input: {
   orderCount: number
   targetCogsPct: number | null
   fixedCostsTotal: number
+  /**
+   * The food cost, when the caller has the statement's own figure for it.
+   * The combined block passes its stores' food costs added in store order,
+   * which is how the statement adds its combined food cost; read off the
+   * consolidated row instead, the periods would be added first and the last
+   * bits could differ. A store's own block leaves it out: its row, summed, is
+   * already the statement's figure for that store.
+   */
+  cogsDollars?: number
 }): PnlTotals {
   const { rows, orderCount, targetCogsPct, fixedCostsTotal } = input
   const grossSales = rowSum(rows, "TOTAL_SALES")
@@ -263,7 +274,7 @@ function buildTotals(input: {
   const cardSales = rowSum(rows, "4010")
   const cashSales = rowSum(rows, "4011")
 
-  const cogsDollars = -cogsRowSum
+  const cogsDollars = input.cogsDollars ?? -cogsRowSum
   const laborDollars = -laborSum
   const rentDollars = -rentSum
 
@@ -393,10 +404,11 @@ async function computeWindow(input: {
   const overallStart = periods[0].startDate
   const overallEnd = periods[periods.length - 1].endDate
 
-  const [summaries, cogsRows, laborCost, fixedExpenseRows, feeGroups] = await Promise.all([
+  const [summaries, cogsDays, foodCost, laborCost, fixedExpenseRows, feeGroups] = await Promise.all([
     ctx.prisma.otterDailySummary.findMany({
       where: {
         storeId: { in: storeIds },
+        store: { accountId: ctx.accountId },
         date: { gte: overallStart, lte: overallEnd },
       },
       select: {
@@ -417,25 +429,25 @@ async function computeWindow(input: {
         tpOrderCount: true,
       },
     }),
-    ctx.prisma.dailyCogsItem.findMany({
+    // Which store-days have rows at all (the refill caveat). One row per
+    // store-day, not every item row.
+    ctx.prisma.dailyCogsItem.groupBy({
+      by: ["storeId", "date"],
       where: {
         storeId: { in: storeIds },
+        store: { accountId: ctx.accountId },
         date: { gte: overallStart, lte: overallEnd },
         // Packaging out, as on the dashboard's food line (`food-cost-scope.ts`).
         ...FOOD_COST_ROWS,
       },
-      select: {
-        storeId: true,
-        date: true,
-        lineCost: true,
-        status: true,
-      },
     }),
+    // The food line's dollars: the statement's own sums (see the module note).
+    loadDailyFoodCost(ctx.accountId, storeIds, overallStart, overallEnd, ctx.prisma),
     // Labor dollars: the dashboard's one rule (daily actual, else position
     // sum, else missing), account-scoped.
     loadLaborCost({ accountId: ctx.accountId, storeIds, startDate: overallStart, endDate: overallEnd }, ctx.prisma),
     ctx.prisma.storeFixedExpense.findMany({
-      where: { storeId: { in: storeIds }, isActive: true },
+      where: { storeId: { in: storeIds }, store: { accountId: ctx.accountId }, isActive: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: { id: true, storeId: true, label: true, amount: true, frequency: true },
     }),
@@ -453,11 +465,11 @@ async function computeWindow(input: {
     arr.push(s)
     summariesByStore.set(s.storeId, arr)
   }
-  const cogsByStore = new Map<string, CogsRow[]>()
-  for (const r of cogsRows as CogsRow[]) {
-    const arr = cogsByStore.get(r.storeId) ?? []
+  const cogsDaysByStore = new Map<string, CogsDay[]>()
+  for (const r of cogsDays as CogsDay[]) {
+    const arr = cogsDaysByStore.get(r.storeId) ?? []
     arr.push(r)
-    cogsByStore.set(r.storeId, arr)
+    cogsDaysByStore.set(r.storeId, arr)
   }
   const customExpensesByStore = new Map<string, CustomFixedExpense[]>()
   for (const e of fixedExpenseRows as Array<{
@@ -484,9 +496,9 @@ async function computeWindow(input: {
 
   for (const store of stores) {
     const storeSummaries = summariesByStore.get(store.id) ?? []
-    const storeCogs = cogsByStore.get(store.id) ?? []
     const bucketed = bucketSummariesByPeriod(storeSummaries, periods)
-    const { cogsValues, rowCountPerPeriod } = bucketCogs(storeCogs, periods)
+    const cogsValues = foodCostValues(foodCost, store.id, periods)
+    const rowCountPerPeriod = costedDaysPerPeriod(cogsDaysByStore.get(store.id) ?? [], periods)
     const orderCounts = bucketOrderCount(storeSummaries, periods)
     const orderCount = sum(orderCounts)
 
@@ -591,6 +603,8 @@ async function computeWindow(input: {
     orderCount: combinedOrderCount,
     targetCogsPct: target,
     fixedCostsTotal: combinedFixedCostsTotal,
+    // The statement's combined food cost: each store's, added in store order.
+    cogsDollars: sum(perStore.map((s) => s.totals.cogsDollars)),
   })
 
   // Combined channelMix sums per-store amounts.
@@ -646,7 +660,7 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
       args.granularity ?? defaultGranularity(from, to)
 
     const stores = (await ctx.prisma.store.findMany({
-      where: { id: { in: storeIds }, isActive: true },
+      where: { id: { in: storeIds }, accountId: ctx.accountId, isActive: true },
       select: {
         id: true,
         name: true,

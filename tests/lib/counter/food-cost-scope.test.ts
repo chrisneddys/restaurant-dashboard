@@ -40,8 +40,13 @@ describe("food-cost scope", () => {
     const src = readFileSync(join(process.cwd(), file), "utf8")
     const reads = src.match(/dailyCogsItem\.(findMany|aggregate|groupBy)\(/g) ?? []
     const scoped = src.match(/\.\.\.FOOD_COST_ROWS/g) ?? []
-    expect(reads.length).toBeGreaterThan(0)
-    expect(scoped.length).toBeGreaterThanOrEqual(1)
+    // A raw-SQL reader (the COGS page's category sums) states the same rule
+    // off the same flag: Packaging out while `PACKAGING_IN_FOOD_COST` is false.
+    const raw = /FROM "DailyCogsItem"/.test(src)
+    const rawScoped = /PACKAGING_IN_FOOD_COST \? Prisma\.empty : Prisma\.sql`AND d\."category" <> \$\{PACKAGING_CATEGORY\}`/.test(src)
+    expect(reads.length + (raw ? 1 : 0)).toBeGreaterThan(0)
+    if (reads.length > 0) expect(scoped.length).toBeGreaterThanOrEqual(1)
+    if (raw) expect(rawScoped).toBe(true)
     expect(src).not.toMatch(/category: \{ not: "Packaging" \}/)
   })
 })

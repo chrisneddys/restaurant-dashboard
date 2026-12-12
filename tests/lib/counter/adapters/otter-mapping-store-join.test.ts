@@ -46,7 +46,8 @@ import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { getRecipesSectionPromises } from "@/lib/counter/adapters/recipes"
 import { getRecipeSectionPromises } from "@/lib/counter/adapters/recipe"
 import { getIngredientSectionPromises } from "@/lib/counter/adapters/ingredient"
-import { cogsGroupBy, cogsRow } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRow, economicsFromGroupBy } from "../fixtures/item-economics"
+import { sqlCall } from "../../../helpers/cogs-numeric-sql"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -56,7 +57,7 @@ const TODAY = new Date("2026-08-26")
 /** The SQL text of every raw query that joins order lines to a mapping. */
 function mappingJoins(): string[] {
   return asMock(prisma.$queryRaw)
-    .mock.calls.map((c) => (c[0] as TemplateStringsArray).join("?"))
+    .mock.calls.map((c) => sqlCall(c).text)
     .filter((t) => t.includes('"OtterItemMapping" m') && t.includes('"OtterOrderItem" oi'))
 }
 
@@ -126,6 +127,8 @@ beforeEach(() => {
       ),
     ),
   )
+  // `getItemEconomics` reads raw now: answer it from the groupBy rows above.
+  economicsFromGroupBy(prisma)
 })
 
 describe("OtterItemMapping joins match the order's own store", () => {
@@ -142,9 +145,9 @@ describe("OtterItemMapping joins match the order's own store", () => {
     const row = components.data.rows.find((r) => r.key === "r_slider")!
     // $160 over 20 plates: each store's ten once, not twice.
     expect(row.cells.price).toBe("$8.00")
-    expect(asMock(prisma.dailyCogsItem.groupBy).mock.calls[0][0].where).toMatchObject({
-      store: { accountId: "acct_ours" },
-    })
+    const fold = asMock(prisma.$queryRaw).mock.calls.map((c) => sqlCall(c)).find((c) => c.text.includes('FROM "DailyCogsItem" d'))!
+    expect(fold.text).toContain('s."accountId" =')
+    expect(fold.values[1]).toBe("acct_ours")
   })
 
   it("recipe detail", async () => {
