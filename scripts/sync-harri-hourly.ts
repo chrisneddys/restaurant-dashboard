@@ -1,6 +1,7 @@
 // scripts/sync-harri-hourly.ts
 // Cron-driven Harri labor sync. Iterates every active HarriBrand and re-syncs
-// the trailing 3 days (covers retroactive punch edits). Same engine the manual
+// the trailing 3 days (covers retroactive punch edits), reaching further back
+// (up to 14 days) for a store whose labor fell behind during an outage. Same engine the manual
 // route at src/app/api/cron/harri/route.ts uses; lifted to a script so the
 // GitHub Actions workflow doesn't depend on a deployed Next.js runtime.
 //
@@ -44,6 +45,7 @@ async function main() {
   const { runHarriLaborSync } = await import("../src/lib/harri-labor-sync")
 
   const { businessQueryDate } = await import("../src/lib/counter/business-date")
+  const { harriSyncStart } = await import("../src/lib/harri-sync-window")
 
   // Today's LA business date, in the @db.Date encoding. UTC midnight was
   // already tomorrow from 4-5pm Pacific, so every evening run wrote a labor
@@ -67,6 +69,18 @@ async function main() {
       return
     }
 
+    // Newest stored labor day per store, in ONE query, so a store whose labor
+    // fell behind (an outage longer than the window) is caught up from the day
+    // after it. --days given by hand means exactly that window.
+    const newest = daysArg
+      ? []
+      : await prisma.harriDailyLabor.groupBy({
+          by: ["storeId"],
+          where: { storeId: { in: brands.map((b) => b.storeId) } },
+          _max: { date: true },
+        })
+    const newestByStore = new Map(newest.map((n) => [n.storeId, n._max.date]))
+
     console.log(
       `[harri.sync] window=${startDate.toISOString().slice(0, 10)}..${endDate
         .toISOString()
@@ -89,10 +103,20 @@ async function main() {
       console.log(
         `[harri.sync] storeId=${b.storeId} brandId=${b.brandId} (${b.brandName ?? "—"})`
       )
+      const storeStart = harriSyncStart({
+        defaultStart: startDate,
+        endDate,
+        newestStored: newestByStore.get(b.storeId) ?? null,
+      })
+      if (storeStart < startDate) {
+        console.log(
+          `[harri.sync]   catching up from ${storeStart.toISOString().slice(0, 10)} (labor behind)`
+        )
+      }
       try {
         const r = await runHarriLaborSync({
           storeId: b.storeId,
-          startDate,
+          startDate: storeStart,
           endDate,
           triggeredBy: "github-actions",
         })
