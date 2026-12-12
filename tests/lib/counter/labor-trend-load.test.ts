@@ -25,7 +25,7 @@ import { loadHarriPositionRows } from "@/lib/harri-position-rows"
 import { loadLaborCost } from "@/lib/counter/labor-cost"
 import { loadLaborTrend } from "@/lib/counter/labor-week"
 import { isoDay, trailingWeeks } from "@/lib/counter/date-range"
-import { addDays } from "date-fns"
+import { addDays } from "date-fns/addDays"
 
 const endingOn = new Date(2026, 10, 18) // a Wednesday: the last week is partial
 const WEEKS = 3

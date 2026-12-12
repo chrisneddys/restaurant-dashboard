@@ -1,4 +1,4 @@
-import { addDays } from "date-fns"
+import { addDays } from "date-fns/addDays"
 import { BUSINESS_TIME_ZONE, businessCalendarDate, businessDay } from "@/lib/counter/business-date"
 import { comparisonWindows, dayCount, isoDay, rangeLabel, type DateRange } from "@/lib/counter/date-range"
 

@@ -3,7 +3,7 @@
 import { businessCalendarDate } from "@/lib/counter/business-date"
 
 import { useId, useState, type CSSProperties } from "react"
-import { startOfMonth } from "date-fns"
+import { startOfMonth } from "date-fns/startOfMonth"
 import {
   COMPARISONS, MENU_PRESETS, canStepForward, compareSentence, comparisonWindows, describeRange,
   rangeLabel, stepRange, weekOf,
