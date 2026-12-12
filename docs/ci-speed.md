@@ -18,12 +18,13 @@ given there.
 
 Update this table when one lands, with the CI timing before and after.
 
-**CI after 1 and 2 (#349, one run, 2026-12-12):** "Unit tests" 119s, against
-145 to 228s over the twelve runs before it. Import went from 219 to 323s down
-to 91s and setup from 51 to 82s down to 17s (summed across workers). The
-runner was a slow one: the tests bucket itself read 83s against the usual 62
-to 88s, so read 119s as the upper end. The `web` job was 192s; e2e still sets
-nothing but is waited for, which is change 3.
+**CI after 1 and 2 (#349, two runs, 2026-12-12):** "Unit tests" 119s and
+129s, against 145 to 228s over the twelve runs before it (median about 185s).
+Import went from 219 to 323s down to 91s and setup from 51 to 82s down to 17s
+(first run, summed across workers). What is left is mostly the tests
+themselves (83s) and starting jsdom (74s), which these two changes do not
+touch. The `web` job was 192s and 209s; e2e blocks nothing but is still
+waited for, which is change 3.
 
 ## What was measured (2026-12-11 and 12)
 
@@ -82,8 +83,9 @@ was not verified, and must be before the redeploy is removed.
 
 Measured locally for 1 and 2 together, same machine, four workers, back to
 back: 88.0s on `main`, 48.7s with both (import 159s to 47s, setup 48s to 10s,
-summed across workers). The CI figure is under the status table above; it came in a little above
-the 85 to 110s that was estimated from these.
+summed across workers). The CI figures are under the status table above; they came in above the
+85 to 110s that was estimated from these, so the local run overstates the
+saving on CI.
 
 ## Decided against, and why
 
