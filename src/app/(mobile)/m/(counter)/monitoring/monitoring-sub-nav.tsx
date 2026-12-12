@@ -11,6 +11,7 @@ import { PHONE_MONITORING_TABS } from "@/lib/counter/nav"
  */
 export function PhoneMonitoringSubNav() {
   const path = usePathname()
-  if (path === "/m/monitoring") return null
+  // Agents draws Monitoring's own bar (with Agents picked) instead.
+  if (path === "/m/monitoring" || path === "/m/monitoring/agents") return null
   return <SubNav items={PHONE_MONITORING_TABS} label="Monitoring" />
 }

@@ -1,6 +1,8 @@
 "use client"
 
 import { MStrip, Note, Section, useCounterTransition } from "@/components/counter"
+import { Tabs } from "@/components/counter/ui"
+import { monitoringBarItems } from "@/lib/counter/monitoring-words"
 import { AgentBuildingBlock, AgentFeed, AgentTeamList } from "@/components/counter/agents/agent-team-ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { AgentsSections } from "@/lib/counter/adapters/agents"
@@ -12,7 +14,8 @@ export function CounterPhoneAgentsClient({ sections }: { sections: SectionSource
   return (
     <>
       <div>
-        <h2 className="mtitle">Agents</h2>
+        <h2 className="mtitle">Monitoring</h2>
+        <Tabs label="Monitoring views" active="agents" items={monitoringBarItems("/m/monitoring")} />
         <Section bare title="Right now" data={sections.head} pending={pending}>
           {(h) => (
             <>

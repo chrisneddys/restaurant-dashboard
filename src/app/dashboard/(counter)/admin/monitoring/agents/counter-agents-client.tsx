@@ -1,8 +1,9 @@
 "use client"
 
-import { Lede, Note, PageHead, Section, Strip, SubNav, useCounterTransition, usePageChrome } from "@/components/counter"
+import { Lede, Note, PageHead, Section, Strip, useCounterTransition, usePageChrome } from "@/components/counter"
+import { Tabs } from "@/components/counter/ui"
 import { AgentBuildingBlock, AgentFeed, AgentTeamList, AgentTimeline } from "@/components/counter/agents/agent-team-ui"
-import { MONITORING_TABS } from "@/lib/counter/nav"
+import { monitoringBarItems } from "@/lib/counter/monitoring-words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { AgentsSections } from "@/lib/counter/adapters/agents"
 
@@ -16,9 +17,8 @@ export function CounterAgentsClient({ sections }: { sections: SectionSources<Age
 
   return (
     <>
-      <PageHead title="Agents" sub="The automatic checkers and fixer, at work">
-        <SubNav items={MONITORING_TABS} label="Monitoring" />
-      </PageHead>
+      <PageHead title="Monitoring" sub="The agent team: the automatic checkers and fixer, at work" />
+      <Tabs label="Monitoring views" active="agents" items={monitoringBarItems("/dashboard/admin/monitoring")} />
 
       <Section bare title="Right now" data={sections.head} pending={pending}>
         {(h) => (
