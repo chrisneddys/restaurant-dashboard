@@ -20,6 +20,7 @@ import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./cou
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import { loadStoreRows } from "@/lib/inventory/store-inventory-context"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -74,8 +75,16 @@ const listIds = (items: Awaited<ReturnType<typeof countItems>>) =>
  * request: This week reads who stands where, To order reads which items the
  * inventory it drafts from holds with a box of no size.
  */
-const loadInventories = cache(async (accountId: string, nowMs?: number) => {
-  const now = nowMs === undefined ? new Date() : new Date(nowMs)
+const loadInventories = (accountId: string, nowMs?: number) => inventoriesAt(accountId, nowMs ?? null)
+
+/*
+ * Always two arguments: React's `cache` keys on how many were passed, so the
+ * week board's `loadInventories(accountId, undefined)` and the order board's
+ * `loadInventories(accountId)` were two entries and two pairs of reads of the
+ * same rows in one render.
+ */
+const inventoriesAt = cache(async (accountId: string, nowMs: number | null) => {
+  const now = nowMs === null ? new Date() : new Date(nowMs)
   const [open, finished] = await Promise.all([
     prisma.stockCount.findMany({
       where: { store: { accountId }, status: "IN_PROGRESS", startedAt: { gte: new Date(now.getTime() - STALE_OPEN_DAYS * DAY_MS) } },
@@ -134,16 +143,25 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
 
 /** Every store's order draft, at the default "until the next order". */
 export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => {
-  const [shops, week, items, { finished }] = await Promise.all([loadShops(accountId), loadWeekBoard(accountId), loadList(accountId), loadInventories(accountId)])
-  if (shops.length === 0 || !week) return null
+  const shops = await loadShops(accountId)
+  if (shops.length === 0) return null
+  // The drafts start with the stores, not after the week board's reads: they
+  // need neither, and each store's newest counts and orders are then asked
+  // for alongside Not accounted for's, and read with them in one query each.
+  const [week, items, { finished }, drafts] = await Promise.all([
+    loadWeekBoard(accountId),
+    loadList(accountId),
+    loadInventories(accountId),
+    // One draft per store, started together. The draft is a store's own walk of
+    // its inventory, invoices and sales: there is no all-stores form of it.
+    Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS))),
+  ])
+  if (!week) return null
   // The draft walks every ingredient a recipe uses. What is said about the
   // inventory is about its list, so only the list's own items are named.
   const onList = listIds(items)
   const nameOf = new Map(items.map((i) => [i.canonicalIngredientId, plainName(i.canonicalIngredient.name)]))
   const listedNames = new Set([...onList].map((id) => nameOf.get(id)))
-  // One draft per store, started together. The draft is a store's own walk of
-  // its inventory, invoices and sales: there is no all-stores form of it.
-  const drafts = await Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS)))
   return {
     list: week.list,
     today: week.today,
@@ -207,9 +225,18 @@ export async function loadBoughtBoard(accountId: string, week?: string): Promise
 
 /** What each store's last two inventories leave not accounted for. Stores in parallel, one flow read each. */
 export const loadMissingBoard = cache(async (accountId: string): Promise<MissingBoard | null> => {
-  const [shops, items, week] = await Promise.all([loadShops(accountId), loadList(accountId), loadWeekBoard(accountId)])
+  const shops = await loadShops(accountId)
   if (shops.length === 0) return null
-  const pairs = await Promise.all(shops.map((s) => loadLatestFlows(accountId, s.id)))
+  // The pairs start with the stores, not after the week board's inventories
+  // (which only say which store is open), as To order's drafts do: each
+  // store's newest counts and its orders are then asked for alongside the
+  // drafts', and read with them in one query each (`newestFinishedCounts`,
+  // `loadSoldRows`).
+  const [items, week, pairs] = await Promise.all([
+    loadList(accountId),
+    loadWeekBoard(accountId),
+    Promise.all(shops.map((s) => loadLatestFlows(accountId, s.id))),
+  ])
   return {
     list: listIds(items).size,
     stores: shops.map((s, i) => ({
@@ -230,15 +257,28 @@ type MissingPair = NonNullable<MissingBoard["stores"][number]["pair"]>
  * both read this, so they print one figure, and it is Bought vs sold's.
  */
 export const loadLatestFlows = cache(async (accountId: string, storeId: string): Promise<MissingPair | null> => {
-  const [two, items] = await Promise.all([latestTwoCounts(accountId, storeId), loadList(accountId)])
-  if (!two) return null
+  // The list is read alongside the flow, not before it: every store's flow
+  // then asks for its orders the moment the stores' newest counts arrive,
+  // with To order's drafts, and they share one read (`loadSoldRows`).
+  const itemsRead = loadList(accountId)
+  // Awaited below; this only keeps a failure while the counts load from being reported as unhandled.
+  itemsRead.catch(() => {})
+  const two = await latestTwoCounts(accountId, storeId)
+  if (!two) return itemsRead.then(() => null)
   const { cur, prev } = two
-  const flows = await loadItemFlows({
+  const flowsRead = loadItemFlows({
     accountId,
     storeId,
     from: { countId: prev.id, at: prev.countedAt },
     to: { countId: cur.id, at: cur.countedAt },
+    // The store's finished-count lines and logged adjustments, as To order's
+    // draft already read them this request (`loadStoreRows`, one read for
+    // every store): the flow picks its two inventories and its stretch out
+    // of them instead of reading both again, store by store. Every one of
+    // those reads filters by the account as well as the store.
+    known: loadStoreRows(accountId, storeId),
   })
+  const [flows, items] = await Promise.all([flowsRead, itemsRead])
   const ingredient = new Map(items.map((i) => [i.canonicalIngredientId, i.canonicalIngredient]))
   const rows: MissingRow[] = []
   let wasteEntries = 0

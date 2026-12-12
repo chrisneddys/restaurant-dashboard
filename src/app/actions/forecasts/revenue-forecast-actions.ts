@@ -4,8 +4,9 @@
 import "server-only"
 import { startOfDayLocal as startOfDay } from "@/lib/date-utils"
 import { cache } from "react"
-import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import {
   defaultForecastPreference,
   isReconciledStale,
@@ -85,47 +86,31 @@ export async function getRevenueForecast(input: {
   horizonEnd.setDate(horizonEnd.getDate() + horizonDays)
 
   // openedAt lookup only meaningful for a single scoped store; for aggregate
-  // views the caption never renders so the value stays null.
+  // views the caption never renders so the value stays null. Read from the
+  // account's whole store rows, which `resolveStoreContext` just loaded for
+  // this request (one shared query, inactive stores included, as the
+  // by-id lookup was): Decisions asks for a forecast per store, and each
+  // asked the database again for this one column.
   const storeOpenedAtPromise = storeIdOut
-    ? prisma.store.findUnique({
-        where: { id: storeIdOut },
-        select: { openedAt: true },
-      })
+    ? getAccountStoreRows(user.accountId).then(
+        (rows) => rows.find((s) => s.id === storeIdOut) ?? null,
+      )
     : Promise.resolve(null)
 
   // Forecast rows and the latest training run are independent — fetch in parallel.
   const fromDay = startOfDay(asOf)
   const toDay = startOfDay(horizonEnd)
   const [rows, lastRun, storeRow] = await Promise.all([
-    // Shared with every other store set asked for in this render (Week ahead
-    // reads all stores and then each store): one read, cut back to these
-    // stores. See @/lib/counter/store-batch.
-    batchedStoreRows({
-      group: `revenue-forecast|${fromDay.toISOString()}|${toDay.toISOString()}`,
+    // Shared with every other store set and window asked for in this render
+    // (Week ahead reads all stores and then each store; Decisions' labor and
+    // food-cost forecasts read the same rows for their own weeks): one read,
+    // cut back to these stores and these days. See
+    // @/lib/counter/adapters/decisions-forecast-reads.
+    readRevenueForecastDays({
+      accountId: user.accountId,
       storeIds,
-      storeOf: (r) => r.storeId,
-      load: (ids: string[]) => prisma.forecastDailyRevenue.findMany({
-      where: {
-        storeId: { in: ids },
-        hourBucket: 0,
-        forecastDate: { gte: fromDay, lt: toDay },
-      },
-      select: {
-        storeId: true,
-        forecastDate: true,
-        predictedRevenue: true,
-        p10: true,
-        p90: true,
-        modelVersion: true,
-        generatedAt: true,
-        forecastSource: true,
-        reconciledRevenue: true,
-        reconciledP10: true,
-        reconciledP90: true,
-        reconciledAt: true,
-        attribution: true,
-      },
-    }) }),
+      range: daysFromTo(fromDay, toDay),
+    }),
     latestRevenueTrainingRun(),
     storeOpenedAtPromise,
   ])

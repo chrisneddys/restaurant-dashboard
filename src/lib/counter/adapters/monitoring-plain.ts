@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { BUSINESS_TIME_ZONE } from "@/lib/counter/business-date"
 import { bytes, money } from "@/lib/counter/format"
 import { isFarOverdue, isOverdue, isStalledRunning } from "@/lib/monitoring/job-schedules"
@@ -248,11 +249,10 @@ async function loadPeople(accountId: string, now: Date): Promise<PeopleData> {
 }
 
 async function loadForecasts(accountId: string, now: Date): Promise<ForecastData> {
-  const stores = await prisma.store.findMany({
-    where: { accountId },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  })
+  // The request's one `Store` read (`getAccountStoreRows`), which the Counter
+  // layout has already asked for this account: every store, active or not,
+  // by name, the same rows and order the `where: { accountId }` read here had.
+  const stores = (await getAccountStoreRows(accountId)).map((s) => ({ id: s.id, name: s.name }))
   const ids = stores.map((s) => s.id)
   const since14 = new Date(now.getTime() - 14 * DAY)
   const from = addDays(dayKey(now), -14)

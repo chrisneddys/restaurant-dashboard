@@ -2,11 +2,9 @@ import { cache } from "react"
 import { getStores } from "@/app/actions/store/crud-actions"
 import { getInvoiceSummary } from "@/app/actions/invoice-actions"
 import { getSplhSeries } from "@/app/actions/splh-actions"
-import { getAlertInbox } from "@/app/actions/alerts/inbox-actions"
 import { getPnlSectionPromises } from "@/lib/counter/adapters/pnl"
 import { buildOverviewPlain, type OverviewPlain } from "@/lib/counter/overview-plain"
 import { shortStoreName } from "@/lib/checks/names"
-import { getRatingsSummary } from "@/app/actions/ratings/ratings-actions"
 import type { InvoiceKpis } from "@/types/invoice"
 import type { LifecycleStage } from "@/generated/prisma/enums"
 import { isOperational } from "@/lib/store-lifecycle"
@@ -30,7 +28,11 @@ import {
   type Statement,
 } from "@/lib/counter/statement"
 import { loadLaborWeek, type LaborDay } from "@/lib/counter/labor-week"
-import { loadTimeRecordsNeed } from "@/lib/counter/labor-leaks"
+import {
+  savedAlertInbox,
+  savedRatingsSummary,
+  savedTimeRecordsNeed,
+} from "@/lib/counter/adapters/overview-reads"
 import { splhLead, type SplhLead } from "@/lib/counter/splh-lead"
 import { hoursText } from "@/lib/counter/schedule-hold"
 import { getFeedHealth } from "@/lib/counter/adapters/feed-health"
@@ -1402,7 +1404,9 @@ export function getOverviewSectionPromises(
   // adapter reported it as unbuilt work against code that already existed.
   const queueP = lazy(() => classify(
     async () => {
-      const result = await getAlertInbox({ storeId })
+      // Saved under the Decisions version (`./overview-reads`): an inbox
+      // action bumps it, so a dismiss shows on the next look.
+      const result = await savedAlertInbox({ accountId, storeId })
       if (!result.ok) throw new Error("You do not have access to the alert inbox")
       return result.data
     },
@@ -1427,12 +1431,13 @@ export function getOverviewSectionPromises(
   // read of `HarriTimekeepingAlert`, scoped through `store: { accountId }`;
   // nothing is written. A failed read leaves the group out, never a zero.
   const timeRecordsP = lazy(() =>
-    loadTimeRecordsNeed({ accountId, storeId, today }).catch(() => null),
+    savedTimeRecordsNeed({ accountId, storeId, today }).catch(() => null),
   )
 
   const ratingsP = lazy(() => classify(
     async () => {
-      const summary = await getRatingsSummary({ storeId })
+      // Saved under the global generation for ten minutes (`./overview-reads`).
+      const summary = await savedRatingsSummary({ accountId, storeId })
       // Never throws by contract — it returns null for "not signed in" and
       // for a query that failed, and this page must not print an empty tile
       // over a dead ratings sync. It no longer returns null for an account

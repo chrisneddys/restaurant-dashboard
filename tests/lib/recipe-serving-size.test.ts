@@ -16,10 +16,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("@/lib/prisma", () => ({
   prisma: { recipe: { findMany: vi.fn() } },
 }))
-vi.mock("@/lib/canonical-cost-batch", () => ({ batchCanonicalCosts: vi.fn() }))
+vi.mock("@/lib/canonical-cost-batch", async (orig) => ({
+  ...(await orig<typeof import("@/lib/canonical-cost-batch")>()),
+  batchCanonicalCosts: vi.fn(),
+  loadCanonicalCosts: vi.fn(),
+}))
 
 import { prisma } from "@/lib/prisma"
-import { batchCanonicalCosts } from "@/lib/canonical-cost-batch"
+import { batchCanonicalCosts, loadCanonicalCosts } from "@/lib/canonical-cost-batch"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { batchRecipeCosts as leanBatch } from "@/lib/recipe-cost-batch"
 
@@ -66,6 +70,11 @@ const BEEF = new Map([
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(batchCanonicalCosts).mockResolvedValue(BEEF as never)
+  // The account-wide `batchRecipeCosts` reads the saved form (before it is
+  // revived) to know which costs are dated "now"; none is here.
+  vi.mocked(loadCanonicalCosts).mockResolvedValue({
+    entries: [...BEEF].map(([id, c]) => [id, { ...c, asOfDate: c.asOfDate.toISOString() }]),
+  } as never)
 })
 
 describe("a batch recipe's plate cost", () => {

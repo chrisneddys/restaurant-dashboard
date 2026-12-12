@@ -1,5 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { WINDOW_MS } from "@/lib/counter/day-batch"
 import { anchorLineWhere } from "./anchor-line"
 import {
   loadRecipeGraph,
@@ -91,49 +93,261 @@ export interface StoreInventoryContext {
  *
  * Draft orders also hand the count lines and adjustments to the store's item
  * flow (`loadItemFlows`' `known`), which would otherwise read the same rows
- * again; `stockCountId` and `reason` are selected for it. Filters by
- * `storeId` alone: a caller checks the store is in the account first.
+ * again; `stockCountId` and `reason` are selected for it. Every read filters
+ * by the account (`store: { accountId }`) as well as by the store, so a store
+ * id from another account reads nothing, whatever the caller checked first.
  */
-export const loadStoreRows = cache(async (storeId: string) => {
+export const loadStoreRows = cache(async (accountId: string, storeId: string) => {
   const [mappings, countLines, deliveryLines, adjustments] = await Promise.all([
-    prisma.otterItemMapping.findMany({
-      where: { storeId },
-      select: { otterItemName: true, recipeId: true },
-    }),
+    loadItemMappings(accountId, [storeId]).then((rows) =>
+      rows.map((r) => ({ otterItemName: r.otterItemName, recipeId: r.recipeId })),
+    ),
     // Newest first: `lastCountByIngredient` and the sales cutoff take the
     // first line per ingredient as its last count.
-    prisma.stockCountLine.findMany({
-      where: {
-        ...anchorLineWhere,
-        stockCount: { storeId, status: "COMPLETED" },
-      },
-      select: {
-        stockCountId: true,
-        canonicalIngredientId: true,
-        qtyInRecipeUnit: true,
-        stockCount: { select: { countedAt: true } },
-      },
-      orderBy: { stockCount: { countedAt: "desc" } },
-    }),
-    prisma.invoiceLineItem.findMany({
-      where: {
-        canonicalIngredientId: { not: null },
-        invoice: { storeId },
-      },
-      select: {
-        canonicalIngredientId: true,
-        quantity: true,
-        unit: true,
-        invoice: { select: { invoiceDate: true } },
-      },
-    }),
-    prisma.inventoryAdjustment.findMany({
-      where: { storeId },
-      select: { canonicalIngredientId: true, reason: true, qty: true, occurredAt: true },
-    }),
+    shared(accountId, storeId, "count-lines", (r) => r.stockCount.storeId, (ids: string[]) =>
+      prisma.stockCountLine.findMany({
+        where: {
+          ...anchorLineWhere,
+          stockCount: { storeId: storeIn(ids), status: "COMPLETED", store: { accountId } },
+        },
+        select: {
+          stockCountId: true,
+          canonicalIngredientId: true,
+          qtyInRecipeUnit: true,
+          stockCount: { select: { countedAt: true, storeId: true } },
+        },
+        orderBy: { stockCount: { countedAt: "desc" } },
+      }),
+    ).then((rows) =>
+      rows.map((r) => ({
+        stockCountId: r.stockCountId,
+        canonicalIngredientId: r.canonicalIngredientId,
+        qtyInRecipeUnit: r.qtyInRecipeUnit,
+        stockCount: { countedAt: r.stockCount.countedAt },
+      })),
+    ),
+    shared(accountId, storeId, "invoice-lines", (r) => r.invoice.storeId ?? "", (ids: string[]) =>
+      prisma.invoiceLineItem.findMany({
+        where: {
+          canonicalIngredientId: { not: null },
+          invoice: { storeId: storeIn(ids), store: { accountId } },
+        },
+        select: {
+          canonicalIngredientId: true,
+          quantity: true,
+          unit: true,
+          invoice: { select: { invoiceDate: true, storeId: true } },
+        },
+      }),
+    ).then((rows) =>
+      rows.map((r) => ({
+        canonicalIngredientId: r.canonicalIngredientId,
+        quantity: r.quantity,
+        unit: r.unit,
+        invoice: { invoiceDate: r.invoice.invoiceDate },
+      })),
+    ),
+    shared(accountId, storeId, "adjustments", (r) => r.storeId, (ids: string[]) =>
+      prisma.inventoryAdjustment.findMany({
+        where: { storeId: storeIn(ids), store: { accountId } },
+        select: { storeId: true, canonicalIngredientId: true, reason: true, qty: true, occurredAt: true },
+      }),
+    ).then((rows) =>
+      rows.map((r) => ({ canonicalIngredientId: r.canonicalIngredientId, reason: r.reason, qty: r.qty, occurredAt: r.occurredAt })),
+    ),
   ])
   return { mappings, countLines, deliveryLines, adjustments }
 })
+
+/*
+ * Every store's rows in ONE read per table.
+ *
+ * Inventory's home drafts an order for each store, and Decisions' run-out
+ * builds a context for each store, all in one render: each store read the
+ * same four tables for its own id, so three stores made twelve reads of rows
+ * a single `storeId IN (...)` read returns. `batchedStoreRows` reads the
+ * stores asked for in the same few milliseconds together and gives each
+ * caller only its own store's rows, in the order the read returned them
+ * (the count lines are still newest first). A store read alone, and any
+ * call outside a render, is the same one-store query as before.
+ */
+function shared<Row>(
+  accountId: string,
+  storeId: string,
+  table: string,
+  storeOf: (row: Row) => string,
+  load: (ids: string[]) => Promise<Row[]>,
+): Promise<Row[]> {
+  return batchedStoreRows({ group: `inventory-store-rows|${table}|${accountId}`, storeIds: [storeId], storeOf, load })
+}
+
+/** One store's id as it always was; several as an `IN`. */
+function storeIn(ids: string[]): string | { in: string[] } {
+  return ids.length === 1 ? ids[0]! : { in: ids }
+}
+
+/**
+ * The stores' menu item → recipe links, one read per render for every store
+ * any caller asks about: `loadStoreRows` (on hand) and
+ * `computeForecastShapedDepletion` (the forecast) read the same rows of the
+ * same table, and the food-cost forecast reads them for its stores. Filters by
+ * the account as well as the stores.
+ */
+export function loadItemMappings(
+  accountId: string,
+  storeIds: string[],
+): Promise<Array<{ storeId: string; otterItemName: string; recipeId: string }>> {
+  return batchedStoreRows({
+    group: `inventory-store-rows|item-mappings|${accountId}`,
+    storeIds,
+    storeOf: (r) => r.storeId,
+    load: (ids: string[]) =>
+      prisma.otterItemMapping.findMany({
+        where: { storeId: storeIn(ids), store: { accountId } },
+        select: { storeId: true, otterItemName: true, recipeId: true },
+      }),
+  })
+}
+
+type SalesAsk = { accountId: string; storeId: string; cutoff: Date; asOf: Date }
+type SoldRow = { date: Date; itemName: string; fpQuantitySold: number; tpQuantitySold: number }
+type SoldBefore = { itemName: string; fpQuantitySold: number | null; tpQuantitySold: number | null }
+type SalesSplit = { recent: SoldRow[]; before: SoldBefore[] }
+
+/**
+ * A context's sales: day by day after its cutoff up to its `asOf`, and every
+ * older sale summed per item. One store alone (and any call outside a
+ * render) reads the two queries it always did.
+ */
+function readSalesAlone(ask: SalesAsk): Promise<SalesSplit> {
+  return Promise.all([
+    prisma.otterMenuItem.findMany({
+      where: { storeId: ask.storeId, store: { accountId: ask.accountId }, date: { gt: ask.cutoff, lte: ask.asOf } },
+      select: {
+        date: true,
+        itemName: true,
+        fpQuantitySold: true,
+        tpQuantitySold: true,
+      },
+      orderBy: { date: "asc" },
+    }),
+    prisma.otterMenuItem.groupBy({
+      by: ["itemName"],
+      where: { storeId: ask.storeId, store: { accountId: ask.accountId }, date: { lte: ask.cutoff } },
+      _sum: { fpQuantitySold: true, tpQuantitySold: true },
+    }),
+  ]).then(([recent, before]) => ({
+    recent,
+    before: before.map((b) => ({
+      itemName: b.itemName,
+      fpQuantitySold: b._sum.fpQuantitySold,
+      tpQuantitySold: b._sum.tpQuantitySold,
+    })),
+  }))
+}
+
+interface SalesWaiter {
+  ask: SalesAsk
+  resolve: (split: SalesSplit) => void
+  reject: (err: unknown) => void
+}
+
+const salesQueueThisRequest = cache((): { open: SalesWaiter[] | null } => ({ open: null }))
+
+/**
+ * Every context built in the same few milliseconds of one render reads its
+ * sales in ONE pair of queries: Inventory's home builds a context per store
+ * for its drafts, Decisions' run-out one per store, and each read the same
+ * table for its own store and dates (six queries for three stores).
+ *
+ * The day-by-day rows are one `findMany` over each context's own
+ * `(store, after cutoff, up to asOf)` stretch, `OR`ed, and each context keeps
+ * the rows inside its stretch, in the order the read returned them (by date,
+ * as before). The older sums are one `groupBy` per store and item over each
+ * store's `date <= cutoff`: the same rows summed by the database, split back
+ * per store. Two contexts of ONE store with different cutoffs cannot share a
+ * sum, so they go to separate `groupBy`s (run together).
+ *
+ * The `@db.Date` column against a timestamp bound: a date `d` (UTC midnight)
+ * is after a cutoff `c`, and at or before `asOf`, by the same test in JS as in
+ * SQL, so cutting the shared rows by the bounds keeps exactly the rows each
+ * context's own query kept.
+ */
+function readSales(ask: SalesAsk): Promise<SalesSplit> {
+  const queue = salesQueueThisRequest()
+  // Outside a render `cache` keeps nothing, and every call is its own read.
+  if (queue !== salesQueueThisRequest()) return readSalesAlone(ask)
+  let open = queue.open
+  if (open === null) {
+    const waiters: SalesWaiter[] = []
+    open = waiters
+    queue.open = waiters
+    setTimeout(() => {
+      if (queue.open === waiters) queue.open = null
+      flushSales(waiters)
+    }, WINDOW_MS)
+  }
+  const waiters = open
+  return new Promise<SalesSplit>((resolve, reject) => waiters.push({ ask, resolve, reject }))
+}
+
+function flushSales(waiters: SalesWaiter[]): void {
+  const settle = (p: Promise<SalesSplit[]>) =>
+    p.then(
+      (splits) => waiters.forEach((w, i) => w.resolve(splits[i]!)),
+      (err) => waiters.forEach((w) => w.reject(err)),
+    )
+  if (waiters.length === 1) {
+    settle(Promise.resolve().then(() => readSalesAlone(waiters[0]!.ask)).then((s) => [s]))
+    return
+  }
+  settle(Promise.resolve().then(() => readSalesTogether(waiters.map((w) => w.ask))))
+}
+
+async function readSalesTogether(asks: SalesAsk[]): Promise<SalesSplit[]> {
+  // Rounds of asks with one cutoff per store, so a store's older sales are one sum.
+  const rounds: Array<Map<string, { cutoff: Date; accountId: string }>> = []
+  const roundOf: number[] = []
+  for (const a of asks) {
+    let at = rounds.findIndex((r) => !r.has(a.storeId) || r.get(a.storeId)!.cutoff.getTime() === a.cutoff.getTime())
+    if (at < 0) {
+      at = rounds.length
+      rounds.push(new Map())
+    }
+    rounds[at]!.set(a.storeId, { cutoff: a.cutoff, accountId: a.accountId })
+    roundOf.push(at)
+  }
+  const [recent, sums] = await Promise.all([
+    prisma.otterMenuItem.findMany({
+      where: { OR: asks.map((a) => ({ storeId: a.storeId, store: { accountId: a.accountId }, date: { gt: a.cutoff, lte: a.asOf } })) },
+      select: {
+        storeId: true,
+        date: true,
+        itemName: true,
+        fpQuantitySold: true,
+        tpQuantitySold: true,
+      },
+      orderBy: { date: "asc" },
+    }),
+    Promise.all(
+      rounds.map((r) =>
+        prisma.otterMenuItem.groupBy({
+          by: ["storeId", "itemName"],
+          where: { OR: [...r].map(([storeId, { cutoff, accountId }]) => ({ storeId, store: { accountId }, date: { lte: cutoff } })) },
+          _sum: { fpQuantitySold: true, tpQuantitySold: true },
+        }),
+      ),
+    ),
+  ])
+  return asks.map((a, i) => ({
+    recent: recent
+      .filter((r) => r.storeId === a.storeId && r.date > a.cutoff && r.date <= a.asOf)
+      .map((r) => ({ date: r.date, itemName: r.itemName, fpQuantitySold: r.fpQuantitySold, tpQuantitySold: r.tpQuantitySold })),
+    before: sums[roundOf[i]!]!
+      .filter((b) => b.storeId === a.storeId)
+      .map((b) => ({ itemName: b.itemName, fpQuantitySold: b._sum.fpQuantitySold, tpQuantitySold: b._sum.tpQuantitySold })),
+  }))
+}
 
 export async function loadStoreInventoryContext(input: {
   storeId: string
@@ -153,7 +367,7 @@ export async function loadStoreInventoryContext(input: {
 
   // The store's rows that do not depend on `asOf`, read once per render and
   // cut to `asOf` here, exactly as the `lte: asOf` filters used to cut them.
-  const rowsRead = loadStoreRows(input.storeId)
+  const rowsRead = loadStoreRows(input.accountId, input.storeId)
   const countLinesRead = rowsRead.then((r) => r.countLines.filter((l) => l.stockCount.countedAt <= asOf))
 
   // Sales were read day by day back to the store's first order (about 10k
@@ -173,32 +387,8 @@ export async function loadStoreInventoryContext(input: {
       seen.add(line.canonicalIngredientId)
       if (line.stockCount.countedAt < cutoff) cutoff = line.stockCount.countedAt
     }
-    const [recent, before] = await Promise.all([
-      prisma.otterMenuItem.findMany({
-        where: { storeId: input.storeId, date: { gt: cutoff, lte: asOf } },
-        select: {
-          date: true,
-          itemName: true,
-          fpQuantitySold: true,
-          tpQuantitySold: true,
-        },
-        orderBy: { date: "asc" },
-      }),
-      prisma.otterMenuItem.groupBy({
-        by: ["itemName"],
-        where: { storeId: input.storeId, date: { lte: cutoff } },
-        _sum: { fpQuantitySold: true, tpQuantitySold: true },
-      }),
-    ])
-    return {
-      cutoff,
-      recent,
-      before: before.map((b) => ({
-        itemName: b.itemName,
-        fpQuantitySold: b._sum.fpQuantitySold,
-        tpQuantitySold: b._sum.tpQuantitySold,
-      })),
-    }
+    const { recent, before } = await readSales({ accountId: input.accountId, storeId: input.storeId, cutoff, asOf })
+    return { cutoff, recent, before }
   })
 
   const [recipeGraph, mappings, salesSplit, countLines, deliveryLines, adjustments] =
