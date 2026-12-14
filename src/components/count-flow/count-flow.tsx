@@ -220,7 +220,9 @@ export function CountFlow({
       if (!v) return setFixError(t.offline)
       held.current = null
       take(v)
-      if (!v.weekDone?.countId) return
+      // Sent after its week turned over (counted Sunday night, sent Monday
+      // morning): it is last week's, and a new week's count is open. Say so.
+      if (!v.weekDone?.countId) return setFixError(t.refusals.changeClosed)
       setNotice("")
       // The whole list from its first room: there is no "next to count" here.
       setRoom(v.items[0]?.area ?? "")
