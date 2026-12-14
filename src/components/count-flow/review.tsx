@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { CountApi } from "./api"
 import { sayRefusal, type CountText as Tx } from "./text"
@@ -19,6 +19,7 @@ const SHORT = 6
  */
 export function Review({
   t,
+  autoSend = false,
   api,
   countId,
   items,
@@ -30,6 +31,8 @@ export function Review({
   onClosed,
 }: {
   t: Tx
+  /** Reached by saving the last item: sends at once when nothing is missing. */
+  autoSend?: boolean
   api: CountApi
   countId: string | null
   items: CrewCountItem[]
@@ -73,6 +76,14 @@ export function Review({
       setBusy(false)
     }
   }
+  // Sent once, on arrival, when every item is in. Not again on a refusal or a re-render.
+  const autoTried = useRef(false)
+  const sendNow = useEffectEvent(() => void finish())
+  useEffect(() => {
+    if (!autoSend || autoTried.current || left > 0 || !countId) return
+    autoTried.current = true
+    sendNow()
+  }, [autoSend, left, countId])
   const message = busy ? t.sending : error
 
   return (

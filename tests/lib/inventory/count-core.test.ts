@@ -11,7 +11,7 @@ const db = vi.hoisted(() => {
     $transaction: vi.fn(),
     stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
     countItem: { findFirst: vi.fn(), findMany: vi.fn() },
-    stockCountLine: { findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+    stockCountLine: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   }
   return d
 })
@@ -150,6 +150,34 @@ describe("one count a week for each store", () => {
     expect(flip.where).toEqual({ id: "k2", storeId: "s1", status: "IN_PROGRESS" })
     expect(flip.data.countedAt).toBeInstanceOf(Date)
     expect(drop).toEqual({ where: { storeId: "s1", status: "IN_PROGRESS", id: { not: "k2" } }, data: { status: "ABANDONED" } })
+  })
+
+  it("dates a count sent late by when it was counted, and judges that week, not the week it was sent", async () => {
+    // Counted Sunday 6 Dec 2026, 8:53 pm in Los Angeles; sent Wednesday 9 Dec, 6:09 pm.
+    const lastItem = new Date("2026-12-07T04:53:59Z")
+    const sentAt = new Date("2026-12-10T02:09:12Z")
+    vi.useFakeTimers({ now: sentAt, toFake: ["Date"] })
+    try {
+      open.mockResolvedValue({ id: "k2", storeId: "s1", status: "IN_PROGRESS", _count: { lines: 4 } })
+      db.stockCountLine.findFirst.mockResolvedValue({ updatedAt: lastItem })
+      db.stockCount.updateMany.mockResolvedValue({ count: 1 })
+      expect(await closeCount({ accountId: "acc1" }, "k2")).toEqual({ ok: true, id: "k2" })
+      const flip = db.stockCount.updateMany.mock.calls[0][0]
+      expect(flip.data.countedAt).toEqual(lastItem)
+      expect(flip.data.completedAt).toEqual(sentAt)
+      // The week checked under the lock is the one the count was taken in: Mon 30 Nov 4 am to Mon 7 Dec 4 am.
+      const weekWhere = db.stockCount.findFirst.mock.calls.map((c) => c[0].where).filter((w) => w.status === "COMPLETED").at(-1)
+      expect(weekWhere.countedAt).toEqual({ gte: new Date("2026-11-30T12:00:00Z"), lt: new Date("2026-12-07T12:00:00Z") })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not let last week's finished count close this week", async () => {
+    await countDoneThisWeek({ accountId: "acc1", storeId: "s1" }, db as never, new Date("2026-12-14T09:30:00Z"))
+    const where = db.stockCount.findFirst.mock.calls[0][0].where
+    // Sunday 13 Dec, 1:30 am Monday: the week is Mon 7 Dec 4 am to Mon 14 Dec 4 am.
+    expect(where.countedAt).toEqual({ gte: new Date("2026-12-07T12:00:00Z"), lt: new Date("2026-12-14T12:00:00Z") })
   })
 
   it("labels a count finished after midnight with the night it counted", async () => {
