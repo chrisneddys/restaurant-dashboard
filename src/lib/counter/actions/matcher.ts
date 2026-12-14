@@ -1,0 +1,42 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { acceptClusterMatch } from "@/lib/counter/actions/ingredient-match"
+
+/** The most lines one click sends: a look-alike is a handful of spellings and stores. */
+const MAX_LINES = 50
+
+/**
+ * The Matcher's one write: the owner clicked "Link" on a look-alike vendor.
+ *
+ * It is the review inbox's accept, `acceptClusterMatch`, and nothing else, so
+ * the vendor-code memory behaves exactly as it does there: `confirmSkuMatch`
+ * learns the (vendor, item code) match or, for a line with no code, the
+ * store's name alias, backfills every unlinked line that carries it, and
+ * re-derives the item's cost. That function is also the tenancy check: it
+ * reads the session's `accountId`, refuses a line that is not on one of this
+ * account's invoices, and refuses an item that is not this account's.
+ *
+ * Nothing calls this without a click. The page proposes; a held or question
+ * look-alike only reaches here after a second, explicit confirm that states
+ * the problem.
+ *
+ * One revalidate for the Matcher's own two routes, after every line is done
+ * (`confirmSkuMatch` revalidates Ingredients, Catalog and Recipes itself, as it
+ * does for the inbox).
+ */
+export async function linkMatcherLines(input: {
+  itemId: string
+  lineIds: string[]
+}): Promise<{ ok: true; linked: number } | { ok: false; error: string }> {
+  const lineIds = [...new Set(input.lineIds.filter((id) => typeof id === "string" && id.length > 0))]
+  if (typeof input.itemId !== "string" || input.itemId === "") return { ok: false, error: "No item picked." }
+  if (lineIds.length === 0) return { ok: false, error: "Nothing to link." }
+  if (lineIds.length > MAX_LINES) return { ok: false, error: "Too many lines in one click." }
+
+  const result = await acceptClusterMatch({ lineIds, canonicalIngredientId: input.itemId })
+  if (!result.ok) return result
+  revalidatePath("/dashboard/admin/monitoring/agents/matcher")
+  revalidatePath("/m/monitoring/agents/matcher")
+  return { ok: true, linked: result.backfilled }
+}
