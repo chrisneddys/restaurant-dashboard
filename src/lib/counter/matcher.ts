@@ -309,7 +309,10 @@ export function linkTargets(g: LineGroup): { lineIds: string[]; storeless: numbe
       if (!seen.has(k)) seen.set(k, l.id)
       continue
     }
-    if (!l.invoice.storeId) {
+    // A code that is only spaces groups by name here, but `confirmSkuMatch`
+    // tests the raw value and would take the code path, backfilling every
+    // line from that vendor with the same blank code. Leave it for the inbox.
+    if (!l.invoice.storeId || (l.sku !== null && l.sku !== "")) {
       storeless++
       continue
     }
@@ -356,6 +359,9 @@ export interface Proposals {
   fees: MatcherLine[]
   prices: Map<string, ItemPrices>
 }
+
+/** Units that name a pack, not an amount: two vendors' cases are not the same thing. */
+const PACK_UNIT = /^(cs|case|scs|bx|box|pk|pack|pkg|bag|bg|roll|rl|ctn|carton|sleeve|slv|bundle|bdl)$/i
 
 /** Held, question or link, from the prices alone. */
 export function classifyCandidate(input: {
@@ -453,6 +459,13 @@ export function proposeMatches(input: {
   }
   const itemById = new Map(items.map((i) => [i.id, i]))
 
+  const vendorsByName = new Map<string, Set<string>>()
+  for (const l of unlinked) {
+    const set = vendorsByName.get(l.productName) ?? new Set<string>()
+    set.add(vendorMatchKey(l.invoice.vendorName))
+    vendorsByName.set(l.productName, set)
+  }
+
   const candidates: Candidate[] = []
   const newProducts: LineGroup[] = []
   for (const g of groups) {
@@ -478,8 +491,25 @@ export function proposeMatches(input: {
     }
     const item = itemById.get(best.id)!
     const p = prices.get(item.id)!
-    const readings = readingsOf(g.lines, p.unit, item.conversion)
-    const verdict = classifyCandidate({ readings, usual: p.usual, unit: p.unit })
+    // A look-alike is priced on its own pack only, never through the item's
+    // learned conversion: that conversion is one vendor code's "1 case = N",
+    // and another vendor's case of a different count would read as cheaper or
+    // dearer by exactly the difference in count. An item counted by the case
+    // has the same problem with no conversion at all. Either way the honest
+    // answer is a question, not a percentage.
+    const packUnit = p.unit !== null && PACK_UNIT.test(p.unit)
+    const readings = packUnit ? [] : readingsOf(g.lines, p.unit)
+    let verdict = classifyCandidate({ readings, usual: p.usual, unit: p.unit })
+    if (packUnit) {
+      verdict = { ...verdict, problem: "Your item is priced by the case, and this vendor's case may hold a different amount, so the two prices can't be compared yet." }
+    }
+    // With no vendor code the link is remembered by product name for the
+    // store, and the confirm links every line with that exact name there,
+    // whichever vendor billed it. If another vendor bills the same name, one
+    // click would link theirs too, so it needs the owner's explicit yes.
+    if (!g.sku && verdict.status === "link" && g.lines.some((l) => (vendorsByName.get(l.productName)?.size ?? 0) > 1)) {
+      verdict = { ...verdict, status: "question", problem: "Another vendor bills a product under this exact name. Linking by name would link that vendor's lines too." }
+    }
     const targets = linkTargets(g)
     const dated = g.lines.map((l) => l.invoice.invoiceDate).filter((d): d is Date => d !== null)
     candidates.push({

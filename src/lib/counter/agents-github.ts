@@ -8,7 +8,7 @@
 const REPO = /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY ?? "")
   ? process.env.GITHUB_REPOSITORY!
   : "chrisneddys/restaurant-dashboard"
-export const AGENTS_REPO_URL = "https://github.com/chrisneddys/restaurant-dashboard"
+export const AGENTS_REPO_URL = `https://github.com/${REPO}`
 const FRESH_SECONDS = 60
 
 export async function github(path: string): Promise<unknown> {

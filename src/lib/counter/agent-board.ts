@@ -286,8 +286,11 @@ export function whatIsWrong(body: string): string[] {
 const PASSED = new Set(["success", "neutral", "skipped"])
 
 export function checksOf(runs: GhCheckRun[]): Checks {
-  const c: Checks = { total: runs.length, passed: 0, pending: 0, failed: 0 }
-  for (const r of runs) {
+  // The e2e browser tests are report-only (CLAUDE.md, "CI and build speed"):
+  // nobody waits for them to merge, so they must not hold a batch back here.
+  const gate = runs.filter((r) => !/e2e/i.test(r.name ?? ""))
+  const c: Checks = { total: gate.length, passed: 0, pending: 0, failed: 0 }
+  for (const r of gate) {
     if (r.status !== "completed") c.pending++
     else if (PASSED.has(r.conclusion ?? "")) c.passed++
     else c.failed++
@@ -381,7 +384,10 @@ export function columnFor(
   if (t.labels.includes("needs-owner-yes") || t.labels.includes("waiting-for-owner")) return "blocked"
   const onBatch = t.labels.includes("in-batch") || !!batch?.open
   if (t.labels.includes("design-idea") && !onBatch) return "blocked"
-  if (onBatch) return batch?.open && batch.readyToShip ? "ready" : "progress"
+  // Labelled in-batch but on no open batch: its batch merged and the ticket
+  // stayed open (a part fix), so nobody is working on it. Back to the backlog.
+  if (onBatch && !batch?.open) return "backlog"
+  if (onBatch) return batch?.readyToShip ? "ready" : "progress"
   return "backlog"
 }
 

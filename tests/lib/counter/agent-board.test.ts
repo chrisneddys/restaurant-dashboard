@@ -3,6 +3,7 @@ import {
   activityFromTimeline,
   batchRefs,
   buildBoard,
+  checksOf,
   columnFor,
   commitTickets,
   issueRefs,
@@ -77,7 +78,12 @@ describe("dev team board: columns", () => {
     expect(columnFor({ open: true, labels: ["design-idea"], closedAt: null }, null, NOW)).toBe("blocked")
     expect(columnFor({ open: true, labels: ["auto-found", "in-batch"], closedAt: null }, ready, NOW)).toBe("ready")
     expect(columnFor({ open: true, labels: ["auto-found", "in-batch"], closedAt: null }, running, NOW)).toBe("progress")
-    expect(columnFor({ open: true, labels: ["auto-found", "in-batch"], closedAt: null }, null, NOW)).toBe("progress")
+    // Its batch merged and the ticket stayed open (a part fix): nobody is on it.
+    expect(columnFor({ open: true, labels: ["auto-found", "in-batch"], closedAt: null }, null, NOW)).toBe("backlog")
+  })
+
+  it("does not count the report-only e2e run against a batch", () => {
+    expect(checksOf([{ name: "Unit tests", status: "completed", conclusion: "success" }, { name: "e2e", status: "completed", conclusion: "failure" }])).toEqual({ total: 1, passed: 1, pending: 0, failed: 0 })
   })
 
   it("shipped only when closed in the last 14 days and not dropped", () => {

@@ -183,19 +183,20 @@ export function MatcherLinkButton({ itemId, itemName, row }: { itemId: string; i
           Check and link
         </Button>
       )}
+      {row.kind === "link" ? <span className="mt-cap">Also links older and future lines with the same item code or name.</span> : null}
       {failed ? <span className="mt-err">{failed}</span> : null}
       {asking ? (
         <ModalDialog className="mt-dialog" onClose={() => setAsking(false)} aria-labelledby={titleId}>
           <h2 id={titleId} className="mt-dialog__title">
-            {row.kind === "held" ? "This price is held" : "This line can't be priced yet"}
+            {row.kind === "held" ? "This price is held" : "Check this before linking"}
           </h2>
           <p>
             {row.vendor} “{row.billedAs}”, {row.lines} {row.lines === 1 ? "line" : "lines"} ({money(row.spend, { cents: true })}).
           </p>
           <p className="mt-dialog__problem">{row.problem}</p>
           <p>
-            Linking it to {itemName} counts these lines in its food cost from now on, and every future invoice with the same item
-            code or name links the same way. Check the pack on the invoice first.
+            Linking it to {itemName} counts these lines in its food cost, along with any older unlinked lines that carry the same
+            item code or name, and every future invoice links the same way. Check the pack on the invoice first.
           </p>
           <ButtonRow>
             <Button variant="plain" onClick={run}>

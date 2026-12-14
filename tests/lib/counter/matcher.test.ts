@@ -254,6 +254,21 @@ describe("matcher · model-read suggestions", () => {
   })
 })
 
+describe("matcher · links that would reach further than the click", () => {
+  it("a name another vendor also bills is a question, not a one-click link", () => {
+    const mk = (id: string, vendor: string) => line({ id, vendor, productName: "Gloves black nitrile", date: "2026-12-02", packSize: 1000, unitSize: 1, unitSizeUom: "EA", extendedPrice: 38 })
+    const alone = proposeMatches({ items: ITEMS, linked: linkedFixture(), unlinked: [mk("n1", "Kevidko")], suggestions: [], volumeSince: VOLUME_SINCE })
+    const shared = proposeMatches({ items: ITEMS, linked: linkedFixture(), unlinked: [mk("n1", "Kevidko"), mk("n2", "Vitco")], suggestions: [], volumeSince: VOLUME_SINCE })
+    expect(alone.candidates.map((c) => c.status)).toEqual(["link"])
+    expect(shared.candidates.every((c) => c.status === "question")).toBe(true)
+  })
+
+  it("a code that is only spaces is left for the inbox", () => {
+    const g = groupUnlinked([line({ id: "b1", vendor: "Kevidko", sku: "  ", productName: "Blank code thing", date: "2026-12-01" })]).groups[0]
+    expect(linkTargets(g)).toEqual({ lineIds: [], storeless: 1 })
+  })
+})
+
 describe("matcher · what one click sends", () => {
   it("one line per part-number spelling when the line has one", () => {
     const g = groupUnlinked([
