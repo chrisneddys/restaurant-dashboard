@@ -48,7 +48,7 @@ type Screen =
   | { kind: "list" }
   | { kind: "item"; idx: number; from: "list" | "review"; rev?: number; flash?: string; keep?: Typed }
   | { kind: "find"; back: Screen }
-  | { kind: "review" }
+  | { kind: "review"; auto?: boolean }
   | { kind: "done" }
   | { kind: "changed"; idx: number; was: number[] | null; now: number[] }
 
@@ -251,6 +251,14 @@ export function CountFlow({
     for (let i = from + 1; i < items.length; i++) {
       if (!saved[items[i].id] && items[i].id !== justSaved) return open(i)
     }
+    // Every item done: send it, no extra tap. Crew who reached the end were
+    // left on a list of ticks with "Finish inventory" still to press, and on
+    // 2026-12-06 every store stopped there. A refusal stays on the review,
+    // with its reason and the Send button.
+    if (!sent && items.every((i) => saved[i.id] || i.id === justSaved)) {
+      setScreen({ kind: "review", auto: true })
+      return
+    }
     toList()
   }
 
@@ -378,7 +386,9 @@ export function CountFlow({
   if (screen.kind === "review") {
     return (
       <Review
+        key={screen.auto ? "auto" : "review"}
         t={t}
+        autoSend={screen.auto}
         api={api}
         countId={countId}
         items={items}

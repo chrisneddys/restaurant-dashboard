@@ -7,7 +7,7 @@ import {
 } from "@/lib/inventory/store-inventory-context"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { COUNT_CLOSED, COUNT_MOVED } from "@/lib/inventory/count-closed"
-import { WEEK_DONE, countDay, countWeekStart } from "@/lib/inventory/count-week"
+import { WEEK_DONE, countDay, countWeekEnd, countWeekStart } from "@/lib/inventory/count-week"
 import { APPLIED_KEY, CHANGE_CLOSED, CHANGE_KEY, CHANGE_NOT_SENT, CHANGE_SETUP, capChanges, appliedAfter, appliedTo, readChanges, type ChangeWhy, type CountChange } from "@/lib/inventory/count-changes"
 import { dayLabel } from "@/lib/checks/time"
 import { describeShelf, layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
@@ -57,7 +57,7 @@ export async function countDoneThisWeek(
       storeId: scope.storeId,
       store: { accountId: scope.accountId },
       status: "COMPLETED",
-      countedAt: { gte: countWeekStart(now) },
+      countedAt: { gte: countWeekStart(now), lt: countWeekEnd(now) },
     },
     orderBy: { countedAt: "desc" },
     select: {
@@ -459,14 +459,27 @@ export async function changeSentCount(
 
 export type FinishOutcome = "ok" | "closed" | "week"
 
+/** When a count was counted: its last saved item, never later than now. No items yet: now. */
+async function countedAtOf(tx: Pick<Prisma.TransactionClient, "stockCountLine">, countId: string, now: Date): Promise<Date> {
+  const last = await tx.stockCountLine.findFirst({
+    where: { stockCountId: countId },
+    orderBy: { updatedAt: "desc" },
+    select: { updatedAt: true },
+  })
+  return last && last.updatedAt < now ? last.updatedAt : now
+}
+
 /**
  * The finish itself, inside the caller's transaction. Every path that turns a
  * count COMPLETED comes through here, so the week's rule has one place:
  *
  * - it holds the store's lock, so two counts for one store cannot both finish;
- * - under the lock it looks once more for a count already finished this week;
- * - the flip is guarded on IN_PROGRESS and stamps `countedAt` with now, the
- *   moment the week is judged by, whenever the count was opened;
+ * - `countedAt` is when the counting happened: the last item saved, not the
+ *   moment it was sent. A Sunday count sent on Wednesday is Sunday's week's
+ *   count, and does not lock the week it was sent in (2026-12-13: last
+ *   Sunday's counts, sent Wednesday, shut every store out of this Sunday's);
+ * - under the lock it looks once more for a count already finished in that week;
+ * - the flip is guarded on IN_PROGRESS;
  * - any other count still open for the store is dropped, so nothing saves
  *   into it and next week does not resume it.
  */
@@ -476,10 +489,11 @@ export async function finishCountInTx(
   now = new Date(),
 ): Promise<FinishOutcome> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-count:${input.storeId}`}))`
-  if (await countDoneThisWeek({ accountId: input.accountId, storeId: input.storeId }, tx, now)) return "week"
+  const counted = await countedAtOf(tx, input.countId, now)
+  if (await countDoneThisWeek({ accountId: input.accountId, storeId: input.storeId }, tx, counted)) return "week"
   const done = await tx.stockCount.updateMany({
     where: { id: input.countId, storeId: input.storeId, status: "IN_PROGRESS" },
-    data: { status: "COMPLETED", completedAt: now, countedAt: now },
+    data: { status: "COMPLETED", completedAt: now, countedAt: counted },
   })
   if (done.count === 0) return "closed"
   await tx.stockCount.updateMany({

@@ -26,3 +26,10 @@ export function countWeekStart(now: Date): Date {
   const sinceMonday = (weekdayOf(day) + 6) % 7
   return laInstant(addDays(day, -sinceMonday), TURNOVER_MIN)
 }
+
+/** The instant the count week holding `at` ends, which is when the next one begins. */
+export function countWeekEnd(at: Date): Date {
+  const day = countDay(at)
+  const sinceMonday = (weekdayOf(day) + 6) % 7
+  return laInstant(addDays(day, 7 - sinceMonday), TURNOVER_MIN)
+}

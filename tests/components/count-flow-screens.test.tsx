@@ -502,6 +502,19 @@ describe("the last look before sending", () => {
     expect(screen.getByRole("heading", { name: "Check before you send" })).toBeTruthy()
   })
 
+  it("sends by itself when the last item is saved, with no tap on Send", async () => {
+    const { syrup: _syrup, ...some } = all
+    const p = pretend({ saved: some })
+    show(p)
+    fireEvent.click(screen.getByText("Continue inventory"))
+    await heading("Coke syrup")
+    fireEvent.click(screen.getByLabelText("+ Boxes"))
+    fireEvent.click(screen.getByText("Save"))
+    await waitFor(() => expect(p.api.finish).toHaveBeenCalledWith("count1"))
+    expect(p.api.finish).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText("Inventory sent")).toBeTruthy()
+  })
+
   it("sends in one tap when everything is counted, and in two when something is not", async () => {
     const p = pretend({ saved: all })
     show(p)
