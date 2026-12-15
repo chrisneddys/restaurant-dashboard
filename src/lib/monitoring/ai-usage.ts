@@ -30,6 +30,9 @@ export const PRICING_PER_MTOK = {
   "gemini-2.5-flash": { in: 0.30, cachedIn: 0.075, out: 2.50 },
   "gpt-5.4-nano":     { in: 0.20, cachedIn: 0.02,  out: 1.25 },
   "gpt-5-mini":       { in: 0.25, cachedIn: 0.025, out: 2.00 },
+  // Embeddings are billed on input only (2026-12-15,
+  // https://developers.openai.com/api/docs/models/text-embedding-3-small).
+  "text-embedding-3-small": { in: 0.02, cachedIn: 0.02, out: 0 },
 } as const
 
 /**
