@@ -50,6 +50,12 @@ async function main() {
   const { runHarriScheduleSync } = await import("../src/lib/harri-schedule-sync")
   const { scheduleSyncWindow } = await import("../src/lib/harri-schedule")
   const { bustTags, monthTagsForRange } = await import("../src/lib/cache/cached")
+  const { laIsoWeeksSpanning, withScopedWrites } = await import("../src/lib/cache/closed-range")
+  // Scoped like the API route: afterwards retire the saved figures of the
+  // ISO weeks written, not every past figure for every account. The schedule
+  // sync replaces whole weeks each run, so unscoped it would bump the global
+  // generation on every run.
+  const weeks = (from: Date, to: Date) => () => laIsoWeeksSpanning(from.toISOString(), to.toISOString())
 
   const { businessQueryDate } = await import("../src/lib/counter/business-date")
   const { harriSyncStart } = await import("../src/lib/harri-sync-window")
@@ -125,12 +131,14 @@ async function main() {
       }
       try {
         const sync = (from: Date) =>
-          runHarriLaborSync({
-            storeId: b.storeId,
-            startDate: from,
-            endDate,
-            triggeredBy: "github-actions",
-          })
+          withScopedWrites(weeks(from, endDate), () =>
+            runHarriLaborSync({
+              storeId: b.storeId,
+              startDate: from,
+              endDate,
+              triggeredBy: "github-actions",
+            })
+          )
         // One bad day fails the whole range and the newest stored day never
         // moves, so a failing catch-up would block today's labor for up to
         // 14 days. Fall back to the normal window once so today still lands.
@@ -165,12 +173,14 @@ async function main() {
       // Schedule after labor, and never fails the run: labor cost is the
       // money figure, the schedule is planned hours (same as the API route).
       try {
-        const sch = await runHarriScheduleSync({
-          storeId: b.storeId,
-          startDate: schedStart,
-          endDate: schedEnd,
-          triggeredBy: "github-actions",
-        })
+        const sch = await withScopedWrites(weeks(schedStart, schedEnd), () =>
+          runHarriScheduleSync({
+            storeId: b.storeId,
+            startDate: schedStart,
+            endDate: schedEnd,
+            triggeredBy: "github-actions",
+          })
+        )
         totalShifts += sch.shiftsWritten
         console.log(
           `[harri.sync]   schedule shiftsWritten=${sch.shiftsWritten} weeksEmpty=${sch.weeksEmpty}`
