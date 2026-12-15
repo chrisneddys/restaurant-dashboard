@@ -3,7 +3,11 @@
 // the trailing 3 days (covers retroactive punch edits), reaching further back
 // (up to 14 days) for a store whose labor fell behind during an outage. Same engine the manual
 // route at src/app/api/cron/harri/route.ts uses; lifted to a script so the
-// GitHub Actions workflow doesn't depend on a deployed Next.js runtime.
+// GitHub Actions workflow doesn't depend on a deployed Next.js runtime. Like
+// that route, each store's staff schedule (scheduleSyncWindow: a week back,
+// a few weeks ahead) is pulled after its labor, best-effort: before 2026-12-14
+// (#378) only the crew "Sync from Harri" button pulled schedules, so they went
+// stale for weeks.
 //
 // Usage:
 //   pnpm tsx scripts/sync-harri-hourly.ts             # all active brands, last 3 days
@@ -43,6 +47,9 @@ async function main() {
 
   const { prisma } = await import("../src/lib/prisma")
   const { runHarriLaborSync } = await import("../src/lib/harri-labor-sync")
+  const { runHarriScheduleSync } = await import("../src/lib/harri-schedule-sync")
+  const { scheduleSyncWindow } = await import("../src/lib/harri-schedule")
+  const { bustTags, monthTagsForRange } = await import("../src/lib/cache/cached")
 
   const { businessQueryDate } = await import("../src/lib/counter/business-date")
   const { harriSyncStart } = await import("../src/lib/harri-sync-window")
@@ -98,6 +105,9 @@ async function main() {
     const summaries: Summary[] = []
     let totalDays = 0
     let totalAlerts = 0
+    let totalChanged = 0
+    let totalShifts = 0
+    const { startDate: schedStart, endDate: schedEnd } = scheduleSyncWindow()
 
     for (const b of brands) {
       console.log(
@@ -138,6 +148,7 @@ async function main() {
         )
         totalDays += r.daysWritten
         totalAlerts += r.alertsWritten
+        totalChanged += r.rowsChanged
         summaries.push({ storeId: b.storeId, brandId: b.brandId, ...r })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -151,9 +162,35 @@ async function main() {
           error: message.slice(0, 300),
         })
       }
+      // Schedule after labor, and never fails the run: labor cost is the
+      // money figure, the schedule is planned hours (same as the API route).
+      try {
+        const sch = await runHarriScheduleSync({
+          storeId: b.storeId,
+          startDate: schedStart,
+          endDate: schedEnd,
+          triggeredBy: "github-actions",
+        })
+        totalShifts += sch.shiftsWritten
+        console.log(
+          `[harri.sync]   schedule shiftsWritten=${sch.shiftsWritten} weeksEmpty=${sch.weeksEmpty}`
+        )
+      } catch (err) {
+        console.warn(
+          `[harri.sync]   schedule sync failed (labor kept): ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
       if (brands.indexOf(b) < brands.length - 1) {
         await new Promise((r) => setTimeout(r, 1_500))
       }
+    }
+
+    // One bust for the whole run (query rules: bulk writes, one revalidate),
+    // over the union of both windows, like the API route.
+    if (totalChanged > 0 || totalShifts > 0) {
+      const from = startDate < schedStart ? startDate : schedStart
+      const to = endDate > schedEnd ? endDate : schedEnd
+      await bustTags(["harri", "dash", ...monthTagsForRange(from, to)])
     }
 
     const failed = summaries.filter((s) => s.error).length
