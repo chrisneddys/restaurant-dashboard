@@ -8,7 +8,7 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 // 3. Waste: "ever" is its own question; sales are not read with nothing logged.
 // 4. Tenancy: every read carries the account. No stores is an empty section.
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlowInput } from "@/lib/counter/item-flow"
 import type { LoadedItemFlow } from "@/lib/counter/adapters/item-flow"
 
@@ -113,6 +113,12 @@ describe("this week", () => {
 })
 
 describe("to order", () => {
+  // loadOrderBoard reads the clock (the week it trusts), so pin it to the
+  // test's Monday: from 2026-12-15 the 12-07 inventory was "last week" and
+  // this went red on main with no code change.
+  beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it("is every store's own draft, with the inventory it reads from and whether one is waiting", async () => {
     open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
     finished = [{ storeId: HW, countedAt: new Date("2026-12-07T17:41:00Z"), countedByCrewMember: null, countedByUser: null, lines: lines("a", "b", "c") }]
