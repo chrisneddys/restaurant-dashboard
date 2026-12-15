@@ -5079,3 +5079,27 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
 }
 .ct-phone .cu-fresh__go::after { width: 100% }
 .ct-phone .sw::after { width: 48px }
+
+/*
+ * Ask card and theme buttons are thumb-sized on the phone (auto-found #376).
+ *
+ * The Overview's "Ask about today" row drew 21px tall: it is a full-width
+ * link, so it simply grows to 44px. Its suggestion chips (`.sug`, 29px) and
+ * More's Light/Dark buttons (`.kv .seg button`, 36px) keep their drawn size
+ * and get the `.mstep` overlay instead; the wrapped chip rows get enough
+ * row gap that two overlays never overlap.
+ */
+.ct-phone .masksheet .row { min-height: 44px }
+.ct-phone .sugs { row-gap: 15px }
+.ct-phone .sug,
+.ct-phone .kv .seg button { position: relative }
+.ct-phone .sug::after,
+.ct-phone .kv .seg button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 44px;
+}
