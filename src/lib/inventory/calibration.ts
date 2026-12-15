@@ -11,10 +11,10 @@
 //      consecutive weeks, the ingredient graduates out of mandatory counting.
 
 export const CALIBRATION_ALPHA = 0.3
-export const CALIBRATION_FACTOR_MIN = 0.7
-export const CALIBRATION_FACTOR_MAX = 2.0
-export const OBSERVATION_MIN = 0.25
-export const OBSERVATION_MAX = 4.0
+const CALIBRATION_FACTOR_MIN = 0.7
+const CALIBRATION_FACTOR_MAX = 2.0
+const OBSERVATION_MIN = 0.25
+const OBSERVATION_MAX = 4.0
 export const TIGHT_RESIDUAL_FRAC = 0.05
 export const TIGHT_STD_FRAC = 0.1
 export const MIN_SAMPLES_TO_GRADUATE = 8
@@ -30,7 +30,7 @@ export type ModelStateCore = {
   graduatedAt: Date | null
 }
 
-export type RecountObservation = {
+type RecountObservation = {
   /** Recipe-walk × sales × prior calibration. The model's depletion prediction. */
   theoreticalDepletion: number
   /** (prevCount + Σ deliveries − Σ adjustments) − actualCount. The truth. */

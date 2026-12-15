@@ -100,7 +100,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
  * renders identically when it is handed finished data, which is what every
  * test of it does and what makes those tests worth anything.
  */
-export type CounterOrdersSections = SectionSources<OrdersSections>
+type CounterOrdersSections = SectionSources<OrdersSections>
 
 /**
  * How long the search box waits before it writes what was typed into the URL.

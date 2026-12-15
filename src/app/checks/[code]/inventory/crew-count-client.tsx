@@ -44,14 +44,6 @@ type OtherStore = { code: string; name: string }
 type PinAnswer = { pass?: string; firstName?: string; view?: CrewCountView; otherStores?: OtherStore[] }
 type Tx = CountText
 
-const FRACTIONS = [
-  { v: 0.25, label: "¼" },
-  { v: 0.5, label: "½" },
-  { v: 0.75, label: "¾" },
-] as const
-
-const fmt = (n: number) => String(Math.round(n * 100) / 100)
-
 async function post<R>(code: string, path: string, body: unknown): Promise<{ status: number; body: R & { error?: string } }> {
   const res = await fetch(`/api/checks/${encodeURIComponent(code)}/count/${path}`, {
     method: "POST",

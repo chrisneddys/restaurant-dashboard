@@ -1,7 +1,7 @@
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout"
 
 /** Build UTC midnight ISO strings for a local calendar date (matches Otter's format). */
-export function utcDayRange(date: Date): { minDate: string; maxDate: string } {
+function utcDayRange(date: Date): { minDate: string; maxDate: string } {
   const yyyy = date.getUTCFullYear()
   const mm = String(date.getUTCMonth() + 1).padStart(2, "0")
   const dd = String(date.getUTCDate()).padStart(2, "0")
@@ -12,7 +12,7 @@ export function utcDayRange(date: Date): { minDate: string; maxDate: string } {
 }
 
 /** Build UTC range spanning multiple local calendar days. */
-export function utcMultiDayRange(
+function utcMultiDayRange(
   start: Date,
   end: Date
 ): { minDate: string; maxDate: string } {
@@ -30,7 +30,7 @@ const OTTER_HEADERS = {
   "application-version": "fddebf256f27323d4bb2dfe5e021eba83cdb8a41",
 }
 
-export const FP_COLUMNS = [
+const FP_COLUMNS = [
   { type: "metric", key: "fp_sales_financials_gross_sales" },
   { type: "metric", key: "fp_sales_financials_net_sales" },
   { type: "metric", key: "fp_sales_financials_discounts" },
@@ -43,7 +43,7 @@ export const FP_COLUMNS = [
   { type: "metric", key: "fp_sales_financials_loyalty" },
 ]
 
-export const THIRD_PARTY_COLUMNS = [
+const THIRD_PARTY_COLUMNS = [
   { type: "metric", key: "third_party_gross_sales" },
   { type: "metric", key: "third_party_net_sales" },
   { type: "metric", key: "third_party_fees" },
@@ -56,14 +56,14 @@ export const THIRD_PARTY_COLUMNS = [
   { type: "metric", key: "third_party_loyalty_discount" },
 ]
 
-export const ORDER_COUNT_COLUMN = { type: "metric", key: "order_count" }
+const ORDER_COUNT_COLUMN = { type: "metric", key: "order_count" }
 
-export const TILL_COLUMNS = [
+const TILL_COLUMNS = [
   { type: "metric", key: "enriched_till_report_paid_in" },
   { type: "metric", key: "enriched_till_report_paid_out" },
 ]
 
-export const ORDERS_TIME_COL = {
+const ORDERS_TIME_COL = {
   colName: "reference_time_local_without_tz",
   type: "instant",
   unit: "EpochMillis",
@@ -80,7 +80,7 @@ export const ORDERS_TIME_COL = {
   },
 }
 
-export const MENU_ITEM_COLUMNS = [
+const MENU_ITEM_COLUMNS = [
   { type: "metric", key: "fp_order_items_quantity_sold" },
   { type: "metric", key: "fp_order_items_total_include_modifiers" },
   { type: "metric", key: "fp_order_items_total_sales" },
@@ -89,7 +89,7 @@ export const MENU_ITEM_COLUMNS = [
   { type: "metric", key: "third_party_item_total_sales" },
 ]
 
-export const RATING_COLUMNS = [
+const RATING_COLUMNS = [
   { type: "field", key: "external_review_id" },
   { type: "field", key: "brand_name" },
   { type: "field", key: "facility_name" },
@@ -124,31 +124,6 @@ export function buildRatingsBody(
     ],
     limit: 5000,
     paginate: true,
-  }
-}
-
-export function buildMenuCategorySyncBody(
-  otterStoreIds: string[],
-  date: Date
-): object {
-  const { minDate, maxDate } = utcDayRange(date)
-
-  return {
-    columns: MENU_ITEM_COLUMNS,
-    groupBy: [
-      { key: "menu_parent_entity_name" },
-    ],
-    sortBy: [{ type: "metric", key: "fp_order_items_quantity_sold", sortOrder: "DESC" }],
-    filterSet: [
-      { filterType: "dateRangeFilter", minDate, maxDate },
-      { filterType: "categoryFilter", dimensionName: "is_parent", op: "IN", values: ["true"] },
-    ],
-    scopeSet: [{ key: "store", values: otterStoreIds }],
-    includeMetricsFilters: true,
-    localTime: true,
-    includeTotalRowCount: false,
-    limit: 10000,
-    includeRawQueries: false,
   }
 }
 
@@ -204,7 +179,7 @@ export function buildModifierSyncBody(
   }
 }
 
-export interface OtterRow {
+interface OtterRow {
   [key: string]: string | number | null
 }
 
@@ -424,7 +399,7 @@ export function getDateRange(startDate: Date, endDate: Date): Date[] {
   return dates
 }
 
-export const CUSTOMER_ORDER_COLUMNS = [
+const CUSTOMER_ORDER_COLUMNS = [
   { type: "field", key: "reference_time_local_without_tz" },
   { type: "field", key: "order_id" },
   { type: "field", key: "external_order_display_id" },
@@ -830,30 +805,3 @@ export async function withConcurrency<T>(
   return results
 }
 
-/** Split a date range into sub-ranges of at most maxDays each. */
-export function splitDateRange(
-  start: Date,
-  end: Date,
-  maxDays: number
-): Array<{ start: Date; end: Date }> {
-  const ranges: Array<{ start: Date; end: Date }> = []
-  const current = new Date(start)
-  current.setUTCHours(0, 0, 0, 0)
-  const endNorm = new Date(end)
-  endNorm.setUTCHours(23, 59, 59, 999)
-
-  while (current <= endNorm) {
-    const chunkEnd = new Date(current)
-    chunkEnd.setUTCDate(chunkEnd.getUTCDate() + maxDays - 1)
-    chunkEnd.setUTCHours(23, 59, 59, 999)
-
-    ranges.push({
-      start: new Date(current),
-      end: chunkEnd > endNorm ? new Date(endNorm) : chunkEnd,
-    })
-
-    current.setUTCDate(current.getUTCDate() + maxDays)
-  }
-
-  return ranges
-}

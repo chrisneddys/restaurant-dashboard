@@ -74,26 +74,6 @@ const dep = (name: string, packageName: string, icon: StackIcon): StackRow => ({
 /** A row with no package behind it. */
 const own = (name: string, icon: StackIcon): StackRow => ({ name, version: null, icon })
 
-/** The packages behind the versioned rows, exported so a test can check each one resolves. */
-export const STACK_PACKAGES = [
-  "next",
-  "react",
-  "typescript",
-  "prisma",
-  "@upstash/redis",
-  "@aws-sdk/client-s3",
-  "tailwindcss",
-  "lucide-react",
-  "next-auth",
-  "bcryptjs",
-  "openai",
-  "ai",
-  "@google/genai",
-  "vitest",
-  "@playwright/test",
-  "@testing-library/react",
-] as const
-
 export const STACK: readonly StackGroup[] = [
   {
     id: "framework",

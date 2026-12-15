@@ -8,14 +8,14 @@
 // spaces, and mapping synonyms (LB/lbs/pound → lb, CT/count/each/EA → each, etc.).
 
 /** Unit families. Conversions are only defined within a family. */
-export type UnitCategory = "mass" | "volume" | "count"
+type UnitCategory = "mass" | "volume" | "count"
 
 /**
  * All canonical unit tokens this module understands. Anything we can't recognize
  * is passed through untouched — the caller will typically get a null from
  * `convert` and treat the line as `missingCost`.
  */
-export type CanonicalUnit =
+type CanonicalUnit =
   | "lb" | "oz" | "g" | "kg"
   | "gal" | "qt" | "pt" | "cup" | "fl oz" | "ml" | "l"
   | "each" | "dz"
@@ -165,7 +165,7 @@ const FAMILY_ORDER: Record<UnitCategory, CanonicalUnit[]> = {
  * anything is how many portions — so the list is the portion words, and
  * `PORTION_UNITS` is what `resolveYieldQuantity` accepts for them.
  */
-export const PORTION_UNITS = ["serving", "servings", "portion", "portions", "plate", "plates", "each", "ea", "unit", "units", ""] as const
+const PORTION_UNITS = ["serving", "servings", "portion", "portions", "plate", "plates", "each", "ea", "unit", "units", ""] as const
 
 /** The label a portion-yield recipe's lines carry. */
 export const PORTION_UNIT_LABEL = "serving"

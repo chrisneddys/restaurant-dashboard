@@ -27,7 +27,7 @@ import type { AlertSeverity, AlertSource } from "@/generated/prisma/client"
  * yesterday.
  */
 
-export interface CounterParams {
+interface CounterParams {
   /**
    * A named preset, or "custom" when `from`/`to` carried an arbitrary window.
    * A caller looking this up in PRESETS must handle `undefined` — use

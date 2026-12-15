@@ -44,7 +44,7 @@ const params = z
   })
   .strict()
 
-export type SchemaDomain = {
+type SchemaDomain = {
   domain: string
   summary: string
   tools: { name: string; useFor: string }[]

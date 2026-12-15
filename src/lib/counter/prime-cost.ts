@@ -34,7 +34,7 @@
  */
 export const PRIME_CEILING_PCT = 60
 
-export interface PrimeCostInput {
+interface PrimeCostInput {
   /** The denominator. Gross sales, matching what the cascade starts from. */
   grossSales: number
   cogsValue: number

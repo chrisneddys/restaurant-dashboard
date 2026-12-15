@@ -1,11 +1,12 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { cached, stableKey } from "@/lib/cache/cached"
+import { inventoryVersion } from "@/lib/cache/closed-range"
+import { savedRangeRead, savedRangeTtl } from "@/lib/counter/adapters/saved-range-read"
+import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
-import {
-  purchaseSpendByDay,
-  purchaseSpendByIngredient,
-  type PurchaseScope,
-} from "@/lib/counter/purchases"
+import { purchaseLineFilterSql, type PurchaseScope } from "@/lib/counter/purchases"
 import { count, money, pct, plural, titleCase } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -110,7 +111,10 @@ interface VarianceRow {
 }
 
 interface UsageData {
-  /** `DailyCogsItem.lineCost` — the authoritative theoretical, materialised. */
+  /**
+   * `DailyCogsItem.lineCost` — the authoritative theoretical, materialised —
+   * over the rows the statement's food cost counts for cost (UNMAPPED out).
+   */
   theoretical: number
   /** What the flattened walk could attribute to a named ingredient. */
   attributed: number
@@ -168,12 +172,145 @@ function leafCosts(
   return out
 }
 
-async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
+/** Everything but the logged adjustments and the label: the figures saved under the range's version. */
+type UsageFigures = Omit<UsageData, "logged" | "rangeLabel">
+
+/**
+ * The shape of the saved loads. Bump it with any change to what
+ * `UsageFigures` or the saved `AdjustmentTotals` hold or mean, so a deploy
+ * never hands new code a payload old code saved.
+ *
+ * 1: the first saved Product usage loads.
+ * 2: purchased dollars summed as exact decimals; theoretical leaves UNMAPPED
+ *    rows out (the statement's rule).
+ */
+export const USAGE_SHAPE = 2
+
+/** The saved logged-adjustments key (before the environment namespace `cached` adds). */
+export const usageLoggedKey = (scope: string, version: string) =>
+  `counter:usage:v${USAGE_SHAPE}:logged:${scope}:${version}`
+
+/*
+ * ## Saved, in two halves keyed on what moves each
+ *
+ * The figures (`UsageFigures`) are saved with `savedRangeRead` under the
+ * range's version: the global generation plus the day counters.
+ *
+ *   DailyCogsItem               the COGS sweep (`withScopedWrites`, bumps the
+ *                               days it recomputed) -> day counters; a
+ *                               recompute outside the sweep -> generation
+ *   Invoice, InvoiceLineItem    the invoice sync route and the invoice actions,
+ *                               hooked client, not scoped -> generation
+ *   Recipe, RecipeIngredient,   recipe and catalogue actions; the canonical
+ *   CanonicalIngredient,        costs `batchRecipeCosts` reads are themselves
+ *   IngredientSkuMatch, ...     saved under the generation
+ *                               (`batchCanonicalCosts`) -> generation
+ *   Store                       store settings -> generation
+ *
+ * The logged waste (`InventoryAdjustment`, valued at the canonical's booked
+ * cost) is written by the waste log and "Adjust on hand", which bump the
+ * inventory counter, not the generation. So it is saved apart, under
+ * `inventoryVersion()` (that counter, the generation and the LA date), and a
+ * waste entry reloads only this small half.
+ *
+ * Neither half holds anything the owner edits on this page. TTL: ten minutes
+ * for a range that includes today, six hours for a past one.
+ */
+const loggedVersionThisRequest = cache(async (): Promise<string | null> => {
+  try {
+    return await inventoryVersion()
+  } catch (err) {
+    console.error("[cache] product usage logged version read failed", err)
+    return null
+  }
+})
+
+async function savedLogged(
+  accountId: string,
+  storeIds: string[] | null,
+  from: Date,
+  to: Date,
+): Promise<AdjustmentTotals> {
+  const read = () => loadLoggedAdjustments({ accountId, storeIds, from, to })
+  const version = await loggedVersionThisRequest()
+  if (version === null) return read()
+  const scope = stableKey({
+    accountId,
+    stores: storeIds === null ? null : [...storeIds].sort(),
+    from: from.toISOString(),
+    to: to.toISOString(),
+  })
+  return cached(usageLoggedKey(scope, version), savedRangeTtl({ from, to }), [], read)
+}
+
+/**
+ * Exported for tests (`tests/lib/counter/exact-sums-order.test.ts`). Saved
+ * (see above); without Redis each half simply reads.
+ */
+export async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const { accountId, storeId, range } = input
   const { startDate, endDate } = toQueryBounds(range)
 
   const stores = await getScopedStores(accountId, storeId ?? null)
   const storeIds = stores.map((s) => s.id)
+
+  const [figures, logged] = await Promise.all([
+    savedRangeRead(
+      `usage:v${USAGE_SHAPE}:figures`,
+      {
+        accountId,
+        storeId: storeId ?? null,
+        stores: [...storeIds].sort(),
+        from: startDate.toISOString(),
+        to: endDate.toISOString(),
+      },
+      { from: startDate, to: endDate },
+      () => readUsageFigures(accountId, storeId, storeIds, startDate, endDate),
+    ),
+    // What the waste log and "Adjust on hand" wrote in the range, grouped by
+    // the one reason taxonomy. Its own figure beside the variance — it
+    // explains part of the gap but is not subtracted from it.
+    savedLogged(accountId, storeId ? storeIds : null, startDate, endDate),
+  ])
+
+  return { ...figures, logged, rangeLabel: rangeLabel(range, "custom") }
+}
+
+/*
+ * The two purchase reads, on the one purchase rule
+ * (`purchaseLineFilterSql`, `src/lib/counter/purchases.ts`). `extendedPrice`
+ * is float8, and a float8 SUM depends on the order Postgres meets the rows;
+ * so each line is cast to `numeric` (the cast `loadDailyFoodCost` in
+ * `pnl-actions.ts` documents), summed exactly, and sent back as text, in a
+ * stated order. Each group's sum is converted once; the headline total adds
+ * the groups' texts exactly (`sumDecimalText`).
+ */
+
+/** Purchase spend per canonical ingredient, ingredient ids in bytewise order. */
+function purchaseTextByIngredient(scope: PurchaseScope) {
+  return prisma.$queryRaw<Array<{ cid: string; spend: string }>>`
+    SELECT li."canonicalIngredientId" AS cid, SUM(li."extendedPrice"::numeric)::text AS spend
+    FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
+    WHERE ${purchaseLineFilterSql(scope)}
+    GROUP BY 1 ORDER BY li."canonicalIngredientId" COLLATE "C"`
+}
+
+/** Purchase spend per invoice day, in day order. */
+function purchaseTextByDay(scope: PurchaseScope) {
+  return prisma.$queryRaw<Array<{ d: Date; v: string }>>`
+    SELECT i."invoiceDate" AS d, SUM(li."extendedPrice"::numeric)::text AS v
+    FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
+    WHERE ${purchaseLineFilterSql(scope)} AND i."invoiceDate" IS NOT NULL
+    GROUP BY 1 ORDER BY 1`
+}
+
+async function readUsageFigures(
+  accountId: string,
+  storeId: string | null,
+  storeIds: string[],
+  startDate: Date,
+  endDate: Date,
+): Promise<UsageFigures> {
   // Both purchase queries — the table/headline and the chart — read ONE rule
   // (`src/lib/counter/purchases.ts`), scoped to the same stores as the
   // theoretical side. They used to filter on `accountId` alone, so one store's
@@ -187,45 +324,71 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
     to: endDate,
   }
 
-  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, logged] =
+  // The two `DailyCogsItem` reads sum float8 columns as `numeric` (the cast
+  // `loadDailyFoodCost` in `pnl-actions.ts` documents) and send the sums back
+  // as text: a float8 SUM depends on the order Postgres meets the rows, so the
+  // same rows could total differently in the last bit. Units per recipe come
+  // back in recipe-id order (bytewise), so `attributed` and each ingredient's
+  // theoretical are added in one order on every read; the days come back in
+  // date order and their total is added exactly (`sumDecimalText`). Rows are
+  // these stores' rows, Packaging included; the join on "Store" by
+  // `accountId` restates the tenancy `getScopedStores` gave the ids. The cost
+  // per day leaves UNMAPPED rows out, as the statement's food cost does
+  // (`d."status" <> 'UNMAPPED'`, `loadDailyFoodCost`): an UNMAPPED row has no
+  // recipe, so no cost to count. Units per recipe need a recipe id, which an
+  // UNMAPPED row does not carry. The per-recipe query no longer returns its
+  // cost sum, which nothing read.
+  // Names for rows that exist only on the purchased side. Which rows those
+  // are is known only once the recipe walk is done, and that walk is the
+  // slowest read here; so the names of EVERY purchased ingredient are read as
+  // soon as the purchase rows are in, beside the walk rather than after it.
+  // The rows that need a name are a subset, and each gets the same name (or
+  // "unknown") the after-the-walk lookup gave it.
+  const purchasedP = purchaseTextByIngredient(purchases)
+  const namesP = purchasedP.then(async (rows) => {
+    if (rows.length === 0) return new Map<string, string>()
+    const named = await prisma.canonicalIngredient.findMany({
+      where: { id: { in: rows.map((r) => r.cid) }, accountId },
+      select: { id: true, name: true },
+    })
+    return new Map(named.map((n) => [n.id, n.name]))
+  })
+
+  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, namesById] =
     await Promise.all([
       batchRecipeCosts(accountId),
       storeIds.length === 0
         ? Promise.resolve([])
-        : prisma.$queryRaw<Array<{ rid: string; units: number; cogs: number }>>`
-            SELECT "recipeId" AS rid, SUM("qtySold")::float AS units,
-                   SUM("lineCost")::float AS cogs
-            FROM "DailyCogsItem"
-            WHERE "storeId" = ANY(${storeIds}) AND "recipeId" IS NOT NULL
-              AND date >= ${startDate}::date AND date <= ${endDate}::date
-            GROUP BY 1`,
-      purchaseSpendByIngredient(purchases),
+        : prisma.$queryRaw<Array<{ rid: string; units: string }>>`
+            SELECT d."recipeId" AS rid, SUM(d."qtySold"::numeric)::text AS units
+            FROM "DailyCogsItem" d
+            JOIN "Store" s ON s."id" = d."storeId"
+            WHERE d."storeId" = ANY(${storeIds}) AND s."accountId" = ${accountId}
+              AND d."recipeId" IS NOT NULL
+              AND d.date >= ${startDate}::date AND d.date <= ${endDate}::date
+            GROUP BY 1 ORDER BY d."recipeId" COLLATE "C"`,
+      purchasedP,
       storeIds.length === 0
         ? Promise.resolve([])
-        : prisma.$queryRaw<Array<{ d: Date; v: number }>>`
-            SELECT date AS d, SUM("lineCost")::float AS v
-            FROM "DailyCogsItem"
-            WHERE "storeId" = ANY(${storeIds})
-              AND date >= ${startDate}::date AND date <= ${endDate}::date
+        : prisma.$queryRaw<Array<{ d: Date; v: string }>>`
+            SELECT c.date AS d, SUM(c."lineCost"::numeric)::text AS v
+            FROM "DailyCogsItem" c
+            JOIN "Store" s ON s."id" = c."storeId"
+            WHERE c."storeId" = ANY(${storeIds}) AND s."accountId" = ${accountId}
+              AND c."status" <> 'UNMAPPED'
+              AND c.date >= ${startDate}::date AND c.date <= ${endDate}::date
             GROUP BY 1 ORDER BY 1`,
-      purchaseSpendByDay(purchases),
-      // What the waste log and "Adjust on hand" wrote in the range, grouped by
-      // the one reason taxonomy. Its own figure beside the variance — it
-      // explains part of the gap but is not subtracted from it.
-      loadLoggedAdjustments({
-        accountId,
-        storeIds: storeId ? storeIds : null,
-        from: startDate,
-        to: endDate,
-      }),
+      purchaseTextByDay(purchases),
+      namesP,
     ])
 
   const memo = new Map<string, Map<string, { name: string; dollars: number }>>()
   const theoreticalBy = new Map<string, { name: string; dollars: number }>()
   let attributed = 0
   for (const s of sold) {
+    const units = Number(s.units)
     for (const [id, leaf] of leafCosts(s.rid, costs, memo)) {
-      const dollars = leaf.dollars * s.units
+      const dollars = leaf.dollars * units
       attributed += dollars
       const entry = theoreticalBy.get(id) ?? { name: leaf.name, dollars: 0 }
       entry.dollars += dollars
@@ -233,7 +396,7 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
     }
   }
 
-  const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, p.spend]))
+  const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, Number(p.spend)]))
   const ids = new Set([...theoreticalBy.keys(), ...purchasedBy.keys()])
 
   const rows: VarianceRow[] = [...ids]
@@ -251,36 +414,29 @@ async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
     })
     .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))
 
-  // Names for rows that exist only on the purchased side.
-  const missing = rows.filter((r) => r.name === "").map((r) => r.id)
-  if (missing.length > 0) {
-    const named = await prisma.canonicalIngredient.findMany({
-      where: { id: { in: missing }, accountId },
-      select: { id: true, name: true },
-    })
-    const byId = new Map(named.map((n) => [n.id, n.name]))
-    for (const r of rows) if (r.name === "") r.name = byId.get(r.id) ?? "unknown"
-  }
+  // Names for rows that exist only on the purchased side (read above).
+  for (const r of rows) if (r.name === "") r.name = namesById.get(r.id) ?? "unknown"
 
   const iso = (d: Date) => d.toISOString().slice(0, 10)
   const days = [
     ...new Set([...dailyTheoretical.map((r) => iso(r.d)), ...dailyPurchased.map((r) => iso(r.d))]),
   ].sort()
-  const theoDay = new Map(dailyTheoretical.map((r) => [iso(r.d), r.v]))
-  const buyDay = new Map(dailyPurchased.map((r) => [iso(r.d), r.v]))
+  const theoDay = new Map(dailyTheoretical.map((r) => [iso(r.d), Number(r.v)]))
+  const buyDay = new Map(dailyPurchased.map((r) => [iso(r.d), Number(r.v)]))
 
   return {
-    theoretical: dailyTheoretical.reduce((t, r) => t + r.v, 0),
+    // The days' exact sums added exactly, converted once: the range's
+    // `SUM(lineCost)` to the nearest double, whatever order anything came in.
+    theoretical: sumDecimalText(dailyTheoretical.map((r) => r.v)),
     attributed,
-    purchased: purchasedByIngredient.reduce((t, p) => t + p.spend, 0),
+    // Every ingredient's exact sum added exactly, converted once.
+    purchased: sumDecimalText(purchasedByIngredient.map((p) => p.spend)),
     rows,
     series: days.map((day) => ({
       day,
       theoretical: theoDay.get(day) ?? 0,
       purchased: buyDay.get(day) ?? 0,
     })),
-    logged,
-    rangeLabel: rangeLabel(range, "custom"),
   }
 }
 

@@ -9,7 +9,7 @@ import { logger } from "@/lib/logger"
  */
 
 /** "updated": the TV reports a different app or player (its new label is in `device`). */
-export type ScreenEventKind = "paired" | "repaired" | "unpaired" | "code" | "updated"
+type ScreenEventKind = "paired" | "repaired" | "unpaired" | "code" | "updated"
 
 /** First 12 hex of the token hash: tells TVs apart without being usable as one. */
 export function tvTag(tokenHash: string): string {

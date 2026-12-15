@@ -47,6 +47,7 @@ describe("menu profit · window", () => {
       storeId: "holly",
       lookbackDays: 29,
       asOf: end,
+      withElasticity: false,
     })
   })
 })

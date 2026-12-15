@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { ADD_ON_PHOTO_FILES, addOnPhoto, addOnsOf, isAddOn, type AddOnRecipe } from "@/lib/counter/add-ons"
+import { addOnPhoto, addOnsOf, isAddOn, type AddOnRecipe } from "@/lib/counter/add-ons"
 
 const r = (o: Partial<AddOnRecipe> & { name: string }): AddOnRecipe => ({
   id: o.name,
@@ -84,7 +84,7 @@ describe("add-on photos", () => {
 
   it("has the files it names", () => {
     const dir = join(process.cwd(), "public", "ingredient-photos")
-    const missing = ADD_ON_PHOTO_FILES.flatMap((id) => [`${id}.webp`, `${id}-thumb.webp`].filter((f) => !existsSync(join(dir, f))))
+    const missing = ["grilled-onion"].flatMap((id) => [`${id}.webp`, `${id}-thumb.webp`].filter((f) => !existsSync(join(dir, f))))
     expect(missing).toEqual([])
   })
 })

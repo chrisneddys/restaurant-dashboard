@@ -2,19 +2,19 @@ import { unstable_cache } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { limitFor } from "@/lib/usage/limits"
 
-export type DbSize = {
+type DbSize = {
   totalBytes: number
   capBytes: number
   pct: number
 }
 
-export type TableSize = {
+type TableSize = {
   table: string
   bytes: number
   rows: number
 }
 
-export type DbConnections = {
+type DbConnections = {
   active: number
   max: number
 }

@@ -26,7 +26,7 @@ import type { SectionData } from "@/lib/counter/section-data"
  * filtered on `accountId`.
  */
 
-export const START_WINDOW_DAYS = 30
+const START_WINDOW_DAYS = 30
 
 /** POS "open item" keys are a cashier typing a price, not a dish. */
 const OPEN_ITEM = /^open item\b/i
@@ -63,7 +63,7 @@ export interface MenuItemStartSections {
   start: SectionData<MenuItemStartData>
 }
 
-export interface MenuItemStartInput {
+interface MenuItemStartInput {
   accountId: string
   /** Fixed in tests; defaults to now. */
   now?: Date

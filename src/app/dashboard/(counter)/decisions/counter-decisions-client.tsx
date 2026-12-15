@@ -107,7 +107,7 @@ import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
  *   would emit a `.empty` landmark this page's prototype does not have
  *   (ruling N-R5).
  */
-export type CounterDecisionsSections = SectionSources<DecisionsSections>
+type CounterDecisionsSections = SectionSources<DecisionsSections>
 
 const LEDGER_COLUMNS: Column[] = [
   { key: "date", label: "Date" },

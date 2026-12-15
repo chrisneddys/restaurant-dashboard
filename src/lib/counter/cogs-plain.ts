@@ -57,7 +57,7 @@ export interface CogsPlain {
 }
 
 /** Rises shown in the answer. The full table is folded below. */
-export const MOVES_SHOWN = 3
+const MOVES_SHOWN = 3
 
 export function buildCogsPlain(o: CogsPlainInput): CogsPlain {
   const parts: string[] = []

@@ -7,9 +7,9 @@ import { getCachedSession, resolveStoreContext } from "./_shared"
 import { anomalyHorizon } from "@/lib/anomaly-window"
 import { pageSize } from "@/lib/paging"
 
-export type AnomalyTarget = "REVENUE" | "MENU_ITEM" | "INGREDIENT" | "LABOR" | "REFUNDS"
-export type AnomalyMethod = "ZSCORE" | "ISOLATION_FOREST"
-export type AnomalyStatus = "OPEN" | "ACKNOWLEDGED" | "EXPLAINED" | "EXPIRED"
+type AnomalyTarget = "REVENUE" | "MENU_ITEM" | "INGREDIENT" | "LABOR" | "REFUNDS"
+type AnomalyMethod = "ZSCORE" | "ISOLATION_FOREST"
+type AnomalyStatus = "OPEN" | "ACKNOWLEDGED" | "EXPLAINED" | "EXPIRED"
 
 export interface AnomalyEvent {
   id: string
@@ -33,7 +33,7 @@ export interface OpenAnomaliesData {
   events: AnomalyEvent[]
 }
 
-export type GetOpenAnomaliesResult =
+type GetOpenAnomaliesResult =
   | { ok: true; data: OpenAnomaliesData }
   | { ok: false; error: "store_not_in_account" }
 
@@ -99,7 +99,7 @@ export async function getOpenAnomalies(input: {
   }
 }
 
-export type AcknowledgeAnomalyResult =
+type AcknowledgeAnomalyResult =
   | { ok: true }
   | { ok: false; error: "not_found" }
   | { ok: false; error: "not_in_account" }

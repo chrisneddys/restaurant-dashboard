@@ -5,11 +5,11 @@ import {
   count,
   currentSource,
   oldestAgeMs,
-  resetMeterForTest,
   setDefaultSource,
   sourceOfTrace,
   takePending,
 } from "@/lib/usage/meter"
+import { resetMeterForTest } from "./reset-meter"
 
 const H1 = new Date("2026-11-28T08:10:00Z")
 const H2 = new Date("2026-11-28T09:59:59Z")

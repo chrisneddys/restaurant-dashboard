@@ -20,7 +20,6 @@
  */
 import {
   returnForm,
-  selectFiledReturn,
   selectPresentations,
   splitProvenance,
   type FiledReturn,
@@ -28,7 +27,7 @@ import {
   type ReturnPart,
   type ShownPresentation,
 } from "@/lib/chat/return"
-import type { AskContext, AskTurnScope } from "./ask-context"
+import type { AskTurnScope } from "./ask-context"
 import type { AskTurnMeta } from "./ask-meta"
 
 /**
@@ -207,8 +206,6 @@ const FILE_RETURN_TOOL = "fileReturn"
  * as "This conversation did not load" until the split.
  */
 export {
-  formatToolParams,
-  asOfFromOutput,
   type ToolRead,
 } from "./tool-read"
 import { formatToolParams, asOfFromOutput, type ToolRead } from "./tool-read"
@@ -255,19 +252,6 @@ export function shownFrom(
   filed: FiledReturn | null,
 ): ShownPresentation[] {
   return selectPresentations(parts, filed?.show ?? [])
-}
-
-/** Shared with `use-ask.ts`, which builds an AskAnswer from a finished return. */
-export function toolNamesFrom(parts: readonly ReturnPart[]): string[] {
-  const out: string[] = []
-  for (const p of parts) {
-    if (!p || typeof p.type !== "string") continue
-    const name = p.toolName ?? (p.type.startsWith("tool-") ? p.type.slice("tool-".length) : null)
-    if (!name || name === FILE_RETURN_TOOL) continue
-    if (p.state !== "output-available") continue
-    if (!out.includes(name)) out.push(name)
-  }
-  return out
 }
 
 /** The model's own paragraphs, in order, with the provenance footer split off
@@ -320,23 +304,6 @@ export function askStopped(
   state: AskState,
 ): { question: string; steps: AskStep[]; durationMs: number } | null {
   return state.status === "stopped" ? state : null
-}
-
-/**
- * The state to RENDER for a question that came from a URL rather than a
- * keystroke — `/dashboard/ask?q=…`.
- *
- * `ask()` can only run in an effect, so the server render and the tick before
- * `useChat` reaches `submitted` both sit at `idle` with a question already in
- * the address bar. Rendering the idle surface there flashes "nothing asked
- * yet" over a question the reader can read in their own URL. A question with
- * nothing yet said about it IS being asked, and this is the one place that
- * judgement is made — a page branching on the union itself is what
- * `no-status-branch` exists to stop.
- */
-export function askStateFor(state: AskState, question: string): AskState {
-  if (!question) return state
-  return state.status === "idle" ? { status: "asking", question, steps: [] } : state
 }
 
 /**

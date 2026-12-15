@@ -34,7 +34,7 @@ import {
 } from "@/lib/invoice-sanity"
 
 /** Store auto-match confidence at or above which the store is verified. */
-export const STORE_MATCH_VERIFIED = 0.85
+const STORE_MATCH_VERIFIED = 0.85
 
 /**
  * The invoice statuses whose lines may price an ingredient. MATCHED is the
@@ -42,18 +42,17 @@ export const STORE_MATCH_VERIFIED = 0.85
  * and REJECTED never set a price.
  */
 export const PRICED_INVOICE_STATUSES = ["MATCHED", "APPROVED"] as const
-export type PricedInvoiceStatus = (typeof PRICED_INVOICE_STATUSES)[number]
 
 /**
  * Reason kinds that describe ONE LINE of an otherwise verified invoice. On a
  * MATCHED invoice they mark lines whose price is not used; anywhere else they
  * are reasons like any other.
  */
-export const LINE_NOTE_KINDS: ReadonlySet<string> = new Set(["line_math", "pack_shape"])
+const LINE_NOTE_KINDS: ReadonlySet<string> = new Set(["line_math", "pack_shape"])
 
 type Line = InvoiceExtraction["lineItems"][number]
 
-export interface VerifyInput {
+interface VerifyInput {
   extraction: Pick<InvoiceExtraction, "lineItems" | "subtotal" | "taxAmount" | "totalAmount">
   /** The printed date was read and rejected as implausible. */
   dateSuspect: boolean
@@ -63,7 +62,7 @@ export interface VerifyInput {
   isPackConfirmed?: (line: Line) => boolean
 }
 
-export interface VerifyResult {
+interface VerifyResult {
   status: "MATCHED" | "REVIEW" | "PENDING"
   reviewReasons: ReviewReason[]
   /** Line numbers whose per-unit price must not be used. */

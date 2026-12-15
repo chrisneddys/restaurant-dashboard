@@ -17,6 +17,7 @@ import {
 } from "@/lib/counter/bought-vs-sold"
 import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
+import { WINDOW_MS, batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -239,6 +240,11 @@ export const loadUseInputs = cache(async (accountId: string): Promise<UseInputs>
  * runs from `marks[seg]` (in) to `marks[seg + 1]` (out), read on the
  * restaurant's clock as order times are stored. Cancelled orders are marked,
  * not dropped: `expectedUse` counts them apart. Two reads, together.
+ *
+ * Every call made in the same few milliseconds of one render shares the two
+ * reads (`readSold`): Inventory's home asks for each store's order draft
+ * flow, each store's Not accounted for flow and Bought vs sold's whole
+ * account, seven pairs of reads on `/m/count` with three stores.
  */
 export async function loadSoldRows(opts: { accountId: string; storeIds: string[]; marks: Date[] }): Promise<{
   /** The marks as the restaurant's clock reads them, ms. */
@@ -246,17 +252,41 @@ export async function loadSoldRows(opts: { accountId: string; storeIds: string[]
   items: SoldItemRow[]
   addOns: SoldAddOnRow[]
 }> {
-  const { accountId, storeIds } = opts
   const bounds = opts.marks.map((m) => businessWallClock(m).getTime())
-  const boundDates = bounds.map((ms) => new Date(ms))
+  const { items, addOns } = await readSold({ accountId: opts.accountId, storeIds: opts.storeIds, bounds: bounds.map((ms) => new Date(ms)) })
+  return { bounds, items, addOns }
+}
+
+type SoldAsk = { accountId: string; storeIds: string[]; bounds: Date[] }
+type SoldRows = { items: SoldItemRow[]; addOns: SoldAddOnRow[] }
+
+// The column goes in as an identifier: a template with it written out reads,
+// to the inventory-words test, as a sentence with "count" in it.
+const accountColumn = Prisma.raw('"accountId"')
+const canceled = Prisma.sql`(o."orderStatus" IS NOT DISTINCT FROM ${CANCELED_STATUS})`
+
+const itemsOf = (rows: SoldItemRow[]): SoldItemRow[] =>
+  rows.map((r) => ({ storeId: r.storeId, seg: Number(r.seg), canceled: r.canceled, name: r.name, qty: Number(r.qty) }))
+const addOnsOf = (rows: SoldAddOnRow[]): SoldAddOnRow[] =>
+  rows.map((r) => ({
+    storeId: r.storeId,
+    seg: Number(r.seg),
+    canceled: r.canceled,
+    parentName: r.parentName,
+    skuId: r.skuId,
+    name: r.name,
+    subHeader: r.subHeader,
+    uses: Number(r.uses),
+  }))
+
+/** One call's two reads, as `loadSoldRows` always made them. Exported for the test. */
+export async function readSoldAlone(ask: SoldAsk): Promise<SoldRows> {
+  const { accountId, storeIds, bounds: boundDates } = ask
   const seg = Prisma.sql`width_bucket(o."referenceTimeLocal", ARRAY[${Prisma.join(boundDates)}]::timestamp[]) - 1`
   const inSpan = Prisma.sql`o."storeId" = ANY(${storeIds})
       AND o."referenceTimeLocal" >= ${boundDates[0]}::timestamp
       AND o."referenceTimeLocal" < ${boundDates[boundDates.length - 1]}::timestamp`
-  // The column goes in as an identifier: a template with it written out reads,
-  // to the inventory-words test, as a sentence with "count" in it.
-  const ownStore = Prisma.sql`JOIN "Store" st ON st."id" = o."storeId" AND st.${Prisma.raw('"accountId"')} = ${accountId}`
-  const canceled = Prisma.sql`(o."orderStatus" IS NOT DISTINCT FROM ${CANCELED_STATUS})`
+  const ownStore = Prisma.sql`JOIN "Store" st ON st."id" = o."storeId" AND st.${accountColumn} = ${accountId}`
   const [items, addOns] = await Promise.all([
     prisma.$queryRaw<SoldItemRow[]>`
       SELECT o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS name, SUM(i."quantity")::float AS qty
@@ -276,11 +306,137 @@ export async function loadSoldRows(opts: { accountId: string; storeIds: string[]
       WHERE ${inSpan}
       GROUP BY 1, 2, 3, 4, 5, 6, 7`,
   ])
-  return {
-    bounds,
-    items: items.map((r) => ({ ...r, seg: Number(r.seg), qty: Number(r.qty) })),
-    addOns: addOns.map((r) => ({ ...r, seg: Number(r.seg), uses: Number(r.uses) })),
+  return { items: itemsOf(items), addOns: addOnsOf(addOns) }
+}
+
+/**
+ * Several calls' reads as one pair: each call is a row `k` of a `VALUES`
+ * list (its stores and its marks), and its orders are read for it alone
+ * (`LATERAL`, by the same store and time index as its own query), bucketed by
+ * its own marks and grouped with `k` first. Each call gets back exactly the
+ * groups its own query made: two calls over the same orders each count them,
+ * as two queries did. Exported for the test.
+ */
+export async function readSoldTogether(accountId: string, asks: SoldAsk[]): Promise<SoldRows[]> {
+  const values = Prisma.join(
+    asks.map((a, k) => Prisma.sql`(${k}::int, ${a.storeIds}::text[], ARRAY[${Prisma.join(a.bounds)}]::timestamp[])`),
+  )
+  const orders = Prisma.sql`(VALUES ${values}) AS a(k, stores, b)
+      CROSS JOIN LATERAL (
+        SELECT o."id", o."storeId", o."referenceTimeLocal", o."orderStatus"
+        FROM "OtterOrder" o
+        WHERE o."storeId" = ANY(a.stores)
+          AND o."referenceTimeLocal" >= a.b[1]
+          AND o."referenceTimeLocal" < a.b[array_upper(a.b, 1)]
+      ) o
+      JOIN "Store" st ON st."id" = o."storeId" AND st.${accountColumn} = ${accountId}`
+  const seg = Prisma.sql`width_bucket(o."referenceTimeLocal", a.b) - 1`
+  const [items, addOns] = await Promise.all([
+    prisma.$queryRaw<Array<SoldItemRow & { k: number }>>`
+      SELECT a.k AS k, o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS name, SUM(i."quantity")::float AS qty
+      FROM ${orders}
+      JOIN "OtterOrderItem" i ON i."orderId" = o."id"
+      GROUP BY 1, 2, 3, 4, 5`,
+    prisma.$queryRaw<Array<SoldAddOnRow & { k: number }>>`
+      SELECT a.k AS k, o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS "parentName",
+             s."skuId" AS "skuId", s."name" AS name, s."subHeader" AS "subHeader",
+             SUM(s."quantity" * i."quantity")::float AS uses
+      FROM ${orders}
+      JOIN "OtterOrderItem" i ON i."orderId" = o."id"
+      JOIN "OtterOrderSubItem" s ON s."orderItemId" = i."id"
+      GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`,
+  ])
+  return asks.map((_, k) => ({
+    items: itemsOf(items.filter((r) => Number(r.k) === k)),
+    addOns: addOnsOf(addOns.filter((r) => Number(r.k) === k)),
+  }))
+}
+
+interface SoldWaiter {
+  ask: SoldAsk
+  resolve: (rows: SoldRows) => void
+  reject: (err: unknown) => void
+}
+
+const soldQueuesThisRequest = cache((): Map<string, SoldWaiter[]> => new Map())
+
+/**
+ * The calls of one render that arrive within `WINDOW_MS` of each other, per
+ * account, read together; a call alone, and any call outside a render (where
+ * `cache` keeps nothing), reads as it always did.
+ */
+function readSold(ask: SoldAsk): Promise<SoldRows> {
+  const queues = soldQueuesThisRequest()
+  if (queues !== soldQueuesThisRequest()) return readSoldAlone(ask)
+  let waiters = queues.get(ask.accountId)
+  if (!waiters) {
+    const fresh: SoldWaiter[] = []
+    waiters = fresh
+    queues.set(ask.accountId, fresh)
+    setTimeout(() => {
+      if (queues.get(ask.accountId) === fresh) queues.delete(ask.accountId)
+      flushSold(ask.accountId, fresh)
+    }, WINDOW_MS)
   }
+  const q = waiters
+  return new Promise<SoldRows>((resolve, reject) => q.push({ ask, resolve, reject }))
+}
+
+function flushSold(accountId: string, waiters: SoldWaiter[]): void {
+  const read: Promise<SoldRows[]> =
+    waiters.length === 1
+      ? Promise.resolve().then(() => readSoldAlone(waiters[0]!.ask)).then((r) => [r])
+      : Promise.resolve().then(() => readSoldTogether(accountId, waiters.map((w) => w.ask)))
+  read.then(
+    (all) => waiters.forEach((w, i) => w.resolve(all[i]!)),
+    (err) => waiters.forEach((w) => w.reject(err)),
+  )
+}
+
+const BILL_SELECT = {
+  canonicalIngredientId: true,
+  quantity: true,
+  unit: true,
+  extendedPrice: true,
+  unitPrice: true,
+  invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
+} satisfies Prisma.InvoiceLineItemSelect
+
+type BillRow = Prisma.InvoiceLineItemGetPayload<{ select: typeof BILL_SELECT }>
+
+/** A range's open end: no `to`. */
+const NO_END = "9999-12-31"
+
+/**
+ * The invoice lines `loadBills` reads, shared by every call of one render
+ * for the same account and items (`batchedDayRows`): Inventory's home asks
+ * from each flow's start (each store's draft, each Not accounted for pair)
+ * and from Bought vs sold's, all with no end, and each read the same lines
+ * from its own day on. One read from the earliest day, cut back to each
+ * call's days, returns the lines each call's own read did.
+ *
+ * `invoiceDate` is a `@db.Date`, which Postgres compares against a bound's
+ * UTC date (see `daysFromTo` in ./decisions-forecast-reads), so a call's
+ * `gte: from, lt: to` is the UTC days `[utcDay(from), utcDay(to) - 1]`.
+ */
+function readBillRows(accountId: string, ingredientIds: string[], from: Date, to: Date | null): Promise<BillRow[]> {
+  const range = { first: utcDay(from), last: to ? utcDay(new Date(dayStart(utcDay(to)).getTime() - DAY_MS)) : NO_END }
+  return batchedDayRows({
+    group: `bills|${accountId}|${ingredientIds.join(",")}`,
+    range,
+    dayOf: (l: BillRow) => (l.invoice.invoiceDate ? utcDay(l.invoice.invoiceDate) : ""),
+    load: (r) =>
+      prisma.invoiceLineItem.findMany({
+        where: {
+          canonicalIngredientId: { in: ingredientIds },
+          invoice: {
+            accountId,
+            invoiceDate: r.last === NO_END ? { gte: dayStart(r.first) } : { gte: dayStart(r.first), lte: dayStart(r.last) },
+          },
+        },
+        select: BILL_SELECT,
+      }),
+  })
 }
 
 /**
@@ -293,23 +449,7 @@ export async function loadBills(opts: { accountId: string; items: ReadonlyArray<
   const { accountId, items, packs } = opts
   if (items.length === 0) return []
   const units = new Map(items.map((i) => [i.ingredientId, i.unit]))
-  const billRows = await prisma.invoiceLineItem.findMany({
-    where: {
-      canonicalIngredientId: { in: items.map((i) => i.ingredientId) },
-      invoice: {
-        accountId,
-        invoiceDate: opts.to ? { gte: opts.from, lt: opts.to } : { gte: opts.from },
-      },
-    },
-    select: {
-      canonicalIngredientId: true,
-      quantity: true,
-      unit: true,
-      extendedPrice: true,
-      unitPrice: true,
-      invoice: { select: { id: true, storeId: true, invoiceDate: true, status: true, vendorName: true } },
-    },
-  })
+  const billRows = await readBillRows(accountId, items.map((i) => i.ingredientId), opts.from, opts.to)
 
   const bills: BillLine[] = []
   for (const l of billRows) {

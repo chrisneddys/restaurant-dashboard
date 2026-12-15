@@ -48,7 +48,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** One `IngredientModelState` row as this module writes it. */
-export interface ModelStateWrite {
+interface ModelStateWrite {
   storeId: string
   canonicalIngredientId: string
   calibrationFactor: number
@@ -63,7 +63,7 @@ export interface ModelStateWrite {
   lastUpdatedAt: Date
 }
 
-export interface CalibrationLine {
+interface CalibrationLine {
   canonicalIngredientId: string
   qtyInRecipeUnit: number
   estimatedQtyAtCount: number
@@ -75,7 +75,7 @@ export interface CalibrationLine {
  * `ingredients` (deleted, or not this account's) is skipped, as it was when
  * `computeRunningOnHand` returned null for it.
  */
-export function computeModelStateWrites(input: {
+function computeModelStateWrites(input: {
   storeId: string
   countedAt: Date
   lines: CalibrationLine[]

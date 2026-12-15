@@ -12,9 +12,10 @@ vi.mock("@/lib/monitoring/server-error-hook", () => ({ reportServerError: vi.fn(
 import { listVercelEnv } from "@/lib/developer/vercel-env"
 import { awaitSections } from "@/lib/counter/adapters/types"
 import { dataOf } from "@/lib/counter/section-data"
-import { CONNECTIONS, NEVER_SHOWN_KEY_NAMES, allKeyNames, allKeys } from "@/lib/counter/connections"
+import { CONNECTIONS, NEVER_SHOWN_KEY_NAMES, allKeys } from "@/lib/counter/connections"
 import { DEVELOPER_RETRY, getDeveloperSectionPromises, type DeveloperKeyRow } from "@/lib/counter/adapters/developer"
 
+const allKeyNames = () => allKeys().map((k) => k.name)
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
 /** A value no key name contains, different for every name. */

@@ -15,7 +15,7 @@
  * numerator, so the caller drops such a day rather than scoring a collapse
  * that never happened.
  */
-export interface StoreDayHours {
+interface StoreDayHours {
   storeId: string
   /** `YYYY-MM-DD`. */
   day: string

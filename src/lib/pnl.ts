@@ -65,9 +65,6 @@ export interface PnLRow {
 
 // ─── GL row metadata ───
 
-export const UBER_ROW_INDEX = 2
-export const DOORDASH_ROW_INDEX = 3
-
 /**
  * The sales lines, in order. Every one of them is part of Net Sales: the sum
  * of `salesRowValues` IS Total Sales, by construction, so nothing that totals
@@ -124,13 +121,13 @@ export const DOORDASH_COMMISSION_CODE = "COM_DD"
 export const GRUBHUB_COMMISSION_CODE = "COM_GH"
 /** ChowNow, Caviar and any other marketplace. Emitted only when one traded. */
 export const OTHER_COMMISSION_CODE = "COM_OTHER"
-export const NET_AFTER_COMMISSIONS_CODE = "NET_COM"
+const NET_AFTER_COMMISSIONS_CODE = "NET_COM"
 export const COGS_CODE = "6100"
-export const GROSS_PROFIT_CODE = "GROSS_PROFIT"
+const GROSS_PROFIT_CODE = "GROSS_PROFIT"
 export const LABOR_CODE = "6200"
-export const RENT_CODE = "7200"
-export const CLEANING_CODE = "7210"
-export const TOWELS_CODE = "7220"
+const RENT_CODE = "7200"
+const CLEANING_CODE = "7210"
+const TOWELS_CODE = "7220"
 export const AFTER_LABOR_RENT_CODE = "AFTER_FIXED"
 
 // ─── Period bucket generation ───
@@ -250,13 +247,8 @@ const WEEKS_PER_YEAR = 52
 const MONTHS_PER_YEAR = 12
 
 /** Convert a weekly recurring cost to its monthly equivalent (weekly × 52 / 12). */
-export function monthlyFromWeekly(weekly: number): number {
+function monthlyFromWeekly(weekly: number): number {
   return (weekly * WEEKS_PER_YEAR) / MONTHS_PER_YEAR
-}
-
-/** Inverse of monthlyFromWeekly — useful for seeding a "weekly" form field from a stored monthly value. */
-export function weeklyFromMonthly(monthly: number): number {
-  return (monthly * MONTHS_PER_YEAR) / WEEKS_PER_YEAR
 }
 
 export type ExpenseFrequency = "WEEKLY" | "MONTHLY" | "YEARLY"
@@ -362,21 +354,6 @@ export function summarySlices(
   )
 }
 
-/** Sum-by-predicate over a list of Otter rows. Treats null as 0. */
-function sumBy(
-  rows: OtterSummaryRow[],
-  pick: (r: OtterSummaryRow) => number | null | undefined,
-  where: (r: OtterSummaryRow) => boolean = () => true
-): number {
-  let s = 0
-  for (const r of rows) {
-    if (!where(r)) continue
-    const v = pick(r)
-    if (v != null) s += v
-  }
-  return s
-}
-
 /** The GL line an in-house payment method posts to. PREPAID (gift cards, house accounts) is 4018P. */
 function houseLine(paymentMethod: string): number {
   if (paymentMethod === "CASH") return 1 // 4011
@@ -421,7 +398,7 @@ export function salesRowValues(rows: OtterSummaryRow[]): number[] {
 }
 
 /** Sales tax collected over a bucket — the memo row, never in a total. */
-export function taxCollected(rows: OtterSummaryRow[]): number {
+function taxCollected(rows: OtterSummaryRow[]): number {
   return rows.reduce((t, r) => t + rowSales(r).tax, 0)
 }
 
@@ -474,7 +451,7 @@ export function pctOfSales(value: number, totalSales: number): number {
 
 // ─── Channel mix helpers ───
 
-export const CHANNEL_LABELS = [
+const CHANNEL_LABELS = [
   "Credit Cards",
   "Cash",
   "Uber",
@@ -522,13 +499,13 @@ export interface StoreFixedInputs {
  * payroll tax, and at what rate. `null` when no Harri reading is in the line
  * (the store file's fixed labor is entered all-in, and is not loaded).
  */
-export function payrollTaxNote(rate: number | null | undefined): string {
+function payrollTaxNote(rate: number | null | undefined): string {
   const r = payrollTaxRateOf(rate)
   if (r === 0) return "wages only, no payroll tax on file"
   return `incl. ${(Math.round(r * 10000) / 100).toString()}% employer payroll tax`
 }
 
-export interface ComputedPnL {
+interface ComputedPnL {
   rows: PnLRow[]
   perPeriodSalesValues: number[][]
   /** Net sales — gross less discounts and refunds. The name predates the fix and is kept for its callers. */
@@ -571,7 +548,7 @@ export interface CustomFixedExpense {
 
 /** Per-period Harri labor actuals. Pass to computeStorePnL to override the
  *  fixed-monthly labor estimate with real numbers from /lib/harri-labor-sync. */
-export type HarriLaborByPeriod = {
+type HarriLaborByPeriod = {
   /** Labor dollars for the days in the period that have a reading — `loadLaborCost`'s rule. */
   actualUsd: number
   /** Number of days in the period with a labor reading; the rest are missing, not $0. */

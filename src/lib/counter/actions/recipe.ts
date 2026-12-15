@@ -71,7 +71,7 @@ export interface DraftCost {
   lines: Array<{ ext: number | null; missing: boolean }>
 }
 
-export interface SaveResult {
+interface SaveResult {
   ok: boolean
   /** Owner-facing, already written. Null when `ok`. */
   error: string | null

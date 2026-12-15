@@ -19,7 +19,6 @@ import {
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
-import type { StoreLaborSections } from "@/lib/counter/adapters/labor"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 
 /**

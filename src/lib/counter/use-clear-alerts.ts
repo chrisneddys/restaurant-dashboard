@@ -7,7 +7,7 @@ import type { ClearAlertsScope } from "@/app/actions/alerts/inbox-actions"
 /** How long "Cleared 12 · Undo" stays up after a clear. */
 const UNDO_MS = 10_000
 
-export type ClearAlertsState =
+type ClearAlertsState =
   | { step: "idle" }
   | { step: "confirm" }
   | { step: "saving" }

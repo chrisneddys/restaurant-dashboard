@@ -76,7 +76,53 @@ describe("getAlertInbox", () => {
     if (!res.ok) throw new Error("expected ok")
     expect(res.data.alerts).toEqual([])
     expect(res.data.counts.open).toBe(0)
-    expect(prisma.alert.findMany).not.toHaveBeenCalled()
+    // The reads start alongside the store list now; with no active store their
+    // answer is discarded and the old empty inbox comes back, mutes included.
+    expect(res.data.muteRules).toEqual([])
+    expect(res.data.bySource.ANOMALY_EVENT).toBe(0)
+    expect(res.data.stores).toEqual([])
+  })
+
+  it("starts its three reads before the store list has come back", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(owner as never)
+    let release!: (v: unknown) => void
+    vi.mocked(prisma.store.findMany).mockReturnValue(
+      new Promise((r) => (release = r)) as never,
+    )
+    const pending = getAlertInbox()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(prisma.alert.findMany).toHaveBeenCalledTimes(1)
+    expect(prisma.alert.groupBy).toHaveBeenCalledTimes(1)
+    expect(prisma.alertPreference.findMany).toHaveBeenCalledTimes(1)
+    release([{ id: "s1", name: "Hollywood", isActive: true }])
+    const res = await pending
+    expect(res.ok).toBe(true)
+    expect(prisma.alert.findMany).toHaveBeenCalledTimes(1)
+  })
+
+  it("scopes through the account's ACTIVE stores, and to the asked store when it is one", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(owner as never)
+    await getAlertInbox()
+    const all = vi.mocked(prisma.alert.findMany).mock.calls[0]![0]!.where!
+    expect(all).toMatchObject({ store: { accountId: "acct-A", isActive: true } })
+    expect(all.storeId).toBeUndefined()
+    const tallyWhere = vi.mocked(prisma.alert.groupBy).mock.calls[0]![0]!.where as Record<string, unknown>
+    expect(tallyWhere).toMatchObject({ store: { accountId: "acct-A", isActive: true } })
+    expect(tallyWhere.status).toBeUndefined()
+
+    vi.clearAllMocks()
+    vi.mocked(prisma.alert.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.alert.groupBy).mockResolvedValue([] as never)
+    vi.mocked(prisma.alertPreference.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.store.findMany).mockResolvedValue([
+      { id: "s1", name: "Hollywood", isActive: true },
+    ] as never)
+    await getAlertInbox({ storeId: "s1" })
+    expect(prisma.alert.findMany).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(prisma.alert.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      storeId: "s1",
+      store: { accountId: "acct-A", isActive: true },
+    })
   })
 
   it("shows only open alerts inside the relevance horizon by default", async () => {
@@ -99,12 +145,42 @@ describe("getAlertInbox", () => {
     expect(where.status).toBeUndefined()
   })
 
-  it("ignores a storeId that isn't in the account", async () => {
+  it("ignores a storeId that isn't in the account: falls back to every active store", async () => {
     vi.mocked(getServerSession).mockResolvedValue(owner as never)
-    await getAlertInbox({ storeId: "someone-elses-store" })
+    const row = { id: "a1", storeId: "s1", status: "OPEN", acknowledgedAt: null }
+    // The relation-scoped read finds nothing for a foreign store; the re-read
+    // over the account's active stores is what is returned.
+    vi.mocked(prisma.alert.findMany)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([row] as never)
+    vi.mocked(prisma.alert.groupBy)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([
+        { severity: "WATCH", status: "OPEN", source: "ANOMALY_EVENT", _count: { _all: 1 } },
+      ] as never)
+    const res = await getAlertInbox({ storeId: "someone-elses-store" })
 
-    const where = vi.mocked(prisma.alert.findMany).mock.calls[0]![0]!.where!
+    expect(prisma.alert.findMany).toHaveBeenCalledTimes(2)
+    const where = vi.mocked(prisma.alert.findMany).mock.calls[1]![0]!.where!
     expect(where.storeId).toEqual({ in: ["s1"] })
+    const tallyWhere = vi.mocked(prisma.alert.groupBy).mock.calls[1]![0]!.where as Record<string, unknown>
+    expect(tallyWhere.storeId).toEqual({ in: ["s1"] })
+    if (!res.ok) throw new Error("expected ok")
+    expect(res.data.alerts).toEqual([{ ...row, storeName: "Hollywood" }])
+    expect(res.data.counts.watch).toBe(1)
+  })
+
+  it("an inactive store of the account is not 'asked' either: same fallback", async () => {
+    vi.mocked(getServerSession).mockResolvedValue(owner as never)
+    vi.mocked(prisma.store.findMany).mockResolvedValue([
+      { id: "s1", name: "Hollywood", isActive: true },
+      { id: "s2", name: "Closed", isActive: false },
+    ] as never)
+    const res = await getAlertInbox({ storeId: "s2" })
+    expect(prisma.alert.findMany).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(prisma.alert.findMany).mock.calls[1]![0]!.where!.storeId).toEqual({ in: ["s1"] })
+    if (!res.ok) throw new Error("expected ok")
+    expect(res.data.stores.map((s) => s.id)).toEqual(["s1"])
   })
 
   it("counts open alerts by severity", async () => {

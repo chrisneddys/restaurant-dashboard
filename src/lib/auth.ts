@@ -47,7 +47,7 @@ const MAX_EMAIL = 254
  * ever spends their own budget; the owner signing in from the store or home
  * is untouched. The route's per-IP tier still caps each address overall.
  */
-export function signInEmailKey(email: string, ip: string | null = null): string {
+function signInEmailKey(email: string, ip: string | null = null): string {
   const normalized = email.trim().toLowerCase().slice(0, MAX_EMAIL)
   return `auth-email:${createHash("sha256").update(`${normalized}|${ip ?? "unknown"}`).digest("hex")}`
 }

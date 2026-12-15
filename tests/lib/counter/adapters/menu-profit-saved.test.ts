@@ -200,7 +200,13 @@ beforeEach(() => {
 describe("menu profit · saved load", () => {
   it("calls the two loads with the arguments the adapter always passed", async () => {
     await loadMenuProfit({ ...input, storeId: "holly", storeIds: ["holly"] })
-    expect(getMenuEngineering).toHaveBeenCalledWith({ storeId: "holly", lookbackDays: 29, asOf: range.end })
+    expect(getMenuEngineering).toHaveBeenCalledWith({
+      storeId: "holly",
+      lookbackDays: 29,
+      asOf: range.end,
+      // The page prints no elasticity, so it does not read the fits.
+      withElasticity: false,
+    })
     expect(getSalesAndCogsRow).toHaveBeenCalledWith({
       startDate: new Date(Date.UTC(2026, 8, 1)),
       endDate: new Date(Date.UTC(2026, 8, 30, 23, 59, 59)),
@@ -293,11 +299,11 @@ describe("menu profit · who may read a saved load", () => {
 
 describe("menu profit · key and version", () => {
   it("the key carries the shape, account, store set and range, then the version", async () => {
-    expect(MENU_PROFIT_SHAPE).toBe(2)
-    expect(MENU_PROFIT_LOAD).toBe("menuprofit:v2")
+    expect(MENU_PROFIT_SHAPE).toBe(3)
+    expect(MENU_PROFIT_LOAD).toBe("menuprofit:v3")
     await loadMenuProfit(input)
     const [k] = savedKeys()
-    expect(k.startsWith("counter:menuprofit:v2:")).toBe(true)
+    expect(k.startsWith("counter:menuprofit:v3:")).toBe(true)
     expect(k).toContain("a=acct_1")
     expect(k).toContain("ids=[glen,holly]")
     expect(k).toMatch(/:0\.[0-9a-z]+$/)

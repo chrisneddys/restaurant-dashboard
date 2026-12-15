@@ -257,7 +257,7 @@ export interface AlertsSections {
   phoneClosed: SectionData<PhoneAlertList>
 }
 
-export interface AlertsQuery {
+interface AlertsQuery {
   storeId?: string
   segment?: AlertSegment
   severities?: AlertSeverity[]
@@ -289,7 +289,6 @@ const DAY_MS = 86_400_000
  * "closes instantly". Owned by `@/lib/counter/median`; re-exported here so
  * this module keeps its existing export contract.
  */
-export { median }
 
 /**
  * How long each closed alert took, in hours — and what population that was.
@@ -325,11 +324,11 @@ export { median }
  * cannot be measured and is not evidence that anyone dealt with it; a
  * timestamp on an OPEN row is a backfill, not a closure.
  */
-export function closedAlerts(alerts: InboxAlert[]): InboxAlert[] {
+function closedAlerts(alerts: InboxAlert[]): InboxAlert[] {
   return alerts.filter((a) => a.status !== "OPEN" && a.acknowledgedAt !== null)
 }
 
-export function timeToClose(alerts: InboxAlert[]): {
+function timeToClose(alerts: InboxAlert[]): {
   hours: number[]
   population: { one: string; many: string }
 } {
@@ -349,14 +348,14 @@ export function timeToClose(alerts: InboxAlert[]): {
 }
 
 /** `1.8 h` under two days, `2.1 d` beyond it, an em dash for nothing at all. */
-export function durationWords(hours: number | null): string {
+function durationWords(hours: number | null): string {
   if (hours === null || !Number.isFinite(hours)) return "—"
   if (hours < 48) return `${hours.toFixed(1)} h`
   return `${(hours / 24).toFixed(1)} d`
 }
 
 /** The prototype's Opened column: `2h ago`, `1d ago`, `now`. */
-export function agoWords(from: Date, now: Date): string {
+function agoWords(from: Date, now: Date): string {
   const ms = now.getTime() - from.getTime()
   if (ms < 0) return "now"
   if (ms < HOUR_MS) {
@@ -383,7 +382,7 @@ export function agoWords(from: Date, now: Date): string {
  * surface uses, so a bar and a table row cannot disagree about which day
  * something landed on.
  */
-export function openedPerDay(
+function openedPerDay(
   alerts: InboxAlert[],
   today: Date,
 ): { labels: string[]; data: number[]; start: Date; end: Date } {
@@ -443,7 +442,7 @@ const STATUS_WORDS: Record<AlertStatus, { label: string; tone?: TagTone }> = {
  * rule is written the segment starts showing what it caught, without anyone
  * remembering to come back here.
  */
-export function mutedBy(alerts: InboxAlert[], rules: AlertInboxData["muteRules"]): InboxAlert[] {
+function mutedBy(alerts: InboxAlert[], rules: AlertInboxData["muteRules"]): InboxAlert[] {
   if (rules.length === 0) return []
   return alerts.filter((a) =>
     rules.some(

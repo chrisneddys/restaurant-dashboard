@@ -12,14 +12,14 @@ import type { AnomalyEvent, Prisma } from "@/generated/prisma/client"
 
 // Enum types are not re-exported from the generated client; redeclare as
 // string-literal unions matching the schema (same convention as anomaly-actions.ts).
-export type AlertSource =
+type AlertSource =
   | "ANOMALY_EVENT"
   | "PRICE_DELTA"
   | "HARRI_VARIANCE"
   | "QUANTITY_SPIKE"
   | "NEW_PRODUCT"
   | "STORE_CHECK"
-export type AlertTarget =
+type AlertTarget =
   | "REVENUE"
   | "MENU_ITEM"
   | "INGREDIENT"
@@ -28,7 +28,7 @@ export type AlertTarget =
   | "PRICE"
   | "PRODUCT"
   | "STORE_CHECK"
-export type AlertSeverity = "INFO" | "WATCH" | "CRITICAL"
+type AlertSeverity = "INFO" | "WATCH" | "CRITICAL"
 
 interface IngestResult {
   scanned: number
@@ -59,11 +59,11 @@ interface IngestResult {
 /** Dollars of sales at stake that make a statistically strong miss CRITICAL. */
 export const CRITICAL_DOLLARS = 1000
 /** Dollars of sales at stake below which an alert is never more than INFO. */
-export const WATCH_DOLLARS = 250
+const WATCH_DOLLARS = 250
 /** |z| at which a z-score miss is strong evidence; the old CRITICAL bar. */
-export const STRONG_Z = 4
+const STRONG_Z = 4
 /** |z| at which a z-score miss is meaningful; the old WATCH bar. */
-export const MEANINGFUL_Z = 2.5
+const MEANINGFUL_Z = 2.5
 /**
  * How far outside the forecast interval, in that side's half-widths, counts as
  * strong evidence. 1.0 = the actual missed by as much again as the whole band
@@ -71,9 +71,9 @@ export const MEANINGFUL_Z = 2.5
  * implied-95% bar (ml/anomaly/interval.py DEFAULT_MIN_SEVERITY ≈ 0.53), so it
  * is at least meaningful.
  */
-export const STRONG_INTERVAL_EXCESS = 1.0
+const STRONG_INTERVAL_EXCESS = 1.0
 /** Days of sales used to price one unit of a menu item. */
-export const PRICE_LOOKBACK_DAYS = 42
+const PRICE_LOOKBACK_DAYS = 42
 
 const INTERVAL_METHOD = "PREDICTION_INTERVAL"
 
@@ -81,7 +81,7 @@ type Tier = 0 | 1 | 2
 const SEVERITY_BY_TIER: Record<Tier, AlertSeverity> = { 0: "INFO", 1: "WATCH", 2: "CRITICAL" }
 
 /** Statistical strength of the event. */
-export function strengthTier(ev: {
+function strengthTier(ev: {
   zScore: number | null
   method: string
   intervalExcess?: number | null
@@ -102,7 +102,7 @@ export function strengthTier(ev: {
 }
 
 /** Business consequence. Dollars that cannot be sized cap the grade at WATCH. */
-export function dollarTier(dollars: number | null): Tier {
+function dollarTier(dollars: number | null): Tier {
   if (dollars == null || !Number.isFinite(dollars)) return 1
   const abs = Math.abs(dollars)
   if (abs >= CRITICAL_DOLLARS) return 2
@@ -207,7 +207,7 @@ export function titleFor(ev: Pick<AnomalyEvent, "residual" | "target" | "targetI
 }
 
 /** Facts looked up for an event before it is written. Each may be missing. */
-export interface AlertContext {
+interface AlertContext {
   storeName: string | null
   /** Average price of one unit of the menu item, before discounts. */
   unitPrice: number | null
@@ -218,7 +218,7 @@ export interface AlertContext {
 const NO_CONTEXT: AlertContext = { storeName: null, unitPrice: null, intervalExcess: null }
 
 /** Dollars of sales the event represents, or null when it cannot be sized. */
-export function dollarsAtRisk(
+function dollarsAtRisk(
   ev: Pick<AnomalyEvent, "residual" | "target">,
   ctx: Pick<AlertContext, "unitPrice">,
 ): number | null {
@@ -279,7 +279,7 @@ function derivedComparison(ev: EventFacts): string {
  * a forecast of $Y (expected $A-$B)") is kept as the comparison — it used to
  * be dropped, leaving the body null.
  */
-export function bodyFor(ev: EventFacts, ctx: AlertContext): string {
+function bodyFor(ev: EventFacts, ctx: AlertContext): string {
   const day = fmtDay(ev.occurredOn)
   const where = ctx.storeName ? `${ctx.storeName}, ${day}` : day
   const explanation = ev.explanation?.trim()
@@ -303,7 +303,7 @@ export function bodyFor(ev: EventFacts, ctx: AlertContext): string {
 }
 
 // Translate a single AnomalyEvent → upsert payload for Alert.
-export interface AlertUpsert {
+interface AlertUpsert {
   dedupeKey: string
   storeId: string
   source: AlertSource

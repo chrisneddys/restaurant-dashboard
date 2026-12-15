@@ -24,7 +24,7 @@ export function formatUsPhone(e164: string): string {
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164
 }
 
-export type PinText = { firstName: string; storeName: string; pin: string; link: string }
+type PinText = { firstName: string; storeName: string; pin: string; link: string }
 
 /** The message itself, English then Spanish, short enough to read on a lock screen. */
 export function pinTextBody(t: PinText): string {

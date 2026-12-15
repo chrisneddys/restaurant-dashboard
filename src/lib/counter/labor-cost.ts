@@ -31,7 +31,7 @@ export * from "@/lib/counter/labor-cost-core"
  * even if a caller passes one.
  */
 
-export interface LaborCostQuery {
+interface LaborCostQuery {
   accountId: string
   storeIds: string[]
   /** Inclusive; read as its UTC calendar day (`@db.Date` columns sit at UTC midnight). */

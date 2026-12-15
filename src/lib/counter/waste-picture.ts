@@ -13,7 +13,7 @@ import { reasonLabel } from "@/lib/counter/waste-reasons"
  * Client-safe: no Prisma, only arithmetic.
  */
 
-export type WasteLine = {
+type WasteLine = {
   /** The stored reason id ("DROPPED", "EXPIRY"…). */
   reason: string
   /** Null when the item has no price on file. */
@@ -72,66 +72,6 @@ export function summarizeWaste(lines: ReadonlyArray<WasteLine>): WasteSummary {
     dollars: valued > 0 ? dollars : null,
     reasons,
   }
-}
-
-/** Several summaries (one per store) as one: entries and priced dollars added, reasons merged. */
-export function mergeWaste(parts: ReadonlyArray<WasteSummary>): WasteSummary {
-  const by = new Map<string, WasteReasonBar>()
-  for (const p of parts) {
-    for (const r of p.reasons) {
-      const had = by.get(r.id)
-      if (!had) by.set(r.id, { ...r })
-      else {
-        had.entries += r.entries
-        had.unpriced += r.unpriced
-        had.dollars = had.dollars === null && r.dollars === null ? null : (had.dollars ?? 0) + (r.dollars ?? 0)
-      }
-    }
-  }
-  const reasons = [...by.values()].sort((a, b) => (b.dollars ?? -1) - (a.dollars ?? -1) || a.label.localeCompare(b.label))
-  const valued = parts.reduce((t, p) => t + p.valued, 0)
-  const entries = parts.reduce((t, p) => t + p.entries, 0)
-  return {
-    entries,
-    valued,
-    unpriced: entries - valued,
-    dollars: valued > 0 ? parts.reduce((t, p) => t + (p.dollars ?? 0), 0) : null,
-    reasons,
-  }
-}
-
-/** The part of a summary a comparison needs. */
-export type MoneyFigure = Pick<WasteSummary, "entries" | "unpriced" | "dollars">
-
-export type MoneyChange =
-  | { kind: "more" | "less"; dollars: number }
-  | { kind: "same" }
-  /** Nothing in the earlier window to compare with. */
-  | { kind: "nothing_before" }
-  /** Entries with no price on either side: how many, in this window and the one before. */
-  | { kind: "cant_tell"; unpriced: number }
-
-/**
- * This window against the one before it, in dollars. Only two WHOLE figures
- * are compared: with an unpriced entry on either side a total is only part of
- * what was thrown out, and the difference of two parts says nothing, so it is
- * "can't tell" and says how many entries have no price. An empty earlier
- * window is "nothing before", never a rise from $0.
- */
-export function moneyChange(now: MoneyFigure, before: MoneyFigure): MoneyChange | null {
-  if (now.entries === 0 && before.entries === 0) return null
-  if (before.entries === 0) return { kind: "nothing_before" }
-  if (now.unpriced > 0 || before.unpriced > 0) return { kind: "cant_tell", unpriced: now.unpriced + before.unpriced }
-  // Every entry on both sides has a price: an empty "now" is a real $0.
-  const d = (now.dollars ?? 0) - (before.dollars ?? 0)
-  if (Math.abs(d) < 0.005) return { kind: "same" }
-  return { kind: d > 0 ? "more" : "less", dollars: Math.abs(d) }
-}
-
-/** Bar lengths on one scale: each value as a share of the biggest. 0 for an unknown. */
-export function barShares(values: ReadonlyArray<number | null>): number[] {
-  const max = Math.max(0, ...values.map((v) => v ?? 0))
-  return values.map((v) => (v === null || max <= 0 ? 0 : Math.max(0, v) / max))
 }
 
 /**

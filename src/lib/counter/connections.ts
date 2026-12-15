@@ -97,7 +97,7 @@ export const CONNECTION_ICONS = [
 
 export type ConnectionIcon = (typeof CONNECTION_ICONS)[number]
 
-export interface ConnectionGroup {
+interface ConnectionGroup {
   id: ConnectionGroupId
   label: string
 }
@@ -494,7 +494,7 @@ export const NEVER_SHOWN_KEY_NAMES: readonly string[] = ["NEXTAUTH_SECRET", "CHE
 export const KEY_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/
 
 /** A key together with the connection it belongs to. */
-export interface KnownKey extends KeyDef {
+interface KnownKey extends KeyDef {
   where: KeyWhere
   connection: Connection
 }
@@ -520,11 +520,6 @@ export function findKey(name: string): KnownKey | null {
   return BY_NAME.get(name) ?? null
 }
 
-/** Every key name in the list, in list order. */
-export function allKeyNames(): string[] {
-  return [...BY_NAME.keys()]
-}
-
 /** Every key with its connection, in list order. */
 export function allKeys(): KnownKey[] {
   return [...BY_NAME.values()]
@@ -534,11 +529,6 @@ export function allKeys(): KnownKey[] {
 export function isPlatformKey(name: string): boolean {
   if (BY_NAME.has(name)) return false
   return PLATFORM.has(name) || PLATFORM_PREFIXES.some((p) => name.startsWith(p))
-}
-
-/** Connections of one group, in list order. */
-export function connectionsIn(group: ConnectionGroupId): Connection[] {
-  return CONNECTIONS.filter((c) => c.group === group)
 }
 
 /** Names only the timed jobs on GitHub read. Vercel cannot hand these over. */

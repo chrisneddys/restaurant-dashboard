@@ -22,7 +22,7 @@ export const OPERATING_HOURS = [
   10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1,
 ] as const
 
-export interface HourInput {
+interface HourInput {
   hour: number
   predictedOrders: number
   /**

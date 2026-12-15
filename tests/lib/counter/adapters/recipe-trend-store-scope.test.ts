@@ -22,6 +22,12 @@ vi.mock("@/lib/prisma", () => ({
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
+// The recipe page reads which canonical costs are dated "now" from the saved
+// canonical costs (`recipe-reads.ts`); this file's walk is mocked, so they are none.
+vi.mock("@/lib/canonical-cost-batch", async (orig) => ({
+  ...(await orig<typeof import("@/lib/canonical-cost-batch")>()),
+  loadCanonicalCosts: vi.fn(async () => ({ entries: [] })),
+}))
 
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"

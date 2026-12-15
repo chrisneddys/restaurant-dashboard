@@ -112,7 +112,7 @@ const inWords = (n: number) => WORDS[n] ?? String(n)
 
 
 /** Below this much earlier sales a change is said in dollars only, never as a percent. */
-export const MIN_PRIOR_FOR_PCT = 500
+const MIN_PRIOR_FOR_PCT = 500
 
 /** A change as a fraction of the earlier figure, or null when the earlier figure is too small to divide by. */
 const changePct = (change: number, prior: number) => (prior >= MIN_PRIOR_FOR_PCT ? change / prior : null)

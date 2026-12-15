@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 
-export type InvoiceMailbox =
+type InvoiceMailbox =
   | { ok: true; accountId: string; userId: string }
   | { ok: false; error: string }
 

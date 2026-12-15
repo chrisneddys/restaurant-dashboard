@@ -38,7 +38,7 @@ export const BASKET_WEEKS = 8
 /** Below this, a move reads "flat" rather than a direction. */
 export const BASKET_FLAT_PCT = 2
 
-export interface VendorBasketWeek {
+interface VendorBasketWeek {
   /** ISO date of the week's Monday. */
   week: string
   /** The normalized vendor name — spellings are already folded. */
@@ -47,7 +47,7 @@ export interface VendorBasketWeek {
   index: number
 }
 
-export interface VendorBasketTrends {
+interface VendorBasketTrends {
   /** The chart's own series, indexed per vendor. */
   weekly: VendorBasketWeek[]
   /** First week to last, per normalized vendor name. Null under two weeks. */

@@ -5,24 +5,24 @@
  * protect a bill that is nowhere near the line would be a worse outage than
  * the one it prevents.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { describe, it, expect, vi, beforeEach } from "vitest"
 
 const queryRaw = vi.fn()
 vi.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: (...a: unknown[]) => queryRaw(...a) } }))
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
-import {
-  CHAT_DAILY_BUDGET_USD,
-  checkDailyBudget,
-  resetSpendCapCache,
-  spentTodayUsd,
-} from "@/lib/chat/spend-cap"
+import { CHAT_DAILY_BUDGET_USD } from "@/lib/chat/spend-cap"
 
-beforeEach(() => {
+// The module keeps a short-lived per-account cache of the figure, so each test
+// loads a fresh copy of it.
+let checkDailyBudget: typeof import("@/lib/chat/spend-cap").checkDailyBudget
+let spentTodayUsd: typeof import("@/lib/chat/spend-cap").spentTodayUsd
+
+beforeEach(async () => {
   vi.clearAllMocks()
-  resetSpendCapCache()
+  vi.resetModules()
+  ;({ checkDailyBudget, spentTodayUsd } = await import("@/lib/chat/spend-cap"))
 })
-afterEach(() => resetSpendCapCache())
 
 describe("spentTodayUsd", () => {
   it("returns the ledger total", async () => {

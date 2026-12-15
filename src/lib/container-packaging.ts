@@ -13,14 +13,14 @@ export type PackingUnits = {
 
 export type ContainerCounts = Record<ContainerGroup, number>
 
-export type CostAwarePackingAlternative = {
+type CostAwarePackingAlternative = {
   label: string
   counts: ContainerCounts
   cost: number | null
   missingCostGroups: ContainerGroup[]
 }
 
-export type CostAwarePackingResult = {
+type CostAwarePackingResult = {
   counts: ContainerCounts
   cost: number | null
   chosenAlternative: string
@@ -31,7 +31,7 @@ export type CostAwarePackingResult = {
   consideredAlternatives: CostAwarePackingAlternative[]
 }
 
-export type OrderPackInput = {
+type OrderPackInput = {
   fulfillmentMode: string | null
   items: Array<{
     name: string

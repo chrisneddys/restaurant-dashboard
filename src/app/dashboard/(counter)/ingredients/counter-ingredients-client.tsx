@@ -44,7 +44,7 @@ import { IngredientsPantryTab, IngredientsSpendTab } from "./ingredients-pantry-
  * and order, food in no recipe, modifiers). The plain blocks keep their own
  * windows and say so; see `@/lib/counter/ingredients-plain`.
  */
-export type CounterIngredientsSections = SectionSources<IngredientsSections>
+type CounterIngredientsSections = SectionSources<IngredientsSections>
 
 /**
  * The catalogue's five, and the one header on this page that still says

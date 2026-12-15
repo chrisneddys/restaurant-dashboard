@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useReducedMotion } from "./use-reduced-motion"
 
 /** How long a changed figure wears its mark: the cool-down's own length. */
-export const CHANGED_MS = 1300
+const CHANGED_MS = 1300
 
 /**
  * True for `CHANGED_MS` after `value` changes, and never on mount, so a

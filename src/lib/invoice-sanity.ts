@@ -4,15 +4,15 @@ import type { InvoiceExtraction } from "@/types/invoice"
 import { goodsLines, tieOut, TIE_OUT_TOLERANCE } from "@/lib/invoice-charges"
 import { convert } from "@/lib/unit-conversion"
 
-export const PAST_DATE_TOLERANCE_DAYS = 60
-export const FUTURE_DATE_TOLERANCE_DAYS = 30
+const PAST_DATE_TOLERANCE_DAYS = 60
+const FUTURE_DATE_TOLERANCE_DAYS = 30
 
 // Maximum allowed relative drift between quantity*unitPrice and extendedPrice
 // before a line is considered arithmetically inconsistent. 2% covers normal
 // rounding (per-lb decimals, sub-cent unit prices) without masking real misreads
 // like Premier Meats #2232461 where quantity captured cases instead of pounds
 // and the implied math was off by ~60×.
-export const LINE_MATH_TOLERANCE = 0.02
+const LINE_MATH_TOLERANCE = 0.02
 const CATCH_WEIGHT_MIN_LB = 5
 const CATCH_WEIGHT_MAX_LB = 5_000
 
@@ -68,7 +68,7 @@ export function sanitizeInvoiceDate(
   return parsed
 }
 
-export interface LineMathMismatch {
+interface LineMathMismatch {
   lineNumber: number
   productName: string
   quantity: number
@@ -122,7 +122,7 @@ export function findLineMathMismatches(
 // Approve gate reads; trying each reading of the fee rows is what absorbs the
 // vendor-layout noise the wide percentage used to.
 
-export interface TotalReconciliationMismatch {
+interface TotalReconciliationMismatch {
   /** Sum of every finite line extendedPrice, charge rows excluded. */
   lineSum: number
   subtotal: number | null
@@ -217,7 +217,7 @@ export function findTotalReconciliationMismatch(
   }
 }
 
-export interface EmptyExtraction {
+interface EmptyExtraction {
   totalAmount: number
   /** Rows stored against the invoice, including unpriced and charge rows. */
   storedLines: number
@@ -668,7 +668,7 @@ export function normalizeCountPackLines(extraction: InvoiceExtraction): InvoiceE
   return changed ? { ...extraction, lineItems } : extraction
 }
 
-export interface PackShapeAnomaly {
+interface PackShapeAnomaly {
   lineNumber: number
   productName: string
   unit: string | null

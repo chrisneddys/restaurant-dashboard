@@ -204,7 +204,7 @@ export interface PlainStoreFile {
   fixedMonthlyTowels: number | null
 }
 
-export interface PlainInput {
+interface PlainInput {
   statement: Statement
   /** The prior period of the same length (`comparisonWindows(range, "prev")`), or null. */
   prior: Statement | null
@@ -287,7 +287,7 @@ function rateShare(l: StatementLines): number | null {
 }
 
 /** Above this share of app orders at the store's rates, the fee line is called estimated. */
-export const FEES_ESTIMATED_WARN = 0.1
+const FEES_ESTIMATED_WARN = 0.1
 
 
 /**
@@ -312,7 +312,7 @@ export function upperBoundCauses(
 }
 
 /** What in a kept figure is an estimate rather than a reading, in words. */
-export function estimateParts(l: StatementLines): string[] {
+function estimateParts(l: StatementLines): string[] {
   const out: string[] = []
   if (l.laborEstimatedDays > 0) out.push(`${plural(l.laborEstimatedDays, "day")} of labor estimated from your labor budget`)
   const r = rateShare(l)

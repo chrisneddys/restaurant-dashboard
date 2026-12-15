@@ -20,7 +20,7 @@ async function loadStoreIdsForAccount(accountId: string): Promise<string[]> {
 // createStockCount
 // ---------------------------------------------------------------------------
 
-export type CreateStockCountResult =
+type CreateStockCountResult =
   | { ok: true; stockCountId: string }
   | { ok: false; error: "store_not_in_account" }
   | { ok: false; error: "in_progress_count_exists"; existingCountId: string }
@@ -69,7 +69,7 @@ export async function createStockCount(input: {
 // saveStockCountLine
 // ---------------------------------------------------------------------------
 
-export type SaveStockCountLineResult =
+type SaveStockCountLineResult =
   | { ok: true; lineId: string; qtyInRecipeUnit: number }
   | { ok: false; error: "count_not_found" }
   | { ok: false; error: "count_not_in_account" }
@@ -197,7 +197,7 @@ export async function saveStockCountLine(input: {
 // completeStockCount
 // ---------------------------------------------------------------------------
 
-export type CompleteStockCountResult =
+type CompleteStockCountResult =
   | { ok: true }
   | { ok: false; error: "count_not_found" }
   | { ok: false; error: "count_not_in_account" }
@@ -244,7 +244,7 @@ export async function completeStockCount(input: {
 // listStockCounts
 // ---------------------------------------------------------------------------
 
-export interface StockCountSummary {
+interface StockCountSummary {
   id: string
   storeId: string
   status: string

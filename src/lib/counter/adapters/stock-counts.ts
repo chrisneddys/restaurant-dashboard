@@ -3,7 +3,6 @@ import { shortStoreName } from "@/lib/checks/names"
 import { count, money, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -188,7 +187,7 @@ function progressOf(d: Data): CountsProgress {
   }
 }
 
-export interface StockCountsInput {
+interface StockCountsInput {
   storeId: string | null
   accountId: string
   range: DateRange
@@ -589,12 +588,6 @@ export function getStockCountsSectionPromises(
   }
 }
 
-export async function getStockCountsSections(
-  input: StockCountsInput,
-): Promise<StockCountsSections> {
-  return awaitSections(getStockCountsSectionPromises(input))
-}
-
 /* ── One session ──────────────────────────────────────────────────────── */
 
 /** How long a session ran, or has been running — `P.countsession`'s fifth cell. */
@@ -807,7 +800,7 @@ export interface CountSessionSections {
   entry: SectionData<CountSessionEntry>
 }
 
-export interface CountSessionInput {
+interface CountSessionInput {
   countId: string
   accountId: string
 }
@@ -1219,8 +1212,3 @@ async function loadEntryEstimates(input: {
   return out
 }
 
-export async function getCountSessionSections(
-  input: CountSessionInput,
-): Promise<CountSessionSections> {
-  return awaitSections(getCountSessionSectionPromises(input))
-}

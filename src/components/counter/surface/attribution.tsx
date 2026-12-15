@@ -28,12 +28,12 @@ import { money } from "@/lib/counter/format"
  * Server component: it is arithmetic and SVG, no state.
  */
 
-export interface AttributionGroup {
+interface AttributionGroup {
   label: string
   value: number
 }
 
-export interface AttributionProps {
+interface AttributionProps {
   /** TreeSHAP's bias term — what a day with no distinguishing features earns. */
   base: number
   /** Ordered by the writer, largest first. Rendered in that order. */

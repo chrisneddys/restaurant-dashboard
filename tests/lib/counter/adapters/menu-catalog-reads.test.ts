@@ -20,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
     otterItemMapping: { findMany: vi.fn() },
     otterSubItemMapping: { findMany: vi.fn() },
     dailyCogsItem: { groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
@@ -97,7 +98,7 @@ import { getMenuCatalogSectionPromises } from "@/lib/counter/adapters/menu-catal
 import { CATALOG_FOLD_LOAD } from "@/lib/counter/menu-catalog-reads"
 import { bumpClosedGeneration, bumpDays, CLOSED_RANGE_TTL } from "@/lib/cache/closed-range"
 import { SAVED_OPEN_TTL } from "@/lib/counter/adapters/saved-range-read"
-import { cogsGroupBy, cogsRow, bogoDiscounts, SLIDER, FRIES, MYSTERY } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRaw, cogsRow, bogoDiscounts, SLIDER, FRIES, MYSTERY } from "../fixtures/item-economics"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -265,6 +266,8 @@ beforeEach(() => {
   asMock(prisma.otterItemMapping.findMany).mockImplementation(async () => itemMaps)
   asMock(prisma.otterSubItemMapping.findMany).mockImplementation(async () => modMaps)
   asMock(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy(COGS))
+  // `getItemEconomics`' grouped sum, now raw SQL summing as exact numeric.
+  asMock(prisma.$queryRaw).mockImplementation(cogsRaw(COGS))
 })
 
 async function render() {
@@ -284,6 +287,7 @@ const salesQueries = () =>
   asMock(prisma.otterMenuItem.findMany).mock.calls.length +
   asMock(prisma.otterMenuItem.groupBy).mock.calls.length +
   asMock(prisma.dailyCogsItem.groupBy).mock.calls.length +
+  asMock(prisma.$queryRaw).mock.calls.length +
   asMock(getItemDiscounts).mock.calls.length
 
 describe("menu catalog · the grouped, saved sales read", () => {

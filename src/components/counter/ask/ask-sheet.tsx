@@ -55,7 +55,7 @@ import { AskGlyph } from "@/components/counter/surface/ask-glyph"
  * store you can ask about — so it takes plain props and no status.
  */
 /** A chip: the question, and the address that answers it. */
-export interface AskSuggestion {
+interface AskSuggestion {
   question: string
   href: string
 }

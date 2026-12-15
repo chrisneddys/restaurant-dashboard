@@ -8,7 +8,7 @@ export type VsTone = "up" | "down" | "flat"
 
 export type Vs = { change: string; tone: VsTone; against: string }
 
-export type BigNumberProps = {
+type BigNumberProps = {
   /** What the number is, e.g. "Sales this week". */
   label: string
   /** The formatted figure. Pass `null` when an input is missing and there is no honest number. */

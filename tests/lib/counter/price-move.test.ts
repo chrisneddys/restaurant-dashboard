@@ -41,7 +41,10 @@ import {
   type PricedReading,
 } from "@/lib/counter/price-move"
 import { getLineItemBaseQty } from "@/lib/invoice-line-shape"
-import { loadPrices, getPriceSections } from "@/lib/counter/adapters/prices"
+import { loadPrices, getPriceSectionPromises } from "@/lib/counter/adapters/prices"
+import { awaitSections } from "@/lib/counter/adapters/types"
+
+const getPriceSections = (accountId: string) => awaitSections(getPriceSectionPromises(accountId))
 import { getIngredientsSectionPromises } from "@/lib/counter/adapters/ingredients"
 import { getIngredientSectionPromises } from "@/lib/counter/adapters/ingredient"
 import { buildMoved } from "@/lib/counter/adapters/cogs"

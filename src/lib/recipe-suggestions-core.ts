@@ -47,9 +47,9 @@ const STOPWORDS = new Set([
   "&",
 ])
 
-export type RecipeSuggestionConfidence = "high" | "medium" | "low"
+type RecipeSuggestionConfidence = "high" | "medium" | "low"
 
-export interface RecipeCandidate {
+interface RecipeCandidate {
   recipeId: string
   recipeName: string
   category: string
@@ -58,7 +58,7 @@ export interface RecipeCandidate {
   ingredientCount: number
 }
 
-export interface UnmappedItem {
+interface UnmappedItem {
   storeId: string
   itemName: string
   category: string
@@ -66,7 +66,7 @@ export interface UnmappedItem {
   candidates: RecipeCandidate[]
 }
 
-export interface RecipeSuggestionData {
+interface RecipeSuggestionData {
   storeId: string | null
   storeName: string | null
   windowStart: Date
@@ -74,7 +74,7 @@ export interface RecipeSuggestionData {
   items: UnmappedItem[]
 }
 
-export type GetRecipeSuggestionResult =
+type GetRecipeSuggestionResult =
   | { ok: true; data: RecipeSuggestionData }
   | { ok: false; error: "store_not_in_account" | "no_data" }
 

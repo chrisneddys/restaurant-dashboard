@@ -108,7 +108,7 @@ export function Poster({ store, className = "" }: { store: PosterStore; classNam
 }
 
 /** The code as one SVG path, with a quiet zone, and the logo over its centre. */
-export function QrCode({ size, cells, label }: { size: number; cells: string; label: string }) {
+function QrCode({ size, cells, label }: { size: number; cells: string; label: string }) {
   let d = ""
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {

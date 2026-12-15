@@ -33,7 +33,7 @@ const params = z
 const round2 = (n: number) => Math.round(n * 100) / 100
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-export type CountWasteResult = {
+type CountWasteResult = {
   stores: Array<{
     storeId: string
     storeName: string

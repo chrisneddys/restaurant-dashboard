@@ -7,7 +7,7 @@
 
 export const PHONE_UA = /iPhone|iPod|Android.*Mobile/i
 
-export const DESKTOP_TO_MOBILE: Record<string, string> = {
+const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard": "/m",
   "/dashboard/alerts": "/m/alerts",
   "/dashboard/analytics": "/m/analytics",

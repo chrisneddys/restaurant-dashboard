@@ -21,7 +21,7 @@ import {
 } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { count, money, pct, plural } from "@/lib/counter/format"
+import { money, pct, plural } from "@/lib/counter/format"
 import { dayCount, rangeSubtitle, rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { AnalyticsSections, MixDrill } from "@/lib/counter/adapters/analytics"
@@ -77,7 +77,7 @@ import type { AnalyticsSections, MixDrill } from "@/lib/counter/adapters/analyti
  */
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
-export type CounterAnalyticsSections = SectionSources<AnalyticsSections>
+type CounterAnalyticsSections = SectionSources<AnalyticsSections>
 
 /** A share, on a chart whose readings are already 0..100. */
 const share = (v: number) => pct(v, { scaled: true })

@@ -32,9 +32,27 @@ describe("loadElapsedCompare", () => {
     expect(vi.mocked(prisma.store.findMany).mock.calls[0][0]).toMatchObject({ where: { accountId: "acct_1" } })
     expect(vi.mocked(prisma.otterHourlySummary.findFirst).mock.calls[0][0]).toMatchObject({ where: { store: { accountId: "acct_1" } } })
     expect(vi.mocked(prisma.otterHourlySummary.findMany).mock.calls[0][0]).toMatchObject({ where: { store: { accountId: "acct_1" } } })
+    // A range ending today is "today" whatever the sync says: the run is not read.
+    expect(prisma.jobRun.findFirst).not.toHaveBeenCalled()
+  })
+
+  it("reads the sync run, bounded by the account, for a past day that may still be syncing", async () => {
+    const tue = new Date(2026, 10, 17)
+    const early = new Date("2026-11-18T01:30:00-08:00")
+    vi.mocked(prisma.jobRun.findFirst).mockResolvedValue({ startedAt: new Date("2026-11-18T01:00:00-08:00") } as never)
+    const e = await loadElapsedCompare({ range: { start: tue, end: tue }, storeId: "h", accountId: "acct_1", now: early })
+    expect(e).toMatchObject({ state: "syncing" })
     expect(vi.mocked(prisma.jobRun.findFirst).mock.calls[0][0]).toMatchObject({
-      where: { status: "SUCCESS", OR: [{ storeId: null }, { storeId: { in: ["h"] } }] },
+      where: { status: "SUCCESS", OR: [{ storeId: null }, { store: { accountId: "acct_1", id: "h" } }] },
     })
+    expect(vi.mocked(prisma.otterHourlySummary.findMany).mock.calls[0][0]).toMatchObject({
+      where: { store: { accountId: "acct_1" }, storeId: "h" },
+    })
+  })
+
+  it("answers null for an account with no stores", async () => {
+    vi.mocked(prisma.store.findMany).mockResolvedValue([] as never)
+    expect(await loadElapsedCompare({ range: { start: WED, end: WED }, storeId: null, accountId: "acct_1", now })).toBeNull()
   })
 
   it("does not read at all for a range long finished", async () => {

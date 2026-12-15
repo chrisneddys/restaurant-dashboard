@@ -12,7 +12,6 @@ import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/fo
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -58,8 +57,6 @@ const INVOICE_ROWS = 8
 const BASKET_ROWS = 8
 /** Rows on the phone's list. */
 const PHONE_ROWS = 4
-/** Weeks the spend chart buckets into. */
-const WEEKS = 8
 /** A basket gap smaller than this is not worth a reader's attention. */
 const GAP_PCT = 2
 
@@ -98,7 +95,7 @@ export interface VendorSections {
   basket: SectionData<VendorBasket>
 }
 
-export interface VendorInput {
+interface VendorInput {
   /** The normalized display name, already decoded from the URL. */
   vendor: string
   storeId: string | null
@@ -669,6 +666,3 @@ export function getVendorSectionPromises(input: VendorInput): StreamedSections<V
   }
 }
 
-export async function getVendorSections(input: VendorInput): Promise<VendorSections> {
-  return awaitSections(getVendorSectionPromises(input))
-}

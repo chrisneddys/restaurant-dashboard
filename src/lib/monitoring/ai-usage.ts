@@ -46,7 +46,7 @@ export const UNKNOWN_MODEL_RATE = (() => {
   }
 })()
 
-export type AiUsageInput = {
+type AiUsageInput = {
   feature: string
   provider: "openai" | "google"
   model: string

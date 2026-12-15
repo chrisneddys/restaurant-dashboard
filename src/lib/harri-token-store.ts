@@ -22,15 +22,15 @@ function envPath(): string {
   return path.resolve(process.cwd(), ".env.local")
 }
 
-export type PersistCredentials = { email?: string; password?: string }
+type PersistCredentials = { email?: string; password?: string }
 
-export type PersistTargets = {
+type PersistTargets = {
   /** Persist to `.env.local` (skip in CI). Default: only when not in CI. */
   writeEnvLocal?: boolean
   credentials?: PersistCredentials
 }
 
-export type PersistResult = { envLocal: boolean; vercel: boolean; github: boolean }
+type PersistResult = { envLocal: boolean; vercel: boolean; github: boolean }
 
 // --- .env.local --------------------------------------------------------------
 

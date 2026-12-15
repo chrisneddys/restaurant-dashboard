@@ -119,7 +119,7 @@ export type TrackerEntry = { path: string; enteredAt: number; flushed: boolean }
  * `unmount` = the effect is tearing down. */
 export type TrackerEvent = "navigate" | "hide" | "show" | "unmount"
 
-export type TrackerStep = {
+type TrackerStep = {
   next: TrackerEntry | null
   emit: { path: string; enteredAt: number; dwellMs: number } | null
 }

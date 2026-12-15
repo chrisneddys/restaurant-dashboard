@@ -52,7 +52,7 @@ import {
 
 const VECTOR_CANDIDATE_LIMIT = 10
 
-export type LadderResult = {
+type LadderResult = {
   resolved: ResolvedGroup[]
   /** Groups the ladder declined to link but had a best candidate for. These
    * link nothing — they exist so the review inbox can pre-fill the pick. A
@@ -73,7 +73,6 @@ export async function runLadder(input: {
 }): Promise<LadderResult> {
   const { accountId, ownerId, groups } = input
   const resolved: ResolvedGroup[] = []
-  const suggestions: SuggestedGroup[] = []
   let failed = 0
 
   // Suppression: never re-propose a (groupKey, canonicalIngredientId) pair a

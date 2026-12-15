@@ -7,13 +7,13 @@ import { revalidatePath } from "next/cache"
 import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 
-export interface SetTargetInput {
+interface SetTargetInput {
   storeId: string
   /** Percent value (e.g. 28.5) or null to clear. */
   targetCogsPct: number | null
 }
 
-export type SetTargetResult =
+type SetTargetResult =
   | { ok: true; targetCogsPct: number | null }
   | { error: string }
 

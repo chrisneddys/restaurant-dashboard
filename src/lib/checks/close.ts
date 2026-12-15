@@ -40,7 +40,7 @@ import {
 export const AUTO_CLOSE_LOOKBACK_MS = 48 * 60 * 60_000
 
 /** The owners are emailed only about a window that ended this recently, so a deploy never sends a pile of old news. */
-export const AUTO_CLOSE_EMAIL_MS = 12 * 60 * 60_000
+const AUTO_CLOSE_EMAIL_MS = 12 * 60 * 60_000
 
 /** The shape `closedForm` reads: one tick, untick or note. */
 export type CloseMark = {
@@ -54,7 +54,7 @@ export type CloseMark = {
   photoSize: number | null
 }
 
-export type ClosedForm = {
+type ClosedForm = {
   content: SubmissionContent
   done: number
   total: number

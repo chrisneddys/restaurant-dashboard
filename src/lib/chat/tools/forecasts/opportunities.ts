@@ -21,7 +21,7 @@ const lostSalesParams = z
   })
   .strict()
 
-export type LostSalesChatRow = {
+type LostSalesChatRow = {
   storeId: string
   itemName: string
   category: string
@@ -33,7 +33,7 @@ export type LostSalesChatRow = {
   estimatedLostRevenue: number
 }
 
-export type LostSalesChatResult = {
+type LostSalesChatResult = {
   windowStart: string
   windowEnd: string
   events: LostSalesChatRow[]
@@ -93,7 +93,7 @@ const promoRoiParams = z
   })
   .strict()
 
-export type PromoRoiChatEvent = {
+type PromoRoiChatEvent = {
   date: string
   weekday: number
   netSales: number
@@ -109,7 +109,7 @@ export type PromoRoiChatEvent = {
   roi: number | null
 }
 
-export type PromoRoiChatResult = {
+type PromoRoiChatResult = {
   windowStart: string
   windowEnd: string
   totalLift: number
@@ -185,7 +185,7 @@ const launchTrajectoryParams = z
   })
   .strict()
 
-export type LaunchTrajectoryChatRow = {
+type LaunchTrajectoryChatRow = {
   storeId: string
   category: string
   itemName: string

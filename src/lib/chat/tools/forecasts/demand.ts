@@ -42,9 +42,9 @@ const revenueParams = z
  * `predictedRevenue`. Grouped in ml/models/attribution.py because nobody
  * running a restaurant wants `lag_7` weighed against `roll_28`.
  */
-export type ForecastDriver = { label: string; value: number }
+type ForecastDriver = { label: string; value: number }
 
-export type RevenueForecastChatRow = {
+type RevenueForecastChatRow = {
   storeId: string
   date: string
   predictedRevenue: number
@@ -180,7 +180,7 @@ const menuItemParams = z
   })
   .strict()
 
-export type MenuItemForecastChatRow = {
+type MenuItemForecastChatRow = {
   storeId: string
   itemSkuId: string
   totalPredicted: number
@@ -301,7 +301,7 @@ const anomaliesParams = z
   })
   .strict()
 
-export type AnomalyChatRow = {
+type AnomalyChatRow = {
   storeId: string
   target: string
   targetId: string | null

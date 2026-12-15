@@ -27,9 +27,11 @@ vi.mock("react", async (orig) => {
 
 // Redis: every key misses unless a test puts it in `saved`.
 const saved = new Map<string, unknown>()
+const cachedKeys: string[] = []
 vi.mock("@/lib/cache/cached", () => ({
   stableKey: (o: unknown) => JSON.stringify(o),
   cached: async (key: string, _ttl: number, _tags: string[], load: () => Promise<unknown>) => {
+    cachedKeys.push(key)
     // Two Redis round trips' worth of delay, so the loaders interleave as
     // they would against a real cache.
     await new Promise((r) => setTimeout(r, 1))
@@ -37,7 +39,12 @@ vi.mock("@/lib/cache/cached", () => ({
     return load()
   },
 }))
-vi.mock("@/lib/cache/range", () => ({ rangeTtl: () => 60 }))
+// The versions: constant here (`staffing-curve-saved.test.ts` covers them).
+vi.mock("@/lib/cache/closed-range", async (orig) => ({
+  ...(await orig<typeof import("@/lib/cache/closed-range")>()),
+  closedRangeVersion: async () => "0.v",
+  decisionsGeneration: async () => "0",
+}))
 
 vi.mock("@/lib/account-stores", () => ({
   getScopedStores: async (accountId: string, storeId: string | null) => {
@@ -91,7 +98,6 @@ const FORECASTS = [
 type Where = {
   storeId: { in: string[] }
   date?: { gte: Date; lte?: Date }
-  forecastDate?: { gte: Date; lte?: Date }
   isVirtual?: boolean
 }
 const within = (v: Date, b: { gte: Date; lte?: Date }) =>
@@ -107,15 +113,43 @@ const shiftFind = vi.fn(async ({ where, select }: { where: Where; select: Record
       (where.isVirtual === undefined || s.isVirtual === where.isVirtual),
   ).map((s) => pick(s, select)),
 )
-const forecastFind = vi.fn(async ({ where, select }: { where: Where; select: Record<string, boolean> }) =>
-  FORECASTS.filter(
-    (r) => where.storeId.in.includes(r.storeId) && within(r.forecastDate, where.forecastDate!),
-  ).map((r) => pick(r, select)),
-)
+// The forecast read is `DISTINCT ON` in Postgres: stand in for it with the
+// database's own rule, written out here (not `newestGenerationPerHour`): of
+// each (store, date, hour), the row with the greatest `generatedAt`, ordered
+// by store, date, hour. Parameters: account, the store ids, the day.
+const ACCOUNT_OF: Record<string, string> = { s1: "acct", s2: "acct", other: "acct2" }
+const ymd = (x: Date) => x.toISOString().slice(0, 10)
+const forecastRaw = vi.fn(async (q: { text: string; values: unknown[] }) => {
+  const [account, ...rest] = q.values as string[]
+  const day = rest[rest.length - 1]
+  const ids = rest.slice(0, -1)
+  const onDay = /"forecastDate" = \$\d+::date/.test(q.text)
+  const rows = FORECASTS.filter(
+    (r) =>
+      ACCOUNT_OF[r.storeId] === account &&
+      ids.includes(r.storeId) &&
+      (onDay ? ymd(r.forecastDate) === day : ymd(r.forecastDate) >= day),
+  )
+  const newest = new Map<string, (typeof FORECASTS)[number]>()
+  for (const r of rows) {
+    const k = `${r.storeId}|${ymd(r.forecastDate)}|${r.hourBucket}`
+    const held = newest.get(k)
+    if (!held || r.generatedAt > held.generatedAt) newest.set(k, r)
+  }
+  return [...newest.values()]
+    .sort(
+      (a, b) =>
+        a.storeId.localeCompare(b.storeId) ||
+        a.forecastDate.getTime() - b.forecastDate.getTime() ||
+        a.hourBucket - b.hourBucket,
+    )
+    .map((r) => ({ ...r }))
+})
+const forecastFind = forecastRaw
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     harriShift: { findMany: (a: never) => shiftFind(a) },
-    forecastHourlyOrders: { findMany: (a: never) => forecastFind(a) },
+    $queryRaw: (q: never) => forecastRaw(q),
   },
 }))
 
@@ -128,6 +162,7 @@ const queries = () => shiftFind.mock.calls.length + forecastFind.mock.calls.leng
 beforeEach(() => {
   request++
   saved.clear()
+  cachedKeys.length = 0
   shiftFind.mockClear()
   forecastFind.mockClear()
 })
@@ -184,9 +219,15 @@ describe("the curve and the gap in one render", () => {
       { date: "2026-08-28", forecastOrders: 22 },
       { date: "2026-09-02", forecastOrders: 41 },
     ])
-    // Another account's rows never appear: every query is scoped to s1, s2.
-    for (const c of [...shiftFind.mock.calls, ...forecastFind.mock.calls]) {
+    // Another account's rows never appear: every query is scoped to s1, s2,
+    // and the forecast read to the account as well.
+    for (const c of shiftFind.mock.calls) {
       expect(c[0].where.storeId.in.sort()).toEqual(["s1", "s2"])
+    }
+    for (const c of forecastRaw.mock.calls) {
+      expect(c[0].values).toEqual(["acct", "s1", "s2", "2026-08-27"])
+      expect(c[0].text).toContain(`JOIN "Store" s ON s.id = f."storeId"`)
+      expect(c[0].text).toContain(`s."accountId" = $1`)
     }
   })
 })
@@ -199,17 +240,18 @@ describe("the curve on its own", () => {
     const shiftWhere = shiftFind.mock.calls[0][0].where
     expect(shiftWhere.isVirtual).toBe(false)
     expect(shiftWhere.date).toEqual({ gte: d("2026-08-27"), lte: new Date("2026-08-27T23:59:59.000Z") })
-    expect(forecastFind.mock.calls[0][0].where.forecastDate).toEqual({
-      gte: d("2026-08-27"),
-      lte: new Date("2026-08-27T23:59:59.000Z"),
-    })
+    const q = forecastRaw.mock.calls[0][0]
+    expect(q.text).toMatch(/"forecastDate" = \$\d+::date/)
+    expect(q.values).toEqual(["acct", "s1", "2026-08-27"])
   })
 
   it("reads only its day when the gap's answer comes from Redis", async () => {
     const alone = await separately(null)
     shiftFind.mockClear()
     forecastFind.mockClear()
-    saved.set(`counter:schedgap1:${JSON.stringify({ a: "acct", ids: ["s1", "s2"], day: "2026-08-27" })}`, alone.gap)
+    const gapKey = cachedKeys.find((k) => k.includes(":labor:schedgap:"))!
+    expect(gapKey).toContain(JSON.stringify({ a: "acct", ids: ["s1", "s2"], day: "2026-08-27" }))
+    saved.set(gapKey, alone.gap)
 
     const [curve, gap] = await Promise.all([
       loadStaffingCurve({ date: DAY, storeId: null, accountId: "acct" }),

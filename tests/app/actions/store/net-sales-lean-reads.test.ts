@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({
     otterDailySummary: { findMany: vi.fn() },
     dailyCogsItem: { findMany: vi.fn() },
     storeFixedExpense: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }))
 vi.mock("@/lib/cache/cached", async (orig) => ({
@@ -30,6 +31,7 @@ vi.mock("@/lib/counter/labor-cost", async (orig) => ({
 }))
 
 import { prisma } from "@/lib/prisma"
+import { runDailyFoodCostSql } from "../../../helpers/daily-food-cost-sql"
 import { cached } from "@/lib/cache/cached"
 import { COGS_CODE, TOTAL_SALES_CODE } from "@/lib/pnl"
 import {
@@ -97,9 +99,11 @@ beforeEach(() => {
       summary("s2", d, "DOORDASH", 777.77 + i * 0.29, 5.5),
     ]) as never,
   )
-  vi.mocked(prisma.dailyCogsItem.findMany).mockResolvedValue(
-    days.flatMap((d, i) => [cogs("s1", d, 301.17 + i, 900), cogs("s2", d, 133.33 + i * 0.1, 400)]) as never,
-  )
+  const cogsRows = days.flatMap((d, i) => [cogs("s1", d, 301.17 + i, 900), cogs("s2", d, 133.33 + i * 0.1, 400)])
+  vi.mocked(prisma.dailyCogsItem.findMany).mockResolvedValue(cogsRows as never)
+  // The food line's grouped sum, over the same rows (see `loadDailyFoodCost`).
+  vi.mocked(prisma.$queryRaw).mockImplementation((async (sql: never) =>
+    runDailyFoodCostSql(sql, cogsRows, new Map([["s1", "acct-A"], ["s2", "acct-A"]]))) as never)
 })
 
 async function statement() {
@@ -132,6 +136,7 @@ describe("getNetSalesByPeriod", () => {
       store: { accountId: "acct-A" },
     })
     expect(prisma.dailyCogsItem.findMany).not.toHaveBeenCalled()
+    expect(prisma.$queryRaw).not.toHaveBeenCalled()
     expect(prisma.storeFixedExpense.findMany).not.toHaveBeenCalled()
   })
 
@@ -188,7 +193,7 @@ describe("getNetSalesByPeriod through Redis", () => {
     const calls = jsonRedis()
     await statement()
     await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
-    const pnl = calls.find((c) => c.key.startsWith("pnl7:"))!
+    const pnl = calls.find((c) => c.key.startsWith("pnl8:"))!
     const net = calls.find((c) => c.key.startsWith("pnlnet1:"))!
     expect(net.key).toContain("account:acct-A")
     expect(net.key).toContain("ids=[s1,s2]")

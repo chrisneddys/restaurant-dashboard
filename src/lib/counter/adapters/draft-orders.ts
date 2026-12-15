@@ -9,7 +9,7 @@ import {
   dailyDepletionRateFromContext,
 } from "@/lib/inventory/store-inventory-context"
 import type { RunningOnHandResult } from "@/lib/inventory/running-on-hand"
-import { computeForecastShapedDepletion } from "@/lib/inventory/forecast-depletion"
+import { computeForecastShapedDepletion, readForecastRows } from "@/lib/inventory/forecast-depletion"
 import { loadLatestVendors } from "@/lib/inventory/latest-vendors"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-orders"
@@ -18,6 +18,7 @@ import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
+import { newestFinishedCounts } from "./inventory-home-counts"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -278,6 +279,36 @@ const loadLeadTimes = cache((accountId: string) =>
   }),
 )
 
+/**
+ * The store's last finished inventory before `countsBefore` (the skip is on)
+ * or at or before `asOf`. Its newest two come from the read every store's
+ * draft and Not accounted for share (`newestFinishedCounts`): the first of
+ * them inside the bound is the answer, as it is the newest count inside it.
+ * When neither is, an older one may be, and only then is the store asked on
+ * its own, with the query this always ran. Exported for the test.
+ */
+export async function lastFinishedCount(
+  accountId: string,
+  storeId: string,
+  countsBefore: Date | null,
+  asOf: Date,
+): Promise<{ id: string; countedAt: Date } | null> {
+  const inBound = (at: Date) => {
+    if (countsBefore) return at.getTime() < countsBefore.getTime()
+    return at.getTime() <= asOf.getTime()
+  }
+  const newest = await newestFinishedCounts(accountId, storeId)
+  const hit = newest.find((c) => inBound(c.countedAt))
+  if (hit) return hit
+  // Fewer than two finished counts: every one was looked at, and none is in.
+  if (newest.length < 2) return null
+  return prisma.stockCount.findFirst({
+    where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
+    orderBy: { countedAt: "desc" },
+    select: { id: true, countedAt: true },
+  })
+}
+
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
   const asOf = new Date()
   // The account boundary, before any store-scoped read below. The account's
@@ -291,18 +322,13 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // The store's mappings, finished-count lines and adjustments, read once:
   // the inventory context below reads them through the same `cache()`d
   // loader, and the flow and the forecast take theirs from it.
-  const storeRows = loadStoreRows(storeId)
+  const storeRows = loadStoreRows(accountId, storeId)
 
   // The store's last finished inventory (before the skipped week, with the
   // skip on), and each item's flow from it to now. The flow's orders are read
   // back a week further when the inventory is younger than that, for the rate:
   // one read either way.
-  const flowRead = prisma.stockCount
-    .findFirst({
-      where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
-      orderBy: { countedAt: "desc" },
-      select: { id: true, countedAt: true },
-    })
+  const flowRead = lastFinishedCount(accountId, storeId, countsBefore, asOf)
     .then(async (last) =>
       last
         ? {
@@ -318,6 +344,17 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
           }
         : null,
     )
+
+  // The forecast window starts today or tomorrow (below: tomorrow once
+  // today's sales are in), which is known only once the sales are. Its rows
+  // are read now, with the rest, over both possible windows (one day more),
+  // and the forecast keeps the days of its own window: the rows its own read
+  // returned. The read starts with the page instead of after the sales.
+  const todayKey = asOf.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" })
+  const today = new Date(Date.parse(`${todayKey}T00:00:00Z`))
+  const forecastRows = readForecastRows(accountId, [storeId], today, new Date(today.getTime() + (FORECAST_DAYS + 1) * DAY_MS))
+  // Awaited by the forecast below; this only keeps a failure while the rest load from being reported as unhandled.
+  forecastRows.catch(() => {})
 
   const [ingredients, leadRows, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
     loadAccountIngredients(accountId),
@@ -359,9 +396,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // The window starts on the store's own (LA) business day. When sales for
   // today are already in, on hand has had them taken off, so counting today's
   // forecast again would order today's use twice: start tomorrow instead.
-  const todayKey = asOf.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" })
   const soldToday = ctx.sales.some((r) => r.date.toISOString().slice(0, 10) === todayKey)
-  const from = new Date(Date.parse(`${todayKey}T00:00:00Z`) + (soldToday ? DAY_MS : 0))
+  const from = new Date(today.getTime() + (soldToday ? DAY_MS : 0))
   const forecast = await computeForecastShapedDepletion({
     accountId,
     storeIds: [storeId],
@@ -372,6 +408,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     known: {
       ingredients,
       mappings: (await storeRows).mappings.map((m) => ({ storeId, otterItemName: m.otterItemName, recipeId: m.recipeId })),
+      forecastRows,
     },
   })
 

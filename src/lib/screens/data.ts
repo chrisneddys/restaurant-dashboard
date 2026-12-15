@@ -23,13 +23,13 @@ import {
  * TV could make up.
  */
 
-export type TvSlide = { id: string; url: string; seconds: number; name: string }
-export type TvTime = TimeWindow & { id: string; slides: TvSlide[] }
+type TvSlide = { id: string; url: string; seconds: number; name: string }
+type TvTime = TimeWindow & { id: string; slides: TvSlide[] }
 
 /** Where the TV listens for "something changed", or null when push is off. */
 type TvPushInfo = { key: string; cluster: string; channel: string } | null
 
-export type TvContent =
+type TvContent =
   | { paired: false; code: string; expiresAt: string; player: string; /** The pairing link as rows of 0 and 1. */ qr: string[]; push: TvPushInfo }
   | {
       paired: true
@@ -59,7 +59,7 @@ function tvSlides(rows: SlideRow[], fit?: "fhd"): TvSlide[] {
  * The code this TV shows. Reuses a live one, so a TV that reloads keeps
  * showing the same digits; makes a new one once the old has expired.
  */
-export async function pairingFor(tokenHash: string, device: string | null): Promise<{ code: string; expiresAt: Date }> {
+async function pairingFor(tokenHash: string, device: string | null): Promise<{ code: string; expiresAt: Date }> {
   const now = new Date()
   const live = await prisma.screenPairing.findUnique({ where: { tokenHash } })
   if (live && live.expiresAt > now) return { code: live.code, expiresAt: live.expiresAt }
@@ -91,18 +91,6 @@ export async function pairingFor(tokenHash: string, device: string | null): Prom
 type Paired = Extract<TvContent, { paired: true }>
 /** A paired answer as saved: the clock is added when it is served, and identifyUntil is checked then. */
 type SavedPaired = Omit<Paired, "clock">
-
-/**
- * What a TV should show now. From the saved answer while nothing has changed
- * (tv-cache.ts), so a check-in does not wake the database; from the database
- * otherwise, noting there that the TV was seen, at most once a minute.
- */
-export async function contentFor(tokenHash: string, device: string | null, live = false): Promise<TvContent> {
-  const saved = await savedContentFor(tokenHash, device, live)
-  if (!saved.content) return freshContentFor(tokenHash, device, saved.gen)
-  await saved.afterwards?.()
-  return saved.content
-}
 
 /**
  * The answer from Redis, or null when it must come from the database. Costs one

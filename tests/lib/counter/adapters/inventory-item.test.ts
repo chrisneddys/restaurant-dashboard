@@ -37,10 +37,11 @@ vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadItemFlows: h.loadItemFl
 vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreInventoryContext: h.loadCtx,
   runningOnHandFromContext: h.running,
+  // Not accounted for hands the flow the store's rows; the flow is mocked here.
+  loadStoreRows: vi.fn(async () => ({ mappings: [], countLines: [], deliveryLines: [], adjustments: [] })),
 }))
 
 import { getInventoryItemSectionPromises, type ItemView } from "@/lib/counter/adapters/inventory-item"
-import { getInventoryShelfSectionPromises } from "@/lib/counter/adapters/inventory-shelf"
 import type { StockRow, StoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { ALL_STORES } from "@/lib/counter/shelf-state"
@@ -208,22 +209,11 @@ describe("one item at every store", () => {
     lines = lines.filter((l) => l.id !== "c_beef")
     expect((await item("beef")).across).toBeNull()
   })
-
-  it("carries the switcher's own numbers", async () => {
-    const d = await item("fries")
-    const shelf = await getInventoryShelfSectionPromises({ accountId: "acct_ours" }).shelf
-    if (shelf.status !== "ready" || !shelf.data) throw new Error("shelf did not load")
-    expect(d.stores).toEqual(shelf.data.stores)
-    expect(d.total).toBe(shelf.data.total)
-  })
 })
 
 describe("one item at one store", () => {
   it("shows the Shelf tab's own lines, the saved amount and what it is worth", async () => {
     const d = await item("fries", "store_a")
-    const shelf = await getInventoryShelfSectionPromises({ accountId: "acct_ours", storeId: "store_a" }).shelf
-    if (shelf.status !== "ready" || !shelf.data) throw new Error("shelf did not load")
-    expect(d.one?.lines).toEqual(shelf.data.shelves[0].lines.filter((l) => l.ingredientId === "fries"))
     expect(d.one).toMatchObject({ store: { id: "store_a", name: "Glendale" }, counted: "Sun 8 Nov", amount: "90 lb", worth: 135 })
     expect(d.one?.lines.map((l) => l.last)).toEqual([
       { day: "Tue, Nov 3", typed: "4 Cases" },
@@ -247,7 +237,7 @@ describe("one item at one store", () => {
     expect(d.one?.gapWhy).toBeNull()
     expect(d.one?.gap).toMatchObject({ from: "Tue 3 Nov", to: "Sun 8 Nov", verdict: "short" })
     // The flow between the store's last two counts, read once for this store.
-    expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST } }]])
+    expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST }, known: expect.any(Promise) }]])
     // 150 + 40 − 90 sold = 100 should be there, 90 found: 10 lb at $1.50.
     expect(d.one?.gap?.row).toMatchObject({ ingredientId: "fries", unit: "lb", start: 150, cameIn: 40, sold: 90, expected: 100, found: 90, dollars: 15, untold: false, trim: { state: "not_measured" } })
   })

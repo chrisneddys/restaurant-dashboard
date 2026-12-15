@@ -30,7 +30,7 @@ const orderByIdParams = z
   })
   .strict()
 
-export type OrderItemChatRow = {
+type OrderItemChatRow = {
   name: string
   quantity: number
   price: number
@@ -60,7 +60,7 @@ export type OrderItemChatRow = {
  * is a POSITIVE amount named as a deduction. A sign contract the model has to
  * apply correctly is weaker than a number that is already right.
  */
-export type OrderDetailChatResult = {
+type OrderDetailChatResult = {
   found: boolean
   storeId?: string
   platform?: string
@@ -173,7 +173,7 @@ const ordersByDayParams = z
   })
   .strict()
 
-export type OrderListChatRow = {
+type OrderListChatRow = {
   id: string
   externalDisplayId: string | null
   storeId: string
@@ -266,7 +266,7 @@ const itemFrequencyParams = z
   })
   .strict()
 
-export type OrderItemFrequencyChatRow = {
+type OrderItemFrequencyChatRow = {
   itemName: string
   orderCount: number
   totalQty: number

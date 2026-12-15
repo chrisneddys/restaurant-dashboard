@@ -310,7 +310,7 @@ const NO_LINES: StatementLines = {
  * adapters still take an account — they need it for the loaders that DO use
  * it — they simply stop passing it here.
  */
-export interface StatementInput {
+interface StatementInput {
   range: DateRange
   /** `null` = every store on the account. */
   storeId: string | null

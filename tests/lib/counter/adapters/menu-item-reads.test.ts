@@ -49,7 +49,7 @@ import { awaitSections } from "@/lib/counter/adapters/types"
 import { ITEM_SALES_LOAD, loadItemSales } from "@/lib/counter/adapters/menu-item-reads"
 import { SAVED_OPEN_TTL } from "@/lib/counter/adapters/saved-range-read"
 import { bumpClosedGeneration, bumpDays, CLOSED_RANGE_TTL } from "@/lib/cache/closed-range"
-import { cogsGroupBy, cogsRow } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRow, economicsFromGroupBy } from "../fixtures/item-economics"
 
 /* ── The fake database ────────────────────────────────────────────────── */
 
@@ -232,6 +232,8 @@ function setup() {
     { id: "r1", itemName: "Burger recipe" },
     { id: "r2", itemName: "Soda cup" },
   ] as never)
+  // `getItemEconomics` reads raw now: answer it from the groupBy rows above.
+  economicsFromGroupBy(prisma)
 }
 
 const range = { start: new Date(2026, 7, 18), end: new Date(2026, 7, 19) }

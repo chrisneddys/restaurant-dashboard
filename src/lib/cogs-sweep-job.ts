@@ -22,8 +22,8 @@ import { shouldSkipCogsSweep } from "@/lib/cogs-sweep-gate"
 import { withJobRun, type JobRunOpts } from "@/lib/monitoring/job-run"
 import { laDatesBetween, withScopedWrites } from "@/lib/cache/closed-range"
 
-export const COGS_SWEEP_MIN_LOOKBACK_DAYS = 1
-export const COGS_SWEEP_MAX_LOOKBACK_DAYS = 365
+const COGS_SWEEP_MIN_LOOKBACK_DAYS = 1
+const COGS_SWEEP_MAX_LOOKBACK_DAYS = 365
 
 export function isValidCogsLookback(lookbackDays: number): boolean {
   return (
@@ -33,9 +33,9 @@ export function isValidCogsLookback(lookbackDays: number): boolean {
   )
 }
 
-export type CogsSweepStore = { id: string; name: string; accountId: string }
+type CogsSweepStore = { id: string; name: string; accountId: string }
 
-export type CogsSweepStoreList = {
+type CogsSweepStoreList = {
   stores: CogsSweepStore[]
   activeStoreCount: number
   skippedEmptyStoreCount: number
@@ -103,7 +103,7 @@ type CogsSweepOutcome = {
   rowsChanged: number
 }
 
-export type CogsSweepResult = {
+type CogsSweepResult = {
   storeId: string
   storeName: string
   lookbackDays: number

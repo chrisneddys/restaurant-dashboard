@@ -2,11 +2,10 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { isFeeRow, tieOut, type TieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { count, money, pct, plural, pluralWord, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money, plural, pluralWord, titleCase, unitCost } from "@/lib/counter/format"
 import { comparisonRange, rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -298,7 +297,7 @@ export interface InvoicesSections {
   week: SectionData<InvoiceWeek>
 }
 
-export interface InvoicesInput {
+interface InvoicesInput {
   range: DateRange
   presetId: string
   storeId: string | null
@@ -1541,6 +1540,3 @@ export function getInvoicesSectionPromises(
   }
 }
 
-export async function getInvoicesSections(input: InvoicesInput): Promise<InvoicesSections> {
-  return awaitSections(getInvoicesSectionPromises(input))
-}

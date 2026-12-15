@@ -28,7 +28,7 @@ import { addDays, CHECK_KINDS, todayLA, windowPhase, type CheckKindName, type Ch
  */
 
 /** `until`: the next moment the clock half of `version` can move (state-gate.ts). */
-export type CheckStateFingerprint = { store: CrewStore; version: string; until: Date }
+type CheckStateFingerprint = { store: CrewStore; version: string; until: Date }
 
 type Row = {
   id: string

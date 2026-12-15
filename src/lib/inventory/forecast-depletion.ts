@@ -1,4 +1,7 @@
+import { cache } from "react"
 import { prisma } from "@/lib/prisma"
+import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { loadItemMappings } from "./store-inventory-context"
 import {
   loadRecipeGraph,
   walkRecipeForIngredientSync,
@@ -50,13 +53,13 @@ import {
  */
 
 /** One day of predicted consumption for one ingredient, in recipe units. */
-export interface ForecastDepletionDay {
+interface ForecastDepletionDay {
   /** ISO day, UTC. */
   date: string
   qty: number
 }
 
-export interface ForecastDepletionResult {
+interface ForecastDepletionResult {
   ingredientId: string
   recipeUnit: string
   /** Ordered from the window's first day forward. One entry per day asked for. */
@@ -104,6 +107,13 @@ export async function computeForecastShapedDepletion(input: {
   known?: {
     ingredients: ReadonlyArray<{ id: string; recipeUnit: string | null }>
     mappings: ReadonlyArray<{ storeId: string; otterItemName: string; recipeId: string }>
+    /**
+     * The stores' forecast rows, read before the window was known
+     * (`readForecastRows`) over a span that holds it: only rows of
+     * `storeIds` dated inside the window are used, the rows the read here
+     * would have returned, in the order the wider read gave them.
+     */
+    forecastRows?: Promise<ForecastRow[]>
   }
 }): Promise<Map<string, ForecastDepletionResult>> {
   const out = new Map<string, ForecastDepletionResult>()
@@ -127,32 +137,24 @@ export async function computeForecastShapedDepletion(input: {
   const [ingredients, forecastRows, mappings, graph] = await Promise.all([
     known
       ? known.ingredients.filter((i) => wanted!.has(i.id))
-      : prisma.canonicalIngredient.findMany({
+      : accountIngredientUnits(input.accountId).then((rows) => {
           // The tenancy boundary. An ingredient id from a query string reaches
-          // this function untrusted; filtering on `accountId` is what makes the
-          // id safe rather than the caller's promise about where it came from.
-          where: { accountId: input.accountId, id: { in: input.ingredientIds } },
-          select: { id: true, recipeUnit: true },
+          // this function untrusted; reading only the account's own ingredients
+          // (`accountId`) is what makes the id safe rather than the caller's
+          // promise about where it came from.
+          const ids = new Set(input.ingredientIds)
+          return rows.filter((r) => ids.has(r.id))
         }),
-    prisma.forecastMenuItem.findMany({
-      where: {
-        storeId: { in: input.storeIds },
-        forecastDate: { gte: start, lt: end },
-      },
-      select: {
-        storeId: true,
-        otterItemSkuId: true,
-        forecastDate: true,
-        predictedQty: true,
-        generatedAt: true,
-      },
-    }),
-    known
-      ? known.mappings
-      : prisma.otterItemMapping.findMany({
-          where: { storeId: { in: input.storeIds } },
-          select: { storeId: true, otterItemName: true, recipeId: true },
-        }),
+    known?.forecastRows
+      ? known.forecastRows.then((rows) => {
+          // `forecastDate` is a @db.Date (UTC midnight) and `start`/`end` are
+          // UTC midnights, so this is the read's own `gte`/`lt`.
+          const mine = new Set(input.storeIds)
+          return rows.filter((r) => mine.has(r.storeId) && r.forecastDate >= start && r.forecastDate < end)
+        })
+      : readForecastRows(input.accountId, input.storeIds, start, end),
+    // The same links `loadStoreRows` reads for on hand: one read of them.
+    known ? known.mappings : loadItemMappings(input.accountId, input.storeIds),
     loadRecipeGraph(input.accountId),
   ])
 
@@ -218,6 +220,61 @@ export async function computeForecastShapedDepletion(input: {
   return out
 }
 
+/** One forecast row, as `computeForecastShapedDepletion` reads it. */
+export type ForecastRow = {
+  storeId: string
+  otterItemSkuId: string
+  forecastDate: Date
+  predictedQty: number
+  generatedAt: Date
+}
+
+/**
+ * The stores' menu item forecast dated `[start, end)` (UTC days), filtered
+ * by the account as well as the stores.
+ *
+ * Every store's forecast for a window in one read per render: run-out asks
+ * store by store, and each store read this table for its own id.
+ * `batchedStoreRows` gives each call only its own stores' rows. Exported so
+ * a caller that knows the window only later (draft orders starts it the day
+ * after today once today's sales are in) can start the read with the page
+ * and hand it in as `known.forecastRows`, over a span that holds the window.
+ */
+export function readForecastRows(accountId: string, storeIds: string[], start: Date, end: Date): Promise<ForecastRow[]> {
+  return batchedStoreRows({
+    group: `forecast-depletion|${accountId}|${start.toISOString()}|${end.toISOString()}`,
+    storeIds,
+    storeOf: (r) => r.storeId,
+    load: (ids: string[]) =>
+      prisma.forecastMenuItem.findMany({
+        where: {
+          storeId: { in: ids },
+          store: { accountId },
+          forecastDate: { gte: start, lt: end },
+        },
+        select: {
+          storeId: true,
+          otterItemSkuId: true,
+          forecastDate: true,
+          predictedQty: true,
+          generatedAt: true,
+        },
+      }),
+  })
+}
+
+/**
+ * The account's ingredients and their recipe units, once per render: run-out
+ * asks for every store's forecast with the same ingredient list, and each
+ * call read these rows again. Each call keeps only the ids it asked for.
+ */
+const accountIngredientUnits = cache((accountId: string) =>
+  prisma.canonicalIngredient.findMany({
+    where: { accountId },
+    select: { id: true, recipeUnit: true },
+  }),
+)
+
 /** A cycle is a data defect, not a crash: the ingredient reports partial. */
 function walkSafe(
   graph: RecipeGraph,
@@ -237,7 +294,7 @@ function walkSafe(
   }
 }
 
-export interface CoverFromSeries {
+interface CoverFromSeries {
   /**
    * Days of cover, fractional. `null` when the series consumes nothing at all
    * and no tail rate is known — an ingredient nothing on the menu uses has no

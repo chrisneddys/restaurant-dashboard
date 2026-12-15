@@ -27,7 +27,7 @@ vi.mock("@/lib/prisma", () => ({
 
 import { prisma } from "@/lib/prisma"
 import { loadItemFlows } from "@/lib/counter/adapters/item-flow"
-import { getBoughtVsSoldSectionPromises, type BvsView } from "@/lib/counter/adapters/bought-vs-sold"
+import { loadBoughtVsSold, viewOf } from "@/lib/counter/adapters/bought-vs-sold"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -175,9 +175,9 @@ describe("figures", () => {
         ? flowAddOns.map((r) => ({ ...r, seg: 4 }))
         : flowSold.map((r) => ({ ...r, seg: 4 })),
     )
-    const s = await getBoughtVsSoldSectionPromises({ accountId: ACCOUNT, week: "2026-11-23", now: new Date("2026-12-02T20:00:00Z") }).summary
-    if (s.status !== "ready") throw new Error(`section is ${s.status}`)
-    const store = (s.data as BvsView).stores[0]
+    const loaded = await loadBoughtVsSold(ACCOUNT, new Date("2026-12-02T20:00:00Z").getTime())
+    if (!loaded) throw new Error("no stores")
+    const store = viewOf(loaded, "2026-11-23").stores[0]
     expect(store.cut).toBe("count")
     return (id: string) => store.rows.find((r) => r.ingredientId === id)!
   }

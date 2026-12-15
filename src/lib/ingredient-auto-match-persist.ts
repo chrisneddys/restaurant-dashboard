@@ -12,7 +12,7 @@ import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import type { ResolvedGroup, SuggestedGroup } from "@/lib/ingredient-auto-match-core"
 
-export type PersistResult = {
+type PersistResult = {
   /** Groups whose write actually committed — the source of truth for the
    * ladder's autoExact/autoVector/autoLlm summary counts, NOT `resolved`
    * itself (which only says what the ladder proposed). */

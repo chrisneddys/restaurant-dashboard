@@ -8,14 +8,14 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 import type { MatchCandidate } from "@/lib/ingredient-match-scoring"
 import type { AdjudicatorDraft } from "@/lib/ingredient-match-llm"
 
-export type UnmatchedLine = {
+type UnmatchedLine = {
   id: string
   sku: string | null
   productName: string
   unit: string | null
 }
 
-export type InvoiceForGrouping = {
+type InvoiceForGrouping = {
   vendorName: string
   storeId: string | null
   lineItems: UnmatchedLine[]
@@ -86,7 +86,7 @@ export function suppressionKey(groupKey: string, canonicalIngredientId: string):
   return `${groupKey}::${canonicalIngredientId}`
 }
 
-export type AutoMatchMode = "off" | "shadow" | "on"
+type AutoMatchMode = "off" | "shadow" | "on"
 
 /**
  * Read the `INGREDIENT_AUTO_MATCH` rollout gate.
@@ -164,7 +164,7 @@ export function candidateJson(
   return candidates.map((c) => ({ id: c.canonicalIngredientId, name: c.name, score: c.score }))
 }
 
-export type AcceptedLlmMatch = {
+type AcceptedLlmMatch = {
   canonicalIngredientId: string
   name: string
   score: number

@@ -38,7 +38,6 @@ import { parseAttribution } from "@/lib/decisions/attribution"
 import { loadRunOut, type RunOut } from "@/lib/counter/run-out"
 import { slugOf } from "@/lib/counter/adapters/menu-item"
 import {
-  awaitSections,
   classify,
   guardSection,
   lazy,
@@ -404,7 +403,7 @@ export interface DecisionsSections {
   phoneQueue: SectionData<PhoneQueue>
 }
 
-export interface DecisionsSectionsInput {
+interface DecisionsSectionsInput {
   storeId?: string
   /**
    * The day the picker has selected, from the URL.
@@ -572,7 +571,7 @@ function insideOf(view: DecisionsView): { inside: number | null; sample: number 
   return { inside: Math.round(s.intervalCoverage80 * s.sampleSize), sample: s.sampleSize }
 }
 
-export function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead {
+function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead {
   const total = weekTotal(week)
   const d = weekDelta(view)
   const value = money(total)
@@ -684,7 +683,7 @@ function coverageWord(view: DecisionsView): string {
     : "80% interval, wide"
 }
 
-export function buildDecisionsStrip(view: DecisionsView, week: WeekDay[]): StripCell[] {
+function buildDecisionsStrip(view: DecisionsView, week: WeekDay[]): StripCell[] {
   const total = weekTotal(week)
   const d = weekDelta(view)
   const { inside, sample } = insideOf(view)
@@ -791,7 +790,7 @@ function laborWord(view: DecisionsView): string {
  * gets no figure, and `Briefing` then renders no `.n` — the gutter number is
  * the line's POSITION and is never affected.
  */
-export function buildDecisionsBriefing(view: DecisionsView): BriefingLine[] {
+function buildDecisionsBriefing(view: DecisionsView): BriefingLine[] {
   return view.briefing.map((line, i) => {
     const text = line.chunks.map((c) => c.value).join("")
     const stop = text.indexOf(". ")
@@ -816,7 +815,7 @@ export function buildDecisionsBriefing(view: DecisionsView): BriefingLine[] {
  * settled day exactly as it does for a forward one — the whole question the
  * panel answers is whether the actual landed inside it.
  */
-export interface SettledDay {
+interface SettledDay {
   date: string
   forecast: number
   /** Null until reconciliation backfills it. NOT zero — see `loadSettledDays`. */
@@ -874,7 +873,7 @@ export interface SettledDay {
  * carries `actual: null` — the picker leaves it unmarked, which is the truth:
  * we do not know yet.
  */
-export async function loadSettledDays(
+async function loadSettledDays(
   asOfKey: string,
   storeId: string | undefined,
   accountId: string,
@@ -950,7 +949,7 @@ function readForecastDays(storeIds: string[], start: Date, end: Date, accountId:
  * (store, day), the reconciled-or-raw choice `getRevenueForecast` makes.
  * One row per store-day, so a per-store figure is that row as it stands.
  */
-export async function readClosedDays(
+async function readClosedDays(
   storeIds: string[],
   start: Date,
   end: Date,
@@ -999,7 +998,7 @@ export async function readClosedDays(
  * every store that has a row for it has reconciled (see `loadSettledDays`);
  * the bands add the way the forecasts do, and the waterfalls merge.
  */
-export function mergeClosedDays(perStore: Iterable<SettledDay[]>): SettledDay[] {
+function mergeClosedDays(perStore: Iterable<SettledDay[]>): SettledDay[] {
   const byDay = new Map<string, SettledDay & { pending: boolean; waterfalls: Attribution[] }>()
   for (const list of perStore) {
     for (const d of list) {
@@ -1070,13 +1069,13 @@ export function mergeClosedDays(perStore: Iterable<SettledDay[]>): SettledDay[] 
  * but not its own query any more: both read `readForecastDays`, so one read of
  * the week serves them.
  */
-export interface DayProvenance {
+interface DayProvenance {
   modelVersion: string | null
   reconciliation: string | null
   reconciled: boolean
 }
 
-export async function loadWeekProvenance(
+async function loadWeekProvenance(
   asOfKey: string,
   storeId: string | undefined,
   accountId: string,
@@ -1192,7 +1191,7 @@ function bandWords(p10: number | null, p90: number | null): string {
   return `${money(p10)} – ${money(p90)}`
 }
 
-export function buildDecisionsWeek(view: DecisionsView, settled: SettledDay[]): WeekDay[] {
+function buildDecisionsWeek(view: DecisionsView, settled: SettledDay[]): WeekDay[] {
   const asOf = parseDayKey(view.asOf)
   const keys = asOf === null ? view.days.map((d) => d.date) : weekDayKeys(asOf)
   const settledByDay = new Map(settled.map((s) => [s.date, s]))
@@ -1242,7 +1241,7 @@ export function buildDecisionsWeek(view: DecisionsView, settled: SettledDay[]): 
  * snapped the panel back to today when pressed would be a control that lies
  * about being one.
  */
-export function selectDay(
+function selectDay(
   view: DecisionsView,
   settled: SettledDay[],
   asked: string | undefined,
@@ -1269,7 +1268,7 @@ export function selectDay(
  * actually has and a forward one cannot — a real Actual — and the sentence
  * under the rule reads the two against each other.
  */
-export function buildSettledDayDetail(
+function buildSettledDayDetail(
   day: SettledDay,
   asOf: string,
   prov?: DayProvenance,
@@ -1340,7 +1339,7 @@ function landedFor(day: SettledDay): string {
   return `It ${direction}${band}`
 }
 
-export function buildDayDetail(
+function buildDayDetail(
   view: DecisionsView,
   day: DecisionDay,
   prov?: DayProvenance,
@@ -1442,7 +1441,7 @@ function clockHour(hour: number): string {
   return `${twelve}${suffix}`
 }
 
-export function buildAccuracy(view: DecisionsView): SectionData<Accuracy> {
+function buildAccuracy(view: DecisionsView): SectionData<Accuracy> {
   const s = view.scorecard
   // The scorecard is null until the nightly evaluator has run over a
   // reconciled window. That is a real state and it is NOT a failure: nothing
@@ -1484,7 +1483,7 @@ export function buildAccuracy(view: DecisionsView): SectionData<Accuracy> {
  * See `Accuracy.record` for why they are spread rather than bunched: the
  * evaluator publishes a proportion, so a proportion is what may be drawn.
  */
-export function buildRecord(inside: number | null, sample: number): RecordMark[] {
+function buildRecord(inside: number | null, sample: number): RecordMark[] {
   if (sample <= 0) return []
   const misses = inside === null ? 0 : Math.max(0, sample - inside)
   if (misses === 0) return Array.from({ length: sample }, () => "hit" as const)
@@ -1524,7 +1523,7 @@ function accuracyNote(
  * nothing" and the exact DOM the prototype draws around its rows. `tbl` is a
  * landmark; its rows are not.
  */
-export function buildLedger(records: DecisionRecord[]): LedgerRow[] {
+function buildLedger(records: DecisionRecord[]): LedgerRow[] {
   return records.map((r) => ({
     key: `${r.storeId}|${r.opportunityType}|${r.rawTitle}|${r.decidedAt.toISOString()}`,
     date: shortDate(r.decidedAt),
@@ -1629,7 +1628,7 @@ export function buildDecisionQueue(
 }
 
 /** The queue section: the three shown items, and the cap said out loud. */
-export function buildQueueSection(view: DecisionsView): DecisionQueue {
+function buildQueueSection(view: DecisionsView): DecisionQueue {
   return {
     items: buildDecisionQueue(view.actions, view.asOf),
     meta: `${Math.min(QUEUE_SHOWN, view.actions.length)} of ${view.actions.length}`,
@@ -1649,7 +1648,7 @@ export function buildQueueSection(view: DecisionsView): DecisionQueue {
  * prototype's own single `'down'` on the Saturday row: the tone marks the
  * item you lose by waiting, not every item with a date.
  */
-export function buildPhoneQueue(queue: DecisionQueue): PhoneQueue {
+function buildPhoneQueue(queue: DecisionQueue): PhoneQueue {
   const top = queue.items[0]
   return {
     meta: queue.meta,
@@ -1676,7 +1675,7 @@ export function buildPhoneQueue(queue: DecisionQueue): PhoneQueue {
  * that the flat one is the wrong one. The desk shows both because it has room
  * to make the comparison; the phone shows the one the owner should act on.
  */
-export function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
+function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
   const urgent = runOut.rows.filter((r) => r.tagTone !== "good")
   return {
     hot: runOut.hot,
@@ -1845,7 +1844,7 @@ function soldWeek(days: SettledDay[], monday: string): number | null {
  * `otterItemSkuId` holds the Otter item NAME (see `forecast-depletion.ts`).
  * Scoped by account through the store relation. Null when the read fails.
  */
-export async function loadPlanMenu(
+async function loadPlanMenu(
   accountId: string,
   storeIds: string[],
   asOf: Date,
@@ -1875,7 +1874,7 @@ export async function loadPlanMenu(
   }
 }
 
-export function buildPlanFrom(
+function buildPlanFrom(
   view: DecisionsView,
   plan: PlanStores,
   runSd: SectionData<RunOut>,
@@ -2321,15 +2320,3 @@ export function getDecisionsSectionPromises(
   }
 }
 
-/**
- * The same ten, awaited.
- *
- * `awaitSections` over the streaming variant rather than a second body — two
- * implementations of "what is in the queue" is how a desk and a phone come to
- * show one restaurant two different weeks.
- */
-export async function getDecisionsSections(
-  input: DecisionsSectionsInput,
-): Promise<DecisionsSections> {
-  return awaitSections(getDecisionsSectionPromises(input))
-}

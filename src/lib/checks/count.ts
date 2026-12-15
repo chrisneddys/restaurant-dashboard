@@ -19,9 +19,9 @@ import type { CrewStore } from "./crew"
  * in recipe units, so there is no number to copy.
  */
 export { COUNT_PASS_KIND }
-export { countName, countPhoto, type CrewCountBox, type CrewCountItem, type CrewCountView } from "./count-view"
+export { countName, countPhoto, type CrewCountView } from "./count-view"
 
-export type CountCrew = { id: string; name: string; firstName: string }
+type CountCrew = { id: string; name: string; firstName: string }
 
 /** The person a pass names, if it is a count pass for this store and they may still count. */
 export async function countCrewFromPass(store: CrewStore, token: string): Promise<CountCrew | null> {

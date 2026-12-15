@@ -42,9 +42,9 @@ export type LegSpec = {
   required: boolean
 }
 
-export type LegProblem = { leg: string; status: LegStatus }
+type LegProblem = { leg: string; status: LegStatus }
 
-export type RotationVerdict = {
+type RotationVerdict = {
   /** True only when every required leg landed. Drives the process exit code. */
   ok: boolean
   /** Required legs that did not land, with the reason baked into the status. */

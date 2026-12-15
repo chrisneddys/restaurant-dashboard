@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { count } from "@/lib/counter/format"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -54,7 +53,7 @@ import type { KvRow, Row } from "@/components/counter"
 /** The window the sign-in table reports over. */
 const SIGNIN_DAYS = 30
 
-export interface SettingsInput {
+interface SettingsInput {
   userId: string
   accountId: string
 }
@@ -593,8 +592,3 @@ export function getSettingsSectionPromises(
   }
 }
 
-export async function getSettingsSections(
-  input: SettingsInput,
-): Promise<SettingsSections> {
-  return awaitSections(getSettingsSectionPromises(input))
-}

@@ -24,7 +24,7 @@ const foodCostParams = z
   })
   .strict()
 
-export type FoodCostForecastChatRow = {
+type FoodCostForecastChatRow = {
   date: string
   predictedRevenue: number | null
   predictedFoodCost: number
@@ -34,7 +34,7 @@ export type FoodCostForecastChatRow = {
   unmappedItemCount: number
 }
 
-export type FoodCostForecastChatResult = {
+type FoodCostForecastChatResult = {
   storeId: string
   generatedAt: string | null
   blendedFoodCostPct: number | null
@@ -94,7 +94,7 @@ const laborParams = z
   })
   .strict()
 
-export type LaborStaffingChatDay = {
+type LaborStaffingChatDay = {
   date: string
   weekday: number
   predictedRevenue: number | null
@@ -104,7 +104,7 @@ export type LaborStaffingChatDay = {
   hourlyStaff: { hour: number; staff: number; predictedOrders: number }[]
 }
 
-export type LaborStaffingChatResult = {
+type LaborStaffingChatResult = {
   storeId: string
   meanAvgTicket: number
   coversPerStaffHour: number
@@ -176,7 +176,7 @@ const menuEngineeringParams = z
   })
   .strict()
 
-export type MenuEngineeringChatRow = {
+type MenuEngineeringChatRow = {
   itemName: string
   category: string
   soldQty: number
@@ -187,7 +187,7 @@ export type MenuEngineeringChatRow = {
   quadrant: "STAR" | "PLOWHORSE" | "PUZZLE" | "DOG"
 }
 
-export type MenuEngineeringChatResult = {
+type MenuEngineeringChatResult = {
   windowStart: string
   windowEnd: string
   medianVelocity: number

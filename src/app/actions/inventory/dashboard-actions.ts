@@ -26,7 +26,7 @@ interface SessionLike {
 
 const DEFAULT_FALLBACK_LEAD_DAYS = 3
 
-export interface InventoryDashboardRow {
+interface InventoryDashboardRow {
   ingredientId: string
   ingredientName: string
   category: string
@@ -53,14 +53,14 @@ export interface InventoryDashboardRow {
   isGraduated: boolean
 }
 
-export interface InventoryDashboardData {
+interface InventoryDashboardData {
   storeId: string
   storeName: string
   asOf: Date
   rows: InventoryDashboardRow[]
 }
 
-export type GetInventoryDashboardResult =
+type GetInventoryDashboardResult =
   | { ok: true; data: InventoryDashboardData }
   | { ok: false; error: "store_not_in_account" }
 

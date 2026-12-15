@@ -32,7 +32,7 @@ import { groupUnmatchedLines } from "@/lib/ingredient-auto-match-core"
 import { runLadder } from "@/lib/ingredient-auto-match-ladder"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
 
-export type AutoMatchResult = {
+type AutoMatchResult = {
   scanned: number
   autoExact: number
   autoVector: number

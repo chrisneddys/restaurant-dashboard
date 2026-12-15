@@ -50,7 +50,7 @@ export interface PackShapePrior {
   eligible: number
 }
 
-export interface PackPriorCorrection {
+interface PackPriorCorrection {
   lineNumber: number
   sku: string
   productName: string

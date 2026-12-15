@@ -67,9 +67,9 @@ export function limitFor(service: string, metric: string, period?: LimitPeriod):
 }
 
 export type LimitStatus = "ok" | "watch" | "act"
-export const WATCH_AT = 0.7
-export const ACT_AT = 0.9
-export const KEY_WATCH_DAYS = 60
+const WATCH_AT = 0.7
+const ACT_AT = 0.9
+const KEY_WATCH_DAYS = 60
 
 export function statusOf(used: number, limit: number): LimitStatus {
   if (!(limit > 0) || !Number.isFinite(used)) return "ok"

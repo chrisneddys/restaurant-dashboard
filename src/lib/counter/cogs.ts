@@ -1,12 +1,12 @@
 import { prisma } from "@/lib/prisma"
-import { FOOD_COST_ROWS } from "@/lib/counter/food-cost-scope"
+import { Prisma } from "@/generated/prisma/client"
+import { PACKAGING_CATEGORY, PACKAGING_IN_FOOD_COST } from "@/lib/counter/food-cost-scope"
 import { getScopedStores } from "@/lib/account-stores"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { rangeTtl } from "@/lib/cache/range"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
-import { getItemDiscounts } from "@/lib/counter/item-discounts"
-import { foldItemEconomics } from "@/lib/counter/item-economics"
+import { getItemEconomics } from "@/lib/counter/item-economics"
 
 /**
  * The cost of goods for a window: its category split, and the items losing
@@ -97,6 +97,32 @@ import { foldItemEconomics } from "@/lib/counter/item-economics"
  * value, `null` otherwise — the same `agreedTarget` rule `targets.ts` uses
  * for the strip meter, for the identical reason: a plan drawn from two
  * stores' average is a number no operator ever set.
+ *
+ * ## The food cost TOTAL is the statement's, and the parts follow its rule
+ *
+ * `cost` is not summed here. It is the statement's own food cost (`cogsValue`
+ * of the daily statement the adapter loads for the sales), handed in beside
+ * `sales`, so the P&L, Menu profit, this page and the assistant print one
+ * figure: food cost per store-day summed in the database as exact decimals
+ * (`loadDailyFoodCost` in pnl-actions). This module used to add every row's
+ * `lineCost` in JS in `findMany` order, UNMAPPED rows included and with no
+ * account join, so its total could differ from the statement's in the last
+ * bits and by any cost an UNMAPPED row carried (none, measured 2026-12-11:
+ * no UNMAPPED row in the table has ever carried a cost).
+ *
+ * The parts this page has and the statement does not come from grouped
+ * reads. The item list is `getItemEconomics`, the one per-item owner. The
+ * category split and the line counts are one grouped query under the
+ * statement's row rule: the account's stores (`storeId` AND a join on
+ * "Store" by `accountId`), the range's days, Packaging out while
+ * `PACKAGING_IN_FOOD_COST` is false, and, for every dollar of food cost, not
+ * UNMAPPED. Each category's sum is `::numeric` (exact, whatever order
+ * Postgres meets the rows in) and the categories come back in a fixed order,
+ * so every fold after it adds the same numbers in the same order. UNMAPPED
+ * rows still count as lines (`unmappedLines`) and still list their item with
+ * no cost, as they did; they add no dollars to a category, the same way they
+ * add none to the total. The day-by-day line is the statement's own COGS row,
+ * read by the adapter, not a second sum.
  */
 
 export interface CogsCategory {
@@ -125,18 +151,14 @@ export interface CogsItem {
 }
 
 /**
- * One calendar day's cost, keyed the way a `@db.Date` column reads back.
+ * One calendar day's food cost, keyed `YYYY-MM-DD`.
  *
- * `day` is `date.toISOString().slice(0, 10)` — the same `dbDay` construct
- * `labor-week.ts` and `staffing-curve.ts` already use for their own date
- * columns, and the same string `date-range.ts`'s `isoDay(localDate)`
- * produces for the same calendar day. That pairing is the whole point: the
- * adapter walks the range in LOCAL days and looks each one up here, exactly
- * as `salesByDayOf` does against the statement.
- *
- * Days with no row are ABSENT rather than zero. A day the materialiser has
- * not reached is not a day that cost nothing, and the chart draws a gap for
- * it rather than a plunge to the axis.
+ * Read by the adapter off the daily statement's own COGS row (`costByDayOf`
+ * in `adapters/cogs.ts`), keyed by the range's own calendar exactly as
+ * `salesByDayOf` keys that statement's sales, so each day of the plan chart
+ * is the statement's cost over the statement's sales. A day with no cost
+ * rows reads $0 there, as it does on the P&L; the chart has always drawn a
+ * missing day as 0.
  */
 export interface CogsDay {
   /** `YYYY-MM-DD`. */
@@ -327,10 +349,9 @@ function agreedPlan(values: Array<number | null>): number | null {
 /**
  * The range's cost of goods, queried.
  *
- * ONE query against `DailyCogsItem` answers both the window (cost, category
- * split, partial/unmapped line counts) and the item list — the same rows
- * fold both ways, so a category total and an item total built from them can
- * never disagree about what happened to a given line.
+ * Two grouped reads, run together: the category split and line counts
+ * under the statement's row rule, and the item list from `getItemEconomics`
+ * (see the module note). The total is the statement's, handed in.
  */
 export async function loadCogs(input: {
   range: DateRange
@@ -341,7 +362,11 @@ export async function loadCogs(input: {
    *  promise: the fold does not read it, so the page can start this load
    *  before its statement arrives and read the cost rows alongside it. */
   sales: number | Promise<number>
-}): Promise<{ window: CogsWindow; items: CogsItem[]; byDay: CogsDay[] }> {
+  /** THE STATEMENT'S food cost (`cogsValue`) for the same range and stores,
+   *  off the same statement as `sales`. Never re-summed here: see the module
+   *  note. A promise for the same reason `sales` may be one. */
+  cost: number | Promise<number>
+}): Promise<{ window: CogsWindow; items: CogsItem[] }> {
   const { range, storeId, accountId } = input
   const { startDate, endDate } = toQueryBounds(range)
 
@@ -349,17 +374,17 @@ export async function loadCogs(input: {
   // A storeId that is not on this account resolves to no stores, not to the
   // whole account (same rule as `loadChannelMix`/`loadLaborWeek`).
   if (stores.length === 0) {
+    const [sales, cost] = await Promise.all([input.sales, input.cost])
     return {
       window: cogsWindow({
-        cost: 0,
-        sales: await input.sales,
+        cost,
+        sales,
         plan: null,
         categories: [],
         partialLines: 0,
         unmappedLines: 0,
       }),
       items: [],
-      byDay: [],
     }
   }
   const storeIds = stores.map((s) => s.id)
@@ -379,7 +404,11 @@ export async function loadCogs(input: {
   const fold = await cached(
     // `v2`: the item list became after-discount (`item-economics.ts`), and a
     // fold cached under the old shape must not be served as the new one.
-    `counter:cogs:v2:${stableKey({
+    // `v3`: the fold is grouped `::numeric` sums under the statement's row
+    // rule and no longer carries the total or the days (the statement does),
+    // so a v2 entry is neither the same shape nor the same figures.
+    `counter:cogs:v3:${stableKey({
+      account: accountId,
       ids: [...storeIds].sort(),
       from: startDate,
       to: endDate,
@@ -392,9 +421,9 @@ export async function loadCogs(input: {
     () => foldCogsRows({ accountId, storeIds, startDate, endDate, plan }),
   )
 
-  const sales = await input.sales
+  const [sales, cost] = await Promise.all([input.sales, input.cost])
   const window = cogsWindow({
-    cost: fold.cost,
+    cost,
     sales,
     plan,
     categories: fold.categories,
@@ -402,10 +431,72 @@ export async function loadCogs(input: {
     unmappedLines: fold.unmappedLines,
   })
 
-  return { window, items: fold.items, byDay: fold.byDay }
+  return { window, items: fold.items }
 }
 
-/** The row read and the arithmetic over it — everything `sales` does not touch. */
+/**
+ * One menu category's food cost and line counts, as the grouped read returns
+ * it: the cost is a numeric sum sent as text and read with `Number()`, one
+ * rounding per category and nothing that depends on row order.
+ */
+export interface CogsCategoryRow {
+  category: string
+  /** `lineCost` on the category's food-cost rows: not UNMAPPED. */
+  cost: string
+  /** Lines (store-day-item rows) of every status. */
+  lines: number
+  /** Of those, UNMAPPED. */
+  unmapped: number
+  /** Of those, marked `partialCost`. */
+  partial: number
+}
+
+/**
+ * The category split and the line counts, under the statement's row rule
+ * (see the module note): one row per menu category, in a fixed order
+ * (category text compared bytewise). Exported for the tests' stand-in.
+ */
+export function cogsCategoriesSql(input: {
+  accountId: string
+  storeIds: string[]
+  first: string
+  last: string
+}): Prisma.Sql {
+  const { accountId, storeIds, first, last } = input
+  return Prisma.sql`
+    SELECT d."category" AS "category",
+           COALESCE(SUM(d."lineCost"::numeric) FILTER (WHERE d."status" <> 'UNMAPPED'), 0)::text AS "cost",
+           COUNT(*)::int AS "lines",
+           (COUNT(*) FILTER (WHERE d."status" = 'UNMAPPED'))::int AS "unmapped",
+           (COUNT(*) FILTER (WHERE d."partialCost"))::int AS "partial"
+    FROM "DailyCogsItem" d
+    JOIN "Store" s ON s."id" = d."storeId"
+    WHERE d."storeId" = ANY(${storeIds}::text[])
+      AND s."accountId" = ${accountId}
+      AND d."date" >= ${first}::date
+      AND d."date" <= ${last}::date
+      ${PACKAGING_IN_FOOD_COST ? Prisma.empty : Prisma.sql`AND d."category" <> ${PACKAGING_CATEGORY}`}
+    GROUP BY d."category"
+    ORDER BY d."category" COLLATE "C"`
+}
+
+/** The category rows, folded: pure, so the same rows give the same figures on every read. */
+export function foldCogsCategories(rows: CogsCategoryRow[]): {
+  categories: Array<{ category: string; cost: number }>
+  partialLines: number
+  unmappedLines: number
+} {
+  let partialLines = 0
+  let unmappedLines = 0
+  const categories = rows.map((r) => {
+    partialLines += Number(r.partial)
+    unmappedLines += Number(r.unmapped)
+    return { category: r.category, cost: Number(r.cost) }
+  })
+  return { categories, partialLines, unmappedLines }
+}
+
+/** The grouped reads and the folds over them — everything the statement does not carry. */
 async function foldCogsRows(input: {
   accountId: string
   storeIds: string[]
@@ -413,76 +504,35 @@ async function foldCogsRows(input: {
   endDate: Date
   plan: number | null
 }): Promise<{
-  cost: number
-  /** Raw per-category cost; `cogsWindow` derives each `share` from it. */
+  /** Raw per-category food cost; `cogsWindow` derives each `share` from it. */
   categories: Array<{ category: string; cost: number }>
   partialLines: number
   unmappedLines: number
   items: CogsItem[]
-  byDay: CogsDay[]
 }> {
   const { accountId, storeIds, startDate, endDate, plan } = input
 
-  const [rows, discounts] = await Promise.all([
-    prisma.dailyCogsItem.findMany({
-      // Packaging out of food cost (`food-cost-scope.ts`): the window total,
-      // the category split and the daily line all leave it out together.
-      where: { storeId: { in: storeIds }, date: { gte: startDate, lte: endDate }, ...FOOD_COST_ROWS },
-      select: {
-        // The discount share is per (store, item): one store's deal must not
-        // discount another store's sales (`item-economics.ts`).
-        storeId: true,
-        date: true,
-        itemName: true,
-        category: true,
-        recipeId: true,
-        salesRevenue: true,
-        lineCost: true,
-        qtySold: true,
-        status: true,
-        partialCost: true,
-        costSource: true,
-      },
-    }),
-    getItemDiscounts({ accountId, storeIds, startDate, endDate }),
+  const [categoryRows, economics] = await Promise.all([
+    // Whole days, as `@db.Date` reads them: the same days the statement's
+    // food line reads for these bounds (`dbDay`, never local getters).
+    prisma.$queryRaw<CogsCategoryRow[]>(
+      cogsCategoriesSql({
+        accountId,
+        storeIds,
+        first: startDate.toISOString().slice(0, 10),
+        last: endDate.toISOString().slice(0, 10),
+      }),
+    ),
+    // The item list is THE per-item owner (`item-economics.ts`), the same
+    // call Menu items, the menu pages and the assistant read: an item's food
+    // cost is its BOOKED cost over what it COLLECTED once the deals came off,
+    // COSTED rows only, summed there as exact numeric in a stated order. On
+    // the rung-up price a buy-one-get-one read half its real food cost and
+    // never reached this ranking. Packaging is not an item and is not listed.
+    getItemEconomics({ accountId, storeIds, startDate, endDate }),
   ])
 
-  let cost = 0
-  let partialLines = 0
-  let unmappedLines = 0
-  const categoryCost = new Map<string, number>()
-  const dayCost = new Map<string, number>()
-
-  for (const r of rows) {
-    cost += r.lineCost
-    if (r.partialCost) partialLines += 1
-    if (r.status === "UNMAPPED") unmappedLines += 1
-
-    categoryCost.set(r.category, (categoryCost.get(r.category) ?? 0) + r.lineCost)
-    // `dbDay`: a `@db.Date` column reads back as UTC midnight, so the ISO
-    // slice is the calendar day the row was written for. Never local getters
-    // here — west of Greenwich they name the previous day.
-    const day = r.date.toISOString().slice(0, 10)
-    dayCost.set(day, (dayCost.get(day) ?? 0) + r.lineCost)
-  }
-
-  const categories = [...categoryCost.entries()].map(([category, catCost]) => ({
-    category,
-    cost: catCost,
-  }))
-
-  // The item list is the shared per-item definition (`item-economics.ts`):
-  // an item's food cost is its BOOKED cost over what it COLLECTED once the
-  // deals came off, COSTED rows only. On the rung-up price a buy-one-get-one
-  // read half its real food cost and never reached this ranking; and an item
-  // that sold partly uncosted no longer has its percentage diluted by revenue
-  // nothing was costed against. Packaging is not an item and is not listed.
-  // The window totals above are untouched: they still fold every row.
-  const { items: economics } = foldItemEconomics(
-    rows.map((r) => ({ ...r, status: String(r.status), recipeId: r.recipeId ?? null })),
-    discounts,
-  )
-  const items = [...economics.values()].map((e) =>
+  const items = [...economics.items.values()].map((e) =>
     cogsItem({
       itemName: e.itemName,
       cost: e.costed?.cost ?? 0,
@@ -492,11 +542,7 @@ async function foldCogsRows(input: {
     }),
   )
 
-  const byDay: CogsDay[] = [...dayCost.entries()]
-    .map(([day, dCost]) => ({ day, cost: dCost }))
-    .sort((a, b) => a.day.localeCompare(b.day))
-
-  return { cost, categories, partialLines, unmappedLines, items, byDay }
+  return { ...foldCogsCategories(categoryRows), items }
 }
 
 /**

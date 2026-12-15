@@ -37,7 +37,7 @@ import type { OpportunityType } from "@/generated/prisma/client"
  * does keep an optional reason, which is the only signal the ranker gets that
  * it keeps surfacing something this owner will never do.
  */
-export interface DecisionRefInput {
+interface DecisionRefInput {
   storeId: string
   opportunityType: OpportunityType
   /** The GENERATOR's title, not the display one. See the note above. */

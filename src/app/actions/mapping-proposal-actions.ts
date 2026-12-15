@@ -24,9 +24,7 @@ import {
 } from "@/lib/mapping-proposals-core"
 
 export type {
-  ProposalComponent,
   ProposalPayload,
-  GenerateProposalsResult,
 } from "@/lib/mapping-proposals-core"
 
 export type MappingProposalView = {
@@ -74,7 +72,7 @@ export async function listMappingProposals(): Promise<MappingProposalView[]> {
   }))
 }
 
-export type AcceptProposalResult =
+type AcceptProposalResult =
   | { ok: true; recipeId: string }
   | { ok: false; error: "not_authenticated" | "not_found" | "not_pending" | "invalid_proposal" }
 

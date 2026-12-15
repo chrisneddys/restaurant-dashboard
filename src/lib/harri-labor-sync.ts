@@ -41,16 +41,16 @@ import {
   type HarriPositionsPayTypesResponse,
 } from "@/lib/harri"
 
-export type HarriSyncTrigger = "cron" | "manual" | "webhook" | "github-actions" | "internal"
+type HarriSyncTrigger = "cron" | "manual" | "webhook" | "github-actions" | "internal"
 
-export type RunHarriLaborSyncOpts = {
+type RunHarriLaborSyncOpts = {
   storeId: string
   startDate: Date
   endDate: Date
   triggeredBy: HarriSyncTrigger
 }
 
-export type HarriSyncResult = {
+type HarriSyncResult = {
   daysWritten: number
   positionsWritten: number
   alertsWritten: number
@@ -63,7 +63,7 @@ export type HarriSyncResult = {
 }
 
 /** @@unique([storeId, date]) */
-export const HARRI_DAILY_LABOR_UPSERT: ChangedUpsertSpec = {
+const HARRI_DAILY_LABOR_UPSERT: ChangedUpsertSpec = {
   table: "HarriDailyLabor",
   conflict: [
     { name: "storeId", type: "text" },
@@ -78,7 +78,7 @@ export const HARRI_DAILY_LABOR_UPSERT: ChangedUpsertSpec = {
 }
 
 /** @@unique([storeId, date, categoryCode, positionCode, payType]) */
-export const HARRI_POSITION_DAILY_UPSERT: ChangedUpsertSpec = {
+const HARRI_POSITION_DAILY_UPSERT: ChangedUpsertSpec = {
   table: "HarriPositionDaily",
   conflict: [
     { name: "storeId", type: "text" },
@@ -107,7 +107,7 @@ export const HARRI_POSITION_DAILY_UPSERT: ChangedUpsertSpec = {
  * fields; who/where (store, date, employee, position) are set on insert only,
  * exactly as the per-row upsert did.
  */
-export const HARRI_ALERT_UPSERT: ChangedUpsertSpec = {
+const HARRI_ALERT_UPSERT: ChangedUpsertSpec = {
   table: "HarriTimekeepingAlert",
   conflict: [{ name: "harriAlertId", type: "bigint" }],
   insertOnly: [

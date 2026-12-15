@@ -24,7 +24,7 @@ const cashPositionParams = z
   })
   .strict()
 
-export type CashPositionChatDay = {
+type CashPositionChatDay = {
   date: string
   predictedRevenue: number | null
   /** Null on a day with no revenue forecast — unknown, not a day of no sales. */
@@ -36,7 +36,7 @@ export type CashPositionChatDay = {
   cumulativeNet: number | null
 }
 
-export type CashPositionChatResult = {
+type CashPositionChatResult = {
   horizonDays: number
   blendedCommissionRate: number
   proRatedFixedDaily: number
@@ -108,7 +108,7 @@ const vendorReliabilityParams = z
   })
   .strict()
 
-export type VendorReliabilityChatRow = {
+type VendorReliabilityChatRow = {
   vendorName: string
   invoiceCount: number
   spend6mo: number
@@ -176,7 +176,7 @@ const channelMixParams = z
   })
   .strict()
 
-export type ChannelMixChatRow = {
+type ChannelMixChatRow = {
   platform: string
   isFirstParty: boolean
   grossSales: number
@@ -191,7 +191,7 @@ export type ChannelMixChatRow = {
   shareOfGross: number
 }
 
-export type ChannelMixChatResult = {
+type ChannelMixChatResult = {
   windowStart: string
   windowEnd: string
   totalGross: number
@@ -277,7 +277,7 @@ const wasteClusterParams = z
   })
   .strict()
 
-export type WasteClusterChatRow = {
+type WasteClusterChatRow = {
   storeId: string
   ingredientName: string
   defaultUnit: string

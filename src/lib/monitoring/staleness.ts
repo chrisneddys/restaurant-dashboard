@@ -44,7 +44,7 @@ import {
  * answer for event-driven work (invoices.email.sync writes nothing when no
  * invoice arrives) and for jobs that own no table (otter.stores).
  */
-export type JobDataOwnership =
+type JobDataOwnership =
   | { kind: "timestamp"; table: string; column: string; maxAgeMinutes: number }
   | { kind: "dateCoverage"; table: string; column: string; maxLagDays: number }
 
@@ -110,13 +110,13 @@ export type FreshnessReading = {
   dataAt: Date | null
 }
 
-export type StalenessProblem = {
+type StalenessProblem = {
   jobName: string
   reason: "overdue" | "stale-data"
   detail: string
 }
 
-export type StalenessVerdict = {
+type StalenessVerdict = {
   ok: boolean
   problems: StalenessProblem[]
   /** Non-failing observations, e.g. jobs that have never recorded a run. */

@@ -13,7 +13,7 @@ import type { MenuEngineeringData, MenuEngineeringRow, MenuQuadrant } from "@/ap
  */
 
 /** Names shown per group. */
-export const GROUP_NAMES = 3
+const GROUP_NAMES = 3
 
 export interface ProfitPlainGroup {
   key: MenuQuadrant

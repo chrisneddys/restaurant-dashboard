@@ -16,9 +16,9 @@ import { DOOR_WIPE_MS, greetingFor, useReducedMotion, welcomeHoldMs } from "@/co
  * plays before the dashboard opens.
  */
 
-export type SignupPhase = "idle" | "working" | "bad" | "good"
+type SignupPhase = "idle" | "working" | "bad" | "good"
 
-export const MIN_PASSWORD = 10
+const MIN_PASSWORD = 10
 
 /** 0 to 4. Under ten characters is 0 whatever else it has. */
 export function passwordStrength(v: string): number {

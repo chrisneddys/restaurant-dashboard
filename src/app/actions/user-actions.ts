@@ -16,7 +16,7 @@ function revalidateProfilePages() {
   revalidatePath("/m/more")
 }
 
-export type ActionResult =
+type ActionResult =
   | { success: true; error?: never }
   | { success?: never; error: string }
 

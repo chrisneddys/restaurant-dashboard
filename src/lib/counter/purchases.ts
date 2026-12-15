@@ -79,33 +79,6 @@ export function purchaseLineFilterSql(scope: PurchaseScope): Prisma.Sql {
     ${scope.to ? Prisma.sql`AND i."invoiceDate" <= ${scope.to}` : Prisma.empty}`
 }
 
-/**
- * The same rule as a Prisma `where` on `InvoiceLineItem`, for callers using
- * `aggregate`. Kept beside the SQL form so the two cannot drift.
- */
-export function purchaseLineWhere(scope: PurchaseScope): Prisma.InvoiceLineItemWhereInput {
-  const storeWhere: Prisma.InvoiceWhereInput =
-    scope.storeIds.length === 0
-      ? scope.allStores
-        ? { storeId: null }
-        : { id: { in: [] } }
-      : scope.allStores
-        ? { OR: [{ storeId: { in: scope.storeIds } }, { storeId: null }] }
-        : { storeId: { in: scope.storeIds } }
-  const dateWhere: Prisma.DateTimeNullableFilter = {}
-  if (scope.from) dateWhere.gte = scope.from
-  if (scope.to) dateWhere.lte = scope.to
-  return {
-    canonicalIngredientId: { not: null },
-    invoice: {
-      accountId: scope.accountId,
-      status: { not: "REJECTED" },
-      ...storeWhere,
-      ...(scope.from || scope.to ? { invoiceDate: dateWhere } : {}),
-    },
-  }
-}
-
 /** (a) Purchase spend by canonical ingredient. */
 export async function purchaseSpendByIngredient(
   scope: PurchaseScope,

@@ -27,7 +27,7 @@ const leadTimesParams = z
   })
   .strict()
 
-export type VendorLeadTimeChatRow = {
+type VendorLeadTimeChatRow = {
   vendorName: string
   medianLeadDays: number
   sampleSize: number

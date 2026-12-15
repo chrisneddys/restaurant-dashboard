@@ -19,7 +19,7 @@ import { checkCpuFigure, checkKey } from "@/lib/usage/usage-input"
  * write per call and one revalidate for each of the two pages.
  */
 
-export type UsageActResult = { ok: true } | { ok: false; error: string }
+type UsageActResult = { ok: true } | { ok: false; error: string }
 
 class Refused extends Error {}
 

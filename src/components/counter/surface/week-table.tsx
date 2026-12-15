@@ -131,7 +131,7 @@ export interface WeekRow {
   marginPct: number | null
 }
 
-export interface WeekTableProps {
+interface WeekTableProps {
   /** Oldest first, as `trailingWeeks` returns them. */
   weeks: WeekRow[]
   /** The range the page is currently reading — what the marker is looking for. */

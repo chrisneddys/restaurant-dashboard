@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { savedAccountRead } from "@/lib/cache/saved-account-read"
 import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, money, pct } from "@/lib/counter/format"
 import { isNonIngredientRow } from "@/lib/invoice-charges"
@@ -106,40 +107,51 @@ interface IngredientAuditData {
 
 /* ── Load ─────────────────────────────────────────────────────────────── */
 
-async function loadAudit(accountId: string): Promise<IngredientAuditData> {
-  const [decisions, counts, undone, canonicals, unmatched, sources] = await Promise.all([
-    prisma.ingredientMatchDecision.findMany({
-      where: { accountId },
-      orderBy: { createdAt: "desc" },
-      take: TABLE_ROWS,
-      select: {
-        createdAt: true,
-        layer: true,
-        status: true,
-        confidence: true,
-        vendorName: true,
-        productName: true,
-        linkedLineItemCount: true,
-        undoneAt: true,
-        canonicalIngredient: { select: { name: true } },
-      },
-    }),
-    prisma.$queryRaw<Array<{ status: string; n: bigint }>>`
-      SELECT status, COUNT(*) n FROM "IngredientMatchDecision"
-       WHERE "accountId" = ${accountId} GROUP BY 1`,
-    prisma.ingredientMatchDecision.count({
-      where: { accountId, undoneAt: { not: null } },
-    }),
-    prisma.$queryRaw<
-      Array<{
-        name: string
-        skus: bigint
-        recipes: bigint
-        spellings: bigint
-        lines: bigint
-        spend: number | null
-      }>
-    >`
+/**
+ * The account's catalogue facts: what each canonical holds, the lines no
+ * canonical holds, and every line by how it was matched. Plain JSON (numbers,
+ * strings, null), so it survives a trip through Redis unchanged.
+ */
+interface CatalogueFacts {
+  canonicals: CanonicalRow[]
+  unmatched: UnmatchedRow[]
+  sources: SourceRow[]
+}
+
+/**
+ * Bump when `CatalogueFacts` changes shape or meaning, so a deploy never reads
+ * a payload the old code saved. (The build id in the key covers a deploy too;
+ * this is the belt to its braces for local and preview runs.)
+ */
+const CATALOGUE_SAVE = "monitoring-ingredient-audit:catalogue:v1"
+
+/**
+ * Saved under the global generation (`savedAccountRead`). Every table these
+ * three read — `CanonicalIngredient`, `IngredientSkuMatch`, `Recipe`,
+ * `RecipeIngredient`, `Invoice`, `InvoiceLineItem` — is in `FIGURE_MODELS`,
+ * and every writer of them goes through the app's Prisma client outside
+ * `withScopedWrites` (the invoice email sync, the matcher, the mapping and
+ * recipe actions), so each write moves the generation and the next view reads
+ * fresh. The scoped writers (Otter hourly, Harri, the COGS sweep, screens)
+ * touch none of them; the Python ML job touches none of them. A script on its
+ * own `PrismaClient` would move nothing: `SAVED_ACCOUNT_TTL` caps that.
+ *
+ * `IngredientMatchDecision` is NOT in `FIGURE_MODELS` (its writers move no
+ * version), so the decision reads stay live in `loadAudit` below.
+ */
+function loadCatalogue(accountId: string): Promise<CatalogueFacts> {
+  return savedAccountRead(CATALOGUE_SAVE, accountId, async () => {
+    const [canonicals, unmatched, sources] = await Promise.all([
+      prisma.$queryRaw<
+        Array<{
+          name: string
+          skus: bigint
+          recipes: bigint
+          spellings: bigint
+          lines: bigint
+          spend: number | null
+        }>
+      >`
       -- Scoping the outer row is not enough: every subquery correlates on
       -- canonicalIngredientId alone, and no foreign key makes a link stay
       -- inside one account. A row another account attached to our canonical
@@ -168,19 +180,19 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
                   AND i."accountId" = c."accountId") spend
       FROM "CanonicalIngredient" c
       WHERE c."accountId" = ${accountId}`,
-    prisma.invoiceLineItem.findMany({
-      // InvoiceLineItem carries no account column; the boundary is its
-      // invoice, the same path `adapters/ingredient.ts` takes.
-      where: { canonicalIngredientId: null, invoice: { accountId } },
-      orderBy: { extendedPrice: "desc" },
-      select: {
-        sku: true,
-        productName: true,
-        extendedPrice: true,
-        invoice: { select: { vendorName: true } },
-      },
-    }),
-    prisma.$queryRaw<Array<{ source: string; lines: bigint; spend: number | null }>>`
+      prisma.invoiceLineItem.findMany({
+        // InvoiceLineItem carries no account column; the boundary is its
+        // invoice, the same path `adapters/ingredient.ts` takes.
+        where: { canonicalIngredientId: null, invoice: { accountId } },
+        orderBy: { extendedPrice: "desc" },
+        select: {
+          sku: true,
+          productName: true,
+          extendedPrice: true,
+          invoice: { select: { vendorName: true } },
+        },
+      }),
+      prisma.$queryRaw<Array<{ source: string; lines: bigint; spend: number | null }>>`
       SELECT COALESCE(li."matchSource", '(unmatched)') source,
              COUNT(*) lines,
              SUM(li."extendedPrice") spend
@@ -188,17 +200,62 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
        JOIN "Invoice" i ON i.id = li."invoiceId"
        WHERE i."accountId" = ${accountId}
        GROUP BY 1 ORDER BY lines DESC`,
+    ])
+    return {
+      canonicals: canonicals.map((c) => ({
+        name: c.name,
+        skus: Number(c.skus),
+        recipes: Number(c.recipes),
+        spellings: Number(c.spellings),
+        lines: Number(c.lines),
+        spend: Number(c.spend ?? 0),
+        charge: isNonIngredientRow(c.name) || /surcharge|pallet charge|sales tax/i.test(c.name),
+      })),
+      unmatched: unmatched.map((u) => ({
+        vendor: u.invoice.vendorName ?? "—",
+        sku: u.sku,
+        productName: u.productName,
+        spend: u.extendedPrice,
+        charge: isNonIngredientRow(u.productName),
+      })),
+      sources: sources.map((s) => ({
+        source: s.source,
+        lines: Number(s.lines),
+        spend: Number(s.spend ?? 0),
+      })),
+    }
+  })
+}
+
+async function loadAudit(accountId: string): Promise<IngredientAuditData> {
+  const [decisions, counts, catalogue] = await Promise.all([
+    prisma.ingredientMatchDecision.findMany({
+      where: { accountId },
+      orderBy: { createdAt: "desc" },
+      take: TABLE_ROWS,
+      select: {
+        createdAt: true,
+        layer: true,
+        status: true,
+        confidence: true,
+        vendorName: true,
+        productName: true,
+        linkedLineItemCount: true,
+        undoneAt: true,
+        canonicalIngredient: { select: { name: true } },
+      },
+    }),
+    // The count per status and the count undone, in one pass: every row has
+    // a status, so the undone rows summed over the status groups are exactly
+    // the account's undone rows (what a separate `count` read used to say).
+    prisma.$queryRaw<Array<{ status: string; n: bigint; undone: bigint }>>`
+      SELECT status, COUNT(*) n, COUNT(*) FILTER (WHERE "undoneAt" IS NOT NULL) undone
+        FROM "IngredientMatchDecision"
+       WHERE "accountId" = ${accountId} GROUP BY 1`,
+    loadCatalogue(accountId),
   ])
 
-  const allCanonicals: CanonicalRow[] = canonicals.map((c) => ({
-    name: c.name,
-    skus: Number(c.skus),
-    recipes: Number(c.recipes),
-    spellings: Number(c.spellings),
-    lines: Number(c.lines),
-    spend: Number(c.spend ?? 0),
-    charge: isNonIngredientRow(c.name) || /surcharge|pallet charge|sales tax/i.test(c.name),
-  }))
+  const allCanonicals = catalogue.canonicals
 
   return {
     decisions: decisions.map((d) => ({
@@ -213,7 +270,7 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
       undone: d.undoneAt !== null,
     })),
     decisionCounts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
-    undoneCount: undone,
+    undoneCount: counts.reduce((t, c) => t + Number(c.undone), 0),
     canonicals: allCanonicals
       .filter((c) => !c.charge)
       .sort((a, b) => b.spellings - a.spellings)
@@ -221,18 +278,8 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
     canonicalTotal: allCanonicals.length,
     noRecipe: allCanonicals.filter((c) => c.recipes === 0).length,
     chargeCanonicals: allCanonicals.filter((c) => c.charge),
-    unmatched: unmatched.map((u) => ({
-      vendor: u.invoice.vendorName ?? "—",
-      sku: u.sku,
-      productName: u.productName,
-      spend: u.extendedPrice,
-      charge: isNonIngredientRow(u.productName),
-    })),
-    sources: sources.map((s) => ({
-      source: s.source,
-      lines: Number(s.lines),
-      spend: Number(s.spend ?? 0),
-    })),
+    unmatched: catalogue.unmatched,
+    sources: catalogue.sources,
   }
 }
 

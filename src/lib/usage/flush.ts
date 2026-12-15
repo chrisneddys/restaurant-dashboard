@@ -99,7 +99,3 @@ export function installShutdownFlush(): void {
   })
 }
 
-export function resetFlushForTest(): void {
-  flushing = false
-  shutdownInstalled = false
-}

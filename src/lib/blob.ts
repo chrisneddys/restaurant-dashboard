@@ -17,7 +17,7 @@ export type InvoicePdfUpload = {
   uploadedAt: Date
 }
 
-export type InvoicePdfFetch = {
+type InvoicePdfFetch = {
   statusCode: number
   stream: ReadableStream<Uint8Array>
 }
@@ -146,15 +146,15 @@ const PRODUCT_PHOTO_CONTENT_TYPES = {
   "image/webp": "webp",
 } as const
 
-export type ProductPhotoContentType = keyof typeof PRODUCT_PHOTO_CONTENT_TYPES
+type ProductPhotoContentType = keyof typeof PRODUCT_PHOTO_CONTENT_TYPES
 
-export type ProductPhotoUpload = {
+type ProductPhotoUpload = {
   pathname: string
   size: number
   uploadedAt: Date
 }
 
-export type ProductPhotoFetch = {
+type ProductPhotoFetch = {
   statusCode: number
   stream: ReadableStream<Uint8Array>
   contentType: string | null

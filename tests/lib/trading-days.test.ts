@@ -7,57 +7,16 @@
 import { describe, it, expect } from "vitest"
 import {
   tradingDayKey,
-  tradedDaysByStore,
   tradingDaysIn,
   trailingTradingDayQtys,
   tradingRate,
 } from "@/lib/trading-days"
-
-const read = (r: { storeId: string; date: Date; qty: number }) => ({
-  storeId: r.storeId,
-  date: r.date,
-  soldSomething: r.qty > 0,
-})
 
 const at = (key: string) => new Date(`${key}T00:00:00Z`)
 
 describe("tradingDayKey", () => {
   it("is the business date, not a local rendering of it", () => {
     expect(tradingDayKey(at("2026-04-15"))).toBe("2026-04-15")
-  })
-})
-
-describe("tradedDaysByStore", () => {
-  it("keeps one set per store", () => {
-    const out = tradedDaysByStore(
-      [
-        { storeId: "s1", date: at("2026-04-15"), qty: 3 },
-        { storeId: "s1", date: at("2026-04-16"), qty: 1 },
-        { storeId: "s2", date: at("2026-04-15"), qty: 2 },
-      ],
-      read,
-    )
-    expect([...out.get("s1")!].sort()).toEqual(["2026-04-15", "2026-04-16"])
-    expect([...out.get("s2")!]).toEqual(["2026-04-15"])
-  })
-
-  it("a published row that sold nothing is not evidence the doors were open", () => {
-    const out = tradedDaysByStore(
-      [{ storeId: "s1", date: at("2026-04-15"), qty: 0 }],
-      read,
-    )
-    expect(out.get("s1")).toBeUndefined()
-  })
-
-  it("counts a day once however many items sold on it", () => {
-    const out = tradedDaysByStore(
-      [
-        { storeId: "s1", date: at("2026-04-15"), qty: 3 },
-        { storeId: "s1", date: at("2026-04-15"), qty: 9 },
-      ],
-      read,
-    )
-    expect(out.get("s1")!.size).toBe(1)
   })
 })
 

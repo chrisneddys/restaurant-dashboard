@@ -111,7 +111,7 @@ function fail(err: unknown): ActionResult {
 }
 
 /** The saved rows' ids, in the order sent, so the editor can swap its temporary ids for real ones. */
-export type SavedChecklistIds = Array<{ id: string; items: string[] }>
+type SavedChecklistIds = Array<{ id: string; items: string[] }>
 
 export async function saveChecklist(
   raw: z.input<typeof ChecklistInput>,

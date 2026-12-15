@@ -61,11 +61,11 @@ export interface ChangedUpsertSpec {
 export type UpsertRow = Record<string, unknown>
 
 /** Anything that can run `$executeRaw` — the client or a transaction client. */
-export type RawExecutor = {
+type RawExecutor = {
   $executeRaw: (query: Prisma.Sql) => Prisma.PrismaPromise<number>
 }
 
-export const DEFAULT_UPSERT_CHUNK = 1000
+const DEFAULT_UPSERT_CHUNK = 1000
 
 const CAST: Record<SqlColumnType, string> = {
   text: "text",

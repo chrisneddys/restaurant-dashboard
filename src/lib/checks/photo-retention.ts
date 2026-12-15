@@ -7,7 +7,7 @@ const BATCH = 500
 // pass over a backlog, which the next nights finish.
 const MAX_BATCHES = 10
 
-export type PhotoPurgeOutcome = {
+type PhotoPurgeOutcome = {
   accountId: string
   keepDays: number
   /** Photos deleted and stamped this run. */

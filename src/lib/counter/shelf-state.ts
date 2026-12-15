@@ -52,7 +52,7 @@ export type ShelfState = (typeof SHELF_STATES)[number]
 /** The draft order's reading of an item (`StockRow.status`). */
 export type ShelfFlow = "now" | "soon" | "ok" | "unknown"
 
-export interface ShelfStateInput {
+interface ShelfStateInput {
   /**
    * The item's latest finished count line: the total counted, in recipe units,
    * and whether a box with something in it had no size (the saved line is then

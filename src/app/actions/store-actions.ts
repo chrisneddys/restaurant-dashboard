@@ -4,34 +4,7 @@
 
 export {
   createStore,
-  getStores,
-  getStoreById,
   updateStore,
   deleteStore,
 } from "./store/crud-actions"
 
-export {
-  getMenuCategoryAnalytics,
-  getProductMixData,
-} from "./store/menu-analytics-actions"
-
-export { getOrderPatterns } from "./store/order-patterns-actions"
-
-export {
-  getAllStoresPnL,
-  recomputeCogsForStore,
-} from "./store/pnl-actions"
-
-export {
-  createStoreFixedExpense,
-  updateStoreFixedExpense,
-  deleteStoreFixedExpense,
-} from "./store/fixed-expense-actions"
-
-export type { StoreFixedExpenseDTO } from "./store/fixed-expense-actions"
-
-export type {
-  PnLMover,
-  StorePnLResult,
-  AllStoresPnLResult,
-} from "./store/pnl-types"

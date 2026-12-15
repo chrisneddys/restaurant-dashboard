@@ -12,7 +12,7 @@ import { parsePending } from "@/lib/usage/rollup"
 import { SERVICES } from "@/lib/usage/service-list"
 import type { SectionData } from "@/lib/counter/section-data"
 import { mapReady } from "@/lib/counter/section-data"
-import { awaitSections, classify, guardSection, type StreamedSections } from "./types"
+import { classify, guardSection, type StreamedSections } from "./types"
 
 /**
  * Usage: how close each service is to its limit, what each part of the app
@@ -43,7 +43,7 @@ import { awaitSections, classify, guardSection, type StreamedSections } from "./
 
 /* ── Words ────────────────────────────────────────────────────────────── */
 
-export const SOURCE_ORDER = ["tv", "dashboard", "phone", "crew", "sync", "ask"] as const
+const SOURCE_ORDER = ["tv", "dashboard", "phone", "crew", "sync", "ask"] as const
 type Src = (typeof SOURCE_ORDER)[number]
 
 const SOURCE_NAME: Record<string, string> = {
@@ -126,7 +126,7 @@ interface UsageData {
 }
 
 /** Waiting flushes read per page view: the newest ones, in one command. */
-export const PENDING_READ = 1000
+const PENDING_READ = 1000
 
 async function loadUsage(now = new Date()): Promise<UsageData> {
   const today = storeDay(now)
@@ -598,7 +598,7 @@ function summaryOf(d: UsageData): UsageSummary {
 
 /* ── Sources ──────────────────────────────────────────────────────────── */
 
-export interface UsageSourceCard {
+interface UsageSourceCard {
   key: string
   name: string
   how: string
@@ -973,10 +973,4 @@ export function getUsageSectionPromises(): StreamedSections<UsageSections> {
   }
 }
 
-export async function getUsageSections(): Promise<UsageSections> {
-  return awaitSections(getUsageSectionPromises())
-}
-
-/** For tests: the pure views over a loaded snapshot. */
-export const usageViews = { headOf, summaryOf, sourcesOf, servicesOf, liveOf, daysOf, loadUsage }
 export type { UsageData }

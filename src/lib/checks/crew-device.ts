@@ -6,7 +6,7 @@ import type { NextRequest, NextResponse } from "next/server"
  * a phone that drops it just gets a new one, and the per-address ceilings
  * still hold.
  */
-export const DEVICE_COOKIE = "crew_dev"
+const DEVICE_COOKIE = "crew_dev"
 const DEVICE_ID = /^[0-9a-f-]{36}$/
 
 export function readDevice(request: NextRequest): { id: string; isNew: boolean } {

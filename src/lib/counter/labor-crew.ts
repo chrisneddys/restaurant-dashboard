@@ -70,9 +70,9 @@ const MISSED = new Set<string>([...MISSED_CLOCK_IN_CODES, ...MISSED_CLOCK_OUT_CO
 const LATE_IN = new Set(["LATE_CLOCK_IN"])
 
 /** Scheduled hours in one week past which a person is flagged. */
-export const OVERTIME_WEEK_HOURS = 40
+const OVERTIME_WEEK_HOURS = 40
 /** How many people the tab lists before it says how many more there are. */
-export const PEOPLE_SHOWN = 40
+const PEOPLE_SHOWN = 40
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const hoursWord = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} h`

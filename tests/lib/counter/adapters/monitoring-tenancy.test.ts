@@ -26,10 +26,18 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { getPeopleSections, getActivitySections } from "@/lib/counter/adapters/monitoring-people"
-import { getAuditSections } from "@/lib/counter/adapters/monitoring-ingredients"
-import { getMlSections } from "@/lib/counter/adapters/monitoring-ml"
-import { getCostsSections } from "@/lib/counter/adapters/monitoring-tabs"
+import { getPeopleSectionPromises, getActivitySectionPromises } from "@/lib/counter/adapters/monitoring-people"
+import { getAuditSectionPromises } from "@/lib/counter/adapters/monitoring-ingredients"
+import { getMlSectionPromises } from "@/lib/counter/adapters/monitoring-ml"
+import { getCostsSectionPromises } from "@/lib/counter/adapters/monitoring-tabs"
+import { awaitSections } from "@/lib/counter/adapters/types"
+
+type Input = { accountId: string }
+const getPeopleSections = (i: Input) => awaitSections(getPeopleSectionPromises(i))
+const getActivitySections = (i: Input) => awaitSections(getActivitySectionPromises(i))
+const getAuditSections = (i: Input) => awaitSections(getAuditSectionPromises(i))
+const getMlSections = (i: Input) => awaitSections(getMlSectionPromises(i))
+const getCostsSections = (i: Input) => awaitSections(getCostsSectionPromises(i))
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
@@ -121,8 +129,11 @@ describe("monitoring · ingredient audit tab", () => {
 
     expect(asMock(prisma.ingredientMatchDecision.findMany).mock.calls[0][0].where)
       .toMatchObject({ accountId: OURS })
-    expect(asMock(prisma.ingredientMatchDecision.count).mock.calls[0][0].where)
-      .toMatchObject({ accountId: OURS })
+    // The per-status counts and the undone count are one statement now.
+    const counts = statementsMentioning("IngredientMatchDecision")
+    expect(counts.length).toBe(1)
+    expect(counts[0].sql).toMatch(/"accountId" =/)
+    expect(counts[0].params).toContain(OURS)
   })
 
   it("reaches InvoiceLineItem's account through its invoice", async () => {

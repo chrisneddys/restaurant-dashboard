@@ -49,7 +49,7 @@ import type { ProductUsageSections } from "@/lib/counter/adapters/product-usage"
  * hold those figures. Declining a section is only honest if the reader can
  * still get to what it would have said.
  */
-export type CounterUsageSections = SectionSources<ProductUsageSections>
+type CounterUsageSections = SectionSources<ProductUsageSections>
 
 const VARIANCE_COLUMNS: Column[] = [
   { key: "ingredient", label: "Ingredient" },

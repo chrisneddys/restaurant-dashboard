@@ -44,14 +44,14 @@ import {
  * writes.
  */
 
-export type RecipeLineForValidation = {
+type RecipeLineForValidation = {
   canonicalIngredientId?: string | null
   componentRecipeId?: string | null
   quantity: number
   unit: string
 }
 
-export type RecipeShapeForValidation = {
+type RecipeShapeForValidation = {
   /** Omitted on a lines-only save; validated when present. */
   servingSize?: number
   yieldUnit?: string | null
@@ -91,7 +91,7 @@ const fail = (message: string): never => {
 }
 
 /** "lb, oz, kg or g" — the units an owner may pick, written as a sentence. */
-export function listUnits(units: readonly string[]): string {
+function listUnits(units: readonly string[]): string {
   if (units.length === 0) return "no unit we recognise"
   if (units.length === 1) return units[0]
   return `${units.slice(0, -1).join(", ")} or ${units[units.length - 1]}`

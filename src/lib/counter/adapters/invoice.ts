@@ -3,7 +3,6 @@ import { isFeeRow, tieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { bytes, count, money, pct, plural, pluralWord, titleCase, unitCost } from "@/lib/counter/format"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -65,7 +64,7 @@ export interface InvoiceHead {
  * the printed subtotal (`headOf`) and the vendor's own subject line
  * (`subjectLineCount`).
  */
-export interface InvoiceCustody {
+interface InvoiceCustody {
   /**
    * Rows in the stored raw extraction. Null when none is stored, or when the
    * stored string will not parse into a `lineItems` array — in which case
@@ -168,7 +167,7 @@ export interface InvoiceSections {
   panels: SectionData<InvoicePanels>
 }
 
-export interface InvoiceInput {
+interface InvoiceInput {
   invoiceId: string
   accountId: string
 }
@@ -1102,6 +1101,3 @@ export function getInvoiceSectionPromises(
   }
 }
 
-export async function getInvoiceSections(input: InvoiceInput): Promise<InvoiceSections> {
-  return awaitSections(getInvoiceSectionPromises(input))
-}

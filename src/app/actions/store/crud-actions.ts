@@ -135,28 +135,6 @@ export async function getStores() {
   }
 }
 
-export async function getStoreById(storeId: string) {
-  try {
-    const session = await getSession()
-
-    if (!session?.user) {
-      return null
-    }
-
-    const store = await prisma.store.findFirst({
-      where: {
-        id: storeId,
-        accountId: session.user.accountId,
-      },
-    })
-
-    return store
-  } catch (error) {
-    console.error("Get store by ID error:", error)
-    return null
-  }
-}
-
 export async function updateStore(storeId: string, formData: FormData) {
   try {
     const session = await getSession()

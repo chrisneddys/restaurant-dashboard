@@ -69,12 +69,12 @@ function toBlob(c: HTMLCanvasElement, type: string, quality?: number): Promise<B
  * `fhd` is a lossless PNG at most 1920 x 1080, for TVs that draw at that size
  * (every Samsung app does, even on a 4K panel); null when the picture is no bigger.
  */
-export type Prepared = { blob: Blob; width: number; height: number; thumb: Blob | null; original: File | null; fhd: Blob | null }
+type Prepared = { blob: Blob; width: number; height: number; thumb: Blob | null; original: File | null; fhd: Blob | null }
 
 const FHD_W = 1920
 const FHD_H = 1080
 
-export async function prepareUpload(file: File): Promise<Prepared> {
+async function prepareUpload(file: File): Promise<Prepared> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("use a JPG, PNG or WebP picture")
   const src = await decode(file)
   const { w, h } = sizeOf(src)

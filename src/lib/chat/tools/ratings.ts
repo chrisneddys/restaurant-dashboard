@@ -62,7 +62,7 @@ const params = z
   })
   .strict()
 
-export type RatingsSummaryRow = {
+type RatingsSummaryRow = {
   count: number
   /** Mean star rating, or null when the range holds no reviews. */
   average: number | null
@@ -86,7 +86,7 @@ export type RatingsSummaryRow = {
   byStore: Array<{ storeName: string; count: number; average: number }>
 }
 
-export type RatingsReviewRow = {
+type RatingsReviewRow = {
   rating: number
   reviewText: string | null
   platform: string
@@ -96,7 +96,7 @@ export type RatingsReviewRow = {
   orderItems: string[]
 }
 
-export type RatingsResult =
+type RatingsResult =
   | { view: "summary"; summary: RatingsSummaryRow }
   | { view: "reviews"; reviews: RatingsReviewRow[] }
 

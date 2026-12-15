@@ -32,7 +32,7 @@ import { MixPlainView } from "./mix-plain-ui"
  * margin change was the mix" — see the adapter, which also says why the order
  * of its lines is a choice rather than an identity.
  */
-export type CounterProductMixSections = SectionSources<ProductMixSections>
+type CounterProductMixSections = SectionSources<ProductMixSections>
 
 const MIX_COLUMNS: Column[] = [
   { key: "item", label: "Item" },

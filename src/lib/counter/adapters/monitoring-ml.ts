@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { EVENTS_NOT_CONNECTED, EVENTS_PROVIDER, eventsFeedConnected } from "@/lib/monitoring/events-feed"
 import type { MonitoringInput } from "@/lib/counter/adapters/monitoring"
 import { count, money, pct } from "@/lib/counter/format"
@@ -143,14 +144,56 @@ async function loadMl(accountId: string): Promise<MlData> {
   // Every ML table below is keyed on a store rather than an account, so the
   // account's stores are resolved once and the queries filter on them.
   // `OperatorGateDailyVerdict` and `ExternalSignalSyncRun` are not: they
-  // record the deployment's own health and stay global.
-  const stores = await prisma.store.findMany({
-    where: { accountId },
-    select: { id: true },
-  })
+  // record the deployment's own health and stay global, so they start now
+  // rather than after the stores.
+  //
+  // The stores come from `getAccountStoreRows`, the request's one `Store`
+  // read: the Counter layout (desk and phone) already asks it for the same
+  // account through `getStores`, so this is no query of its own. Every store,
+  // active or not, exactly as the `where: { accountId }` read here was.
+  //
+  // Nothing here is saved: these tables are written by the Python job outside
+  // Prisma, which moves no version, and this page exists to show them now.
+  //
+  // Each is turned into a plain promise here, which starts it exactly once:
+  // a Prisma query does not run until it is awaited.
+  const gatesP = Promise.resolve(prisma.$queryRaw<Array<{ gateName: string; n: bigint; passed: bigint }>>`
+      SELECT "gateName", COUNT(*) n, SUM(CASE WHEN passed THEN 1 ELSE 0 END) passed
+      FROM "OperatorGateDailyVerdict"
+      WHERE "verdictDate" > CURRENT_DATE - ${GATE_DAYS}::int
+      GROUP BY 1 ORDER BY 1`)
+  const gateLastP = Promise.resolve(prisma.$queryRaw<Array<{ gateName: string; passed: boolean; detail: string | null }>>`
+      SELECT DISTINCT ON ("gateName") "gateName", passed, detail
+      FROM "OperatorGateDailyVerdict"
+      ORDER BY "gateName", "verdictDate" DESC`)
+  const signalsP = Promise.resolve(prisma.$queryRaw<
+      Array<{
+        provider: string
+        runs: bigint
+        failures: bigint
+        rowsWritten: bigint | null
+        lastAt: Date | null
+        lastOkAt: Date | null
+        lastError: string | null
+      }>
+    >`
+      SELECT provider,
+             COUNT(*) runs,
+             SUM(CASE WHEN status <> 'SUCCESS' THEN 1 ELSE 0 END) failures,
+             SUM("rowsWritten") "rowsWritten",
+             MAX("startedAt") "lastAt",
+             MAX("startedAt") FILTER (WHERE status = 'SUCCESS') "lastOkAt",
+             (ARRAY_AGG(error ORDER BY "startedAt" DESC) FILTER (WHERE error IS NOT NULL))[1] "lastError"
+      FROM "ExternalSignalSyncRun"
+      GROUP BY 1 ORDER BY 1`)
+  // Handled now and rethrown at the await below, so a failure while the
+  // stores are still loading is not an unhandled rejection.
+  for (const p of [gatesP, gateLastP, signalsP]) p.catch(() => {})
+
+  const stores = await getAccountStoreRows(accountId)
   const storeIds = stores.map((s) => s.id)
 
-  const [agg, newest, gates, gateLast, runs, days, pending, lastRun, signals] = await Promise.all([
+  const [agg, newest, gates, gateLast, runs, days, pending, signals] = await Promise.all([
     prisma.$queryRaw<
       Array<{ target: string; n: bigint; wins: bigint; wape: number | null; base: number | null; cov: number | null }>
     >`
@@ -191,15 +234,8 @@ async function loadMl(accountId: string): Promise<MlData> {
       FROM "MlForecastEvaluation"
       WHERE "storeId" = ANY(${storeIds}::text[])
       ORDER BY target, "computedAt" DESC`,
-    prisma.$queryRaw<Array<{ gateName: string; n: bigint; passed: bigint }>>`
-      SELECT "gateName", COUNT(*) n, SUM(CASE WHEN passed THEN 1 ELSE 0 END) passed
-      FROM "OperatorGateDailyVerdict"
-      WHERE "verdictDate" > CURRENT_DATE - ${GATE_DAYS}::int
-      GROUP BY 1 ORDER BY 1`,
-    prisma.$queryRaw<Array<{ gateName: string; passed: boolean; detail: string | null }>>`
-      SELECT DISTINCT ON ("gateName") "gateName", passed, detail
-      FROM "OperatorGateDailyVerdict"
-      ORDER BY "gateName", "verdictDate" DESC`,
+    gatesP,
+    gateLastP,
     prisma.mlTrainingRun.findMany({
       // `scope` holds the store id the run trained on — MlTrainingRun has no
       // account column of its own, so the boundary is the store's.
@@ -245,32 +281,24 @@ async function loadMl(accountId: string): Promise<MlData> {
       WHERE "storeId" = ANY(${storeIds}::text[])
         AND "hourBucket" = 0
         AND "forecastDate" >= (NOW() AT TIME ZONE 'America/Los_Angeles')::date`,
-    prisma.mlTrainingRun.findFirst({
-      where: { status: "SUCCEEDED", scope: { in: storeIds } },
-      orderBy: { startedAt: "desc" },
-      select: { startedAt: true },
-    }),
-    prisma.$queryRaw<
-      Array<{
-        provider: string
-        runs: bigint
-        failures: bigint
-        rowsWritten: bigint | null
-        lastAt: Date | null
-        lastOkAt: Date | null
-        lastError: string | null
-      }>
-    >`
-      SELECT provider,
-             COUNT(*) runs,
-             SUM(CASE WHEN status <> 'SUCCESS' THEN 1 ELSE 0 END) failures,
-             SUM("rowsWritten") "rowsWritten",
-             MAX("startedAt") "lastAt",
-             MAX("startedAt") FILTER (WHERE status = 'SUCCESS') "lastOkAt",
-             (ARRAY_AGG(error ORDER BY "startedAt" DESC) FILTER (WHERE error IS NOT NULL))[1] "lastError"
-      FROM "ExternalSignalSyncRun"
-      GROUP BY 1 ORDER BY 1`,
+    signalsP,
   ])
+
+  // The newest successful run. When one is among the newest `RUN_ROWS` runs
+  // (the usual case) the newest of those is it — any newer success would be
+  // in that list too — so it is read off the list; only when the list holds
+  // no success is it asked for on its own. Only `startedAt` is used, so a tie
+  // on it cannot change the answer.
+  const lastRunAt =
+    runs.find((r) => String(r.status) === "SUCCEEDED")?.startedAt ??
+    (
+      await prisma.mlTrainingRun.findFirst({
+        where: { status: "SUCCEEDED", scope: { in: storeIds } },
+        orderBy: { startedAt: "desc" },
+        select: { startedAt: true },
+      })
+    )?.startedAt ??
+    null
 
   const byTarget = new Map(agg.map((r) => [r.target, r]))
   const byNewest = new Map(newest.map((r) => [r.target, r]))
@@ -331,7 +359,7 @@ async function loadMl(accountId: string): Promise<MlData> {
       }))
       .reverse(),
     pendingDays: Number(pending[0]?.n ?? 0),
-    lastRunAt: lastRun?.startedAt ?? null,
+    lastRunAt,
   }
 }
 

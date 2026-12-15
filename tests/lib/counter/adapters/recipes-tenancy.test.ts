@@ -58,8 +58,10 @@ describe("recipes adapter · partial-cost scan store scope", () => {
 
     const calls = asMock(prisma.$queryRaw).mock.calls
     const partialCall = calls.find((c) => {
+      // A tagged template; `getItemEconomics`' grouped sum (a `Prisma.sql`
+      // object, which also names partialCost) is not the scan.
       const strings = c[0] as TemplateStringsArray
-      return strings.join(" ").includes("partialCost")
+      return Array.isArray(strings) && strings.join(" ").includes("partialCost")
     })
     expect(partialCall).toBeDefined()
     const values = partialCall!.slice(1)
@@ -88,8 +90,10 @@ describe("recipes adapter · partial-cost scan store scope", () => {
     // partial-cost scan at all.
     const calls = asMock(prisma.$queryRaw).mock.calls
     const partialCall = calls.find((c) => {
+      // A tagged template; `getItemEconomics`' grouped sum (a `Prisma.sql`
+      // object, which also names partialCost) is not the scan.
       const strings = c[0] as TemplateStringsArray
-      return strings.join(" ").includes("partialCost")
+      return Array.isArray(strings) && strings.join(" ").includes("partialCost")
     })
     expect(partialCall).toBeUndefined()
   })
@@ -104,8 +108,8 @@ describe("recipes adapter · partial-cost scan store scope", () => {
     })
     await sections.headline
 
-    const partialCall = asMock(prisma.$queryRaw).mock.calls.find((c) =>
-      (c[0] as TemplateStringsArray).join(" ").includes("partialCost"),
+    const partialCall = asMock(prisma.$queryRaw).mock.calls.find(
+      (c) => Array.isArray(c[0]) && (c[0] as unknown as TemplateStringsArray).join(" ").includes("partialCost"),
     )
     expect(partialCall).toBeDefined()
     const text = (partialCall![0] as TemplateStringsArray).join("?")

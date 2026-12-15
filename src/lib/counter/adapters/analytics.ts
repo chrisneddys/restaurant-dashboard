@@ -58,7 +58,6 @@ import {
 } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -143,10 +142,10 @@ import type { FigureProps, MoneyLine } from "@/components/counter"
 /* ── The shapes the pages' primitives render ──────────────────────────── */
 
 /** One strip cell, exactly `Figure`'s props — the same alias the Overview and the P&L use. */
-export type StripCell = FigureProps
+type StripCell = FigureProps
 
 /** A chart, as `chart-geometry` specifies it. `fmt` is the page's — a function cannot cross the RSC boundary. */
-export type ChartData = ChartSpec
+type ChartData = ChartSpec
 
 /**
  * The group strip, on both surfaces.
@@ -257,7 +256,7 @@ export interface ServiceSection {
   meta: string
 }
 
-export interface AnalyticsSectionsInput {
+interface AnalyticsSectionsInput {
   range: DateRange
   /** `null` = every store on the account. */
   storeId: string | null
@@ -1440,17 +1439,6 @@ export function getAnalyticsSectionPromises(
   }
 }
 
-/**
- * The same four sections, awaited. `awaitSections` over the streaming variant
- * rather than a second body — two implementations of "what is in the strip" is
- * how two surfaces come to print two different numbers for one day.
- */
-export async function getAnalyticsSections(
-  input: AnalyticsSectionsInput,
-): Promise<AnalyticsSections> {
-  return awaitSections(getAnalyticsSectionPromises(input))
-}
-
 /* ── The store page ───────────────────────────────────────────────────── */
 
 export function getStoreAnalyticsSectionPromises(
@@ -1652,12 +1640,6 @@ export function getStoreAnalyticsSectionPromises(
       "retryMenu",
     ),
   }
-}
-
-export async function getStoreAnalyticsSections(
-  input: AnalyticsSectionsInput,
-): Promise<StoreAnalyticsSections> {
-  return awaitSections(getStoreAnalyticsSectionPromises(input))
 }
 
 /* ── Shared plumbing ──────────────────────────────────────────────────── */

@@ -71,7 +71,7 @@ export function getMailUserId(): string {
 
 // --- Types ---
 
-export interface GraphMessage {
+interface GraphMessage {
   id: string
   subject: string | null
   receivedDateTime: string

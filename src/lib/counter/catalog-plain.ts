@@ -13,7 +13,7 @@ import type { CatalogList, CatalogProposals } from "@/lib/counter/adapters/menu-
  */
 
 /** Rows shown in the to-link list before the fold. */
-export const TO_LINK_SHOWN = 8
+const TO_LINK_SHOWN = 8
 
 export interface CatalogPlainLink {
   key: string

@@ -25,7 +25,8 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { loadMenuItems } from "@/lib/counter/adapters/menu-items"
 import { loadMenuItemStart } from "@/lib/counter/adapters/menu-item-start"
-import { cogsGroupBy, type FixtureCogsRow } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRaw, type FixtureCogsRow } from "../fixtures/item-economics"
+import { sqlCall } from "../../../helpers/cogs-numeric-sql"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 const NOW = new Date("2026-10-28T12:00:00Z")
@@ -101,11 +102,20 @@ beforeEach(() => {
     // Linked after the last COGS run: its rows still say UNMAPPED.
     { recipeId: "r_double", otterItemName: "Shake Special" },
   ])
-  asMock(prisma.$queryRaw).mockResolvedValue([
-    { id: "ci_cheese", name: "American Cheese", vendor: "Premier Deli", last: new Date("2026-04-08") },
-    { id: "ci_beef", name: "Ground Beef", vendor: "Premier Meats", last: new Date("2026-10-20") },
-  ])
+  // The grouped DailyCogsItem reads (getItemEconomics and the dish query) are
+  // answered over `rows`; the other raw query is the ingredient price read.
+  asMock(prisma.$queryRaw).mockImplementation(
+    cogsRaw(rows as FixtureCogsRow[], async () => [
+      { id: "ci_cheese", name: "American Cheese", vendor: "Premier Deli", last: new Date("2026-04-08") },
+      { id: "ci_beef", name: "Ground Beef", vendor: "Premier Meats", last: new Date("2026-10-20") },
+    ]),
+  )
 })
+
+/** Every raw query the load ran, as text and bound values. */
+const rawCalls = () => asMock(prisma.$queryRaw).mock.calls.map((c) => sqlCall(c))
+/** The dish query: the one raw read that groups by recipe first. */
+const dishQuery = () => rawCalls().find((c) => c.text.includes('d."recipeId" AS "recipeId"'))!
 
 describe("loadMenuItems", () => {
   it("groups POS names under their recipe and reads the booked figures", async () => {
@@ -143,15 +153,19 @@ describe("loadMenuItems", () => {
     await loadMenuItems({ range: RANGE, storeId: null, accountId: "acc_1", now: NOW })
     expect(getScopedStores).toHaveBeenCalledWith("acc_1", null)
     expect(asMock(prisma.recipe.findMany).mock.calls[0][0].where).toMatchObject({ accountId: "acc_1" })
-    expect(asMock(prisma.dailyCogsItem.findMany).mock.calls[0][0].where.storeId).toEqual({ in: ["s_hw"] })
-    expect(asMock(prisma.dailyCogsItem.groupBy).mock.calls[0][0].where).toMatchObject({
-      storeId: { in: ["s_hw"] },
-      store: { accountId: "acc_1" },
-    })
+    // Both DailyCogsItem reads (the dish query and getItemEconomics) take the
+    // store ids AND join "Store" on the account.
+    const cogsReads = rawCalls().filter((c) => c.text.includes('FROM "DailyCogsItem" d'))
+    expect(cogsReads).toHaveLength(2)
+    for (const c of cogsReads) {
+      expect(c.text).toContain('JOIN "Store" s ON s."id" = d."storeId"')
+      expect(c.text).toContain('s."accountId" =')
+      expect(c.values.slice(0, 2)).toEqual([["s_hw"], "acc_1"])
+    }
     expect(asMock(prisma.otterItemMapping.findMany).mock.calls[0][0].where.recipe).toEqual({ accountId: "acc_1" })
-    const sql = asMock(prisma.$queryRaw).mock.calls[0]
-    expect(sql[0].join("?")).toContain('i."accountId" =')
-    expect(sql.slice(1)).toContain("acc_1")
+    const sql = rawCalls().find((c) => c.text.includes('"Invoice"'))!
+    expect(sql.text).toContain('i."accountId" =')
+    expect(sql.values).toContain("acc_1")
   })
 })
 
@@ -178,6 +192,8 @@ describe("packaging rows", () => {
     // The materializer writes one `category: "Packaging"` row per container
     // group, with no recipe. Read with the dishes, each counted as unmapped.
     await loadMenuItems({ range: RANGE, storeId: null, accountId: "acc_1", now: NOW })
-    expect(asMock(prisma.dailyCogsItem.findMany).mock.calls[0][0].where.category).toEqual({ not: "Packaging" })
+    const q = dishQuery()
+    expect(q.text).toContain('AND d."category" <> ?')
+    expect(q.values.at(-1)).toBe("Packaging")
   })
 })

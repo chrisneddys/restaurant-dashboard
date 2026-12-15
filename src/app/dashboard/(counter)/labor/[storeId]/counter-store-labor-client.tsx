@@ -105,7 +105,7 @@ import type { QueueEntry } from "@/lib/counter/adapters/overview"
  */
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
-export type CounterStoreLaborSections = SectionSources<StoreLaborSections>
+type CounterStoreLaborSections = SectionSources<StoreLaborSections>
 
 /** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
 const HOURS = (v: number) => `${v.toFixed(1)} h`

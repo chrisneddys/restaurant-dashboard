@@ -104,7 +104,7 @@ export function recordCounts(content: unknown): { done: number; total: number; m
 }
 
 /** Every task on a record, in list order. */
-export function recordTasks(content: unknown): RecordTask[] {
+function recordTasks(content: unknown): RecordTask[] {
   const c = content as SubmissionContent | null
   const out: RecordTask[] = []
   for (const s of c?.sections ?? []) {
@@ -135,7 +135,7 @@ export type SubmissionContent = {
   }>
 }
 
-export function flagsOf(content: unknown): GridSubmission["flags"] {
+function flagsOf(content: unknown): GridSubmission["flags"] {
   const c = content as SubmissionContent | null
   const out: GridSubmission["flags"] = []
   for (const s of c?.sections ?? []) {

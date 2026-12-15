@@ -22,7 +22,7 @@ import { prisma } from "@/lib/prisma"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { getCachedSession } from "./_shared"
 
-export interface VendorReliabilityRow {
+interface VendorReliabilityRow {
   vendorName: string
   vendorNameNormalized: string
   invoiceCount: number
@@ -40,15 +40,15 @@ export interface VendorReliabilityRow {
   band: VendorReliabilityBand
 }
 
-export type VendorReliabilityBand = "high" | "medium" | "low" | "insufficient_data"
+type VendorReliabilityBand = "high" | "medium" | "low" | "insufficient_data"
 
-export interface VendorReliabilityData {
+interface VendorReliabilityData {
   windowStart: Date
   windowEnd: Date
   rows: VendorReliabilityRow[]
 }
 
-export type GetVendorReliabilityResult =
+type GetVendorReliabilityResult =
   | { ok: true; data: VendorReliabilityData }
   | { ok: false; error: "no_data" }
 

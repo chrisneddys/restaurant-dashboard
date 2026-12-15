@@ -5,9 +5,29 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { EMAIL, EMAIL_TOKENS, EMAIL_TOKEN_SOURCE, oklchToHex } from "@/lib/email-colors"
+import { EMAIL, EMAIL_TOKENS, oklchToHex } from "@/lib/email-colors"
 
 const css = readFileSync(join(process.cwd(), "src", "styles", "counter.css"), "utf8")
+
+/** The `--ct-*` token each key mirrors. */
+const EMAIL_TOKEN_SOURCE: Record<keyof typeof EMAIL_TOKENS, string> = {
+  ink: "--ct-ink",
+  ink2: "--ct-ink-2",
+  ink3: "--ct-ink-3",
+  surface: "--ct-surface",
+  paper: "--ct-paper",
+  sunk: "--ct-sunk",
+  line: "--ct-line",
+  lineStrong: "--ct-line-strong",
+  warn: "--ct-warn",
+  bad: "--ct-bad",
+  badWash: "--ct-bad-wash",
+  brandInk: "--ct-brand-ink",
+  brandLine: "--ct-brand-line",
+  brandRed: "--ct-brand-red",
+  brandCream: "--ct-brand-cream",
+  brandYellow: "--ct-brand-yellow",
+}
 
 function lightValue(token: string): string {
   const m = css.match(new RegExp(`${token}:\\s*light-dark\\((oklch\\([^)]*\\))`))

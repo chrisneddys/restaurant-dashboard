@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-export type NeedsYouGroup = {
+type NeedsYouGroup = {
   key: string
   /** What needs doing, e.g. "2 invoices need a store". */
   what: ReactNode

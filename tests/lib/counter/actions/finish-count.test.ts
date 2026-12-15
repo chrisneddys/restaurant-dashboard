@@ -12,7 +12,7 @@ vi.mock("@/lib/auth-scope", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: { stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() } },
 }))
-const tx = { $executeRaw: vi.fn(), stockCount: { findFirst: vi.fn(), updateMany: vi.fn() } }
+const tx = { $executeRaw: vi.fn(), stockCount: { findFirst: vi.fn(), updateMany: vi.fn() }, stockCountLine: { findFirst: vi.fn(async () => null) } }
 vi.mock("@/lib/inventory/calibration-update", () => ({
   applyCalibrationUpdatesForCount: vi.fn(
     async (_id: string, _acct: string, finish?: (t: unknown) => Promise<boolean>) =>

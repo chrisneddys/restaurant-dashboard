@@ -16,7 +16,7 @@ import { withPrismaRetry } from "@/lib/prisma-retry"
 import { evaluateJobAlert } from "@/lib/monitoring/job-alerts"
 import { JobStatus, Prisma } from "@/generated/prisma/client"
 
-export type JobRunCtx = {
+type JobRunCtx = {
   jobRunId: string
   addRows: (n: number) => void
   /**
@@ -43,7 +43,7 @@ export type JobRunOpts = {
 }
 
 /** What a skipped run returns instead of the job's own result. */
-export type JobRunSkip = { skipped: string } & Record<string, unknown>
+type JobRunSkip = { skipped: string } & Record<string, unknown>
 
 /** The answer when a scheduled run duplicates one that just succeeded. */
 export type RecentSuccessSkip = {
@@ -63,14 +63,6 @@ export type RecentSuccessSkip = {
  * due.
  */
 export const RECENT_SUCCESS_WINDOW_MS = 20 * 60_000
-
-export function isJobRunSkip(v: unknown): v is JobRunSkip {
-  return (
-    typeof v === "object" &&
-    v !== null &&
-    typeof (v as { skipped?: unknown }).skipped === "string"
-  )
-}
 
 /**
  * The newest SUCCESS run of `jobName` that started within `withinMs` of

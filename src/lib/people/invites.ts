@@ -9,7 +9,7 @@ import { escapeEmailHtml } from "@/lib/checks/email"
  * or the last developer) are tested without a database.
  */
 
-export const INVITE_DAYS = 7
+const INVITE_DAYS = 7
 export const INVITE_TTL_MS = INVITE_DAYS * 24 * 60 * 60 * 1000
 
 export type PersonRole = "OWNER" | "DEVELOPER"
@@ -28,7 +28,7 @@ export function normalizeEmail(raw: string): string {
 }
 
 /** Where an invite stands, in the words the page uses. */
-export type InviteState = "waiting" | "ran_out" | "used" | "cancelled"
+type InviteState = "waiting" | "ran_out" | "used" | "cancelled"
 
 export function inviteState(
   i: { usedAt: Date | null; revokedAt: Date | null; expiresAt: Date },

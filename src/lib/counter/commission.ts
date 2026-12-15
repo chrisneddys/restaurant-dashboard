@@ -45,7 +45,7 @@ function utcDayFloor(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
 }
 
-export interface CommissionQuery {
+interface CommissionQuery {
   accountId: string
   storeIds: string[]
   /** Inclusive; floored to its UTC (= LA calendar) day. */
@@ -118,7 +118,7 @@ async function queryGroups(
 }
 
 /** How far back the store file reads what the orders actually show. */
-export const OBSERVED_RATE_DAYS = 90
+const OBSERVED_RATE_DAYS = 90
 
 /**
  * What this store's RECORDED orders show each platform charging, over the

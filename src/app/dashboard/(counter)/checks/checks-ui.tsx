@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation"
 import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { CHECKS_TABS } from "@/lib/counter/nav"
 import type { CellStatus } from "@/lib/checks/status"
-import type { CellView } from "@/lib/counter/adapters/checks"
 import { hasUnsavedEdits, LEAVE_MESSAGE } from "@/components/counter/keep/use-leave-guard"
 
 /**
@@ -36,10 +35,6 @@ const GLYPH: Record<CellStatus, { cls: string; mark: ReactNode; label: string }>
   off: { cls: "ck-gl--off", mark: "·", label: "Switched off" },
   before: { cls: "ck-gl--off", mark: "", label: "Before checks began" },
   paused: { cls: "ck-gl--paused", mark: "‖", label: "Paused for training" },
-}
-
-export function statusLabel(s: CellStatus): string {
-  return GLYPH[s].label
 }
 
 export function Glyph({
@@ -101,14 +96,14 @@ export function Legend() {
   )
 }
 
-export type PhotoRef = { id: string; section: string }
+type PhotoRef = { id: string; section: string }
 
 /**
  * `thumb` asks for the 640 px copy saved at upload (30 to 60 KB instead of
  * about 470 KB) and falls back to the full photo when there is none. Use it
  * for tiles and review cards; a photo opened large keeps the full one.
  */
-export type PhotoSize = "full" | "thumb"
+type PhotoSize = "full" | "thumb"
 
 export function photoSrc(id: string, size: PhotoSize = "full"): string {
   return `/api/checks/photo/${encodeURIComponent(id)}${size === "thumb" ? "?size=thumb" : ""}`
@@ -117,24 +112,6 @@ export function photoSrc(id: string, size: PhotoSize = "full"): string {
 /** A photo taken on a task of the shared form, before or after submit. */
 export function markPhotoSrc(id: string, size: PhotoSize = "full"): string {
   return `/api/checks/mark-photo/${encodeURIComponent(id)}${size === "thumb" ? "?size=thumb" : ""}`
-}
-
-/** Thumbnails that open one photo large. */
-export function Thumbs({ photos, caption }: { photos: PhotoRef[]; caption: string }) {
-  const [open, setOpen] = useState<PhotoRef | null>(null)
-  if (photos.length === 0) return null
-  return (
-    <>
-      <div className="ck-thumbs">
-        {photos.map((p) => (
-          <button key={p.id} type="button" className="ck-thumb" onClick={() => setOpen(p)} aria-label={`${p.section} photo`}>
-            <img src={photoSrc(p.id, "thumb")} alt="" loading="lazy" />
-          </button>
-        ))}
-      </div>
-      {open && <Lightbox photo={open} caption={caption} onClose={() => setOpen(null)} />}
-    </>
-  )
 }
 
 /**

@@ -78,7 +78,7 @@ import { listVercelEnv } from "@/lib/developer/vercel-env"
  * also read cookies, which keeps them out of any cache.
  */
 
-export type UnlockKeysResult =
+type UnlockKeysResult =
   | { ok: true; /** ISO time the unlock stops working. */ expiresAt: string }
   | { ok: false }
 
@@ -92,11 +92,11 @@ export type UnlockKeysResult =
  *   passes). Make your own for local work.
  * - `notSet`: a known name with no value on this server.
  */
-export type KeyRefusal = "forbidden" | "locked" | "unknown" | "withheld" | "notSet"
+type KeyRefusal = "forbidden" | "locked" | "unknown" | "withheld" | "notSet"
 
-export type RevealKeyResult = { ok: true; value: string } | { ok: false; code: KeyRefusal }
+type RevealKeyResult = { ok: true; value: string } | { ok: false; code: KeyRefusal }
 
-export type ExportEnvFileResult =
+type ExportEnvFileResult =
   | {
       ok: true
       /** Always `.env.local`. */

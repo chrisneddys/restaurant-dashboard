@@ -14,8 +14,8 @@ import type { CrewView } from "@/lib/checks/crew"
  *   opening, Submit unlocking, the due time, the window closing) if that is
  *   sooner.
  */
-export const ACTIVE_POLL_MS = 15_000
-export const IDLE_POLL_MS = 60_000
+const ACTIVE_POLL_MS = 15_000
+const IDLE_POLL_MS = 60_000
 /** No touch for this long and the page counts as left alone. */
 export const IDLE_AFTER_MS = 30 * 60_000
 /** Ask a moment after the event, so the server's clock has passed it too. */

@@ -2,7 +2,13 @@
 
 import { describe, it, expect } from "vitest"
 import pkg from "../../../package.json"
-import { STACK, STACK_ICONS, STACK_PACKAGES, shortVersion } from "@/lib/counter/stack"
+import { STACK, STACK_ICONS, shortVersion } from "@/lib/counter/stack"
+
+/** The packages behind the versioned rows. */
+const STACK_PACKAGES = [
+  "next", "react", "typescript", "prisma", "@upstash/redis", "@aws-sdk/client-s3", "tailwindcss", "lucide-react",
+  "next-auth", "bcryptjs", "openai", "ai", "@google/genai", "vitest", "@playwright/test", "@testing-library/react",
+] as const
 
 describe("shortVersion", () => {
   it("strips the range marks and keeps major.minor", () => {

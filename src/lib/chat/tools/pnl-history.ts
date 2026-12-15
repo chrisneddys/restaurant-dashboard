@@ -27,7 +27,7 @@ const params = z
   })
   .strict()
 
-export type PnlHistoryRow = {
+type PnlHistoryRow = {
   weekStart: string
   /** Store name when the snapshot is store-scoped; "All stores" when storeId is null. */
   scope: string

@@ -17,7 +17,7 @@ export type MeterSource = UsageSource | "all"
 
 /** `hour` is an ISO time at the start of a UTC hour. */
 export type PendingRow = [hour: string, source: MeterSource, metric: string, value: number]
-export type FlushPayload = { v: 1; instance: string; rows: PendingRow[] }
+type FlushPayload = { v: 1; instance: string; rows: PendingRow[] }
 
 const HOUR_MS = 3_600_000
 const MAX_KEYS = 2_000
@@ -102,11 +102,6 @@ export function endTrace(traceId: string, now = Date.now()): void {
   if (state.traces.has(traceId)) state.ended.set(traceId, now)
 }
 
-export function unbindTrace(traceId: string): void {
-  state.ended.delete(traceId)
-  state.traces.delete(traceId)
-}
-
 export function sourceOfTrace(traceId: string): UsageSource | undefined {
   return state.traces.get(traceId)
 }
@@ -161,11 +156,3 @@ export function takePending(opts: { cpu?: boolean } = {}): FlushPayload | null {
   }
 }
 
-export function resetMeterForTest(): void {
-  state.counts = new Map()
-  state.oldest = 0
-  state.lastCpu = process.cpuUsage()
-  state.traces.clear()
-  state.ended.clear()
-  state.defaultSource = "other"
-}

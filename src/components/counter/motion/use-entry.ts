@@ -6,7 +6,7 @@ import { useReducedMotion } from "./use-reduced-motion"
 /** Sections rise 36ms apart, in reading order. */
 export const ENTRY_STAGGER_MS = 36
 /** Each section's own rise, when there is room for the full duration. */
-export const ENTRY_DURATION_MS = 220
+const ENTRY_DURATION_MS = 220
 /** The whole orchestration is over by here, however long the page is. */
 export const ENTRY_TOTAL_MS = 330
 

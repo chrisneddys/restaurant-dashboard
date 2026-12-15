@@ -108,7 +108,7 @@ function Chevron({ dir }: { dir: "left" | "right" | "down" }) {
   )
 }
 
-export interface DateControlProps {
+interface DateControlProps {
   presetId: RangeId
   comparisonId: ComparisonId
   range: DateRange

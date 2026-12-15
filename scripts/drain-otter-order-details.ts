@@ -65,7 +65,7 @@ async function main() {
   )
 
   const { prisma } = await import("../src/lib/prisma")
-  const { runDetailsDrain } = await import("../src/lib/otter-orders-sync")
+  const { runDetailsDrain, bumpAfterCommit } = await import("../src/lib/otter-orders-sync")
   const { shouldSyncStore } = await import("../src/lib/store-lifecycle")
 
   // Fail fast if the store doesn't exist or is inactive — the matrix would
@@ -92,12 +92,19 @@ async function main() {
   )
 
   const t0 = Date.now()
-  const result = await runDetailsDrain(storeId, {
-    limit,
-    olderThanDays,
-    triggeredBy: "internal",
-    metadata: { source: "scripts/drain-otter-order-details.ts" },
-  })
+  // Detail transactions bump the generation before COMMIT and a script has no
+  // `after()`; `bumpAfterCommit` moves it once more after the last commit.
+  const result = await bumpAfterCommit(
+    "otter.orders.drain",
+    () =>
+      runDetailsDrain(storeId, {
+        limit,
+        olderThanDays,
+        triggeredBy: "internal",
+        metadata: { source: "scripts/drain-otter-order-details.ts" },
+      }),
+    (r) => r.detailsFetched > 0,
+  )
   const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1)
 
   console.log(

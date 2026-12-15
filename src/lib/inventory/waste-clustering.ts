@@ -13,7 +13,7 @@ export type WasteClusterLabel =
   | "theft_or_unrecorded"
   | "improving"
 
-export interface WasteClassifierInput {
+interface WasteClassifierInput {
   residuals: number[] // estimated − actual, one per completed count, oldest → newest
   adjustments: { reason: string; qty: number }[]
   /**

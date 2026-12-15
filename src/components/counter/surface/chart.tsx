@@ -8,14 +8,12 @@ import {
   chartScale,
   CH_H,
   CH_W,
-  type ChartSeries,
   type ChartSpec,
 } from "@/lib/counter/chart-geometry"
 import { money } from "@/lib/counter/format"
 import { useChartDraw } from "@/components/counter/motion/use-chart-draw"
 import { Figure } from "./figure"
 
-export type { ChartSeries, ChartSpec }
 
 export interface ChartProps extends ChartSpec {
   /** How a reading is written. Defaults to `money`. */

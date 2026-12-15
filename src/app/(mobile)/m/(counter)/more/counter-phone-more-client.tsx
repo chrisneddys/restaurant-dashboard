@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { signOut } from "next-auth/react"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"

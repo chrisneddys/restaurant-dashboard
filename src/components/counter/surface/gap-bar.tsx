@@ -53,7 +53,7 @@ export interface GapCause {
 }
 
 /** The unexplained remainder. Named and explained, never sized by the caller. */
-export interface GapResidual {
+interface GapResidual {
   name: string
   tone: GapTone
   why: ReactNode

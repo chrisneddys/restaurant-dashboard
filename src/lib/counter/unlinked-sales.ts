@@ -9,7 +9,7 @@
  */
 
 /** The owner's skip list: lines that are meant to reach no recipe. */
-export const IGNORED_UNLINKED: ReadonlyArray<string | RegExp> = [
+const IGNORED_UNLINKED: ReadonlyArray<string | RegExp> = [
   "Cheese On The Side",
   "Light Salt",
   "Grilled Cheese Top Bun",
@@ -32,7 +32,7 @@ export type UnlinkedSaleRow = {
   ignored?: boolean
 }
 
-export type UnlinkedSale = { name: string; kind: string; stores: string[]; qty: number }
+type UnlinkedSale = { name: string; kind: string; stores: string[]; qty: number }
 
 /** The sold lines with no recipe, one per (kind, name) across stores, biggest quantity first. */
 export function unlinkedSales(rows: UnlinkedSaleRow[]): UnlinkedSale[] {

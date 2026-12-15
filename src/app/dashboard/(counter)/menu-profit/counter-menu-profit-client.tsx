@@ -48,7 +48,7 @@ import { ProfitPlainView } from "./profit-plain-ui"
  * reads, from the same place."* Blended margin is on MENU revenue and says so
  * in its own delta — a different question, named rather than reconciled.
  */
-export type CounterMenuProfitSections = SectionSources<MenuProfitSections>
+type CounterMenuProfitSections = SectionSources<MenuProfitSections>
 
 const LEDGER_COLUMNS: Column[] = [
   { key: "item", label: "Item" },

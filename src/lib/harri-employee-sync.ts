@@ -24,20 +24,20 @@ import {
 
 const CHUNK_SIZE = 10
 
-export type RefreshHarriEmployeesTrigger =
+type RefreshHarriEmployeesTrigger =
   | "cron"
   | "manual"
   | "webhook"
   | "github-actions"
   | "internal"
 
-export type RefreshHarriEmployeesOpts = {
+type RefreshHarriEmployeesOpts = {
   storeId: string
   brandId: number
   triggeredBy: RefreshHarriEmployeesTrigger
 }
 
-export type RefreshHarriEmployeesResult = {
+type RefreshHarriEmployeesResult = {
   requested: number
   fetched: number
   /** Rows sent to the database (new, changed or unchanged). */
@@ -47,7 +47,7 @@ export type RefreshHarriEmployeesResult = {
 }
 
 /** @@unique([storeId, userId]) */
-export const HARRI_EMPLOYEE_UPSERT: ChangedUpsertSpec = {
+const HARRI_EMPLOYEE_UPSERT: ChangedUpsertSpec = {
   table: "HarriEmployee",
   conflict: [
     { name: "storeId", type: "text" },

@@ -87,7 +87,7 @@ export interface ItemSeries {
   meta: string
 }
 
-export interface ItemChannelRow {
+interface ItemChannelRow {
   key: string
   channel: string
   /** A `--ch-*` custom property NAME for the chip's tint. */
@@ -165,7 +165,7 @@ export interface MenuItemSections {
   behind: SectionData<ItemBehind>
 }
 
-export interface MenuItemInput {
+interface MenuItemInput {
   slug: string
   range: DateRange
   storeId: string | null

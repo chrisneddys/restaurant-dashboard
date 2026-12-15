@@ -13,6 +13,7 @@ vi.mock("@/lib/prisma", () => ({
     store: { findUnique: vi.fn(), findMany: vi.fn() },
     dailyCogsItem: { groupBy: vi.fn(), aggregate: vi.fn() },
     menuItemElasticity: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }))
 
@@ -25,7 +26,17 @@ import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
 import { getItemDiscounts } from "@/lib/counter/item-discounts"
-import { cogsGroupBy, cogsRow } from "../../../lib/counter/fixtures/item-economics"
+import { cogsGroupBy, cogsRaw, cogsRow, type FixtureCogsRow } from "../../../lib/counter/fixtures/item-economics"
+import { sqlCall } from "../../../helpers/cogs-numeric-sql"
+
+/**
+ * The rows behind both reads: `getItemEconomics`' grouped raw sum and the
+ * action's own status rollup (`dailyCogsItem.groupBy`).
+ */
+function useRows(rows: FixtureCogsRow[]) {
+  vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy(rows) as never)
+  vi.mocked(prisma.$queryRaw).mockImplementation(cogsRaw(rows) as never)
+}
 
 /** The aggregates these tests used to hand back, as the COSTED rows behind them. */
 const costed = (itemName: string, category: string, qtySold: number, salesRevenue: number, lineCost: number) =>
@@ -71,14 +82,12 @@ describe("getMenuEngineering", () => {
     //   Soda:    100 sold, $1 margin   → high vol, low margin  → PLOWHORSE
     //   Steak:    20 sold, $8 margin   → low vol,  high margin → PUZZLE
     //   Salad:    20 sold, $0.5 margin → low vol,  low margin  → DOG
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(
-      cogsGroupBy([
+    useRows([
         costed("Burger", "Entree", 100, 1000, 500),
         costed("Soda", "Drinks", 100, 300, 200),
         costed("Steak", "Entree", 20, 400, 240),
         costed("Salad", "Sides", 20, 60, 50),
-      ]) as never,
-    )
+      ])
 
     const result = await getMenuEngineering({ storeId: "s1" })
     if (!result || !result.ok) throw new Error("expected ok")
@@ -97,9 +106,7 @@ describe("getMenuEngineering", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([
       { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
     ] as never)
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(
-      cogsGroupBy([costed("Slider", "Sliders", 100, 1349, 153)]) as never,
-    )
+    useRows([costed("Slider", "Sliders", 100, 1349, 153)])
     vi.mocked(getItemDiscounts).mockResolvedValueOnce(
       new Map([["Slider", { gross: 1349, discount: 674.5, byPlatform: new Map() }]]),
     )
@@ -118,14 +125,12 @@ describe("getMenuEngineering", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([
       { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
     ] as never)
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(
-      cogsGroupBy([
+    useRows([
         costed("Burger", "Entree", 100, 1000, 500),
         costed("Soda", "Drinks", 100, 300, 200),
         costed("Steak", "Entree", 20, 400, 240),
         costed("Salad", "Sides", 20, 60, 50),
-      ]) as never,
-    )
+      ])
     vi.mocked(prisma.menuItemElasticity.findMany).mockResolvedValue([
       // Strong fit, long series — quotable.
       {
@@ -182,12 +187,10 @@ describe("getMenuEngineering", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([
       { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
     ] as never)
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(
-      cogsGroupBy([
+    useRows([
         costed("BigSeller", "X", 100, 1000, 500),
         costed("SoldOnce", "Y", 1, 8, 3),
-      ]) as never,
-    )
+      ])
     const result = await getMenuEngineering({ storeId: "s1", minSoldQty: 5 })
     if (!result || !result.ok) throw new Error("expected ok")
     expect(result.data.rows).toHaveLength(1)
@@ -203,7 +206,7 @@ describe("getMenuEngineering", () => {
       { id: "s1", name: "Store 1", isActive: true },
       { id: "s2", name: "Store 2", isActive: true },
     ] as never)
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy([]) as never)
+    useRows([])
     await getMenuEngineering({})
     // One shared, whole-row store query per request — `@/lib/account-stores`.
     // The name/id projection and the `isActive` filter both moved into the
@@ -217,6 +220,9 @@ describe("getMenuEngineering", () => {
         where: expect.objectContaining({ storeId: { in: ["s1", "s2"] } }),
       }),
     )
+    // ...and the item fold (`getItemEconomics`' raw grouped sum) reads both.
+    const fold = vi.mocked(prisma.$queryRaw).mock.calls.map((c) => sqlCall(c))
+    expect(fold.find((c) => c.text.includes('FROM "DailyCogsItem" d'))!.values[0]).toEqual(["s1", "s2"])
   })
 
   it("handles an empty result with zero medians and empty quadrant counts", async () => {
@@ -224,7 +230,7 @@ describe("getMenuEngineering", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([
       { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
     ] as never)
-    vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy([]) as never)
+    useRows([])
     const result = await getMenuEngineering({ storeId: "s1" })
     if (!result || !result.ok) throw new Error("expected ok")
     expect(result.data.rows).toHaveLength(0)
@@ -262,6 +268,7 @@ describe("getMenuEngineering — classification filter + coverage", () => {
       { id: "s1", name: "S1", accountId: "acct-A", isActive: true },
     ] as never)
     vi.mocked(prisma.dailyCogsItem.groupBy).mockImplementation(groupByWith(STATUS_ROLLUP))
+    vi.mocked(prisma.$queryRaw).mockImplementation(cogsRaw(FIXTURE) as never)
     vi.mocked(prisma.dailyCogsItem.aggregate).mockResolvedValue({
       _sum: { salesRevenue: 100 },
     } as never)
@@ -273,10 +280,13 @@ describe("getMenuEngineering — classification filter + coverage", () => {
 
     // The fold is `item-economics.ts`'s: it groups by status and recipe, and
     // tenancy rides on the store's account as well as the store ids.
-    const classifyArgs = vi.mocked(prisma.dailyCogsItem.groupBy).mock.calls[0][0]
-    expect(classifyArgs.by).toContain("recipeId")
-    expect(classifyArgs.by).toContain("status")
-    expect(classifyArgs.where).toMatchObject({ store: { accountId: "acct-A" } })
+    const classify = vi
+      .mocked(prisma.$queryRaw)
+      .mock.calls.map((c) => sqlCall(c))
+      .find((c) => c.text.includes('FROM "DailyCogsItem" d'))!
+    expect(classify.text).toMatch(/GROUP BY [^]*d\."recipeId"[^]*d\."status"/)
+    expect(classify.text).toContain('s."accountId" =')
+    expect(classify.values.slice(0, 2)).toEqual([["s1"], "acct-A"])
 
     expect(result.data.rows.map((r) => r.recipeId).sort()).toEqual([
       "r-Dog",

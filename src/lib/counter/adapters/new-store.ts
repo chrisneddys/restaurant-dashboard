@@ -2,7 +2,6 @@ import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { count, money, pct } from "@/lib/counter/format"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -68,7 +67,7 @@ interface NewStoreData {
 
 /* ── Load ─────────────────────────────────────────────────────────────── */
 
-export interface NewStoreInput {
+interface NewStoreInput {
   accountId: string
 }
 
@@ -281,8 +280,3 @@ export function getNewStoreSectionPromises(
   }
 }
 
-export async function getNewStoreSections(
-  input: NewStoreInput,
-): Promise<NewStoreSections> {
-  return awaitSections(getNewStoreSectionPromises(input))
-}

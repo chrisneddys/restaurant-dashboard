@@ -7,7 +7,7 @@ import { getAccountStoreRows } from "@/lib/account-stores"
 import type { GrowthOpportunity } from "@/types/growth"
 import { getCachedSession, resolveStoreContext } from "@/app/actions/forecasts/_shared"
 
-export interface GetOpportunitiesResult {
+interface GetOpportunitiesResult {
   ok: boolean
   storeId: string | null
   storeName: string

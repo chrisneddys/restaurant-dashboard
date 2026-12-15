@@ -9,7 +9,7 @@
  * how mappings or recipe costs are queried never has to touch this file.
  */
 
-export interface LineCostInput {
+interface LineCostInput {
   /** `OtterOrderItem` and `OtterOrderSubItem` flattened, in render order. */
   lines: Array<{
     key: string
@@ -86,7 +86,7 @@ export interface LineCostInput {
  * `Σ charged = min(Σ price, ticket) <= ticket` always — so the residual the
  * table has to explain is never negative.
  */
-export function lineScale(lineTotal: number, ticket: number): number {
+function lineScale(lineTotal: number, ticket: number): number {
   if (lineTotal <= 0 || ticket <= 0) return 1
   return lineTotal > ticket ? ticket / lineTotal : 1
 }

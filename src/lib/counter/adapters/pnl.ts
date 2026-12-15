@@ -647,7 +647,6 @@ function buildPhoneStrip(p: Statement): StripCell[] {
   // are each gated on their own half — a missing food cost is no reason to
   // withhold a labour percentage that is perfectly well known.
   const prime = laborKnown(p) && foodKnown(p) ? p.prime : null
-  const labor = laborKnown(p) ? p.prime : null
   if (prime?.primePct != null && prime.roomPp != null) {
     const room = prime.roomPp
     cells.push({
@@ -715,7 +714,6 @@ function buildReading(p: Statement, targets: StripTargets | null): ReadingSegmen
   // are each gated on their own half — a missing food cost is no reason to
   // withhold a labour percentage that is perfectly well known.
   const prime = laborKnown(p) && foodKnown(p) ? p.prime : null
-  const labor = laborKnown(p) ? p.prime : null
   if (prime?.primePct == null || prime.roomPp == null) {
     // No labour posted against these sales: prime cost has no reading, and the
     // strip has no prime cell either. Saying so is the point.

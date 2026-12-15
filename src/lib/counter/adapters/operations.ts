@@ -1,6 +1,10 @@
+import { cache } from "react"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
+import { cached, stableKey } from "@/lib/cache/cached"
+import { inventoryVersion } from "@/lib/cache/closed-range"
+import { savedRangeTtl } from "@/lib/counter/adapters/saved-range-read"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
@@ -104,12 +108,123 @@ interface OperationsData {
   today: Date
 }
 
+/**
+ * What the hub reads, as saved: every figure, with the areas' dates as ISO
+ * strings (`cached` hands back JSON). `today` and the range label are not in
+ * it — both are worked out from the request on every look.
+ */
+interface SavedArea extends Omit<Area, "lastTouched"> {
+  lastTouched: string | null
+}
+interface SavedOperations {
+  areas: SavedArea[]
+  countsTotal: number
+  countsCompleted: number
+  countsOpen: number
+  countLines: number
+  packagingSpend: number
+  invoiceSpend: number
+}
+
+/**
+ * The shape of the saved hub. Bump it with any change to what `SavedOperations`
+ * holds or means, so a deploy never hands new code a payload old code saved.
+ *
+ * 1: the first saved hub.
+ */
+export const OPERATIONS_HUB_SHAPE = 1
+
+/** The saved hub's Redis key (before the environment namespace `cached` adds). */
+export const operationsHubKey = (scope: string, version: string) =>
+  `counter:opshub:v${OPERATIONS_HUB_SHAPE}:${scope}:${version}`
+
+/*
+ * ## Saved, under the inventory version
+ *
+ * Every tile here is a tiny fact, and before this was saved a look cost twelve
+ * queries in one wave plus the store read. The folded hub is now saved in
+ * Redis, keyed on the account, the store picked, the store set in view, the
+ * range, and `inventoryVersion()` (`@/lib/cache/closed-range`), which is the
+ * global generation, the inventory counter, the last 42 days' counters and
+ * the LA date.
+ *
+ * What the hub reads, who writes it, and what that moves:
+ *
+ *   Invoice, InvoiceLineItem    the invoice sync route, review and edit actions,
+ *                               all through the hooked Prisma client and none
+ *                               inside `withScopedWrites`  -> global generation
+ *   CanonicalIngredient, Recipe the app's catalogue and recipe actions
+ *                                                          -> global generation
+ *   Store                       store settings             -> global generation
+ *   StockCount, StockCountLine  the count walk and count actions (INVENTORY_MODELS,
+ *                               bumped even inside a scoped write)
+ *                                                          -> inventory counter
+ *
+ * Both counters are read in the one MGET `inventoryVersion` does, before the
+ * data; every bump lands after its write. A write the app never sees (SQL by
+ * hand, a script run without the Upstash env) is bounded by the TTL: ten
+ * minutes for a range that includes today, six hours for a past one
+ * (`savedRangeTtl`). The hub has nothing the owner edits on it.
+ */
+const hubVersionThisRequest = cache(async (): Promise<string | null> => {
+  try {
+    return await inventoryVersion()
+  } catch (err) {
+    console.error("[cache] operations hub version read failed", err)
+    return null
+  }
+})
+
 async function loadOperations(input: OperationsInput): Promise<OperationsData> {
   const { accountId, storeId, range, today } = input
   const { startDate, endDate } = toQueryBounds(range)
 
-  const stores = await getScopedStores(accountId, storeId ?? null)
+  // The store read and the version read do not wait on each other.
+  const [stores, version] = await Promise.all([
+    getScopedStores(accountId, storeId ?? null),
+    hubVersionThisRequest(),
+  ])
   const storeIds = stores.map((s) => s.id)
+
+  const read = () => readOperations(accountId, storeId, storeIds, startDate, endDate)
+  const saved =
+    version === null
+      ? await read()
+      : await cached(
+          operationsHubKey(
+            stableKey({
+              accountId,
+              storeId: storeId ?? null,
+              stores: [...storeIds].sort(),
+              from: startDate.toISOString(),
+              to: endDate.toISOString(),
+            }),
+            version,
+          ),
+          savedRangeTtl({ from: startDate, to: endDate }),
+          [],
+          read,
+        )
+
+  return {
+    ...saved,
+    areas: saved.areas.map((a) => ({
+      ...a,
+      lastTouched: a.lastTouched === null ? null : new Date(a.lastTouched),
+    })),
+    rangeLabel: rangeLabel(range, "custom"),
+    today,
+  }
+}
+
+/** The hub's figures, read from the database. */
+async function readOperations(
+  accountId: string,
+  storeId: string | null,
+  storeIds: string[],
+  startDate: Date,
+  endDate: Date,
+): Promise<SavedOperations> {
 
   // Invoices carry a nullable `storeId`: an account-level invoice has none.
   // So the store filter is applied only when the reader has actually PICKED a
@@ -211,11 +326,14 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       WHERE i."accountId" = ${accountId} ${invoiceScopeSql}
         AND ci.category IN ('Paper/Supplies', 'Cleaning')
         AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
-    prisma.invoice.findMany({
-      where: { accountId, ...invoiceScope },
-      select: { vendorName: true },
-      distinct: ["vendorName"],
-    }),
+    // The distinct spellings, deduplicated in the database. Prisma's
+    // `distinct` fetched every invoice row of the account and deduplicated
+    // them in JS; `SELECT DISTINCT` returns the same set of names (exact text
+    // equality either way), which is all the fold below reads.
+    prisma.$queryRaw<Array<{ vendorName: string }>>`
+      SELECT DISTINCT i."vendorName" AS "vendorName"
+      FROM "Invoice" i
+      WHERE i."accountId" = ${accountId} ${invoiceScopeSql}`,
   ])
 
   // Folded, the way the Vendors page folds them — ten spellings, six
@@ -231,7 +349,9 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
     null,
   )
 
-  const areas: Area[] = [
+  const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null)
+
+  const areas: SavedArea[] = [
     {
       key: "invoices",
       name: "Invoices",
@@ -239,7 +359,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       open: invoicesInReview,
       openUnit: "in review",
       worth: invoiceSpend._sum.totalAmount ?? 0,
-      lastTouched: lastInvoice?.invoiceDate ?? null,
+      lastTouched: iso(lastInvoice?.invoiceDate),
     },
     {
       key: "ingredients",
@@ -248,7 +368,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       open: unmatchedLines[0]?.n ?? 0,
       openUnit: "lines unmatched",
       worth: ingredientSpend[0]?.spend ?? 0,
-      lastTouched: lastIngredient?.updatedAt ?? null,
+      lastTouched: iso(lastIngredient?.updatedAt),
     },
     {
       key: "recipes",
@@ -259,7 +379,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       // A recipe is not worth money; it decides what money buys. An invented
       // figure here would be the only made-up number on the page.
       worth: null,
-      lastTouched: lastRecipe?.updatedAt ?? null,
+      lastTouched: iso(lastRecipe?.updatedAt),
     },
     {
       key: "counts",
@@ -268,7 +388,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       open: countsOpen,
       openUnit: "in progress",
       worth: null,
-      lastTouched: newestCountAt,
+      lastTouched: iso(newestCountAt),
     },
     {
       key: "inventory",
@@ -277,7 +397,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       open: countLines,
       openUnit: "lines counted, ever",
       worth: null,
-      lastTouched: newestCountAt,
+      lastTouched: iso(newestCountAt),
     },
     {
       key: "vendors",
@@ -291,7 +411,7 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
       // add them. The vendors page owns the per-supplier split; this row is a
       // door to it, not a second total.
       worth: null,
-      lastTouched: lastInvoice?.invoiceDate ?? null,
+      lastTouched: iso(lastInvoice?.invoiceDate),
     },
   ]
 
@@ -303,8 +423,6 @@ async function loadOperations(input: OperationsInput): Promise<OperationsData> {
     countLines,
     packagingSpend: packagingSpend[0]?.spend ?? 0,
     invoiceSpend: invoiceSpend._sum.totalAmount ?? 0,
-    rangeLabel: rangeLabel(range, "custom"),
-    today,
   }
 }
 

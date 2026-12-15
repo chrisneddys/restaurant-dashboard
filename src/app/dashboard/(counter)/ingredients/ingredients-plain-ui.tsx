@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import { MenuPhoto, useSurfaceHref } from "@/components/counter"
+import { MenuPhoto } from "@/components/counter"
 import {
   Answer,
   BigNumber,

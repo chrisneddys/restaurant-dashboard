@@ -85,9 +85,9 @@ export type LoadedItemFlow = ItemFlow & {
 export type Enough = { dish: string; per: number; n: number }
 
 /** A finished inventory. */
-export type Mark = { countId: string; at: Date }
+type Mark = { countId: string; at: Date }
 /** Now, or any time with no inventory taken. */
-export type OpenMark = { at: Date }
+type OpenMark = { at: Date }
 
 const DAY_MS = 86_400_000
 /** Bills are read at least this far before the first count: an older bill says bills for the item reach us (`billsOnFile`). */

@@ -36,7 +36,7 @@ function isTransient(err: unknown): boolean {
   return TRANSIENT_MESSAGE.test(message)
 }
 
-export type PrismaRetryOpts = {
+type PrismaRetryOpts = {
   /** Total attempts (default 3). */
   retries?: number
   /** Backoff base in ms; wait = baseMs * attempt (default 1000). */

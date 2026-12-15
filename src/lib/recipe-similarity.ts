@@ -10,7 +10,7 @@
 
 import { prisma } from "@/lib/prisma"
 
-export type EmbeddingCandidate = {
+type EmbeddingCandidate = {
   recipeId: string
   recipeName: string
   category: string

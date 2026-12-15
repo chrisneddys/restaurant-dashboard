@@ -23,7 +23,7 @@ const searchParams = z
   })
   .strict()
 
-export type InvoiceSearchRow = {
+type InvoiceSearchRow = {
   invoiceId: string
   lineId: string
   vendor: string
@@ -114,7 +114,7 @@ const topInvoicesParams = z
   })
   .strict()
 
-export type TopInvoiceRow = {
+type TopInvoiceRow = {
   invoiceId: string
   vendor: string
   totalAmount: number
@@ -171,7 +171,7 @@ const spendParams = z
   })
   .strict()
 
-export type InvoiceSpendResult = {
+type InvoiceSpendResult = {
   totalAmount: number
   invoiceCount: number
   averageInvoice: number | null
@@ -254,7 +254,7 @@ const invoiceByIdParams = z
   })
   .strict()
 
-export type InvoiceByIdLine = {
+type InvoiceByIdLine = {
   lineId: string
   lineNumber: number
   productName: string
@@ -267,7 +267,7 @@ export type InvoiceByIdLine = {
   canonicalIngredient: string | null
 }
 
-export type InvoiceByIdResult = {
+type InvoiceByIdResult = {
   invoiceId: string
   vendor: string
   invoiceNumber: string
@@ -354,7 +354,7 @@ const sumParams = z
   })
   .strict()
 
-export type SumInvoiceLinesResult = {
+type SumInvoiceLinesResult = {
   totalAmount: number
   byVendor: Array<{ vendor: string; amount: number; lineCount: number }>
   byMonth: Array<{ month: string; amount: number; lineCount: number }>

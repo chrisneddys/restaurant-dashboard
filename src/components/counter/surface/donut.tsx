@@ -3,7 +3,7 @@ import { pct } from "@/lib/counter/format"
 
 export type { DonutSlice }
 
-export interface DonutProps {
+interface DonutProps {
   /** One row per category. Order is preserved in both the ring and the legend. */
   slices: DonutSlice[]
   /**

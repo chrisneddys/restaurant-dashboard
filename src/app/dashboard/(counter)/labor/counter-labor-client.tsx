@@ -101,7 +101,7 @@ import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
  */
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
-export type CounterLaborSections = SectionSources<LaborSections>
+type CounterLaborSections = SectionSources<LaborSections>
 
 /** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
 const HOURS = (v: number) => `${v.toFixed(1)} h`

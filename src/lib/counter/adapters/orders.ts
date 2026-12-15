@@ -205,7 +205,7 @@ export interface OrdersByHour {
   chart: ChartSpec
 }
 
-export interface OrdersSectionsInput {
+interface OrdersSectionsInput {
   range: DateRange
   /** `null` = every store on the account. */
   storeId: string | null
@@ -329,7 +329,7 @@ export interface OrderKeep {
   note: string
 }
 
-export interface OrderSectionsInput {
+interface OrderSectionsInput {
   orderId: string
   /**
    * The account the reader is on. `batchRecipeCosts` is scoped by it and
@@ -515,7 +515,7 @@ function marginFigure(keep: number, cost: number | null): string {
  * scrolled. The action grew its own aggregate for exactly this.
  */
 /** The range made plain, from the same totals and comparison the strip reads. */
-export function buildOrdersPlainFrom(
+function buildOrdersPlainFrom(
   now: OrderListResponse,
   then: OrderListResponse | null,
   cmp: ComparisonContext,
@@ -824,7 +824,7 @@ export function flattenOrderLines(order: OrderDetail): OrderLine[] {
 }
 
 /** As much of an `OtterItemMapping` row as the fallback needs. */
-export interface ItemMappingRow {
+interface ItemMappingRow {
   /** NULLABLE. Legacy rows were mapped before Otter SKUs were stored. */
   skuId: string | null
   otterItemName: string
@@ -832,7 +832,7 @@ export interface ItemMappingRow {
 }
 
 /** `OtterSubItemMapping`. `skuId` is non-null and is its own `@@unique` key. */
-export interface SubItemMappingRow {
+interface SubItemMappingRow {
   skuId: string
   recipeId: string
 }

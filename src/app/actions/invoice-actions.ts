@@ -138,15 +138,6 @@ export async function getInvoiceSummary(options?: {
   )
 }
 
-export async function getLastInvoiceSyncAt(): Promise<string | null> {
-  const lastSync = await prisma.jobRun.findFirst({
-    where: { jobName: "invoices.email.sync", status: "SUCCESS" },
-    orderBy: { startedAt: "desc" },
-    select: { completedAt: true },
-  })
-  return lastSync?.completedAt?.toISOString() ?? null
-}
-
 /**
  * Toggle an invoice between regular-purchase and return/credit-memo.
  *

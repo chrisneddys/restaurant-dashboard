@@ -6,39 +6,17 @@
 // four slots when only some of them held data).
 
 import { describe, it, expect } from "vitest"
-import {
-  parseDashboardRange,
-  resolveRangeDates,
-  DEFAULT_DASHBOARD_DAYS,
-} from "@/lib/dashboard-utils"
+import { resolveRangeDates } from "@/lib/dashboard-utils"
 import {
   bucketHourlyRows,
   deriveRangeSpec,
-  formatPaceLine,
   rangeWeekdayLabel,
-  avgTicketPacePct,
   type AggregateHourlyRow,
 } from "@/lib/hourly-orders"
 import type { OrderPatternsHourlyComparison } from "@/types/analytics"
 
 // 2026-08-18 is a Tuesday.
 const NOW = { todayLA: "2026-08-18", currentLAHour: 16 }
-
-describe("parseDashboardRange", () => {
-  it("defaults to yesterday, not a day still in progress", () => {
-    expect(parseDashboardRange({})).toEqual({ kind: "days", days: -1 })
-    expect(DEFAULT_DASHBOARD_DAYS).toBe(-1)
-  })
-
-  it("still honours an explicit range", () => {
-    expect(parseDashboardRange({ days: "7" })).toEqual({ kind: "days", days: 7 })
-    expect(parseDashboardRange({ start: "2026-08-01", end: "2026-08-03" })).toEqual({
-      kind: "custom",
-      startDate: "2026-08-01",
-      endDate: "2026-08-03",
-    })
-  })
-})
 
 describe("resolveRangeDates", () => {
   it("matches how the analytics actions widen each preset", () => {
@@ -153,40 +131,6 @@ function cmp(
     ...over,
   }
 }
-
-describe("formatPaceLine", () => {
-  it("keeps the 'thru' folio while the range is still filling", () => {
-    expect(formatPaceLine(cmp(), 25)?.display).toBe(
-      "▲ 25% vs avg Tue · thru 4 PM"
-    )
-  })
-
-  it("drops it on a finished range, where it announced the last order taken", () => {
-    expect(
-      formatPaceLine(cmp({ inProgress: false, lastDataHour: 22 }), -11)?.display
-    ).toBe("▼ 11% vs avg Tue")
-  })
-
-  it("stays silent below two baseline weeks", () => {
-    expect(formatPaceLine(cmp({ baselineWeeks: 1 }), 25)).toBeNull()
-  })
-})
-
-describe("avgTicketPacePct", () => {
-  it("compares current $/order against baseline $/order", () => {
-    // $2000/100 = $20 now, $1600/80 = $20 before → flat, even though both
-    // sales and orders are up 25%.
-    expect(avgTicketPacePct(cmp())).toBe(0)
-    expect(
-      avgTicketPacePct(cmp({ salesCurrentTotal: 2200 })) // $22 vs $20
-    ).toBe(10)
-  })
-
-  it("returns null without orders on both sides", () => {
-    expect(avgTicketPacePct(cmp({ currentTotal: 0 }))).toBeNull()
-    expect(avgTicketPacePct(cmp({ baselineTotal: 0 }))).toBeNull()
-  })
-})
 
 describe("bucketHourlyRows baseline averaging", () => {
   const spec = deriveRangeSpec({ kind: "days", days: -1 }, NOW)

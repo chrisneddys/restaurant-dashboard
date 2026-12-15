@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 
-export type ErrorSource =
+type ErrorSource =
   | "api"
   | "server-action"
   | "cron"

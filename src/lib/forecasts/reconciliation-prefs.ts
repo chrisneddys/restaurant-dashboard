@@ -8,7 +8,7 @@
  * Falls back to raw values when `reconciledAt` is null or older than the
  * stale threshold (48h) regardless of the flag.
  */
-export const STALE_RECONCILED_HOURS = 48
+const STALE_RECONCILED_HOURS = 48
 
 export type ForecastSourcePreference = "reconciled" | "raw"
 

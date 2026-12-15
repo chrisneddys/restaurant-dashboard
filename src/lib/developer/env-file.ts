@@ -42,7 +42,7 @@ export interface EnvFileGroup {
   keys: EnvFileKey[]
 }
 
-export interface EnvFileInput {
+interface EnvFileInput {
   /** When the file was made. */
   madeAt: Date
   groups: EnvFileGroup[]
@@ -94,7 +94,7 @@ export function quoteEnvValue(raw: string): string | null {
   return null
 }
 
-export interface EnvFileOutput {
+interface EnvFileOutput {
   text: string
   /** How many `NAME=value` lines were written. */
   written: number

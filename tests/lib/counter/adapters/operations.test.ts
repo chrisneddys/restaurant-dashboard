@@ -44,7 +44,9 @@ beforeEach(() => {
   vi.mocked(prisma.recipe.findFirst).mockResolvedValue(null as never)
   vi.mocked(prisma.stockCount.groupBy).mockResolvedValue([] as never)
   vi.mocked(prisma.stockCountLine.count).mockResolvedValue(0 as never)
-  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ n: 0, spend: 0 }] as never)
+  // One row shape answers every raw read: the counts, the spends and the
+  // vendor spellings (`SELECT DISTINCT "vendorName"`).
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ n: 0, spend: 0, vendorName: "Sysco" }] as never)
 })
 
 async function load(storeId: string | null) {
@@ -92,17 +94,20 @@ describe("operations — a picked store scopes the invoice side too", () => {
   it("puts the store on every Prisma invoice query", async () => {
     await load("holly")
     const wheres = invoiceWheres()
-    expect(wheres).toHaveLength(4)
+    // count, aggregate, findFirst. The vendor spellings are a raw DISTINCT now.
+    expect(wheres).toHaveLength(3)
     for (const w of wheres) {
       expect(w.accountId).toBe("acct_1")
       expect(w.storeId).toEqual({ in: ["holly"] })
     }
   })
 
-  it("puts it on the raw invoice-line queries too", async () => {
+  it("puts it on the raw invoice queries too", async () => {
     await load("holly")
     const sql = rawSql()
-    expect(sql).toHaveLength(3)
+    // unmatched lines, ingredient spend, packaging spend, vendor spellings.
+    expect(sql).toHaveLength(4)
+    expect(sql.filter((t) => t.includes('SELECT DISTINCT i."vendorName"'))).toHaveLength(1)
     for (const text of sql) expect(text).toContain('i."storeId" IN')
   })
 })

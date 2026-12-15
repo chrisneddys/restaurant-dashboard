@@ -1,49 +1,5 @@
 import type { Period, PnLRow } from "@/lib/pnl"
 import type { CommissionTotals } from "@/lib/counter/commission-core"
-import type { UnmappedMenuItem } from "@/types/cogs"
-
-export type PnLMover = {
-  itemName: string
-  category: string
-  current: number
-  prior: number
-  delta: number
-  pctDelta: number
-  qtyCurrent: number
-  qtyPrior: number
-  qtyDelta: number
-}
-
-export type StorePnLResult =
-  | {
-      storeName: string
-      periods: Period[]
-      rows: PnLRow[]
-      fixedLaborConfigured: boolean
-      fixedRentConfigured: boolean
-      kpis: {
-        grossSales: number
-        netAfterCommissions: number
-        fixedCosts: number
-        bottomLine: number
-        marginPct: number
-      }
-      channelMix: Array<{ channel: string; amount: number }>
-      trend: {
-        totalSales: number[]
-        bottomLine: number[]
-      }
-      cogs: {
-        totalCogs: number
-        grossProfit: number
-        grossMarginPct: number
-        unmappedItems: UnmappedMenuItem[]
-        missingCostItems: UnmappedMenuItem[]
-        refillFailedPeriodIndexes: number[]
-      }
-      movers: PnLMover[]
-    }
-  | { error: string }
 
 /** The rollup's cascade for one scope over one window. */
 export type PnLPeriodLines = {

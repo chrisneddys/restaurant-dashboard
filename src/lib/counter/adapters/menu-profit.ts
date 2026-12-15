@@ -536,8 +536,9 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  * recomputed.
  *
  * Unsaved, a repeat view ran eight queries, the longest a ~1.2 s
- * `DailyCogsItem.findMany` inside the COGS row. Saved, a repeat view runs none
- * of them.
+ * `DailyCogsItem.findMany` inside the COGS row; that read is now one grouped
+ * sum per store-day (`loadDailyFoodCost`), the same sums the statement's food
+ * line reads. Saved, a repeat view runs none of them.
  *
  * ## What is saved, and what comes back different
  *
@@ -551,7 +552,9 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  *   neither, and the nightly ML job writes `MenuItemElasticity` outside this
  *   Prisma client, so no counter here moves when it does. Saving the fit would
  *   let a later reader of this load print one up to six hours old; saving
- *   nothing means it cannot print a stale one at all.
+ *   nothing means it cannot print a stale one at all. Since the page prints
+ *   neither, the load does not read the fits either (`withElasticity: false`);
+ *   the nulling in `loadUnsaved` stays as the guarantee.
  *
  * ## Who may read it
  *
@@ -582,7 +585,7 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  * - `Store` (the store set, the active filter): part of the key, and a store
  *   edit bumps the generation.
  * - `MenuItemElasticity` is written by the nightly ML job straight to Postgres,
- *   which moves no version: so it is not saved (see above).
+ *   which moves no version: so it is neither read nor saved (see above).
  * The hourly sync writes only `OtterHourlySummary`, which this does not read;
  * its day bumps cost a reload of an open range and nothing else.
  */
@@ -593,8 +596,11 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  *
  * 1: the first saved Menu profit load (tagged, 60 s for an open range).
  * 2: saved under the span's version (`saved-range-read.ts`).
+ * 3: the food cost is the statement's database-summed food line
+ *    (`loadDailyFoodCost` in pnl-actions), exact and order-independent; a v2
+ *    load added the rows in JS and can differ in its last bits.
  */
-export const MENU_PROFIT_SHAPE = 2
+export const MENU_PROFIT_SHAPE = 3
 
 export interface MenuProfitLoad {
   me: MenuEngineeringData
@@ -633,6 +639,9 @@ function argsOf(range: DateRange, storeId: string | null) {
       ...(storeId ? { storeId } : {}),
       lookbackDays: Math.max(0, days - 1),
       asOf: range.end,
+      // This page prints no elasticity and saves it as null (`loadUnsaved`),
+      // so it does not read the fits at all.
+      withElasticity: false,
     },
     // Net Sales and the COGS row only — all this page prints of the
     // statement. Same rows and arithmetic as the statement's.

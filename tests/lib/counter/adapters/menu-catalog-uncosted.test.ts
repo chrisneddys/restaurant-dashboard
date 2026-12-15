@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
     otterItemMapping: { findMany: vi.fn() },
     otterSubItemMapping: { findMany: vi.fn() },
     dailyCogsItem: { groupBy: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
@@ -29,11 +30,11 @@ import { getScopedStores } from "@/lib/account-stores"
 import { listMappingProposals } from "@/app/actions/mapping-proposal-actions"
 import { getItemDiscounts } from "@/lib/counter/item-discounts"
 import { getMenuCatalogSectionPromises } from "@/lib/counter/adapters/menu-catalog"
-import { cogsGroupBy, cogsRow } from "../fixtures/item-economics"
+import { cogsGroupBy, cogsRaw, cogsRow } from "../fixtures/item-economics"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
-/** DailyCogsItem rows; the groupBy stand-in folds them the way Postgres would. */
+/** DailyCogsItem rows; the raw-sum stand-in folds them the way Postgres would. */
 const COGS = [
   cogsRow({ itemName: "Burger", lineCost: 40, salesRevenue: 100, qtySold: 10 }),
   // Unmapped for part of the range: 10 more sold at $0 cost.
@@ -64,6 +65,7 @@ beforeEach(() => {
   ])
   asMock(prisma.otterSubItemMapping.findMany).mockResolvedValue([])
   asMock(prisma.dailyCogsItem.groupBy).mockImplementation(cogsGroupBy(COGS))
+  asMock(prisma.$queryRaw).mockImplementation(cogsRaw(COGS))
 })
 
 async function rows() {

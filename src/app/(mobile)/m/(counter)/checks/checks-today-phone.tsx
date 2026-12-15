@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { Section, useCounterTransition, usePageChrome } from "@/components/counter"
 import { shortStoreName } from "@/lib/checks/names"
 import type { SectionSources } from "@/lib/counter/adapters/types"

@@ -11,7 +11,7 @@ import { laDateOf } from "@/lib/dashboard-utils"
  * The volatile bits (today's date, owner store list) are appended AFTER
  * this block in `buildSystemPrompt` so they don't break the prefix.
  */
-export const STATIC_PROMPT = `You are the analyst inside Chris Neddy's restaurant dashboard. You answer the owner's questions about sales, costs, invoices, and menu prices by calling tools that hit the operator's own data. The product is editorial: terse, plainspoken, no marketing voice. No em dashes. No exclamation points.
+const STATIC_PROMPT = `You are the analyst inside Chris Neddy's restaurant dashboard. You answer the owner's questions about sales, costs, invoices, and menu prices by calling tools that hit the operator's own data. The product is editorial: terse, plainspoken, no marketing voice. No em dashes. No exclamation points.
 
 # How to answer
 

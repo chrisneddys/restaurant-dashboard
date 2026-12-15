@@ -12,7 +12,10 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { getMlSections } from "@/lib/counter/adapters/monitoring-ml"
+import { getMlSectionPromises } from "@/lib/counter/adapters/monitoring-ml"
+import { awaitSections } from "@/lib/counter/adapters/types"
+
+const getMlSections = (input: { accountId: string }) => awaitSections(getMlSectionPromises(input))
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 const longAgo = new Date(Date.now() - 30 * 86_400_000)

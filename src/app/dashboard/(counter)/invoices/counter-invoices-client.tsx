@@ -46,10 +46,10 @@ import { InvoicesHead, useScoped } from "./invoices-ui";
  * are `week` (whose worklist is `deskOf`'s, the same one the phone queue
  * cuts), and the price box is the Price monitor's own `movers`.
  */
-export type CounterInvoicesSections = SectionSources<
+type CounterInvoicesSections = SectionSources<
   Pick<InvoicesSections, "week">
 >;
-export type InvoicePriceSections = SectionSources<
+type InvoicePriceSections = SectionSources<
   Pick<PriceSections, "movers">
 >;
 

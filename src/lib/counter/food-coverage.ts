@@ -16,7 +16,7 @@
  */
 
 /** The three fields the rule reads. `StatementLines` and `StoreStatement` both satisfy it. */
-export interface FoodCoverageInput {
+interface FoodCoverageInput {
   grossSales: number
   cogsValue: number
   /** Store-days that sold with no recipe-cost rows. Absent on old cached rollups: read as 0. */

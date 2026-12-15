@@ -32,7 +32,7 @@ import type { FiledReturn, ReturnPart } from "./return"
 
 const FILE_RETURN = "fileReturn"
 
-export interface NumberCheck {
+interface NumberCheck {
   /** Per filed figure, in order: true when its value could not be matched. */
   figures: boolean[]
   /** The unmatched amounts as the answer printed them, deduped, in reading order. */
@@ -94,7 +94,7 @@ export function claimsIn(text: string): Claim[] {
   return out
 }
 
-export interface Sources {
+interface Sources {
   /** Every number returned, plus each array-of-rows column total. */
   all: number[]
   /**
@@ -110,7 +110,7 @@ export interface Sources {
 const GROUP_CAP = 80
 
 /** What one turn's lookups returned, read for checking. */
-export function sourceNumbers(outputs: readonly unknown[]): Sources {
+function sourceNumbers(outputs: readonly unknown[]): Sources {
   const seen = new Set<number>()
   const groups: number[][] = []
   const byKey = new Map<string, number[]>()
@@ -176,7 +176,7 @@ function near(a: number, b: number, tol: number): boolean {
   return Math.abs(a - b) <= tol + 1e-9
 }
 
-export function matches(claim: Claim, sources: Sources): boolean {
+function matches(claim: Claim, sources: Sources): boolean {
   const { value: v, tol } = claim
   for (const s of sources.all) {
     if (near(s, v, tol)) return true

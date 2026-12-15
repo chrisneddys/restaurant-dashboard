@@ -8,24 +8,18 @@ import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
   COST_HISTORY_WINDOW,
   deriveCostFromLineItem,
-  getLineItemBaseQty,
   selectNonSpikeCostIndex,
-  type IngredientConversion,
-  type LineItemForCost,
 } from "@/lib/invoice-line-shape"
 
 export {
   deriveCostFromLineItem,
-  getLineItemBaseQty,
-  type IngredientConversion,
-  type LineItemForCost,
 }
 
-export type RecomputeResult =
+type RecomputeResult =
   | { status: "updated"; before: number | null; after: number; unit: string }
   | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" | "same-value" }
 
-export type DeriveResult =
+type DeriveResult =
   | {
       status: "derived"
       before: number | null
@@ -89,6 +83,11 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
   // Per-ingredient conversion stored on the SKU match (future use for weird units).
   const vendorMatch = await prisma.ingredientSkuMatch.findFirst({
     where: { canonicalIngredientId: canonicalId },
+    // The most recently confirmed match wins, as on the read paths. This is
+    // `SKU_MATCH_ORDER` from `@/lib/canonical-ingredients`, written out because
+    // that module imports this one. Without an order, which match's conversion
+    // the stored cost used was whatever row Postgres returned first.
+    orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
     select: { conversionFactor: true, fromUnit: true, toUnit: true },
   })
   const conv = vendorMatch

@@ -136,7 +136,7 @@ export type CrewView = {
   version: string
 }
 
-export type CrewViewOptions = {
+type CrewViewOptions = {
   /**
    * Run `ensureCheckSetup` first. On by default; off for a second load in
    * the same request, where the first already did it.
@@ -279,7 +279,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
   }
 }
 
-export function markStates(log: GridMark[]): CrewMarkState[] {
+function markStates(log: GridMark[]): CrewMarkState[] {
   return [...currentMarks(log).values()].map((m) => ({
     itemId: m.itemId,
     done: m.done,
@@ -291,7 +291,6 @@ export function markStates(log: GridMark[]): CrewMarkState[] {
   }))
 }
 
-export { loadSections }
 
 /** The public link printed on a store's poster. */
 export function checkLink(code: string): string {

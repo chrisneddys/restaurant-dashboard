@@ -41,7 +41,7 @@ import type { StoresSections } from "@/lib/counter/adapters/stores"
  * page. The form was built, gated and reachable only by typing its URL. The
  * design put an entrance here for a reason.
  */
-export type CounterStoresSections = SectionSources<StoresSections>
+type CounterStoresSections = SectionSources<StoresSections>
 
 const STORE_COLUMNS: Column[] = [
   { key: "store", label: "Store" },

@@ -227,8 +227,6 @@ function Editor({ data }: { data: ChecklistsData }) {
       return r
     })
 
-  // Due before or at the open time means "after midnight".
-  const dueDisplay = t.dueAtMin
   const span = 24 * 60
   const left = (min: number) => `${Math.min(100, Math.max(0, (min / (span + 6 * 60)) * 100))}%`
 

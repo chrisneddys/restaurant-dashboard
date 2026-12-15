@@ -22,4 +22,3 @@ export const SERVICES: readonly { id: string; name: string; use: string; billed?
   { id: "shop", name: "Shop site", use: "Shop orders and refunds." },
 ]
 
-export const serviceName = (id: string): string => SERVICES.find((s) => s.id === id)?.name ?? id

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const spawnSync = vi.hoisted(() => vi.fn(() => ({ status: 0 })))
 vi.mock("node:child_process", () => ({ spawnSync, default: { spawnSync } }))
 
-import { count, currentSource, resetMeterForTest, takePending } from "@/lib/usage/meter"
+import { count, currentSource, takePending } from "@/lib/usage/meter"
+import { resetMeterForTest } from "./reset-meter"
 import { flushAtExitSync, installScriptMeter } from "@/lib/usage/script-meter"
 
 const taken = () =>

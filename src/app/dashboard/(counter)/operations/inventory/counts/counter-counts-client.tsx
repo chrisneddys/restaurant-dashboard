@@ -34,7 +34,7 @@ import type { StockCountsSections } from "@/lib/counter/adapters/stock-counts"
  * one that this account has never recorded. The section that replaces the
  * chart says what it would need rather than drawing an invented series.
  */
-export type CounterCountsSections = SectionSources<StockCountsSections>
+type CounterCountsSections = SectionSources<StockCountsSections>
 
 const SESSION_COLUMNS: Column[] = [
   { key: "counted", label: "Entered" },

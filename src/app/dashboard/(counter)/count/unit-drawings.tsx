@@ -18,7 +18,7 @@ import type { MissingRow } from "@/lib/counter/inventory-home"
 
 type Drawable = Pick<MissingRow, "rawName" | "trimNote">
 
-export type UnitDrawingEntry = {
+type UnitDrawingEntry = {
   kind: "slicer" | "bag"
   /** The invoice name it is for. */
   match: RegExp
@@ -54,7 +54,7 @@ const PIECES = Array.from({ length: 10 }, (_, i) => {
   return { end, x, w: end ? 10 : 22, dx: (4.5 - i) * 3 }
 })
 
-export function SlicerDrawing({ slices, trimPct, at = 0 }: { slices: number; trimPct: number; at?: number }) {
+function SlicerDrawing({ slices, trimPct, at = 0 }: { slices: number; trimPct: number; at?: number }) {
   const [lo, hi] = around(slices)
   const range = lo === hi ? `${lo}` : `${lo}–${hi}`
   const rangeSaid = lo === hi ? `${lo}` : `${lo} to ${hi}`
@@ -110,7 +110,7 @@ export function bagFigures() {
   }
 }
 
-export function BagDrawing({ at = 0 }: { at?: number }) {
+function BagDrawing({ at = 0 }: { at?: number }) {
   const f = bagFigures()
   const cells: Array<{ icon: ReactNode; what: string; each: string }> = [
     {
@@ -151,7 +151,7 @@ export function BagDrawing({ at = 0 }: { at?: number }) {
 // ---------------------------------------------------------------- the map
 
 /** Every drawing, by the item it is for. One entry an item; the first match wins. */
-export const UNIT_DRAWINGS: ReadonlyArray<UnitDrawingEntry> = [
+const UNIT_DRAWINGS: ReadonlyArray<UnitDrawingEntry> = [
   {
     kind: "slicer",
     match: /\bfresh tomato\b/i,

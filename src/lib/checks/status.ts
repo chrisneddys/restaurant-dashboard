@@ -32,7 +32,7 @@ export type CellStatus =
   | "before"
   | "paused"
 
-export type CellInput = {
+type CellInput = {
   day: string
   window: CheckWindow
   enabled: boolean
@@ -62,7 +62,7 @@ export type CellInput = {
 export type PauseSpan = { pausedAt: Date; resumedAt: Date | null }
 
 /** Whether this check's window closes inside a pause. */
-export function windowPaused(day: string, window: CheckWindow, pauses: PauseSpan[] | undefined): boolean {
+function windowPaused(day: string, window: CheckWindow, pauses: PauseSpan[] | undefined): boolean {
   if (!pauses || pauses.length === 0) return false
   const closes = windowBounds(day, window).closes.getTime()
   return pauses.some(

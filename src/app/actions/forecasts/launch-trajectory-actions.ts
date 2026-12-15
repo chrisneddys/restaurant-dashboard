@@ -44,14 +44,6 @@ import {
 } from "@/lib/trading-days"
 import { getCachedSession, resolveStoreContext } from "./_shared"
 
-interface SessionUser {
-  id: string
-  accountId: string
-}
-interface SessionLike {
-  user?: SessionUser | null
-}
-
 const DEFAULT_RECENT_DAYS = 60
 const DEFAULT_PRIOR_BASELINE_DAYS = 90
 const PROJECTION_HORIZON_DAYS = 90
@@ -61,14 +53,14 @@ const TRAILING_DAYS = 7
 /** Calendar days the store's opening pattern is measured over. */
 const TRADING_RATE_DAYS = 28
 
-export interface LaunchDailyPoint {
+interface LaunchDailyPoint {
   date: Date
   daysSinceLaunch: number
   qty: number
   revenue: number
 }
 
-export interface LaunchProjection {
+interface LaunchProjection {
   meanDailyQtyTrailing7: number
   stdDailyQtyTrailing7: number
   projectedQty90d: number
@@ -76,7 +68,7 @@ export interface LaunchProjection {
   projectedQtyCI80High: number
 }
 
-export interface LaunchTrajectory {
+interface LaunchTrajectory {
   storeId: string
   /** Populated in aggregate mode (multiple stores in scope). */
   storeName?: string
@@ -93,7 +85,7 @@ export interface LaunchTrajectory {
   analogues: { itemName: string; storeId: string; firstSaleDate: Date }[]
 }
 
-export interface LaunchTrajectoryData {
+interface LaunchTrajectoryData {
   windowStart: Date
   windowEnd: Date
   storeId: string | null
@@ -101,7 +93,7 @@ export interface LaunchTrajectoryData {
   launches: LaunchTrajectory[]
 }
 
-export type GetLaunchTrajectoryResult =
+type GetLaunchTrajectoryResult =
   | { ok: true; data: LaunchTrajectoryData }
   | { ok: false; error: "store_not_in_account" | "no_data" }
 

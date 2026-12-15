@@ -448,7 +448,7 @@ export function provisionalWindow(today: Date): { from: string; today: string } 
 }
 
 /** Below this share of sales, a store's labor is more likely missing than lean. */
-export const LABOR_INCOMPLETE_PCT = 10
+const LABOR_INCOMPLETE_PCT = 10
 
 /** One store's labor over its own rated sales for the range. */
 export interface LaborStoreShare {

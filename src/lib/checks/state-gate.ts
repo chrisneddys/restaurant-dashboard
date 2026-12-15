@@ -57,7 +57,7 @@ export async function checksGen(): Promise<number | null> {
   }
 }
 
-export type GateRead = { unchanged: boolean; gen: number | null }
+type GateRead = { unchanged: boolean; gen: number | null }
 
 /**
  * One Redis command: is the phone's version (`seen`) still current for `code`

@@ -55,7 +55,7 @@ const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
 
 const PACK_BY_NAME = new Map(PACKS.map((p) => [norm(p.name), p]))
 
-export type PackAddOnKind = "slider" | "fries" | "other"
+type PackAddOnKind = "slider" | "fries" | "other"
 
 /** Which part of the pack an add-on line belongs to. */
 export function packAddOnKind(subName: string, subHeader: string | null | undefined): PackAddOnKind {

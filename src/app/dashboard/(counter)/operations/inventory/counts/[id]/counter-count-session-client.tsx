@@ -1,7 +1,5 @@
 "use client"
 
-import { useState } from "react"
-
 import {
   Kv,
   Note,
@@ -18,7 +16,6 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   CountSessionEntry,
-  CountSessionEntryRow,
   CountSessionSections,
 } from "@/lib/counter/adapters/stock-counts"
 import { useCountEntry } from "@/lib/counter/use-count-entry"

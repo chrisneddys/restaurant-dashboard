@@ -11,7 +11,6 @@ import { Chart, MList, MStrip, Section, useCounterTransition, SubNav } from "@/c
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
-import type { LaborSections } from "@/lib/counter/adapters/labor"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 
 /**

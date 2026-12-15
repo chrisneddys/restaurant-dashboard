@@ -8,7 +8,6 @@ import { comparisonRange, toQueryBounds, type DateRange } from "@/lib/counter/da
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
 import {
-  awaitSections,
   classify,
   guardSection,
   type StreamedSections,
@@ -105,7 +104,7 @@ export interface ProductMixSections {
   bridge: SectionData<MixBridge>
 }
 
-export interface ProductMixInput {
+interface ProductMixInput {
   range: DateRange
   storeId: string | null
   accountId: string
@@ -559,7 +558,7 @@ export function plainOf(d: MixData): MixPlain {
 }
 
 function bridgeOf(d: MixData): MixBridge {
-  const { now, prior } = d
+  const { prior } = d
   if (!prior) {
     return {
       rows: [],
@@ -623,8 +622,3 @@ export function getProductMixSectionPromises(
   }
 }
 
-export async function getProductMixSections(
-  input: ProductMixInput,
-): Promise<ProductMixSections> {
-  return awaitSections(getProductMixSectionPromises(input))
-}

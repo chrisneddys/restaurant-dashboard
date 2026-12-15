@@ -2,7 +2,7 @@
 // they are plain functions and cannot be invoked from outside the server.
 // Browser saves go through `src/lib/counter/actions/`.
 import "server-only"
-import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
+import { startOfDayUTC as startOfDay } from "@/lib/date-utils"
 // F18 — Lost-sale detection. An item is "86'd" when it sold consistently for
 // weeks and then drops to zero for ≥ minGapDays consecutive days. We treat
 // every gap window as lost revenue priced at:
@@ -63,7 +63,7 @@ export interface LostSalesData {
   totalEstimatedLost: number
 }
 
-export type GetLostSalesResult =
+type GetLostSalesResult =
   | { ok: true; data: LostSalesData }
   | { ok: false; error: "store_not_in_account" }
 

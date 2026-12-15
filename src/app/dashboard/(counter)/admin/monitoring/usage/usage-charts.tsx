@@ -12,16 +12,7 @@ import type { UsageDay, UsageDays, UsageHour, UsageSummary } from "@/lib/counter
  * source by a `us-c--<source>` class (`src/styles/counter-usage.css`).
  */
 
-export const SOURCE_LABEL: Record<string, string> = {
-  tv: "TV screens",
-  dashboard: "Dashboard",
-  phone: "Phone app",
-  crew: "Crew checks",
-  sync: "Scheduled syncs",
-  ask: "Ask",
-}
-
-export function Swatch({ source }: { source: string }) {
+function Swatch({ source }: { source: string }) {
   return <i className={`us-sw us-c--${source}`} aria-hidden="true" />
 }
 

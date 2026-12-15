@@ -168,7 +168,7 @@ export function addressSimilarity(a: string, b: string): number {
   return Math.min(1, stringSimilarity + numberBonus + zipBonus)
 }
 
-export interface StoreMatch {
+interface StoreMatch {
   storeId: string
   confidence: number
 }

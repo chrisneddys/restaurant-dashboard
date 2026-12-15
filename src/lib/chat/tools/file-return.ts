@@ -95,7 +95,7 @@ const parameters = z
   })
   .strict()
 
-export type FileReturnInput = z.infer<typeof parameters>
+type FileReturnInput = z.infer<typeof parameters>
 
 export const fileReturn: ChatTool<typeof parameters, FileReturnInput> = {
   name: "fileReturn",

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react"
 import Link from "next/link"
 
-export type TabItem = { key: string; label: string; href?: string }
+type TabItem = { key: string; label: string; href?: string }
 
 /**
  * A segmented switch: links when each tab is a route, buttons when it is

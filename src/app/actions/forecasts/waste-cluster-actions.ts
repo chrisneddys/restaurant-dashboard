@@ -27,7 +27,7 @@ import { getCachedSession, resolveStoreContext } from "./_shared"
 
 const DEFAULT_LOOKBACK_WEEKS = 12
 
-export interface IngredientCluster {
+interface IngredientCluster {
   storeId: string
   /** Populated in aggregate mode (multiple stores in scope). */
   storeName?: string
@@ -41,7 +41,7 @@ export interface IngredientCluster {
   annualizedDollarExposure: number | null
 }
 
-export interface WasteClusterData {
+interface WasteClusterData {
   storeId: string | null
   storeName: string | null
   windowStart: Date
@@ -51,7 +51,7 @@ export interface WasteClusterData {
   summary: Record<WasteClusterLabel, number>
 }
 
-export type GetWasteClusterResult =
+type GetWasteClusterResult =
   | { ok: true; data: WasteClusterData }
   | { ok: false; error: "store_not_in_account" | "no_data" }
 

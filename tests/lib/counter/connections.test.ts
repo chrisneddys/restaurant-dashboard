@@ -13,14 +13,15 @@ import {
   KEY_NAME_PATTERN,
   NEVER_SHOWN_KEY_NAMES,
   PLATFORM_KEY_NAMES,
-  allKeyNames,
   allKeys,
-  connectionsIn,
   findKey,
   githubOnlyKeyNames,
   isNeverShownKey,
   isPlatformKey,
 } from "@/lib/counter/connections"
+
+const allKeyNames = () => allKeys().map((k) => k.name)
+const connectionsIn = (group: string) => CONNECTIONS.filter((c) => c.group === group)
 
 const ROOT = path.resolve(__dirname, "../../..")
 const SKIP_DIRS = new Set(["node_modules", "generated", ".next", "__pycache__", ".venv", "venv"])

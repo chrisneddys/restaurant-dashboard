@@ -94,7 +94,7 @@ export interface CashPositionData {
   days: CashPositionDay[]
 }
 
-export type GetCashPositionResult =
+type GetCashPositionResult =
   | { ok: true; data: CashPositionData }
   | { ok: false; error: "store_not_in_account" }
 

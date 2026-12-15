@@ -35,7 +35,7 @@ const inventoryStatusParams = z
   })
   .strict()
 
-export type InventoryStatusChatRow = {
+type InventoryStatusChatRow = {
   ingredientName: string
   category: string
   recipeUnit: string
@@ -51,7 +51,7 @@ export type InventoryStatusChatRow = {
   isGraduated: boolean
 }
 
-export type InventoryStatusChatResult = {
+type InventoryStatusChatResult = {
   storeId: string
   storeName: string
   asOf: string
@@ -139,7 +139,7 @@ const coverageParams = z
   })
   .strict()
 
-export type InventoryCoverageChatResult = {
+type InventoryCoverageChatResult = {
   storeId: string
   storeName: string
   windowStart: string
@@ -194,7 +194,7 @@ const listCountsParams = z
   })
   .strict()
 
-export type StockCountChatRow = {
+type StockCountChatRow = {
   id: string
   storeId: string
   status: string
@@ -261,7 +261,7 @@ const adjustmentsParams = z
   })
   .strict()
 
-export type InventoryAdjustmentChatRow = {
+type InventoryAdjustmentChatRow = {
   storeId: string
   ingredientName: string
   recipeUnit: string

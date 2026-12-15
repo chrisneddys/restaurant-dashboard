@@ -41,15 +41,3 @@ export function pageSize(value: unknown, fallback: number, max = MAX_PAGE_SIZE):
   return Math.min(value, max)
 }
 
-/**
- * A caller's 1-based page number, floored at 1.
- *
- * There is no upper bound: a page past the end is a legitimate request that
- * returns nothing, and capping it would silently show the wrong page instead.
- * The floor matters because `(page - 1) * limit` goes negative below 1, and
- * Prisma rejects a negative `skip`.
- */
-export function pageNumber(value: unknown, fallback = 1): number {
-  if (typeof value !== "number" || !Number.isInteger(value)) return fallback
-  return Math.max(1, value)
-}

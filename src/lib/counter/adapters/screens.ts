@@ -172,7 +172,7 @@ function pick(v: { app: string | null; player: string | null }) {
 }
 
 /** Pure, for the test: where a screen's name puts it in its row. */
-export function spotOrder(name: string): number {
+function spotOrder(name: string): number {
   const i = ["left", "middle", "right"].findIndex((s) => name.toLowerCase().includes(s))
   return i === -1 ? 3 : i
 }

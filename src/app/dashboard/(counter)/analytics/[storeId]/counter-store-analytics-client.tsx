@@ -91,7 +91,7 @@ import type {
  */
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
-export type CounterStoreAnalyticsSections = SectionSources<StoreAnalyticsSections>
+type CounterStoreAnalyticsSections = SectionSources<StoreAnalyticsSections>
 
 /** A share, on a chart whose readings are already 0..100. */
 const share = (v: number) => pct(v, { scaled: true })

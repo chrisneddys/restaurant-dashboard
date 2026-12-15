@@ -1,0 +1,1286 @@
+{
+  "all": {
+    "headline": {
+      "status": "ready",
+      "data": {
+        "cells": [
+          {
+            "label": "Canonical items",
+            "value": "9",
+            "delta": "2 added in 30 days",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Auto-matched",
+            "value": "90.3%",
+            "delta": "of 400 invoice lines",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Food in no recipe",
+            "value": "1",
+            "delta": "$30 bought",
+            "deltaTone": "is-down"
+          },
+          {
+            "label": "Unmatched",
+            "value": "19",
+            "delta": "$308 of lines",
+            "deltaTone": "is-down"
+          }
+        ],
+        "phoneCells": [
+          {
+            "label": "Food in no recipe",
+            "value": "1",
+            "delta": "$30 bought",
+            "deltaTone": "is-down"
+          },
+          {
+            "label": "Unmatched",
+            "value": "19",
+            "delta": "$308 of lines",
+            "deltaTone": "is-down"
+          }
+        ]
+      }
+    },
+    "plain": {
+      "status": "ready",
+      "data": {
+        "sentence": "Ground beef is 5% cheaper than usual, saving about $26 a month. Fries cost 17% more than usual, about $60 a month.",
+        "big": {
+          "label": "Supplies, last 30 days",
+          "value": "$529",
+          "vs": {
+            "change": "▲ 760%",
+            "tone": "flat",
+            "against": "vs the 30 days before ($62)"
+          }
+        },
+        "ring": {
+          "costed": 4,
+          "total": 9,
+          "label": "4 of 9 costed"
+        },
+        "statuses": [
+          {
+            "tone": "warn",
+            "text": "5 ingredients without a cost"
+          },
+          {
+            "tone": "warn",
+            "text": "$308 of lines not matched"
+          }
+        ],
+        "movers": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "up": true,
+            "move": 0.16666666666666666,
+            "pctText": "▲ 17%",
+            "impact": 60,
+            "impactText": "+$60",
+            "now": 1.4,
+            "usual": 1.2,
+            "nowText": "$1.40 a lb",
+            "usualText": "$1.20 a lb",
+            "unit": "lb",
+            "recipes": 5,
+            "series": [
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.4,
+              1.4
+            ],
+            "bought": "300 lb in 30 days",
+            "ariaLabel": "Fries: $1.40 a lb, 17% more than usual, costing about $60 a month"
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "up": false,
+            "move": -0.04772234273318886,
+            "pctText": "▼ 5%",
+            "impact": -26.4,
+            "impactText": "−$26",
+            "now": 4.39,
+            "usual": 4.61,
+            "nowText": "$4.39 a lb",
+            "usualText": "$4.61 a lb",
+            "unit": "lb",
+            "recipes": 3,
+            "series": [
+              4.61,
+              4.61,
+              4.61,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.39
+            ],
+            "bought": "120 lb in 30 days",
+            "ariaLabel": "Ground beef: $4.39 a lb, 5% less than usual, saving about $26 a month"
+          }
+        ],
+        "up": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "up": true,
+            "move": 0.16666666666666666,
+            "pctText": "▲ 17%",
+            "impact": 60,
+            "impactText": "+$60",
+            "now": 1.4,
+            "usual": 1.2,
+            "nowText": "$1.40 a lb",
+            "usualText": "$1.20 a lb",
+            "unit": "lb",
+            "recipes": 5,
+            "series": [
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.4,
+              1.4
+            ],
+            "bought": "300 lb in 30 days",
+            "ariaLabel": "Fries: $1.40 a lb, 17% more than usual, costing about $60 a month"
+          }
+        ],
+        "down": [
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "up": false,
+            "move": -0.04772234273318886,
+            "pctText": "▼ 5%",
+            "impact": -26.4,
+            "impactText": "−$26",
+            "now": 4.39,
+            "usual": 4.61,
+            "nowText": "$4.39 a lb",
+            "usualText": "$4.61 a lb",
+            "unit": "lb",
+            "recipes": 3,
+            "series": [
+              4.61,
+              4.61,
+              4.61,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.39
+            ],
+            "bought": "120 lb in 30 days",
+            "ariaLabel": "Ground beef: $4.39 a lb, 5% less than usual, saving about $26 a month"
+          }
+        ],
+        "heldCount": 0,
+        "weeks": [
+          {
+            "key": "w11",
+            "label": "Jun 4",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 4: $0"
+          },
+          {
+            "key": "w10",
+            "label": "Jun 11",
+            "value": 90,
+            "top": "$90",
+            "ariaLabel": "Week of Jun 11: $90"
+          },
+          {
+            "key": "w9",
+            "label": "Jun 18",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 18: $0"
+          },
+          {
+            "key": "w8",
+            "label": "Jun 25",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 25: $0"
+          },
+          {
+            "key": "w7",
+            "label": "Jul 2",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 2: $0"
+          },
+          {
+            "key": "w6",
+            "label": "Jul 9",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 9: $0"
+          },
+          {
+            "key": "w5",
+            "label": "Jul 16",
+            "value": 61.5,
+            "top": "$62",
+            "ariaLabel": "Week of Jul 16: $62"
+          },
+          {
+            "key": "w4",
+            "label": "Jul 23",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 23: $0"
+          },
+          {
+            "key": "w3",
+            "label": "Jul 30",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 30: $0"
+          },
+          {
+            "key": "w2",
+            "label": "Aug 6",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Aug 6: $0"
+          },
+          {
+            "key": "w1",
+            "label": "Aug 13",
+            "value": 176.4,
+            "top": "$176",
+            "ariaLabel": "Week of Aug 13: $176"
+          },
+          {
+            "key": "w0",
+            "label": "Aug 20",
+            "value": 352.8,
+            "top": "$353",
+            "ariaLabel": "Week of Aug 20: $353"
+          }
+        ],
+        "weeksNote": "Highest the week of Aug 20 ($353), lowest the week of Jun 4 ($0).",
+        "mix": [
+          {
+            "key": "Meat",
+            "name": "Meat",
+            "value": "$529",
+            "share": 1,
+            "tone": "1"
+          }
+        ],
+        "mixTotal": "$529",
+        "stores": [
+          {
+            "key": "Chris N Eddy's Hollywood",
+            "title": "Chris N Eddy's Hollywood",
+            "value": "$353",
+            "amount": 352.8,
+            "fill": 100
+          },
+          {
+            "key": "Chris N Eddy's Glendale",
+            "title": "Chris N Eddy's Glendale",
+            "value": "$176",
+            "amount": 176.4,
+            "fill": 50
+          }
+        ],
+        "vendors": [
+          {
+            "key": "Sysco",
+            "title": "Sysco",
+            "value": "$353",
+            "amount": 352.8,
+            "fill": 100
+          },
+          {
+            "key": "Premier Meats & Crystal Bay",
+            "title": "Premier Meats & Crystal Bay",
+            "value": "$176",
+            "amount": 176.4,
+            "fill": 50
+          }
+        ],
+        "flow": {
+          "vendors": [
+            {
+              "name": "Sysco",
+              "value": "$353"
+            },
+            {
+              "name": "Premier Meats & Crystal Bay",
+              "value": "$176"
+            }
+          ],
+          "total": 9,
+          "costed": 4,
+          "recipes": 12
+        },
+        "pantry": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "group": "Produce",
+            "costText": "$1.40 a lb",
+            "recipes": 5
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "group": "Meat",
+            "costText": "$4.39 a lb",
+            "recipes": 3
+          }
+        ],
+        "groups": [
+          "Meat",
+          "Produce"
+        ],
+        "fixes": [
+          {
+            "key": "unmatched",
+            "tone": "warn",
+            "what": "19 invoice lines match no ingredient",
+            "why": "$308 that food cost cannot see yet, from 4 products. The biggest is “CAN LINER 40X46 1.5MIL BLK CORELESS”."
+          },
+          {
+            "key": "uncosted",
+            "tone": "warn",
+            "what": "5 ingredients have no cost yet",
+            "why": "Recipes that use them show the cost as missing, never as $0."
+          },
+          {
+            "key": "odd",
+            "tone": "bad",
+            "what": "1 price looks wrong",
+            "why": "Fries: the same product came in under more than one pack size, so check its move before trusting it."
+          }
+        ]
+      }
+    },
+    "catalogue": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "ci_beef",
+            "href": "/dashboard/ingredients/ci_beef",
+            "cells": {
+              "item": "Ground Beef",
+              "vendors": "2",
+              "price": "$4.39 / lb",
+              "move": {
+                "v": "▼ 5%",
+                "cls": "hot"
+              },
+              "recipes": "3"
+            }
+          },
+          {
+            "key": "ci_fries",
+            "href": "/dashboard/ingredients/ci_fries",
+            "cells": {
+              "item": "Fries",
+              "vendors": "1",
+              "price": "$42.00 / cs",
+              "move": {
+                "v": "▲ 17%",
+                "cls": "hot"
+              },
+              "recipes": "5"
+            }
+          },
+          {
+            "key": "ci_cups",
+            "href": "/dashboard/ingredients/ci_cups",
+            "cells": {
+              "item": "16Oz Cup",
+              "vendors": "1",
+              "price": "$0.08 / ea",
+              "move": "no prior",
+              "recipes": {
+                "v": "—",
+                "cls": "hot"
+              }
+            }
+          },
+          {
+            "key": "ci_lemon",
+            "href": "/dashboard/ingredients/ci_lemon",
+            "cells": {
+              "item": "Lemon",
+              "vendors": "1",
+              "price": "$0.30 / ea",
+              "move": "no prior",
+              "recipes": {
+                "v": "—",
+                "cls": "hot"
+              }
+            }
+          }
+        ],
+        "meta": "9 items · 4 by spend over Aug 1 – Aug 26"
+      }
+    },
+    "inbox": {
+      "status": "ready",
+      "data": {
+        "clusters": [
+          {
+            "key": "INDIVIDUAL FOODSERVICE\u000030819",
+            "lineIds": [
+              "li_a",
+              "li_b"
+            ],
+            "name": "Can Liner 40X46 1.5Mil Blk Coreless",
+            "sub": "$210.00 · part 30819 · 2 spellings · 7 lines · Individual FoodService",
+            "agreement": 2,
+            "tone": "good"
+          },
+          {
+            "key": "FUEL SURCHARGE",
+            "lineIds": [
+              "li_d"
+            ],
+            "name": "Fuel Surcharge",
+            "sub": "$45.00 · 1 spelling · 9 lines · Sysco",
+            "agreement": 1,
+            "tone": "bad"
+          },
+          {
+            "key": "INDIVIDUAL FOODSERVICE\u0000213232",
+            "lineIds": [
+              "li_c"
+            ],
+            "name": "Can Liner Clr",
+            "sub": "$40.00 · part 213232 · 1 spelling · 2 lines · Individual FoodService",
+            "agreement": 1,
+            "tone": "good"
+          },
+          {
+            "key": "PICKLE CHIPS",
+            "lineIds": [
+              "li_e"
+            ],
+            "name": "Pickle Chips",
+            "sub": "$12.50 · 1 spelling · 1 line · Restaurant Depot",
+            "agreement": 1,
+            "tone": "bad"
+          }
+        ],
+        "candidates": [
+          {
+            "id": "ci_cups",
+            "name": "16Oz Cup"
+          },
+          {
+            "id": "ci_fries",
+            "name": "Fries"
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground Beef"
+          },
+          {
+            "id": "ci_lemon",
+            "name": "Lemon"
+          }
+        ],
+        "meta": "4 products · 19 lines",
+        "note": "Grouped by the vendor's own part number where the line carries one, and by the first two words where it does not. Seven spellings of \"can liner\" are IFS part 30819 and collapse to one row; the eighth is part 213232, a clear liner rather than a black one, and stays its own row. Nothing here has been written: the auto-matcher runs in shadow mode and every proposal it has ever made — all ten — has already been decided by hand."
+      }
+    },
+    "modifiers": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "Extra Cheese",
+            "cells": {
+              "modifier": "Extra Cheese",
+              "sold": "120",
+              "price": "$1.00",
+              "maps": "Cheese Slice",
+              "state": "costed"
+            }
+          },
+          {
+            "key": "Bacon",
+            "cells": {
+              "modifier": "Bacon",
+              "sold": "80",
+              "price": "$2.00",
+              "maps": {
+                "v": "unmapped",
+                "cls": "hot"
+              },
+              "state": {
+                "v": "no recipe",
+                "cls": "hot"
+              }
+            }
+          },
+          {
+            "key": "No Onion",
+            "cells": {
+              "modifier": "No Onion",
+              "sold": "60",
+              "price": "free",
+              "maps": {
+                "v": "unmapped",
+                "cls": "hot"
+              },
+              "state": {
+                "v": "no recipe",
+                "cls": "hot"
+              }
+            }
+          }
+        ],
+        "meta": "3 modifiers over Aug 1 – Aug 26 · 1 mapped"
+      }
+    },
+    "work": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "key": "orphans",
+            "tone": "bad",
+            "lead": "1",
+            "unit": "items",
+            "title": "Food bought, and in no recipe",
+            "body": "$30 of food sits against ingredients that appear in no recipe — Lemon lead it. Every plate cost shown is too low by some part of that. A further $401 across 1 items is packaging and cleaning, which belongs outside plate cost.",
+            "act": "See what it cost",
+            "href": "/dashboard/cogs"
+          },
+          {
+            "key": "unmatched",
+            "tone": "warn",
+            "lead": "4",
+            "unit": "products",
+            "title": "Unmatched invoice lines",
+            "body": "19 lines worth $308 match nothing in the catalogue, and they are 4 products, not 5. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
+            "act": "Where they came from",
+            "href": "/dashboard/invoices"
+          }
+        ],
+        "meta": "2 things to do"
+      }
+    },
+    "pantry": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "Meat",
+            "cells": {
+              "group": "Meat",
+              "items": "4",
+              "costed": {
+                "v": "3",
+                "cls": "hot"
+              },
+              "spend": "$1,235"
+            }
+          },
+          {
+            "key": "Produce",
+            "cells": {
+              "group": "Produce",
+              "items": "3",
+              "costed": {
+                "v": "1",
+                "cls": "hot"
+              },
+              "spend": "$800"
+            }
+          },
+          {
+            "key": "Uncategorised",
+            "cells": {
+              "group": "Uncategorised",
+              "items": "2",
+              "costed": {
+                "v": "0",
+                "cls": "hot"
+              },
+              "spend": "$0"
+            }
+          }
+        ],
+        "meta": "9 canonical items · 4 costed",
+        "note": "Meat and Produce carry $2,035 of Aug 1 – Aug 26 between them and 3 of those items have no cost at all, so that spend reaches no plate."
+      }
+    }
+  },
+  "one": {
+    "headline": {
+      "status": "ready",
+      "data": {
+        "cells": [
+          {
+            "label": "Canonical items",
+            "value": "9",
+            "delta": "2 added in 30 days",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Auto-matched",
+            "value": "90.3%",
+            "delta": "of 400 invoice lines",
+            "deltaTone": "is-flat"
+          },
+          {
+            "label": "Food in no recipe",
+            "value": "1",
+            "delta": "$30 bought",
+            "deltaTone": "is-down"
+          },
+          {
+            "label": "Unmatched",
+            "value": "19",
+            "delta": "$308 of lines",
+            "deltaTone": "is-down"
+          }
+        ],
+        "phoneCells": [
+          {
+            "label": "Food in no recipe",
+            "value": "1",
+            "delta": "$30 bought",
+            "deltaTone": "is-down"
+          },
+          {
+            "label": "Unmatched",
+            "value": "19",
+            "delta": "$308 of lines",
+            "deltaTone": "is-down"
+          }
+        ]
+      }
+    },
+    "plain": {
+      "status": "ready",
+      "data": {
+        "sentence": "Ground beef is 2% cheaper than usual, saving about $26 a month. Fries cost 17% more than usual, about $60 a month.",
+        "big": {
+          "label": "Supplies, last 30 days",
+          "value": "$353",
+          "missing": "Not 60 days of invoices yet to compare"
+        },
+        "ring": {
+          "costed": 4,
+          "total": 9,
+          "label": "4 of 9 costed"
+        },
+        "statuses": [
+          {
+            "tone": "warn",
+            "text": "5 ingredients without a cost"
+          },
+          {
+            "tone": "warn",
+            "text": "$308 of lines not matched"
+          }
+        ],
+        "movers": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "up": true,
+            "move": 0.16666666666666666,
+            "pctText": "▲ 17%",
+            "impact": 60,
+            "impactText": "+$60",
+            "now": 1.4,
+            "usual": 1.2,
+            "nowText": "$1.40 a lb",
+            "usualText": "$1.20 a lb",
+            "unit": "lb",
+            "recipes": 5,
+            "series": [
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.4,
+              1.4
+            ],
+            "bought": "300 lb in 30 days",
+            "ariaLabel": "Fries: $1.40 a lb, 17% more than usual, costing about $60 a month"
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "up": false,
+            "move": -0.02386117136659443,
+            "pctText": "▼ 2%",
+            "impact": -26.4,
+            "impactText": "−$26",
+            "now": 4.5,
+            "usual": 4.61,
+            "nowText": "$4.50 a lb",
+            "usualText": "$4.61 a lb",
+            "unit": "lb",
+            "recipes": 3,
+            "series": [
+              4.61,
+              4.61,
+              4.61,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.39
+            ],
+            "bought": "120 lb in 30 days",
+            "ariaLabel": "Ground beef: $4.50 a lb, 2% less than usual, saving about $26 a month"
+          }
+        ],
+        "up": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "up": true,
+            "move": 0.16666666666666666,
+            "pctText": "▲ 17%",
+            "impact": 60,
+            "impactText": "+$60",
+            "now": 1.4,
+            "usual": 1.2,
+            "nowText": "$1.40 a lb",
+            "usualText": "$1.20 a lb",
+            "unit": "lb",
+            "recipes": 5,
+            "series": [
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.4,
+              1.4
+            ],
+            "bought": "300 lb in 30 days",
+            "ariaLabel": "Fries: $1.40 a lb, 17% more than usual, costing about $60 a month"
+          }
+        ],
+        "down": [
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "up": false,
+            "move": -0.02386117136659443,
+            "pctText": "▼ 2%",
+            "impact": -26.4,
+            "impactText": "−$26",
+            "now": 4.5,
+            "usual": 4.61,
+            "nowText": "$4.50 a lb",
+            "usualText": "$4.61 a lb",
+            "unit": "lb",
+            "recipes": 3,
+            "series": [
+              4.61,
+              4.61,
+              4.61,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.7,
+              4.39
+            ],
+            "bought": "120 lb in 30 days",
+            "ariaLabel": "Ground beef: $4.50 a lb, 2% less than usual, saving about $26 a month"
+          }
+        ],
+        "heldCount": 0,
+        "weeks": [
+          {
+            "key": "w11",
+            "label": "Jun 4",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 4: $0"
+          },
+          {
+            "key": "w10",
+            "label": "Jun 11",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 11: $0"
+          },
+          {
+            "key": "w9",
+            "label": "Jun 18",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 18: $0"
+          },
+          {
+            "key": "w8",
+            "label": "Jun 25",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jun 25: $0"
+          },
+          {
+            "key": "w7",
+            "label": "Jul 2",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 2: $0"
+          },
+          {
+            "key": "w6",
+            "label": "Jul 9",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 9: $0"
+          },
+          {
+            "key": "w5",
+            "label": "Jul 16",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 16: $0"
+          },
+          {
+            "key": "w4",
+            "label": "Jul 23",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 23: $0"
+          },
+          {
+            "key": "w3",
+            "label": "Jul 30",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Jul 30: $0"
+          },
+          {
+            "key": "w2",
+            "label": "Aug 6",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Aug 6: $0"
+          },
+          {
+            "key": "w1",
+            "label": "Aug 13",
+            "value": 0,
+            "top": "$0",
+            "ariaLabel": "Week of Aug 13: $0"
+          },
+          {
+            "key": "w0",
+            "label": "Aug 20",
+            "value": 352.8,
+            "top": "$353",
+            "ariaLabel": "Week of Aug 20: $353"
+          }
+        ],
+        "weeksNote": "Highest the week of Aug 20 ($353), lowest the week of Jun 4 ($0).",
+        "mix": [
+          {
+            "key": "Meat",
+            "name": "Meat",
+            "value": "$353",
+            "share": 1,
+            "tone": "1"
+          }
+        ],
+        "mixTotal": "$353",
+        "stores": [
+          {
+            "key": "Chris N Eddy's Hollywood",
+            "title": "Chris N Eddy's Hollywood",
+            "value": "$353",
+            "amount": 352.8,
+            "fill": 100
+          }
+        ],
+        "vendors": [
+          {
+            "key": "Sysco",
+            "title": "Sysco",
+            "value": "$353",
+            "amount": 352.8,
+            "fill": 100
+          }
+        ],
+        "flow": {
+          "vendors": [
+            {
+              "name": "Sysco",
+              "value": "$353"
+            }
+          ],
+          "total": 9,
+          "costed": 4,
+          "recipes": 12
+        },
+        "pantry": [
+          {
+            "id": "ci_fries",
+            "name": "Fries",
+            "invoiceName": "fries",
+            "group": "Produce",
+            "costText": "$1.40 a lb",
+            "recipes": 5
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground beef",
+            "invoiceName": "ground beef",
+            "group": "Meat",
+            "costText": "$4.39 a lb",
+            "recipes": 3
+          }
+        ],
+        "groups": [
+          "Meat",
+          "Produce"
+        ],
+        "fixes": [
+          {
+            "key": "unmatched",
+            "tone": "warn",
+            "what": "19 invoice lines match no ingredient",
+            "why": "$308 that food cost cannot see yet, from 4 products. The biggest is “CAN LINER 40X46 1.5MIL BLK CORELESS”."
+          },
+          {
+            "key": "uncosted",
+            "tone": "warn",
+            "what": "5 ingredients have no cost yet",
+            "why": "Recipes that use them show the cost as missing, never as $0."
+          },
+          {
+            "key": "odd",
+            "tone": "bad",
+            "what": "1 price looks wrong",
+            "why": "Fries: the same product came in under more than one pack size, so check its move before trusting it."
+          }
+        ]
+      }
+    },
+    "catalogue": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "ci_beef",
+            "href": "/dashboard/ingredients/ci_beef",
+            "cells": {
+              "item": "Ground Beef",
+              "vendors": "2",
+              "price": "$4.39 / lb",
+              "move": {
+                "v": "▼ 2%",
+                "cls": "hot"
+              },
+              "recipes": "3"
+            }
+          },
+          {
+            "key": "ci_fries",
+            "href": "/dashboard/ingredients/ci_fries",
+            "cells": {
+              "item": "Fries",
+              "vendors": "1",
+              "price": "$42.00 / cs",
+              "move": {
+                "v": "▲ 17%",
+                "cls": "hot"
+              },
+              "recipes": "5"
+            }
+          },
+          {
+            "key": "ci_cups",
+            "href": "/dashboard/ingredients/ci_cups",
+            "cells": {
+              "item": "16Oz Cup",
+              "vendors": "1",
+              "price": "$0.08 / ea",
+              "move": "no prior",
+              "recipes": {
+                "v": "—",
+                "cls": "hot"
+              }
+            }
+          },
+          {
+            "key": "ci_lemon",
+            "href": "/dashboard/ingredients/ci_lemon",
+            "cells": {
+              "item": "Lemon",
+              "vendors": "1",
+              "price": "$0.30 / ea",
+              "move": "no prior",
+              "recipes": {
+                "v": "—",
+                "cls": "hot"
+              }
+            }
+          }
+        ],
+        "meta": "9 items · 4 by spend over Aug 1 – Aug 26"
+      }
+    },
+    "inbox": {
+      "status": "ready",
+      "data": {
+        "clusters": [
+          {
+            "key": "INDIVIDUAL FOODSERVICE\u000030819",
+            "lineIds": [
+              "li_a",
+              "li_b"
+            ],
+            "name": "Can Liner 40X46 1.5Mil Blk Coreless",
+            "sub": "$210.00 · part 30819 · 2 spellings · 7 lines · Individual FoodService",
+            "agreement": 2,
+            "tone": "good"
+          },
+          {
+            "key": "FUEL SURCHARGE",
+            "lineIds": [
+              "li_d"
+            ],
+            "name": "Fuel Surcharge",
+            "sub": "$45.00 · 1 spelling · 9 lines · Sysco",
+            "agreement": 1,
+            "tone": "bad"
+          },
+          {
+            "key": "INDIVIDUAL FOODSERVICE\u0000213232",
+            "lineIds": [
+              "li_c"
+            ],
+            "name": "Can Liner Clr",
+            "sub": "$40.00 · part 213232 · 1 spelling · 2 lines · Individual FoodService",
+            "agreement": 1,
+            "tone": "good"
+          },
+          {
+            "key": "PICKLE CHIPS",
+            "lineIds": [
+              "li_e"
+            ],
+            "name": "Pickle Chips",
+            "sub": "$12.50 · 1 spelling · 1 line · Restaurant Depot",
+            "agreement": 1,
+            "tone": "bad"
+          }
+        ],
+        "candidates": [
+          {
+            "id": "ci_cups",
+            "name": "16Oz Cup"
+          },
+          {
+            "id": "ci_fries",
+            "name": "Fries"
+          },
+          {
+            "id": "ci_beef",
+            "name": "Ground Beef"
+          },
+          {
+            "id": "ci_lemon",
+            "name": "Lemon"
+          }
+        ],
+        "meta": "4 products · 19 lines",
+        "note": "Grouped by the vendor's own part number where the line carries one, and by the first two words where it does not. Seven spellings of \"can liner\" are IFS part 30819 and collapse to one row; the eighth is part 213232, a clear liner rather than a black one, and stays its own row. Nothing here has been written: the auto-matcher runs in shadow mode and every proposal it has ever made — all ten — has already been decided by hand."
+      }
+    },
+    "modifiers": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "Extra Cheese",
+            "cells": {
+              "modifier": "Extra Cheese",
+              "sold": "120",
+              "price": "$1.00",
+              "maps": "Cheese Slice",
+              "state": "costed"
+            }
+          },
+          {
+            "key": "Bacon",
+            "cells": {
+              "modifier": "Bacon",
+              "sold": "80",
+              "price": "$2.00",
+              "maps": {
+                "v": "unmapped",
+                "cls": "hot"
+              },
+              "state": {
+                "v": "no recipe",
+                "cls": "hot"
+              }
+            }
+          },
+          {
+            "key": "No Onion",
+            "cells": {
+              "modifier": "No Onion",
+              "sold": "60",
+              "price": "free",
+              "maps": {
+                "v": "unmapped",
+                "cls": "hot"
+              },
+              "state": {
+                "v": "no recipe",
+                "cls": "hot"
+              }
+            }
+          }
+        ],
+        "meta": "3 modifiers over Aug 1 – Aug 26 · 1 mapped"
+      }
+    },
+    "work": {
+      "status": "ready",
+      "data": {
+        "items": [
+          {
+            "key": "orphans",
+            "tone": "bad",
+            "lead": "1",
+            "unit": "items",
+            "title": "Food bought, and in no recipe",
+            "body": "$30 of food sits against ingredients that appear in no recipe — Lemon lead it. Every plate cost shown is too low by some part of that. A further $401 across 1 items is packaging and cleaning, which belongs outside plate cost.",
+            "act": "See what it cost",
+            "href": "/dashboard/cogs"
+          },
+          {
+            "key": "unmatched",
+            "tone": "warn",
+            "lead": "4",
+            "unit": "products",
+            "title": "Unmatched invoice lines",
+            "body": "19 lines worth $308 match nothing in the catalogue, and they are 4 products, not 5. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
+            "act": "Where they came from",
+            "href": "/dashboard/invoices"
+          }
+        ],
+        "meta": "2 things to do"
+      }
+    },
+    "pantry": {
+      "status": "ready",
+      "data": {
+        "rows": [
+          {
+            "key": "Meat",
+            "cells": {
+              "group": "Meat",
+              "items": "4",
+              "costed": {
+                "v": "3",
+                "cls": "hot"
+              },
+              "spend": "$1,235"
+            }
+          },
+          {
+            "key": "Produce",
+            "cells": {
+              "group": "Produce",
+              "items": "3",
+              "costed": {
+                "v": "1",
+                "cls": "hot"
+              },
+              "spend": "$800"
+            }
+          },
+          {
+            "key": "Uncategorised",
+            "cells": {
+              "group": "Uncategorised",
+              "items": "2",
+              "costed": {
+                "v": "0",
+                "cls": "hot"
+              },
+              "spend": "$0"
+            }
+          }
+        ],
+        "meta": "9 canonical items · 4 costed",
+        "note": "Meat and Produce carry $2,035 of Aug 1 – Aug 26 between them and 3 of those items have no cost at all, so that spend reaches no plate."
+      }
+    }
+  }
+}

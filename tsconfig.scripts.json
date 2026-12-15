@@ -16,8 +16,6 @@
     "scripts/backfill-embeddings.ts",
     "scripts/dedupe-canonicals-by-sku.ts",
     "scripts/eval-chat/run.ts",
-    "scripts/fix-flagged-ingredient-costs.ts",
-    "scripts/seed-r365-recipes.ts",
     "scripts/smoke-vector-db.ts"
   ]
 }

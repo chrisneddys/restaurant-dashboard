@@ -21,7 +21,7 @@ import type { Tone } from "./tone"
  * now" carries `justwent`, which is tier 2's one-shot red ring.
  */
 
-export interface RunOutBarRow {
+interface RunOutBarRow {
   key: string
   name: string
   meta: string

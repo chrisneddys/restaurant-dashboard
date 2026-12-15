@@ -397,16 +397,3 @@ export async function addTopSpendItems(limit = 15): Promise<ActionResult> {
   }
 }
 
-/** "Skip this week's count" for one store's draft orders. On, the draft ignores counts from the last 7 days. */
-export async function setDraftSkipCount(storeId: string, skip: boolean): Promise<ActionResult> {
-  try {
-    const store = await requireOwnerStore(storeId)
-    await prisma.store.update({ where: { id: store.id }, data: { draftSkipCount: skip === true } })
-    // The whole section, not only Order: the Overview, the Shelf tab and the
-    // store switcher read the same draft, so the switch moves their numbers too.
-    revalidateCount()
-    return { ok: true, message: skip ? `Skipping this week's inventory for ${store.name}` : `Using the latest inventory for ${store.name}` }
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Could not change the inventory switch" }
-  }
-}

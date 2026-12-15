@@ -36,7 +36,7 @@ export interface PlacedGroup {
   flow: Flow
 }
 
-export interface MapLayout {
+interface MapLayout {
   w: number
   h: number
   /** Vertical middle, where the app sits. */

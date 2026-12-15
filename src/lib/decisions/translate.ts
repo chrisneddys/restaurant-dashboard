@@ -63,7 +63,7 @@ export function stripJargon(input: string): string {
   return `${lead}${core}${trail}`
 }
 
-export interface WeatherInput {
+interface WeatherInput {
   maxTempC: number | null
   minTempC: number | null
   totalPrecipMm: number | null
@@ -81,7 +81,7 @@ export function weatherPhrase(w: WeatherInput | null): string | null {
   return "clear"
 }
 
-export interface EventInput {
+interface EventInput {
   topEventTitle: string | null
   majorEventCount: number | null
 }

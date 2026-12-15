@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 
-export type MatchResult = {
+type MatchResult = {
   matchedBySku: number
   matchedByAlias: number
   matchedByName: number

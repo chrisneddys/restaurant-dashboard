@@ -69,7 +69,7 @@ export const FLOW_WEEKS = 4
 // Recipes → what one sale uses
 // ---------------------------------------------------------------------------
 
-export type RecipeLine = {
+type RecipeLine = {
   quantity: number
   unit: string
   canonicalIngredientId: string | null
@@ -279,7 +279,7 @@ export type SoldAddOnRow = {
   uses: number
 }
 
-export type Expected = {
+type Expected = {
   /** `bucketKey(storeId, seg)` → what that stretch's orders needed. */
   use: Map<string, Use>
   /** Units sold of items with no recipe linked, and add-on uses with none. */
@@ -441,7 +441,7 @@ export type ItemInfo = TrackedItem & {
 }
 
 /** What an inventory says about one item's shelf. */
-export type ShelfRead =
+type ShelfRead =
   | { kind: "counted"; qty: number }
   /** A box on the line has no size yet, so the line is not the whole shelf. */
   | { kind: "unsized" }
@@ -512,7 +512,7 @@ export type BvsRow = {
   noCharge: Amount | null
 }
 
-export type BoughtRead = {
+type BoughtRead = {
   /** Some bill for this item has reached this store's file lately. */
   onFile: boolean
   qty: number
@@ -544,7 +544,7 @@ export function knownSold(qty: number, recipe: RecipeState): number | null {
 }
 
 /** "ok", or why an item has no sold figure. */
-export type RecipeState = "ok" | "none" | "unconverted"
+type RecipeState = "ok" | "none" | "unconverted"
 
 export function recipeState(ingredientId: string, hasRecipe: ReadonlySet<string>, unconverted?: ReadonlySet<string>): RecipeState {
   return unconverted?.has(ingredientId) ? "unconverted" : hasRecipe.has(ingredientId) ? "ok" : "none"
@@ -842,7 +842,7 @@ function countIn(counts: ReadonlyArray<CountMark>, storeId: string, from: Date, 
   return best
 }
 
-export type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & { freeQty: number; rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
+type BoughtPart = Omit<BoughtRead, "onFile" | "rejected" | "freeQty"> & { freeQty: number; rejected: string[]; waitingBills: Map<string, number>; rejectedBills: Map<string, number> }
 
 /**
  * One store's bills for one item on the days `inDay` lets in (`storeId` null:
@@ -874,7 +874,7 @@ export function boughtIn(bills: ReadonlyArray<BillLine>, storeId: string | null,
 }
 
 /** How far before a span a bill still says that bills for the item reach us. */
-export const BILLS_ON_FILE_DAYS = 56
+const BILLS_ON_FILE_DAYS = 56
 
 /**
  * `${storeId}|${ingredientId}` for each store with a bill for the item dated

@@ -5,7 +5,7 @@
  * text, everything that decides what gets sent lives here and is tested.
  */
 
-export interface SlashCommand {
+interface SlashCommand {
   key: string
   description: string
   /** What the composer is filled with when the shortcut is taken. */
@@ -15,7 +15,7 @@ export interface SlashCommand {
 /** The shortcuts the composer offers. Each one names a question the tool
  * layer answers well, so the menu doubles as a discovery surface for what
  * the analyst can actually reach. */
-export const SLASH_COMMANDS: SlashCommand[] = [
+const SLASH_COMMANDS: SlashCommand[] = [
   {
     key: "/sales",
     description: "daily or weekly net sales",
@@ -64,31 +64,3 @@ export function applySlashCommand(_input: string, command: SlashCommand): string
   return command.template
 }
 
-export interface ComposerScope {
-  storeName: string | null
-  from: string | null
-  to: string | null
-}
-
-/** The scope as it reads on the composer's chips and in the sent prefix. */
-export function formatScopeLabel(scope: ComposerScope): string {
-  const parts: string[] = []
-  if (scope.storeName) parts.push(scope.storeName)
-  if (scope.from && scope.to) parts.push(`${scope.from} to ${scope.to}`)
-  return parts.join(" · ")
-}
-
-/**
- * Attaches the composer's scope to the outgoing question so the model does
- * not spend a round trip resolving "which store" and "which dates". The
- * prefix is plain text rather than a structured field because every tool
- * already takes storeIds and a date range from the model's reading of the
- * prompt — this just makes the reading unambiguous.
- */
-export function buildScopedMessage(text: string, scope: ComposerScope): string {
-  const trimmed = text.trim()
-  if (!trimmed) return ""
-  const label = formatScopeLabel(scope)
-  if (!label) return trimmed
-  return `(Scope: ${label}) ${trimmed}`
-}

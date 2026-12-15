@@ -128,7 +128,7 @@ function normalizeYieldUnit(raw: string | null | undefined): string | null {
 export async function deleteRecipe(recipeId: string): Promise<void> {
   const scope = await getAuthScope()
   if (!scope) throw new Error("Not authenticated")
-  const { ownerId, accountId } = scope
+  const { accountId } = scope
 
   const recipe = await prisma.recipe.findFirst({
     where: { id: recipeId, accountId },
@@ -231,7 +231,7 @@ export async function confirmRecipe(
 ): Promise<void> {
   const scope = await getAuthScope()
   if (!scope) throw new Error("Not authenticated")
-  const { ownerId, accountId } = scope
+  const { accountId } = scope
   const updated = await prisma.recipe.updateMany({
     where: { id: recipeId, accountId },
     data: { isConfirmed: confirmed },

@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from "react"
  * that week. The P&L draws what was kept; the Overview draws sales. A
  * hatched bar is a week whose figure is an upper bound (labor missing).
  */
-export type WeekBar = {
+type WeekBar = {
   key: string
   /** "10/26" */
   label: string

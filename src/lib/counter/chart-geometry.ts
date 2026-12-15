@@ -24,7 +24,7 @@ export const CH_PT = 10
 /** Padding below the plot, in user units. */
 export const CH_PB = 8
 /** The three gridline positions, as a fraction of the plot's height. */
-export const CH_GRID = [0.25, 0.5, 0.75]
+const CH_GRID = [0.25, 0.5, 0.75]
 
 export interface ChartSeries {
   name: string
@@ -138,7 +138,7 @@ export interface ChartSpec {
   alt?: string
 }
 
-export interface ChartScale {
+interface ChartScale {
   n: number
   w: number
   h: number
@@ -239,7 +239,7 @@ export function smoothPath(pts: Array<[number, number]>): string {
   return d
 }
 
-export interface ChartBar {
+interface ChartBar {
   /** The reading's index — what `.chbar.on` is matched against on hover. */
   i: number
   x: number
@@ -249,7 +249,7 @@ export interface ChartBar {
   color: string
 }
 
-export interface ChartLine {
+interface ChartLine {
   /** Series index, for the gradient/clip ids the component has to make unique. */
   si: number
   d: string
@@ -265,7 +265,7 @@ export interface ChartLine {
   overshootClipH?: number
 }
 
-export interface ChartStackLayer {
+interface ChartStackLayer {
   /** The band itself. */
   area: string
   /** A 2px surface rule along its lower edge so two adjacent fills never touch. Absent on the first band. */
@@ -273,7 +273,7 @@ export interface ChartStackLayer {
   color: string
 }
 
-export interface ChartDirectLabel {
+interface ChartDirectLabel {
   name: string
   /** Vertical position as a percentage of the plot's height. */
   topPct: number
@@ -281,7 +281,7 @@ export interface ChartDirectLabel {
   v: number
 }
 
-export interface ChartMarks {
+interface ChartMarks {
   /** y of each gridline, in user units. */
   grid: number[]
   /** A comparison band drawn as blocks behind bars. */
@@ -445,13 +445,13 @@ export function axisTicks(spec: ChartSpec): string[] {
   return [L[0], L[Math.floor(L.length / 2)], L[L.length - 1]]
 }
 
-export interface ChartReadingRow {
+interface ChartReadingRow {
   name: string
   color: string
   v: number
 }
 
-export interface ChartReading {
+interface ChartReading {
   /** Which reading the pointer resolved to. */
   i: number
   /** Its x as a fraction of the plot's width — the SVG is stretched, so this is exact at any size. */

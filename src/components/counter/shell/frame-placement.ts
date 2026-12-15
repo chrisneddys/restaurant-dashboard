@@ -39,7 +39,7 @@ import { useLayoutEffect, useState, type RefObject } from "react"
  * this is provable in a unit test.
  */
 
-export interface FramePlacement {
+interface FramePlacement {
   /** null means "leave the width to CSS" — sheet mode, below `sheetBelow`. */
   width: number | null
   /** null means the CSS default (right-aligned to the trigger, `right: 0`). */
@@ -47,7 +47,7 @@ export interface FramePlacement {
 }
 
 /** Nothing positioned: what a closed popover, and a sheet-mode one, get. */
-export const DEFAULT_FRAME_PLACEMENT: FramePlacement = { width: null, left: null }
+const DEFAULT_FRAME_PLACEMENT: FramePlacement = { width: null, left: null }
 
 /** Mirrors the prototype's own frame padding and clamp bounds. */
 const MAX_WIDTH = 438
@@ -55,7 +55,7 @@ const MIN_WIDTH = 280
 const FRAME_PADDING = 24
 const MIN_LEFT = 10
 
-export interface FrameBounds {
+interface FrameBounds {
   maxWidth?: number
   minWidth?: number
   /**
@@ -66,7 +66,7 @@ export interface FrameBounds {
   sheetBelow?: number
 }
 
-export function computeFramePlacement(
+function computeFramePlacement(
   triggerRect: DOMRect,
   viewportWidth: number,
   bounds: FrameBounds = {},

@@ -34,9 +34,9 @@ export type PresetId =
   | "mtd" | "lastmonth" | "qtd" | "ytd"
 
 /** The heading a preset sits under in the date control's menu. */
-export type PresetGroup = "Days" | "Weeks" | "Months" | "Longer"
+type PresetGroup = "Days" | "Weeks" | "Months" | "Longer"
 
-export interface Preset {
+interface Preset {
   id: PresetId
   name: string
   resolve: (today: Date) => DateRange
@@ -255,7 +255,7 @@ export function canStepForward(r: DateRange, today: Date): boolean {
 
 export type ComparisonId = "prev" | "weekday" | "year" | "none"
 
-export interface Comparison {
+interface Comparison {
   id: ComparisonId
   name: string
   /** Reads inside a sentence: "…$7,468, vs the prior period." */

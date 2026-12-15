@@ -3,7 +3,6 @@ import {
   buildWaterfall,
   mergeAttributions,
   parseAttribution,
-  readInterval,
   type Attribution,
 } from "@/lib/dashboard/model-call"
 
@@ -160,31 +159,5 @@ describe("buildWaterfall", () => {
   it("refuses a nonsensical base", () => {
     expect(buildWaterfall({ base: 0, groups: [{ label: "A", value: 1 }] })).toBeNull()
     expect(buildWaterfall({ base: -5, groups: [{ label: "A", value: 1 }] })).toBeNull()
-  })
-})
-
-describe("readInterval", () => {
-  it("places the actual on the p10-p90 track", () => {
-    const r = readInterval({ p10: 4980, p90: 6340, forecast: 5610, actual: 5240 })!
-    expect(r.markPct).toBeCloseTo((5240 - 4980) / (6340 - 4980), 6)
-    expect(r.forecastPct).toBeCloseTo((5610 - 4980) / (6340 - 4980), 6)
-    expect(r.inside).toBe(true)
-  })
-
-  it("clamps and flags an actual outside the interval", () => {
-    const low = readInterval({ p10: 4980, p90: 6340, forecast: 5610, actual: 3000 })!
-    expect(low.markPct).toBe(0)
-    expect(low.inside).toBe(false)
-
-    const high = readInterval({ p10: 4980, p90: 6340, forecast: 5610, actual: 9000 })!
-    expect(high.markPct).toBe(1)
-    expect(high.inside).toBe(false)
-  })
-
-  it("refuses to draw a collapsed or missing interval", () => {
-    expect(readInterval({ p10: null, p90: 6340, forecast: 1, actual: 1 })).toBeNull()
-    expect(readInterval({ p10: 4980, p90: null, forecast: 1, actual: 1 })).toBeNull()
-    expect(readInterval({ p10: 5000, p90: 5000, forecast: 1, actual: 1 })).toBeNull()
-    expect(readInterval({ p10: 6000, p90: 5000, forecast: 1, actual: 1 })).toBeNull()
   })
 })

@@ -39,7 +39,7 @@ export type CountApi = {
  * guessing from the numbers. `crypto.randomUUID` is missing on a page not
  * served over https, hence the fallback.
  */
-export function newRequestId(): string {
+function newRequestId(): string {
   const c = globalThis.crypto
   if (c && typeof c.randomUUID === "function") return c.randomUUID()
   return `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`

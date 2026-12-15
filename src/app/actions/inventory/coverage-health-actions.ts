@@ -17,7 +17,7 @@ interface SessionLike {
 const COVERAGE_LOOKBACK_DAYS = 7
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-export interface InventoryCoverageHealthData {
+interface InventoryCoverageHealthData {
   storeId: string
   storeName: string
   windowStart: Date
@@ -31,7 +31,7 @@ export interface InventoryCoverageHealthData {
   conversionGapCount: number
 }
 
-export type GetInventoryCoverageHealthResult =
+type GetInventoryCoverageHealthResult =
   | { ok: true; data: InventoryCoverageHealthData }
   | { ok: false; error: "store_not_in_account" }
 

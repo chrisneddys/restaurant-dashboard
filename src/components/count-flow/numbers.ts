@@ -26,7 +26,6 @@ export function parseTyped(raw: string | undefined): number | null {
   return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN
 }
 
-export { isOne }
 
 const oneOf = (word: string) => {
   if (/(ches|shes|xes|sses)$/i.test(word)) return word.slice(0, -2)
