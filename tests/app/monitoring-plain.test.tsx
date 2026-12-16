@@ -228,19 +228,19 @@ describe("monitoring views", () => {
     expect(jobStates(part).find((s) => s.code === "db.backup")!.cells.at(-1)).toBe("mixed")
   })
   it("counts down to the Harri sign-in running out on the Labor feed (#383)", async () => {
-    // Renewed Nov 20 → 20 whole days left on Nov 28: in words, still green.
+    // Renewed Nov 20 → 21 days left on Nov 28 (rounded up): in words, still green.
     const calm = (await views({ jobs: { ...jobs, harriRenewedAt: "2026-11-20T03:00:00Z" } })).summary
     const labor = calm.feeds.find((f) => f.key === "labor")!
-    expect(labor.line).toMatch(/· sign-in: 20 days left$/)
+    expect(labor.line).toMatch(/· sign-in: 21 days left$/)
     expect(labor.tone).toBe("good")
     expect(calm.needs.some((n) => n.key === "harri-signin")).toBe(false)
-    // Renewed Nov 5 → day 24, 5 whole days left: amber, and a line under Needs you.
+    // Renewed Nov 5 → day 24, 6 days left: amber, and a line under Needs you.
     const soon = (await views({ jobs: { ...jobs, harriRenewedAt: "2026-11-05T03:00:00Z" } })).summary
     const late = soon.feeds.find((f) => f.key === "labor")!
-    expect(late.line).toMatch(/sign-in: 5 days left$/)
+    expect(late.line).toMatch(/sign-in: 6 days left$/)
     expect(late.tone).toBe("warn")
     expect(late.word).toBe("Sign-in ends soon")
-    expect(soon.needs.find((n) => n.key === "harri-signin")!.what).toBe("Renew the Harri sign-in: 5 days left")
+    expect(soon.needs.find((n) => n.key === "harri-signin")!.what).toBe("Renew the Harri sign-in: 6 days left")
   })
   it("adds up AI cost over 30 days and the 30 before", async () => {
     const s = (await views()).spending

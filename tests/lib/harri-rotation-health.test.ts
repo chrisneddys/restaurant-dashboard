@@ -123,19 +123,22 @@ describe("signinCountdown (#383)", () => {
   const day = (n: number) => new Date(Date.parse(renewed) + n * 86_400_000 + 3_600_000)
   it("counts whole days left and stays quiet before day 22", () => {
     const c = signinCountdown(renewed, day(REMIND_AGE_DAYS - 1))!
-    expect(c.daysLeft).toBe(8)
+    expect(c.daysLeft).toBe(9)
     expect(c.remind).toBe(false)
-    expect(c.words).toBe("Harri sign-in: 8 days left")
+    expect(c.words).toBe("Harri sign-in: 9 days left")
   })
   it("asks for the email from day 22, in plain words with the one command", () => {
     const c = signinCountdown(renewed, day(25))!
     expect(c.remind).toBe(true)
-    expect(c.daysLeft).toBe(4)
+    expect(c.daysLeft).toBe(5)
     const e = signinReminderEmail(c)
-    expect(e.subject).toBe("Your Harri sign-in runs out in 4 days")
+    expect(e.subject).toBe("Your Harri sign-in runs out in 5 days")
     expect(e.text).toContain("Labor numbers will stop until it is renewed.")
     expect(e.text).toContain(RENEW_COMMAND)
     expect(e.html).toContain(RENEW_COMMAND)
+  })
+  it("never says it ran out while part of the last day is left", () => {
+    expect(signinCountdown(renewed, day(29))!.words).toBe("Harri sign-in: 1 day left")
   })
   it("says it ran out, never a negative count, and refuses a bad date", () => {
     const c = signinCountdown(renewed, day(31))!

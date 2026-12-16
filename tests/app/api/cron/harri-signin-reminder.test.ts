@@ -25,17 +25,27 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(prisma.account.findMany).mockResolvedValue([{ checkReportEmails: ["owner@example.com"] }] as never)
+  vi.mocked(prisma.account.findMany).mockResolvedValue([{ id: "a1", checkReportEmails: ["owner@example.com"] }] as never)
 })
 
 describe("POST /api/cron/harri/signin-reminder", () => {
   it("emails the owner's report addresses from day 22", async () => {
     vi.mocked(prisma.jobRun.findFirst).mockResolvedValue({ metadata: { renewedAt: daysAgo(25.5) } } as never)
     const body = await (await POST({} as never)).json()
-    expect(body).toMatchObject({ sent: true, words: "Harri sign-in: 4 days left" })
+    expect(body).toMatchObject({ sent: true, words: "Harri sign-in: 5 days left" })
     const mail = vi.mocked(sendEmail).mock.calls[0][0]
     expect(mail.to).toEqual(["owner@example.com"])
-    expect(mail.subject).toBe("Your Harri sign-in runs out in 4 days")
+    expect(mail.subject).toBe("Your Harri sign-in runs out in 5 days")
+  })
+
+  it("sends each account its own email", async () => {
+    vi.mocked(prisma.jobRun.findFirst).mockResolvedValue({ metadata: { renewedAt: daysAgo(25.5) } } as never)
+    vi.mocked(prisma.account.findMany).mockResolvedValue([
+      { id: "a1", checkReportEmails: ["one@example.com"] },
+      { id: "a2", checkReportEmails: ["two@example.com"] },
+    ] as never)
+    await POST({} as never)
+    expect(vi.mocked(sendEmail).mock.calls.map((c) => c[0].to)).toEqual([["one@example.com"], ["two@example.com"]])
   })
 
   it("sends nothing before day 22", async () => {

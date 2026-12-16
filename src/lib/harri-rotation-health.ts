@@ -114,7 +114,9 @@ export function signinCountdown(renewedAt: string | Date, now: Date = new Date()
   const stamp = renewedAt instanceof Date ? renewedAt : new Date(renewedAt)
   if (Number.isNaN(stamp.getTime())) return null
   const ageDays = (now.getTime() - stamp.getTime()) / MS_PER_DAY
-  const daysLeft = Math.max(0, Math.floor(TOKEN_LIFETIME_DAYS - ageDays))
+  // Rounded up: on day 29.5 there is still part of a day, and "ran out" is
+  // said only once the 30 days have passed.
+  const daysLeft = ageDays >= TOKEN_LIFETIME_DAYS ? 0 : Math.max(1, Math.ceil(TOKEN_LIFETIME_DAYS - ageDays))
   return {
     renewedAt: stamp.toISOString(),
     daysLeft,

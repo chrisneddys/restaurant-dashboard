@@ -33,16 +33,19 @@ export const POST = withCronAuth(async () => {
 
   const accounts = await prisma.account.findMany({
     where: { stores: { some: { harriBrands: { some: { active: true } } } } },
-    select: { checkReportEmails: true },
+    select: { id: true, checkReportEmails: true },
   })
-  const to = [...new Set(accounts.flatMap((a) => a.checkReportEmails))]
-  if (to.length === 0) return NextResponse.json({ sent: false, reason: "no owner email on file" })
+  const lists = accounts.map((a) => ({ id: a.id, to: [...new Set(a.checkReportEmails)] })).filter((a) => a.to.length > 0)
+  if (lists.length === 0) return NextResponse.json({ sent: false, reason: "no owner email on file" })
 
+  // One email per account: an owner never sees another account's addresses.
+  const email = signinReminderEmail(countdown)
   const result = await withJobRun(REMINDER_JOB, { triggeredBy: "cron", metadata: { daysLeft: countdown.daysLeft } }, async ({ addRows }) => {
-    const r = await sendEmail({ to, ...signinReminderEmail(countdown) })
-    if (!r.ok) throw new Error(`reminder not sent: ${r.reason}`)
-    addRows(to.length)
-    return r
+    const results = await Promise.all(lists.map((a) => sendEmail({ to: a.to, ...email })))
+    const failed = results.filter((r) => !r.ok)
+    if (failed.length > 0) throw new Error(`reminder not sent: ${failed.map((r) => (r.ok ? "" : r.reason)).join("; ")}`)
+    addRows(lists.length)
+    return { ok: true }
   }).catch((err: unknown) => {
     logger.error("[harri.signin-reminder]", err)
     return null
