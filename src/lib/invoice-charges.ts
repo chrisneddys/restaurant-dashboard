@@ -129,8 +129,14 @@ export const TIE_OUT_TOLERANCE = 1
 // Review in Dec 2026 (#382) with lines $2.00 to $6.00 over the subtotal, each
 // gap exactly its CRV rows, and each total = subtotal + tax + CRV. Anchored,
 // so a product named "... Glass CRV Inc" stays goods.
+const DEPOSIT_RE = /^crv\b|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
 const FEE_LIKE_RE =
   /\b(fuel|freight|pallet|delivery)\b|surcharge|^misc(ellaneous|\.|\b)|sales\s+tax|^total\s+sales\s+tax$|^crv\b|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
+
+/** A bottle-deposit (CRV) row: one of the fee rows that move together. */
+function isDepositRow(line: { productName: string | null | undefined }): boolean {
+  return DEPOSIT_RE.test(line.productName?.trim() ?? "")
+}
 
 /** Most fee rows the tie-out will try readings over (2^n sums). */
 const MAX_FEE_ROWS = 6
@@ -199,11 +205,26 @@ function tieOutAgainst(
   referenceKind: TieOut["referenceKind"]
 ): TieOut {
   let base = 0
-  const fees: Array<{ index: number; price: number }> = []
+  const fees: Array<{ indexes: number[]; price: number }> = []
+  // Bottle-deposit rows move as ONE group: Sysco prints one per drink line
+  // and all of them on the same side of the subtotal, so a drinks-heavy
+  // order must not use up MAX_FEE_ROWS and push the fuel row out of reach.
+  let deposits: { indexes: number[]; price: number } | null = null
   lines.forEach((line, index) => {
     const price = readPrice(line.extendedPrice)
     if (price === null) return
-    if (isFeeRow(line) && fees.length < MAX_FEE_ROWS) fees.push({ index, price })
+    if (isFeeRow(line) && isDepositRow(line)) {
+      if (!deposits) {
+        if (fees.length >= MAX_FEE_ROWS) {
+          base += price
+          return
+        }
+        deposits = { indexes: [], price: 0 }
+        fees.push(deposits)
+      }
+      deposits.indexes.push(index)
+      deposits.price += price
+    } else if (isFeeRow(line) && fees.length < MAX_FEE_ROWS) fees.push({ indexes: [index], price })
     else base += price
   })
 
@@ -219,7 +240,7 @@ function tieOutAgainst(
     const outside = new Set<number>()
     fees.forEach((fee, i) => {
       if (mask & (1 << i)) goods += fee.price
-      else outside.add(fee.index)
+      else for (const ix of fee.indexes) outside.add(ix)
     })
     consider({ reconciles: false, goods, reference, referenceKind, gap: goods - reference, outside })
   }

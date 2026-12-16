@@ -148,6 +148,13 @@ describe("tieOut: Sysco's CRV bottle fee is printed outside the subtotal (#382)"
     expect(isFeeRow({ productName: "CRV/BOTTLE FEE", sku: "1234567" })).toBe(false)
   })
 
+  it("moves eight CRV rows as one group, so the fuel row still has its choice", () => {
+    const crv = Array.from({ length: 8 }, () => fee("CRV/BOTTLE FEE", 1.2))
+    const t = tieOut([...goods(990), fee("Fuel Surcharge", 10), ...crv], { subtotal: 1000, taxAmount: 5, totalAmount: 1014.6 })
+    expect(t.reconciles).toBe(true)
+    expect(t.outside.size).toBe(8)
+  })
+
   it("still holds a CRV invoice whose goods are really off", () => {
     const t = tieOut([...goods(1690.83), fee("CRV/BOTTLE FEE", 6)], { subtotal: 1704.83, taxAmount: 21.68, totalAmount: 1732.51 })
     expect(t.reconciles).toBe(false)

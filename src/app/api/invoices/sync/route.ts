@@ -774,8 +774,6 @@ async function runSync(
   const doneKeys = new Set<string>()
   /** PDF keys whose read or save failed this run. */
   const failedUnits = new Map<string, PdfUnit>()
-  /** PDF keys left unstored because their self-check could not run (#382). */
-  const owedSelfCheck = new Set<string>()
 
   const extractionTasks = units.map(({ msg, pdf, index }) => async (signal: AbortSignal) => {
     const label = index > 0 ? `"${msg.subject}" (PDF ${index + 1})` : `"${msg.subject}"`
@@ -844,7 +842,6 @@ async function runSync(
       const key = pdfKey(msg.id, index)
       if (selfCheckOwed && (nextState.readFailures.get(key) ?? 0) + 1 < MAX_READ_TRIES) {
         logger.warn(`[invoice-sync] ${label}: self-check owed, reading it again next run`)
-        owedSelfCheck.add(key)
         return null
       }
 
