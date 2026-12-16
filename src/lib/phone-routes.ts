@@ -91,6 +91,7 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard/admin/monitoring": "/m/monitoring",
   "/dashboard/admin/monitoring/activity": "/m/monitoring/activity",
   "/dashboard/admin/monitoring/agents": "/m/monitoring/agents",
+  "/dashboard/admin/monitoring/agents/matcher": "/m/monitoring/agents/matcher",
   "/dashboard/admin/monitoring/cache": "/m/monitoring/cache",
   "/dashboard/admin/monitoring/costs": "/m/monitoring/costs",
   "/dashboard/admin/monitoring/infrastructure": "/m/monitoring/infrastructure",

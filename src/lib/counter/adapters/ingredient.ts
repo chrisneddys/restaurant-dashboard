@@ -312,7 +312,7 @@ const moveText = (m: number | null) =>
  * buyer may have made on purpose — the mark says "this row is not the thing
  * the canonical is named after", not "this is wrong".
  */
-function disagrees(product: string, canonical: string): boolean {
+export function disagrees(product: string, canonical: string): boolean {
   // A fat ratio both names state, differently. 73/27 against 75/25 is a
   // different blend of the same meat.
   const ratio = (s: string) => s.match(/\b(\d{2})\s*\/\s*(\d{2})\b/)?.[0]?.replace(/\s/g, "")
