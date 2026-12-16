@@ -1,22 +1,37 @@
 "use client"
 
 import { type ReactNode } from "react"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
+import { PAGE_TITLE_ID, useSurfaceHref } from "@/components/counter"
 import { INVENTORY_BACK } from "@/lib/counter/nav"
 
 /** Pieces shared by the pages that hang off Inventory (the inventory walk, one item, sizes and list), desk and phone. */
 
-export function CountHead({ sub, children }: { sub: string; children?: ReactNode }) {
+/**
+ * The head of a page that hangs off Inventory: the same "‹ Title" head the
+ * Inventory screens draw (`Screen` in inventory-ui), a back arrow to
+ * Inventory's home and the page's own name, with its one-line caption under
+ * it. No store bar: these pages are not scoped by the store chips.
+ */
+export function CountHead({ title, sub, children }: { title: string; sub: string; children?: ReactNode }) {
   const href = useSurfaceHref()
   // The picked store rides back to Inventory's home with the reader.
   const store = useSearchParams().get("store")
   const q = store ? `?${new URLSearchParams({ store })}` : ""
   return (
-    <PageHead title="Inventory" sub={sub}>
-      <SubNav items={[{ ...INVENTORY_BACK, href: href(INVENTORY_BACK.href + q) }]} label="Inventory" />
-      {children}
-    </PageHead>
+    <div className="ih ih--head">
+      <header className="ih-top ih-top--sub">
+        <Link className="ih-back" href={href(INVENTORY_BACK.href + q)} aria-label="Back to Inventory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </Link>
+        <h2 id={PAGE_TITLE_ID} className="ih-t26">{title}</h2>
+        {children}
+      </header>
+      <p className="ih-lede">{sub}</p>
+    </div>
   )
 }
 

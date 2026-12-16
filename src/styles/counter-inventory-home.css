@@ -34,6 +34,8 @@
    store bar, so a short screen's main button still sits at the bottom. */
 .ct-phone .ih{padding:0 .25rem;min-height:calc(100dvh - var(--m-bar-h) - env(safe-area-inset-bottom,0px) - 24px - var(--ih-bar,0px))}
 .ct-phone .ih:has(> .ih-sbar){--ih-bar:3.75rem}
+/* The head of a page that hangs off Inventory (CountHead): only the head, not a whole screen. */
+.ct-phone .ih.ih--head{min-height:0}
 .ct-root.ct-phone > .mscroll:has(> .ih){padding-top:0}
 .ct-root.ct-phone > .mscroll:has(> .ih > .ih-sbar){padding-bottom:calc(16px + var(--m-bar-h) + env(safe-area-inset-bottom,0px) + 4.25rem)}
 

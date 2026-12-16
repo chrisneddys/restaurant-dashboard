@@ -12,7 +12,7 @@ export function CountWalkClient({ sections }: { sections: SectionSources<WalkSec
   const { pending } = useCounterTransition()
   return (
     <>
-      <CountHead sub="One item at a time, in cases, bags and trays. Each item saves as you go." />
+      <CountHead title="Count" sub="One item at a time, in cases, bags and trays. Each item saves as you go." />
       <Section title="Count" meta={(d) => d?.store.name ?? ""} data={sections.walk} pending={pending}>
         {(d) => (d ? <OwnerCount key={d.store.id} data={d} base="/dashboard/count" /> : null)}
       </Section>

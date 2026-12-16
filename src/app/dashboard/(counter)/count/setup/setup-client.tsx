@@ -28,7 +28,7 @@ export function SetupClient({ sections }: { sections: SectionSources<SetupSectio
   const { pending } = useCounterTransition()
   return (
     <>
-      <CountHead sub="What goes on the inventory, where it lives, and how it comes in" />
+      <CountHead title="Sizes & list" sub="What goes on the inventory, where it lives, and how it comes in" />
       <Section title="Sizes & list" meta={(d) => `${d.items.length} stops`} data={sections.setup} pending={pending} pad={false}>
         {(d) => <Setup data={d} />}
       </Section>
