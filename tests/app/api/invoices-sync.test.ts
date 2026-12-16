@@ -261,6 +261,51 @@ describe("POST /api/invoices/sync — every PDF gets an outcome", () => {
     expect(metadataWritten().readFailures).toEqual({})
   })
 
+  // #382: a self-check that times out is owed, not dropped.
+  const offBill = () => ({ ...bill("S-9"), subtotal: 30, totalAmount: 30 })
+
+  it("leaves a PDF unstored when its money is off and the re-read times out, and reads it again next run", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract
+      .mockResolvedValueOnce({ extraction: offBill(), model: "gpt" })
+      .mockRejectedValueOnce(new Error("re-read timed out after 21433ms"))
+    await post()
+    expect(extract).toHaveBeenCalledTimes(2)
+    expect(db.invoice.create).not.toHaveBeenCalled()
+    expect(metadataWritten().readFailures).toEqual({ "m1#0": 1 })
+    expect(JSON.stringify(metadataWritten().incomplete)).toContain("m1")
+  })
+
+  it("stores the invoice once a later run's re-read fixes the money", async () => {
+    db.jobRun.findFirst.mockResolvedValue({ startedAt: new Date(), metadata: { readFailures: { "m1#0": 1 } } })
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    const fixed = { ...offBill(), lineItems: [...bill("S-9").lineItems, { ...bill("S-9").lineItems[0], lineNumber: 2, sku: "2", productName: "Fries", unitPrice: 10, extendedPrice: 10 }] }
+    extract
+      .mockResolvedValueOnce({ extraction: offBill(), model: "gpt" })
+      .mockResolvedValueOnce({ extraction: fixed, model: "gemini" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.extractionModel).toBe("gemini (re-read)")
+    expect(row.lineItems.create).toHaveLength(2)
+    expect(metadataWritten().readFailures).toEqual({})
+  })
+
+  it("keeps the first read on the third try, so the invoice is stored (in Review) rather than lost", async () => {
+    db.jobRun.findFirst.mockResolvedValue({ startedAt: new Date(), metadata: { readFailures: { "m1#0": 2 } } })
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract
+      .mockResolvedValueOnce({ extraction: offBill(), model: "gpt" })
+      .mockRejectedValueOnce(new Error("re-read timed out"))
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.status).toBe("REVIEW")
+    expect(row.invoiceNumber).toBe("S-9")
+    expect(metadataWritten().readFailures).toEqual({})
+  })
+
   it("keeps an email cut by the per-run PDF cap pending for the next run", async () => {
     graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
     graph.getEmailAttachments.mockResolvedValue(Array.from({ length: 9 }, (_, i) => pdf(`p${i}.pdf`)))
