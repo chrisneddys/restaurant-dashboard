@@ -111,6 +111,9 @@
 .mo-row__beat { grid-column: 2 / -1; margin-top: 6px; display: grid; gap: 3px; }
 .mo-does { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
 .mo-links { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+/* phone: each detail link is a full 44px row, so a thumb can't hit its neighbour */
+.ct-phone .mo-links { padding-left: 0; list-style: none; gap: 0; }
+.ct-phone .mo-links a { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--ct-line); }
 
 /* ── heartbeat ── */
 .mo-beat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 420px; }
