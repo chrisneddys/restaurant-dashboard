@@ -12,7 +12,8 @@ import type { AgentsSections } from "@/lib/counter/adapters/agents"
 /**
  * Agents, on a phone: the same three tabs as the desk (Board, Team,
  * Activity). The board's columns scroll sideways one at a time; the 30-day
- * chart stays on the desk.
+ * chart stays on the desk. The Matcher link sits beside the title, as on the
+ * desk, so it is there even when "Right now" fails to load.
  */
 export function CounterPhoneAgentsClient({ sections }: { sections: SectionSources<AgentsSections> }) {
   const { pending } = useCounterTransition()
@@ -20,16 +21,19 @@ export function CounterPhoneAgentsClient({ sections }: { sections: SectionSource
   return (
     <>
       <div>
-        <h2 className="mtitle">Monitoring</h2>
+        <div className="ag-phone-head">
+          <h2 className="mtitle">Monitoring</h2>
+          <Link className="ag-matcher-link" href="/m/monitoring/agents/matcher">
+            Matcher
+          </Link>
+        </div>
         <Tabs label="Monitoring views" active="agents" items={monitoringBarItems("/m/monitoring")} />
         <Section bare title="Right now" data={sections.head} pending={pending}>
           {(h) => (
             <>
               <p className="msub">{h.answer}</p>
               <MStrip cells={h.cells} />
-              <Note>
-                {h.fresh} · <Link href="/m/monitoring/agents/matcher">Matcher</Link>
-              </Note>
+              <Note>{h.fresh}</Note>
             </>
           )}
         </Section>
