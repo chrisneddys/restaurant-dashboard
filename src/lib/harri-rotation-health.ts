@@ -86,6 +86,63 @@ export function classifyTokenAge(updatedAt: string | Date, now: Date = new Date(
   }
 }
 
+// --- the owner's countdown (#383) -------------------------------------------
+//
+// Labor stopped for a week in Dec 2026 (Dec 4-11) because the sign-in ran out
+// and the only warning was a GitHub issue nobody reads. From day 22 the owner
+// gets one plain email a day, and Monitoring says how many days are left.
+
+/** From this many days after a renewal the owner is emailed, once a day. */
+export const REMIND_AGE_DAYS = 22
+/** The one command the owner runs, in the dashboard folder on their computer. */
+export const RENEW_COMMAND = "npx tsx scripts/refresh-harri-jwt.ts"
+/** JobRun name the daily heartbeat records the renewal date under. */
+export const SIGNIN_AGE_JOB = "harri.signin-age"
+
+export type SigninCountdown = {
+  /** When the sign-in was last renewed (the GitHub secret's `updated_at`), ISO. */
+  renewedAt: string
+  /** Whole days left before the 30-day expiry; 0 once it has run out. */
+  daysLeft: number
+  /** True from REMIND_AGE_DAYS after the renewal: email the owner. */
+  remind: boolean
+  /** "Harri sign-in: 8 days left" */
+  words: string
+}
+
+export function signinCountdown(renewedAt: string | Date, now: Date = new Date()): SigninCountdown | null {
+  const stamp = renewedAt instanceof Date ? renewedAt : new Date(renewedAt)
+  if (Number.isNaN(stamp.getTime())) return null
+  const ageDays = (now.getTime() - stamp.getTime()) / MS_PER_DAY
+  const daysLeft = Math.max(0, Math.floor(TOKEN_LIFETIME_DAYS - ageDays))
+  return {
+    renewedAt: stamp.toISOString(),
+    daysLeft,
+    remind: ageDays >= REMIND_AGE_DAYS,
+    words: daysLeft === 0 ? "Harri sign-in: ran out" : `Harri sign-in: ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`,
+  }
+}
+
+/** The owner's reminder, in plain words. */
+export function signinReminderEmail(c: SigninCountdown): { subject: string; text: string; html: string } {
+  const when = c.daysLeft === 0 ? "has run out" : `runs out in ${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"}`
+  const subject = c.daysLeft === 0 ? "Your Harri sign-in has run out" : `Your Harri sign-in runs out in ${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"}`
+  const lines = [
+    `Your Harri sign-in ${when}. Labor numbers will stop until it is renewed.`,
+    "",
+    "On your computer, in the dashboard folder, run:",
+    RENEW_COMMAND,
+    "",
+    "It opens Harri, you sign in once, and the dashboard picks up the new sign-in by itself. This email stops once it is renewed.",
+  ]
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  const html =
+    `<p>Your Harri sign-in <strong>${esc(when)}</strong>. Labor numbers will stop until it is renewed.</p>` +
+    `<p>On your computer, in the dashboard folder, run:</p><p><code>${esc(RENEW_COMMAND)}</code></p>` +
+    "<p>It opens Harri, you sign in once, and the dashboard picks up the new sign-in by itself. This email stops once it is renewed.</p>"
+  return { subject, text: lines.join("\n"), html }
+}
+
 // --- rotation leg accounting -------------------------------------------------
 
 // The leg rules are not Harri-specific — the same silent-failure shape turned

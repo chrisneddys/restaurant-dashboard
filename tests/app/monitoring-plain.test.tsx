@@ -42,6 +42,9 @@ vi.mock("@/lib/prisma", () => {
       $queryRaw: raw,
       dbSnapshot: { findFirst: async () => (db.data!.ai.dbBytes === null ? null : { totalBytes: BigInt(db.data!.ai.dbBytes) }) },
       store: { findMany: async () => db.data!.fc.stores },
+      jobRun: {
+        findFirst: async () => (db.data!.jobs.harriRenewedAt ? { metadata: { renewedAt: db.data!.jobs.harriRenewedAt } } : null),
+      },
       mlTrainingRun: {
         findMany: async () =>
           (db.data!.fc.runs as Array<{ error: string | null }>).map((r) => ({ ...r, errorMessage: r.error })),
@@ -223,6 +226,21 @@ describe("monitoring views", () => {
   it("shows a day with only part-worked runs as mixed", () => {
     const part: JobsData = { ...jobs, days: [{ job: "db.backup", day: "2026-11-28", runs: 1, bad: 0, partial: 1 }] }
     expect(jobStates(part).find((s) => s.code === "db.backup")!.cells.at(-1)).toBe("mixed")
+  })
+  it("counts down to the Harri sign-in running out on the Labor feed (#383)", async () => {
+    // Renewed Nov 20 → 20 whole days left on Nov 28: in words, still green.
+    const calm = (await views({ jobs: { ...jobs, harriRenewedAt: "2026-11-20T03:00:00Z" } })).summary
+    const labor = calm.feeds.find((f) => f.key === "labor")!
+    expect(labor.line).toMatch(/· sign-in: 20 days left$/)
+    expect(labor.tone).toBe("good")
+    expect(calm.needs.some((n) => n.key === "harri-signin")).toBe(false)
+    // Renewed Nov 5 → day 24, 5 whole days left: amber, and a line under Needs you.
+    const soon = (await views({ jobs: { ...jobs, harriRenewedAt: "2026-11-05T03:00:00Z" } })).summary
+    const late = soon.feeds.find((f) => f.key === "labor")!
+    expect(late.line).toMatch(/sign-in: 5 days left$/)
+    expect(late.tone).toBe("warn")
+    expect(late.word).toBe("Sign-in ends soon")
+    expect(soon.needs.find((n) => n.key === "harri-signin")!.what).toBe("Renew the Harri sign-in: 5 days left")
   })
   it("adds up AI cost over 30 days and the 30 before", async () => {
     const s = (await views()).spending

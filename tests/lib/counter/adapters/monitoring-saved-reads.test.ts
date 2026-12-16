@@ -18,6 +18,7 @@ vi.mock("@/lib/prisma", () => ({
     ingredientMatchDecision: { findMany: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
     mlTrainingRun: { findMany: vi.fn(), findFirst: vi.fn() },
+    jobRun: { findFirst: vi.fn(async () => null) },
   },
 }))
 
