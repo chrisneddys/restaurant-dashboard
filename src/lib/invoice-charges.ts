@@ -123,8 +123,14 @@ export function isNonIngredientRow(name: string | null | undefined): boolean {
 /** Largest gap, in dollars, that still counts as adding up. */
 export const TIE_OUT_TOLERANCE = 1
 
+// California's bottle deposit (CRV) is a fee row too: Sysco prints it BELOW
+// the subtotal, beside the tax, as "CRV/BOTTLE FEE", "CRV/Bottle Fee" or
+// "Container Recycling Fee" ($1.20 a case). Five Sysco invoices went to
+// Review in Dec 2026 (#382) with lines $2.00 to $6.00 over the subtotal, each
+// gap exactly its CRV rows, and each total = subtotal + tax + CRV. Anchored,
+// so a product named "... Glass CRV Inc" stays goods.
 const FEE_LIKE_RE =
-  /\b(fuel|freight|pallet|delivery)\b|surcharge|^misc(ellaneous|\.|\b)|sales\s+tax|^total\s+sales\s+tax$/i
+  /\b(fuel|freight|pallet|delivery)\b|surcharge|^misc(ellaneous|\.|\b)|sales\s+tax|^total\s+sales\s+tax$|^crv\b|\bbottle\s+(fee|deposit)\b|\brecycling\s+fee\b/i
 
 /** Most fee rows the tie-out will try readings over (2^n sums). */
 const MAX_FEE_ROWS = 6
