@@ -18,6 +18,10 @@ import { checksQuiet } from "@/lib/checks/quiet"
  * answer holds (`checks/quiet.ts`); inside that time the run answers the same
  * without touching the database, so the Neon compute can stay asleep.
  */
+// vercel.json gives every API route 10 s; a cold Neon wake plus the check grid
+// went past that on 2026-12-13 (#379), the same way /api/cron/proposals did.
+export const maxDuration = 60
+
 export const POST = withCronAuth(async () => {
   const now = new Date()
   if (await checksQuiet(now)) return NextResponse.json({ skipped: "no-check-window", from: "cache" })

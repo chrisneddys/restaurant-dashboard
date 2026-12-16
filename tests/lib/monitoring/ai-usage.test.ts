@@ -65,3 +65,27 @@ describe("computeCostUsd", () => {
     errorSpy.mockRestore()
   })
 })
+
+describe("every chat model default has a price (#371)", () => {
+  it("prices the embedding model and the routing, classifier and title defaults", async () => {
+    vi.stubEnv("CHAT_ROUTING_MODEL", undefined as unknown as string)
+    vi.stubEnv("CHAT_CLASSIFIER_MODEL", undefined as unknown as string)
+    vi.stubEnv("CHAT_TITLE_MODEL", undefined as unknown as string)
+    vi.resetModules()
+    const chat = await import("@/lib/chat/openai-client")
+    const priced = Object.keys(PRICING_PER_MTOK)
+    for (const model of [
+      chat.CHAT_EMBEDDING_MODEL,
+      chat.CHAT_ROUTING_MODEL,
+      chat.CHAT_CLASSIFIER_MODEL,
+      chat.CHAT_TITLE_MODEL,
+    ]) {
+      expect(priced).toContain(model)
+    }
+    vi.unstubAllEnvs()
+  })
+
+  it("books text-embedding-3-small at $0.02 per million input tokens", () => {
+    expect(PRICING_PER_MTOK["text-embedding-3-small"]).toEqual({ in: 0.02, cachedIn: 0.02, out: 0 })
+  })
+})

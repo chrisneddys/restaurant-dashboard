@@ -42,7 +42,12 @@ export const JOB_SCHEDULES: Record<string, JobSchedule> = {
   // These five record JobRun rows but had no schedule, so isOverdue() was
   // permanently false for them — harri-labor-sync could have gone silent
   // forever with no signal at all. Cadences read off the workflow crons.
-  "harri-labor-sync":       { cadenceMinutes: 60 * 4,  description: "every 4h" },
+  // Five times a day via sync-ticker.yml since 2026-12-15 (#370: 10 AM, 2 PM,
+  // 6 PM, 3 AM and 6 AM LA); the longest gap is the 9h from 6 PM to 3 AM.
+  // The schedule sync rides on the same run (#378); before that it ran only
+  // when someone pressed "Sync from Harri", so it had no cadence at all.
+  "harri-labor-sync":       { cadenceMinutes: 60 * 9,  description: "5 times a day" },
+  "harri-schedule-sync":    { cadenceMinutes: 60 * 9,  description: "5 times a day" },
   // Weekly since harri-employees-cron.yml moved to Mondays 07:00 UTC (store
   // checks hand out PINs from this roster). Declared monthly, a stopped
   // roster refresh went unnoticed for four and a half weeks.

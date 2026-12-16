@@ -6,6 +6,7 @@ import { HomeLine, HomeList } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { HomeSections } from "@/lib/counter/adapters/inventory-home"
 import { ALL, boughtLine, daySay, doFirst, missingLine, orderLine, statePill, tileSub, wasteLine, type WeekBoard } from "@/lib/counter/inventory-home"
+import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
 import { HOME, Pill, Ring, Rise, Screen, useInv, useStore } from "./inventory-ui"
 
 /**
@@ -58,6 +59,11 @@ export function HomeClient({ sections }: { sections: SectionSources<HomeSections
               ) : null)}
             </Section>
           </HomeList>
+          {/* Always in reach (#375): these two lived only under Not accounted for's rows. Both keep the picked store. */}
+          <div className="ih-links">
+            <Link className="ih-link" href={to("/dashboard/count/setup")}>Sizes and list</Link>
+            <Link className="ih-link" href={to(PAST_COUNTS_HREF)}>Past inventories</Link>
+          </div>
         </div>
       </div>
     </Screen>

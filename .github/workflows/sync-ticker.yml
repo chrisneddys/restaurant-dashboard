@@ -95,6 +95,15 @@ jobs:
               case "$h" in 23|11)
                 pending="$pending cogs-sweep.yml" ;;
               esac
+              # Harri labor (and staff schedules). Its own `15 */4` cron fired
+              # only 1-3 times a day, sometimes mid-shift, leaving yesterday's
+              # labor a third short until the next run (#370). Trading hours
+              # with the Otter syncs, 11 UTC (3 AM LA, after the closers clock
+              # out) with the nightly batch so yesterday is final, and 14 UTC
+              # (6 AM) for late punch edits before the owner's morning look.
+              case "$h" in 18|22|2|11|14)
+                pending="$pending harri-sync.yml" ;;
+              esac
               # Same hours as invoices-sync.yml's cron: 6 AM, noon, 6 PM (PST).
               if [ "$h" -eq 14 ] || [ "$h" -eq 20 ] || [ "$h" -eq 2 ]; then
                 pending="$pending invoices-sync.yml"
