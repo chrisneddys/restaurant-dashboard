@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { Tabs } from "@/components/counter/ui"
 import { ModalDialog } from "@/components/counter/modal-dialog"
-import { loadTicketActivity } from "@/lib/counter/actions/agent-board"
-import { activityFromBoard, type ActivityLine, type Batch, type Robot, type Ticket } from "@/lib/counter/agent-board"
+import { Button, useAct } from "@/components/counter/ui"
+import { approveTicket, loadTicketActivity, releaseBatch, type TicketLive } from "@/lib/counter/actions/agent-board"
+import { activityFromBoard, type BodyBlock, type Batch, type MockLink, type Robot, type Ticket } from "@/lib/counter/agent-board"
 import { whenPacific } from "@/lib/counter/agent-team"
 import type { AgentsBoard } from "@/lib/counter/adapters/agents"
 
@@ -17,7 +18,53 @@ import type { AgentsBoard } from "@/lib/counter/adapters/agents"
 const SEV_WORD = { high: "High", medium: "Medium", low: "Low", idea: "Idea" } as const
 const CAP = 8
 const day = (t: string) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" })
-const SHIP_LINE = "To approve, tell Claude “ship the fixes” in the project chat."
+const SHIP_LINE = "Nothing needed from you. The fixer ships it on its next run and emails you what changed."
+
+/** An action button that also says, in words, why a click failed. */
+function useActWithError() {
+  const a = useAct()
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  return {
+    stateOf: a.stateOf,
+    errorOf: (key: string) => errors[key] || null,
+    act: (key: string, work: Parameters<typeof a.act>[1], opts: { done?: string } = {}) => {
+      setErrors((e) => ({ ...e, [key]: "" }))
+      a.act(key, work, { ...opts, onFailed: (error) => setErrors((e) => ({ ...e, [key]: error })) })
+    },
+  }
+}
+
+/** A ticket's text, piece by piece, always as text. */
+function Blocks({ blocks }: { blocks: BodyBlock[] }) {
+  return (
+    <div className="agb-body">
+      {blocks.map((b, i) =>
+        b.kind === "h" ? (
+          <h5 key={i}>{b.text}</h5>
+        ) : b.kind === "li" ? (
+          <p key={i} className="agb-body__li">{b.text}</p>
+        ) : b.kind === "code" ? (
+          <pre key={i}>{b.text}</pre>
+        ) : (
+          <p key={i}>{b.text}</p>
+        ),
+      )}
+    </div>
+  )
+}
+
+function Mocks({ mocks }: { mocks: MockLink[] }) {
+  if (!mocks.length) return null
+  return (
+    <p className="agb-mocks">
+      {mocks.map((m) => (
+        <a key={m.url} className="agb-mock" href={m.url} target="_blank" rel="noreferrer">
+          See the mock{mocks.length > 1 ? `: ${m.label}` : ""}
+        </a>
+      ))}
+    </p>
+  )
+}
 
 function Face({ robot, you }: { robot?: Robot; you?: boolean }) {
   if (you) return <span className="agb-face agb-face--you" title="You">You</span>
@@ -106,6 +153,8 @@ export function AgentBoard({ data }: { data: AgentsBoard }) {
 }
 
 function BatchStrip({ batch: b, repo, lit, onLight }: { batch: Batch; repo: string; lit: boolean; onLight: () => void }) {
+  const { act, stateOf, errorOf } = useActWithError()
+  const key = `batch-${b.n}`
   return (
     <section className="agb-batch" data-lit={lit ? "" : undefined} aria-label={`Fix batch ${b.n}`}>
       <div className="agb-batch__what">
@@ -138,8 +187,20 @@ function BatchStrip({ batch: b, repo, lit, onLight }: { batch: Batch; repo: stri
         <span className="agb-pill" data-tone={b.checksTone}>{b.checksWord}</span>
         <span className="agb-pill" data-tone={b.mergeTone}>{b.mergeWord}</span>
         {b.draft ? <span className="agb-pill" data-tone="warn">Still a draft</span> : null}
-        {b.readyToShip ? <span className="agb-pill" data-tone="you">Waiting for your yes to ship</span> : null}
-        {b.readyToShip ? <p className="agb-batch__how">{SHIP_LINE}</p> : null}
+        {b.held ? (
+          <>
+            <span className="agb-pill" data-tone="you">Held, waiting for your yes to ship</span>
+            <Button variant="primary" state={stateOf(key)} doneLabel="Released" onClick={() => act(key, () => releaseBatch(b.n), { done: "Released" })}>
+              Approve, let it ship
+            </Button>
+            {errorOf(key) ? <p className="agb-err">{errorOf(key)}</p> : null}
+          </>
+        ) : b.readyToShip ? (
+          <>
+            <span className="agb-pill" data-tone="good">Ready to ship</span>
+            <p className="agb-batch__how">{SHIP_LINE}</p>
+          </>
+        ) : null}
       </div>
     </section>
   )
@@ -165,6 +226,7 @@ function TicketCard({ t, lit, onOpen }: { t: Ticket; lit: boolean; onOpen: () =>
           <span key={l} className="agb-lab">{l}</span>
         ))}
         {t.batch ? <span className="agb-link">{t.partial ? "Part on " : ""}PR #{t.batch}</span> : null}
+        {t.mocks.length ? <span className="agb-link agb-link--mock">Has a mock</span> : null}
         {t.related.slice(0, 2).map((r) => (
           <span key={r} className="agb-link agb-link--rel">Related #{r}</span>
         ))}
@@ -186,14 +248,17 @@ function TicketCard({ t, lit, onOpen }: { t: Ticket; lit: boolean; onOpen: () =>
 function TicketDrawer({ t, data, onClose, onOpen }: { t: Ticket; data: AgentsBoard; onClose: () => void; onOpen: (n: number) => void }) {
   const batch = t.batch ? (data.batches.find((b) => b.n === t.batch) ?? null) : null
   const col = data.columns.find((c) => c.id === t.column)
-  const [act, setAct] = useState<{ lines: ActivityLine[]; note: string | null } | null>(null)
+  const [act, setAct] = useState<(Pick<TicketLive, "lines"> & Partial<TicketLive> & { note: string | null }) | null>(null)
+  const approve = useActWithError()
+  const approveKey = `ticket-${t.n}`
+  const [note, setNote] = useState("")
 
   useEffect(() => {
     let live = true
     loadTicketActivity(t.n, { opened: t.opened, reporter: t.reporter }).then(
       (r) => {
         if (!live) return
-        setAct(r.ok ? { lines: r.lines, note: null } : { lines: activityFromBoard(t, batch), note: `${r.error} This is what the board knows.` })
+        setAct(r.ok ? { ...r, note: null } : { lines: activityFromBoard(t, batch), note: `${r.error} This is what the board knows.` })
       },
       () => live && setAct({ lines: activityFromBoard(t, batch), note: "GitHub did not answer. This is what the board knows." }),
     )
@@ -272,8 +337,70 @@ function TicketDrawer({ t, data, onClose, onOpen }: { t: Ticket; data: AgentsBoa
           ) : null}
         </dl>
 
-        <h4>What is wrong</h4>
-        {t.what.length ? t.what.map((p, i) => <p key={i}>{p}</p>) : <p>The ticket has no description.</p>}
+        <Mocks mocks={act?.mocks ?? t.mocks} />
+
+        {t.approval ? (
+          <>
+            <h4>Your decision</h4>
+            <p>{t.approval.ask}</p>
+            <label className="agb-say">
+              <span>A note for the fixer, if it needs one (a size, a date, a limit)</span>
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+            </label>
+            <Button
+              variant="primary"
+              state={approve.stateOf(approveKey)}
+              doneLabel="Approved"
+              onClick={() => approve.act(approveKey, () => approveTicket(t.n, note), { done: "Approved" })}
+            >
+              {t.approval.button}
+            </Button>
+            {approve.errorOf(approveKey) ? <p className="agb-err">{approve.errorOf(approveKey)}</p> : null}
+            <p className="agb-note">Your yes is written on the ticket with the time. To say no, tell Claude in the project chat.</p>
+          </>
+        ) : t.approved ? (
+          <>
+            <h4>Your decision</h4>
+            <p>You approved this from the board.</p>
+          </>
+        ) : t.column === "blocked" ? (
+          <>
+            <h4>Your decision</h4>
+            <p>This one waits on an answer, not a yes. Tell Claude in the project chat.</p>
+          </>
+        ) : t.column === "ready" ? (
+          <>
+            <h4>Your decision</h4>
+            <p>{SHIP_LINE}</p>
+          </>
+        ) : null}
+
+
+        {act?.body?.length ? (
+          <>
+            <h4>The ticket</h4>
+            <Blocks blocks={act.body} />
+          </>
+        ) : (
+          <>
+            <h4>What is wrong</h4>
+            {t.what.length ? t.what.map((p, i) => <p key={i}>{p}</p>) : <p>The ticket has no description.</p>}
+          </>
+        )}
+
+        {act?.comments?.length ? (
+          <>
+            <h4>Comments ({act.comments.length})</h4>
+            {act.comments.map((c, i) => (
+              <div key={i} className="agb-comment">
+                <p className="agb-comment__by">
+                  {c.who || "Comment"}, <time dateTime={c.at}>{whenPacific(c.at)}</time>
+                </p>
+                <Blocks blocks={c.blocks} />
+              </div>
+            ))}
+          </>
+        ) : null}
 
         {t.subtasks.length ? (
           <>
@@ -355,18 +482,6 @@ function TicketDrawer({ t, data, onClose, onOpen }: { t: Ticket; data: AgentsBoa
         ) : (
           <p className="agb-note">Reading the ticket’s history from GitHub…</p>
         )}
-
-        {t.column === "blocked" ? (
-          <>
-            <h4>Your decision</h4>
-            <p>To approve, tell Claude “yes to #{t.n}” in the project chat.</p>
-          </>
-        ) : t.column === "ready" ? (
-          <>
-            <h4>Your decision</h4>
-            <p>{SHIP_LINE}</p>
-          </>
-        ) : null}
 
         <p className="agb-note">
           <a href={`${data.repo}/issues/${t.n}`} target="_blank" rel="noreferrer">

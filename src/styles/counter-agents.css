@@ -244,3 +244,19 @@
   .agb-cols { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: 4px; }
   .agb-col { flex: 0 0 min(84vw, 320px); scroll-snap-align: start; }
 }
+
+/* Approve from the board, the whole ticket, mocks */
+.agb-err { margin: 6px 0 0; font-size: var(--ct-t-cap); color: var(--ct-bad); }
+.agb-body { display: grid; gap: 8px; }
+.agb-body p { margin: 0; overflow-wrap: anywhere; }
+.agb-body h5 { margin: 6px 0 0; font-size: var(--ct-t-body); font-weight: 600; }
+.agb-body__li { padding-inline-start: 14px; position: relative; }
+.agb-body__li::before { content: ""; position: absolute; inset-inline-start: 2px; inset-block-start: .6em; inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--ct-ink-2); }
+.agb-body pre { margin: 0; padding: 8px 10px; overflow-x: auto; font-family: var(--mono); font-size: var(--ct-t-cap); background: var(--ct-line); border-radius: 5px; }
+.agb-comment { padding: 10px 0; border-block-start: 1px solid var(--ct-line); }
+.agb-comment__by { margin: 0 0 6px; font-size: var(--ct-t-cap); color: var(--ct-ink-2); }
+.agb-mocks { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.agb-mock { display: inline-flex; align-items: center; min-block-size: 44px; padding: 0 14px; border: 1px solid var(--ct-accent); border-radius: 8px; color: var(--ct-ink); background: var(--ct-accent-wash); text-decoration: none; font-weight: 600; }
+.agb-link--mock { border-color: var(--ct-accent); }
+.agb-say { display: grid; gap: 4px; margin: 8px 0 10px; font-size: var(--ct-t-cap); color: var(--ct-ink-2); }
+.agb-say textarea { inline-size: 100%; min-block-size: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--ct-ink); background: var(--ct-surface); border: 1px solid var(--ct-line-strong); border-radius: 5px; resize: vertical; }
