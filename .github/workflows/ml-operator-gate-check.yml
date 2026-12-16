@@ -30,7 +30,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      run: ${{ steps.recent.outputs.run }}
+      run: ${{ steps.nightly.outputs.run }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -43,6 +43,31 @@ jobs:
           WORKFLOW_REF: ${{ github.workflow_ref }}
           RUN_ID: ${{ github.run_id }}
         run: bash .github/scripts/ran-recently.sh
+      # The check reads the forecasts ml-nightly.yml writes for the day, and
+      # GitHub fires this schedule at random hours (07:27 UTC on 2026-12-16),
+      # hours before the nightly runs at 11:00 UTC: "Gate 1" then finds no
+      # rows and fails (#384). A scheduled run waits for today's nightly to
+      # have finished; fails open if GitHub cannot be asked.
+      - id: nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RECENT: ${{ steps.recent.outputs.run }}
+        run: |
+          if [ "$RECENT" = "false" ]; then echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          today=$(date -u +%F)
+          if ! n=$(gh run list --workflow ml-nightly.yml --limit 30 \
+            --json createdAt,status,conclusion \
+            --jq "[.[] | select(.createdAt >= \"${today}T00:00:00Z\") | select(.status == \"completed\" and .conclusion == \"success\")] | length"); then
+            echo "::warning::could not list ml-nightly runs; running anyway"
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Today's ml-nightly has not finished yet; skipping this scheduled check (the 14:00 UTC dispatch runs it)."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
   gate-check:
     needs: gate
