@@ -789,6 +789,10 @@ async function runSync(
       // whichever read is better. Only when the first read left room inside
       // the per-task timeout; otherwise the invoice goes to review as before.
       const problems = describeMoneyProblems(extraction)
+      // Whether this PDF still owes its self-check: the money is off and no
+      // re-read could be had this run (the first read was too slow to leave
+      // room for one, or the re-read failed or timed out).
+      let selfCheckOwed = problems.length > 0
       if (problems.length > 0 && Date.now() - readStartedAt < REREAD_IF_FIRST_READ_UNDER_MS) {
         try {
           // Bounded so the task always finishes inside withConcurrency's 60s
@@ -825,9 +829,20 @@ async function runSync(
             extraction = second.extraction
             model = `${second.model} (re-read)`
           }
+          selfCheckOwed = false
         } catch (err) {
-          logger.error(`[invoice-sync] re-read failed for ${label} — keeping the first read:`, err)
+          logger.error(`[invoice-sync] re-read failed for ${label}:`, err)
         }
+      }
+
+      // A self-check that could not run is owed, not skipped (#382): the PDF
+      // is left unstored and the next run reads it again from the start, as a
+      // failed read is, up to MAX_READ_TRIES reads in all. Only the last try
+      // keeps a first read whose money is off, and that one goes to Review.
+      const key = pdfKey(msg.id, index)
+      if (selfCheckOwed && (nextState.readFailures.get(key) ?? 0) + 1 < MAX_READ_TRIES) {
+        logger.warn(`[invoice-sync] ${label}: self-check owed, reading it again next run`)
+        return null
       }
 
       let pdfUpload: InvoicePdfUpload | null = null

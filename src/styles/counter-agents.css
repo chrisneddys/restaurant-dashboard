@@ -17,6 +17,8 @@
   border: 1px solid var(--ct-line-strong); background: var(--ct-surface);
 }
 .ag-matcher-link::after { content: "→"; margin-inline-start: 6px; }
+.ag-phone-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ct-phone .ag-matcher-link { min-block-size: 44px; }
 @media (max-width: 1180px) {
   .ag-grid.ag-grid--two { grid-template-columns: minmax(0, 1fr); grid-template-areas: "building" "team"; }
   .ag-grid {

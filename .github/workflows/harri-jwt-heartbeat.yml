@@ -73,6 +73,10 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           HARRI_EMAIL: ${{ secrets.HARRI_EMAIL }}
           HARRI_PASSWORD: ${{ secrets.HARRI_PASSWORD }}
+          # From day 22 after a renewal the script asks the app to email the
+          # owner the countdown (#383); the app holds the email key.
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
           LOG_FILE: logs/harri-jwt-heartbeat.log
       - name: Upload failure log
         if: failure()

@@ -3,6 +3,7 @@ import { getAccountStoreRows } from "@/lib/account-stores"
 import { BUSINESS_TIME_ZONE } from "@/lib/counter/business-date"
 import { bytes, money } from "@/lib/counter/format"
 import { isFarOverdue, isOverdue, isStalledRunning } from "@/lib/monitoring/job-schedules"
+import { RENEW_COMMAND, signinCountdown, SIGNIN_AGE_JOB, type SigninCountdown } from "@/lib/harri-rotation-health"
 import {
   causeOf,
   featureWords,
@@ -131,6 +132,8 @@ export interface JobsData {
   lastDone: Array<{ job: string; status: string; startedAt: Date; error: string | null }>
   /** Newest start and newest success per job, over 30 days. */
   spans: Array<{ job: string; lastAt: Date; lastOk: Date | null }>
+  /** When the Harri sign-in was last renewed, as the daily heartbeat last recorded it (#383). */
+  harriRenewedAt?: string | null
 }
 
 export interface ErrorsData {
@@ -167,7 +170,7 @@ async function loadJobs(now: Date): Promise<JobsData> {
   const since8 = new Date(now.getTime() - 8 * DAY)
   // A year back, so a job that stopped more than a month ago still shows as stopped.
   const sinceYear = new Date(now.getTime() - 365 * DAY)
-  const [days, lastDone, spans] = await Promise.all([
+  const [days, lastDone, spans, signin] = await Promise.all([
     prisma.$queryRaw<Array<{ job: string; day: string; runs: number; bad: number; partial: number }>>`
       SELECT "jobName" AS job,
              to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TIME_ZONE}, 'YYYY-MM-DD') AS day,
@@ -189,8 +192,14 @@ async function loadJobs(now: Date): Promise<JobsData> {
       FROM "JobRun"
       WHERE "startedAt" >= ${sinceYear}
       GROUP BY 1`,
+    prisma.jobRun.findFirst({
+      where: { jobName: SIGNIN_AGE_JOB, status: "SUCCESS", startedAt: { gte: sinceYear } },
+      orderBy: { startedAt: "desc" },
+      select: { metadata: true },
+    }),
   ])
-  return { now, days, lastDone, spans }
+  const renewed = (signin?.metadata as { renewedAt?: unknown } | null)?.renewedAt
+  return { now, days, lastDone, spans, harriRenewedAt: typeof renewed === "string" ? renewed : null }
 }
 
 async function loadErrors(now: Date): Promise<ErrorsData> {
@@ -459,6 +468,20 @@ const FEEDS: Array<{ key: string; label: string; job: string; via: string; icon:
   { key: "backup", label: "Backup", job: "db.backup", via: "Saved", icon: "shield" },
 ]
 
+const RENEW_HINT = RENEW_COMMAND
+
+/**
+ * The Labor feed carries the Harri sign-in countdown in words (#383): "Harri ·
+ * 2:15 AM · sign-in: 25 days left". From a week out it turns amber and says
+ * so, whatever the last sync did, since the sync cannot warn before it stops.
+ */
+function withSignin(feed: Feed, c: SigninCountdown): Feed {
+  const left = c.daysLeft === 0 ? "sign-in ran out" : `sign-in: ${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"} left`
+  const line = `${feed.line} · ${left}`
+  if (!c.remind || feed.tone === "bad") return { ...feed, line }
+  return { ...feed, line, tone: "warn", word: c.daysLeft === 0 ? "Sign-in ran out" : "Sign-in ends soon" }
+}
+
 function aiTotals(d: AiData): { last30: number; prev30: number } {
   const today = dayKey(d.now)
   const cut30 = addDays(today, -29)
@@ -475,20 +498,29 @@ function aiTotals(d: AiData): { last30: number; prev30: number } {
 function summaryOf(j: JobsData, p: PeopleData, a: AiData): MonSummary {
   const jobs = jobStates(j)
   const byCode = new Map(jobs.map((x) => [x.code, x]))
+  const signin = j.harriRenewedAt ? signinCountdown(j.harriRenewedAt, j.now) : null
   const feeds = FEEDS.map((f): Feed => {
     const s = byCode.get(f.job)
-    if (!s) return { key: f.key, label: f.label, line: `${f.via} · has not run in 30 days`, icon: f.icon, tone: "bad", word: "Not running" }
-    const at = s.lastOk ?? s.lastAt
-    return {
-      key: f.key,
-      label: f.label,
-      line: s.lastOk ? `${f.via} · ${whenText(at, j.now)}` : `${f.via} · no good run in 30 days`,
-      icon: f.icon,
-      tone: s.lastOk ? s.tone : "bad",
-      word: s.tone === "good" ? (s.lastOk ? "Fresh" : "No good run yet") : s.word,
-    }
+    const feed: Feed = !s
+      ? { key: f.key, label: f.label, line: `${f.via} · has not run in 30 days`, icon: f.icon, tone: "bad", word: "Not running" }
+      : {
+          key: f.key,
+          label: f.label,
+          line: s.lastOk ? `${f.via} · ${whenText(s.lastOk ?? s.lastAt, j.now)}` : `${f.via} · no good run in 30 days`,
+          icon: f.icon,
+          tone: s.lastOk ? s.tone : "bad",
+          word: s.tone === "good" ? (s.lastOk ? "Fresh" : "No good run yet") : s.word,
+        }
+    return f.key === "labor" && signin ? withSignin(feed, signin) : feed
   })
   const needs: NeedsGroup[] = []
+  if (signin?.remind) {
+    needs.push({
+      key: "harri-signin",
+      what: signin.daysLeft === 0 ? "Harri sign-in: ran out" : `Renew the Harri sign-in: ${signin.daysLeft} ${signin.daysLeft === 1 ? "day" : "days"} left`,
+      why: `Labor numbers stop when it runs out. On your computer, in the dashboard folder, run ${RENEW_HINT}.`,
+    })
+  }
   for (const g of GROUP_ORDER) {
     const hit = jobs.filter((x) => x.group === g && (x.tone === "bad" || x.tone === "warn"))
     if (hit.length === 0) continue

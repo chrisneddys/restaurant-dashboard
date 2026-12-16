@@ -161,6 +161,18 @@ const JOB_WORDS: Record<string, JobWords> = {
     icon: "crystal",
     does: "Checks each day that the forecasts are still landing close.",
   },
+  "harri.signin-age": {
+    name: "Harri sign-in check",
+    group: "safe",
+    icon: "clock",
+    does: "Notes when the Harri sign-in was last renewed, so this page can count down to the day it runs out.",
+  },
+  "harri.signin-reminder": {
+    name: "Harri sign-in reminder",
+    group: "safe",
+    icon: "mail",
+    does: "Emails you once a day from a week before the Harri sign-in runs out, until it is renewed.",
+  },
   "db.backup": {
     name: "Database backup",
     group: "safe",

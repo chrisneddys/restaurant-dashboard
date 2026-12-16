@@ -24,7 +24,7 @@ import "../src/lib/usage/script-meter-register" // usage counts; keep first
 import fs from "fs"
 import path from "path"
 
-import { classifyTokenAge } from "../src/lib/harri-rotation-health"
+import { classifyTokenAge, signinCountdown, SIGNIN_AGE_JOB } from "../src/lib/harri-rotation-health"
 import { PAT_REMEDIATION, resolveGitHubCredential } from "../src/lib/github-credential"
 
 function loadEnvLocal(): void {
@@ -59,6 +59,9 @@ const GH_REPO = process.env.HARRI_GH_REPO || "vanyanv/restaurant-dashboard"
  * Returns true if healthy. Never throws — a GitHub hiccup should not by itself
  * fail the liveness heartbeat.
  */
+/** The secret's `updated_at` (when the sign-in was last renewed), once read. */
+let renewedAt: string | null = null
+
 async function checkRotationChain(): Promise<boolean> {
   const credential = resolveGitHubCredential(process.env)
   if (!credential) {
@@ -96,6 +99,7 @@ async function checkRotationChain(): Promise<boolean> {
       healthy = false
     } else {
       const { updated_at: updatedAt } = (await res.json()) as { updated_at?: string }
+      renewedAt = updatedAt ?? null
       const verdict = classifyTokenAge(updatedAt ?? "")
       const tag = verdict.level === "ok" ? "ok" : verdict.level.toUpperCase()
       const log = verdict.level === "ok" ? console.log : console.error
@@ -132,6 +136,27 @@ async function checkRotationChain(): Promise<boolean> {
   return healthy
 }
 
+/** POST the app's reminder route, which emails the owner at most once a day. */
+async function askAppToRemind(): Promise<void> {
+  const app = process.env.APP_URL
+  const secret = process.env.CRON_SECRET
+  if (!app || !secret) {
+    console.error("[harri.heartbeat] APP_URL or CRON_SECRET not set — cannot email the owner the countdown")
+    return
+  }
+  try {
+    const res = await fetch(`${app.replace(/\/$/, "")}/api/cron/harri/signin-reminder`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(30_000),
+    })
+    console.log(`[harri.heartbeat] reminder route: ${res.status} ${(await res.text()).slice(0, 300)}`)
+  } catch (err) {
+    console.error(`[harri.heartbeat] reminder route errored: ${err}`)
+  }
+}
+
 async function main() {
   if (!process.env.HARRI_REFRESH_TOKEN) {
     console.error("[harri.heartbeat] HARRI_REFRESH_TOKEN not set")
@@ -146,6 +171,26 @@ async function main() {
   // 1. Force a fresh Cognito access token (proves the refresh token is alive).
   const { buildLaborForecastUrl, harriFetch } = await import("../src/lib/harri")
   const { prisma } = await import("../src/lib/prisma")
+
+  // 0. The owner's countdown (#383): record the renewal date where Monitoring
+  //    reads it, and from day 22 ask the app to email the owner. Before the
+  //    probe, so a dead sign-in still leaves its date behind. Never fails the
+  //    heartbeat by itself.
+  const countdown = renewedAt ? signinCountdown(renewedAt) : null
+  if (countdown) {
+    try {
+      const { withJobRun } = await import("../src/lib/monitoring/job-run")
+      await withJobRun(
+        SIGNIN_AGE_JOB,
+        { triggeredBy: "github-actions", metadata: { renewedAt: countdown.renewedAt, daysLeft: countdown.daysLeft } },
+        async () => undefined,
+      )
+      console.log(`[harri.heartbeat] ${countdown.words} (renewed ${countdown.renewedAt})`)
+    } catch (err) {
+      console.error(`[harri.heartbeat] could not record the sign-in date: ${err}`)
+    }
+    if (countdown.remind) await askAppToRemind()
+  }
 
   let brandId: number | null = null
   try {

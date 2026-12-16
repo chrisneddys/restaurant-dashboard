@@ -9,6 +9,7 @@ import {
   type LegName,
   type LegStatus,
 } from "@/lib/harri-rotation-health"
+import { REMIND_AGE_DAYS, RENEW_COMMAND, signinCountdown, signinReminderEmail } from "@/lib/harri-rotation-health"
 
 const NOW = new Date("2026-08-12T23:00:00.000Z")
 
@@ -114,5 +115,36 @@ describe("summarizeRotation", () => {
     expect(text).toContain("Vercel")
     expect(text).toContain("GitHub Actions")
     expect(text).toContain("FAILED")
+  })
+})
+
+describe("signinCountdown (#383)", () => {
+  const renewed = "2026-12-11T03:00:00Z"
+  const day = (n: number) => new Date(Date.parse(renewed) + n * 86_400_000 + 3_600_000)
+  it("counts whole days left and stays quiet before day 22", () => {
+    const c = signinCountdown(renewed, day(REMIND_AGE_DAYS - 1))!
+    expect(c.daysLeft).toBe(9)
+    expect(c.remind).toBe(false)
+    expect(c.words).toBe("Harri sign-in: 9 days left")
+  })
+  it("asks for the email from day 22, in plain words with the one command", () => {
+    const c = signinCountdown(renewed, day(25))!
+    expect(c.remind).toBe(true)
+    expect(c.daysLeft).toBe(5)
+    const e = signinReminderEmail(c)
+    expect(e.subject).toBe("Your Harri sign-in runs out in 5 days")
+    expect(e.text).toContain("Labor numbers will stop until it is renewed.")
+    expect(e.text).toContain(RENEW_COMMAND)
+    expect(e.html).toContain(RENEW_COMMAND)
+  })
+  it("never says it ran out while part of the last day is left", () => {
+    expect(signinCountdown(renewed, day(29))!.words).toBe("Harri sign-in: 1 day left")
+  })
+  it("says it ran out, never a negative count, and refuses a bad date", () => {
+    const c = signinCountdown(renewed, day(31))!
+    expect(c.daysLeft).toBe(0)
+    expect(c.words).toBe("Harri sign-in: ran out")
+    expect(signinReminderEmail(c).subject).toBe("Your Harri sign-in has run out")
+    expect(signinCountdown("nope")).toBeNull()
   })
 })

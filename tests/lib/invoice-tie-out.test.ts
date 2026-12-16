@@ -109,3 +109,54 @@ describe("tieOut: a group subtotal read as the invoice's", () => {
     expect(t.referenceKind).toBe("subtotal")
   })
 })
+
+describe("tieOut: Sysco's CRV bottle fee is printed outside the subtotal (#382)", () => {
+  // Real reads of the Sysco invoices held in Review in Dec 2026: every gap is
+  // exactly the CRV rows, and every total is subtotal + tax + CRV.
+  it("ties out 145552763: three CRV rows ($6.00) outside, fuel inside", () => {
+    const t = tieOut(
+      [...goods(1694.83), fee("CRV/BOTTLE FEE", 1.2), fee("CRV/BOTTLE FEE", 2.4), fee("CRV/BOTTLE FEE", 2.4), fee("CHGS FOR FUEL SURCHARGE", 10)],
+      { subtotal: 1704.83, taxAmount: 21.68, totalAmount: 1732.51 },
+    )
+    expect(t.reconciles).toBe(true)
+    expect(t.gap).toBeCloseTo(0, 2)
+    expect([...t.outside].sort()).toEqual([1, 2, 3])
+  })
+
+  it("ties out 145588449: three Container Recycling Fee rows ($3.60) outside", () => {
+    const t = tieOut(
+      [...goods(1637.36, 42.95), fee("Container Recycling Fee", 1.2), fee("Container Recycling Fee", 1.2), fee("Container Recycling Fee", 1.2), fee("Fuel Surcharge", 10)],
+      { subtotal: 1690.31, taxAmount: 13.12, totalAmount: 1707.03 },
+    )
+    expect(t.reconciles).toBe(true)
+    expect(t.gap).toBeCloseTo(0, 2)
+  })
+
+  it("ties out 145598064: a CRV/Bottle Fee row outside", () => {
+    const t = tieOut(
+      [...goods(1839.47), fee("CRV/Bottle Fee", 1.2), fee("Miscellaneous Charge", 0.26), fee("Fuel Surcharge", 10)],
+      { subtotal: 1849.47, taxAmount: 53.11, totalAmount: 1903.78 },
+    )
+    expect(t.reconciles).toBe(true)
+  })
+
+  it("reads the deposit names as fees and leaves a product with CRV in its name as goods", () => {
+    for (const name of ["CRV/BOTTLE FEE", "CRV/Bottle Fee", "Container Recycling Fee", "Bottle Deposit"]) {
+      expect(isFeeRow({ productName: name, sku: null })).toBe(true)
+    }
+    expect(isFeeRow({ productName: "Soda Sprite Mexican Glass CRV Inc", sku: null })).toBe(false)
+    expect(isFeeRow({ productName: "CRV/BOTTLE FEE", sku: "1234567" })).toBe(false)
+  })
+
+  it("moves eight CRV rows as one group, so the fuel row still has its choice", () => {
+    const crv = Array.from({ length: 8 }, () => fee("CRV/BOTTLE FEE", 1.2))
+    const t = tieOut([...goods(990), fee("Fuel Surcharge", 10), ...crv], { subtotal: 1000, taxAmount: 5, totalAmount: 1014.6 })
+    expect(t.reconciles).toBe(true)
+    expect(t.outside.size).toBe(8)
+  })
+
+  it("still holds a CRV invoice whose goods are really off", () => {
+    const t = tieOut([...goods(1690.83), fee("CRV/BOTTLE FEE", 6)], { subtotal: 1704.83, taxAmount: 21.68, totalAmount: 1732.51 })
+    expect(t.reconciles).toBe(false)
+  })
+})
