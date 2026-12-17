@@ -256,6 +256,7 @@ export const CONNECTIONS: readonly Connection[] = [
       { name: "CHECKS_EMAIL_FROM", secret: false, alt: ["EMAIL_FROM"] },
       opt("EMAIL_FROM"),
       opt("PRICE_ALERT_EMAIL"),
+      opt("INVENTORY_EMAIL_TO"),
     ],
   },
 

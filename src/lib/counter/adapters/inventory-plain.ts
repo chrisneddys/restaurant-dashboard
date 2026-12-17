@@ -170,7 +170,7 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
 
 const mark = (c: PlainCount) => ({ countId: c.id, at: new Date(c.at) })
 
-function figsOf(item: ListItem, flow: WeekItemFlow | undefined): PlainFigures {
+export function figsOf(item: ListItem, flow: WeekItemFlow | undefined): PlainFigures {
   const f = flow ?? null
   const facts = {
     start: f?.start ?? null,
