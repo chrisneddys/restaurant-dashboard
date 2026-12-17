@@ -12,7 +12,19 @@ name: Weekly inventory email
 on:
   schedule:
     - cron: '7 15-20 * * 1'
+  # Run by hand with an address to send this week's email to that one address
+  # now, whatever the day (the route's `force=1&to=`): it does not count as
+  # the week's send. With no address, a hand run is the same as a scheduled one.
   workflow_dispatch:
+    inputs:
+      to:
+        description: 'Send now to this one address (leave empty for the normal weekly send)'
+        required: false
+        type: string
+      account:
+        description: 'Account id for a send to one address (empty: every account with a store)'
+        required: false
+        type: string
 
 concurrency:
   group: inventory-email
@@ -27,13 +39,19 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_URL: ${{ secrets.APP_URL }}
+          SEND_TO: ${{ inputs.to }}
+          ACCOUNT: ${{ inputs.account }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "APP_URL or CRON_SECRET not set — skipping."
             exit 0
           fi
-          curl -sS --fail-with-body -X POST "$APP_URL/api/cron/inventory-email" \
+          args=()
+          if [ -n "$SEND_TO" ]; then
+            args+=(--data-urlencode "force=1" --data-urlencode "to=$SEND_TO")
+            if [ -n "$ACCOUNT" ]; then args+=(--data-urlencode "account=$ACCOUNT"); fi
+          fi
+          # -G puts the pairs on the address as a query; the route reads them there.
+          curl -sS --fail-with-body -G -X POST "$APP_URL/api/cron/inventory-email" "${args[@]}" \
             -H "Authorization: Bearer $CRON_SECRET" \
-            -H "Content-Type: application/json" \
-            -d '{}' \
             --max-time 60
