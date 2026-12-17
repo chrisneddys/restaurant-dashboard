@@ -227,20 +227,21 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * Inventory has no tabs (owner-approved 2026-12-07; DESIGN.md "Page layout",
- * "Home list"). `/dashboard/count` is a home list: a tile per store and four
- * lines, each opening its own screen (`/count/orders`, `/count/bought`,
- * `/count/missing`, `/count/waste`), with This week at `/count/week`.
+ * Inventory has no sub-nav (layout C, owner-picked 2026-12-17).
+ * `/dashboard/count` is a card per store, each opening that store's screen,
+ * `/dashboard/count/store/<id>`, whose tabs are How it adds up, To order and
+ * Past weeks.
  *
  * Pages that hang off the section and are not on the list: the inventory
  * itself (`/dashboard/count/walk`), "Sizes and list" (`/dashboard/count/setup`),
  * one item's page, and every past inventory (`PAST_COUNTS_HREF`). They carry
  * one way back, `INVENTORY_TABS`.
  *
- * The five tabs (Summary, Order, Waste, Missing, Items) and the six before
- * them forward to where their content went (`src/proxy.ts`).
+ * The screens before it (This week, To order, Waste, Bought vs sold, Not
+ * accounted for) and the tabs before those forward to a store's screen, or
+ * the home without a store (`src/proxy.ts`).
  */
-/** Every past inventory, open and finished, and each one line by line. Reached from Not accounted for. */
+/** Every past inventory, open and finished, and each one line by line. Reached from Inventory's home. */
 export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
 
 /** The way back to Inventory's home, for the pages that hang off the section. One link, not a tab bar. */

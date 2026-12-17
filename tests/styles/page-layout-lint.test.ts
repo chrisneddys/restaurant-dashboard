@@ -104,9 +104,11 @@ describe("page layout lint", () => {
       expect(v.map((x) => x.rule)).toEqual(["page-too-long"])
     })
 
-    it("holds for Inventory's home, the page the pattern was approved for", () => {
+    // Inventory's home, the page the pattern was approved for (2026-12-07), became
+    // a card per store on 2026-12-17 (layout C): no home list, and still short.
+    it("holds for Inventory's home, a card per store since 2026-12-17", () => {
       const m = measureLayout(readFileSync(join(process.cwd(), "src/app/dashboard/(counter)/count/home-client.tsx"), "utf8"))
-      expect(m.homeLists.map((h) => h.lines)).toEqual([4])
+      expect(m.homeLists).toEqual([])
       expect(m.hasTabs).toBe(false)
       expect(m.openBlocks).toBeLessThanOrEqual(MAX_OPEN_BLOCKS)
     })

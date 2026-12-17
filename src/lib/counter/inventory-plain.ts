@@ -1,0 +1,448 @@
+import type { Layer } from "@/lib/counter/count-layers"
+import { plainName } from "@/lib/counter/plain-names"
+import { convertQty } from "@/lib/inventory/usage-math"
+import { canonicalizeUnit } from "@/lib/unit-conversion"
+import { countDay, countWeekEnd, countWeekStart } from "@/lib/inventory/count-week"
+import { addDays } from "@/lib/checks/time"
+
+/**
+ * Inventory made plain (owner-picked layout C, 2026-12-17): one store at a
+ * time, every item on the list as had, sold, left and missing, in the thing a
+ * person counts (buns, bottles, lb), tagged Missing a lot, Over-ordered, Adds
+ * up or Can't tell yet. This file is the rules, pure: the figures come in from
+ * the item flow (`counter/item-flow.ts`, "the one function that owns short")
+ * and are only renamed, converted and judged here, never worked out again.
+ *
+ *  - Had     = on the shelf at the inventory before + came in (bills).
+ *  - Sold    = sold through the recipes + measured trim: what selling used.
+ *  - Left    = on the shelf at this inventory.
+ *  - Missing = the flow's short. Nobody logs waste any more, so missing is the
+ *              waste estimate. Below zero is "more on the shelf than
+ *              expected" and reads as Adds up; the bar never draws it.
+ *
+ * Any unknown input is Can't tell yet with the plain reason, never a guess.
+ */
+
+/**
+ * Missing ÷ had above this is "Missing a lot". One number, on purpose: the
+ * owner will move it as the weeks of inventories build up.
+ */
+export const MISSING_A_LOT_SHARE = 0.1
+
+export type PlainStatus = "missing" | "over" | "ok" | "cant"
+
+export const STATUS_WORDS: Record<PlainStatus, string> = {
+  missing: "Missing a lot",
+  over: "Over-ordered",
+  ok: "Adds up",
+  cant: "Can't tell yet",
+}
+
+/** Worst first: the order the list is read in. */
+export const STATUS_ORDER: Record<PlainStatus, number> = { missing: 0, over: 1, cant: 2, ok: 3 }
+
+/** The filter tiles, in the order they stand. */
+export const STATUS_TILES: readonly PlainStatus[] = ["missing", "over", "ok", "cant"]
+
+// ---------------------------------------------------------------------------
+// The unit an item is shown in
+// ---------------------------------------------------------------------------
+
+/** The thing an item is shown in, and how many recipe units one of it is. */
+export type DisplayUnit = {
+  /** Plural: "buns", "bottles", "lb". */
+  noun: string
+  /** Singular: "bun", "bottle", "lb". */
+  one: string
+  /** Recipe units in one. */
+  per: number
+  /** Counted whole (buns): no decimals. Boxes and lb keep one. */
+  whole: boolean
+}
+
+export type UnitPick = { ok: true; unit: DisplayUnit } | { ok: false; reason: string }
+
+/** Recipe units that are already a whole thing a person picks up. */
+const WHOLE_THINGS: Record<string, string> = {
+  slice: "slices", slices: "slices", bun: "buns", buns: "buns", roll: "rolls", rolls: "rolls", patty: "patties", patties: "patties",
+  egg: "eggs", eggs: "eggs", tortilla: "tortillas", tortillas: "tortillas", bottle: "bottles", bottles: "bottles",
+  can: "cans", cans: "cans", bag: "bags", bags: "bags", packet: "packets", packets: "packets", box: "boxes", boxes: "boxes",
+  case: "cases", cases: "cases", sleeve: "sleeves", sleeves: "sleeves", head: "heads", heads: "heads",
+}
+
+/** An item counted one by one ("each"), named by what one of it is. First match wins. */
+const EACH_NOUNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/cheese/i, "slices"],
+  [/potato roll|\broll|\bbun|bread/i, "buns"],
+  [/patty paper/i, "sheets"],
+  [/\blids?\b/i, "lids"],
+  [/\bcups?\b/i, "cups"],
+  [/pepper/i, "peppers"],
+  [/\bcoke\b|fanta|sprite|soda|water/i, "bottles"],
+  [/\beggs?\b/i, "eggs"],
+  [/\bfork/i, "forks"],
+  [/napkin/i, "napkins"],
+  [/towel/i, "towels"],
+]
+
+/** "boxes" → "box", "bottles" → "bottle", "lb" → "lb". */
+export function singular(noun: string): string {
+  if (/(?:x|ch|sh|ss)es$/.test(noun)) return noun.slice(0, -2)
+  if (/ies$/.test(noun)) return `${noun.slice(0, -3)}y`
+  if (/[^s]s$/.test(noun)) return noun.slice(0, -1)
+  return noun
+}
+
+/** The noun for an item counted one by one: from the map, else the last word of its plain name, else "pieces". */
+function eachNoun(rawName: string): string {
+  const name = plainName(rawName)
+  for (const [re, noun] of EACH_NOUNS) if (re.test(name) || re.test(rawName)) return noun
+  const last = name.trim().split(/\s+/).at(-1)?.toLowerCase() ?? ""
+  return /^[a-z]+s$/.test(last) ? last : "pieces"
+}
+
+const isLb = (unit: string) => canonicalizeUnit(unit) === "lb"
+/** A loose or opened layer, or one named for its unit ("Loose (lb)", "Opened", "lb"): weighed or poured, not a box. */
+const isLoose = (l: Layer) => /^(?:loose|opened|open|partial)\b/i.test(l.label.trim()) || canonicalizeUnit(l.label) !== null
+/** "Bottles", "Cases (6)" → "bottles", "cases". */
+const nounOfLabel = (label: string) => label.replace(/\(.*?\)/g, "").trim().toLowerCase()
+
+/**
+ * The unit an item is shown in. Never ml, oz, gal, l, leaf or chip:
+ *  1. A whole thing a person counts (each, ea, ct, or a slice, a bun) is
+ *     shown as that thing, plural: buns, slices, cups.
+ *  2. A recipe unit of lb stays lb; so does an item weighed loose on a scale
+ *     ("Loose (lb)" on its list), whatever its recipe unit.
+ *  3. Otherwise the smallest box with a size on its list: Bottles of 500 ml
+ *     is "bottles", Cartons of 64 oz is "cartons", Heads of 19 leaf is "heads".
+ *  4. No such box: Can't tell yet, with the reason, never a guess.
+ */
+export function displayUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArray<Layer> }): UnitPick {
+  const unit = item.recipeUnit.trim()
+  const key = unit.toLowerCase()
+  if (canonicalizeUnit(unit) === "each") {
+    const noun = eachNoun(item.name)
+    return { ok: true, unit: { noun, one: singular(noun), per: 1, whole: true } }
+  }
+  if (WHOLE_THINGS[key]) {
+    const noun = WHOLE_THINGS[key]
+    return { ok: true, unit: { noun, one: singular(noun), per: 1, whole: true } }
+  }
+  if (isLb(unit)) return { ok: true, unit: { noun: "lb", one: "lb", per: 1, whole: false } }
+  const sized = item.layers.filter((l) => !l.unsized && l.per > 0)
+  const weighed = sized.find((l) => isLoose(l) && isLb(l.of))
+  if (weighed) {
+    const per = convertQty(1, "lb", unit)
+    if (per !== null && per > 0) return { ok: true, unit: { noun: "lb", one: "lb", per, whole: false } }
+  }
+  const boxes = sized.filter((l) => !isLoose(l) && nounOfLabel(l.label)).sort((a, b) => a.per - b.per)
+  if (boxes.length > 0) {
+    const noun = nounOfLabel(boxes[0].label)
+    return { ok: true, unit: { noun, one: singular(noun), per: boxes[0].per, whole: false } }
+  }
+  return {
+    ok: false,
+    reason: `It is only on the list in ${unit}, with no bottle, box or bag to show it in. Add how much one holds in Sizes and list and this line fills in.`,
+  }
+}
+
+/** A figure in the item's own unit, rounded the way a person says it: whole for counted things, one decimal at most for boxes and lb. */
+export function inUnit(qty: number, unit: DisplayUnit): number {
+  const v = qty / unit.per
+  return unit.whole ? Math.round(v) : Math.round(v * 10) / 10
+}
+
+/** "1,800 buns", "1 bun", "2.5 lb". */
+export function qtyWords(n: number, unit: Pick<DisplayUnit, "noun" | "one">): string {
+  return `${num(n)} ${Math.abs(n) === 1 ? unit.one : unit.noun}`
+}
+
+export function num(n: number): string {
+  return n.toLocaleString("en-US", { maximumFractionDigits: 1 })
+}
+
+export const usdWords = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`
+
+// ---------------------------------------------------------------------------
+// One item's week
+// ---------------------------------------------------------------------------
+
+/** Whether a line was on an inventory, and whole. */
+export type LineState = "entered" | "unsized" | "missing"
+
+/** Why a flow figure is unknown, as the loader saw it. */
+export type FlowWhy = {
+  start: LineState
+  end: LineState
+  /** "none": no bill for it on file; "unreadable": a bill line will not convert. */
+  bills: "ok" | "none" | "unreadable"
+  unreadable: string[]
+  /** "none": no recipe uses it; "unconverted": a recipe amount will not convert. */
+  recipe: "ok" | "none" | "unconverted"
+  /** The box typed with no size, when a line is "unsized". */
+  unsizedBox: string | null
+}
+
+/** The item flow's figures, in recipe units, as `loadItemFlows` gives them. */
+export type FlowFacts = {
+  start: number | null
+  cameIn: number | null
+  end: number | null
+  sold: number | null
+  /** Measured trim, already worked out by the flow; 0 when not measured. */
+  trim: number
+  /** Thrown out and other logged losses (old log entries; nobody logs now). */
+  logged: number
+  short: number | null
+  shortDollars: number | null
+  rough: boolean
+}
+
+export type PlainFigures = {
+  tag: PlainStatus
+  /** Why it can't be told, in words. Null unless the tag is "cant". */
+  reason: string | null
+  /** In the item's unit. Null when not known. */
+  start: number | null
+  bought: number | null
+  had: number | null
+  sold: number | null
+  left: number | null
+  /** The short, never below zero. */
+  missing: number | null
+  /** Logged losses, when there were any. */
+  logged: number
+  /** More on the shelf than expected (a short below zero), as a positive amount. */
+  extra: number | null
+  /** The missing part's cost. Null without a price, or when nothing is missing. */
+  dollars: number | null
+  /** Rests on a bill not checked yet. */
+  rough: boolean
+}
+
+/** Missing a lot, Over-ordered or Adds up, from figures that are all known. */
+export function plainStatus(f: { had: number; sold: number; left: number; missing: number }): Exclude<PlainStatus, "cant"> {
+  if (f.had > 0 && f.missing / f.had > MISSING_A_LOT_SHARE) return "missing"
+  if (f.left > f.sold) return "over"
+  return "ok"
+}
+
+/** The reason a figure is not known, in the owner's words. First gap wins. */
+export function cantReason(why: FlowWhy): string {
+  const box = why.unsizedBox ? why.unsizedBox.toLowerCase() : "a box"
+  if (why.start === "unsized" || why.end === "unsized") {
+    return `Entered in ${box}, and nobody has said how much one holds. Add the size once in Sizes and list and this line fills in.`
+  }
+  if (why.start === "missing") return "It was not on the inventory before this one, so there is nothing to start from."
+  if (why.end === "missing") return "It was not on this inventory, so what is left is not known."
+  if (why.bills === "unreadable") {
+    const label = why.unreadable[0]
+    return label ? `A bill line for it will not turn into its own unit ("${label}"), so what came in is not known.` : "A bill line for it will not turn into its own unit, so what came in is not known."
+  }
+  if (why.bills === "none") return "No bill for it in the last eight weeks, so what came in is not known."
+  if (why.recipe === "none") return "No recipe uses it, so what sold is not known."
+  if (why.recipe === "unconverted") return "A recipe amount for it will not turn into its own unit, so what sold is not known."
+  return "Not every figure is in yet."
+}
+
+/** One item's week, in its own unit and judged. */
+export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainFigures {
+  const { start, cameIn, end, sold, short } = flow
+  const known = start !== null && cameIn !== null && end !== null && sold !== null && short !== null
+  if (!pick.ok || !known) {
+    const u = pick.ok ? pick.unit : null
+    const show = (n: number | null) => (n === null || !u ? null : inUnit(n, u))
+    return {
+      tag: "cant",
+      reason: pick.ok ? cantReason(why) : pick.reason,
+      start: show(start),
+      bought: show(cameIn),
+      had: start !== null && cameIn !== null ? show(start + cameIn) : null,
+      sold: sold !== null ? show(sold + flow.trim) : null,
+      left: show(end),
+      missing: null,
+      logged: u ? inUnit(flow.logged, u) : 0,
+      extra: null,
+      dollars: null,
+      rough: flow.rough,
+    }
+  }
+  const u = pick.unit
+  const had = inUnit(start + cameIn, u)
+  const used = inUnit(sold + flow.trim, u)
+  const left = inUnit(end, u)
+  const missing = Math.max(0, inUnit(short, u))
+  const extra = short < 0 ? inUnit(-short, u) : null
+  return {
+    tag: plainStatus({ had, sold: used, left, missing }),
+    reason: null,
+    start: inUnit(start, u),
+    bought: inUnit(cameIn, u),
+    had,
+    sold: used,
+    left,
+    missing,
+    logged: inUnit(flow.logged, u),
+    extra: extra !== null && extra > 0 ? extra : null,
+    dollars: flow.shortDollars !== null && flow.shortDollars > 0 ? flow.shortDollars : null,
+    rough: flow.rough,
+  }
+}
+
+/** The three-part bar's shares (sold, logged, left on the shelf, missing), each 0–1 of the whole. */
+export function barShares(f: Pick<PlainFigures, "sold" | "left" | "missing" | "logged">): { sold: number; logged: number; left: number; missing: number } | null {
+  if (f.sold === null || f.left === null || f.missing === null) return null
+  const total = f.sold + f.logged + f.left + f.missing
+  if (!(total > 0)) return null
+  return { sold: f.sold / total, logged: f.logged / total, left: f.left / total, missing: f.missing / total }
+}
+
+// ---------------------------------------------------------------------------
+// A store's week
+// ---------------------------------------------------------------------------
+
+export type Tally = Record<PlainStatus, number> & {
+  /** Σ of the missing dollars of every priced item. Null when none is priced. */
+  dollars: number | null
+}
+
+export function tallyOf(items: ReadonlyArray<Pick<PlainFigures, "tag" | "dollars">>): Tally {
+  const t: Tally = { missing: 0, over: 0, ok: 0, cant: 0, dollars: null }
+  for (const i of items) {
+    t[i.tag]++
+    if (i.dollars !== null) t.dollars = (t.dollars ?? 0) + i.dollars
+  }
+  return t
+}
+
+/** Worst first, then the biggest dollars, then by name. */
+export function worstFirst<T extends { tag: PlainStatus; dollars: number | null; name: string }>(items: ReadonlyArray<T>): T[] {
+  return [...items].sort(
+    (a, b) => STATUS_ORDER[a.tag] - STATUS_ORDER[b.tag] || (b.dollars ?? 0) - (a.dollars ?? 0) || a.name.localeCompare(b.name),
+  )
+}
+
+const are = (n: number, one: string, many: string) => (n === 1 ? one : many)
+
+/**
+ * The one sentence over a store's week: "Last week at Glendale, 14 items add
+ * up, 2 are missing a lot (about $297 of food) and 1 looks over-ordered. The
+ * week before, about $88 was missing."
+ */
+export function storeSentence(input: { store: string; latest: boolean; tally: Tally; before: Tally | null }): string {
+  const { store, latest, tally: t, before } = input
+  const lead = `${latest ? "Last week" : "That week"} at ${store}`
+  const food = t.dollars !== null && t.dollars >= 1 ? ` (about ${usdWords(t.dollars)} of food)` : ""
+  const parts = [
+    `${t.ok} ${are(t.ok, "item adds", "items add")} up`,
+    `${t.missing} ${are(t.missing, "is", "are")} missing a lot${food}`,
+    `${t.over} ${are(t.over, "looks", "look")} over-ordered`,
+  ]
+  const said = `${lead}, ${parts[0]}, ${parts[1]} and ${parts[2]}.`
+  const cant = t.cant > 0 ? ` ${t.cant} can't be told yet.` : ""
+  const was = before && before.dollars !== null ? ` The week before, about ${usdWords(before.dollars)} was missing.` : ""
+  return `${said}${cant}${was}`
+}
+
+/** "▲ 219 more missing than the week before", "▼ 12 fewer missing than the week before", "same as the week before". */
+export function deltaWords(now: number | null, was: number | null): { words: string; dir: "up" | "down" | "same" } | null {
+  if (now === null || was === null) return null
+  const d = Math.round((now - was) * 10) / 10
+  if (d === 0) return { words: "same as the week before", dir: "same" }
+  return { words: `${d > 0 ? "▲" : "▼"} ${num(Math.abs(d))} ${d > 0 ? "more" : "fewer"} missing than the week before`, dir: d > 0 ? "up" : "down" }
+}
+
+/** The sentence an open item leads with. */
+export function itemWhy(f: PlainFigures, unit: Pick<DisplayUnit, "noun" | "one"> | null): string {
+  if (f.tag === "cant" || !unit) return f.reason ?? STATUS_WORDS.cant
+  if (f.tag === "missing" && f.missing !== null) {
+    const cost = f.dollars !== null && f.dollars >= 1 ? ` About ${usdWords(f.dollars)}.` : ""
+    return `${qtyWords(f.missing, unit)} ${f.missing === 1 ? "was" : "were"} bought and never sold or found on the shelf.${cost}`
+  }
+  if (f.tag === "over" && f.left !== null && f.sold !== null) {
+    return `${qtyWords(f.left, unit)} still on the shelf, more than the ${num(f.sold)} sold all week.`
+  }
+  if (f.extra !== null) return `${qtyWords(f.extra, unit)} more on the shelf than expected: more came in than the bills say, or less was used.`
+  return "Almost everything bought was sold or is still on the shelf."
+}
+
+// ---------------------------------------------------------------------------
+// Weeks, and who took each inventory
+// ---------------------------------------------------------------------------
+
+const LA = "America/Los_Angeles"
+const whenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", hour: "numeric", minute: "2-digit" })
+const longWhenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+const dayMonth = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
+const dayOnly = (day: string) => dayMonth.format(new Date(`${day}T12:00:00Z`))
+
+/** "Dec 7 to Dec 13": the days after the inventory before, up to this one's (the 4 am turnover). */
+export function weekLabel(fromAt: Date | string, toAt: Date | string): string {
+  const first = addDays(countDay(new Date(fromAt)), 1)
+  const last = countDay(new Date(toAt))
+  return first >= last ? dayOnly(last) : `${dayOnly(first)} to ${dayOnly(last)}`
+}
+
+/** "Dec 7 to Dec 13" for a Monday-to-Sunday inventory week starting `weekStart`. */
+export function calendarWeekLabel(weekStart: Date | string): string {
+  const first = countDay(new Date(weekStart))
+  return `${dayOnly(first)} to ${dayOnly(addDays(first, 6))}`
+}
+
+/** Done after the end of the inventory week it is filed in. */
+export function isLate(countedAt: Date | string, completedAt: Date | string | null): boolean {
+  if (!completedAt) return false
+  return new Date(completedAt).getTime() > countWeekEnd(new Date(countedAt)).getTime()
+}
+
+/** Minutes from start to finish, at least 1. Null without a finish. */
+export function minutesTaken(startedAt: Date | string, completedAt: Date | string | null): number | null {
+  if (!completedAt) return null
+  const ms = new Date(completedAt).getTime() - new Date(startedAt).getTime()
+  return ms > 0 ? Math.max(1, Math.round(ms / 60_000)) : null
+}
+
+export type WhoDid = { at: string; by: string | null; minutes: number | null; late: boolean }
+
+/** "Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week". */
+export function whoWords(w: WhoDid, opts: { long?: boolean } = {}): string {
+  const when = (opts.long ? longWhenFmt : whenFmt).format(new Date(w.at))
+  return [
+    `Done ${when}${w.by ? ` by ${w.by}` : ""}`,
+    w.minutes !== null ? `took ${w.minutes} min` : null,
+    w.late ? "done late, filed to this week" : null,
+  ].filter(Boolean).join(" · ")
+}
+
+/** The inventory weeks (their Monday 4 am starts, newest first) from the one holding `oldest` to the one holding `now`. */
+export function weekStartsBetween(oldest: Date, now: Date): Date[] {
+  const out: Date[] = []
+  const first = countWeekStart(oldest).getTime()
+  for (let w = countWeekStart(now); w.getTime() >= first; w = countWeekStart(new Date(w.getTime() - 3_600_000))) out.push(w)
+  return out
+}
+
+/** Store colours, by the store's place in the account's name-ordered list: `--ct-store-1…3`, round again past three. */
+export function storeAccent(index: number): string {
+  return `var(--ct-store-${(((index % 3) + 3) % 3) + 1})`
+}
+
+/**
+ * "2 cases + 2 bags + 2 loose buns": an inventory line as it was typed, box by
+ * box, with the item's own unit for the loose part.
+ */
+export function typedWords(parts: ReadonlyArray<{ label: string; qty: number }>, unit: Pick<DisplayUnit, "noun" | "one"> | null): string {
+  const said = parts
+    .filter((p) => p.qty > 0)
+    .map((p) => {
+      const n = num(Math.round(p.qty * 100) / 100)
+      const loose = /^(loose|opened|open)\s*\((.+)\)$/i.exec(p.label.trim())
+      if (loose) {
+        const what = canonicalizeUnit(loose[2]) === "each" && unit ? (p.qty === 1 ? unit.one : unit.noun) : loose[2].toLowerCase()
+        return `${n} ${loose[1].toLowerCase()} ${what}`
+      }
+      const label = nounOfLabel(p.label)
+      return `${n} ${p.qty === 1 ? singular(label) : label}`
+    })
+  return said.length ? said.join(" + ") : "none"
+}

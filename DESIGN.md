@@ -134,6 +134,18 @@ toward the ink (darker in light, brighter in dark) for the Usage calendar, so
 its key shows the ramp rather than saying "darker". Both are asserted in
 `tests/styles/counter-tokens.test.ts`.
 
+**Store colours** (`ct-store-1…3`, with `ct-on-store` for text on them) are
+Inventory's way of saying which store a screen is about (owner, 2026-12-17:
+"I can't tell which store I'm looking at"). The home's store cards and a
+store's banner and chip are filled with the store's colour; a store gets its
+number by its place in the name-sorted list (`storeAccent` in
+`src/lib/counter/inventory-plain.ts`), so Glendale is teal, Hollywood red and
+Van Nuys purple. The store's name is always written on the colour: the colour
+helps, the name says it. Asserted per theme: `ct-on-store` on each at 4.5:1 or
+more, each against `ct-surface` at 3:1 or more, and every pair at least
+ΔE 10 apart under all four colour-vision models. They are identity, not
+state: never use one to mean good or bad.
+
 ### Both themes are asserted, not assumed
 
 [`tests/styles/counter-tokens.test.ts`](tests/styles/counter-tokens.test.ts)

@@ -8,6 +8,8 @@ import {
 import { isTrimMeasured, itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlow, type LoggedEntry, type TrimInfo } from "@/lib/counter/item-flow"
 import { packToppingMultiplier } from "@/lib/pack-toppings"
 import { loadBills, loadSoldRows, loadUseInputs, type UseInputs } from "./bought-vs-sold"
+import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
+import type { FlowWhy, LineState } from "@/lib/counter/inventory-plain"
 
 /**
  * Inventory: each item's flow between two finished inventories of one store —
@@ -224,6 +226,143 @@ export async function loadItemFlows(opts: {
         : {}),
     })
   }
+  return out
+}
+
+/** One item's flow over one week of a store, with why any figure is unknown (`FlowWhy`). */
+export type WeekItemFlow = ItemFlow & {
+  start: number | null
+  cameIn: number | null
+  end: number | null
+  rough: boolean
+  why: FlowWhy
+}
+
+/**
+ * Each listed item's flow over several weeks of several stores at once, for
+ * Inventory made plain. A store's weeks are the stretches between its finished
+ * inventories in `marks` (oldest first): week `i` runs from `marks[i]` to
+ * `marks[i + 1]`. Every figure is `loadItemFlows`' own, by the same rules and
+ * through the same `itemFlow`; what differs is the reading:
+ *
+ *  - ONE read of each kind for every store and week asked (docs/query-rules.md
+ *    1 to 4): the bills once from the oldest week's start (`loadAccountBills`,
+ *    shared with every other flow of the render), each store's orders once
+ *    over all its weeks, bucketed by its marks (`loadSoldRows`; the stores'
+ *    reads go as one pair inside a render, `readSold`), every inventory line
+ *    of every mark in one query, the logged adjustments in one. The list,
+ *    recipes and trims are the `cache()`d account-wide reads.
+ *  - Lines are read whole or not (no `anchorLineWhere`), so a line entered
+ *    with a box of no size says so (`why.start`/`why.end` "unsized") instead
+ *    of looking like an item left off.
+ *  - No "enough for" and no use rate: nothing here shows them.
+ *
+ * Tenancy: the lines through `stockCount.store.accountId`, adjustments through
+ * `store: { accountId }`, orders joined to the account's own `"Store"`, bills
+ * by `invoice.accountId`. A store id or mark from another account reads nothing.
+ */
+export async function loadFlowWeeks(opts: {
+  accountId: string
+  asks: ReadonlyArray<{ storeId: string; marks: ReadonlyArray<Mark> }>
+}): Promise<Map<string, Array<Map<string, WeekItemFlow>>>> {
+  const { accountId } = opts
+  const asks = opts.asks.filter((a) => a.marks.length >= 2)
+  const out = new Map<string, Array<Map<string, WeekItemFlow>>>()
+  if (asks.length === 0) return out
+  const first = new Date(Math.min(...asks.map((a) => a.marks[0].at.getTime())))
+  const last = new Date(Math.max(...asks.map((a) => a.marks[a.marks.length - 1].at.getTime())))
+  const storeIds = [...new Set(asks.map((a) => a.storeId))]
+  const countIds = [...new Set(asks.flatMap((a) => a.marks.map((m) => m.countId)))]
+
+  const useRead = loadUseInputs(accountId)
+  const billsRead = useRead.then((u) => loadAccountBills(accountId, billsSince(first), u))
+  const [use, bills, solds, lines, adjustments, trims] = await Promise.all([
+    useRead,
+    billsRead,
+    Promise.all(asks.map((a) => loadSoldRows({ accountId, storeIds: [a.storeId], marks: a.marks.map((m) => m.at) }))),
+    prisma.stockCountLine.findMany({
+      where: { stockCountId: { in: countIds }, stockCount: { storeId: { in: storeIds }, status: "COMPLETED", store: { accountId } } },
+      select: { stockCountId: true, canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true },
+    }),
+    prisma.inventoryAdjustment.findMany({
+      where: { storeId: { in: storeIds }, store: { accountId }, occurredAt: { gte: first, lt: last } },
+      select: { storeId: true, canonicalIngredientId: true, reason: true, qty: true, occurredAt: true },
+    }),
+    loadTrims(accountId),
+  ])
+
+  const { items, book } = use
+  const trimOf = new Map<string, TrimInfo>(
+    trims.map((t) => [t.id, { factor: t.yieldFactor, measuredAt: t.yieldMeasuredAt, spread: t.yieldSpread, note: t.yieldNote }]),
+  )
+  // countId -> ingredient -> the line, whole or not.
+  const byCount = new Map<string, Map<string, { qty: number; whole: boolean }>>()
+  for (const l of lines) {
+    let m = byCount.get(l.stockCountId)
+    if (!m) byCount.set(l.stockCountId, (m = new Map()))
+    m.set(l.canonicalIngredientId, { qty: l.qtyInRecipeUnit, whole: l.nativeUnit !== UNCONVERTED_UNIT })
+  }
+  const shelf = (countId: string, id: string): { qty: number | null; state: LineState } => {
+    const line = byCount.get(countId)?.get(id)
+    if (!line) return { qty: null, state: "missing" }
+    return line.whole ? { qty: line.qty, state: "entered" } : { qty: null, state: "unsized" }
+  }
+
+  asks.forEach((ask, k) => {
+    const sold = solds[k]
+    const expected = expectedUse({ items: sold.items, addOns: sold.addOns, book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe })
+    const weeks: Array<Map<string, WeekItemFlow>> = []
+    for (let i = 0; i + 1 < ask.marks.length; i++) {
+      const from = ask.marks[i]
+      const to = ask.marks[i + 1]
+      const inDay = daysBetweenCounts(from.at, to.at)
+      const onFile = billsOnFile(bills, from.at, countDay(to.at))
+      const soldUse = expected.use.get(bucketKey(ask.storeId, i))
+      const logged = new Map<string, LoggedEntry[]>()
+      for (const a of adjustments) {
+        if (a.storeId !== ask.storeId || a.occurredAt < from.at || a.occurredAt >= to.at) continue
+        const list = logged.get(a.canonicalIngredientId) ?? []
+        list.push({ reason: a.reason, qty: a.qty })
+        logged.set(a.canonicalIngredientId, list)
+      }
+      const week = new Map<string, WeekItemFlow>()
+      for (const item of items) {
+        const id = item.ingredientId
+        const b = boughtIn(bills, ask.storeId, id, inDay)
+        const has = onFile.has(`${ask.storeId}|${id}`)
+        const start = shelf(from.countId, id)
+        const end = shelf(to.countId, id)
+        const state = recipeState(id, book.reached, book.unconverted)
+        const cameIn = knownBought({ onFile: has, qty: b.qty, unreadable: b.unreadable })
+        const flow = itemFlow({
+          start: start.qty,
+          cameIn,
+          end: end.qty,
+          sold: knownSold(soldUse?.get(id) ?? 0, state),
+          trim: trimOf.get(id) ?? NO_TRIM,
+          logged: logged.get(id) ?? [],
+          cost: item.cost,
+        })
+        week.set(id, {
+          ...flow,
+          start: start.qty,
+          cameIn,
+          end: end.qty,
+          rough: cameIn !== null && b.waitingBills.size > 0,
+          why: {
+            start: start.state,
+            end: end.state,
+            bills: b.unreadable.length > 0 ? "unreadable" : has ? "ok" : "none",
+            unreadable: b.unreadable,
+            recipe: state,
+            unsizedBox: null,
+          },
+        })
+      }
+      weeks.push(week)
+    }
+    out.set(ask.storeId, weeks)
+  })
   return out
 }
 

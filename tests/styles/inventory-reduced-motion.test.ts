@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import postcss, { type AtRule, type Rule } from "postcss"
 
-const SHEETS = ["src/styles/counter-inventory-home.css"]
+const SHEETS = ["src/styles/counter-inventory-home.css", "src/styles/counter-inventory-plain.css"]
 
 /** Top-level comma split, so `:is(a,b)` stays whole. */
 function splitTop(sel: string): string[] {

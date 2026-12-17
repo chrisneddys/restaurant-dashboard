@@ -89,8 +89,8 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
 
   const after: ReactNode = (
     <div className="ckn__after">
-      <Link className="ckc__btn" href={href(`/dashboard/count/orders?store=${storeId}`)}>See what to order next</Link>
-      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/missing?store=${storeId}`)}>Where food went</Link>
+      <Link className="ckc__btn" href={href(`/dashboard/count/store/${storeId}?tab=order`)}>See what to order next</Link>
+      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/store/${storeId}`)}>How it adds up</Link>
     </div>
   )
 

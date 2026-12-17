@@ -80,7 +80,7 @@ export function ScreenSays({ meta, figures }: ScreenSays) {
   return null
 }
 
-const ANIMATED = ".ih-rise, .ih-ring__arc, .ih-ax i, .ih-bar__track i, .ih-days__bar i"
+const ANIMATED = ".ih-rise, .ih-ring__arc, .ih-ax i, .ih-bar__track i, .ih-days__bar i, .ip-bar i, a.ip-card, .ip-ring__arc"
 
 /**
  * Blocks rise and bars and rings grow once in a visit, the first time a
@@ -127,6 +127,7 @@ export function Screen({
   back = true,
   meta,
   drop,
+  storeBar = true,
   children,
 }: {
   title: string
@@ -136,6 +137,8 @@ export function Screen({
   back?: boolean
   /** The small caption at the right of the head, until `ScreenSays` gives one: a date, a span. */
   meta?: string
+  /** The store bar under the head. Off on a screen that picks its store some other way (one store's own screen, the home's cards). */
+  storeBar?: boolean
   children: ReactNode
 } & Pick<StoreBarProps, "drop">) {
   usePageChrome({ leaf })
@@ -144,7 +147,7 @@ export function Screen({
   const [says, setSays] = useState<ScreenSays>({})
   const root = useFresh()
   const caption = says.meta ?? meta
-  const bar = <StoreBar figures={says.figures} drop={drop} />
+  const bar = storeBar ? <StoreBar figures={says.figures} drop={drop} /> : null
   return (
     <div className="ih" ref={root}>
       <header className={back ? "ih-top ih-top--sub" : "ih-top"}>

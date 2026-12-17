@@ -239,9 +239,7 @@ const PAGE_NAMES: Record<string, string> = {
   "/dashboard/admin/monitoring/usage": "Usage",
   "/m/monitoring/usage": "Usage on the phone",
   "/m/count/walk": "Count walk on the phone",
-  "/m/count/shelf": "Count shelf on the phone",
-  "/m/count/items": "Inventory items on the phone",
-  "/m/count/missing": "Inventory missing on the phone",
+  "/m/count/store/[storeId]": "Inventory for one store on the phone",
   "/dashboard/checks/checklists": "Store checklists",
 }
 

@@ -269,10 +269,9 @@ export function CountWalk({ data, base }: { data: WalkData; base: "/dashboard/co
         </div>
         <p className="cw__sub">The next order is now worked out from this count. Anything you skipped keeps its older number.</p>
         <div className="cw__foot cw__foot--col">
-          <Link className="cw__btn cw__btn--primary" href={href(`/dashboard/count/orders?store=${data.store.id}`)}>See what to order next</Link>
+          <Link className="cw__btn cw__btn--primary" href={href(`/dashboard/count/store/${data.store.id}?tab=order`)}>See what to order next</Link>
           <div className="cw__foot">
-            <Link className="cw__btn" href={href(`/dashboard/count/missing?store=${data.store.id}`)}>Where food went</Link>
-            <Link className="cw__btn" href={`${base}/waste?store=${data.store.id}&log=1`}>Log waste</Link>
+            <Link className="cw__btn" href={href(`/dashboard/count/store/${data.store.id}`)}>How it adds up</Link>
           </div>
         </div>
       </div>
@@ -436,9 +435,6 @@ export function CountWalk({ data, base }: { data: WalkData; base: "/dashboard/co
             {busy ? "Opening…" : countId && done > 0 ? `Resume at ${resumeName}` : "Start the count"}
           </button>
         ) : null}
-        <Link className="cw__btn cw-desk-only" href={`${base}/waste?store=${data.store.id}&log=1`}>
-          Log waste{data.waste.n ? ` · ${data.waste.n} this week` : ""}
-        </Link>
         <button type="button" className={`cw__btn ${resumeIdx < 0 ? "cw__btn--primary" : ""}`} disabled={busy || !countId || done === 0} onClick={() => setScreen({ kind: "review" })}>
           <span className="cw-phone-only">Finish</span><span className="cw-desk-only">Review and finish</span>
         </button>
