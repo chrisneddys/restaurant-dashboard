@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
     stockCount: { findMany: vi.fn() },
     stockCountLine: { findMany: vi.fn() },
     inventoryAdjustment: { findMany: vi.fn() },
+    stockTransfer: { findMany: vi.fn() },
     canonicalIngredient: { findMany: vi.fn() },
     recipe: { findMany: vi.fn() },
     otterItemMapping: { findMany: vi.fn() },
@@ -26,7 +27,7 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 import { prisma } from "@/lib/prisma"
-import { loadItemFlows } from "@/lib/counter/adapters/item-flow"
+import { loadItemFlows, movesIn } from "@/lib/counter/adapters/item-flow"
 import { loadBoughtVsSold, viewOf } from "@/lib/counter/adapters/bought-vs-sold"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 
@@ -87,6 +88,7 @@ beforeEach(() => {
   asMock(prisma.invoiceLineItem.findMany).mockImplementation(async () => bills)
   asMock(prisma.stockCountLine.findMany).mockImplementation(async () => lines)
   asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([])
+  asMock(prisma.stockTransfer.findMany).mockResolvedValue([])
   asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([])
   asMock(prisma.$queryRaw).mockImplementation(async (strings: TemplateStringsArray) =>
     strings.join("?").includes("OtterOrderSubItem") ? addOns : sold,
@@ -132,12 +134,13 @@ describe("reads", () => {
     const flows = await loadItemFlows(opts)
     expect(flows.size).toBe(5)
     // count list, recipes, two kinds of link, bills, the two order reads,
-    // count lines, logged, trim: ten reads, none per item.
+    // count lines, logged, trim, moves between stores: eleven reads, none per item.
     const calls = [
       prisma.countItem.findMany, prisma.recipe.findMany, prisma.otterItemMapping.findMany, prisma.otterSubItemMapping.findMany,
       prisma.invoiceLineItem.findMany, prisma.stockCountLine.findMany, prisma.inventoryAdjustment.findMany, prisma.canonicalIngredient.findMany,
+      prisma.stockTransfer.findMany,
     ].map((f) => asMock(f).mock.calls.length)
-    expect(calls).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    expect(calls).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1])
     expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
     // Nothing Bought vs sold's week view needs and this does not.
     expect(asMock(prisma.store.findMany)).not.toHaveBeenCalled()
@@ -445,5 +448,100 @@ describe("open end, one window, enough for", () => {
     const tomato = (await loadItemFlows(opts)).get("tomato")!
     expect(tomato.short!).toBeLessThanOrEqual(0)
     expect(tomato.enough).toBeNull()
+  })
+})
+
+describe("moves between stores", () => {
+  const GL = "s_gl"
+  const move = (o: { id: string; from: string; to: string; qty: number; at: Date; ing?: string }) => ({
+    id: o.id, fromStoreId: o.from, toStoreId: o.to, canonicalIngredientId: o.ing ?? "rolls", qty: o.qty,
+    entered: { countItemId: "ci", parts: [{ label: "Cases", qty: o.qty / 72 }] }, occurredAt: o.at, createdAt: o.at, source: "button", createdByUser: { name: "Chris" },
+  })
+
+  it("are read once, through both stores' account, and flow into short and on hand", async () => {
+    lines = [
+      { stockCountId: "c0", canonicalIngredientId: "rolls", qtyInRecipeUnit: 200 },
+      { stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 50 },
+    ]
+    bills = [bill("rolls", "2026-11-24", 2)] // 144 buns
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 100 }]
+    asMock(prisma.stockTransfer.findMany).mockResolvedValue([
+      move({ id: "m1", from: HW, to: GL, qty: 144, at: new Date("2026-11-25T20:00:00Z") }),
+      move({ id: "m2", from: GL, to: HW, qty: 72, at: new Date("2026-11-26T20:00:00Z") }),
+      // Before the first inventory and at the second's minute: not this week.
+      move({ id: "m3", from: HW, to: GL, qty: 72, at: new Date(OPEN.getTime() - 1) }),
+      move({ id: "m4", from: HW, to: GL, qty: 72, at: CLOSE }),
+    ])
+    const rolls = (await loadItemFlows(opts)).get("rolls")!
+    expect(asMock(prisma.stockTransfer.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.stockTransfer.findMany).mock.calls[0][0].where).toMatchObject({ fromStore: { accountId: ACCOUNT }, toStore: { accountId: ACCOUNT } })
+    expect(rolls).toMatchObject({ movedOut: 144, movedIn: 72 })
+    // 200 + 144 + 72 − 144 − 50 = 222 used; 222 − 100 sold = 122 short.
+    expect(rolls.used).toBe(222)
+    expect(rolls.short).toBe(122)
+    expect(rolls.shortDollars).toBe(61)
+    // 200 + 144 + 72 − 144 − 100.
+    expect(rolls.onHandNow).toBe(172)
+  })
+
+  // "Since the last inventory": put at the moment it is saved, after the last
+  // finished inventory. The open stretch (on hand now, To order) takes it in;
+  // the finished week before it, which counted that stock on the shelf, does not.
+  it("a move since the last inventory reaches on hand now, and not the finished week's missing", async () => {
+    lines = [
+      { stockCountId: "c0", canonicalIngredientId: "rolls", qtyInRecipeUnit: 200 },
+      { stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 150 },
+    ]
+    asMock(prisma.stockCountLine.findMany).mockImplementation(async (args: { where: { stockCountId: { in: string[] } } }) =>
+      lines.filter((l) => args.where.stockCountId.in.includes(l.stockCountId)),
+    )
+    bills = [bill("rolls", "2026-11-24", 2)] // 144 buns
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 100 }]
+    const now = new Date(CLOSE.getTime() + 2 * 86_400_000)
+    const since = move({ id: "m9", from: HW, to: GL, qty: 72, at: new Date(now.getTime() - 60_000) })
+    asMock(prisma.stockTransfer.findMany).mockResolvedValue([since])
+    // The finished week: 200 + 144 − 150 − 100 sold = 94 missing, as without the move.
+    const week = (await loadItemFlows(opts)).get("rolls")!
+    expect(week).toMatchObject({ movedOut: 0, short: 94 })
+    // The open stretch from the last inventory to now: 150 on the shelf, nothing bought or sold since, the case gone.
+    sold = []
+    const open = (await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: TO, to: { at: now } })).get("rolls")!
+    expect(open.movedOut).toBe(72)
+    expect(open).toMatchObject({ start: 150, cameIn: 0, sold: 0, onHandNow: 78 })
+  })
+
+  it("never make an unknown short known", async () => {
+    lines = [{ stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 50 }]
+    asMock(prisma.stockTransfer.findMany).mockResolvedValue([move({ id: "m1", from: GL, to: HW, qty: 144, at: new Date("2026-11-25T20:00:00Z") })])
+    const rolls = (await loadItemFlows(opts)).get("rolls")!
+    expect(rolls).toMatchObject({ start: null, movedIn: 144, short: null, shortDollars: null, onHandNow: null })
+  })
+})
+
+describe("movesIn: a store's moves in one week", () => {
+  const mk = (id: string, from: string, to: string, at: string, qty = 72) => ({
+    id, fromStoreId: from, toStoreId: to, canonicalIngredientId: "rolls", qty, entered: null, occurredAt: new Date(at), createdAt: new Date(at), source: "button", createdByUser: null,
+  })
+  const rows = [
+    mk("last", "s_hw", "s_gl", "2026-11-26T12:00:00Z"),
+    mk("this", "s_hw", "s_gl", "2026-12-02T12:00:00Z", 360),
+    mk("in", "s_gl", "s_hw", "2026-12-03T12:00:00Z", 24),
+    mk("other", "s_gl", "s_vn", "2026-12-03T12:00:00Z"),
+  ]
+  const lastWeek = { from: new Date("2026-11-23T08:30:00Z"), to: new Date("2026-11-30T08:10:00Z") }
+  const thisWeek = { from: new Date("2026-11-30T08:10:00Z"), to: new Date("2026-12-07T08:10:00Z") }
+
+  it("puts a move dated last week in last week's stretch only", () => {
+    const last = movesIn(rows, "s_hw", lastWeek.from, lastWeek.to).get("rolls")!
+    expect(last).toMatchObject({ movedOut: 72, movedIn: 0 })
+    expect(last.list.map((m) => m.id)).toEqual(["last"])
+    const now = movesIn(rows, "s_hw", thisWeek.from, thisWeek.to).get("rolls")!
+    expect(now).toMatchObject({ movedOut: 360, movedIn: 24 })
+    expect(now.list.map((m) => [m.id, m.dir, m.otherStoreId])).toEqual([["this", "out", "s_gl"], ["in", "in", "s_gl"]])
+  })
+
+  it("leaves out moves between two other stores", () => {
+    expect(movesIn(rows, "s_vn", thisWeek.from, thisWeek.to).get("rolls")).toMatchObject({ movedIn: 72, movedOut: 0 })
+    expect(movesIn([rows[3]], "s_hw", thisWeek.from, thisWeek.to).size).toBe(0)
   })
 })

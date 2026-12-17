@@ -192,6 +192,7 @@ describe("every change the boards read moves their version", () => {
   // and sales.
   const READ = [
     "StockCount", "StockCountLine", "CountItem", "InventoryAdjustment", "VendorLeadTime", "IngredientModelState", "CrewMember",
+    "StockTransfer", "StockTransferDismissal",
     "Invoice", "InvoiceLineItem", "Recipe", "RecipeIngredient", "CanonicalIngredient", "IngredientSkuMatch", "IngredientAlias",
     "OtterItemMapping", "OtterSubItemMapping", "OtterMenuItem", "OtterOrder", "OtterOrderItem", "OtterOrderSubItem", "OtterDailySummary", "Store",
   ]

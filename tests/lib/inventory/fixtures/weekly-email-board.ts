@@ -30,11 +30,13 @@ function figs(f: { had: number; sold: number; left: number; missing: number; dol
     extra: null,
     dollars: f.dollars ?? null,
     rough: false,
+    movedIn: 0,
+    movedOut: 0,
   }
 }
 
 export function row(id: string, name: string, unit: DisplayUnit | null, f: PlainFigures): PlainRow {
-  return { id, name, rawName: name, hasPhoto: false, unit, figs: f, before: null, bar: barShares(f) }
+  return { id, name, rawName: name, hasPhoto: false, unit, figs: f, before: null, bar: barShares(f), moves: [], since: [], boxes: null }
 }
 
 const cant: PlainFigures = { ...figs({ had: 0, sold: 0, left: 0, missing: 0 }, "cant"), had: null, sold: null, left: null, missing: null, reason: "No bill for it" }
@@ -61,17 +63,17 @@ export function sampleBoard(): LatestBoard {
       {
         store: { id: "s-holly", name: "Hollywood", accent: "var(--ct-store-1)" },
         last: { id: "c-h2", storeId: "s-holly", at: "2026-12-14T05:40:00.000Z", doneAt: "2026-12-14T05:40:00.000Z", flowAt: "2026-12-14T05:40:00.000Z", by: "Maria", minutes: 34, late: false },
-        week: { countId: "c-h2", label: "Dec 7 to Dec 13", tally: tally(hollywoodRows), rows: hollywoodRows },
+        week: { countId: "c-h2", label: "Dec 7 to Dec 13", tally: tally(hollywoodRows), rows: hollywoodRows, span: { from: "2026-12-07T05:00:00.000Z", to: "2026-12-14T05:40:00.000Z" }, weekKey: "2026-12-07" },
       },
       {
         store: { id: "s-glen", name: "Glendale", accent: "var(--ct-store-2)" },
         last: { id: "c-g2", storeId: "s-glen", at: "2026-12-14T04:02:00.000Z", doneAt: "2026-12-14T04:02:00.000Z", flowAt: "2026-12-14T04:02:00.000Z", by: "José", minutes: 20, late: false },
-        week: { countId: "c-g2", label: "Dec 7 to Dec 13", tally: tally(glendaleRows), rows: glendaleRows },
+        week: { countId: "c-g2", label: "Dec 7 to Dec 13", tally: tally(glendaleRows), rows: glendaleRows, span: { from: "2026-12-07T04:00:00.000Z", to: "2026-12-14T04:02:00.000Z" }, weekKey: "2026-12-07" },
       },
       {
         store: { id: "s-van", name: "Van Nuys", accent: "var(--ct-store-3)" },
         last: { id: "c-v1", storeId: "s-van", at: "2026-12-07T05:00:00.000Z", doneAt: "2026-12-07T05:00:00.000Z", flowAt: "2026-12-07T05:00:00.000Z", by: "Ana", minutes: 30, late: false },
-        week: { countId: "c-v1", label: "Nov 30 to Dec 6", tally: tally(glendaleRows), rows: glendaleRows },
+        week: { countId: "c-v1", label: "Nov 30 to Dec 6", tally: tally(glendaleRows), rows: glendaleRows, span: { from: "2026-11-30T05:00:00.000Z", to: "2026-12-07T05:00:00.000Z" }, weekKey: "2026-11-30" },
       },
     ],
   }

@@ -186,7 +186,7 @@ describe("when an inventory was done", () => {
 })
 
 describe("itemSentence", () => {
-  const f = (o: Partial<PlainFigures>): PlainFigures => ({ tag: "missing", reason: null, start: 0, bought: 0, had: 10, sold: 5, left: 4, missing: 1, logged: 0, extra: null, dollars: null, rough: false, ...o })
+  const f = (o: Partial<PlainFigures>): PlainFigures => ({ tag: "missing", reason: null, start: 0, bought: 0, had: 10, sold: 5, left: 4, missing: 1, logged: 0, extra: null, dollars: null, rough: false, movedIn: 0, movedOut: 0, ...o })
   it("says one of a thing in the singular and leaves an unpriced cost out", () => {
     expect(itemSentence({ figs: f({}), unit: { noun: "bottles", one: "bottle", per: 1, whole: true } })).toBe("1 bottle missing out of 10.")
   })
@@ -260,5 +260,60 @@ describe("colours", () => {
       expect(css).toMatch(new RegExp(`--ct-store-${i + 1}:\\s*light-dark\\(${v.replace(/[()%.]/g, "\\$&")},`))
     })
     expect(css).toMatch(new RegExp(`--ct-good:\\s*light-dark\\(${GOOD_TOKEN.replace(/[()%.]/g, "\\$&")},`))
+  })
+})
+
+describe("moved between stores this week", () => {
+  const HW = { id: "s-holly", name: "Hollywood", accent: "var(--ct-store-1)" }
+  const GL = { id: "s-glen", name: "Glendale", accent: "var(--ct-store-2)" }
+  // Tue Dec 8, 2 pm in Los Angeles.
+  const move = { id: "t1", store: GL, qty: 360, words: "5 cases", saidAt: "2026-12-08T22:00:00.000Z", by: "Chris", source: "button" }
+  const withMove = () => {
+    const board = sampleBoard()
+    // The fixture's rows are shared between boards: the move goes on copies.
+    const [h, g] = [board.stores[0].week!, board.stores[1].week!]
+    board.stores[0].week = { ...h, rows: h.rows.map((r, i) => (i === 0 ? { ...r, moves: [{ ...move, dir: "out" as const }] } : r)) }
+    board.stores[1].week = { ...g, rows: g.rows.map((r, i) => (i === 0 ? { ...r, moves: [{ ...move, store: HW, dir: "in" as const }] } : r)) }
+    return board
+  }
+  const hint = {
+    key: "s-glen|s-holly|i-ok|2026-12-07", ingredientId: "i-ok", name: "House sauce", rawName: "house sauce", hasPhoto: false,
+    from: GL, to: HW, missing: 3, extra: 3, unit: { noun: "bags", one: "bag", per: 1, whole: false },
+    suggest: { countItemId: "ci", values: [3], words: "3 bags", qty: 3 }, at: "2026-12-10T12:00:00.000Z", weekId: "c-glen-2", weekKey: "2026-12-07",
+  }
+
+  it("lists each move once, though it is in both stores' weeks", () => {
+    const board = withMove()
+    const e = build({ board })
+    // The item's name as the board has it (other tests here rename the shared rows).
+    const name = board.stores[0].week!.rows[0].name
+    expect(e.text).toContain("MOVED BETWEEN STORES THIS WEEK")
+    expect(e.text.split(`- ${name}: 5 cases, Hollywood to Glendale (Tue, Chris)`)).toHaveLength(2)
+    expect(readable(e.html)).toContain("Moved between stores this week")
+    expect(readable(e.html)).toContain("5 cases, Hollywood to Glendale (Tue, Chris)")
+  })
+
+  it("asks the questions not answered yet, with a link to the store to answer in the app", () => {
+    const e = build({ hints: [hint] })
+    expect(e.text).toContain(`Did this move? House sauce: Glendale is missing 3 bags, Hollywood has 3 extra. Answer in the app: ${BASE}/dashboard/count/store/s-glen`)
+    expect(e.html).toContain(`href="${BASE}/dashboard/count/store/s-glen"`)
+    expect(readable(e.html)).toContain("Answer in the app")
+  })
+
+  it("leaves a question out when one of its stores has no week in the email", () => {
+    const e = build({ hints: [{ ...hint, to: { id: "s-van", name: "Van Nuys", accent: "var(--ct-store-3)" } }] })
+    expect(e.text).not.toContain("Did this move?")
+  })
+
+  it("has no block at all in a week with no move and no question", () => {
+    const e = build()
+    expect(e.text).not.toContain("MOVED BETWEEN STORES")
+    expect(e.html).not.toContain("Moved between stores")
+  })
+
+  it("never says count, with the block in", () => {
+    const e = build({ board: withMove(), hints: [hint] })
+    expect(readable(e.html)).not.toMatch(SAYS_COUNT)
+    expect(e.text.replace(/https?:\/\/\S+/g, "")).not.toMatch(SAYS_COUNT)
   })
 })

@@ -92,7 +92,9 @@ describe("one item's week", () => {
   })
 
   it("the bar's parts share the whole, and the missing part is never negative", () => {
-    expect(barShares({ sold: 50, logged: 0, left: 25, missing: 25 })).toEqual({ sold: 0.5, logged: 0, left: 0.25, missing: 0.25 })
+    expect(barShares({ sold: 50, logged: 0, left: 25, missing: 25 })).toEqual({ sold: 0.5, logged: 0, moved: 0, left: 0.25, missing: 0.25 })
+    // A store that sent stock away draws it as moved, not as sold.
+    expect(barShares({ sold: 40, logged: 0, left: 20, missing: 0, movedOut: 40 })).toEqual({ sold: 0.4, logged: 0, moved: 0.4, left: 0.2, missing: 0 })
     expect(barShares({ sold: null, logged: 0, left: 1, missing: 1 })).toBeNull()
   })
 })

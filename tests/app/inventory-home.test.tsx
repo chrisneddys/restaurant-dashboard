@@ -29,6 +29,9 @@ vi.mock("@/lib/counter/actions/inventory-plain", () => actions)
 const moves = vi.hoisted(() => ({ loadMoveWeeks: vi.fn(), moveCountToWeek: vi.fn() }))
 // The real module reaches the database client as it loads, and CI has no DATABASE_URL: only the two moves are used here.
 vi.mock("@/lib/counter/actions/count", () => moves)
+const between = vi.hoisted(() => ({ recordMove: vi.fn(), undoMove: vi.fn(), dismissMoveHint: vi.fn() }))
+// Moves between stores: the real module reaches the database client as it loads.
+vi.mock("@/lib/counter/actions/inventory-moves", () => between)
 
 import { StoreBarStores } from "@/components/counter"
 import { loading, ready, type SectionData } from "@/lib/counter/section-data"
@@ -209,6 +212,161 @@ describe("one store", () => {
   it("while loading still names the store", () => {
     draw("/dashboard/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: loading(), week: loading() }} />)
     return waitFor(() => expect(document.querySelector(".ip-banner__name")?.textContent).toBe("Hollywood"))
+  })
+})
+
+describe("moves between stores, on a store's screen", () => {
+  const CASES = { countItemId: "ci_buns", layers: [{ index: 0, label: "Cases", per: 72 }, { index: 1, label: "Bags", per: 12 }], size: 2 }
+  const moved = {
+    ...px.ROWS[0],
+    boxes: CASES,
+    moves: [{ id: "t1", dir: "out" as const, store: px.GL, qty: 144, words: "2 cases", saidAt: "2026-12-15T18:00:00Z", by: "Chris", source: "button" }],
+  }
+  const hint = {
+    key: "s_hw|s_gl|i_buns|2026-12-07",
+    ingredientId: "i_buns",
+    name: "Burger buns",
+    rawName: "Burger buns",
+    hasPhoto: false,
+    from: px.HW,
+    to: px.GL,
+    missing: 80,
+    extra: 75,
+    unit: px.ROWS[0].unit!,
+    suggest: { countItemId: "ci_buns", values: [1, 0], words: "1 case", qty: 72 },
+    at: "2026-12-10T12:00:00.000Z",
+    weekId: "c_hw_2",
+    weekKey: "2026-12-07",
+  }
+  const store = (rows = [moved, ...px.ROWS.slice(1)], hints: (typeof hint)[] = []) =>
+    draw("/dashboard/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready({ ...px.plainWeek(rows), hints }) }} />)
+
+  beforeEach(() => {
+    for (const f of Object.values(between)) f.mockReset()
+    for (const f of Object.values(between)) f.mockResolvedValue({ ok: true })
+  })
+
+  it("asks Did this move? at the top of How it adds up, with both stores' figures, and Yes records it while No keeps the answer", async () => {
+    store(px.ROWS, [hint])
+    const card = screen.getByRole("region", { name: "Burger buns look like they went to Glendale" })
+    expect(card.textContent).toContain("Did this move?")
+    expect([...card.querySelectorAll(".ip-hint__mini")].map((m) => m.textContent)).toEqual(["Hollywood80 missingbuns", "Glendale75 extrabuns"])
+    expect(card.textContent).toContain("Did Hollywood send burger buns to Glendale this week?")
+    fireEvent.click(within(card).getByRole("button", { name: "Yes, 1 case" }))
+    await waitFor(() =>
+      expect(between.recordMove).toHaveBeenCalledWith({
+        fromStoreId: "s_hw", toStoreId: "s_gl", ingredientId: "i_buns", countItemId: "ci_buns", values: [1, 0],
+        weekId: "c_hw_2", when: "week", source: "hint", at: "2026-12-10T12:00:00.000Z",
+      }),
+    )
+    fireEvent.click(within(card).getByRole("button", { name: "No" }))
+    await waitFor(() =>
+      expect(between.dismissMoveHint).toHaveBeenCalledWith({ fromStoreId: "s_hw", toStoreId: "s_gl", ingredientId: "i_buns", weekKey: "2026-12-07" }),
+    )
+  })
+
+  it("asks nothing when there is no question", () => {
+    store()
+    expect(text()).not.toContain("Did this move?")
+  })
+
+  it("shows a move as its own box in the opened item's sum, with a line under it and Undo", async () => {
+    store()
+    const btn = screen.getByRole("button", { name: /Burger buns/ })
+    fireEvent.click(btn)
+    const panel = document.getElementById(btn.getAttribute("aria-controls")!)!
+    expect(panel.querySelector(".ip-sum__move")?.textContent).toContain("moved to Glendale")
+    const lines = within(panel).getByRole("list", { name: "Moved between stores" })
+    expect(lines.textContent).toContain("2 cases to Glendale · Tue, by Chris")
+    fireEvent.click(within(lines).getByRole("button", { name: "Undo: 2 cases to Glendale · Tue, by Chris" }))
+    await waitFor(() => expect(between.undoMove).toHaveBeenCalledWith({ moveId: "t1" }))
+  })
+
+  it("has no move button on an item with no box to enter it in", () => {
+    store()
+    const btn = screen.getByRole("button", { name: /Fries/ })
+    fireEvent.click(btn)
+    const panel = document.getElementById(btn.getAttribute("aria-controls")!)!
+    expect(within(panel).queryByRole("button", { name: /Moved to another store/ })).toBeNull()
+  })
+
+  it("opens the move sheet: a store pick in its colour, a stepper per box, the sum in buns, three plain whens, then one button saying it all", async () => {
+    store()
+    const btn = screen.getByRole("button", { name: /Burger buns/ })
+    fireEvent.click(btn)
+    const panel = document.getElementById(btn.getAttribute("aria-controls")!)!
+    fireEvent.click(within(panel).getByRole("button", { name: /Moved to another store/ }))
+    const picks = await screen.findByRole("group", { name: "The store it went to" })
+    expect(within(picks).getAllByRole("button").map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([["Glendale", "true"], ["Van Nuys", "false"]])
+    expect(screen.getByRole("button", { name: "Pick how many went to Glendale" })).toHaveProperty("disabled", true)
+    fireEvent.click(screen.getByRole("button", { name: "One more of cases" }))
+    fireEvent.click(screen.getByRole("button", { name: "One more of cases" }))
+    fireEvent.click(screen.getByRole("button", { name: "One more of bags" }))
+    expect(document.querySelector(".ip-mv__eq")?.textContent).toBe("= 156 buns")
+    // On the latest week it starts on "Since the last inventory": that inventory already had this stock on its shelf.
+    const whens = screen.getByRole("group", { name: "When it was moved" })
+    expect(within(whens).getAllByRole("button").map((b) => [b.firstChild?.textContent, b.getAttribute("aria-pressed")])).toEqual([
+      ["Since the last inventory", "true"],
+      ["Week ending Dec 13", "false"],
+      ["The week before", "false"],
+    ])
+    expect(document.querySelector(".ip-mv__note")?.textContent).toBe(
+      "It goes in the next week each store finishes: moved out at Hollywood, came from Hollywood at Glendale. On hand and To order take it in now.",
+    )
+    fireEvent.click(within(whens).getByRole("button", { name: /Week ending Dec 13/ }))
+    expect(document.querySelector(".ip-mv__note")?.textContent).toBe("It shows as moved at Hollywood and as came from Hollywood at Glendale, so neither reads it as missing.")
+    fireEvent.click(within(whens).getByRole("button", { name: /The week before/ }))
+    fireEvent.click(within(picks).getByRole("button", { name: "Van Nuys" }))
+    // Van Nuys has no inventory: the note does not promise it shows there.
+    expect(document.querySelector(".ip-mv__note")?.textContent).toBe("It shows as moved at Hollywood. Van Nuys has no inventory yet, so its first one will find this on the shelf.")
+    const go = screen.getByRole("button", { name: /^Move 2 cases .* to Van Nuys$/ })
+    fireEvent.click(go)
+    await waitFor(() =>
+      expect(between.recordMove).toHaveBeenCalledWith({
+        fromStoreId: "s_hw", toStoreId: "s_vn", ingredientId: "i_buns", countItemId: "ci_buns", values: [2, 1],
+        weekId: "c_hw_2", when: "before", source: "button",
+      }),
+    )
+  })
+
+  it("on an older week the sheet starts on that week", async () => {
+    draw("/dashboard/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready({ ...px.plainWeek([moved, ...px.ROWS.slice(1)]), latest: false }) }} />)
+    const btn = screen.getByRole("button", { name: /Burger buns/ })
+    fireEvent.click(btn)
+    fireEvent.click(within(document.getElementById(btn.getAttribute("aria-controls")!)!).getByRole("button", { name: /Moved to another store/ }))
+    const whens = await screen.findByRole("group", { name: "When it was moved" })
+    expect(within(whens).getByRole("button", { name: /Week ending Dec 13/ }).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("saves a fast double tap once", async () => {
+    let done: (v: { ok: true }) => void = () => {}
+    between.recordMove.mockImplementation(() => new Promise((r) => (done = r)))
+    store()
+    const btn = screen.getByRole("button", { name: /Burger buns/ })
+    fireEvent.click(btn)
+    fireEvent.click(within(document.getElementById(btn.getAttribute("aria-controls")!)!).getByRole("button", { name: /Moved to another store/ }))
+    await screen.findByRole("group", { name: "The store it went to" })
+    fireEvent.click(screen.getByRole("button", { name: "One more of cases" }))
+    const go = screen.getByRole("button", { name: /^Move 1 case to Glendale$/ })
+    fireEvent.click(go)
+    fireEvent.click(go)
+    await waitFor(() => expect(between.recordMove).toHaveBeenCalledTimes(1))
+    done({ ok: true })
+  })
+
+  it("lists a move made since the last inventory under the item, said so, with its own Undo", async () => {
+    const since = [{ id: "t9", dir: "out" as const, store: px.GL, qty: 72, words: "1 case", saidAt: "2026-12-16T18:00:00Z", by: "Chris", source: "button" }]
+    draw("/dashboard/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek([{ ...moved, since }, ...px.ROWS.slice(1)])) }} />)
+    const btn = screen.getByRole("button", { name: /Burger buns/ })
+    fireEvent.click(btn)
+    const panel = document.getElementById(btn.getAttribute("aria-controls")!)!
+    const lines = within(panel).getByRole("list", { name: "Moved between stores" })
+    expect(lines.textContent).toContain("Since the last inventory: 1 case to Glendale · Wed, by Chris")
+    expect(panel.textContent).toContain("Moves since the last inventory are not in this sum.")
+    // Not a box in this week's sum: only the week's own move is.
+    expect([...panel.querySelectorAll(".ip-sum__move")].map((m) => m.textContent)).toEqual(["−144moved to Glendale"])
+    fireEvent.click(within(lines).getByRole("button", { name: "Undo: Since the last inventory: 1 case to Glendale · Wed, by Chris" }))
+    await waitFor(() => expect(between.undoMove).toHaveBeenCalledWith({ moveId: "t9" }))
   })
 })
 

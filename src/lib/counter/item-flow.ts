@@ -24,6 +24,18 @@ import type { InventoryAdjustmentReason } from "@/generated/prisma/enums"
  * are waste (dropped, burnt, remade, expired, damaged). Everything else —
  * theft, supplier returns, other — is `otherLogged`. Both are subtracted from
  * used, so a logged loss explains a short rather than adding to it.
+ *
+ * MOVES BETWEEN STORES (2026-12-17). Stock carried to another store
+ * (`StockTransfer`) is `movedOut` at the sending store and `movedIn` at the
+ * receiving one, both in recipe units and both known (0 when there was
+ * none). They are part of what the store had to use, so
+ *
+ *   used    = start + came in + moved in − moved out − end
+ *   short   = used − sold − trim − thrown out − other logged
+ *   on hand = start + came in + moved in − moved out − sold − trim − logged
+ *
+ * A move never makes an unknown figure known: with start, came in, end or
+ * sold unknown the short is still null, never 0.
  */
 
 /** The item's trim factor and how it was measured. See the module note. */
@@ -40,6 +52,8 @@ export type LoggedEntry = { reason: InventoryAdjustmentReason; qty: number }
 export type ItemFlowInput = {
   start: number | null; cameIn: number | null; end: number | null // recipe units
   sold: number | null; trim: TrimInfo; logged: ReadonlyArray<LoggedEntry>; cost: number | null
+  /** Carried in from / out to other stores in the window, recipe units. Left out: none. */
+  movedIn?: number; movedOut?: number
 }
 
 export type ItemFlow = {
@@ -47,6 +61,8 @@ export type ItemFlow = {
   /** qty is null when sold is unknown: unknown is null, never 0. */
   trim: { state: "measured"; qty: number | null } | { state: "not_measured" }
   thrownOut: number; otherLogged: number
+  /** Carried in from / out to other stores in the window, recipe units; 0 when none. */
+  movedIn: number; movedOut: number
   short: number | null; shortDollars: number | null
   /** short ÷ used within ±spread; null when no spread or no used. */
   withinSpread: boolean | null
@@ -99,13 +115,20 @@ export function onHand(input: ItemFlowInput): number | null {
   const trim = trimOf(input.trim, sold)
   const trimQty = trim.state === "measured" && trim.qty !== null ? trim.qty : 0
   const { thrownOut, otherLogged } = loggedOf(input.logged)
-  return start + cameIn - sold - trimQty - thrownOut - otherLogged
+  const { movedIn, movedOut } = movesOf(input)
+  return start + cameIn + movedIn - movedOut - sold - trimQty - thrownOut - otherLogged
+}
+
+/** Moves in and out, 0 when none: a move is always known. */
+function movesOf(input: Pick<ItemFlowInput, "movedIn" | "movedOut">): { movedIn: number; movedOut: number } {
+  return { movedIn: input.movedIn ?? 0, movedOut: input.movedOut ?? 0 }
 }
 
 export function itemFlow(input: ItemFlowInput): ItemFlow {
   const { start, cameIn, end, sold, trim, logged, cost } = input
+  const { movedIn, movedOut } = movesOf(input)
 
-  const used = isNumber(start) && isNumber(cameIn) && isNumber(end) ? start + cameIn - end : null
+  const used = isNumber(start) && isNumber(cameIn) && isNumber(end) ? start + cameIn + movedIn - movedOut - end : null
 
   const trimResult = trimOf(trim, sold)
   const trimQty = trimResult.state === "measured" && trimResult.qty !== null ? trimResult.qty : 0
@@ -130,6 +153,8 @@ export function itemFlow(input: ItemFlowInput): ItemFlow {
     trim: trimResult,
     thrownOut,
     otherLogged,
+    movedIn,
+    movedOut,
     short,
     shortDollars,
     withinSpread,

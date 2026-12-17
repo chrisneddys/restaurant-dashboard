@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { figsOf, listOf, loadFinished, loadLatestBoard, mark } from "@/lib/counter/adapters/inventory-plain"
+import { boardHints, figsOf, listOf, loadDismissed, loadFinished, loadLatestBoard, mark } from "@/lib/counter/adapters/inventory-plain"
 import { countItems } from "@/lib/counter/adapters/count"
 import { loadFlowWeeks } from "@/lib/counter/adapters/item-flow"
 import { tallyOf, type Tally } from "@/lib/counter/inventory-plain"
@@ -14,7 +14,7 @@ import {
  * The weekly inventory email's reads and its send. The words and layout are
  * `weekly-email.ts`, pure.
  *
- * Reads (docs/query-rules.md), both started together for one account:
+ * Reads (docs/query-rules.md), all started together for one account:
  *  - `loadLatestBoard`: the home's one all-stores load (stores, finished
  *    inventories, the list, one `loadFlowWeeks` over every store's last two).
  *  - `loadWeekBeforeDollars`: the week before each store's latest, from the
@@ -23,6 +23,10 @@ import {
  *    React's `cache()` does not dedupe in a route handler, so the finished
  *    inventories and the list are read twice; for a weekly job that is two
  *    small reads, and it keeps the home's loader untouched.
+ *  - `loadDismissed`: the "Did this move?" questions answered No, one read.
+ *    The moves between stores themselves ride in the board's flow read, so
+ *    every figure in the email is after them (the same as on screen), and
+ *    the questions are the board's own (`boardHints`).
  * No per-store loop of queries. Tenancy: every read takes `accountId`.
  */
 
@@ -57,9 +61,9 @@ export function dashboardBaseUrl(): string {
 
 /** One account's email for `week`, or null when the account has no stores. */
 export async function buildWeeklyInventoryEmail(accountId: string, week: CountWeek): Promise<WeeklyEmail | null> {
-  const [board, before] = await Promise.all([loadLatestBoard(accountId), loadWeekBeforeDollars(accountId)])
+  const [board, before, dismissed] = await Promise.all([loadLatestBoard(accountId), loadWeekBeforeDollars(accountId), loadDismissed(accountId)])
   if (!board) return null
-  return weeklyInventoryEmail({ board, week, before, baseUrl: dashboardBaseUrl() })
+  return weeklyInventoryEmail({ board, week, before, hints: boardHints(board, dismissed), baseUrl: dashboardBaseUrl() })
 }
 
 /** The job's runs since `week` ended: one indexed read (`[jobName, startedAt DESC]`) for every account. */

@@ -7,6 +7,7 @@ import {
   type PlainStatus, type Tally,
 } from "@/lib/counter/inventory-plain"
 import type { LatestBoard, LatestStretchRow, PlainRow } from "@/lib/counter/adapters/inventory-plain"
+import { hintEmailWords, type MoveHint, type MoveStore } from "@/lib/counter/inventory-moves"
 
 /**
  * The weekly inventory email (owner-approved wireframe, 2026-12-17: "Sent by
@@ -219,6 +220,8 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 
 export type WeeklyEmailInput = {
   board: LatestBoard
+  /** "Did this move?" questions not answered yet (`boardHints`). Left out: none. */
+  hints?: ReadonlyArray<MoveHint>
   /** The week the email is about (`emailWeek`). */
   week: CountWeek
   /** Each store's week before its latest, by store id. A store missing here has no week before. */
@@ -229,13 +232,15 @@ export type WeeklyEmailInput = {
 
 export type WeeklyEmail = { subject: string; html: string; text: string }
 
-/** The three-part bar as table cells. Nothing when the item's shares are unknown. */
+/** The bar as table cells: sold, moved to another store, left, missing. Nothing when the item's shares are unknown. */
 function barHtml(row: PlainRow): string {
   const b = row.bar
   if (!b) return ""
   // Logged losses are old log entries (nobody logs now); they ride with "sold" so the bar stays three parts.
   const parts = [
     { share: b.sold + b.logged, color: BAR.sold },
+    // Sent to another store: its own part, so it does not read as sold.
+    { share: b.moved, color: EMAIL.ink3 },
     { share: b.left, color: BAR.left },
     { share: b.missing, color: BAR.missing },
   ].filter((p) => p.share > 0)
@@ -307,12 +312,89 @@ function cardText(card: StoreCard): string[] {
 
 export const FOOTER = "Missing means bought, not sold and not on the shelf. It is an estimate of waste."
 
+// ---------------------------------------------------------------------------
+// Moved between stores
+// ---------------------------------------------------------------------------
+
+/** One move in the email: "Potato rolls: 5 cases, Hollywood to Glendale (Tue, Chris)". */
+export type EmailMove = { id: string; name: string; words: string; from: MoveStore; to: MoveStore; day: string; by: string | null }
+
+const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short" })
+
+/**
+ * Every move between stores in the weeks the email shows, once each (a move
+ * is in both stores' weeks: out of one, into the other). Only the stores with
+ * a week in the email, so a move is never listed beside figures that are not.
+ */
+export function emailMoves(cards: ReadonlyArray<StoreCard>): EmailMove[] {
+  const seen = new Map<string, EmailMove>()
+  for (const card of cards) {
+    if (card.kind !== "week") continue
+    const here = card.row.store
+    for (const r of card.week.rows) {
+      for (const m of r.moves) {
+        if (seen.has(m.id)) continue
+        const [from, to] = m.dir === "out" ? [here, m.store] : [m.store, here]
+        seen.set(m.id, { id: m.id, name: r.name, words: m.words, from, to, day: dayFmt.format(new Date(m.saidAt)), by: m.by })
+      }
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name) || a.from.name.localeCompare(b.from.name))
+}
+
+export function emailMoveWords(m: EmailMove): string {
+  return `${m.name}: ${m.words}, ${m.from.name} to ${m.to.name} (${m.day}${m.by ? `, ${m.by}` : ""})`
+}
+
+/** The questions about stores whose weeks are both in the email. */
+export function emailHints(cards: ReadonlyArray<StoreCard>, hints: ReadonlyArray<MoveHint>): MoveHint[] {
+  const shown = new Set(cards.filter((c) => c.kind === "week").map((c) => c.row.store.id))
+  return hints.filter((h) => shown.has(h.from.id) && shown.has(h.to.id))
+}
+
+export const MOVES_TITLE = "Moved between stores this week"
+
+function movesHtml(moves: ReadonlyArray<EmailMove>, hints: ReadonlyArray<MoveHint>, stores: ReadonlyArray<MoveStore>, baseUrl: string): string {
+  if (moves.length === 0 && hints.length === 0) return ""
+  const hex = (st: MoveStore) => storeHex(st.accent, Math.max(0, stores.findIndex((x) => x.id === st.id)))
+  const line = (color: string, inner: string) =>
+    `<tr><td style="padding:8px 0 0;background:${WHITE}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tr><td style="border-left:4px solid ${color};background:${EMAIL.paper};padding:8px 12px;font-family:${FONT};font-size:14px;color:${EMAIL.ink}">${inner}</td></tr></table></td></tr>`
+  const rows = [
+    `<tr><td style="padding:0;background:${WHITE};font-family:${FONT};font-size:18px;font-weight:bold;color:${EMAIL.ink}">${esc(MOVES_TITLE)}</td></tr>`,
+    ...moves.map((m) => line(hex(m.to), `<b>${esc(m.name)}:</b> ${esc(`${m.words}, ${m.from.name} to ${m.to.name} (${m.day}${m.by ? `, ${m.by}` : ""})`)}`)),
+    ...hints.map((h) => {
+      const link = baseUrl
+        ? ` <a href="${esc(`${baseUrl}/dashboard/count/store/${encodeURIComponent(h.from.id)}`)}" style="color:${EMAIL.ink};text-decoration:underline">Answer in the app</a>`
+        : " Answer in the app."
+      return line(EMAIL.bad, `<b>Did this move?</b> ${esc(hintEmailWords(h))}${link}`)
+    }),
+  ]
+  return `<tr><td style="padding:4px 14px 14px;background:${WHITE}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${rows.join("\n")}
+</table>
+</td></tr>`
+}
+
+function movesText(moves: ReadonlyArray<EmailMove>, hints: ReadonlyArray<MoveHint>, baseUrl: string): string[] {
+  if (moves.length === 0 && hints.length === 0) return []
+  return [
+    MOVES_TITLE.toUpperCase(),
+    ...moves.map((m) => `- ${emailMoveWords(m)}`),
+    ...hints.map((h) => `- Did this move? ${hintEmailWords(h)} Answer in the app${baseUrl ? `: ${baseUrl}/dashboard/count/store/${encodeURIComponent(h.from.id)}` : "."}`),
+    "",
+  ]
+}
+
 /** The weekly inventory email: subject, HTML and the plain-text alternative. Pure. */
 export function weeklyInventoryEmail(input: WeeklyEmailInput): WeeklyEmail {
   const { board, week, before } = input
   const baseUrl = input.baseUrl.replace(/\/+$/, "")
   const cards = storeCards(board, week, before)
   const top = headline(cards)
+  const moves = emailMoves(cards)
+  const hints = emailHints(cards, input.hints ?? [])
+  const stores = board.stores.map((r) => r.store)
   const subject = subjectFor(week)
   const weekOf = `Week of ${calendarWeekLabel(week.start)}`
   const changeHex = top.change?.dir === "up" ? EMAIL.bad : top.change?.dir === "down" ? GOOD : EMAIL.ink2
@@ -333,6 +415,7 @@ ${logo}
 ${top.change ? `<div style="font-size:15px;font-weight:bold;color:${changeHex};margin-top:8px">${esc(top.change.words)}</div>` : ""}
 </td></tr>
 ${cards.map((c, i) => cardHtml(c, i, baseUrl)).join("\n")}
+${movesHtml(moves, hints, stores, baseUrl)}
 <tr><td align="center" style="padding:12px 16px 18px;background:${WHITE};font-family:${FONT};font-size:12px;color:${EMAIL.ink2}">${esc(FOOTER)}</td></tr>
 </table>
 </td></tr></table>
@@ -350,6 +433,7 @@ ${cards.map((c, i) => cardHtml(c, i, baseUrl)).join("\n")}
       ...(baseUrl ? [`Open ${c.row.store.name}: ${baseUrl}/dashboard/count/store/${encodeURIComponent(c.row.store.id)}`] : []),
       "",
     ]),
+    ...movesText(moves, hints, baseUrl),
     FOOTER,
   ].join("\n")
 

@@ -424,6 +424,8 @@ const SOURCES = [
   "src/lib/counter/inventory-plain.ts",
   "src/lib/counter/adapters/inventory-plain.ts",
   "src/lib/counter/actions/inventory-plain.ts",
+  "src/lib/counter/inventory-moves.ts",
+  "src/lib/counter/actions/inventory-moves.ts",
   "src/lib/counter/inventory-home.ts",
   "src/components/counter/ui/home-list.tsx",
   "src/components/counter/shell/store-bar.tsx",
