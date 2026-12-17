@@ -32,6 +32,13 @@ import { loadBills, loadSoldRows, loadUseInputs, type UseInputs } from "./bought
  * `[from.at, to.at)`, so a loss logged at the second count's minute belongs to
  * the next stretch, as an order there would.
  *
+ * A late count (counted Monday or Tuesday morning for the week that was never
+ * counted, `countTargetWeek` in `count-week.ts`) carries `countedAt` one
+ * minute before that week's end, so here it is taken as the shelf at the end
+ * of its week: the orders between the turnover and the real count fall in the
+ * next stretch while the shelf already shows them gone. The quantities are
+ * not adjusted for that, on purpose.
+ *
  * Enough for: per item, the dish that used the most of it in the window and
  * how many of that dish the short would have made. It is read off the same
  * order rows as sold, one row at a time through `expectedUse`, so the pack

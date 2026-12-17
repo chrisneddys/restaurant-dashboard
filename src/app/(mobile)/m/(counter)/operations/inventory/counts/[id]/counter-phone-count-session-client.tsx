@@ -7,6 +7,7 @@ import type {
   CountSessionSections,
 } from "@/lib/counter/adapters/stock-counts"
 import { useCountEntry } from "@/lib/counter/use-count-entry"
+import { MoveCountButton } from "@/components/counter/move-count-button"
 
 /**
  * COUNTING, on the surface you count from.
@@ -98,9 +99,12 @@ function PhoneCountEntry({ entry }: { entry: CountSessionEntry }) {
 export function CounterPhoneCountSessionClient({
   title,
   sections,
+  canMove = false,
 }: {
   title: string
   sections: SectionSources<CountSessionSections>
+  /** An owner, who can move a finished count to another week. */
+  canMove?: boolean
 }) {
   const { pending } = useCounterTransition()
 
@@ -116,7 +120,14 @@ export function CounterPhoneCountSessionClient({
       </Section>
 
       <Section bare title="The figures" data={sections.head} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
+        {(h) => (
+          <>
+            <MStrip cells={h.phoneCells} />
+            {canMove && h.move ? (
+              <MoveCountButton countId={h.move.countId} storeId={h.move.storeId} weekLabel={h.move.weekLabel} />
+            ) : null}
+          </>
+        )}
       </Section>
 
       {/* Above "What was counted", not below it: the box you are filling in

@@ -15,6 +15,8 @@ import {
 } from "@/lib/inventory/store-inventory-context"
 import type { FigureProps, KvRow, MListRow, QueueItem, Row } from "@/components/counter"
 import { shortName } from "@/lib/checks/data"
+import { dayLabel } from "@/lib/checks/time"
+import { countWeekOf } from "@/lib/inventory/count-week"
 
 
 /**
@@ -218,6 +220,7 @@ interface CountedLine {
 
 interface Session {
   id: string
+  storeId: string
   store: string
   status: string
   by: string
@@ -267,6 +270,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
           where: { storeId: { in: storeIds } },
           select: {
             id: true,
+            storeId: true,
             status: true,
             startedAt: true,
             countedAt: true,
@@ -327,6 +331,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
     }
     return {
       id: c.id,
+      storeId: c.storeId,
       store: c.store?.name ? shortStoreName(c.store.name) : "—",
       status: c.status,
       by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
@@ -719,6 +724,12 @@ export interface CountSessionHead {
   sub: string
   cells: FigureProps[]
   phoneCells: FigureProps[]
+  /**
+   * A finished count can be moved to another week (`MoveCountButton`, owners
+   * only): which count, at which store, and the week it is filed in now.
+   * Null for one that is not finished.
+   */
+  move: { countId: string; storeId: string; weekLabel: string } | null
 }
 
 export interface CountSessionLines {
@@ -890,6 +901,10 @@ export function getCountSessionSectionPromises(
           durationCell(session),
         ],
         phoneCells: [valueCell, statusCell],
+        move:
+          session.status === "COMPLETED" && session.countedAt
+            ? { countId: session.id, storeId: session.storeId, weekLabel: dayLabel(countWeekOf(session.countedAt).endDay) }
+            : null,
       }
     }),
     lines: s(({ session, lines }) => ({

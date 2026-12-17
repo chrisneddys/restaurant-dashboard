@@ -1,4 +1,5 @@
 import type { Layer } from "@/lib/counter/count-layers"
+import type { CountWeekView } from "@/lib/inventory/count-week"
 import { plainName } from "@/lib/counter/plain-names"
 
 /**
@@ -100,6 +101,13 @@ export type CrewCountView = {
    * `countId`, an item on it can still be changed until the week turns over.
    */
   weekDone?: { by: string | null; day: string; date?: string; countId?: string } | null
+  /**
+   * Which week this count is for, said before the first item: "This
+   * inventory is for the week ending Sun Dec 13", and when last week was
+   * never counted, that this count fills it in, with the other week to pick.
+   * Left out by an older server.
+   */
+  week?: CountWeekView | null
   countId: string | null
   items: CrewCountItem[]
 }
