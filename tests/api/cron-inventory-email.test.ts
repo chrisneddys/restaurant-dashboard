@@ -27,6 +27,9 @@ vi.mock("@/lib/counter/adapters/inventory-plain", () => ({
   loadFinished: vi.fn(async () => []),
   listOf: vi.fn(() => []),
   figsOf: vi.fn(),
+  // Moves between stores: no question was answered No, and the sample board asks none.
+  loadDismissed: vi.fn(async () => new Set<string>()),
+  boardHints: vi.fn(() => []),
 }))
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems: vi.fn(async () => []) }))
 vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadFlowWeeks: vi.fn(async () => new Map()) }))

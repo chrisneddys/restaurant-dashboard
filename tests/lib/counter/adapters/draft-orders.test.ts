@@ -21,6 +21,7 @@ vi.mock("@/lib/prisma", () => ({
     countItem: { findMany: vi.fn() },
     stockCountLine: { findMany: vi.fn() },
     inventoryAdjustment: { findMany: vi.fn() },
+    stockTransfer: { findMany: vi.fn() },
     canonicalIngredient: { findMany: vi.fn() },
     recipe: { findMany: vi.fn() },
     otterItemMapping: { findMany: vi.fn() },
@@ -128,6 +129,7 @@ beforeEach(() => {
     lines.filter((l) => args.where.stockCountId?.in.includes(l.stockCountId)),
   )
   asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([])
+  asMock(prisma.stockTransfer.findMany).mockResolvedValue([])
   asMock(prisma.$queryRaw).mockImplementation(async (strings: TemplateStringsArray) =>
     strings.join("?").includes("OtterOrderSubItem") ? addOns : sold,
   )

@@ -19,6 +19,10 @@ import { addDays } from "@/lib/checks/time"
  *  - Missing = the flow's short. Nobody logs waste any more, so missing is the
  *              waste estimate. Below zero is "more on the shelf than
  *              expected" and reads as Adds up; the bar never draws it.
+ *  - Moved   = carried to or from another store (2026-12-17), its own line in
+ *              the sum, never folded into Had: Had stays start + bought. The
+ *              flow's short already counts it (missing = had + moved in −
+ *              moved out − sold − left), so every tag and dollar is after it.
  *
  * Any unknown input is Can't tell yet with the plain reason, never a guess.
  */
@@ -196,6 +200,9 @@ export type FlowFacts = {
   short: number | null
   shortDollars: number | null
   rough: boolean
+  /** Carried in from and out to other stores, recipe units. Left out: none. */
+  movedIn?: number
+  movedOut?: number
 }
 
 export type PlainFigures = {
@@ -218,9 +225,16 @@ export type PlainFigures = {
   dollars: number | null
   /** Rests on a bill not checked yet. */
   rough: boolean
+  /** Came from other stores / moved to other stores, in the item's unit. 0 when none; null with no unit to show it in. */
+  movedIn: number | null
+  movedOut: number | null
 }
 
-/** Missing a lot, Over-ordered or Adds up, from figures that are all known. */
+/**
+ * Missing a lot, Over-ordered or Adds up, from figures that are all known.
+ * `had` is what the store had to use: start + bought, plus what came from
+ * other stores, less what was moved to them.
+ */
 export function plainStatus(f: { had: number; sold: number; left: number; missing: number }): Exclude<PlainStatus, "cant"> {
   if (f.had > 0 && f.missing / f.had > MISSING_A_LOT_SHARE) return "missing"
   if (f.left > f.sold) return "over"
@@ -248,6 +262,8 @@ export function cantReason(why: FlowWhy): string {
 /** One item's week, in its own unit and judged. */
 export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainFigures {
   const { start, cameIn, end, sold, short } = flow
+  const movedIn = flow.movedIn ?? 0
+  const movedOut = flow.movedOut ?? 0
   const known = start !== null && cameIn !== null && end !== null && sold !== null && short !== null
   if (!pick.ok || !known) {
     const u = pick.ok ? pick.unit : null
@@ -265,6 +281,8 @@ export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainF
       extra: null,
       dollars: null,
       rough: flow.rough,
+      movedIn: show(movedIn),
+      movedOut: show(movedOut),
     }
   }
   const u = pick.unit
@@ -274,7 +292,7 @@ export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainF
   const missing = Math.max(0, inUnit(short, u))
   const extra = short < 0 ? inUnit(-short, u) : null
   return {
-    tag: plainStatus({ had, sold: used, left, missing }),
+    tag: plainStatus({ had: inUnit(start + cameIn + movedIn - movedOut, u), sold: used, left, missing }),
     reason: null,
     start: inUnit(start, u),
     bought: inUnit(cameIn, u),
@@ -286,6 +304,8 @@ export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainF
     extra: extra !== null && extra > 0 ? extra : null,
     dollars: flow.shortDollars !== null && flow.shortDollars > 0 ? flow.shortDollars : null,
     rough: flow.rough,
+    movedIn: inUnit(movedIn, u),
+    movedOut: inUnit(movedOut, u),
   }
 }
 

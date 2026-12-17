@@ -10,10 +10,14 @@ import {
   type DisplayUnit, type PlainFigures, type PlainStatus, type Tally, type UnitPick, type WhoDid,
 } from "@/lib/counter/inventory-plain"
 import { countWeekOf, countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
+import {
+  hintKey, hintsFor, moveBoxesOf, moveHints, moveWords,
+  type HintWeek, type MoveBoxes, type MoveHint, type PlainMove,
+} from "@/lib/counter/inventory-moves"
 import { dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
-import { loadFlowWeeks, type WeekItemFlow } from "./item-flow"
+import { loadFlowWeeks, type StoreMove, type WeekItemFlow } from "./item-flow"
 import { loadWeekBoard, saved } from "./inventory-home"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { WeekBoard } from "@/lib/counter/inventory-home"
@@ -44,6 +48,12 @@ import type { WeekBoard } from "@/lib/counter/inventory-home"
  *    (`doneAt`, its last line, read with the inventories in one grouped
  *    read) is what is printed, and its stretch is cut at `flowAt`
  *    (`flowMarks`).
+ *  - Moves between stores ride in the flow (`loadFlowWeeks` reads them once
+ *    for the account and slices them by store and week): every figure here is
+ *    after them, and each row carries its week's moves. A store's latest week
+ *    also asks "Did this move?" (`moveHints`): its flow read takes in every
+ *    other store's latest week too, still ONE `loadFlowWeeks`, and the
+ *    questions answered No are one read beside it (`loadDismissed`).
  *  - Each is `cache()`d for the request and saved in Redis under the
  *    inventory version (`saved`), so a write anywhere in Inventory rebuilds it.
  *
@@ -78,6 +88,8 @@ type ListItem = {
   unsizedBox: string | null
   /** CountItem id → its layers, for reading a line as it was typed. */
   layersBy: Map<string, Layer[]>
+  /** The boxes a move between stores is entered in. Null when it has no sized box. */
+  boxes: MoveBoxes | null
 }
 
 /** One item's week as the screens draw it. */
@@ -91,6 +103,10 @@ export type PlainRow = {
   /** The same item's week before, for the change line. Null when there is no week before. */
   before: PlainFigures | null
   bar: ReturnType<typeof barShares>
+  /** The week's moves to and from other stores, oldest first. */
+  moves: PlainMove[]
+  /** The boxes a move is entered in ("Moved to another store"). Null when it has no sized box. */
+  boxes: MoveBoxes | null
 }
 
 export type PlainWeek = {
@@ -106,6 +122,13 @@ export type PlainWeek = {
   tally: Tally
   /** The week before's tally, for "N the week before" and the sentence. */
   before: Tally | null
+  storeId: string
+  /** The week before's label, for a move entered as "Last week". Null when there is no week before. */
+  lastLabel: string | null
+  /** The stores a move can go to. */
+  others: PlainStore[]
+  /** "Did this move?": only on the store's latest week, at most `HINTS_PER_STORE`. */
+  hints: MoveHint[]
 }
 
 // ---------------------------------------------------------------------------
@@ -201,7 +224,9 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
   return [...by.values()].map(({ row, layersBy }) => {
     const ing = row.canonicalIngredient
     const all = [...layersBy.values()].flat()
+    const pick = displayUnit({ name: ing.name, recipeUnit: ing.recipeUnit!, layers: all })
     return {
+      boxes: moveBoxesOf(layersBy, pick.ok ? pick.unit : null),
       id: row.canonicalIngredientId,
       name: plainName(ing.name),
       rawName: ing.name,
@@ -220,6 +245,8 @@ export const mark = (c: Pick<PlainCount, "id" | "flowAt">) => ({ countId: c.id, 
 export function figsOf(item: ListItem, flow: WeekItemFlow | undefined): PlainFigures {
   const f = flow ?? null
   const facts = {
+    movedIn: f?.movedIn ?? 0,
+    movedOut: f?.movedOut ?? 0,
     start: f?.start ?? null,
     cameIn: f?.cameIn ?? null,
     end: f?.end ?? null,
@@ -236,11 +263,38 @@ export function figsOf(item: ListItem, flow: WeekItemFlow | undefined): PlainFig
   return plainItem(facts, why, item.pick)
 }
 
-function rowsOf(list: ReadonlyArray<ListItem>, week: Map<string, WeekItemFlow> | undefined, before: Map<string, WeekItemFlow> | undefined): PlainRow[] {
+/** A week's moves of one item as the screens show them: the other store by name and colour, the amount as entered. */
+function plainMoves(moves: ReadonlyArray<StoreMove> | undefined, stores: ReadonlyArray<PlainStore>, item: ListItem): PlainMove[] {
+  const unit = item.pick.ok ? item.pick.unit : null
+  return (moves ?? []).flatMap((m) => {
+    const store = stores.find((s) => s.id === m.otherStoreId)
+    if (!store) return []
+    return [{
+      id: m.id,
+      dir: m.dir,
+      store,
+      qty: unit ? inUnit(m.qty, unit) : null,
+      words: moveWords(m.entered, m.qty, unit),
+      saidAt: m.saidAt.toISOString(),
+      by: m.by,
+      source: m.source,
+    }]
+  })
+}
+
+function rowsOf(
+  list: ReadonlyArray<ListItem>,
+  stores: ReadonlyArray<PlainStore>,
+  week: Map<string, WeekItemFlow> | undefined,
+  before: Map<string, WeekItemFlow> | undefined,
+): PlainRow[] {
   return worstFirst(
     list.map((item) => {
-      const figs = figsOf(item, week?.get(item.id))
+      const flow = week?.get(item.id)
+      const figs = figsOf(item, flow)
       return {
+        moves: plainMoves(flow?.moves, stores, item),
+        boxes: item.boxes,
         id: item.id,
         name: item.name,
         rawName: item.rawName,
@@ -266,8 +320,14 @@ export type LatestStretchRow = {
   /** Its newest finished inventory, even with no week to show yet. Null when it has none. */
   last: PlainCount | null
   /** Its latest week. Null until it has two finished inventories. */
-  week: { countId: string; label: string; tally: Tally; rows: PlainRow[] } | null
+  week: { countId: string; label: string; tally: Tally; rows: PlainRow[]; span: Span; weekKey: string } | null
 }
+
+/** A week's stretch, cut where its inventories are cut (`flowAt`), ISO. */
+export type Span = { from: string; to: string }
+
+/** The inventory week a closing inventory is filed in, as a "Did this move?" No is kept: its Monday. */
+const weekKeyOf = (c: Pick<PlainCount, "at">) => countWeekOf(new Date(c.at)).startDay
 
 export type LatestBoard = { stores: LatestStretchRow[]; list: number }
 
@@ -305,8 +365,19 @@ function latestBoardOf(base: Base, week: (storeId: string) => Map<string, WeekIt
       const last = pair.at(-1) ?? null
       const flow = week(store.id)
       if (!last || pair.length < 2 || !flow) return { store, last, week: null }
-      const rows = rowsOf(base.list, flow, undefined)
-      return { store, last, week: { countId: last.id, label: weekLabel(pair[0].at, last.at), tally: tallyOf(rows.map((r) => r.figs)), rows } }
+      const rows = rowsOf(base.list, base.stores, flow, undefined)
+      return {
+        store,
+        last,
+        week: {
+          countId: last.id,
+          label: weekLabel(pair[0].at, last.at),
+          tally: tallyOf(rows.map((r) => r.figs)),
+          rows,
+          span: { from: pair[0].flowAt, to: last.flowAt },
+          weekKey: weekKeyOf(last),
+        },
+      }
     }),
   }
 }
@@ -381,7 +452,34 @@ function pickWeek(counts: ReadonlyArray<PlainCount>, weekId: string | null): num
   return i >= 1 ? i : counts.length - 1
 }
 
-/** The picked week at one store and the week before it: one flow read over three inventories, sliced. */
+/**
+ * The answered-No "Did this move?" questions for the account, from the
+ * inventory weeks still on a screen. One read, through both stores' account.
+ */
+export const loadDismissed = cache(async (accountId: string): Promise<Set<string>> => {
+  const since = countWeekOf(new Date(Date.now() - FINISHED_BACK_DAYS * DAY_MS)).startDay
+  const rows = await prisma.stockTransferDismissal.findMany({
+    where: { fromStore: { accountId }, toStore: { accountId }, weekKey: { gte: since } },
+    select: { fromStoreId: true, toStoreId: true, canonicalIngredientId: true, weekKey: true },
+  })
+  return new Set(rows.map((r) => hintKey(r.fromStoreId, r.toStoreId, r.canonicalIngredientId, r.weekKey)))
+})
+
+const NONE_DISMISSED: Promise<ReadonlySet<string>> = Promise.resolve(new Set())
+
+/** Every store's latest week as the "Did this move?" rule reads it. */
+function hintWeeks(latest: ReadonlyArray<{ store: PlainStore; week: LatestStretchRow["week"] }>): HintWeek[] {
+  return latest.flatMap(({ store, week }) =>
+    week ? [{ store, from: new Date(week.span.from), to: new Date(week.span.to), weekKey: week.weekKey, rows: week.rows }] : [],
+  )
+}
+
+/**
+ * The picked week at one store and the week before it: one flow read over
+ * three inventories, sliced. On the store's latest week the same read takes
+ * in every other store's latest week, for "Did this move?", with the
+ * questions answered No read beside it.
+ */
 export const loadStoreWeek = cache(async (accountId: string, storeId: string, weekId: string | null): Promise<PlainWeek | null> => {
   const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
   const store = stores.find((s) => s.id === storeId)
@@ -389,23 +487,44 @@ export const loadStoreWeek = cache(async (accountId: string, storeId: string, we
   const counts = storeCounts(finished, storeId)
   const at = pickWeek(counts, weekId)
   if (at < 1) return null
+  const latest = at === counts.length - 1
   const marks = counts.slice(Math.max(0, at - 2), at + 1)
-  const weeks = (await loadFlowWeeks({ accountId, asks: [{ storeId, marks: marks.map(mark) }] })).get(storeId) ?? []
+  const base = { stores, finished, list }
+  const others = latest ? latestAsks(base).filter((a) => a.storeId !== storeId) : []
+  const [flows, dismissed] = await Promise.all([
+    loadFlowWeeks({ accountId, asks: [{ storeId, marks: marks.map(mark) }, ...others] }),
+    others.length ? loadDismissed(accountId) : NONE_DISMISSED,
+  ])
+  const weeks = flows.get(storeId) ?? []
   const week = weeks.at(-1)
   const before = weeks.length > 1 ? weeks.at(-2) : undefined
-  const rows = rowsOf(list, week, before)
+  const rows = rowsOf(list, stores, week, before)
   const end = counts[at]
+  let hints: MoveHint[] = []
+  if (others.length > 0) {
+    const board = latestBoardOf(base, (id) => (id === storeId ? week : flows.get(id)?.[0]))
+    hints = hintsFor(moveHints({ weeks: hintWeeks(board.stores), dismissed }), storeId)
+  }
   return {
     store: store.name,
-    latest: at === counts.length - 1,
+    storeId,
+    latest,
     countId: end.id,
     label: weekLabel(counts[at - 1].at, end.at),
+    lastLabel: at >= 2 ? weekLabel(counts[at - 2].at, counts[at - 1].at) : null,
     who: end,
     rows,
     tally: tallyOf(rows.map((r) => r.figs)),
     before: before ? tallyOf(rows.flatMap((r) => (r.before ? [r.before] : []))) : null,
+    others: stores.filter((s) => s.id !== storeId),
+    hints,
   }
 })
+
+/** The account's "Did this move?" questions, every store, from the home's board and the answered-No ones: for the weekly email. Pure. */
+export function boardHints(board: LatestBoard, dismissed: ReadonlySet<string>): MoveHint[] {
+  return moveHints({ weeks: hintWeeks(board.stores), dismissed })
+}
 
 // ---------------------------------------------------------------------------
 // On a tap: history, other stores, the sheet as typed

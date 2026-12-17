@@ -116,7 +116,7 @@ function seed() {
           const sold = 380 + (seedN % 11)
           const end = 60 + (seedN % 7)
           const short = start + cameIn - sold - end
-          return [id, { start, cameIn, end, sold, used: start + cameIn - end, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0, short, shortDollars: short * 0.4, withinSpread: null, rough: false, why: { start: "entered", end: "entered", bills: "ok", unreadable: [], recipe: "ok", unsizedBox: null } } as WeekItemFlow]
+          return [id, { start, cameIn, end, sold, used: start + cameIn - end, trim: { state: "not_measured" }, thrownOut: 0, otherLogged: 0, short, shortDollars: short * 0.4, withinSpread: null, movedIn: 0, movedOut: 0, moves: [], rough: false, why: { start: "entered", end: "entered", bills: "ok", unreadable: [], recipe: "ok", unsizedBox: null } } as WeekItemFlow]
         }))
       })
       out.set(a.storeId, weeks)

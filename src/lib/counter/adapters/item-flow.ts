@@ -55,7 +55,14 @@ import type { FlowWhy, LineState } from "@/lib/counter/inventory-plain"
  * order rows as sold, one row at a time through `expectedUse`, so the pack
  * rule, removals and the halal swap count the same way; no extra read.
  *
- * Ten reads, none per item, all started together; the bills wait only for the
+ * Moves between stores (`StockTransfer`, 2026-12-17): stock carried out of
+ * the store in the window is `movedOut`, carried in `movedIn`, both through
+ * `itemFlow` (the one owner of short), in the same `[from.at, to.at)` window
+ * as the orders. Read once per request for the whole account from the same
+ * start the bills use (`loadAccountMoves`, `cache()`d), and sliced here by
+ * store and stretch: a page that reads every store's flow pays for one read.
+ *
+ * Eleven reads, none per item, all started together; the bills wait only for the
  * item list, which says which ingredients to read them for (docs/query-rules.md).
  * The five account-wide ones (the list, recipes and links in `loadUseInputs`,
  * and the trims) are `cache()`d, so a page that reads every store's flow, or
@@ -65,7 +72,8 @@ import type { FlowWhy, LineState } from "@/lib/counter/inventory-plain"
  *
  * Tenancy: every read carries `accountId` — the count list, recipes and bills
  * directly or through the invoice, links, count lines and adjustments through
- * `store: { accountId }`, orders joined to the account's own `"Store"`.
+ * `store: { accountId }`, orders joined to the account's own `"Store"`, moves
+ * through both `fromStore: { accountId }` and `toStore: { accountId }`.
  */
 
 export type LoadedItemFlow = ItemFlow & {
@@ -150,7 +158,7 @@ export async function loadItemFlows(opts: {
 
   const useRead = loadUseInputs(accountId)
   const billsRead = useRead.then((u) => loadAccountBills(accountId, billsSince(from.at), u))
-  const [use, bills, sold, lines, adjustments, trims] = await Promise.all([
+  const [use, bills, sold, lines, adjustments, trims, allMoves] = await Promise.all([
     useRead,
     billsRead,
     loadSoldRows({ accountId, storeIds: [storeId], marks: before ? [rateFrom.at, from.at, to.at] : [from.at, to.at] }),
@@ -172,7 +180,9 @@ export async function loadItemFlows(opts: {
           select: { canonicalIngredientId: true, reason: true, qty: true },
         }),
     loadTrims(accountId),
+    loadAccountMoves(accountId, billsSince(from.at)),
   ])
+  const moved = movesIn(allMoves, storeId, from.at, to.at)
 
   const { items, book } = use
   const orders = { items: sold.items, addOns: sold.addOns, book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe }
@@ -223,6 +233,8 @@ export async function loadItemFlows(opts: {
       trim,
       logged: logged.get(id) ?? [],
       cost: item.cost,
+      movedIn: moved.get(id)?.movedIn ?? 0,
+      movedOut: moved.get(id)?.movedOut ?? 0,
     }
     const f = itemFlow(input)
     const rateSold = rateFrom ? knownSold((soldUse?.get(id) ?? 0) + (soldBefore?.get(id) ?? 0), state) : null
@@ -252,6 +264,38 @@ export type WeekItemFlow = ItemFlow & {
   end: number | null
   rough: boolean
   why: FlowWhy
+  /** Every move of this item in or out of the store in the week, oldest first. */
+  moves: StoreMove[]
+}
+
+/** A move as one store sees it: out to another store, or in from one. Qty in recipe units. */
+export type StoreMove = {
+  id: string
+  dir: "out" | "in"
+  /** The store at the other end. */
+  otherStoreId: string
+  qty: number
+  /** What was typed, as stored (`{ countItemId, parts }`). */
+  entered: unknown
+  occurredAt: Date
+  /** When it was put in the app. */
+  saidAt: Date
+  by: string | null
+  source: string
+}
+
+/** A move between two of the account's stores, as read. */
+export type MoveRow = {
+  id: string
+  fromStoreId: string
+  toStoreId: string
+  canonicalIngredientId: string
+  qty: number
+  entered: unknown
+  occurredAt: Date
+  createdAt: Date
+  source: string
+  createdByUser: { name: string | null } | null
 }
 
 /**
@@ -273,9 +317,13 @@ export type WeekItemFlow = ItemFlow & {
  *    of looking like an item left off.
  *  - No "enough for" and no use rate: nothing here shows them.
  *
+ *  - Moves between stores once for the account (`loadAccountMoves`), sliced
+ *    by store and week like the adjustments.
+ *
  * Tenancy: the lines through `stockCount.store.accountId`, adjustments through
  * `store: { accountId }`, orders joined to the account's own `"Store"`, bills
- * by `invoice.accountId`. A store id or mark from another account reads nothing.
+ * by `invoice.accountId`, moves through both stores' `accountId`. A store id
+ * or mark from another account reads nothing.
  */
 export async function loadFlowWeeks(opts: {
   accountId: string
@@ -292,7 +340,7 @@ export async function loadFlowWeeks(opts: {
 
   const useRead = loadUseInputs(accountId)
   const billsRead = useRead.then((u) => loadAccountBills(accountId, billsSince(first), u))
-  const [use, bills, solds, lines, adjustments, trims] = await Promise.all([
+  const [use, bills, solds, lines, adjustments, trims, allMoves] = await Promise.all([
     useRead,
     billsRead,
     Promise.all(asks.map((a) => loadSoldRows({ accountId, storeIds: [a.storeId], marks: a.marks.map((m) => m.at) }))),
@@ -305,6 +353,7 @@ export async function loadFlowWeeks(opts: {
       select: { storeId: true, canonicalIngredientId: true, reason: true, qty: true, occurredAt: true },
     }),
     loadTrims(accountId),
+    loadAccountMoves(accountId, billsSince(first)),
   ])
 
   const { items, book } = use
@@ -341,6 +390,7 @@ export async function loadFlowWeeks(opts: {
         list.push({ reason: a.reason, qty: a.qty })
         logged.set(a.canonicalIngredientId, list)
       }
+      const moved = movesIn(allMoves, ask.storeId, from.at, to.at)
       const week = new Map<string, WeekItemFlow>()
       for (const item of items) {
         const id = item.ingredientId
@@ -358,6 +408,8 @@ export async function loadFlowWeeks(opts: {
           trim: trimOf.get(id) ?? NO_TRIM,
           logged: logged.get(id) ?? [],
           cost: item.cost,
+          movedIn: moved.get(id)?.movedIn ?? 0,
+          movedOut: moved.get(id)?.movedOut ?? 0,
         })
         week.set(id, {
           ...flow,
@@ -373,6 +425,7 @@ export async function loadFlowWeeks(opts: {
             recipe: state,
             unsizedBox: null,
           },
+          moves: moved.get(id)?.list ?? [],
         })
       }
       weeks.push(week)
@@ -402,6 +455,57 @@ function billsSince(from: Date): number {
 const loadAccountBills = cache((accountId: string, sinceMs: number, use: Pick<UseInputs, "items" | "packs">) =>
   loadBills({ accountId, items: use.items, packs: use.packs, from: new Date(sinceMs), to: null }),
 )
+
+/**
+ * The account's moves between stores from `sinceMs` on, oldest first: once per
+ * request for each start (`billsSince`), however many stores' flows slice it.
+ * Both ends must be the account's own stores.
+ */
+export const loadAccountMoves = cache((accountId: string, sinceMs: number): Promise<MoveRow[]> =>
+  prisma.stockTransfer.findMany({
+    where: { occurredAt: { gte: new Date(sinceMs) }, fromStore: { accountId }, toStore: { accountId } },
+    orderBy: { occurredAt: "asc" },
+    select: {
+      id: true, fromStoreId: true, toStoreId: true, canonicalIngredientId: true, qty: true, entered: true, occurredAt: true, createdAt: true, source: true,
+      createdByUser: { select: { name: true } },
+    },
+  }),
+)
+
+/**
+ * One store's moves in `[from, to)` (the window the orders and logged losses
+ * use, so a move at the closing inventory's minute belongs to the next week),
+ * by ingredient: the totals `itemFlow` takes and the moves themselves. Pure.
+ */
+export function movesIn(
+  rows: ReadonlyArray<MoveRow>,
+  storeId: string,
+  from: Date,
+  to: Date,
+): Map<string, { movedIn: number; movedOut: number; list: StoreMove[] }> {
+  const out = new Map<string, { movedIn: number; movedOut: number; list: StoreMove[] }>()
+  for (const r of rows) {
+    if (r.occurredAt < from || r.occurredAt >= to) continue
+    const dir = r.fromStoreId === storeId ? "out" : r.toStoreId === storeId ? "in" : null
+    if (!dir || r.fromStoreId === r.toStoreId || !(r.qty > 0)) continue
+    let got = out.get(r.canonicalIngredientId)
+    if (!got) out.set(r.canonicalIngredientId, (got = { movedIn: 0, movedOut: 0, list: [] }))
+    if (dir === "out") got.movedOut += r.qty
+    else got.movedIn += r.qty
+    got.list.push({
+      id: r.id,
+      dir,
+      otherStoreId: dir === "out" ? r.toStoreId : r.fromStoreId,
+      qty: r.qty,
+      entered: r.entered,
+      occurredAt: r.occurredAt,
+      saidAt: r.createdAt,
+      by: r.createdByUser?.name?.trim() || null,
+      source: r.source,
+    })
+  }
+  return out
+}
 
 /** Every listed item's trim factor and how it was measured: account-wide, once per request. */
 const loadTrims = cache((accountId: string) =>

@@ -34,17 +34,17 @@ enum CogsStatus {
 /// one Account row in production; the model is in place for future
 /// multi-tenancy.
 model Account {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  name               String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
   /// Where a summary of every submitted store check is emailed. Edited on
   /// Store checks > Links & email.
-  checkReportEmails String[] @default([])
+  checkReportEmails  String[] @default([])
   /// Days a crew check photo (and its small copy) is kept in storage before
   /// the nightly retention job deletes it; the check record stays. Null keeps
   /// photos forever. Edited on Store checks > Links & email.
-  checkPhotoKeepDays Int? @default(90)
+  checkPhotoKeepDays Int?     @default(90)
 
   users                         User[]
   stores                        Store[]
@@ -125,18 +125,20 @@ model User {
   notifyAnomaly      Boolean @default(true)
 
   // Relations
-  account              Account               @relation(fields: [accountId], references: [id])
-  ownedStores          Store[]               @relation("StoreOwner")
-  decisionLogs         DecisionLog[]
-  invoices             Invoice[]
-  recipes              Recipe[]
-  canonicalIngredients CanonicalIngredient[]
-  ingredientSkuMatches IngredientSkuMatch[]
-  conversations        Conversation[]
-  invitesCreated       Invite[]              @relation("InvitesCreated")
-  invitesUsed          Invite[]              @relation("InvitesUsed")
-  stockCountsCreated   StockCount[]          @relation("StockCountsCreated")
-  inventoryAdjustments InventoryAdjustment[] @relation("InventoryAdjustmentsCreated")
+  account                        Account                  @relation(fields: [accountId], references: [id])
+  ownedStores                    Store[]                  @relation("StoreOwner")
+  decisionLogs                   DecisionLog[]
+  invoices                       Invoice[]
+  recipes                        Recipe[]
+  canonicalIngredients           CanonicalIngredient[]
+  ingredientSkuMatches           IngredientSkuMatch[]
+  conversations                  Conversation[]
+  invitesCreated                 Invite[]                 @relation("InvitesCreated")
+  invitesUsed                    Invite[]                 @relation("InvitesUsed")
+  stockCountsCreated             StockCount[]             @relation("StockCountsCreated")
+  inventoryAdjustments           InventoryAdjustment[]    @relation("InventoryAdjustmentsCreated")
+  stockTransfersCreated          StockTransfer[]          @relation("StockTransfersCreated")
+  stockTransferDismissalsCreated StockTransferDismissal[] @relation("StockTransferDismissalsCreated")
 
   @@index([accountId])
 }
@@ -184,13 +186,13 @@ model Store {
   // the employer's assigned rate, so the owner adds them by raising this.
   // Null (cleared) = no tax added: labor is wages only. Not applied to
   // fixedMonthlyLabor, which the owner enters as the all-in figure.
-  employerPayrollTaxRate       Float? @default(0.0765)
+  employerPayrollTaxRate Float? @default(0.0765)
 
   // Draft orders (2026-11-11): "Skip this week's count", per store, from
   // Count & waste > Orders. On, the draft ignores counts from the last 7 days
   // and rolls on hand forward from the count before, so the owner can see what
   // ordering looks like when a count is skipped. Off (default) uses the latest.
-  draftSkipCount               Boolean @default(false)
+  draftSkipCount Boolean @default(false)
 
   // Per-store COGS target as a percent (e.g. 28.5 for 28.5%). Drives the
   // /dashboard/cogs target band and the "vs target" KPI. Nullable so existing
@@ -241,6 +243,10 @@ model Store {
   jobRuns               JobRun[]
   stockCounts           StockCount[]
   inventoryAdjustments  InventoryAdjustment[]
+  stockTransfersOut     StockTransfer[]          @relation("StockTransfersOut")
+  stockTransfersIn      StockTransfer[]          @relation("StockTransfersIn")
+  transferDismissalsOut StockTransferDismissal[] @relation("StockTransferDismissalsOut")
+  transferDismissalsIn  StockTransferDismissal[] @relation("StockTransferDismissalsIn")
   modelStates           IngredientModelState[]
   forecastDailyRevenue  ForecastDailyRevenue[]
   forecastHourlyOrders  ForecastHourlyOrders[]
@@ -709,6 +715,8 @@ model CanonicalIngredient {
   skuMatches           IngredientSkuMatch[]
   stockCountLines      StockCountLine[]
   inventoryAdjustments InventoryAdjustment[]
+  stockTransfers       StockTransfer[]
+  transferDismissals   StockTransferDismissal[]
   modelStates          IngredientModelState[]
   countItems           CountItem[]
   matchDecisions       IngredientMatchDecision[]
@@ -1442,25 +1450,25 @@ enum StockCountStatus {
 /// opening count, then weekly recounts. `completedAt` is set when the count
 /// is finalized; that's when waste-delta and calibration jobs run against it.
 model StockCount {
-  id              String           @id @default(cuid())
-  storeId         String
-  countedByUserId String
+  id                    String           @id @default(cuid())
+  storeId               String
+  countedByUserId       String
   /// The crew member who counted with a PIN at `/checks/<code>/count`. Null on
   /// an owner's own count. `countedByUserId` is then the store's owner: crew
   /// have no account, and that column has always been required.
   countedByCrewMemberId String?
-  status          StockCountStatus @default(IN_PROGRESS)
-  startedAt       DateTime         @default(now())
-  countedAt       DateTime
-  completedAt     DateTime?
-  note            String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  status                StockCountStatus @default(IN_PROGRESS)
+  startedAt             DateTime         @default(now())
+  countedAt             DateTime
+  completedAt           DateTime?
+  note                  String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  countedByUser User             @relation("StockCountsCreated", fields: [countedByUserId], references: [id])
-  countedByCrewMember CrewMember? @relation(fields: [countedByCrewMemberId], references: [id], onDelete: SetNull)
-  lines         StockCountLine[]
+  store               Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  countedByUser       User             @relation("StockCountsCreated", fields: [countedByUserId], references: [id])
+  countedByCrewMember CrewMember?      @relation(fields: [countedByCrewMemberId], references: [id], onDelete: SetNull)
+  lines               StockCountLine[]
 
   @@index([storeId, countedAt(sort: Desc)])
   @@index([storeId, status])
@@ -1563,6 +1571,58 @@ model InventoryAdjustment {
   @@index([storeId, canonicalIngredientId, occurredAt(sort: Desc)])
   @@index([storeId, occurredAt(sort: Desc)])
   @@index([createdByUserId])
+}
+
+/// Stock carried from one store to another (owner's ask, 2026-12-17: five
+/// cases of bread from Hollywood to Glendale). Counted in both stores' item
+/// flow (`counter/item-flow.ts`): out of the sending store, into the receiving
+/// one, so neither reads it as missing or as unexplained extra. `qty` is in
+/// the ingredient's recipe unit and above zero; `entered` is what was typed
+/// against the item's CountItem layers (`{ countItemId, parts: [{ label, qty }] }`),
+/// so it can be shown back as "5 cases". `occurredAt` puts it in a stretch
+/// between two inventories. `source` is "button" or "hint" ("Did this move?").
+/// Both stores belong to the same account; every read filters through
+/// `fromStore: { accountId }` and `toStore: { accountId }`.
+model StockTransfer {
+  id                    String   @id @default(cuid())
+  fromStoreId           String
+  toStoreId             String
+  canonicalIngredientId String
+  qty                   Float
+  entered               Json
+  occurredAt            DateTime
+  source                String   @default("button")
+  createdByUserId       String
+  createdAt             DateTime @default(now())
+
+  fromStore           Store               @relation("StockTransfersOut", fields: [fromStoreId], references: [id], onDelete: Cascade)
+  toStore             Store               @relation("StockTransfersIn", fields: [toStoreId], references: [id], onDelete: Cascade)
+  canonicalIngredient CanonicalIngredient @relation(fields: [canonicalIngredientId], references: [id], onDelete: Restrict)
+  createdByUser       User                @relation("StockTransfersCreated", fields: [createdByUserId], references: [id])
+
+  @@index([fromStoreId, occurredAt])
+  @@index([toStoreId, occurredAt])
+}
+
+/// A "Did this move?" question answered No: the app stops asking it for that
+/// item, those two stores and that inventory week (`weekKey`, the Monday the
+/// week starts, "2026-12-07").
+model StockTransferDismissal {
+  id                    String   @id @default(cuid())
+  fromStoreId           String
+  toStoreId             String
+  canonicalIngredientId String
+  weekKey               String
+  createdByUserId       String
+  createdAt             DateTime @default(now())
+
+  fromStore           Store               @relation("StockTransferDismissalsOut", fields: [fromStoreId], references: [id], onDelete: Cascade)
+  toStore             Store               @relation("StockTransferDismissalsIn", fields: [toStoreId], references: [id], onDelete: Cascade)
+  canonicalIngredient CanonicalIngredient @relation(fields: [canonicalIngredientId], references: [id], onDelete: Cascade)
+  createdByUser       User                @relation("StockTransferDismissalsCreated", fields: [createdByUserId], references: [id])
+
+  @@unique([fromStoreId, toStoreId, canonicalIngredientId, weekKey])
+  @@index([toStoreId])
 }
 
 /// Cache of auto-derived vendor lead times. Recomputed nightly from
@@ -2479,38 +2539,38 @@ enum CrewSource {
 }
 
 model CheckTemplate {
-  id           String    @id @default(cuid())
-  storeId      String
-  kind         CheckKind
+  id                   String    @id @default(cuid())
+  storeId              String
+  kind                 CheckKind
   /// Minutes after LA midnight of the business day crew can open the list
   /// and start ticking.
-  opensAtMin   Int
+  opensAtMin           Int
   /// Minutes after LA midnight when Submit unlocks (same day rules as
   /// dueAtMin). Null means Submit is open from `opensAtMin`.
-  submitFromMin Int?
+  submitFromMin        Int?
   /// Minutes after LA midnight of the business day the check is due. May
   /// pass 1440: an evening check due at 12:30 am still belongs to the day it
   /// started on.
-  dueAtMin     Int
+  dueAtMin             Int
   /// Due time per weekday, Sunday first, same minutes as dueAtMin (a store
   /// that closes at 1 am most nights and 2 am Friday to Sunday). Empty means
   /// every day uses dueAtMin. The weekday is the day the window opens on.
-  dueByWeekday Int[]     @default([])
+  dueByWeekday         Int[]     @default([])
   /// Minutes after the due time that a submission is still taken, as late.
   /// Past that the check is missed.
-  graceMin     Int       @default(30)
-  enabled      Boolean   @default(true)
+  graceMin             Int       @default(30)
+  enabled              Boolean   @default(true)
   /// Thanksgiving (fourth Thursday of November): the check is off that day.
   /// The owner sets it per store and check in Store checks > Checklists.
-  thanksgivingOff      Boolean @default(false)
+  thanksgivingOff      Boolean   @default(false)
   /// Thanksgiving hours: crew can see the list (and submit) from here.
   /// Null means the usual open time.
   thanksgivingOpensMin Int?
   /// Thanksgiving hours: the check closes itself here. Null means the usual
   /// hours apply on Thanksgiving.
   thanksgivingDueMin   Int?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   store       Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   sections    CheckSection[]
@@ -2539,22 +2599,22 @@ model CheckSection {
 }
 
 model CheckItem {
-  id        String  @id @default(cuid())
-  sectionId String
-  position  Int
-  textEn    String
+  id            String   @id @default(cuid())
+  sectionId     String
+  position      Int
+  textEn        String
   /// Null shows crew the English text.
-  textEs    String?
+  textEs        String?
   /// Crew must take a photo to tick this task.
-  photoRequired Boolean @default(false)
+  photoRequired Boolean  @default(false)
   /// How-to help crew open from the task: where things are and how to do it,
   /// one step per line. Null means no help in that language (Spanish falls
   /// back to English).
-  helpEn String?
-  helpEs String?
+  helpEn        String?
+  helpEs        String?
   /// The owner's reference photos for the how-to, in order: storage keys under
   /// `check-help/<accountId>/`. Never proof: crew's own photos are CheckMark rows.
-  helpPhotos String[] @default([])
+  helpPhotos    String[] @default([])
 
   section CheckSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
 
@@ -2627,13 +2687,13 @@ model CheckSubmission {
 }
 
 model CheckPhoto {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   submissionId String
   sectionName  String
   storageKey   String
   contentType  String
   size         Int
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
   /// When the retention job deleted the file to save space. The row stays.
   purgedAt     DateTime?
 
@@ -2663,36 +2723,36 @@ model CheckStart {
 /// behind the shared live form: several crew can work on the same check, the
 /// latest row per task is its state, and owners see every row.
 model CheckMark {
-  id           String    @id @default(cuid())
-  storeId      String
-  kind         CheckKind
-  businessDate DateTime  @db.Date
+  id            String    @id @default(cuid())
+  storeId       String
+  kind          CheckKind
+  businessDate  DateTime  @db.Date
   /// CheckItem id. Not a foreign key: the row outlives checklist edits.
-  itemId       String
+  itemId        String
   /// Wording as crew saw it.
-  itemText     String
-  sectionName  String
+  itemText      String
+  sectionName   String
   /// False is an untick.
-  done         Boolean
+  done          Boolean
   /// "Needs attention" note. A task with a note counts as done.
-  note         String?
-  crewMemberId String?
-  crewName     String
-  at           DateTime  @default(now())
-  photoKey     String?
-  photoType    String?
-  photoSize    Int?
+  note          String?
+  crewMemberId  String?
+  crewName      String
+  at            DateTime  @default(now())
+  photoKey      String?
+  photoType     String?
+  photoSize     Int?
   /// When the retention job deleted the photo file to save space. The key
   /// stays, so the task still reads "had a photo".
   photoPurgedAt DateTime?
   /// The owner looked at this mark's photo: "ok" (looks good) or "redo"
   /// (sent back; the task was unticked, or marked missed if the check had
   /// already closed). Null until someone looks.
-  review       String?
+  review        String?
   /// What the owner said when sending it back.
-  reviewNote   String?
-  reviewedBy   String?
-  reviewedAt   DateTime?
+  reviewNote    String?
+  reviewedBy    String?
+  reviewedAt    DateTime?
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
@@ -2737,20 +2797,20 @@ model CheckPause {
 /// A TV that has been paired. `tokenHash` is sha256 of the random token the
 /// TV made for itself and keeps; the token itself is never stored.
 model Screen {
-  id         String    @id @default(cuid())
-  accountId  String
-  storeId    String
-  name       String
-  playlistId String?
-  tokenHash  String    @unique
+  id            String    @id @default(cuid())
+  accountId     String
+  storeId       String
+  name          String
+  playlistId    String?
+  tokenHash     String    @unique
   /// What the TV said it is, e.g. "Tizen 7.0 · 3840x2160". Shown, never trusted.
-  device     String?
-  pairedAt   DateTime  @default(now())
-  lastSeenAt DateTime?
+  device        String?
+  pairedAt      DateTime  @default(now())
+  lastSeenAt    DateTime?
   /// Until then the TV shows its own name and store ("Which TV is which?").
   identifyUntil DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   store    Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   playlist ScreenPlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)
@@ -2846,22 +2906,22 @@ model ScreenEvent {
 }
 
 model ScreenMedia {
-  id          String   @id @default(cuid())
-  accountId   String
+  id            String   @id @default(cuid())
+  accountId     String
   /// Null: every store can use it.
-  storeId     String?
-  name        String
+  storeId       String?
+  name          String
   /// R2 key, `screens/<account>/<uuid>.<ext>`. The uuid makes the TV's image URL unguessable.
-  blobKey     String   @unique
-  contentType String
-  width       Int?
-  height      Int?
-  bytes       Int
+  blobKey       String   @unique
+  contentType   String
+  width         Int?
+  height        Int?
+  bytes         Int
   /// The owner's untouched upload, kept when the TV copy (`blobKey`) had to be
   /// redrawn: bigger than 4K or over 25 MB. Null when the TV copy is the original.
   originalKey   String?
   originalBytes Int?
-  createdAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
 
   store  Store?        @relation(fields: [storeId], references: [id], onDelete: Cascade)
   slides ScreenSlide[]

@@ -423,6 +423,8 @@ const INVENTORY_MODELS: ReadonlySet<string> = new Set([
   "VendorLeadTime",
   "IngredientModelState",
   "CrewMember",
+  "StockTransfer",
+  "StockTransferDismissal",
 ])
 
 /** Ten minutes. The backstop for "now" moving, not the invalidation. */
@@ -440,8 +442,11 @@ export const INVENTORY_TTL = 10 * 60
  *    thrown out, short and `rough`; Bought vs sold's rows with `rough`,
  *    `unit` and `unchecked`; To order on the flow). 1 was the unversioned
  *    key of #340.
+ * 3: moves between stores (2026-12-17): every flow carries moved in and out,
+ *    Inventory made plain's rows their moves, its week the "Did this move?"
+ *    questions.
  */
-export const INVENTORY_BOARD_SHAPE = 2
+export const INVENTORY_BOARD_SHAPE = 3
 
 /** A saved board's Redis key (before the environment namespace `cached` adds). */
 export const savedBoardKey = (board: string, accountId: string, version: string) =>

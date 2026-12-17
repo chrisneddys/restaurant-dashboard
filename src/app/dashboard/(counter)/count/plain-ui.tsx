@@ -64,7 +64,7 @@ export function BarKey({ children }: { children?: ReactNode }) {
 
 const show = (n: number | null) => (n === null ? "—" : num(n))
 
-/** "Had 1,800 · Sold 1,500 · Left 25 · Missing 275". */
+/** "Had 1,800 · Sold 1,500 · Left 25 · Missing 275", and "Moved out 360" when stock went to another store. */
 export function Figures({ figs }: { figs: PlainFigures }) {
   return (
     <span className="ip-nums">
@@ -72,6 +72,8 @@ export function Figures({ figs }: { figs: PlainFigures }) {
       <span>Sold <b>{show(figs.sold)}</b></span>
       <span>Left <b>{show(figs.left)}</b></span>
       <span data-k="missing">Missing <b>{show(figs.missing)}</b></span>
+      {figs.movedOut ? <span data-k="move">Moved out <b>{num(figs.movedOut)}</b></span> : null}
+      {figs.movedIn ? <span data-k="move">Moved in <b>+{num(figs.movedIn)}</b></span> : null}
     </span>
   )
 }

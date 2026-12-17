@@ -2,20 +2,26 @@
 
 import { useEffect, useState, type CSSProperties } from "react"
 import Link from "next/link"
-import type { ItemDetail, PlainRow } from "@/lib/counter/adapters/inventory-plain"
+import type { ItemDetail, PlainRow, PlainWeek } from "@/lib/counter/adapters/inventory-plain"
 import { openItem, type Loaded } from "@/lib/counter/actions/inventory-plain"
 import { barShares, itemWhy, num, usdWords, type PlainFigures } from "@/lib/counter/inventory-plain"
+import { moveSums, type PlainMove } from "@/lib/counter/inventory-moves"
 import { useInv } from "../inventory-ui"
 import { PlainPill, StackBar } from "../plain-ui"
+import { ItemMoves } from "./moves"
 
 /**
  * An item opened in place: the sum drawn as boxes in the order it is done
  * (on the shelf last time + bought − sold − left now = missing), one
  * sentence, where each figure comes from, the same item at the other stores
- * and its week by week. The sum is already on the page; the rest is read the
+ * and its week by week. Stock moved to or from another store is its own box
+ * in the sum ("moved to Glendale", "came from Hollywood"), with each move and
+ * its Undo under it and the "Moved to another store" button. The sum is already on the page; the rest is read the
  * first time the item is opened (`openItem`), never with the page.
  */
-export function ItemOpen({ row, storeId, weekId }: { row: PlainRow; storeId: string; weekId: string }) {
+export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
+  const storeId = week.storeId
+  const weekId = week.countId
   const [got, setGot] = useState<Loaded<ItemDetail> | null>(null)
   const [tries, setTries] = useState(0)
   useEffect(() => {
@@ -38,7 +44,8 @@ export function ItemOpen({ row, storeId, weekId }: { row: PlainRow; storeId: str
       {figs.tag === "cant" && /Sizes and list/.test(figs.reason ?? "") ? (
         <Link className="ih-btn ih-btn--sm" href={to("/dashboard/count/setup")}>Add the size</Link>
       ) : null}
-      <Sum figs={figs} />
+      <Sum figs={figs} moves={row.moves} />
+      <ItemMoves row={row} week={week} />
       <p className="ip-src">
         Bought comes from invoices. Sold comes from orders. Left comes from the inventory
         {detail ? (detail.typed ? `: ${detail.typed}.` : ".") : <span className="ip-src__wait">: …</span>}
@@ -87,8 +94,15 @@ function OtherWeek({ figs, noun, label }: { figs: PlainFigures; noun: string; la
 
 const show = (n: number | null) => (n === null ? "not known" : num(n))
 
-/** The sum as boxes, arriving in the order it is done; the answer lands last. */
-function Sum({ figs }: { figs: PlainFigures }) {
+/** "360 moved out · 72 moved in", for a week with moves between stores. */
+function movedWords(f: PlainFigures): string | null {
+  const parts = [f.movedOut ? `${num(f.movedOut)} moved out` : null, f.movedIn ? `${num(f.movedIn)} moved in` : null].filter(Boolean)
+  return parts.length > 0 ? parts.join(" · ") : null
+}
+
+/** The sum as boxes, arriving in the order it is done; the answer lands last. A move is its own box, by store. */
+function Sum({ figs, moves }: { figs: PlainFigures; moves: ReadonlyArray<PlainMove> }) {
+  const moved = moveSums(moves)
   const box = (n: number | null, words: string, i: number, k?: string) => (
     <span className="ip-box" data-k={k} style={{ "--i": i } as CSSProperties}>
       <b>{show(n)}</b>
@@ -101,6 +115,12 @@ function Sum({ figs }: { figs: PlainFigures }) {
       {box(figs.start, "on the shelf last time", 0)}
       {sign("+", 1)}
       {box(figs.bought, "bought", 2)}
+      {moved.map((m) => (
+        <span key={`${m.dir}:${m.store.id}`} className="ip-sum__move" style={{ "--c": m.store.accent } as CSSProperties}>
+          {sign(m.dir === "in" ? "+" : "−", 2)}
+          {box(m.qty, m.dir === "in" ? `came from ${m.store.name}` : `moved to ${m.store.name}`, 2, "move")}
+        </span>
+      ))}
       {sign("−", 3)}
       {box(figs.sold, "sold", 4)}
       {figs.logged > 0 ? <>{sign("−", 5)}{box(figs.logged, "logged as thrown out", 6)}</> : null}
@@ -129,7 +149,10 @@ function Weeks({ weeks, openWeek }: { weeks: ItemDetail["weeks"]; openWeek: stri
       </div>
       {weeks.map((w, i) => (
         <div key={w.countId} className="ip-weeks__row" role="row" data-current={w.countId === openWeek ? "" : undefined}>
-          <span role="cell" className="ip-weeks__wk">{w.label}</span>
+          <span role="cell" className="ip-weeks__wk">
+            {w.label}
+            {movedWords(w.figs) ? <small className="ip-weeks__moved">{movedWords(w.figs)}</small> : null}
+          </span>
           <span role="cell" data-label="Bought">{show(w.figs.bought)}</span>
           <span role="cell" data-label="Sold">{show(w.figs.sold)}</span>
           <span role="cell" data-label="Left">{show(w.figs.left)}</span>

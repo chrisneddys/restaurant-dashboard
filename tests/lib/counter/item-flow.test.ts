@@ -116,3 +116,47 @@ describe("onHand", () => {
     expect(onHand(base)! - f.short!).toBeCloseTo(base.end!, 6)
   })
 })
+
+describe("moves between stores", () => {
+  // Potato rolls, the owner's week (in buns): Hollywood had 360 + 1,440,
+  // sold 1,150, has 250 left, and sent 360 (5 cases) to Glendale.
+  const holly: ItemFlowInput = { start: 360, cameIn: 1440, end: 250, sold: 1150, trim: unmeasured, logged: [], cost: 0.5 }
+  const glen: ItemFlowInput = { start: 200, cameIn: 1000, end: 380, sold: 1180, trim: unmeasured, logged: [], cost: 0.5 }
+
+  it("missing = start + bought + moved in − moved out − sold − left, at the sending store", () => {
+    expect(itemFlow(holly).short).toBe(400)
+    const f = itemFlow({ ...holly, movedOut: 360 })
+    expect(f.movedOut).toBe(360)
+    expect(f.movedIn).toBe(0)
+    expect(f.used).toBe(1190)
+    expect(f.short).toBe(40)
+    expect(f.shortDollars).toBe(20)
+  })
+
+  it("and at the receiving store, where unexplained extra becomes adds up", () => {
+    expect(itemFlow(glen).short).toBe(-360)
+    const f = itemFlow({ ...glen, movedIn: 360 })
+    expect(f.movedIn).toBe(360)
+    expect(f.short).toBe(0)
+    expect(f.shortDollars).toBe(0)
+  })
+
+  it("on hand now counts the moves too", () => {
+    expect(onHand({ ...holly, movedOut: 360 })).toBe(360 + 1440 - 360 - 1150)
+    expect(onHand({ ...glen, movedIn: 360, movedOut: 10 })).toBe(200 + 1000 + 360 - 10 - 1180)
+  })
+
+  it("no move is 0 in and 0 out", () => {
+    const f = itemFlow(holly)
+    expect([f.movedIn, f.movedOut]).toEqual([0, 0])
+  })
+
+  it("a move never makes an unknown figure known", () => {
+    for (const gap of [{ start: null }, { cameIn: null }, { end: null }, { sold: null }] as const) {
+      const f = itemFlow({ ...holly, ...gap, movedOut: 360, movedIn: 72 })
+      expect(f.short).toBeNull()
+      expect(f.shortDollars).toBeNull()
+    }
+    expect(onHand({ ...holly, start: null, movedIn: 360 })).toBeNull()
+  })
+})

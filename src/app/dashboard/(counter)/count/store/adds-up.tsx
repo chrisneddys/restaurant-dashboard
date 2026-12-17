@@ -7,6 +7,7 @@ import { STATUS_TILES, STATUS_WORDS, deltaWords, storeSentence, type PlainStatus
 import { Photo, Rise, useInv } from "../inventory-ui"
 import { BarKey, Figures, PlainPill, StackBar } from "../plain-ui"
 import { ItemOpen } from "./item-open"
+import { MoveHints } from "./moves"
 
 /** Rows shown before "Show all": the worst first, so the ones to look at are always in the first screen. */
 export const LIST_CAP = 8
@@ -14,7 +15,9 @@ export const LIST_CAP = 8
 /**
  * How it adds up: one plain sentence, four filter tiles, then every item on
  * the list worst first, each with its photo, its bar, its status and the
- * change from the week before. Tapping an item opens it in place.
+ * change from the week before. Tapping an item opens it in place. On the
+ * latest week, "Did this move?" questions about stock carried between stores
+ * stand above the sentence (at most three).
  */
 export function AddsUp({ week, storeId }: { week: PlainWeek | null; storeId: string }) {
   const to = useInv()
@@ -34,6 +37,7 @@ export function AddsUp({ week, storeId }: { week: PlainWeek | null; storeId: str
   const shown = all ? list : list.slice(0, LIST_CAP)
   return (
     <div className="ip-adds">
+      <MoveHints hints={week.hints} />
       <Rise><p className="ip-say">{storeSentence({ store: week.store, latest: week.latest, tally: week.tally, before: week.before })}</p></Rise>
       <Rise i={1} className="ip-tiles">
         {STATUS_TILES.map((k) => (
@@ -57,7 +61,7 @@ export function AddsUp({ week, storeId }: { week: PlainWeek | null; storeId: str
       <BarKey><span>Tap an item for the sum, the other stores and its past weeks.</span></BarKey>
       <ul className="ip-list" aria-label={filter ? STATUS_WORDS[filter] : "Every item on the list"}>
         {shown.map((r, i) => (
-          <ItemRow key={r.id} row={r} i={i} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} storeId={storeId} weekId={week.countId} />
+          <ItemRow key={r.id} row={r} i={i} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} week={week} />
         ))}
       </ul>
       {list.length === 0 ? <p className="ih-t14">No item is {filter ? STATUS_WORDS[filter].toLowerCase() : "on the list"} this week.</p> : null}
@@ -70,7 +74,7 @@ export function AddsUp({ week, storeId }: { week: PlainWeek | null; storeId: str
   )
 }
 
-function ItemRow({ row, i, open, onToggle, storeId, weekId }: { row: PlainRow; i: number; open: boolean; onToggle: () => void; storeId: string; weekId: string }) {
+function ItemRow({ row, i, open, onToggle, week }: { row: PlainRow; i: number; open: boolean; onToggle: () => void; week: PlainWeek }) {
   const panel = useId()
   const { figs, unit } = row
   const delta = row.before && figs.tag !== "cant" && row.before.tag !== "cant" ? deltaWords(figs.missing, row.before.missing) : null
@@ -92,7 +96,8 @@ function ItemRow({ row, i, open, onToggle, storeId, weekId }: { row: PlainRow; i
         )}
       </button>
       <div id={panel} className="ip-open" hidden={!open}>
-        {open ? <ItemOpen row={row} storeId={storeId} weekId={weekId} /> : null}
+        {/* Keyed by its moves: a move or an undo reads the other stores and the weeks again. */}
+        {open ? <ItemOpen key={row.moves.map((m) => m.id).join(",")} row={row} week={week} /> : null}
       </div>
     </li>
   )
