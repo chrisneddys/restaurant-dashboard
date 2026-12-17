@@ -79,6 +79,16 @@ describe("whether a release is built", () => {
     expect(decide(before)).toBe(1)
   })
 
+  it("builds when the same commit is redeployed, e.g. after a key changed", () => {
+    expect(decide(git("rev-parse", "HEAD"))).toBe(1)
+  })
+
+  it("builds when the skip rule itself changed, though it lives in scripts", () => {
+    const before = git("rev-parse", "HEAD")
+    commit({ "scripts/vercel-ignore.sh": `changed ${Math.random()}` })
+    expect(decide(before)).toBe(1)
+  })
+
   it("builds when it cannot tell", () => {
     expect(decide(undefined)).toBe(1)
     expect(decide("")).toBe(1)

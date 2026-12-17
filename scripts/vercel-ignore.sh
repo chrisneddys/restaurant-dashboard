@@ -27,6 +27,17 @@ if ! git cat-file -e "${prev}^{commit}" 2>/dev/null; then
   git cat-file -e "${prev}^{commit}" 2>/dev/null || build "can't find $prev"
 fi
 
+# The same commit again is a redeploy someone asked for, almost always to
+# pick up a changed environment variable (2026-12-16: a new GITHUB_TOKEN was
+# skipped as "nothing changed" and the old build kept running without it).
+head="$(git rev-parse HEAD 2>/dev/null)" || build "git rev-parse failed"
+[ "$prev" != "$head" ] || build "same commit redeployed on purpose"
+
+# A change to this rule builds once, so the new rule is what decides the next
+# release and a redeploy can never be stuck behind the old one.
+git diff --quiet "$prev" HEAD -- scripts/vercel-ignore.sh vercel.json \
+  || build "the skip rule itself changed"
+
 git diff --quiet "$prev" HEAD -- . \
   ':(exclude)docs' \
   ':(exclude)tests' \
