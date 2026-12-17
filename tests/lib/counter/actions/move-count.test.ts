@@ -55,11 +55,21 @@ describe("moveCountToWeek", () => {
 })
 
 describe("loadMoveWeeks", () => {
+  /** The count, and the store's counts just before and after it by when they were sent. */
+  const counts = (self: { countedAt: Date; completedAt: Date }, near: { before?: Date; after?: Date } = {}) =>
+    db.stockCount.findFirst.mockImplementation(async (args: { where: { id?: unknown; completedAt?: { lt?: Date; gt?: Date } } }) => {
+      if (typeof args.where.id === "string") return { id: "k1", storeId: "s1", ...self }
+      if (args.where.completedAt?.lt) return near.before ? { countedAt: near.before } : null
+      if (args.where.completedAt?.gt) return near.after ? { countedAt: near.after } : null
+      return null
+    })
+
   it("lists the last four weeks with no finished count at the count's store, through the account", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-17T18:00:00Z"), toFake: ["Date"] })
     try {
-      db.stockCount.findFirst.mockResolvedValue({ storeId: "s1" })
-      db.stockCount.findMany.mockResolvedValue([{ countedAt: new Date("2026-12-14T18:13:00Z") }])
+      const mon = new Date("2026-12-14T18:13:00Z")
+      counts({ countedAt: mon, completedAt: mon })
+      db.stockCount.findMany.mockResolvedValue([{ countedAt: mon }])
       const r = await loadMoveWeeks("k1")
       expect(r).toEqual({
         ok: true,
@@ -71,6 +81,25 @@ describe("loadMoveWeeks", () => {
       })
       expect(db.stockCount.findFirst.mock.calls[0][0].where).toEqual({ id: "k1", store: { accountId: "acct-A" }, status: "COMPLETED" })
       expect(db.stockCount.findMany.mock.calls[0][0].where).toMatchObject({ storeId: "s1", store: { accountId: "acct-A" }, status: "COMPLETED" })
+      // The neighbours, through the account too.
+      const near = db.stockCount.findFirst.mock.calls.slice(1).map((c) => c[0].where)
+      expect(near).toHaveLength(2)
+      for (const w of near) expect(w).toMatchObject({ storeId: "s1", store: { accountId: "acct-A" }, status: "COMPLETED", id: { not: "k1" } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("offers only weeks the server will take: not this week for one finished last week, nothing past its neighbours", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-17T18:00:00Z"), toFake: ["Date"] })
+    try {
+      // Finished Thu Dec 10 (in its own week); the one before it was Sun Dec 6.
+      const thu = new Date("2026-12-10T19:00:00Z")
+      counts({ countedAt: thu, completedAt: thu }, { before: new Date("2026-12-07T05:00:00Z") })
+      db.stockCount.findMany.mockResolvedValue([{ countedAt: thu }, { countedAt: new Date("2026-12-07T05:00:00Z") }])
+      const r = await loadMoveWeeks("k1")
+      // This week would stamp the future; the weeks before Dec 6's are behind its neighbour.
+      expect(r).toEqual({ ok: true, weeks: [] })
     } finally {
       vi.useRealTimers()
     }

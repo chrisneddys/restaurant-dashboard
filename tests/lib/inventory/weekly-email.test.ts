@@ -34,7 +34,7 @@ describe("the weekly inventory email", () => {
   })
 
   it("says less when it went down, and leaves the comparison out when the week before is unknown", () => {
-    const less = build({ before: new Map([["s-holly", { missing: 0, over: 0, ok: 0, cant: 0, dollars: 600 }], ["s-glen", { missing: 0, over: 0, ok: 0, cant: 0, dollars: 0 }]]) })
+    const less = build({ before: new Map([["s-holly", { missing: 0, over: 0, ok: 0, cant: 0, missingALotDollars: null, allMissingDollars: 600 }], ["s-glen", { missing: 0, over: 0, ok: 0, cant: 0, missingALotDollars: null, allMissingDollars: 0 }]]) })
     expect(less.html).toContain("▼ $71 less than the week before")
     const unknown = build({ before: new Map([["s-holly", BEFORE.get("s-holly")!]]) })
     expect(unknown.html).toContain("About $529 of food is missing")
@@ -169,9 +169,19 @@ describe("storeCards", () => {
 
   it("leaves dollars unsaid when none is priced", () => {
     const board = sampleBoard()
-    for (const s of board.stores) if (s.week) s.week = { ...s.week, tally: { ...s.week.tally, dollars: null } }
+    for (const s of board.stores) if (s.week) s.week = { ...s.week, tally: { ...s.week.tally, missingALotDollars: null, allMissingDollars: null } }
     const top = headline(storeCards(board, WEEK, BEFORE))
     expect(top).toEqual({ big: "No food with a price on file is missing across 2 of your 3 stores", change: null })
+  })
+})
+
+describe("when an inventory was done", () => {
+  it("the card says when it was really done, not the filing stamp", () => {
+    const board = sampleBoard()
+    // Filed to the week ending Sun Dec 13 (3:59 am Mon), really done Mon Dec 14 10:13 am LA.
+    board.stores[0].last = { ...board.stores[0].last!, at: "2026-12-14T11:59:00.000Z", doneAt: "2026-12-14T18:13:00.000Z", late: true }
+    const [holly] = storeCards(board, WEEK, BEFORE)
+    expect(holly).toMatchObject({ kind: "week", who: "Done Mon 10:13 AM by Maria · done late, filed to this week" })
   })
 })
 

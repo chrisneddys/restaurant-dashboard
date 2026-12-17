@@ -68,6 +68,18 @@ describe("the week banner", () => {
   })
 })
 
+describe("the week banner as a live region", () => {
+  it("announces the words, and keeps the button out of the live region", () => {
+    show(late)
+    const live = screen.getByText("This inventory is for the week ending Sun Dec 13").closest("[role=status]")
+    expect(live).toBeTruthy()
+    expect(live!.textContent).toContain("Last week's inventory was never done")
+    expect(live!.querySelector("button")).toBeNull()
+    const button = screen.getByRole("button", { name: "No, this is for this week" })
+    expect(button.closest("[role=status]")).toBeNull()
+  })
+})
+
 describe("pickedWeek", () => {
   it("swaps to the other week only when that is the pick", () => {
     expect(pickedWeek(late, null)).toBe(late)

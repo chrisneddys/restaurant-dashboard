@@ -60,24 +60,24 @@ export function sampleBoard(): LatestBoard {
     stores: [
       {
         store: { id: "s-holly", name: "Hollywood", accent: "var(--ct-store-1)" },
-        last: { id: "c-h2", storeId: "s-holly", at: "2026-12-14T05:40:00.000Z", by: "Maria", minutes: 34, late: false },
+        last: { id: "c-h2", storeId: "s-holly", at: "2026-12-14T05:40:00.000Z", doneAt: "2026-12-14T05:40:00.000Z", flowAt: "2026-12-14T05:40:00.000Z", by: "Maria", minutes: 34, late: false },
         week: { countId: "c-h2", label: "Dec 7 to Dec 13", tally: tally(hollywoodRows), rows: hollywoodRows },
       },
       {
         store: { id: "s-glen", name: "Glendale", accent: "var(--ct-store-2)" },
-        last: { id: "c-g2", storeId: "s-glen", at: "2026-12-14T04:02:00.000Z", by: "José", minutes: 20, late: false },
+        last: { id: "c-g2", storeId: "s-glen", at: "2026-12-14T04:02:00.000Z", doneAt: "2026-12-14T04:02:00.000Z", flowAt: "2026-12-14T04:02:00.000Z", by: "José", minutes: 20, late: false },
         week: { countId: "c-g2", label: "Dec 7 to Dec 13", tally: tally(glendaleRows), rows: glendaleRows },
       },
       {
         store: { id: "s-van", name: "Van Nuys", accent: "var(--ct-store-3)" },
-        last: { id: "c-v1", storeId: "s-van", at: "2026-12-07T05:00:00.000Z", by: "Ana", minutes: 30, late: false },
+        last: { id: "c-v1", storeId: "s-van", at: "2026-12-07T05:00:00.000Z", doneAt: "2026-12-07T05:00:00.000Z", flowAt: "2026-12-07T05:00:00.000Z", by: "Ana", minutes: 30, late: false },
         week: { countId: "c-v1", label: "Nov 30 to Dec 6", tally: tally(glendaleRows), rows: glendaleRows },
       },
     ],
   }
 }
 
-const t = (dollars: number | null): Tally => ({ missing: 1, over: 0, ok: 1, cant: 0, dollars })
+const t = (dollars: number | null): Tally => ({ missing: 1, over: 0, ok: 1, cant: 0, missingALotDollars: dollars, allMissingDollars: dollars })
 
 /** The week before: $186 at Hollywood and $100 at Glendale, $286 in all. */
 export const BEFORE = new Map<string, Tally>([

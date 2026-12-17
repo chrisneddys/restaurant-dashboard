@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { getAccountStores } from "@/lib/account-stores"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
-import { countWeekStart } from "@/lib/inventory/count-week"
+import { countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
 import { convertDelivered } from "@/lib/inventory/usage-math"
 import { businessDay, businessWallClock } from "@/lib/counter/business-date"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
@@ -496,9 +496,10 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
       id: true,
       storeId: true,
       countedAt: true,
+      completedAt: true,
       countedByCrewMember: { select: { firstName: true, lastName: true } },
       countedByUser: { select: { name: true } },
-      lines: { select: { canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true } },
+      lines: { select: { canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true, updatedAt: true } },
     },
   })
 
@@ -507,12 +508,24 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
   const { items, packs, book: useBook, itemRecipe, addOnRecipe } = use
   const storeIds = stores.map((s) => s.id)
 
+  // Where each count's stretch is cut (`flowMarks`), store by store, from its lines already read here.
+  const flowAt = new Map<string, Date>()
+  for (const storeId of new Set(countRows.map((c) => c.storeId))) {
+    const mine = countRows.filter((c) => c.storeId === storeId)
+    const lastLine = (c: (typeof mine)[number]) => {
+      const times = c.lines.flatMap((l) => (l.updatedAt instanceof Date ? [l.updatedAt.getTime()] : []))
+      return times.length ? new Date(Math.max(...times)) : null
+    }
+    flowMarks(mine.map((c) => ({ countedAt: c.countedAt, doneAt: doneAtOf({ countedAt: c.countedAt, completedAt: c.completedAt ?? null, lastLineAt: lastLine(c) }) })))
+      .forEach((at, i) => flowAt.set(mine[i].id, at))
+  }
   const counts: CountMark[] = countRows.map((c) => {
     const crew = c.countedByCrewMember
     return {
       id: c.id,
       storeId: c.storeId,
       at: c.countedAt,
+      flowAt: flowAt.get(c.id) ?? c.countedAt,
       by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") : (c.countedByUser?.name ?? null),
       lines: new Map(c.lines.map((l) => [l.canonicalIngredientId, { qty: l.qtyInRecipeUnit, whole: l.nativeUnit !== UNCONVERTED_UNIT }])),
     }
@@ -521,11 +534,11 @@ export const loadBoughtVsSold = cache(async (accountId: string, nowMs?: number):
   // Orders are read from the oldest week shown, or from the count before it
   // when there is one (that store's first week is cut there).
   const firstShown = starts[1]
-  const early = counts.filter((c) => c.at < firstShown).map((c) => c.at.getTime())
-  const lo = early.length ? Math.min(...early) : firstShown.getTime()
+  const early = counts.filter((c) => c.at < firstShown).map((c) => (c.flowAt ?? c.at).getTime())
+  const lo = Math.min(firstShown.getTime(), ...early)
   const marks = new Set<number>([lo, now.getTime()])
   for (const s of starts) if (s.getTime() > lo && s < now) marks.add(s.getTime())
-  for (const c of counts) if (c.at.getTime() > lo) marks.add(c.at.getTime())
+  for (const c of counts) if ((c.flowAt ?? c.at).getTime() > lo) marks.add((c.flowAt ?? c.at).getTime())
   const markDates = [...marks].sort((a, b) => a - b).map((ms) => new Date(ms))
   const firstBound = businessWallClock(markDates[0])
 

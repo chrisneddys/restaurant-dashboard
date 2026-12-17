@@ -166,8 +166,8 @@ describe("to order", () => {
 })
 
 describe("not accounted for", () => {
-  const FROM = { id: "hw_prev", countedAt: new Date("2026-11-30T17:00:00Z") }
-  const TO = { id: "hw_cur", countedAt: new Date("2026-12-07T17:41:00Z") }
+  const FROM = { id: "hw_prev", countedAt: new Date("2026-11-30T17:00:00Z"), flowAt: new Date("2026-11-30T17:00:00Z") }
+  const TO = { id: "hw_cur", countedAt: new Date("2026-12-07T17:41:00Z"), flowAt: new Date("2026-12-07T17:41:00Z") }
   const NOT_MEASURED = { factor: 1, measuredAt: null, spread: null, note: null }
   const MEASURED = new Date("2026-12-01T00:00:00Z")
   /** A loaded flow, worked out by the one function that owns short, as `loadItemFlows` does. */

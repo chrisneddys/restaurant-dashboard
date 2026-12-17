@@ -154,6 +154,35 @@ describe("the scheduled send", () => {
     expect(sendEmail).toHaveBeenCalledTimes(1)
   })
 
+  it("skips an account that has never finished an inventory, and still mails one whose stores missed last week", async () => {
+    await POST(req())
+    // One read: accounts with an active store AND a finished inventory at some store, ever.
+    const where = vi.mocked(prisma.account.findMany).mock.calls[0][0]!.where
+    expect(where).toEqual({
+      AND: [
+        { stores: { some: { isActive: true } } },
+        { stores: { some: { stockCounts: { some: { status: "COMPLETED" } } } } },
+      ],
+    })
+    // A demo account the read leaves out gets nothing.
+    vi.clearAllMocks()
+    vi.mocked(prisma.account.findMany).mockResolvedValue([])
+    vi.mocked(prisma.jobRun.findMany).mockResolvedValue([])
+    const body = await (await POST(req())).json()
+    expect(body.skipped).toBe("already-sent")
+    expect(sendEmail).not.toHaveBeenCalled()
+    // An account with no store done last week (Van Nuys in the sample) still gets it, saying so.
+    vi.mocked(prisma.account.findMany).mockResolvedValue([{ id: "a1" }] as never)
+    vi.mocked(loadLatestBoard).mockResolvedValue(sampleBoard())
+    await POST(req())
+    expect(vi.mocked(sendEmail).mock.calls[0][0].text).toContain("Van Nuys has not done last week's inventory yet.")
+  })
+
+  it("names the accounts asked for through the same read, so a named demo account is skipped too", async () => {
+    await POST(req("?account=a9"))
+    expect(vi.mocked(prisma.account.findMany).mock.calls[0][0]!.where).toMatchObject({ id: { in: ["a9"] } })
+  })
+
   it("reports a refused send instead of claiming it went", async () => {
     vi.mocked(sendEmail).mockResolvedValueOnce({ ok: false, reason: "Email isn't set up for the dashboard yet" })
     const body = await (await POST(req())).json()

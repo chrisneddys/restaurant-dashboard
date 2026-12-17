@@ -9,7 +9,8 @@ import {
   weekLabel, weekStartsBetween, worstFirst,
   type DisplayUnit, type PlainFigures, type PlainStatus, type Tally, type UnitPick, type WhoDid,
 } from "@/lib/counter/inventory-plain"
-import { countWeekStart } from "@/lib/inventory/count-week"
+import { countWeekOf, countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
+import { dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
 import { loadFlowWeeks, type WeekItemFlow } from "./item-flow"
@@ -34,9 +35,15 @@ import type { WeekBoard } from "@/lib/counter/inventory-home"
  *    `loadFlowWeeks` over three inventories: orders and bills once for the
  *    widest span, sliced into the two weeks.
  *  - On a tap only (`lib/counter/actions/inventory-plain.ts`): an item's week
- *    by week and the other stores (`loadStoreHistory`, the last eight weeks
- *    in one `loadFlowWeeks`, and the home's board), the sheet as typed
- *    (`loadSheet`, two inventories' lines), and Past weeks (the history).
+ *    by week and the other stores (`loadItemDetail`: the stores, the finished
+ *    inventories and the list once, ONE `loadFlowWeeks` for the store's last
+ *    eight weeks and the other stores' latest, the line as typed beside
+ *    them), the sheet as typed (`loadSheet`, two inventories' lines), and
+ *    Past weeks (the history).
+ *  - A finished inventory's week is its `countedAt`; when it was really done
+ *    (`doneAt`, its last line, read with the inventories in one grouped
+ *    read) is what is printed, and its stretch is cut at `flowAt`
+ *    (`flowMarks`).
  *  - Each is `cache()`d for the request and saved in Redis under the
  *    inventory version (`saved`), so a write anywhere in Inventory rebuilds it.
  *
@@ -53,8 +60,12 @@ const DAY_MS = 86_400_000
 
 export type PlainStore = { id: string; name: string; accent: string }
 
-/** A finished inventory: which, when, by whom, how long. */
-export type PlainCount = WhoDid & { id: string; storeId: string }
+/**
+ * A finished inventory: which, when (filed `at`, really `doneAt`), by whom,
+ * how long, and `flowAt`, where its stretch of orders, bills and logged
+ * losses is cut (`flowMarks`, the one function that owns it).
+ */
+export type PlainCount = WhoDid & { id: string; storeId: string; flowAt: string }
 
 type ListItem = {
   id: string
@@ -105,34 +116,69 @@ const loadStores = cache(async (accountId: string): Promise<PlainStore[]> =>
   (await getAccountStores(accountId)).map((s, i) => ({ id: s.id, name: shortStoreName(s.name), accent: storeAccent(i) })),
 )
 
-/** Every store's finished inventories, newest first, from one query. Who: the crew member with the PIN, else the user. */
+/**
+ * Every store's finished inventories, newest first. Two reads side by side,
+ * both through the account and over the same counts: the counts, and the
+ * time of each one's last saved line (one grouped read, `doneAtOf`). Who: the
+ * crew member with the PIN, else the user.
+ */
 export const loadFinished = cache(async (accountId: string, nowMs: number | null = null): Promise<PlainCount[]> => {
   const now = nowMs === null ? new Date() : new Date(nowMs)
-  const rows = await prisma.stockCount.findMany({
-    where: { store: { accountId }, status: "COMPLETED", countedAt: { gte: new Date(now.getTime() - FINISHED_BACK_DAYS * DAY_MS), lte: now } },
-    orderBy: { countedAt: "desc" },
-    select: {
-      id: true,
-      storeId: true,
-      countedAt: true,
-      startedAt: true,
-      completedAt: true,
-      countedByCrewMember: { select: { firstName: true, lastName: true } },
-      countedByUser: { select: { name: true } },
-    },
-  })
+  const where = { store: { accountId }, status: "COMPLETED" as const, countedAt: { gte: new Date(now.getTime() - FINISHED_BACK_DAYS * DAY_MS), lte: now } }
+  const [rows, lastLines] = await Promise.all([
+    prisma.stockCount.findMany({
+      where,
+      orderBy: { countedAt: "desc" },
+      select: {
+        id: true,
+        storeId: true,
+        countedAt: true,
+        startedAt: true,
+        completedAt: true,
+        countedByCrewMember: { select: { firstName: true, lastName: true } },
+        countedByUser: { select: { name: true } },
+      },
+    }),
+    prisma.stockCountLine.groupBy({ by: ["stockCountId"], where: { stockCount: where }, _max: { updatedAt: true } }),
+  ])
+  return finishedOf(rows, new Map(lastLines.map((l) => [l.stockCountId, l._max.updatedAt ?? null])))
+})
+
+/** The finished inventories as the screens take them, newest first. Pure: `loadFinished`'s rows and each one's last line. */
+export function finishedOf(
+  rows: ReadonlyArray<{
+    id: string
+    storeId: string
+    countedAt: Date
+    startedAt: Date
+    completedAt: Date | null
+    countedByCrewMember: { firstName: string | null; lastName: string | null } | null
+    countedByUser: { name: string | null } | null
+  }>,
+  lastLineAt: ReadonlyMap<string, Date | null>,
+): PlainCount[] {
+  const done = new Map(rows.map((c) => [c.id, doneAtOf({ countedAt: c.countedAt, completedAt: c.completedAt, lastLineAt: lastLineAt.get(c.id) ?? null })]))
+  // Each store's flow marks, oldest first, over every one of its counts read.
+  const flowAt = new Map<string, Date>()
+  for (const storeId of new Set(rows.map((r) => r.storeId))) {
+    const mine = rows.filter((r) => r.storeId === storeId).sort((a, b) => a.countedAt.getTime() - b.countedAt.getTime())
+    flowMarks(mine.map((c) => ({ countedAt: c.countedAt, doneAt: done.get(c.id)! }))).forEach((at, i) => flowAt.set(mine[i].id, at))
+  }
   return rows.map((c) => {
     const crew = c.countedByCrewMember
+    const doneAt = done.get(c.id)!
     return {
       id: c.id,
       storeId: c.storeId,
       at: c.countedAt.toISOString(),
+      doneAt: doneAt.toISOString(),
+      flowAt: (flowAt.get(c.id) ?? c.countedAt).toISOString(),
       by: crew ? [crew.firstName, crew.lastName].filter(Boolean).join(" ") || null : (c.countedByUser?.name?.trim() || null),
-      minutes: minutesTaken(c.startedAt, c.completedAt),
-      late: isLate(c.countedAt, c.completedAt),
+      minutes: minutesTaken(c.startedAt, doneAt),
+      late: isLate(c.countedAt, doneAt),
     }
   })
-})
+}
 
 /** A store's finished inventories, oldest first, the last `HISTORY_WEEKS + 1` (eight weeks need nine). */
 function storeCounts(all: ReadonlyArray<PlainCount>, storeId: string): PlainCount[] {
@@ -168,7 +214,8 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
   })
 }
 
-const mark = (c: PlainCount) => ({ countId: c.id, at: new Date(c.at) })
+/** A finished inventory as a flow mark: cut at `flowAt` (`flowMarks`), never at the filed `at`. */
+export const mark = (c: Pick<PlainCount, "id" | "flowAt">) => ({ countId: c.id, at: new Date(c.flowAt) })
 
 export function figsOf(item: ListItem, flow: WeekItemFlow | undefined): PlainFigures {
   const f = flow ?? null
@@ -233,23 +280,36 @@ export type LatestBoard = { stores: LatestStretchRow[]; list: number }
 export const loadLatestBoard = cache(async (accountId: string): Promise<LatestBoard | null> => {
   const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
   if (stores.length === 0) return null
-  const pairs = stores.map((s) => storeCounts(finished, s.id).slice(-2))
-  const flows = await loadFlowWeeks({
-    accountId,
-    asks: stores.flatMap((s, i) => (pairs[i].length === 2 ? [{ storeId: s.id, marks: pairs[i].map(mark) }] : [])),
+  const base = { stores, finished, list }
+  const flows = await loadFlowWeeks({ accountId, asks: latestAsks(base) })
+  return latestBoardOf(base, (id) => flows.get(id)?.[0])
+})
+
+/** What every Inventory made plain read starts from: the stores, their finished inventories and the list. */
+type Base = { stores: PlainStore[]; finished: PlainCount[]; list: ListItem[] }
+
+/** Each store's last two inventories, as flow asks: the latest week of every store with two. */
+function latestAsks(base: Base): Array<{ storeId: string; marks: ReturnType<typeof mark>[] }> {
+  return base.stores.flatMap((s) => {
+    const pair = storeCounts(base.finished, s.id).slice(-2)
+    return pair.length === 2 ? [{ storeId: s.id, marks: pair.map(mark) }] : []
   })
+}
+
+/** The board from the base and each store's latest week's flow (`week`), whichever read it came from. Pure. */
+function latestBoardOf(base: Base, week: (storeId: string) => Map<string, WeekItemFlow> | undefined): LatestBoard {
   return {
-    list: list.length,
-    stores: stores.map((store, i) => {
-      const pair = pairs[i]
+    list: base.list.length,
+    stores: base.stores.map((store) => {
+      const pair = storeCounts(base.finished, store.id).slice(-2)
       const last = pair.at(-1) ?? null
-      const week = flows.get(store.id)?.[0]
-      if (!last || pair.length < 2 || !week) return { store, last, week: null }
-      const rows = rowsOf(list, week, undefined)
+      const flow = week(store.id)
+      if (!last || pair.length < 2 || !flow) return { store, last, week: null }
+      const rows = rowsOf(base.list, flow, undefined)
       return { store, last, week: { countId: last.id, label: weekLabel(pair[0].at, last.at), tally: tallyOf(rows.map((r) => r.figs)), rows } }
     }),
   }
-})
+}
 
 /** The home card's slim form: no rows, only the three to look at. */
 export type HomeCard = {
@@ -359,20 +419,31 @@ export type StoreHistory = { weeks: HistoryWeek[]; units: Record<string, Display
 export async function loadStoreHistory(accountId: string, storeId: string): Promise<StoreHistory | null> {
   return saved(`plain-history:${storeId}`, accountId, async () => {
     const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
+    const base = { stores, finished, list }
     if (!stores.some((s) => s.id === storeId)) return null
-    const counts = storeCounts(finished, storeId)
-    const weeks = (await loadFlowWeeks({ accountId, asks: [{ storeId, marks: counts.map(mark) }] })).get(storeId) ?? []
-    const out: HistoryWeek[] = weeks.map((w, i) => {
-      const items: Record<string, PlainFigures> = {}
-      for (const item of list) items[item.id] = figsOf(item, w.get(item.id))
-      return { countId: counts[i + 1].id, label: weekLabel(counts[i].at, counts[i + 1].at), who: counts[i + 1], tally: tallyOf(Object.values(items)), items }
-    })
-    return { weeks: out.reverse(), units: Object.fromEntries(list.map((i) => [i.id, i.pick.ok ? i.pick.unit : null])) }
+    const weeks = (await loadFlowWeeks({ accountId, asks: [historyAsk(base, storeId)] })).get(storeId) ?? []
+    return historyOf(base, storeId, weeks)
   })
 }
 
+/** A store's history as a flow ask: every one of its last `HISTORY_WEEKS + 1` inventories. */
+function historyAsk(base: Base, storeId: string) {
+  return { storeId, marks: storeCounts(base.finished, storeId).map(mark) }
+}
+
+/** The history from the base and the store's weeks' flows, oldest first as `loadFlowWeeks` gives them. Pure. */
+function historyOf(base: Base, storeId: string, weeks: ReadonlyArray<Map<string, WeekItemFlow>>): StoreHistory {
+  const counts = storeCounts(base.finished, storeId)
+  const out: HistoryWeek[] = weeks.map((w, i) => {
+    const items: Record<string, PlainFigures> = {}
+    for (const item of base.list) items[item.id] = figsOf(item, w.get(item.id))
+    return { countId: counts[i + 1].id, label: weekLabel(counts[i].at, counts[i + 1].at), who: counts[i + 1], tally: tallyOf(Object.values(items)), items }
+  })
+  return { weeks: out.reverse(), units: Object.fromEntries(base.list.map((i) => [i.id, i.pick.ok ? i.pick.unit : null])) }
+}
+
 export type ItemDetail = {
-  /** Week by week, newest first. */
+  /** Week by week, newest first. `late`: done after the week it is filed in ended (`doneAt`). */
   weeks: Array<{ countId: string; label: string; by: string | null; late: boolean; figs: PlainFigures }>
   /** The same item at the other stores, each at its own latest week. */
   others: Array<{ store: PlainStore; label: string | null; figs: PlainFigures | null }>
@@ -380,34 +451,77 @@ export type ItemDetail = {
   typed: string | null
 }
 
-/** An item opened in place: its weeks, the other stores and the shelf as typed. */
+/** Runs `load` once, on the first call, and hands every caller the same promise. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let p: Promise<T> | null = null
+  return () => (p ??= load())
+}
+
+/**
+ * An item opened in place: its weeks, the other stores and the shelf as
+ * typed. It runs in a server action, where `cache()` does not dedupe
+ * (docs/query-rules.md 5), so it reads everything once and passes it down:
+ *
+ *  - the stores, the finished inventories and the list, once each, and only
+ *    when something needs them;
+ *  - ONE `loadFlowWeeks` for both the store's history and every other store's
+ *    latest week (the recipes, bills, trims, lines and adjustments once; the
+ *    store's own latest week is the last week of its history, the same
+ *    stretch read the same way);
+ *  - the line as typed, from the moment its inventory is known: at once with
+ *    `weekId`, else as soon as the finished inventories are in.
+ *
+ * The history and the board are still kept in Redis under their own keys
+ * (`saved`), so a warm one is not built again, and one built here serves the
+ * store screen and the home. Figures are those `loadStoreHistory` and
+ * `loadLatestBoard` give, built by the same pure functions.
+ */
 export async function loadItemDetail(accountId: string, storeId: string, ingredientId: string, weekId: string | null): Promise<ItemDetail | null> {
-  const [history, latest, list] = await Promise.all([
-    loadStoreHistory(accountId, storeId),
-    saved("plain-latest", accountId, () => loadLatestBoard(accountId)),
-    loadList(accountId),
+  const stores = once(() => loadStores(accountId))
+  const finished = once(() => loadFinished(accountId))
+  const list = once(() => loadList(accountId))
+  const base = once(async (): Promise<Base> => {
+    const [s, f, l] = await Promise.all([stores(), finished(), list()])
+    return { stores: s, finished: f, list: l }
+  })
+  const flows = once(async () => {
+    const b = await base()
+    return loadFlowWeeks({ accountId, asks: [historyAsk(b, storeId), ...latestAsks(b).filter((a) => a.storeId !== storeId)] })
+  })
+  const closing = weekId ? Promise.resolve(weekId) : finished().then((f) => storeCounts(f, storeId).slice(-2)).then((c) => (c.length === 2 ? c[1].id : null))
+  const lineRead = closing.then((id) => (id ? typedLineRow(accountId, storeId, id, ingredientId) : null))
+  const [history, latest, items, line] = await Promise.all([
+    saved(`plain-history:${storeId}`, accountId, async () => {
+      const b = await base()
+      if (!b.stores.some((s) => s.id === storeId)) return null
+      return historyOf(b, storeId, (await flows()).get(storeId) ?? [])
+    }),
+    saved("plain-latest", accountId, async () => {
+      const b = await base()
+      if (b.stores.length === 0) return null
+      const f = await flows()
+      return latestBoardOf(b, (id) => (id === storeId ? f.get(id)?.at(-1) : f.get(id)?.[0]))
+    }),
+    list(),
+    lineRead,
   ])
-  const item = list.find((i) => i.id === ingredientId)
+  const item = items.find((i) => i.id === ingredientId)
   if (!history || !latest || !item) return null
-  const closing = weekId ?? history.weeks[0]?.countId ?? null
-  const typed = closing ? await typedLine(accountId, storeId, closing, item) : null
   return {
     weeks: history.weeks.map((w) => ({ countId: w.countId, label: w.label, by: w.who.by, late: w.who.late, figs: w.items[ingredientId] })).filter((w) => w.figs),
     others: latest.stores
       .filter((s) => s.store.id !== storeId)
       .map((s) => ({ store: s.store, label: s.week?.label ?? null, figs: s.week?.rows.find((r) => r.id === ingredientId)?.figs ?? null })),
-    typed,
+    typed: line ? asTyped(line, item) : null,
   }
 }
 
-/** One line of one inventory, as it was typed. */
-async function typedLine(accountId: string, storeId: string, countId: string, item: ListItem): Promise<string | null> {
-  const line = await prisma.stockCountLine.findFirst({
-    where: { stockCountId: countId, canonicalIngredientId: item.id, stockCount: { storeId, store: { accountId } } },
+/** One line of one inventory, as saved, for reading it as it was typed (`asTyped`). */
+function typedLineRow(accountId: string, storeId: string, countId: string, ingredientId: string) {
+  return prisma.stockCountLine.findFirst({
+    where: { stockCountId: countId, canonicalIngredientId: ingredientId, stockCount: { storeId, store: { accountId } } },
     select: { breakdown: true, nativeQty: true, nativeUnit: true },
   })
-  if (!line) return null
-  return asTyped(line, item)
 }
 
 function asTyped(line: { breakdown: unknown; nativeQty: number | null; nativeUnit: string | null }, item: ListItem): string | null {
@@ -468,7 +582,15 @@ export async function loadSheet(accountId: string, storeId: string, countId: str
 
 /** Past weeks: every inventory week of the store, newest first, the ones with none said so. */
 export type PastWeek =
-  | { kind: "done"; countId: string; label: string; who: WhoDid; missing: number; dollars: number | null }
+  | {
+      kind: "done"
+      countId: string
+      label: string
+      /** The Sunday the week it is filed in ends, as the owner reads it: "Sun Dec 13". */
+      weekEnding: string
+      who: WhoDid
+      tally: Pick<Tally, "missing" | "missingALotDollars">
+    }
   | { kind: "none"; label: string }
 
 export async function loadPastWeeks(accountId: string, storeId: string): Promise<PastWeek[] | null> {
@@ -483,7 +605,7 @@ export async function loadPastWeeks(accountId: string, storeId: string): Promise
     const w = history.weeks.find((h) => !used.has(h.countId) && countWeekStart(new Date(h.who.at)).getTime() === start.getTime())
     if (w) {
       used.add(w.countId)
-      out.push({ kind: "done", countId: w.countId, label: w.label, who: w.who, missing: w.tally.missing, dollars: w.tally.dollars })
+      out.push({ kind: "done", countId: w.countId, label: w.label, weekEnding: dayLabel(countWeekOf(new Date(w.who.at)).endDay), who: w.who, tally: { missing: w.tally.missing, missingALotDollars: w.tally.missingALotDollars } })
     } else if (end <= Date.now()) {
       out.push({ kind: "none", label: calendarWeekLabel(start) })
     }

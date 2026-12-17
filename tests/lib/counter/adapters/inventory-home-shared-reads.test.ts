@@ -144,7 +144,7 @@ describe("newestFinishedCounts", () => {
       where: { storeId: "s1", store: { accountId: "a1" }, status: "COMPLETED" },
       orderBy: { countedAt: "desc" },
       take: 2,
-      select: { id: true, countedAt: true },
+      select: { id: true, countedAt: true, completedAt: true, lines: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 } },
     })
     findMany.length = 0
     render.on = true
@@ -155,7 +155,9 @@ describe("newestFinishedCounts", () => {
     expect(raw[0]!.sql).toContain('s."accountId" = ?')
     expect(raw[0]!.values).toContain("a1")
     expect(together).toEqual([...alone, alone[0]])
-    expect(together[0]).toEqual([{ id: "b", countedAt: ts("2026-12-08") }, { id: "a", countedAt: ts("2026-12-01") }])
+    expect(together[0]).toEqual([{ id: "b", countedAt: ts("2026-12-08"), flowAt: ts("2026-12-08") }, { id: "a", countedAt: ts("2026-12-01"), flowAt: ts("2026-12-01") }])
+    // Each count's last line, read in the same query: where a late one's stretch is cut.
+    expect(raw[0]!.sql).toContain('MAX(l."updatedAt")')
   })
 
   it("a store asked alone in a render reads the one-store query", async () => {

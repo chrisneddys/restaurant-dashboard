@@ -34,12 +34,21 @@ import type { FlowWhy, LineState } from "@/lib/counter/inventory-plain"
  * `[from.at, to.at)`, so a loss logged at the second count's minute belongs to
  * the next stretch, as an order there would.
  *
- * A late count (counted Monday or Tuesday morning for the week that was never
- * counted, `countTargetWeek` in `count-week.ts`) carries `countedAt` one
- * minute before that week's end, so here it is taken as the shelf at the end
- * of its week: the orders between the turnover and the real count fall in the
- * next stretch while the shelf already shows them gone. The quantities are
- * not adjusted for that, on purpose.
+ * THE MARKS ARE WHERE THE STRETCH IS CUT, NOT WHICH WEEK A COUNT IS IN. A
+ * late count (counted Monday or Tuesday morning for the week that was never
+ * counted, `countTargetWeek` in `count-week.ts`), or one moved to another
+ * week, carries a filing stamp as `countedAt` (one minute before its week's
+ * end). Cut there, the orders between the turnover and the real count would
+ * fall in the next stretch while the shelf already shows them gone: a false
+ * "missing a lot" in its week and too much on hand after it. So every caller
+ * hands in the count's flow mark (`flowMarks` in `count-week.ts`, the one
+ * function that owns it): when it was really done (the last line saved) for
+ * a filed stamp, unless that would put two marks out of order, and
+ * `countedAt` for every other count. `countedAt` still decides which week a
+ * count belongs to and how it is labelled; the quantities are as counted.
+ * Inventory made plain and the weekly email pass `PlainCount.flowAt`; Bought
+ * vs sold, the draft order and Not accounted for pass the same function's
+ * mark for their counts.
  *
  * Enough for: per item, the dish that used the most of it in the window and
  * how many of that dish the short would have made. It is read off the same

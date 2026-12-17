@@ -301,18 +301,36 @@ export function barShares(f: Pick<PlainFigures, "sold" | "left" | "missing" | "l
 // A store's week
 // ---------------------------------------------------------------------------
 
+/**
+ * A week's tally. Two dollar totals, named apart so they cannot be mixed up:
+ * only `missingALotDollars` is ever printed beside "N are missing a lot", and
+ * `allMissingDollars` only where every item's missing food is meant ("About
+ * $X of food is missing"). `missingALotDollars` is null when no item missing
+ * a lot has a price, which is always so when none is missing a lot, so "0
+ * missing a lot · about $120" cannot be put together.
+ */
 export type Tally = Record<PlainStatus, number> & {
-  /** Σ of the missing dollars of every priced item. Null when none is priced. */
-  dollars: number | null
+  /** Σ of the missing dollars of the priced items tagged Missing a lot. Null when there is none. */
+  missingALotDollars: number | null
+  /** Σ of the missing dollars of every priced item, whatever its tag. Null when none is priced. */
+  allMissingDollars: number | null
 }
 
 export function tallyOf(items: ReadonlyArray<Pick<PlainFigures, "tag" | "dollars">>): Tally {
-  const t: Tally = { missing: 0, over: 0, ok: 0, cant: 0, dollars: null }
+  const t: Tally = { missing: 0, over: 0, ok: 0, cant: 0, missingALotDollars: null, allMissingDollars: null }
   for (const i of items) {
     t[i.tag]++
-    if (i.dollars !== null) t.dollars = (t.dollars ?? 0) + i.dollars
+    if (i.dollars === null) continue
+    t.allMissingDollars = (t.allMissingDollars ?? 0) + i.dollars
+    if (i.tag === "missing") t.missingALotDollars = (t.missingALotDollars ?? 0) + i.dollars
   }
   return t
+}
+
+/** "N missing a lot", with its dollars only when they are the missing-a-lot items' own: "2 missing a lot · about $297". */
+export function missingALotWords(t: Pick<Tally, "missing" | "missingALotDollars">): string {
+  const d = t.missing > 0 && t.missingALotDollars !== null && t.missingALotDollars >= 1 ? ` · about ${usdWords(t.missingALotDollars)}` : ""
+  return `${t.missing} missing a lot${d}`
 }
 
 /** Worst first, then the biggest dollars, then by name. */
@@ -332,7 +350,7 @@ const are = (n: number, one: string, many: string) => (n === 1 ? one : many)
 export function storeSentence(input: { store: string; latest: boolean; tally: Tally; before: Tally | null }): string {
   const { store, latest, tally: t, before } = input
   const lead = `${latest ? "Last week" : "That week"} at ${store}`
-  const food = t.dollars !== null && t.dollars >= 1 ? ` (about ${usdWords(t.dollars)} of food)` : ""
+  const food = t.missing > 0 && t.missingALotDollars !== null && t.missingALotDollars >= 1 ? ` (about ${usdWords(t.missingALotDollars)} of food)` : ""
   const parts = [
     `${t.ok} ${are(t.ok, "item adds", "items add")} up`,
     `${t.missing} ${are(t.missing, "is", "are")} missing a lot${food}`,
@@ -340,7 +358,7 @@ export function storeSentence(input: { store: string; latest: boolean; tally: Ta
   ]
   const said = `${lead}, ${parts[0]}, ${parts[1]} and ${parts[2]}.`
   const cant = t.cant > 0 ? ` ${t.cant} can't be told yet.` : ""
-  const was = before && before.dollars !== null ? ` The week before, about ${usdWords(before.dollars)} was missing.` : ""
+  const was = before && before.allMissingDollars !== null ? ` The week before, about ${usdWords(before.allMissingDollars)} was missing.` : ""
   return `${said}${cant}${was}`
 }
 
@@ -389,24 +407,35 @@ export function calendarWeekLabel(weekStart: Date | string): string {
   return `${dayOnly(first)} to ${dayOnly(addDays(first, 6))}`
 }
 
-/** Done after the end of the inventory week it is filed in. */
-export function isLate(countedAt: Date | string, completedAt: Date | string | null): boolean {
-  if (!completedAt) return false
-  return new Date(completedAt).getTime() > countWeekEnd(new Date(countedAt)).getTime()
+/** Done (really: `doneAt`, the last item saved) after the end of the inventory week it is filed in. */
+export function isLate(countedAt: Date | string, doneAt: Date | string | null): boolean {
+  if (!doneAt) return false
+  return new Date(doneAt).getTime() > countWeekEnd(new Date(countedAt)).getTime()
 }
 
-/** Minutes from start to finish, at least 1. Null without a finish. */
-export function minutesTaken(startedAt: Date | string, completedAt: Date | string | null): number | null {
-  if (!completedAt) return null
-  const ms = new Date(completedAt).getTime() - new Date(startedAt).getTime()
-  return ms > 0 ? Math.max(1, Math.round(ms / 60_000)) : null
+/** Longer than this from start to done is an inventory left open, not one that took that long. */
+export const LEFT_OPEN_MINUTES = 3 * 60
+
+/** Minutes from start to done, at least 1. Null without a finish, or over `LEFT_OPEN_MINUTES`. */
+export function minutesTaken(startedAt: Date | string, doneAt: Date | string | null): number | null {
+  if (!doneAt) return null
+  const ms = new Date(doneAt).getTime() - new Date(startedAt).getTime()
+  if (!(ms > 0)) return null
+  const min = Math.max(1, Math.round(ms / 60_000))
+  return min > LEFT_OPEN_MINUTES ? null : min
 }
 
-export type WhoDid = { at: string; by: string | null; minutes: number | null; late: boolean }
+/**
+ * Who took an inventory and when. `at` is its `countedAt`, which decides the
+ * week it is filed in and slices the weeks; `doneAt` is when it was really
+ * done (`doneAtOf`: the last item saved), and is the time every screen and
+ * the email print. `late` and `minutes` are worked out from `doneAt`.
+ */
+export type WhoDid = { at: string; doneAt: string; by: string | null; minutes: number | null; late: boolean }
 
-/** "Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week". */
+/** "Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week". The time is `doneAt`. */
 export function whoWords(w: WhoDid, opts: { long?: boolean } = {}): string {
-  const when = (opts.long ? longWhenFmt : whenFmt).format(new Date(w.at))
+  const when = (opts.long ? longWhenFmt : whenFmt).format(new Date(w.doneAt))
   return [
     `Done ${when}${w.by ? ` by ${w.by}` : ""}`,
     w.minutes !== null ? `took ${w.minutes} min` : null,

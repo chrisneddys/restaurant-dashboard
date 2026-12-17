@@ -761,7 +761,14 @@ export function rankRows(rows: ReadonlyArray<BvsRow>): BvsRow[] {
 export type CountMark = {
   id: string
   storeId: string
+  /** `countedAt`: which week the count is in. */
   at: Date
+  /**
+   * Where its stretch of orders and bills is cut (`flowMarks` in
+   * `count-week.ts`): when it was really done for a count carrying a filing
+   * stamp, else `at`. Left out, `at`.
+   */
+  flowAt?: Date
   by: string | null
   /** Ingredient id → the line. `whole` is false when a box on it has no size. */
   lines: ReadonlyMap<string, { qty: number; whole: boolean }>
@@ -987,9 +994,9 @@ export function buildSpan(input: {
   const storeParts = (storeId: string, byCount: boolean) => {
     const c = cuts.get(storeId)!
     const cut = byCount && c.cut
-    const a = cut ? c.opening!.at : from
-    const b = cut ? c.closing!.at : end
-    const inDay = cut ? daysBetweenCounts(c.opening!.at, c.closing!.at) : weekDays
+    const a = cut ? (c.opening!.flowAt ?? c.opening!.at) : from
+    const b = cut ? (c.closing!.flowAt ?? c.closing!.at) : end
+    const inDay = cut ? daysBetweenCounts(a, b) : weekDays
     return { c, cut, a, b, use: input.use(storeId, a, b), inDay }
   }
   const tally = () => {

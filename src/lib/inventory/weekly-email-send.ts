@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { figsOf, listOf, loadFinished, loadLatestBoard } from "@/lib/counter/adapters/inventory-plain"
+import { figsOf, listOf, loadFinished, loadLatestBoard, mark } from "@/lib/counter/adapters/inventory-plain"
 import { countItems } from "@/lib/counter/adapters/count"
 import { loadFlowWeeks } from "@/lib/counter/adapters/item-flow"
 import { tallyOf, type Tally } from "@/lib/counter/inventory-plain"
@@ -38,7 +38,7 @@ export async function loadWeekBeforeDollars(accountId: string): Promise<Map<stri
   }
   // Newest first: [0] closes the latest week, [1] opens it and closes the week before, [2] opens that.
   const asks = [...byStore].flatMap(([storeId, counts]) =>
-    counts.length >= 3 ? [{ storeId, marks: [counts[2], counts[1]].map((c) => ({ countId: c.id, at: new Date(c.at) })) }] : [],
+    counts.length >= 3 ? [{ storeId, marks: [counts[2], counts[1]].map(mark) }] : [],
   )
   const out = new Map<string, Tally>()
   if (asks.length === 0) return out
@@ -72,9 +72,28 @@ export async function loadEmailRuns(week: Pick<CountWeek, "end">): Promise<Email
   })
 }
 
-/** The accounts the scheduled send goes to: every account with an active store. */
-export async function emailAccounts(): Promise<string[]> {
-  const rows = await prisma.account.findMany({ where: { stores: { some: { isActive: true } } }, select: { id: true } })
+/**
+ * The accounts an email goes to: every account with an active store, or the
+ * ones in `ids`. One read.
+ *
+ * `finishedOnly` (the scheduled send) also leaves out an account that has
+ * never finished an inventory at any of its stores: with nothing in the week
+ * that just ended and nothing ever, a demo or empty account would only mail
+ * the owner "no store has figures". An account whose stores simply have not
+ * done last week's inventory has finished ones before, so it still gets the
+ * email, saying so.
+ */
+export async function emailAccounts(opts: { ids?: string[]; finishedOnly?: boolean } = {}): Promise<string[]> {
+  const rows = await prisma.account.findMany({
+    where: {
+      ...(opts.ids ? { id: { in: opts.ids } } : {}),
+      AND: [
+        { stores: { some: { isActive: true } } },
+        ...(opts.finishedOnly ? [{ stores: { some: { stockCounts: { some: { status: "COMPLETED" as const } } } } }] : []),
+      ],
+    },
+    select: { id: true },
+  })
   return rows.map((r) => r.id)
 }
 

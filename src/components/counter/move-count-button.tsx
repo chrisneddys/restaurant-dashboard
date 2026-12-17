@@ -21,6 +21,11 @@ export type MoveCountButtonProps = {
    * (`loadMoveWeeks`) when it is opened.
    */
   weeks?: MoveWeek[]
+  /**
+   * Called after a move lands, besides `router.refresh()`: a list the screen
+   * read on its own (Past weeks, read when its tab opens) reads itself again.
+   */
+  onMoved?: () => void
 }
 
 /**
@@ -32,7 +37,7 @@ export type MoveCountButtonProps = {
  *
  * Built to drop into a "Past weeks" list as well as the count's own page.
  */
-export function MoveCountButton({ countId, weekLabel, weeks: given }: MoveCountButtonProps) {
+export function MoveCountButton({ countId, weekLabel, weeks: given, onMoved }: MoveCountButtonProps) {
   const router = useRouter()
   const titleId = useId()
   const [open, setOpen] = useState(false)
@@ -64,6 +69,7 @@ export function MoveCountButton({ countId, weekLabel, weeks: given }: MoveCountB
       const r = await moveCountToWeek(countId, w.startDay)
       if (!r.ok) return setError(r.error)
       setOpen(false)
+      onMoved?.()
       router.refresh()
     } catch {
       setError("That didn't work. Try again.")

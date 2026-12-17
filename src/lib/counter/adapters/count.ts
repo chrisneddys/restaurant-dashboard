@@ -852,8 +852,8 @@ export const latestTwoCounts = cache(async (accountId: string, storeId: string):
   return cur && prev ? { cur, prev } : null
 })
 
-/** A finished count: which one, and when. */
-type CountMoment = { id: string; countedAt: Date }
+/** A finished count: which one, when, and where its stretch is cut (`flowAt`, `newestFinishedCounts`). */
+type CountMoment = { id: string; countedAt: Date; flowAt: Date }
 
 /**
  * A store's two most recent finished counts and the gap between them, once

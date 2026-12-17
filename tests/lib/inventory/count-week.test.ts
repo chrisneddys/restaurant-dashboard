@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { countTargetWeek, countWeekFrom, countWeekStart, countWeekView, filedWeekOf, isFiledStamp, isWeekStartDay, moveCandidates, movedCountedAt } from "@/lib/inventory/count-week"
+import { countTargetWeek, countWeekFrom, countWeekStart, countWeekView, doneAtOf, filedStamp, filedWeekOf, flowMarks, isFiledStamp, isWeekStartDay, lateWindowEnd, moveCandidates, movedCountedAt, moveTarget } from "@/lib/inventory/count-week"
 
 /**
  * The count week: Monday to Sunday at the restaurant (Los Angeles), turning
@@ -185,10 +185,75 @@ describe("moving a finished count", () => {
     expect(got.map((w) => w.endDay)).toEqual(["2026-12-13", "2026-12-06"])
   })
 
+  it("never stamps the future: this week only when the inventory was really finished in it", () => {
+    const now = new Date("2026-12-17T18:00:00Z") // Thu Dec 17
+    const thisWeek = countWeekFrom("2026-12-14")
+    const none = { completedAt: null, before: null, after: null }
+    // Finished Mon Dec 14 10 am LA, filed to last week: back to this week at its real finish.
+    expect(moveTarget(thisWeek, { ...none, completedAt: new Date("2026-12-14T18:13:00Z") }, now)).toEqual({ ok: true, countedAt: new Date("2026-12-14T18:13:00Z") })
+    // Finished last week: this week would need a stamp a minute before Mon Dec 21, in the future.
+    expect(moveTarget(thisWeek, { ...none, completedAt: new Date("2026-12-10T18:00:00Z") }, now)).toEqual({ ok: false, why: "not-over" })
+    expect(moveTarget(countWeekFrom("2026-12-21"), none, now)).toEqual({ ok: false, why: "future" })
+    // And so it is never offered.
+    expect(moveCandidates(now, [new Date("2026-12-07T20:00:00Z")], { ...none, completedAt: new Date("2026-12-07T20:00:00Z") }).map((w) => w.endDay)).toEqual(["2026-12-06", "2026-11-29"])
+    expect(moveCandidates(now, [], { ...none, completedAt: new Date("2026-12-14T18:13:00Z") }).map((w) => w.endDay)[0]).toBe("2026-12-20")
+  })
+
+  it("never reorders a store's inventories: the new time stays strictly between its neighbours'", () => {
+    const now = new Date("2026-12-17T18:00:00Z")
+    // This one was finished Mon Dec 14; the one before it is in the week ending Dec 6.
+    const facts = { completedAt: new Date("2026-12-14T18:13:00Z"), before: new Date("2026-12-07T05:00:00Z"), after: null }
+    expect(moveTarget(countWeekFrom("2026-12-07"), facts, now)).toEqual({ ok: true, countedAt: new Date("2026-12-14T11:59:00Z") })
+    // Back past the one before it: refused, and not offered.
+    expect(moveTarget(countWeekFrom("2026-11-23"), facts, now)).toEqual({ ok: false, why: "order" })
+    expect(moveCandidates(now, [new Date("2026-12-07T05:00:00Z")], facts).map((w) => w.endDay)).toEqual(["2026-12-20", "2026-12-13"])
+    // Forward past the one after it.
+    const older = { completedAt: new Date("2026-11-24T18:00:00Z"), before: null, after: new Date("2026-12-07T05:00:00Z") }
+    expect(moveTarget(countWeekFrom("2026-12-07"), older, now)).toEqual({ ok: false, why: "order" })
+    expect(moveTarget(countWeekFrom("2026-11-16"), older, now)).toEqual({ ok: true, countedAt: new Date("2026-11-23T11:59:00Z") })
+  })
+
   it("knows a Monday", () => {
     expect(isWeekStartDay("2026-12-07")).toBe(true)
     expect(isWeekStartDay("2026-12-08")).toBe(false)
     expect(isWeekStartDay("2026-02-30")).toBe(false)
     expect(isWeekStartDay("nope")).toBe(false)
+  })
+})
+
+describe("when an inventory was really done, and where its stretch is cut", () => {
+  const week = countWeekFrom("2026-12-07")
+  const stamp = filedStamp(week) // 3:59 am Mon Dec 14 LA
+
+  it("done is the last line saved, else when it was sent; a line changed after sending is not counting", () => {
+    const sent = new Date("2026-12-16T20:00:00Z")
+    expect(doneAtOf({ countedAt: stamp, completedAt: sent, lastLineAt: new Date("2026-12-14T18:13:00Z") })).toEqual(new Date("2026-12-14T18:13:00Z"))
+    expect(doneAtOf({ countedAt: stamp, completedAt: sent, lastLineAt: null })).toEqual(sent)
+    expect(doneAtOf({ countedAt: stamp, completedAt: sent, lastLineAt: new Date("2026-12-17T20:00:00Z") })).toEqual(sent)
+    expect(doneAtOf({ countedAt: stamp, completedAt: null, lastLineAt: null })).toEqual(stamp)
+  })
+
+  it("a filed stamp is cut at when it was really done; any other inventory at its countedAt", () => {
+    const before = { countedAt: new Date("2026-12-07T05:00:00Z"), doneAt: new Date("2026-12-07T05:00:00Z") }
+    const late = { countedAt: stamp, doneAt: new Date("2026-12-14T18:13:00Z") }
+    const after = { countedAt: new Date("2026-12-21T05:00:00Z"), doneAt: new Date("2026-12-21T05:00:00Z") }
+    expect(flowMarks([before, late, after])).toEqual([before.countedAt, late.doneAt, after.countedAt])
+    // Not a filed stamp: its own time, whatever the last line says.
+    const onTime = { countedAt: new Date("2026-12-14T06:00:00Z"), doneAt: new Date("2026-12-16T20:00:00Z") }
+    expect(flowMarks([before, onTime])).toEqual([before.countedAt, onTime.countedAt])
+  })
+
+  it("falls back to countedAt when the real time would put two marks out of order", () => {
+    const late = { countedAt: stamp, doneAt: new Date("2026-12-21T06:00:00Z") }
+    const next = { countedAt: new Date("2026-12-21T05:00:00Z"), doneAt: new Date("2026-12-21T05:00:00Z") }
+    expect(flowMarks([late, next])).toEqual([stamp, next.countedAt])
+    // Done before the inventory before it was filed.
+    const prev = { countedAt: new Date("2026-12-07T05:00:00Z"), doneAt: new Date("2026-12-07T05:00:00Z") }
+    const odd = { countedAt: stamp, doneAt: new Date("2026-12-05T05:00:00Z") }
+    expect(flowMarks([prev, odd])).toEqual([prev.countedAt, stamp])
+  })
+
+  it("a late inventory may still be filed until Wednesday 4:00 am", () => {
+    expect(lateWindowEnd(week)).toEqual(new Date("2026-12-16T12:00:00Z"))
   })
 })

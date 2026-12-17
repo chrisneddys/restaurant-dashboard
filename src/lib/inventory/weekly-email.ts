@@ -173,12 +173,13 @@ export function headline(cards: ReadonlyArray<StoreCard>): Headline {
   }
   const scope =
     done.length === 1 ? `at ${done[0].row.store.name}` : done.length === total ? `across your ${total} stores` : `across ${done.length} of your ${total} stores`
-  const priced = done.map((c) => c.week.tally.dollars).filter((d): d is number => d !== null)
+  // Every item's missing food, whatever its tag: the headline is not "missing a lot".
+  const priced = done.map((c) => c.week.tally.allMissingDollars).filter((d): d is number => d !== null)
   if (priced.length === 0) return { big: `No food with a price on file is missing ${scope}`, change: null }
   const now = priced.reduce((a, b) => a + b, 0)
   const big = `About ${usdWords(now)} of food is missing ${scope}`
-  const was = done.map((c) => c.before?.dollars ?? null)
-  if (done.some((c) => c.week.tally.dollars === null) || was.some((d) => d === null)) return { big, change: null }
+  const was = done.map((c) => c.before?.allMissingDollars ?? null)
+  if (done.some((c) => c.week.tally.allMissingDollars === null) || was.some((d) => d === null)) return { big, change: null }
   const d = Math.round(now) - Math.round((was as number[]).reduce((a, b) => a + b, 0))
   if (d === 0) return { big, change: { words: "Same as the week before", dir: "same" } }
   return { big, change: { words: `${d > 0 ? "▲" : "▼"} ${usdWords(d)} ${d > 0 ? "more" : "less"} than the week before`, dir: d > 0 ? "up" : "down" } }

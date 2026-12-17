@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import type { PastWeek, Sheet } from "@/lib/counter/adapters/inventory-plain"
 import { openPastWeeks, openSheet, type Loaded } from "@/lib/counter/actions/inventory-plain"
-import { usdWords, whoWords } from "@/lib/counter/inventory-plain"
+import { missingALotWords, whoWords } from "@/lib/counter/inventory-plain"
 import { HOME, useInv } from "../inventory-ui"
 import { useTabOpened } from "./lazy"
 import { PastWeekActions } from "./past-week-actions"
@@ -36,6 +36,8 @@ export function PastWeeksTab({ storeId }: { storeId: string }) {
       live = false
     }
   }, [opened, storeId, tries])
+  // A move changes which week an inventory is in: the list is read again (the page itself refreshes too).
+  const reload = () => setTries((n) => n + 1)
   if (!got) return <PastLoading />
   if (!got.ok) {
     return (
@@ -47,7 +49,7 @@ export function PastWeeksTab({ storeId }: { storeId: string }) {
   if (got.data.length === 0) return <p className="ih-lede">No finished inventory at this store yet.</p>
   return (
     <ol className="ip-past" data-fresh="">
-      {got.data.map((w, i) => (w.kind === "done" ? <DoneWeek key={w.countId} week={w} storeId={storeId} i={i} /> : <li key={`none-${w.label}`} className="ip-past__row ip-past__row--none" style={{ "--i": i } as CSSProperties}>
+      {got.data.map((w, i) => (w.kind === "done" ? <DoneWeek key={w.countId} week={w} storeId={storeId} i={i} onMoved={reload} /> : <li key={`none-${w.label}`} className="ip-past__row ip-past__row--none" style={{ "--i": i } as CSSProperties}>
         <b className="ih-t16">{w.label}</b>
         <span className="ih-t14">No inventory that week</span>
       </li>))}
@@ -55,24 +57,24 @@ export function PastWeeksTab({ storeId }: { storeId: string }) {
   )
 }
 
-function DoneWeek({ week, storeId, i }: { week: Extract<PastWeek, { kind: "done" }>; storeId: string; i: number }) {
+function DoneWeek({ week, storeId, i, onMoved }: { week: Extract<PastWeek, { kind: "done" }>; storeId: string; i: number; onMoved: () => void }) {
   const to = useInv()
   const [open, setOpen] = useState(false)
   const id = useId()
-  const lost = `${week.missing} missing a lot${week.dollars !== null && week.dollars >= 1 ? ` · about ${usdWords(week.dollars)}` : ""}`
+  const lost = missingALotWords(week.tally)
   return (
     <li className="ip-past__row" style={{ "--i": i } as CSSProperties}>
       <div className="ip-past__main">
         <b className="ih-t16">{week.label}</b>
         <span className="ih-t14">{whoWords(week.who)}</span>
-        <span className="ih-t14" data-tone={week.missing > 0 ? "bad" : undefined}>{lost}</span>
+        <span className="ih-t14" data-tone={week.tally.missing > 0 ? "bad" : undefined}>{lost}</span>
       </div>
       <div className="ip-past__btns">
         <Link className="ih-btn ih-btn--sm" href={to(`${HOME}/store/${storeId}`, { store: null, week: week.countId })}>See this week</Link>
         <button type="button" className="ih-btn ih-btn--sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           Inventory sheet
         </button>
-        <PastWeekActions countId={week.countId} storeId={storeId} weekLabel={week.label} />
+        <PastWeekActions countId={week.countId} storeId={storeId} weekLabel={week.weekEnding} onMoved={onMoved} />
       </div>
       <div id={id} className="ip-sheet" hidden={!open}>
         {open ? <SheetOpen storeId={storeId} countId={week.countId} /> : null}

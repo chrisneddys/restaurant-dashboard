@@ -269,8 +269,9 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
   const flowsRead = loadItemFlows({
     accountId,
     storeId,
-    from: { countId: prev.id, at: prev.countedAt },
-    to: { countId: cur.id, at: cur.countedAt },
+    // Cut where each stretch is cut (`flowAt`, `flowMarks`), not at a filing stamp.
+    from: { countId: prev.id, at: prev.flowAt },
+    to: { countId: cur.id, at: cur.flowAt },
     // The store's finished-count lines and logged adjustments, as To order's
     // draft already read them this request (`loadStoreRows`, one read for
     // every store): the flow picks its two inventories and its stretch out

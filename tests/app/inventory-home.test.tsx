@@ -26,6 +26,8 @@ const actions = vi.hoisted(() => ({
   openOrder: vi.fn(),
 }))
 vi.mock("@/lib/counter/actions/inventory-plain", () => actions)
+const moves = vi.hoisted(() => ({ loadMoveWeeks: vi.fn(), moveCountToWeek: vi.fn() }))
+vi.mock("@/lib/counter/actions/count", async (orig) => ({ ...(await orig<typeof import("@/lib/counter/actions/count")>()), ...moves }))
 
 import { StoreBarStores } from "@/components/counter"
 import { loading, ready, type SectionData } from "@/lib/counter/section-data"
@@ -259,6 +261,28 @@ describe("past weeks", () => {
     expect(within(rows[0] as HTMLElement).getByRole("link", { name: "See this week" }).getAttribute("href")).toBe("/dashboard/count/store/s_hw?week=c_hw_2")
     // The slot for moving an inventory to another week is there, empty, per row.
     expect(rows[0].querySelector(".ip-past__actions")?.getAttribute("data-count")).toBe("c_hw_2")
+  })
+
+  it("moves an inventory to another week, naming the week it is in by its Sunday, and reads the list again", async () => {
+    moves.loadMoveWeeks.mockResolvedValue({ ok: true, weeks: [{ startDay: "2026-11-30", endDay: "2026-12-06", label: "Sun Dec 6" }] })
+    moves.moveCountToWeek.mockResolvedValue({ ok: true, id: "c_hw_2", message: "Moved" })
+    past()
+    await waitFor(() => expect(document.querySelectorAll(".ip-past__row")).toHaveLength(3))
+    expect(actions.openPastWeeks).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(document.querySelector(".ip-past__row") as HTMLElement).getByRole("button", { name: "Move to another week" }))
+    expect(await screen.findByText("It is filed in the week ending Sun Dec 13. The numbers stay as they were counted.")).toBeTruthy()
+    expect(moves.loadMoveWeeks).toHaveBeenCalledWith("c_hw_2")
+    fireEvent.click(await screen.findByRole("button", { name: "Move to the week ending Sun Dec 6" }))
+    await waitFor(() => expect(moves.moveCountToWeek).toHaveBeenCalledWith("c_hw_2", "2026-11-30"))
+    await waitFor(() => expect(actions.openPastWeeks).toHaveBeenCalledTimes(2))
+  })
+
+  it("never says \"0 missing a lot · about $…\"", async () => {
+    actions.openPastWeeks.mockResolvedValue({ ok: true, data: [{ ...px.pastWeeks()[0], tally: { missing: 0, missingALotDollars: null } }] })
+    past()
+    await waitFor(() => expect(document.querySelectorAll(".ip-past__row")).toHaveLength(1))
+    expect(document.querySelector(".ip-past__row")?.textContent).toMatch(/0 missing a lot$|0 missing a lotSee this week/)
+    expect(document.querySelector(".ip-past__row")?.textContent).not.toMatch(/about \$/)
   })
 
   it("opens a sheet as it was entered, read only then", async () => {

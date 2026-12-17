@@ -11,8 +11,8 @@ export const HW = { id: "s_hw", name: "Hollywood", accent: "var(--ct-store-2)" }
 export const VN = { id: "s_vn", name: "Van Nuys", accent: "var(--ct-store-3)" }
 export const STORES = [GL, HW, VN]
 
-export const MARIA: WhoDid = { at: "2026-12-14T06:02:00Z", by: "Maria", minutes: 34, late: false }
-export const JOSE: WhoDid = { at: "2026-12-07T05:40:00Z", by: "Jose", minutes: 41, late: true }
+export const MARIA: WhoDid = { at: "2026-12-14T06:02:00Z", doneAt: "2026-12-14T06:02:00Z", by: "Maria", minutes: 34, late: false }
+export const JOSE: WhoDid = { at: "2026-12-07T05:40:00Z", doneAt: "2026-12-07T05:40:00Z", by: "Jose", minutes: 41, late: true }
 
 const BUNS: DisplayUnit = { noun: "buns", one: "bun", per: 1, whole: true }
 const FRIES: DisplayUnit = { noun: "lb", one: "lb", per: 1, whole: false }
@@ -44,7 +44,7 @@ export function plainWeek(rows: PlainRow[] = ROWS): PlainWeek {
     who: MARIA,
     rows,
     tally: tallyOf(rows.map((r) => r.figs)),
-    before: { missing: 2, over: 0, ok: 1, cant: 1, dollars: 15 },
+    before: { missing: 2, over: 0, ok: 1, cant: 1, missingALotDollars: 15, allMissingDollars: 15 },
   }
 }
 
@@ -55,7 +55,7 @@ export function storeHead(): StoreHead {
     week: { countId: "c_hw_2", label: "Dec 7 to Dec 13", who: MARIA, latest: true },
     older: "c_hw_1",
     newer: null,
-    last: { ...MARIA, id: "c_hw_2", storeId: HW.id },
+    last: { ...MARIA, id: "c_hw_2", storeId: HW.id, flowAt: MARIA.at },
   }
 }
 
@@ -67,7 +67,7 @@ export function homeCards(): HomeCards {
       { store: GL, last: null, week: null },
       {
         store: HW,
-        last: { ...MARIA, id: "c_hw_2", storeId: HW.id },
+        last: { ...MARIA, id: "c_hw_2", storeId: HW.id, flowAt: MARIA.at },
         week: {
           countId: week.countId, label: week.label, tally: week.tally,
           look: week.rows.filter((r) => r.figs.tag === "missing" || r.figs.tag === "over").map((r) => ({ id: r.id, name: r.name, rawName: r.rawName, hasPhoto: false, tag: r.figs.tag })),
@@ -75,8 +75,8 @@ export function homeCards(): HomeCards {
       },
       {
         store: VN,
-        last: { ...JOSE, id: "c_vn_2", storeId: VN.id },
-        week: { countId: "c_vn_2", label: "Nov 30 to Dec 6", tally: { missing: 0, over: 0, ok: 3, cant: 0, dollars: null }, look: [] },
+        last: { ...JOSE, id: "c_vn_2", storeId: VN.id, flowAt: JOSE.at },
+        week: { countId: "c_vn_2", label: "Nov 30 to Dec 6", tally: { missing: 0, over: 0, ok: 3, cant: 0, missingALotDollars: null, allMissingDollars: null }, look: [] },
       },
     ],
   }
@@ -98,9 +98,9 @@ export function itemDetail(): ItemDetail {
 
 export function pastWeeks(): PastWeek[] {
   return [
-    { kind: "done", countId: "c_hw_2", label: "Dec 7 to Dec 13", who: MARIA, missing: 1, dollars: 40 },
+    { kind: "done", countId: "c_hw_2", label: "Dec 7 to Dec 13", weekEnding: "Sun Dec 13", who: MARIA, tally: { missing: 1, missingALotDollars: 40 } },
     { kind: "none", label: "Nov 30 to Dec 6" },
-    { kind: "done", countId: "c_hw_1", label: "Nov 23 to Nov 29", who: JOSE, missing: 0, dollars: null },
+    { kind: "done", countId: "c_hw_1", label: "Nov 23 to Nov 29", weekEnding: "Sun Nov 29", who: JOSE, tally: { missing: 0, missingALotDollars: null } },
   ]
 }
 

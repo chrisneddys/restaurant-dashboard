@@ -166,6 +166,7 @@
 /* Which week the inventory is for, above the first item. Quiet in the normal
    case; the week just ended, never counted, gets the warn wash and a way out. */
 .ckn__week { display: grid; gap: 6px; margin-top: 8px; padding: 10px 12px; background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--ink) }
+.ckn__week > [role="status"] { display: grid; gap: 6px }
 .ckn__week p { margin: 0; font-size: 14px; line-height: 1.35 }
 .ckn__week .ckn__weekfor { font-weight: 700 }
 .ckn__week--late { background: var(--warn-wash); border-color: var(--warn) }

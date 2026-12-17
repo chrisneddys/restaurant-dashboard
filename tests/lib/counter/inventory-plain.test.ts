@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Layer } from "@/lib/counter/count-layers"
 import {
-  MISSING_A_LOT_SHARE, barShares, cantReason, deltaWords, displayUnit, inUnit, isLate, itemWhy, minutesTaken, plainItem, plainStatus,
+  MISSING_A_LOT_SHARE, barShares, missingALotWords, cantReason, deltaWords, displayUnit, inUnit, isLate, itemWhy, minutesTaken, plainItem, plainStatus,
   qtyWords, singular, storeAccent, storeSentence, tallyOf, typedWords, weekLabel, weekStartsBetween, whoWords, worstFirst,
   type FlowFacts, type FlowWhy, type UnitPick,
 } from "@/lib/counter/inventory-plain"
@@ -106,18 +106,37 @@ describe("a store's week", () => {
     { name: "Pickles", tag: "cant" as const, dollars: null },
   ]
   it("tallies and sorts worst first", () => {
-    expect(tallyOf(items)).toEqual({ missing: 2, over: 1, ok: 1, cant: 1, dollars: 300 })
+    expect(tallyOf(items)).toEqual({ missing: 2, over: 1, ok: 1, cant: 1, missingALotDollars: 297, allMissingDollars: 300 })
     expect(worstFirst(items).map((i) => i.name)).toEqual(["Buns", "Sauce", "Soft serve", "Pickles", "Cheese"])
   })
 
   it("says the week in one sentence", () => {
-    const t = { missing: 2, over: 1, ok: 14, cant: 0, dollars: 297 }
-    expect(storeSentence({ store: "Glendale", latest: true, tally: t, before: { ...t, dollars: 88 } })).toBe(
+    const t = { missing: 2, over: 1, ok: 14, cant: 0, missingALotDollars: 297, allMissingDollars: 320 }
+    expect(storeSentence({ store: "Glendale", latest: true, tally: t, before: { ...t, missingALotDollars: 50, allMissingDollars: 88 } })).toBe(
       "Last week at Glendale, 14 items add up, 2 are missing a lot (about $297 of food) and 1 looks over-ordered. The week before, about $88 was missing.",
     )
     expect(storeSentence({ store: "Glendale", latest: false, tally: { ...t, ok: 1, missing: 1, over: 2, cant: 3 }, before: null })).toBe(
       "That week at Glendale, 1 item adds up, 1 is missing a lot (about $297 of food) and 2 look over-ordered. 3 can't be told yet.",
     )
+  })
+
+  it("puts beside \"missing a lot\" only the dollars of the items missing a lot", () => {
+    // Every item is a little short, none a lot: $120 of food in all, nothing missing a lot.
+    const t = tallyOf([
+      { tag: "ok", dollars: 70 },
+      { tag: "over", dollars: 50 },
+    ])
+    expect(t).toMatchObject({ missing: 0, missingALotDollars: null, allMissingDollars: 120 })
+    expect(missingALotWords(t)).toBe("0 missing a lot")
+    expect(storeSentence({ store: "Glendale", latest: true, tally: t, before: null })).toContain("0 are missing a lot and")
+    expect(storeSentence({ store: "Glendale", latest: true, tally: t, before: null })).not.toMatch(/\$120/)
+    // Missing a lot: only theirs.
+    const u = tallyOf([
+      { tag: "missing", dollars: 297.2 },
+      { tag: "ok", dollars: 30 },
+    ])
+    expect(missingALotWords(u)).toBe("1 missing a lot · about $297")
+    expect(missingALotWords({ missing: 0, missingALotDollars: 120 })).toBe("0 missing a lot")
   })
 
   it("says the change from the week before", () => {
@@ -135,14 +154,34 @@ describe("weeks and who took each inventory", () => {
   })
 
   it("says who, when and how long, and marks one done after its week ended", () => {
-    // Filed in the week ending Mon Dec 14 4 am; finished Mon Dec 14 10 am.
+    // Filed in the week ending Mon Dec 14 4 am; done Mon Dec 14 10 am.
     expect(isLate("2026-12-14T05:00:00Z", "2026-12-14T18:00:00Z")).toBe(true)
     expect(isLate("2026-12-14T05:00:00Z", "2026-12-14T05:40:00Z")).toBe(false)
     expect(minutesTaken("2026-12-14T05:00:00Z", "2026-12-14T05:34:00Z")).toBe(34)
     expect(minutesTaken("2026-12-14T05:00:00Z", null)).toBeNull()
-    const said = whoWords({ at: "2026-12-14T06:02:00Z", by: "Maria", minutes: 34, late: true })
+    const said = whoWords({ at: "2026-12-14T06:02:00Z", doneAt: "2026-12-14T06:02:00Z", by: "Maria", minutes: 34, late: true })
     expect(said).toBe("Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week")
     expect(said).not.toMatch(/count/i)
+  })
+
+  it("prints when it was really done, not the filing stamp", () => {
+    // Filed to the week ending Sun Dec 13 (3:59 am Mon Dec 14 LA), really done Mon Dec 14 10:13 am LA.
+    const said = whoWords({ at: "2026-12-14T11:59:00Z", doneAt: "2026-12-14T18:13:00Z", by: "Ana", minutes: 40, late: true })
+    expect(said).toBe("Done Mon 10:13 AM by Ana · took 40 min · done late, filed to this week")
+    expect(whoWords({ at: "2026-12-14T11:59:00Z", doneAt: "2026-12-14T18:13:00Z", by: null, minutes: null, late: true }, { long: true })).toBe(
+      "Done Mon, Dec 14, 10:13 AM · done late, filed to this week",
+    )
+  })
+
+  it("leaves \"took\" out past three hours: it was left open, not counted that long", () => {
+    expect(minutesTaken("2026-12-13T20:00:00Z", "2026-12-13T23:00:00Z")).toBe(180)
+    expect(minutesTaken("2026-12-13T20:00:00Z", "2026-12-13T23:01:00Z")).toBeNull()
+    expect(minutesTaken("2026-12-10T20:00:00Z", "2026-12-13T23:00:00Z")).toBeNull()
+  })
+
+  it("an inventory done on time but sent days later is not late", () => {
+    // Counted Sun Dec 13 10 pm LA (its last line), sent Wed Dec 16: its real time is the last line.
+    expect(isLate("2026-12-14T06:00:00Z", "2026-12-14T06:00:00Z")).toBe(false)
   })
 
   it("lists every inventory week from the oldest to now, newest first", () => {

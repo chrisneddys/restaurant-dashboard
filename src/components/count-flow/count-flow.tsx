@@ -189,9 +189,12 @@ export function CountFlow({
     }
   }
   const weekBanner = week && (
-    <div className={`ckn__week${week.late ? " ckn__week--late" : ""}`} role="status">
-      <p className="ckn__weekfor">{t.weekFor(sayDay(t, week.endDay, week.endDay))}</p>
-      {week.late && <p>{t.weekLate}</p>}
+    <div className={`ckn__week${week.late ? " ckn__week--late" : ""}`}>
+      {/* Only the words are a live region: a button inside one is read out again on every change around it. */}
+      <div role="status">
+        <p className="ckn__weekfor">{t.weekFor(sayDay(t, week.endDay, week.endDay))}</p>
+        {week.late && <p>{t.weekLate}</p>}
+      </div>
       {week.switchTo && (countId === null || api.setWeek) && (
         <button type="button" className="ckc__btn ckc__btn--ghost" disabled={weekBusy} onClick={() => void switchWeek(week.switchTo!.week)}>
           {weekBusy ? t.checking : week.switchTo.week === "current" ? t.weekThis : t.weekLast(sayDay(t, week.switchTo.endDay, week.switchTo.endDay))}

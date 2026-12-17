@@ -18,6 +18,10 @@ import {
  *  - only goes out from Monday 8:00 am LA to Wednesday 4:00 am LA for the
  *    week that just ended (`sendWindow`); any other time it answers
  *    `{ skipped: "outside-window" }` without touching the database;
+ *  - skips an account that has never finished an inventory at any store
+ *    (`emailAccounts`' `finishedOnly`), so a demo or empty account never
+ *    mails the owner; an account whose stores have not done last week's
+ *    inventory still gets it, saying so;
  *  - goes at most once per account and week: each send is a JobRun of
  *    `inventory.weekly-email` with `{ accountId, week }` in its metadata, and
  *    a SUCCESS (or a RUNNING one under ten minutes old) for that pair stops
@@ -75,7 +79,8 @@ async function handle(req: NextRequest, ctx: { fromCron: boolean; accountId: str
     return NextResponse.json({ skipped: "outside-window", week: week.startDay, opens: opens.toISOString(), closes: closes.toISOString() })
   }
 
-  const [ids, runs] = await Promise.all([accounts ? Promise.resolve(accounts) : emailAccounts(), loadEmailRuns(week)])
+  // The scheduled send skips an account that has never finished an inventory (`emailAccounts`).
+  const [ids, runs] = await Promise.all([emailAccounts({ ids: accounts ?? undefined, finishedOnly: true }), loadEmailRuns(week)])
   const due = ids.filter((id) => !alreadySent(runs, id, week.startDay, now))
   if (due.length === 0) return NextResponse.json({ skipped: "already-sent", week: week.startDay })
 
