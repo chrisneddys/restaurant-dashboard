@@ -309,12 +309,19 @@ export function plainItem(flow: FlowFacts, why: FlowWhy, pick: UnitPick): PlainF
   }
 }
 
-/** The three-part bar's shares (sold, logged, left on the shelf, missing), each 0–1 of the whole. */
-export function barShares(f: Pick<PlainFigures, "sold" | "left" | "missing" | "logged">): { sold: number; logged: number; left: number; missing: number } | null {
+/**
+ * The bar's shares, in the order of the sum: sold, logged, moved to another
+ * store, left on the shelf, missing, each 0–1 of the whole. Moved out is its
+ * own part, so a store that sent stock away does not draw as mostly sold.
+ */
+export function barShares(
+  f: Pick<PlainFigures, "sold" | "left" | "missing" | "logged"> & Partial<Pick<PlainFigures, "movedOut">>,
+): { sold: number; logged: number; moved: number; left: number; missing: number } | null {
   if (f.sold === null || f.left === null || f.missing === null) return null
-  const total = f.sold + f.logged + f.left + f.missing
+  const moved = f.movedOut ?? 0
+  const total = f.sold + f.logged + moved + f.left + f.missing
   if (!(total > 0)) return null
-  return { sold: f.sold / total, logged: f.logged / total, left: f.left / total, missing: f.missing / total }
+  return { sold: f.sold / total, logged: f.logged / total, moved: moved / total, left: f.left / total, missing: f.missing / total }
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +426,11 @@ export function weekLabel(fromAt: Date | string, toAt: Date | string): string {
   const first = addDays(countDay(new Date(fromAt)), 1)
   const last = countDay(new Date(toAt))
   return first >= last ? dayOnly(last) : `${dayOnly(first)} to ${dayOnly(last)}`
+}
+
+/** The day a week closed by an inventory at `toAt` ends, as `weekLabel` prints it: "Dec 14", for "Week ending Dec 14". */
+export function weekEndLabel(toAt: Date | string): string {
+  return dayOnly(countDay(new Date(toAt)))
 }
 
 /** "Dec 7 to Dec 13" for a Monday-to-Sunday inventory week starting `weekStart`. */

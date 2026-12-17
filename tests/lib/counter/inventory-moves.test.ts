@@ -1,12 +1,17 @@
 // Moves between stores made plain: the boxes a move is entered in, how a move
-// reads, when a "this week" move happened, and "Did this move?".
-import { describe, expect, it } from "vitest"
+// reads, where a move is put at each store, and "Did this move?".
+import { describe, expect, it, vi } from "vitest"
+
+// `movesIn` is pure; its module reaches the database client as it loads.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 import {
-  HINT_EXTRA_SHARE, HINTS_PER_STORE, enteredOf, hintAsk, hintKey, hintTitle, hintsFor, moveHints, moveLayers, moveLine, moveSums, moveWhen, moveWords,
+  HINT_EXTRA_SHARE, HINTS_PER_STORE, enteredOf, hintAsk, hintKey, hintTitle, hintsFor, moveHints, moveLayers, moveLine, moveNote, moveSums, moveWords,
+  placeMove, planMove, storeStretches,
   type HintWeek, type MoveBoxes,
 } from "@/lib/counter/inventory-moves"
 import { plainItem, type DisplayUnit, type FlowFacts, type FlowWhy } from "@/lib/counter/inventory-plain"
 import type { Layer } from "@/lib/counter/count-layers"
+import { movesIn, type MoveRow } from "@/lib/counter/adapters/item-flow"
 
 const BUNS: DisplayUnit = { noun: "buns", one: "bun", per: 1, whole: true }
 const HW = { id: "s_hw", name: "Hollywood", accent: "var(--ct-store-2)" }
@@ -63,6 +68,10 @@ describe("a move as it reads", () => {
       { dir: "out", store: GL, qty: 360 },
     ])
   })
+  it("rounds to one decimal from the first move, not only once a second is added", () => {
+    expect(moveSums([{ dir: "out", store: GL, qty: 2.345 }])).toEqual([{ dir: "out", store: GL, qty: 2.3 }])
+    expect(moveSums([{ dir: "out", store: GL, qty: 2.345 }, { dir: "out", store: GL, qty: 1 }])).toEqual([{ dir: "out", store: GL, qty: 3.3 }])
+  })
 })
 
 describe("the figures, after a move", () => {
@@ -88,23 +97,88 @@ describe("the figures, after a move", () => {
   })
 })
 
-describe("when a move entered as this week or last week happened", () => {
+describe("where a move is put at each store", () => {
   const d = (s: string) => new Date(s)
   const week = { from: d("2026-12-07T05:00:00Z"), to: d("2026-12-14T05:00:00Z") }
+  const NOW = d("2026-12-17T20:00:00Z")
 
-  it("is inside the sending store's week, where the other store's week overlaps it most", () => {
+  it("is inside the sending store's week, where the other store's stretch overlaps it most", () => {
     const other = [
       { from: d("2026-11-30T04:00:00Z"), to: d("2026-12-08T04:00:00Z") },
       { from: d("2026-12-08T04:00:00Z"), to: d("2026-12-15T04:00:00Z") },
     ]
-    const at = moveWhen(week, other)
+    const { at, lands } = placeMove(week, other)
+    expect(lands).toBe(true)
     expect(at.getTime()).toBe(Date.parse("2026-12-11T04:30:00Z"))
     expect(at >= week.from && at < week.to).toBe(true)
     expect(at >= other[1].from && at < other[1].to).toBe(true)
   })
 
-  it("is the middle of the week when the other store has no week beside it", () => {
-    expect(moveWhen(week, []).toISOString()).toBe("2026-12-10T17:00:00.000Z")
+  it("is the middle of the week, and says it does not land, when the other store has nothing beside it", () => {
+    expect(placeMove(week, [])).toEqual({ at: d("2026-12-10T17:00:00.000Z"), lands: false })
+  })
+
+  // The reviewer's case: Hollywood's week Dec 1 to Dec 8; Glendale finished
+  // Nov 24 and Dec 2 and nothing since. The bread is in Glendale's open
+  // stretch, not in its closed Nov 24 to Dec 2 week (a fake 360 missing there).
+  it("goes in the receiving store's open stretch when that is where the week mostly is", () => {
+    const hollywood = [d("2026-11-24T06:00:00Z"), d("2026-12-01T06:00:00Z"), d("2026-12-08T06:00:00Z")]
+    const glendale = [d("2026-11-24T05:00:00Z"), d("2026-12-02T05:00:00Z")]
+    const placed = planMove({ when: "week", sender: hollywood, end: 2, receiver: glendale, now: NOW })!
+    expect(placed.lands).toBe(true)
+    // The middle of Dec 2 05:00 to Dec 8 06:00.
+    expect(placed.at.toISOString()).toBe("2026-12-05T05:30:00.000Z")
+    // Which stretch takes it, at each store, by the same [from, to) slice the figures use.
+    const row: MoveRow = { id: "t", fromStoreId: "s_hw", toStoreId: "s_gl", canonicalIngredientId: "rolls", qty: 360, entered: null, occurredAt: placed.at, createdAt: NOW, source: "button", createdByUser: null }
+    expect(movesIn([row], "s_hw", hollywood[1], hollywood[2]).get("rolls")?.movedOut).toBe(360)
+    expect(movesIn([row], "s_hw", hollywood[0], hollywood[1]).size).toBe(0)
+    expect(movesIn([row], "s_gl", glendale[0], glendale[1]).size).toBe(0)
+    expect(movesIn([row], "s_gl", glendale[1], NOW).get("rolls")?.movedIn).toBe(360)
+  })
+
+  it("the week before is the stretch before the one on screen", () => {
+    const hollywood = [d("2026-11-24T06:00:00Z"), d("2026-12-01T06:00:00Z"), d("2026-12-08T06:00:00Z")]
+    const glendale = [d("2026-11-24T05:00:00Z"), d("2026-12-02T05:00:00Z")]
+    const placed = planMove({ when: "before", sender: hollywood, end: 2, receiver: glendale, now: NOW })!
+    expect(placed.at >= hollywood[0] && placed.at < hollywood[1]).toBe(true)
+    expect(placed.at >= glendale[0] && placed.at < glendale[1]).toBe(true)
+    expect(planMove({ when: "before", sender: hollywood, end: 1, receiver: glendale, now: NOW })).toBeNull()
+    expect(planMove({ when: "week", sender: hollywood.slice(0, 1), end: 0, receiver: glendale, now: NOW })).toBeNull()
+  })
+
+  it("since the last inventory is now, in both stores' open stretches", () => {
+    const placed = planMove({ when: "since", sender: [d("2026-12-14T06:00:00Z")], end: 0, receiver: [d("2026-12-14T05:00:00Z")], now: NOW })
+    expect(placed).toEqual({ at: NOW, lands: true })
+    expect(planMove({ when: "since", sender: [d("2026-12-14T06:00:00Z")], end: 0, receiver: [], now: NOW })).toEqual({ at: NOW, lands: false })
+  })
+
+  it("a receiving store whose first inventory came after the week does not take it in", () => {
+    const placed = planMove({ when: "week", sender: [week.from, week.to], end: 1, receiver: [d("2026-12-15T05:00:00Z")], now: NOW })!
+    expect(placed).toEqual({ at: d("2026-12-10T17:00:00.000Z"), lands: false })
+  })
+
+  it("a stretch is [from, to): a move at the closing inventory's minute belongs to the next stretch", () => {
+    const stretches = storeStretches([week.from, week.to], NOW)
+    expect(stretches).toEqual([week, { from: week.to, to: NOW }])
+    const row: MoveRow = { id: "t", fromStoreId: "s_hw", toStoreId: "s_gl", canonicalIngredientId: "rolls", qty: 72, entered: null, occurredAt: week.to, createdAt: NOW, source: "button", createdByUser: null }
+    expect(movesIn([row], "s_hw", week.from, week.to).size).toBe(0)
+    expect(movesIn([row], "s_hw", week.to, NOW).get("rolls")?.movedOut).toBe(72)
+  })
+
+  it("the note says plainly where it shows", () => {
+    const o = { from: "Hollywood", to: "Glendale" }
+    expect(moveNote({ ...o, when: "since", lands: true, toHasInventory: true })).toBe(
+      "It goes in the next week each store finishes: moved out at Hollywood, came from Hollywood at Glendale. On hand and To order take it in now.",
+    )
+    expect(moveNote({ ...o, when: "week", lands: true, toHasInventory: true })).toBe(
+      "It shows as moved at Hollywood and as came from Hollywood at Glendale, so neither reads it as missing.",
+    )
+    expect(moveNote({ ...o, when: "since", lands: false, toHasInventory: false })).toBe(
+      "It shows as moved at Hollywood. Glendale has no inventory yet, so its first one will find this on the shelf.",
+    )
+    expect(moveNote({ ...o, when: "week", lands: false, toHasInventory: true })).toBe(
+      "It shows as moved at Hollywood. Glendale's first inventory came after that week, so it found this on the shelf.",
+    )
   })
 })
 
@@ -119,7 +193,7 @@ const rollRow = (figs: Figs, moves: HintWeek["rows"][number]["moves"] = [], boxe
   id: "rolls", name: "Potato rolls", rawName: "martins potato roll", hasPhoto: false, unit: BUNS, figs, moves, boxes,
 })
 const wk = (store: typeof HW, rows: HintWeek["rows"], from = "2026-12-07T05:00:00Z", to = "2026-12-14T05:00:00Z", weekKey = "2026-12-07"): HintWeek => ({
-  store, from: new Date(from), to: new Date(to), weekKey, rows,
+  store, countId: `c_${store.id}_${weekKey}`, from: new Date(from), to: new Date(to), weekKey, rows,
 })
 
 describe("Did this move?", () => {
@@ -127,7 +201,7 @@ describe("Did this move?", () => {
 
   it("asks when one store is missing about what the other has extra: 5 cases, inside both weeks", () => {
     const [h] = moveHints({ weeks: owner(), dismissed: new Set() })
-    expect(h).toMatchObject({ from: HW, to: GL, missing: 400, extra: 360, weekKey: "2026-12-07", key: "s_hw|s_gl|rolls|2026-12-07" })
+    expect(h).toMatchObject({ from: HW, to: GL, missing: 400, extra: 360, weekId: "c_s_hw_2026-12-07", weekKey: "2026-12-07", key: "s_hw|s_gl|rolls|2026-12-07" })
     expect(h.suggest).toEqual({ countItemId: "ci_rolls", values: [5, 0, 0], words: "5 cases", qty: 360 })
     const at = new Date(h.at)
     expect(at >= new Date("2026-12-07T05:00:00Z") && at < new Date("2026-12-14T04:30:00Z")).toBe(true)
@@ -191,5 +265,28 @@ describe("Did this move?", () => {
     expect(hints.map((h) => h.ingredientId)).toEqual(["d", "c", "b", "a"])
     expect(hintsFor(hints, "s_gl").map((h) => h.ingredientId)).toEqual(["d", "c", "b"])
     expect(hintsFor(hints, "s_vn")).toEqual([])
+  })
+
+  it("offers one store's extra once: two stores missing, one with extra, the bigger dollars asks", () => {
+    // Glendale has 360 extra; Hollywood is missing 360 ($180), Van Nuys 300 ($150).
+    const weeks = [wk(HW, [rollRow(missingFigs(360))]), wk(VN, [rollRow(missingFigs(300))]), wk(GL, [rollRow(extraFigs(360))])]
+    const hints = moveHints({ weeks, dismissed: new Set() })
+    expect(hints.map((h) => [h.from.id, h.to.id, h.suggest.words])).toEqual([["s_hw", "s_gl", "5 cases"]])
+  })
+
+  it("offers what is left of it to the next store, as what is left", () => {
+    // Glendale has 432 extra (6 cases); Hollywood takes 5 cases (360), Van Nuys the last case (72 of its 100).
+    const weeks = [wk(HW, [rollRow(missingFigs(360))]), wk(VN, [rollRow(missingFigs(100))]), wk(GL, [rollRow(extraFigs(432))])]
+    const hints = moveHints({ weeks, dismissed: new Set() })
+    expect(hints.map((h) => [h.from.id, h.extra, h.suggest.words])).toEqual([["s_hw", 432, "5 cases"], ["s_vn", 72, "1 case"]])
+  })
+
+  it("asks only when a Yes would put the move in the receiving store's latest week, the one with the extra", () => {
+    // Hollywood's week Dec 1 to Dec 8; Glendale's latest week Nov 24 to Dec 2, nothing since: a Yes would land in its open stretch.
+    const weeks = [
+      wk(HW, [rollRow(missingFigs(400))], "2026-12-01T06:00:00Z", "2026-12-08T06:00:00Z", "2026-12-01"),
+      wk(GL, [rollRow(extraFigs(360))], "2026-11-24T05:00:00Z", "2026-12-02T05:00:00Z", "2026-11-24"),
+    ]
+    expect(moveHints({ weeks, dismissed: new Set(), now: new Date("2026-12-17T20:00:00Z") })).toEqual([])
   })
 })

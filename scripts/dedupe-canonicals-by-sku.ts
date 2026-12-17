@@ -110,6 +110,7 @@ async function main() {
 
   const { prisma } = await import("../src/lib/prisma")
   const { normalizeVendorName, vendorMatchKey } = await import("../src/lib/vendor-normalize")
+  const { moveTransfersToIngredient } = await import("../src/lib/inventory/transfer-merge")
 
   // 1. Load every line item with a SKU, the invoice vendor/store, and any
   //    existing FK-linked canonical.
@@ -496,6 +497,11 @@ async function main() {
           where: { canonicalIngredientId: loserId },
           data: { canonicalIngredientId: winnerId },
         })
+
+        // Moves between stores (`onDelete: Restrict`) and the "Did this
+        // move?" No answers, winner keeping its own on a unique-key clash.
+        // The same helper mergeCanonicalIngredients uses.
+        await moveTransfersToIngredient(tx, loserId, winnerId!)
 
         await tx.canonicalIngredient.delete({ where: { id: loserId } })
         mergedInto.set(loserId, winnerId!)

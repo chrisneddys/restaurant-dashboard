@@ -445,8 +445,12 @@ export const INVENTORY_TTL = 10 * 60
  * 3: moves between stores (2026-12-17): every flow carries moved in and out,
  *    Inventory made plain's rows their moves, its week the "Did this move?"
  *    questions.
+ * 4: the same, after review: rows carry the moves since the last inventory
+ *    (`since`), a store's week what the move sheet places a move by (`plan`,
+ *    `endLabel`), a question the week it was asked about (`weekId`), the bar
+ *    a moved-out share.
  */
-export const INVENTORY_BOARD_SHAPE = 3
+export const INVENTORY_BOARD_SHAPE = 4
 
 /** A saved board's Redis key (before the environment namespace `cached` adds). */
 export const savedBoardKey = (board: string, accountId: string, version: string) =>

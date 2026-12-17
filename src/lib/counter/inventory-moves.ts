@@ -5,8 +5,10 @@ import { inUnit, num, qtyWords, typedWords, type DisplayUnit, type PlainFigures 
 /**
  * Moves between stores, made plain (owner's ask, 2026-12-17: "should also be
  * represented in the figures so they can see what and how much got moved").
- * Pure, beside `inventory-plain.ts`: how a move is shown, when a move entered
- * as "this week" or "last week" happened, and the "Did this move?" question.
+ * Pure, beside `inventory-plain.ts`: how a move is shown, where a move is put
+ * at each store (`planMove`: since the last inventory, the week on screen or
+ * the week before, the receiving store's open stretch included), and the
+ * "Did this move?" question. The sheet and the server run the same rule.
  *
  * The figures themselves are the item flow's (`counter/item-flow.ts`, the one
  * owner of short): a move is moved out at one store and moved in at the
@@ -105,13 +107,20 @@ export function moveLine(m: Pick<PlainMove, "dir" | "store" | "words" | "saidAt"
   return `${m.words} ${m.dir === "out" ? "to" : "from"} ${m.store.name} · ${day}${m.by ? `, by ${m.by}` : ""}`
 }
 
-/** Moved out and in, grouped by the store at the other end, for the sum's own lines ("Moved to Glendale 360"). */
+/** One decimal, the way every move figure is shown. */
+const tenth = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * Moved out and in, grouped by the store at the other end, for the sum's own
+ * lines ("Moved to Glendale 360"). Rounded to one decimal from the first move
+ * on, so one move and two moves read the same way.
+ */
 export function moveSums(moves: ReadonlyArray<Pick<PlainMove, "dir" | "store" | "qty">>): Array<{ dir: "out" | "in"; store: MoveStore; qty: number | null }> {
   const out: Array<{ dir: "out" | "in"; store: MoveStore; qty: number | null }> = []
   for (const m of moves) {
     const got = out.find((o) => o.dir === m.dir && o.store.id === m.store.id)
-    if (!got) out.push({ dir: m.dir, store: m.store, qty: m.qty })
-    else got.qty = got.qty === null || m.qty === null ? null : Math.round((got.qty + m.qty) * 10) / 10
+    if (!got) out.push({ dir: m.dir, store: m.store, qty: m.qty === null ? null : tenth(m.qty) })
+    else got.qty = got.qty === null || m.qty === null ? null : tenth(got.qty + m.qty)
   }
   return out.sort((a, b) => (a.dir === b.dir ? a.store.name.localeCompare(b.store.name) : a.dir === "in" ? -1 : 1))
 }
@@ -120,7 +129,12 @@ export function moveSums(moves: ReadonlyArray<Pick<PlainMove, "dir" | "store" | 
 // When a move happened
 // ---------------------------------------------------------------------------
 
-/** A stretch between two finished inventories of a store, `[from, to)`. */
+/**
+ * A stretch of one store, `[from, to)`: between two of its finished
+ * inventories (a week), or from its last one to now (its open stretch). A move
+ * at a stretch's `to` belongs to the next one, as an order or a logged loss
+ * at that minute does (`movesIn`).
+ */
 export type Stretch = { from: Date; to: Date }
 
 const overlapOf = (a: Stretch, b: Stretch): Stretch | null => {
@@ -128,22 +142,76 @@ const overlapOf = (a: Stretch, b: Stretch): Stretch | null => {
   const to = Math.min(a.to.getTime(), b.to.getTime())
   return to > from ? { from: new Date(from), to: new Date(to) } : null
 }
+const lengthOf = (s: Stretch) => s.to.getTime() - s.from.getTime()
 const middle = (s: Stretch) => new Date(Math.floor((s.from.getTime() + s.to.getTime()) / 2))
 
 /**
- * When a move entered as "this week" or "last week" happened. Nobody says the
- * hour, so it is put where it counts in the right week at both stores: the
- * middle of the part of the sending store's week (`stretch`) that the
- * receiving store's week overlaps most (`other`, its stretches). With no
- * overlap, the middle of the sending store's week. Always inside `stretch`.
+ * A store's stretches, oldest first, from its finished inventories' flow
+ * marks (oldest first, `PlainCount.flowAt`): one week between each two, then
+ * the open stretch from the last to `now`. None without an inventory.
  */
-export function moveWhen(stretch: Stretch, other: ReadonlyArray<Stretch>): Date {
+export function storeStretches(marks: ReadonlyArray<Date>, now: Date): Stretch[] {
+  const out: Stretch[] = marks.slice(1).map((to, i) => ({ from: marks[i], to }))
+  const last = marks.at(-1)
+  if (last && now.getTime() > last.getTime()) out.push({ from: last, to: now })
+  return out
+}
+
+/** When a move is put, and whether the receiving store's figures take it in. */
+export type Placed = { at: Date; lands: boolean }
+
+/**
+ * Where a move carried in the sending store's stretch `sender` is put. Nobody
+ * says the hour, so it goes in the receiving store's stretch (`receiver`, its
+ * weeks AND its open stretch, `storeStretches`) that overlaps `sender` the
+ * most, at the middle of that overlap: inside both. On a tie the older
+ * stretch wins. With no overlap (the receiving store has no inventory, or none
+ * around then) it is the middle of `sender`, and `lands` is false: the
+ * receiving store's figures never see it, and the screen says so.
+ */
+export function placeMove(sender: Stretch, receiver: ReadonlyArray<Stretch>): Placed {
   let best: Stretch | null = null
-  for (const o of other) {
-    const lap = overlapOf(stretch, o)
-    if (lap && (!best || lap.to.getTime() - lap.from.getTime() > best.to.getTime() - best.from.getTime())) best = lap
+  for (const r of receiver) {
+    const lap = overlapOf(sender, r)
+    if (lap && (!best || lengthOf(lap) > lengthOf(best))) best = lap
   }
-  return middle(best ?? stretch)
+  return best ? { at: middle(best), lands: true } : { at: middle(sender), lands: false }
+}
+
+/**
+ * When a move happened, as the sheet asks it:
+ *  - "since": since the sending store's last inventory. Put at `now`, in both
+ *    stores' open stretches: the next week either store closes takes it in,
+ *    and on hand and To order see it at once. The finished weeks, which
+ *    already counted that stock on the shelf, are left alone.
+ *  - "week": the week on screen. "before": the week before it.
+ */
+export type MoveWhen = "since" | "week" | "before"
+
+/**
+ * Where a move goes (`placeMove`), from both stores' flow marks, oldest first.
+ * `end` is the index in `sender` of the closing inventory of the week on
+ * screen. Null when the week asked for does not exist. The sheet runs this
+ * for its note and the server for the time it saves, on the same marks.
+ */
+export function planMove(o: { when: MoveWhen; sender: ReadonlyArray<Date>; end: number; receiver: ReadonlyArray<Date>; now: Date }): Placed | null {
+  if (o.when === "since") return { at: o.now, lands: o.receiver.length > 0 }
+  const close = o.when === "week" ? o.end : o.end - 1
+  if (close < 1 || close >= o.sender.length) return null
+  return placeMove({ from: o.sender[close - 1], to: o.sender[close] }, storeStretches(o.receiver, o.now))
+}
+
+/**
+ * The line under the sheet's button: where the move will show, honestly.
+ * `toHasInventory`: the receiving store has finished at least one inventory.
+ */
+export function moveNote(o: { when: MoveWhen; lands: boolean; from: string; to: string; toHasInventory: boolean }): string {
+  if (o.lands && o.when === "since") {
+    return `It goes in the next week each store finishes: moved out at ${o.from}, came from ${o.from} at ${o.to}. On hand and To order take it in now.`
+  }
+  if (o.lands) return `It shows as moved at ${o.from} and as came from ${o.from} at ${o.to}, so neither reads it as missing.`
+  if (!o.toHasInventory) return `It shows as moved at ${o.from}. ${o.to} has no inventory yet, so its first one will find this on the shelf.`
+  return `It shows as moved at ${o.from}. ${o.to}'s first inventory came after that week, so it found this on the shelf.`
 }
 
 // ---------------------------------------------------------------------------
@@ -164,6 +232,8 @@ export const HINTS_PER_STORE = 3
 /** One store's latest week, as the hint reads it. */
 export type HintWeek = {
   store: MoveStore
+  /** The week's closing inventory: what a "Yes" names as the week it is for. */
+  countId: string
   /** The week, cut where its inventories are cut (`flowAt`). */
   from: Date
   to: Date
@@ -190,19 +260,34 @@ export type MoveHint = {
   hasPhoto: boolean
   from: MoveStore
   to: MoveStore
-  /** Missing at `from`, extra at `to`, in the item's unit. */
+  /** Missing at `from`; the extra at `to` not already offered to another store's question; in the item's unit. */
   missing: number
   extra: number
   unit: DisplayUnit
   /** What "Yes" records: so many of one box. */
   suggest: { countItemId: string; values: number[]; words: string; qty: number }
-  /** When the move is put if the answer is Yes (ISO): inside both stores' weeks. */
+  /** When the move is put if the answer is Yes (ISO): inside both stores' weeks, by `placeMove`. */
   at: string
+  /** The sending store's week's closing inventory: the server checks `at` against that week. */
+  weekId: string
   weekKey: string
 }
 
 export const hintKey = (fromStoreId: string, toStoreId: string, ingredientId: string, weekKey: string) =>
   `${fromStoreId}|${toStoreId}|${ingredientId}|${weekKey}`
+
+/**
+ * Where a Yes would put the move between `a`'s week and `b`'s, by the same
+ * rule a move entered by hand follows (`placeMove`): `b`'s candidates are
+ * everything before its latest week (as one stretch: none of the weeks in it
+ * can overlap more than all of them), its latest week, and its open stretch
+ * after it. The question is only asked when that puts the move in `b`'s
+ * latest week, the one whose extra it is about. Null otherwise.
+ */
+function hintPlace(a: HintWeek, b: HintWeek, now: Date): Date | null {
+  const placed = placeMove(a, [{ from: new Date(0), to: b.from }, { from: b.from, to: b.to }, { from: b.to, to: now }])
+  return placed.lands && placed.at >= b.from && placed.at < b.to ? placed.at : null
+}
 
 /**
  * "Did this move?": for each pair of stores whose latest weeks overlap, an
@@ -215,61 +300,70 @@ export const hintKey = (fromStoreId: string, toStoreId: string, ingredientId: st
  *    boxes of the biggest box that makes at least one, else the next box;
  *  - not when a move of that item between those two stores is already in
  *    either week, nor when the question was answered No (`dismissed`, keys
- *    from `hintKey`).
+ *    from `hintKey`);
+ *  - only when a Yes would land in the receiving store's latest week
+ *    (`hintPlace`), so the move explains the extra it was asked about.
  *
  * One question per item and sending store: the receiving store with the most
- * extra. Biggest missing dollars first. A store's screen shows the first
- * `HINTS_PER_STORE` it is part of (`hintsFor`).
+ * extra left. A receiving store's extra is offered once: the sending stores
+ * are taken biggest missing dollars first, and what one question suggests is
+ * taken off that store's extra before the next one looks. A store's screen
+ * shows the first `HINTS_PER_STORE` it is part of (`hintsFor`).
  */
-export function moveHints(input: { weeks: ReadonlyArray<HintWeek>; dismissed: ReadonlySet<string> }): MoveHint[] {
-  const out: Array<MoveHint & { dollars: number }> = []
-  for (const a of input.weeks) {
-    for (const row of a.rows) {
-      const unit = row.unit
-      if (!unit || !row.boxes || row.figs.tag !== "missing" || row.figs.missing === null || !(row.figs.missing > 0)) continue
-      const smallest = Math.min(...row.boxes.layers.map((l) => l.per))
-      const missing = row.figs.missing
-      if (missing < smallest * HINT_MIN_BOXES) continue
-      let best: { b: HintWeek; extra: number; lap: Stretch } | null = null
-      for (const b of input.weeks) {
-        if (b.store.id === a.store.id) continue
-        const lap = overlapOf(a, b)
-        if (!lap) continue
-        const other = b.rows.find((r) => r.id === row.id)
-        const extra = other?.figs.extra ?? null
-        if (extra === null || extra < smallest * HINT_MIN_BOXES || extra < missing * HINT_EXTRA_SHARE) continue
-        const moved =
-          row.moves.some((m) => m.store.id === b.store.id) || (other?.moves ?? []).some((m) => m.store.id === a.store.id)
-        if (moved || input.dismissed.has(hintKey(a.store.id, b.store.id, row.id, a.weekKey))) continue
-        if (!best || extra > best.extra) best = { b, extra, lap }
-      }
-      if (!best) continue
-      const q = Math.min(missing, best.extra)
-      const layer = row.boxes.layers.find((l) => Math.floor(q / l.per + 1e-9) >= 1)
-      if (!layer) continue
-      const n = Math.floor(q / layer.per + 1e-9)
-      const values = Array.from({ length: row.boxes.size }, (_, i) => (i === layer.index ? n : 0))
-      out.push({
-        key: hintKey(a.store.id, best.b.store.id, row.id, a.weekKey),
-        ingredientId: row.id,
-        name: row.name,
-        rawName: row.rawName,
-        hasPhoto: row.hasPhoto,
-        from: a.store,
-        to: best.b.store,
-        missing,
-        extra: best.extra,
-        unit,
-        suggest: { countItemId: row.boxes.countItemId, values, words: typedWords([{ label: layer.label, qty: n }], unit), qty: inUnit(n * layer.per * unit.per, unit) },
-        at: middle(best.lap).toISOString(),
-        weekKey: a.weekKey,
-        dollars: row.figs.dollars ?? 0,
-      })
+export function moveHints(input: { weeks: ReadonlyArray<HintWeek>; dismissed: ReadonlySet<string>; now?: Date }): MoveHint[] {
+  const now = input.now ?? new Date()
+  const asks = input.weeks
+    .flatMap((a) => a.rows.map((row) => ({ a, row, dollars: row.figs.dollars ?? 0 })))
+    .sort((x, y) => y.dollars - x.dollars || x.row.name.localeCompare(y.row.name) || x.a.store.name.localeCompare(y.a.store.name))
+  /** `store|item` → the extra not yet offered to a question. */
+  const left = new Map<string, number>()
+  const out: MoveHint[] = []
+  for (const { a, row } of asks) {
+    const unit = row.unit
+    if (!unit || !row.boxes || row.figs.tag !== "missing" || row.figs.missing === null || !(row.figs.missing > 0)) continue
+    const smallest = Math.min(...row.boxes.layers.map((l) => l.per))
+    const missing = row.figs.missing
+    if (missing < smallest * HINT_MIN_BOXES) continue
+    let best: { b: HintWeek; extra: number; at: Date } | null = null
+    for (const b of input.weeks) {
+      if (b.store.id === a.store.id) continue
+      const other = b.rows.find((r) => r.id === row.id)
+      const given = other?.figs.extra ?? null
+      if (given === null) continue
+      const extra = left.get(`${b.store.id}|${row.id}`) ?? given
+      if (extra < smallest * HINT_MIN_BOXES || extra < missing * HINT_EXTRA_SHARE) continue
+      const moved =
+        row.moves.some((m) => m.store.id === b.store.id) || (other?.moves ?? []).some((m) => m.store.id === a.store.id)
+      if (moved || input.dismissed.has(hintKey(a.store.id, b.store.id, row.id, a.weekKey))) continue
+      const at = hintPlace(a, b, now)
+      if (!at) continue
+      if (!best || extra > best.extra) best = { b, extra, at }
     }
+    if (!best) continue
+    const q = Math.min(missing, best.extra)
+    const layer = row.boxes.layers.find((l) => Math.floor(q / l.per + 1e-9) >= 1)
+    if (!layer) continue
+    const n = Math.floor(q / layer.per + 1e-9)
+    left.set(`${best.b.store.id}|${row.id}`, best.extra - n * layer.per)
+    const values = Array.from({ length: row.boxes.size }, (_, i) => (i === layer.index ? n : 0))
+    out.push({
+      key: hintKey(a.store.id, best.b.store.id, row.id, a.weekKey),
+      ingredientId: row.id,
+      name: row.name,
+      rawName: row.rawName,
+      hasPhoto: row.hasPhoto,
+      from: a.store,
+      to: best.b.store,
+      missing,
+      extra: best.extra,
+      unit,
+      suggest: { countItemId: row.boxes.countItemId, values, words: typedWords([{ label: layer.label, qty: n }], unit), qty: inUnit(n * layer.per * unit.per, unit) },
+      at: best.at.toISOString(),
+      weekId: a.countId,
+      weekKey: a.weekKey,
+    })
   }
   return out
-    .sort((x, y) => y.dollars - x.dollars || x.name.localeCompare(y.name))
-    .map(({ dollars: _d, ...h }) => h)
 }
 
 /** The questions a store's screen asks: the ones it is part of, sending or receiving, at most `HINTS_PER_STORE`. */

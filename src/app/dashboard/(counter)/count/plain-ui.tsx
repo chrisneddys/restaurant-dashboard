@@ -28,24 +28,26 @@ export function PlainPill({ status }: { status: PlainStatus }) {
   )
 }
 
-type Shares = { sold: number; logged: number; left: number; missing: number }
+type Shares = { sold: number; logged: number; moved: number; left: number; missing: number }
 
 /**
  * One bar split in the order of the sum (DESIGN.md "Pictures and motion that
- * explain" 2): sold, then left on the shelf, then missing. The parts grow in
+ * explain" 2): sold, then anything moved to another store, then left on the shelf, then missing. The parts grow in
  * one after another the first time a screen's figures arrive.
  */
 export function StackBar({ shares, figs, unit, small = false }: { shares: Shares | null; figs: PlainFigures; unit: string; small?: boolean }) {
   if (!shares) return <span className={small ? "ip-bar ip-bar--sm ip-bar--none" : "ip-bar ip-bar--none"} aria-hidden="true" />
-  const said = `Sold ${num(figs.sold ?? 0)}, left ${num(figs.left ?? 0)}, missing ${num(figs.missing ?? 0)} ${unit}`
+  const moved = figs.movedOut ? `, moved to another store ${num(figs.movedOut)}` : ""
+  const said = `Sold ${num(figs.sold ?? 0)}${moved}, left ${num(figs.left ?? 0)}, missing ${num(figs.missing ?? 0)} ${unit}`
   const part = (k: keyof Shares, i: number) =>
     shares[k] > 0 ? <i key={k} data-part={k} style={{ width: `${(shares[k] * 100).toFixed(2)}%`, "--i": i } as CSSProperties} /> : null
   return (
     <span className={small ? "ip-bar ip-bar--sm" : "ip-bar"} role="img" aria-label={said}>
       {part("sold", 0)}
       {part("logged", 1)}
-      {part("left", 2)}
-      {part("missing", 3)}
+      {part("moved", 2)}
+      {part("left", 3)}
+      {part("missing", 4)}
     </span>
   )
 }
@@ -55,6 +57,7 @@ export function BarKey({ children }: { children?: ReactNode }) {
   return (
     <p className="ip-key">
       <span><i data-part="sold" />Sold</span>
+      <span><i data-part="moved" />Moved to another store</span>
       <span><i data-part="left" />Left on the shelf</span>
       <span><i data-part="missing" />Missing</span>
       {children}

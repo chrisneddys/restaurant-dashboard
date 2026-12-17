@@ -484,6 +484,32 @@ describe("moves between stores", () => {
     expect(rolls.onHandNow).toBe(172)
   })
 
+  // "Since the last inventory": put at the moment it is saved, after the last
+  // finished inventory. The open stretch (on hand now, To order) takes it in;
+  // the finished week before it, which counted that stock on the shelf, does not.
+  it("a move since the last inventory reaches on hand now, and not the finished week's missing", async () => {
+    lines = [
+      { stockCountId: "c0", canonicalIngredientId: "rolls", qtyInRecipeUnit: 200 },
+      { stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 150 },
+    ]
+    asMock(prisma.stockCountLine.findMany).mockImplementation(async (args: { where: { stockCountId: { in: string[] } } }) =>
+      lines.filter((l) => args.where.stockCountId.in.includes(l.stockCountId)),
+    )
+    bills = [bill("rolls", "2026-11-24", 2)] // 144 buns
+    sold = [{ storeId: HW, seg: 0, canceled: false, name: "Signature Double", qty: 100 }]
+    const now = new Date(CLOSE.getTime() + 2 * 86_400_000)
+    const since = move({ id: "m9", from: HW, to: GL, qty: 72, at: new Date(now.getTime() - 60_000) })
+    asMock(prisma.stockTransfer.findMany).mockResolvedValue([since])
+    // The finished week: 200 + 144 − 150 − 100 sold = 94 missing, as without the move.
+    const week = (await loadItemFlows(opts)).get("rolls")!
+    expect(week).toMatchObject({ movedOut: 0, short: 94 })
+    // The open stretch from the last inventory to now: 150 on the shelf, nothing bought or sold since, the case gone.
+    sold = []
+    const open = (await loadItemFlows({ accountId: ACCOUNT, storeId: HW, from: TO, to: { at: now } })).get("rolls")!
+    expect(open.movedOut).toBe(72)
+    expect(open).toMatchObject({ start: 150, cameIn: 0, sold: 0, onHandNow: 78 })
+  })
+
   it("never make an unknown short known", async () => {
     lines = [{ stockCountId: "c1", canonicalIngredientId: "rolls", qtyInRecipeUnit: 50 }]
     asMock(prisma.stockTransfer.findMany).mockResolvedValue([move({ id: "m1", from: GL, to: HW, qty: 144, at: new Date("2026-11-25T20:00:00Z") })])

@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import { layersFor, shelfTotal, unconverted, valuesFit } from "@/lib/counter/count-layers"
 import { loadFinished } from "@/lib/counter/adapters/inventory-plain"
-import { moveWhen, type Stretch } from "@/lib/counter/inventory-moves"
+import { planMove } from "@/lib/counter/inventory-moves"
 import { isWeekStartDay } from "@/lib/inventory/count-week"
 
 /**
@@ -15,14 +15,21 @@ import { isWeekStartDay } from "@/lib/inventory/count-week"
  * answer "Did this move?" No. Owners only. Both stores must be on the
  * caller's account (`accountId`, the tenancy boundary): one read of the two
  * stores by id and account, before anything is written. Each write is one
- * statement and one revalidate of the Inventory section (desk and phone), and
- * the inventory counter moves with it (`StockTransfer` and
+ * statement and one revalidate of the Inventory section (desk and phone),
+ * except a recorded move (below), and the inventory counter moves with it (`StockTransfer` and
  * `StockTransferDismissal` are inventory models), so every saved board is
  * rebuilt.
  *
  * The amount is entered in the item's own boxes, its CountItem layers, and
  * turned into recipe units by the inventory walk's own arithmetic
  * (`layersFor` + `shelfTotal`), so five cases is the same here as on a shelf.
+ *
+ * Recording a move is one transaction of three statements, so a fast double
+ * tap (or a retried request) saves one move, not two: it takes a lock for the
+ * user, looks for the same move by the same user in the last
+ * `SAME_MOVE_SECONDS`, and only then writes. A second one finds the first and
+ * hands back its id. No table change: the lock is Postgres' own
+ * (`pg_advisory_xact_lock`, as starting an inventory does).
  */
 
 export type MoveResult = { ok: true; id?: string } | { ok: false; error: string }
@@ -32,10 +39,12 @@ const NOT_HERE = "That store is not on this account."
 const SAME = "Pick the store it went to: it can't move to the same store."
 const NONE = "Enter how many cases or bags were moved."
 const NO_WEEK = "This store needs two finished inventories before a move can be put in a week."
+const NO_BEFORE = "There is no finished week before that one. Pick another."
+const GONE_WEEK = "That week is not on this store any more. Close this and try again."
+const STALE = "This question is out of date. Close it and look again."
 const FAILED = "That didn't save. Try again."
-/** A move's time from a "Did this move?" answer may reach back this far, no further. */
-const HINT_BACK_DAYS = 200
-const DAY_MS = 86_400_000
+/** The same move by the same person this soon after the last is the same tap twice: saved once. */
+const SAME_MOVE_SECONDS = 10
 
 async function owner(): Promise<{ userId: string; accountId: string } | string> {
   const session = await getSession()
@@ -61,38 +70,40 @@ const RecordInput = z.object({
   countItemId: z.string().min(1),
   /** One number per layer of the CountItem, as the walk takes them. */
   values: z.array(z.number().min(0).max(100_000)).min(1).max(4),
-  /** The week on screen (its closing inventory's id), or null for the latest. */
+  /** The week on screen (its closing inventory's id), or null for the latest. An id the store does not have is refused. */
   weekId: z.string().min(1).nullable(),
-  /** "this": the week on screen; "last": the one before it. */
-  when: z.enum(["this", "last"]),
+  /** "since": after the store's last inventory; "week": the week on screen; "before": the one before it (`MoveWhen`). */
+  when: z.enum(["since", "week", "before"]),
   source: z.enum(["button", "hint"]),
-  /** A "Did this move?" Yes: the time the question put inside both stores' weeks. */
+  /** A "Did this move?" Yes: the time the question put the move at. Checked to be inside that week. */
   at: z.string().datetime().optional(),
 })
 
 /**
- * When the move happened. A "Did this move?" Yes brings its own time, inside
- * both stores' weeks (checked to be in the past and not too old). Otherwise
- * it is put in the sending store's week on screen ("This week") or the one
- * before ("Last week"), where the receiving store's week overlaps it most
- * (`moveWhen`). Null when that week does not exist.
+ * When the move happened, from both stores' finished inventories (one read)
+ * by `planMove`, the same rule the sheet's note uses: "since" is now, in both
+ * stores' open stretches; a week is placed in the receiving store's stretch
+ * (a week or its open one) that overlaps it most. A "Did this move?" Yes
+ * names the sending store's week it was asked about (`weekId`) and its time:
+ * a time outside that week means the question is stale, and is refused; the
+ * time saved is the rule's, worked out here again. A string is a refusal.
  */
-async function whenOf(accountId: string, input: z.infer<typeof RecordInput>, now: Date): Promise<Date | null> {
-  if (input.source === "hint" && input.at) {
-    const at = new Date(input.at)
-    return at.getTime() <= now.getTime() && at.getTime() >= now.getTime() - HINT_BACK_DAYS * DAY_MS ? at : null
-  }
+async function whenOf(accountId: string, input: z.infer<typeof RecordInput>, now: Date): Promise<Date | string> {
   const finished = await loadFinished(accountId)
-  const stretches = (storeId: string): Array<Stretch & { id: string }> => {
-    const mine = finished.filter((c) => c.storeId === storeId).reverse()
-    return mine.slice(1).map((c, i) => ({ id: c.id, from: new Date(mine[i].flowAt), to: new Date(c.flowAt) }))
+  const marksOf = (storeId: string) => finished.filter((c) => c.storeId === storeId).reverse()
+  const own = marksOf(input.fromStoreId)
+  const end = input.weekId ? own.findIndex((c) => c.id === input.weekId) : own.length - 1
+  if (input.weekId && end < 0) return GONE_WEEK
+  const sender = own.map((c) => new Date(c.flowAt))
+  if (input.source === "hint") {
+    if (input.when !== "week" || !input.weekId || !input.at) return STALE
+    if (end < 1) return NO_WEEK
+    const at = new Date(input.at)
+    if (at < sender[end - 1] || at >= sender[end]) return STALE
   }
-  const own = stretches(input.fromStoreId)
-  if (own.length === 0) return null
-  const shown = input.weekId ? own.findIndex((s) => s.id === input.weekId) : own.length - 1
-  const i = (shown < 0 ? own.length - 1 : shown) - (input.when === "last" ? 1 : 0)
-  if (i < 0) return null
-  return moveWhen(own[i], stretches(input.toStoreId))
+  const placed = planMove({ when: input.when, sender, end, receiver: marksOf(input.toStoreId).map((c) => new Date(c.flowAt)), now })
+  if (!placed) return input.when === "before" && own.length >= 2 ? NO_BEFORE : NO_WEEK
+  return placed.at
 }
 
 /** "Moved to another store", or "Yes" to "Did this move?". */
@@ -123,22 +134,24 @@ export async function recordMove(raw: z.input<typeof RecordInput>): Promise<Move
       const typed = unconverted(layers, input.values)
       return { ok: false, error: typed ? `${typed} has no size yet, so how much moved is not known. Add the size in Sizes and list.` : NONE }
     }
-    if (!at) return { ok: false, error: NO_WEEK }
+    if (typeof at === "string") return { ok: false, error: at }
     const parts = layers.flatMap((l, i) => (input.values[i] > 0 && !l.unsized ? [{ label: l.label, qty: input.values[i] }] : []))
-    const row = await prisma.stockTransfer.create({
-      data: {
-        fromStoreId: input.fromStoreId,
-        toStoreId: input.toStoreId,
-        canonicalIngredientId: input.ingredientId,
-        qty,
-        entered: { countItemId: input.countItemId, parts },
-        occurredAt: at,
-        source: input.source,
-        createdByUserId: who.userId,
-      },
-      select: { id: true },
+    const same = { fromStoreId: input.fromStoreId, toStoreId: input.toStoreId, canonicalIngredientId: input.ingredientId, qty, createdByUserId: who.userId }
+    const row = await prisma.$transaction(async (tx) => {
+      // One at a time per person: a second tap waits here, then finds the first.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stock-transfer:${who.userId}`}))`
+      const again = await tx.stockTransfer.findFirst({
+        where: { ...same, createdAt: { gte: new Date(now.getTime() - SAME_MOVE_SECONDS * 1000) } },
+        select: { id: true },
+      })
+      if (again) return { id: again.id, saved: false }
+      const made = await tx.stockTransfer.create({
+        data: { ...same, entered: { countItemId: input.countItemId, parts }, occurredAt: at, source: input.source, createdAt: now },
+        select: { id: true },
+      })
+      return { id: made.id, saved: true }
     })
-    revalidateInventory()
+    if (row.saved) revalidateInventory()
     return { ok: true, id: row.id }
   } catch (err) {
     console.error("[inventory moves]", err)

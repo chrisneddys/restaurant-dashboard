@@ -8,6 +8,7 @@ import { getAuthScope } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import { typedCostError } from "@/lib/cost-input"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
+import { moveTransfersToIngredient } from "@/lib/inventory/transfer-merge"
 
 /**
  * Every desk page that reads a canonical ingredient or its cost: the
@@ -89,9 +90,10 @@ export async function updateCanonicalCost(input: {
 /**
  * Merge `sourceId` into `targetId`. Re-parents every table that FK's onto
  * CanonicalIngredient, then deletes the source. Target wins on unique-key
- * collisions (SKU match rules, per-store aliases). RecipeIngredient and
- * IngredientMatchDecision must both be re-parented before delete because
- * their FKs are `onDelete: Restrict` — the latter also carries the
+ * collisions (SKU match rules, per-store aliases, "Did this move?" answers).
+ * StockTransfer, RecipeIngredient and IngredientMatchDecision must all be
+ * re-parented before delete because their FKs are `onDelete: Restrict` — the
+ * last also carries the
  * match/undo audit trail, which must survive the merge intact.
  */
 export async function mergeCanonicalIngredients(input: {
@@ -190,6 +192,10 @@ export async function mergeCanonicalIngredients(input: {
       where: { canonicalIngredientId: input.sourceId },
       data: { canonicalIngredientId: input.targetId },
     })
+
+    // Moves between stores (`onDelete: Restrict`) and the "Did this move?"
+    // No answers, target winning on the answer's unique key.
+    await moveTransfersToIngredient(tx, input.sourceId, input.targetId)
 
     await tx.canonicalIngredient.delete({ where: { id: input.sourceId } })
 

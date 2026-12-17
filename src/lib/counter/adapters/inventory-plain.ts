@@ -6,7 +6,7 @@ import { layersFor, type Layer } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import {
   barShares, calendarWeekLabel, displayUnit, inUnit, isLate, minutesTaken, plainItem, qtyWords, storeAccent, tallyOf, typedWords,
-  weekLabel, weekStartsBetween, worstFirst,
+  weekEndLabel, weekLabel, weekStartsBetween, worstFirst,
   type DisplayUnit, type PlainFigures, type PlainStatus, type Tally, type UnitPick, type WhoDid,
 } from "@/lib/counter/inventory-plain"
 import { countWeekOf, countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
@@ -17,7 +17,7 @@ import {
 import { dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
-import { loadFlowWeeks, type StoreMove, type WeekItemFlow } from "./item-flow"
+import { loadFlowRead, loadFlowWeeks, movesIn, type StoreMove, type WeekItemFlow } from "./item-flow"
 import { loadWeekBoard, saved } from "./inventory-home"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { WeekBoard } from "@/lib/counter/inventory-home"
@@ -37,7 +37,8 @@ import type { WeekBoard } from "@/lib/counter/inventory-home"
  *    reads bills, orders, lines and adjustments once each for all of them.
  *  - A store's screen: the picked week and the one before it, in one
  *    `loadFlowWeeks` over three inventories: orders and bills once for the
- *    widest span, sliced into the two weeks.
+ *    widest span, sliced into the two weeks. Its moves after the store's last
+ *    inventory come from the same read (`loadFlowRead`).
  *  - On a tap only (`lib/counter/actions/inventory-plain.ts`): an item's week
  *    by week and the other stores (`loadItemDetail`: the stores, the finished
  *    inventories and the list once, ONE `loadFlowWeeks` for the store's last
@@ -51,9 +52,11 @@ import type { WeekBoard } from "@/lib/counter/inventory-home"
  *  - Moves between stores ride in the flow (`loadFlowWeeks` reads them once
  *    for the account and slices them by store and week): every figure here is
  *    after them, and each row carries its week's moves. A store's latest week
- *    also asks "Did this move?" (`moveHints`): its flow read takes in every
- *    other store's latest week too, still ONE `loadFlowWeeks`, and the
- *    questions answered No are one read beside it (`loadDismissed`).
+ *    also asks "Did this move?" (`moveHints`) from the home's saved board
+ *    (`plain-latest`, every store's latest week) and the store's own week:
+ *    it reads nothing for the other stores while that board is saved, and
+ *    when it is not, builds it once for the home too. The questions answered
+ *    No are one read beside it (`loadDismissed`).
  *  - Each is `cache()`d for the request and saved in Redis under the
  *    inventory version (`saved`), so a write anywhere in Inventory rebuilds it.
  *
@@ -105,6 +108,12 @@ export type PlainRow = {
   bar: ReturnType<typeof barShares>
   /** The week's moves to and from other stores, oldest first. */
   moves: PlainMove[]
+  /**
+   * Moves after the store's last finished inventory, oldest first: in no
+   * finished week yet (the next one takes them in), listed under the item so
+   * they can be seen and undone. Empty on the home's board.
+   */
+  since: PlainMove[]
   /** The boxes a move is entered in ("Moved to another store"). Null when it has no sized box. */
   boxes: MoveBoxes | null
 }
@@ -123,8 +132,17 @@ export type PlainWeek = {
   /** The week before's tally, for "N the week before" and the sentence. */
   before: Tally | null
   storeId: string
-  /** The week before's label, for a move entered as "Last week". Null when there is no week before. */
+  /** The week before's label, for a move put in "The week before". Null when there is no week before. */
   lastLabel: string | null
+  /** The day the week on screen ends, for "Week ending Dec 14". */
+  endLabel: string
+  /**
+   * What the move sheet needs to say where a move will show (`planMove`, the
+   * rule the server saves by): every flow mark of this store and of each other
+   * store, oldest first (ISO), and the index in `own` of the week on screen's
+   * closing inventory.
+   */
+  plan: { own: string[]; end: number; others: Record<string, string[]> }
   /** The stores a move can go to. */
   others: PlainStore[]
   /** "Did this move?": only on the store's latest week, at most `HINTS_PER_STORE`. */
@@ -287,6 +305,7 @@ function rowsOf(
   stores: ReadonlyArray<PlainStore>,
   week: Map<string, WeekItemFlow> | undefined,
   before: Map<string, WeekItemFlow> | undefined,
+  since?: ReadonlyMap<string, { list: StoreMove[] }>,
 ): PlainRow[] {
   return worstFirst(
     list.map((item) => {
@@ -294,6 +313,7 @@ function rowsOf(
       const figs = figsOf(item, flow)
       return {
         moves: plainMoves(flow?.moves, stores, item),
+        since: plainMoves(since?.get(item.id)?.list, stores, item),
         boxes: item.boxes,
         id: item.id,
         name: item.name,
@@ -470,15 +490,21 @@ const NONE_DISMISSED: Promise<ReadonlySet<string>> = Promise.resolve(new Set())
 /** Every store's latest week as the "Did this move?" rule reads it. */
 function hintWeeks(latest: ReadonlyArray<{ store: PlainStore; week: LatestStretchRow["week"] }>): HintWeek[] {
   return latest.flatMap(({ store, week }) =>
-    week ? [{ store, from: new Date(week.span.from), to: new Date(week.span.to), weekKey: week.weekKey, rows: week.rows }] : [],
+    week ? [{ store, countId: week.countId, from: new Date(week.span.from), to: new Date(week.span.to), weekKey: week.weekKey, rows: week.rows }] : [],
   )
 }
 
+/** After every mark: a store's moves since its last inventory run to here. */
+const NO_END = new Date(8.64e15)
+
 /**
  * The picked week at one store and the week before it: one flow read over
- * three inventories, sliced. On the store's latest week the same read takes
- * in every other store's latest week, for "Did this move?", with the
- * questions answered No read beside it.
+ * three inventories, sliced, with the store's moves since its last inventory
+ * from the same read. On the store's latest week, "Did this move?" from the
+ * home's saved board (`plain-latest`) with this store's own week in it, and
+ * the questions answered No read beside it: no read for any other store's
+ * figures while that board is saved (the usual way in is from the home), and
+ * the board built once, for the home as well, when it is not.
  */
 export const loadStoreWeek = cache(async (accountId: string, storeId: string, weekId: string | null): Promise<PlainWeek | null> => {
   const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
@@ -489,22 +515,26 @@ export const loadStoreWeek = cache(async (accountId: string, storeId: string, we
   if (at < 1) return null
   const latest = at === counts.length - 1
   const marks = counts.slice(Math.max(0, at - 2), at + 1)
-  const base = { stores, finished, list }
-  const others = latest ? latestAsks(base).filter((a) => a.storeId !== storeId) : []
-  const [flows, dismissed] = await Promise.all([
-    loadFlowWeeks({ accountId, asks: [{ storeId, marks: marks.map(mark) }, ...others] }),
-    others.length ? loadDismissed(accountId) : NONE_DISMISSED,
+  // A question needs another store with a week of its own.
+  const ask = latest && latestAsks({ stores, finished, list }).some((a) => a.storeId !== storeId)
+  const [read, board, dismissed] = await Promise.all([
+    loadFlowRead({ accountId, asks: [{ storeId, marks: marks.map(mark) }] }),
+    ask ? saved("plain-latest", accountId, () => loadLatestBoard(accountId)) : null,
+    ask ? loadDismissed(accountId) : NONE_DISMISSED,
   ])
-  const weeks = flows.get(storeId) ?? []
+  const weeks = read.flows.get(storeId) ?? []
   const week = weeks.at(-1)
   const before = weeks.length > 1 ? weeks.at(-2) : undefined
-  const rows = rowsOf(list, stores, week, before)
+  const since = movesIn(read.moves, storeId, new Date(counts[counts.length - 1].flowAt), NO_END)
+  const rows = rowsOf(list, stores, week, before, since)
   const end = counts[at]
   let hints: MoveHint[] = []
-  if (others.length > 0) {
-    const board = latestBoardOf(base, (id) => (id === storeId ? week : flows.get(id)?.[0]))
-    hints = hintsFor(moveHints({ weeks: hintWeeks(board.stores), dismissed }), storeId)
+  if (board) {
+    // This store's own week as just read; every other store's from the board.
+    const all = board.stores.map((s) => (s.store.id === storeId && s.week ? { ...s, week: { ...s.week, rows } } : s))
+    hints = hintsFor(moveHints({ weeks: hintWeeks(all), dismissed }), storeId)
   }
+  const own = finished.filter((c) => c.storeId === storeId).reverse()
   return {
     store: store.name,
     storeId,
@@ -512,18 +542,24 @@ export const loadStoreWeek = cache(async (accountId: string, storeId: string, we
     countId: end.id,
     label: weekLabel(counts[at - 1].at, end.at),
     lastLabel: at >= 2 ? weekLabel(counts[at - 2].at, counts[at - 1].at) : null,
+    endLabel: weekEndLabel(end.at),
     who: end,
     rows,
     tally: tallyOf(rows.map((r) => r.figs)),
     before: before ? tallyOf(rows.flatMap((r) => (r.before ? [r.before] : []))) : null,
     others: stores.filter((s) => s.id !== storeId),
     hints,
+    plan: {
+      own: own.map((c) => c.flowAt),
+      end: own.findIndex((c) => c.id === end.id),
+      others: Object.fromEntries(stores.filter((s) => s.id !== storeId).map((s) => [s.id, finished.filter((c) => c.storeId === s.id).reverse().map((c) => c.flowAt)])),
+    },
   }
 })
 
 /** The account's "Did this move?" questions, every store, from the home's board and the answered-No ones: for the weekly email. Pure. */
-export function boardHints(board: LatestBoard, dismissed: ReadonlySet<string>): MoveHint[] {
-  return moveHints({ weeks: hintWeeks(board.stores), dismissed })
+export function boardHints(board: LatestBoard, dismissed: ReadonlySet<string>, now?: Date): MoveHint[] {
+  return moveHints({ weeks: hintWeeks(board.stores), dismissed, now })
 }
 
 // ---------------------------------------------------------------------------

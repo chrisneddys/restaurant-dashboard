@@ -4,7 +4,9 @@
 // a store's latest week. No query per store and none per item.
 //
 // A fake database counts every query the three Inventory reads make: the
-// home's board, one store's screen and an item opened in place.
+// home's board, one store's screen and an item opened in place. A store's
+// latest week reads nothing for the other stores while the home's board is
+// saved: the same queries with two stores or three.
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 type Call = { op: string; args: unknown }
@@ -13,14 +15,26 @@ const calls: Call[] = []
 const DAY = 86_400_000
 const now = Date.now()
 const at = (daysAgo: number) => new Date(now - daysAgo * DAY)
-/** Two stores, three finished inventories each, a week apart. */
-const counts = [
+const STORES = [
+  { id: "s1", name: "Chris N Eddys - Hollywood", isActive: true, accountId: "a1" },
+  { id: "s2", name: "Chris N Eddys - Glendale", isActive: true, accountId: "a1" },
+  { id: "s3", name: "Chris N Eddys - Van Nuys", isActive: true, accountId: "a1" },
+]
+/** Each store's three finished inventories, a week apart. */
+const ALL_COUNTS = [
   ...[21, 14, 7].map((d, i) => ({ id: `h${i}`, storeId: "s1", countedAt: at(d) })),
   ...[20, 13, 6].map((d, i) => ({ id: `g${i}`, storeId: "s2", countedAt: at(d) })),
+  ...[19, 12, 5].map((d, i) => ({ id: `v${i}`, storeId: "s3", countedAt: at(d) })),
 ]
+/** How many stores the account has in this test: two unless it says three. */
+const world = { stores: 2 }
+const stores = () => STORES.slice(0, world.stores)
+const counts = () => ALL_COUNTS.filter((c) => stores().some((s) => s.id === c.storeId))
 const transfers = [
   // In both stores' latest week (14 to 7 days ago at Hollywood, 13 to 6 at Glendale).
   { id: "t1", fromStoreId: "s1", toStoreId: "s2", canonicalIngredientId: "rolls", qty: 360, entered: { countItemId: "ci_rolls", parts: [{ label: "Cases", qty: 5 }] }, occurredAt: at(10), createdAt: at(5), source: "button", createdByUser: { name: "Chris" } },
+  // After Hollywood's last inventory (7 days ago): since the last inventory, in no finished week.
+  { id: "t2", fromStoreId: "s1", toStoreId: "s2", canonicalIngredientId: "rolls", qty: 72, entered: { countItemId: "ci_rolls", parts: [{ label: "Cases", qty: 1 }] }, occurredAt: at(2), createdAt: at(2), source: "button", createdByUser: { name: "Chris" } },
   // Hollywood's week before (21 to 14 days ago), not its latest.
   { id: "t0", fromStoreId: "s1", toStoreId: "s2", canonicalIngredientId: "rolls", qty: 72, entered: { countItemId: "ci_rolls", parts: [{ label: "Cases", qty: 1 }] }, occurredAt: at(17), createdAt: at(12), source: "button", createdByUser: { name: "Chris" } },
 ]
@@ -28,12 +42,9 @@ const transfers = [
 function answer(model: string, method: string, args: unknown): unknown {
   switch (`${model}.${method}`) {
     case "store.findMany":
-      return [
-        { id: "s1", name: "Chris N Eddys - Hollywood", isActive: true, accountId: "a1" },
-        { id: "s2", name: "Chris N Eddys - Glendale", isActive: true, accountId: "a1" },
-      ]
+      return stores()
     case "stockCount.findMany":
-      return [...counts]
+      return counts()
         .sort((a, b) => b.countedAt.getTime() - a.countedAt.getTime())
         .map((c) => ({ ...c, startedAt: new Date(c.countedAt.getTime() - 30 * 60_000), completedAt: c.countedAt, countedByCrewMember: null, countedByUser: { name: "Owner" } }))
     case "countItem.findMany":
@@ -77,8 +88,10 @@ vi.mock("@/lib/prisma", () => ({
     return fake.db
   },
 }))
+/** What is saved in Redis, by key: empty unless a test saves the home's board first. */
+const redis = vi.hoisted(() => new Map<string, unknown>())
 vi.mock("@/lib/counter/adapters/inventory-home", () => ({
-  saved: async (_key: string, _account: string, load: () => Promise<unknown>) => load(),
+  saved: async (key: string, _account: string, load: () => Promise<unknown>) => (redis.has(key) ? redis.get(key) : load()),
   loadWeekBoard: vi.fn(),
 }))
 
@@ -92,7 +105,17 @@ const tally = () => {
 
 beforeEach(() => {
   calls.length = 0
+  redis.clear()
+  world.stores = 2
 })
+
+/** The home has been looked at: its board is saved, as `getInventoryPlainHomeSectionPromises` saves it. */
+async function homeSaved() {
+  redis.set("plain-latest", await loadLatestBoard("a1"))
+  calls.length = 0
+}
+
+const orderReads = () => calls.filter((c) => c.op === "$queryRaw").length
 
 describe("moves are read once, beside the other reads", () => {
   it("home: one moves read for every store's latest week, no question read", async () => {
@@ -110,15 +133,43 @@ describe("moves are read once, beside the other reads", () => {
     expect(rows("s2")[0].moves.map((m) => [m.id, m.dir, m.store.id])).toEqual([["t1", "in", "s1"]])
   })
 
-  it("one store's latest week: one flow read takes in the other store too, the answered-No questions read once", async () => {
+  it("one store's latest week, with the home's board saved: its own flow, the answered-No questions, nothing for the other store", async () => {
+    await homeSaved()
     const week = await loadStoreWeek("a1", "s1", null)
     const t = tally()
     expect(t.by["stockTransfer.findMany"]).toBe(1)
     expect(t.by["stockTransferDismissal.findMany"]).toBe(1)
+    // Its own orders only: one pair (items and add-ons).
+    expect(orderReads()).toBe(2)
     expect(t.total).toBe(QUERIES.storeLatest)
     expect(week!.rows[0].moves.map((m) => m.id)).toEqual(["t1"])
-    // The move a week earlier is in the week before, not this one.
     expect(week!.lastLabel).not.toBeNull()
+  })
+
+  it("one store's latest week reads the same with three stores as with two", async () => {
+    world.stores = 3
+    await homeSaved()
+    await loadStoreWeek("a1", "s1", null)
+    expect(orderReads()).toBe(2)
+    expect(tally().total).toBe(QUERIES.storeLatest)
+  })
+
+  it("one store's latest week with no board saved builds the home's board, which is then saved for the home too", async () => {
+    await loadStoreWeek("a1", "s1", null)
+    // Outside a render nothing is deduped (no React cache, no shared order read): its own read plus the whole home board.
+    expect(tally().total).toBe(QUERIES.storeLatestCold)
+  })
+
+  it("a move since the last inventory is listed on the item, and is in no finished week's figures", async () => {
+    await homeSaved()
+    const week = await loadStoreWeek("a1", "s1", null)
+    const rolls = week!.rows[0]
+    expect(rolls.since.map((m) => [m.id, m.dir, m.store.id, m.words])).toEqual([["t2", "out", "s2", "1 case"]])
+    expect(rolls.moves.map((m) => m.id)).toEqual(["t1"])
+    // Moved out in the week is t1's 360 alone.
+    expect(rolls.figs.movedOut).toBe(360)
+    // And no read for it: the flow's own moves read.
+    expect(tally().by["stockTransfer.findMany"]).toBe(1)
   })
 
   it("an older week at a store asks no question and reads no answers", async () => {
@@ -143,8 +194,11 @@ describe("moves are read once, beside the other reads", () => {
  * each; no React `cache()` dedupe, as in a server action). Before moves
  * between stores (main at 2ea46ea9) the same reads made: home 16, a store's
  * latest week 14, an older week 14, an item opened 17. Now one more each for
- * the moves, and on a store's latest week also one for the answered-No
- * questions and two for the other store's orders (its latest week, taken
- * into the same flow read for "Did this move?").
+ * the moves, and on a store's latest week one more for the answered-No
+ * questions: 16, with two stores or three, once the home's board is saved
+ * (the review of 0eca6dc2 asked that the store screen stop reading the other
+ * stores' orders; it read 18 with two stores, and one order pair more per store). With no board
+ * saved it builds the home's board (here 33, nothing deduped; in a render the
+ * account-wide reads are `cache()`d and the order reads go as one pair).
  */
-const QUERIES = { home: 17, storeLatest: 18, storeOlder: 15, item: 18 }
+const QUERIES = { home: 17, storeLatest: 16, storeLatestCold: 33, storeOlder: 15, item: 18 }

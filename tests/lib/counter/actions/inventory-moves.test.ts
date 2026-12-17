@@ -1,5 +1,6 @@
 // Moves between stores: owners only, both stores on the caller's account,
-// the walk's own box arithmetic, one write and one revalidate.
+// the walk's own box arithmetic, where the move is put at each store, a
+// double tap saved once, one write and one revalidate.
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const revalidatePath = vi.hoisted(() => vi.fn())
@@ -13,8 +14,10 @@ const db = vi.hoisted(() => ({
   store: { findMany: vi.fn() },
   countItem: { findFirst: vi.fn() },
   canonicalIngredient: { findFirst: vi.fn() },
-  stockTransfer: { create: vi.fn(), deleteMany: vi.fn() },
+  stockTransfer: { create: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
   stockTransferDismissal: { upsert: vi.fn() },
+  $executeRaw: vi.fn(),
+  $transaction: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 const finished = vi.hoisted(() => vi.fn())
@@ -36,6 +39,9 @@ beforeEach(() => {
     canonicalIngredient: { recipeUnit: "each" },
   })
   db.stockTransfer.create.mockResolvedValue({ id: "t1" })
+  db.stockTransfer.findFirst.mockResolvedValue(null)
+  db.$executeRaw.mockResolvedValue(1)
+  db.$transaction.mockImplementation(async (work: (tx: typeof db) => Promise<unknown>) => work(db))
   db.stockTransfer.deleteMany.mockResolvedValue({ count: 1 })
   db.canonicalIngredient.findFirst.mockResolvedValue({ id: "rolls" })
   db.stockTransferDismissal.upsert.mockResolvedValue({ id: "d1" })
@@ -50,7 +56,7 @@ beforeEach(() => {
 })
 
 const input = (o: Partial<Parameters<typeof recordMove>[0]> = {}): Parameters<typeof recordMove>[0] => ({
-  fromStoreId: "s_hw", toStoreId: "s_gl", ingredientId: "rolls", countItemId: "ci_rolls", values: [5, 0, 0], weekId: null, when: "this", source: "button", ...o,
+  fromStoreId: "s_hw", toStoreId: "s_gl", ingredientId: "rolls", countItemId: "ci_rolls", values: [5, 0, 0], weekId: null, when: "week", source: "button", ...o,
 })
 
 describe("recordMove", () => {
@@ -71,8 +77,8 @@ describe("recordMove", () => {
     expect(db.store.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["s_hw", "s_gl"] }, accountId: "acct-A" })
   })
 
-  it("Last week goes in the week before the one on screen", async () => {
-    await recordMove(input({ when: "last", weekId: "h3" }))
+  it("The week before goes in the week before the one on screen", async () => {
+    await recordMove(input({ when: "before", weekId: "h3" }))
     const at: Date = db.stockTransfer.create.mock.calls[0][0].data.occurredAt
     // Inside Hollywood's week before; Glendale has no inventory before Dec 7, so where they overlap is that week's last hour.
     expect(at >= new Date("2026-11-30T06:00:00Z") && at < new Date("2026-12-07T06:00:00Z")).toBe(true)
@@ -111,10 +117,68 @@ describe("recordMove", () => {
     expect(await recordMove(input())).toMatchObject({ ok: false, error: expect.stringMatching(/two finished inventories/) })
   })
 
-  it("a Did this move? Yes keeps the time it was asked with, and says where it came from", async () => {
-    await recordMove(input({ source: "hint", at: "2026-12-10T12:00:00.000Z" }))
-    expect(db.stockTransfer.create.mock.calls[0][0].data).toMatchObject({ source: "hint", occurredAt: new Date("2026-12-10T12:00:00.000Z") })
-    expect(finished).not.toHaveBeenCalled()
+  it("refuses a week the store does not have, plainly, instead of putting it in another week", async () => {
+    expect(await recordMove(input({ weekId: "g3" }))).toEqual({ ok: false, error: "That week is not on this store any more. Close this and try again." })
+    expect(await recordMove(input({ weekId: "nope", when: "since" }))).toMatchObject({ ok: false })
+    expect(db.stockTransfer.create).not.toHaveBeenCalled()
+  })
+
+  it("refuses The week before when there is none", async () => {
+    expect(await recordMove(input({ when: "before", weekId: "h2" }))).toEqual({ ok: false, error: "There is no finished week before that one. Pick another." })
+    expect(db.stockTransfer.create).not.toHaveBeenCalled()
+  })
+
+  it("Since the last inventory is now: after both stores' last inventories, in no finished week", async () => {
+    const before = Date.now()
+    await recordMove(input({ when: "since" }))
+    const at: Date = db.stockTransfer.create.mock.calls[0][0].data.occurredAt
+    expect(at.getTime()).toBeGreaterThanOrEqual(before)
+    expect(at.getTime()).toBeLessThanOrEqual(Date.now())
+    expect(at > new Date("2026-12-14T06:00:00Z")).toBe(true)
+  })
+
+  // The reviewer's case: Hollywood's week Dec 1 to Dec 8, Glendale finished Nov 24 and Dec 2 and nothing since.
+  it("puts a week's move in the receiving store's open stretch when that is where the week mostly is", async () => {
+    finished.mockResolvedValue([
+      count("h3", "s_hw", "2026-12-08T06:00:00.000Z"),
+      count("g2", "s_gl", "2026-12-02T05:00:00.000Z"),
+      count("h2", "s_hw", "2026-12-01T06:00:00.000Z"),
+      count("g1", "s_gl", "2026-11-24T05:00:00.000Z"),
+      count("h1", "s_hw", "2026-11-24T06:00:00.000Z"),
+    ])
+    await recordMove(input({ weekId: "h3" }))
+    const at: Date = db.stockTransfer.create.mock.calls[0][0].data.occurredAt
+    // Glendale's open stretch (from Dec 2 05:00), inside Hollywood's week: not Glendale's closed Nov 24 to Dec 2 week.
+    expect(at.toISOString()).toBe("2026-12-05T05:30:00.000Z")
+  })
+
+  it("a Did this move? Yes is checked against the week it was asked about, then put by the same rule", async () => {
+    await recordMove(input({ source: "hint", weekId: "h3", at: "2026-12-10T12:00:00.000Z" }))
+    const data = db.stockTransfer.create.mock.calls[0][0].data
+    expect(data.source).toBe("hint")
+    // The middle of where Hollywood's Dec 7 to Dec 14 week and Glendale's overlap.
+    expect(data.occurredAt.toISOString()).toBe("2026-12-10T17:30:00.000Z")
+  })
+
+  it("refuses a stale Did this move? Yes: a time outside the week it names, or no week named", async () => {
+    // The question named Hollywood's Dec 7 to Dec 14 week: a time in the week before it is not that question's.
+    expect(await recordMove(input({ source: "hint", weekId: "h3", at: "2026-12-03T12:00:00.000Z" }))).toEqual({ ok: false, error: "This question is out of date. Close it and look again." })
+    expect(await recordMove(input({ source: "hint", weekId: null, at: "2026-12-10T12:00:00.000Z" }))).toMatchObject({ ok: false })
+    expect(await recordMove(input({ source: "hint", weekId: "h3" }))).toMatchObject({ ok: false })
+    expect(db.stockTransfer.create).not.toHaveBeenCalled()
+  })
+
+  it("saves a double tap once: the same move by the same person seconds later hands back the first", async () => {
+    db.stockTransfer.findFirst.mockResolvedValue({ id: "t1" })
+    expect(await recordMove(input())).toEqual({ ok: true, id: "t1" })
+    expect(db.stockTransfer.create).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+    // Under the person's lock, looking for the same stores, item, amount and person in the last few seconds.
+    expect(db.$executeRaw).toHaveBeenCalledTimes(1)
+    const where = db.stockTransfer.findFirst.mock.calls[0][0].where
+    expect(where).toMatchObject({ fromStoreId: "s_hw", toStoreId: "s_gl", canonicalIngredientId: "rolls", qty: 360, createdByUserId: "u1" })
+    expect(Date.now() - where.createdAt.gte.getTime()).toBeLessThanOrEqual(11_000)
+    expect(Date.now() - where.createdAt.gte.getTime()).toBeGreaterThan(5_000)
   })
 
   it("is for owners only", async () => {

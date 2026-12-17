@@ -36,7 +36,7 @@ function figs(f: { had: number; sold: number; left: number; missing: number; dol
 }
 
 export function row(id: string, name: string, unit: DisplayUnit | null, f: PlainFigures): PlainRow {
-  return { id, name, rawName: name, hasPhoto: false, unit, figs: f, before: null, bar: barShares(f), moves: [], boxes: null }
+  return { id, name, rawName: name, hasPhoto: false, unit, figs: f, before: null, bar: barShares(f), moves: [], since: [], boxes: null }
 }
 
 const cant: PlainFigures = { ...figs({ had: 0, sold: 0, left: 0, missing: 0 }, "cant"), had: null, sold: null, left: null, missing: null, reason: "No bill for it" }

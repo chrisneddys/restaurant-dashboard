@@ -35,6 +35,8 @@ vi.mock("@/lib/prisma", () => {
       updateMany: vi.fn(),
     },
     ingredientMatchDecision: { updateMany: vi.fn() },
+    stockTransfer: { updateMany: vi.fn() },
+    stockTransferDismissal: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
   }
   prisma.$transaction = vi.fn(async (arg: unknown) =>
     typeof arg === "function"
@@ -88,6 +90,9 @@ beforeEach(() => {
   vi.mocked(prisma.canonicalIngredient.delete).mockResolvedValue(
     canonical("source") as never
   )
+  vi.mocked(prisma.stockTransfer.updateMany).mockResolvedValue({ count: 0 } as never)
+  vi.mocked(prisma.stockTransferDismissal.findMany).mockResolvedValue([] as never)
+  vi.mocked(prisma.stockTransferDismissal.updateMany).mockResolvedValue({ count: 0 } as never)
 })
 
 describe("mergeCanonicalIngredients", () => {
@@ -116,6 +121,37 @@ describe("mergeCanonicalIngredients", () => {
     const deleteOrder = vi.mocked(prisma.canonicalIngredient.delete).mock
       .invocationCallOrder[0]
     expect(updateOrder).toBeLessThan(deleteOrder)
+  })
+
+  it("moves the moves between stores to the target before deleting the source (their FK is Restrict)", async () => {
+    vi.mocked(prisma.stockTransfer.updateMany).mockResolvedValue({ count: 2 } as never)
+    await mergeCanonicalIngredients({ sourceId: "source", targetId: "target" })
+    expect(prisma.stockTransfer.updateMany).toHaveBeenCalledWith({
+      where: { canonicalIngredientId: "source" },
+      data: { canonicalIngredientId: "target" },
+    })
+    expect(vi.mocked(prisma.stockTransfer.updateMany).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(prisma.canonicalIngredient.delete).mock.invocationCallOrder[0]
+    )
+  })
+
+  it("moves the Did this move? No answers too, deleting the source's copy where the target already has the same one", async () => {
+    vi.mocked(prisma.stockTransferDismissal.findMany).mockImplementation((async ({ where }: { where: { canonicalIngredientId: string } }) =>
+      where.canonicalIngredientId === "target"
+        ? [{ fromStoreId: "s_hw", toStoreId: "s_gl", weekKey: "2026-12-07" }]
+        : [
+            { id: "d-same", fromStoreId: "s_hw", toStoreId: "s_gl", weekKey: "2026-12-07" },
+            { id: "d-other", fromStoreId: "s_hw", toStoreId: "s_gl", weekKey: "2026-11-30" },
+          ]) as never)
+    await mergeCanonicalIngredients({ sourceId: "source", targetId: "target" })
+    expect(prisma.stockTransferDismissal.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["d-same"] } } })
+    expect(prisma.stockTransferDismissal.updateMany).toHaveBeenCalledWith({
+      where: { canonicalIngredientId: "source" },
+      data: { canonicalIngredientId: "target" },
+    })
+    const order = (f: unknown) => vi.mocked(f as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]
+    expect(order(prisma.stockTransferDismissal.deleteMany)).toBeLessThan(order(prisma.stockTransferDismissal.updateMany))
+    expect(order(prisma.stockTransferDismissal.updateMany)).toBeLessThan(order(prisma.canonicalIngredient.delete))
   })
 
   it("deletes the source canonical only after all re-parenting completes", async () => {

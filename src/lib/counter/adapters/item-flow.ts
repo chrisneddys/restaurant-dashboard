@@ -325,14 +325,26 @@ export type MoveRow = {
  * by `invoice.accountId`, moves through both stores' `accountId`. A store id
  * or mark from another account reads nothing.
  */
-export async function loadFlowWeeks(opts: {
+export async function loadFlowWeeks(opts: FlowAsks): Promise<Map<string, Array<Map<string, WeekItemFlow>>>> {
+  return (await loadFlowRead(opts)).flows
+}
+
+type FlowAsks = {
   accountId: string
   asks: ReadonlyArray<{ storeId: string; marks: ReadonlyArray<Mark> }>
-}): Promise<Map<string, Array<Map<string, WeekItemFlow>>>> {
+}
+
+/**
+ * `loadFlowWeeks`, and the account's moves it read on the way (every move from
+ * the bills' start on, with no end), for a caller that also shows the moves
+ * after a store's last inventory (`movesIn` from its last mark): no second
+ * read for them.
+ */
+export async function loadFlowRead(opts: FlowAsks): Promise<{ flows: Map<string, Array<Map<string, WeekItemFlow>>>; moves: MoveRow[] }> {
   const { accountId } = opts
   const asks = opts.asks.filter((a) => a.marks.length >= 2)
   const out = new Map<string, Array<Map<string, WeekItemFlow>>>()
-  if (asks.length === 0) return out
+  if (asks.length === 0) return { flows: out, moves: [] }
   const first = new Date(Math.min(...asks.map((a) => a.marks[0].at.getTime())))
   const last = new Date(Math.max(...asks.map((a) => a.marks[a.marks.length - 1].at.getTime())))
   const storeIds = [...new Set(asks.map((a) => a.storeId))]
@@ -432,7 +444,7 @@ export async function loadFlowWeeks(opts: {
     }
     out.set(ask.storeId, weeks)
   })
-  return out
+  return { flows: out, moves: allMoves }
 }
 
 /**

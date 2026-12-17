@@ -279,7 +279,7 @@ describe("moved between stores this week", () => {
   const hint = {
     key: "s-glen|s-holly|i-ok|2026-12-07", ingredientId: "i-ok", name: "House sauce", rawName: "house sauce", hasPhoto: false,
     from: GL, to: HW, missing: 3, extra: 3, unit: { noun: "bags", one: "bag", per: 1, whole: false },
-    suggest: { countItemId: "ci", values: [3], words: "3 bags", qty: 3 }, at: "2026-12-10T12:00:00.000Z", weekKey: "2026-12-07",
+    suggest: { countItemId: "ci", values: [3], words: "3 bags", qty: 3 }, at: "2026-12-10T12:00:00.000Z", weekId: "c-glen-2", weekKey: "2026-12-07",
   }
 
   it("lists each move once, though it is in both stores' weeks", () => {

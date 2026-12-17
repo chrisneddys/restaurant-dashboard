@@ -97,7 +97,7 @@ function ItemRow({ row, i, open, onToggle, week }: { row: PlainRow; i: number; o
       </button>
       <div id={panel} className="ip-open" hidden={!open}>
         {/* Keyed by its moves: a move or an undo reads the other stores and the weeks again. */}
-        {open ? <ItemOpen key={row.moves.map((m) => m.id).join(",")} row={row} week={week} /> : null}
+        {open ? <ItemOpen key={[...row.moves, ...row.since].map((m) => m.id).join(",")} row={row} week={week} /> : null}
       </div>
     </li>
   )

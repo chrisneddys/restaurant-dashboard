@@ -232,13 +232,15 @@ export type WeeklyEmailInput = {
 
 export type WeeklyEmail = { subject: string; html: string; text: string }
 
-/** The three-part bar as table cells. Nothing when the item's shares are unknown. */
+/** The bar as table cells: sold, moved to another store, left, missing. Nothing when the item's shares are unknown. */
 function barHtml(row: PlainRow): string {
   const b = row.bar
   if (!b) return ""
   // Logged losses are old log entries (nobody logs now); they ride with "sold" so the bar stays three parts.
   const parts = [
     { share: b.sold + b.logged, color: BAR.sold },
+    // Sent to another store: its own part, so it does not read as sold.
+    { share: b.moved, color: EMAIL.ink3 },
     { share: b.left, color: BAR.left },
     { share: b.missing, color: BAR.missing },
   ].filter((p) => p.share > 0)

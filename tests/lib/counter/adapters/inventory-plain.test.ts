@@ -15,7 +15,12 @@ vi.mock("@/lib/account-stores", () => ({ getAccountStores: stores }))
 const list = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/counter/adapters/count", () => ({ countItems: list }))
 const flows = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadFlowWeeks: flows }))
+vi.mock("@/lib/counter/adapters/item-flow", () => ({
+  loadFlowWeeks: flows,
+  // The same flows, and no move on the way: a store's screen reads its moves since its last inventory from here.
+  loadFlowRead: async (o: unknown) => ({ flows: await flows(o), moves: [] }),
+  movesIn: () => new Map(),
+}))
 /** What each `saved` key was last built as: what goes to Redis for the next reader. */
 const built = vi.hoisted(() => new Map<string, unknown>())
 vi.mock("@/lib/counter/adapters/inventory-home", () => ({

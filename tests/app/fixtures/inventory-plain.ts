@@ -23,7 +23,7 @@ const figs = (f: Partial<PlainFigures> & Pick<PlainFigures, "tag">): PlainFigure
 })
 
 const row = (id: string, name: string, unit: DisplayUnit | null, f: PlainFigures, before: PlainFigures | null = null): PlainRow => ({
-  id, name, rawName: name, hasPhoto: false, unit, figs: f, before, bar: barShares(f), moves: [], boxes: null,
+  id, name, rawName: name, hasPhoto: false, unit, figs: f, before, bar: barShares(f), moves: [], since: [], boxes: null,
 })
 
 export const ROWS: PlainRow[] = [
@@ -47,8 +47,15 @@ export function plainWeek(rows: PlainRow[] = ROWS): PlainWeek {
     before: { missing: 2, over: 0, ok: 1, cant: 1, missingALotDollars: 15, allMissingDollars: 15 },
     storeId: HW.id,
     lastLabel: "Nov 30 to Dec 6",
+    endLabel: "Dec 13",
     others: [GL, VN],
     hints: [],
+    // Hollywood's flow marks; Glendale's line up with them, Van Nuys has no inventory yet.
+    plan: {
+      own: ["2026-11-30T06:00:00.000Z", "2026-12-07T06:00:00.000Z", "2026-12-14T06:00:00.000Z"],
+      end: 2,
+      others: { [GL.id]: ["2026-11-30T05:00:00.000Z", "2026-12-07T05:00:00.000Z", "2026-12-14T05:00:00.000Z"], [VN.id]: [] },
+    },
   }
 }
 
