@@ -31,34 +31,35 @@ const LEGACY_PATHS: Record<string, string> = {
   // Inventory, minus the count list and the waste log. It folded into
   // Inventory; its "Start a count" into Inventory's count walk. The
   // past-counts pages under it (`/counts`, `/counts/<id>`) still render,
-  // reached from Not accounted for. A `?store=` carries over below.
+  // reached from Inventory's home. A `?store=` carries over below.
   "/dashboard/operations/inventory": "/dashboard/count",
   "/dashboard/operations/inventory/count/new": "/dashboard/count/walk",
   "/m/operations/inventory": "/m/count",
   "/m/operations/inventory/count/new": "/m/count/walk",
-  // Inventory went from six tabs to five (2026-12-06), then from tabs to a
-  // home list (2026-12-07): `/count` is the home, and bought against sold,
-  // which was the Summary tab at `/count`, is `/count/bought` (the home page
-  // itself forwards a `?week=` or `?view=` link there). Shelf became Items and
-  // Items went with the tabs: both open the home. Count report became Missing,
-  // which kept its address as "Not accounted for". The old addresses are saved
-  // in bookmarks, so they forward, query kept.
-  "/dashboard/count/shelf": "/dashboard/count",
-  "/dashboard/count/items": "/dashboard/count",
-  "/dashboard/count/report": "/dashboard/count/missing",
-  "/m/count/shelf": "/m/count",
-  "/m/count/items": "/m/count",
-  "/m/count/report": "/m/count/missing",
   "/m/settings": "/m/more",
 }
 
-/** Where a legacy path goes, or null if it is not one. */
-function legacyTargetFor(path: string, query?: URLSearchParams): string | null {
-  // An old Items link with one item open goes to that item's sheet on Bought
-  // vs sold (`?item=` is kept with the rest of the query); without one, home.
-  const items = /^\/(dashboard|m)\/count\/items$/.exec(path)
-  if (items && query?.get("item")) return `/${items[1]}/count/bought`
+/**
+ * Inventory's retired screens (layout C, owner-picked 2026-12-17): Bought vs
+ * sold, Not accounted for, Waste, This week and To order became one screen
+ * per store, `/count/store/<id>` (To order is its `order` tab), and the older
+ * Shelf, Items and Count report addresses that forwarded to them go there
+ * too. A `?store=` opens that store's screen; without one, the home and its
+ * store cards. The rest of the old query meant something on the old screen
+ * only (a week, an item, a count, a log form), so it is not carried.
+ */
+const RETIRED_INVENTORY = /^\/(dashboard|m)\/count\/(bought|missing|waste|week|orders|report|shelf|items)$/
 
+function retiredInventoryTarget(path: string, query?: URLSearchParams): string | null {
+  const m = RETIRED_INVENTORY.exec(path)
+  if (!m) return null
+  const store = query?.get("store")
+  if (!store) return `/${m[1]}/count`
+  return `/${m[1]}/count/store/${encodeURIComponent(store)}${m[2] === "orders" ? "?tab=order" : ""}`
+}
+
+/** Where a legacy path goes, or null if it is not one. */
+function legacyTargetFor(path: string): string | null {
   const flat = LEGACY_PATHS[path]
   if (flat) return flat
 
@@ -273,7 +274,17 @@ export default withAuth(
      * `/m/chat` was retired once the phone's Counter Ask grew the thread
      * history that was the whole reason for keeping it.
      */
-    const legacy = legacyTargetFor(path, req.nextUrl.searchParams)
+    // Inventory's retired screens carry only the store, as a path, and land
+    // on the phone's own page in one hop.
+    const inventory = retiredInventoryTarget(path, req.nextUrl.searchParams)
+    if (inventory) {
+      const onPhone = isPhone && !preferDesktop && inventory.startsWith("/dashboard")
+      const [to, q] = inventory.split("?")
+      const target = onPhone ? (mobilePathFor(to) ?? to) : to
+      return NextResponse.redirect(new URL(q ? `${target}?${q}` : target, req.url))
+    }
+
+    const legacy = legacyTargetFor(path)
     if (legacy) {
       const destination = new URL(legacy, req.url)
       // The path-derived store wins; all other filters survive the redirect.

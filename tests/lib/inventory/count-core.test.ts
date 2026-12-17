@@ -9,7 +9,7 @@ const db = vi.hoisted(() => {
   const d = {
     $executeRaw: vi.fn(),
     $transaction: vi.fn(),
-    stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    stockCount: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     countItem: { findFirst: vi.fn(), findMany: vi.fn() },
     stockCountLine: { findUnique: vi.fn(), findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   }
@@ -24,7 +24,8 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   runningOnHandFromContext: vi.fn(() => ({ baseAt: null, onHand: 0 })),
 }))
 
-import { changeOpen, changeSentCount, closeCount, countDoneThisWeek, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
+import { MOVE_NOT_FINISHED, MOVE_OUT_OF_ORDER, MOVE_WEEK_FUTURE, MOVE_WEEK_NOT_OVER, MOVE_WEEK_TAKEN, changeOpen, changeSentCount, closeCount, countDoneThisWeek, fileCount, moveFinishedCount, openCount, saveCountStop, weekDoneView } from "@/lib/inventory/count-core"
+import { countWeekFrom } from "@/lib/inventory/count-week"
 import { APPLIED_KEY, CHANGE_KEY, capChanges, appliedAfter, appliedTo, readApplied, readChanges, type CountChange } from "@/lib/inventory/count-changes"
 import { loadStoreInventoryContext } from "@/lib/inventory/store-inventory-context"
 
@@ -190,6 +191,234 @@ describe("one count a week for each store", () => {
     expect(await countDoneThisWeek({ accountId: "acc1", storeId: "s1" })).toMatchObject({ id: "done1", by: "Levon Gambaryan" })
     weekDone = { ...done, countedByCrewMember: null }
     expect((await countDoneThisWeek({ accountId: "acc1", storeId: "s1" }))?.by).toBe("Owner")
+  })
+})
+
+/**
+ * A week stays open until someone counts it. Mon 14 Dec 2026, 10:13 am in Los
+ * Angeles (18:13 UTC): the week ending Sun 13 Dec ran to 12:00 UTC that day.
+ */
+describe("a late count fills in the week that was never counted", () => {
+  const monLate = new Date("2026-12-14T18:13:00Z")
+  const lastWeek = { gte: new Date("2026-12-07T12:00:00Z"), lt: new Date("2026-12-14T12:00:00Z") }
+  const thisWeek = { gte: new Date("2026-12-14T12:00:00Z"), lt: new Date("2026-12-21T12:00:00Z") }
+  const stamp = new Date("2026-12-14T11:59:00Z")
+  const doneRow = { id: "d", countedAt: new Date("2026-12-13T20:00:00Z"), countedByCrewMember: null, countedByUser: { name: "Owner" } }
+  /** Which weeks hold a finished count. */
+  const weeks = (has: { last?: boolean; this?: boolean }) =>
+    db.stockCount.findFirst.mockImplementation(async (args: { where: { status?: string; countedAt?: { gte: Date } } }) => {
+      if (args.where.status !== "COMPLETED") return open(args)
+      const gte = args.where.countedAt?.gte.getTime()
+      if (gte === lastWeek.gte.getTime()) return has.last ? doneRow : null
+      if (gte === thisWeek.gte.getTime()) return has.this ? doneRow : null
+      return null
+    })
+
+  it("opens Monday's count for last week, stamped a minute before it ended", async () => {
+    weeks({})
+    db.stockCount.create.mockResolvedValue({ id: "late1" })
+    expect(await openCount({ storeId: "s1", accountId: "acc1", userId: "u1" }, monLate)).toEqual({ id: "late1", created: true })
+    expect(db.stockCount.create.mock.calls[0][0].data.countedAt).toEqual(stamp)
+    const asked = db.stockCount.findFirst.mock.calls.map((c) => c[0].where).filter((w) => w.status === "COMPLETED").map((w) => w.countedAt)
+    expect(asked).toContainEqual(lastWeek)
+    expect(asked).toContainEqual(thisWeek)
+  })
+
+  it("opens it for this week when the counter says so", async () => {
+    weeks({})
+    db.stockCount.create.mockResolvedValue({ id: "now1" })
+    await openCount({ storeId: "s1", accountId: "acc1", userId: "u1", choice: "current" }, monLate)
+    expect(db.stockCount.create.mock.calls[0][0].data.countedAt).toEqual(monLate)
+  })
+
+  it("after last week is filled in, the store can still count this week", async () => {
+    weeks({ last: true })
+    db.stockCount.create.mockResolvedValue({ id: "now2" })
+    expect(await openCount({ storeId: "s1", accountId: "acc1", userId: "u1" }, monLate)).toEqual({ id: "now2", created: true })
+    expect(db.stockCount.create.mock.calls[0][0].data.countedAt).toEqual(monLate)
+  })
+
+  it("still refuses a second count for a week that is in", async () => {
+    weeks({ last: true, this: true })
+    expect(await openCount({ storeId: "s1", accountId: "acc1", userId: "u1" }, monLate)).toEqual({ weekDone: true })
+    expect(db.stockCount.create).not.toHaveBeenCalled()
+  })
+
+  it("on Thursday opens this week's count whatever happened last week", async () => {
+    weeks({})
+    db.stockCount.create.mockResolvedValue({ id: "thu" })
+    const thu = new Date("2026-12-17T18:00:00Z")
+    await openCount({ storeId: "s1", accountId: "acc1", userId: "u1", choice: "previous" }, thu)
+    expect(db.stockCount.create.mock.calls[0][0].data.countedAt).toEqual(thu)
+  })
+
+  it("the finish keeps the stamp, not the time of the last item, and judges last week", async () => {
+    weeks({})
+    open.mockResolvedValue({ id: "late1", storeId: "s1", status: "IN_PROGRESS", countedAt: stamp, _count: { lines: 4 } })
+    db.stockCountLine.findFirst.mockResolvedValue({ updatedAt: new Date("2026-12-14T19:40:00Z") })
+    db.stockCount.updateMany.mockResolvedValue({ count: 1 })
+    expect(await closeCount({ accountId: "acc1" }, "late1")).toEqual({ ok: true, id: "late1" })
+    const flip = db.stockCount.updateMany.mock.calls[0][0]
+    expect(flip.data.countedAt).toEqual(stamp)
+    expect(flip.data.completedAt).toBeInstanceOf(Date)
+    const judged = db.stockCount.findFirst.mock.calls.map((c) => c[0].where).filter((w) => w.status === "COMPLETED")
+    expect(judged.every((w) => w.countedAt.gte.getTime() === lastWeek.gte.getTime())).toBe(true)
+  })
+
+  it("the finish refuses a late count when last week was filled in meanwhile", async () => {
+    weeks({ last: true })
+    open.mockResolvedValue({ id: "late2", storeId: "s1", status: "IN_PROGRESS", countedAt: stamp, _count: { lines: 4 } })
+    expect(await closeCount({ accountId: "acc1" }, "late2")).toEqual({ ok: false, error: "This week's inventory for this store is already in. The next one opens Monday." })
+    expect(db.stockCount.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("switches an open count to this week and back, under the store's lock", async () => {
+    weeks({})
+    open.mockResolvedValue({ id: "k1", storeId: "s1", status: "IN_PROGRESS" })
+    db.stockCount.updateMany.mockResolvedValue({ count: 1 })
+    const now = await fileCount({ accountId: "acc1" }, "k1", "current", monLate)
+    expect(now).toEqual({ ok: true, id: "k1", week: { endDay: "2026-12-20", late: false, switchTo: { week: "previous", endDay: "2026-12-13" } } })
+    expect(db.stockCount.updateMany.mock.calls[0][0]).toEqual({ where: { id: "k1", status: "IN_PROGRESS" }, data: { countedAt: monLate } })
+    expect(db.$executeRaw.mock.calls[0][1]).toBe("stock-count:s1")
+    const back = await fileCount({ accountId: "acc1" }, "k1", "previous", monLate)
+    expect(back).toMatchObject({ ok: true, week: { endDay: "2026-12-13", late: true } })
+    expect(db.stockCount.updateMany.mock.calls[1][0].data).toEqual({ countedAt: stamp })
+  })
+
+  it("will not switch a count that is already sent", async () => {
+    open.mockResolvedValue({ id: "k1", storeId: "s1", status: "COMPLETED" })
+    expect(await fileCount({ accountId: "acc1" }, "k1", "current", monLate)).toEqual({ ok: false, error: "This inventory is already finished" })
+  })
+})
+
+describe("moving a finished count to another week", () => {
+  const now = new Date("2026-12-17T18:00:00Z")
+  const lastWeek = countWeekFrom("2026-12-07")
+  const finishedMon = new Date("2026-12-14T19:40:00Z")
+  type Where = { id?: unknown; status?: string; completedAt?: { lt?: Date; gt?: Date } }
+  /** The count, the week's other count (`other`), and the store's counts just before and after this one by when they were sent. */
+  const count = (over: Record<string, unknown> = {}, near: { before?: Date; after?: Date } = {}) =>
+    db.stockCount.findFirst.mockImplementation(async (args: { where: Where }) => {
+      const w = args.where
+      if (typeof w.id === "string" && !("status" in w)) return { id: "k1", storeId: "s1", status: "COMPLETED", countedAt: finishedMon, completedAt: finishedMon, ...over }
+      if (typeof w.id === "string") return { countedAt: finishedMon, completedAt: finishedMon, ...over }
+      if (w.completedAt?.lt) return near.before ? { countedAt: near.before } : null
+      if (w.completedAt?.gt) return near.after ? { countedAt: near.after } : null
+      return (over.other as unknown) ?? null
+    })
+
+  it("moves Monday's count into the week before, a minute before its end", async () => {
+    count()
+    db.stockCount.update.mockResolvedValue({})
+    const r = await moveFinishedCount({ accountId: "acc1" }, "k1", lastWeek, now)
+    expect(r).toEqual({ ok: true, id: "k1", storeId: "s1", changed: true })
+    expect(db.stockCount.update.mock.calls[0][0]).toEqual({ where: { id: "k1" }, data: { countedAt: new Date("2026-12-14T11:59:00Z") } })
+    // Reached through the account, and the other week's count and the neighbours looked for through it too.
+    const wheres = db.stockCount.findFirst.mock.calls.map((c) => c[0].where)
+    expect(wheres[0]).toEqual({ id: "k1", store: { accountId: "acc1" } })
+    expect(wheres).toContainEqual(expect.objectContaining({ storeId: "s1", store: { accountId: "acc1" }, status: "COMPLETED", id: { not: "k1" }, countedAt: { gte: lastWeek.start, lt: lastWeek.end } }))
+    expect(wheres).toContainEqual({ storeId: "s1", store: { accountId: "acc1" }, status: "COMPLETED", id: { not: "k1" }, completedAt: { lt: finishedMon } })
+    expect(wheres).toContainEqual({ storeId: "s1", store: { accountId: "acc1" }, status: "COMPLETED", id: { not: "k1" }, completedAt: { gt: finishedMon } })
+    expect(db.$executeRaw.mock.calls[0][1]).toBe("stock-count:s1")
+  })
+
+  it("takes the real finish when the count moves back into the week it was finished in", async () => {
+    count({ countedAt: new Date("2026-12-14T11:59:00Z") })
+    db.stockCount.update.mockResolvedValue({})
+    const thisWeek = countWeekFrom("2026-12-14")
+    await moveFinishedCount({ accountId: "acc1" }, "k1", thisWeek, now)
+    expect(db.stockCount.update.mock.calls[0][0].data).toEqual({ countedAt: finishedMon })
+  })
+
+  it("never stamps the future: refuses this week for a count not finished in it", async () => {
+    const lastThu = new Date("2026-12-10T19:00:00Z")
+    count({ countedAt: lastThu, completedAt: lastThu })
+    const r = await moveFinishedCount({ accountId: "acc1" }, "k1", countWeekFrom("2026-12-14"), now)
+    expect(r).toEqual({ ok: false, error: MOVE_WEEK_NOT_OVER })
+    expect(db.stockCount.update).not.toHaveBeenCalled()
+  })
+
+  it("refuses a move that would put it before the inventory before it, or after the one after it", async () => {
+    count({}, { before: new Date("2026-12-07T05:00:00Z") })
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", countWeekFrom("2026-11-23"), now)).toEqual({ ok: false, error: MOVE_OUT_OF_ORDER })
+    count({ countedAt: new Date("2026-11-24T19:00:00Z"), completedAt: new Date("2026-11-24T19:00:00Z") }, { after: new Date("2026-12-07T05:00:00Z") })
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", lastWeek, now)).toEqual({ ok: false, error: MOVE_OUT_OF_ORDER })
+    expect(db.stockCount.update).not.toHaveBeenCalled()
+    expect(MOVE_OUT_OF_ORDER).not.toMatch(/count/i)
+    expect(MOVE_WEEK_NOT_OVER).not.toMatch(/count/i)
+  })
+
+  it("refuses a week that already has one", async () => {
+    count({ other: { id: "k0" } })
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", lastWeek, now)).toEqual({ ok: false, error: MOVE_WEEK_TAKEN })
+    expect(db.stockCount.update).not.toHaveBeenCalled()
+  })
+
+  it("refuses a week that has not begun, before reading anything", async () => {
+    const next = countWeekFrom("2026-12-21")
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", next, now)).toEqual({ ok: false, error: MOVE_WEEK_FUTURE })
+    expect(db.stockCount.findFirst).not.toHaveBeenCalled()
+  })
+
+  it("refuses a count that is not finished, or not on the account", async () => {
+    count({ status: "IN_PROGRESS" })
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", lastWeek, now)).toEqual({ ok: false, error: MOVE_NOT_FINISHED })
+    db.stockCount.findFirst.mockResolvedValue(null)
+    expect(await moveFinishedCount({ accountId: "acc1" }, "k1", lastWeek, now)).toEqual({ ok: false, error: "That inventory isn't on your account" })
+  })
+})
+
+/**
+ * Which week a finish files to, from what was read under the lock and the
+ * last item saved (`finishStamp`).
+ */
+describe("the week a finish files to", () => {
+  const stamp = new Date("2026-12-14T11:59:00Z") // the week ending Sun 13 Dec
+  const lastWeekGte = new Date("2026-12-07T12:00:00Z").getTime()
+  const finish = async (row: Record<string, unknown>, lastItem: Date, sent: Date, lastWeekIn = false) => {
+    vi.useFakeTimers({ now: sent, toFake: ["Date"] })
+    try {
+      db.stockCount.findFirst.mockImplementation(async (args: { where: { status?: string; countedAt?: { gte: Date } } }) => {
+        if (args.where.status === "COMPLETED") return lastWeekIn && args.where.countedAt?.gte.getTime() === lastWeekGte ? { id: "d", countedAt: stamp, countedByCrewMember: null, countedByUser: null } : null
+        return { id: "k9", storeId: "s1", status: "IN_PROGRESS", _count: { lines: 4 }, ...row }
+      })
+      db.stockCountLine.findFirst.mockResolvedValue({ updatedAt: lastItem })
+      db.stockCount.updateMany.mockResolvedValue({ count: 1 })
+      const r = await closeCount({ accountId: "acc1" }, "k9")
+      return { r, countedAt: db.stockCount.updateMany.mock.calls[0]?.[0].data.countedAt as Date | undefined }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it("keeps a late filing stamp while the last item was saved before Wednesday 4:00 am", async () => {
+    const { countedAt } = await finish({ countedAt: stamp }, new Date("2026-12-16T11:00:00Z"), new Date("2026-12-16T11:05:00Z"))
+    expect(countedAt).toEqual(stamp)
+  })
+
+  it("drops a stale filing stamp: last item saved after the late window closed is that time's week", async () => {
+    // Filed Monday to last week, left open, finished Thursday.
+    const lastItem = new Date("2026-12-17T20:00:00Z")
+    const { r, countedAt } = await finish({ countedAt: stamp }, lastItem, new Date("2026-12-17T20:05:00Z"))
+    expect(r).toEqual({ ok: true, id: "k9" })
+    expect(countedAt).toEqual(lastItem)
+  })
+
+  it("files a count started Sunday night and finished after the turnover to the week it was started in", async () => {
+    // Started Sun 13 Dec 10 pm LA, last item Mon 14 Dec 5:30 am LA; last week never counted.
+    const lastItem = new Date("2026-12-14T13:30:00Z")
+    const { countedAt } = await finish({ countedAt: new Date("2026-12-14T06:00:00Z"), startedAt: new Date("2026-12-14T06:00:00Z") }, lastItem, new Date("2026-12-14T13:35:00Z"))
+    expect(countedAt).toEqual(stamp)
+  })
+
+  it("but not when that week already has its inventory, nor after the late window", async () => {
+    const lastItem = new Date("2026-12-14T13:30:00Z")
+    const started = { countedAt: new Date("2026-12-14T06:00:00Z"), startedAt: new Date("2026-12-14T06:00:00Z") }
+    expect((await finish(started, lastItem, new Date("2026-12-14T13:35:00Z"), true)).countedAt).toEqual(lastItem)
+    vi.clearAllMocks()
+    // Started last Sunday, finished Thursday: this week's, by its last item.
+    const thu = new Date("2026-12-17T20:00:00Z")
+    expect((await finish(started, thu, new Date("2026-12-17T20:05:00Z"))).countedAt).toEqual(thu)
   })
 })
 

@@ -1,11 +1,23 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { doneAtOf, flowMarks } from "@/lib/inventory/count-week"
 
-/** A finished count: which one, and when. */
-export type FinishedCount = { id: string; countedAt: Date }
+/**
+ * A finished count: which one, when (`countedAt`, the week it is in), and
+ * where its stretch of orders, bills and logged losses is cut (`flowAt`,
+ * `flowMarks`: when it was really done for a count carrying a filing stamp).
+ */
+export type FinishedCount = { id: string; countedAt: Date; flowAt: Date }
 
-type Row = FinishedCount & { storeId: string }
+type Row = { id: string; countedAt: Date; storeId: string; completedAt?: Date | null; lastLineAt?: Date | null }
+
+/** The flow marks of one store's newest counts (newest first in, newest first out). */
+export function withFlowAt(rows: ReadonlyArray<Pick<Row, "id" | "countedAt" | "completedAt" | "lastLineAt">>): FinishedCount[] {
+  const oldest = [...rows].reverse()
+  const marks = flowMarks(oldest.map((r) => ({ countedAt: r.countedAt, doneAt: doneAtOf({ countedAt: r.countedAt, completedAt: r.completedAt ?? null, lastLineAt: r.lastLineAt ?? null }) })))
+  return oldest.map((r, i) => ({ id: r.id, countedAt: r.countedAt, flowAt: marks[i] })).reverse()
+}
 
 /**
  * A store's newest finished inventories, newest first: up to two.
@@ -28,7 +40,7 @@ export function newestFinishedCounts(accountId: string, storeId: string): Promis
     storeIds: [storeId],
     storeOf: (r: Row) => r.storeId,
     load: (ids: string[]) => (ids.length === 1 ? readOne(accountId, ids[0]!) : readMany(accountId, ids)),
-  }).then((rows) => rows.map((r) => ({ id: r.id, countedAt: r.countedAt })))
+  }).then(withFlowAt)
 }
 
 /** One store: the query `latestTwoCounts` always ran, the store's id carried back. */
@@ -38,17 +50,18 @@ export function readOne(accountId: string, storeId: string): Promise<Row[]> {
       where: { storeId, store: { accountId }, status: "COMPLETED" },
       orderBy: { countedAt: "desc" },
       take: 2,
-      select: { id: true, countedAt: true },
+      select: { id: true, countedAt: true, completedAt: true, lines: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 } },
     })
-    .then((rows) => rows.map((r) => ({ ...r, storeId })))
+    .then((rows) => rows.map((r) => ({ id: r.id, countedAt: r.countedAt, completedAt: r.completedAt, lastLineAt: r.lines?.[0]?.updatedAt ?? null, storeId })))
 }
 
 /** Several stores: the same newest two of each, in one read, newest first within a store. */
 export function readMany(accountId: string, storeIds: string[]): Promise<Row[]> {
   return prisma.$queryRaw<Row[]>(Prisma.sql`
-    SELECT "id", "storeId", "countedAt"
+    SELECT t."id", t."storeId", t."countedAt", t."completedAt",
+           (SELECT MAX(l."updatedAt") FROM "StockCountLine" l WHERE l."stockCountId" = t."id") AS "lastLineAt"
     FROM (
-      SELECT c."id", c."storeId", c."countedAt",
+      SELECT c."id", c."storeId", c."countedAt", c."completedAt",
              ROW_NUMBER() OVER (PARTITION BY c."storeId" ORDER BY c."countedAt" DESC) AS rn
       FROM "StockCount" c
       JOIN "Store" s ON s."id" = c."storeId"
@@ -57,5 +70,5 @@ export function readMany(accountId: string, storeIds: string[]): Promise<Row[]> 
         AND c."status" = 'COMPLETED'
     ) t
     WHERE t.rn <= 2
-    ORDER BY "storeId", "countedAt" DESC`)
+    ORDER BY t."storeId", t."countedAt" DESC`)
 }

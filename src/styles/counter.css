@@ -312,6 +312,19 @@
   --ct-heat-3: light-dark(oklch(45.5% 0.027 45), oklch(68% 0.027 45));
   --ct-heat-4: light-dark(oklch(29.5% 0.020 45), oklch(86% 0.020 45));
 
+  /* Each store's own colour on Inventory (owner-picked layout C, 2026-12-17):
+     its card on the home screen, the banner of its own screen, its chip in
+     the switcher and its edge beside the same item at the other stores. The
+     store's name is always written beside it, so the colour only helps a
+     reader keep track; it never carries data. Stores take them in name order
+     (`storeAccent` in lib/counter/inventory-plain.ts). `on-store` is the text
+     drawn on any of the three: near-white on the light theme's deep tones,
+     near-black on the dark theme's bright ones, each clearing 4.5:1. */
+  --ct-store-1:  light-dark(oklch(53% 0.090 195), oklch(84% 0.100 195));
+  --ct-store-2:  light-dark(oklch(48% 0.170 30),  oklch(74% 0.130 25));
+  --ct-store-3:  light-dark(oklch(36% 0.130 295), oklch(64% 0.140 295));
+  --ct-on-store: light-dark(oklch(98.6% 0.004 66), oklch(19% 0.008 66));
+
   /* type scale, fixed px, ratio ~1.16 */
   --ct-t-micro: 10px;
   --ct-t-cap:   11.5px;

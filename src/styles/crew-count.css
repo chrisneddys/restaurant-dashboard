@@ -163,6 +163,15 @@
 .ckn--owner :is(.ckn__change, .ckn__row, .ckn__box, .ckn__tab, .ckn__find input, .ckn__savedbar, .ckn__savedbar button, .ckn__was, .ckn__why button, .ckn__photo, .ckn__stepper button, .ckn__stepper input, .ckn__chips button, .ckc__btn, .ckb__alldone) { border-radius: 8px }
 .ckn--owner .ckn__bar { border-radius: 5px }
 .ckn--owner h1 { font-family: var(--display); margin: 0; font-size: 26px; line-height: 1.1 }
+/* Which week the inventory is for, above the first item. Quiet in the normal
+   case; the week just ended, never counted, gets the warn wash and a way out. */
+.ckn__week { display: grid; gap: 6px; margin-top: 8px; padding: 10px 12px; background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--ink) }
+.ckn__week > [role="status"] { display: grid; gap: 6px }
+.ckn__week p { margin: 0; font-size: 14px; line-height: 1.35 }
+.ckn__week .ckn__weekfor { font-weight: 700 }
+.ckn__week--late { background: var(--warn-wash); border-color: var(--warn) }
+.ckn__week .ckc__btn { min-height: 44px; font-size: 14px }
+.ckn--owner .ckn__week { border-radius: 8px }
 .ckn__switch { font-size: 13px; color: var(--ink-2); text-decoration: underline; align-self: flex-start }
 .ckn__after { display: grid; gap: 8px; width: 100%; margin-top: 8px }
 .ckn__after .ckc__btn { text-decoration: none }

@@ -19,6 +19,8 @@ import type {
   CountSessionSections,
 } from "@/lib/counter/adapters/stock-counts"
 import { useCountEntry } from "@/lib/counter/use-count-entry"
+import { MoveCountButton } from "@/components/counter/move-count-button"
+import { ButtonRow } from "@/components/counter/ui"
 
 /**
  * One count session — `P.countsession`.
@@ -162,9 +164,12 @@ const ASK_SUGGESTIONS = [
 export function CounterCountSessionClient({
   title,
   sections,
+  canMove = false,
 }: {
   title: string
   sections: SectionSources<CountSessionSections>
+  /** An owner, who can move a finished count to another week. */
+  canMove?: boolean
 }) {
   usePageChrome({ leaf: title, askSuggestions: ASK_SUGGESTIONS })
 
@@ -181,6 +186,11 @@ export function CounterCountSessionClient({
               {h.sub}
             </Note>
             <Strip cells={h.cells} />
+            {canMove && h.move ? (
+              <ButtonRow>
+                <MoveCountButton countId={h.move.countId} storeId={h.move.storeId} weekLabel={h.move.weekLabel} />
+              </ButtonRow>
+            ) : null}
           </>
         )}
       </Section>

@@ -1,5 +1,6 @@
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-// Inventory home adapter — what the home list and its five screens load.
+// Inventory home adapter — the boards the home list's screens loaded; This week
+// and To order still feed Inventory made plain.
 //
 // 1. This week: a store's inventory is finished, entered and not sent, or not
 //    started, with how many of the list's items it holds and the one before.
@@ -35,7 +36,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => storeRows)
 import { prisma } from "@/lib/prisma"
 import { plainName } from "@/lib/counter/plain-names"
 import {
-  getInventoryHomeSectionPromises, loadMissingBoard, loadOrderBoard, loadWasteBoard, loadWeekBoard,
+  loadMissingBoard, loadOrderBoard, loadWasteBoard, loadWeekBoard,
 } from "@/lib/counter/adapters/inventory-home"
 import { rowCantTellSay, missingLine, rowWorking } from "@/lib/counter/inventory-home"
 
@@ -165,8 +166,8 @@ describe("to order", () => {
 })
 
 describe("not accounted for", () => {
-  const FROM = { id: "hw_prev", countedAt: new Date("2026-11-30T17:00:00Z") }
-  const TO = { id: "hw_cur", countedAt: new Date("2026-12-07T17:41:00Z") }
+  const FROM = { id: "hw_prev", countedAt: new Date("2026-11-30T17:00:00Z"), flowAt: new Date("2026-11-30T17:00:00Z") }
+  const TO = { id: "hw_cur", countedAt: new Date("2026-12-07T17:41:00Z"), flowAt: new Date("2026-12-07T17:41:00Z") }
   const NOT_MEASURED = { factor: 1, measuredAt: null, spread: null, note: null }
   const MEASURED = new Date("2026-12-01T00:00:00Z")
   /** A loaded flow, worked out by the one function that owns short, as `loadItemFlows` does. */
@@ -338,11 +339,10 @@ describe("tenancy", () => {
     }
   })
 
-  it("an account with no stores gets empty sections, not another account's", async () => {
+  it("an account with no stores gets no board, not another account's", async () => {
     stores = []
-    const sections = getInventoryHomeSectionPromises({ accountId: "acc_none" })
-    const all = await Promise.all(Object.values(sections))
-    expect(all.map((s) => s.status)).toEqual(["empty", "empty", "empty", "empty", "empty"])
+    const all = await Promise.all([loadWeekBoard("acc_none", NOW), loadOrderBoard("acc_none"), loadMissingBoard("acc_none"), loadWasteBoard("acc_none")])
+    expect(all).toEqual([null, null, null, null])
     expect(draft.loadStoreDraft).not.toHaveBeenCalled()
     expect(pair.latestTwoCounts).not.toHaveBeenCalled()
     expect(flow.loadItemFlows).not.toHaveBeenCalled()

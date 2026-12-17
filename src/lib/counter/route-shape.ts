@@ -117,16 +117,17 @@ export function hasWindow(pathname: string): boolean {
 }
 
 /**
- * Inventory's home and the five screens it opens carry their own store bar,
- * just above the phone's tab bar (owner-approved 2026-12-07). On those the
- * phone shell leaves its top bar off: its store button would be a second
- * control for the same `?store=`, and those pages have no date range and their
- * own back arrow in the head. So does the one-item page (2026-12-09), which
+ * Inventory's home and each store's screen (layout C, 2026-12-17) pick the
+ * store themselves: the home is a card per store, a store's screen has its
+ * own chips and the store's name always in view. On those the phone shell
+ * leaves its top bar off: its store button would be a second control for the
+ * same choice, and those pages have no date range and their own back arrow in
+ * the head. So does the one-item page (2026-12-09), which
  * is drawn as the item sheet is. Sizes & list is not scoped by a store at
  * all and has its own back arrow, so it drops the top bar too (#377). The
  * inventory walk keeps the shell's bar.
  */
-const STORE_BAR_ROUTES = /^\/m\/count(\/(week|orders|waste|bought|missing|setup|item\/[^/]+))?\/?$/
+const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|item\/[^/]+|store\/[^/]+))?\/?$/
 
 export function hasStoreBar(pathname: string): boolean {
   return STORE_BAR_ROUTES.test(pathname)

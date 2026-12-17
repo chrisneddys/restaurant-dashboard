@@ -48,6 +48,26 @@ function NamesArrived({ stores, children }: { stores: Promise<SwitchableStore[]>
 }
 
 /**
+ * One store's short name by its id, from the same list, for an outline that
+ * names the store before its figures (Inventory's store screen: the name is
+ * always on screen). Null until the list lands or when the id is not on it.
+ */
+export function StoreNamed({ id, children }: { id: string; children: (name: string | null) => ReactNode }) {
+  const stores = use(StoresContext)
+  if (!stores) return <>{children(null)}</>
+  return (
+    <Suspense fallback={children(null)}>
+      <NameArrived stores={stores} id={id}>{children}</NameArrived>
+    </Suspense>
+  )
+}
+
+function NameArrived({ stores, id, children }: { stores: Promise<SwitchableStore[]>; id: string; children: (name: string | null) => ReactNode }) {
+  const s = use(stores).find((x) => x.id === id)
+  return <>{children(s ? shortStoreName(s.name) : null)}</>
+}
+
+/**
  * A figure that is not a number yet: what is shown, and what a screen reader
  * hears in its place ("can't tell yet"). `mark: "cant"` draws the same "can't
  * tell" mark the home list's tag carries (three empty bars in a dashed box)

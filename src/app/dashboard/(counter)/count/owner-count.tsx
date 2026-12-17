@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
 import { countBoxes, countName, countPhoto, type CrewCountView } from "@/lib/checks/count-view"
-import { changeCountItem, finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
+import { changeCountItem, finishCount, loadCountView, saveCountItem, setCountWeek, startCount } from "@/lib/counter/actions/count"
 import type { WalkData } from "@/lib/counter/adapters/count"
 import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
@@ -36,6 +36,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
     () => ({
       storeName: data.store.name,
       weekDone: data.weekDone,
+      week: data.week,
       countId: data.weekDone ? null : (data.count?.id ?? null),
       items: data.items.map((it) => ({
         id: it.id,
@@ -52,10 +53,10 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
 
   const api = useMemo<CountApi>(
     () => ({
-      save: async ({ countId, countItemId, values, was, requestId, unanswered }) => {
+      save: async ({ countId, countItemId, values, was, requestId, unanswered, week }) => {
         let id = countId
         if (!id) {
-          const opened = await startCount(storeId)
+          const opened = await startCount(storeId, week ?? null)
           if (!opened.ok || !opened.id) {
             const error = opened.ok ? "That didn't save. Try again." : opened.error
             return { ok: false, error, weekDone: error === WEEK_DONE, signedOut: error === SIGNED_OUT }
@@ -81,6 +82,11 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         if (r.ok) return { ok: true }
         return { ok: false, error: r.error, closed: r.error === CHANGE_CLOSED, signedOut: r.error === SIGNED_OUT, moved: r.error === COUNT_MOVED }
       },
+      setWeek: async (countId, week) => {
+        const r = await setCountWeek(countId, week)
+        if (r.ok) return r
+        return { ok: false, error: r.error, closed: r.error === COUNT_CLOSED, weekDone: r.error === WEEK_DONE, signedOut: r.error === SIGNED_OUT }
+      },
     }),
     [storeId],
   )
@@ -89,8 +95,8 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
 
   const after: ReactNode = (
     <div className="ckn__after">
-      <Link className="ckc__btn" href={href(`/dashboard/count/orders?store=${storeId}`)}>See what to order next</Link>
-      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/missing?store=${storeId}`)}>Where food went</Link>
+      <Link className="ckc__btn" href={href(`/dashboard/count/store/${storeId}?tab=order`)}>See what to order next</Link>
+      <Link className="ckc__btn ckc__btn--ghost" href={href(`/dashboard/count/store/${storeId}`)}>How it adds up</Link>
     </div>
   )
 

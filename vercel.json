@@ -25,6 +25,9 @@
     },
     "src/app/api/cron/retention/route.ts": {
       "maxDuration": 60
+    },
+    "src/app/api/cron/inventory-email/route.ts": {
+      "maxDuration": 60
     }
   },
   "env": {

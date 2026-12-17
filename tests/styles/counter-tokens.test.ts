@@ -678,3 +678,33 @@ describe.each(THEMES)("usage source colours — %s", (theme) => {
     }
   })
 })
+
+/**
+ * Inventory's store colours (`--ct-store-1…3`) and the text drawn on them
+ * (`--ct-on-store`). A store's name sits on its own colour in a banner, a
+ * card head and a picked chip, so the name must read on each in both themes;
+ * and the three stores sit side by side as cards and chips, so no two may be
+ * mistaken for each other, to normal vision or under a colour-vision model.
+ */
+describe.each(THEMES)("store colours — %s", (theme) => {
+  const STORES = ["--ct-store-1", "--ct-store-2", "--ct-store-3"]
+
+  it("the store's name on its own colour clears 4.5:1", () => {
+    const t = parseTokens(CSS, theme)
+    const on = colorOf(t, "--ct-on-store")
+    for (const n of STORES) expect(wcagContrast(colorOf(t, n), on), n).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(["normal", "protanopia", "deuteranopia", "tritanopia"] as const)("every pair is told apart (%s)", (vision) => {
+    const t = parseTokens(CSS, theme)
+    const de = differenceCiede2000()
+    const c = STORES.map((n) => DEFICIENCIES[vision](colorOf(t, n)))
+    for (let i = 0; i < c.length; i++)
+      for (let j = i + 1; j < c.length; j++) expect(de(c[i], c[j]), `${STORES[i]} vs ${STORES[j]}`).toBeGreaterThanOrEqual(10)
+  })
+
+  it("each stands off the card it sits on", () => {
+    const t = parseTokens(CSS, theme)
+    for (const n of STORES) expect(wcagContrast(colorOf(t, n), colorOf(t, "--ct-surface")), n).toBeGreaterThanOrEqual(3)
+  })
+})

@@ -15,7 +15,9 @@ import {
   storedAreasFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { WEEK_DONE, changeSentCount, closeCount, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { WEEK_DONE, changeSentCount, closeCount, fileCount, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
+import { countWeekFrom, isWeekStartDay, moveCandidates, moveSpan, type CountWeekPick, type CountWeekView } from "@/lib/inventory/count-week"
+import { dayLabel } from "@/lib/checks/time"
 import { loadCrewCount, type CrewCountView } from "@/lib/checks/count"
 import { OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { THROWN_OUT_REASON_IDS, type AdjustmentReason } from "@/lib/counter/waste-reasons"
@@ -68,12 +70,19 @@ function revalidateCount() {
 // The count
 // ---------------------------------------------------------------------------
 
-/** Opens this week's count for a store, or picks up the one already open. */
-export async function startCount(storeId: string): Promise<ActionResult> {
+const WeekPick = z.enum(["previous", "current"]).nullish()
+
+/**
+ * Opens the week's count for a store, or picks up the one already open.
+ * `week` is the counter's pick from the banner at the start of the walk
+ * ("No, this is for this week"); left out, the rule decides
+ * (`countTargetWeek`).
+ */
+export async function startCount(storeId: string, week?: CountWeekPick | null): Promise<ActionResult> {
   try {
     const store = await requireOwnerStore(storeId)
     const owner = await requireOwner()
-    const r = await openCount({ storeId: store.id, accountId: owner.accountId, userId: owner.id })
+    const r = await openCount({ storeId: store.id, accountId: owner.accountId, userId: owner.id, choice: WeekPick.parse(week) ?? null })
     if ("weekDone" in r) return { ok: false, error: WEEK_DONE }
     if (r.created) revalidateCount()
     return { ok: true, id: r.id }
@@ -144,6 +153,105 @@ export async function finishCount(countId: string): Promise<ActionResult> {
   } catch (err) {
     return fail(err)
   }
+}
+
+/**
+ * Files the open count to the week just ended or to this week: the banner's
+ * "No, this is for this week" and back (`fileCount`). Answers the week the
+ * count is now for, which is the rule's when there is no choice to make.
+ * Nothing re-reads: the walk keeps its own state, as with a save.
+ */
+export async function setCountWeek(
+  countId: string,
+  week: CountWeekPick,
+): Promise<{ ok: true; week: CountWeekView } | { ok: false; error: string }> {
+  try {
+    const owner = await requireOwner()
+    const pick = z.enum(["previous", "current"]).parse(week)
+    const r = await fileCount({ accountId: owner.accountId }, z.string().min(1).parse(countId), pick)
+    return r.ok ? { ok: true, week: r.week } : r
+  } catch (err) {
+    const r = fail(err)
+    return { ok: false, error: r.ok ? "" : r.error }
+  }
+}
+
+/** A week a finished count can be moved to, for `MoveCountButton`. */
+export type MoveWeek = { startDay: string; endDay: string; label: string }
+
+const MoveInput = z.object({
+  countId: z.string().min(1),
+  weekStartDay: z.string().refine(isWeekStartDay, "Pick a week"),
+})
+
+/**
+ * Moves a finished count to another week (owners only): a late count filed
+ * by the clock to the week after the one it counted, or the reverse. Refused
+ * when the store already has a finished count in that week or the week has
+ * not begun (`moveFinishedCount`). Its `countedAt` becomes its real finish if
+ * that is in the week, else one minute before the week ends; quantities are
+ * not touched. One revalidate: the count section, desk and phone.
+ */
+export async function moveCountToWeek(countId: string, weekStartDay: string): Promise<ActionResult> {
+  try {
+    const owner = await requireOwner()
+    const v = MoveInput.parse({ countId, weekStartDay })
+    const week = countWeekFrom(v.weekStartDay)
+    const r = await moveFinishedCount({ accountId: owner.accountId }, v.countId, week)
+    if (!r.ok) return r
+    if (r.changed) revalidateCount()
+    return { ok: true, id: r.id, message: `Moved to the week ending ${dayLabel(week.endDay)}` }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+/**
+ * The weeks a finished count can be moved to: this week and the three before
+ * it that have no finished count at that store and that the move rule allows
+ * (`moveCandidates` over `moveTarget`, the rule `moveFinishedCount` checks
+ * again under the store's lock), so the dialog never offers a week the
+ * server would refuse. Through the account. For a `MoveCountButton` not
+ * handed its weeks.
+ */
+export async function loadMoveWeeks(countId: string): Promise<{ ok: true; weeks: MoveWeek[] } | { ok: false; error: string }> {
+  try {
+    const owner = await requireOwner()
+    const count = await prisma.stockCount.findFirst({
+      where: { id: z.string().min(1).parse(countId), store: { accountId: owner.accountId }, status: "COMPLETED" },
+      select: { id: true, storeId: true, countedAt: true, completedAt: true },
+    })
+    if (!count) return { ok: false, error: REFUSALS.notYours }
+    return { ok: true, weeks: await moveWeeksFor(owner.accountId, count) }
+  } catch (err) {
+    const r = fail(err)
+    return { ok: false, error: r.ok ? "" : r.error }
+  }
+}
+
+/**
+ * The candidate weeks for one finished count, newest first. Three reads side
+ * by side: the store's finished counts over those four weeks, and the counts
+ * just before and after this one (`moveNeighbours`).
+ */
+async function moveWeeksFor(
+  accountId: string,
+  count: { id: string; storeId: string; countedAt: Date; completedAt: Date | null },
+  now = new Date(),
+): Promise<MoveWeek[]> {
+  const span = moveSpan(now)
+  const [taken, near] = await Promise.all([
+    prisma.stockCount.findMany({
+      where: { storeId: count.storeId, store: { accountId }, status: "COMPLETED", countedAt: { gte: span[span.length - 1].start, lt: span[0].end } },
+      select: { countedAt: true },
+    }),
+    moveNeighbours(prisma, { accountId }, { id: count.id, storeId: count.storeId, realAt: count.completedAt ?? count.countedAt }),
+  ])
+  return moveCandidates(now, taken.map((t) => t.countedAt), { completedAt: count.completedAt, ...near }).map((w) => ({
+    startDay: w.startDay,
+    endDay: w.endDay,
+    label: dayLabel(w.endDay),
+  }))
 }
 
 /**

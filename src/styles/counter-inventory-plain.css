@@ -1,0 +1,205 @@
+/* src/styles/counter-inventory-plain.css
+ *
+ * Inventory made plain (owner-picked layout C, 2026-12-17): the store cards on
+ * the home, one store's screen (banner, chips, filter tiles, the list worst
+ * first, an item opened in place) and Past weeks. Every colour is a Counter
+ * token; the store colours are `--ct-store-*` with `--ct-on-store` on them,
+ * passed in as `--c` by the page (`storeAccent`). Nothing here declares one.
+ *
+ * Type is Inventory's five sizes (`counter-inventory-home.css`). Motion, CSS
+ * only, on `--ct-dur-*` tokens that reduced motion sets to 0: blocks fade and
+ * rise, bars grow from the left in the order of the sum, the ring draws once,
+ * an opened item fades in. Only transform and opacity move, and nothing moves
+ * a box's size: an opened item takes its space at once.
+ */
+
+/* ---------- store cards (home) ---------- */
+.ip-cards{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+.ip-card{display:flex;flex-direction:column;gap:.625rem;padding:1rem;border-radius:var(--r);min-height:15.5rem;
+  background:var(--c,var(--ink-3));color:var(--ct-on-store);text-decoration:none}
+.ip-card--loading{background:var(--chrome);color:var(--ink)}
+.ip-card__top{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem}
+.ip-card__name{font-family:var(--display);font-size:1.625rem;line-height:1.1;font-weight:700}
+.ip-card__cap{font-family:var(--mono);font-size:.75rem;line-height:1.4;opacity:.9}
+.ip-card__trio{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.ip-card__trio > span{display:flex;flex-direction:column;font-size:.75rem;font-family:var(--mono)}
+.ip-card__trio b{font-family:inherit;font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.ip-card__look{display:flex;flex-direction:column;gap:.375rem}
+.ip-card__lookcap{font-family:var(--mono);font-size:.75rem;opacity:.9}
+.ip-card__item{display:flex;align-items:center;gap:.5rem;font-size:.875rem}
+.ip-card__item .ih-img{width:2rem;height:2rem}
+.ip-card__go{margin-top:auto;font-weight:600}
+
+.ip-ring{flex:none;width:2.875rem;height:2.875rem;position:relative;display:grid;place-items:center}
+.ip-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ip-ring__track{fill:none;stroke:currentColor;opacity:.3}
+.ip-ring__arc{fill:none;stroke:currentColor}
+.ip-ring b{position:relative;font-size:.875rem;font-weight:700}
+
+/* ---------- one store: head ---------- */
+.ip-head{display:flex;flex-direction:column;gap:.5rem}
+.ip-chips{display:flex;gap:.5rem;flex-wrap:wrap;min-height:2.75rem}
+.ip-chip{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .875rem;border-radius:var(--r-sm);
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font-size:.875rem;text-decoration:none}
+.ip-chip[aria-current="page"]{background:var(--c);border-color:var(--c);color:var(--ct-on-store);font-weight:600}
+.ip-sk--chip{width:6rem;height:2.75rem}
+.ip-banner{display:flex;flex-direction:column;gap:.25rem;padding:1rem;border-radius:var(--r);min-height:7.5rem;
+  background:var(--c,var(--chrome));color:var(--ct-on-store)}
+.ip-banner--loading{background:var(--chrome);color:var(--ink)}
+.ip-banner__name{font-family:var(--display);font-size:1.625rem;line-height:1.15;font-weight:700}
+.ip-banner__cap{font-family:var(--mono);font-size:.75rem;line-height:1.4}
+.ip-step{display:flex;align-items:center;gap:.25rem}
+.ip-step__btn{display:inline-grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:var(--r-sm);
+  font-size:1.25rem;color:inherit;text-decoration:none}
+.ip-step__btn[aria-disabled="true"]{opacity:.35}
+
+/* ---------- How it adds up ---------- */
+.ip-adds{display:flex;flex-direction:column;gap:.75rem}
+.ip-say{font-size:1rem;line-height:1.45;max-width:46rem}
+.ip-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.ip-tile{display:flex;flex-direction:column;align-items:flex-start;gap:.125rem;padding:.75rem;min-height:5.25rem;text-align:left;
+  border-radius:var(--r);border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.ip-tile b{font-size:1.25rem;font-weight:700}
+.ip-tile span{font-size:.875rem}
+.ip-tile small{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.ip-tile[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.ip-tile[data-status="missing"] b{color:var(--bad)}
+.ip-tile[data-status="over"] b{color:var(--signal-ink)}
+.ip-tile[data-status="ok"] b{color:var(--good)}
+.ip-tile[data-status="cant"] b{color:var(--ink-3)}
+@container ih (max-width: 40rem){ .ip-tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+.ip-key{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-family:var(--mono);font-size:.75rem;color:var(--ink-2)}
+.ip-key > span{display:inline-flex;align-items:center;gap:.375rem}
+.ip-key i{display:inline-block;width:.75rem;height:.5rem;border-radius:2px}
+
+.ip-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-radius:var(--r);
+  border:1px solid var(--line);background:var(--surface)}
+.ip-item + .ip-item{border-top:1px solid var(--line)}
+.ip-item__btn{display:grid;width:100%;align-items:center;gap:.375rem .75rem;padding:.75rem;text-align:left;background:none;border:0;cursor:pointer;
+  grid-template-columns:auto minmax(9rem,1.2fr) minmax(8rem,2fr) auto;
+  grid-template-areas:"img name bar pill" "img nums nums nums"}
+.ip-item__btn > .ih-img{grid-area:img}
+.ip-item__name{grid-area:name;display:flex;flex-direction:column;min-width:0}
+.ip-item__name b{font-size:1rem}
+.ip-item__name small{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.ip-item__btn > .ip-bar,.ip-item__why{grid-area:bar}
+.ip-item__why{font-size:.875rem;color:var(--ink-2)}
+.ip-item__btn > .ip-pill{grid-area:pill;justify-self:end}
+.ip-item__nums{grid-area:nums;display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline}
+@container ih (max-width: 40rem){
+  .ip-item__btn{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"img name pill" "img bar bar" "img nums nums"}
+}
+.ip-item[data-open] > .ip-item__btn{background:var(--chrome)}
+
+.ip-pill{display:inline-flex;align-items:center;gap:.25rem;padding:.125rem .5rem;border-radius:var(--r-sm);white-space:nowrap;
+  font-family:var(--mono);font-size:.75rem;font-weight:600}
+.ip-pill svg{width:.875rem;height:.875rem}
+.ip-pill[data-status="missing"]{background:var(--bad-wash);color:var(--bad)}
+.ip-pill[data-status="over"]{background:var(--signal-wash);color:var(--signal-ink)}
+.ip-pill[data-status="ok"]{background:var(--good-wash);color:var(--good)}
+.ip-pill[data-status="cant"]{background:var(--chrome);color:var(--ink-3)}
+
+.ip-bar{display:flex;height:.625rem;width:100%;border-radius:var(--r-sm);overflow:hidden;background:var(--line)}
+.ip-bar--sm{height:.375rem}
+.ip-bar--none{background:var(--chrome)}
+.ip-bar i{display:block;height:100%;transform-origin:left center}
+:is(.ip-bar,.ip-key) i[data-part="sold"]{background:var(--ink-2)}
+:is(.ip-bar,.ip-key) i[data-part="left"]{background:light-dark(var(--mx-4),var(--mx-3))}
+:is(.ip-bar,.ip-key) i[data-part="missing"]{background:var(--bad)}
+:is(.ip-bar,.ip-key) i[data-part="logged"]{background:var(--ink-3)}
+
+.ip-nums{display:inline-flex;flex-wrap:wrap;gap:.25rem .75rem;font-size:.875rem;color:var(--ink-2)}
+.ip-nums b{color:var(--ink);font-weight:600}
+.ip-delta{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.ip-delta[data-dir="up"]{color:var(--bad)}
+.ip-delta[data-dir="down"]{color:var(--good)}
+.ip-empty{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;padding:1rem;border-radius:var(--r);background:var(--chrome)}
+
+/* ---------- an item opened in place ---------- */
+.ip-open{padding:0 .75rem .75rem}
+.ip-detail{display:flex;flex-direction:column;gap:.875rem;padding-top:.5rem}
+.ip-detail__why{font-size:1rem;line-height:1.45}
+.ip-sum{display:flex;flex-wrap:wrap;align-items:stretch;gap:.375rem}
+.ip-box{display:flex;flex-direction:column;justify-content:center;min-width:5.5rem;padding:.5rem .625rem;border-radius:var(--r-sm);
+  border:1px solid var(--line);background:var(--surface)}
+.ip-box b{font-size:1.25rem;font-weight:700}
+.ip-box span{font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+.ip-box[data-k="missing"]{border-color:var(--bad);background:var(--bad-wash)}
+.ip-box[data-k="missing"] b{color:var(--bad)}
+.ip-sign{display:grid;place-items:center;min-width:1rem;font-size:1.25rem;color:var(--ink-3)}
+.ip-sum__cost{align-self:center;font-family:var(--mono);font-size:.75rem;color:var(--bad)}
+.ip-src{font-size:.875rem;line-height:1.45;color:var(--ink-2)}
+.ip-src__wait{color:var(--ink-3)}
+.ip-block{display:flex;flex-direction:column;gap:.5rem}
+.ip-others{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}
+.ip-other{display:flex;flex-direction:column;gap:.375rem;padding:.625rem .75rem;border-radius:var(--r-sm);
+  border:1px solid var(--line);border-left:4px solid var(--c,var(--line));background:var(--surface)}
+.ip-other__foot{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.ip-weeks{display:flex;flex-direction:column;font-size:.875rem;font-variant-numeric:tabular-nums}
+.ip-weeks__row{display:grid;grid-template-columns:minmax(7rem,1.4fr) repeat(3,minmax(3rem,.7fr)) minmax(6rem,1.2fr) minmax(5rem,1fr);
+  gap:.5rem;align-items:center;padding:.375rem .25rem;border-top:1px solid var(--line)}
+.ip-weeks__head{font-family:var(--mono);font-size:.75rem;color:var(--ink-3);border-top:0}
+.ip-weeks__row[data-current]{background:var(--chrome);font-weight:600}
+.ip-weeks__wk{font-weight:600}
+.ip-weeks__miss{display:flex;align-items:center;gap:.375rem}
+.ip-weeks__miss i{display:block;height:.375rem;border-radius:2px;background:var(--bad);transform-origin:left center}
+.ip-weeks__miss[data-tag="ok"] i,.ip-weeks__miss[data-tag="over"] i{background:var(--ink-3)}
+@container ih (max-width: 40rem){
+  .ip-weeks__head{display:none}
+  .ip-weeks__row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ip-weeks__wk{grid-column:1 / -1}
+  .ip-weeks__row > [data-label]::before{content:attr(data-label) " ";font-family:var(--mono);font-size:.75rem;color:var(--ink-3)}
+}
+
+/* ---------- Past weeks and the To order note ---------- */
+.ip-past{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-radius:var(--r);
+  border:1px solid var(--line);background:var(--surface)}
+.ip-past__row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.75rem}
+.ip-past__row + .ip-past__row{border-top:1px solid var(--line)}
+.ip-past__row--none{color:var(--ink-3)}
+.ip-past__main{display:flex;flex-direction:column;gap:.125rem;flex:1 1 16rem;min-width:0}
+.ip-past__main [data-tone="bad"]{color:var(--bad)}
+.ip-past__btns{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.ip-past__actions:empty{display:none}
+.ip-sheet{flex:1 1 100%}
+.ip-sheet__table{display:flex;flex-direction:column;font-size:.875rem;font-variant-numeric:tabular-nums}
+.ip-sheet__row{display:grid;grid-template-columns:minmax(8rem,1.4fr) minmax(8rem,1.6fr) repeat(2,minmax(5rem,1fr)) minmax(3.5rem,.6fr);
+  gap:.5rem;padding:.375rem .25rem;border-top:1px solid var(--line)}
+.ip-sheet__row--head{font-family:var(--mono);font-size:.75rem;color:var(--ink-3);border-top:0}
+@container ih (max-width: 40rem){
+  .ip-sheet__row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .ip-sheet__row--head{display:none}
+}
+.ip-leftoff{color:var(--ink-2)}
+
+@media (hover:hover){
+  .ip-chip:not([aria-current="page"]):hover,.ip-tile:hover{border-color:var(--ink-3)}
+  .ip-item__btn:hover{background:var(--chrome)}
+  a.ip-card:hover .ip-card__go{text-decoration:underline}
+  a.ip-step__btn:hover{text-decoration:underline}
+}
+
+/* ---------- motion ---------- */
+[data-fresh] .ip-cards > .ip-card{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+[data-fresh] .ip-ring__arc{animation:ip-ring var(--ct-dur-grow) var(--ct-ease) backwards}
+[data-fresh] .ip-bar i{animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ip-detail[data-fresh]{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards}
+.ip-detail[data-fresh] :is(.ip-box,.ip-sign){animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-flow))}
+.ip-detail[data-fresh] .ip-other{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+.ip-detail[data-fresh] .ip-weeks__miss i{animation:ih-grow-x var(--ct-dur-grow) var(--ct-ease) backwards}
+.ip-past[data-fresh] > .ip-past__row{animation:ih-rise var(--ct-dur-inv-rise) var(--ct-ease) backwards;animation-delay:calc(var(--i,0) * var(--ct-dur-inv-step))}
+.ip-sheet__table[data-fresh]{animation:ih-fade var(--ct-dur-inv-rise) var(--ct-ease) backwards}
+@keyframes ip-ring{from{stroke-dashoffset:var(--len)}}
+
+/* ---------- reduced motion: last in the sheet, every animated selector by name ---------- */
+/* As in counter-inventory-home.css: the tokens already go to 0; this stops
+   the animations outright. `tests/styles/inventory-reduced-motion.test.ts`
+   fails when one is missed. */
+@media (prefers-reduced-motion:reduce){
+  [data-fresh] .ip-cards > .ip-card,[data-fresh] .ip-ring__arc,
+  [data-fresh] .ip-bar i,
+  .ip-detail[data-fresh],.ip-detail[data-fresh] .ip-box,.ip-detail[data-fresh] .ip-sign,
+  .ip-detail[data-fresh] .ip-other,.ip-detail[data-fresh] .ip-weeks__miss i,
+  .ip-past[data-fresh] > .ip-past__row,.ip-sheet__table[data-fresh]{animation:none}
+}

@@ -1,0 +1,145 @@
+"use client"
+
+import { useEffect, useState, type CSSProperties } from "react"
+import Link from "next/link"
+import type { ItemDetail, PlainRow } from "@/lib/counter/adapters/inventory-plain"
+import { openItem, type Loaded } from "@/lib/counter/actions/inventory-plain"
+import { barShares, itemWhy, num, usdWords, type PlainFigures } from "@/lib/counter/inventory-plain"
+import { useInv } from "../inventory-ui"
+import { PlainPill, StackBar } from "../plain-ui"
+
+/**
+ * An item opened in place: the sum drawn as boxes in the order it is done
+ * (on the shelf last time + bought − sold − left now = missing), one
+ * sentence, where each figure comes from, the same item at the other stores
+ * and its week by week. The sum is already on the page; the rest is read the
+ * first time the item is opened (`openItem`), never with the page.
+ */
+export function ItemOpen({ row, storeId, weekId }: { row: PlainRow; storeId: string; weekId: string }) {
+  const [got, setGot] = useState<Loaded<ItemDetail> | null>(null)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    let live = true
+    openItem({ storeId, ingredientId: row.id, week: weekId }).then(
+      (r) => live && setGot(r),
+      () => live && setGot({ ok: false, error: "This did not load. Try again." }),
+    )
+    return () => {
+      live = false
+    }
+  }, [storeId, row.id, weekId, tries])
+  const to = useInv()
+  const { figs, unit } = row
+  const noun = unit?.noun ?? ""
+  const detail = got?.ok ? got.data : null
+  return (
+    <div className="ip-detail" data-fresh="">
+      <p className="ip-detail__why"><b>{itemWhy(figs, unit)}</b></p>
+      {figs.tag === "cant" && /Sizes and list/.test(figs.reason ?? "") ? (
+        <Link className="ih-btn ih-btn--sm" href={to("/dashboard/count/setup")}>Add the size</Link>
+      ) : null}
+      <Sum figs={figs} />
+      <p className="ip-src">
+        Bought comes from invoices. Sold comes from orders. Left comes from the inventory
+        {detail ? (detail.typed ? `: ${detail.typed}.` : ".") : <span className="ip-src__wait">: …</span>}
+        {figs.rough ? " Some of what was bought rests on a bill not checked yet, so it is a rough figure." : ""}
+      </p>
+      {got && !got.ok ? (
+        <p className="ih-status" data-tone="bad" role="status">
+          {got.error} <button type="button" className="ih-link" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</button>
+        </p>
+      ) : null}
+      <div className="ip-block">
+        <p className="ih-cap">{row.name} at your other stores, their latest week</p>
+        {detail ? (
+          <div className="ip-others">
+            {detail.others.map((o, i) => (
+              <div key={o.store.id} className="ip-other" style={{ "--c": o.store.accent, "--i": i } as CSSProperties}>
+                <b>{o.store.name}</b>
+                {o.figs ? <OtherWeek figs={o.figs} noun={noun} label={o.label} /> : <span className="ih-t14">No week to show yet</span>}
+              </div>
+            ))}
+            {detail.others.length === 0 ? <span className="ih-t14">No other store.</span> : null}
+          </div>
+        ) : got ? null : (
+          <div className="ip-others"><span className="ih-sk ih-sk--block" /></div>
+        )}
+      </div>
+      <div className="ip-block">
+        <p className="ih-cap">{row.name} week by week</p>
+        {detail ? <Weeks weeks={detail.weeks} openWeek={weekId} /> : got ? null : <span className="ih-sk ih-sk--block" />}
+      </div>
+    </div>
+  )
+}
+
+function OtherWeek({ figs, noun, label }: { figs: PlainFigures; noun: string; label: string | null }) {
+  return (
+    <>
+      <StackBar shares={barShares(figs)} figs={figs} unit={noun} small />
+      <span className="ih-t14">
+        {figs.missing !== null && figs.had !== null ? <>Missing <b data-tag={figs.tag}>{num(figs.missing)}</b> of {num(figs.had)}</> : figs.reason}
+      </span>
+      <span className="ip-other__foot"><PlainPill status={figs.tag} />{label ? <span className="ih-t14">{label}</span> : null}</span>
+    </>
+  )
+}
+
+const show = (n: number | null) => (n === null ? "not known" : num(n))
+
+/** The sum as boxes, arriving in the order it is done; the answer lands last. */
+function Sum({ figs }: { figs: PlainFigures }) {
+  const box = (n: number | null, words: string, i: number, k?: string) => (
+    <span className="ip-box" data-k={k} style={{ "--i": i } as CSSProperties}>
+      <b>{show(n)}</b>
+      {words}
+    </span>
+  )
+  const sign = (s: string, i: number) => <span className="ip-sign" aria-hidden="true" style={{ "--i": i } as CSSProperties}>{s}</span>
+  return (
+    <div className="ip-sum" role="group" aria-label="How it adds up">
+      {box(figs.start, "on the shelf last time", 0)}
+      {sign("+", 1)}
+      {box(figs.bought, "bought", 2)}
+      {sign("−", 3)}
+      {box(figs.sold, "sold", 4)}
+      {figs.logged > 0 ? <>{sign("−", 5)}{box(figs.logged, "logged as thrown out", 6)}</> : null}
+      {sign("−", 7)}
+      {box(figs.left, "left now", 8)}
+      {sign("=", 9)}
+      {figs.extra !== null ? box(figs.extra, "more on the shelf than expected", 10, "extra") : box(figs.missing, "missing", 10, "missing")}
+      {figs.dollars !== null && figs.dollars >= 1 ? <span className="ip-sum__cost">about {usdWords(figs.dollars)}</span> : null}
+    </div>
+  )
+}
+
+/** The item's weeks, newest first: bought, sold, left, missing with a small bar, and who took the inventory. */
+function Weeks({ weeks, openWeek }: { weeks: ItemDetail["weeks"]; openWeek: string }) {
+  if (weeks.length === 0) return <p className="ih-t14">No week to show yet.</p>
+  const most = Math.max(1, ...weeks.map((w) => w.figs.missing ?? 0))
+  return (
+    <div className="ip-weeks" role="table" aria-label="Week by week">
+      <div className="ip-weeks__row ip-weeks__head" role="row">
+        <span role="columnheader">Week</span>
+        <span role="columnheader">Bought</span>
+        <span role="columnheader">Sold</span>
+        <span role="columnheader">Left</span>
+        <span role="columnheader">Missing</span>
+        <span role="columnheader">Done by</span>
+      </div>
+      {weeks.map((w, i) => (
+        <div key={w.countId} className="ip-weeks__row" role="row" data-current={w.countId === openWeek ? "" : undefined}>
+          <span role="cell" className="ip-weeks__wk">{w.label}</span>
+          <span role="cell" data-label="Bought">{show(w.figs.bought)}</span>
+          <span role="cell" data-label="Sold">{show(w.figs.sold)}</span>
+          <span role="cell" data-label="Left">{show(w.figs.left)}</span>
+          <span role="cell" data-label="Missing" className="ip-weeks__miss" data-tag={w.figs.tag}>
+            {show(w.figs.missing)}
+            <i style={{ width: `${Math.max(4, ((w.figs.missing ?? 0) / most) * 100)}%`, "--i": i } as CSSProperties} aria-hidden="true" />
+          </span>
+          <span role="cell" data-label="Done by">{w.by ?? "Not known"}{w.late ? " · late" : ""}</span>
+        </div>
+      ))}
+    </div>
+  )
+}

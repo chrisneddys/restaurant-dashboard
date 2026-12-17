@@ -166,7 +166,7 @@ function OnOrder({ one }: { one: ItemOne }) {
     <Rise i={3} className="ih-card ih-pad">
       <div className="ih-headrow">
         <span className="ih-cap">On To order</span>
-        <Link className="ih-link" href={to(`${HOME}/orders`, { store: one.store.id })}>To order</Link>
+        <Link className="ih-link" href={to(`${HOME}/store/${one.store.id}`, { store: null, tab: "order" })}>To order</Link>
       </div>
       {one.order ? (
         <p className="ih-t16">{one.order.amount} from {one.order.vendor}{one.order.out ? <span className="ih-t14"> · out now by the numbers</span> : null}</p>

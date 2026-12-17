@@ -1,143 +1,182 @@
 "use client"
 
 import Link from "next/link"
+import type { CSSProperties } from "react"
 import { Section, StoreNames, useCounterTransition } from "@/components/counter"
-import { HomeLine, HomeList } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { HomeSections } from "@/lib/counter/adapters/inventory-home"
-import { ALL, boughtLine, daySay, doFirst, missingLine, orderLine, statePill, tileSub, wasteLine, type WeekBoard } from "@/lib/counter/inventory-home"
+import type { HomeCard, PlainHomeSections } from "@/lib/counter/adapters/inventory-plain"
+import { daySay, doFirst, type WeekBoard } from "@/lib/counter/inventory-home"
+import { STATUS_WORDS, whoWords } from "@/lib/counter/inventory-plain"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
-import { HOME, Pill, Ring, Rise, Screen, useInv, useStore } from "./inventory-ui"
+import { HOME, Photo, Rise, Screen, useInv } from "./inventory-ui"
 
 /**
- * Inventory home (owner-approved 2026-12-07). The question: where does each
- * store's inventory stand this week, and what does it say?
+ * Inventory home (owner-picked layout C, 2026-12-17). The question: which
+ * store do I look at, and what will I find there?
  *
- * No tabs. A tile per store (items entered of the list, and its state in
- * words), one "Do first" line when something needs doing, then a home list of
- * four lines, each carrying its own answer and opening its own screen: To
- * order, Bought vs sold, Not accounted for, Waste.
+ * One card per store, in that store's own colour, so the store is never in
+ * doubt: a ring of the items that add up out of the items on its last
+ * finished inventory, when it was done and by whom, three figures (add up,
+ * missing a lot, over-ordered), and up to three items to look at. Each card
+ * opens the store's own screen. Under the cards the Do first line, then
+ * starting an inventory, Sizes and list and Past inventories.
  *
- * Page layout (DESIGN.md "Page layout", "Home list"): the tiles and the list
- * are the page; every line's screen follows rules 2 to 7 on its own. The
- * four lines stream one by one, each holding its own space while it loads.
- * One client for the desk and the phone; the desk sets the tiles beside the
- * list.
+ * Page layout (DESIGN.md "Page layout"): the cards are the page, nothing
+ * under them but one line and three links. One all-stores load (the cards)
+ * and this week's board (Do first). One client for the desk and the phone.
  */
-export function HomeClient({ sections }: { sections: SectionSources<HomeSections> }) {
+export function HomeClient({ sections }: { sections: SectionSources<PlainHomeSections> }) {
   const { pending } = useCounterTransition()
   const to = useInv()
-  const scope = useStore() ?? ALL
-  const line = { pending, bare: true, quietWhenEmpty: true } as const
   return (
-    <Screen title="Inventory" leaf="Inventory" back={false} meta={daySay(new Date().toISOString())}>
-      <div className="ih-home">
-        <div>
-          <Section title="This week" data={sections.week} placeholder={<TilesLoading />} {...line}>
-            {(d) => (d ? <Tiles board={d} /> : null)}
-          </Section>
-        </div>
-        <div>
-          <HomeList label="What the inventory says">
-            <Section title="To order" data={sections.order} placeholder={<HomeLine label="To order" href={to(`${HOME}/orders`)} loading />} {...line}>
-              {(d) => (d ? <HomeLine label="To order" href={to(`${HOME}/orders`)} {...orderLine(d, scope)} /> : null)}
-            </Section>
-            <Section title="Bought vs sold" data={sections.bought} placeholder={<HomeLine label="Bought vs sold" href={to(`${HOME}/bought`)} loading />} {...line}>
-              {(d) => (d ? <HomeLine label="Bought vs sold" href={to(`${HOME}/bought`)} {...boughtLine(d.stores.find((s) => s.id === scope) ?? d.company)} /> : null)}
-            </Section>
-            <Section title="Not accounted for" data={sections.missing} placeholder={<HomeLine label="Not accounted for" href={to(`${HOME}/missing`)} loading />} {...line}>
-              {(d) => (d ? <HomeLine label="Not accounted for" href={to(`${HOME}/missing`)} {...missingLine(d, scope)} /> : null)}
-            </Section>
-            <Section title="Waste" data={sections.waste} placeholder={<HomeLine label="Waste" href={to(`${HOME}/waste`)} loading />} {...line}>
-              {(d) => (d ? (
-                <HomeLine
-                  label="Waste"
-                  href={to(`${HOME}/waste`)}
-                  {...wasteLine(d, scope)}
-                  action={<Link className="ih-btn" href={to(`${HOME}/waste`, { log: "1" })}>Log waste</Link>}
-                />
-              ) : null)}
-            </Section>
-          </HomeList>
-          {/* Always in reach (#375): these two lived only under Not accounted for's rows. Both keep the picked store. */}
-          <div className="ih-links">
-            <Link className="ih-link" href={to("/dashboard/count/setup")}>Sizes and list</Link>
-            <Link className="ih-link" href={to(PAST_COUNTS_HREF)}>Past inventories</Link>
-          </div>
-        </div>
+    <Screen title="Inventory" leaf="Inventory" back={false} storeBar={false} meta={daySay(new Date().toISOString())}>
+      <Section title="Your stores" bare pending={pending} data={sections.cards} placeholder={<CardsLoading />}>
+        {(d) => (d ? <Cards cards={d.stores} /> : null)}
+      </Section>
+      <Section title="Do first" bare pending={pending} quietWhenEmpty data={sections.week} placeholder={<FirstLoading />}>
+        {(d) => (d ? <First board={d} /> : null)}
+      </Section>
+      <div className="ih-links">
+        <Link className="ih-btn" href={to("/dashboard/count/walk", { store: null })}>Start an inventory</Link>
+        <Link className="ih-link" href={to("/dashboard/count/setup", { store: null })}>Sizes and list</Link>
+        <Link className="ih-link" href={to(PAST_COUNTS_HREF, { store: null })}>Past inventories</Link>
       </div>
     </Screen>
   )
 }
 
-function Tiles({ board }: { board: WeekBoard }) {
-  const to = useInv()
-  const first = doFirst(board)
-  const week = to(`${HOME}/week`)
+function Cards({ cards }: { cards: HomeCard[] }) {
   return (
-    <>
-      <p className="ih-cap">This week&rsquo;s inventory · items of {board.list}</p>
-      <div className="ih-tiles">
-        {board.stores.map((s, i) => {
-          const pill = statePill(board, s)
-          return (
-            <Rise key={s.id} i={i}>
-              <Link className="ih-card ih-tile" href={to(`${HOME}/week`, { store: s.id })}>
-                <Ring n={s.entered} of={board.list} tone={pill.tone} />
-                <span className="ih-t16">{s.name}</span>
-                <Pill tone={pill.tone}>{pill.words}</Pill>
-                <span className="ih-t14 ih-tile__sub">{tileSub(board, s)}</span>
-              </Link>
-            </Rise>
-          )
-        })}
-      </div>
-      {/* Always there, so the list under it never moves: with nothing to do it says so. */}
-      <Rise i={board.stores.length} className="ih-card ih-first">
-        {first ? (
-          <>
-            <p><b>Do first:</b> {first.text}</p>
-            <Link
-              className="ih-btn ih-btn--pri"
-              href={first.to.screen === "week" ? week : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
-            >
-              {first.button}
-            </Link>
-          </>
-        ) : (
-          <p><b>Nothing to do first:</b> every store&rsquo;s inventory is in.</p>
-        )}
-      </Rise>
-    </>
+    <div className="ip-cards">
+      {cards.map((c, i) => <Card key={c.store.id} card={c} i={i} />)}
+    </div>
   )
 }
 
-/** The tiles before their figures: the same boxes, rings as empty tracks. */
-function TilesLoading() {
+function Card({ card, i }: { card: HomeCard; i: number }) {
+  const to = useInv()
+  const { store, last, week } = card
+  const t = week?.tally
+  const listed = t ? t.ok + t.missing + t.over + t.cant : 0
   return (
-    <>
-      {/* The caption's words are known before the list's size: only the number waits. */}
-      <p className="ih-cap">This week&rsquo;s inventory · items of <span className="ih-sk ih-sk--num" /></p>
-      <StoreNames>
-        {(names) => (
-          <div className="ih-tiles">
-            {(names ?? [null, null, null]).map((name, i) => (
-              <div key={name ?? i} className="ih-card ih-tile">
-                <Ring n={null} of={0} />
-                {name ? <span className="ih-t16">{name}</span> : <span className="ih-sk ih-sk--name" />}
-                <span className="ih-sk ih-sk--pill" />
-                <span className="ih-sk ih-sk--line" />
-              </div>
-            ))}
-          </div>
-        )}
-      </StoreNames>
-      {/* The Do first line as tall as it lands: two lines of words and a button. */}
-      <div className="ih-card ih-first">
-        <span className="ih-row__main"><span className="ih-sk ih-sk--sub" /><span className="ih-sk ih-sk--sub" /></span>
-        <span className="ih-sk ih-sk--btn" />
-        <span className="sr-only">Loading</span>
-      </div>
-    </>
+    <Link
+      className="ip-card"
+      href={to(`${HOME}/store/${store.id}`, { store: null })}
+      style={{ "--c": store.accent, "--i": i } as CSSProperties}
+    >
+      <span className="ip-card__top">
+        <b className="ip-card__name">{store.name}</b>
+        <StoreRing n={t ? t.ok : null} of={listed} />
+      </span>
+      <span className="ip-card__cap">
+        {week ? `Week of ${week.label}` : "No finished inventory yet"}
+        {last ? <><br />{whoWords(last)}</> : null}
+      </span>
+      {t ? (
+        <span className="ip-card__trio">
+          <span><b>{t.ok}</b>{STATUS_WORDS.ok}</span>
+          <span><b>{t.missing}</b>{STATUS_WORDS.missing}</span>
+          <span><b>{t.over}</b>{STATUS_WORDS.over}</span>
+        </span>
+      ) : null}
+      {week && week.look.length > 0 ? (
+        <span className="ip-card__look">
+          <span className="ip-card__lookcap">To look at</span>
+          {week.look.map((l) => (
+            <span key={l.id} className="ip-card__item">
+              <Photo rawName={l.rawName} name={l.name} ingredientId={l.id} hasPhoto={l.hasPhoto} />
+              <span>{l.name}<span className="sr-only">, {STATUS_WORDS[l.tag]}</span></span>
+            </span>
+          ))}
+        </span>
+      ) : week ? (
+        <span className="ip-card__look"><span className="ip-card__lookcap">Nothing stands out</span></span>
+      ) : null}
+      <span className="ip-card__go">Open {store.name} <span aria-hidden="true">→</span></span>
+    </Link>
+  )
+}
+
+const RING_R = 19
+const RING_C = 2 * Math.PI * RING_R
+
+/** Items that add up of the items on the inventory, as a ring with the number inside. */
+function StoreRing({ n, of }: { n: number | null; of: number }) {
+  const share = n !== null && of > 0 ? Math.min(1, n / of) : 0
+  return (
+    <span className="ip-ring">
+      <svg viewBox="0 0 46 46" aria-hidden="true">
+        <circle className="ip-ring__track" cx="23" cy="23" r={RING_R} strokeWidth="5" />
+        {share > 0 ? (
+          <circle
+            className="ip-ring__arc"
+            cx="23" cy="23" r={RING_R} strokeWidth="5"
+            strokeDasharray={RING_C}
+            strokeDashoffset={RING_C * (1 - share)}
+            style={{ "--len": RING_C } as CSSProperties}
+          />
+        ) : null}
+      </svg>
+      {n !== null ? <><b aria-hidden="true">{n}</b><span className="sr-only">{n} of {of} items add up</span></> : null}
+    </span>
+  )
+}
+
+/** The Do first line: always there with something to do, so nothing under it moves. */
+function First({ board }: { board: WeekBoard }) {
+  const to = useInv()
+  const first = doFirst(board)
+  return (
+    <Rise className="ih-card ih-first">
+      {first ? (
+        <>
+          <p><b>Do first:</b> {first.text}</p>
+          <Link
+            className="ih-btn ih-btn--pri"
+            href={first.to.screen === "week"
+              ? to("/dashboard/count/walk", { store: null })
+              : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
+          >
+            {first.button}
+          </Link>
+        </>
+      ) : (
+        <p><b>Nothing to do first:</b> every store&rsquo;s inventory is in.</p>
+      )}
+    </Rise>
+  )
+}
+
+/** The cards before their figures: the same boxes, the store names as soon as they are known. */
+function CardsLoading() {
+  return (
+    <StoreNames>
+      {(names) => (
+        <div className="ip-cards">
+          {(names ?? [null, null, null]).map((name, i) => (
+            <div key={name ?? i} className="ip-card ip-card--loading">
+              <span className="ip-card__top">
+                {name ? <b className="ip-card__name">{name}</b> : <span className="ih-sk ih-sk--name" />}
+                <StoreRing n={null} of={0} />
+              </span>
+              <span className="ip-card__cap"><span className="ih-sk ih-sk--sub" /><br /><span className="ih-sk ih-sk--sub" /></span>
+              <span className="ip-card__trio"><span className="ih-sk ih-sk--line" /></span>
+              <span className="ip-card__look"><span className="ih-sk ih-sk--line" /></span>
+              <span className="ip-card__go"><span className="ih-sk ih-sk--sub" /></span>
+            </div>
+          ))}
+          <span className="sr-only" role="status">Loading</span>
+        </div>
+      )}
+    </StoreNames>
+  )
+}
+
+function FirstLoading() {
+  return (
+    <div className="ih-card ih-first">
+      <span className="ih-row__main"><span className="ih-sk ih-sk--sub" /><span className="ih-sk ih-sk--sub" /></span>
+      <span className="ih-sk ih-sk--btn" />
+    </div>
   )
 }

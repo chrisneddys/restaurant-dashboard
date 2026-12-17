@@ -12,21 +12,22 @@ import { countDay, countWeekStart } from "@/lib/inventory/count-week"
 import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
-import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { daySay, orderDoubt, pairTotals, rowScale, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
 import { gapCantTell } from "@/lib/counter/gap-picture"
-import { loadBoughtVsSold, viewOf, type BvsView } from "./bought-vs-sold"
 import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./count"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { loadStoreRows } from "@/lib/inventory/store-inventory-context"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { classify, guardSection, type StreamedSections } from "./types"
-import type { SectionData } from "@/lib/counter/section-data"
 
 /**
- * Inventory home and the five screens it opens (owner-approved 2026-12-07).
+ * Inventory's boards from the home list (owner-approved 2026-12-07). Since
+ * layout C (2026-12-17) its screens are gone: Inventory made plain
+ * (`./inventory-plain`) reads This week for the home's Do first line and one
+ * store's To order through here, and `saved` for its own boards. Not
+ * accounted for and Waste are no longer on any screen; their loaders and
+ * tests stay for now (nothing else reads them: a later change can drop them).
  *
  * This file loads nothing the old five tabs did not: every figure is one of
  * their loaders, read for all the stores at once and sliced on the page
@@ -36,7 +37,6 @@ import type { SectionData } from "@/lib/counter/section-data"
  *  - This week:         `loadWeekBoard`, below. The only new reads here: the
  *                       open and the recent finished inventories, two queries.
  *  - To order:          `loadStoreDraft`, the order draft, per store.
- *  - Bought vs sold:    `loadBoughtVsSold` + `viewOf`, the last four weeks.
  *  - Not accounted for: `loadLatestFlows`, each item's flow (`loadItemFlows`,
  *                       Bought vs sold's own figures) between each store's
  *                       last two inventories.
@@ -142,8 +142,14 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
 })
 
 /** Every store's order draft, at the default "until the next order". */
-export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => {
-  const shops = await loadShops(accountId)
+export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => orderBoardOf(accountId, await loadShops(accountId)))
+
+/** One store's order draft, for its To order tab: the same board with that store alone, so only its draft is read. */
+export async function loadStoreOrderBoard(accountId: string, storeId: string): Promise<OrderBoard | null> {
+  return orderBoardOf(accountId, (await loadShops(accountId)).filter((s) => s.id === storeId))
+}
+
+async function orderBoardOf(accountId: string, shops: Shop[]): Promise<OrderBoard | null> {
   if (shops.length === 0) return null
   // The drafts start with the stores, not after the week board's reads: they
   // need neither, and each store's newest counts and orders are then asked
@@ -196,7 +202,7 @@ export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoar
       }
     }),
   }
-})
+}
 
 /**
  * The draft's vendors with the out-now lines put in, each under its own
@@ -215,12 +221,6 @@ function withOut(vendors: ReadonlyArray<DraftVendor>, out: StoreDraft["outRows"]
   const list = [...byKey.values()]
   for (const g of list) g.rows.sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.daysLeft ?? 99) - (b.daysLeft ?? 99) || a.name.localeCompare(b.name))
   return list.sort((a, b) => b.dollars - a.dollars || b.rows.length - a.rows.length || a.vendor.localeCompare(b.vendor))
-}
-
-/** Bought against sold, every store: the four finished weeks together, or the one week asked for. */
-async function loadBoughtBoard(accountId: string, week?: string): Promise<BvsView | null> {
-  const loaded = await loadBoughtVsSold(accountId)
-  return loaded ? viewOf(loaded, week ?? LAST_4_WEEKS) : null
 }
 
 /** What each store's last two inventories leave not accounted for. Stores in parallel, one flow read each. */
@@ -269,8 +269,9 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
   const flowsRead = loadItemFlows({
     accountId,
     storeId,
-    from: { countId: prev.id, at: prev.countedAt },
-    to: { countId: cur.id, at: cur.countedAt },
+    // Cut where each stretch is cut (`flowAt`, `flowMarks`), not at a filing stamp.
+    from: { countId: prev.id, at: prev.flowAt },
+    to: { countId: cur.id, at: cur.flowAt },
     // The store's finished-count lines and logged adjustments, as To order's
     // draft already read them this request (`loadStoreRows`, one read for
     // every store): the flow picks its two inventories and its stretch out
@@ -369,25 +370,8 @@ async function salesByStore(accountId: string, storeIds: string[], days: string[
 }
 
 // ---------------------------------------------------------------------------
-// Sections, one set per route
+// Boards saved under the inventory version
 // ---------------------------------------------------------------------------
-
-export type WeekSections = { week: SectionData<WeekBoard | null> }
-export type OrderSections = { order: SectionData<OrderBoard | null> }
-export type BoughtSections = { bought: SectionData<BvsView | null>; missing: SectionData<MissingBoard | null> }
-export type MissingSections = { missing: SectionData<MissingBoard | null> }
-export type WasteSections = { waste: SectionData<WasteBoard | null> }
-export type HomeSections = WeekSections & {
-  order: SectionData<OrderBoard | null>
-  bought: SectionData<BvsView | null>
-  missing: SectionData<MissingBoard | null>
-  waste: SectionData<WasteBoard | null>
-}
-
-type Opts = { accountId: string }
-
-const section = <T>(name: string, load: () => Promise<T | null>): Promise<SectionData<T | null>> =>
-  guardSection(classify(load, { retryAction: name, isEmpty: (d) => d === null, emptyReason: "no_stores" }), name)
 
 /*
  * Each board is saved in Redis under the inventory version
@@ -410,45 +394,9 @@ const versionThisRequest = cache(async (): Promise<string | null> => {
   }
 })
 
-async function saved<T>(board: string, accountId: string, load: () => Promise<T | null>): Promise<T | null> {
+/** A board read through Redis under the inventory version (see above). Inventory made plain saves its boards the same way. */
+export async function saved<T>(board: string, accountId: string, load: () => Promise<T | null>): Promise<T | null> {
   const version = await versionThisRequest()
   if (version === null) return load()
   return cached(savedBoardKey(board, accountId, version), INVENTORY_TTL, [], load)
-}
-
-const weekSection = ({ accountId }: Opts) => section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId)))
-const orderSection = ({ accountId }: Opts) => section("inventory.order", () => saved("order", accountId, () => loadOrderBoard(accountId)))
-const boughtSection = ({ accountId, week }: Opts & { week?: string }) =>
-  section("inventory.bought", () => saved(`bought:${week ?? LAST_4_WEEKS}`, accountId, () => loadBoughtBoard(accountId, week)))
-const missingSection = ({ accountId }: Opts) => section("inventory.missing", () => saved("missing", accountId, () => loadMissingBoard(accountId)))
-const wasteSection = ({ accountId }: Opts) => section("inventory.waste", () => saved("waste", accountId, () => loadWasteBoard(accountId)))
-
-/** Home: the store tiles and the four lines, each its own stream so a slow one holds up nothing above it. */
-export function getInventoryHomeSectionPromises(opts: Opts): StreamedSections<HomeSections> {
-  return { week: weekSection(opts), order: orderSection(opts), bought: boughtSection(opts), missing: missingSection(opts), waste: wasteSection(opts) }
-}
-
-export function getInventoryWeekSectionPromises(opts: Opts): StreamedSections<WeekSections> {
-  return { week: weekSection(opts) }
-}
-
-export function getInventoryOrderSectionPromises(opts: Opts): StreamedSections<OrderSections> {
-  return { order: orderSection(opts) }
-}
-
-/**
- * Bought vs sold. `missing` feeds one sentence of an item's sheet (what the
- * last inventory found of it). The sheet opens without a trip to the server,
- * so it is loaded with the page, as its own stream: the list never waits on it.
- */
-export function getInventoryBoughtSectionPromises(opts: Opts & { week?: string }): StreamedSections<BoughtSections> {
-  return { bought: boughtSection(opts), missing: missingSection(opts) }
-}
-
-export function getInventoryMissingSectionPromises(opts: Opts): StreamedSections<MissingSections> {
-  return { missing: missingSection(opts) }
-}
-
-export function getInventoryWasteSectionPromises(opts: Opts): StreamedSections<WasteSections> {
-  return { waste: wasteSection(opts) }
 }

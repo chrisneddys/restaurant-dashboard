@@ -26,7 +26,8 @@ import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapCh
 import { classify, guardSection, type StreamedSections } from "./types"
 import { newestFinishedCounts } from "./inventory-home-counts"
 import type { SectionData } from "@/lib/counter/section-data"
-import { countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
+import { weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
+import type { CountWeekView } from "@/lib/inventory/count-week"
 
 /**
  * Count & waste — the weekly count walk, the waste log, the report and the
@@ -127,6 +128,8 @@ export type WalkData = {
   count: { id: string; started: string } | null
   /** This week's count is already finished for the store: nothing more to count until next week. */
   weekDone: { by: string | null; day: string; date?: string } | null
+  /** Which week the count is for (`countTargetWeek`): said at the start of the walk. */
+  week: CountWeekView
   lastFinished: string | null
   items: WalkItem[]
   waste: { n: number; dollars: number }
@@ -140,13 +143,14 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
         const stores = await accountStores(opts.accountId)
         const store = pickStore(stores, opts.storeId)
         if (!store) return null
-        const cutoff = new Date(Date.now() - 7 * DAY_MS)
-        const [items, open, last, waste, lastLines, openAll, lastAll, weekDone] = await Promise.all([
+        const now = new Date()
+        const cutoff = new Date(now.getTime() - 7 * DAY_MS)
+        const [items, open, last, waste, lastLines, openAll, lastAll, weeks] = await Promise.all([
           countItems(opts.accountId),
           prisma.stockCount.findFirst({
             where: { storeId: store.id, store: { accountId: opts.accountId }, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
             orderBy: { startedAt: "desc" },
-            select: { id: true, startedAt: true, lines: { select: { canonicalIngredientId: true, breakdown: true } } },
+            select: { id: true, startedAt: true, countedAt: true, lines: { select: { canonicalIngredientId: true, breakdown: true } } },
           }),
           prisma.stockCount.findFirst({
             where: { storeId: store.id, store: { accountId: opts.accountId }, status: "COMPLETED" },
@@ -172,8 +176,10 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
             where: { store: { accountId: opts.accountId }, status: "COMPLETED" },
             _max: { countedAt: true },
           }),
-          countDoneThisWeek({ accountId: opts.accountId, storeId: store.id }),
+          weekCounts({ accountId: opts.accountId, storeId: store.id }, prisma, now),
         ])
+        // The week the count is for: a late Monday count fills in last week.
+        const { done: weekDone, view: week } = weekTargetOf(weeks, now, { openCountedAt: open?.countedAt ?? null })
         const openBy = new Map<string, number>()
         for (const o of openAll) if (!openBy.has(o.storeId)) openBy.set(o.storeId, o._count.lines)
         const lastAllBy = new Map(lastAll.map((r) => [r.storeId, r._max.countedAt]))
@@ -201,6 +207,7 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
           store,
           count: open ? { id: open.id, started: open.startedAt.toISOString() } : null,
           weekDone: weekDone ? weekDoneView(weekDone) : null,
+          week,
           lastFinished: last ? dayLabel(last.countedAt) : null,
           items: items.flatMap((it) => {
             const unit = it.canonicalIngredient.recipeUnit
@@ -845,8 +852,8 @@ export const latestTwoCounts = cache(async (accountId: string, storeId: string):
   return cur && prev ? { cur, prev } : null
 })
 
-/** A finished count: which one, and when. */
-type CountMoment = { id: string; countedAt: Date }
+/** A finished count: which one, when, and where its stretch is cut (`flowAt`, `newestFinishedCounts`). */
+type CountMoment = { id: string; countedAt: Date; flowAt: Date }
 
 /**
  * A store's two most recent finished counts and the gap between them, once

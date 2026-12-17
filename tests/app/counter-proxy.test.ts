@@ -30,35 +30,30 @@ describe("Counter legacy redirects", () => {
     expect(url.pathname).toBe("/dashboard/count")
     expect(url.searchParams.get("store")).toBe("vannuys")
   })
-  it("sends the retired Inventory tabs to where they went, query kept, on both surfaces", () => {
-    const shelf = redirect("/dashboard/count/shelf?store=vannuys&show=order")
-    expect(shelf.pathname).toBe("/dashboard/count")
-    const items = redirect("/dashboard/count/items?store=vannuys")
-    expect(items.pathname).toBe("/dashboard/count")
-    expect(items.searchParams.get("store")).toBe("vannuys")
-    expect(onPhone("/m/count/items?store=x").pathname).toBe("/m/count")
-    // One item was open on the old Items tab: its sheet on Bought vs sold, `?item=` kept.
-    const open = redirect("/dashboard/count/items?store=vannuys&item=i_beef")
-    expect(open.pathname).toBe("/dashboard/count/bought")
-    expect(Object.fromEntries(open.searchParams)).toEqual({ store: "vannuys", item: "i_beef" })
-    expect(onPhone("/m/count/items?item=i_beef").pathname).toBe("/m/count/bought")
-    expect(onPhone("/dashboard/count/items").pathname).toBe("/m/count")
-    expect(Object.fromEntries(shelf.searchParams)).toEqual({ store: "vannuys", show: "order" })
-    const report = redirect("/dashboard/count/report?store=vannuys&count=c1")
-    expect(report.pathname).toBe("/dashboard/count/missing")
-    expect(Object.fromEntries(report.searchParams)).toEqual({ store: "vannuys", count: "c1" })
-    // A phone on a phone address, and a phone on the old desk address.
-    expect(onPhone("/m/count/shelf?store=x").pathname).toBe("/m/count")
-    expect(onPhone("/m/count/shelf?store=x").searchParams.get("store")).toBe("x")
-    expect(onPhone("/m/count/report").pathname).toBe("/m/count/missing")
-    expect(onPhone("/dashboard/count/shelf").pathname).toBe("/m/count")
-    expect(onPhone("/dashboard/count/report?store=x").pathname).toBe("/m/count/missing")
-    expect(onPhone("/dashboard/count/report?store=x").searchParams.get("store")).toBe("x")
+  it("sends Inventory's retired screens to the store's own screen, or the home with no store", () => {
+    // Layout C (2026-12-17): one screen per store. Only the store is carried, as a path.
+    for (const old of ["bought", "missing", "waste", "week", "report", "shelf", "items"]) {
+      const there = redirect(`/dashboard/count/${old}?store=vannuys&week=c9&item=i_beef&log=1`)
+      expect(there.pathname).toBe("/dashboard/count/store/vannuys")
+      expect(Object.fromEntries(there.searchParams)).toEqual({})
+      expect(redirect(`/dashboard/count/${old}`).pathname).toBe("/dashboard/count")
+      expect(redirect(`/dashboard/count/${old}`).search).toBe("")
+      // A phone on a phone address, and a phone on the old desk address: one hop to the phone's page.
+      expect(onPhone(`/m/count/${old}?store=x`).pathname).toBe("/m/count/store/x")
+      expect(onPhone(`/dashboard/count/${old}?store=x`).pathname).toBe("/m/count/store/x")
+      expect(onPhone(`/dashboard/count/${old}`).pathname).toBe("/m/count")
+    }
+    // To order is the store screen's `order` tab.
+    const order = redirect("/dashboard/count/orders?store=vannuys")
+    expect(order.pathname).toBe("/dashboard/count/store/vannuys")
+    expect(Object.fromEntries(order.searchParams)).toEqual({ tab: "order" })
+    expect(onPhone("/dashboard/count/orders?store=a b").pathname).toBe("/m/count/store/a%20b")
+    expect(onPhone("/dashboard/count/orders?store=a b").searchParams.get("tab")).toBe("order")
   })
-  it("leaves Inventory's home and its five screens alone on the desk and maps each to the phone", () => {
-    for (const tab of ["", "/week", "/orders", "/waste", "/bought", "/missing"]) {
-      expect(redirect(`/dashboard/count${tab}`)).toBeNull()
-      expect(onPhone(`/dashboard/count${tab}`).pathname).toBe(`/m/count${tab}`)
+  it("leaves Inventory's home and a store's screen alone on the desk and maps each to the phone", () => {
+    for (const path of ["", "/store/s_hw", "/walk", "/setup", "/item/i_beef"]) {
+      expect(redirect(`/dashboard/count${path}`)).toBeNull()
+      expect(onPhone(`/dashboard/count${path}`).pathname).toBe(`/m/count${path}`)
     }
   })
   it("sends the old Start a count to the count walk, on both surfaces", () => {

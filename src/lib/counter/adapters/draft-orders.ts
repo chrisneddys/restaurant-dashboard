@@ -18,7 +18,7 @@ import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
-import { newestFinishedCounts } from "./inventory-home-counts"
+import { newestFinishedCounts, withFlowAt, type FinishedCount } from "./inventory-home-counts"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -292,7 +292,7 @@ export async function lastFinishedCount(
   storeId: string,
   countsBefore: Date | null,
   asOf: Date,
-): Promise<{ id: string; countedAt: Date } | null> {
+): Promise<FinishedCount | null> {
   const inBound = (at: Date) => {
     if (countsBefore) return at.getTime() < countsBefore.getTime()
     return at.getTime() <= asOf.getTime()
@@ -302,11 +302,12 @@ export async function lastFinishedCount(
   if (hit) return hit
   // Fewer than two finished counts: every one was looked at, and none is in.
   if (newest.length < 2) return null
-  return prisma.stockCount.findFirst({
+  const older = await prisma.stockCount.findFirst({
     where: { storeId, store: { accountId }, status: "COMPLETED", countedAt: countsBefore ? { lt: countsBefore } : { lte: asOf } },
     orderBy: { countedAt: "desc" },
-    select: { id: true, countedAt: true },
+    select: { id: true, countedAt: true, completedAt: true, lines: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 } },
   })
+  return older ? withFlowAt([{ id: older.id, countedAt: older.countedAt, completedAt: older.completedAt, lastLineAt: older.lines?.[0]?.updatedAt ?? null }])[0] : null
 }
 
 const loadDraftInputs = cache(async (accountId: string, storeId: string): Promise<DraftInputs> => {
@@ -336,7 +337,8 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
             flows: await loadItemFlows({
               accountId,
               storeId,
-              from: { countId: last.id, at: last.countedAt },
+              // Cut where its stretch is cut (`flowAt`), not at a filing stamp.
+              from: { countId: last.id, at: last.flowAt },
               to: { at: asOf },
               rateFrom: { at: new Date(asOf.getTime() - RATE_MIN_DAYS * DAY_MS) },
               known: storeRows,

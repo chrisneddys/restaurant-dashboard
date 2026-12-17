@@ -14,5 +14,5 @@ export default async function MobileStockOnHandRedirect({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  permanentRedirect(`/m/count/items${carryQuery(await searchParams)}`)
+  permanentRedirect(`/m/count${carryQuery(await searchParams)}`)
 }

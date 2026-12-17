@@ -16,18 +16,13 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   // page file for the measurement that retired it.
   "/dashboard/chat": "/m/ask",
   "/dashboard/cogs": "/m/cogs",
-  // Inventory: the home list and the five screens it opens, the count walk
-  // and "Sizes and list", the desk clients drawn in the phone shell.
+  // Inventory: the home (a card per store), the count walk and "Sizes and
+  // list", the desk clients drawn in the phone shell. Each store's screen is
+  // a dynamic subroute below. The retired screens (Bought vs sold, Not
+  // accounted for, Waste, This week, To order and the older Shelf, Items and
+  // Count report) are not here: `src/proxy.ts` sends them to the store's
+  // screen, on the phone's own address, in one hop.
   "/dashboard/count": "/m/count",
-  "/dashboard/count/week": "/m/count/week",
-  "/dashboard/count/orders": "/m/count/orders",
-  "/dashboard/count/waste": "/m/count/waste",
-  "/dashboard/count/bought": "/m/count/bought",
-  "/dashboard/count/missing": "/m/count/missing",
-  // The tabs' old names (Shelf, Items, Count report), straight to where they went.
-  "/dashboard/count/shelf": "/m/count",
-  "/dashboard/count/items": "/m/count",
-  "/dashboard/count/report": "/m/count/missing",
   "/dashboard/count/walk": "/m/count/walk",
   "/dashboard/count/setup": "/m/count/setup",
   "/dashboard/decisions": "/m/decisions",
@@ -160,6 +155,8 @@ const DYNAMIC_SUBROUTES: Array<[string, string]> = [
   // page, the desk client in the phone shell. The base has no page of its
   // own on either surface; the tabs under /dashboard/count are exact entries.
   ["/dashboard/count/item", "/m/count/item"],
+  // One store's inventory, /dashboard/count/store/<id> (layout C, 2026-12-17).
+  ["/dashboard/count/store", "/m/count/store"],
   ["/dashboard/invoices", "/m/invoices"],
   ["/dashboard/labor", "/m/labor"],
   // Carries /dashboard/menu/catalog/<item> to /m/menu/catalog/<item>. The

@@ -295,8 +295,18 @@ describe("To order · which finished inventory the flow starts from", () => {
     expect(asMock(prisma.stockCount.findFirst)).not.toHaveBeenCalled()
     // The flow starts from c0, the inventory before the skipped week.
     const before = new Date(NOW.getTime() - 7 * DAY)
-    expect(await lastFinishedCount(ACCOUNT, HW, before, NOW)).toEqual({ id: "c0", countedAt: OLD })
-    expect(await lastFinishedCount(ACCOUNT, HW, null, NOW)).toEqual({ id: "c1", countedAt: new Date(NOW.getTime() - 2 * DAY) })
+    expect(await lastFinishedCount(ACCOUNT, HW, before, NOW)).toEqual({ id: "c0", countedAt: OLD, flowAt: OLD })
+    expect(await lastFinishedCount(ACCOUNT, HW, null, NOW)).toEqual({ id: "c1", countedAt: new Date(NOW.getTime() - 2 * DAY), flowAt: new Date(NOW.getTime() - 2 * DAY) })
+  })
+
+  it("starts a late inventory's flow where it was really done, not at its filing stamp", async () => {
+    // Filed to the week ending Sun Dec 13 (3:59 am Mon Dec 14 LA), its last line saved Mon 10:13 am LA.
+    const stamp = new Date("2026-12-14T11:59:00Z")
+    asMock(prisma.stockCount.findMany).mockResolvedValue([
+      { id: "late", countedAt: stamp, completedAt: new Date("2026-12-14T18:20:00Z"), lines: [{ updatedAt: new Date("2026-12-14T18:13:00Z") }] },
+      { id: "c0", countedAt: new Date("2026-12-07T05:00:00Z"), completedAt: new Date("2026-12-07T05:00:00Z"), lines: [] },
+    ])
+    expect(await lastFinishedCount(ACCOUNT, HW, null, new Date("2026-12-17T18:00:00Z"))).toEqual({ id: "late", countedAt: stamp, flowAt: new Date("2026-12-14T18:13:00Z") })
   })
 
   it("skip on and both newest inventories inside the last week: asks the store alone, as it always did", async () => {

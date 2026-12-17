@@ -38,7 +38,8 @@ type CountRow = {
   id: string; storeId: string; countedAt: Date
   countedByCrewMember: { firstName: string; lastName: string | null } | null
   countedByUser: { name: string | null } | null
-  lines: Array<{ canonicalIngredientId: string; qtyInRecipeUnit: number; nativeUnit: string | null }>
+  completedAt?: Date | null
+  lines: Array<{ canonicalIngredientId: string; qtyInRecipeUnit: number; nativeUnit: string | null; updatedAt?: Date }>
 }
 let counts: CountRow[] = []
 let bills: Array<{ canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; unitPrice: number; invoice: { id: string; storeId: string | null; invoiceDate: Date; status: string; vendorName: string } }> = []
@@ -231,6 +232,23 @@ describe("orders, sliced from one load", () => {
     // The company is Monday to Monday while Glendale has no counts.
     expect(v.company.cut).toBe("week")
     expect(rowOf(v.company.rows, "rolls").sold?.qty).toBe(709)
+  })
+})
+
+describe("a late inventory, filed to the week it was for", () => {
+  it("is cut where it was really done (its last line), and still filed and shown by its stamp", async () => {
+    const open = new Date("2026-11-23T08:30:00Z")
+    // Filed to the week ending Sun Nov 29: a minute before Mon Nov 30 4:00 am LA. Really done Mon 10:13 am LA.
+    const stamp = new Date("2026-11-30T11:59:00Z")
+    counts = [
+      { id: "c0", storeId: HW, countedAt: open, completedAt: open, countedByCrewMember: null, countedByUser: { name: "Chris" }, lines: [{ canonicalIngredientId: "rolls", qtyInRecipeUnit: 200, nativeUnit: "each", updatedAt: open }] },
+      { id: "c1", storeId: HW, countedAt: stamp, completedAt: new Date("2026-11-30T18:20:00Z"), countedByCrewMember: null, countedByUser: { name: "Chris" }, lines: [{ canonicalIngredientId: "rolls", qtyInRecipeUnit: 220, nativeUnit: "each", updatedAt: new Date("2026-11-30T18:13:00Z") }] },
+    ]
+    const v = await load()
+    // Orders are cut at the real time (as the restaurant's clock), not at the stamp.
+    expect(bounds).toContain("2026-11-30T10:13:00.000Z")
+    expect(bounds).not.toContain("2026-11-30T03:59:00.000Z")
+    expect(v.stores[1].closing).toEqual({ id: "c1", at: stamp.toISOString(), by: "Chris" })
   })
 })
 

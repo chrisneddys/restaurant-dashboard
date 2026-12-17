@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
-import { requestIdFor, type CountApi } from "./api"
+import type { CountWeekPick, CountWeekView } from "@/lib/inventory/count-week"
+import { pickedWeek, requestIdFor, type CountApi } from "./api"
 import { sayDay, sayRefusal, type CountText as Tx } from "./text"
 import type { Typed } from "./boxes"
 import { nameOf, savedOf, summary } from "./numbers"
@@ -81,6 +82,13 @@ export function CountFlow({
   const [screen, setScreen] = useState<Screen>(startAtReview && initial.countId ? { kind: "review" } : { kind: "list" })
   const [notice, setNotice] = useState("")
   const [weekDone, setWeekDone] = useState(initial.weekDone ?? null)
+  // Which week this count is for, said before the first item. `pick` is the
+  // counter's choice while no count is open yet; it travels with the save
+  // that opens one. Once a count is open the server's filing is the answer.
+  const [pick, setPick] = useState<CountWeekPick | null>(null)
+  const [week, setWeek] = useState<CountWeekView | null>(initial.week ?? null)
+  const [weekBusy, setWeekBusy] = useState(false)
+  const [weekError, setWeekError] = useState("")
   // The room whose tab is open, and the item the person was last on: the
   // list comes back to both.
   const [room, setRoom] = useState(() => (initial.items.find((i) => !i.values) ?? initial.items[0])?.area ?? "")
@@ -128,6 +136,7 @@ export function CountFlow({
     }
     held.current = v.countId
     setWeekDone(v.weekDone ?? null)
+    setWeek(v.countId ? (v.week ?? null) : pickedWeek(v.week, pick))
     setItems(v.items)
     setSaved(savedOf(v))
     setCountId(v.countId)
@@ -153,6 +162,47 @@ export function CountFlow({
     // A new `rev` opens the item afresh even when it is the one on screen.
     setScreen((was) => ({ kind: "item", idx, from, flash, ...(keep ? { keep } : {}), rev: (was.kind === "item" ? (was.rev ?? 0) : 0) + 1 }))
   }
+
+  // The save that opens a count carries the week picked on the banner.
+  const flowApi: CountApi = { ...api, save: (input) => api.save(input.countId || !pick ? input : { ...input, week: pick }) }
+
+  /** "No, this is for this week", and back. */
+  const switchWeek = async (to: CountWeekPick) => {
+    setWeekError("")
+    if (!countId) {
+      setPick(to)
+      setWeek((w) => pickedWeek(w, to))
+      return
+    }
+    if (!api.setWeek) return
+    setWeekBusy(true)
+    try {
+      const r = await api.setWeek(countId, to)
+      if (r.ok) return setWeek(r.week)
+      if (r.signedOut) return onSignedOut()
+      setWeekError(sayRefusal(t, r.error))
+      if (r.closed || r.weekDone) void refresh()
+    } catch {
+      setWeekError(t.offline)
+    } finally {
+      setWeekBusy(false)
+    }
+  }
+  const weekBanner = week && (
+    <div className={`ckn__week${week.late ? " ckn__week--late" : ""}`}>
+      {/* Only the words are a live region: a button inside one is read out again on every change around it. */}
+      <div role="status">
+        <p className="ckn__weekfor">{t.weekFor(sayDay(t, week.endDay, week.endDay))}</p>
+        {week.late && <p>{t.weekLate}</p>}
+      </div>
+      {week.switchTo && (countId === null || api.setWeek) && (
+        <button type="button" className="ckc__btn ckc__btn--ghost" disabled={weekBusy} onClick={() => void switchWeek(week.switchTo!.week)}>
+          {weekBusy ? t.checking : week.switchTo.week === "current" ? t.weekThis : t.weekLast(sayDay(t, week.switchTo.endDay, week.switchTo.endDay))}
+        </button>
+      )}
+      {weekError && <div className="ckc__err" role="alert">{weekError}</div>}
+    </div>
+  )
 
   /**
    * Puts an item back to what it held before this phone's last save of it,
@@ -325,7 +375,7 @@ export function CountFlow({
       <ItemScreen
         key={`${item.id}:${screen.rev ?? 0}`}
         t={t}
-        api={api}
+        api={flowApi}
         countId={countId}
         item={item}
         prevName={idx > 0 ? nameOf(items[idx - 1], t).main : null}
@@ -391,7 +441,7 @@ export function CountFlow({
         key={screen.auto ? "auto" : "review"}
         t={t}
         autoSend={screen.auto}
-        api={api}
+        api={flowApi}
         countId={countId}
         items={items}
         saved={saved}
@@ -446,6 +496,7 @@ export function CountFlow({
         <>
           <h1>{t.title}</h1>
           <p className="ckc__dim">{firstName ? t.hi(firstName) : t.hiOwner}</p>
+          {weekBanner}
         </>
       }
       under={

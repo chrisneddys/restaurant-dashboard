@@ -74,6 +74,7 @@ const data = (over: Partial<WalkData> = {}): WalkData => ({
   store: { id: "s1", name: "Glendale" } as WalkData["store"],
   count: null,
   weekDone: null,
+  week: { endDay: "2026-12-20", late: false, switchTo: null },
   lastFinished: null,
   items: [rolls, beef],
   waste: { n: 0, dollars: 0 },
@@ -118,7 +119,7 @@ describe("OwnerCount", () => {
     fireEvent.click(screen.getByLabelText("+ Bags"))
     fireEvent.click(screen.getByText("Save and next"))
     await waitFor(() => expect(saveCountItem).toHaveBeenCalledTimes(1))
-    expect(startCount).toHaveBeenCalledWith("s1")
+    expect(startCount).toHaveBeenCalledWith("s1", null)
     expect(saveCountItem).toHaveBeenCalledWith({ countId: "count1", countItemId: "ci-rolls", values: [2, 1], was: null, requestId: expect.any(String) })
 
     // On to beef: a whole number and a quarter. The count is open now, so no second start.

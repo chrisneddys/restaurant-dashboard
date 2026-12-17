@@ -34,6 +34,8 @@ const Body = z.object({
   requestId: z.string().min(8).max(64).optional(),
   /** This phone's earlier requests for this item that got no answer: a number one of them left is its own (`saveCountStop`). */
   unanswered: z.array(z.string().min(8).max(64)).max(8).optional(),
+  /** On the first save only: the week picked on the banner ("No, this is for this week"). Left out, the rule decides. */
+  week: z.enum(["previous", "current"]).nullish(),
 })
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -62,6 +64,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         accountId: store.accountId,
         userId: owner.ownerId,
         crewMemberId: crew.id,
+        choice: parsed.data.week ?? null,
       })
       if ("weekDone" in opened) return NextResponse.json({ error: WEEK_DONE, weekDone: true }, { status: 409 })
       countId = opened.id
