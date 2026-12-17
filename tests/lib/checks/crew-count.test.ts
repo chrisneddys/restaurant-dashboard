@@ -15,6 +15,9 @@ const countDoneThisWeek = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/inventory/count-core", () => ({
   STALE_OPEN_DAYS: 7,
   countDoneThisWeek,
+  // The week rule itself is `count-week.ts`'s, tested there; here this week's count is the one that matters.
+  weekCounts: async (scope: unknown) => ({ previous: null, current: await countDoneThisWeek(scope) }),
+  weekTargetOf: (w: { current: unknown }) => ({ done: w.current, view: { endDay: "2026-12-06", late: false, switchTo: null } }),
   weekDoneView: (d: { by: string | null }) => ({ by: d.by, day: "Sun Dec 6" }),
 }))
 
@@ -76,7 +79,7 @@ describe("loadCrewCount", () => {
     const view = await loadCrewCount(store)
     const text = JSON.stringify(view)
     expect(text).not.toMatch(/cost|expected|estimat|last|per"|80\.4|19\.125|4\.2/i)
-    expect(Object.keys(view).sort()).toEqual(["countId", "items", "storeName", "weekDone"])
+    expect(Object.keys(view).sort()).toEqual(["countId", "items", "storeName", "week", "weekDone"])
     expect(Object.keys(view.items[0]).sort()).toEqual(["area", "areaLabel", "boxes", "id", "name", "photo", "values"])
   })
 

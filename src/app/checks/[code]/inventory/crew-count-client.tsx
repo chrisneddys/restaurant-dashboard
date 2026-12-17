@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { CrewCountView } from "@/lib/checks/count-view"
+import type { CountWeekView } from "@/lib/inventory/count-week"
 import { COUNT_TEXT, CountFlow, type CountApi, type CountText, type Lang } from "@/components/count-flow/count-flow"
 import { sayRefusal } from "@/components/count-flow/text"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
@@ -134,6 +135,14 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
           return { ok: false, error: r.body.error ?? REFUSALS.saveFailed, closed: r.body.closed === true, moved: r.body.moved === true }
         }
         return { ok: true }
+      },
+      setWeek: async (countId, week) => {
+        const r = await post<{ week?: CountWeekView; closed?: boolean; weekDone?: boolean }>(code, "week", { pass, countId, week })
+        if (r.status === 401) return { ok: false, error: "", signedOut: true }
+        if (r.status !== 200 || !r.body.week) {
+          return { ok: false, error: r.body.error ?? REFUSALS.tryAgain, closed: r.body.closed === true, weekDone: r.body.weekDone === true }
+        }
+        return { ok: true, week: r.body.week }
       },
     }),
     [code, pass],

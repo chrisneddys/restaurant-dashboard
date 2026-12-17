@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { countItems } from "@/lib/counter/adapters/count"
-import { STALE_OPEN_DAYS, countDoneThisWeek, weekDoneView } from "@/lib/inventory/count-core"
+import { STALE_OPEN_DAYS, weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
 import { readChanges } from "@/lib/inventory/count-changes"
 import { areaLabel, layersFor, valuesFit } from "@/lib/counter/count-layers"
 import { countBoxes, countName, countPhoto, type CrewCountItem, type CrewCountView } from "./count-view"
@@ -39,16 +39,20 @@ const DAY_MS = 86_400_000
 
 /** The blind count list for a store, with whatever is already saved on its open count. */
 export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
-  const cutoff = new Date(Date.now() - STALE_OPEN_DAYS * DAY_MS)
-  const [items, open, done] = await Promise.all([
+  const now = new Date()
+  const cutoff = new Date(now.getTime() - STALE_OPEN_DAYS * DAY_MS)
+  const [items, open, weeks] = await Promise.all([
     countItems(store.accountId),
     prisma.stockCount.findFirst({
       where: { storeId: store.id, store: { accountId: store.accountId }, status: "IN_PROGRESS", startedAt: { gte: cutoff } },
       orderBy: { startedAt: "desc" },
-      select: { id: true, lines: { select: { breakdown: true } } },
+      select: { id: true, countedAt: true, lines: { select: { breakdown: true } } },
     }),
-    countDoneThisWeek({ accountId: store.accountId, storeId: store.id }),
+    weekCounts({ accountId: store.accountId, storeId: store.id }, prisma, now),
   ])
+  // Which week the count is for (a late Monday count fills in last week), and
+  // that week's finished count if it is in.
+  const { done, view: week } = weekTargetOf(weeks, now, { openCountedAt: open?.countedAt ?? null })
   // Once the week's count is sent, what it holds is what the phone shows, so
   // an item on it can still be changed. One more read, only then. The count
   // was found through the account and the store just above.
@@ -73,6 +77,7 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
   return {
     storeName: store.name,
     weekDone: done ? { ...weekDoneView(done), countId: done.id } : null,
+    week,
     // With the week's count in, a count still open from before is not offered.
     countId: done ? null : (open?.id ?? null),
     items: items.flatMap((it): CrewCountItem[] => {

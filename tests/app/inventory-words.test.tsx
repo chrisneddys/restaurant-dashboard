@@ -347,6 +347,10 @@ describe("what the server actions answer when they refuse", () => {
     ["moveCountItem", () => actions.moveCountItem({ id: "ci1", dir: "up" })],
     ["removeCountItem", () => actions.removeCountItem("ci1")],
     ["addTopSpendItems", () => actions.addTopSpendItems()],
+    ["setCountWeek", () => actions.setCountWeek("c1", "current") as Promise<Result>],
+    ["moveCountToWeek · bad input", () => actions.moveCountToWeek("c1", "2026-12-08")],
+    ["moveCountToWeek", () => actions.moveCountToWeek("c1", "2026-12-07")],
+    ["loadMoveWeeks", () => actions.loadMoveWeeks("c1") as Promise<Result>],
   ]
   /** Refusals written by files this branch may not edit. Each is on the walk, not on a page listed above. */
   const OTHER_BRANCH_ANSWERS = ["This item's setup changed. Reload and count it again"]

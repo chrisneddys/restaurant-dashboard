@@ -302,3 +302,16 @@
 .cw-pick__store i{grid-column:2;grid-row:1/span 2;font-style:normal;font-size:28px;color:var(--ink-3)}
 .cw-store{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media (min-width:1000px){.cw-pick{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));max-width:900px}}
+
+/* Moving a finished inventory to another week (`MoveCountButton`). */
+.mv-dialog {
+  max-inline-size: min(440px, calc(100vw - 32px));
+  padding: 18px 20px; border-radius: var(--ct-r);
+  background: var(--ct-surface); color: var(--ct-ink); border: 1px solid var(--ct-line-strong);
+}
+.mv-dialog::backdrop { background: var(--ct-scrim); }
+.mv-dialog__title { margin: 0 0 8px; font-family: var(--display); font-size: var(--ct-t-lg); }
+.mv-dialog p { margin: 0 0 10px; font-size: var(--ct-t-body); }
+.mv-dialog__dim { color: var(--ct-ink-2); }
+.mv-dialog__weeks { display: grid; gap: 8px; margin: 0 0 12px; }
+.mv-dialog__error { color: var(--ct-bad); }

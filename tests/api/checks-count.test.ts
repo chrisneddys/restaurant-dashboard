@@ -25,6 +25,7 @@ const core = vi.hoisted(() => ({
   saveCountStop: vi.fn(),
   closeCount: vi.fn(),
   changeSentCount: vi.fn(),
+  fileCount: vi.fn(),
   CHANGE_CLOSED: "This inventory can no longer be changed. A new week has started.",
   STALE_OPEN_DAYS: 7,
   COUNT_CLOSED: "This inventory is already finished",
@@ -50,6 +51,7 @@ import { POST as state } from "@/app/api/checks/[code]/count/state/route"
 import { POST as save } from "@/app/api/checks/[code]/count/save/route"
 import { POST as finish } from "@/app/api/checks/[code]/count/finish/route"
 import { POST as change } from "@/app/api/checks/[code]/count/change/route"
+import { POST as week } from "@/app/api/checks/[code]/count/week/route"
 import { issueCrewPass } from "@/lib/checks/crew-session"
 import { COUNT_PASS_KIND } from "@/lib/checks/count"
 
@@ -211,7 +213,7 @@ describe("POST count/save and count/finish", () => {
     const res = await save(req("save", { pass: countPass(), countItemId: "ci1", values: [2, 0.5] }), ctx)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, countId: "count1" })
-    expect(core.openCount).toHaveBeenCalledWith({ storeId: store.id, accountId: "acc1", userId: "owner1", crewMemberId: "c1" })
+    expect(core.openCount).toHaveBeenCalledWith({ storeId: store.id, accountId: "acc1", userId: "owner1", crewMemberId: "c1", choice: null })
     expect(core.saveCountStop).toHaveBeenCalledWith(
       { accountId: "acc1", storeId: store.id },
       { countId: "count1", countItemId: "ci1", values: [2, 0.5] },
@@ -335,5 +337,30 @@ describe("POST count/change", () => {
     expect(await late.json()).toMatchObject({ closed: true, moved: false })
     core.changeSentCount.mockResolvedValue({ ok: false, error: core.COUNT_MOVED })
     expect(await (await change(req("change", body()), ctx)).json()).toMatchObject({ moved: true, closed: false })
+  })
+})
+
+describe("which week the crew count is for", () => {
+  it("the first save carries the week picked on the banner", async () => {
+    const res = await save(req("save", { pass: countPass(), countItemId: "ci1", values: [2], week: "current" }), ctx)
+    expect(res.status).toBe(200)
+    expect(core.openCount.mock.calls[0][0]).toMatchObject({ storeId: store.id, choice: "current" })
+  })
+
+  it("switches the open count's week through the pass's own store", async () => {
+    const view = { endDay: "2026-12-20", late: false, switchTo: { week: "previous", endDay: "2026-12-13" } }
+    core.fileCount.mockResolvedValue({ ok: true, id: "count1", week: view })
+    const res = await week(req("week", { pass: countPass(), countId: "count1", week: "current" }), ctx)
+    expect(res.status).toBe(200)
+    expect((await res.json()).week).toEqual(view)
+    expect(core.fileCount).toHaveBeenCalledWith({ accountId: "acc1", storeId: store.id }, "count1", "current")
+  })
+
+  it("refuses without a count pass, and says a week already in", async () => {
+    expect((await week(req("week", { pass: "nope", countId: "count1", week: "current" }), ctx)).status).toBe(401)
+    core.fileCount.mockResolvedValue({ ok: false, error: core.WEEK_DONE })
+    const res = await week(req("week", { pass: countPass(), countId: "count1", week: "current" }), ctx)
+    expect(res.status).toBe(409)
+    expect((await res.json()).weekDone).toBe(true)
   })
 })

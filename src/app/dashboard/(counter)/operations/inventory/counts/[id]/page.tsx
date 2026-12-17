@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth"
 import { notFound, redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import {
   getCountSessionName,
   getCountSessionSectionPromises,
@@ -29,7 +29,7 @@ export default async function CountSessionPage({
 
   return (
     <>
-      <CounterCountSessionClient title={named.name} sections={sections} />
+      <CounterCountSessionClient title={named.name} sections={sections} canMove={hasOwnerAccess(session.user.role)} />
       <span hidden data-perf-ready="/dashboard/operations/inventory/counts/[id]" />
     </>
   )
