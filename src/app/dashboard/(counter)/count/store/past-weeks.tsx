@@ -72,7 +72,7 @@ function DoneWeek({ week, storeId, i }: { week: Extract<PastWeek, { kind: "done"
         <button type="button" className="ih-btn ih-btn--sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           Inventory sheet
         </button>
-        <PastWeekActions countId={week.countId} storeId={storeId} />
+        <PastWeekActions countId={week.countId} storeId={storeId} weekLabel={week.label} />
       </div>
       <div id={id} className="ip-sheet" hidden={!open}>
         {open ? <SheetOpen storeId={storeId} countId={week.countId} /> : null}

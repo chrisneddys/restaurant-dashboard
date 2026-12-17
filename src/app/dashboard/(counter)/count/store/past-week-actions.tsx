@@ -1,14 +1,16 @@
 "use client"
 
+import { MoveCountButton } from "@/components/counter/move-count-button"
+
 /**
- * The per-week actions slot on Past weeks. Empty for now: the "Move to
- * another week" button (the wireframe's, for an inventory filed to the wrong
- * week) is built by a separate change and goes where the marker is.
+ * The per-week actions on Past weeks: "Move to another week", for an
+ * inventory filed to the wrong week. The action is owner only and checks the
+ * target week again under the store's lock.
  */
-export function PastWeekActions({ countId, storeId }: { countId: string; storeId: string }) {
+export function PastWeekActions({ countId, storeId, weekLabel }: { countId: string; storeId: string; weekLabel: string }) {
   return (
     <span className="ip-past__actions" data-count={countId} data-store={storeId}>
-      {/* MOVE_COUNT_SLOT countId */}
+      <MoveCountButton countId={countId} storeId={storeId} weekLabel={weekLabel} />
     </span>
   )
 }
