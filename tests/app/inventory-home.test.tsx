@@ -27,7 +27,8 @@ const actions = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/counter/actions/inventory-plain", () => actions)
 const moves = vi.hoisted(() => ({ loadMoveWeeks: vi.fn(), moveCountToWeek: vi.fn() }))
-vi.mock("@/lib/counter/actions/count", async (orig) => ({ ...(await orig<typeof import("@/lib/counter/actions/count")>()), ...moves }))
+// The real module reaches the database client as it loads, and CI has no DATABASE_URL: only the two moves are used here.
+vi.mock("@/lib/counter/actions/count", () => moves)
 
 import { StoreBarStores } from "@/components/counter"
 import { loading, ready, type SectionData } from "@/lib/counter/section-data"
