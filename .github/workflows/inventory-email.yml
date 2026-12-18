@@ -9,6 +9,9 @@ name: Weekly inventory email
 # asks every hour from 15:07 to 20:07 UTC on Mondays: 8 AM to noon in
 # Los Angeles in both PDT (UTC-7, 15-19 UTC) and PST (UTC-8, 16-20 UTC). The
 # hour that falls outside 8 AM-noon answers "outside-window" or "already-sent".
+# The Monday cron runs 13-20 hours late here like the others (#399), so
+# sync-ticker.yml also dispatches this at 16 and 17 UTC on Mondays; this
+# schedule stays as the backup.
 on:
   schedule:
     - cron: '7 15-20 * * 1'

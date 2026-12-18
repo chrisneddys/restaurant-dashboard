@@ -118,6 +118,16 @@ function Dot({ path, dur, begin, r }: { path: string; dur: number; begin: number
  * drawings of one map (wide and tall); the stylesheet shows the one that fits
  * the block's own width.
  */
+/**
+ * The status under a source in the drawing: its last good run when it is
+ * flowing ("3 hours ago"), otherwise its one-word state ("Not running"). The
+ * box is a fixed width, so the full sentence ("has not run in 30 days",
+ * "… · sign-in: 12 days left") stays in the "Is my data fresh?" cards below.
+ */
+function drawnStatus(f: Feed): string {
+  return f.tone === "good" ? (f.line.split(" · ")[1] ?? f.word) : f.word
+}
+
 export function DataFlow({ feeds }: { feeds: Feed[] }) {
   const still = useReducedMotion()
   const src = feeds.slice(0, 3)
@@ -147,7 +157,7 @@ export function DataFlow({ feeds }: { feeds: Feed[] }) {
               {f.line.split(" · ")[0]}
             </text>
             <text className="mo-flow__sub" x="46" y={y + 14}>
-              {f.label} · {f.line.split(" · ").slice(1).join(" · ")}
+              {f.label} · {drawnStatus(f)}
             </text>
             <circle className="mo-flow__state" cx="170" cy={y - 12} r="4" />
           </g>
@@ -198,7 +208,7 @@ export function DataFlow({ feeds }: { feeds: Feed[] }) {
               {f.line.split(" · ")[0]}
             </text>
             <text className="mo-flow__sub mo-flow__sub--sm" x={cx} y="61" textAnchor="middle">
-              {f.line.split(" · ").slice(1).join(" · ")}
+              {drawnStatus(f)}
             </text>
             <circle className="mo-flow__state" cx={cx + 42} cy="16" r="3.5" />
           </g>

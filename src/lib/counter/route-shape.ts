@@ -94,6 +94,7 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
   /^\/m\/invoices\/[^/]+\/?$/,
   // The list of past inventories is every one ever done: it reads no range either.
   /^\/m\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
+  /^\/dashboard\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
   /*
    * `/m/operations/inventory/count/new` is NOT here, and `P.countnew` does
    * carry `nodate: true`. The prototype rewrites every link to a view child
@@ -222,11 +223,15 @@ const PHONE_TRAILS: readonly {
     href: "/m/operations/vendors",
     label: "Vendors",
   },
+  // Past inventories (`/m/operations/inventory/counts`) is not here: it hangs
+  // off Inventory's home and draws its own ‹ arrow back there, like Sizes &
+  // list, so a top-bar "‹ Operations" was a second way back to the wrong
+  // place (#395).
   // The three Operations children. Inventory and Vendors are pages under it;
   // their own view tabs (Counts, Start a count, Packaging) inherit the same
   // parent, because a tab does not change which page you are on.
   {
-    match: /^\/m\/operations\/(inventory|vendors|packaging)(\/(counts|count\/new))?\/?$/,
+    match: /^\/m\/operations\/(inventory|vendors|packaging)(\/count\/new)?\/?$/,
     href: "/m/operations",
     label: "Operations",
   },

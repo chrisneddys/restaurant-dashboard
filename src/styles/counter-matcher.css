@@ -4,7 +4,9 @@
 .mt-head > :last-child { flex: 1; min-inline-size: 0; }
 .mt-robot { flex: none; inline-size: 60px; block-size: auto; aspect-ratio: 360 / 560; object-fit: contain; }
 .mt-back { margin: 2px 0 10px; font-size: var(--ct-t-cap); font-family: var(--mono); }
-.mt-back a { color: var(--ct-ink-2); text-decoration: none; }
+.mt-back a { position: relative; display: inline-block; color: var(--ct-ink-2); text-decoration: none; }
+/* Drawn as a caption, touched as a 44px target (the same ::after overlay `.mstep` uses). */
+.mt-back a::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: 44px; transform: translateY(-50%); }
 @media (hover:hover){ .mt-back a:hover { color: var(--ct-ink); text-decoration: underline; } }
 
 .mt-cap { margin: 0 0 6px; font-size: var(--ct-t-cap); color: var(--ct-ink-2); }

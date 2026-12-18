@@ -314,6 +314,21 @@ describe("past inventories, from the real adapter over a mocked database", () =>
     expect(hits([...desk, ...phone])).toEqual([])
   })
 
+  it("has the Inventory head: one ‹ back to Inventory beside the title, plain section names, no date control (#395)", async () => {
+    seed(histories["one finished, one open, one abandoned"])
+    const sections = await awaitSections(getStockCountsSectionPromises({ accountId: "acct", storeId: null, range }))
+    const back = () => [...document.querySelectorAll("a")].filter((a) => /inventory|operations/i.test(`${a.textContent} ${a.getAttribute("aria-label") ?? ""}`)).map((a) => a.getAttribute("href"))
+    const desk = onDesk("/dashboard/operations/inventory/counts", "", <CounterCountsClient params="" stores={stores} today={today} sections={sections as never} />)
+    expect(back()).toContain("/dashboard/count")
+    expect(desk.join(" ")).not.toMatch(/Sessions|Variance/)
+    expect(document.querySelector(".ih-back")).not.toBeNull()
+    cleanup()
+    const phone = onPhone("/m/operations/inventory/counts", "", <CounterPhoneCountsClient sections={sections} />)
+    expect(back().filter((h) => h === "/m/operations")).toEqual([])
+    expect(back()).toContain("/m/count")
+    expect(phone.join(" ")).not.toMatch(/Sessions|Variance/)
+  })
+
   it.each(["sc_done", "sc_open", "sc_gone", "sc_first"])("one of them · %s", async (id) => {
     const rows = histories["one finished, one open, one abandoned"]
     seed(rows)

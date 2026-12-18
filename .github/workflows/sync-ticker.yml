@@ -108,6 +108,13 @@ jobs:
               if [ "$h" -eq 14 ] || [ "$h" -eq 20 ] || [ "$h" -eq 2 ]; then
                 pending="$pending invoices-sync.yml"
               fi
+              # The weekly inventory email, Monday 8 and 9 AM LA in winter (7 and
+              # 8 AM in summer; the route waits for 8 AM and sends once a week).
+              # Its own Monday cron, like the other Monday-only crons here, lands
+              # 13-20 hours late (#399), so the ticker asks; the cron stays as backup.
+              if [ "$(date -u +%u)" -eq 1 ] && { [ "$h" -eq 16 ] || [ "$h" -eq 17 ]; }; then
+                pending="$pending inventory-email.yml"
+              fi
               # The nightly jobs, bunched so the database wakes once for them
               # instead of once each at scattered hours (2026-11-29, Neon
               # compute). 10:00 UTC (2 AM LA, after close) rides on the Otter
