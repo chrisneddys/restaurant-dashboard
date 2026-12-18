@@ -22,7 +22,8 @@ import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
-import { helpText, isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
+import { isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
+import { planChecklistWrites, TEMPLATE_HOURS_SELECT } from "@/lib/checks/checklist-diff"
 
 /**
  * The owner's write path for store checks. Every action starts from
@@ -57,6 +58,8 @@ const ChecklistInput = z.object({
   thanksgivingOff: z.boolean().optional(),
   thanksgivingOpensMin: z.number().int().min(0).max(1439).nullable().optional(),
   thanksgivingDueMin: z.number().int().min(1).max(MAX_MIN).nullable().optional(),
+  /** Saved row ids this editor has been shown. Given: a row is deleted only if it is one of these (see planChecklistWrites). */
+  knownIds: z.array(z.string().max(40)).max(4000).optional(),
   sections: z
     .array(
       z.object({
@@ -151,69 +154,97 @@ export async function saveChecklist(
         return { ok: false, error: "A how-to photo didn't upload properly. Remove it and add it again." }
       }
     }
+    // One read of the check as saved, every field the save could change, so
+    // only rows that differ are written: the editor saves by itself a moment
+    // after each edit, and a 45-task list used to cost ~50 writes every time.
     const tpl = await prisma.checkTemplate.findUnique({
       where: { storeId_kind: { storeId: input.storeId, kind: input.kind } },
-      select: { id: true, sections: { select: { id: true, items: { select: { id: true } } } } },
+      select: {
+        id: true,
+        ...TEMPLATE_HOURS_SELECT,
+        sections: {
+          select: {
+            id: true,
+            position: true,
+            nameEn: true,
+            nameEs: true,
+            photoRequired: true,
+            enabled: true,
+            items: {
+              select: {
+                id: true,
+                sectionId: true,
+                position: true,
+                textEn: true,
+                textEs: true,
+                photoRequired: true,
+                helpEn: true,
+                helpEs: true,
+                helpPhotos: true,
+                helpTicks: true,
+              },
+            },
+          },
+        },
+      },
     })
     if (!tpl) return { ok: false, error: "That check doesn't exist yet. Reload the page." }
 
-    const ownSections = new Set(tpl.sections.map((s) => s.id))
-    const ownItems = new Set(tpl.sections.flatMap((s) => s.items.map((i) => i.id)))
-    const keptSections = new Set(input.sections.map((s) => s.id).filter((id): id is string => Boolean(id && ownSections.has(id))))
-    const keptItems = new Set(
-      input.sections.flatMap((s) => s.items.map((i) => i.id)).filter((id): id is string => Boolean(id && ownItems.has(id))),
-    )
+    const plan = planChecklistWrites(tpl, {
+      opensAtMin: input.opensAtMin,
+      submitFromMin: input.submitFromMin,
+      dueAtMin: input.dueAtMin,
+      dueByWeekday,
+      graceMin: input.graceMin,
+      enabled: input.enabled,
+      thanksgivingOff: input.thanksgivingOff,
+      thanksgivingOpensMin: input.thanksgivingDueMin === null ? null : input.thanksgivingOpensMin,
+      thanksgivingDueMin: input.thanksgivingDueMin,
+    }, input.sections, input.knownIds ? new Set(input.knownIds) : undefined)
 
     const saved: SavedChecklistIds = []
+    const writes = plan.hours ? 1 : 0
+    if (writes + plan.writeCount === 0) {
+      // Nothing differs from what is saved: no transaction, no reopen check,
+      // and no revalidate (which would wake every crew phone for nothing).
+      for (const s of plan.sections) saved.push({ id: s.id!, items: s.items.map((i) => i.id!) })
+      return { ok: true, message: "Saved. Crew see the new list straight away.", saved }
+    }
     await prisma.$transaction(async (tx) => {
       saved.length = 0
-      await tx.checkTemplate.update({
-        where: { id: tpl.id },
-        data: {
-          opensAtMin: input.opensAtMin,
-          submitFromMin: input.submitFromMin,
-          dueAtMin: input.dueAtMin,
-          dueByWeekday,
-          graceMin: input.graceMin,
-          enabled: input.enabled,
-          thanksgivingOff: input.thanksgivingOff,
-          thanksgivingOpensMin: input.thanksgivingDueMin === null ? null : input.thanksgivingOpensMin,
-          thanksgivingDueMin: input.thanksgivingDueMin,
-        },
-      })
-      await tx.checkItem.deleteMany({ where: { section: { templateId: tpl.id }, id: { notIn: [...keptItems] } } })
-      await tx.checkSection.deleteMany({ where: { templateId: tpl.id, id: { notIn: [...keptSections] } } })
-      for (const [si, s] of input.sections.entries()) {
-        const sectionData = { position: si, nameEn: s.nameEn, nameEs: s.nameEs || null, photoRequired: false, enabled: s.enabled }
-        const sectionId = s.id && keptSections.has(s.id)
-          ? (await tx.checkSection.update({ where: { id: s.id }, data: sectionData, select: { id: true } })).id
-          : (await tx.checkSection.create({ data: { ...sectionData, templateId: tpl.id }, select: { id: true } })).id
+      if (plan.hours) await tx.checkTemplate.update({ where: { id: tpl.id }, data: plan.hours })
+      if (plan.removedItems > 0) {
+        await tx.checkItem.deleteMany({ where: { section: { templateId: tpl.id }, id: { in: plan.removeItems } } })
+      }
+      if (plan.removedSections > 0) {
+        await tx.checkSection.deleteMany({ where: { templateId: tpl.id, id: { in: plan.removeSections } } })
+      }
+      for (const s of plan.sections) {
+        const sectionId = s.id
+          ? (s.data ? (await tx.checkSection.update({ where: { id: s.id }, data: s.data, select: { id: true } })).id : s.id)
+          : (await tx.checkSection.create({ data: { ...s.data!, templateId: tpl.id }, select: { id: true } })).id
         const items: string[] = []
-        for (const [ii, i] of s.items.entries()) {
-          const itemData = {
-            sectionId,
-            position: ii,
-            textEn: i.en,
-            textEs: i.es || null,
-            photoRequired: i.photoRequired,
-            helpEn: helpText(i.helpEn),
-            helpEs: helpText(i.helpEs),
-            helpPhotos: i.helpPhotos,
-            helpTicks: i.helpTicks,
-          }
-          const itemId = i.id && keptItems.has(i.id)
-            ? (await tx.checkItem.update({ where: { id: i.id }, data: itemData, select: { id: true } })).id
-            : (await tx.checkItem.create({ data: itemData, select: { id: true } })).id
+        for (const i of s.items) {
+          const itemId = i.id
+            ? (i.data
+                ? (await tx.checkItem.update({ where: { id: i.id }, data: i.moved ? { ...i.data, sectionId } : i.data, select: { id: true } })).id
+                : i.id)
+            : (await tx.checkItem.create({ data: { ...i.data!, sectionId }, select: { id: true } })).id
           items.push(itemId)
         }
         saved.push({ id: sectionId, items })
       }
-      // One query per task over Neon; the 5 s default is too tight for a long list.
+      // Only changed rows are written now, but a first save or a pasted list
+      // can still be one query per task over Neon; the 5 s default is too tight.
     }, { timeout: 20_000 })
     // New hours can put a check that already closed itself back inside its
-    // window (a fixed holiday close, a later due time): open it again.
-    const window = await prisma.checkTemplate.findUniqueOrThrow({ where: { id: tpl.id }, select: WINDOW_SELECT })
-    const reopened = await reopenAfterHoursChange({ storeId: input.storeId, kind: input.kind, window, now: new Date() })
+    // window (a fixed holiday close, a later due time): open it again. Only
+    // asked when an hours field changed; a list edit cannot reopen anything.
+    let reopened = 0
+    if (plan.hours) {
+      const window = await prisma.checkTemplate.findUniqueOrThrow({ where: { id: tpl.id }, select: WINDOW_SELECT })
+      reopened = await reopenAfterHoursChange({ storeId: input.storeId, kind: input.kind, window, now: new Date() })
+    }
     await revalidateChecks()
     const message = reopened > 0
       ? "Saved. The check that had closed itself is open again under the new hours."
@@ -265,10 +296,16 @@ export async function removeChecklistSection(input: { storeId: string; kind: str
   }
 }
 
-/** Copies one store's checklist (window and items) onto every other store. */
-export async function copyChecklistToOtherStores(input: { storeId: string; kind: string }): Promise<ActionResult> {
+/**
+ * Copies one store's checklist (window and items) onto other stores: every
+ * other active store in the account, or only `toStoreIds` when given (ids
+ * outside the account are ignored, never written).
+ */
+export async function copyChecklistToOtherStores(input: { storeId: string; kind: string; toStoreIds?: string[] }): Promise<ActionResult> {
   try {
     const kind = KIND.parse(input.kind)
+    const only = input.toStoreIds === undefined ? undefined : z.array(z.string().min(1).max(40)).max(50).parse(input.toStoreIds)
+    if (only && only.length === 0) return { ok: false, error: "Pick at least one store to copy to." }
     await requireOwnerStore(input.storeId)
     const source = await prisma.checkTemplate.findUnique({
       where: { storeId_kind: { storeId: input.storeId, kind } },
@@ -276,7 +313,7 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
     })
     if (!source) return { ok: false, error: "Nothing to copy yet" }
     const targets = await prisma.store.findMany({
-      where: { accountId: source.store.accountId, isActive: true, id: { not: input.storeId } },
+      where: { accountId: source.store.accountId, isActive: true, id: only ? { in: only.filter((id) => id !== input.storeId) } : { not: input.storeId } },
       select: { id: true },
     })
     for (const t of targets) {
