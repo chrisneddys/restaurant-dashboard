@@ -1,12 +1,13 @@
 "use client"
 
-import { useRef, useState, type CSSProperties } from "react"
-import { actMarks, useAct } from "@/components/counter/ui/act"
+import { useRef, useState } from "react"
+import { Button } from "@/components/counter/ui"
+import { useAct } from "@/components/counter/ui/act"
 import type { PlainRow, PlainStore, PlainWeek } from "@/lib/counter/adapters/inventory-plain"
 import { recordMove } from "@/lib/counter/actions/inventory-moves"
 import { moveNote, planMove, type MoveWhen } from "@/lib/counter/inventory-moves"
 import { inUnit, qtyWords, typedWords } from "@/lib/counter/inventory-plain"
-import { Sheet } from "../inventory-ui"
+import { Sheet, StoreSquare } from "../inventory-ui"
 
 /**
  * "Moved to another store" (owner-approved mock, 2026-12-17): which store,
@@ -88,7 +89,7 @@ export function MoveSheet({
     )
   }
   return (
-    <Sheet open={open} onClose={onClose} title={`Move ${name}`} sub={<span className="ih-t14">From {week.store} to another store</span>}>
+    <Sheet open={open} onClose={onClose} title={`Move ${name}`} sub={<span className="ih-body">From {week.store} to another store</span>}>
       <div className="ip-mv">
         <p className="ih-cap">From {week.store} to</p>
         <div className="ip-mv__picks" role="group" aria-label="The store it went to">
@@ -97,11 +98,10 @@ export function MoveSheet({
               key={s.id}
               type="button"
               className="ip-mv__pick"
-              style={{ "--c": s.accent } as CSSProperties}
               aria-pressed={to?.id === s.id}
               onClick={() => setTo(s)}
             >
-              {s.name}
+              <span><StoreSquare accent={s.accent} />{s.name}</span>
             </button>
           ))}
         </div>
@@ -129,16 +129,16 @@ export function MoveSheet({
           </button>
         </div>
         {error ? <p className="ih-status" data-tone="bad" role="alert">{error === "network" ? "That didn't save. Try again." : error}</p> : null}
-        <button
-          type="button"
-          className="ih-btn ih-btn--pri ih-btn--block"
-          disabled={!to || !said || stateOf("move") === "busy"}
+        <Button
+          variant="primary"
+          className="ip-mv__go"
+          disabled={!to || !said}
           onClick={save}
-          {...actMarks(stateOf("move"))}
+          state={stateOf("move")}
         >
           {said && to ? `Move ${said} to ${to.name}` : to ? `Pick how many went to ${to.name}` : "No other store to move it to"}
-        </button>
-        {note ? <p className="ih-t14 ip-mv__note">{note}</p> : null}
+        </Button>
+        {note ? <p className="ih-body ip-mv__note">{note}</p> : null}
       </div>
     </Sheet>
   )

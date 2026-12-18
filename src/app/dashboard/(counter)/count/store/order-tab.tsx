@@ -19,7 +19,8 @@ import {
   type OrderStore,
 } from "@/lib/counter/inventory-home"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
-import { FigureSkeleton, Icon, Photo, Pill, Rise, useInv } from "../inventory-ui"
+import { Button, ButtonLink, Status } from "@/components/counter/ui"
+import { FigureSkeleton, Icon, Photo, Rise, useInv } from "../inventory-ui"
 import { useTabOpened } from "./lazy"
 
 type OrderData = { board: OrderBoard; overIds: string[]; overNames: string[] }
@@ -54,7 +55,7 @@ export function OrderTab({ storeId }: { storeId: string }) {
   if (!got.ok) {
     return (
       <p className="ih-status" data-tone="bad" role="status">
-        {got.error} <button type="button" className="ih-link" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</button>
+        {got.error} <Button variant="quiet" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</Button>
       </p>
     )
   }
@@ -92,7 +93,7 @@ const wordOf = (r: DraftRow) => (r.cases !== null ? r.caseWord : r.unit)
 function OverLine({ names }: { names: string[] }) {
   if (names.length === 0) return null
   return (
-    <p className="ih-t14 ip-leftoff">
+    <p className="ih-body ip-leftoff">
       {names.length === 1 ? "1 item tagged Over-ordered is" : `${names.length} items tagged Over-ordered are`} left off this list: {listWords(names)}.
     </p>
   )
@@ -131,24 +132,24 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
           // An empty list that is empty for the wrong reason is not good news: the warning leads, and there is no tick.
           <>
             <div className="ih-empty ih-empty--doubt">
-              <span className="ih-t20">Can&rsquo;t tell what {store.name} needs yet</span>
-              <span className="ih-t14">{store.open ? "Its inventory is entered but not finished" : "Its last finished inventory is too old or too short to order from"}, so nothing is drafted. That is not the same as having enough.</span>
+              <span className="ih-lg">Can&rsquo;t tell what {store.name} needs yet</span>
+              <span className="ih-body">{store.open ? "Its inventory is entered but not finished" : "Its last finished inventory is too old or too short to order from"}, so nothing is drafted. That is not the same as having enough.</span>
             </div>
             <Rise className="ih-warnbox">
               <Icon name="warn" />
-              <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />{doubt}</p>
+              <p className="ih-body ih-ink"><b className="ih-mid">Don&rsquo;t trust this yet</b><br />{doubt}</p>
             </Rise>
             <div className="ih-dock">
-              <Link className="ih-btn ih-btn--pri" href={to("/dashboard/count/walk", { store: store.id, finish: store.open ? "1" : null })}>
+              <ButtonLink variant="primary" href={to("/dashboard/count/walk", { store: store.id, finish: store.open ? "1" : null })}>
                 {store.open ? "Finish" : "Start"} {store.name}&rsquo;s inventory
-              </Link>
+              </ButtonLink>
             </div>
           </>
         ) : (
           <div className="ih-empty">
             {unsized ? null : <span className="ih-empty__tick"><Icon name="tick" /></span>}
-            <span className="ih-t20">{unsized ? `Nothing to order at ${store.name}` : `${store.name} has enough of everything`}</span>
-            <span className="ih-t14">{unsized ?? "Nothing to order right now."}</span>
+            <span className="ih-lg">{unsized ? `Nothing to order at ${store.name}` : `${store.name} has enough of everything`}</span>
+            <span className="ih-body">{unsized ?? "Nothing to order right now."}</span>
           </div>
         )}
         <OverLine names={overNames} />
@@ -165,14 +166,14 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
   return (
     <div className="ih-orders">
       <div className="ih-headrow ih-orders__wide">
-        <span className="ih-t20">{orderSay({ lines: live.length, dollars: dollarsOf(live) })}</span>
+        <span className="ih-lg">{orderSay({ lines: live.length, dollars: dollarsOf(live) })}</span>
         <span className="ih-cap">{orderFromSay(board, store)}</span>
       </div>
       <div className="ih-orders__wide"><OverLine names={overNames} /></div>
       {doubt ? (
         <Rise className="ih-warnbox ih-orders__wide">
           <Icon name="warn" />
-          <p className="ih-t14 ih-ink"><b className="ih-t16">Don&rsquo;t trust this yet</b><br />This list may be short. {doubt}</p>
+          <p className="ih-body ih-ink"><b className="ih-mid">Don&rsquo;t trust this yet</b><br />This list may be short. {doubt}</p>
         </Rise>
       ) : null}
       {store.vendors.map((v, vi) => {
@@ -181,8 +182,8 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
         return (
           <Rise key={v.vendor} i={vi} className="ih-card">
             <div className="ih-vhead">
-              <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-t14">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
-              <Pill tone={when.urgent ? "bad" : "warn"} icon="clock">{when.words}</Pill>
+              <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-body">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
+              <Status tone={when.urgent ? "bad" : "warn"}>{when.words}</Status>
             </div>
             <div className="ih-rows">
               {v.rows.map((r, i) => {
@@ -193,7 +194,7 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
                     <Link className="ih-orow__go" href={to(`/dashboard/count/item/${r.id}`, { store: store.id })}>
                       <Photo rawName={r.rawName} name={r.name} ingredientId={r.id} hasPhoto={r.hasPhoto} />
                       <span className="ih-row__main">
-                        <span className="ih-t16">{r.name}</span>
+                        <span className="ih-mid">{r.name}</span>
                         <span className={`ih-days ${now ? "ih-days--now" : "ih-days--soon"}`}>
                           <span className="ih-days__bar"><i style={{ width: `${Math.round(daysLeftShare(r.daysLeft) * 100)}%`, "--i": i } as CSSProperties} /></span>
                           {say}
@@ -218,29 +219,29 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
       {rest.length > 0 || unsized || outNames.length > 0 ? (
         <div className="ih-orders__wide ih-orders__more">
           {rest.map((v) => (
-            <button key={v.vendor} type="button" className="ih-btn" onClick={() => void copy([v], `${v.vendor} order`)} disabled={v.rows.every((r) => of(r) === 0)}>
+            <Button key={v.vendor} onClick={() => void copy([v], `${v.vendor} order`)} disabled={v.rows.every((r) => of(r) === 0)}>
               <Icon name="copy" />
               Copy {v.vendor} order
-            </button>
+            </Button>
           ))}
           {outNames.length > 0 ? (
-            <p className="ih-t14">
+            <p className="ih-body">
               {listWords(outNames)} {outNames.length === 1 ? "is" : "are"} out now by the numbers: sales since the inventory used more than it found. Check the shelf before you order.
             </p>
           ) : null}
-          {unsized ? <p className="ih-t14">{unsized}</p> : null}
+          {unsized ? <p className="ih-body">{unsized}</p> : null}
         </div>
       ) : null}
       <div className="ih-dock ih-orders__wide">
         <div className="ih-dock__row">
-          <button type="button" className="ih-btn ih-btn--pri ih-btn--grow" onClick={() => void copy([first], `${first.vendor} order`)} disabled={firstLive === 0}>
+          <Button variant="primary" className="ih-dock__go" onClick={() => void copy([first], `${first.vendor} order`)} disabled={firstLive === 0}>
             <Icon name="copy" />
-            <span className="ih-btn__words">Copy {first.vendor} order · {firstLive}</span>
-          </button>
+            <span className="ih-dock__words">Copy {first.vendor} order · {firstLive}</span>
+          </Button>
           {rest.length > 0 ? (
-            <button type="button" className="ih-btn ih-btn--icon" aria-label="Copy the whole list, every vendor" onClick={() => void copy(store.vendors, "whole list")} disabled={live.length === 0}>
+            <Button className="ih-dock__icon" aria-label="Copy the whole list, every vendor" onClick={() => void copy(store.vendors, "whole list")} disabled={live.length === 0}>
               <Icon name="list" />
-            </button>
+            </Button>
           ) : null}
         </div>
         <p className="ih-status ih-dock__say" role="status" data-tone={copied ? (copied.ok ? "good" : "bad") : undefined}>{status}</p>

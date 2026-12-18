@@ -806,7 +806,8 @@ tab. Each tab follows this rule again on its own.
 
 **2a. Or a home list (owner-approved for Inventory, 2026-12-07).** A
 section's first screen may replace its tab bar with a **home list**: the
-answer block (Inventory's is a tile per store and one "Do first" line), then
+answer block (Inventory's is a one-line answer with two big numbers, a
+`cu-store` card per store and one "Do first" line), then
 at most **five lines** (`HomeList` / `HomeLine` in `@/components/counter/ui`).
 Each line carries **its own answer** in plain words (a figure and one line
 under it, with a "how sure" tag, `Rough figure` or `Can't tell yet`, when the

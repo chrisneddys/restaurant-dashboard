@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { Button, ButtonLink } from "@/components/counter/ui"
 import type { PastWeek, Sheet } from "@/lib/counter/adapters/inventory-plain"
 import { openPastWeeks, openSheet, type Loaded } from "@/lib/counter/actions/inventory-plain"
 import { missingALotWords, whoWords } from "@/lib/counter/inventory-plain"
@@ -42,7 +42,7 @@ export function PastWeeksTab({ storeId }: { storeId: string }) {
   if (!got.ok) {
     return (
       <p className="ih-status" data-tone="bad" role="status">
-        {got.error} <button type="button" className="ih-link" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</button>
+        {got.error} <Button variant="quiet" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</Button>
       </p>
     )
   }
@@ -50,8 +50,8 @@ export function PastWeeksTab({ storeId }: { storeId: string }) {
   return (
     <ol className="ip-past" data-fresh="">
       {got.data.map((w, i) => (w.kind === "done" ? <DoneWeek key={w.countId} week={w} storeId={storeId} i={i} onMoved={reload} /> : <li key={`none-${w.label}`} className="ip-past__row ip-past__row--none" style={{ "--i": i } as CSSProperties}>
-        <b className="ih-t16">{w.label}</b>
-        <span className="ih-t14">No inventory that week</span>
+        <b className="ih-mid">{w.label}</b>
+        <span className="ih-body">No inventory that week</span>
       </li>))}
     </ol>
   )
@@ -65,15 +65,15 @@ function DoneWeek({ week, storeId, i, onMoved }: { week: Extract<PastWeek, { kin
   return (
     <li className="ip-past__row" style={{ "--i": i } as CSSProperties}>
       <div className="ip-past__main">
-        <b className="ih-t16">{week.label}</b>
-        <span className="ih-t14">{whoWords(week.who)}</span>
-        <span className="ih-t14" data-tone={week.tally.missing > 0 ? "bad" : undefined}>{lost}</span>
+        <b className="ih-mid">{week.label}</b>
+        <span className="ih-body">{whoWords(week.who)}</span>
+        <span className="ih-body" data-tone={week.tally.missing > 0 ? "bad" : undefined}>{lost}</span>
       </div>
       <div className="ip-past__btns">
-        <Link className="ih-btn ih-btn--sm" href={to(`${HOME}/store/${storeId}`, { store: null, week: week.countId })}>See this week</Link>
-        <button type="button" className="ih-btn ih-btn--sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <ButtonLink href={to(`${HOME}/store/${storeId}`, { store: null, week: week.countId })}>See this week</ButtonLink>
+        <Button aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           Inventory sheet
-        </button>
+        </Button>
         <PastWeekActions countId={week.countId} storeId={storeId} weekLabel={week.weekEnding} onMoved={onMoved} />
       </div>
       <div id={id} className="ip-sheet" hidden={!open}>
@@ -100,11 +100,11 @@ function SheetOpen({ storeId, countId }: { storeId: string; countId: string }) {
   if (!got.ok) {
     return (
       <p className="ih-status" data-tone="bad" role="status">
-        {got.error} <button type="button" className="ih-link" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</button>
+        {got.error} <Button variant="quiet" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</Button>
       </p>
     )
   }
-  if (got.data.rows.length === 0) return <p className="ih-t14">Nothing was entered on this sheet.</p>
+  if (got.data.rows.length === 0) return <p className="ih-body">Nothing was entered on this sheet.</p>
   return (
     <div className="ip-sheet__table" role="table" aria-label="The inventory sheet as entered" data-fresh="">
       <div className="ip-sheet__row ip-sheet__row--head" role="row">

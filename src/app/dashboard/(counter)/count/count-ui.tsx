@@ -27,7 +27,7 @@ export function CountHead({ title, sub, children }: { title: string; sub: string
             <path d="M15 6l-6 6 6 6" />
           </svg>
         </Link>
-        <h2 id={PAGE_TITLE_ID} className="ih-t26">{title}</h2>
+        <h2 id={PAGE_TITLE_ID} className="ih-title">{title}</h2>
         {children}
       </header>
       <p className="ih-lede">{sub}</p>

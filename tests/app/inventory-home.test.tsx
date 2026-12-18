@@ -75,25 +75,51 @@ describe("home", () => {
     home()
     expect(screen.queryByRole("tablist")).toBeNull()
     expect(screen.queryByRole("navigation", { name: "Store" })).toBeNull()
-    const cards = [...document.querySelectorAll<HTMLAnchorElement>("a.ip-card")]
-    expect(cards.map((c) => c.querySelector(".ip-card__name")?.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
-    expect(cards.map((c) => c.getAttribute("href"))).toEqual(["/dashboard/count/store/s_gl", "/dashboard/count/store/s_hw", "/dashboard/count/store/s_vn"])
-    expect(cards.map((c) => c.style.getPropertyValue("--c"))).toEqual(["var(--ct-store-1)", "var(--ct-store-2)", "var(--ct-store-3)"])
+    const cards = [...document.querySelectorAll<HTMLElement>("article.ip-store")]
+    expect(cards.map((c) => c.querySelector(".cu-store__name")?.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
+    expect(cards.map((c) => within(c).getByRole("link", { name: /^Open / }).getAttribute("href"))).toEqual([
+      "/dashboard/count/store/s_gl",
+      "/dashboard/count/store/s_hw",
+      "/dashboard/count/store/s_vn",
+    ])
+    expect(cards.map((c) => c.querySelector<HTMLElement>(".ih-sq")?.style.getPropertyValue("--c"))).toEqual(["var(--ct-store-1)", "var(--ct-store-2)", "var(--ct-store-3)"])
     expect(cards[1].textContent).toContain("Open Hollywood")
+  })
+
+  it("picks a store from the head, All being this page", () => {
+    home()
+    const picks = within(screen.getByRole("navigation", { name: "Pick a store" })).getAllByRole("link")
+    expect(picks.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
+      ["All", "/dashboard/count", "page"],
+      ["Glendale", "/dashboard/count/store/s_gl", null],
+      ["Hollywood", "/dashboard/count/store/s_hw", null],
+      ["Van Nuys", "/dashboard/count/store/s_vn", null],
+    ])
   })
 
   it("says on each card what adds up, what is missing a lot and what looks over-ordered, who did it and what to look at", () => {
     home()
-    const hw = [...document.querySelectorAll("a.ip-card")][1]
-    expect(hw.querySelector(".ip-ring")?.textContent).toBe("11 of 4 items add up")
-    expect([...hw.querySelectorAll(".ip-card__trio > span")].map((s) => s.textContent)).toEqual(["1Adds up", "1Missing a lot", "1Over-ordered"])
+    const hw = document.querySelectorAll("article.ip-store")[1]
+    expect([...hw.querySelectorAll(".cu-store__figs > span")].map((s) => s.textContent)).toEqual(["Adds up1 of 4", "Missing a lot1", "Over-ordered1"])
+    expect(hw.querySelector(".cu-status")?.textContent).toBe("1 missing a lot")
     expect(hw.textContent).toContain("Week of Dec 7 to Dec 13")
     expect(hw.textContent).toMatch(/Done .* by Maria · took 34 min/)
-    expect([...hw.querySelectorAll(".ip-card__item > span:last-child")].map((i) => i.textContent)).toEqual(["Burger buns, Missing a lot", "Fries, Over-ordered"])
+    expect([...hw.querySelectorAll(".ip-look__item > span:last-child")].map((i) => i.textContent)).toEqual(["Burger buns, Missing a lot", "Fries, Over-ordered"])
     // A store with no finished inventory says so and has no figures.
-    const gl = document.querySelector("a.ip-card")!
+    const gl = document.querySelector("article.ip-store")!
     expect(gl.textContent).toContain("No finished inventory yet")
-    expect(gl.querySelector(".ip-card__trio")).toBeNull()
+    expect(gl.querySelector(".cu-store__figs")).toBeNull()
+  })
+
+  it("answers first across the stores, leaving out a store with no week", () => {
+    home()
+    const answer = document.querySelector(".ip-plain .cu-answer")!
+    expect(answer.querySelector("b")?.textContent).toBe("Hollywood is missing the most")
+    expect(answer.textContent).toMatch(/^One of two stores add up on their latest week\. Hollywood is missing the most, led by Burger buns\./)
+    const bigs = [...document.querySelectorAll(".ip-plain .cu-big")]
+    expect(bigs.map((b) => b.querySelector(".cu-big__label")?.textContent)).toEqual(["Missing, all stores", "Items that add up"])
+    expect(bigs[1].querySelector(".cu-big__value")?.textContent).toBe("4 of 7")
+    expect(bigs[0].textContent).toContain("Leaves out Glendale")
   })
 
   it("keeps the Do first line, starting an inventory, Sizes and list and Past inventories", () => {
@@ -113,8 +139,8 @@ describe("home", () => {
 
   it("while loading shows a card per store by name, each holding its space", () => {
     draw("/dashboard/count", "", <HomeClient sections={{ cards: loading(), week: loading() }} />)
-    expect([...document.querySelectorAll(".ip-card--loading .ip-card__name")].map((t) => t.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
-    expect(document.querySelectorAll(".ih-first")).toHaveLength(1)
+    expect([...document.querySelectorAll(".ip-store--loading .cu-store__name")].map((t) => t.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
+    expect(document.querySelectorAll(".ip-first")).toHaveLength(1)
   })
 })
 
@@ -124,13 +150,14 @@ describe("one store", () => {
 
   it("keeps the store's name in view with the week, who did it, the arrows and the chips", () => {
     store()
-    expect(document.querySelector(".ip-banner__name")?.textContent).toBe("Hollywood")
+    expect(document.querySelector(".ip-where__name")?.textContent).toBe("Hollywood")
     expect(text()).toContain("Week of Dec 7 to Dec 13")
     expect(text()).toMatch(/Done .* by Maria · took 34 min/)
     expect(hrefOf("The week before")).toBe("/dashboard/count/store/s_hw?week=c_hw_1")
     expect(screen.queryByRole("link", { name: "The week after" })).toBeNull()
     const chips = within(screen.getByRole("navigation", { name: "Pick a store" })).getAllByRole("link")
     expect(chips.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
+      ["All", "/dashboard/count", null],
       ["Glendale", "/dashboard/count/store/s_gl", null],
       ["Hollywood", "/dashboard/count/store/s_hw", "page"],
       ["Van Nuys", "/dashboard/count/store/s_vn", null],
@@ -141,6 +168,14 @@ describe("one store", () => {
     store("tab=past")
     expect(hrefOf("The week before")).toBe("/dashboard/count/store/s_hw?week=c_hw_1&tab=past")
     expect(hrefOf("Glendale")).toBe("/dashboard/count/store/s_gl?tab=past")
+  })
+
+  it("answers first, with what went missing and how many items add up, each against the week before", () => {
+    store()
+    const bigs = [...document.querySelectorAll(".cu-big")]
+    expect(bigs.map((x) => x.querySelector(".cu-big__label")?.textContent)).toEqual(["Missing last week", "Items that add up"])
+    expect(bigs[1].querySelector(".cu-big__value")?.textContent).toBe("1 of 4")
+    expect(document.querySelector(".cu-answer")?.textContent).toBeTruthy()
   })
 
   it("has three tabs, How it adds up first", () => {
@@ -154,9 +189,8 @@ describe("one store", () => {
     store()
     const items = [...document.querySelectorAll(".ip-list > .ip-item")]
     expect(items.map((i) => i.querySelector(".ip-item__name b")?.textContent)).toEqual(["Burger buns", "Fries", "Mexican Coke", "Lettuce"])
-    expect(items.map((i) => i.querySelector(".ip-pill")?.textContent)).toEqual(["Missing a lot", "Over-ordered", "Adds up", "Can't tell yet"])
+    expect(items.map((i) => i.querySelector(".cu-status")?.textContent)).toEqual(["Missing a lot", "Over-ordered", "Adds up", "Can't tell yet"])
     expect(items[0].querySelector(".ip-bar")?.getAttribute("aria-label")).toBe("Sold 420, left 100, missing 80 buns")
-    expect(items[0].querySelector(".ip-delta")?.textContent).toBe("▲ 50 more missing than the week before")
     // Can't tell yet says why instead of a bar.
     expect(items[3].querySelector(".ip-bar")).toBeNull()
     expect(items[3].textContent).toContain("Lettuce has no size yet.")
@@ -180,10 +214,13 @@ describe("one store", () => {
     expect(btn.getAttribute("aria-expanded")).toBe("false")
     fireEvent.click(btn)
     expect(btn.getAttribute("aria-expanded")).toBe("true")
-    expect(actions.openItem).toHaveBeenCalledWith({ storeId: "s_hw", ingredientId: "i_buns", week: "c_hw_2" })
+    // The opened item is its own chunk, so its read starts once that has loaded.
+    await waitFor(() => expect(actions.openItem).toHaveBeenCalledWith({ storeId: "s_hw", ingredientId: "i_buns", week: "c_hw_2" }))
     const panel = document.getElementById(btn.getAttribute("aria-controls")!)!
     await waitFor(() => expect(panel.textContent).toContain("Left comes from the inventory: 2 cases + 4 loose buns."))
     expect(panel.textContent).toContain("Bought comes from invoices. Sold comes from orders.")
+    // The change on the week before sits with the item's sum, not on its row.
+    expect(panel.querySelector(".ip-delta")?.textContent).toBe("▲ 50 more missing than the week before")
     expect([...panel.querySelectorAll(".ip-other > b")].map((b) => b.textContent)).toEqual(["Glendale", "Van Nuys"])
     const weeks = within(within(panel).getByRole("table", { name: "Week by week" })).getAllByRole("row")
     expect(weeks).toHaveLength(3)
@@ -191,6 +228,10 @@ describe("one store", () => {
     // Closing it again reads nothing more.
     fireEvent.click(btn)
     expect(btn.getAttribute("aria-expanded")).toBe("false")
+    expect(actions.openItem).toHaveBeenCalledTimes(1)
+    // Opening it a second time shows what was read, without asking again.
+    fireEvent.click(btn)
+    expect(document.getElementById(btn.getAttribute("aria-controls")!)?.textContent).toContain("2 cases + 4 loose buns")
     expect(actions.openItem).toHaveBeenCalledTimes(1)
   })
 
@@ -211,7 +252,7 @@ describe("one store", () => {
 
   it("while loading still names the store", () => {
     draw("/dashboard/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: loading(), week: loading() }} />)
-    return waitFor(() => expect(document.querySelector(".ip-banner__name")?.textContent).toBe("Hollywood"))
+    return waitFor(() => expect(document.querySelector(".ip-where__name")?.textContent).toBe("Hollywood"))
   })
 })
 

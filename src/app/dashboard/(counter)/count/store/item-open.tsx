@@ -1,12 +1,12 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import Link from "next/link"
 import type { ItemDetail, PlainRow, PlainWeek } from "@/lib/counter/adapters/inventory-plain"
 import { openItem, type Loaded } from "@/lib/counter/actions/inventory-plain"
-import { barShares, itemWhy, num, usdWords, type PlainFigures } from "@/lib/counter/inventory-plain"
+import { Button, ButtonLink } from "@/components/counter/ui"
+import { barShares, deltaWords, itemWhy, num, usdWords, type PlainFigures } from "@/lib/counter/inventory-plain"
 import { moveSums, type PlainMove } from "@/lib/counter/inventory-moves"
-import { useInv } from "../inventory-ui"
+import { StoreSquare, useInv } from "../inventory-ui"
 import { PlainPill, StackBar } from "../plain-ui"
 import { ItemMoves } from "./moves"
 
@@ -19,21 +19,39 @@ import { ItemMoves } from "./moves"
  * its Undo under it and the "Moved to another store" button. The sum is already on the page; the rest is read the
  * first time the item is opened (`openItem`), never with the page.
  */
+/**
+ * What opening an item read, kept for as long as the page holds this week's
+ * figures: closing an item and opening it again shows it at once instead of
+ * asking the server a second time. Held against the week object itself, so a
+ * Refresh, a move, an edited inventory or another week (each hands the screen
+ * a new week) starts empty, and nothing outlives the figures it was read with.
+ */
+const READ = new WeakMap<PlainWeek, Map<string, ItemDetail>>()
+
 export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
   const storeId = week.storeId
   const weekId = week.countId
-  const [got, setGot] = useState<Loaded<ItemDetail> | null>(null)
+  const kept = READ.get(week)?.get(row.id) ?? null
+  const [got, setGot] = useState<Loaded<ItemDetail> | null>(kept ? { ok: true, data: kept } : null)
   const [tries, setTries] = useState(0)
   useEffect(() => {
+    if (tries === 0 && READ.get(week)?.has(row.id)) return
     let live = true
     openItem({ storeId, ingredientId: row.id, week: weekId }).then(
-      (r) => live && setGot(r),
+      (r) => {
+        if (r.ok) {
+          const of = READ.get(week) ?? new Map<string, ItemDetail>()
+          of.set(row.id, r.data)
+          READ.set(week, of)
+        }
+        if (live) setGot(r)
+      },
       () => live && setGot({ ok: false, error: "This did not load. Try again." }),
     )
     return () => {
       live = false
     }
-  }, [storeId, row.id, weekId, tries])
+  }, [week, storeId, row.id, weekId, tries])
   const to = useInv()
   const { figs, unit } = row
   const noun = unit?.noun ?? ""
@@ -42,9 +60,9 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
     <div className="ip-detail" data-fresh="">
       <p className="ip-detail__why"><b>{itemWhy(figs, unit)}</b></p>
       {figs.tag === "cant" && /Sizes and list/.test(figs.reason ?? "") ? (
-        <Link className="ih-btn ih-btn--sm" href={to("/dashboard/count/setup")}>Add the size</Link>
+        <span><ButtonLink href={to("/dashboard/count/setup")}>Add the size</ButtonLink></span>
       ) : null}
-      <Sum figs={figs} moves={row.moves} />
+      <Sum figs={figs} moves={row.moves} delta={row.before && figs.tag !== "cant" && row.before.tag !== "cant" ? deltaWords(figs.missing, row.before.missing) : null} />
       <ItemMoves row={row} week={week} />
       <p className="ip-src">
         Bought comes from invoices. Sold comes from orders. Left comes from the inventory
@@ -53,7 +71,7 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
       </p>
       {got && !got.ok ? (
         <p className="ih-status" data-tone="bad" role="status">
-          {got.error} <button type="button" className="ih-link" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</button>
+          {got.error} <Button variant="quiet" onClick={() => { setGot(null); setTries(tries + 1) }}>Try again</Button>
         </p>
       ) : null}
       <div className="ip-block">
@@ -61,12 +79,12 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
         {detail ? (
           <div className="ip-others">
             {detail.others.map((o, i) => (
-              <div key={o.store.id} className="ip-other" style={{ "--c": o.store.accent, "--i": i } as CSSProperties}>
-                <b>{o.store.name}</b>
-                {o.figs ? <OtherWeek figs={o.figs} noun={noun} label={o.label} /> : <span className="ih-t14">No week to show yet</span>}
+              <div key={o.store.id} className="ip-other" style={{ "--i": i } as CSSProperties}>
+                <b><StoreSquare accent={o.store.accent} />{o.store.name}</b>
+                {o.figs ? <OtherWeek figs={o.figs} noun={noun} label={o.label} /> : <span className="ih-body">No week to show yet</span>}
               </div>
             ))}
-            {detail.others.length === 0 ? <span className="ih-t14">No other store.</span> : null}
+            {detail.others.length === 0 ? <span className="ih-body">No other store.</span> : null}
           </div>
         ) : got ? null : (
           <div className="ip-others"><span className="ih-sk ih-sk--block" /></div>
@@ -84,10 +102,10 @@ function OtherWeek({ figs, noun, label }: { figs: PlainFigures; noun: string; la
   return (
     <>
       <StackBar shares={barShares(figs)} figs={figs} unit={noun} small />
-      <span className="ih-t14">
+      <span className="ih-body">
         {figs.missing !== null && figs.had !== null ? <>Missing <b data-tag={figs.tag}>{num(figs.missing)}</b> of {num(figs.had)}</> : figs.reason}
       </span>
-      <span className="ip-other__foot"><PlainPill status={figs.tag} />{label ? <span className="ih-t14">{label}</span> : null}</span>
+      <span className="ip-other__foot"><PlainPill status={figs.tag} />{label ? <span className="ih-body">{label}</span> : null}</span>
     </>
   )
 }
@@ -101,12 +119,12 @@ function movedWords(f: PlainFigures): string | null {
 }
 
 /** The sum as boxes, arriving in the order it is done; the answer lands last. A move is its own box, by store. */
-function Sum({ figs, moves }: { figs: PlainFigures; moves: ReadonlyArray<PlainMove> }) {
+function Sum({ figs, moves, delta }: { figs: PlainFigures; moves: ReadonlyArray<PlainMove>; delta: ReturnType<typeof deltaWords> }) {
   const moved = moveSums(moves)
-  const box = (n: number | null, words: string, i: number, k?: string) => (
+  const box = (n: number | null, words: string, i: number, k?: string, accent?: string) => (
     <span className="ip-box" data-k={k} style={{ "--i": i } as CSSProperties}>
       <b>{show(n)}</b>
-      {words}
+      <span className="ip-box__k">{accent ? <StoreSquare accent={accent} /> : null}{words}</span>
     </span>
   )
   const sign = (s: string, i: number) => <span className="ip-sign" aria-hidden="true" style={{ "--i": i } as CSSProperties}>{s}</span>
@@ -116,9 +134,9 @@ function Sum({ figs, moves }: { figs: PlainFigures; moves: ReadonlyArray<PlainMo
       {sign("+", 1)}
       {box(figs.bought, "bought", 2)}
       {moved.map((m) => (
-        <span key={`${m.dir}:${m.store.id}`} className="ip-sum__move" style={{ "--c": m.store.accent } as CSSProperties}>
+        <span key={`${m.dir}:${m.store.id}`} className="ip-sum__move">
           {sign(m.dir === "in" ? "+" : "−", 2)}
-          {box(m.qty, m.dir === "in" ? `came from ${m.store.name}` : `moved to ${m.store.name}`, 2, "move")}
+          {box(m.qty, m.dir === "in" ? `came from ${m.store.name}` : `moved to ${m.store.name}`, 2, "move", m.store.accent)}
         </span>
       ))}
       {sign("−", 3)}
@@ -128,14 +146,19 @@ function Sum({ figs, moves }: { figs: PlainFigures; moves: ReadonlyArray<PlainMo
       {box(figs.left, "left now", 8)}
       {sign("=", 9)}
       {figs.extra !== null ? box(figs.extra, "more on the shelf than expected", 10, "extra") : box(figs.missing, "missing", 10, "missing")}
-      {figs.dollars !== null && figs.dollars >= 1 ? <span className="ip-sum__cost">about {usdWords(figs.dollars)}</span> : null}
+      {figs.dollars !== null && figs.dollars >= 1 || delta ? (
+        <span className="ip-sum__after">
+          {figs.dollars !== null && figs.dollars >= 1 ? <span className="ip-sum__cost">about {usdWords(figs.dollars)}</span> : null}
+          {delta ? <span className="ip-delta" data-dir={delta.dir}>{delta.words}</span> : null}
+        </span>
+      ) : null}
     </div>
   )
 }
 
 /** The item's weeks, newest first: bought, sold, left, missing with a small bar, and who took the inventory. */
 function Weeks({ weeks, openWeek }: { weeks: ItemDetail["weeks"]; openWeek: string }) {
-  if (weeks.length === 0) return <p className="ih-t14">No week to show yet.</p>
+  if (weeks.length === 0) return <p className="ih-body">No week to show yet.</p>
   const most = Math.max(1, ...weeks.map((w) => w.figs.missing ?? 0))
   return (
     <div className="ip-weeks" role="table" aria-label="Week by week">

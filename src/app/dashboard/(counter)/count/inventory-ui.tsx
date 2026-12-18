@@ -4,15 +4,14 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
-import { CountUp } from "@/components/counter/motion/count-up"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
-import type { StatePill } from "@/lib/counter/inventory-home"
+import type { PlainStore } from "@/lib/counter/adapters/inventory-plain"
 
 /**
- * The pieces Inventory's home and its five screens share, desk and phone:
- * the screen frame (title, back arrow, the store bar), the ring, an item's
- * photo, a state pill, and the sheet (a drawer on a phone, a dialog on the
- * desk, per CLAUDE.md "ui-sdk").
+ * The pieces Inventory's home and its screens share, desk and phone: the
+ * screen frame (title, back arrow, the store bar or the store picks), an
+ * item's photo and the sheet (a drawer on a phone, a dialog on the desk, per
+ * CLAUDE.md "ui-sdk"). States in words are the shared `Status`.
  */
 
 /** The picked store's id from `?store=`, or null for all of them. */
@@ -36,32 +35,6 @@ export function useInv() {
 
 export const HOME = "/dashboard/count"
 
-/**
- * Changes this screen's own query (`?item=`, `?log=`) without asking the
- * server for the page again: what a sheet shows is already loaded. The
- * address still changes, so reload, back and a shared link land on the same
- * sheet. `push` for opening (back closes it), `replace` for closing.
- */
-export function useQuery() {
-  const pathname = usePathname() ?? ""
-  const params = useSearchParams()
-  const href = (changes: Record<string, string | null>) => {
-    const q = new URLSearchParams(params.toString())
-    for (const [k, v] of Object.entries(changes)) {
-      if (v === null) q.delete(k)
-      else q.set(k, v)
-    }
-    const s = q.toString()
-    return s ? `${pathname}?${s}` : pathname
-  }
-  return {
-    get: (key: string) => params.get(key),
-    href,
-    push: (changes: Record<string, string | null>) => window.history.pushState(null, "", href(changes)),
-    replace: (changes: Record<string, string | null>) => window.history.replaceState(null, "", href(changes)),
-  }
-}
-
 type ScreenSays = { meta?: string; figures?: StoreBarProps["figures"] }
 const ScreenSaysContext = createContext<((says: ScreenSays) => void) | null>(null)
 
@@ -80,7 +53,7 @@ export function ScreenSays({ meta, figures }: ScreenSays) {
   return null
 }
 
-const ANIMATED = ".ih-rise, .ih-ring__arc, .ih-ax i, .ih-bar__track i, .ih-days__bar i, .ip-bar i, a.ip-card, .ip-ring__arc"
+const ANIMATED = ".ih-rise, .ih-days__bar i, .ip-bar i, article.ip-store"
 
 /**
  * Blocks rise and bars and rings grow once in a visit, the first time a
@@ -128,6 +101,7 @@ export function Screen({
   meta,
   drop,
   storeBar = true,
+  aside,
   children,
 }: {
   title: string
@@ -137,8 +111,10 @@ export function Screen({
   back?: boolean
   /** The small caption at the right of the head, until `ScreenSays` gives one: a date, a span. */
   meta?: string
-  /** The store bar under the head. Off on a screen that picks its store some other way (one store's own screen, the home's cards). */
+  /** The store bar under the head. Off on a screen that picks its store some other way (`aside`). */
   storeBar?: boolean
+  /** Beside the title on the desk, on its own line under it on a phone: the home's and a store's store picks. */
+  aside?: ReactNode
   children: ReactNode
 } & Pick<StoreBarProps, "drop">) {
   usePageChrome({ leaf })
@@ -158,31 +134,15 @@ export function Screen({
             </svg>
           </Link>
         ) : null}
-        <h2 id={PAGE_TITLE_ID} className="ih-t26">{title}</h2>
+        <h2 id={PAGE_TITLE_ID} className="ih-title">{title}</h2>
         {phone ? null : bar}
         {caption ? <span className="ih-top__meta ih-cap" suppressHydrationWarning>{caption}</span> : null}
+        {aside ? <div className="ih-top__aside">{aside}</div> : null}
       </header>
       <ScreenSaysContext.Provider value={setSays}>{children}</ScreenSaysContext.Provider>
       {phone ? bar : null}
     </div>
   )
-}
-
-/**
- * A screen's headline figure: it counts up once, when it arrives in a screen
- * marked fresh (the first time the screen's figures arrive in a visit), and
- * is drawn as it stands otherwise: on a reload, a step back, and when a
- * refresh brings a new figure (DESIGN.md "Pictures and motion that explain" 5).
- */
-export function HeadCount({ value, format }: { value: number; format: (v: number) => string }) {
-  const at = useRef<HTMLSpanElement>(null)
-  const [opened] = useState(value)
-  const [play, setPlay] = useState(false)
-  // Before paint, so a fresh screen's figure never shows at rest first.
-  useLayoutEffect(() => {
-    if (at.current?.closest("[data-fresh]")) setPlay(true)
-  }, [])
-  return <span ref={at}>{play && value === opened ? <CountUp value={value} format={format} /> : format(value)}</span>
 }
 
 /** A block that fades and rises as it arrives, `i` places after the first. */
@@ -194,28 +154,36 @@ export function Rise({ i = 0, className, children }: { i?: number; className?: s
   )
 }
 
-const RING_R = 19
-const RING_C = 2 * Math.PI * RING_R
+/** A store's own colour as a small square beside its name: the one place a store colour shows. */
+export function StoreSquare({ accent }: { accent: string }) {
+  return <i className="ih-sq" style={{ "--c": accent } as CSSProperties} aria-hidden="true" />
+}
 
-/** Items entered of the list, as a ring with the number inside. `n` null draws the empty track. */
-export function Ring({ n, of, tone = "quiet" }: { n: number | null; of: number; tone?: StatePill["tone"] }) {
-  const share = n !== null && of > 0 ? Math.min(1, n / of) : 0
+/**
+ * All and each store, as one segmented control (the store bar's look, the
+ * wireframe the owner approved 2026-12-18). Not `StoreBar` itself: that one
+ * moves `?store=` on the page it is on without asking the server, and a
+ * store's screen is its own address (`/count/store/<id>`), so picking here is
+ * a link to that address and All is the home. `current` null lights All.
+ * `stores` null holds the control's place while the list loads.
+ */
+export function StorePicks({ stores, current }: { stores: ReadonlyArray<PlainStore> | null; current: string | null }) {
+  const to = useInv()
+  const tab = useSearchParams().get("tab")
+  const keep = tab && tab !== "adds" ? tab : null
+  if (stores && stores.length < 2) return null
   return (
-    <span className={`ih-ring ih-ring--${tone}`}>
-      <svg viewBox="0 0 46 46" aria-hidden="true">
-        <circle className="ih-ring__track" cx="23" cy="23" r={RING_R} strokeWidth="6" />
-        {share > 0 ? (
-          <circle
-            className="ih-ring__arc"
-            cx="23" cy="23" r={RING_R} strokeWidth="6"
-            strokeDasharray={RING_C}
-            strokeDashoffset={RING_C * (1 - share)}
-            style={{ "--c": RING_C } as CSSProperties}
-          />
-        ) : null}
-      </svg>
-      {n !== null ? <><b aria-hidden="true">{n}</b><span className="sr-only">{n} of {of} items entered</span></> : null}
-    </span>
+    <nav className="ih-seg" aria-label="Pick a store">
+      <Link href={to(HOME, { store: null })} aria-current={current === null ? "page" : undefined}>All</Link>
+      {stores === null
+        ? [0, 1, 2].map((i) => <span key={i} className="ih-seg__hold" aria-hidden="true" />)
+        : stores.map((s) => (
+            <Link key={s.id} href={to(`${HOME}/store/${s.id}`, { store: null, tab: keep })} aria-current={s.id === current ? "page" : undefined}>
+              <StoreSquare accent={s.accent} />
+              {s.name}
+            </Link>
+          ))}
+    </nav>
   )
 }
 
@@ -252,35 +220,6 @@ function PhotoImage({
       decoding="async"
       onError={uploaded ? () => setUploadFailed(true) : undefined}
     />
-  )
-}
-
-const CLOCK = <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>
-const PILL_ICON: Record<StatePill["tone"], ReactNode> = {
-  good: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  warn: <><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
-  bad: CLOCK,
-  quiet: null,
-}
-
-/** A state in words on a wash, with a mark so it is never colour alone. `icon="clock"` for a day or a deadline. */
-export function Pill({ tone, icon, children }: { tone: StatePill["tone"]; icon?: "clock"; children: ReactNode }) {
-  const mark = icon === "clock" ? CLOCK : PILL_ICON[tone]
-  return (
-    <span className={`ih-pill ih-pill--${tone}`}>
-      {mark ? (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{mark}</svg>
-      ) : null}
-      {children}
-    </span>
-  )
-}
-
-export function Chevron() {
-  return (
-    <svg className="ih-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
   )
 }
 
@@ -357,13 +296,13 @@ export function Sheet({
           <div className="ih-sheet__top">
             {lead}
             <div className="ih-sheet__toptext">
-              <h3 id={id} className={display ? "ih-t22" : "ih-t20"}>{title}</h3>
+              <h3 id={id} className={display ? "ih-xl" : "ih-lg"}>{title}</h3>
               {sub}
             </div>
             {aside ? <div className="ih-sheet__aside">{aside}</div> : null}
           </div>
         ) : (
-          <h3 id={id} className="ih-t20">{title}</h3>
+          <h3 id={id} className="ih-lg">{title}</h3>
         )}
         {children}
       </div>

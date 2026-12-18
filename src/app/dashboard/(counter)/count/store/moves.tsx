@@ -1,14 +1,15 @@
 "use client"
 
-import { useRef, useState, type CSSProperties } from "react"
+import { useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { LoadingBlock } from "@/components/counter"
-import { actMarks, useAct } from "@/components/counter/ui/act"
+import { Button, ButtonRow } from "@/components/counter/ui"
+import { useAct } from "@/components/counter/ui/act"
 import type { PlainRow } from "@/lib/counter/adapters/inventory-plain"
 import { dismissMoveHint, recordMove, undoMove } from "@/lib/counter/actions/inventory-moves"
 import { hintAsk, hintTitle, moveLine, type MoveHint, type PlainMove } from "@/lib/counter/inventory-moves"
 import { num } from "@/lib/counter/inventory-plain"
-import { Photo, Rise } from "../inventory-ui"
+import { Photo, Rise, StoreSquare } from "../inventory-ui"
 import type { SheetWeek } from "./move-sheet"
 
 /**
@@ -54,28 +55,27 @@ function HintCard({ hint: h, i }: { hint: MoveHint; i: number }) {
         <p className="ip-hint__k">Did this move?</p>
         <div className="ip-hint__top">
           <Photo rawName={h.rawName} name={h.name} ingredientId={h.ingredientId} hasPhoto={h.hasPhoto} />
-          <h3 className="ih-t20">{hintTitle(h)}</h3>
+          <h3 className="ih-mid">{hintTitle(h)}</h3>
         </div>
         <div className="ip-hint__two">
-          <span className="ip-hint__mini" style={{ "--c": h.from.accent } as CSSProperties}>
-            {h.from.name}
+          <span className="ip-hint__mini">
+            <span className="ip-hint__who"><StoreSquare accent={h.from.accent} />{h.from.name}</span>
             <b>{num(h.missing)} missing</b>
             <small>{noun}</small>
           </span>
-          <span className="ip-hint__mini" style={{ "--c": h.to.accent } as CSSProperties}>
-            {h.to.name}
+          <span className="ip-hint__mini">
+            <span className="ip-hint__who"><StoreSquare accent={h.to.accent} />{h.to.name}</span>
             <b>{num(h.extra)} extra</b>
             <small>{noun}</small>
           </span>
         </div>
-        <p className="ih-t14">{hintAsk(h)}</p>
+        <p className="ih-body">{hintAsk(h)}</p>
         {error ? <p className="ih-status" data-tone="bad" role="alert">{failed(error)}</p> : null}
-        <div className="ip-hint__btns">
-          <button
-            type="button"
-            className="ih-btn ih-btn--pri ih-btn--grow"
+        <ButtonRow>
+          <Button
+            variant="primary"
             disabled={busy}
-            {...actMarks(stateOf("yes"))}
+            state={stateOf("yes")}
             onClick={() =>
               once("yes", () =>
                 recordMove({
@@ -93,19 +93,17 @@ function HintCard({ hint: h, i }: { hint: MoveHint; i: number }) {
             }
           >
             Yes, {h.suggest.words}
-          </button>
-          <button
-            type="button"
-            className="ih-btn ih-btn--grow"
+          </Button>
+          <Button
             disabled={busy}
-            {...actMarks(stateOf("no"))}
+            state={stateOf("no")}
             onClick={() =>
               once("no", () => dismissMoveHint({ fromStoreId: h.from.id, toStoreId: h.to.id, ingredientId: h.ingredientId, weekKey: h.weekKey }))
             }
           >
             No
-          </button>
-        </div>
+          </Button>
+        </ButtonRow>
       </section>
     </Rise>
   )
@@ -130,21 +128,21 @@ export function ItemMoves({ row, week }: { row: PlainRow; week: SheetWeek }) {
   const line = (m: PlainMove, since: boolean) => {
     const said = since ? `${SINCE_WORDS}: ${moveLine(m)}` : moveLine(m)
     return (
-      <li key={m.id} className="ip-moves__line" data-since={since ? "" : undefined} style={{ "--c": m.store.accent } as CSSProperties}>
+      <li key={m.id} className="ip-moves__line" data-since={since ? "" : undefined}>
         <span>
+          <StoreSquare accent={m.store.accent} />
           <span aria-hidden="true">⇄ </span>
           {said}
         </span>
-        <button
-          type="button"
-          className="ih-link"
+        <Button
+          variant="quiet"
           disabled={busy}
-          {...actMarks(stateOf(m.id))}
+          state={stateOf(m.id)}
           onClick={() => act(m.id, () => undoMove({ moveId: m.id }))}
           aria-label={`Undo: ${said}`}
         >
           Undo
-        </button>
+        </Button>
       </li>
     )
   }
@@ -156,19 +154,19 @@ export function ItemMoves({ row, week }: { row: PlainRow; week: SheetWeek }) {
           {row.since.map((m) => line(m, true))}
         </ul>
       ) : null}
-      {row.since.length > 0 ? <p className="ih-t14 ip-moves__note">Moves since the last inventory are not in this sum. The next week each store finishes takes them in.</p> : null}
+      {row.since.length > 0 ? <p className="ih-body ip-moves__note">Moves since the last inventory are not in this sum. The next week each store finishes takes them in.</p> : null}
       {error ? <p className="ih-status" data-tone="bad" role="alert">{failed(error)}</p> : null}
       {canMove ? (
-        <button
-          type="button"
-          className="ih-btn ih-btn--block ip-moves__btn"
-          onClick={() => {
-            setOpened(true)
-            setOpen(true)
-          }}
-        >
-          <span aria-hidden="true">⇄</span> Moved to another store
-        </button>
+        <ButtonRow>
+          <Button
+            onClick={() => {
+              setOpened(true)
+              setOpen(true)
+            }}
+          >
+            <span aria-hidden="true">⇄</span> Moved to another store
+          </Button>
+        </ButtonRow>
       ) : null}
       {opened ? <MoveSheet open={open} onClose={() => setOpen(false)} row={row} week={week} /> : null}
     </div>

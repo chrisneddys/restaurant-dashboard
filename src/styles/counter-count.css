@@ -1,86 +1,56 @@
 /* src/styles/counter-count.css
  *
- * Count & waste: the weekly count walk and the waste log (phone first, also
- * on the desk), the report and the setup. Every colour is a Counter token;
- * nothing here declares one. Glyphs reuse `.ck-gl` from counter-checks.css so
- * "done" and "open" look the same as they do on Store checks.
+ * The inventory walk (phone first, also on the desk: pick a store, its
+ * sections, one item at a time, Before you finish, and the desk sheet),
+ * Sizes and list, and moving a finished inventory to another week. Every
+ * colour is a Counter token; nothing here declares one. Type is the app's
+ * scale (`--t-*`), radii the two Counter radii. Crew use the walk: its
+ * buttons stay 50px tall and its flow is its own.
  */
 
 .cw{display:grid;gap:14px;max-width:560px}
-.cw--wide{max-width:none}
 .cw__top{display:grid;gap:6px}
-.cw__meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
-.cw__bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.cw__meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:var(--t-body);color:var(--ink-2)}
+.cw__bar{height:6px;border-radius:var(--r-sm);background:var(--line);overflow:hidden}
 .cw__bar i{display:block;height:100%;background:var(--good)}
-.cw__mono{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.cw__mono{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.cw__mono--bad{color:var(--bad)}
 .cw__area{display:grid;gap:6px}
-.cw__card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.cw__row{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;padding:10px 12px;border:0;border-bottom:1px solid var(--line);
-  background:none;font:inherit;font-size:15px;color:var(--ink);text-align:left;cursor:pointer}
-.cw__row:last-child{border-bottom:0}
-@media (hover:hover){.cw__row:hover{background:var(--paper)}}
-.cw__row b{flex:1;min-width:0;font-weight:600}
-.cw__row span:last-child{color:var(--ink-2);font-size:13px;text-align:right}
+.cw__card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .cw__foot{display:flex;gap:8px;flex-wrap:wrap}
-.cw__btn{display:flex;align-items:center;justify-content:center;flex:1;min-height:50px;padding:0 14px;border-radius:10px;
-  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:15px;
+.cw__foot--col{flex-direction:column}
+.cw__foot--col>.cw__btn{flex:none}
+.cw__btn{display:flex;align-items:center;justify-content:center;flex:1;min-height:50px;padding:0 14px;border-radius:var(--r);
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:var(--t-mid);
   cursor:pointer;text-decoration:none;white-space:nowrap}
 @media (hover:hover){.cw__btn:hover{background:var(--paper)}}
 .cw__btn--primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 @media (hover:hover){.cw__btn--primary:hover{background:var(--accent-hi)}}
 .cw__btn[disabled]{opacity:.55;cursor:default}
-.cw__link{border:0;background:none;padding:0;font:inherit;font-size:14px;font-weight:600;color:var(--accent);cursor:pointer;min-height:36px;text-align:left}
-.cw__h{font-family:var(--display);font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:0}
-.cw__sub{margin:0;font-size:14px;color:var(--ink-2);line-height:1.4}
+.cw__link{border:0;background:none;padding:0;font:inherit;font-size:var(--t-body);font-weight:600;color:var(--accent);cursor:pointer;min-height:36px;text-align:left}
+.cw__h{font-family:var(--display);font-size:var(--t-xl);font-weight:700;letter-spacing:-.01em;line-height:1.1;margin:0}
+.cw__sub{margin:0;font-size:var(--t-body);color:var(--ink-2);line-height:1.4}
 .cw__fld{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
 .cw__fld:last-child{border-bottom:0}
-.cw__lb{flex:1;min-width:0;display:grid;gap:2px;font-size:15px;font-weight:600;line-height:1.25}
-.cw__lb small{font-weight:400;font-size:12px;color:var(--ink-2)}
-.cw__step{width:48px;height:48px;flex:none;border-radius:10px;border:1px solid var(--line-strong);background:var(--paper);
-  font:inherit;font-size:22px;font-weight:600;color:var(--ink);cursor:pointer}
+.cw__lb{flex:1;min-width:0;display:grid;gap:2px;font-size:var(--t-mid);font-weight:600;line-height:1.25}
+.cw__lb small{font-weight:400;font-size:var(--t-cap);color:var(--ink-2)}
+.cw__step{width:48px;height:48px;flex:none;border-radius:var(--r);border:1px solid var(--line-strong);background:var(--paper);
+  font:inherit;font-size:var(--t-xl);font-weight:600;color:var(--ink);cursor:pointer}
 .cw__step:active{background:var(--sunk)}
-.cw__qty{width:64px;height:48px;flex:none;text-align:center;font:inherit;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;
-  border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink)}
-.cw__hero{background:var(--ink);color:var(--surface);border-radius:12px;padding:14px;display:grid;gap:4px}
+.cw__qty{width:64px;height:48px;flex:none;text-align:center;font:inherit;font-size:var(--t-lg);font-weight:700;font-variant-numeric:tabular-nums;
+  border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);color:var(--ink)}
+.cw__hero{background:var(--ink);color:var(--surface);border-radius:var(--r);padding:14px;display:grid;gap:4px}
 .cw__hero .cw__mono{color:var(--line)}
-.cw__hero b{font-size:30px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
-.cw__hero span{font-size:13px}
-.cw__chips{display:flex;flex-wrap:wrap;gap:6px}
-.cw__chip{min-height:42px;padding:0 14px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);
-  font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
-.cw__chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
-.cw__msg{font-size:13px;font-weight:600;min-height:18px}
+.cw__hero b{font-size:var(--t-hero);font-weight:600;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.cw__hero span{font-size:var(--t-body)}
+.cw__msg{font-size:var(--t-body);font-weight:600;min-height:18px}
 .cw__msg--bad{color:var(--bad)}
 .cw__msg--ok{color:var(--good)}
-.cw__input{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);
-  font:inherit;font-size:15px;color:var(--ink);min-width:0}
-.cw__warn{font-size:14px;line-height:1.4;background:var(--signal-wash);border:1px solid var(--signal);border-radius:10px;padding:10px 12px}
+.cw__input{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);
+  font:inherit;font-size:var(--t-mid);color:var(--ink);min-width:0}
+.cw__warn{font-size:var(--t-body);line-height:1.4;background:var(--signal-wash);border:1px solid var(--signal);border-radius:var(--r);padding:10px 12px}
 
-/* Report and setup (desk) */
-.cw-tbl{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
-.cw-tbl th{text-align:right;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);
-  font-weight:500;padding:10px 12px;border-bottom:1px solid var(--line-strong);white-space:nowrap}
-.cw-tbl td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-.cw-tbl th:first-child,.cw-tbl td:first-child{text-align:left}
-.cw-tbl tr:last-child td{border-bottom:0}
-.cw-tbl .miss{color:var(--bad);font-weight:700}
-.cw-tbl .ok{color:var(--good);font-weight:700}
-/* Phone width: each row becomes a card, every figure under its own label,
-   instead of an eight-column table scrolled sideways. */
-@media (max-width:760px){
-  .cw-tbl--cards thead{display:none}
-  .cw-tbl--cards tr{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:end;gap:4px 12px;padding:12px 14px;border-bottom:1px solid var(--line)}
-  .cw-tbl--cards tr:last-child{border-bottom:0}
-  .cw-tbl--cards td{display:contents;white-space:normal}
-  .cw-tbl--cards td:first-child{display:block;justify-self:stretch;grid-column:1/-1;padding:0 0 4px;border:0}
-  .cw-tbl--cards td[data-label]::before{content:attr(data-label);font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);justify-self:start}
-}
-.cw-wrap{overflow-x:auto}
-.cw-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:14px}
-.cw-fig{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:4px}
-.cw-fig b{font-size:28px;font-weight:600;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
-.cw-fig b.miss{color:var(--bad)}
-.cw-fig span:last-child{font-size:13px;color:var(--ink-2)}
+/* Sizes and list */
 .cw-pad{padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 /* A select sizes to its longest option; a long ingredient name made the
    "Add an item" row 620px wide on a phone. Cap it at its row. */
@@ -88,107 +58,17 @@
 .cw-set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
 .cw-set:last-child{border-bottom:0}
 .cw-set__name{display:grid;gap:2px}
-.cw-set__name small{color:var(--ink-2);font-size:13px}
+.cw-set__name small{color:var(--ink-2);font-size:var(--t-cap)}
 .cw-set__btns{display:flex;gap:6px;flex-wrap:wrap}
-.cw-set__btns button{min-height:44px;min-width:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
-.cw-ed{grid-column:1/-1;display:grid;gap:10px;background:var(--paper);border-radius:10px;padding:12px}
+.cw-set__btns .cu-btn{min-height:44px;min-width:44px;padding:0 10px}
+.cw-ed{grid-column:1/-1;display:grid;gap:10px;background:var(--paper);border-radius:var(--r);padding:12px}
 .cw-ed__row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cw-ed__row .cw__input{min-height:38px}
-.cw-ed__row label{display:flex;gap:6px;align-items:center;font-size:13px}
+.cw-ed__row label{display:flex;gap:6px;align-items:center;font-size:var(--t-body)}
 
-/* Count & waste — Orders (draft orders). Phone first: one card per item, stacked. */
-.cd-vendor{display:grid;gap:10px;padding:14px;border-top:1px solid var(--line)}
-.cd-vendor__head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-.cd-vendor__head h3{margin:0;font-family:var(--display);font-size:18px}
-.cd-list{display:grid;gap:8px}
-.cd-item{border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:6px;background:var(--surface)}
-.cd-item__top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.cd-item__order{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.cd-item__when{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
-.cd-item__when--now{color:var(--bad);font-weight:700}
-.cd-item__facts{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.cd-item details summary{cursor:pointer;font-size:13px;color:var(--ink-2);min-height:32px;display:flex;align-items:center}
-.cd-item details p{margin:0;font-size:13px;font-family:var(--mono);overflow-wrap:anywhere}
-.cd-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-@media (min-width:900px){.cd-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.cd-item__stale{color:var(--bad)}
-
-/* Count & waste — Restock. Phone: one sentence, the big draft
-   number, then Order or Stock one tap apart. Desk (≥1000px): stock on the
-   left, the draft order beside it and sticky, so both read at once. */
-.rs{display:grid}
-.rs-lead{border-bottom:1px solid var(--line)}
-.rs-lead__say{margin:0;font-size:16px;line-height:1.4;font-weight:600}
-.rs-lead__num{display:grid;gap:4px}
-.rs-lead__num b{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
-.rs-lead__num small{font-size:13px;color:var(--ink-2)}
-.rs-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:10px;background:var(--sunk)}
-.rs-seg button{min-height:44px;border:0;border-radius:8px;background:none;font:inherit;font-size:15px;font-weight:600;color:var(--ink-2);cursor:pointer}
-.rs-seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px var(--line-strong)}
-.rs-pane[data-on="false"]{display:none}
-.rs-copy{flex:0 0 auto;min-height:40px;font-size:14px}
-.rs-list{grid-template-columns:minmax(0,1fr)}
-.rs-fold{border-top:1px solid var(--line)}
-.rs-fold>summary{cursor:pointer;padding:14px;font-weight:600;min-height:48px;display:flex;align-items:center}
-
-/* Stock rows: a card per item on the phone, a table row on the desk. */
-.rs-stock{display:grid}
-.rs-srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.rs-srow:last-child{border-bottom:0}
-.rs-srow--head{display:none}
-.rs-srow__name{font-weight:600;font-size:15px}
-.rs-srow__fig{font-size:13px;color:var(--ink-2)}
-.rs-srow__fig::before{content:attr(data-label) " ";color:var(--ink-3)}
-.rs-srow__fig+.rs-srow__fig{justify-self:end}
-.rs-srow__bar{grid-column:1/-1}
-.rs-srow__out{grid-column:1/-1;display:grid;gap:2px;font-size:13px;color:var(--ink-2)}
-.rs-srow__out small{font-size:12px;color:var(--ink-3)}
-.rs-pill{justify-self:end;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:5px;white-space:nowrap;grid-row:1;grid-column:2}
-.rs-pill--now{background:var(--bad-wash);color:var(--bad);font-weight:700}
-.rs-pill--soon{background:var(--signal-wash);color:var(--signal-ink)}
-.rs-pill--ok{background:var(--good-wash);color:var(--good)}
-.rs-pill--unknown{background:var(--sunk);color:var(--ink-2)}
-.rs-bar{display:flex;align-items:center;gap:8px}
-.rs-bar__track{position:relative;flex:1;height:8px;border-radius:4px;background:var(--sunk)}
-.rs-bar__fill{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--good)}
-.rs-bar__fill--now{background:var(--bad)}
-.rs-bar__fill--soon{background:var(--signal)}
-.rs-bar__tick{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
-.rs-bar__n{font-size:12px;color:var(--ink-2);min-width:36px;text-align:right}
-.rs-bar--none{display:block;height:8px}
-
-@media (min-width:1000px){
-  .rs-seg{display:none}
-  .rs-pane[data-on="false"]{display:block}
-  .rs-split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);align-items:start}
-  .rs-pane{min-width:0}
-  .rs-pane--stock{border-right:1px solid var(--line)}
-  .rs-pane--order{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
-}
-/* The stock rows become a six-column table only when the STOCK PANE has room
-   for six columns (about 810px), not when the window does: beside the rail
-   and the draft panel the pane is half that until the window is about 1640px
-   wide, and the row's fixed columns used to run on under the draft. Narrower
-   than that it keeps the card layout, which fits any width. The last column
-   holds the longest pill ("Order by Mon, Nov 16") on one line: at 120px it
-   ran back over the run-out date beside it. */
-.rs-pane--stock{container:rs-stock / inline-size}
-@container rs-stock (min-width:51rem){
-  .rs-srow{grid-template-columns:minmax(140px,1.4fr) 90px 80px minmax(120px,1.2fr) minmax(120px,1fr) 172px;padding:10px 14px}
-  .rs-srow--head{display:grid;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line-strong)}
-  .rs-srow__fig{text-align:right;font-size:14px;color:var(--ink);justify-self:end}
-  .rs-srow__fig::before{content:none}
-  .rs-srow__out{grid-column:auto}
-  .rs-srow__bar{grid-column:auto}
-  .rs-pill{grid-row:auto;grid-column:auto}
-}
-
-/* The count: phone start (sections), one item, Before you finish, and the
+/* The walk: phone start (sections), one item, Before you finish, and the
    desk sheet. The phone and the sheet share one state; which one shows is
    only a matter of width. */
-.cw__mono--bad{color:var(--bad)}
-.cw__foot--col{flex-direction:column}
-.cw__foot--col>.cw__btn{flex:none}
 .cw__foot--stick{position:sticky;bottom:0;z-index:2;background:var(--paper);padding:10px 0 max(10px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 .cw-phone{display:grid;gap:6px}
 .cw-sec{display:flex;gap:12px;align-items:center;width:100%;min-height:58px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);
@@ -196,26 +76,26 @@
 .cw-sec:last-child{border-bottom:0}
 @media (hover:hover){.cw-sec:hover{background:var(--paper)}}
 .cw-sec__name{flex:1;min-width:0;display:grid;gap:2px}
-.cw-sec__name b{font-size:16px;font-weight:600}
-.cw-sec__name small{font-size:13px;color:var(--signal-ink)}
-.cw-sec__n{font-size:14px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cw-sec__name b{font-size:var(--t-mid);font-weight:600}
+.cw-sec__name small{font-size:var(--t-body);color:var(--signal-ink)}
+.cw-sec__n{font-size:var(--t-body);color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .cw-sec__n--ok{color:var(--good);font-weight:600}
 .cw-dots{display:flex;gap:4px}
-.cw-dots i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.cw-dots i{flex:1;height:4px;background:var(--line)}
 .cw-dots i.ok{background:var(--good)}
 .cw-dots i.on{background:var(--ink)}
-.cw-last{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
-.cw-last b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.cw-last{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.cw-last b{font-size:var(--t-mid);font-weight:600;font-variant-numeric:tabular-nums}
 .cw-item-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-.cw-rv{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.cw-rv{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:8px}
 .cw-rv--bad{border-color:var(--bad)}
-.cw-rv__top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:16px}
+.cw-rv__top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:var(--t-mid)}
 .cw-rv__top span{font-weight:700;font-variant-numeric:tabular-nums}
 .cw-rv__row{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .cw-rv__row:last-child{border-bottom:0}
 .cw-rv__name{flex:1;min-width:0;display:grid;gap:2px}
-.cw-rv__name small{font-size:13px;color:var(--ink-2)}
-.cw-rv__btn{flex:0 0 auto;min-height:44px;font-size:14px}
+.cw-rv__name small{font-size:var(--t-body);color:var(--ink-2)}
+.cw-rv__btn{flex:0 0 auto;min-height:44px;font-size:var(--t-body)}
 
 /* Less scrolling (owner 2026-11-12). On a phone the page itself scrolls and
    the tab bar is fixed over it, so a sticky footer sat under the bar (and
@@ -235,23 +115,10 @@
      and tabs go away so the item, its boxes and Save fit on one screen. */
   .ct-root:has(.cw--focus) .pagehead{display:none}
   .cw--focus{gap:10px}
-  .cw--focus .cw__h{font-size:26px}
   .cw--start .cw-store .cw__h{display:none}
   .cw--start .cw-store{justify-content:flex-end}
   .cw--start .cw-phone>.cw__mono{display:none}
 }
-/* Count's five tabs fit in one row on a phone; the caption is dropped there. */
-.ct-phone .pagehead:has(.seg[aria-label="Inventory sections"]) .sub{display:none}
-.ct-phone .pagehead .phactions:has(>.seg[aria-label="Inventory sections"]){width:100%;margin-left:0}
-/* Five sections (Summary, Order, Waste, Missing, Items), one row of five equal
-   tracks, each a full 44px to tap. The longest labels are seven letters, which
-   fit a 360px screen at this size; a sixth tab would need a second row. Said
-   twice: the second selector outranks the general "five or more tabs sit in
-   two rows of three" rule in counter-components.css. */
-.ct-phone .seg[aria-label="Inventory sections"],
-.ct-phone .pagehead .seg[aria-label="Inventory sections"]:has(> :nth-child(5)){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;box-sizing:border-box}
-.ct-phone .seg[aria-label="Inventory sections"]>*,
-.ct-phone .pagehead .seg[aria-label="Inventory sections"]:has(> :nth-child(5))>*{min-height:44px;padding-left:2px;padding-right:2px;text-align:center;justify-content:center;display:flex;align-items:center;white-space:nowrap}
 
 /* Desk sheet */
 .cw-sheet{display:none}
@@ -260,46 +127,46 @@
   .cw-phone,.cw-phone-only{display:none}
   .cw--start .cw__foot--stick{max-width:560px;border-top:0;background:none;position:static}
   .cw-start-foot{display:flex}
-  .cw-sheet{display:block;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:clip}
+  .cw-sheet{display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:clip}
   /* The section buttons and column names stay put while a 72-row sheet scrolls. */
   .cw-sheet__pin{display:block;position:sticky;top:0;z-index:3;background:var(--surface)}
   .cw-sheet__jump{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--paper)}
-  .cw-sheet__jump a{padding:6px 12px;border-radius:999px;border:1px solid var(--line-strong);font-size:13px;font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap}
+  .cw-sheet__jump a{padding:6px 12px;border-radius:999px;border:1px solid var(--line-strong);font-size:var(--t-body);font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap}
   .cw-sheet__jump a span{color:var(--ink-3);font-variant-numeric:tabular-nums}
   .cw-sheet__jump a.ok span{color:var(--good)}
   @media (hover:hover){.cw-sheet__jump a:hover{background:var(--sunk)}}
   .cw-sheet__sec{scroll-margin-top:110px}
   .cw-sheet__row{display:grid;grid-template-columns:minmax(200px,1.4fr) minmax(150px,1fr) minmax(260px,1.6fr) 110px minmax(150px,1fr);
     gap:14px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-  .cw-sheet__row--head{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line-strong)}
+  .cw-sheet__row--head{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);border-bottom:1px solid var(--line-strong)}
   .cw-sheet__row--off{background:var(--bad-wash)}
   .cw-sheet__sec{display:flex;justify-content:space-between;padding:8px 16px;background:var(--paper);border-bottom:1px solid var(--line);
-    font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+    font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
   .cw-sheet__name{display:flex;gap:10px;align-items:center;min-width:0}
   .cw-sheet__name>span:last-child{display:grid;gap:1px;min-width:0}
-  .cw-sheet__name b{font-size:15px}
-  .cw-sheet__name small,.cw-sheet__last small{font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cw-sheet__last{display:grid;gap:1px;font-size:14px;color:var(--ink-2)}
+  .cw-sheet__name b{font-size:var(--t-mid)}
+  .cw-sheet__name small,.cw-sheet__last small{font-size:var(--t-cap);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cw-sheet__last{display:grid;gap:1px;font-size:var(--t-body);color:var(--ink-2)}
   .cw-sheet__ins{display:flex;gap:8px;flex-wrap:wrap}
   .cw-sheet__ins label{display:grid;gap:2px;justify-items:center}
-  .cw-sheet__ins input{width:72px;height:38px;box-sizing:border-box;text-align:center;font:inherit;font-size:16px;font-weight:600;
-    border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink)}
+  .cw-sheet__ins input{width:72px;height:38px;box-sizing:border-box;text-align:center;font:inherit;font-size:var(--t-mid);font-weight:600;
+    border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);color:var(--ink)}
   .cw-sheet__ins input:focus{outline:2px solid var(--ink);outline-offset:1px}
-  .cw-sheet__ins small{font-size:11px;color:var(--ink-3);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cw-sheet__tot{text-align:right;font-size:15px}
-  .cw-sheet__vs{font-size:13px;color:var(--ink-2)}
+  .cw-sheet__ins small{font-size:var(--t-micro);color:var(--ink-3);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cw-sheet__tot{text-align:right;font-size:var(--t-mid)}
+  .cw-sheet__vs{font-size:var(--t-body);color:var(--ink-2)}
   .cw-sheet__vs--off{color:var(--bad);font-weight:700}
 }
 
 /* Which store are you counting? Big targets: the one choice before counting. */
 .cw-pick{display:grid;gap:10px}
 .cw-pick__store{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:84px;padding:16px;
-  border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
+  border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);color:var(--ink);text-decoration:none}
 @media (hover:hover){.cw-pick__store:hover{border-color:var(--ink)}}
-.cw-pick__store b{font-family:var(--display);font-size:24px;letter-spacing:-.02em;line-height:1.1}
-.cw-pick__store span{grid-column:1;font-size:14px;color:var(--ink-2)}
+.cw-pick__store b{font-family:var(--display);font-size:var(--t-xl);letter-spacing:-.01em;line-height:1.1}
+.cw-pick__store span{grid-column:1;font-size:var(--t-body);color:var(--ink-2)}
 .cw-pick__store span.cw-pick__open{color:var(--signal-ink);font-weight:600}
-.cw-pick__store i{grid-column:2;grid-row:1/span 2;font-style:normal;font-size:28px;color:var(--ink-3)}
+.cw-pick__store i{grid-column:2;grid-row:1/span 2;font-style:normal;font-size:var(--t-xl);color:var(--ink-3)}
 .cw-store{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media (min-width:1000px){.cw-pick{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));max-width:900px}}
 

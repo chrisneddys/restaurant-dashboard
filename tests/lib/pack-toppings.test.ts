@@ -9,8 +9,8 @@ import {
   SLIDER_TOPPINGS_HEADER,
   packAddOnKind,
   packToppingMultiplier,
-  packToppingMultiplierSql,
 } from "@/lib/pack-toppings"
+import { packToppingMultiplierSql } from "@/lib/pack-toppings-sql"
 import { Prisma } from "@/generated/prisma/client"
 
 describe("packToppingMultiplier", () => {
