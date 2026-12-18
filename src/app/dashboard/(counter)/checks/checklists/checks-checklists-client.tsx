@@ -167,6 +167,7 @@ function Editor({ data }: { data: ChecklistsData }) {
             helpEn: i.helpEn,
             helpEs: i.helpEs,
             helpPhotos: i.helpPhotos,
+            helpTicks: i.helpTicks,
           })),
         })),
       })
@@ -609,7 +610,7 @@ function Editor({ data }: { data: ChecklistsData }) {
                 <button
                   type="button"
                   className="ck-link"
-                  onClick={() => updateSection(si, (s) => void s.items.push({ id: newId(), en: "", es: "", photoRequired: false, helpEn: "", helpEs: "", helpPhotos: [] }))}
+                  onClick={() => updateSection(si, (s) => void s.items.push({ id: newId(), en: "", es: "", photoRequired: false, helpEn: "", helpEs: "", helpPhotos: [], helpTicks: false }))}
                 >
                   + Add task
                 </button>
@@ -628,7 +629,7 @@ function Editor({ data }: { data: ChecklistsData }) {
                       nameEn: "",
                       nameEs: "",
                       enabled: true,
-                      items: [{ id: newId(), en: "", es: "", photoRequired: false, helpEn: "", helpEs: "", helpPhotos: [] }],
+                      items: [{ id: newId(), en: "", es: "", photoRequired: false, helpEn: "", helpEs: "", helpPhotos: [], helpTicks: false }],
                     }),
                   )
                 }
@@ -767,6 +768,11 @@ function HowToPanel({
       </div>
       <div className="ck-howto__part">
         <span className="ck-mono">Steps · one per line</span>
+        <label className="ck-meta" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input type="checkbox" checked={item.helpTicks} onChange={(e) => onChange((i) => void (i.helpTicks = e.target.checked))} />
+          Crew tick each step on the list. The task ticks itself after the last step. Start a line with # for a heading, like
+          &quot;# Main grill&quot;.
+        </label>
         <div className="ck-howto__pair">
           <label>
             <span className="ck-meta">English</span>

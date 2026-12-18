@@ -247,7 +247,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
         submitFromLabel: minutesLabel(submitFromOn(active.day, t)),
         dueLabel: minutesLabel(dueAtFor(active.day, t)),
         sections: await loadSections(store.id, active.kind),
-        marks: markStates(active.cell.marks),
+        marks: markStates([...active.cell.marks, ...active.cell.stepMarks]),
         people: active.cell.people,
         practice,
       }

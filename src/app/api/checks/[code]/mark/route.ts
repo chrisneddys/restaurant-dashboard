@@ -7,6 +7,7 @@ import { crewFromPass, markDecision } from "@/lib/checks/marks"
 import { dayToDb } from "@/lib/checks/time"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { looksLikeImage, MAX_PHOTO_BYTES, MAX_THUMB_BYTES } from "@/lib/checks/photo"
+import { readStepMarkId, stepMarkId, tickSteps } from "@/lib/checks/help"
 
 /**
  * One tick, untick or note on the shared form, saved the moment crew tap.
@@ -49,12 +50,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "This check is closed or already submitted.", view }, { status: 409 })
   }
 
-  const itemId = String(form.get("itemId") ?? "")
+  const rawId = String(form.get("itemId") ?? "")
+  // A step inside a task with tickable how-to steps ("<task id>#<step>").
+  const stepRef = readStepMarkId(rawId)
+  const itemId = stepRef ? stepRef.itemId : rawId
   const section = active.sections.find((s) => s.items.some((i) => i.id === itemId))
   const item = section?.items.find((i) => i.id === itemId)
   if (!section || !item) {
     return NextResponse.json({ error: "The checklist changed. Here is the new one.", view }, { status: 409 })
   }
+  const steps = item.help?.ticks ? tickSteps(item.help.en) : []
+  if (stepRef && stepRef.k >= steps.length) {
+    return NextResponse.json({ error: "The checklist changed. Here is the new one.", view }, { status: 409 })
+  }
+  if (stepRef) return markStep({ store, active, crew, item, section, steps, k: stepRef.k, done: form.get("done") === "1", seen: form.get("seen"), view })
 
   const done = form.get("done") === "1"
   const rawNote = form.get("note")
@@ -138,5 +147,70 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // The form after this tick, with its version, so this phone's next refresh
   // finds nothing new. Setup already ran in the load above.
+  return NextResponse.json({ ok: true, view: await loadCrewView(store, new Date(), { setup: false }) })
+}
+
+type StepArgs = {
+  store: NonNullable<Awaited<ReturnType<typeof findStoreByCode>>>
+  active: Awaited<ReturnType<typeof loadCrewView>>["open"][number]
+  crew: NonNullable<Awaited<ReturnType<typeof crewFromPass>>>
+  item: Awaited<ReturnType<typeof loadCrewView>>["open"][number]["sections"][number]["items"][number]
+  section: Awaited<ReturnType<typeof loadCrewView>>["open"][number]["sections"][number]
+  steps: string[]
+  k: number
+  done: boolean
+  seen: FormDataEntryValue | null
+  view: Awaited<ReturnType<typeof loadCrewView>>
+}
+
+/**
+ * One tick or untick on a step inside a task. Steps follow the same rules as
+ * tasks (`markDecision`): a tick on a step someone already ticked keeps
+ * theirs, and an undo only undoes what the phone showed. When the tick is the
+ * last step left, the task itself is ticked by the same person, unless it
+ * needs a photo, which crew still take on the task.
+ */
+async function markStep({ store, active, crew, item, section, steps, k, done, seen, view }: StepArgs) {
+  const businessDate = dayToDb(active.day)
+  const where = { storeId: store.id, kind: active.kind, businessDate, store: { accountId: store.accountId } }
+  const stepId = stepMarkId(item.id, k)
+  const latest = await prisma.checkMark.findFirst({
+    where: { ...where, itemId: stepId },
+    orderBy: [{ at: "desc" }, { id: "desc" }],
+    select: { id: true, done: true, note: true, crewName: true, photoKey: true },
+  })
+  const decision = markDecision(latest, { done, note: null, photo: false, seen: typeof seen === "string" && seen ? seen : null })
+  if (decision === "keep") return NextResponse.json({ ok: true, view })
+  if (decision === "stale") {
+    return NextResponse.json(
+      { error: `${latest?.crewName ?? "Someone"} just updated this step. Here is the latest list.`, view },
+      { status: 409 },
+    )
+  }
+  const row = {
+    storeId: store.id,
+    kind: active.kind,
+    businessDate,
+    sectionName: section.en,
+    note: null,
+    crewMemberId: crew.id,
+    crewName: crew.name,
+  }
+  await prisma.checkMark.create({ data: { ...row, itemId: stepId, itemText: steps[k], done } })
+
+  if (done && !item.photoRequired) {
+    const ids = [item.id, ...steps.map((_, j) => stepMarkId(item.id, j))]
+    const rows = await prisma.checkMark.findMany({
+      where: { ...where, itemId: { in: ids } },
+      orderBy: [{ at: "asc" }, { id: "asc" }],
+      select: { itemId: true, done: true },
+    })
+    const state = new Map(rows.map((r) => [r.itemId, r.done]))
+    const allSteps = steps.every((_, j) => state.get(stepMarkId(item.id, j)))
+    if (allSteps && !state.get(item.id)) {
+      await prisma.checkMark.create({ data: { ...row, itemId: item.id, itemText: item.en, done: true } })
+    }
+  }
+  await bumpChecksGen()
   return NextResponse.json({ ok: true, view: await loadCrewView(store, new Date(), { setup: false }) })
 }

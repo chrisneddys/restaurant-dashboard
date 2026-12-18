@@ -75,6 +75,7 @@ const ChecklistInput = z.object({
               helpEn: z.string().max(MAX_HELP_CHARS, "How-to steps are too long. Keep them short.").default(""),
               helpEs: z.string().max(MAX_HELP_CHARS, "How-to steps are too long. Keep them short.").default(""),
               helpPhotos: z.array(z.string().max(200)).max(MAX_HELP_PHOTOS, `A how-to holds up to ${MAX_HELP_PHOTOS} photos`).default([]),
+              helpTicks: z.boolean().default(false),
             }),
           )
           .max(40, "A section holds up to 40 tasks"),
@@ -198,6 +199,7 @@ export async function saveChecklist(
             helpEn: helpText(i.helpEn),
             helpEs: helpText(i.helpEs),
             helpPhotos: i.helpPhotos,
+            helpTicks: i.helpTicks,
           }
           const itemId = i.id && keptItems.has(i.id)
             ? (await tx.checkItem.update({ where: { id: i.id }, data: itemData, select: { id: true } })).id
@@ -290,6 +292,7 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
           helpEn: i.helpEn ?? "",
           helpEs: i.helpEs ?? "",
           helpPhotos: i.helpPhotos,
+          helpTicks: i.helpTicks,
         })),
       }))
       const existing = await prisma.checkTemplate.findUnique({
