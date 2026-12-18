@@ -1,12 +1,12 @@
 "use client"
 
-import Link from "next/link"
 import { Section, useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ItemOne, ItemSections, ItemStoreBar, ItemView } from "@/lib/counter/adapters/inventory-item"
 import { rowCantTellSay } from "@/lib/counter/inventory-home"
 import { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
-import { FigureSkeleton, HOME, Photo, Pill, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
+import { ButtonLink, ButtonRow, Status } from "@/components/counter/ui"
+import { FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
 import { Breakdown } from "../../breakdown"
 
 /**
@@ -48,10 +48,10 @@ function Item({ data }: { data: ItemView }) {
       <>
         <ScreenSays meta="Not on the list" />
         <div className="ih-note">
-          <p className="ih-t16">Not on the inventory list</p>
-          <p className="ih-t14">This item is not on your inventory list, or it was taken off it.</p>
+          <p className="ih-mid">Not on the inventory list</p>
+          <p className="ih-body">This item is not on your inventory list, or it was taken off it.</p>
         </div>
-        <Link className="ih-btn" href={to(`${HOME}/setup`)}>Sizes and list</Link>
+        <ButtonRow><ButtonLink href={to(`${HOME}/setup`)}>Sizes and list</ButtonLink></ButtonRow>
       </>
     )
   }
@@ -64,8 +64,8 @@ function Item({ data }: { data: ItemView }) {
         <Rise className="ih-sheet__top">
           <Photo rawName={item.fullName} name={item.name} ingredientId={item.id} hasPhoto={item.hasPhoto} lg />
           <div className="ih-sheet__toptext">
-            <h3 className="ih-t20">{item.name}</h3>
-            <span className="ih-t14">{item.areas}</span>
+            <h3 className="ih-lg">{item.name}</h3>
+            <span className="ih-body">{item.areas}</span>
           </div>
         </Rise>
         {one ? <Shelf one={one} /> : <Across data={data} />}
@@ -91,12 +91,12 @@ function Shelf({ one }: { one: ItemOne }) {
     return (
       <Rise i={1} className="ih-card ih-pad">
         <span className="ih-cap">On the shelf</span>
-        <p className="ih-t20">Not on an inventory here yet</p>
-        <p className="ih-t14">
+        <p className="ih-lg">Not on an inventory here yet</p>
+        <p className="ih-body">
           {one.skip ? "Skip this week's inventory is on, so inventories from the last 7 days are left out. " : ""}
           A blank is not a zero, so there is no amount, no dollars and nothing to order from yet.
         </p>
-        <Link className="ih-btn" href={to(`${HOME}/walk`, { store: one.store.id })}>Do {one.store.name}&rsquo;s inventory</Link>
+        <ButtonRow><ButtonLink href={to(`${HOME}/walk`, { store: one.store.id })}>Do {one.store.name}&rsquo;s inventory</ButtonLink></ButtonRow>
       </Rise>
     )
   }
@@ -104,17 +104,17 @@ function Shelf({ one }: { one: ItemOne }) {
     <Rise i={1} className="ih-card ih-pad">
       <span className="ih-cap">Inventory of {one.counted}</span>
       <div className="ih-headrow">
-        <b className="ih-t20">{unsized || recount ? "Not valued yet" : (one.amount ?? typed ?? "Entered")}</b>
-        {one.worth !== null && !unsized && !recount ? <span className="ih-t14">worth about <b className="ih-ink">{money(one.worth)}</b></span> : null}
+        <b className="ih-lg">{unsized || recount ? "Not valued yet" : (one.amount ?? typed ?? "Entered")}</b>
+        {one.worth !== null && !unsized && !recount ? <span className="ih-body">worth about <b className="ih-ink">{money(one.worth)}</b></span> : null}
       </div>
-      {typed ? <p className="ih-t14">Entered as {typed}{one.sizes.length > 0 ? ` · ${one.sizes.join(" · ")}` : ""}</p> : null}
+      {typed ? <p className="ih-body">Entered as {typed}{one.sizes.length > 0 ? ` · ${one.sizes.join(" · ")}` : ""}</p> : null}
       {unsized ? (
         <>
-          <p className="ih-t14">A box on this inventory has no size, so there is no amount or dollars until it has one.</p>
-          <Link className="ih-btn" href={to(`${HOME}/setup`)}>Set sizes</Link>
+          <p className="ih-body">A box on this inventory has no size, so there is no amount or dollars until it has one.</p>
+          <ButtonRow><ButtonLink href={to(`${HOME}/setup`)}>Set sizes</ButtonLink></ButtonRow>
         </>
       ) : recount ? (
-        <p className="ih-t14">A size or a box was changed after this inventory, so what was entered can&rsquo;t be turned into an amount. Do it again and it is valued.</p>
+        <p className="ih-body">A size or a box was changed after this inventory, so what was entered can&rsquo;t be turned into an amount. Do it again and it is valued.</p>
       ) : null}
       {days !== null ? (
         <span className={`ih-days ${days < 1 ? "ih-days--now" : "ih-days--soon"}`}>
@@ -122,7 +122,7 @@ function Shelf({ one }: { one: ItemOne }) {
           {daysLeftSay(days)}
         </span>
       ) : null}
-      {days !== null && one.perDay ? <p className="ih-t14">At about {one.perDay} a day, from what sold.</p> : null}
+      {days !== null && one.perDay ? <p className="ih-body">At about {one.perDay} a day, from what sold.</p> : null}
     </Rise>
   )
 }
@@ -140,15 +140,15 @@ function Since({ one }: { one: ItemOne }) {
       <section className="ih-pad" aria-label="Since the last inventory">
       <span className="ih-cap">Since the last inventory</span>
       {!g ? (
-        <p className="ih-t14">
+        <p className="ih-body">
           {one.gapWhy === "one_count"
             ? `${one.store.name} needs two finished inventories before anything can be compared.`
             : `This item was not on both of ${one.store.name}'s last two inventories with every box sized, so there is nothing to compare yet.`}
         </p>
       ) : g.row.untold || g.row.expected === null ? (
         <>
-          <p className="ih-t16">{g.from} → {g.to}: can&rsquo;t tell</p>
-          <p className="ih-t14">{cant.charAt(0).toUpperCase()}{cant.slice(1)}, so it is left out of both figures on Not accounted for. Found {num(g.row.found)} {g.row.unit} on {g.to}.</p>
+          <p className="ih-mid">{g.from} → {g.to}: can&rsquo;t tell</p>
+          <p className="ih-body">{cant.charAt(0).toUpperCase()}{cant.slice(1)}, so it is left out of both figures on Not accounted for. Found {num(g.row.found)} {g.row.unit} on {g.to}.</p>
         </>
       ) : (
         <Breakdown row={g.row} from={g.from} to={g.to} unit={g.row.unit} box={one.box} />
@@ -166,14 +166,14 @@ function OnOrder({ one }: { one: ItemOne }) {
     <Rise i={3} className="ih-card ih-pad">
       <div className="ih-headrow">
         <span className="ih-cap">On To order</span>
-        <Link className="ih-link" href={to(`${HOME}/store/${one.store.id}`, { store: null, tab: "order" })}>To order</Link>
+        <ButtonLink variant="quiet" href={to(`${HOME}/store/${one.store.id}`, { store: null, tab: "order" })}>To order</ButtonLink>
       </div>
       {one.order ? (
-        <p className="ih-t16">{one.order.amount} from {one.order.vendor}{one.order.out ? <span className="ih-t14"> · out now by the numbers</span> : null}</p>
+        <p className="ih-mid">{one.order.amount} from {one.order.vendor}{one.order.out ? <span className="ih-body"> · out now by the numbers</span> : null}</p>
       ) : (
-        <p className="ih-t14">{one.orderWhy ?? "Not on To order."}</p>
+        <p className="ih-body">{one.orderWhy ?? "Not on To order."}</p>
       )}
-      {o ? <p className="ih-t14">Usually {o.amount}, {o.every === "Once" ? "once in 8 weeks" : o.every === "Daily" ? "daily" : `every ${o.every}`}, arriving {o.usually}, from {o.vendor}.</p> : <p className="ih-t14">No invoice for it at {one.store.name} in the last 8 weeks.</p>}
+      {o ? <p className="ih-body">Usually {o.amount}, {o.every === "Once" ? "once in 8 weeks" : o.every === "Daily" ? "daily" : `every ${o.every}`}, arriving {o.usually}, from {o.vendor}.</p> : <p className="ih-body">No invoice for it at {one.store.name} in the last 8 weeks.</p>}
     </Rise>
   )
 }
@@ -187,16 +187,16 @@ function Stores({ rows, current }: { rows: ItemStoreBar[]; current: string | nul
       {rows.map((s) => (
         <div key={s.id} className="ih-row" data-current={s.id === current ? "" : undefined}>
           <div className="ih-row__main">
-            <b className="ih-t16">{s.name}</b>
-            <span className="ih-t14">
+            <b className="ih-mid">{s.name}</b>
+            <span className="ih-body">
               {s.why === "not_counted"
                 ? s.skip ? "Skipping this week's inventory: not on one from before" : "Never on a finished inventory here"
                 : `${s.day ?? ""}${s.typed ? ` · ${s.typed}` : ""}`}
             </span>
           </div>
           <span className="ih-row__end">
-            <b className="ih-t16">{s.amount ?? (s.why === "no_size" ? "No size yet" : "—")}</b>
-            {s.older ? <Pill tone="quiet">Older inventory</Pill> : null}
+            <b className="ih-mid">{s.amount ?? (s.why === "no_size" ? "No size yet" : "—")}</b>
+            {s.older ? <Status tone="off">Older inventory</Status> : null}
           </span>
         </div>
       ))}
@@ -210,8 +210,8 @@ function Across({ data }: { data: ItemView }) {
   return (
     <Rise i={1} className="ih-card ih-pad">
       <span className="ih-cap">{data.across ? `On the shelf · ${data.across.stores} of ${n} stores` : `On the shelf · ${n} stores`}</span>
-      <b className="ih-t20">{data.across ? data.across.amount : data.byStore.some((s) => s.why !== "not_counted") ? "Not valued yet" : "Not on an inventory yet"}</b>
-      <p className="ih-t14">
+      <b className="ih-lg">{data.across ? data.across.amount : data.byStore.some((s) => s.why !== "not_counted") ? "Not valued yet" : "Not on an inventory yet"}</b>
+      <p className="ih-body">
         {data.across
           ? data.across.stores < n ? "A store that has not entered it, or has a box with no size, is not added in." : "Every store's own latest inventory, added up."
           : "Pick a store in the store bar for days left, what went missing and its line on To order."}

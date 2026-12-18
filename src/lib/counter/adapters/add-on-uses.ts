@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client"
-import { packToppingMultiplierSql } from "@/lib/pack-toppings"
+import { packToppingMultiplierSql } from "@/lib/pack-toppings-sql"
 import { prisma } from "@/lib/prisma"
 
 interface AddOnUses {

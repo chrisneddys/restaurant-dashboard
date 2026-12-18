@@ -32,7 +32,8 @@ import { STALE_COUNT_DAYS, loadStoreDraft, type StoreDraft } from "./draft-order
 /**
  * Inventory — the Overview, the Shelf tab and the store switcher.
  *
- * One read per store and request (`loadStoreLines`, cached) builds the shelf:
+ * One read for every store asked, once per request (`loadStoresLines`; one
+ * store is `loadStoreLines`, cached), builds the shelf:
  * a state for each line of the count list. The "N to order now" on the
  * switcher, on the Overview headline and on the store cards is `toOrderNow`
  * over those lines; the blocks of the shelf map and the rows of the Shelf tab
@@ -421,72 +422,94 @@ export type StoreLines = Pick<StoreShelf, "lines" | "lastCount" | "skip" | "toOr
 /**
  * One store's lines and its "N to order now", once per request: all the store
  * switcher needs, and the part of the full shelf everything else hangs on.
- * Three reads: the draft order (the Order tab's own, for the same "how long
- * should it last"), a light pass over the store's finished count lines to
- * find each item's latest, and those lines themselves.
+ * `loadStoresLines` for one store.
  *
  * `coverDays` is the Order tab's pick. Everywhere else it is the default; on
  * the Order tab the switcher is given the reader's own, so its "N to order"
  * is counted from the draft the page under it shows.
  */
-export const loadStoreLines = cache(async (accountId: string, storeId: string, coverDays: number): Promise<StoreLines> => {
+export const loadStoreLines = cache(async (accountId: string, storeId: string, coverDays: number): Promise<StoreLines> =>
+  (await loadStoresLines(accountId, [storeId], coverDays))[0],
+)
+
+/**
+ * Several stores' lines (`loadStoreLines`), in the order asked, from ONE read
+ * of each kind for all of them (docs/query-rules.md 2 and 3), not two per
+ * store: each store's draft order (the Order tab's own, for the same "how long
+ * should it last"; the drafts share their reads), a light pass over the
+ * stores' finished count lines to find each item's latest, and those lines
+ * themselves. Every read carries the account; each store's rows are the ones
+ * its own reads returned.
+ */
+export async function loadStoresLines(accountId: string, storeIds: ReadonlyArray<string>, coverDays: number): Promise<StoreLines[]> {
+  if (storeIds.length === 0) return []
   const now = new Date()
-  const finished = { storeId, store: { accountId }, status: "COMPLETED" as const }
-  const [draft, items, scan] = await Promise.all([
-    loadStoreDraft(accountId, storeId, coverDays),
+  const finished = { storeId: { in: [...storeIds] }, store: { accountId }, status: "COMPLETED" as const }
+  const [drafts, items, scan] = await Promise.all([
+    Promise.all(storeIds.map((storeId) => loadStoreDraft(accountId, storeId, coverDays))),
     loadItems(accountId),
     prisma.stockCountLine.findMany({
       where: { stockCount: finished },
       orderBy: { stockCount: { countedAt: "desc" } },
-      select: { id: true, canonicalIngredientId: true, stockCount: { select: { countedAt: true } } },
+      select: { id: true, canonicalIngredientId: true, stockCount: { select: { countedAt: true, storeId: true } } },
     }),
   ])
   // Newest first, so the first line per item wins: the draft's rule. With the
   // skip on, the counts the draft left out are left out here too.
   // The line after it per item is the count before: "last count" on a row.
-  const latestId = new Map<string, string>()
-  const previousId = new Map<string, string>()
-  let lastCountAt: Date | null = null
-  for (const l of scan) {
-    const at = l.stockCount.countedAt
-    if (draft.countsBefore && at.getTime() >= draft.countsBefore.getTime()) continue
-    lastCountAt ??= at
-    if (!latestId.has(l.canonicalIngredientId)) latestId.set(l.canonicalIngredientId, l.id)
-    else if (!previousId.has(l.canonicalIngredientId)) previousId.set(l.canonicalIngredientId, l.id)
-  }
-  const rows = latestId.size
+  const picks = storeIds.map((storeId, i) => {
+    const draft = drafts[i]
+    const latestId = new Map<string, string>()
+    const previousId = new Map<string, string>()
+    let lastCountAt: Date | null = null
+    for (const l of scan) {
+      // One store asked: the read was that store's alone.
+      if (storeIds.length > 1 && l.stockCount.storeId !== storeId) continue
+      const at = l.stockCount.countedAt
+      if (draft.countsBefore && at.getTime() >= draft.countsBefore.getTime()) continue
+      lastCountAt ??= at
+      if (!latestId.has(l.canonicalIngredientId)) latestId.set(l.canonicalIngredientId, l.id)
+      else if (!previousId.has(l.canonicalIngredientId)) previousId.set(l.canonicalIngredientId, l.id)
+    }
+    return { latestId, previousId, lastCountAt }
+  })
+  const wanted = picks.flatMap((p) => [...p.latestId.values(), ...p.previousId.values()])
+  const rows = wanted.length
     ? await prisma.stockCountLine.findMany({
-        where: { id: { in: [...latestId.values(), ...previousId.values()] }, stockCount: finished },
+        where: { id: { in: wanted }, stockCount: finished },
         select: {
           id: true, canonicalIngredientId: true, qtyInRecipeUnit: true, nativeUnit: true, breakdown: true,
           stockCount: { select: { countedAt: true } },
         },
       })
     : []
-  const latest = new Map<string, CountLine>()
-  const previous = new Map<string, CountLine>()
-  for (const l of rows) {
-    const line: CountLine = { canonicalIngredientId: l.canonicalIngredientId, qtyInRecipeUnit: l.qtyInRecipeUnit, nativeUnit: l.nativeUnit, breakdown: l.breakdown, countedAt: l.stockCount.countedAt }
-    if (latestId.get(l.canonicalIngredientId) === l.id) latest.set(l.canonicalIngredientId, line)
-    else if (previousId.get(l.canonicalIngredientId) === l.id) previous.set(l.canonicalIngredientId, line)
-  }
-  const lines = buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft })
-  return {
-    latest,
-    lines,
-    lastCount: lastCountAt
-      ? {
-          day: dayLabel(lastCountAt),
-          ago: countedAgo(lastCountAt, now),
-          stale: now.getTime() - lastCountAt.getTime() > STALE_COUNT_DAYS * DAY_MS,
-          older: lines.filter((l) => l.from !== null).length,
-        }
-      : null,
-    skip: draft.skip,
-    toOrder: lastCountAt ? toOrderNow(lines) : null,
-    draftVendors: draft.vendors.length,
-  }
-})
+  return picks.map(({ latestId, previousId, lastCountAt }, i) => {
+    const draft = drafts[i]
+    const latest = new Map<string, CountLine>()
+    const previous = new Map<string, CountLine>()
+    for (const l of rows) {
+      const line: CountLine = { canonicalIngredientId: l.canonicalIngredientId, qtyInRecipeUnit: l.qtyInRecipeUnit, nativeUnit: l.nativeUnit, breakdown: l.breakdown, countedAt: l.stockCount.countedAt }
+      if (latestId.get(l.canonicalIngredientId) === l.id) latest.set(l.canonicalIngredientId, line)
+      else if (previousId.get(l.canonicalIngredientId) === l.id) previous.set(l.canonicalIngredientId, line)
+    }
+    const lines = buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft })
+    return {
+      latest,
+      lines,
+      lastCount: lastCountAt
+        ? {
+            day: dayLabel(lastCountAt),
+            ago: countedAgo(lastCountAt, now),
+            stale: now.getTime() - lastCountAt.getTime() > STALE_COUNT_DAYS * DAY_MS,
+            older: lines.filter((l) => l.from !== null).length,
+          }
+        : null,
+      skip: draft.skip,
+      toOrder: lastCountAt ? toOrderNow(lines) : null,
+      draftVendors: draft.vendors.length,
+    }
+  })
+}
 
 export function switcherOf(stores: SwitchStore[]): SwitcherData {
   const counted = stores.filter((s) => s.toOrder !== null)

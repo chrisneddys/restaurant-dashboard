@@ -7,8 +7,8 @@ import { ALL_STORES, type ShelfState } from "@/lib/counter/shelf-state"
 import { countItems, orderFrequency, type OrderRow } from "./count"
 import { loadStoreDraft } from "./draft-orders"
 import {
-  loadStoreLines,
   loadStores,
+  loadStoresLines,
   pickShelfView,
   switcherOf,
   type ShelfLine,
@@ -160,9 +160,21 @@ export function getInventoryItemSectionPromises(opts: {
         const weekStart = countWeekStart(new Date())
         const view = pickShelfView(stores, opts.storeId)
         if (view === null) return null
+        // One store's own reads start with the lines, not after them (docs/query-rules.md
+        // 4): the gap's orders are then read with the drafts' in one pair, and the page
+        // waits for one wave of reads instead of two. Awaited below; for an id that is
+        // not on the list they are not used, and a failure there is not reported.
+        const own = view === ALL_STORES
+          ? null
+          : {
+              pair: loadLatestFlows(accountId, view),
+              ordering: orderFrequency(accountId, view, [ingredientId]),
+              board: loadOrderBoard(accountId),
+            }
+        if (own) for (const p of [own.pair, own.ordering, own.board]) p.catch(() => {})
         const [items, reads] = await Promise.all([
           countItems(accountId),
-          Promise.all(stores.map((s) => loadStoreLines(accountId, s.id, DEFAULT_COVER_DAYS))),
+          loadStoresLines(accountId, stores.map((s) => s.id), DEFAULT_COVER_DAYS),
         ])
         const switcher = switcherOf(stores.map((s, i) => ({ id: s.id, name: s.name, toOrder: reads[i].toOrder })))
         const stops = items.filter((it) => it.canonicalIngredientId === ingredientId && it.canonicalIngredient.recipeUnit)
@@ -176,15 +188,15 @@ export function getInventoryItemSectionPromises(opts: {
         const whole = byStore.filter((b) => b.qty !== null)
 
         let one: ItemOne | null = null
-        if (view !== ALL_STORES) {
+        if (own) {
           const i = stores.findIndex((s) => s.id === view)
           const store = stores[i]
           const lines = reads[i].lines.filter((l) => l.ingredientId === ingredientId)
           const [draft, pair, ordering, board] = await Promise.all([
             loadStoreDraft(accountId, store.id, DEFAULT_COVER_DAYS),
-            loadLatestFlows(accountId, store.id),
-            orderFrequency(accountId, store.id, [ingredientId]),
-            loadOrderBoard(accountId),
+            own.pair,
+            own.ordering,
+            own.board,
           ])
           const onBoard = board?.stores.find((s) => s.id === store.id) ?? null
           const vendor = onBoard?.vendors.find((v) => v.rows.some((r) => r.id === ingredientId)) ?? null

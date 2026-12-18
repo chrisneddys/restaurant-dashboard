@@ -62,7 +62,7 @@ type LineRow = {
   qtyInRecipeUnit: number
   nativeUnit: string | null
   breakdown: unknown
-  stockCount: { countedAt: Date }
+  stockCount: { countedAt: Date; storeId: string }
 }
 let lines: LineRow[] = []
 let counts: Record<string, Array<{ id: string; countedAt: Date }>> = {}
@@ -79,7 +79,7 @@ function flowOf(over: Partial<ItemFlowInput>): LoadedItemFlow {
 }
 
 function line(id: string, storeId: string, ing: string, at: Date, qty: number, breakdown: unknown, nativeUnit: string | null = "lb"): LineRow {
-  return { id, storeId, countId: `${storeId}_${at === LAST ? "cur" : "prev"}`, canonicalIngredientId: ing, qtyInRecipeUnit: qty, nativeUnit, breakdown, stockCount: { countedAt: at } }
+  return { id, storeId, countId: `${storeId}_${at === LAST ? "cur" : "prev"}`, canonicalIngredientId: ing, qtyInRecipeUnit: qty, nativeUnit, breakdown, stockCount: { countedAt: at, storeId } }
 }
 
 const emptyDraft = (over: Partial<StoreDraft> = {}): StoreDraft => ({
@@ -135,8 +135,10 @@ beforeEach(() => {
     if (typeof w.stockCountId === "string") return sorted.filter((l) => l.countId === w.stockCountId && (!w.OR || l.nativeUnit !== "partial"))
     const ids = (w.id as { in?: string[] } | undefined)?.in
     if (ids) return sorted.filter((l) => ids.includes(l.id))
-    const storeId = (w.stockCount as { storeId?: string } | undefined)?.storeId
-    return sorted.filter((l) => l.storeId === storeId)
+    // The shelf's scan: every store asked, in one read.
+    const storeId = (w.stockCount as { storeId?: string | { in: string[] } } | undefined)?.storeId
+    const asked = typeof storeId === "string" ? [storeId] : (storeId?.in ?? [])
+    return sorted.filter((l) => asked.includes(l.storeId))
   })
   h.answers.set("stockCount.findMany", (args) => (counts[args.where?.storeId as string] ?? []).slice(0, args.take ?? 99))
   h.answers.set("canonicalIngredient.findMany", (args) => {
@@ -330,6 +332,18 @@ describe("whose item it is", () => {
     // The ordering read is this store's invoices for this one item.
     const inv = h.calls.find((c) => c.model === "invoiceLineItem")
     expect(inv?.args.where).toMatchObject({ canonicalIngredientId: { in: ["fries"] }, invoice: { accountId: "acct_ours", storeId: "store_a" } })
+  })
+
+  it("reads every store's shelf lines in one scan and one read of the lines, not two per store (docs/query-rules.md 2)", async () => {
+    await item("fries")
+    const reads = h.calls.filter((c) => c.model === "stockCountLine" && c.method === "findMany")
+    // The scan and the latest lines; the gap's own one-count reads only open with a store.
+    expect(reads).toHaveLength(2)
+    const [scan, full] = reads
+    expect(scan.args.where).toEqual({ stockCount: { storeId: { in: ["store_a", "store_b", "store_c"] }, store: { accountId: "acct_ours" }, status: "COMPLETED" } })
+    expect(full.args.where).toMatchObject({ stockCount: { store: { accountId: "acct_ours" }, status: "COMPLETED" } })
+    // Only each store's own latest and the one before it, every store at once.
+    expect(((full.args.where as Where).id as { in: string[] }).in.sort()).toEqual(["a_beef", "a_fries", "a_fries_old", "b_fries", "c_beef"])
   })
 
   it("opens every store, never the one named, for a store that is not ours", async () => {

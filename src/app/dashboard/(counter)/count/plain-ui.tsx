@@ -1,31 +1,23 @@
 "use client"
 
 import type { CSSProperties, ReactNode } from "react"
-import { STATUS_WORDS, num, type PlainFigures, type PlainStatus } from "@/lib/counter/inventory-plain"
+import { Status, type StatusTone } from "@/components/counter/ui"
+import { STATUS_WORDS, num, qtyWords, type DisplayUnit, type PlainFigures, type PlainStatus } from "@/lib/counter/inventory-plain"
 
 /**
- * The pieces Inventory made plain draws on the home cards, a store's screen
- * and an item opened in place (owner-picked layout C, 2026-12-17): the status
- * pill, the three-part bar and the little "Had · Sold · Left · Missing" line.
- * Colours are Counter tokens in `counter-inventory-plain.css`; a status is
- * always its words too, never colour alone.
+ * The pieces Inventory made plain draws on a store's screen and an item
+ * opened in place: the status in words, the three-part bar and the little
+ * "7 sold · 2 left · 3 missing" line. Colours are Counter tokens in
+ * `counter-inventory-plain.css`; a status is always its words too, never
+ * colour alone.
  */
 
-const MARK: Record<PlainStatus, ReactNode> = {
-  missing: <><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
-  over: <><path d="M4 15h16M4 10h16M4 5h16" /></>,
-  ok: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  cant: <><circle cx="12" cy="12" r="8.5" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5M12 16.5v.5" /></>,
-}
+/** The shared `Status` tone for each: missing is bad, over-ordered a warning, adds up good, can't tell waiting on data. */
+export const STATUS_TONE: Record<PlainStatus, StatusTone> = { missing: "bad", over: "warn", ok: "good", cant: "wait" }
 
-/** Missing a lot, Over-ordered, Adds up or Can't tell yet: words, a mark and a tone. */
+/** Missing a lot, Over-ordered, Adds up or Can't tell yet, as the shared status block. */
 export function PlainPill({ status }: { status: PlainStatus }) {
-  return (
-    <span className="ip-pill" data-status={status}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{MARK[status]}</svg>
-      {STATUS_WORDS[status]}
-    </span>
-  )
+  return <Status tone={STATUS_TONE[status]}>{STATUS_WORDS[status]}</Status>
 }
 
 type Shares = { sold: number; logged: number; moved: number; left: number; missing: number }
@@ -67,16 +59,29 @@ export function BarKey({ children }: { children?: ReactNode }) {
 
 const show = (n: number | null) => (n === null ? "—" : num(n))
 
-/** "Had 1,800 · Sold 1,500 · Left 25 · Missing 275", and "Moved out 360" when stock went to another store. */
+/** "7 sold · 2 left · 3 missing", and "360 moved out" when stock went to another store. What it had is under the item's name. */
 export function Figures({ figs }: { figs: PlainFigures }) {
+  const parts: Array<[string, ReactNode, string?]> = [
+    ["sold", show(figs.sold)],
+    ["left", show(figs.left)],
+    ["missing", show(figs.missing), "missing"],
+  ]
+  if (figs.movedOut) parts.push(["moved out", num(figs.movedOut), "move"])
+  if (figs.movedIn) parts.push(["moved in", `+${num(figs.movedIn)}`, "move"])
   return (
     <span className="ip-nums">
-      <span>Had <b>{show(figs.had)}</b></span>
-      <span>Sold <b>{show(figs.sold)}</b></span>
-      <span>Left <b>{show(figs.left)}</b></span>
-      <span data-k="missing">Missing <b>{show(figs.missing)}</b></span>
-      {figs.movedOut ? <span data-k="move">Moved out <b>{num(figs.movedOut)}</b></span> : null}
-      {figs.movedIn ? <span data-k="move">Moved in <b>+{num(figs.movedIn)}</b></span> : null}
+      {parts.map(([word, n, k], i) => (
+        <span key={word} data-k={k}>
+          {i > 0 ? <span aria-hidden="true"> · </span> : null}
+          <b>{n}</b> {word}
+        </span>
+      ))}
     </span>
   )
+}
+
+/** "Had 12 cases", under an item's name; its unit alone when what it had is not known. */
+export function hadWords(figs: PlainFigures, unit: Pick<DisplayUnit, "noun" | "one"> | null): string {
+  if (!unit) return "No unit yet"
+  return figs.had === null ? `In ${unit.noun}` : `Had ${qtyWords(figs.had, unit)}`
 }

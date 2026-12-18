@@ -61,7 +61,7 @@ export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow
       {enough || spread || row.trimNote ? (
         <div className="ih-note">
           {enough || spread ? <p>{enough ? <b>{enough}</b> : null}{enough && spread ? " " : null}{spread}</p> : null}
-          {row.trimNote ? <p className="ih-t14">{row.trimNote}</p> : null}
+          {row.trimNote ? <p className="ih-body">{row.trimNote}</p> : null}
         </div>
       ) : null}
     </div>

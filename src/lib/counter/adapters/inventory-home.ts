@@ -109,13 +109,25 @@ const inventoriesAt = cache(async (accountId: string, nowMs: number | null) => {
 /** Who and where this week's inventory stands at every store. Four reads, together. */
 export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Promise<WeekBoard | null> => {
   const now = nowMs === undefined ? new Date() : new Date(nowMs)
-  const weekStart = countWeekStart(now)
-  const [shops, items, { open, finished }] = await Promise.all([
+  const [shops, items, inventories] = await Promise.all([
     loadShops(accountId),
     loadList(accountId),
     loadInventories(accountId, nowMs),
   ])
+  return weekBoardOf(shops, items, inventories, now)
+})
+
+type Inventories = Awaited<ReturnType<typeof inventoriesAt>>
+
+/**
+ * The week board from its three reads. Pure: `loadWeekBoard` and the order
+ * board (which reads the same three itself) both build it here, so a server
+ * action, where `cache()` does not dedupe (docs/query-rules.md 5), reads them
+ * once instead of once for each.
+ */
+function weekBoardOf(shops: ReadonlyArray<Shop>, items: Awaited<ReturnType<typeof countItems>>, { open, finished }: Inventories, now: Date): WeekBoard | null {
   if (shops.length === 0) return null
+  const weekStart = countWeekStart(now)
   const ids = listIds(items)
   const on = (lines: ReadonlyArray<{ canonicalIngredientId: string }>) => new Set(lines.map((l) => l.canonicalIngredientId).filter((id) => ids.has(id))).size
   const today = countDay(now)
@@ -139,7 +151,7 @@ export const loadWeekBoard = cache(async (accountId: string, nowMs?: number): Pr
     }
   })
   return { list: ids.size, today, todaySay: daySay(now.toISOString()), weekday: (weekdayOf(today) + 6) % 7, stores }
-})
+}
 
 /** Every store's order draft, at the default "until the next order". */
 export const loadOrderBoard = cache(async (accountId: string): Promise<OrderBoard | null> => orderBoardOf(accountId, await loadShops(accountId)))
@@ -154,14 +166,18 @@ async function orderBoardOf(accountId: string, shops: Shop[]): Promise<OrderBoar
   // The drafts start with the stores, not after the week board's reads: they
   // need neither, and each store's newest counts and orders are then asked
   // for alongside Not accounted for's, and read with them in one query each.
-  const [week, items, { finished }, drafts] = await Promise.all([
-    loadWeekBoard(accountId),
+  // The week board is built from the list and inventories read here, not by
+  // `loadWeekBoard`, which would read them again where `cache()` does not
+  // dedupe (To order is a server action: docs/query-rules.md 5).
+  const [items, inventories, drafts] = await Promise.all([
     loadList(accountId),
     loadInventories(accountId),
     // One draft per store, started together. The draft is a store's own walk of
     // its inventory, invoices and sales: there is no all-stores form of it.
     Promise.all(shops.map((s) => loadStoreDraft(accountId, s.id, DEFAULT_COVER_DAYS))),
   ])
+  const { finished } = inventories
+  const week = weekBoardOf(shops, items, inventories, new Date())
   if (!week) return null
   // The draft walks every ingredient a recipe uses. What is said about the
   // inventory is about its list, so only the list's own items are named.

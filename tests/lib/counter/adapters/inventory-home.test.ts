@@ -36,7 +36,7 @@ vi.mock("@/lib/inventory/store-inventory-context", () => storeRows)
 import { prisma } from "@/lib/prisma"
 import { plainName } from "@/lib/counter/plain-names"
 import {
-  loadMissingBoard, loadOrderBoard, loadWasteBoard, loadWeekBoard,
+  loadMissingBoard, loadOrderBoard, loadStoreOrderBoard, loadWasteBoard, loadWeekBoard,
 } from "@/lib/counter/adapters/inventory-home"
 import { rowCantTellSay, missingLine, rowWorking } from "@/lib/counter/inventory-home"
 
@@ -161,6 +161,36 @@ describe("to order", () => {
     // A store that can't be trusted keeps them in its warning, off the list.
     const gl = board.stores.find((s) => s.id === GL)!
     expect([gl.lines, gl.belowZero]).toEqual([0, [plainName("b")]])
+  })
+
+  it("reads the stores, the list and the inventories once where nothing is cached (To order is a server action)", async () => {
+    draft.loadStoreDraft.mockResolvedValue({ vendors: [], covered: 0, notCounted: [], notCountedIds: [], belowZero: [], outRows: [] })
+    const one = (await loadStoreOrderBoard(ACCOUNT, HW))!
+    expect(one.stores.map((s) => s.id)).toEqual([HW])
+    // Outside a render `cache()` keeps nothing: the week board is built from the
+    // order board's own reads, not read a second time.
+    expect(asMock(prisma.store.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.countItem.findMany)).toHaveBeenCalledTimes(1)
+    // The open and the finished inventories: one read each.
+    expect(asMock(prisma.stockCount.findMany)).toHaveBeenCalledTimes(2)
+    for (const [args] of asMock(prisma.stockCount.findMany).mock.calls) expect(args.where.store).toEqual({ accountId: ACCOUNT })
+    expect(asMock(prisma.countItem.findMany).mock.calls[0][0].where).toMatchObject({ accountId: ACCOUNT, canonicalIngredient: { accountId: ACCOUNT } })
+    expect(draft.loadStoreDraft.mock.calls.map((c) => c.slice(0, 2))).toEqual([[ACCOUNT, HW]])
+  })
+
+  it("gives a store the same entry alone as on every store's board", async () => {
+    open = [{ storeId: GL, startedAt: new Date("2026-12-07T03:00:00Z"), lines: lines("a") }]
+    finished = [{ storeId: HW, countedAt: new Date("2026-12-07T17:41:00Z"), countedByCrewMember: null, countedByUser: null, lines: lines("a", "b", "c") }]
+    draft.loadStoreDraft.mockImplementation(async (_account: string, storeId: string) => ({
+      vendors: storeId === HW ? [{ vendor: "Sysco", rows: [{ id: "a", name: plainName("a"), dollars: 10, urgent: false, daysLeft: 2 }], dollars: 10 }] : [],
+      covered: 1, notCounted: [], notCountedIds: storeId === GL ? ["a"] : [], belowZero: [], outRows: [],
+    }))
+    const all = (await loadOrderBoard(ACCOUNT))!
+    for (const id of [GL, HW, VN]) {
+      const alone = (await loadStoreOrderBoard(ACCOUNT, id))!
+      expect(alone.stores).toEqual(all.stores.filter((s) => s.id === id))
+      expect([alone.list, alone.today]).toEqual([all.list, all.today])
+    }
   })
 
 })

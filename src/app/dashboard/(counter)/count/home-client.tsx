@@ -1,181 +1,230 @@
 "use client"
 
-import Link from "next/link"
 import type { CSSProperties } from "react"
 import { Section, StoreNames, useCounterTransition } from "@/components/counter"
+import { Answer, BigNumber, BigNumbers, ButtonLink, ButtonRow, Card, Freshness, Status, type StatusTone } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { HomeCard, PlainHomeSections } from "@/lib/counter/adapters/inventory-plain"
-import { daySay, doFirst, type WeekBoard } from "@/lib/counter/inventory-home"
-import { STATUS_WORDS, whoWords } from "@/lib/counter/inventory-plain"
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
+import { doFirst, type WeekBoard } from "@/lib/counter/inventory-home"
+import { STATUS_WORDS, usdWords, whoWords } from "@/lib/counter/inventory-plain"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
-import { HOME, Photo, Rise, Screen, useInv } from "./inventory-ui"
+import { addsUpOf, homeHead } from "./home-words"
+import { HOME, Photo, Rise, Screen, StorePicks, StoreSquare, useInv } from "./inventory-ui"
 
 /**
- * Inventory home (owner-picked layout C, 2026-12-17). The question: which
+ * Inventory home (owner-picked layout C, 2026-12-17; drawn on the app's
+ * shared blocks, owner-approved wireframe 2026-12-18). The question: which
  * store do I look at, and what will I find there?
  *
- * One card per store, in that store's own colour, so the store is never in
- * doubt: a ring of the items that add up out of the items on its last
- * finished inventory, when it was done and by whom, three figures (add up,
- * missing a lot, over-ordered), and up to three items to look at. Each card
- * opens the store's own screen. Under the cards the Do first line, then
- * starting an inventory, Sizes and list and Past inventories.
+ * The Made Plain head from the cards' own figures: which stores add up and
+ * which is missing the most, what is missing in dollars and how many items
+ * add up across the stores, and Refresh. Then one white card per store (its
+ * colour as a small square by its name): its status in words, three figures
+ * (add up, missing a lot, over-ordered), up to three items to look at, who
+ * took the inventory, and a button that opens the store's own screen. Under
+ * the cards the Do first card, then starting an inventory, Sizes and list
+ * and Past inventories.
  *
- * Page layout (DESIGN.md "Page layout"): the cards are the page, nothing
- * under them but one line and three links. One all-stores load (the cards)
- * and this week's board (Do first). One client for the desk and the phone.
+ * Page layout (DESIGN.md "Page layout"): the answer, the cards, one card and
+ * one row of links. One all-stores load (the cards) and this week's board
+ * (Do first). One client for the desk and the phone.
  */
 export function HomeClient({ sections }: { sections: SectionSources<PlainHomeSections> }) {
   const { pending } = useCounterTransition()
   const to = useInv()
   return (
-    <Screen title="Inventory" leaf="Inventory" back={false} storeBar={false} meta={daySay(new Date().toISOString())}>
-      <Section title="Your stores" bare pending={pending} data={sections.cards} placeholder={<CardsLoading />}>
-        {(d) => (d ? <Cards cards={d.stores} /> : null)}
+    <Screen
+      title="Inventory"
+      leaf="Inventory"
+      back={false}
+      storeBar={false}
+      aside={
+        <Section title="Stores" bare pending={pending} data={sections.cards} placeholder={<StorePicks stores={null} current={null} />}>
+          {(d) => (d ? <StorePicks stores={d.stores.map((c) => c.store)} current={null} /> : null)}
+        </Section>
+      }
+    >
+      <Section title="Your stores" bare pending={pending} data={sections.cards} placeholder={<HomeLoading />}>
+        {(d) => (d ? <Home cards={d.stores} /> : null)}
       </Section>
       <Section title="Do first" bare pending={pending} quietWhenEmpty data={sections.week} placeholder={<FirstLoading />}>
         {(d) => (d ? <First board={d} /> : null)}
       </Section>
-      <div className="ih-links">
-        <Link className="ih-btn" href={to("/dashboard/count/walk", { store: null })}>Start an inventory</Link>
-        <Link className="ih-link" href={to("/dashboard/count/setup", { store: null })}>Sizes and list</Link>
-        <Link className="ih-link" href={to(PAST_COUNTS_HREF, { store: null })}>Past inventories</Link>
-      </div>
+      <ButtonRow>
+        <ButtonLink href={to("/dashboard/count/walk", { store: null })}>Start an inventory</ButtonLink>
+        <ButtonLink variant="quiet" href={to("/dashboard/count/setup", { store: null })}>Sizes and list</ButtonLink>
+        <ButtonLink variant="quiet" href={to(PAST_COUNTS_HREF, { store: null })}>Past inventories</ButtonLink>
+      </ButtonRow>
     </Screen>
   )
 }
 
-function Cards({ cards }: { cards: HomeCard[] }) {
+function Home({ cards }: { cards: HomeCard[] }) {
+  const h = homeHead(cards)
+  const left = h.unpriced.length > 0 && h.dollars !== null ? `Leaves out ${listWords(h.unpriced)}: no finished week or no prices yet` : undefined
   return (
-    <div className="ip-cards">
-      {cards.map((c, i) => <Card key={c.store.id} card={c} i={i} />)}
+    <div className="ip-home">
+      <div className="ip-plain">
+        <Answer>
+          {h.lead}
+          {h.worst ? <b>{h.worst}</b> : null}
+          {h.tail}
+          {h.week ? <small>{h.week}</small> : null}
+        </Answer>
+        <BigNumbers>
+          <BigNumber
+            label="Missing, all stores"
+            value={h.dollars === null ? null : usdWords(h.dollars)}
+            missing={h.dollars === null ? "No store has a week with prices yet" : left}
+          />
+          <BigNumber
+            label="Items that add up"
+            value={h.stores > 0 ? `${h.ok} of ${h.of}` : null}
+            vs={h.stores > 0 ? { change: "", tone: "flat", against: `across ${h.stores} ${h.stores === 1 ? "store" : "stores"}` } : undefined}
+            missing={h.stores > 0 ? undefined : "No finished week yet"}
+          />
+        </BigNumbers>
+        <Freshness />
+      </div>
+      <div className="cu-stores">
+        <div className="cu-stores__in">
+          {cards.map((c, i) => <StoreTile key={c.store.id} card={c} i={i} />)}
+        </div>
+      </div>
     </div>
   )
 }
 
-function Card({ card, i }: { card: HomeCard; i: number }) {
+function statusOf(card: HomeCard): { tone: StatusTone; label: string } {
+  const t = card.week?.tally
+  if (!t) return { tone: "wait", label: "No week yet" }
+  if (t.missing > 0) return { tone: "bad", label: `${t.missing} missing a lot` }
+  return { tone: "good", label: STATUS_WORDS.ok }
+}
+
+/** One store: the shared store card's look, with its colour square, the items to look at and the way in. */
+function StoreTile({ card, i }: { card: HomeCard; i: number }) {
   const to = useInv()
   const { store, last, week } = card
   const t = week?.tally
-  const listed = t ? t.ok + t.missing + t.over + t.cant : 0
+  const status = statusOf(card)
   return (
-    <Link
-      className="ip-card"
-      href={to(`${HOME}/store/${store.id}`, { store: null })}
-      style={{ "--c": store.accent, "--i": i } as CSSProperties}
-    >
-      <span className="ip-card__top">
-        <b className="ip-card__name">{store.name}</b>
-        <StoreRing n={t ? t.ok : null} of={listed} />
-      </span>
-      <span className="ip-card__cap">
-        {week ? `Week of ${week.label}` : "No finished inventory yet"}
-        {last ? <><br />{whoWords(last)}</> : null}
+    <article className="cu-card cu-store ip-store" style={{ "--i": i } as CSSProperties} aria-label={store.name}>
+      <span className="cu-store__top">
+        <span className="cu-store__name"><StoreSquare accent={store.accent} />{store.name}</span>
+        <Status tone={status.tone}>{status.label}</Status>
       </span>
       {t ? (
-        <span className="ip-card__trio">
-          <span><b>{t.ok}</b>{STATUS_WORDS.ok}</span>
-          <span><b>{t.missing}</b>{STATUS_WORDS.missing}</span>
-          <span><b>{t.over}</b>{STATUS_WORDS.over}</span>
+        <span className="cu-store__figs">
+          <span><span className="cu-store__k">{STATUS_WORDS.ok}</span><span className="cu-store__v">{addsUpOf(t)}</span></span>
+          <span><span className="cu-store__k">{STATUS_WORDS.missing}</span><span className="cu-store__v">{t.missing}</span></span>
+          <span><span className="cu-store__k">{STATUS_WORDS.over}</span><span className="cu-store__v">{t.over}</span></span>
         </span>
       ) : null}
       {week && week.look.length > 0 ? (
-        <span className="ip-card__look">
-          <span className="ip-card__lookcap">To look at</span>
+        <span className="ip-look">
+          <span className="ip-look__cap">To look at</span>
           {week.look.map((l) => (
-            <span key={l.id} className="ip-card__item">
+            <span key={l.id} className="ip-look__item">
               <Photo rawName={l.rawName} name={l.name} ingredientId={l.id} hasPhoto={l.hasPhoto} />
               <span>{l.name}<span className="sr-only">, {STATUS_WORDS[l.tag]}</span></span>
             </span>
           ))}
         </span>
       ) : week ? (
-        <span className="ip-card__look"><span className="ip-card__lookcap">Nothing stands out</span></span>
+        <span className="ip-look"><span className="ip-look__cap">Nothing stands out on this week</span></span>
       ) : null}
-      <span className="ip-card__go">Open {store.name} <span aria-hidden="true">→</span></span>
-    </Link>
+      <span className="cu-store__note">
+        {week ? `Week of ${week.label}` : "No finished inventory yet"}
+        {last ? <><br />{whoWords(last)}</> : null}
+      </span>
+      <span className="ip-store__go">
+        <ButtonLink href={to(`${HOME}/store/${store.id}`, { store: null })}>Open {store.name}</ButtonLink>
+      </span>
+    </article>
   )
 }
 
-const RING_R = 19
-const RING_C = 2 * Math.PI * RING_R
-
-/** Items that add up of the items on the inventory, as a ring with the number inside. */
-function StoreRing({ n, of }: { n: number | null; of: number }) {
-  const share = n !== null && of > 0 ? Math.min(1, n / of) : 0
-  return (
-    <span className="ip-ring">
-      <svg viewBox="0 0 46 46" aria-hidden="true">
-        <circle className="ip-ring__track" cx="23" cy="23" r={RING_R} strokeWidth="5" />
-        {share > 0 ? (
-          <circle
-            className="ip-ring__arc"
-            cx="23" cy="23" r={RING_R} strokeWidth="5"
-            strokeDasharray={RING_C}
-            strokeDashoffset={RING_C * (1 - share)}
-            style={{ "--len": RING_C } as CSSProperties}
-          />
-        ) : null}
-      </svg>
-      {n !== null ? <><b aria-hidden="true">{n}</b><span className="sr-only">{n} of {of} items add up</span></> : null}
-    </span>
-  )
-}
-
-/** The Do first line: always there with something to do, so nothing under it moves. */
+/** The Do first card: always there with something to do, so nothing under it moves. */
 function First({ board }: { board: WeekBoard }) {
   const to = useInv()
   const first = doFirst(board)
   return (
-    <Rise className="ih-card ih-first">
-      {first ? (
-        <>
-          <p><b>Do first:</b> {first.text}</p>
-          <Link
-            className="ih-btn ih-btn--pri"
-            href={first.to.screen === "week"
-              ? to("/dashboard/count/walk", { store: null })
-              : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
-          >
-            {first.button}
-          </Link>
-        </>
-      ) : (
-        <p><b>Nothing to do first:</b> every store&rsquo;s inventory is in.</p>
-      )}
+    <Rise>
+      <Card className="ip-first">
+        {first ? (
+          <>
+            <p className="ip-first__say"><b>Do first:</b> {first.text}</p>
+            <ButtonLink
+              variant="primary"
+              href={first.to.screen === "week"
+                ? to("/dashboard/count/walk", { store: null })
+                : to("/dashboard/count/walk", { store: first.to.storeId, finish: first.to.finish ? "1" : null })}
+            >
+              {first.button}
+            </ButtonLink>
+          </>
+        ) : (
+          <p className="ip-first__say"><b>Nothing to do first:</b> every store&rsquo;s inventory is in.</p>
+        )}
+      </Card>
     </Rise>
   )
 }
 
-/** The cards before their figures: the same boxes, the store names as soon as they are known. */
-function CardsLoading() {
+/** The head and the cards before their figures: the same blocks, the store names as soon as they are known. */
+function HomeLoading() {
   return (
-    <StoreNames>
-      {(names) => (
-        <div className="ip-cards">
-          {(names ?? [null, null, null]).map((name, i) => (
-            <div key={name ?? i} className="ip-card ip-card--loading">
-              <span className="ip-card__top">
-                {name ? <b className="ip-card__name">{name}</b> : <span className="ih-sk ih-sk--name" />}
-                <StoreRing n={null} of={0} />
-              </span>
-              <span className="ip-card__cap"><span className="ih-sk ih-sk--sub" /><br /><span className="ih-sk ih-sk--sub" /></span>
-              <span className="ip-card__trio"><span className="ih-sk ih-sk--line" /></span>
-              <span className="ip-card__look"><span className="ih-sk ih-sk--line" /></span>
-              <span className="ip-card__go"><span className="ih-sk ih-sk--sub" /></span>
-            </div>
-          ))}
-          <span className="sr-only" role="status">Loading</span>
+    <div className="ip-home">
+      <div className="ip-plain">
+        <p className="cu-answer"><span className="ih-sk ih-sk--say" /><span className="ih-sk ih-sk--say ih-sk--half" /></p>
+        <div className="cu-bigs">
+          <div className="cu-bigs__in">
+            {["Missing, all stores", "Items that add up"].map((label) => (
+              <div key={label} className="cu-big">
+                <span className="cu-big__label">{label}</span>
+                <span className="cu-big__value"><span className="ih-sk ih-sk--big" /></span>
+                <span className="cu-big__vs">&nbsp;</span>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
-    </StoreNames>
+        <p className="cu-fresh">&nbsp;</p>
+      </div>
+      <StoreNames>
+        {(names) => (
+          <div className="cu-stores">
+            <div className="cu-stores__in">
+              {(names ?? [null, null, null]).map((name, i) => (
+                <div key={name ?? i} className="cu-card cu-store ip-store ip-store--loading">
+                  <span className="cu-store__top">
+                    {name ? <span className="cu-store__name"><i className="ih-sq" aria-hidden="true" />{name}</span> : <span className="ih-sk ih-sk--name" />}
+                    <span className="ih-sk ih-sk--pill" />
+                  </span>
+                  <span className="cu-store__figs">
+                    {[STATUS_WORDS.ok, STATUS_WORDS.missing, STATUS_WORDS.over].map((k) => (
+                      <span key={k}><span className="cu-store__k">{k}</span><span className="cu-store__v"><span className="ih-sk ih-sk--line" /></span></span>
+                    ))}
+                  </span>
+                  <span className="ip-look"><span className="ih-sk ih-sk--sub" /></span>
+                  <span className="cu-store__note"><span className="ih-sk ih-sk--sub" /><span className="ih-sk ih-sk--sub" /></span>
+                  <span className="ip-store__go"><span className="ih-sk ih-sk--btn" /></span>
+                </div>
+              ))}
+              <span className="sr-only" role="status">Loading</span>
+            </div>
+          </div>
+        )}
+      </StoreNames>
+    </div>
   )
 }
 
 function FirstLoading() {
   return (
-    <div className="ih-card ih-first">
-      <span className="ih-row__main"><span className="ih-sk ih-sk--sub" /><span className="ih-sk ih-sk--sub" /></span>
+    <div className="cu-card ip-first">
+      <p className="ip-first__say"><span className="ih-sk ih-sk--say" /></p>
       <span className="ih-sk ih-sk--btn" />
     </div>
   )

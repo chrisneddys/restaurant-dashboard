@@ -30,7 +30,6 @@ const PAGE_SHEETS = [
   "counter-pnl.css",
   "counter-menu.css",
   "counter-count.css",
-  "counter-inventory.css",
   "counter-inventory-home.css",
   "counter-inventory-plain.css",
   "counter-people.css",

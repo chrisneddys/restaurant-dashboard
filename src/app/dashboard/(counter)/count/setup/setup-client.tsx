@@ -14,7 +14,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { SetupData, SetupItem, SetupSections } from "@/lib/counter/adapters/count"
 import { COUNT_AREAS, fmtQty, resolveLayers, type LayerInput } from "@/lib/counter/count-layers"
 import { CountHead, money, OutcomeLine, type Outcome } from "../count-ui"
-import { actMarks, useAct, type ActState } from "@/components/counter/ui"
+import { Button, useAct, type ActState } from "@/components/counter/ui"
 
 /**
  * Count & waste — Setup. What is on the weekly count, in which area, in walk
@@ -48,8 +48,7 @@ function useAction() {
       if (r.ok) after?.()
       return r
     })
-  const marks = (key: string) => actMarks(stateOf(key))
-  return { busy, outcome, run, marks, stateOf }
+  return { busy, outcome, run, stateOf }
 }
 
 function summary(it: SetupItem): string {
@@ -59,7 +58,7 @@ function summary(it: SetupItem): string {
 }
 
 function Setup({ data }: { data: SetupData }) {
-  const { busy, outcome, run, marks, stateOf } = useAction()
+  const { busy, outcome, run, stateOf } = useAction()
   const [editing, setEditing] = useState<string | null>(null)
   const [addId, setAddId] = useState("")
   const [addArea, setAddArea] = useState<string>("fridge")
@@ -81,13 +80,13 @@ function Setup({ data }: { data: SetupData }) {
               <option key={a.id} value={a.id}>{a.label}</option>
             ))}
           </select>
-          <button {...marks("add")} type="button" className="cw__btn cw__btn--primary" style={{ flex: "0 0 auto", minHeight: 44 }} disabled={busy || !addId} onClick={() => run("add", () => addCountItem({ ingredientId: addId, area: addArea }), () => setAddId(""))}>
+          <Button variant="primary" state={stateOf("add")} disabled={busy || !addId} onClick={() => run("add", () => addCountItem({ ingredientId: addId, area: addArea }), () => setAddId(""))}>
             Add
-          </button>
+          </Button>
           {data.items.length === 0 && (
-            <button {...marks("top")} type="button" className="cw__btn" style={{ flex: "0 0 auto", minHeight: 44 }} disabled={busy} onClick={() => run("top", () => addTopSpendItems(15))}>
+            <Button state={stateOf("top")} disabled={busy} onClick={() => run("top", () => addTopSpendItems(15))}>
               Start with my top 15 by spend
-            </button>
+            </Button>
           )}
         </div>
         <OutcomeLine outcome={outcome} />
@@ -110,10 +109,10 @@ function Setup({ data }: { data: SetupData }) {
                   <small>{summary(it)}</small>
                 </div>
                 <div className="cw-set__btns">
-                  <button {...marks(`up:${it.id}`)} type="button" aria-label={`Move ${it.name} up`} disabled={busy || i === 0} onClick={() => run(`up:${it.id}`, () => moveCountItem({ id: it.id, dir: "up" }))}>↑</button>
-                  <button {...marks(`down:${it.id}`)} type="button" aria-label={`Move ${it.name} down`} disabled={busy || i === rows.length - 1} onClick={() => run(`down:${it.id}`, () => moveCountItem({ id: it.id, dir: "down" }))}>↓</button>
-                  <button type="button" aria-expanded={editing === it.id} onClick={() => setEditing(editing === it.id ? null : it.id)}>{editing === it.id ? "Close" : "Edit"}</button>
-                  <button {...marks(`rm:${it.id}`)} type="button" disabled={busy} onClick={() => run(`rm:${it.id}`, () => removeCountItem(it.id))}>Remove</button>
+                  <Button state={stateOf(`up:${it.id}`)} aria-label={`Move ${it.name} up`} disabled={busy || i === 0} onClick={() => run(`up:${it.id}`, () => moveCountItem({ id: it.id, dir: "up" }))}>↑</Button>
+                  <Button state={stateOf(`down:${it.id}`)} aria-label={`Move ${it.name} down`} disabled={busy || i === rows.length - 1} onClick={() => run(`down:${it.id}`, () => moveCountItem({ id: it.id, dir: "down" }))}>↓</Button>
+                  <Button aria-expanded={editing === it.id} onClick={() => setEditing(editing === it.id ? null : it.id)}>{editing === it.id ? "Close" : "Edit"}</Button>
+                  <Button state={stateOf(`rm:${it.id}`)} disabled={busy} onClick={() => run(`rm:${it.id}`, () => removeCountItem(it.id))}>Remove</Button>
                 </div>
                 {editing === it.id && <Editor item={it} busy={busy} state={stateOf(`save:${it.id}`)} onSave={(area, layers) => run(`save:${it.id}`, () => saveCountItemSetup({ id: it.id, area, layers }), () => setEditing(null))} />}
               </div>
@@ -168,16 +167,16 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
               enter in quarters
             </label>
             {rows.length > 1 && (
-              <button type="button" className="cw__link" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>Remove</button>
+              <Button variant="quiet" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>Remove</Button>
             )}
           </div>
         )
       })}
       <div className="cw-ed__row">
         {rows.length < 4 && (
-          <button type="button" className="cw__link" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false }, ...rs])}>
+          <Button variant="quiet" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false }, ...rs])}>
             + Add a bigger layer on top
-          </button>
+          </Button>
         )}
         <span className={`cw__msg ${check.ok ? "cw__msg--ok" : "cw__msg--bad"}`}>
           {check.ok
@@ -186,9 +185,9 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
         </span>
       </div>
       <div className="cw-ed__row">
-        <button {...actMarks(state)} type="button" className="cw__btn cw__btn--primary" style={{ flex: "0 0 auto", minHeight: 42 }} disabled={busy || !check.ok} onClick={() => onSave(area, layers)}>
+        <Button variant="primary" state={state} disabled={busy || !check.ok} onClick={() => onSave(area, layers)}>
           Save
-        </button>
+        </Button>
       </div>
     </div>
   )

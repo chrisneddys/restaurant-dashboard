@@ -1,5 +1,3 @@
-import { Prisma } from "@/generated/prisma/client"
-
 /**
  * How many times one rung add-on is really used on a delivery pack.
  *
@@ -27,7 +25,9 @@ import { Prisma } from "@/generated/prisma/client"
  * Every reader of order add-ons that turns a rung line into uses goes through
  * this file, so food cost, the add-on counts and the order page cannot
  * disagree: `packToppingMultiplier` in TypeScript, `packToppingMultiplierSql`
- * in raw SQL, both built from `PACKS`.
+ * (`pack-toppings-sql.ts`) in raw SQL, both built from `PACKS`. The SQL half
+ * lives in its own file because it imports the Prisma client, and browser code
+ * reaches this file through the Inventory figures.
  */
 export const PACKS: ReadonlyArray<{ name: string; sliders: number; fries: number }> = [
   { name: "2 Sliders and Fries", sliders: 2, fries: 1 },
@@ -49,9 +49,9 @@ export const SLIDER_TOPPINGS_HEADER = "Add Toppings (Meat & Cheese Base)"
 const FRIES_UPGRADE_PATTERN = "^(?:loaded\\b.*|add cheese)$"
 const FRIES_UPGRADE_NAME = new RegExp(FRIES_UPGRADE_PATTERN, "i")
 /** The same pattern in Postgres's dialect: its word end is `\M`, and it has no `(?:`. */
-const FRIES_UPGRADE_PATTERN_SQL = FRIES_UPGRADE_PATTERN.replace("(?:", "(").replace("\\b", "\\M")
+export const FRIES_UPGRADE_PATTERN_SQL = FRIES_UPGRADE_PATTERN.replace("(?:", "(").replace("\\b", "\\M")
 
-const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
+export const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
 
 const PACK_BY_NAME = new Map(PACKS.map((p) => [norm(p.name), p]))
 
@@ -79,25 +79,4 @@ export function packToppingMultiplier(
   if (!pack) return 1
   const kind = packAddOnKind(subName, subHeader)
   return kind === "slider" ? pack.sliders : kind === "fries" ? pack.fries : 1
-}
-
-/**
- * The same rule as a SQL expression, for queries that sum uses in the
- * database. Pass the column references for the parent item's name, the
- * add-on's name and the add-on's group header.
- */
-export function packToppingMultiplierSql(cols: {
-  parentName: Prisma.Sql
-  subName: Prisma.Sql
-  subHeader: Prisma.Sql
-}): Prisma.Sql {
-  const parent = Prisma.sql`lower(btrim(${cols.parentName}))`
-  const header = Prisma.sql`lower(btrim(coalesce(${cols.subHeader}, '')))`
-  const name = Prisma.sql`btrim(${cols.subName})`
-  const isFries = Prisma.sql`(${header} = ${norm(FRIES_UPGRADE_HEADER)} OR (${header} = '' AND ${name} ~* ${FRIES_UPGRADE_PATTERN_SQL}))`
-  const isSlider = Prisma.sql`(${header} = ${norm(SLIDER_TOPPINGS_HEADER)} OR (${header} = '' AND NOT ${name} ~* ${FRIES_UPGRADE_PATTERN_SQL}))`
-  const whens = PACKS.map(
-    (p) => Prisma.sql`WHEN ${parent} = ${norm(p.name)} THEN (CASE WHEN ${isFries} THEN ${p.fries}::int WHEN ${isSlider} THEN ${p.sliders}::int ELSE 1 END)`,
-  )
-  return Prisma.sql`(CASE ${Prisma.join(whens, " ")} ELSE 1 END)`
 }
