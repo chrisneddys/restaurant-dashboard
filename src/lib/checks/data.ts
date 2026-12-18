@@ -3,6 +3,7 @@ import { cellStatus, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, dayToDb, dbToDay, windowBounds, WINDOW_SELECT, type CheckKindName, type CheckWindow } from "./time"
 import { ensureCheckSetup } from "./setup"
 import { AUTO_CLOSE_LOOKBACK_MS, autoCloseChecks, type AutoCloseCandidate } from "./close"
+import { isStepMark } from "./help"
 
 /**
  * The one loader behind Today, History and the missed-check alerts: every
@@ -60,8 +61,13 @@ export type GridCell = {
   submission: GridSubmission | null
   /** First person to enter a PIN for a check not in yet. */
   startedBy: { name: string; at: Date } | null
-  /** Every tick, untick and note, oldest first. */
+  /** Every tick, untick and note on a task, oldest first. */
   marks: GridMark[]
+  /**
+   * Ticks on the steps inside a task (`help.ts`, `stepMarkId`), oldest first.
+   * Kept apart so nothing that counts, credits or times tasks counts a step.
+   */
+  stepMarks: GridMark[]
   /** Tasks done so far (the latest mark per task), out of the list's tasks. */
   done: number
   total: number
@@ -262,7 +268,7 @@ export async function loadCheckGrid(opts: {
         const start = starts.find(
           (s) => s.storeId === store.id && s.kind === t.kind && dbToDay(s.businessDate) === day,
         )
-        const log: GridMark[] = marks
+        const all: GridMark[] = marks
           .filter((m) => m.storeId === store.id && m.kind === t.kind && dbToDay(m.businessDate) === day)
           .map((m) => ({
             id: m.id,
@@ -278,14 +284,17 @@ export async function loadCheckGrid(opts: {
             review: m.review === "ok" || m.review === "redo" ? m.review : null,
             reviewNote: m.reviewNote,
           }))
+        const log = all.filter((m) => !isStepMark(m.itemId))
+        const stepMarks = all.filter((m) => isStepMark(m.itemId))
         const done = [...currentMarks(log).values()].filter((m) => m.done).length
         const rec = sub ? recordCounts(sub.content) : null
         // An auto-closed record names everyone who ticked; it is not a person.
-        const people = [...new Set([...log.filter((m) => m.done).map((m) => m.crewName), ...(sub && !sub.autoClosed && sub.crewName ? [sub.crewName] : [])])]
+        const people = [...new Set([...all.filter((m) => m.done).map((m) => m.crewName), ...(sub && !sub.autoClosed && sub.crewName ? [sub.crewName] : [])])]
         cells.push({
           day,
           kind: t.kind,
           marks: log,
+          stepMarks,
           done: rec ? rec.done : done,
           total: rec ? rec.total : t.itemCount,
           people,

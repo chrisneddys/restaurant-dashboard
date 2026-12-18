@@ -58,6 +58,7 @@ function cell(day: string, status: GridCell["status"], tasks: RecordTask[], mark
           },
     startedBy: null,
     marks,
+    stepMarks: [],
     done,
     total: tasks.length,
     people: [],

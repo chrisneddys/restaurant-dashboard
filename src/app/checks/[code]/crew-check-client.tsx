@@ -1,12 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react"
+import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react"
 import { deletePhoto, loadPhotos, savePhoto } from "./offline-photos"
 import { IDLE_AFTER_MS, nextPollDelay } from "./poll-delay"
 import { toJpeg } from "./jpeg"
 import type { ActiveCheck, CrewItem, CrewMarkState, CrewView } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
-import { crewHelpPhotoUrl } from "@/lib/checks/help"
+import { crewHelpPhotoUrl, stepMarkId, tickLinesFor } from "@/lib/checks/help"
 import dynamic from "next/dynamic"
 
 /** Loaded on the first tap of a How button, so the drawer and carousel are not in the page's first load. */
@@ -109,6 +109,11 @@ export const T = {
     prevPhoto: "Previous photo",
     nextPhoto: "Next photo",
     howTick: "Done, tick it",
+    stepsLine: (n: number, done: number) => `${n} steps · ${done} done`,
+    showSteps: (n: number) => `Show the ${n} steps`,
+    hideSteps: "Hide the steps",
+    stepsHelp: "Tick each step. The task ticks itself after the last one.",
+    stepsPhoto: "Every step done. Take the photo to finish.",
     close: "Close",
     closingSoon: (left: string) => `${left} left. Anything not ticked when it closes counts as missed.`,
     queued: (n: number) => `No signal. ${n} tick${n === 1 ? "" : "s"} kept on this phone, sending when it's back.`,
@@ -227,6 +232,11 @@ export const T = {
     prevPhoto: "Foto anterior",
     nextPhoto: "Foto siguiente",
     howTick: "Listo, marcarla",
+    stepsLine: (n: number, done: number) => `${n} pasos · ${done} hechos`,
+    showSteps: (n: number) => `Ver los ${n} pasos`,
+    hideSteps: "Ocultar los pasos",
+    stepsHelp: "Marca cada paso. La tarea se marca sola después del último.",
+    stepsPhoto: "Todos los pasos hechos. Toma la foto para terminar.",
     close: "Cerrar",
     closingSoon: (left: string) => `Quedan ${left}. Lo que no esté marcado al cerrar cuenta como no hecho.`,
     queued: (n: number) => `Sin señal. ${n} marca${n === 1 ? "" : "s"} guardada${n === 1 ? "" : "s"} en este teléfono; se envían al volver la señal.`,
@@ -962,6 +972,8 @@ function Checklist({
   const [howFor, setHowFor] = useState<CrewItem | null>(null)
   /** Kept apart from howFor so the sheet slides out with its content still in it. */
   const [howOpen, setHowOpen] = useState(false)
+  /** Tasks with tickable steps whose step list is open, by task id. */
+  const [stepsOpen, setStepsOpen] = useState<Record<string, boolean>>({})
   const [photoFor, setPhotoFor] = useState<{ item: CrewItem; blob: Blob; url: string } | null>(null)
   /** The task the live camera is open for. */
   const [shootFor, setShootFor] = useState<CrewItem | null>(null)
@@ -1171,8 +1183,19 @@ function Checklist({
     cameraFor.current = item
     camera.current?.click()
   }
+  /** A step inside a task: a tick, or (on a ticked step) an undo of the tick this phone shows. */
+  const tapStep = (item: CrewItem, k: number) => {
+    const id = stepMarkId(item.id, k)
+    const s = stateOf(id)
+    void send({ ...item, id }, s.done ? { done: false, seen: s.mark?.markId } : { done: true })
+  }
   const tap = (item: CrewItem) => {
     const s = stateOf(item.id)
+    // A task with steps is done by ticking its steps: the box opens them.
+    if (!s.done && item.help?.ticks) {
+      setStepsOpen((o) => ({ ...o, [item.id]: !o[item.id] }))
+      return
+    }
     if (s.done) {
       // Never untick on one tap: another person's phone may have just ticked
       // it. Show who did it; undo is a separate button.
@@ -1340,8 +1363,15 @@ function Checklist({
                 const redo = !isDone && !waiting && mark && !mark.done && mark.note ? mark.note : null
                 const task = txt(i.en, i.es)
                 const cls = `ckc__row${isDone ? " done" : ""}${flagged ? " is-flag" : ""}${!isDone && i.photoRequired ? " cam" : ""}${redo ? " is-redo" : ""}`
+                const lines = i.help?.ticks ? tickLinesFor(i.help, lang) : null
+                const stepCount = lines ? lines.filter((l) => l.k !== null).length : 0
+                const stepsDone = lines ? lines.filter((l) => l.k !== null && stateOf(stepMarkId(i.id, l.k)).done).length : 0
+                const showSteps = Boolean(lines) && Boolean(stepsOpen[i.id])
+                // With tickable steps, How keeps only the photos: the steps are on the list.
+                const howButton = Boolean(i.help) && !(i.help!.ticks && i.help!.photos.length === 0)
                 return (
-                  <div key={i.id} className={`ckb__task${i.help ? " has-help" : ""}${isDone ? " is-done" : ""}`}>
+                  <Fragment key={i.id}>
+                  <div className={`ckb__task${howButton ? " has-help" : ""}${isDone ? " is-done" : ""}`}>
                     <button type="button" className={cls} aria-pressed={isDone} onClick={() => tap(i)}>
                       <span className="ck">{flagged ? "!" : isDone ? "✓" : i.photoRequired ? <CameraIcon size={16} /> : ""}</span>
                       <span>
@@ -1353,15 +1383,24 @@ function Checklist({
                           </small>
                         )}
                         {redo && <small className="ckb__redo">{t.redo(redo)}</small>}
-                        {!isDone && i.photoRequired && <span className="ckb__need">{t.photoRequired}</span>}
+                        {!isDone && i.photoRequired && !lines && <span className="ckb__need">{t.photoRequired}</span>}
+                        {lines && !isDone && (
+                          <>
+                            <span className="ckb__steps-line">{t.stepsLine(stepCount, stepsDone)}</span>
+                            <span className="ckb__steps-bar" aria-hidden>
+                              {lines.map((l) => (l.k === null ? null : <i key={l.k} className={stateOf(stepMarkId(i.id, l.k)).done ? "on" : ""} />))}
+                            </span>
+                            <span className="ckb__steps-open">{showSteps ? t.hideSteps : t.showSteps(stepCount)}</span>
+                          </>
+                        )}
                       </span>
                     </button>
-                    {i.help && (
+                    {howButton && (
                       <button type="button" className="ckb__how" aria-label={t.howFor(task)} onClick={() => {
                           setHowFor(i)
                           setHowOpen(true)
                         }}>
-                        {i.help.photos.length > 0 ? <PictureIcon /> : <StepsIcon />}
+                        {i.help!.photos.length > 0 ? <PictureIcon /> : <StepsIcon />}
                         <small>{t.how}</small>
                       </button>
                     )}
@@ -1371,6 +1410,26 @@ function Checklist({
                       </button>
                     )}
                   </div>
+                  {showSteps && lines && !isDone && (
+                    <div className="ckb__steps" role="group" aria-label={task}>
+                      <p className="ckc__dim">{stepsDone === stepCount && i.photoRequired ? t.stepsPhoto : t.stepsHelp}</p>
+                      {lines.map((l, n) => {
+                        if (l.k === null) return <b key={`h${n}`} className="ckb__stephead">{l.head}</b>
+                        const sid = stepMarkId(i.id, l.k)
+                        const st = stateOf(sid)
+                        return (
+                          <button key={sid} type="button" className={`ckb__step${st.done ? " done" : ""}`} aria-pressed={st.done} onClick={() => tapStep(i, l.k)}>
+                            <span className="ck" aria-hidden>{st.done ? "✓" : ""}</span>
+                            <span>
+                              <StepText text={l.text} />
+                              {st.done && st.mark && !(sid in pending) && <span className="ckb__stamp">{t.stamp(st.mark.at, st.mark.by, false)}</span>}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  </Fragment>
                 )
               })}
           </section>
@@ -1433,7 +1492,7 @@ function Checklist({
           onOpenChange={setHowOpen}
           code={code}
           title={txt(howFor.en, howFor.es)}
-          steps={lang === "es" && howFor.help.es.length > 0 ? howFor.help.es : howFor.help.en}
+          steps={howFor.help.ticks ? [] : lang === "es" && howFor.help.es.length > 0 ? howFor.help.es : howFor.help.en}
           photos={howFor.help.photos}
           done={stateOf(howFor.id).done}
           photoTask={howFor.photoRequired}
@@ -1616,6 +1675,16 @@ function Done({
           {t.signsOut(Math.max(0, left))}
         </p>
       </div>
+    </>
+  )
+}
+
+/** A step's words, with each temperature ("375°") in a yellow tag so it can't be misread. */
+function StepText({ text }: { text: string }) {
+  const parts = text.split(/(\d{2,3}\s?°F?)/)
+  return (
+    <>
+      {parts.map((p, n) => (n % 2 === 1 ? <b key={n} className="ckb__temp">{p.replace(/\s/g, "")}</b> : p))}
     </>
   )
 }

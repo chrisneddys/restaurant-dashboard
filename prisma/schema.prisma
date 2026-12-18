@@ -2615,6 +2615,10 @@ model CheckItem {
   /// The owner's reference photos for the how-to, in order: storage keys under
   /// `check-help/<accountId>/`. Never proof: crew's own photos are CheckMark rows.
   helpPhotos    String[] @default([])
+  /// Crew tick each how-to step on the list itself (a line starting with "#"
+  /// is a group heading, not a step), and the task ticks itself when the last
+  /// step is ticked. Off: the steps are only read, in the How sheet.
+  helpTicks     Boolean  @default(false)
 
   section CheckSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
 

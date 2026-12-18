@@ -13,7 +13,7 @@ export async function loadSections(storeId: string, kind: CheckKindName): Promis
         orderBy: { position: "asc" },
         select: {
           id: true, nameEn: true, nameEs: true,
-          items: { orderBy: { position: "asc" }, select: { id: true, textEn: true, textEs: true, photoRequired: true, helpEn: true, helpEs: true, helpPhotos: true } },
+          items: { orderBy: { position: "asc" }, select: { id: true, textEn: true, textEs: true, photoRequired: true, helpEn: true, helpEs: true, helpPhotos: true, helpTicks: true } },
         },
       },
     },

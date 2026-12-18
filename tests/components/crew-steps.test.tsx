@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { CrewCheckClient, T } from "@/app/checks/[code]/crew-check-client"
+import type { CrewView } from "@/lib/checks/crew"
+
+/**
+ * A task with tickable steps (2026-12-18, Glendale's 9 am "Set up kitchen"):
+ * the task shows how many steps and a button to open them; tapping the task
+ * opens the steps instead of ticking it; each step is its own tick, sent as
+ * "<task id>#<step>"; headings are not steps; temperatures get a tag.
+ */
+
+const now = Date.now()
+const item = (id: string, en: string) => ({ id, en, es: `${en} (es)`, photoRequired: false, help: null })
+const view = (): CrewView => {
+  const v: Omit<CrewView, "open"> = {
+  store: { name: "Chris N Eddys - Glendale" },
+  day: "2026-12-02",
+  rows: [
+    { kind: "EVENING", label: { en: "Night", es: "Noche" }, opensLabel: "4:00 pm", submitLabel: "4:00 pm – 2:00 am", status: "open", doneBy: null, doneAt: null, late: 0, autoClosed: false, tasksDone: 0, tasksTotal: 0 },
+  ] as unknown as CrewView["rows"],
+  active: {
+    kind: "EVENING",
+    day: "2026-12-02",
+    label: { en: "Night", es: "Noche" },
+    submitFrom: now - 3_600_000,
+    dueAt: now + 3 * 3_600_000,
+    closesAt: now + 3 * 3_600_000,
+    canSubmit: true,
+    submitFromLabel: "4:00 pm",
+    dueLabel: "2:00 am",
+    sections: [
+      { id: "foh", en: "Front of house closing", es: "Cierre del comedor", items: [item("a", "Lock the front door"), item("b", "Turn off the TVs")] },
+      { id: "kit", en: "Kitchen closing", es: "Cierre de cocina", items: [{ ...item("c", "Set up kitchen"), help: { en: ["# Turn on", "Turn on the main grill to 375°", "Turn on the hood"], es: [], photos: [], ticks: true } }] },
+    ],
+    marks: [{ itemId: "c#1", done: true, note: null, by: "Ana", at: "9:05 am", hasPhoto: false, markId: "m1" }],
+    people: ["Ana"],
+    practice: false,
+  },
+  next: null,
+  closedToday: false,
+  practice: false,
+  practiceSince: null,
+  serverNow: now,
+  version: "v1",
+  }
+  return { ...v, open: v.active ? [v.active] : [] }
+}
+
+const fetchMock = vi.fn()
+const scrollIntoView = vi.fn()
+beforeEach(() => {
+  localStorage.clear()
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).endsWith("/pin")
+      ? new Response(JSON.stringify({ pass: "p1", name: "Mia Lopez", firstName: "Mia", startedAt: now }), { status: 200 })
+      : new Response(JSON.stringify({ unchanged: true }), { status: 200 }),
+  )
+  vi.stubGlobal("fetch", fetchMock)
+  Element.prototype.scrollIntoView = scrollIntoView
+  scrollIntoView.mockReset()
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+async function openList() {
+  render(<CrewCheckClient code="glendale-abc123" initial={view()} />)
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Night/ }))
+  })
+  for (const d of ["1", "2", "3", "4"]) {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: d }))
+    })
+  }
+  return screen.getByRole("button", { name: T.en.menu })
+}
+
+describe("tickable steps inside a task", () => {
+  it("opens the steps from the task and sends each step as its own tick", async () => {
+    await openList()
+    const task = screen.getByRole("button", { name: /^Set up kitchen/ })
+    expect(task.textContent).toContain("2 steps · 1 done")
+    expect(task.textContent).toContain("Show the 2 steps")
+    await act(async () => {
+      fireEvent.click(task)
+    })
+    const group = screen.getByRole("group", { name: "Set up kitchen" })
+    expect(within(group).getByText("Turn on")).toBeTruthy()
+    const grill = within(group).getByRole("button", { name: /main grill/ })
+    expect(grill.querySelector(".ckb__temp")?.textContent).toBe("375°")
+    expect(within(group).getByRole("button", { name: /hood/ }).getAttribute("aria-pressed")).toBe("true")
+    // The task itself was not ticked by opening it.
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/mark"))).toBe(false)
+    await act(async () => {
+      fireEvent.click(grill)
+    })
+    const sent = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/mark")).map((c) => (c[1] as RequestInit).body as FormData)
+    expect(sent.map((f) => [f.get("itemId"), f.get("done")])).toEqual([["c#0", "1"]])
+  })
+})

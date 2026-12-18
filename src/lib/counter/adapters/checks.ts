@@ -699,6 +699,8 @@ export type EditorItem = {
   helpEs: string
   /** Reference photo storage keys, in order. */
   helpPhotos: string[]
+  /** Crew tick each step on the list; the task ticks itself after the last. */
+  helpTicks: boolean
 }
 export type EditorSection = {
   id: string
@@ -782,6 +784,7 @@ export function getChecksChecklistsSectionPromises(opts: {
                   helpEn: i.helpEn ?? "",
                   helpEs: i.helpEs ?? "",
                   helpPhotos: i.helpPhotos,
+                  helpTicks: i.helpTicks,
                 })),
               })),
             }]
