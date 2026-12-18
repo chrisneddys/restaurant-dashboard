@@ -279,3 +279,19 @@ describe("MonitoringView", () => {
     }
   })
 })
+
+describe("DataFlow drawing (#397)", () => {
+  it("keeps a stopped source's status short enough for its box", async () => {
+    const { DataFlow } = await import("@/app/dashboard/(counter)/admin/monitoring/monitoring-visuals")
+    const feeds = [
+      { key: "sales", label: "Sales", line: "Otter · has not run in 30 days", icon: "sales", tone: "bad", word: "Not running" },
+      { key: "labor", label: "Labor", line: "Harri · 2 hours ago · sign-in: 12 days left", icon: "labor", tone: "good", word: "Fresh" },
+      { key: "invoices", label: "Invoices", line: "Email · 1 hour ago", icon: "invoices", tone: "good", word: "Fresh" },
+    ] as unknown as Parameters<typeof DataFlow>[0]["feeds"]
+    const { container } = render(<DataFlow feeds={feeds} />)
+    const subs = [...container.querySelectorAll(".mo-flow__wide text.mo-flow__sub")].map((t) => t.textContent)
+    expect(subs).toContain("Sales · Not running")
+    expect(subs).toContain("Labor · 2 hours ago")
+    expect(subs.join(" ")).not.toContain("30 days")
+  })
+})
