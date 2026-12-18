@@ -1,0 +1,159 @@
+/* src/styles/counter-checklists.css
+ *
+ * Store checks › Checklists, the editor (desk and phone): the check cards,
+ * the one-line task rows with their sliding highlight, the task column, the
+ * Hours & days tab, the save status and the Copy dialog. Every colour is a
+ * Counter token through the alias layer; every duration a --ct-dur-* token,
+ * so prefers-reduced-motion (counter.css) stops all of it. Transform and
+ * opacity only.
+ */
+
+.ckl{display:grid;gap:16px;min-width:0}
+
+/* ── head row: store, save status, copy ───────────────────────────────── */
+.ckl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.ckl-bar__end{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ckl-status{display:inline-flex;align-items:center;gap:6px;min-height:28px;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-status[data-tone="bad"]{color:var(--bad);font-weight:600}
+.ckl-status[data-tone="warn"]{color:var(--ink);font-weight:600}
+.ckl-status[data-tone="warn"]::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+.ckl-status .ck-link{font-size:var(--t-body)}
+.ckl-tick{width:14px;height:14px;flex:none;color:var(--good);animation:ckl-pop var(--ct-dur-rise) var(--ct-ease-spring) both}
+
+/* ── the two checks ───────────────────────────────────────────────────── */
+.ckl-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ckl-card{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);
+  border-radius:var(--r);background:var(--surface);
+  transition:box-shadow var(--ct-dur-quick) var(--ct-ease),border-color var(--ct-dur-quick) var(--ct-ease)}
+.ckl-card[data-picked]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);animation:ckl-press var(--ct-dur-rise) var(--ct-ease-spring)}
+.ckl-card__pick{flex:1;min-width:0;display:grid;gap:4px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+/* The whole card picks the check; the switch sits above that. */
+.ckl-card__pick::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.ckl-card__name{font-family:var(--display);font-size:var(--t-xl);font-weight:700;color:var(--ink-2);transition:color var(--ct-dur-quick) var(--ct-ease)}
+.ckl-card[data-picked] .ckl-card__name{color:var(--ink)}
+.ckl-card__line{font-size:var(--t-body);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.ckl-card .ckl-switch{position:relative;z-index:1}
+@media (hover:hover){.ckl-card:not([data-picked]):hover{border-color:var(--line-strong)}}
+
+/* ── switch ───────────────────────────────────────────────────────────── */
+.ckl-switch{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:var(--ink-2);font:inherit;
+  font-size:var(--t-cap);cursor:pointer;white-space:nowrap;min-height:32px}
+.ckl-switch i{position:relative;width:40px;height:24px;border-radius:12px;background:var(--line-strong);flex:none;
+  transition:background-color var(--ct-dur-quick) var(--ct-ease)}
+.ckl-switch i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);
+  transition:transform var(--ct-dur-quick) var(--ct-ease-spring)}
+.ckl-switch[aria-checked="true"] i{background:var(--good)}
+.ckl-switch[aria-checked="true"] i::after{transform:translateX(16px)}
+.ckl-switch:active i::after{transform:scale(var(--ct-press))}
+.ckl-switch[aria-checked="true"]:active i::after{transform:translateX(16px) scale(var(--ct-press))}
+
+/* ── tasks tab: list beside the task column ───────────────────────────── */
+.ckl-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);gap:24px;align-items:start}
+@media (max-width:1100px){.ckl-work{grid-template-columns:minmax(0,1fr)}}
+/* The page scrolls under the shell's 48px top bar: the column fits below it. */
+.ckl-side{position:sticky;top:16px;max-height:calc(100dvh - 48px - 32px);overflow:auto;overscroll-behavior:contain;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.ckl-side__in{animation:ckl-slide var(--ct-dur-rise) var(--ct-ease) both}
+.ckl-side__empty{margin:0;padding:28px 8px;text-align:center;color:var(--ink-2);font-size:var(--t-body)}
+
+/* One column no wider than the list: a long task name or a row of chips
+ * cuts off inside its row instead of widening every section past a phone. */
+.ckl-list{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.ckl-mark{position:absolute;top:0;left:0;z-index:1;pointer-events:none;opacity:0;background:var(--accent-wash);
+  box-shadow:inset 4px 0 0 var(--accent);transform:translateY(0);
+  transition:transform var(--ct-dur-rise) var(--ct-ease),opacity var(--ct-dur-quick) var(--ct-ease)}
+.ckl-mark[data-on]{opacity:1}
+.ckl-mark[data-snap]{transition:none}
+
+.ckl-sec{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.ckl-sec[data-fresh]{animation:ckl-rise var(--ct-dur-rise) var(--ct-ease) both}
+.ckl-sec__head{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px 8px 6px;border-bottom:1px solid var(--line)}
+.ckl-sec__names{flex:1 1 280px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+/* Two classes, so .ckl-quiet's font:inherit below doesn't undo them. */
+.ckl-quiet.ckl-sec__en{flex:1 1 10em;font-family:var(--display);font-weight:700;font-size:var(--t-lg)}
+.ckl-quiet.ckl-sec__es{flex:1 1 9em;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-sec__count{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.ckl-sec__tools{display:flex;align-items:center;gap:12px;margin-left:auto}
+.ckl-sec__note{position:relative;z-index:2;margin:0;padding:8px 14px;font-size:var(--t-cap);color:var(--ink-2);border-bottom:1px solid var(--line)}
+.ckl-sec__note[data-tone="bad"]{color:var(--bad);font-weight:600}
+.ckl-sec[data-off] .ckl-row{opacity:.55}
+
+.ckl-quiet{min-width:0;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;padding:5px 6px;color:inherit;font:inherit}
+.ckl-quiet::placeholder{color:var(--ink-3);font-weight:400}
+.ckl-quiet[aria-invalid="true"]{border-color:var(--bad);border-style:dashed}
+@media (hover:hover){.ckl-quiet:hover{border-color:var(--line)}}
+.ckl-quiet:focus{border-color:var(--accent);background:var(--surface)}
+
+.ckl-rows{display:grid;grid-template-columns:minmax(0,1fr)}
+.ckl-row{position:relative;z-index:2;display:flex;align-items:center;gap:4px;min-height:52px;padding:0 10px 0 6px;border-bottom:1px solid var(--line)}
+.ckl-row[data-fresh]{animation:ckl-rise var(--ct-dur-rise) var(--ct-ease) both}
+.ckl-row[data-leaving]{animation:ckl-leave var(--ct-dur-leave) var(--ct-ease) forwards;pointer-events:none}
+.ckl-row__pick{flex:1;min-width:0;align-self:stretch;display:flex;align-items:center;gap:8px;padding:0 4px;border:0;background:none;
+  color:var(--ink);font:inherit;font-size:var(--t-mid);text-align:left;cursor:pointer}
+.ckl-row__name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ckl-row__name[data-missing]{color:var(--bad);font-weight:600}
+.ckl-row__go{color:var(--ink-3);font-size:var(--t-lg);line-height:1;transition:transform var(--ct-dur-quick) var(--ct-ease)}
+.ckl-row__pick[aria-pressed="true"] .ckl-row__go{transform:translateX(3px);color:var(--accent)}
+@media (hover:hover){.ckl-row__pick:hover .ckl-row__go{transform:translateX(3px)}}
+
+.ckl-chip{flex:none;padding:3px 7px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper);color:var(--ink-2);
+  font-family:var(--mono);font-size:var(--t-micro);font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.ckl-chip[data-pop]{animation:ckl-pop var(--ct-dur-quick) var(--ct-ease-spring) both}
+.ckl-chip--steps{background:var(--warn-wash);border-color:var(--warn-wash);color:var(--ink)}
+.ckl-chip--lang{border-color:transparent;background:none;color:var(--ink-3)}
+.ckl-chip--nolang{border-style:dashed;background:none}
+
+.ckl-add{position:relative;z-index:2;padding:6px 12px 10px 40px}
+.ckl-add .ckl-quiet{width:100%}
+.ckl-addsec{justify-self:start;min-height:44px;padding:0 16px;border:1px dashed var(--line-strong);border-radius:var(--r);background:none;
+  color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.ckl-foot{margin:0;font-size:var(--t-cap);color:var(--ink-3)}
+
+/* ── hours & days ─────────────────────────────────────────────────────── */
+.ckl-hours{display:grid;gap:14px;max-width:900px}
+.ckl-box{display:grid;gap:14px;padding:16px 18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.ckl-box > h3{margin:0;font-family:var(--display);font-size:var(--t-lg)}
+.ckl-runs{display:flex;align-items:center;gap:14px}
+.ckl-runs p{margin:2px 0 0;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ckl-time{display:grid;gap:6px;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-time .ck-input{font-size:var(--t-lg);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.ckl-say{margin:0;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 0 0;border-top:1px solid var(--line)}
+.ckl-line:first-of-type{border-top:0;padding-top:0}
+.ckl-line__what{flex:1 1 12em}
+.ckl-line__now{font-weight:600;font-variant-numeric:tabular-nums}
+.ckl-line__edit{flex-basis:100%;display:grid;gap:10px;padding:4px 0 2px;animation:ckl-rise var(--ct-dur-rise) var(--ct-ease) both}
+
+/* ── copy dialog ──────────────────────────────────────────────────────── */
+.ckl-dialog{position:fixed;inset:0;z-index:80;background:var(--scrim);display:grid;place-items:center;padding:16px}
+.ckl-dialog__in{width:min(560px,100%);max-height:100%;overflow:auto;display:grid;gap:14px;padding:22px;background:var(--surface);
+  border:1px solid var(--line);border-radius:var(--r);animation:ct-panel var(--ct-dur-spring) var(--ct-ease-spring) backwards}
+.ckl-dialog__in h2{margin:0;font-family:var(--display);font-size:var(--t-xl)}
+.ckl-dialog__in p{margin:0;font-size:var(--t-body);color:var(--ink-2)}
+.ckl-pick{display:grid;border:1px solid var(--line);border-radius:var(--r)}
+.ckl-pick label{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);font-weight:600;cursor:pointer}
+.ckl-pick label:first-child{border-top:0}
+.ckl-pick input{width:20px;height:20px;accent-color:var(--good);flex:none}
+.ckl-warn{padding:12px 14px;border-radius:var(--r);background:var(--warn-wash);color:var(--ink);font-size:var(--t-body);font-weight:500}
+.ckl-dialog__do{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;align-items:center}
+
+/* ── phone ────────────────────────────────────────────────────────────── */
+.ckl[data-phone] .ckl-cards{gap:8px}
+.ckl[data-phone] .ckl-card{padding:10px 12px;gap:8px}
+.ckl[data-phone] .ckl-card__name{font-size:var(--t-mid)}
+.ckl[data-phone] .ckl-card__line{font-size:var(--t-cap)}
+.ckl[data-phone] .ckl-chip--lang{display:none}
+.ckl[data-phone] .ckl-times{grid-template-columns:1fr}
+.ckl[data-phone] .ckl-time{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.ckl[data-phone] .ckl-time .ck-input{width:auto}
+.ckl[data-phone] .ckl-sec__es{flex-basis:100%;order:3}
+.ckl-sheet{display:grid;gap:12px}
+/* A finger's 44px on every control the phone list draws. */
+.ckl[data-phone] .ckl-bar .btn,.ckl[data-phone] .ckl-quiet,.ckl[data-phone] .ckl-sec__tools .ck-link{min-height:44px}
+.ckl[data-phone] .ckl-switch{min-height:44px;min-width:44px}
+@keyframes ckl-rise{from{opacity:0;transform:translateY(6px)}}
+@keyframes ckl-slide{from{opacity:0;transform:translateX(10px)}}
+@keyframes ckl-leave{to{opacity:0;transform:translateX(-12px)}}
+@keyframes ckl-pop{from{opacity:0;transform:scale(.8)}}
+@keyframes ckl-press{50%{transform:scale(.99)}}

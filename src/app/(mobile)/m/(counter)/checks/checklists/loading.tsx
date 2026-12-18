@@ -3,13 +3,14 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { EditorSkeleton } from "@/app/dashboard/(counter)/checks/checklists/skeleton"
 
-/** Store checks' loading boundary: the tabs stay put while the panel loads. */
+/** The editor's own outline while the route loads, phone shape: the same head and boxes the page draws. */
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="Loading" />
-      <Section title="Checklists" data={loading()}>
+      <ChecksHead sub="What crew see, and when" />
+      <Section title="Checklists" bare data={loading()} placeholder={<EditorSkeleton phone />}>
         {() => null}
       </Section>
     </>

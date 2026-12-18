@@ -59,9 +59,9 @@ describe("saveChecklist with a section off", () => {
   it("keeps the off section and its tasks, saved as off", async () => {
     const r = await saveChecklist({ ...base, sections: [kitchen, sink] })
     expect(r.ok).toBe(true)
-    // Nothing that is still on the page is deleted.
-    expect(asMock(prisma.checkSection.deleteMany).mock.calls[0][0].where.id.notIn).toEqual(["sec_k", "sec_s"])
-    expect(asMock(prisma.checkItem.deleteMany).mock.calls[0][0].where.id.notIn).toEqual(["it_1", "it_2"])
+    // Nothing that is still on the page is deleted: with nothing removed, no delete runs at all.
+    expect(prisma.checkSection.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.checkItem.deleteMany).not.toHaveBeenCalled()
     const updates = asMock(prisma.checkSection.update).mock.calls.map((c) => [c[0].where.id, c[0].data.enabled])
     expect(updates).toEqual([["sec_k", true], ["sec_s", false]])
     expect(prisma.checkItem.update).toHaveBeenCalledTimes(2)

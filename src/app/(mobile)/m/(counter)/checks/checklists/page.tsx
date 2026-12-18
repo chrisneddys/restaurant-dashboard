@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
 
   return (
     <>
-      <ChecksChecklistsClient sections={sections} />
+      <ChecksChecklistsClient sections={sections} phone />
       <span hidden data-perf-ready="/m/checks/checklists" />
     </>
   )

@@ -22,6 +22,8 @@ const STYLES = join(process.cwd(), "src", "styles")
 
 const PAGE_SHEETS = [
   "counter-checks.css",
+  "counter-checks-task.css",
+  "counter-checklists.css",
   "crew-checks.css",
   "counter-shop.css",
   "counter-invoices.css",
