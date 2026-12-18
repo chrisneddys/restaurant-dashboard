@@ -13,6 +13,7 @@ function Probe() {
       <span data-testid="resolved">{resolved}</span>
       <button onClick={() => setTheme("dark")}>dark</button>
       <button onClick={() => setTheme("system")}>system</button>
+      <button onClick={() => setTheme("auto")}>auto</button>
     </>
   )
 }
@@ -202,6 +203,20 @@ describe("C1: color-scheme resolution under counter.css", () => {
     } finally {
       restoreMedia()
       restoreCss()
+    }
+  })
+
+  it("Auto follows the device: light dark inline, resolved from the OS, remembered (#358)", () => {
+    const restoreMedia = mockSystemPrefersDark(true)
+    try {
+      render(<CounterThemeProvider><Probe /></CounterThemeProvider>)
+      act(() => { screen.getByText("auto").click() })
+      expect(document.documentElement.style.colorScheme).toBe("light dark")
+      expect(document.documentElement.getAttribute("data-theme")).toBe("auto")
+      expect(screen.getByTestId("resolved").textContent).toBe("dark")
+      expect(localStorage.getItem("counter-theme")).toBe("auto")
+    } finally {
+      restoreMedia()
     }
   })
 

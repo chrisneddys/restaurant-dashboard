@@ -104,6 +104,11 @@
    * Counter — i.e. the editorial tree under src/app/dashboard/** and the
    * mobile shell is gone (spec §6 Phase F) and there is no more frozen-light
    * shadcn token set left for a followed OS preference to fight with.
+   *
+   * Since #358 a person can ask to follow the device: Settings › Theme ›
+   * Auto stores "auto", and the provider sets `color-scheme: light dark`
+   * inline, the same way it sets `dark` for an explicit Dark. The default
+   * stays light until the owner says otherwise.
    */
   color-scheme: light;
 

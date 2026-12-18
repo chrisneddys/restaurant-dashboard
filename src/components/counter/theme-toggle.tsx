@@ -9,30 +9,29 @@ import { radioKeys } from "./ui/keys"
  * view switchers use, so a preference reads like every other choice on a
  * Counter page rather than like a widget from somewhere else.
  *
- * Two options, not three. `CounterThemeProvider` knows "system", but
- * counter.css pins `:root { color-scheme: light }` (see the comment there:
- * the editorial routes still carry a frozen-light shadcn token set that an
- * OS-followed preference half-inverts), so "system" currently MEANS light.
- * A "System" button that always produced the light page would be a control
- * that lies. Until that pin flips to `light dark` (spec §6 Phase F), the
- * stored "system" is shown as Light, and choosing Light writes "light"
- * explicitly. Add the third option back the day the pin goes.
+ * Three options (#358, owner-approved 2026-12-16): Light, Dark and Auto,
+ * which follows the phone or computer. The stored default "system" is still
+ * light (counter.css pins `:root { color-scheme: light }`), so it is shown as
+ * Light and choosing Light writes "light" explicitly; Auto is its own stored
+ * value, "auto", which sets `color-scheme: light dark` and so resolves the
+ * same light-dark() tokens an explicit Dark does.
  *
  * The switch itself is Tier 4 motion: `data-theme-switching` on `<html>`
  * for 320ms lets every colour cross-fade (counter-components.css (repairs)) instead of
  * cutting; reduced motion drops the transition and the cut is the design.
  */
 
-const OPTIONS: Array<{ value: Exclude<Theme, "system">; label: string }> = [
+const OPTIONS: Array<{ value: Exclude<Theme, "system">; label: string; title?: string }> = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
+  { value: "auto", label: "Auto", title: "Follows your phone or computer" },
 ]
 
 const SWITCH_MS = 320
 
 function ThemeToggle() {
   const { theme, setTheme } = useCounterTheme()
-  const shown: Exclude<Theme, "system"> = theme === "dark" ? "dark" : "light"
+  const shown: Exclude<Theme, "system"> = theme === "system" ? "light" : theme
 
   function choose(next: Exclude<Theme, "system">) {
     if (next === shown) return
@@ -44,13 +43,14 @@ function ThemeToggle() {
 
   return (
     <div className="seg" role="radiogroup" aria-label="Theme" onKeyDown={radioKeys}>
-      {OPTIONS.map(({ value, label }) => (
+      {OPTIONS.map(({ value, label, title }) => (
         <button
           key={value}
           type="button"
           role="radio"
           aria-checked={shown === value}
           tabIndex={shown === value ? 0 : -1}
+          title={title}
           onClick={() => choose(value)}
         >
           {label}
