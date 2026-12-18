@@ -2,13 +2,10 @@
 
 import Link from "next/link"
 
-import { useCallback, useMemo } from "react"
-import { usePathname, useRouter } from "next/navigation"
+import { useMemo } from "react"
 import {
-  DateControl,
   Lede,
   Note,
-  PageHead,
   Section,
   Strip,
   Table,
@@ -16,10 +13,9 @@ import {
   usePageChrome,
   type Column,
   type SwitchableStore,
-  SubNav,
 } from "@/components/counter"
-import { INVENTORY_TABS } from "@/lib/counter/nav"
-import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
+import { readCounterParams } from "@/lib/counter/url-state"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { StockCountsSections } from "@/lib/counter/adapters/stock-counts"
 
@@ -62,52 +58,27 @@ export function CounterCountsClient({
   today: Date
   sections: CounterCountsSections
 }) {
-  const router = useRouter()
-  const pathname = usePathname()
   const params = useMemo(() => new URLSearchParams(paramsString), [paramsString])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
 
   usePageChrome({ leaf: "Past inventories", askSuggestions: ASK_SUGGESTIONS })
 
-  const { pending, startTransition } = useCounterTransition()
-
-  const push = useCallback(
-    (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
-      startTransition(() => {
-        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-      })
-    },
-    [params, pathname, router, startTransition],
-  )
-
-  const { range, presetId, comparisonId } = counterParams
+  const { pending } = useCounterTransition()
   const storeName = stores.find((s) => s.id === counterParams.storeId)?.name ?? "All stores"
 
   return (
     <>
-      <PageHead title="Past inventories" sub={`${storeName} · every session and what it found`}>
-        <DateControl
-          presetId={presetId}
-          comparisonId={comparisonId}
-          range={range}
-          onPreset={(id) => push({ presetId: id })}
-          onComparison={(id) => push({ comparisonId: id })}
-          onRange={(next) => push({ range: next })}
-        />
-      </PageHead>
-
-      {/* The design's `VIEWS` bar for this family — see `INVENTORY_TABS` in
-          `@/lib/counter/nav`. Without it these siblings are pages nothing
-          links to; `.seg` is not a fidelity landmark, so it changes no count. */}
-      <SubNav items={INVENTORY_TABS} label="Inventory" />
+      {/* The same head as every Inventory screen: ‹ back to Inventory's home
+          beside the title (#395). No date control: the list is every
+          inventory ever done and reads no range. */}
+      <CountHead title="Past inventories" sub={`${storeName} · every inventory and what it found`} />
 
       <Section bare title="The figures" data={sections.headline} pending={pending}>
         {(h) => <Strip cells={h.cells} />}
       </Section>
 
       <Section
-        title="Sessions"
+        title="Each inventory"
         meta={(s) => s.meta}
         data={sections.sessions}
         pending={pending}
@@ -126,7 +97,7 @@ export function CounterCountsClient({
       </Section>
 
       <Section
-        title="Variance"
+        title="Missing"
         meta={(v) => v.meta}
         data={sections.variance}
         pending={pending}
