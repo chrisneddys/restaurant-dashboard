@@ -101,4 +101,30 @@ describe("tickable steps inside a task", () => {
     const sent = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/mark")).map((c) => (c[1] as RequestInit).body as FormData)
     expect(sent.map((f) => [f.get("itemId"), f.get("done")])).toEqual([["c#0", "1"]])
   })
+
+  it("lets the task's own tap through once every step is ticked", async () => {
+    // The server answers the step tick with the list showing it done.
+    const after = view()
+    after.active!.marks.push({ itemId: "c#0", done: true, note: null, by: "Mia", at: "9:06 am", hasPhoto: false, markId: "m2" })
+    after.open = [after.active!]
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith("/pin")
+        ? new Response(JSON.stringify({ pass: "p1", name: "Mia Lopez", firstName: "Mia", startedAt: now }), { status: 200 })
+        : String(url).endsWith("/mark")
+          ? new Response(JSON.stringify({ ok: true, view: after }), { status: 200 })
+          : new Response(JSON.stringify({ unchanged: true }), { status: 200 }),
+    )
+    await openList()
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Set up kitchen/ }))
+    })
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("group", { name: "Set up kitchen" })).getByRole("button", { name: /main grill/ }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Set up kitchen/ }))
+    })
+    const sent = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/mark")).map((c) => ((c[1] as RequestInit).body as FormData).get("itemId"))
+    expect(sent).toEqual(["c#0", "c"])
+  })
 })

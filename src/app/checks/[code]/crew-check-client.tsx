@@ -6,7 +6,7 @@ import { IDLE_AFTER_MS, nextPollDelay } from "./poll-delay"
 import { toJpeg } from "./jpeg"
 import type { ActiveCheck, CrewItem, CrewMarkState, CrewView } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
-import { crewHelpPhotoUrl, stepMarkId, tickLinesFor } from "@/lib/checks/help"
+import { crewHelpPhotoUrl, stepMarkId, tickLinesFor, tickSteps } from "@/lib/checks/help"
 import dynamic from "next/dynamic"
 
 /** Loaded on the first tap of a How button, so the drawer and carousel are not in the page's first load. */
@@ -1191,8 +1191,10 @@ function Checklist({
   }
   const tap = (item: CrewItem) => {
     const s = stateOf(item.id)
-    // A task with steps is done by ticking its steps: the box opens them.
-    if (!s.done && item.help?.ticks) {
+    // A task with steps is done by ticking its steps: the box opens them,
+    // until every step is ticked (then a photo task opens its camera).
+    const stepsLeft = item.help?.ticks ? tickSteps(item.help.en).some((_, k) => !stateOf(stepMarkId(item.id, k)).done) : false
+    if (!s.done && stepsLeft) {
       setStepsOpen((o) => ({ ...o, [item.id]: !o[item.id] }))
       return
     }
