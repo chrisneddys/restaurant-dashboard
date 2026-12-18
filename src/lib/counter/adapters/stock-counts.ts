@@ -494,7 +494,7 @@ function sessionsOf(d: Data): CountsSessions {
     })),
     meta:
       d.sessions.length === 0
-        ? "no session"
+        ? "none yet"
         : `${count(d.sessions.length)} · all time`,
     note:
       d.sessions.length === 0
