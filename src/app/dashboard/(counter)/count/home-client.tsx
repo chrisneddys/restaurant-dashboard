@@ -9,7 +9,7 @@ import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { doFirst, type WeekBoard } from "@/lib/counter/inventory-home"
 import { STATUS_WORDS, usdWords, whoWords } from "@/lib/counter/inventory-plain"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
-import { addsUpOf, homeHead } from "./home-words"
+import { addsUpOf, homeHead, weekStatus } from "./home-words"
 import { HOME, Photo, Rise, Screen, StorePicks, StoreSquare, useInv } from "./inventory-ui"
 
 /**
@@ -62,7 +62,7 @@ export function HomeClient({ sections }: { sections: SectionSources<PlainHomeSec
 
 function Home({ cards }: { cards: HomeCard[] }) {
   const h = homeHead(cards)
-  const left = h.unpriced.length > 0 && h.dollars !== null ? `Leaves out ${listWords(h.unpriced)}: no finished week or no prices yet` : undefined
+  const left = h.unpriced.length > 0 && h.dollars !== null ? `Leaves out ${listWords(h.unpriced)}: no finished week, or no price on what is missing` : undefined
   return (
     <div className="ip-home">
       <div className="ip-plain">
@@ -76,7 +76,7 @@ function Home({ cards }: { cards: HomeCard[] }) {
           <BigNumber
             label="Missing, all stores"
             value={h.dollars === null ? null : usdWords(h.dollars)}
-            missing={h.dollars === null ? "No store has a week with prices yet" : left}
+            missing={h.dollars === null ? "No store has a finished week with prices yet" : left}
           />
           <BigNumber
             label="Items that add up"
@@ -97,10 +97,7 @@ function Home({ cards }: { cards: HomeCard[] }) {
 }
 
 function statusOf(card: HomeCard): { tone: StatusTone; label: string } {
-  const t = card.week?.tally
-  if (!t) return { tone: "wait", label: "No week yet" }
-  if (t.missing > 0) return { tone: "bad", label: `${t.missing} missing a lot` }
-  return { tone: "good", label: STATUS_WORDS.ok }
+  return card.week ? weekStatus(card.week.tally) : { tone: "wait", label: "No week yet" }
 }
 
 /** One store: the shared store card's look, with its colour square, the items to look at and the way in. */

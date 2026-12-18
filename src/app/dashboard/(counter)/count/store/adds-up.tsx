@@ -8,6 +8,7 @@ import type { PlainRow, PlainWeek } from "@/lib/counter/adapters/inventory-plain
 import { STATUS_TILES, STATUS_WORDS, storeSentence, usdWords, whoWords, type PlainStatus, type Tally } from "@/lib/counter/inventory-plain"
 import { Photo, Rise, useInv } from "../inventory-ui"
 import { BarKey, Figures, PlainPill, StackBar, hadWords } from "../plain-ui"
+import { missingDollars } from "../home-words"
 import { MoveHints } from "./moves"
 
 // An opened item is its own chunk, fetched the first time any item is opened.
@@ -21,7 +22,7 @@ const AGAINST = "than the week before"
 
 /** What went missing in dollars against the week before: more missing is the bad direction. */
 function dollarsVs(now: number | null, before: Tally | null): Vs | undefined {
-  const was = before?.allMissingDollars ?? null
+  const was = before ? missingDollars(before) : null
   if (now === null || was === null) return undefined
   const d = Math.round(now) - Math.round(was)
   if (d === 0) return { change: "", tone: "flat", against: "Same as the week before" }
@@ -58,7 +59,7 @@ export function PlainHead({ week, storeId }: { week: PlainWeek | null; storeId: 
     )
   }
   const t = week.tally
-  const dollars = t.allMissingDollars
+  const dollars = missingDollars(t)
   return (
     <div className="ip-plain">
       <Answer>{storeSentence({ store: week.store, latest: week.latest, tally: t, before: week.before })}</Answer>
@@ -66,7 +67,7 @@ export function PlainHead({ week, storeId }: { week: PlainWeek | null; storeId: 
         <BigNumber
           label={week.latest ? "Missing last week" : "Missing that week"}
           value={dollars === null ? null : usdWords(dollars)}
-          missing={dollars === null ? "No item on the list has a price yet" : undefined}
+          missing={dollars === null ? "The missing items have no price yet" : undefined}
           vs={dollarsVs(dollars, week.before)}
         />
         <BigNumber label="Items that add up" value={`${t.ok} of ${listed(t)}`} vs={okVs(t, week.before)} />

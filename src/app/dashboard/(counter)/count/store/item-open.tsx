@@ -20,33 +20,30 @@ import { ItemMoves } from "./moves"
  * first time the item is opened (`openItem`), never with the page.
  */
 /**
- * What opening an item read, kept for this visit: closing an item and opening
- * it again shows it at once instead of asking the server a second time. Keyed
- * by store, week, item and its moves; gone on a reload.
+ * What opening an item read, kept for as long as the page holds this week's
+ * figures: closing an item and opening it again shows it at once instead of
+ * asking the server a second time. Held against the week object itself, so a
+ * Refresh, a move, an edited inventory or another week (each hands the screen
+ * a new week) starts empty, and nothing outlives the figures it was read with.
  */
-const READ = new Map<string, ItemDetail>()
-
-/** Empties what was kept, for tests: each starts as a fresh visit. */
-export function forgetOpenedItems() {
-  READ.clear()
-}
+const READ = new WeakMap<PlainWeek, Map<string, ItemDetail>>()
 
 export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
   const storeId = week.storeId
   const weekId = week.countId
-  // A move changes the item's figures, so it is part of what was read.
-  const key = [storeId, weekId, row.id, ...row.moves.map((m) => m.id), ...row.since.map((m) => m.id)].join("|")
-  const [got, setGot] = useState<Loaded<ItemDetail> | null>(() => {
-    const kept = READ.get(key)
-    return kept ? { ok: true, data: kept } : null
-  })
+  const kept = READ.get(week)?.get(row.id) ?? null
+  const [got, setGot] = useState<Loaded<ItemDetail> | null>(kept ? { ok: true, data: kept } : null)
   const [tries, setTries] = useState(0)
   useEffect(() => {
-    if (READ.has(key)) return
+    if (tries === 0 && READ.get(week)?.has(row.id)) return
     let live = true
     openItem({ storeId, ingredientId: row.id, week: weekId }).then(
       (r) => {
-        if (r.ok) READ.set(key, r.data)
+        if (r.ok) {
+          const of = READ.get(week) ?? new Map<string, ItemDetail>()
+          of.set(row.id, r.data)
+          READ.set(week, of)
+        }
         if (live) setGot(r)
       },
       () => live && setGot({ ok: false, error: "This did not load. Try again." }),
@@ -54,7 +51,7 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
     return () => {
       live = false
     }
-  }, [key, storeId, row.id, weekId, tries])
+  }, [week, storeId, row.id, weekId, tries])
   const to = useInv()
   const { figs, unit } = row
   const noun = unit?.noun ?? ""

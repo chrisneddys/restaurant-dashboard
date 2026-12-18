@@ -39,7 +39,6 @@ import type { PlainWeek } from "@/lib/counter/adapters/inventory-plain"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 import { StoreClient } from "@/app/dashboard/(counter)/count/store/store-client"
 import { leaveOff } from "@/app/dashboard/(counter)/count/store/order-tab"
-import { forgetOpenedItems } from "@/app/dashboard/(counter)/count/store/item-open"
 import * as hx from "./fixtures/inventory-home"
 import * as px from "./fixtures/inventory-plain"
 
@@ -61,7 +60,6 @@ function hollywoodOrder() {
 }
 
 beforeEach(() => {
-  forgetOpenedItems()
   for (const f of Object.values(actions)) f.mockReset()
   actions.openItem.mockResolvedValue({ ok: true, data: px.itemDetail() })
   actions.openPastWeeks.mockResolvedValue({ ok: true, data: px.pastWeeks() })

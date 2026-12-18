@@ -12,6 +12,25 @@ const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 const say = (n: number) => WORDS[n] ?? String(n)
 const listed = (t: Tally) => t.ok + t.missing + t.over + t.cant
 
+/**
+ * A week's missing dollars for a headline. `allMissingDollars` is null both
+ * when no item has a price and when no priced item went missing, so null alone
+ * cannot be printed as "no price yet": a week where nothing is missing a lot
+ * and something was worked out is $0. Null only when it really cannot be said.
+ */
+export function missingDollars(t: Tally): number | null {
+  if (t.allMissingDollars !== null) return t.allMissingDollars
+  return t.missing === 0 && t.ok + t.over > 0 ? 0 : null
+}
+
+/** A store's week in a word: missing a lot, then over-ordered, then nothing worked out yet, else it adds up. */
+export function weekStatus(t: Tally): { tone: "bad" | "warn" | "wait" | "good"; label: string } {
+  if (t.missing > 0) return { tone: "bad", label: `${t.missing} missing a lot` }
+  if (t.over > 0) return { tone: "warn", label: `${t.over} over-ordered` }
+  if (t.ok === 0) return { tone: "wait", label: "Can't tell yet" }
+  return { tone: "good", label: "Adds up" }
+}
+
 export type HomeHead = {
   /** "Two of three stores add up on their latest week." */
   lead: string
@@ -34,7 +53,7 @@ export type HomeHead = {
 export function homeHead(cards: ReadonlyArray<HomeCard>): HomeHead {
   const done = cards.filter((c) => c.week)
   const weekOf = (c: HomeCard) => c.week!
-  const adds = done.filter((c) => weekOf(c).tally.missing === 0)
+  const adds = done.filter((c) => weekOf(c).tally.missing === 0 && weekOf(c).tally.ok + weekOf(c).tally.over > 0)
   const lead =
     done.length === 0
       ? "No store has a finished week yet."
@@ -51,14 +70,14 @@ export function homeHead(cards: ReadonlyArray<HomeCard>): HomeHead {
   const leader = worst ? weekOf(missing[0]).look.find((l) => l.tag === "missing") : undefined
   const tail = done.length === 0 ? "" : worst ? (leader ? `, led by ${leader.name}.` : ".") : "."
   const labels = new Set(done.map((c) => weekOf(c).label))
-  const priced = done.filter((c) => weekOf(c).tally.allMissingDollars !== null)
+  const priced = done.filter((c) => missingDollars(weekOf(c).tally) !== null)
   return {
     lead: done.length === 0 ? lead : `${lead}${worst ? ". " : ""}`,
     worst,
     tail,
     week: done.length > 0 && labels.size === 1 && done.length === cards.length ? `Week of ${[...labels][0]}.` : done.length > 0 ? "Each store's latest finished week." : null,
-    dollars: priced.length > 0 ? priced.reduce((t, c) => t + (weekOf(c).tally.allMissingDollars ?? 0), 0) : null,
-    unpriced: cards.filter((c) => !c.week || c.week.tally.allMissingDollars === null).map((c) => c.store.name),
+    dollars: priced.length > 0 ? priced.reduce((t, c) => t + (missingDollars(weekOf(c).tally) ?? 0), 0) : null,
+    unpriced: cards.filter((c) => !c.week || missingDollars(c.week.tally) === null).map((c) => c.store.name),
     ok: done.reduce((t, c) => t + weekOf(c).tally.ok, 0),
     of: done.reduce((t, c) => t + listed(weekOf(c).tally), 0),
     stores: done.length,
