@@ -116,6 +116,20 @@ MIN_VALIDATION_ROWS = 20
 #: module stops shipping exactly what the operator check would call broken.
 MIN_VALIDATED_COVERAGE = 0.75
 
+#: Held-out coverage above this is too wide, and the widths are scaled DOWN
+#: the same way an under-cover scales them up. Matches Gate 3's upper
+#: acceptance bound. Without it the check only ever widened: Hollywood's
+#: 120-day lookback still held October's rough month (error ~18%), so from
+#: mid-November the shipped bands were ±14-25% against a recent 80th-percentile
+#: error of ±10-16%, and covered 93% (Nov) to 99% (Dec). Gate 3 read 0.85-0.88
+#: and failed every day from Nov 30 (#384). An over-wide band is not a safer
+#: band; it is the uninformative range this module exists to end.
+MAX_VALIDATED_COVERAGE = 0.85
+
+#: Floor on the scale-down, the mirror of MAX_VALIDATION_SCALE: past it the
+#: halves disagree too much to trust the smaller band, so fall back instead.
+MIN_VALIDATION_SCALE = 0.4
+
 #: Cap on the scale-up. A factor beyond this means the held-out rows disagree
 #: with the fitted ones so completely that the measurement is not describing
 #: the same process; fall back rather than ship a band built on it.
@@ -260,11 +274,12 @@ def validated_half_widths(
     Fit on the older rows, measure what that would have covered on the newer
     ones, and only then decide:
 
-      - Held-out coverage at or above MIN_VALIDATED_COVERAGE — ship the widths
+      - Held-out coverage inside [MIN_VALIDATED_COVERAGE,
+        MAX_VALIDATED_COVERAGE] — ship the widths
         measured on everything, holdout included, since the fitted band has
         been shown to hold up on rows it never saw.
-      - Below it — scale every width by the multiple that would have delivered
-        `coverage` on the held-out rows. Pooling the ratio of each row's error
+      - Below it, or above MAX_VALIDATED_COVERAGE — scale every width by the
+        multiple that would have delivered `coverage` on the held-out rows. Pooling the ratio of each row's error
         to its own horizon's width is what makes horizons of different sizes
         comparable in one quantile.
       - Too few held-out rows to judge, or a scale beyond
@@ -295,7 +310,7 @@ def validated_half_widths(
     if not full_widths:
         return {}
 
-    if achieved >= MIN_VALIDATED_COVERAGE:
+    if MIN_VALIDATED_COVERAGE <= achieved <= MAX_VALIDATED_COVERAGE:
         return enforce_monotonic(full_widths)
 
     # The multiple of its own horizon's width that each held-out row needed.
@@ -312,9 +327,11 @@ def validated_half_widths(
     if not ratios:
         return {}
     scale = float(np.quantile(np.asarray(ratios), coverage))
-    if scale > MAX_VALIDATION_SCALE:
+    if scale > MAX_VALIDATION_SCALE or scale < MIN_VALIDATION_SCALE:
         return {}
-    scale = max(scale, 1.0)
+    # Only ever move toward the target: an under-cover never narrows the band
+    # and an over-cover never widens it, whatever the quantile's noise says.
+    scale = max(scale, 1.0) if achieved < MIN_VALIDATED_COVERAGE else min(scale, 1.0)
 
     # Scale `fit_widths`, NOT `full_widths`. Every ratio above is an error
     # divided by its horizon's FIT width, so `scale` is the multiple of the

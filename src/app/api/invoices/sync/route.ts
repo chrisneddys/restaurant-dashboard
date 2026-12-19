@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { countEmailPdfAttachments, fetchInvoiceEmails, getEmailAttachments, type GraphAttachment } from "@/lib/microsoft-graph"
 import { extractInvoiceData } from "@/lib/gemini-invoice"
 import { matchInvoiceToStore } from "@/lib/address-matcher"
+import { checkVendorAccount, learnAccountStores, parseVendorAccount, type AccountStores } from "@/lib/invoice-vendor-account"
 import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
 import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
@@ -713,7 +714,7 @@ async function runSync(
   // Fetch stores for address matching
   const stores = await prisma.store.findMany({
     where: { accountId, isActive: true },
-    select: { id: true, address: true },
+    select: { id: true, address: true, name: true },
   })
 
   type ExtractionPayload = Awaited<ReturnType<typeof extractInvoiceData>>["extraction"]
@@ -986,6 +987,27 @@ async function runSync(
     }
   }
 
+  // The vendor's own customer number (Sysco's "OpCo045-<account>-" file
+  // names) is a second witness for the store; see invoice-vendor-account.ts.
+  let accountStores: AccountStores | null = null
+  if (validExtractions.some((inv) => parseVendorAccount(inv.attachmentName, inv.subject))) {
+    try {
+      const settled = await prisma.invoice.findMany({
+        where: {
+          accountId,
+          status: { in: ["APPROVED", "MATCHED"] },
+          storeId: { not: null },
+          attachmentName: { contains: "OpCo", mode: "insensitive" },
+        },
+        select: { attachmentName: true, storeId: true, status: true },
+      })
+      accountStores = learnAccountStores(settled)
+    } catch (err) {
+      logger.error("[invoice-sync] vendor-account lookup failed — matching by address only:", err)
+    }
+  }
+  const storeNameOf = (id: string) => stores.find((s) => s.id === id)?.name ?? "another store"
+
   // Vendors this account has had a bill from before. A first bill from a
   // stranger with no delivery address on it is not a supply delivery: on
   // 2026-10-20 a "Re: Coaching That Turns Vision…" email carried a $29,969
@@ -1012,10 +1034,24 @@ async function runSync(
     const confirmedStore = inv.extraction.deliveryAddress
       ? confirmedAddresses.get(addressKey(inv.extraction.deliveryAddress))
       : undefined
-    const match =
+    const addressMatch =
       fuzzy && confirmedStore === fuzzy.storeId && fuzzy.confidence < 0.85
         ? { ...fuzzy, confidence: 1 }
         : fuzzy
+    const accountCheck = accountStores
+      ? checkVendorAccount(
+          parseVendorAccount(inv.attachmentName, inv.subject),
+          addressMatch?.storeId ?? null,
+          accountStores,
+          storeNameOf,
+        )
+      : ({ kind: "none" } as const)
+    // A store learned from history that is no longer active is not a store
+    // to book into.
+    const match =
+      accountCheck.kind === "use-account" && stores.some((s) => s.id === accountCheck.storeId)
+        ? { storeId: accountCheck.storeId, confidence: 1 }
+        : addressMatch
 
     const emailReceivedAt = inv.receivedAt ? new Date(inv.receivedAt) : null
     const contextLabel = `${inv.extraction.vendorName} #${inv.extraction.invoiceNumber}`
@@ -1108,6 +1144,13 @@ async function runSync(
       match,
       isPackConfirmed: (li) => lineMatchesPrior(inv.extraction.vendorName, li, packPriors),
     })
+    // The vendor account and the address disagree about the store (#411):
+    // held with the one "which store?" question, money otherwise verified.
+    if (accountCheck.kind === "hold") {
+      logger.warn(`[invoice-sync] vendor account vs address on ${contextLabel}: ${accountCheck.message}`)
+      verdict.reviewReasons.push({ kind: "low_match_confidence", message: accountCheck.message })
+      if (verdict.status === "MATCHED") verdict.status = "REVIEW"
+    }
     const status: "MATCHED" | "REVIEW" | "PENDING" | "REJECTED" =
       notAnInvoice || notASupplier ? "REJECTED" : verdict.status
 

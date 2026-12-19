@@ -353,7 +353,7 @@ city, state, and ZIP. Do NOT include the customer's business name, attention lin
 any label — only the address itself. Do NOT use the billing address, remit-to address,
 or the vendor's own address. If the invoice shows only a billing address, return null.
 Format: "<street>, <city>, <state> <zip>" on a single line — e.g.
-"5539 W Sunset Blvd, Los Angeles, CA 90028". Common section labels to look for: "Ship To",
+"100 Example St, Springfield, CA 90000". Common section labels to look for: "Ship To",
 "Deliver To", "Delivery Address", "Service Address", "Location".
 
 FEES AND SURCHARGES — vendors routinely add a non-product charge that appears on

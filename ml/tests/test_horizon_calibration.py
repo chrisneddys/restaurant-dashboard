@@ -136,6 +136,7 @@ import datetime as _dt
 
 from ml.evaluation.horizon_calibration import (
     MAX_VALIDATION_SCALE,
+    MAX_VALIDATED_COVERAGE,
     MIN_VALIDATED_COVERAGE,
     measure_coverage,
     split_fit_holdout,
@@ -217,6 +218,38 @@ def test_widths_are_scaled_up_when_the_holdout_undercovers():
         f"band {guarded[1]:.4f} is far wider than the {needed[1]:.4f} "
         "the held-out era actually needed"
     )
+
+
+def test_widths_are_scaled_down_when_the_holdout_overcovers():
+    """The 2026-12 shape (#384): a rough month in the lookback, then errors
+    half the size. Shipping widths measured over both covered 93-99% and
+    Gate 3 failed every day. The band must shrink to what the calm era needs,
+    and no further."""
+    rough = [0.06] * 40
+    calm = [0.03] * 20
+    rows = _dated_rows(1, rough + calm)
+
+    fitted_on_rough = relative_half_widths(_dated_rows(1, rough), min_samples=5)
+    needed = relative_half_widths(_dated_rows(1, calm), min_samples=5)
+    guarded = validated_half_widths(rows, min_samples=5, min_validation_rows=10)
+
+    assert guarded, "an over-wide band should be narrowed, not dropped"
+    assert guarded[1] < fitted_on_rough[1], "the band did not shrink"
+    _, achieved = measure_coverage(guarded, _dated_rows(1, calm))
+    assert MIN_VALIDATED_COVERAGE <= achieved
+    assert guarded[1] >= needed[1] * 0.95, "the band shrank past what the calm era needs"
+
+
+def test_an_overcover_never_widens_the_band():
+    """Quantile noise on a scale-down must not turn into a wider band."""
+    errors = [0.02 + (i % 10) / 200 for i in range(60)]
+    rows = _dated_rows(1, errors)
+    fit, holdout = split_fit_holdout(rows)
+    fit_w = relative_half_widths(fit, min_samples=5)
+    widths = validated_half_widths(rows, min_samples=5, min_validation_rows=10)
+    _, achieved = measure_coverage(fit_w, holdout)
+    if achieved is not None and achieved > MAX_VALIDATED_COVERAGE:
+        assert widths[1] <= fit_w[1]
 
 
 def test_a_holdout_too_thin_to_judge_falls_back_rather_than_guessing():
