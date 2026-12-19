@@ -1,7 +1,8 @@
-import type { PrismaClient } from "@/generated/prisma/client"
+import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { cached, stableKey } from "@/lib/cache/cached"
 import { otterRangeTags, rangeTtl } from "@/lib/cache/range"
+import { batchedWindows } from "@/lib/counter/window-batch"
 
 /**
  * What an item actually collected once the deals came off — the one function
@@ -191,70 +192,25 @@ async function loadItemDiscountRows(
   const from = utcDayFloor(input.startDate)
   const toExclusive = new Date(utcDayFloor(input.endDate).getTime() + DAY_MS)
 
-  // Order lines are read through each order in the window (LATERAL with
-  // OFFSET 0, so the planner cannot fold it back into a hash join). Joined
-  // plainly, Postgres scanned every line ever written (255k on the live
-  // database, all but 36k outside a 30-day window): 5.1 s on a cold
-  // database, 163 ms warm. Through the orders: 1.8 s cold, 79 ms warm, and
-  // the same rows.
-  const [grossRows, discountedLines] = await Promise.all([
-    db.$queryRaw<{ name: string; platform: string; storeId: string; gross: number }[]>`
-      SELECT i."name" AS name,
-             o."platform" AS platform,
-             o."storeId" AS "storeId",
-             SUM(i."price" * i."quantity")::float AS gross
-      FROM "OtterOrder" o
-      JOIN "Store" s ON s."id" = o."storeId"
-      CROSS JOIN LATERAL (
-        SELECT x."name", x."price", x."quantity"
-        FROM "OtterOrderItem" x
-        WHERE x."orderId" = o."id"
-        OFFSET 0
-      ) i
-      WHERE s."accountId" = ${accountId}
-        AND o."storeId" = ANY(${storeIds})
-        AND o."referenceTimeLocal" >= ${from}
-        AND o."referenceTimeLocal" < ${toExclusive}
-        AND (${only}::text IS NULL OR i."name" = ${only})
-      GROUP BY i."name", o."platform", o."storeId"`,
-    // Every line of every discounted order — not only the named item's —
-    // because whether the discount is that item's depends on what else the
-    // order held.
-    db.$queryRaw<
-      {
-        orderId: string
-        platform: string
-        storeId: string
-        discount: number
-        name: string
-        price: number
-        quantity: number
-      }[]
-    >`
-      SELECT o."id" AS "orderId",
-             o."platform" AS platform,
-             o."storeId" AS "storeId",
-             (-o."discount")::float AS discount,
-             i."name" AS name,
-             i."price"::float AS price,
-             i."quantity"::float AS quantity
-      FROM "OtterOrder" o
-      JOIN "Store" s ON s."id" = o."storeId"
-      CROSS JOIN LATERAL (
-        SELECT x."name", x."price", x."quantity"
-        FROM "OtterOrderItem" x
-        WHERE x."orderId" = o."id"
-        OFFSET 0
-      ) i
-      WHERE s."accountId" = ${accountId}
-        AND o."storeId" = ANY(${storeIds})
-        AND o."referenceTimeLocal" >= ${from}
-        AND o."referenceTimeLocal" < ${toExclusive}
-        AND o."discount" < 0
-        AND (${only}::text IS NULL OR EXISTS (
-          SELECT 1 FROM "OtterOrderItem" x WHERE x."orderId" = o."id" AND x."name" = ${only}
-        ))`,
-  ])
+  // On the app's client, read with every other window of these stores asked
+  // for in this render (the range and its comparison on Menu and Product
+  // mix): one statement per query, each window's part exactly as before.
+  // One window alone reads exactly as before.
+  const span: Span = [from, toExclusive]
+  const { grossRows, discountedLines } =
+    db === prisma
+      ? (
+          await batchedWindows({
+            group: `item-disc|${accountId}|${[...storeIds].sort().join(",")}|${only ?? ""}`,
+            window: span,
+            key: ([f, t]) => `${f.getTime()}|${t.getTime()}`,
+            loadMany: (spans) =>
+              spans.length === 1
+                ? readOrderLinesOneSpan(prisma, accountId, storeIds, only, spans[0]).then((r) => [[r]])
+                : readOrderLines(prisma, accountId, storeIds, only, spans),
+          })
+        )[0]
+      : await readOrderLinesOneSpan(db, accountId, storeIds, only, span)
 
   const entryFor = (name: string) => {
     const entry = out.get(name) ?? { gross: 0, discount: 0, byPlatform: new Map(), byStore: new Map() }
@@ -311,4 +267,159 @@ async function loadItemDiscountRows(
     byPlatform: [...e.byPlatform],
     byStore: [...(e.byStore ?? [])],
   }))
+}
+
+/** A half-open `[from, toExclusive)` window of whole UTC (= LA calendar) days. */
+type Span = [from: Date, toExclusive: Date]
+
+interface GrossRow {
+  name: string
+  platform: string
+  storeId: string
+  gross: number
+}
+
+interface DiscountedLine {
+  orderId: string
+  platform: string
+  storeId: string
+  discount: number
+  name: string
+  price: number
+  quantity: number
+}
+
+/** The two order reads for one window: the queries as they have always been. */
+async function readOrderLinesOneSpan(
+  db: Pick<PrismaClient, "$queryRaw">,
+  accountId: string,
+  storeIds: string[],
+  only: string | null,
+  [from, toExclusive]: Span,
+): Promise<{ grossRows: GrossRow[]; discountedLines: DiscountedLine[] }> {
+  // Order lines are read through each order in the window (LATERAL with
+  // OFFSET 0, so the planner cannot fold it back into a hash join). Joined
+  // plainly, Postgres scanned every line ever written (255k on the live
+  // database, all but 36k outside a 30-day window): 5.1 s on a cold
+  // database, 163 ms warm. Through the orders: 1.8 s cold, 79 ms warm, and
+  // the same rows.
+  const [grossRows, discountedLines] = await Promise.all([
+    db.$queryRaw<GrossRow[]>`
+      SELECT i."name" AS name,
+             o."platform" AS platform,
+             o."storeId" AS "storeId",
+             SUM(i."price" * i."quantity")::float AS gross
+      FROM "OtterOrder" o
+      JOIN "Store" s ON s."id" = o."storeId"
+      CROSS JOIN LATERAL (
+        SELECT x."name", x."price", x."quantity"
+        FROM "OtterOrderItem" x
+        WHERE x."orderId" = o."id"
+        OFFSET 0
+      ) i
+      WHERE s."accountId" = ${accountId}
+        AND o."storeId" = ANY(${storeIds})
+        AND o."referenceTimeLocal" >= ${from}
+        AND o."referenceTimeLocal" < ${toExclusive}
+        AND (${only}::text IS NULL OR i."name" = ${only})
+      GROUP BY i."name", o."platform", o."storeId"`,
+    // Every line of every discounted order — not only the named item's —
+    // because whether the discount is that item's depends on what else the
+    // order held.
+    db.$queryRaw<DiscountedLine[]>`
+      SELECT o."id" AS "orderId",
+             o."platform" AS platform,
+             o."storeId" AS "storeId",
+             (-o."discount")::float AS discount,
+             i."name" AS name,
+             i."price"::float AS price,
+             i."quantity"::float AS quantity
+      FROM "OtterOrder" o
+      JOIN "Store" s ON s."id" = o."storeId"
+      CROSS JOIN LATERAL (
+        SELECT x."name", x."price", x."quantity"
+        FROM "OtterOrderItem" x
+        WHERE x."orderId" = o."id"
+        OFFSET 0
+      ) i
+      WHERE s."accountId" = ${accountId}
+        AND o."storeId" = ANY(${storeIds})
+        AND o."referenceTimeLocal" >= ${from}
+        AND o."referenceTimeLocal" < ${toExclusive}
+        AND o."discount" < 0
+        AND (${only}::text IS NULL OR EXISTS (
+          SELECT 1 FROM "OtterOrderItem" x WHERE x."orderId" = o."id" AND x."name" = ${only}
+        ))`,
+  ])
+  return { grossRows, discountedLines }
+}
+
+/**
+ * The two order reads for each window, one statement each: every window's
+ * part is the single-window query unchanged, tagged with its position and
+ * joined with `UNION ALL`, so each is planned and summed as it was on its own.
+ * Returns, per window, one entry holding that window's rows.
+ */
+async function readOrderLines(
+  db: Pick<PrismaClient, "$queryRaw">,
+  accountId: string,
+  storeIds: string[],
+  only: string | null,
+  spans: Span[],
+): Promise<Array<Array<{ grossRows: GrossRow[]; discountedLines: DiscountedLine[] }>>> {
+  // Each part is `readOrderLinesOneSpan`'s query for its window (read there
+  // why it goes through the orders), tagged with the window's position.
+  const grossParts = spans.map(([from, toExclusive], w) => Prisma.sql`
+      SELECT ${w}::int AS "w",
+             i."name" AS name,
+             o."platform" AS platform,
+             o."storeId" AS "storeId",
+             SUM(i."price" * i."quantity")::float AS gross
+      FROM "OtterOrder" o
+      JOIN "Store" s ON s."id" = o."storeId"
+      CROSS JOIN LATERAL (
+        SELECT x."name", x."price", x."quantity"
+        FROM "OtterOrderItem" x
+        WHERE x."orderId" = o."id"
+        OFFSET 0
+      ) i
+      WHERE s."accountId" = ${accountId}
+        AND o."storeId" = ANY(${storeIds})
+        AND o."referenceTimeLocal" >= ${from}
+        AND o."referenceTimeLocal" < ${toExclusive}
+        AND (${only}::text IS NULL OR i."name" = ${only})
+      GROUP BY i."name", o."platform", o."storeId"`)
+  const lineParts = spans.map(([from, toExclusive], w) => Prisma.sql`
+      SELECT ${w}::int AS "w",
+             o."id" AS "orderId",
+             o."platform" AS platform,
+             o."storeId" AS "storeId",
+             (-o."discount")::float AS discount,
+             i."name" AS name,
+             i."price"::float AS price,
+             i."quantity"::float AS quantity
+      FROM "OtterOrder" o
+      JOIN "Store" s ON s."id" = o."storeId"
+      CROSS JOIN LATERAL (
+        SELECT x."name", x."price", x."quantity"
+        FROM "OtterOrderItem" x
+        WHERE x."orderId" = o."id"
+        OFFSET 0
+      ) i
+      WHERE s."accountId" = ${accountId}
+        AND o."storeId" = ANY(${storeIds})
+        AND o."referenceTimeLocal" >= ${from}
+        AND o."referenceTimeLocal" < ${toExclusive}
+        AND o."discount" < 0
+        AND (${only}::text IS NULL OR EXISTS (
+          SELECT 1 FROM "OtterOrderItem" x WHERE x."orderId" = o."id" AND x."name" = ${only}
+        ))`)
+  const [gross, lines] = await Promise.all([
+    db.$queryRaw<Array<GrossRow & { w: number }>>(Prisma.join(grossParts, " UNION ALL ")),
+    db.$queryRaw<Array<DiscountedLine & { w: number }>>(Prisma.join(lineParts, " UNION ALL ")),
+  ])
+  const out = spans.map(() => ({ grossRows: [] as GrossRow[], discountedLines: [] as DiscountedLine[] }))
+  for (const { w, ...row } of gross) out[Number(w)]?.grossRows.push(row)
+  for (const { w, ...row } of lines) out[Number(w)]?.discountedLines.push(row)
+  return out.map((o) => [o])
 }

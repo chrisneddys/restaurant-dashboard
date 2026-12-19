@@ -18,7 +18,7 @@ import { dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
 import { loadFlowRead, loadFlowWeeks, movesIn, type StoreMove, type WeekItemFlow } from "./item-flow"
-import { loadWeekBoard, saved } from "./inventory-home"
+import { countedByNames, loadWeekBoard, saved } from "./inventory-home"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { WeekBoard } from "@/lib/counter/inventory-home"
 
@@ -166,7 +166,7 @@ const loadStores = cache(async (accountId: string): Promise<PlainStore[]> =>
 export const loadFinished = cache(async (accountId: string, nowMs: number | null = null): Promise<PlainCount[]> => {
   const now = nowMs === null ? new Date() : new Date(nowMs)
   const where = { store: { accountId }, status: "COMPLETED" as const, countedAt: { gte: new Date(now.getTime() - FINISHED_BACK_DAYS * DAY_MS), lte: now } }
-  const [rows, lastLines] = await Promise.all([
+  const [stockRows, lastLines, names] = await Promise.all([
     prisma.stockCount.findMany({
       where,
       orderBy: { countedAt: "desc" },
@@ -176,12 +176,18 @@ export const loadFinished = cache(async (accountId: string, nowMs: number | null
         countedAt: true,
         startedAt: true,
         completedAt: true,
-        countedByCrewMember: { select: { firstName: true, lastName: true } },
-        countedByUser: { select: { name: true } },
+        countedByCrewMemberId: true,
+        countedByUserId: true,
       },
     }),
     prisma.stockCountLine.groupBy({ by: ["stockCountId"], where: { stockCount: where }, _max: { updatedAt: true } }),
+    countedByNames(accountId),
   ])
+  const rows = stockRows.map(({ countedByCrewMemberId, countedByUserId, ...c }) => ({
+    ...c,
+    countedByCrewMember: names.crew(countedByCrewMemberId),
+    countedByUser: names.user(countedByUserId),
+  }))
   return finishedOf(rows, new Map(lastLines.map((l) => [l.stockCountId, l._max.updatedAt ?? null])))
 })
 

@@ -103,6 +103,33 @@ const versionThisRequest = cache(async (from: string, to: string): Promise<strin
 })
 
 /**
+ * Unsaved reads already started in this render, by load and scope.
+ *
+ * When a load is not saved (no Redis, a failed version read, an over-long
+ * span) `cached` is never reached, and with it went its in-flight sharing:
+ * Overview's channel strip and its per-store cards both ask `chanrows` for the
+ * same range, and each ran the same `OtterDailySummary` read. Two asks for the
+ * same name and scope in one render are the same answer, so the second joins
+ * the first. Outside a render `cache` hands out a fresh map per call, so
+ * nothing is shared there.
+ */
+const unsavedThisRequest = cache(() => new Map<string, Promise<unknown>>())
+
+function readOnce<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const inflight = unsavedThisRequest()
+  let run = inflight.get(key) as Promise<T> | undefined
+  if (!run) {
+    run = read()
+    inflight.set(key, run)
+    // A failed read must not poison the rest of the render.
+    run.catch(() => inflight.delete(key))
+  }
+  // Each caller its own copy, as `cached` gives: one that edits its result
+  // cannot change what another section renders.
+  return run.then((v) => (v === null || v === undefined ? v : structuredClone(v)))
+}
+
+/**
  * Run `read`, saved under the span's version. `scope` is everything else the
  * answer depends on (account, sorted store set, range, slug), and must hold
  * the account: it is the tenancy boundary of the key.
@@ -113,13 +140,18 @@ export async function savedRangeRead<T>(
   span: SavedSpan,
   read: () => Promise<T>,
 ): Promise<T> {
+  const once = () =>
+    readOnce(
+      `${name}|${stableKey(scope)}|${span.from.getTime()}|${span.to.getTime()}`,
+      read,
+    )
   if (Number.isNaN(span.from.getTime()) || Number.isNaN(span.to.getTime())) return read()
   const from = ymd(span.from)
   const to = ymd(span.to)
   const [lo, hi] = from <= to ? [from, to] : [to, from]
-  if (laDatesBetween(lo, hi).length > MAX_SAVED_DAYS) return read()
+  if (laDatesBetween(lo, hi).length > MAX_SAVED_DAYS) return once()
   const version = await versionThisRequest(lo, hi)
-  if (version === null) return read()
+  if (version === null) return once()
   return cached(savedRangeKey(name, stableKey(scope), version), savedRangeTtl(span), [], () =>
     runInVersionedSave(read),
   )

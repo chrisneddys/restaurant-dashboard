@@ -46,7 +46,7 @@ function answer(model: string, method: string, args: unknown): unknown {
     case "stockCount.findMany":
       return counts()
         .sort((a, b) => b.countedAt.getTime() - a.countedAt.getTime())
-        .map((c) => ({ ...c, startedAt: new Date(c.countedAt.getTime() - 30 * 60_000), completedAt: c.countedAt, countedByCrewMember: null, countedByUser: { name: "Owner" } }))
+        .map((c) => ({ ...c, startedAt: new Date(c.countedAt.getTime() - 30 * 60_000), completedAt: c.countedAt, countedByCrewMemberId: null, countedByUserId: "u1" }))
     case "countItem.findMany":
       return [
         {
@@ -93,6 +93,9 @@ const redis = vi.hoisted(() => new Map<string, unknown>())
 vi.mock("@/lib/counter/adapters/inventory-home", () => ({
   saved: async (key: string, _account: string, load: () => Promise<unknown>) => (redis.has(key) ? redis.get(key) : load()),
   loadWeekBoard: vi.fn(),
+  // Not counted here: this test counts the moves reads, and the names are
+  // pinned once per render in tests/lib/counter/inventory-counted-by-shared.test.ts.
+  countedByNames: async () => ({ crew: () => null, user: (id: string) => (id === "u1" ? { name: "Owner" } : null) }),
 }))
 
 import { loadItemDetail, loadLatestBoard, loadStoreWeek } from "@/lib/counter/adapters/inventory-plain"

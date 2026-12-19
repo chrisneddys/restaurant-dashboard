@@ -209,6 +209,23 @@ describe("recordCheckAlerts — one read, bulk writes", () => {
     expect(await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })).toEqual({ created: 0 })
   })
 
+  it("uses the grid the page already read, cut to its own days, instead of reading again", async () => {
+    const grid = [
+      store("s1", [
+        cell("2026-11-12", "MORNING", "missed"), // outside the 2-day window: ignored
+        cell("2026-11-19", "MORNING", "missed"),
+        cell("2026-11-20", "EVENING", "missed"),
+      ]),
+    ]
+    const out = await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z"), days: 2, grid } as unknown as Parameters<typeof recordCheckAlerts>[0])
+    expect(loadCheckGrid).not.toHaveBeenCalled()
+    expect(db.alert.findMany.mock.calls[0][0].where.dedupeKey.in.sort()).toEqual([
+      "STORE_CHECK:s1:2026-11-19",
+      "STORE_CHECK:s1:2026-11-20",
+    ])
+    expect(out).toEqual({ created: 2 })
+  })
+
   it("writes nothing when nothing went wrong", async () => {
     loadCheckGrid.mockResolvedValue([store("s1", [cell("2026-11-20", "MORNING", "on_time")])])
     await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })

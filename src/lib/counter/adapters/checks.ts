@@ -364,7 +364,7 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
         // Eight days back: yesterday is compared with the same night a week before.
         const grid = await loadCheckGrid({ accountId: opts.accountId, fromDay: addDays(today, -8), toDay: today, now })
         // Keep Needs you in step with what this page is about to show.
-        await recordCheckAlerts({ accountId: opts.accountId, now, days: 2 }).catch(() => undefined)
+        await recordCheckAlerts({ accountId: opts.accountId, now, days: 2, grid }).catch(() => undefined)
 
         const columns = CHECK_KINDS.map((kind) => {
           const t = grid.flatMap((s) => s.templates).find((x) => x.kind === kind)

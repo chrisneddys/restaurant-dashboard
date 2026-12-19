@@ -36,9 +36,13 @@ export function loadHarriPositionRows(input: {
   endDate: Date
 }): Promise<HarriPositionRow[]> {
   const { accountId, storeIds, startDate, endDate } = input
-  const read = (r: { gte: Date; lte: Date }): Promise<HarriPositionRow[]> =>
+  const read = (r: { gte: Date; lte: Date } | Array<{ gte: Date; lte: Date }>): Promise<HarriPositionRow[]> =>
     prisma.harriPositionDaily.findMany({
-      where: { storeId: { in: storeIds }, store: { accountId }, date: r },
+      where: {
+        storeId: { in: storeIds },
+        store: { accountId },
+        ...(Array.isArray(r) ? { OR: r.map((date) => ({ date })) } : { date: r }),
+      },
       select: {
         storeId: true,
         date: true,
@@ -57,6 +61,8 @@ export function loadHarriPositionRows(input: {
     group: `harri-positions|${accountId}|${[...storeIds].sort().join(",")}`,
     range: { first: utcDay(startDate), last: utcDay(endDate) },
     load: (r) => read({ gte: dayStart(r.first), lte: dayStart(r.last) }),
+    // Ranges apart (a day and the same day last week): one query for both.
+    loadMany: (rs) => read(rs.map((r) => ({ gte: dayStart(r.first), lte: dayStart(r.last) }))),
     dayOf: (row) => utcDay(row.date),
   })
 }

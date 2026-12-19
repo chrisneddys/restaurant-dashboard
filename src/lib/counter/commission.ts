@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { cached, stableKey } from "@/lib/cache/cached"
 import { otterRangeTags, rangeTtl } from "@/lib/cache/range"
+import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import {
   COMMISSION_FREE_PLATFORMS,
   observedRates,
@@ -63,6 +64,40 @@ export function loadOrderFeeGroups(
 ): Promise<OrderFeeGroup[]> {
   const { accountId, storeIds } = input
   if (storeIds.length === 0) return Promise.resolve([])
+  // A chat tool's own client reads on its own, as before.
+  if (db !== prisma) return loadOneSpan(input, db)
+  // The app's client, shared by day with every other ask of these stores in
+  // this render (`batchedDayRows`): the P&L rollup's ranges, the channel
+  // mix's, the menu item's. Overview asked for yesterday (the channel strip)
+  // and eight weeks (the statement) and read both; Analytics asked for
+  // yesterday and the same day last week and read both. A range inside
+  // another is cut from it, and ranges apart are one statement (`loadMany`).
+  // The rows are per LA day and the read is always by whole days (the bounds
+  // are floored), so a cut of a wider read is exactly the narrow read's rows.
+  // Outside a render it reads at once, as before.
+  const ids = [...storeIds].sort()
+  return batchedDayRows({
+    group: `order-fees|${accountId}|${ids.join(",")}`,
+    range: { first: utcDay(input.startDate), last: utcDay(input.endDate) },
+    load: (r) =>
+      loadOneSpan({ accountId, storeIds, startDate: dayStart(r.first), endDate: dayStart(r.last) }, prisma),
+    loadMany: (ranges) => {
+      const spans = ranges.map((r): Span => [dayStart(r.first), new Date(dayStart(r.last).getTime() + DAY_MS)])
+      const from = spans[0][0]
+      const lastDay = dayStart(ranges[ranges.length - 1].last)
+      return cached(
+        `counter:commission:${stableKey({ a: accountId, ids, spans: spans.flat() })}`,
+        rangeTtl(lastDay),
+        otterRangeTags(from, lastDay),
+        () => queryGroups(prisma, accountId, storeIds, spans),
+      )
+    },
+    dayOf: (g) => g.day,
+  })
+}
+
+function loadOneSpan(input: CommissionQuery, db: RawClient): Promise<OrderFeeGroup[]> {
+  const { accountId, storeIds } = input
   const from = utcDayFloor(input.startDate)
   const toExclusive = new Date(utcDayFloor(input.endDate).getTime() + DAY_MS)
   return cached(
@@ -74,18 +109,24 @@ export function loadOrderFeeGroups(
     })}`,
     rangeTtl(input.endDate),
     otterRangeTags(from, input.endDate),
-    () => queryGroups(db, accountId, storeIds, from, toExclusive),
+    () => queryGroups(db, accountId, storeIds, [[from, toExclusive]]),
   )
 }
+
+/** A half-open `[from, toExclusive)` window of whole UTC (= LA calendar) days. */
+type Span = [from: Date, toExclusive: Date]
 
 async function queryGroups(
   db: RawClient,
   accountId: string,
   storeIds: string[],
-  from: Date,
-  toExclusive: Date,
+  spans: Span[],
 ): Promise<OrderFeeGroup[]> {
-  const rows = await db.$queryRaw<RawGroup[]>(Prisma.sql`
+  // Several spans are one statement of one grouped SELECT each, so each keeps
+  // the index-only range scan a single span gets. The spans never share a
+  // day (`batchedDayRows` plans them apart), and `day` is in the group key, so
+  // the union holds exactly the groups each span's own read returns.
+  const parts = spans.map(([from, toExclusive]) => Prisma.sql`
     SELECT
       o."storeId",
       to_char(o."referenceTimeLocal", 'YYYY-MM-DD') AS "day",
@@ -105,6 +146,7 @@ async function queryGroups(
       AND (o."orderStatus" IS NULL OR o."orderStatus" <> 'OFO_STATUS_CANCELED')
     GROUP BY 1, 2, 3, 4, 5
   `)
+  const rows = await db.$queryRaw<RawGroup[]>(Prisma.join(parts, " UNION ALL "))
   return rows.map((r) => ({
     storeId: r.storeId,
     day: r.day,

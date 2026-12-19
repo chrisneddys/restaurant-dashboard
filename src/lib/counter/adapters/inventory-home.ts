@@ -77,6 +77,30 @@ const listIds = (items: Awaited<ReturnType<typeof countItems>>) =>
  */
 const loadInventories = (accountId: string, nowMs?: number) => inventoriesAt(accountId, nowMs ?? null)
 
+/**
+ * Who counted, by id, for the whole account, once per request.
+ *
+ * The home page reads the finished counts twice over different windows (the
+ * week board here, the store cards in `inventory-plain`). Each read used to
+ * ask for the counter's name through the relation, and Prisma runs a relation
+ * select as its own `CrewMember ... WHERE id IN` and `User ... WHERE id IN`
+ * pair, so one page view ran both pairs twice. The names come from here
+ * instead: two reads, both inside the account (crew through their store, users
+ * by `accountId`), shared by every caller in the render.
+ */
+export const countedByNames = cache(async (accountId: string) => {
+  const [crew, users] = await Promise.all([
+    prisma.crewMember.findMany({ where: { store: { accountId } }, select: { id: true, firstName: true, lastName: true } }),
+    prisma.user.findMany({ where: { accountId }, select: { id: true, name: true } }),
+  ])
+  const crewBy = new Map(crew.map((c) => [c.id, { firstName: c.firstName as string | null, lastName: c.lastName }]))
+  const userBy = new Map(users.map((u) => [u.id, { name: u.name as string | null }]))
+  return {
+    crew: (id: string | null) => (id ? (crewBy.get(id) ?? null) : null),
+    user: (id: string) => userBy.get(id) ?? null,
+  }
+})
+
 /*
  * Always two arguments: React's `cache` keys on how many were passed, so the
  * week board's `loadInventories(accountId, undefined)` and the order board's
@@ -85,7 +109,7 @@ const loadInventories = (accountId: string, nowMs?: number) => inventoriesAt(acc
  */
 const inventoriesAt = cache(async (accountId: string, nowMs: number | null) => {
   const now = nowMs === null ? new Date() : new Date(nowMs)
-  const [open, finished] = await Promise.all([
+  const [open, finishedRows, names] = await Promise.all([
     prisma.stockCount.findMany({
       where: { store: { accountId }, status: "IN_PROGRESS", startedAt: { gte: new Date(now.getTime() - STALE_OPEN_DAYS * DAY_MS) } },
       orderBy: { startedAt: "desc" },
@@ -97,12 +121,18 @@ const inventoriesAt = cache(async (accountId: string, nowMs: number | null) => {
       select: {
         storeId: true,
         countedAt: true,
-        countedByCrewMember: { select: { firstName: true, lastName: true } },
-        countedByUser: { select: { name: true } },
+        countedByCrewMemberId: true,
+        countedByUserId: true,
         lines: { select: { canonicalIngredientId: true, nativeUnit: true } },
       },
     }),
+    countedByNames(accountId),
   ])
+  const finished = finishedRows.map(({ countedByCrewMemberId, countedByUserId, ...c }) => ({
+    ...c,
+    countedByCrewMember: names.crew(countedByCrewMemberId),
+    countedByUser: names.user(countedByUserId),
+  }))
   return { open, finished }
 })
 
