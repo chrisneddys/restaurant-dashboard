@@ -23,6 +23,11 @@ const SAME: Array<[string, string]> = [
   ['3.125"x220\' THERMAL PAPER REGISTER ROLL BPA & BPS FREE', "paper roll thermal 3-1/8 x 220 ft bpa/bps free"],
   ['9x9x3" WHITE SUGARCANE FIBER HINGED CONTAINER', "container bagasse pf 9x9x3 1-comp"],
   ["CONT FOAM 6X6X3 MED WHITE BAGGED", "container foam 6x6x3 medium white bagged"],
+  // case-pack shorthand: count / size
+  ["CHEESE AMERICAN 6/5LB", "cheese american 5 lb"],
+  ["BEEF PATTY 4/10LB", "beef patty 10lb"],
+  ["BAG KRAFT 24/12OZ", "bag kraft 12 oz"],
+  ["EarthPlus Lid Plastic Clear Flat with Slot Size 12-20oz", "lid flat clear 16 oz"],
 ]
 
 const DIFFERENT: Array<[string, string]> = [
@@ -36,6 +41,8 @@ const DIFFERENT: Array<[string, string]> = [
   ["SYRUP COKE ZERO BIB", "syrup diet coca cola"],
   ["SYRUP COKE DIET BIB", "syrup coca cola classic"],
   ["CUP PLASTIC 12 OZ CLEAR", "cup plastic 20 oz clear"],
+  ["BEEF PATTY 4/10LB", "beef patty 5lb"],
+  ["LID FLAT 12-20 OZ", "lid flat 32 oz"],
   ["CAN LINER 22X14X58 1.5 MIL CLR 55GAL", "can liner 40 x 46 1.5 mil black roll"],
   ["GLOVE VINYL LARGE", "glove nitrile large black"],
   ["GLOVE NITRILE SMALL", "glove nitrile large"],

@@ -114,7 +114,9 @@ export async function autoResolveUnmatchedLines(
       group: r.group,
       canonicalIngredientId: r.canonicalIngredientId,
       layer: r.layer === "auto-llm" ? "suggest-llm" : "suggest-vector",
-      score: r.topScore ?? r.confidence,
+      // The picked candidate's own similarity, as every other suggestion
+      // carries; an LLM link's topScore is the shortlist's best, not its pick's.
+      score: r.candidates?.find((c) => c.id === r.canonicalIngredientId)?.score ?? r.topScore ?? r.confidence,
       reasoning: `Held: ${problem}`,
       model: r.model,
       candidates: (r.candidates ?? []).map((c) => ({ canonicalIngredientId: c.id, name: c.name, score: c.score })),

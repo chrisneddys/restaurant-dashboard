@@ -74,19 +74,46 @@ const SIZE_UNITS: Array<[string, RegExp]> = [
   ["comp", /comp|compartment/],
 ]
 
-/** unit -> the values the name states for it. */
-function sizes(s: string): Map<string, number[]> {
-  const out = new Map<string, number[]>()
-  const re = new RegExp(String.raw`(?<![\d.\/])${NUM}\s*-?\s*([a-z]+)\b`, "gi")
+/** Denominators a real fraction of a unit uses (1/2 lb, 3/4 oz, 1/8 in). */
+const FRACTION_DENOMS = new Set([2, 3, 4, 8, 16])
+
+/**
+ * unit -> the size ranges the name states for it, as [low, high].
+ *
+ * "12-20oz" is one range (a lid that fits 12 to 20 oz cups). "6/5LB",
+ * "4/10LB" and "24/12OZ" are the foodservice "count / size" case-pack
+ * shorthand, so the size is the number after the slash; only 1/2, 3/4 and the
+ * like are read as fractions.
+ */
+function sizes(s: string): Map<string, Array<[number, number]>> {
+  const out = new Map<string, Array<[number, number]>>()
+  const re = new RegExp(
+    String.raw`(?<![\d.\/])(?:(\d+(?:\.\d+)?)\s*-\s*(?=\d+(?:\.\d+)?\s*[a-z]))?${NUM}\s*-?\s*([a-z]+)\b`,
+    "gi",
+  )
   for (const m of s.matchAll(re)) {
-    const word = m[2].toLowerCase()
+    const word = m[3].toLowerCase()
     const unit = SIZE_UNITS.find(([, r]) => new RegExp(`^(?:${r.source})$`).test(word))?.[0]
     if (!unit) continue
-    const v = num(m[1])
+    const raw = m[2].replace(/\s/g, "")
+    let v: number
+    const slash = raw.match(/^(\d+)\/(\d+)$/)
+    if (slash && !(Number(slash[1]) < Number(slash[2]) && FRACTION_DENOMS.has(Number(slash[2])))) {
+      v = Number(slash[2])
+    } else {
+      v = num(raw)
+    }
     if (!Number.isFinite(v)) continue
-    out.set(unit, [...(out.get(unit) ?? []), v])
+    const lo = m[1] !== undefined ? Number(m[1]) : v
+    const range: [number, number] = lo <= v ? [lo, v] : [v, lo]
+    out.set(unit, [...(out.get(unit) ?? []), range])
   }
   return out
+}
+
+/** Two size ranges that overlap, within the tolerance. */
+function overlaps(a: [number, number], b: [number, number]): boolean {
+  return close(a[0], b[1]) || close(a[1], b[0]) || (a[0] <= b[1] && b[0] <= a[1])
 }
 
 /**
@@ -135,7 +162,7 @@ export function namesConflict(a: string, b: string): boolean {
   const sb = sizes(b)
   for (const [unit, va] of sa) {
     const vb = sb.get(unit)
-    if (vb && !va.some((x) => vb.some((y) => close(x, y)))) return true
+    if (vb && !va.some((x) => vb.some((y) => overlaps(x, y)))) return true
   }
 
   return false
