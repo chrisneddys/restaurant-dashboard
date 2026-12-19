@@ -116,6 +116,10 @@ CPU-minutes, with a preview build for every push before it.
 
 - Finished work is not live until someone ships. Say so when reporting a
   merge, and never ship on your own: it is the owner's call, like a push.
+  The one standing exception (owner, 2026-12-19): a merged agent batch PR
+  labelled `auto-fix-batch` ships itself through
+  `.github/workflows/auto-ship.yml`, unless it carries `hold-ship` or
+  `needs-owner-yes`. Agents never run `npm run ship` themselves.
 - A change that needs its database change first (`prisma db push`) ships after
   that, as before; the gap between merge and live is now wider, so check the
   order rather than assume it.
