@@ -1,0 +1,56 @@
+name: Weekly price email
+
+# Emails the owner the prices that went up enough to be worth a call to the
+# vendor, on Monday morning (owner, 2026-12-19). The route
+# (src/app/api/cron/price-watch-email/route.ts) decides: it sends only from
+# Monday 8:00 AM to Wednesday 4:00 AM Los Angeles time, and at most once per
+# account and week, so calling it every hour is safe. Same hours and the same
+# backup arrangement as inventory-email.yml: sync-ticker.yml dispatches this
+# at 16 and 17 UTC on Mondays because the Monday cron lands late here (#399).
+# The longer curl limit is for the web look-ups the send does.
+on:
+  schedule:
+    - cron: '7 15-20 * * 1'
+  # Run by hand with an address to send this week's email to that one address
+  # now, whatever the day (the route's `force=1&to=`): it does not count as
+  # the week's send. With no address, a hand run is the same as a scheduled one.
+  workflow_dispatch:
+    inputs:
+      to:
+        description: 'Send now to this one address (leave empty for the normal weekly send)'
+        required: false
+        type: string
+      account:
+        description: 'Account id for a send to one address (empty: every account with a store)'
+        required: false
+        type: string
+
+concurrency:
+  group: price-watch-email
+  cancel-in-progress: false
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Send the weekly price email
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+          SEND_TO: ${{ inputs.to }}
+          ACCOUNT: ${{ inputs.account }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL or CRON_SECRET not set — skipping."
+            exit 0
+          fi
+          args=()
+          if [ -n "$SEND_TO" ]; then
+            args+=(--data-urlencode "force=1" --data-urlencode "to=$SEND_TO")
+            if [ -n "$ACCOUNT" ]; then args+=(--data-urlencode "account=$ACCOUNT"); fi
+          fi
+          # -G puts the pairs on the address as a query; the route reads them there.
+          curl -sS --fail-with-body -G -X POST "$APP_URL/api/cron/price-watch-email" "${args[@]}" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            --max-time 150
