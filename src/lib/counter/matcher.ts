@@ -361,7 +361,7 @@ export interface Proposals {
 }
 
 /** Units that name a pack, not an amount: two vendors' cases are not the same thing. */
-const PACK_UNIT = /^(cs|case|scs|bx|box|pk|pack|pkg|bag|bg|roll|rl|ctn|carton|sleeve|slv|bundle|bdl)$/i
+export const PACK_UNIT = /^(cs|case|scs|bx|box|pk|pack|pkg|bag|bg|roll|rl|ctn|carton|sleeve|slv|bundle|bdl)$/i
 
 /** Held, question or link, from the prices alone. */
 export function classifyCandidate(input: {
@@ -409,8 +409,8 @@ export function classifyCandidate(input: {
  * clears the bar, and what linking it would do to the price.
  *
  * `conflict(lineName, itemName)` vetoes a pair whose names disagree about
- * something that is not spelling (black against clear, 73/27 against 75/25):
- * the ingredient page's own `disagrees`.
+ * something that is not spelling (black against clear, 73/27 against 75/25,
+ * 9x6 against 9x9x3): `namesConflict`, the same veto the auto-match ladder uses.
  */
 export function proposeMatches(input: {
   items: MatcherItem[]

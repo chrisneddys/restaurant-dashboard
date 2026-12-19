@@ -14,6 +14,10 @@
 //                     gated by classifyCandidates' HIGH/MARGIN rule. Any
 //                     candidate this account has undone for this exact group
 //                     is dropped before scoring.
+//   Every L2/L3 pick must also pass namesConflict (product-name-conflict.ts):
+//                     a candidate whose name contradicts the line's on size,
+//                     material, colour or a qualifier such as halal is never
+//                     linked and never shown to the adjudicator.
 //   L3 auto-llm    — classifyCandidates' "ambiguous"/"new" groups go to one
 //                     adjudicate() call; a draft is only accepted when
 //                     confidence clears LLM_ACCEPT AND its matchName
@@ -49,6 +53,7 @@ import {
   type ResolvedGroup,
   type SuggestedGroup,
 } from "@/lib/ingredient-auto-match-core"
+import { namesConflict } from "@/lib/product-name-conflict"
 
 const VECTOR_CANDIDATE_LIMIT = 10
 
@@ -211,7 +216,13 @@ export async function runLadder(input: {
             .filter((c) => !isSuppressed(g.groupKey, c.canonicalIngredientId))
 
           const classification = classifyCandidates(candidates)
-          if (classification.kind === "auto") {
+          // A pick whose name contradicts the line (9x6 against 9x9x3,
+          // halal against plain, diet against regular) is never linked by
+          // score alone, however close the vectors are. It falls through to
+          // the adjudicator, minus every contradicting candidate.
+          const conflicted =
+            classification.kind === "auto" && namesConflict(g.productName, classification.candidate.name)
+          if (classification.kind === "auto" && !conflicted) {
             resolved.push({
               group: g,
               canonicalIngredientId: classification.candidate.canonicalIngredientId,
@@ -229,7 +240,8 @@ export async function runLadder(input: {
           // Declined. Whatever happens at L3, there is a best candidate worth
           // putting in front of the human — recorded now so the note survives
           // even if the adjudicator abstains or errors.
-          noteSuggestion(g, candidates)
+          const plausible = candidates.filter((c) => !namesConflict(g.productName, c.name))
+          noteSuggestion(g, plausible)
 
           // A group the automation has already been told "no" about (on any
           // canonical, not just one appearing in today's candidates) does
@@ -238,9 +250,10 @@ export async function runLadder(input: {
           // canonical is already filtered out of `candidates` above.
           if (groupKeysWithUndoHistory.has(g.groupKey)) continue
 
-          const shortlist =
+          const shortlist = (
             classification.kind === "ambiguous" ? classification.candidates : candidates.slice(0, SHORTLIST)
-          llmQueue.push({ group: g, shortlist })
+          ).filter((c) => plausible.includes(c))
+          if (shortlist.length > 0) llmQueue.push({ group: g, shortlist })
         } catch (e) {
           console.warn(
             `[ingredient-auto-match] vector retrieval failed for group ${g.groupKey} — leaving for review:`,

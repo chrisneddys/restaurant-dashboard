@@ -41,7 +41,7 @@ vi.mock("@/lib/prisma", () => {
     canonicalIngredient: { findMany: vi.fn(), create: vi.fn() },
     ingredientAlias: { findMany: vi.fn(), upsert: vi.fn() },
     ingredientSkuMatch: { upsert: vi.fn() },
-    invoiceLineItem: { updateMany: vi.fn() },
+    invoiceLineItem: { updateMany: vi.fn(), findMany: vi.fn() },
     $queryRawUnsafe: vi.fn(),
   }
   prisma.$transaction = vi.fn(async (arg: unknown) =>
@@ -121,7 +121,19 @@ beforeEach(() => {
   vi.mocked(prisma.ingredientMatchDecision.create).mockResolvedValue({} as never)
   vi.mocked(prisma.ingredientMatchDecision.findFirst).mockResolvedValue(null as never)
   vi.mocked(prisma.ingredientMatchDecision.deleteMany).mockResolvedValue({ count: 0 } as never)
-  vi.mocked(prisma.canonicalIngredient.findMany).mockResolvedValue([] as never)
+  // L1 reads the account's whole pantry (none here); the price gate reads the
+  // picked items by id, which exist on the account but have no price history.
+  vi.mocked(prisma.canonicalIngredient.findMany).mockImplementation((async (args?: {
+    where?: { id?: { in?: string[] } }
+  }) =>
+    (args?.where?.id?.in ?? []).map((id) => ({
+      id,
+      name: id,
+      category: null,
+      recipeUnit: null,
+      skuMatches: [],
+    }))) as never)
+  vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([] as never)
   vi.mocked(prisma.canonicalIngredient.create).mockResolvedValue({} as never)
   vi.mocked(prisma.ingredientAlias.findMany).mockResolvedValue([] as never)
   vi.mocked(prisma.ingredientAlias.upsert).mockResolvedValue({} as never)
@@ -235,6 +247,25 @@ describe("autoResolveUnmatchedLines", () => {
     // Raw input order (Chili Oil first) — NOT sorted-descending (which
     // would put Regular Oil, the higher score, first).
     expect(captured[0].candidates.map((c) => c.name)).toEqual(["Chili Oil", "Regular Oil"])
+  })
+
+  it("1b. never auto-links a pick whose name contradicts the line (halal against plain), nor shows it to the adjudicator", async () => {
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
+      invoiceWith({ lineItems: [{ id: "li-1", sku: "SKU1", productName: "Ground Beef 73/27 Halal" }] }),
+    ] as never)
+    const candidates: Candidate[] = [
+      { canonicalIngredientId: "canon-1", name: "Ground Beef 73/27", score: 0.95 },
+      { canonicalIngredientId: "canon-2", name: "Ground Beef 80/20", score: 0.8 },
+    ]
+    vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue(candidates as never)
+
+    const result = await autoResolveUnmatchedLines(SCOPE, ["inv-1"])
+
+    expect(result.autoVector).toBe(0)
+    expect(result.leftForReview).toBe(1)
+    expect(txMocks.invoiceLineItem.updateMany).not.toHaveBeenCalled()
+    // Both candidates contradict the line (halal; 80/20), so nothing is left to ask about.
+    expect(adjudicate).not.toHaveBeenCalled()
   })
 
   it("4. an LLM draft at confidence >= LLM_ACCEPT naming a canonical in the group's shortlist links as auto-llm", async () => {

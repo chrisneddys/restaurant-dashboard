@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
 import { mapReady, empty, type SectionData } from "@/lib/counter/section-data"
 import { priceMoveWindows } from "@/lib/counter/price-move"
-import { disagrees } from "@/lib/counter/adapters/ingredient"
+import { namesConflict } from "@/lib/product-name-conflict"
 import { money } from "@/lib/counter/format"
 import {
   CANDIDATE_DAYS,
@@ -151,7 +151,7 @@ async function loadShelf(accountId: string, today: Date): Promise<ShelfData> {
     unlinked,
     suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
     volumeSince,
-    conflict: disagrees,
+    conflict: namesConflict,
   })
   return {
     items,

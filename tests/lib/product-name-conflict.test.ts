@@ -1,0 +1,53 @@
+// The name veto every automatic link passes. Pairs are real invoice names
+// from the live shadow log (2026-12-19): the first list was confirmed right
+// by a person and must never be vetoed; the second was wrong and must be.
+
+import { describe, it, expect } from "vitest"
+import { namesConflict } from "@/lib/product-name-conflict"
+
+const SAME: Array<[string, string]> = [
+  ["BEV COCA COLA MEXICAN 24/500ML GLASS", "soda coke mexican glass"],
+  ["BEV WATER 35/16.9 OZ PET BTL CRYSTAL GEYSER", "water crystal geyser spring"],
+  ["CAN LINER", "can liner 40 x 46 1.5 mil black roll"],
+  ["CAN LINER 40X46 1.5MIL BLK CORELESS", "can liner 40 x 46 1.5 mil black roll"],
+  ["SOLEX 2 OZ CLEAR PP PORTION CUP", "cup portion plastic 2 oz clear"],
+  ["SOLEX 62MM MEDIUM PET LID FOR 1.5, 2, 2.5 OZ PORTION CUPS", "lid portion plastic 1.5, 2, 2.5 oz"],
+  ["SYRUP DIET COKE BIB", "syrup diet coca cola"],
+  ["Sys Rel Bag Plas Tshrt 11.5x6.5x20 T", "bag t-shirt white 12x7x22 17mic with warning"],
+  ["VB TRAY FOOD 0.5LB RED PLAID", "tray food paper #50 1/2 lb white red check"],
+  ["#50 8 OZ 1/2 LB RED CHECKER PAPER FOOD TRAY", "tray food paper #50 1/2 lb white red check"],
+  ["VB TRAY FOOD PPR #50 1/2LB WHT/RED CHECK", "tray food paper #50 1/2 lb white red check"],
+  ["Impfrsh Tomato Bulk 5X6 Fresh", "imported fresh tomato bulk 5x6 fresh"],
+  ["WHITE INTERFOLD DISPENSER NAPKIN", "napkin dispenser 2-ply 8.5 x 6.5 white"],
+  ["CocaCola Syrup Coke Classic 5x1 Bag in Box", "syrup coca cola classic"],
+  ['3.125"x220\' THERMAL PAPER REGISTER ROLL BPA & BPS FREE', "paper roll thermal 3-1/8 x 220 ft bpa/bps free"],
+  ['9x9x3" WHITE SUGARCANE FIBER HINGED CONTAINER', "container bagasse pf 9x9x3 1-comp"],
+  ["CONT FOAM 6X6X3 MED WHITE BAGGED", "container foam 6x6x3 medium white bagged"],
+]
+
+const DIFFERENT: Array<[string, string]> = [
+  ["GROUND BEEF 73/27 HALAL CREEKSTONE", "ground beef fine grnd 73/27 creekstone"],
+  ["Container Bagasse PF 9X6 1 Comp Hinged White HO", "container bagasse pf 9x9x3 1-comp"],
+  ["Ground Beef 73/27", "ground beef 80/20"],
+  ["Tomatoes 5x5 2 Layer", "imported fresh tomato bulk 5x6 fresh"],
+  ["TOWEL MULTIFOLD WHITE 1-PLY", "towel multifold kraft 1-ply"],
+  ["Earth Plus Napkin Dinner 1 Ply Natural", "napkin dinner 2-ply natural"],
+  ["Earth Choice Paper Container Fiber 6x6 1 Compartment", "container foam 6x6x3 medium hinged square"],
+  ["SYRUP COKE ZERO BIB", "syrup diet coca cola"],
+  ["SYRUP COKE DIET BIB", "syrup coca cola classic"],
+  ["CUP PLASTIC 12 OZ CLEAR", "cup plastic 20 oz clear"],
+  ["CAN LINER 22X14X58 1.5 MIL CLR 55GAL", "can liner 40 x 46 1.5 mil black roll"],
+  ["GLOVE VINYL LARGE", "glove nitrile large black"],
+  ["GLOVE NITRILE SMALL", "glove nitrile large"],
+]
+
+describe("namesConflict", () => {
+  it.each(SAME)("lets %s link to %s", (a, b) => {
+    expect(namesConflict(a, b)).toBe(false)
+    expect(namesConflict(b, a)).toBe(false)
+  })
+  it.each(DIFFERENT)("vetoes %s against %s", (a, b) => {
+    expect(namesConflict(a, b)).toBe(true)
+    expect(namesConflict(b, a)).toBe(true)
+  })
+})
