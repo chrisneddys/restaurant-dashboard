@@ -716,7 +716,8 @@ export async function POST(req: Request) {
      * REASONING EFFORT IS THE LARGEST SINGLE LEVER ON THIS ROUTE, AND IT WAS
      * UNSET.
      *
-     * `CHAT_ROUTING_MODEL` is gpt-5-mini, a reasoning model, and an unset
+     * `CHAT_ROUTING_MODEL` is a reasoning model (gpt-5-mini when this was
+     * measured, gpt-5.4-mini since 2026-12-19), and an unset
      * effort means `medium`: the model thinks before every tool decision and
      * again before it writes, and none of that is streamed, so the owner
      * watches a spinner for the whole of it. Measured in-process against the
