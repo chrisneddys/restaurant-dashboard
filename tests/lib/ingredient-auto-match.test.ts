@@ -190,7 +190,7 @@ describe("autoResolveUnmatchedLines", () => {
     expect(result.failed).toBe(0)
     expect(txMocks.invoiceLineItem.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ["li-1"] } },
+        where: expect.objectContaining({ id: { in: ["li-1"] }, canonicalIngredientId: null }),
         data: expect.objectContaining({ canonicalIngredientId: "canon-1", matchSource: "auto-vector" }),
       })
     )
@@ -472,7 +472,7 @@ describe("autoResolveUnmatchedLines", () => {
       })
     )
     expect(txMocks.invoiceLineItem.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: expect.arrayContaining(["li-1", "li-2"]) } } })
+      expect.objectContaining({ where: expect.objectContaining({ id: { in: expect.arrayContaining(["li-1", "li-2"]) } }) })
     )
   })
 
@@ -542,7 +542,7 @@ describe("autoResolveUnmatchedLines", () => {
     expect(result.failed).toBe(1)
     expect(result.leftForReview).toBe(1)
     expect(txMocks.invoiceLineItem.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ["li-1"] } } })
+      expect.objectContaining({ where: expect.objectContaining({ id: { in: ["li-1"] }, canonicalIngredientId: null }) })
     )
   })
 

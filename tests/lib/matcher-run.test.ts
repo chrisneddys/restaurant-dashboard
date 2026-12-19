@@ -63,7 +63,8 @@ function candidate(g: LineGroup, over: Partial<Candidate>): Candidate {
 
 function inputs(candidates: Candidate[], newProducts: LineGroup[]) {
   vi.mocked(loadMatcherInputs).mockResolvedValue({
-    items: [{ id: "item-1", name: "gloves nitrile black", category: null, recipeUnit: null }],
+    items: Array.from({ length: 25 }, (_, i) => ({ id: `item-${i + 1}`, name: i === 0 ? "gloves nitrile black" : `shelf item ${i}`, category: null, recipeUnit: null })),
+    suggestedKeys: new Set<string>(),
     linked: [],
     unlinked: [...candidates.flatMap((c) => c.group.lines), ...newProducts.flatMap((g) => g.lines)],
     proposals: { candidates, newProducts, fees: [], prices: new Map() },
@@ -129,6 +130,31 @@ describe("runMatcherAgent", () => {
     expect(r.createdItems).toBe(1)
   })
 
+  it("makes no item when the ladder thinks it is an existing item, or when the shelf is nearly empty", async () => {
+    const abbr = group("n1", "CHKN BRST BNLS SKNLS", { bestScore: 0 })
+    inputs([], [abbr])
+    const loaded = await vi.mocked(loadMatcherInputs).getMockImplementation()!("acct", new Date())
+    vi.mocked(loadMatcherInputs).mockResolvedValue({ ...loaded, suggestedKeys: new Set(abbr.ladderKeys) } as never)
+    await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(prisma.canonicalIngredient.create).not.toHaveBeenCalled()
+
+    vi.mocked(loadMatcherInputs).mockResolvedValue({ ...loaded, items: loaded.items.slice(0, 3) } as never)
+    await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(prisma.canonicalIngredient.create).not.toHaveBeenCalled()
+  })
+
+  it("makes one item, not two, for one new product spelled two ways", async () => {
+    inputs(
+      [],
+      [
+        group("n1", "MOP HEAD LOOP END SYNTHETIC BLUE", { bestScore: 0 }),
+        group("n2", "BLUE SYNTHETIC MOP HEAD #32", { bestScore: 0 }),
+      ],
+    )
+    await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(prisma.canonicalIngredient.create).toHaveBeenCalledTimes(1)
+  })
+
   it("honours a person's Undo: no relink to that item, no new item for that product", async () => {
     const g = group("a", "LARGE BLACK NITRILE GLOVES")
     const n = group("n", "MOP HEAD LOOP END SYNTHETIC BLUE", { bestScore: 0 })
@@ -146,6 +172,7 @@ describe("runMatcherAgent", () => {
     inputs([], [])
     vi.mocked(loadMatcherInputs).mockResolvedValue({
       items: [],
+      suggestedKeys: new Set<string>(),
       linked: [],
       unlinked: [line("x1", "903570"), line("x2", "903678")],
       proposals: { candidates: [], newProducts: [], fees: [], prices: new Map() },

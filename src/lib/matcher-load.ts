@@ -30,6 +30,8 @@ export interface MatcherInputs {
   linked: MatcherLine[]
   unlinked: MatcherLine[]
   proposals: Proposals
+  /** Ladder group keys that carry a suggestion for one of this account's items. */
+  suggestedKeys: Set<string>
   day: Date
 }
 
@@ -88,5 +90,5 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
     volumeSince,
     conflict: namesConflict,
   })
-  return { items, linked, unlinked, proposals, day }
+  return { items, linked, unlinked, proposals, suggestedKeys: new Set(suggestions.map((s) => s.groupKey)), day }
 }

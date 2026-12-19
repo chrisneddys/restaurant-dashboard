@@ -82,8 +82,15 @@ export async function undoAutoLink(input: {
         where: { accountId, vendorKey: vendorMatchKey(d.vendorName), sku: d.sku, canonicalIngredientId: d.canonicalIngredientId },
       })
     } else {
+      // Only the stores this decision's own lines were billed to: the same
+      // name taught by hand at another store is not this decision's to forget.
+      const stores = await tx.invoiceLineItem.findMany({
+        where: { id: { in: d.linkedLineItemIds }, invoice: { accountId } },
+        select: { invoice: { select: { storeId: true } } },
+      })
+      const storeIds = [...new Set(stores.map((l) => l.invoice.storeId).filter((id): id is string => id !== null))]
       await tx.ingredientAlias.deleteMany({
-        where: { rawName: d.productName, canonicalIngredientId: d.canonicalIngredientId, store: { accountId } },
+        where: { rawName: d.productName, canonicalIngredientId: d.canonicalIngredientId, storeId: { in: storeIds }, store: { accountId } },
       })
     }
     await tx.ingredientMatchDecision.update({ where: { id: d.id }, data: { status: "UNDONE" } })

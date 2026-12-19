@@ -23,15 +23,21 @@
 
 import { prisma } from "@/lib/prisma"
 import { loadMatcherInputs } from "@/lib/matcher-load"
-import { isFeeLine, type LineGroup as MatcherGroup } from "@/lib/counter/matcher"
+import { isFeeLine, nameTokens, type LineGroup as MatcherGroup } from "@/lib/counter/matcher"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
-import type { ResolvedGroup } from "@/lib/ingredient-auto-match-core"
+import { buildGroupKey, type ResolvedGroup } from "@/lib/ingredient-auto-match-core"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /** Word agreement high enough to link on its own (the page's bar is 0.6). */
 export const SURE_SCORE = 0.8
 /** Below this best agreement with every item, a product is new, not a near miss. */
 export const NEW_MAX = 0.3
+
+/** The fewest items an account must have before the run makes new ones. */
+export const MIN_SHELF = 20
+/** The most new items one run makes; the rest wait for the next sync. */
+export const MAX_NEW_PER_RUN = 10
 
 /** Lines that are money, not a product. */
 const NOT_A_PRODUCT =
@@ -62,34 +68,51 @@ export interface MatcherRunResult {
   failed: number
 }
 
+/**
+ * One write per thing `persistResolvedGroups` can remember: with a vendor
+ * code, one per exact code; without, one per (store, exact name), because the
+ * alias it learns is that store's. A line with neither a code nor a store
+ * cannot be remembered, so it would relink every run: it is left alone, as
+ * the page's own `linkTargets` leaves it.
+ */
 function toResolved(
   g: MatcherGroup,
   canonicalIngredientId: string,
   layer: "auto-matcher" | "auto-new",
   score: number,
-): ResolvedGroup | null {
-  const lines = g.lines.filter((l) => l.canonicalIngredientId === null)
-  if (lines.length === 0) return null
-  const sample = lines[0]
-  return {
-    group: {
-      groupKey: g.ladderKeys[0] ?? g.key,
-      vendorName: sample.invoice.vendorName,
-      productName: sample.productName,
-      unit: sample.unit,
-      sku: g.sku,
-      storeId: sample.invoice.storeId,
-      lineItemIds: lines.map((l) => l.id),
-    },
-    canonicalIngredientId,
-    layer,
-    confidence: score,
-    topScore: score,
-    margin: null,
-    candidates: null,
-    model: null,
-    reasoning: layer === "auto-new" ? "Looked like none of your items, so the Matcher made a new one." : null,
+): ResolvedGroup[] {
+  const parts = new Map<string, ResolvedGroup>()
+  for (const l of g.lines) {
+    if (l.canonicalIngredientId !== null) continue
+    const sku = l.sku !== null && l.sku.trim() !== "" ? l.sku : null
+    if (!sku && !l.invoice.storeId) continue
+    const key = sku ? `sku\u0000${sku}` : `name\u0000${l.invoice.storeId}\u0000${l.productName}`
+    let part = parts.get(key)
+    if (!part) {
+      part = {
+        group: {
+          groupKey: buildGroupKey(normalizeVendorName(l.invoice.vendorName), l.productName),
+          vendorName: l.invoice.vendorName,
+          productName: l.productName,
+          unit: l.unit,
+          sku,
+          storeId: l.invoice.storeId,
+          lineItemIds: [],
+        },
+        canonicalIngredientId,
+        layer,
+        confidence: score,
+        topScore: score,
+        margin: null,
+        candidates: null,
+        model: null,
+        reasoning: layer === "auto-new" ? "Looked like none of your items, so the Matcher made a new one." : null,
+      }
+      parts.set(key, part)
+    }
+    part.group.lineItemIds.push(l.id)
   }
+  return [...parts.values()]
 }
 
 export async function runMatcherAgent(input: {
@@ -148,15 +171,27 @@ export async function runMatcherAgent(input: {
       result.leftForYou++
       continue
     }
-    const r = toResolved(c.group, c.itemId, "auto-matcher", c.score)
-    if (r) links.push(r)
+    links.push(...toResolved(c.group, c.itemId, "auto-matcher", c.score))
   }
 
   // 2. New products: create once per name, reusing an item of that exact name.
   const itemByName = new Map(items.map((i) => [newItemName(i.name), i.id]))
   const creates: ResolvedGroup[] = []
-  for (const g of proposals.newProducts) {
+  // An account with almost no items has nothing to compare against: every
+  // product would look new. Items are only made once there is a real shelf.
+  const canCreate = items.length >= MIN_SHELF
+  const madeTokens: Array<Set<string>> = []
+  for (const g of canCreate ? proposals.newProducts : []) {
+    if (result.createdItems >= MAX_NEW_PER_RUN) break
     if ((g.bestScore ?? 1) >= NEW_MAX) continue
+    // The ladder (meaning, not just words) thinks this is one of the owner's
+    // items: an abbreviation such as "CHKN BRST" shares no word with
+    // "chicken breast". That is a question for a person, never a new item.
+    if (g.ladderKeys.some((k) => data.suggestedKeys.has(k))) continue
+    // Two vendors' spellings of one new product must not become two items.
+    const tokens = nameTokens(g.name)
+    const shared = (other: Set<string>) => [...tokens].filter((t) => other.has(t)).length
+    if (madeTokens.some((m) => shared(m) >= 2) && !itemByName.has(newItemName(g.name))) continue
     if (g.lines.some((l) => isFeeLine(l)) || !readableProductName(g.name)) continue
     if (!(g.spend > 0)) continue
     if (keysOf(g).some((k) => undoneGroups.has(k))) continue
@@ -178,6 +213,7 @@ export async function runMatcherAgent(input: {
         id = created.id
         itemByName.set(name, id)
         result.createdItems++
+        madeTokens.push(tokens)
         try {
           await syncCanonicalEmbedding(id)
         } catch (e) {
@@ -189,8 +225,7 @@ export async function runMatcherAgent(input: {
         continue
       }
     }
-    const r = toResolved(g, id, "auto-new", g.bestScore ?? 0)
-    if (r) creates.push(r)
+    creates.push(...toResolved(g, id, "auto-new", g.bestScore ?? 0))
   }
 
   if (links.length + creates.length > 0) {
