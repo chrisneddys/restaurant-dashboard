@@ -21,11 +21,14 @@ const nextConfig: NextConfig = {
     // entry naming a package that isn't a dependency has nothing to
     // optimize; removed rather than left as dead config.
     optimizePackageImports: ["lucide-react", "date-fns"],
-    // Keep a page the phone just showed for 30 s, so tapping back to the
-    // previous tab or day shows it at once instead of asking the server again.
-    // Next's default for dynamic pages is 0 s. A server action that calls
+    // Keep a page the app just showed for 5 minutes, so tapping back to a
+    // tab or day already seen shows it at once instead of asking the server
+    // again (measured 2026-12-19: a phone tab switch is ~320 ms from the
+    // server, ~20 ms from this cache). Next's default for dynamic pages is
+    // 0 s; this was 30 s. Figures only move at the syncs (a few times a day)
+    // and on the owner's own saves, and a server action that calls
     // revalidatePath/revalidateTag, or a router.refresh(), clears it early.
-    staleTimes: { dynamic: 30 },
+    staleTimes: { dynamic: 300 },
   },
   images: {
     formats: ["image/webp", "image/avif"],
