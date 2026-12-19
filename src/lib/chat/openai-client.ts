@@ -10,8 +10,16 @@ export function getChatOpenAIClient(): OpenAI {
   return cachedClient
 }
 
+/**
+ * gpt-5.4-mini, not gpt-5-mini. OpenAI shut gpt-5-mini down in December 2026:
+ * on 2026-12-19 every Ask turn (Quick and Careful alike, both run on this
+ * model) came back 404 "The model `gpt-5-mini` has been deprecated". 5.4-mini
+ * is the replacement OpenAI names for it and is still a reasoning model, so
+ * `CHAT_REASONING_EFFORT` and the Quick/Careful efforts keep their meaning.
+ * It costs about three times as much per token (see `PRICING_PER_MTOK`).
+ */
 export const CHAT_ROUTING_MODEL =
-  process.env.CHAT_ROUTING_MODEL ?? "gpt-5-mini"
+  process.env.CHAT_ROUTING_MODEL ?? "gpt-5.4-mini"
 
 /**
  * How hard the routing model thinks before it acts. See the long note at the
