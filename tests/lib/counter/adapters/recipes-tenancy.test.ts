@@ -38,7 +38,17 @@ describe("recipes adapter · partial-cost scan store scope", () => {
         category: "Entree",
         isSellable: true,
         isConfirmed: true,
+        createdAt: new Date(2026, 10, 1),
         _count: { ingredients: 3 },
+      },
+      {
+        id: "r_old",
+        itemName: "Old fries",
+        category: "Side",
+        isSellable: true,
+        isConfirmed: true,
+        createdAt: new Date(2025, 1, 1),
+        _count: { ingredients: 1 },
       },
     ])
     asMock(prisma.recipe.count).mockResolvedValue(0)
@@ -119,5 +129,29 @@ describe("recipes adapter · partial-cost scan store scope", () => {
     const { startDate, endDate } = toQueryBounds(range)
     expect(partialCall!.slice(1)).toContainEqual(startDate)
     expect(partialCall!.slice(1)).toContainEqual(endDate)
+  })
+})
+
+describe("recipes adapter · added recently", () => {
+  it("counts recipes created in the last 30 days off the list read, with no second Recipe query", async () => {
+    vi.clearAllMocks()
+    asMock(prisma.recipe.findMany).mockResolvedValue([
+      { id: "a", itemName: "A", category: "Entree", isSellable: true, isConfirmed: true, createdAt: new Date(2026, 10, 20), _count: { ingredients: 1 } },
+      { id: "b", itemName: "B", category: "Entree", isSellable: true, isConfirmed: true, createdAt: new Date(2026, 8, 1), _count: { ingredients: 1 } },
+    ])
+    asMock(getScopedStores).mockResolvedValue([])
+    asMock(batchRecipeCosts).mockResolvedValue(new Map())
+    asMock(prisma.$queryRaw).mockResolvedValue([])
+    const sections = getRecipesSectionPromises({
+      storeId: null,
+      accountId: "acct_ours",
+      range: { start: new Date(2026, 10, 1), end: new Date(2026, 10, 30) },
+      today: new Date(2026, 10, 30),
+    })
+    await sections.headline
+    expect(asMock(prisma.recipe.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.recipe.count)).not.toHaveBeenCalled()
+    const strip = JSON.stringify(await sections.headline)
+    expect(strip).toContain("1 added in 30 days")
   })
 })

@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma"
 import { cache } from "react"
 import { cached } from "@/lib/cache/cached"
 import { DECISIONS_TTL, decisionsVersion, savedDecisionsKey } from "@/lib/cache/closed-range"
-import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
+import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { resolveStoreContext } from "@/app/actions/forecasts/_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
 import {
@@ -909,37 +909,10 @@ async function loadSettledDays(
  * and counting one alongside its own day would double the day.
  */
 function readForecastDays(storeIds: string[], start: Date, end: Date, accountId: string) {
-  const last = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return batchedDayRows({
-    group: `decisions-forecast-days|${accountId}|${[...storeIds].sort().join(",")}`,
-    range: { first: utcDay(start), last: utcDay(last) },
-    load: (r) =>
-      prisma.forecastDailyRevenue.findMany({
-        where: {
-          storeId: { in: storeIds },
-          store: { accountId },
-          hourBucket: 0,
-          forecastDate: { gte: dayStart(r.first), lte: dayStart(r.last) },
-        },
-        select: {
-          storeId: true,
-          forecastDate: true,
-          generatedAt: true,
-          predictedRevenue: true,
-          actualRevenue: true,
-          p10: true,
-          p90: true,
-          attribution: true,
-          reconciledRevenue: true,
-          reconciledP10: true,
-          reconciledP90: true,
-          reconciledAt: true,
-          modelVersion: true,
-          reconciliationMethod: true,
-        },
-      }),
-    dayOf: (row) => utcDay(row.forecastDate),
-  })
+  // The forward revenue forecast reads the same table for the same stores
+  // over the fortnight from today; this span overlaps it, so both go through
+  // one batcher and the render reads the joined span once.
+  return readRevenueForecastDays({ accountId, storeIds, range: daysFromTo(start, end) })
 }
 
 /**

@@ -45,4 +45,19 @@ describe("loadSettings tenancy", () => {
     const countWhere = asMock(prisma.loginEvent.count).mock.calls[0][0].where
     expect(countWhere.userId).toEqual({ in: ["u1"] })
   })
+
+  it("reads each person's stores off the one store read, not an `ownedStores` relation", async () => {
+    asMock(prisma.store.findMany).mockResolvedValue([
+      { id: "s1", name: "Hollywood", ownerId: "u1", isActive: true },
+      { id: "s2", name: "Van Nuys", ownerId: "u2", isActive: true },
+    ])
+    const sections = getSettingsSectionPromises({ userId: "u1", accountId: "acct_ours" })
+    await Promise.all(Object.values(sections))
+    expect(asMock(prisma.store.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.store.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })
+    expect(JSON.stringify(asMock(prisma.user.findMany).mock.calls[0][0].select)).not.toContain("ownedStores")
+    const people = await sections.account
+    if (people.status !== "ready") throw new Error("account")
+    expect(people.data.rows.find((r) => r.label === "Stores you own")?.value).toBe("Hollywood")
+  })
 })

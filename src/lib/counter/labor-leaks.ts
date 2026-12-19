@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { getScopedStores } from "@/lib/account-stores"
+import { getAccountStoreRows, getScopedStores } from "@/lib/account-stores"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { rangeTtl } from "@/lib/cache/range"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
@@ -269,17 +269,24 @@ export async function loadTimeRecordsNeed(input: {
   const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (TIME_RECORDS_DAYS - 1))
   const { startDate, endDate } = toQueryBounds({ start, end })
 
-  const rows = await prisma.harriTimekeepingAlert.findMany({
-    where: {
-      store: storeId === null ? { accountId } : { accountId, id: storeId },
-      date: { gte: startDate, lte: endDate },
-      alertCode: { in: [...MISSED_CLOCK_IN_CODES, ...MISSED_CLOCK_OUT_CODES] },
-    },
-    select: { alertCode: true, store: { select: { name: true } } },
-  })
+  // Store names come from the request's one store read (`@/lib/account-stores`,
+  // every store of the account), not from a `store: { select: { name } }`
+  // relation, which Prisma runs as a second `Store ... WHERE id IN` query.
+  const [rows, stores] = await Promise.all([
+    prisma.harriTimekeepingAlert.findMany({
+      where: {
+        store: storeId === null ? { accountId } : { accountId, id: storeId },
+        date: { gte: startDate, lte: endDate },
+        alertCode: { in: [...MISSED_CLOCK_IN_CODES, ...MISSED_CLOCK_OUT_CODES] },
+      },
+      select: { alertCode: true, storeId: true },
+    }),
+    getAccountStoreRows(accountId),
+  ])
+  const nameOf = new Map(stores.map((s) => [s.id, s.name]))
 
   return timeRecordsNeed(
-    rows.map((r) => ({ alertCode: r.alertCode, storeName: shortStoreName(r.store.name) })),
+    rows.map((r) => ({ alertCode: r.alertCode, storeName: shortStoreName(nameOf.get(r.storeId) ?? "") })),
     isoDay(start),
     isoDay(end),
   )

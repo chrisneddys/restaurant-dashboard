@@ -6,6 +6,7 @@ import { recordCheckAlerts } from "@/lib/checks/missed-alerts"
 import { checkLink } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
 import { emailConfigured } from "@/lib/checks/email"
+import { DEFAULT_TEMPLATES } from "@/lib/checks/defaults"
 import { ensureCheckSetup } from "@/lib/checks/setup"
 import { countsToward, onTimeRate, type CellStatus } from "@/lib/checks/status"
 import { checkReport, taskShare, tickBurst, tickTimeline, type CheckReportFigures, type Timeline } from "@/lib/checks/insights"
@@ -935,16 +936,24 @@ export function getChecksPostersSectionPromises(opts: { accountId: string }): St
         // beside the store reads instead of after them.
         const accountP = prisma.account.findUnique({ where: { id: opts.accountId }, select: { checkReportEmails: true, checkPhotoKeepDays: true } })
         accountP.catch(() => {})
-        const stores = await accountStores(opts.accountId)
-        await Promise.all(stores.map((s) => ensureCheckSetup(s.id)))
-        const rows = await prisma.store.findMany({
-          where: { accountId: opts.accountId, isActive: true },
-          select: {
-            id: true, name: true, checkCode: true,
-            checkTemplates: { select: { kind: true, ...WINDOW_SELECT, enabled: true } },
-          },
-          orderBy: { name: "asc" },
-        })
+        const readRows = () =>
+          prisma.store.findMany({
+            where: { accountId: opts.accountId, isActive: true },
+            select: {
+              id: true, name: true, checkCode: true,
+              checkTemplates: { select: { kind: true, ...WINDOW_SELECT, enabled: true } },
+            },
+            orderBy: { name: "asc" },
+          })
+        // One read of the stores with their windows. Only a store still missing
+        // its code or a checklist is set up (and the read repeated); a set-up
+        // account, the usual case, no longer reads each store a second time.
+        let rows = await readRows()
+        const unfinished = rows.filter((r) => !r.checkCode || r.checkTemplates.length < DEFAULT_TEMPLATES.length)
+        if (unfinished.length > 0) {
+          await Promise.all(unfinished.map((r) => ensureCheckSetup(r.id)))
+          rows = await readRows()
+        }
         const account = await accountP
         return {
           reportEmails: account?.checkReportEmails ?? [],

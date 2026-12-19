@@ -90,6 +90,25 @@ describe("getOrderSections — one read of the order", () => {
     expect(batchRecipeCosts).toHaveBeenCalledWith("acct-A")
   })
 
+  it("skips the modifier mapping read when no modifier carries a sku", async () => {
+    // The same order with its modifier's sku gone: the read could only match
+    // `skuId IN ()`, which is nothing, so skipping it changes no section.
+    const noSku: OrderDetail = {
+      ...order,
+      items: order.items.map((i) => ({ ...i, subItems: i.subItems.map((x) => ({ ...x, skuId: null })) })),
+    }
+    vi.mocked(getOrderDetailWithStoreId).mockResolvedValue({ order: noSku, storeId: "st1" })
+    const skipped = await getOrderSections({ orderId: "o1", accountId: "acct-A", today: new Date("2026-08-22T00:00:00Z") })
+    expect(prisma.otterSubItemMapping.findMany).not.toHaveBeenCalled()
+    expect(prisma.otterItemMapping.findMany).toHaveBeenCalledTimes(1)
+    expect(hasData(skipped.head)).toBe(true)
+    // And with a sku, the read still runs (asked for that sku only).
+    vi.mocked(getOrderDetailWithStoreId).mockResolvedValue({ order, storeId: "st1" })
+    await getOrderSections({ orderId: "o1", accountId: "acct-A", today: new Date("2026-08-22T00:00:00Z") })
+    const sub = vi.mocked(prisma.otterSubItemMapping.findMany).mock.calls[0]![0] as { where: { skuId: { in: string[] } } }
+    expect(sub.where.skuId.in).toEqual(["sub-1"])
+  })
+
   it("answers an order outside the account as empty, with no mapping read", async () => {
     vi.mocked(getOrderDetailWithStoreId).mockResolvedValue(null)
     const s = await getOrderSections({ orderId: "nope", accountId: "acct-A" })

@@ -114,6 +114,11 @@ function agentName(raw: string | null): string {
 async function loadSettings(input: SettingsInput): Promise<SettingsData> {
   const since = new Date(Date.now() - SIGNIN_DAYS * 86_400_000)
 
+  // The one store read a request makes (`@/lib/account-stores`): the same
+  // `accountId` filter and `name asc` order, every store. Started with the
+  // users, since each user's owned stores are read off it below (no `ownedStores`
+  // relation read, which was a second `Store ... WHERE ownerId IN` query).
+  const storesP = getAccountStoreRows(input.accountId)
   const users = await prisma.user.findMany({
     where: { accountId: input.accountId },
     orderBy: { role: "asc" },
@@ -126,7 +131,6 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
       notifyInvoices: true,
       notifyWeeklyReport: true,
       notifyAnomaly: true,
-      ownedStores: { select: { name: true } },
     },
   })
   // LoginEvent has no relation to User — the boundary is the id list.
@@ -135,9 +139,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
 
   const [stores, alertPreferences, logins, signouts, invites, roles] =
     await Promise.all([
-      // The one store read a request makes (`@/lib/account-stores`): the same
-      // `accountId` filter and `name asc` order, every store.
-      getAccountStoreRows(input.accountId),
+      storesP,
       prisma.alertPreference.count({ where: { accountId: input.accountId } }),
       prisma.loginEvent.findMany({
         where: { kind: "SIGN_IN", createdAt: { gt: since }, userId: { in: userIds } },
@@ -161,7 +163,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
     name: u.name,
     role: u.role,
     timezone: u.timezone,
-    ownedStores: u.ownedStores.map((s) => s.name),
+    ownedStores: stores.filter((s) => s.ownerId === u.id).map((s) => s.name),
     isYou: u.id === input.userId,
   }))
 

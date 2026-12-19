@@ -359,6 +359,8 @@ describe("matcher adapter · tenancy and query count", () => {
       const w = args.where.canonicalIngredientId
       if (w === null) return unlinkedFixture()
       if (typeof w === "string") return linkedFixture().filter((l) => l.canonicalIngredientId === w)
+      // The shelf's one window read: no `canonicalIngredientId` filter, both kinds back.
+      if (w === undefined) return [...linkedFixture(), ...unlinkedFixture()]
       return linkedFixture()
     })
     asMock(prisma.ingredientMatchDecision.findMany).mockResolvedValue([])
@@ -368,7 +370,7 @@ describe("matcher adapter · tenancy and query count", () => {
     ])
   })
 
-  it("filters every read by the account and makes seven of them", async () => {
+  it("filters every read by the account and makes six of them (one window read for linked and unlinked lines)", async () => {
     const s = getMatcherSectionPromises({ accountId: "acct_ours", itemId: "liner", today: TODAY })
     const [head, shelf, dive] = await Promise.all([s.head, s.shelf, s.dive])
     expect(head.status).toBe("ready")
@@ -382,7 +384,7 @@ describe("matcher adapter · tenancy and query count", () => {
       ...asMock(prisma.recipeIngredient.findMany).mock.calls,
       ...asMock(prisma.stockCountLine.findMany).mock.calls,
     ]
-    expect(calls).toHaveLength(7)
+    expect(calls).toHaveLength(6)
     for (const [args] of calls) {
       const w = JSON.stringify(args.where)
       expect(w).toContain('"accountId":"acct_ours"')
@@ -399,6 +401,17 @@ describe("matcher adapter · tenancy and query count", () => {
     if (dive.status !== "ready") throw new Error("dive")
     expect(dive.data.onHand).toEqual([{ store: "Van Nuys", qty: 300, at: "Dec 10" }])
     expect(dive.data.uses).toEqual(["Cleaning kit"])
+  })
+
+  it("splits the one window read into the same linked and unlinked sets the two reads gave", async () => {
+    const s = getMatcherSectionPromises({ accountId: "acct_ours", itemId: null, today: TODAY })
+    const head = await s.head
+    if (head.status !== "ready") throw new Error("head")
+    expect(head.data.summary.unlinkedLines).toBe(unlinkedFixture().length)
+    const shelfReads = asMock(prisma.invoiceLineItem.findMany).mock.calls.filter(
+      ([a]) => a.where.canonicalIngredientId === undefined,
+    )
+    expect(shelfReads).toHaveLength(1)
   })
 
   it("loads nothing for an item that is not this account's", async () => {

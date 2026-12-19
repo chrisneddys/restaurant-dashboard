@@ -60,7 +60,7 @@ const la = (hhmm: string, day = "2026-11-20") => {
 }
 
 function emptyGrid() {
-  db.store.findMany.mockResolvedValue([{ id: STORE.id, name: STORE.name, lifecycleStage: "ready" }])
+  db.store.findMany.mockResolvedValue([{ id: STORE.id, name: STORE.name, isActive: true, lifecycleStage: "ready", checkCode: "c-1" }])
   db.checkTemplate.findMany.mockResolvedValue([])
   db.checkSubmission.findMany.mockResolvedValue([])
   db.checkClosure.findMany.mockResolvedValue([])
