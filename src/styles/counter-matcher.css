@@ -104,6 +104,8 @@
 .mt-newlist { list-style: none; margin: 0; padding: 0; inline-size: 100%; }
 .mt-newlist li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-block-end: 1px solid var(--ct-line); }
 .mt-amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mt-newlist li > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.mt-warn { inline-size: 100%; padding: 8px 12px; border-inline-start: 4px solid var(--ct-warn); background: var(--ct-warn-wash); border-radius: var(--ct-r-sm); }
 
 @media (prefers-reduced-motion: reduce) {
   .mt-pic { transition: none; }

@@ -121,8 +121,11 @@ export async function persistResolvedGroups(input: {
   for (const r of resolved) {
     try {
       await prisma.$transaction(async (tx) => {
+        // Only lines still unlinked, and only this account's: a link a
+        // person (or an overlapping sync) made since the lines were read is
+        // never overwritten.
         await tx.invoiceLineItem.updateMany({
-          where: { id: { in: r.group.lineItemIds } },
+          where: { id: { in: r.group.lineItemIds }, canonicalIngredientId: null, invoice: { accountId } },
           data: { canonicalIngredientId: r.canonicalIngredientId, matchSource: r.layer, matchedAt: now },
         })
 
@@ -213,7 +216,7 @@ function decisionData(accountId: string, r: ResolvedGroup, status: "APPLIED" | "
     model: r.model,
     ...(r.candidates ? { candidates: r.candidates } : {}),
     canonicalIngredientId: r.canonicalIngredientId,
-    createdCanonical: false,
+    createdCanonical: r.layer === "auto-new",
     linkedLineItemIds: r.group.lineItemIds,
     linkedLineItemCount: r.group.lineItemIds.length,
     status,

@@ -28,9 +28,10 @@
 
 import { prisma } from "@/lib/prisma"
 import { AUTO_CREATE_ENABLED } from "@/lib/ingredient-match-scoring"
-import { groupUnmatchedLines } from "@/lib/ingredient-auto-match-core"
+import { groupUnmatchedLines, type ResolvedGroup } from "@/lib/ingredient-auto-match-core"
 import { runLadder } from "@/lib/ingredient-auto-match-ladder"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
+import { holdPriceJumps } from "@/lib/ingredient-auto-match-price"
 
 type AutoMatchResult = {
   scanned: number
@@ -102,11 +103,40 @@ export async function autoResolveUnmatchedLines(
   result.llmCalls = ladder.llmCalls
   result.failed += ladder.failed
 
+  // Price gate: a name-chosen link that would book a price the item has
+  // never seen (a misread pack) is held as a suggestion instead. Fails safe:
+  // if the check itself errors, every link it would have checked is held.
+  let toLink = ladder.resolved
+  const suggestions = [...ladder.suggestions]
+  const holdAsSuggestion = (r: ResolvedGroup, problem: string) => {
+    if (r.layer === "auto-exact") return
+    suggestions.push({
+      group: r.group,
+      canonicalIngredientId: r.canonicalIngredientId,
+      layer: r.layer === "auto-llm" ? "suggest-llm" : "suggest-vector",
+      // The picked candidate's own similarity, as every other suggestion
+      // carries; an LLM link's topScore is the shortlist's best, not its pick's.
+      score: r.candidates?.find((c) => c.id === r.canonicalIngredientId)?.score ?? r.topScore ?? r.confidence,
+      reasoning: `Held: ${problem}`,
+      model: r.model,
+      candidates: (r.candidates ?? []).map((c) => ({ canonicalIngredientId: c.id, name: c.name, score: c.score })),
+    })
+  }
+  try {
+    const priced = await holdPriceJumps({ accountId, resolved: ladder.resolved })
+    toLink = priced.kept
+    for (const h of priced.held) holdAsSuggestion(h.resolved, h.problem)
+  } catch (e) {
+    console.warn("[ingredient-auto-match] price check failed — holding every name-chosen link:", e)
+    toLink = ladder.resolved.filter((r) => r.layer === "auto-exact")
+    for (const r of ladder.resolved) holdAsSuggestion(r, "the price check could not run.")
+  }
+
   const persisted = await persistResolvedGroups({
     accountId,
     ownerId,
-    resolved: ladder.resolved,
-    suggestions: ladder.suggestions,
+    resolved: toLink,
+    suggestions,
     shadow,
   })
   result.failed += persisted.failed

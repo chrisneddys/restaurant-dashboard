@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache"
 import { acceptClusterMatch } from "@/lib/counter/actions/ingredient-match"
+import { getAuthScope } from "@/lib/auth-scope"
+import { prisma } from "@/lib/prisma"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
+import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 
 /** The most lines one click sends: a look-alike is a handful of spellings and stores. */
 const MAX_LINES = 50
@@ -39,4 +43,64 @@ export async function linkMatcherLines(input: {
   revalidatePath("/dashboard/admin/monitoring/agents/matcher")
   revalidatePath("/m/monitoring/agents/matcher")
   return { ok: true, linked: result.backfilled }
+}
+
+/**
+ * Undo one automatic link (the Matcher's or the auto-match ladder's): the
+ * lines it linked go back to unlinked, the vendor code or store name alias it
+ * learned for that item is forgotten, the item's cost is re-derived, and the
+ * decision is marked UNDONE, which both automatic runs treat as a standing
+ * "no" for that product and item. An item the Matcher created is kept: it may
+ * already be in a recipe or a count.
+ *
+ * Tenancy: the decision, the lines and the learned rows are all filtered by
+ * the session's `accountId`.
+ */
+export async function undoAutoLink(input: {
+  decisionId: string
+}): Promise<{ ok: true; unlinked: number } | { ok: false; error: string }> {
+  if (typeof input.decisionId !== "string" || input.decisionId === "") return { ok: false, error: "Nothing to undo." }
+  const scope = await getAuthScope()
+  if (!scope) return { ok: false, error: "Sign in again." }
+  const { accountId } = scope
+
+  const d = await prisma.ingredientMatchDecision.findFirst({
+    where: { id: input.decisionId, accountId, status: "APPLIED" },
+    select: { id: true, sku: true, vendorName: true, productName: true, canonicalIngredientId: true, linkedLineItemIds: true },
+  })
+  if (!d) return { ok: false, error: "That link is already undone." }
+
+  let unlinked = 0
+  await prisma.$transaction(async (tx) => {
+    const res = await tx.invoiceLineItem.updateMany({
+      where: { id: { in: d.linkedLineItemIds }, canonicalIngredientId: d.canonicalIngredientId, invoice: { accountId } },
+      data: { canonicalIngredientId: null, matchSource: null, matchedAt: null },
+    })
+    unlinked = res.count
+    if (d.sku) {
+      await tx.ingredientSkuMatch.deleteMany({
+        where: { accountId, vendorKey: vendorMatchKey(d.vendorName), sku: d.sku, canonicalIngredientId: d.canonicalIngredientId },
+      })
+    } else {
+      // Only the stores this decision's own lines were billed to: the same
+      // name taught by hand at another store is not this decision's to forget.
+      const stores = await tx.invoiceLineItem.findMany({
+        where: { id: { in: d.linkedLineItemIds }, invoice: { accountId } },
+        select: { invoice: { select: { storeId: true } } },
+      })
+      const storeIds = [...new Set(stores.map((l) => l.invoice.storeId).filter((id): id is string => id !== null))]
+      await tx.ingredientAlias.deleteMany({
+        where: { rawName: d.productName, canonicalIngredientId: d.canonicalIngredientId, storeId: { in: storeIds }, store: { accountId } },
+      })
+    }
+    await tx.ingredientMatchDecision.update({ where: { id: d.id }, data: { status: "UNDONE" } })
+  })
+  try {
+    await recomputeCanonicalCost(d.canonicalIngredientId)
+  } catch (e) {
+    console.warn("[matcher] cost re-derive after undo failed:", e)
+  }
+  revalidatePath("/dashboard/admin/monitoring/agents/matcher")
+  revalidatePath("/m/monitoring/agents/matcher")
+  return { ok: true, unlinked }
 }
