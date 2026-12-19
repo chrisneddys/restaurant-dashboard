@@ -38,7 +38,7 @@ export interface MatcherInputs {
 export async function loadMatcherInputs(accountId: string, today: Date): Promise<MatcherInputs> {
 
   const { day, since, volumeSince } = priceMoveWindows(today)
-  const [canonicals, linked, unlinked, suggestions] = await Promise.all([
+  const [canonicals, windowLines, suggestions] = await Promise.all([
     prisma.canonicalIngredient.findMany({
       where: { accountId },
       select: {
@@ -50,17 +50,11 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
         skuMatches: { take: 1, select: { conversionFactor: true, fromUnit: true, toUnit: true } },
       },
     }),
+    // ONE read of the window's lines, split on `canonicalIngredientId` below:
+    // the linked and unlinked reads had the same filters and columns, and each
+    // dragged its own copy of the invoice join.
     prisma.invoiceLineItem.findMany({
       where: {
-        canonicalIngredientId: { not: null },
-        quantity: { not: 0 },
-        invoice: { accountId, invoiceDate: { gte: since, lte: day } },
-      },
-      select: LINE_SELECT,
-    }),
-    prisma.invoiceLineItem.findMany({
-      where: {
-        canonicalIngredientId: null,
         quantity: { not: 0 },
         invoice: { accountId, invoiceDate: { gte: since, lte: day } },
       },
@@ -71,6 +65,9 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
       select: { groupKey: true, canonicalIngredientId: true, confidence: true, layer: true },
     }),
   ])
+
+  const linked = windowLines.filter((l) => l.canonicalIngredientId !== null)
+  const unlinked = windowLines.filter((l) => l.canonicalIngredientId === null)
 
   const items: MatcherItem[] = canonicals.map((c) => {
     const m = c.skuMatches?.[0]

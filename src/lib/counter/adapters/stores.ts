@@ -319,11 +319,11 @@ const shapeFile = (
 })
 
 async function loadStores(input: StoresInput): Promise<Data> {
-  const stores = await prisma.store.findMany({
-    where: { accountId: input.accountId },
-    select: SELECT,
-    orderBy: { name: "asc" },
-  })
+  // The request's one store read (`@/lib/account-stores`): the layout's switcher
+  // already loads these rows (same account, inactive included, `name asc`), so
+  // the list reads them from that result instead of a second `Store` query
+  // with a narrower select.
+  const stores = await getAccountStoreRows(input.accountId)
   return { stores: stores.map(shape) }
 }
 

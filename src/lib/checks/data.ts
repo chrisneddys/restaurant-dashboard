@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { cellStatus, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, dayToDb, dbToDay, windowBounds, WINDOW_SELECT, type CheckKindName, type CheckWindow } from "./time"
+import { getAccountStores } from "@/lib/account-stores"
+import { DEFAULT_TEMPLATES } from "./defaults"
 import { ensureCheckSetup } from "./setup"
 import { AUTO_CLOSE_LOOKBACK_MS, autoCloseChecks, type AutoCloseCandidate } from "./close"
 import { isStepMark } from "./help"
@@ -169,21 +171,16 @@ export async function loadCheckGrid(opts: {
    */
   setup?: boolean
 }): Promise<GridStore[]> {
-  const stores = await prisma.store.findMany({
-    where: {
-      accountId: opts.accountId,
-      isActive: true,
-      ...(opts.storeIds ? { id: { in: opts.storeIds } } : {}),
-    },
-    select: { id: true, name: true, lifecycleStage: true },
-    orderBy: { name: "asc" },
-  })
+  // The request's one store read (`@/lib/account-stores`: active, by name),
+  // narrowed here, instead of a second `Store` query of this function's own.
+  const stores = (await getAccountStores(opts.accountId)).filter(
+    (s) => !opts.storeIds || opts.storeIds.includes(s.id),
+  )
   if (stores.length === 0) return []
-  if (opts.setup !== false) await Promise.all(stores.map((s) => ensureCheckSetup(s.id)))
 
   const storeIds = stores.map((s) => s.id)
   const range = { gte: dayToDb(opts.fromDay), lte: dayToDb(opts.toDay) }
-  const [templates, submissions, closures, starts, marks, pauses] = await Promise.all([
+  let [templates, submissions, closures, starts, marks, pauses] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
       select: {
@@ -231,6 +228,26 @@ export async function loadCheckGrid(opts: {
       orderBy: { pausedAt: "asc" },
     }),
   ])
+
+  // Setup runs after the reads, and only for a store still short of its code or
+  // a checklist (read it off the rows already in hand: the code from the store,
+  // the checklists from the template read). The usual load, every store set up,
+  // makes no read for it; a store that was just set up gets its templates again.
+  if (opts.setup !== false) {
+    const unfinished = stores.filter(
+      (s) => !s.checkCode || templates.filter((t) => t.storeId === s.id).length < DEFAULT_TEMPLATES.length,
+    )
+    if (unfinished.length > 0) {
+      await Promise.all(unfinished.map((s) => ensureCheckSetup(s.id)))
+      templates = await prisma.checkTemplate.findMany({
+        where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
+        select: {
+          id: true, storeId: true, kind: true, ...WINDOW_SELECT, enabled: true, createdAt: true,
+          sections: { where: { enabled: true }, select: { _count: { select: { items: true } } } },
+        },
+      })
+    }
+  }
 
   const days: string[] = []
   for (let d = opts.fromDay; d <= opts.toDay; d = addDays(d, 1)) days.push(d)

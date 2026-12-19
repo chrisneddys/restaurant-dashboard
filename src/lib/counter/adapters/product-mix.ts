@@ -1,4 +1,6 @@
+import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { batchedWindows } from "@/lib/counter/window-batch"
 import { getScopedStores } from "@/lib/account-stores"
 import { isOperational } from "@/lib/store-lifecycle"
 import { count, pct } from "@/lib/counter/format"
@@ -192,6 +194,45 @@ export interface MixData {
   emptyBecause: "no_stores" | "pre_open" | null
 }
 
+/**
+ * Orders in `[startDate, endDate]`, read in one statement with the other
+ * window this render asks for (`loadMix` reads the range and its prior
+ * window): one `COUNT(*)` per window, as `otterOrder.count` ran it, joined
+ * with `UNION ALL`. Through the account as well as the stores.
+ */
+function countOrders(accountId: string, storeIds: string[], startDate: Date, endDate: Date): Promise<number> {
+  type Bounds = [from: Date, through: Date]
+  return batchedWindows<Bounds, number>({
+    group: `mix-orders|${accountId}|${[...storeIds].sort().join(",")}`,
+    window: [startDate, endDate],
+    key: ([f, t]) => `${f.getTime()}|${t.getTime()}`,
+    loadMany: async (windows) => {
+      // One window alone: the count as it has always been read.
+      if (windows.length === 1) {
+        const [[from, through]] = windows
+        const orders = await prisma.otterOrder.count({
+          where: { storeId: { in: storeIds }, referenceTimeLocal: { gte: from, lte: through } },
+        })
+        return [[orders]]
+      }
+      const parts = windows.map(([from, through], w) => Prisma.sql`
+        SELECT ${w}::int AS "w", COUNT(*)::int AS "orders"
+        FROM "OtterOrder" o
+        JOIN "Store" s ON s."id" = o."storeId"
+        WHERE s."accountId" = ${accountId}
+          AND o."storeId" = ANY(${storeIds})
+          AND o."referenceTimeLocal" >= ${from}
+          AND o."referenceTimeLocal" <= ${through}`)
+      const rows = await prisma.$queryRaw<Array<{ w: number; orders: number }>>(
+        Prisma.join(parts, " UNION ALL "),
+      )
+      const out = windows.map(() => [0])
+      for (const r of rows) out[Number(r.w)] = [Number(r.orders) || 0]
+      return out
+    },
+  }).then((rows) => rows[0] ?? 0)
+}
+
 async function loadWindow(
   accountId: string,
   storeIds: string[],
@@ -202,12 +243,7 @@ async function loadWindow(
     // Packaging is already out (see the docblock: these are boxes, and they
     // are the biggest rows) — `item-economics.ts` never counts it as an item.
     getItemEconomics({ accountId, storeIds, startDate, endDate }),
-    prisma.otterOrder.count({
-      where: {
-        storeId: { in: storeIds },
-        referenceTimeLocal: { gte: startDate, lte: endDate },
-      },
-    }),
+    countOrders(accountId, storeIds, startDate, endDate),
   ])
 
   const units = new Map<string, Unit>()

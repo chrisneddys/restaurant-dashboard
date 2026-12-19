@@ -45,6 +45,7 @@ interface Waiter<Row> {
 interface Queue<Row> {
   waiters: Waiter<Row>[]
   load: (range: DayRange) => Promise<Row[]>
+  loadMany?: (ranges: DayRange[]) => Promise<Row[]>
   dayOf: (row: Row) => string
 }
 
@@ -114,14 +115,22 @@ function inRequest(): boolean {
  * asked for in this render. `load` must return every row whose `dayOf` is in
  * the range it is given, and nothing that depends on the range's ends beyond
  * that — then a cut of a wider read equals the narrow read.
+ *
+ * `loadMany`, when given, is the same read for several ranges at once (the
+ * rows of every day in any of them, in one query). Ranges the planner keeps
+ * apart — yesterday and the same day last week, which Analytics, Menu and
+ * every comparison ask for together — are then one round trip instead of one
+ * each, still without reading the days between them. Each caller is cut from
+ * it by its own days, exactly as from a merged read.
  */
 export function batchedDayRows<Row>(input: {
   group: string
   range: DayRange
   load: (range: DayRange) => Promise<Row[]>
+  loadMany?: (ranges: DayRange[]) => Promise<Row[]>
   dayOf: (row: Row) => string
 }): Promise<Row[]> {
-  const { group, range, load, dayOf } = input
+  const { group, range, load, loadMany, dayOf } = input
   if (range.first > range.last) return Promise.resolve([])
   if (!inRequest()) return load(range)
 
@@ -132,7 +141,7 @@ export function batchedDayRows<Row>(input: {
   const queues = queuesThisRequest()
   let queue = queues.get(group) as Queue<Row> | undefined
   if (!queue) {
-    const fresh: Queue<Row> = { waiters: [], load, dayOf }
+    const fresh: Queue<Row> = { waiters: [], load, loadMany, dayOf }
     queue = fresh
     queues.set(group, fresh as Queue<unknown>)
     setTimeout(() => {
@@ -147,14 +156,22 @@ export function batchedDayRows<Row>(input: {
 }
 
 function flush<Row>(group: string, queue: Queue<Row>): void {
-  const { waiters, load, dayOf } = queue
+  const { waiters, load, loadMany, dayOf } = queue
   const reads = readsThisRequest()
   const list = reads.get(group) ?? []
   reads.set(group, list)
-  for (const plan of planReads(waiters.map((w) => w.range))) {
+  const plans = planReads(waiters.map((w) => w.range))
+  // Several separate spans and a loader that reads them together: one query
+  // for all of them. Each span is still registered on its own, so a later
+  // caller inside any one of them is cut from this read.
+  const together =
+    loadMany && plans.length > 1
+      ? Promise.resolve().then(() => loadMany(plans.map((p) => p.read)))
+      : null
+  for (const plan of plans) {
     // Through a promise, so a loader that throws synchronously still rejects
     // its callers instead of leaving them waiting.
-    const rows = Promise.resolve().then(() => load(plan.read))
+    const rows = together ?? Promise.resolve().then(() => load(plan.read))
     const entry = { range: plan.read, rows: rows as Promise<unknown[]> }
     list.push(entry)
     // A failed read is dropped so a later caller in the render reads again.

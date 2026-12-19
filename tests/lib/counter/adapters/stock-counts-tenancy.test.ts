@@ -118,3 +118,32 @@ describe("stock-counts list · model-state scope", () => {
     expect(where.storeId).toEqual({ in: ["store_a", "store_b"] })
   })
 })
+
+describe("stock-counts list · store reads", () => {
+  it("makes one Store read, names each count's store from it, and asks no `store` relation", async () => {
+    vi.clearAllMocks()
+    asMock(prisma.store.findMany).mockResolvedValue([
+      { id: "store_a", name: "Chris N Eddys - Hollywood" },
+      { id: "store_b", name: "Chris N Eddys - Van Nuys" },
+    ])
+    asMock(prisma.stockCount.findMany).mockResolvedValue([
+      {
+        id: "c1", storeId: "store_b", status: "COMPLETED", startedAt: new Date("2026-12-01T10:00:00Z"),
+        countedAt: new Date("2026-12-01T10:00:00Z"), completedAt: new Date("2026-12-01T11:00:00Z"),
+        countedByUser: null, countedByCrewMember: null, lines: [],
+      },
+    ])
+    asMock(prisma.ingredientModelState.count).mockResolvedValue(0)
+    const sections = getStockCountsSectionPromises({
+      accountId: "acct_ours",
+      storeId: null,
+      range: { start: new Date(0), end: new Date() },
+    })
+    const table = await sections.sessions
+    expect(JSON.stringify(table)).toContain("Van Nuys")
+    expect(asMock(prisma.store.findMany)).toHaveBeenCalledTimes(1)
+    expect(asMock(prisma.store.findMany).mock.calls[0][0].where).toEqual({ accountId: "acct_ours" })
+    expect(JSON.stringify(asMock(prisma.stockCount.findMany).mock.calls[0][0].select)).not.toContain('"store":')
+  })
+})
+

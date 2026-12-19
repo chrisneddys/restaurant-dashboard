@@ -117,15 +117,22 @@ async function loadLaborCostFor(
   // @/lib/counter/day-batch. A chat tool's `ctx.prisma` reads on its own.
   const shared = db === prisma
   const storeKey = [...storeIds].sort().join(",")
-  const readDaily = (r: { gte: Date; lte: Date }) =>
+  // One range, or several read together (`loadMany`: a day and the same day
+  // last week are one query, not two): the days of any of them.
+  type Bounds = { gte: Date; lte: Date }
+  const onDays = (r: Bounds | Bounds[]) => {
+    const { date: _whole, ...rest } = where
+    return Array.isArray(r) ? { ...rest, OR: r.map((date) => ({ date })) } : { ...rest, date: r }
+  }
+  const readDaily = (r: Bounds | Bounds[]) =>
     db.harriDailyLabor.findMany({
-      where: { ...where, date: r },
+      where: onDays(r),
       select: { storeId: true, date: true, actualCost: true },
     })
-  const readPositions = (r: { gte: Date; lte: Date }) =>
+  const readPositions = (r: Bounds | Bounds[]) =>
     db.harriPositionDaily.groupBy({
       by: ["storeId", "date"],
-      where: { ...where, date: r },
+      where: onDays(r),
       _sum: { totalLabor: true },
     })
   const wide = (r: DayRange) => ({ gte: dayStart(r.first), lte: dayStart(r.last) })
@@ -137,6 +144,7 @@ async function loadLaborCostFor(
           group: `labor-daily|${accountId}|${storeKey}`,
           range: dayRange,
           load: (r) => readDaily(wide(r)),
+          loadMany: (rs) => readDaily(rs.map(wide)),
           dayOf: (row) => isoDay(row.date),
         })
       : readDaily(range),
@@ -145,6 +153,7 @@ async function loadLaborCostFor(
           group: `labor-positions|${accountId}|${storeKey}`,
           range: dayRange,
           load: (r) => readPositions(wide(r)),
+          loadMany: (rs) => readPositions(rs.map(wide)),
           dayOf: (row) => isoDay(row.date),
         })
       : readPositions(range),

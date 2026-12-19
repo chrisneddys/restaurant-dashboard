@@ -10,6 +10,7 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
 // 4. Tenancy: every read carries the account. No stores is an empty section.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { countedByFixtures } from "../../../helpers/counted-by"
 import { itemFlow, onHand, THROWN_OUT_REASONS, type ItemFlowInput } from "@/lib/counter/item-flow"
 import type { LoadedItemFlow } from "@/lib/counter/adapters/item-flow"
 
@@ -18,6 +19,8 @@ vi.mock("@/lib/prisma", () => ({
     store: { findMany: vi.fn() },
     countItem: { findMany: vi.fn() },
     stockCount: { findMany: vi.fn() },
+    crewMember: { findMany: vi.fn() },
+    user: { findMany: vi.fn() },
     inventoryAdjustment: { findMany: vi.fn(), findFirst: vi.fn() },
     otterDailySummary: { findMany: vi.fn() },
   },
@@ -71,7 +74,10 @@ beforeEach(() => {
   asMock(prisma.store.findMany).mockImplementation(async () => stores)
   // "a" sits at two stops: one item on the list. "nounit" cannot be entered, so it is not on it.
   asMock(prisma.countItem.findMany).mockResolvedValue([item("a"), item("a"), item("b"), item("c"), item("nounit", null)])
-  asMock(prisma.stockCount.findMany).mockImplementation(async (args: { where: { status: string } }) => (args.where.status === "IN_PROGRESS" ? open : finished))
+  const fx = countedByFixtures()
+  asMock(prisma.stockCount.findMany).mockImplementation(async (args: { where: { status: string } }) => (args.where.status === "IN_PROGRESS" ? open : fx.idForm(finished as Array<Record<string, unknown>>)))
+  asMock(prisma.crewMember.findMany).mockImplementation(async () => fx.crewRows())
+  asMock(prisma.user.findMany).mockImplementation(async () => fx.userRows())
   asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([])
   asMock(prisma.inventoryAdjustment.findFirst).mockResolvedValue(null)
   asMock(prisma.otterDailySummary.findMany).mockResolvedValue([])

@@ -1,6 +1,7 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { batchedDayRows } from "@/lib/counter/day-batch"
 import { loadItemMappings } from "./store-inventory-context"
 import {
   loadRecipeGraph,
@@ -230,35 +231,79 @@ export type ForecastRow = {
 }
 
 /**
+ * A forecast row with the band and reconciliation columns as well: what
+ * Decisions' food-cost forecast reads (`getFoodCostForecast`). Every read of
+ * this table here selects these, so that forecast's week (always inside
+ * run-out's fortnight on Decisions) is cut from run-out's read instead of
+ * being a second read of the same stores and days.
+ */
+export type ForecastRowWithBands = ForecastRow & {
+  p10: number | null
+  p90: number | null
+  reconciledQty: number | null
+  reconciledAt: Date | null
+}
+
+const MENU_FORECAST_DAY_MS = 86_400_000
+
+/**
  * The stores' menu item forecast dated `[start, end)` (UTC days), filtered
  * by the account as well as the stores.
  *
  * Every store's forecast for a window in one read per render: run-out asks
  * store by store, and each store read this table for its own id.
- * `batchedStoreRows` gives each call only its own stores' rows. Exported so
- * a caller that knows the window only later (draft orders starts it the day
- * after today once today's sales are in) can start the read with the page
+ * `batchedStoreRows` gives each call only its own stores' rows; then
+ * `batchedDayRows` gives a window inside one already read (the food-cost
+ * forecast's week inside run-out's fortnight) its days of that read. Exported
+ * so a caller that knows the window only later (draft orders starts it the
+ * day after today once today's sales are in) can start the read with the page
  * and hand it in as `known.forecastRows`, over a span that holds the window.
+ *
+ * `forecastDate` is a `@db.Date`, which Postgres compares by the bound's UTC
+ * day, so `gte: start, lt: end` keeps exactly the UTC days
+ * `[day(start), day(end) - 1]`; that is the range handed to the day batcher.
  */
-export function readForecastRows(accountId: string, storeIds: string[], start: Date, end: Date): Promise<ForecastRow[]> {
+export function readForecastRows(
+  accountId: string,
+  storeIds: string[],
+  start: Date,
+  end: Date,
+): Promise<ForecastRowWithBands[]> {
+  const first = start.toISOString().slice(0, 10)
+  const endDay = Date.parse(`${end.toISOString().slice(0, 10)}T00:00:00.000Z`)
+  const last = new Date(endDay - MENU_FORECAST_DAY_MS).toISOString().slice(0, 10)
+  if (first > last) return Promise.resolve([])
   return batchedStoreRows({
-    group: `forecast-depletion|${accountId}|${start.toISOString()}|${end.toISOString()}`,
+    group: `forecast-depletion|${accountId}|${first}|${last}`,
     storeIds,
     storeOf: (r) => r.storeId,
     load: (ids: string[]) =>
-      prisma.forecastMenuItem.findMany({
-        where: {
-          storeId: { in: ids },
-          store: { accountId },
-          forecastDate: { gte: start, lt: end },
-        },
-        select: {
-          storeId: true,
-          otterItemSkuId: true,
-          forecastDate: true,
-          predictedQty: true,
-          generatedAt: true,
-        },
+      batchedDayRows({
+        group: `forecast-menu-days|${accountId}|${[...ids].sort().join(",")}`,
+        range: { first, last },
+        dayOf: (r: ForecastRowWithBands) => r.forecastDate.toISOString().slice(0, 10),
+        load: (r) =>
+          prisma.forecastMenuItem.findMany({
+            where: {
+              storeId: { in: ids },
+              store: { accountId },
+              forecastDate: {
+                gte: new Date(`${r.first}T00:00:00.000Z`),
+                lte: new Date(`${r.last}T00:00:00.000Z`),
+              },
+            },
+            select: {
+              storeId: true,
+              otterItemSkuId: true,
+              forecastDate: true,
+              predictedQty: true,
+              generatedAt: true,
+              p10: true,
+              p90: true,
+              reconciledQty: true,
+              reconciledAt: true,
+            },
+          }),
       }),
   })
 }

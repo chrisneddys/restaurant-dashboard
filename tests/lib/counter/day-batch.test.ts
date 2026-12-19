@@ -76,3 +76,46 @@ describe("batchedDayRows", () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("batchedDayRows with loadMany", () => {
+  const rows = [
+    { day: "2026-11-12", v: 1 },
+    { day: "2026-11-15", v: 2 },
+    { day: "2026-11-19", v: 3 },
+  ]
+  const inAny = (ranges: DayRange[]) =>
+    rows.filter((x) => ranges.some((g) => x.day >= g.first && x.day <= g.last))
+
+  it("reads ranges kept apart in one call, each caller cut to its own days", async () => {
+    const load = vi.fn(async (range: DayRange) => inAny([range]))
+    const loadMany = vi.fn(async (ranges: DayRange[]) => inAny(ranges))
+    const ask = (range: DayRange) =>
+      batchedDayRows({ group: "many1", range, load, loadMany, dayOf: (x) => x.day })
+
+    // Yesterday and the same day last week: never one 8-day read, but one call.
+    const [today, lastWeek] = await Promise.all([ask(r("2026-11-19", "2026-11-19")), ask(r("2026-11-12", "2026-11-12"))])
+    expect(load).not.toHaveBeenCalled()
+    expect(loadMany).toHaveBeenCalledTimes(1)
+    expect(loadMany.mock.calls[0][0]).toEqual([r("2026-11-12", "2026-11-12"), r("2026-11-19", "2026-11-19")])
+    expect(today).toEqual([{ day: "2026-11-19", v: 3 }])
+    expect(lastWeek).toEqual([{ day: "2026-11-12", v: 1 }])
+    // Not the day between them.
+    expect([...today, ...lastWeek].some((x) => x.day === "2026-11-15")).toBe(false)
+
+    // A later caller inside either range is cut from that read.
+    const again = await ask(r("2026-11-12", "2026-11-12"))
+    expect(again).toEqual([{ day: "2026-11-12", v: 1 }])
+    expect(loadMany).toHaveBeenCalledTimes(1)
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it("uses load, not loadMany, when the ranges merge into one read", async () => {
+    const load = vi.fn(async (range: DayRange) => inAny([range]))
+    const loadMany = vi.fn(async (ranges: DayRange[]) => inAny(ranges))
+    const ask = (range: DayRange) =>
+      batchedDayRows({ group: "many2", range, load, loadMany, dayOf: (x) => x.day })
+    await Promise.all([ask(r("2026-11-12", "2026-11-19")), ask(r("2026-11-15", "2026-11-19"))])
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(loadMany).not.toHaveBeenCalled()
+  })
+})

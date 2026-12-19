@@ -70,6 +70,13 @@ async function main() {
     )
     console.log(JSON.stringify(result, null, 2))
     console.log(`[otter.orders.sync] completed in ${((Date.now() - started) / 1000).toFixed(1)}s`)
+
+    // Keep the order reads index-only (see src/lib/order-tables-vacuum.ts).
+    // Only after a run that wrote rows: a skipped or empty run changed nothing.
+    if (!("skipped" in result) && result.ordersCreated + result.ordersUpdated + result.detailsFetched > 0) {
+      const { vacuumOrderTables } = await import("../src/lib/order-tables-vacuum")
+      await vacuumOrderTables(prisma)
+    }
   } finally {
     await prisma.$disconnect()
   }

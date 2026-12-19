@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { JobStatus, type Prisma } from "@/generated/prisma/client"
-import { loadCheckGrid } from "./data"
+import { loadCheckGrid, type GridStore } from "./data"
 import { setChecksQuietUntil } from "./quiet"
 import {
   addDays,
@@ -69,6 +69,14 @@ export async function recordCheckAlerts(opts: {
   accountIds?: string[]
   now: Date
   days?: number
+  /**
+   * The account's grid the caller already read (Store checks > Today reads
+   * eight days for its page), for `accountId` only. Its cells are cut to
+   * this run's days, which is what a fresh `loadCheckGrid` over them returns:
+   * a cell's status depends on its own day alone. Saves the page reading
+   * every check table twice per view.
+   */
+  grid?: GridStore[]
 }): Promise<{
   created: number
 }> {
@@ -85,7 +93,10 @@ export async function recordCheckAlerts(opts: {
   // findUnique per store per day.
   const pending: PendingAlert[] = []
   for (const account of accounts) {
-    const grid = await loadCheckGrid({ accountId: account.id, fromDay, toDay, now: opts.now })
+    const grid =
+      opts.grid && opts.accountId === account.id
+        ? opts.grid.map((s) => ({ ...s, cells: s.cells.filter((c) => c.day >= fromDay && c.day <= toDay) }))
+        : await loadCheckGrid({ accountId: account.id, fromDay, toDay, now: opts.now })
     for (const store of grid) {
       const byDay = new Map<string, Problem[]>()
       for (const cell of store.cells) {

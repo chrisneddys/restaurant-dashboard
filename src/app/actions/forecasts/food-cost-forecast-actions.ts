@@ -13,7 +13,7 @@ import { startOfDayLocal as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 // food cost %, plus pessimistic / optimistic % bounds derived from the
 // p10/p90 spread on each input.
 
-import { prisma } from "@/lib/prisma"
+import { readForecastRows } from "@/lib/inventory/forecast-depletion"
 import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { loadItemMappings } from "@/lib/inventory/store-inventory-context"
 import { computeRecipeCost } from "@/lib/recipe-cost"
@@ -96,23 +96,11 @@ export async function getFoodCostForecast(input: {
       storeIds,
       range: daysFromTo(dayStart, dayEnd),
     }),
-    prisma.forecastMenuItem.findMany({
-      where: {
-        storeId: { in: storeIds },
-        forecastDate: { gte: dayStart, lt: dayEnd },
-      },
-      select: {
-        storeId: true,
-        otterItemSkuId: true,
-        forecastDate: true,
-        predictedQty: true,
-        p10: true,
-        p90: true,
-        generatedAt: true,
-        reconciledQty: true,
-        reconciledAt: true,
-      },
-    }),
+    // The menu item forecast run-out reads for the fortnight from today, with
+    // its band and reconciliation columns: on Decisions this week sits inside
+    // that read, so it is cut from it rather than read again. Account-filtered
+    // as well as by store. See `readForecastRows`.
+    readForecastRows(user.accountId, storeIds, dayStart, dayEnd),
     // The stores' menu item -> recipe links, read once per render with every
     // other caller's (run-out's on-hand and forecast read the same rows).
     loadItemMappings(user.accountId, storeIds),

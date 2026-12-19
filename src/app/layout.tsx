@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { APPLE_STARTUP_IMAGES } from "@/lib/apple-startup-images"
 import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from "next/font/google"
 import { CounterThemeProvider, themeNoFlashScript } from "@/components/counter/theme-provider"
+import { instantRevealScript } from "@/lib/streaming/instant-reveal"
 import { Toaster } from "sonner"
 import { ClientErrorListener } from "@/components/telemetry/client-error-listener"
 import "./globals.css"
@@ -46,6 +47,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Before any React script: streamed sections show the frame they arrive. */}
+        <script dangerouslySetInnerHTML={{ __html: instantRevealScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeNoFlashScript }} />
       </head>
       <body className={`${dmSans.variable} ${jetbrainsMono.variable} ${bricolage.variable} ${dmSans.className}`}>

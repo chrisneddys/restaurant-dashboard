@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { shortStoreName } from "@/lib/checks/names"
 import { count, money, titleCase, unitCost } from "@/lib/counter/format"
 import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
@@ -257,11 +258,12 @@ interface Data {
 async function loadCounts(input: StockCountsInput): Promise<Data> {
   const { accountId, storeId, range } = input
 
-  const stores = await prisma.store.findMany({
-    where: { accountId, ...(storeId ? { id: storeId } : {}) },
-    select: { id: true },
-  })
+  // The request's one store read (`@/lib/account-stores`: every store of the
+  // account, inactive too, as this always counted), narrowed to the picked
+  // store. It also names the stores, so the counts need no `store` relation read.
+  const stores = (await getAccountStoreRows(accountId)).filter((s) => !storeId || s.id === storeId)
   const storeIds = stores.map((s) => s.id)
+  const storeNameOf = new Map(stores.map((s) => [s.id, s.name]))
 
   const [counts, modelStateRows] = await Promise.all([
     storeIds.length === 0
@@ -275,7 +277,6 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
             startedAt: true,
             countedAt: true,
             completedAt: true,
-            store: { select: { name: true } },
             countedByUser: { select: { name: true, email: true } },
             countedByCrewMember: { select: { firstName: true, lastName: true } },
             lines: {
@@ -332,7 +333,7 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
     return {
       id: c.id,
       storeId: c.storeId,
-      store: c.store?.name ? shortStoreName(c.store.name) : "—",
+      store: storeNameOf.get(c.storeId) ? shortStoreName(storeNameOf.get(c.storeId)!) : "—",
       status: c.status,
       by: (c.countedByCrewMember ? shortName(c.countedByCrewMember.firstName, c.countedByCrewMember.lastName) : null) ?? c.countedByUser?.name ?? c.countedByUser?.email ?? "—",
       startedAt: c.startedAt,
