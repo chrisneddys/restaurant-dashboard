@@ -113,7 +113,7 @@ jobs:
               # Its own Monday cron, like the other Monday-only crons here, lands
               # 13-20 hours late (#399), so the ticker asks; the cron stays as backup.
               if [ "$(date -u +%u)" -eq 1 ] && { [ "$h" -eq 16 ] || [ "$h" -eq 17 ]; }; then
-                pending="$pending inventory-email.yml"
+                pending="$pending inventory-email.yml price-watch-email.yml"
               fi
               # The nightly jobs, bunched so the database wakes once for them
               # instead of once each at scattered hours (2026-11-29, Neon

@@ -257,6 +257,7 @@ export const CONNECTIONS: readonly Connection[] = [
       opt("EMAIL_FROM"),
       opt("PRICE_ALERT_EMAIL"),
       opt("INVENTORY_EMAIL_TO"),
+      opt("PRICE_WATCH_EMAIL_TO"),
     ],
   },
 
@@ -274,6 +275,7 @@ export const CONNECTIONS: readonly Connection[] = [
       opt("CHAT_ROUTING_MODEL"),
       opt("CHAT_CLASSIFIER_MODEL"),
       opt("CHAT_TITLE_MODEL"),
+      opt("PRICE_WATCH_RESEARCH_MODEL"),
       opt("CHAT_REASONING_EFFORT"),
       opt("CHAT_DAILY_BUDGET_USD"),
     ],
