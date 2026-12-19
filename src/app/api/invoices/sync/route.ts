@@ -997,7 +997,7 @@ async function runSync(
           accountId,
           status: { in: ["APPROVED", "MATCHED"] },
           storeId: { not: null },
-          attachmentName: { contains: "OpCo" },
+          attachmentName: { contains: "OpCo", mode: "insensitive" },
         },
         select: { attachmentName: true, storeId: true, status: true },
       })
@@ -1046,8 +1046,10 @@ async function runSync(
           storeNameOf,
         )
       : ({ kind: "none" } as const)
+    // A store learned from history that is no longer active is not a store
+    // to book into.
     const match =
-      accountCheck.kind === "use-account"
+      accountCheck.kind === "use-account" && stores.some((s) => s.id === accountCheck.storeId)
         ? { storeId: accountCheck.storeId, confidence: 1 }
         : addressMatch
 
