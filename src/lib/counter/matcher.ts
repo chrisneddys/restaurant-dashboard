@@ -250,6 +250,12 @@ export interface LineGroup {
   spend: number
   /** The ladder's key for this group's spelling, to find its suggestion. */
   ladderKeys: string[]
+  /**
+   * Set on a new product only: the best name agreement it reached with any
+   * item (0 when nothing shares a word). The automatic run creates an item
+   * only when this is low, so "close but not sure" never becomes a duplicate.
+   */
+  bestScore?: number
 }
 
 /** True for a delivery fee, fuel surcharge, deposit or tax line. */
@@ -472,10 +478,14 @@ export function proposeMatches(input: {
     const tokens = nameTokens(g.name)
     const suggested = g.ladderKeys.map((k) => suggestionByKey.get(k)).find((s) => s !== undefined)
     const scored: Array<{ id: string; score: number; suggested: boolean }> = []
+    // The closest any item comes by words alone, a vetoed one included: a
+    // 5x5 tomato is still a near relative of the 5x6 one, not a new product.
+    let nearest = 0
     for (const [id, docs] of spellings) {
       const item = itemById.get(id)!
-      if (conflict(g.name, item.name)) continue
       const text = Math.max(0, ...docs.map((d) => nameScore(tokens, d, weights)))
+      nearest = Math.max(nearest, text)
+      if (conflict(g.name, item.name)) continue
       if (text === 0) continue
       const hit = suggested?.canonicalIngredientId === id
       const boosted = Math.min(1, text + (hit && text >= MATCH_MIN - SUGGESTION_BONUS ? SUGGESTION_BONUS : 0))
@@ -486,7 +496,7 @@ export function proposeMatches(input: {
     const best = scored[0]
     const runnerUp = scored[1]?.score ?? 0
     if (!best || best.score < MATCH_MIN || best.score - runnerUp < MATCH_MARGIN) {
-      newProducts.push(g)
+      newProducts.push({ ...g, bestScore: Math.max(nearest, best?.score ?? 0) })
       continue
     }
     const item = itemById.get(best.id)!
@@ -740,6 +750,8 @@ const HOW: Record<string, string> = {
   "auto-exact": "automatically, exact name",
   "auto-vector": "automatically, by likeness",
   "auto-llm": "automatically, checked by the model",
+  "auto-matcher": "automatically, by the Matcher",
+  "auto-new": "automatically, as a new item",
 }
 
 function packText(l: MatcherLine): string {

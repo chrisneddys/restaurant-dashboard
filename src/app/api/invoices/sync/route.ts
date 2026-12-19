@@ -23,6 +23,7 @@ import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
+import { runMatcherAgent } from "@/lib/matcher-run"
 import { resolveAutoMatchMode } from "@/lib/ingredient-auto-match-core"
 import { bustTags } from "@/lib/cache/cached"
 import { recentSuccessSkip, withJobRun } from "@/lib/monitoring/job-run"
@@ -509,6 +510,19 @@ async function runIngredientMatching(
     } catch (err) {
       finished = false
       logger.error("Ingredient auto-match failed:", err)
+    }
+
+    // ─── Phase 5c: the Matcher agent ───
+    // Only when matching is live: links the Matcher's sure look-alikes and
+    // makes items for products never bought before (matcher-run.ts). Never
+    // throws; what it leaves stays on the Matcher page.
+    if (autoMatchMode === "on") {
+      const run = await runMatcherAgent({ accountId, ownerId: userId })
+      logger.info(
+        `[invoice-sync] matcher: linked ${run.linkedProducts} products (${run.linkedLines} lines), ` +
+        `created ${run.createdItems} items (${run.createdLines} lines), ${run.leftForYou} left for the owner, ` +
+        `${run.statements.length} statement(s) saved as invoices, ${run.failed} failed`
+      )
     }
   }
 

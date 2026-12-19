@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({
     recipeIngredient: { findMany: vi.fn() },
     stockCountLine: { findMany: vi.fn(), count: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
+    invoice: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
@@ -362,13 +363,14 @@ describe("matcher adapter · tenancy and query count", () => {
       return linkedFixture()
     })
     asMock(prisma.ingredientMatchDecision.findMany).mockResolvedValue([])
+    asMock(prisma.invoice.findMany).mockResolvedValue([])
     asMock(prisma.recipeIngredient.findMany).mockResolvedValue([{ recipe: { itemName: "Cleaning kit" } }])
     asMock(prisma.stockCountLine.findMany).mockResolvedValue([
       { qtyInRecipeUnit: 300, stockCount: { countedAt: day("2026-12-10"), store: { name: "Chris N Eddys - Van Nuys" } } },
     ])
   })
 
-  it("filters every read by the account and makes seven of them", async () => {
+  it("filters every read by the account and makes nine of them", async () => {
     const s = getMatcherSectionPromises({ accountId: "acct_ours", itemId: "liner", today: TODAY })
     const [head, shelf, dive] = await Promise.all([s.head, s.shelf, s.dive])
     expect(head.status).toBe("ready")
@@ -381,8 +383,10 @@ describe("matcher adapter · tenancy and query count", () => {
       ...asMock(prisma.ingredientMatchDecision.findMany).mock.calls,
       ...asMock(prisma.recipeIngredient.findMany).mock.calls,
       ...asMock(prisma.stockCountLine.findMany).mock.calls,
+      ...asMock(prisma.invoice.findMany).mock.calls,
     ]
-    expect(calls).toHaveLength(7)
+    // Seven for the shelf and dive, plus the automatic links list and the statement check.
+    expect(calls).toHaveLength(9)
     for (const [args] of calls) {
       const w = JSON.stringify(args.where)
       expect(w).toContain('"accountId":"acct_ours"')

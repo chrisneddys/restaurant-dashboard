@@ -24,21 +24,7 @@ import {
   type MatcherLine,
 } from "@/lib/counter/matcher"
 import type { ResolvedGroup } from "@/lib/ingredient-auto-match-core"
-
-const LINE_SELECT = {
-  id: true,
-  canonicalIngredientId: true,
-  sku: true,
-  productName: true,
-  quantity: true,
-  unit: true,
-  packSize: true,
-  unitSize: true,
-  unitSizeUom: true,
-  unitPrice: true,
-  extendedPrice: true,
-  invoice: { select: { invoiceDate: true, vendorName: true, storeId: true } },
-} as const
+import { LINE_SELECT } from "@/lib/matcher-load"
 
 export type PriceHold = { resolved: ResolvedGroup; problem: string }
 

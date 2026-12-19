@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
 import { mapReady, empty, type SectionData } from "@/lib/counter/section-data"
 import { priceMoveWindows } from "@/lib/counter/price-move"
-import { namesConflict } from "@/lib/product-name-conflict"
+import { LINE_SELECT, loadMatcherInputs } from "@/lib/matcher-load"
+import { findStatementInvoices } from "@/lib/matcher-run"
 import { money } from "@/lib/counter/format"
 import {
   CANDIDATE_DAYS,
@@ -10,7 +11,6 @@ import {
   answerOf,
   buildDive,
   buildShelf,
-  proposeMatches,
   summaryOf,
   type DiveData,
   type MatcherItem,
@@ -64,6 +64,10 @@ export interface MatcherShelf {
 
 export interface MatcherLeftovers {
   newProducts: Array<{ key: string; vendor: string; name: string; lines: number; spend: string }>
+  /** What the Matcher and the auto-match did by themselves, newest first, each with Undo. */
+  autoLinks: Array<{ id: string; product: string; vendor: string; item: string; made: boolean; lines: number; when: string }>
+  /** Invoices that are really statements (every line an invoice number). */
+  statements: Array<{ id: string; vendor: string; number: string; total: string }>
   summary: MatcherSummary
 }
 
@@ -74,22 +78,18 @@ export interface MatcherSections {
   leftovers: SectionData<MatcherLeftovers>
 }
 
-const LINE_SELECT = {
-  id: true,
-  canonicalIngredientId: true,
-  sku: true,
-  productName: true,
-  quantity: true,
-  unit: true,
-  packSize: true,
-  unitSize: true,
-  unitSizeUom: true,
-  unitPrice: true,
-  extendedPrice: true,
-  invoice: { select: { invoiceDate: true, vendorName: true, storeId: true } },
-} as const
 
 interface ShelfData {
+  autoLinks: Array<{
+    id: string
+    layer: string
+    vendorName: string
+    productName: string
+    linkedLineItemCount: number
+    createdAt: Date
+    canonicalIngredient: { name: string }
+  }>
+  statements: Awaited<ReturnType<typeof findStatementInvoices>>
   items: MatcherItem[]
   linked: MatcherLine[]
   unlinked: MatcherLine[]
@@ -99,61 +99,31 @@ interface ShelfData {
   day: Date
 }
 
+/** How many automatic links the page lists, newest first. */
+const AUTO_LINKS_SHOWN = 12
+
 async function loadShelf(accountId: string, today: Date): Promise<ShelfData> {
-  const { day, since, volumeSince } = priceMoveWindows(today)
-  const [canonicals, linked, unlinked, suggestions] = await Promise.all([
-    prisma.canonicalIngredient.findMany({
-      where: { accountId },
+  const [{ items, linked, unlinked, proposals, day }, autoLinks] = await Promise.all([
+    loadMatcherInputs(accountId, today),
+    prisma.ingredientMatchDecision.findMany({
+      where: { accountId, status: "APPLIED", canonicalIngredient: { accountId } },
+      orderBy: { createdAt: "desc" },
+      take: AUTO_LINKS_SHOWN,
       select: {
         id: true,
-        name: true,
-        category: true,
-        recipeUnit: true,
-        // The conversion booked costs apply: the first learned match, as in `loadPriceMovesUncached`.
-        skuMatches: { take: 1, select: { conversionFactor: true, fromUnit: true, toUnit: true } },
+        layer: true,
+        vendorName: true,
+        productName: true,
+        linkedLineItemCount: true,
+        createdAt: true,
+        canonicalIngredient: { select: { name: true } },
       },
-    }),
-    prisma.invoiceLineItem.findMany({
-      where: {
-        canonicalIngredientId: { not: null },
-        quantity: { not: 0 },
-        invoice: { accountId, invoiceDate: { gte: since, lte: day } },
-      },
-      select: LINE_SELECT,
-    }),
-    prisma.invoiceLineItem.findMany({
-      where: {
-        canonicalIngredientId: null,
-        quantity: { not: 0 },
-        invoice: { accountId, invoiceDate: { gte: since, lte: day } },
-      },
-      select: LINE_SELECT,
-    }),
-    prisma.ingredientMatchDecision.findMany({
-      where: { accountId, status: "SUGGESTED", canonicalIngredient: { accountId } },
-      select: { groupKey: true, canonicalIngredientId: true, confidence: true, layer: true },
     }),
   ])
-
-  const items: MatcherItem[] = canonicals.map((c) => {
-    const m = c.skuMatches?.[0]
-    return {
-      id: c.id,
-      name: c.name,
-      category: c.category,
-      recipeUnit: c.recipeUnit,
-      conversion: m ? { conversionFactor: m.conversionFactor, fromUnit: m.fromUnit, toUnit: m.toUnit } : undefined,
-    }
-  })
-  const proposals = proposeMatches({
-    items,
-    linked,
-    unlinked,
-    suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
-    volumeSince,
-    conflict: namesConflict,
-  })
+  const statements = await findStatementInvoices(accountId, unlinked.map((l) => l.id))
   return {
+    autoLinks,
+    statements,
     items,
     linked,
     unlinked,
@@ -248,6 +218,16 @@ function leftoversOf(d: ShelfData): MatcherLeftovers {
       lines: g.lines.length,
       spend: money(g.spend, { cents: true }),
     })),
+    autoLinks: d.autoLinks.map((a) => ({
+      id: a.id,
+      product: a.productName,
+      vendor: a.vendorName,
+      item: a.canonicalIngredient.name,
+      made: a.layer === "auto-new",
+      lines: a.linkedLineItemCount,
+      when: a.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" }),
+    })),
+    statements: d.statements.map((st) => ({ id: st.id, vendor: st.vendor, number: st.number, total: money(st.total, { cents: true }) })),
   }
 }
 

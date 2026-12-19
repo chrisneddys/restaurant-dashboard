@@ -213,7 +213,7 @@ function decisionData(accountId: string, r: ResolvedGroup, status: "APPLIED" | "
     model: r.model,
     ...(r.candidates ? { candidates: r.candidates } : {}),
     canonicalIngredientId: r.canonicalIngredientId,
-    createdCanonical: false,
+    createdCanonical: r.layer === "auto-new",
     linkedLineItemIds: r.group.lineItemIds,
     linkedLineItemCount: r.group.lineItemIds.length,
     status,

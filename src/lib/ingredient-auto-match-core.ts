@@ -108,7 +108,14 @@ export function resolveAutoMatchMode(raw: string | undefined): AutoMatchMode {
   }
 }
 
-export type Layer = "auto-exact" | "auto-vector" | "auto-llm"
+export type Layer =
+  | "auto-exact"
+  | "auto-vector"
+  | "auto-llm"
+  /** The Matcher's own run linked it (word agreement + price + a second signal). */
+  | "auto-matcher"
+  /** The Matcher's own run made a new item for a product never bought before. */
+  | "auto-new"
 
 /** One group the ladder decided to link, before write-back. Shared between
  * the retrieval phase (ingredient-auto-match-ladder.ts, which produces
