@@ -2,7 +2,11 @@
  * The weekly price email: which prices make it, the one-page cut, the words,
  * and the look-up's refusal of anything it cannot point at.
  */
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// The look-up module records its AI usage through Prisma; nothing here calls it.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
 import type { PriceMove } from "@/lib/counter/price-move"
 import {
   DROP_LINES, FULL_CARDS, SHORT_LINES, headlineWords, netWords, onePage, pctWords, pickPriceWatch, priceWatchEmail,
