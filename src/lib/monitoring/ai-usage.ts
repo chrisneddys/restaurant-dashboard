@@ -29,6 +29,9 @@ export const PRICING_PER_MTOK = {
   "gpt-4o-mini":      { in: 0.15, cachedIn: 0.075, out: 0.60 },
   "gemini-2.5-flash": { in: 0.30, cachedIn: 0.075, out: 2.50 },
   "gpt-5.4-nano":     { in: 0.20, cachedIn: 0.02,  out: 1.25 },
+  // The weekly price email's web look-up (2026-12-19,
+  // https://developers.openai.com/api/docs/models/gpt-5-mini "Quick comparison").
+  "gpt-5.4-mini":     { in: 0.75, cachedIn: 0.075, out: 4.50 },
   "gpt-5-mini":       { in: 0.25, cachedIn: 0.025, out: 2.00 },
   // Embeddings are billed on input only (2026-12-15,
   // https://developers.openai.com/api/docs/models/text-embedding-3-small).
