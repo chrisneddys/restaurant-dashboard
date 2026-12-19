@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma"
 import { cache } from "react"
 import { cached } from "@/lib/cache/cached"
 import { DECISIONS_TTL, decisionsVersion, savedDecisionsKey } from "@/lib/cache/closed-range"
-import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
+import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { resolveStoreContext } from "@/app/actions/forecasts/_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
 import {
@@ -35,7 +35,7 @@ import {
 } from "@/lib/counter/week-plan"
 import { mergeAttributions, type Attribution } from "@/lib/decisions/attribution"
 import { parseAttribution } from "@/lib/decisions/attribution"
-import { loadRunOut, type RunOut } from "@/lib/counter/run-out"
+import { loadRunOut, readRunOutForecastRows, type RunOut } from "@/lib/counter/run-out"
 import { slugOf } from "@/lib/counter/adapters/menu-item"
 import {
   classify,
@@ -909,37 +909,10 @@ async function loadSettledDays(
  * and counting one alongside its own day would double the day.
  */
 function readForecastDays(storeIds: string[], start: Date, end: Date, accountId: string) {
-  const last = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return batchedDayRows({
-    group: `decisions-forecast-days|${accountId}|${[...storeIds].sort().join(",")}`,
-    range: { first: utcDay(start), last: utcDay(last) },
-    load: (r) =>
-      prisma.forecastDailyRevenue.findMany({
-        where: {
-          storeId: { in: storeIds },
-          store: { accountId },
-          hourBucket: 0,
-          forecastDate: { gte: dayStart(r.first), lte: dayStart(r.last) },
-        },
-        select: {
-          storeId: true,
-          forecastDate: true,
-          generatedAt: true,
-          predictedRevenue: true,
-          actualRevenue: true,
-          p10: true,
-          p90: true,
-          attribution: true,
-          reconciledRevenue: true,
-          reconciledP10: true,
-          reconciledP90: true,
-          reconciledAt: true,
-          modelVersion: true,
-          reconciliationMethod: true,
-        },
-      }),
-    dayOf: (row) => utcDay(row.forecastDate),
-  })
+  // The forward revenue forecast reads the same table for the same stores
+  // over the fortnight from today; this span overlaps it, so both go through
+  // one batcher and the render reads the joined span once.
+  return readRevenueForecastDays({ accountId, storeIds, range: daysFromTo(start, end) })
 }
 
 /**
@@ -1854,13 +1827,16 @@ async function loadPlanMenu(
   const end = new Date(thisMonday)
   end.setUTCDate(end.getUTCDate() + 14)
   try {
-    const rows = await prisma.forecastMenuItem.findMany({
-      where: {
-        storeId: { in: storeIds },
-        store: { accountId },
-        forecastDate: { gte: asOf, lt: end },
-      },
-      select: { storeId: true, otterItemSkuId: true, forecastDate: true, predictedQty: true, generatedAt: true },
+    // Cut from run-out's read of the same stores (asOf's day + 14 days, which
+    // always holds [asOf, end): `end` is at most 14 days after asOf's Monday),
+    // instead of a second read of the same table on the same page. A
+    // `@db.Date` column compares by its UTC day, so these are the days the
+    // `gte: asOf, lt: end` filter kept.
+    const fromDay = ymdUTC(asOf)
+    const endDay = ymdUTC(end)
+    const rows = (await readRunOutForecastRows(accountId, storeIds, asOf)).filter((r) => {
+      const d = ymdUTC(r.forecastDate)
+      return d >= fromDay && d < endDay
     })
     const best = new Map<string, (typeof rows)[number]>()
     for (const r of rows) {

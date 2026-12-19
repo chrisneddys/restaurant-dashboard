@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { PACKAGING_CATEGORY } from "@/lib/counter/food-cost-scope"
 import { utcDay } from "@/lib/counter/day-batch"
+import { batchedWindows } from "@/lib/counter/window-batch"
 import { blendedMargin } from "@/lib/counter/blended-margin"
 import {
   DEAL_THRESHOLD,
@@ -494,6 +495,65 @@ interface EconomicsGroupRow {
   rows: number
 }
 
+/** The UTC calendar days, inclusive, one economics read covers. */
+interface EconomicsWindow {
+  first: string
+  last: string
+}
+
+/**
+ * The grouped `DailyCogsItem` read for each window, in one statement: one
+ * `SELECT` per window (unchanged from the single-window query, tagged with
+ * its position), `UNION ALL`, and the one total order below applied within
+ * each window. Returns one row list per window, in `windows` order.
+ */
+async function readEconomicsGroups(
+  db: ItemEconomicsDb,
+  accountId: string,
+  storeIds: string[],
+  itemName: string | undefined,
+  windows: EconomicsWindow[],
+): Promise<EconomicsGroupRow[][]> {
+  const select = (w: EconomicsWindow, tag: Prisma.Sql) => Prisma.sql`
+      SELECT ${tag}d."storeId" AS "storeId",
+             d."itemName" AS "itemName",
+             d."category" AS "category",
+             d."recipeId" AS "recipeId",
+             d."status"::text AS "status",
+             d."partialCost" AS "partialCost",
+             d."costSource" AS "costSource",
+             SUM(d."qtySold"::numeric)::text AS "qtySold",
+             SUM(d."salesRevenue"::numeric)::text AS "salesRevenue",
+             SUM(d."lineCost"::numeric)::text AS "lineCost",
+             COUNT(*)::int AS "rows"
+      FROM "DailyCogsItem" d
+      JOIN "Store" s ON s."id" = d."storeId"
+      WHERE d."storeId" = ANY(${storeIds}::text[])
+        AND s."accountId" = ${accountId}
+        AND d."date" >= ${w.first}::date
+        AND d."date" <= ${w.last}::date
+        ${itemName !== undefined ? Prisma.sql`AND d."itemName" = ${itemName}` : Prisma.empty}
+      GROUP BY d."storeId", d."itemName", d."category", d."recipeId", d."status",
+               d."partialCost", d."costSource"`
+  if (windows.length === 1) {
+    // One window: the query exactly as it has always been.
+    const rows = await db.$queryRaw<EconomicsGroupRow[]>(Prisma.sql`${select(windows[0], Prisma.empty)}
+      ORDER BY d."storeId" COLLATE "C", d."itemName" COLLATE "C", d."category" COLLATE "C",
+               d."recipeId" COLLATE "C" NULLS LAST, d."status"::text COLLATE "C",
+               d."partialCost", d."costSource" COLLATE "C" NULLS LAST`)
+    return [rows]
+  }
+  const parts = windows.map((w, i) => select(w, Prisma.sql`${i}::int AS "w", `))
+  const rows = await db.$queryRaw<Array<EconomicsGroupRow & { w: number }>>(Prisma.sql`
+    SELECT * FROM (${Prisma.join(parts, " UNION ALL ")}) u
+    ORDER BY u."w", u."storeId" COLLATE "C", u."itemName" COLLATE "C", u."category" COLLATE "C",
+             u."recipeId" COLLATE "C" NULLS LAST, u."status" COLLATE "C",
+             u."partialCost", u."costSource" COLLATE "C" NULLS LAST`)
+  const out = windows.map((): EconomicsGroupRow[] => [])
+  for (const { w, ...row } of rows) out[Number(w)]?.push(row)
+  return out
+}
+
 /**
  * Load and fold. `startDate`/`endDate` bound both `DailyCogsItem.date` and the
  * order feed's `referenceTimeLocal`, so pass an `endDate` at the end of the
@@ -540,31 +600,19 @@ export async function getItemEconomics(input: {
     return { items: new Map(), menu: menuMargin([]), packagingCost: 0, discounts: new Map() }
   }
 
+  const window: EconomicsWindow = { first: utcDay(startDate), last: utcDay(endDate) }
   const [grouped, discounts] = await Promise.all([
-    db.$queryRaw<EconomicsGroupRow[]>(Prisma.sql`
-      SELECT d."storeId" AS "storeId",
-             d."itemName" AS "itemName",
-             d."category" AS "category",
-             d."recipeId" AS "recipeId",
-             d."status"::text AS "status",
-             d."partialCost" AS "partialCost",
-             d."costSource" AS "costSource",
-             SUM(d."qtySold"::numeric)::text AS "qtySold",
-             SUM(d."salesRevenue"::numeric)::text AS "salesRevenue",
-             SUM(d."lineCost"::numeric)::text AS "lineCost",
-             COUNT(*)::int AS "rows"
-      FROM "DailyCogsItem" d
-      JOIN "Store" s ON s."id" = d."storeId"
-      WHERE d."storeId" = ANY(${storeIds}::text[])
-        AND s."accountId" = ${accountId}
-        AND d."date" >= ${utcDay(startDate)}::date
-        AND d."date" <= ${utcDay(endDate)}::date
-        ${itemName !== undefined ? Prisma.sql`AND d."itemName" = ${itemName}` : Prisma.empty}
-      GROUP BY d."storeId", d."itemName", d."category", d."recipeId", d."status",
-               d."partialCost", d."costSource"
-      ORDER BY d."storeId" COLLATE "C", d."itemName" COLLATE "C", d."category" COLLATE "C",
-               d."recipeId" COLLATE "C" NULLS LAST, d."status"::text COLLATE "C",
-               d."partialCost", d."costSource" COLLATE "C" NULLS LAST`),
+    // On the app's client, read with every other window of these stores asked
+    // for in this render (the range and its comparison on Menu and Product
+    // mix): one statement, each window's part exactly the query it was.
+    db === prisma
+      ? batchedWindows({
+          group: `item-econ|${accountId}|${[...storeIds].sort().join(",")}|${itemName ?? ""}`,
+          window,
+          key: (w) => `${w.first}|${w.last}`,
+          loadMany: (ws) => readEconomicsGroups(prisma, accountId, storeIds, itemName, ws),
+        })
+      : readEconomicsGroups(db, accountId, storeIds, itemName, [window]).then((all) => all[0] ?? []),
     getItemDiscounts({ accountId, storeIds, startDate, endDate, itemName, db }),
   ])
 

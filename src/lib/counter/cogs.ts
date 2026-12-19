@@ -567,22 +567,20 @@ export async function loadUnpostedInvoices(input: {
     ...(storeId ? { storeId } : {}),
   }
 
-  const [agg, oldest] = await Promise.all([
-    prisma.invoice.aggregate({
-      where,
-      _count: { _all: true },
-      _sum: { totalAmount: true },
-    }),
-    prisma.invoice.findFirst({
-      where: { ...where, invoiceDate: { not: null } },
-      orderBy: { invoiceDate: "asc" },
-      select: { invoiceDate: true },
-    }),
-  ])
+  // One aggregate: the count, the total and the oldest invoice date. The
+  // oldest was its own `findFirst` (`invoiceDate: { not: null }`, ascending);
+  // `MIN` skips nulls and is null when no row has a date, which is the same
+  // answer from the same rows in one round trip.
+  const agg = await prisma.invoice.aggregate({
+    where,
+    _count: { _all: true },
+    _sum: { totalAmount: true },
+    _min: { invoiceDate: true },
+  })
 
   return {
     count: agg._count._all,
     total: agg._sum.totalAmount ?? 0,
-    oldest: oldest?.invoiceDate ?? null,
+    oldest: agg._min.invoiceDate ?? null,
   }
 }

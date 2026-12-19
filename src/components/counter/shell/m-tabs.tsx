@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink } from "./intent-link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { activePhoneTab, PHONE_TABS, type PhoneTab } from "@/lib/counter/phone-tabs"
 import { scopeQuery } from "@/lib/counter/url-state"
@@ -92,8 +92,8 @@ function MTab({ tab, on, qs }: { tab: PhoneTab; on: boolean; qs: string }) {
   // and what a screen reader hears come from the same attribute. Ask is an
   // ordinary tab, marked the same way when it is the page.
   return (
-    <Link className="mtab" href={href} aria-current={on ? "page" : undefined}>
+    <IntentLink className="mtab" href={href} aria-current={on ? "page" : undefined}>
       <span>{tab.label}</span>
-    </Link>
+    </IntentLink>
   )
 }

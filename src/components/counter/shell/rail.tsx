@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link, { useLinkStatus } from "next/link"
+import { IntentLink } from "./intent-link"
 import { signOut } from "next-auth/react"
 import { LogOut } from "lucide-react"
 import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
@@ -103,7 +104,7 @@ function RailLink({
   const Icon = NAV_ICONS[item.icon]
   const settleThis = useCallback(() => onSettle(item.id), [onSettle, item.id])
   return (
-    <Link
+    <IntentLink
       href={scope ? `${item.href}?${scope}` : item.href}
       aria-current={active ? "page" : undefined}
       className="navbtn"
@@ -119,7 +120,7 @@ function RailLink({
       {item.id === "ask" ? <span className="kb">⌘K</span> : null}
       {badge !== undefined ? <NeedsYouBadge count={badge} /> : null}
       <RailLinkPending onSettle={settleThis} />
-    </Link>
+    </IntentLink>
   )
 }
 

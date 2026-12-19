@@ -48,6 +48,8 @@ const revenue = [...S, "x1"].flatMap((storeId, si) =>
       reconciledP90: null,
       reconciledAt: d % 3 === 0 ? new Date(Date.UTC(2026, 11, 9)) : null,
       attribution: d % 2 === 0 ? { base: d, groups: [] } : null,
+      actualRevenue: d < 2 ? 990 + d : null,
+      reconciliationMethod: d % 3 === 0 ? "mintrace" : null,
     })),
   ).flat(),
 )
@@ -146,6 +148,27 @@ describe("readRevenueForecastDays", () => {
     // Through JSON as a saved payload would carry them.
     together.forEach((rows, i) => expect(JSON.parse(JSON.stringify(byKey(rows)))).toEqual(JSON.parse(JSON.stringify(byKey(alone[i]!)))))
     expect(alone[4]!.length).toBe(3 * 7 * 2)
+  })
+
+  it("the Decisions week strip's closed days and provenance share the fortnight's read", async () => {
+    // `readForecastDays` (decisions.ts) asks for this week, Monday to Sunday,
+    // and for last week for the plan; the revenue forecast asks for the
+    // fortnight from today. Before, the week was its own read of the same rows.
+    const week = { accountId: "a1", storeIds: S, range: daysFromTo(day(-2), day(5)) }
+    const lastWeek = { accountId: "a1", storeIds: S, range: daysFromTo(day(-2), day(0)) }
+    const fortnight = { accountId: "a1", storeIds: S, range: daysFromTo(day(0), day(14)) }
+    const asks = [week, lastWeek, fortnight]
+    const alone = await Promise.all(asks.map((a) => readRevenueForecastDays(a)))
+    expect(calls).toHaveLength(asks.length)
+    calls.length = 0
+    render.on = true
+    const together = await Promise.all(asks.map((a) => readRevenueForecastDays(a)))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.where).toMatchObject({ forecastDate: { gte: day(-2), lte: day(13) } })
+    together.forEach((rows, i) => expect(byKey(rows)).toEqual(byKey(alone[i]!)))
+    // The columns only the week strip reads come back on every row.
+    expect(together[0]!.some((r) => r.actualRevenue === 990)).toBe(true)
+    expect(together[0]!.some((r) => r.reconciliationMethod === "mintrace")).toBe(true)
   })
 
   it("filters by the account: another account's store reads nothing", async () => {

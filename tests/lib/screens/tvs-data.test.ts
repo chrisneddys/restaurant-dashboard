@@ -6,6 +6,7 @@ const { prisma, session, pingTvs } = vi.hoisted(() => ({
   prisma: {
     screen: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(async (_a: unknown) => ({ id: "s1" })) },
     screenMedia: { findMany: vi.fn(async () => []) },
+    screenSlide: { findMany: vi.fn(async (_a: unknown) => [] as unknown[]) },
     screenEvent: { findMany: vi.fn() },
   },
 }))
@@ -24,7 +25,7 @@ import { identifyScreen, updateTvNow } from "@/lib/counter/actions/screens"
 import { PLAYER_VERSION } from "@/lib/screens/limits"
 
 const row = (id: string, tokenHash: string, device: string | null) => ({
-  id, name: id, storeId: "st1", device, lastSeenAt: null, tokenHash, playlist: null, times: [],
+  id, name: id, storeId: "st1", device, lastSeenAt: null, tokenHash, playlistId: null, times: [],
 })
 
 beforeEach(() => {
@@ -62,6 +63,29 @@ describe("what the TVs tab shows", () => {
   it("the latest player is the deployed one; the latest app is the newest any TV reports", async () => {
     const d = await loadScreens("acc1")
     expect(d.latest).toEqual({ player: PLAYER_VERSION, app: "3.3.0" })
+  })
+})
+
+describe("slides", () => {
+  it("reads every playlist's slides in one account-scoped read and hands each screen and window its own", async () => {
+    prisma.screen.findMany.mockResolvedValue([
+      { ...row("Left", "aaaaaaaaaaaa1111", null), playlistId: "p1", times: [{ id: "t1", name: "Lunch", days: 127, startMinute: 600, endMinute: 840, playlistId: "p2" }] },
+      { ...row("Right", "bbbbbbbbbbbb2222", null), playlistId: "p1" },
+      row("Middle", "cccccccccccc3333", null),
+    ])
+    prisma.screenSlide.findMany.mockResolvedValue([
+      { playlistId: "p1", mediaId: "m1", seconds: 10 },
+      { playlistId: "p1", mediaId: "m2", seconds: 8 },
+      { playlistId: "p2", mediaId: "m3", seconds: 10 },
+    ])
+    const d = await loadScreens("acc1")
+    expect(prisma.screenSlide.findMany).toHaveBeenCalledTimes(1)
+    expect(prisma.screenSlide.findMany.mock.calls[0][0]).toMatchObject({ where: { playlistId: { in: ["p1", "p2"] }, playlist: { accountId: "acc1" } } })
+    const left = d.screens.find((s) => s.name === "Left")!
+    expect(left.slides).toEqual([{ mediaId: "m1", seconds: 10 }, { mediaId: "m2", seconds: 8 }])
+    expect(left.times[0].slides).toEqual([{ mediaId: "m3", seconds: 10 }])
+    expect(d.screens.find((s) => s.name === "Right")!.slides).toHaveLength(2)
+    expect(d.screens.find((s) => s.name === "Middle")!.slides).toEqual([])
   })
 })
 

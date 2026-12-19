@@ -71,8 +71,6 @@ const HISTORY_SHOWN = 5
 
 export type ScreensSections = { screens: SectionData<ScreensData> }
 
-const SLIDES = { orderBy: { position: "asc" }, select: { mediaId: true, seconds: true } } as const
-
 export async function loadScreens(accountId: string): Promise<ScreensData> {
   const [stores, screens, media, updates] = await Promise.all([
     getAccountStores(accountId),
@@ -86,10 +84,13 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
         device: true,
         lastSeenAt: true,
         tokenHash: true,
-        playlist: { select: { slides: SLIDES } },
+        // The playlist ids only; the slides of every playlist come from the one read below.
+        // (Nesting `playlist.slides` here made Prisma run a playlist read and a slide
+        // read for the screens, and the same pair again for their time windows.)
+        playlistId: true,
         times: {
           orderBy: { createdAt: "asc" },
-          select: { id: true, name: true, days: true, startMinute: true, endMinute: true, playlist: { select: { slides: SLIDES } } },
+          select: { id: true, name: true, days: true, startMinute: true, endMinute: true, playlistId: true },
         },
       },
     }),
@@ -106,6 +107,22 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       select: { tv: true, at: true, device: true },
     }),
   ])
+  const playlistIds = [...new Set(screens.flatMap((s) => [s.playlistId, ...s.times.map((t) => t.playlistId)]).filter((id): id is string => !!id))]
+  const slideRows = playlistIds.length
+    ? await prisma.screenSlide.findMany({
+        where: { playlistId: { in: playlistIds }, playlist: { accountId } },
+        orderBy: [{ playlistId: "asc" }, { position: "asc" }],
+        select: { playlistId: true, mediaId: true, seconds: true },
+      })
+    : []
+  const slidesOf = new Map<string, SlideRow[]>()
+  for (const r of slideRows) {
+    const list = slidesOf.get(r.playlistId) ?? []
+    list.push({ mediaId: r.mediaId, seconds: r.seconds })
+    slidesOf.set(r.playlistId, list)
+  }
+  const slidesFor = (playlistId: string | null): SlideRow[] => (playlistId ? (slidesOf.get(playlistId) ?? []) : [])
+
   const historyOf = new Map<string, ScreenRow["history"]>()
   for (const e of updates) {
     const list = historyOf.get(e.tv) ?? []
@@ -131,8 +148,8 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
   const minute = local.getUTCHours() * 60 + local.getUTCMinutes()
   const used = new Map<string, number>()
   const rows = screens.map((s): ScreenRow => {
-    const slides = s.playlist?.slides ?? []
-    const times = s.times.map((t) => ({ id: t.id, name: t.name, days: t.days, start: t.startMinute, end: t.endMinute, slides: t.playlist.slides }))
+    const slides = slidesFor(s.playlistId)
+    const times = s.times.map((t) => ({ id: t.id, name: t.name, days: t.days, start: t.startMinute, end: t.endMinute, slides: slidesFor(t.playlistId) }))
     for (const m of new Set([slides, ...times.map((t) => t.slides)].flat().map((x) => x.mediaId))) used.set(m, (used.get(m) ?? 0) + 1)
     return {
       id: s.id,

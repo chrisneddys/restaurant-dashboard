@@ -30,7 +30,7 @@ import {
 import type { UnmappedMenuItem } from "@/types/cogs"
 import { CogsStatus, Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
-import { batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
+import { batchedDayRows, dayStart, utcDay, type DayRange } from "@/lib/counter/day-batch"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
 import {
   loadLaborCost,
@@ -335,6 +335,9 @@ const pnlFixedExpensesCached = cache(async (storeIdsKey: string) =>
   }),
 )
 
+/** A batched day range as the `gte`/`lte` bounds of a `@db.Date` filter. */
+const dayBounds = (r: DayRange) => ({ gte: dayStart(r.first), lte: dayStart(r.last) })
+
 /**
  * The two row reads every statement starts from, as functions of the stores
  * and bounds only, so `getAllStoresPnL` and the lean readers below read the
@@ -349,9 +352,13 @@ const pnlFixedExpensesCached = cache(async (storeIdsKey: string) =>
  * whole days can be cut from a shared read. See @/lib/counter/day-batch.
  */
 function loadSummaryRows(accountId: string, storeIds: string[], start: Date, end: Date) {
-  const read = (r: { gte: Date; lte: Date }) =>
+  const read = (r: { gte: Date; lte: Date } | Array<{ gte: Date; lte: Date }>) =>
     prisma.otterDailySummary.findMany({
-      where: { storeId: { in: storeIds }, store: { accountId }, date: r },
+      where: {
+        storeId: { in: storeIds },
+        store: { accountId },
+        ...(Array.isArray(r) ? { OR: r.map((date) => ({ date })) } : { date: r }),
+      },
       select: {
         storeId: true,
         date: true,
@@ -373,15 +380,21 @@ function loadSummaryRows(accountId: string, storeIds: string[], start: Date, end
   return batchedDayRows({
     group: `pnl-summaries|${[...storeIds].sort().join(",")}`,
     range: { first: utcDay(start), last: utcDay(end) },
-    load: (r) => read({ gte: dayStart(r.first), lte: dayStart(r.last) }),
+    load: (r) => read(dayBounds(r)),
+    loadMany: (rs) => read(rs.map(dayBounds)),
     dayOf: (row) => utcDay(row.date),
   })
 }
 
 function loadCogsRows(accountId: string, storeIds: string[], start: Date, end: Date) {
-  const read = (r: { gte: Date; lte: Date }) =>
+  const read = (r: { gte: Date; lte: Date } | Array<{ gte: Date; lte: Date }>) =>
     prisma.dailyCogsItem.findMany({
-      where: { storeId: { in: storeIds }, store: { accountId }, date: r, ...FOOD_COST_ROWS },
+      where: {
+        storeId: { in: storeIds },
+        store: { accountId },
+        ...(Array.isArray(r) ? { OR: r.map((date) => ({ date })) } : { date: r }),
+        ...FOOD_COST_ROWS,
+      },
       select: {
         storeId: true,
         date: true,
@@ -399,7 +412,8 @@ function loadCogsRows(accountId: string, storeIds: string[], start: Date, end: D
   return batchedDayRows({
     group: `pnl-cogs|${[...storeIds].sort().join(",")}`,
     range: { first: utcDay(start), last: utcDay(end) },
-    load: (r) => read({ gte: dayStart(r.first), lte: dayStart(r.last) }),
+    load: (r) => read(dayBounds(r)),
+    loadMany: (rs) => read(rs.map(dayBounds)),
     dayOf: (row) => utcDay(row.date),
   })
 }
@@ -485,7 +499,12 @@ export function loadDailyFoodCost(
   end: Date,
   db: Pick<PrismaClient, "$queryRaw"> = prisma,
 ): Promise<DailyFoodCost[]> {
-  const read = async (r: { first: string; last: string }): Promise<DailyFoodCost[]> => {
+  const read = async (ranges: DayRange[]): Promise<DailyFoodCost[]> => {
+    // One range, or several read together (`loadMany`): the days of any of them.
+    const days = Prisma.join(
+      ranges.map((r) => Prisma.sql`(d."date" >= ${r.first}::date AND d."date" <= ${r.last}::date)`),
+      " OR ",
+    )
     const rows = await db.$queryRaw<Array<{ storeId: string; day: string; cost: string }>>(Prisma.sql`
       SELECT d."storeId" AS "storeId",
              to_char(d."date", 'YYYY-MM-DD') AS "day",
@@ -494,8 +513,7 @@ export function loadDailyFoodCost(
       JOIN "Store" s ON s."id" = d."storeId"
       WHERE d."storeId" = ANY(${storeIds}::text[])
         AND s."accountId" = ${accountId}
-        AND d."date" >= ${r.first}::date
-        AND d."date" <= ${r.last}::date
+        AND (${days})
         AND d."status" <> 'UNMAPPED'
         ${PACKAGING_IN_FOOD_COST ? Prisma.empty : Prisma.sql`AND d."category" <> ${PACKAGING_CATEGORY}`}
       GROUP BY d."storeId", d."date"
@@ -505,7 +523,8 @@ export function loadDailyFoodCost(
   return batchedDayRows({
     group: `pnl-food-cost|${accountId}|${[...storeIds].sort().join(",")}`,
     range: { first: utcDay(start), last: utcDay(end) },
-    load: read,
+    load: (r) => read([r]),
+    loadMany: read,
     dayOf: (row) => row.day,
   })
 }
@@ -801,26 +820,15 @@ export async function getAllStoresPnL(input: {
     // rows each range's own read returns. A range that does not start at UTC
     // midnight reads on its own, as before, because only whole days can be
     // cut from a shared read. See @/lib/counter/day-batch.
-    const wholeDays = overallStart.getTime() === dayStart(utcDay(overallStart)).getTime()
-    const days = { first: utcDay(overallStart), last: utcDay(overallEnd) }
-    const storeKey = [...storeIds].sort().join(",")
 
     // ONE grouped OtterOrder read for every store's commission — see
     // `@/lib/counter/commission`. Cached on its own key, and inside this
-    // rollup's cache too.
-    const readFees = (startDate: Date, endDate: Date) =>
-      loadOrderFeeGroups({ accountId, storeIds, startDate, endDate })
-
+    // rollup's cache too. The fee read is always by whole days (it floors
+    // its bounds), so it is shared by day whatever the range's start: with
+    // this rollup's other ranges and with the channel mix's on the same page.
     const [allSummaries, allFeeGroups, allCogsRows, allFixedExpenses, laborCost, foodCost] = await Promise.all([
       loadSummaryRows(accountId, storeIds, overallStart, overallEnd),
-      wholeDays
-        ? batchedDayRows({
-            group: `pnl-fees|${accountId}|${storeKey}`,
-            range: days,
-            load: (r) => readFees(dayStart(r.first), dayStart(r.last)),
-            dayOf: (g) => g.day,
-          })
-        : readFees(overallStart, overallEnd),
+      loadOrderFeeGroups({ accountId, storeIds, startDate: overallStart, endDate: overallEnd }),
       loadCogsRows(accountId, storeIds, overallStart, overallEnd),
       pnlFixedExpensesCached(storeIds.join(",")),
       // Labor dollars, batched across stores through the same `loadLaborCost`

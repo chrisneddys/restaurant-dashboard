@@ -113,6 +113,23 @@ interface RunOutInput {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
+/**
+ * The menu item forecast run-out works from: the stores' rows dated
+ * `asOf`'s UTC day to `RUN_OUT_HORIZON_DAYS` later. Exported so Decisions'
+ * "What will sell" (today to the end of next week, always inside this window)
+ * reads the same call and cuts its days from it: `readForecastRows` shares one
+ * read per render for one window, so the two sections are one query.
+ */
+export function readRunOutForecastRows(accountId: string, storeIds: string[], asOf: Date) {
+  const forecastStart = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate()))
+  return readForecastRows(
+    accountId,
+    storeIds,
+    forecastStart,
+    new Date(forecastStart.getTime() + RUN_OUT_HORIZON_DAYS * MS_PER_DAY),
+  )
+}
+
 export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   const empty: RunOut = {
     rows: [],
@@ -128,13 +145,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   // stores' item links and every store's shelf start with the ingredients
   // instead of after them, and the forecast is worked out from what they
   // read (`known`), so its own ingredient and link reads are not made again.
-  const forecastStart = new Date(Date.UTC(input.asOf.getUTCFullYear(), input.asOf.getUTCMonth(), input.asOf.getUTCDate()))
-  const forecastRows = readForecastRows(
-    input.accountId,
-    input.storeIds,
-    forecastStart,
-    new Date(forecastStart.getTime() + RUN_OUT_HORIZON_DAYS * MS_PER_DAY),
-  )
+  const forecastRows = readRunOutForecastRows(input.accountId, input.storeIds, input.asOf)
   const [ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
     prisma.canonicalIngredient.findMany({
       where: { accountId: input.accountId },

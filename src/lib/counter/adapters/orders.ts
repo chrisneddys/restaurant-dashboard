@@ -1586,6 +1586,10 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
     const lines = flattenOrderLines(order)
     const itemLines = lines.filter((l) => !l.modifier)
     const subLines = lines.filter((l) => l.modifier)
+    // Modifiers are matched by sku only. An order with no modifier sku (no
+    // modifiers, or none carrying a sku) would send a read that matches
+    // nothing by construction (Prisma sends `1=0`), so it is skipped.
+    const subSkus = subLines.map((l) => l.skuId).filter(isSku)
 
     const [itemMappings, subMappings, costByRecipe] = await Promise.all([
       // BOTH halves of the nullable-sku fallback are asked for in ONE
@@ -1601,10 +1605,12 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
         },
         select: { skuId: true, otterItemName: true, recipeId: true },
       }),
-      prisma.otterSubItemMapping.findMany({
-        where: { storeId, skuId: { in: subLines.map((l) => l.skuId).filter(isSku) } },
-        select: { skuId: true, recipeId: true },
-      }),
+      subSkus.length === 0
+        ? []
+        : prisma.otterSubItemMapping.findMany({
+            where: { storeId, skuId: { in: subSkus } },
+            select: { skuId: true, recipeId: true },
+          }),
       batchRecipeCosts(accountId),
     ])
 

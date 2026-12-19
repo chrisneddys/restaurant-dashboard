@@ -70,6 +70,7 @@ const REVENUE_DAY_SELECT = {
   storeId: true,
   forecastDate: true,
   predictedRevenue: true,
+  actualRevenue: true,
   p10: true,
   p90: true,
   modelVersion: true,
@@ -80,6 +81,7 @@ const REVENUE_DAY_SELECT = {
   reconciledP90: true,
   reconciledAt: true,
   attribution: true,
+  reconciliationMethod: true,
 } satisfies Prisma.ForecastDailyRevenueSelect
 
 export type RevenueDayRow = Prisma.ForecastDailyRevenueGetPayload<{ select: typeof REVENUE_DAY_SELECT }>
@@ -87,7 +89,11 @@ export type RevenueDayRow = Prisma.ForecastDailyRevenueGetPayload<{ select: type
 /**
  * The stores' whole-day revenue forecast rows (`hourBucket` 0) on `range`,
  * every generation: the union of the columns the revenue, labor and food-cost
- * forecasts each selected.
+ * forecasts each selected, and the Decisions week strip's closed days and
+ * provenance (`actualRevenue`, `reconciliationMethod`; `readForecastDays` in
+ * `decisions.ts`). That strip's span (this week, or last week for the plan)
+ * overlaps the fortnight ahead the revenue forecast reads, so the two are one
+ * read of the joined span instead of one each.
  */
 export function readRevenueForecastDays(input: {
   accountId: string

@@ -178,7 +178,7 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
-  const [recipes, costs, addedRecently, economics, partialDays, modifierUses] = await Promise.all([
+  const [recipes, costs, economics, partialDays, modifierUses] = await Promise.all([
     prisma.recipe.findMany({
       where: { accountId },
       select: {
@@ -187,6 +187,8 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
         category: true,
         isSellable: true,
         isConfirmed: true,
+        // `addedRecently` is counted off these rows below, not by a second `Recipe` query.
+        createdAt: true,
         _count: { select: { ingredients: true } },
       },
       orderBy: { itemName: "asc" },
@@ -195,7 +197,6 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
     // take 6.1 seconds because each opens its own memo and re-prices every
     // shared component; this takes 0.8 and returns the same numbers.
     batchRecipeCosts(accountId),
-    prisma.recipe.count({ where: { accountId, createdAt: { gte: d30 } } }),
     // Sold, collected, booked cost and margin — the shared definition.
     getItemEconomics({ accountId, storeIds, startDate, endDate }),
     // Bound to the page's range (2026-11-20 audit): it read every row ever
@@ -216,6 +217,7 @@ async function loadRecipes(input: RecipesInput): Promise<RecipeData> {
     loadAddOnUses(storeIds, startDate, endDate),
   ])
 
+  const addedRecently = recipes.filter((r) => r.createdAt >= d30).length
   const usesById = modifierUses.byRecipe
   const unmappedModifierUses = modifierUses.unmapped
 

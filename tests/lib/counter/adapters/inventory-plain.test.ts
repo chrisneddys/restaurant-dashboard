@@ -5,11 +5,21 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { countedByFixtures } from "../../../helpers/counted-by"
+
 const db = vi.hoisted(() => ({
   stockCount: { findMany: vi.fn() },
   stockCountLine: { groupBy: vi.fn(), findFirst: vi.fn() },
 }))
-vi.mock("@/lib/prisma", () => ({ prisma: db }))
+const names = vi.hoisted(() => ({ fx: null as null | ReturnType<typeof import("../../../helpers/counted-by").countedByFixtures> }))
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    ...db,
+    stockCount: { findMany: async (...a: unknown[]) => names.fx!.idForm(await (db.stockCount.findMany as (...x: unknown[]) => Promise<Array<Record<string, unknown>>>)(...a)) },
+    crewMember: { findMany: async () => names.fx!.crewRows() },
+    user: { findMany: async () => names.fx!.userRows() },
+  },
+}))
 const stores = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/account-stores", () => ({ getAccountStores: stores }))
 const list = vi.hoisted(() => vi.fn())
@@ -30,6 +40,11 @@ vi.mock("@/lib/counter/adapters/inventory-home", () => ({
     return v
   },
   loadWeekBoard: vi.fn(),
+  countedByNames: async () => {
+    const crew = new Map(names.fx!.crewRows().map((c) => [c.id, c]))
+    const users = new Map(names.fx!.userRows().map((u) => [u.id, u]))
+    return { crew: (id: string | null) => (id ? (crew.get(id) ?? null) : null), user: (id: string) => users.get(id) ?? null }
+  },
 }))
 
 import { finishedOf, loadFinished, loadItemDetail, loadLatestBoard, loadStoreHistory, loadStoreWeek } from "@/lib/counter/adapters/inventory-plain"
@@ -43,6 +58,9 @@ const row = (id: string, storeId: string, o: { countedAt: string; startedAt: str
 
 beforeEach(() => {
   vi.clearAllMocks()
+  names.fx = countedByFixtures()
+  // The names are read beside the counts, so the fixtures' names are known up front.
+  names.fx.idForm([{ countedByCrewMember: null, countedByUser: { name: "Owner" } }])
 })
 
 describe("when an inventory was really done", () => {
