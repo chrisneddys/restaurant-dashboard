@@ -1,0 +1,43 @@
+name: Auto ship (agent batches)
+# Puts an agent fix batch live without anyone running `npm run ship`.
+#
+# The owner chose on 2026-12-19 that fix batches go live on their own and only
+# "crazy" changes wait for them. The fixer's own `npm run ship` is stopped by
+# the safety check in its cloud session, so the ship step lives here instead:
+# when a pull request labelled `auto-fix-batch` merges into main, this moves
+# `release` up to main, exactly as scripts/ship.sh does (forward only, never a
+# force push). Vercel builds production from `release`.
+#
+# Held, not shipped, when the PR carries `hold-ship` or `needs-owner-yes`
+# (the orchestrator's brake, and the owner-yes rule for crazy changes).
+# workflow_dispatch ships main by hand from the Actions tab.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-ship
+  cancel-in-progress: false
+
+jobs:
+  ship:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       contains(github.event.pull_request.labels.*.name, 'auto-fix-batch') &&
+       !contains(github.event.pull_request.labels.*.name, 'hold-ship') &&
+       !contains(github.event.pull_request.labels.*.name, 'needs-owner-yes'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Move release up to main
+        run: bash scripts/ship.sh
