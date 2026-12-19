@@ -21,7 +21,13 @@ import type { Research, WatchItem } from "@/lib/price-watch/email"
  * the call itself.
  */
 
-export const RESEARCH_MODEL = process.env.PRICE_WATCH_RESEARCH_MODEL ?? "gpt-5-mini"
+/**
+ * gpt-5.4-mini: lists web_search and structured outputs among its features
+ * (developers.openai.com/api/docs/models/gpt-5.4-mini, read 2026-12-19). The
+ * first live send used gpt-5-mini and OpenAI answered 404 "has been
+ * deprecated", so that one email went without a look-up.
+ */
+export const RESEARCH_MODEL = process.env.PRICE_WATCH_RESEARCH_MODEL ?? "gpt-5.4-mini"
 const TIMEOUT_MS = 45_000
 
 const SCHEMA = {
