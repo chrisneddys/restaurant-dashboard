@@ -257,7 +257,6 @@ const MORE_GROUPS: ReadonlyArray<{ title: string; rows: MListRow[] }> = [
     title: "Admin",
     rows: [
       r("stores", "/dashboard/stores", "Stores", "Rent, commissions, COGS targets"),
-      r("leaders", "/dashboard/leaders", "Leaders", "Who runs each store, scores, notes"),
       r("monitoring", "/dashboard/admin/monitoring", "Monitoring", "Developer-facing"),
       r("developer", "/dashboard/admin/developer", "Developer portal", "Connections, keys, new computer"),
       r("people", "/dashboard/admin/people", "People", "Who can sign in · invites"),

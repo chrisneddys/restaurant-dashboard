@@ -45,6 +45,7 @@ git diff --quiet "$prev" HEAD -- . \
   ':(exclude)ml' \
   ':(exclude)scripts' \
   ':(exclude)tizen-app' \
+  ':(exclude)leaders' \
   ':(exclude).github' \
   ':(exclude).claude' \
   ':(exclude).agents' \

@@ -1,3 +1,88 @@
+/* Chris N Eddy's Leaders. Colours and type follow the dashboard's Counter
+   tokens (oklch, light and dark), copied here so this app stands alone. */
+:root {
+  color-scheme: light dark;
+  --ct-surface: light-dark(oklch(98.4% 0.004 66), oklch(22% 0.006 66));
+  --ct-paper: light-dark(oklch(96.2% 0.006 60), oklch(19% 0.007 60));
+  --ct-sunk: light-dark(oklch(92.6% 0.009 55), oklch(14% 0.009 55));
+  --ct-line: light-dark(oklch(89.5% 0.009 58), oklch(28% 0.009 58));
+  --ct-line-strong: light-dark(oklch(82.5% 0.013 55), oklch(38% 0.013 55));
+  --ct-scrim: light-dark(oklch(24% 0.014 40 / 0.3), oklch(8% 0.01 60 / 0.55));
+  --ct-ink: light-dark(oklch(24% 0.014 40), oklch(93% 0.01 60));
+  --ct-ink-2: light-dark(oklch(47% 0.012 45), oklch(74% 0.011 55));
+  --ct-ink-3: light-dark(oklch(52.5% 0.011 50), oklch(65% 0.011 52));
+  --ct-accent: light-dark(oklch(52% 0.19 27), oklch(68.75% 0.2 27));
+  --ct-accent-wash: light-dark(oklch(94.5% 0.028 27), oklch(27% 0.045 27));
+  --ct-good: light-dark(oklch(47% 0.098 160), oklch(74% 0.115 160));
+  --ct-good-wash: light-dark(oklch(95.5% 0.026 160), oklch(24% 0.03 160));
+  --ct-warn: light-dark(oklch(53% 0.115 70), oklch(68.5% 0.11 64));
+  --ct-warn-wash: light-dark(oklch(95.5% 0.035 78), oklch(25% 0.035 78));
+  --ct-bad: light-dark(oklch(50% 0.175 25), oklch(67.75% 0.17 25));
+  --ct-bad-wash: light-dark(oklch(94.5% 0.03 25), oklch(26% 0.04 25));
+  --ct-raise: light-dark(oklch(24% 0.014 40 / 0.1), oklch(8% 0.01 60 / 0.45));
+  --ct-on-store: light-dark(oklch(98.6% 0.004 66), oklch(19% 0.008 66));
+  --ct-on-accent: oklch(98.6% 0.004 66);
+  --ct-store-1: light-dark(oklch(53% 0.09 195), oklch(84% 0.1 195));
+  --ct-store-2: light-dark(oklch(48% 0.17 30), oklch(74% 0.13 25));
+  --ct-store-3: light-dark(oklch(36% 0.13 295), oklch(64% 0.14 295));
+  --ct-ease-spring: linear(0, 0.2 7%, 0.55 17%, 0.83 29%, 0.97 41%, 1.02 53%, 1.022 62%, 1.01 76%, 1);
+  --ct-dur-spring: 340ms;
+
+  --surface: var(--ct-surface); --paper: var(--ct-paper); --sunk: var(--ct-sunk);
+  --line: var(--ct-line); --line-strong: var(--ct-line-strong); --scrim: var(--ct-scrim);
+  --ink: var(--ct-ink); --ink-2: var(--ct-ink-2); --ink-3: var(--ct-ink-3);
+  --accent: var(--ct-accent); --accent-wash: var(--ct-accent-wash);
+  --good: var(--ct-good); --good-wash: var(--ct-good-wash);
+  --warn: var(--ct-warn); --warn-wash: var(--ct-warn-wash);
+  --bad: var(--ct-bad); --bad-wash: var(--ct-bad-wash);
+  --t-micro: 10px; --t-cap: 11.5px; --t-body: 14px; --t-mid: 15.5px; --t-xl: 22px;
+  --r: 8px; --r-sm: 5px;
+  --sans: var(--font-sans), system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, Menlo, monospace;
+  --display: var(--font-display), var(--sans);
+}
+*, *::before, *::after { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: var(--t-body); line-height: 1.45; font-variant-numeric: tabular-nums }
+button, input, textarea, select { font: inherit; color: inherit }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.page { max-width: 1480px; margin: 0 auto; padding: 20px clamp(12px, 3vw, 32px) 48px }
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px }
+.head__brand, .pin__brand { margin: 0; font-family: var(--mono); font-size: var(--t-micro); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); font-weight: 500 }
+.head__title, .pin__title { margin: 2px 0 0; font-family: var(--display); font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em }
+.head__sub, .pin__sub { margin: 4px 0 0; font-family: var(--mono); font-size: var(--t-cap); color: var(--ink-3) }
+.answer { margin: 0 0 16px; max-width: 70ch; font-size: var(--t-mid); line-height: 1.5 }
+.skeleton { height: 60vh; border-radius: 12px; background: var(--sunk); animation: pulse 1.4s ease-in-out infinite alternate }
+@keyframes pulse { to { opacity: 0.55 } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none } }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--ct-on-accent) }
+.btn--quiet { background: transparent; border-color: transparent; color: var(--ink-2) }
+.btn:disabled { opacity: 0.5; cursor: default }
+.btn[data-state="busy"] { cursor: progress }
+@media (hover: hover) {
+  .btn:not(:disabled):hover { border-color: var(--ink-3) }
+  .btn--primary:not(:disabled):hover { filter: brightness(1.06); border-color: var(--accent) }
+  .btn--quiet:not(:disabled):hover { background: var(--sunk); border-color: transparent }
+}
+.cu-btnrow__in { display: flex; flex-wrap: wrap; gap: 8px }
+
+/* Dialogs: the scrim class draws the whole picture; the <dialog> itself is invisible. */
+.dlg { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; width: 100%; height: 100%; max-width: none; max-height: none }
+.dlg::backdrop { background: transparent }
+.dlg.ld-scrim { display: grid }
+
+/* PIN screen */
+.pin { min-height: 100dvh; display: grid; place-items: center; padding: 16px }
+.pin__card { width: 100%; max-width: 360px; padding: 28px 24px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 30px 60px -30px var(--ct-raise) }
+.pin__form { display: grid; gap: 10px; margin-top: 20px }
+.pin__label { font-family: var(--mono); font-size: var(--t-cap); color: var(--ink-3) }
+.pin__input { width: 100%; min-width: 0; height: 56px; padding: 0 16px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--paper); font-size: 26px; letter-spacing: 0.4em; text-align: center }
+.pin__error { margin: 0; color: var(--bad); font-weight: 500 }
+
+/* The board */
 /* Stores › Leaders (src/app/dashboard/(counter)/leaders). Tokens only.
    Wide: people beside the three stores. Tablet: people above, stores side by
    side. Phone: people above, stores stacked. */

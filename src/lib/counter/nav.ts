@@ -39,7 +39,7 @@ export type NavId =
   | "analytics" | "pnl" | "cogs" | "labor"
   | "menu" | "recipes" | "screens"
   | "invoices" | "count" | "ingredients" | "vendors"
-  | "stores" | "leaders" | "settings" | "monitoring" | "developer" | "people"
+  | "stores" | "settings" | "monitoring" | "developer" | "people"
 
 export interface NavItem {
   id: NavId
@@ -132,7 +132,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     caption: "Admin",
     items: [
       { id: "stores", label: "Stores", href: "/dashboard/stores", icon: "Store" },
-      { id: "leaders", label: "Leaders", href: "/dashboard/leaders", icon: "Crown" },
       { id: "settings", label: "Settings", href: "/dashboard/settings", icon: "Settings2" },
       { id: "monitoring", label: "Monitoring", href: "/dashboard/admin/monitoring", icon: "Activity" },
       // The developer portal: what the app is connected to and where its

@@ -2,11 +2,9 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
-import { PageHead, Section, useCounterTransition, usePageChrome } from "@/components/counter"
-import { ModalDialog } from "@/components/counter/modal-dialog"
-import { Answer, Button } from "@/components/counter/ui"
-import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { LeaderSeatRow, LeadersData, LeadersSections, LeaderStore } from "@/lib/counter/adapters/leaders"
+import { useRouter } from "next/navigation"
+import { Answer, Button, ModalDialog } from "@/components/ui"
+import type { LeaderSeatRow, LeadersData, LeaderStore } from "@/lib/load"
 import {
   addLeaderPerson,
   placeLeader,
@@ -14,7 +12,7 @@ import {
   savePerson,
   setSeatNote,
   type LeaderResult,
-} from "@/lib/counter/actions/leaders"
+} from "./actions"
 import {
   JOBS,
   LEADER_CRITERIA,
@@ -27,28 +25,15 @@ import {
   seatKeys,
   type BoardPerson,
   type Scores,
-} from "@/lib/counter/leaders"
+} from "@/lib/leaders"
 
 /**
- * Stores › Leaders: who runs each store. Every store's seats side by side,
- * everyone who could fill them in a list beside (above, on a phone). Drag a
- * face onto a seat, or tap a face then a seat, or tap an empty seat and pick
- * from a list. Tap a name to score them and keep a note. Changes save as they
- * are made and everyone signed in sees the same board.
+ * Who runs each store. Every store's seats side by side, everyone who could
+ * fill them in a list beside (above, on a phone). Drag a face onto a seat, or
+ * tap a face then a seat, or tap an empty seat and pick from a list. Tap a
+ * name to score them and keep a note. Changes save as they are made and
+ * everyone with the PIN sees the same board.
  */
-export function LeadersClient({ sections }: { sections: SectionSources<LeadersSections> }) {
-  usePageChrome({ leaf: "Leaders" })
-  const { pending } = useCounterTransition()
-  return (
-    <>
-      <PageHead title="Leaders" sub="Who runs each store, and how they're doing" />
-      <Section title="Who runs each store" data={sections.board} pending={pending} pad={false}>
-        {(d) => <Board data={d} />}
-      </Section>
-    </>
-  )
-}
-
 type SeatId = { storeId: string; role: string; slot: number }
 const seatId = (s: SeatId) => `${s.storeId}|${s.role}|${s.slot}`
 const parseSeat = (v: string): SeatId | null => {
@@ -76,7 +61,7 @@ function listWords(items: string[]): string {
   return items.length > 2 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items.join(" and ")
 }
 
-function Board({ data }: { data: LeadersData }) {
+export function Board({ data }: { data: LeadersData }) {
   // Saved changes come back through the page's data; until then the board
   // shows what was just done. A new `data` replaces the local copy.
   const [src, setSrc] = useState(data)
@@ -96,6 +81,26 @@ function Board({ data }: { data: LeadersData }) {
   const [hover, setHover] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // Someone else may have moved people since this page loaded: fetch the
+  // board again when the page comes back into view, and every 30 seconds
+  // while it is open, but never in the middle of a drag or an open dialog.
+  const router = useRouter()
+  const busy = drag !== null || dialog !== null
+  const refresh = useEffectEvent(() => {
+    if (!busy && document.visibilityState === "visible") router.refresh()
+  })
+  useEffect(() => {
+    const t = setInterval(refresh, 30_000)
+    const onShow = () => refresh()
+    document.addEventListener("visibilitychange", onShow)
+    window.addEventListener("focus", onShow)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener("visibilitychange", onShow)
+      window.removeEventListener("focus", onShow)
+    }
+  }, [])
 
   const byKey = useMemo(() => new Map(people.map((p) => [p.key, p])), [people])
   const storeById = useMemo(() => new Map(data.stores.map((s) => [s.id, s])), [data.stores])

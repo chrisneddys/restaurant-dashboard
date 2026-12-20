@@ -58,7 +58,6 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   // maps again. The two sub-paths (`/stores/<id>`, `/stores/new`) have no
   // phone page, so this is an EXACT entry and not a dynamic base.
   "/dashboard/stores": "/m/stores",
-  "/dashboard/leaders": "/m/leaders",
   "/dashboard/orders": "/m/orders",
   "/dashboard/pnl": "/m/pnl",
   // Menu Profit now HAS a phone surface of its own, built on Counter from the

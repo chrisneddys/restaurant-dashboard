@@ -23,7 +23,6 @@ import {
   ShoppingBag,
   ClipboardList,
   UserPlus,
-  Crown,
   Network,
 } from "lucide-react"
 
@@ -63,6 +62,5 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   ShoppingBag,
   ClipboardList,
   UserPlus,
-  Crown,
   Network,
 }

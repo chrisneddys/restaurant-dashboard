@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { averageScore, buildPeople, cleanScores, displayName, nameKey, scoreTone, seatKeys } from "@/lib/counter/leaders"
+import { averageScore, buildPeople, cleanScores, displayName, nameKey, scoreTone, seatKeys } from "../src/lib/leaders"
 
 describe("leaders board", () => {
   it("keys a person by their lower-cased full name", () => {
