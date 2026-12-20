@@ -375,6 +375,33 @@ describe("VoiceEngine", () => {
     expect(e.getSnapshot()).toMatchObject({ state: "off", error: null })
   })
 
+  it("a clean stop says final with the session id, once; periodic flushes do not", async () => {
+    const f = fake({
+      session: new Response(
+        JSON.stringify({ value: "ek_1", expiresAt: Date.now() / 1000 + 600, voiceSessionId: "res-1" }),
+        { status: 200 },
+      ),
+    })
+    const { e } = await ready(f)
+    e.handleServerEvent({ type: "response.done", response: { usage: { output_token_details: { audio_tokens: 900 } } } })
+    e.stop()
+    e.stop()
+    expect(f.beacon).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(f.beacon.mock.calls[0][1])).toMatchObject({ audioOutTokens: 900, voiceSessionId: "res-1", final: true })
+  })
+
+  it("a clean stop with nothing used still releases the reserve", async () => {
+    const f = fake({
+      session: new Response(
+        JSON.stringify({ value: "ek_1", expiresAt: Date.now() / 1000 + 600, voiceSessionId: "res-2" }),
+        { status: 200 },
+      ),
+    })
+    const { e } = await ready(f)
+    e.stop()
+    expect(JSON.parse(f.beacon.mock.calls[0][1])).toMatchObject({ voiceSessionId: "res-2", final: true })
+  })
+
   it("a failed SDP exchange clears the connect timer and leaves no unhandled rejection", async () => {
     const f = fake({ sdp: async () => new Response("no", { status: 500 }) })
     const { e } = await ready(f)

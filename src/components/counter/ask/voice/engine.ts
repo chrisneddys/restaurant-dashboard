@@ -371,7 +371,9 @@ export class VoiceEngine {
 
   stop = (): void => {
     this.attempt++
-    this.flushUsage()
+    // A clean end: the last post says `final`, so the server settles this
+    // session's spend reserve to what was reported (see voice/reserve.ts).
+    this.flushUsage(true)
     this.teardown(true)
     this.phase = "off"
     this.error = null
@@ -983,12 +985,21 @@ export class VoiceEngine {
     }
   }
 
-  private flushUsage(): void {
-    if (isEmptyUsage(this.usage)) return
+  private flushUsage(final = false): void {
+    const settle = final && this.voiceSessionId !== null
+    if (isEmptyUsage(this.usage) && !settle) return
     const body = JSON.stringify(
-      this.voiceSessionId ? { ...this.usage, voiceSessionId: this.voiceSessionId } : this.usage,
+      this.voiceSessionId
+        ? { ...this.usage, voiceSessionId: this.voiceSessionId, ...(settle ? { final: true } : {}) }
+        : this.usage,
     )
     this.usage = emptyVoiceUsage()
+    // Settled once: a later stop() must not post again, and the next start
+    // mints a fresh key (and reserve) rather than reuse this settled one.
+    if (settle) {
+      this.voiceSessionId = null
+      this.secret = null
+    }
     try {
       this.deps.beacon(USAGE_URL, body)
     } catch {
