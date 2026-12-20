@@ -174,7 +174,8 @@ describe("checkBriefAnswer — made-up figures are flagged", () => {
     expect(prose("Labor was 31.7% last week.")).toEqual(
       Math.abs(facts.windows.lastWeek.laborPct * 100 - 31.7) < 0.05 ? [] : ["31.7%"],
     )
-  })
+    // A 3,000-answer sweep (about 1 ms each): over the 5 s default on a slow CI runner.
+  }, 30_000)
 
   it("flags a made-up percent in a figure, read with its label", () => {
     const bad = checkBriefAnswer(brief, filedOf([{ value: "41.3%", label: "Labor last week" }]), "")
