@@ -964,14 +964,39 @@ export function moneyProblemScore(extraction: InvoiceExtraction): number {
 const ACCOUNT_PAPER_RE = /\b(statement|payment receipt|remittance|receipt)(?![a-z])/i
 
 /**
+ * Lines a statement carries besides the invoice numbers it lists: credits,
+ * payments, balances, finance charges. They name no product, so they must not
+ * stop a statement from being recognised (a Premier Deli statement with one
+ * "Credit Memo" line was booked as a $6,576 invoice, #417).
+ */
+const ACCOUNT_LINE_RE =
+  /^(credit( memo)?|cm|inv(oice)?|payments?( received| thank you)?|((previous|opening|closing) )?balance( forward| due)?|(past |amount )?due|(finance|late|service) (charges?|fees?)|adjustments?|(sub)?total( due)?)$/i
+
+/** A field that is empty, a bare reference number, or only an account word. */
+function isAccountField(s: string | null | undefined): boolean {
+  const words = (s ?? "").replace(/[^a-z]+/gi, " ").trim()
+  return !words || ACCOUNT_LINE_RE.test(words)
+}
+
+/** A line that carries a number (an invoice it lists), not just words. */
+const hasReference = (li: { productName: string | null; description?: string | null; sku?: string | null }) =>
+  /\d/.test(`${li.productName ?? ""} ${li.description ?? ""} ${li.sku ?? ""}`)
+
+/**
  * A statement or payment receipt: named so in the email or file, and no line
- * names a product (its lines are the invoice numbers it pays or lists).
+ * names a product (its lines are the invoice numbers it pays or lists, plus
+ * any credit, payment or balance lines).
  */
 export function isAccountPaper(
   subject: string | null | undefined,
   attachmentName: string | null | undefined,
-  lines: { productName: string | null; description?: string | null }[]
+  lines: { productName: string | null; description?: string | null; sku?: string | null }[]
 ): boolean {
   if (!ACCOUNT_PAPER_RE.test(`${subject ?? ""} ${(attachmentName ?? "").replace(/[_.-]+/g, " ")}`)) return false
-  return lines.every((li) => !/[a-z]/i.test(`${li.productName ?? ""} ${li.description ?? ""}`))
+  // A statement always lists at least one invoice number; without that guard a
+  // receipt read as one "Total" line would be set aside and its spend lost.
+  return (
+    lines.some(hasReference) &&
+    lines.every((li) => isAccountField(li.productName) && isAccountField(li.description))
+  )
 }
