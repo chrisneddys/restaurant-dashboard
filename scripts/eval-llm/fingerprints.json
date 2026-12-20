@@ -32,13 +32,15 @@
     "floor": 0.75
   },
   "chat-tool-choice": {
-    "sha256": "9f7b545c0ef5ed0d",
-    "model": "gpt-5-mini",
+    "sha256": "4954946f4b368a56",
+    "model": "gpt-5.4-mini",
     "evaluatedAt": "2026-11-03",
     "cases": 22,
-    "passed": 22,
-    "passRate": 1,
-    "costUsd": 0.03084,
-    "floor": 0.75
+    "passed": 0,
+    "passRate": 0,
+    "costUsd": 0,
+    "floor": 0.75,
+    "pendingReEval": true,
+    "pendingReason": "The chat's question-routing prompt and model changed in PR #414 (2026-12-20: gpt-5-mini to gpt-5.4-mini, new routing text). The live eval needs an OPENAI_API_KEY and was not run from the automatic fixer. Numbers are zeroed rather than carried over: the old scorecard graded a prompt that no longer ships. Run `npm run eval:llm -- --feature chat-tool-choice --record`."
   }
 }
