@@ -114,11 +114,11 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
     const { container } = render(
       <ThreadAnswer
         state={{ status: "asking", question: "q", steps: [{ tool: "getPnl", state: "read" }, { tool: "getLaborSummary", state: "reading" }] }}
-        liveMs={1200}
+        liveSince={Date.now() - 1200}
         onAsk={() => {}}
       />,
     )
-    expect(container.querySelector(".ath-think__h")?.textContent).toContain("1.2 s")
+    expect(container.querySelector(".ath-think__h")?.textContent).toMatch(/ · 1\.[2-9] s/)
     expect([...container.querySelectorAll(".ath-step")].map((s) => s.className)).toEqual([
       "ath-step is-read",
       "ath-step is-reading",
@@ -138,7 +138,7 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
       read: a.read,
       shown: [],
     })
-    const { container, rerender } = render(<ThreadAnswer state={asking("The rest")} liveMs={800} onAsk={() => {}} />)
+    const { container, rerender } = render(<ThreadAnswer state={asking("The rest")} liveSince={Date.now() - 1200} onAsk={() => {}} />)
     expect(container.querySelector(".ath-think")).toBeNull()
     const hero = container.querySelector(".ath-hero__v")!
     const say = container.querySelector(".ath-say")!
@@ -149,10 +149,10 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
     expect(container.querySelector(".ath-chips")).toBeNull()
     expect(container.querySelector(".ath-checked")).toBeNull()
 
-    rerender(<ThreadAnswer state={asking("The rest is in the paragraph.")} liveMs={900} onAsk={() => {}} />)
+    rerender(<ThreadAnswer state={asking("The rest is in the paragraph.")} liveSince={Date.now() - 1200} onAsk={() => {}} />)
     expect(container.querySelector(".ath-note")?.textContent).toBe("The rest is in the paragraph.")
 
-    rerender(<ThreadAnswer state={settled} liveMs={null} onAsk={() => {}} onRate={async () => null} />)
+    rerender(<ThreadAnswer state={settled} liveSince={null} onAsk={() => {}} onRate={async () => null} />)
     // The same DOM nodes: settling adds below, it does not redraw above.
     expect(container.querySelector(".ath-hero__v")).toBe(hero)
     expect(container.querySelector(".ath-say")).toBe(say)
@@ -192,12 +192,12 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
 
   it("the thinking clock is never read out; only an announced turn is a live region", () => {
     const asking: AskState = { status: "asking", question: "q", steps: [] }
-    const { container, rerender } = render(<ThreadAnswer state={asking} liveMs={1200} onAsk={() => {}} />)
+    const { container, rerender } = render(<ThreadAnswer state={asking} liveSince={Date.now() - 1200} onAsk={() => {}} />)
     const think = container.querySelector(".ath-think")!
     expect(think.getAttribute("aria-live")).toBe("polite")
     const clock = [...think.querySelectorAll("[aria-hidden='true']")].find((n) => n.textContent?.includes("1.2 s"))
     expect(clock).toBeTruthy()
-    rerender(<ThreadAnswer state={asking} liveMs={1200} onAsk={() => {}} announce={false} />)
+    rerender(<ThreadAnswer state={asking} liveSince={Date.now() - 1200} onAsk={() => {}} announce={false} />)
     expect(container.querySelector(".ath-think")!.getAttribute("aria-live")).toBeNull()
   })
 
@@ -217,7 +217,7 @@ describe("AskThread — older answers fold to one line", () => {
   ]
 
   it("folds every answer but the newest to its number and title, and reopens on a tap", () => {
-    const { container } = render(<AskThread turns={turns} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    const { container } = render(<AskThread turns={turns} liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     const folds = container.querySelectorAll(".ath-fold")
     expect(folds).toHaveLength(1)
     expect(folds[0].textContent).toContain("−$100")
@@ -238,19 +238,19 @@ describe("AskThread — older answers fold to one line", () => {
   })
 
   it("foldAll folds the newest too — a stored thread with live turns under it", () => {
-    const { container } = render(<AskThread turns={turns} foldAll liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    const { container } = render(<AskThread turns={turns} foldAll liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     expect(container.querySelectorAll(".ath-fold")).toHaveLength(2)
     expect(container.querySelectorAll(".ath-ans")).toHaveLength(0)
   })
 
   it("draws questions sent mid-answer at once, as waiting lines", () => {
-    render(<AskThread turns={turns} waiting={["Third?"]} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    render(<AskThread turns={turns} waiting={["Third?"]} liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     expect(screen.getByText("Third?")).toBeTruthy()
     expect(screen.getByText("Next in line")).toBeTruthy()
   })
 
   it("only the newest answer is a live region; a reopened old answer is not announced", () => {
-    const { container } = render(<AskThread turns={turns} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    const { container } = render(<AskThread turns={turns} liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     fireEvent.click(container.querySelector(".ath-fold")!)
     const answers = [...container.querySelectorAll(".ath-ans")]
     expect(answers.map((a) => a.getAttribute("aria-live"))).toEqual([null, "polite"])
@@ -258,24 +258,24 @@ describe("AskThread — older answers fold to one line", () => {
 
   it("keeps the room under the answer after it settles, so a short answer does not pull the page up", () => {
     const asking: ThreadTurn[] = [{ id: "a", question: "First?", state: { status: "asking", question: "First?", steps: [] } }]
-    const { container, rerender } = render(<AskThread turns={asking} liveMs={0} onAsk={() => {}} onContinue={() => {}} />)
+    const { container, rerender } = render(<AskThread turns={asking} liveSince={Date.now()} onAsk={() => {}} onContinue={() => {}} />)
     expect(container.querySelector(".ath-tail")).toBeTruthy()
-    rerender(<AskThread turns={[{ id: "a", question: "First?", state: answered() }]} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    rerender(<AskThread turns={[{ id: "a", question: "First?", state: answered() }]} liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     expect(container.querySelector(".ath-tail")).toBeTruthy()
     // A thread opened from history, never asked in, has none.
     cleanup()
-    const stored = render(<AskThread turns={turns} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    const stored = render(<AskThread turns={turns} liveSince={null} onAsk={() => {}} onContinue={() => {}} />)
     expect(stored.container.querySelector(".ath-tail")).toBeNull()
   })
 
   it("does not re-render a settled answer when the same state object comes back", () => {
     const state = answered()
     const t1: ThreadTurn[] = [{ id: "a", question: "First?", state }, { id: "b", question: "Live?", state: { status: "asking", question: "Live?", steps: [] } }]
-    const { container, rerender } = render(<AskThread turns={t1} liveMs={0} onAsk={() => {}} onContinue={() => {}} />)
+    const { container, rerender } = render(<AskThread turns={t1} liveSince={Date.now()} onAsk={() => {}} onContinue={() => {}} />)
     fireEvent.click(container.querySelector(".ath-fold")!)
     const hero = container.querySelector(".ath-hero__v")
     const t2: ThreadTurn[] = [t1[0], { id: "b", question: "Live?", state: { status: "asking", question: "Live?", steps: [{ tool: "getPnl", state: "reading" }] } }]
-    rerender(<AskThread turns={t2} liveMs={100} onAsk={() => {}} onContinue={() => {}} />)
+    rerender(<AskThread turns={t2} liveSince={Date.now()} onAsk={() => {}} onContinue={() => {}} />)
     // Same DOM node: React kept the memoised subtree.
     expect(container.querySelector(".ath-hero__v")).toBe(hero)
   })

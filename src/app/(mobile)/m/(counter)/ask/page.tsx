@@ -1,7 +1,8 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { getAskSectionPromises } from "@/lib/counter/adapters/ask"
+import { getAskRightNowSectionPromises } from "@/lib/counter/adapters/ask-right-now"
 import { getOverviewStores } from "@/lib/counter/adapters/overview"
 import { CounterPhoneAskClient } from "./counter-phone-ask-client"
 import { counterToday } from "@/lib/counter/today"
@@ -88,11 +89,19 @@ export default async function MobileAskPage({
     query: params.get("cq"),
   })
 
+  // "Right now" on the start screen: sent with the page (not awaited), where
+  // it used to be a second request made by the browser after the page loaded.
+  const rightNow = getAskRightNowSectionPromises({
+    accountId: session.user.accountId,
+    ownerId: session.user.id,
+    allowed: hasOwnerAccess(session.user.role),
+  })
+
   const headings = briefHeadings(new Date(), session.user.name ?? null)
 
   return (
     <CounterPhoneAskClient
-      sections={sections}
+      sections={{ ...sections, ...rightNow }}
       headings={headings}
       // PLAIN TEXT, not the URLSearchParams above: a class instance crosses
       // the RSC boundary with its prototype stripped.

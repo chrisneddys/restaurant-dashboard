@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 const stamp = { value: "2026-12-16T19:00:00.000Z" as string | null }
-vi.mock("@/lib/chat/data-as-of", () => ({ maxAsOfForTools: vi.fn(async () => stamp.value) }))
+/** How long the stamp read takes, ms: a new instance reads it from the database. */
+const stampDelay = { ms: 0 }
+vi.mock("@/lib/chat/data-as-of", () => ({
+  maxAsOfForTools: vi.fn(async () => {
+    if (stampDelay.ms > 0) await new Promise((r) => setTimeout(r, stampDelay.ms))
+    return stamp.value
+  }),
+}))
 const store = new Map<string, unknown>()
 const redis = {
   get: vi.fn(async (k: string) => store.get(k) ?? null),
@@ -44,12 +51,44 @@ beforeEach(() => {
   builds = 0
   vi.clearAllMocks()
   stamp.value = "2026-12-16T19:00:00.000Z"
+  stampDelay.ms = 0
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(NOW)
 })
 afterEach(() => vi.useRealTimers())
 
 describe("business brief cache", () => {
+  it("a brief held in Redis is served without waiting for a slow stamp read", async () => {
+    await getBusinessBrief("acct-A", { now: NOW })
+    // A new instance: nothing in memory, and the stamp has to come from the database.
+    clearBriefMemory()
+    stampDelay.ms = 400
+    const background: Array<() => Promise<unknown>> = []
+    const started = performance.now()
+    const r = await getBusinessBrief("acct-A", { now: NOW, background: (t) => background.push(t) })
+    expect(performance.now() - started).toBeLessThan(200)
+    expect(r.brief.text).toBe("brief #1")
+    expect(buildBusinessBrief).toHaveBeenCalledTimes(1)
+    // The stamp is checked behind the answer; unchanged, so nothing is rebuilt.
+    expect(background).toHaveLength(1)
+    await background[0]()
+    expect(buildBusinessBrief).toHaveBeenCalledTimes(1)
+  })
+
+  it("a slow stamp that turns out to have moved rebuilds behind the answer", async () => {
+    await getBusinessBrief("acct-A", { now: NOW })
+    clearBriefMemory()
+    stampDelay.ms = 60
+    stamp.value = "2026-12-16T19:45:00.000Z"
+    const background: Array<() => Promise<unknown>> = []
+    const r = await getBusinessBrief("acct-A", { now: NOW, background: (t) => background.push(t) })
+    expect(r.brief.text).toBe("brief #1")
+    await Promise.all(background.map((t) => t()))
+    expect(buildBusinessBrief).toHaveBeenCalledTimes(2)
+    stampDelay.ms = 0
+    expect((await getBusinessBrief("acct-A", { now: NOW })).brief.text).toBe("brief #2")
+  })
+
   it("builds once when nothing is cached, then serves it from memory", async () => {
     const a = await getBusinessBrief("acct-A", { now: NOW })
     expect(a.state).toBe("built")

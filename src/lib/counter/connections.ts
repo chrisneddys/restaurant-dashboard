@@ -285,6 +285,7 @@ export const CONNECTIONS: readonly Connection[] = [
       opt("CHAT_TITLE_MODEL"),
       opt("PRICE_WATCH_RESEARCH_MODEL"),
       opt("CHAT_REASONING_EFFORT"),
+      opt("CHAT_WRITE_REASONING_EFFORT"),
       opt("CHAT_DAILY_BUDGET_USD"),
     ],
   },

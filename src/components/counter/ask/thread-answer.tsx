@@ -1,6 +1,6 @@
 "use client"
 
-import { memo } from "react"
+import { memo, useEffect, useState } from "react"
 import { CneMark } from "@/components/counter/brand/cne-mark"
 import { labelFor } from "@/components/chat/tool-labels"
 import { AskShow } from "@/components/counter/ask/ask-show"
@@ -78,8 +78,8 @@ export interface ThreadAnswerProps {
   onRate?: (chatTurnId: string | null, feedback: AskFeedback | null) => Promise<string | null>
   /** Fork from this answer — only a turn that has a stored message id. */
   onFork?: (messageId: string) => void
-  /** Seconds the live turn has been running, for the thinking line and foot. */
-  liveMs?: number | null
+  /** When the live turn was sent (epoch ms); the thinking line counts from it. */
+  liveSince?: number | null
   /**
    * The scope the page is set to now. When it differs from the scope the
    * answer was computed under, a row says so and offers to ask again.
@@ -98,7 +98,7 @@ export const ThreadAnswer = memo(function ThreadAnswer({
   onFresh,
   onRate,
   onFork,
-  liveMs = null,
+  liveSince = null,
   scopeNow = null,
   announce = true,
 }: ThreadAnswerProps) {
@@ -107,8 +107,8 @@ export const ThreadAnswer = memo(function ThreadAnswer({
     // The filed return has landed: draw the answer in the layout it will
     // keep, and let the paragraph grow under it. Before that, the steps.
     const draft = askDraft(state)
-    if (draft) return <AnswerLayout answer={draft} live onAsk={onAsk} liveMs={liveMs} ariaLive={live} />
-    return <ThreadThinking steps={askReading(state)} liveMs={liveMs} partial={streamingText(state)} announce={announce} />
+    if (draft) return <AnswerLayout answer={draft} live onAsk={onAsk} ariaLive={live} />
+    return <ThreadThinking steps={askReading(state)} liveSince={liveSince} partial={streamingText(state)} announce={announce} />
   }
 
   const answer = askAnswer(state)
@@ -137,7 +137,6 @@ export const ThreadAnswer = memo(function ThreadAnswer({
       onFresh={onFresh}
       onRate={onRate}
       onFork={onFork}
-      liveMs={liveMs}
       scopeNow={scopeNow}
       ariaLive={live}
     />
@@ -162,7 +161,6 @@ function AnswerLayout({
   onFresh,
   onRate,
   onFork,
-  liveMs,
   scopeNow = null,
   ariaLive,
 }: {
@@ -173,7 +171,6 @@ function AnswerLayout({
   onFresh?: ThreadAnswerProps["onFresh"]
   onRate?: ThreadAnswerProps["onRate"]
   onFork?: ThreadAnswerProps["onFork"]
-  liveMs: number | null
   scopeNow?: ThreadAnswerProps["scopeNow"]
 }) {
   const filed = answer.filed
@@ -316,7 +313,6 @@ function AnswerLayout({
               <TurnFoot
                 read={answer.read}
                 meta={answer.meta}
-                liveDurationMs={liveMs}
                 copyText={copyText}
                 onRate={(f) => onRate(answer.meta?.chatTurnId ?? null, f)}
                 onFork={onFork && answer.messageId ? () => onFork(answer.messageId!) : undefined}
@@ -342,25 +338,24 @@ function AnswerLayout({
  */
 export function ThreadThinking({
   steps,
-  liveMs,
+  liveSince,
   partial = "",
   announce = true,
 }: {
   steps: AskStep[]
-  liveMs: number | null
+  /** When the question was sent (epoch ms), or null for no count. */
+  liveSince: number | null
   partial?: string
   /** A polite live region — the newest turn only. */
   announce?: boolean
 }) {
-  const seconds = liveMs !== null && liveMs >= 0 ? `${(liveMs / 1000).toFixed(1)} s` : null
   return (
     <div className="ath-think" aria-live={announce ? "polite" : undefined} aria-busy="true">
       <div className="ath-think__h">
         <CneMark height={22} ai={false} motion="hop" />
         <span>
           Looking it up
-          {/* Ten updates a second: never read out. */}
-          {seconds ? <span aria-hidden="true"> · {seconds}</span> : null}
+          {liveSince !== null ? <LiveSeconds since={liveSince} /> : null}
         </span>
       </div>
       <ul className="ath-steps">
@@ -397,6 +392,26 @@ export function ThreadThinking({
       <p className="ath-think__n">You can keep typing. It answers in order.</p>
     </div>
   )
+}
+
+/**
+ * " · 1.4 s", counted here and nowhere else.
+ *
+ * Its own component so the tick re-draws this one span: the count used to be
+ * page state, and every tick drew the whole page again. Ten updates a second,
+ * so it is never read out. Nothing is printed on the server or before the
+ * first tick, so the first paint cannot disagree with it.
+ */
+function LiveSeconds({ since }: { since: number }) {
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    tick()
+    const t = setInterval(tick, 100)
+    return () => clearInterval(t)
+  }, [since])
+  if (now === null) return null
+  return <span aria-hidden="true"> · {(Math.max(0, now - since) / 1000).toFixed(1)} s</span>
 }
 
 /** The words the model has streamed so far, for a turn in flight; "" otherwise. */

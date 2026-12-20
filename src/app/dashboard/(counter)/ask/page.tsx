@@ -1,8 +1,9 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { getOverviewStores } from "@/lib/counter/adapters/overview"
 import { getAskSectionPromises } from "@/lib/counter/adapters/ask"
+import { getAskRightNowSectionPromises } from "@/lib/counter/adapters/ask-right-now"
 import { CounterAskClient } from "./counter-ask-client"
 import { counterToday } from "@/lib/counter/today"
 import { briefHeadings } from "@/lib/counter/adapters/ask-brief"
@@ -110,11 +111,19 @@ export default async function AskPage({
   // "Good morning, Chris." — decided here, in the store's clock, so the
   // server and the browser print the same words. The "Right now" rows under
   // it are fetched by the client from GET /api/chat/brief.
+  // "Right now" on the start screen: sent with the page (not awaited), where
+  // it used to be a second request made by the browser after the page loaded.
+  const rightNow = getAskRightNowSectionPromises({
+    accountId: session.user.accountId,
+    ownerId: session.user.id,
+    allowed: hasOwnerAccess(session.user.role),
+  })
+
   const headings = briefHeadings(new Date(), session.user.name ?? null)
 
   return (
     <CounterAskClient
-      sections={sections}
+      sections={{ ...sections, ...rightNow }}
       headings={headings}
       // PLAIN TEXT, not the URLSearchParams above: a class instance crosses
       // the RSC boundary with its prototype stripped.
