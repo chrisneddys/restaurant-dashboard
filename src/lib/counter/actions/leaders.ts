@@ -39,6 +39,10 @@ function seatOk(role: string, slot: number) {
 async function knownPerson(accountId: string, key: string): Promise<boolean> {
   const saved = await prisma.leaderPerson.findUnique({ where: { accountId_nameKey: { accountId, nameKey: key } }, select: { id: true } })
   if (saved) return true
+  return isCrew(accountId, key)
+}
+
+async function isCrew(accountId: string, key: string): Promise<boolean> {
   const crew = await prisma.crewMember.findMany({
     where: { active: true, store: { accountId } },
     select: { firstName: true, lastName: true },
@@ -92,6 +96,11 @@ export async function placeLeader(input: {
     const at = (s: { storeId: string; role: string; slot: number }) => ({ storeId_role_slot: { storeId: s.storeId, role: s.role, slot: s.slot } })
     await prisma.$transaction(async (tx) => {
       const was = await tx.leaderSeat.findUnique({ where: at(to), select: { personKey: true } })
+      if (from && key) {
+        // Someone else may have changed the board since this one loaded.
+        const old = await tx.leaderSeat.findUnique({ where: at(from), select: { personKey: true } })
+        if (old?.personKey !== key) throw new Refused("The board changed. Reload and try again")
+      }
       await tx.leaderSeat.upsert({ where: at(to), create: { ...to, personKey: key, updatedBy: by }, update: { personKey: key, updatedBy: by } })
       const same = from && from.storeId === to.storeId && from.role === to.role && from.slot === to.slot
       if (from && !same) {
@@ -159,11 +168,12 @@ export async function addLeaderPerson(input: { name: string; storeIds: string[];
     const name = v.name.replace(/\s+/g, " ")
     if (name.split(" ").length < 2) throw new Refused("Type a first and last name")
     const key = nameKey(name)
-    const owned = await prisma.store.count({ where: { id: { in: v.storeIds }, accountId } })
-    if (owned !== new Set(v.storeIds).size) throw new Refused("That store isn't on this account")
+    const storeIds = [...new Set(v.storeIds)]
+    const owned = await prisma.store.count({ where: { id: { in: storeIds }, accountId } })
+    if (owned !== storeIds.length) throw new Refused("That store isn't on this account")
     if (await knownPerson(accountId, key)) throw new Refused(`${name} is already on the list`)
     await prisma.leaderPerson.create({
-      data: { accountId, nameKey: key, name, addedByHand: true, isOwner: v.isOwner, storeIds: v.storeIds, job: v.job, updatedBy: by },
+      data: { accountId, nameKey: key, name, addedByHand: true, isOwner: v.isOwner, storeIds, job: v.job, updatedBy: by },
     })
     return done()
   })
@@ -175,7 +185,7 @@ export async function removeLeaderPerson(input: { key: string }): Promise<Leader
     const { accountId } = await who()
     const key = nameKey(z.string().min(1).max(200).parse(input.key))
     const row = await prisma.leaderPerson.findUnique({ where: { accountId_nameKey: { accountId, nameKey: key } }, select: { id: true, addedByHand: true } })
-    if (!row?.addedByHand) throw new Refused("Only someone added here can be removed here")
+    if (!row?.addedByHand || (await isCrew(accountId, key))) throw new Refused("Only someone added here can be removed here")
     await prisma.$transaction([
       prisma.leaderSeat.updateMany({ where: { personKey: key, store: { accountId } }, data: { personKey: null } }),
       prisma.leaderPerson.delete({ where: { id: row.id } }),

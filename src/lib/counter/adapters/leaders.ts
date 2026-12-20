@@ -62,10 +62,14 @@ export async function loadLeaders(accountId: string): Promise<LeadersData | null
     lastName: c.lastName,
     jobs: c.harriUserId == null ? [] : (jobsOf.get(`${c.storeId}:${c.harriUserId}`) ?? []),
   }))
+  const people = buildPeople(sources, saved, ids)
+  // Someone who left the crew list and was never scored has no face any
+  // more: their seat shows (and counts) as open.
+  const known = new Set(people.map((p) => p.key))
   return {
     stores: stores.map((s, i) => ({ id: s.id, name: shortStoreName(s.name), color: storeAccent(i) })),
-    people: buildPeople(sources, saved, ids),
-    seats: seats.map((s) => ({ ...s, note: s.note ?? "" })),
+    people,
+    seats: seats.map((s) => ({ ...s, personKey: s.personKey && known.has(s.personKey) ? s.personKey : null, note: s.note ?? "" })),
   }
 }
 
