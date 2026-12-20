@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { warmAskRoute } from "./ask-warm"
 import { useAsk } from "./use-ask"
 
 /** Everything `useAsk` returns, as one value a host can publish upward. */
@@ -32,6 +33,12 @@ export function AskEngineHost({
   onEngine: (engine: AskEngine, address: string | null) => void
 }) {
   const engine = useAsk(initialConversationId)
+
+  // Once per page view: get the answer route ready while the owner is still
+  // typing (see GET in `app/api/chat/route.ts`). Nothing comes back.
+  useEffect(() => {
+    warmAskRoute()
+  }, [])
 
   useEffect(() => {
     onEngine(engine, initialConversationId)

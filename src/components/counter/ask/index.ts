@@ -71,10 +71,10 @@ export { ReadRow, HowIGotHere, CacheTag } from "./read-row"
  * deliberately not exported, for `ask-show-body`'s reason below.
  */
 export { AskHead } from "./ask-head"
-export { AskStart, PickUp } from "./ask-start"
+export { AskStart, PickUp, RightNowHold, RightNowRows } from "./ask-start"
 export { AskThread, ThreadHold } from "./thread"
 export { ThreadAnswer, ThreadThinking } from "./thread-answer"
-export { PastAnswers } from "./past-answers"
+export { PastAnswers, preloadPastAnswers } from "./past-answers"
 export { AskVoice } from "./ask-voice"
 export { PhoneComposer } from "./phone-composer"
 /*

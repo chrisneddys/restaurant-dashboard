@@ -79,6 +79,8 @@ import {
 import { setVoiceLevel } from "./level-store"
 
 export const SESSION_URL = "/api/chat/voice/session"
+/** Where the call itself is made (the browser talks to OpenAI directly). */
+const REALTIME_ORIGIN = new URL(REALTIME_CALLS_URL).origin
 export const USAGE_URL = "/api/chat/voice/usage"
 
 const LEVEL_INTERVAL_MS = 66
@@ -141,6 +143,8 @@ export interface VoiceDeps {
   onHidden?(fn: () => void): () => void
   /** Is the page hidden now? */
   hidden?(): boolean
+  /** Open a connection to `origin` ahead of the first request to it. Optional for tests. */
+  preconnect?(origin: string): void
 }
 
 export function browserDeps(): VoiceDeps {
@@ -178,6 +182,15 @@ export function browserDeps(): VoiceDeps {
     clearTimeout: (id) => window.clearTimeout(id as number),
     timeoutSignal: (ms) =>
       typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined,
+    preconnect: (origin) => {
+      if (typeof document === "undefined") return
+      if (document.head.querySelector(`link[rel="preconnect"][href="${origin}"]`)) return
+      const link = document.createElement("link")
+      link.rel = "preconnect"
+      link.href = origin
+      link.crossOrigin = "anonymous"
+      document.head.appendChild(link)
+    },
     onHidden: (fn) => {
       const on = () => {
         if (document.visibilityState === "hidden") fn()
@@ -229,6 +242,7 @@ export class VoiceEngine {
   private holdTimer: unknown = null
   private offHidden: (() => void) | null = null
   private secret: { value: string; expiresAtMs: number; maxSessionMs: number | null } | null = null
+  private secretInFlight: Promise<string> | null = null
   /** The id the session route booked its spend reserve under; sent with every usage post. */
   private voiceSessionId: string | null = null
   private attempt = 0
@@ -320,6 +334,9 @@ export class VoiceEngine {
     this.offHidden = this.deps.onHidden?.(() => this.stop()) ?? null
     this.changed()
 
+    // The call itself is made to OpenAI directly; open that connection now,
+    // while the mic and the key are being fetched, instead of after them.
+    this.deps.preconnect?.(REALTIME_ORIGIN)
     const micP = this.deps
       .getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -342,8 +359,9 @@ export class VoiceEngine {
     this.startMeter(mic.s)
 
     try {
-      await secretP
-      if (attempt !== this.attempt) return
+      // Not awaited first: `connect` builds the call's offer while the key is
+      // still on its way, and joins this same request for it.
+      void secretP.catch(() => {})
       await this.connect(attempt)
     } catch (err) {
       if (attempt !== this.attempt) return
@@ -745,9 +763,24 @@ export class VoiceEngine {
     }
   }
 
-  private async fetchSecret(): Promise<string> {
+  /**
+   * The session's short-lived key. One request at a time: `start()` asks for
+   * it alongside the mic, and `connect()` asks again while it builds the
+   * call's offer, so the second ask joins the first instead of minting (and
+   * reserving spend for) a second key.
+   */
+  private fetchSecret(): Promise<string> {
     const nowMs = Date.now()
-    if (this.secret && this.secret.expiresAtMs - 30_000 > nowMs) return this.secret.value
+    if (this.secret && this.secret.expiresAtMs - 30_000 > nowMs) return Promise.resolve(this.secret.value)
+    if (this.secretInFlight) return this.secretInFlight
+    const run = this.mintSecret(nowMs).finally(() => {
+      if (this.secretInFlight === run) this.secretInFlight = null
+    })
+    this.secretInFlight = run
+    return run
+  }
+
+  private async mintSecret(nowMs: number): Promise<string> {
     let res: Response
     try {
       res = await this.deps.fetch(SESSION_URL, {
@@ -788,8 +821,11 @@ export class VoiceEngine {
   private async connect(attempt: number): Promise<void> {
     const stream = this.stream
     if (!stream) throw new VoiceError(VOICE_ERRORS.failed)
-    const secret = await this.fetchSecret()
-    const maxSessionMs = this.secret?.maxSessionMs ?? null
+    // The key and the call's offer are independent, so they are made
+    // together: the offer (and its local description) used to wait for the
+    // key, which is the slowest step of a voice start.
+    const secretP = this.fetchSecret()
+    secretP.catch(() => {})
     const pc = this.deps.createPeer()
     this.pc = pc
     pc.ontrack = (e) => {
@@ -815,6 +851,7 @@ export class VoiceEngine {
       if (this.pc === pc && this.phase === "ready") void this.reconnect()
     }
 
+    let maxSessionMs: number | null = null
     let timer: unknown = null
     const opened = new Promise<void>((resolve, reject) => {
       timer = this.deps.setTimeout(() => reject(new VoiceError(VOICE_ERRORS.slow)), CONNECT_TIMEOUT_MS)
@@ -825,8 +862,17 @@ export class VoiceEngine {
     opened.catch(() => {})
 
     try {
-      const offer = await pc.createOffer()
-      await pc.setLocalDescription(offer)
+      const [offer, secret] = await Promise.all([
+        (async () => {
+          const o = await pc.createOffer()
+          await pc.setLocalDescription(o)
+          return o
+        })(),
+        secretP,
+      ])
+      // A newer start, a stop or a reconnect took over while these were made.
+      if (attempt !== this.attempt || this.pc !== pc) return
+      maxSessionMs = this.secret?.maxSessionMs ?? null
       let sdp: Response
       try {
         sdp = await this.deps.fetch(REALTIME_CALLS_URL, {

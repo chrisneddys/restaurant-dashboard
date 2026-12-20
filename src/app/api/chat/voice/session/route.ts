@@ -46,8 +46,6 @@ export async function POST(req: Request) {
   if (!hasOwnerAccess(session.user.role)) {
     return NextResponse.json({ error: "Voice is owner-only for now" }, { status: 403 })
   }
-  const limited = await rateLimit(req, RATE_LIMIT_TIERS.moderate)
-  if (limited) return limited
 
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
@@ -58,10 +56,15 @@ export async function POST(req: Request) {
   const accountId = session.user.accountId
   // Both in parallel: the vocabulary is cached per account, the budget per
   // minute, so a warm start is two memory reads.
-  const [budget, keywords] = await Promise.all([
+  // The rate limit rides along with them (it is a Redis round trip of its
+  // own, and was the first ~50 ms of every voice start); it is still the
+  // first verdict applied.
+  const [limited, budget, keywords] = await Promise.all([
+    rateLimit(req, RATE_LIMIT_TIERS.moderate),
     checkDailyBudget(accountId),
     loadVoiceVocabulary(prisma as unknown as VocabularyDb, accountId).catch(() => [] as string[]),
   ])
+  if (limited) return limited
   if (budget.overBudget) {
     logger.warn(
       `[voice] accountId=${accountId} over daily AI budget spent=${budget.spentUsd} budget=${budget.budgetUsd}`,

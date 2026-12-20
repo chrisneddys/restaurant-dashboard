@@ -73,27 +73,76 @@ function isItem(v: unknown): v is BriefItem {
 export function AskStart({
   greeting,
   onAsk,
+  rightNow,
   children,
 }: {
   /** "Good evening, Chris." — decided on the server. */
   greeting: string
   onAsk: (question: string) => void
+  /**
+   * The "Right now" block, when the page sent the rows with itself (a
+   * `Section` around `RightNowRows`, placeholder `RightNowHold`). Left out,
+   * the rows are fetched from `GET /api/chat/brief` after mount, as before.
+   */
+  rightNow?: ReactNode
   /** "Pick up where you left off" — the page streams it in (see `PickUp`). */
   children?: ReactNode
 }) {
-  const brief = useBrief()
-
   return (
     <div className="ath-start">
       <h1 className="ath-hello">
         {greeting ? `${greeting} ` : ""}What do you need to know?
       </h1>
 
-      {!brief.done ? (
-        <section className="ath-block" aria-label="Right now" aria-busy="true">
-          <p className="ath-k">Right now · tap to ask about it</p>
-          <div className="ath-now">
-            {[0, 1, 2].map((i) => (
+      {rightNow === undefined ? <RightNowFetched onAsk={onAsk} /> : rightNow}
+
+      {children}
+    </div>
+  )
+}
+
+/** The rows, fetched by the browser: the fallback when the page did not send them. */
+function RightNowFetched({ onAsk }: { onAsk: (question: string) => void }) {
+  const brief = useBrief()
+  return <RightNow items={brief.done ? (brief.items ?? []) : null} onAsk={onAsk} />
+}
+
+/** Three placeholder rows of the rows' own height, so nothing moves when they land. */
+export function RightNowHold() {
+  return <RightNow items={null} />
+}
+
+/** One row per item; tapping a row asks its own question. Nothing at all when there are none. */
+export function RightNowRows({
+  items,
+  onAsk,
+}: {
+  items: readonly BriefItem[]
+  onAsk: (question: string) => void
+}) {
+  return <RightNow items={items} onAsk={onAsk} />
+}
+
+/**
+ * The block itself: `items` null while loading (three placeholder rows), the
+ * rows once known, nothing when there are none. One component for both
+ * states, so a block that loads in place keeps its own box.
+ */
+function RightNow({
+  items,
+  onAsk,
+}: {
+  items: readonly BriefItem[] | null
+  onAsk?: (question: string) => void
+}) {
+  const rows = items?.filter(isItem) ?? null
+  if (rows !== null && rows.length === 0) return null
+  return (
+    <section className="ath-block" aria-label="Right now" aria-busy={rows === null ? true : undefined}>
+      <p className="ath-k">Right now · tap to ask about it</p>
+      <div className="ath-now">
+        {rows === null
+          ? [0, 1, 2].map((i) => (
               <div className="ath-nowrow is-ph" key={i} aria-hidden="true">
                 <i />
                 <span>
@@ -101,15 +150,9 @@ export function AskStart({
                   <i />
                 </span>
               </div>
-            ))}
-          </div>
-        </section>
-      ) : brief.items && brief.items.length > 0 ? (
-        <section className="ath-block" aria-label="Right now">
-          <p className="ath-k">Right now · tap to ask about it</p>
-          <div className="ath-now">
-            {brief.items.map((it) => (
-              <button type="button" className="ath-nowrow" key={it.id} onClick={() => onAsk(it.question)}>
+            ))
+          : rows.map((it) => (
+              <button type="button" className="ath-nowrow" key={it.id} onClick={() => onAsk?.(it.question)}>
                 <span className={`ath-nowrow__v is-${it.tone === "good" || it.tone === "bad" ? it.tone : "neutral"}`}>
                   {it.value}
                 </span>
@@ -120,12 +163,8 @@ export function AskStart({
                 <ThreadChevron />
               </button>
             ))}
-          </div>
-        </section>
-      ) : null}
-
-      {children}
-    </div>
+      </div>
+    </section>
   )
 }
 

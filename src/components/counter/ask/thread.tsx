@@ -100,7 +100,7 @@ export function AskThread({
   turns,
   waiting = [],
   foldAll = false,
-  liveMs,
+  liveSince,
   onAsk,
   onFresh,
   onRate,
@@ -113,7 +113,8 @@ export function AskThread({
   waiting?: readonly string[]
   /** Fold every turn, the newest too — a stored thread with live turns under it. */
   foldAll?: boolean
-  liveMs: number | null
+  /** When the question in flight was sent (epoch ms); null when nothing is. */
+  liveSince: number | null
   onAsk: (q: string) => void
   onFresh?: (q: string) => void
   onRate?: (chatTurnId: string | null, f: AskFeedback | null) => Promise<string | null>
@@ -165,7 +166,7 @@ export function AskThread({
             {folded ? null : (
               <TurnBody
                 turn={t}
-                liveMs={last ? liveMs : null}
+                liveSince={last ? liveSince : null}
                 onAsk={onAsk}
                 onFresh={onFresh}
                 onRate={onRate}
@@ -220,7 +221,7 @@ const FoldRow = memo(function FoldRow({
 
 const TurnBody = memo(function TurnBody({
   turn,
-  liveMs,
+  liveSince,
   onAsk,
   onFresh,
   onRate,
@@ -231,7 +232,8 @@ const TurnBody = memo(function TurnBody({
   showQuestion,
 }: {
   turn: ThreadTurn
-  liveMs: number | null
+  /** When the question in flight was sent (epoch ms); null when nothing is. */
+  liveSince: number | null
   onAsk: (q: string) => void
   onFresh?: (q: string) => void
   onRate?: ThreadAnswerProps["onRate"]
@@ -264,7 +266,7 @@ const TurnBody = memo(function TurnBody({
           onFresh={onFresh}
           onRate={onRate}
           onFork={onFork}
-          liveMs={liveMs}
+          liveSince={liveSince}
           scopeNow={scopeNow}
           announce={announce}
         />

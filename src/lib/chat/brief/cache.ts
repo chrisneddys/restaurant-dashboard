@@ -39,6 +39,13 @@ const STAMP_TOOLS = ["getPnlSummary", "getHourlyTrend", "getTopMenuItems", "getT
 const FRESH_MS = 10 * 60_000
 const STALE_MS = 2 * 60 * 60_000
 const REDIS_TTL_S = 6 * 60 * 60
+/**
+ * How long a servable brief waits to learn its stamp. A stamp held in memory
+ * answers in well under a millisecond; anything slower is a database read,
+ * and that is checked after the answer instead (see `getBusinessBrief`).
+ */
+const STAMP_PEEK_MS = 15
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 /** v2: windows computed as one period each, "Mon to yesterday" labels (2026-12-20). */
 const KEY_PREFIX = "chat-brief:v2:"
 
@@ -182,33 +189,65 @@ export async function getBusinessBrief(
   const started = performance.now()
   const now = opts.now ?? new Date()
   const day = businessDay(now)
-  const [{ stamp }, local] = await Promise.all([currentStamp(), Promise.resolve(memory.get(accountId) ?? null)])
-  let entry = local
-  if (!entry || entry.brief.stamp !== stamp || entry.brief.businessDay !== day) {
+  const waited = () => Math.round(performance.now() - started)
+  const servable = (e: Entry | null): e is Entry =>
+    e !== null && e.brief.businessDay === day && Date.now() - e.at < STALE_MS
+
+  /*
+   * THE STAMP IS NOT ON THE QUESTION'S PATH.
+   *
+   * The stamp only decides whether a brief young enough to serve is ALSO
+   * current (fresh) or should be rebuilt behind the answer (stale). Either
+   * way that brief is what the question gets. It used to be awaited first,
+   * and on an instance that had not read it yet that is five `MAX(syncedAt)`
+   * reads on a database connection that may not be open: longer than the
+   * route waits for a brief at all (`BRIEF_WAIT_MS`), so the first question
+   * on every new instance missed a brief that was sitting in Redis and took
+   * the slow lane (measured live 2026-12-20: 9.1 s and 9.8 s against 1.3 s).
+   * It is read alongside now, and awaited only where nothing can be served.
+   */
+  const stampRead = currentStamp()
+  stampRead.catch(() => undefined)
+
+  let entry = memory.get(accountId) ?? null
+  if (!servable(entry) || Date.now() - entry.at >= FRESH_MS) {
+    // Another instance may hold a newer one (a sync's rebuild lands there).
     const shared = await readShared(accountId)
     if (shared && (!entry || shared.at > entry.at)) {
       entry = shared
       memory.set(accountId, shared)
     }
   }
-  const waited = () => Math.round(performance.now() - started)
 
-  if (entry && entry.brief.businessDay === day) {
-    const age = Date.now() - entry.at
-    if (entry.brief.stamp === stamp && age < FRESH_MS) {
-      return { brief: entry.brief, state: "fresh", waitedMs: waited() }
+  if (servable(entry)) {
+    const served = entry
+    const young = Date.now() - served.at < FRESH_MS
+    const rebuild = () =>
+      rebuildBusinessBrief(accountId, opts).catch((err) =>
+        logger.warn("[chat-brief] background rebuild failed", err),
+      )
+    const schedule = (task: () => Promise<unknown>) => {
+      if (opts.background) opts.background(task)
+      else void task()
     }
-    if (age < STALE_MS) {
-      const task = () =>
-        rebuildBusinessBrief(accountId, opts).catch((err) =>
-          logger.warn("[chat-brief] background rebuild failed", err),
-        )
-      if (!inflight.has(accountId)) {
-        if (opts.background) opts.background(task)
-        else void task()
-      }
-      return { brief: entry.brief, state: "stale", waitedMs: waited() }
+    if (!young) {
+      if (!inflight.has(accountId)) schedule(rebuild)
+      return { brief: served.brief, state: "stale", waitedMs: waited() }
     }
+    // Young enough: the stamp says whether a sync has landed since. A stamp
+    // already in memory answers at once; one that needs the database is
+    // checked after the answer, and a changed one rebuilds for the next.
+    const known = await Promise.race([stampRead, wait(STAMP_PEEK_MS).then(() => null)])
+    if (known === null) {
+      schedule(async () => {
+        const { stamp } = await stampRead
+        if (stamp !== served.brief.stamp && !inflight.has(accountId)) await rebuild()
+      })
+      return { brief: served.brief, state: "fresh", waitedMs: waited() }
+    }
+    if (known.stamp === served.brief.stamp) return { brief: served.brief, state: "fresh", waitedMs: waited() }
+    if (!inflight.has(accountId)) schedule(rebuild)
+    return { brief: served.brief, state: "stale", waitedMs: waited() }
   }
   const brief = await rebuildBusinessBrief(accountId, opts)
   return { brief, state: "built", waitedMs: waited() }

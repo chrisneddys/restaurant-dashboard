@@ -4,6 +4,7 @@ import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { chatPrisma } from "@/lib/chat/prisma-chat"
 import { getBusinessBrief, type BriefCard } from "@/lib/chat/brief"
+import { rightNowItems } from "@/lib/counter/adapters/ask-right-now"
 import { logger } from "@/lib/logger"
 
 /**
@@ -53,14 +54,7 @@ export async function GET(req: Request) {
     })
     const body: ChatBriefResponse = {
       asOf: brief.asOf,
-      items: brief.cards.slice(0, 3).map((c) => ({
-        id: c.id,
-        value: c.value,
-        label: c.label,
-        sub: c.sub,
-        tone: c.tone,
-        question: c.question,
-      })),
+      items: rightNowItems(brief),
     }
     return NextResponse.json(body, {
       headers: {

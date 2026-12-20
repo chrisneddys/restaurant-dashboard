@@ -1,5 +1,6 @@
 "use client"
 
+import { warmAskRoute } from "@/lib/counter/ask-warm"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
@@ -631,6 +632,9 @@ export function AskSurface({
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
+    // Opening the palette gets the answer route ready while the question is
+    // typed (throttled to once every few minutes per tab).
+    if (open) warmAskRoute()
   }, [open])
 
   // `rows[k].scrollIntoView({block:'nearest'})` — the marked row is useless if

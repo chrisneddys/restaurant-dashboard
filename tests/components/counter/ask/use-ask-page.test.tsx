@@ -84,3 +84,22 @@ describe("useAskPage — the waiting queue", () => {
     expect(eng.follow.mock.calls[0][0]).toBe("How is today?")
   })
 })
+
+describe("useAskPage — a tap shows its thread before the server answers", () => {
+  it("opening a past answer names it at once and marks it as not loaded yet", () => {
+    eng.state = { status: "idle" }
+    router.push.mockClear()
+    const { result } = renderHook(() => useAskPage(props))
+    expect(result.current.urlConversationId).toBeNull()
+    expect(result.current.opening).toBe(false)
+    act(() => result.current.openThread("conv-7"))
+    expect(router.push).toHaveBeenCalledWith("/m/ask?range=d7&c=conv-7", { scroll: false })
+  })
+
+  it("a thread the server already sent is not 'opening'", () => {
+    eng.state = { status: "idle" }
+    const { result } = renderHook(() => useAskPage({ ...props, params: "c=conv-7" }))
+    expect(result.current.urlConversationId).toBe("conv-7")
+    expect(result.current.opening).toBe(false)
+  })
+})

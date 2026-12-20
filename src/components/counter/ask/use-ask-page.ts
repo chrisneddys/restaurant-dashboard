@@ -1,6 +1,15 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+  startTransition as reactTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+} from "react"
 import { useRouter } from "next/navigation"
 import { useCounterTransition } from "@/components/counter/shell/counter-transition"
 import type { SwitchableStore } from "@/components/counter/shell/store-switcher"
@@ -59,12 +68,25 @@ export function useAskPage({
 }) {
   const router = useRouter()
   const { pending: navigating, startTransition } = useCounterTransition()
+  /*
+   * THE ADDRESS THE READER JUST CHOSE, BEFORE THE SERVER HAS ANSWERED FOR IT.
+   *
+   * Opening a past answer, starting a new question and the thread taking its
+   * address are all navigations, and the page used to stay exactly as it was
+   * until the server's render for the new address came back: a tap on a past
+   * answer did nothing visible for a full round trip. The new query string is
+   * shown at once instead (React keeps it only while that navigation is in
+   * flight, then the server's own value takes over), and `opening` tells the
+   * page that the stored thread on hand is not the one being opened yet.
+   */
+  const [shownParams, showParams] = useOptimistic(paramsString)
+  const serverConversationId = useMemo(() => new URLSearchParams(paramsString).get("c"), [paramsString])
   const params = useMemo(() => {
-    const p = new URLSearchParams(paramsString)
+    const p = new URLSearchParams(shownParams)
     // Seven days when the URL names no window: "how did we do" means the week.
     if (!p.has("range") && !p.has("from") && !p.has("to")) p.set("range", "d7")
     return p
-  }, [paramsString])
+  }, [shownParams])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
   const question = (params.get("q") ?? "").trim()
   const urlConversationId = params.get("c")
@@ -86,11 +108,17 @@ export function useAskPage({
       const qs = next.toString()
       const href = qs ? `${route}?${qs}` : route
       startTransition(() => {
-        if (how === "push") router.push(href, { scroll: false })
-        else router.replace(href, { scroll: false })
+        // React's own transition inside the shell's: the shown address may
+        // only be set inside one, and a page drawn without a shell (a test)
+        // has none.
+        reactTransition(() => {
+          showParams(qs)
+          if (how === "push") router.push(href, { scroll: false })
+          else router.replace(href, { scroll: false })
+        })
       })
     },
-    [route, router, startTransition],
+    [route, router, startTransition, showParams],
   )
 
   /* ---- ask what the URL says, once per question and scope ---------------- */
@@ -289,14 +317,12 @@ export function useAskPage({
     [openThread],
   )
 
-  /* ---- the live clock, only while asking --------------------------------- */
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!busy) return
-    const t = setInterval(() => setNow(Date.now()), 100)
-    return () => clearInterval(t)
-  }, [busy])
-  const liveMs = busy && askedAt !== null ? Math.max(0, now - askedAt) : null
+  /* ---- the live clock, only while asking ---------------------------------
+   * The page hands down WHEN the question went out; the one line that prints
+   * the seconds counts them itself (`ThreadThinking`). The count used to live
+   * here as state, so the whole page — rail, thread, composer — was drawn
+   * again ten times a second for as long as an answer took. */
+  const liveSince = busy ? askedAt : null
 
   /* ---- voice ------------------------------------------------------------- */
   const [voiceState, setVoiceState] = useState<VoiceState>("off")
@@ -312,17 +338,25 @@ export function useAskPage({
     }
   }, [newest, askedAt])
 
+  /*
+   * The thread named in the address is not the one the server last sent, so
+   * the stored turns on hand belong to another thread (or to none): draw its
+   * placeholder, never those turns.
+   */
+  const opening = urlConversationId !== serverConversationId
+
   const scopeNow = useMemo(() => ({ store: context.store, range: context.range }), [context.store, context.range])
 
   return {
     params,
     context,
     urlConversationId,
+    opening,
     conversationId,
     live,
     waiting,
     busy,
-    liveMs,
+    liveSince,
     engineMount,
     navigating,
     submit,

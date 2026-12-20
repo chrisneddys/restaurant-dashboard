@@ -45,6 +45,7 @@ import {
   CHAT_FAST_REASONING_EFFORT,
   CHAT_REASONING_EFFORT,
   CHAT_ROUTING_MODEL,
+  CHAT_WRITE_REASONING_EFFORT,
   fastLaneEnabled,
 } from "@/lib/chat/openai-client"
 import { getBusinessBrief, type BusinessBrief } from "@/lib/chat/brief"
@@ -147,6 +148,48 @@ function stripPresent(output: unknown): unknown {
   if (!("present" in output)) return output
   const { present: _present, ...rest } = output as Record<string, unknown>
   return rest
+}
+
+/**
+ * GET /api/chat — gets this route ready before the first question.
+ *
+ * The first question after a quiet spell used to pay for everything a cold
+ * start costs: loading this route's code, opening the database connection,
+ * reading the freshness stamps and fetching the brief. Measured live on
+ * 2026-12-20 that was 2.0 to 2.9 s before the model was even called, and it
+ * pushed the brief past its wait, so those questions took the slow lane too.
+ * The Ask page calls this once when it opens (`ask-engine-host.tsx`), so the
+ * same work is done while the owner is still typing.
+ *
+ * It answers 204 with nothing in it: no figure, no brief, no model call, and
+ * nothing is written. Owner-only and rate-limited like POST. It must live in
+ * THIS file: a different route is a different function on Vercel (this one
+ * has its own `maxDuration`), and warming that one would warm nothing here.
+ */
+export async function GET(req: Request) {
+  const session = await getServerSession(authOptions)
+  if (!session?.user) return new Response(null, { status: 401 })
+  if (!hasOwnerAccess(session.user.role)) return new Response(null, { status: 403 })
+  const limited = await rateLimit(req, RATE_LIMIT_TIERS.moderate)
+  if (limited) return limited
+
+  const ownerId = session.user.id
+  const accountId = session.user.accountId
+  await Promise.allSettled([
+    // The day's spend (memoised a minute) also opens the database connection.
+    checkDailyBudget(accountId),
+    // The stamps the answer cache keys on, memoised five minutes.
+    maxAsOfForTools(Object.keys(chatTools)),
+    // The brief the fast lane answers from: memory, Redis, or built now.
+    getBusinessBrief(accountId, {
+      ownerId,
+      ctx: { ownerId, accountId, prisma: chatPrisma, activeTools: null },
+      background: runAfter,
+    }),
+    // The store list and situation snapshot the tool loop's prompt reads.
+    buildSystemPrompt(accountId, new Date(), { all: Object.keys(chatTools), active: null }),
+  ])
+  return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } })
 }
 
 /**
@@ -480,6 +523,16 @@ export async function POST(req: Request) {
     lastMessage.role === "user" &&
     askedQuestion.trim().length > 0 &&
     body.askScope?.effort !== "careful"
+  /** Why the fast lane is not tried, when it is not: recorded on the turn. */
+  let fastSkipped: string | null = fastEligible
+    ? null
+    : !fastLaneEnabled()
+      ? "off"
+      : body.askScope?.effort === "careful"
+        ? "careful"
+        : budget.overBudget
+          ? "budget"
+          : "no_question"
   const briefStartMs = performance.now()
   const briefRead = fastEligible
     ? getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief)
@@ -488,10 +541,17 @@ export async function POST(req: Request) {
   // the NEXT question finds it cached.
   if (briefRead) runAfter(() => briefRead.catch(() => undefined))
   const briefPromise: Promise<BusinessBrief | null> = briefRead
-    ? withTimeout(briefRead, BRIEF_WAIT_MS).catch((err) => {
-        logger.warn("[chat] brief unavailable; tool loop only", err)
-        return null
-      })
+    ? withTimeout(briefRead, BRIEF_WAIT_MS).then(
+        (b) => {
+          if (!b) fastSkipped = "brief_wait"
+          return b
+        },
+        (err) => {
+          fastSkipped = "brief_error"
+          logger.warn("[chat] brief unavailable; tool loop only", err)
+          return null
+        },
+      )
     : Promise.resolve(null)
 
   /*
@@ -756,6 +816,9 @@ export async function POST(req: Request) {
     let filedVerdict: string | null = null
     /** When each model step finished, from the start of the stream. */
     const stepEndMs: number[] = []
+    /** The same moments from the REQUEST's start, and when the loop's first call began. */
+    const stepEndFromRequestMs: number[] = []
+    const loopStartFromRequestMs = Math.round(performance.now() - t0)
     const turnStartMs = Date.now()
 
     /*
@@ -863,6 +926,29 @@ export async function POST(req: Request) {
        * a turn used to make just to write the paragraph.
        */
       stopWhen: [answerFiledAndWritten, stepCountIs(15)],
+      /*
+       * THE STEP THAT WRITES THE ANSWER DOES NOT THINK FIRST (Quick only).
+       *
+       * Once a step's look-ups have all come back, what is left is filing the
+       * verdict and figures and writing the paragraph from rows the model
+       * already holds. See `CHAT_WRITE_REASONING_EFFORT`. A step whose
+       * look-ups failed, or that only read the catalogue (`describeSchema`),
+       * still has choosing to do and keeps the turn's own effort.
+       */
+      prepareStep: ({ steps }) => {
+        if (body.askScope?.effort === "careful") return undefined
+        if (CHAT_WRITE_REASONING_EFFORT === reasoningEffortFor(body.askScope?.effort)) return undefined
+        const last = steps.at(-1)
+        if (!last) return undefined
+        const failed = (last.content ?? []).some((p) => (p as { type?: string }).type === "tool-error")
+        const read = last.toolResults.filter((r) => r.toolName !== "describeSchema" && r.toolName !== "fileReturn")
+        if (failed || read.length === 0) return undefined
+        return {
+          providerOptions: {
+            openai: { reasoningEffort: CHAT_WRITE_REASONING_EFFORT, parallelToolCalls: true },
+          },
+        }
+      },
       onChunk: ({ chunk }) => {
         if (chunk.type === "text-delta") {
           if (firstTokenMs === null) {
@@ -874,6 +960,7 @@ export async function POST(req: Request) {
       },
       onStepFinish: ({ toolResults, content, usage }) => {
         stepEndMs.push(Math.round(performance.now() - streamStartMs))
+        stepEndFromRequestMs.push(Math.round(performance.now() - t0))
         stepUsages.push(usage as StepUsage)
         if (shownCurrent.trim()) shownSteps.push(shownCurrent)
         shownCurrent = ""
@@ -983,6 +1070,9 @@ export async function POST(req: Request) {
                 firstPartMs: firstTokenFromRequestMs,
                 totalMs: performance.now() - t0,
                 escalation: loop.escalation,
+                skipped: loop.lane === "tools" ? fastSkipped : null,
+                loopStartMs: loopStartFromRequestMs,
+                stepEndMs: stepEndFromRequestMs,
               }),
               toolErrors:
                 Object.keys(capturedToolErrors).length > 0

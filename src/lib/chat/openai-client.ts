@@ -65,6 +65,26 @@ export function fastLaneEnabled(): boolean {
  */
 export const CHAT_REASONING_EFFORT =
   process.env.CHAT_REASONING_EFFORT ?? "low"
+
+/**
+ * How hard the routing model thinks on the step that WRITES a Quick answer:
+ * the step after its look-ups have come back, where what is left is filing
+ * the verdict and figures and writing two sentences from rows it already
+ * holds. `none`: that is the fast lane's job description, and the fast lane
+ * has done it with reasoning off since it shipped. Choosing the look-ups (the
+ * first step) keeps `CHAT_REASONING_EFFORT`, and Careful keeps its own effort
+ * on every step.
+ *
+ * Why: measured live 2026-12-20, a looked-up answer took 6.3 s (escalated)
+ * and 9.1 to 9.8 s (tool loop), nearly all of it two model steps that each
+ * thought before writing. The owner's limit is 5 s.
+ *
+ * NOT timed against OpenAI from a session (no route to api.openai.com). The
+ * numbers the answer prints are still checked against what the look-ups
+ * returned (`verify-numbers`). To go back: `CHAT_WRITE_REASONING_EFFORT=low`.
+ */
+export const CHAT_WRITE_REASONING_EFFORT =
+  process.env.CHAT_WRITE_REASONING_EFFORT ?? "none"
 /**
  * The tool-group classifier (`tool-group-classifier.ts`) and the conversation
  * title (`auto-title.ts`): two small calls that pick a few words off a fixed

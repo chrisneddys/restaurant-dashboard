@@ -11,6 +11,8 @@
  *   - `AiUsageEvent.durationMs` the call's own wall time
  *   - `ChatTurn.finishReason`  the model's finish reason, then `;key=value`
  *                              pairs: `stop;lane=fast;ttft=840;first=910;total=1380`
+ *                              (a tool-loop turn adds `loop=` and `steps=`,
+ *                              and `skip=` when the fast lane was not tried)
  *
  * `finishReason === "cached"` stays exactly that for an answer-cache hit,
  * because `adapters/ask.ts` compares it as a whole string.
@@ -30,6 +32,16 @@ export interface TurnTiming {
   totalMs: number
   /** Why a fast attempt handed over, for an escalated turn. */
   escalation?: string | null
+  /**
+   * Why the fast lane was not tried at all, for a `tools` turn: "careful",
+   * "off", "brief_wait" (no brief inside the wait) or "brief_error". Without
+   * it a slow turn could not say whether the brief or the question was why.
+   */
+  skipped?: string | null
+  /** When the tool loop's first model call started, from the request's start. */
+  loopStartMs?: number | null
+  /** When each of the tool loop's model steps ended, from the request's start. */
+  stepEndMs?: readonly number[] | null
 }
 
 const clean = (s: string) => s.replace(/[;=\s]+/g, "_").slice(0, 60)
@@ -42,6 +54,9 @@ export function encodeTurnTiming(finishReason: string | null | undefined, t: Tur
     t.firstPartMs !== null ? `first=${Math.round(t.firstPartMs)}` : null,
     `total=${Math.round(t.totalMs)}`,
     t.escalation ? `why=${clean(t.escalation)}` : null,
+    t.skipped ? `skip=${clean(t.skipped)}` : null,
+    typeof t.loopStartMs === "number" ? `loop=${Math.round(t.loopStartMs)}` : null,
+    t.stepEndMs && t.stepEndMs.length > 0 ? `steps=${t.stepEndMs.slice(0, 8).map((n) => Math.round(n)).join(",")}` : null,
   ].filter(Boolean)
   return [finishReason ?? "unknown", ...pairs].join(";")
 }
@@ -60,6 +75,9 @@ export function parseTurnTiming(
     else if (k === "first") timing.firstPartMs = Number(v)
     else if (k === "total") timing.totalMs = Number(v)
     else if (k === "why") timing.escalation = v
+    else if (k === "skip") timing.skipped = v
+    else if (k === "loop") timing.loopStartMs = Number(v)
+    else if (k === "steps") timing.stepEndMs = v.split(",").map(Number)
   }
   return { finishReason: reason || null, timing }
 }

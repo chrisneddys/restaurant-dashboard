@@ -11,6 +11,8 @@ import {
   AskVoice,
   PastAnswers,
   PickUp,
+  RightNowHold,
+  RightNowRows,
   ThreadHold,
 } from "@/components/counter/ask"
 // BY PATH, not through the ask barrel: both reach a `"use server"` module and
@@ -18,6 +20,7 @@ import {
 import { ThreadActions } from "@/components/counter/ask/thread-actions"
 import { useAskPage } from "@/components/counter/ask/use-ask-page"
 import type { AskSections } from "@/lib/counter/adapters/ask"
+import type { AskRightNowSections } from "@/lib/counter/adapters/ask-right-now"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { ASK_STARTERS, type AskEffort } from "@/lib/counter/ask-context"
 
@@ -48,7 +51,7 @@ export function CounterAskClient({
   params: string
   stores: SwitchableStore[]
   today: Date
-  sections: SectionSources<AskSections>
+  sections: SectionSources<AskSections & AskRightNowSections>
   /** "Good morning, Chris.", decided on the server. */
   headings: { greeting: string; since: string }
 }) {
@@ -95,7 +98,11 @@ export function CounterAskClient({
         <div className="ath-col">
           <AskHead talking={page.voiceState === "speaking"} onNew={page.newThread} />
 
-          {page.urlConversationId ? (
+          {page.urlConversationId && page.opening ? (
+            // Tapped, not loaded yet: its place is held at once. A thread that
+            // is live on screen needs no placeholder for its own stored half.
+            page.live.length === 0 ? <ThreadHold /> : null
+          ) : page.urlConversationId ? (
             <Section bare title="This conversation" data={sections.thread} placeholder={<ThreadHold />}>
               {(t) =>
                 t === null ? null : (
@@ -104,7 +111,7 @@ export function CounterAskClient({
                     <AskThread
                       turns={page.storedTurns(t)}
                       foldAll={page.live.length > 0}
-                      liveMs={null}
+                      liveSince={null}
                       onAsk={page.submit}
                       onFresh={page.fresh}
                       onRate={page.rate}
@@ -122,7 +129,7 @@ export function CounterAskClient({
             <AskThread
               turns={page.live}
               waiting={page.waiting}
-              liveMs={page.liveMs}
+              liveSince={page.liveSince}
               onAsk={page.submit}
               onFresh={page.fresh}
               onRate={page.rate}
@@ -133,7 +140,22 @@ export function CounterAskClient({
           ) : null}
 
           {!inThread ? (
-            <AskStart greeting={headings.greeting} onAsk={page.submit}>
+            <AskStart
+              greeting={headings.greeting}
+              onAsk={page.submit}
+              rightNow={
+                <Section
+                  bare
+                  quietWhenEmpty
+                  quietWhenFailed
+                  title="Right now"
+                  data={sections.rightNow}
+                  placeholder={<RightNowHold />}
+                >
+                  {(items) => <RightNowRows items={items} onAsk={page.submit} />}
+                </Section>
+              }
+            >
               <Section
                 bare
                 quietWhenEmpty
