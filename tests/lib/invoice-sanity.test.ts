@@ -775,4 +775,57 @@ describe("isAccountPaper", () => {
   it("keeps an ordinary invoice", () => {
     expect(isAccountPaper("Inv #: 43704487", "INV43704487IF09886.PDF", [ref("1")])).toBe(false)
   })
+
+  // #417: the Dec 16 Premier Deli statement was booked as a $6,576 invoice
+  // because its "Credit Memo" line has letters in it.
+  it("sets aside a statement that carries a credit memo line", () => {
+    expect(
+      isAccountPaper(
+        "Statement from Premier Deli Services Inc.",
+        "Statement1_from_Premier_Deli_Services_Inc.8364.pdf",
+        [
+          { productName: "903535" },
+          { productName: "903570" },
+          { productName: "903619" },
+          { productName: "903678" },
+          { productName: "903726" },
+          { productName: "903782" },
+          { productName: "Credit Memo" },
+        ]
+      )
+    ).toBe(true)
+  })
+
+  it("sets aside payment and balance lines too", () => {
+    expect(
+      isAccountPaper("Statement", "statement.pdf", [
+        { productName: "Balance Forward" },
+        { productName: "903535" },
+        { productName: "Payment" },
+      ])
+    ).toBe(true)
+  })
+
+  it("reads common statement line wordings as account lines", () => {
+    for (const name of ["Payment - Thank you", "Credit Memo #903800", "CM 903800", "Credit  Memo", "Past Due", "CREDIT MEMO"]) {
+      expect(isAccountPaper("Statement", "statement.pdf", [{ productName: "903535" }, { productName: name }]), name).toBe(true)
+    }
+    expect(
+      isAccountPaper("Statement", "statement.pdf", [
+        { productName: "903535", description: "Invoice" },
+        { productName: "Credit Memo", description: "Credit Memo" },
+        { productName: null, description: "Balance Due" },
+      ])
+    ).toBe(true)
+  })
+
+  it("keeps a receipt whose only line is a total (no invoice number listed)", () => {
+    expect(isAccountPaper("Your receipt", "receipt.pdf", [{ productName: "Total" }])).toBe(false)
+  })
+
+  it("still keeps a statement-named paper whose lines name goods", () => {
+    expect(
+      isAccountPaper("Statement", "statement.pdf", [{ productName: "Credit Memo" }, { productName: "BOARS HEAD HAM" }])
+    ).toBe(false)
+  })
 })
