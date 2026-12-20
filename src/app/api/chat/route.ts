@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto"
-import { NextResponse } from "next/server"
+import { createHash, randomUUID } from "node:crypto"
+import { NextResponse, after } from "next/server"
 import { getServerSession } from "next-auth"
 import {
   convertToModelMessages,
@@ -40,7 +40,16 @@ import {
   setConversationTitle,
 } from "@/lib/chat/conversation"
 import { buildSystemPrompt } from "@/lib/chat/system-prompt"
-import { CHAT_REASONING_EFFORT, CHAT_ROUTING_MODEL } from "@/lib/chat/openai-client"
+import {
+  CHAT_FAST_MODEL,
+  CHAT_FAST_REASONING_EFFORT,
+  CHAT_REASONING_EFFORT,
+  CHAT_ROUTING_MODEL,
+  fastLaneEnabled,
+} from "@/lib/chat/openai-client"
+import { getBusinessBrief, type BusinessBrief } from "@/lib/chat/brief"
+import { runFastLane, type FastUsage } from "@/lib/chat/fast-lane/run"
+import { encodeTurnTiming, type ChatLane } from "@/lib/chat/turn-timing"
 import { logger } from "@/lib/logger"
 import { generateConversationTitle } from "@/lib/chat/auto-title"
 import { checkDailyBudget } from "@/lib/chat/spend-cap"
@@ -151,6 +160,8 @@ function stripPresent(output: unknown): unknown {
  */
 
 export async function POST(req: Request) {
+  /** The request's start: every timing this route reports is measured from here. */
+  const t0 = performance.now()
   const session = await getServerSession(authOptions)
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -433,12 +444,50 @@ export async function POST(req: Request) {
     ]),
   )
 
-  const classifiedGroups = await classifyPromise
-  if (classifiedGroups) activeTools = toolsInGroups(classifiedGroups)
-  // Settled. `describeSchema` answers "what can you reach?" from this, and
-  // the system prompt's routing guide is cut to the same set below, so the
-  // three things that tell the model what exists now agree with each other.
-  ctx.activeTools = activeTools
+  /*
+   * THE FAST LANE'S BRIEF, STARTED BEFORE ANYTHING ELSE CAN WAIT ON IT.
+   *
+   * Almost always an in-memory or Redis read (see `@/lib/chat/brief/cache`).
+   * A cold account builds it here, bounded by `BRIEF_WAIT_MS`: a question
+   * that would wait longer for the brief goes straight to the tool loop and
+   * the build carries on to warm the next one.
+   */
+  const fastEligible =
+    fastLaneEnabled() &&
+    !budget.overBudget &&
+    lastMessage.role === "user" &&
+    askedQuestion.trim().length > 0 &&
+    body.askScope?.effort !== "careful"
+  const briefStartMs = performance.now()
+  const briefPromise: Promise<BusinessBrief | null> = fastEligible
+    ? withTimeout(
+        getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief),
+        BRIEF_WAIT_MS,
+      ).catch((err) => {
+        logger.warn("[chat] brief unavailable; tool loop only", err)
+        return null
+      })
+    : Promise.resolve(null)
+
+  /*
+   * The classifier is NOT awaited here any more. Only the tool loop needs its
+   * answer, and the fast lane must not sit behind a model call it does not
+   * use; the system prompt is chained onto it instead, so the tool loop still
+   * gets both as early as before.
+   */
+  const pageTools = activeTools
+  let classifiedGroups: Awaited<typeof classifyPromise> = null
+  const classified = classifyPromise
+    .then((groups) => {
+      classifiedGroups = groups
+      if (groups) activeTools = toolsInGroups(groups)
+      // Settled. `describeSchema` answers "what can you reach?" from this, and
+      // the system prompt's routing guide is cut to the same set below, so the
+      // three things that tell the model what exists now agree with each other.
+      ctx.activeTools = activeTools
+      return groups
+    })
+    .catch(() => null)
 
   /*
    * THE TURN'S ID IS DECIDED BEFORE THE TURN RUNS.
@@ -459,10 +508,12 @@ export async function POST(req: Request) {
    * for a minute, so the waste is at most one small query.
    */
   const systemPromptStartMs = performance.now()
-  const systemPromise = buildSystemPrompt(accountId, new Date(), {
-    all: Object.keys(chatTools),
-    active: activeTools,
-  })
+  const systemPromise = classified.then(() =>
+    buildSystemPrompt(accountId, new Date(), {
+      all: Object.keys(chatTools),
+      active: activeTools,
+    }),
+  )
   // A hit returns before awaiting it; a rejection there must not go unhandled.
   systemPromise.catch(() => undefined)
 
@@ -495,7 +546,9 @@ export async function POST(req: Request) {
    */
   const cacheEligible =
     priorMessages.length === 0 && body.messages.length === 1
-  const cacheToolNames = activeTools ?? Object.keys(toolSet)
+  // The page's set, or every tool: the key no longer waits on the classifier
+  // (a narrower set only ever gave an older stamp, so this is the stricter key).
+  const cacheToolNames = pageTools ?? Object.keys(toolSet)
   const dataAsOf = cacheEligible ? await maxAsOfForTools(cacheToolNames) : null
   const cacheKey = dataAsOf
     ? answerCacheKey({
@@ -614,404 +667,662 @@ export async function POST(req: Request) {
   conversationId = await ensureConversation()
   const userPersistPromise = persistUserMessage()
 
-  const requestStartMs = performance.now()
   /*
-   * The guide is cut to the same set as the schemas. Before this, the prompt
-   * named all 58 tools on a turn that might be carrying nine, and told the
-   * model not to refuse without checking a catalogue that named 55 — so a
-   * question outside the narrowed department had no honest answer available
-   * to it. See `renderToolGuide`.
-   */
-  const system = await systemPromise
-  const systemPromptMs = Math.round(performance.now() - systemPromptStartMs)
-
-  // First-token latency captured from the first `text-delta` chunk.
-  const streamStartMs = performance.now()
-  let firstTokenMs: number | null = null
-
-  // Captured per-step so we can persist tool-call provenance alongside
-  // the assistant's final text.
-  const capturedToolCalls: Array<{
-    toolName: string
-    args: unknown
-    result: unknown
-    durationMs: number
-  }> = []
-  const capturedToolErrors: Record<string, string> = {}
-  /** The last `fileReturn` verdict the model filed this turn, for the title. */
-  let filedVerdict: string | null = null
-  /** When each model step finished, from the start of the stream. */
-  const stepEndMs: number[] = []
-  const turnStartMs = Date.now()
-
-  /*
-   * `tools` is not decoration here. `convertToModelMessages` is where a PRIOR
-   * turn's tool results are turned back into model messages, and it is the
-   * only thing that will call each tool's `toModelOutput` on them — without
-   * the same `toolSet`, every presentation payload this turn ever built would
-   * be replayed into the prompt in full, on every following turn.
-   */
-  const modelMessages = [
-    ...priorMessages,
-    ...(await convertToModelMessages(body.messages, { tools: toolSet })),
-  ]
-
-  /*
-   * THE TEXT THE OWNER SAW, STEP BY STEP.
+   * THE TOOL LOOP — every question the fast lane does not answer.
    *
-   * `onFinish`'s `text` is the LAST step's text only. A turn that writes a
-   * line, calls a tool and then writes the answer showed the owner both, and
-   * the stored answer used to keep only the second. Every streamed delta is
-   * collected here — finished steps, plus the step in flight, so a turn that
-   * is stopped or fails keeps what had already reached the screen.
+   * A closure rather than inline code because it now starts from two places:
+   * directly (fast lane off, Careful, no brief) and after a fast attempt that
+   * said the brief could not answer (`lane: "escalated"`).
    */
-  const shownSteps: string[] = []
-  let shownCurrent = ""
-  const shownText = () =>
-    [...shownSteps, shownCurrent]
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .join("\n\n")
-  /** Each finished step's usage — what OpenAI has already billed. */
-  const stepUsages: StepUsage[] = []
-  /** One record per turn: whichever of finish / abort / error comes first. */
-  let turnRecorded = false
-
-  /** Stopped or failed: see `recordUnfinishedTurn` in `@/lib/chat/turn-record`. */
-  const recordUnfinished = async (
-    kind: UnfinishedKind,
-    usages: StepUsage[],
-    error: unknown,
-  ) => {
-    if (turnRecorded) return
-    turnRecorded = true
-    await recordUnfinishedTurn(prisma, chatPrisma, {
-      kind,
-      usages,
-      error,
-      shown: shownText(),
-      chatTurnId,
-      conversationId: conversationId!,
-      ownerId,
-      userMessage: userMessageStored,
-      model: CHAT_ROUTING_MODEL,
-      durationMs: Date.now() - turnStartMs,
-      toolCalls: capturedToolCalls,
-      toolErrors: capturedToolErrors,
-      userPersisted: userPersistPromise,
-    })
+  interface ToolLoopRun {
+    lane: ChatLane
+    escalation: string | null
+    /** What the fast attempt cost, once its usage is known; 0 before. */
+    fastCostUsd: () => number
   }
+  const startToolLoop = async (loop: ToolLoopRun) => {
+    const requestStartMs = performance.now()
+    /*
+     * The guide is cut to the same set as the schemas. Before this, the prompt
+     * named all 58 tools on a turn that might be carrying nine, and told the
+     * model not to refuse without checking a catalogue that named 55 — so a
+     * question outside the narrowed department had no honest answer available
+     * to it. See `renderToolGuide`.
+     */
+    const system = await systemPromise
+    const systemPromptMs = Math.round(performance.now() - systemPromptStartMs)
 
-  const result = streamText({
-    model: openai(CHAT_ROUTING_MODEL),
-    // The reader's stop button and a closed tab both abort the request; the
-    // model call stops with it instead of running (and billing) to the end.
-    abortSignal: req.signal,
-    system,
-    messages: modelMessages,
-    tools: toolSet,
-    // Undefined, not null: the SDK reads "absent" as "all of them".
-    ...(activeTools ? { activeTools } : {}),
+    // First-token latency captured from the first `text-delta` chunk.
+    const streamStartMs = performance.now()
+    let firstTokenMs: number | null = null
+    let firstTokenFromRequestMs: number | null = null
+
+    // Captured per-step so we can persist tool-call provenance alongside
+    // the assistant's final text.
+    const capturedToolCalls: Array<{
+      toolName: string
+      args: unknown
+      result: unknown
+      durationMs: number
+    }> = []
+    const capturedToolErrors: Record<string, string> = {}
+    /** The last `fileReturn` verdict the model filed this turn, for the title. */
+    let filedVerdict: string | null = null
+    /** When each model step finished, from the start of the stream. */
+    const stepEndMs: number[] = []
+    const turnStartMs = Date.now()
+
     /*
-     * REASONING EFFORT IS THE LARGEST SINGLE LEVER ON THIS ROUTE, AND IT WAS
-     * UNSET.
-     *
-     * `CHAT_ROUTING_MODEL` is gpt-5-mini, a reasoning model, and an unset
-     * effort means `medium`: the model thinks before every tool decision and
-     * again before it writes, and none of that is streamed, so the owner
-     * watches a spinner for the whole of it. Measured in-process against the
-     * real prompt, the real 58 tools and the real database, three questions
-     * per setting, total turn time:
-     *
-     *   medium (the default we were shipping)   39.0s  38.0s
-     *   low                                     22.4s  27.2s
-     *   minimal                                 13.3s  14.6s
-     *
-     * `low` rather than `minimal`. Minimal is roughly twice as fast again,
-     * but it degraded tool routing in the same run: it called `compareSales`
-     * AND `getDailySales` for one question, and `rankRecipes` twice for
-     * another, which is how a fast model turns into a slow turn. `low` held
-     * the same tool choices as `medium` on every question tried while cutting
-     * the wait roughly in half.
-     *
-     * Overridable without a deploy: set `CHAT_REASONING_EFFORT` to compare
-     * settings against the same account.
+     * `tools` is not decoration here. `convertToModelMessages` is where a PRIOR
+     * turn's tool results are turned back into model messages, and it is the
+     * only thing that will call each tool's `toModelOutput` on them — without
+     * the same `toolSet`, every presentation payload this turn ever built would
+     * be replayed into the prompt in full, on every following turn.
      */
-    providerOptions: {
-      openai: { reasoningEffort: reasoningEffortFor(body.askScope?.effort) },
-    },
+    const modelMessages = [
+      ...priorMessages,
+      ...(await convertToModelMessages(body.messages, { tools: toolSet })),
+    ]
+
     /*
-     * The turn ends when the answer is filed AND written (see `stop.ts`), or
-     * at fifteen steps as the backstop. The first saves the third model call
-     * a turn used to make just to write the paragraph.
+     * THE TEXT THE OWNER SAW, STEP BY STEP.
+     *
+     * `onFinish`'s `text` is the LAST step's text only. A turn that writes a
+     * line, calls a tool and then writes the answer showed the owner both, and
+     * the stored answer used to keep only the second. Every streamed delta is
+     * collected here — finished steps, plus the step in flight, so a turn that
+     * is stopped or fails keeps what had already reached the screen.
      */
-    stopWhen: [answerFiledAndWritten, stepCountIs(15)],
-    onChunk: ({ chunk }) => {
-      if (chunk.type === "text-delta") {
-        if (firstTokenMs === null) {
-          firstTokenMs = Math.round(performance.now() - streamStartMs)
-        }
-        shownCurrent += chunk.text
-      }
-    },
-    onStepFinish: ({ toolResults, content, usage }) => {
-      stepEndMs.push(Math.round(performance.now() - streamStartMs))
-      stepUsages.push(usage as StepUsage)
-      if (shownCurrent.trim()) shownSteps.push(shownCurrent)
-      shownCurrent = ""
-      for (const tr of toolResults) {
-        if (tr.toolName === "fileReturn") {
-          const v = (tr.output as { verdict?: unknown } | null)?.verdict
-          if (typeof v === "string" && v.trim()) filedVerdict = v.trim()
-        }
-        capturedToolCalls.push({
-          toolName: tr.toolName,
-          args: tr.input,
-          result: tr.output,
-          durationMs: toolDurations.get(tr.toolCallId) ?? 0,
-        })
-      }
-      // AI SDK v6 surfaces tool errors as `tool-error` parts in `step.content`,
-      // NOT as a property on `toolResults`. See `node_modules/ai/dist/index.d.ts`
-      // (ContentPart union ~line 560, TypedToolError ~line 488).
-      for (const part of content ?? []) {
-        const p = part as { type?: string; toolName?: string; error?: unknown }
-        if (p.type === "tool-error" && p.toolName) {
-          capturedToolErrors[p.toolName] = String(p.error).slice(0, 1000)
-        }
-      }
-    },
-    /*
-     * `totalUsage`, not `usage`. The SDK's `usage` is the LAST step only, and
-     * a turn is three or four steps, so `AiUsageEvent` was recording about a
-     * third of each turn's tokens — and the daily spend cap, which sums that
-     * table, was under-counting by the same factor. The footer already used
-     * `totalUsage`, so the two figures now agree.
-     */
-    onFinish: async ({ totalUsage: usage, finishReason }) => {
+    const shownSteps: string[] = []
+    let shownCurrent = ""
+    const shownText = () =>
+      [...shownSteps, shownCurrent]
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .join("\n\n")
+    /** Each finished step's usage — what OpenAI has already billed. */
+    const stepUsages: StepUsage[] = []
+    /** One record per turn: whichever of finish / abort / error comes first. */
+    let turnRecorded = false
+
+    /** Stopped or failed: see `recordUnfinishedTurn` in `@/lib/chat/turn-record`. */
+    const recordUnfinished = async (
+      kind: UnfinishedKind,
+      usages: StepUsage[],
+      error: unknown,
+    ) => {
       if (turnRecorded) return
       turnRecorded = true
-      // Every step's text, as the owner read it — not the last step alone.
-      const text = shownText()
-      const totalMs = Math.round(performance.now() - requestStartMs)
-      const toolMs = capturedToolCalls.map((c) => c.durationMs)
-      // Cached input tokens live on `usage.inputTokenDetails.cacheReadTokens`
-      // in AI SDK v6 (`LanguageModelUsage` ~line 267 of ai/dist/index.d.ts);
-      // `usage.cachedInputTokens` is the deprecated alias kept as a fallback.
-      const usageObj = usage as
-        | {
-            inputTokenDetails?: { cacheReadTokens?: number }
-            cachedInputTokens?: number
-          }
-        | undefined
-      const cachedTokens =
-        usageObj?.inputTokenDetails?.cacheReadTokens ??
-        usageObj?.cachedInputTokens ??
-        0
-      const promptTokens = (usage as { inputTokens?: number } | undefined)
-        ?.inputTokens
-      const completionTokens = (usage as { outputTokens?: number } | undefined)
-        ?.outputTokens
-      logger.info(
-        `[chat] ownerId=${ownerId} convId=${conversationId} ` +
-          `systemPromptMs=${systemPromptMs} firstTokenMs=${firstTokenMs ?? "n/a"} ` +
-          `totalMs=${totalMs} steps=${stepEndMs.length} stepEndMs=[${stepEndMs.join(",")}] ` +
-          `tools=${capturedToolCalls.length} ` +
-          `toolMs=[${toolMs.join(",")}] ` +
-          `inputTokens=${promptTokens ?? "n/a"} cachedTokens=${cachedTokens} ` +
-          // The lever and its effect on one line: which page narrowed the
-          // menu, how many schemas that left, and what the prompt then cost.
-          `pageId=${body.askScope?.pageId ?? "none"} ` +
-          `classified=${classifiedGroups ? classifiedGroups.join("+") : "no"} ` +
-          `activeTools=${activeTools ? activeTools.length : Object.keys(toolSet).length}`,
-      )
-
-      // Record token usage. Wrapper never throws — returns null on failure.
-      const aiUsageEventId = await recordAiUsage({
-        feature: "chat",
-        provider: "openai",
+      await recordUnfinishedTurn(prisma, chatPrisma, {
+        kind,
+        usages,
+        error,
+        shown: shownText(),
+        chatTurnId,
+        conversationId: conversationId!,
+        ownerId,
+        userMessage: userMessageStored,
         model: CHAT_ROUTING_MODEL,
-        inputTokens: promptTokens ?? 0,
-        outputTokens: completionTokens ?? 0,
-        cachedTokens,
-        userId: ownerId,
         durationMs: Date.now() - turnStartMs,
+        toolCalls: capturedToolCalls,
+        toolErrors: capturedToolErrors,
+        userPersisted: userPersistPromise,
       })
+    }
 
-      // Classify the turn.
-      let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
-      if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
-      else if (finishReason === "length") status = "TRUNCATED"
-      else if (finishReason === "content-filter") status = "REFUSED"
-      else if (!text || text.trim().length === 0) status = "EMPTY"
-
-      try {
-        await prisma.chatTurn.create({
-          data: {
-            id: chatTurnId,
-            conversationId: conversationId!,
-            userId: ownerId,
-            userMessage: userMessageStored,
-            assistantMessage: String(text ?? "").slice(0, 4000),
-            toolsUsed: capturedToolCalls.map((c) => c.toolName),
-            aiUsageEventId,
-            status,
-            finishReason: finishReason ?? null,
-            toolErrors:
-              Object.keys(capturedToolErrors).length > 0
-                ? (capturedToolErrors as Prisma.InputJsonValue)
-                : Prisma.DbNull,
-          },
-        })
-      } catch (err) {
-        logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
-      }
-
-      try {
-        await userPersistPromise
-        await appendMessage(chatPrisma, {
-          conversationId: conversationId!,
-          role: "assistant",
-          content: text,
-          toolCalls: capturedToolCalls,
-        })
-      } catch (err) {
-        logger.error("[chat] failed to persist assistant message", err)
-      }
-
+    const result = streamText({
+      model: openai(CHAT_ROUTING_MODEL),
+      // The reader's stop button and a closed tab both abort the request; the
+      // model call stops with it instead of running (and billing) to the end.
+      abortSignal: req.signal,
+      system,
+      messages: modelMessages,
+      tools: toolSet,
+      // Undefined, not null: the SDK reads "absent" as "all of them".
+      ...(activeTools ? { activeTools } : {}),
       /*
-       * Store the answer only if it is safe to serve again.
+       * REASONING EFFORT IS THE LARGEST SINGLE LEVER ON THIS ROUTE, AND IT WAS
+       * UNSET.
        *
-       * `everyToolStamped` against the tools ACTUALLY read, not the ones
-       * offered: one unstamped source and there is no moment that could
-       * invalidate the entry, so no TTL would be honest. A failed, stopped or
-       * empty turn is never stored — a cache that can serve a failure turns
-       * one bad minute into a permanent answer.
+       * `CHAT_ROUTING_MODEL` is gpt-5-mini, a reasoning model, and an unset
+       * effort means `medium`: the model thinks before every tool decision and
+       * again before it writes, and none of that is streamed, so the owner
+       * watches a spinner for the whole of it. Measured in-process against the
+       * real prompt, the real 58 tools and the real database, three questions
+       * per setting, total turn time:
+       *
+       *   medium (the default we were shipping)   39.0s  38.0s
+       *   low                                     22.4s  27.2s
+       *   minimal                                 13.3s  14.6s
+       *
+       * `low` rather than `minimal`. Minimal is roughly twice as fast again,
+       * but it degraded tool routing in the same run: it called `compareSales`
+       * AND `getDailySales` for one question, and `rankRecipes` twice for
+       * another, which is how a fast model turns into a slow turn. `low` held
+       * the same tool choices as `medium` on every question tried while cutting
+       * the wait roughly in half.
+       *
+       * Overridable without a deploy: set `CHAT_REASONING_EFFORT` to compare
+       * settings against the same account.
        */
-      const readNames = capturedToolCalls.map((t) => t.toolName)
-      if (
-        cacheKey &&
-        status === "OK" &&
-        text.trim().length > 0 &&
-        Object.keys(capturedToolErrors).length === 0 &&
-        readNames.length > 0 &&
-        everyToolStamped(readNames)
-      ) {
-        await writeCachedAnswer(cacheKey, {
-          text,
-          toolCalls: capturedToolCalls.map((t) => ({
-            toolName: t.toolName,
-            input: t.args,
-            output: t.result,
-          })),
-          costUsd: null,
-          storedAt: new Date().toISOString(),
-        })
-      }
-
-      // Auto-title on the first assistant turn. Non-fatal: a failure here
-      // leaves the conversation as "Untitled" and the user can rename
-      // manually.
-      try {
-        const conv = await chatPrisma.conversation.findUnique({
-          where: { id: conversationId! },
-          select: { title: true },
-        })
-        if (!conv?.title) {
-          const firstUser = extractText(lastMessage)
-          // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
-          // summary of the exchange ("food cost zero due to no sales"), which
-          // is the model's note to itself. The verdict the answer filed is
-          // the sentence the owner already read as the headline, so it is
-          // the name they will scan for; the summary model is only asked
-          // when no return was filed.
-          const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
-          if (title) {
-            await setConversationTitle(chatPrisma, conversationId!, title)
+      providerOptions: {
+        openai: {
+          reasoningEffort: reasoningEffortFor(body.askScope?.effort),
+          // A step that needs three lookups asks for all three at once; the SDK
+          // runs a step's tool calls concurrently. On by default at OpenAI, said
+          // here so nobody turns it off without seeing this.
+          parallelToolCalls: true,
+        },
+      },
+      /*
+       * The turn ends when the answer is filed AND written (see `stop.ts`), or
+       * at fifteen steps as the backstop. The first saves the third model call
+       * a turn used to make just to write the paragraph.
+       */
+      stopWhen: [answerFiledAndWritten, stepCountIs(15)],
+      onChunk: ({ chunk }) => {
+        if (chunk.type === "text-delta") {
+          if (firstTokenMs === null) {
+            firstTokenMs = Math.round(performance.now() - streamStartMs)
+            firstTokenFromRequestMs = Math.round(performance.now() - t0)
+          }
+          shownCurrent += chunk.text
+        }
+      },
+      onStepFinish: ({ toolResults, content, usage }) => {
+        stepEndMs.push(Math.round(performance.now() - streamStartMs))
+        stepUsages.push(usage as StepUsage)
+        if (shownCurrent.trim()) shownSteps.push(shownCurrent)
+        shownCurrent = ""
+        for (const tr of toolResults) {
+          if (tr.toolName === "fileReturn") {
+            const v = (tr.output as { verdict?: unknown } | null)?.verdict
+            if (typeof v === "string" && v.trim()) filedVerdict = v.trim()
+          }
+          capturedToolCalls.push({
+            toolName: tr.toolName,
+            args: tr.input,
+            result: tr.output,
+            durationMs: toolDurations.get(tr.toolCallId) ?? 0,
+          })
+        }
+        // AI SDK v6 surfaces tool errors as `tool-error` parts in `step.content`,
+        // NOT as a property on `toolResults`. See `node_modules/ai/dist/index.d.ts`
+        // (ContentPart union ~line 560, TypedToolError ~line 488).
+        for (const part of content ?? []) {
+          const p = part as { type?: string; toolName?: string; error?: unknown }
+          if (p.type === "tool-error" && p.toolName) {
+            capturedToolErrors[p.toolName] = String(p.error).slice(0, 1000)
           }
         }
-      } catch (err) {
-        logger.error("[chat] auto-title path failed (non-fatal)", err)
-      }
-    },
-    // Stopped: the steps that finished were billed and are recorded; what the
-    // owner had read is kept, marked as stopped.
-    onAbort: async ({ steps }) => {
-      const usages =
-        steps.length >= stepUsages.length ? steps.map((st) => st.usage as StepUsage) : stepUsages
-      await recordUnfinished("STOPPED", usages, null)
-    },
-    // Failed mid-stream. `streamText` does not throw: a model or stream error
-    // arrives here, never at a try/catch around the call.
-    onError: async ({ error }) => {
-      await recordUnfinished(unfinishedKindOf(error), stepUsages, error)
-    },
-  })
-  /*
-   * Run the turn to its end even if nobody reads the response, so `onFinish`
-   * (or `onAbort` / `onError`) always fires and the turn is recorded. Errors
-   * are recorded by `onError` above; this only keeps them from going unhandled.
-   */
-  void Promise.resolve(
-    result.consumeStream({ onError: () => undefined }),
-  ).catch(() => undefined)
+      },
+      /*
+       * `totalUsage`, not `usage`. The SDK's `usage` is the LAST step only, and
+       * a turn is three or four steps, so `AiUsageEvent` was recording about a
+       * third of each turn's tokens — and the daily spend cap, which sums that
+       * table, was under-counting by the same factor. The footer already used
+       * `totalUsage`, so the two figures now agree.
+       */
+      onFinish: async ({ totalUsage: usage, finishReason }) => {
+        if (turnRecorded) return
+        turnRecorded = true
+        // Every step's text, as the owner read it — not the last step alone.
+        const text = shownText()
+        const totalMs = Math.round(performance.now() - requestStartMs)
+        const toolMs = capturedToolCalls.map((c) => c.durationMs)
+        // Cached input tokens live on `usage.inputTokenDetails.cacheReadTokens`
+        // in AI SDK v6 (`LanguageModelUsage` ~line 267 of ai/dist/index.d.ts);
+        // `usage.cachedInputTokens` is the deprecated alias kept as a fallback.
+        const usageObj = usage as
+          | {
+              inputTokenDetails?: { cacheReadTokens?: number }
+              cachedInputTokens?: number
+            }
+          | undefined
+        const cachedTokens =
+          usageObj?.inputTokenDetails?.cacheReadTokens ??
+          usageObj?.cachedInputTokens ??
+          0
+        const promptTokens = (usage as { inputTokens?: number } | undefined)
+          ?.inputTokens
+        const completionTokens = (usage as { outputTokens?: number } | undefined)
+          ?.outputTokens
+        logger.info(
+          `[chat] ownerId=${ownerId} convId=${conversationId} ` +
+            `systemPromptMs=${systemPromptMs} firstTokenMs=${firstTokenMs ?? "n/a"} ` +
+            `totalMs=${totalMs} steps=${stepEndMs.length} stepEndMs=[${stepEndMs.join(",")}] ` +
+            `tools=${capturedToolCalls.length} ` +
+            `toolMs=[${toolMs.join(",")}] ` +
+            `inputTokens=${promptTokens ?? "n/a"} cachedTokens=${cachedTokens} ` +
+            // The lever and its effect on one line: which page narrowed the
+            // menu, how many schemas that left, and what the prompt then cost.
+            `pageId=${body.askScope?.pageId ?? "none"} ` +
+            `classified=${classifiedGroups ? (classifiedGroups as string[]).join("+") : "no"} ` +
+            `lane=${loop.lane}${loop.escalation ? ` why=${JSON.stringify(loop.escalation)}` : ""} ` +
+            `activeTools=${activeTools ? activeTools.length : Object.keys(toolSet).length}`,
+        )
+
+        // Record token usage. Wrapper never throws — returns null on failure.
+        const aiUsageEventId = await recordAiUsage({
+          feature: "chat",
+          provider: "openai",
+          model: CHAT_ROUTING_MODEL,
+          inputTokens: promptTokens ?? 0,
+          outputTokens: completionTokens ?? 0,
+          cachedTokens,
+          userId: ownerId,
+          durationMs: Date.now() - turnStartMs,
+        })
+
+        // Classify the turn.
+        let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
+        if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
+        else if (finishReason === "length") status = "TRUNCATED"
+        else if (finishReason === "content-filter") status = "REFUSED"
+        else if (!text || text.trim().length === 0) status = "EMPTY"
+
+        try {
+          await prisma.chatTurn.create({
+            data: {
+              id: chatTurnId,
+              conversationId: conversationId!,
+              userId: ownerId,
+              userMessage: userMessageStored,
+              assistantMessage: String(text ?? "").slice(0, 4000),
+              toolsUsed: capturedToolCalls.map((c) => c.toolName),
+              aiUsageEventId,
+              status,
+              // The model's reason, then which lane ran and how fast — see
+              // `@/lib/chat/turn-timing` (no schema change).
+              finishReason: encodeTurnTiming(finishReason ?? null, {
+                lane: loop.lane,
+                firstTokenMs: firstTokenFromRequestMs,
+                firstPartMs: firstTokenFromRequestMs,
+                totalMs: performance.now() - t0,
+                escalation: loop.escalation,
+              }),
+              toolErrors:
+                Object.keys(capturedToolErrors).length > 0
+                  ? (capturedToolErrors as Prisma.InputJsonValue)
+                  : Prisma.DbNull,
+            },
+          })
+        } catch (err) {
+          logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
+        }
+
+        try {
+          await userPersistPromise
+          await appendMessage(chatPrisma, {
+            conversationId: conversationId!,
+            role: "assistant",
+            content: text,
+            toolCalls: capturedToolCalls,
+          })
+        } catch (err) {
+          logger.error("[chat] failed to persist assistant message", err)
+        }
+
+        /*
+         * Store the answer only if it is safe to serve again.
+         *
+         * `everyToolStamped` against the tools ACTUALLY read, not the ones
+         * offered: one unstamped source and there is no moment that could
+         * invalidate the entry, so no TTL would be honest. A failed, stopped or
+         * empty turn is never stored — a cache that can serve a failure turns
+         * one bad minute into a permanent answer.
+         */
+        const readNames = capturedToolCalls.map((t) => t.toolName)
+        if (
+          cacheKey &&
+          status === "OK" &&
+          text.trim().length > 0 &&
+          Object.keys(capturedToolErrors).length === 0 &&
+          readNames.length > 0 &&
+          everyToolStamped(readNames)
+        ) {
+          await writeCachedAnswer(cacheKey, {
+            text,
+            toolCalls: capturedToolCalls.map((t) => ({
+              toolName: t.toolName,
+              input: t.args,
+              output: t.result,
+            })),
+            costUsd: null,
+            storedAt: new Date().toISOString(),
+          })
+        }
+
+        // Auto-title on the first assistant turn. Non-fatal: a failure here
+        // leaves the conversation as "Untitled" and the user can rename
+        // manually.
+        try {
+          const conv = await chatPrisma.conversation.findUnique({
+            where: { id: conversationId! },
+            select: { title: true },
+          })
+          if (!conv?.title) {
+            const firstUser = extractText(lastMessage)
+            // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
+            // summary of the exchange ("food cost zero due to no sales"), which
+            // is the model's note to itself. The verdict the answer filed is
+            // the sentence the owner already read as the headline, so it is
+            // the name they will scan for; the summary model is only asked
+            // when no return was filed.
+            const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
+            if (title) {
+              await setConversationTitle(chatPrisma, conversationId!, title)
+            }
+          }
+        } catch (err) {
+          logger.error("[chat] auto-title path failed (non-fatal)", err)
+        }
+      },
+      // Stopped: the steps that finished were billed and are recorded; what the
+      // owner had read is kept, marked as stopped.
+      onAbort: async ({ steps }) => {
+        const usages =
+          steps.length >= stepUsages.length ? steps.map((st) => st.usage as StepUsage) : stepUsages
+        await recordUnfinished("STOPPED", usages, null)
+      },
+      // Failed mid-stream. `streamText` does not throw: a model or stream error
+      // arrives here, never at a try/catch around the call.
+      onError: async ({ error }) => {
+        await recordUnfinished(unfinishedKindOf(error), stepUsages, error)
+      },
+    })
+    /*
+     * Run the turn to its end even if nobody reads the response, so `onFinish`
+     * (or `onAbort` / `onError`) always fires and the turn is recorded. Errors
+     * are recorded by `onError` above; this only keeps them from going unhandled.
+     */
+    void Promise.resolve(
+      result.consumeStream({ onError: () => undefined }),
+    ).catch(() => undefined)
+
+    /*
+     * WHAT THE TURN COST, ON THE TURN.
+     *
+     * The footer under an answer prints "$0.004 · 5.8s" and it prints the
+     * figures `AiUsageEvent` records — not an estimate the client made. The
+     * usage is only known at `finish`, so it rides the message as metadata:
+     * `useAsk` reads it off `message.metadata`, and the adapter reads the same
+     * three fields back off `ChatTurn` + `AiUsageEvent` for a restored thread.
+     * One shape (`AskTurnMeta`), two sources, same numbers.
+     */
+    const uiOptions = {
+      // The SDK's default is "An error occurred." — a sentence nobody can act on.
+      onError: ownerErrorMessage,
+      messageMetadata: ({ part }: { part: { type: string; totalUsage?: unknown } }) => {
+        if (part.type !== "finish") return undefined
+        const usage = part.totalUsage as
+          | {
+              inputTokens?: number
+              outputTokens?: number
+              inputTokenDetails?: { cacheReadTokens?: number }
+              cachedInputTokens?: number
+            }
+          | undefined
+        const cached = usage?.inputTokenDetails?.cacheReadTokens ?? usage?.cachedInputTokens ?? 0
+        return {
+          chatTurnId,
+          durationMs: Date.now() - turnStartMs,
+          // Which lane ran and how fast, from the request's start.
+          lane: loop.lane,
+          firstTokenMs: firstTokenFromRequestMs,
+          firstPartMs: firstTokenFromRequestMs,
+          totalMs: Math.round(performance.now() - t0),
+          // The sources that did not come back, by tool name, so the answer can
+          // say which half of the question they took with them — and WHY each
+          // one went. The messages were already being written to
+          // `ChatTurn.toolErrors`; only the names reached the screen, so every
+          // failure read as the same three words.
+          failed: Object.keys(capturedToolErrors),
+          failedReasons: capturedToolErrors,
+          // An escalated turn also paid for the fast attempt that handed over.
+          costUsd:
+            computeCostUsd(CHAT_ROUTING_MODEL, usage?.inputTokens ?? 0, usage?.outputTokens ?? 0, cached) +
+            loop.fastCostUsd(),
+        }
+      },
+    }
+    return { result, uiOptions }
+  }
+
+  const brief = await briefPromise
+  const briefWaitMs = Math.round(performance.now() - briefStartMs)
+
+  if (!brief) {
+    const { result, uiOptions } = await startToolLoop({ lane: "tools", escalation: null, fastCostUsd: () => 0 })
+    const response = result.toUIMessageStreamResponse(uiOptions)
+    return withTurnHeaders(response, conversationId!, chatTurnId)
+  }
 
   /*
-   * WHAT THE TURN COST, ON THE TURN.
+   * THE FAST LANE.
    *
-   * The footer under an answer prints "$0.004 · 5.8s" and it prints the
-   * figures `AiUsageEvent` records — not an estimate the client made. The
-   * usage is only known at `finish`, so it rides the message as metadata:
-   * `useAsk` reads it off `message.metadata`, and the adapter reads the same
-   * three fields back off `ChatTurn` + `AiUsageEvent` for a restored thread.
-   * One shape (`AskTurnMeta`), two sources, same numbers.
+   * One streamed call over the brief. Its first field says whether the brief
+   * can answer; "needMore" (or a timeout, or an error) hands the question to
+   * the tool loop inside the SAME response, so the reader sees one answer
+   * either way and never a guess. See `@/lib/chat/fast-lane/run`.
    */
-  const response = result.toUIMessageStreamResponse({
-    // The SDK's default is "An error occurred." — a sentence nobody can act on.
+  const history = [
+    ...priorMessages.map((m) => ({
+      role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+      content: typeof m.content === "string" ? m.content : "",
+    })),
+    ...body.messages.slice(0, -1).map((m) => ({
+      role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+      content: extractText(m),
+    })),
+  ].filter((m) => m.content.trim().length > 0)
+
+  const stream = createUIMessageStream({
     onError: ownerErrorMessage,
-    messageMetadata: ({ part }) => {
-      if (part.type !== "finish") return undefined
-      const usage = part.totalUsage as
-        | {
-            inputTokens?: number
-            outputTokens?: number
-            inputTokenDetails?: { cacheReadTokens?: number }
-            cachedInputTokens?: number
-          }
-        | undefined
-      const cached = usage?.inputTokenDetails?.cacheReadTokens ?? usage?.cachedInputTokens ?? 0
-      return {
-        chatTurnId,
-        durationMs: Date.now() - turnStartMs,
-        // The sources that did not come back, by tool name, so the answer can
-        // say which half of the question they took with them — and WHY each
-        // one went. The messages were already being written to
-        // `ChatTurn.toolErrors`; only the names reached the screen, so every
-        // failure read as the same three words.
-        failed: Object.keys(capturedToolErrors),
-        failedReasons: capturedToolErrors,
-        costUsd: computeCostUsd(
-          CHAT_ROUTING_MODEL,
-          usage?.inputTokens ?? 0,
-          usage?.outputTokens ?? 0,
-          cached,
-        ),
+    execute: async ({ writer }) => {
+      const laneStartMs = performance.now() - t0
+      const decision = await runFastLane({
+        model: openai(CHAT_FAST_MODEL),
+        brief,
+        history,
+        question: userMessageText,
+        abortSignal: req.signal,
+        // Same key per account so its brief prefix lands on a warm cache; a
+        // hash, so the account id itself is not sent to OpenAI.
+        promptCacheKey: `chat-fast:${createHash("sha256").update(accountId).digest("hex").slice(0, 16)}`,
+        reasoningEffort: CHAT_FAST_REASONING_EFFORT,
+      })
+
+      if (decision.kind === "escalate") {
+        let fastCost = 0
+        const fastUsagePromise = decision.usage.then((u) => {
+          if (u) fastCost = computeCostUsd(CHAT_FAST_MODEL, u.inputTokens, u.outputTokens, u.cachedTokens)
+          return u
+        })
+        // The attempt is billed; it is recorded on its own row so the spend
+        // cap and the usage page see it.
+        runAfter(() => recordFastUsage(fastUsagePromise, Math.round(decision.decisionMs), ownerId))
+        logger.info(
+          `[chat] ownerId=${ownerId} convId=${conversationId} fast lane escalated ` +
+            `why=${JSON.stringify(decision.reason)} decisionMs=${decision.decisionMs} briefWaitMs=${briefWaitMs}`,
+        )
+        const { result, uiOptions } = await startToolLoop({
+          lane: "escalated",
+          escalation: decision.reason,
+          fastCostUsd: () => fastCost,
+        })
+        writer.merge(result.toUIMessageStream(uiOptions))
+        return
       }
+
+      const r = await decision.emit(writer)
+      const totalMs = Math.round(performance.now() - t0)
+      const firstTokenMs = r.firstTokenMs === null ? null : Math.round(laneStartMs + r.firstTokenMs)
+      const firstPartMs = r.firstPartMs === null ? null : Math.round(laneStartMs + r.firstPartMs)
+      const costUsd = r.usage
+        ? computeCostUsd(CHAT_FAST_MODEL, r.usage.inputTokens, r.usage.outputTokens, r.usage.cachedTokens)
+        : 0
+      writer.write({
+        type: "message-metadata",
+        messageMetadata: {
+          chatTurnId,
+          durationMs: totalMs,
+          costUsd,
+          cached: false,
+          failed: [],
+          failedReasons: {},
+          lane: "fast",
+          firstTokenMs,
+          firstPartMs,
+          totalMs,
+          briefAsOf: brief.asOf,
+          unchecked: r.unchecked,
+        },
+      })
+      logger.info(
+        `[chat] ownerId=${ownerId} convId=${conversationId} lane=fast ` +
+          `briefWaitMs=${briefWaitMs} firstTokenMs=${firstTokenMs ?? "n/a"} firstPartMs=${firstPartMs ?? "n/a"} ` +
+          `totalMs=${totalMs} inputTokens=${r.usage?.inputTokens ?? "n/a"} cachedTokens=${r.usage?.cachedTokens ?? "n/a"} ` +
+          `outputTokens=${r.usage?.outputTokens ?? "n/a"} unchecked=${r.unchecked.length}`,
+      )
+      if (r.unchecked.length > 0) {
+        logger.warn(`[chat] fast answer printed amounts not in the brief: ${r.unchecked.join(", ")}`)
+      }
+
+      // Recorded after the response, so the reader's stream closes now.
+      runAfter(async () => {
+        const verdict = typeof r.filed.verdict === "string" ? r.filed.verdict : null
+        const text = r.prose || verdict || ""
+        const aiUsageEventId = await recordAiUsage({
+          feature: "chat-fast",
+          provider: "openai",
+          model: CHAT_FAST_MODEL,
+          inputTokens: r.usage?.inputTokens ?? 0,
+          outputTokens: r.usage?.outputTokens ?? 0,
+          cachedTokens: r.usage?.cachedTokens ?? 0,
+          userId: ownerId,
+          durationMs: totalMs,
+        })
+        try {
+          await prisma.chatTurn.create({
+            data: {
+              id: chatTurnId,
+              conversationId: conversationId!,
+              userId: ownerId,
+              userMessage: userMessageStored,
+              assistantMessage: text.slice(0, 4000),
+              toolsUsed: r.toolCalls.map((t) => t.toolName),
+              aiUsageEventId,
+              status: r.finishReason === "length" ? "TRUNCATED" : text.trim() ? "OK" : "EMPTY",
+              finishReason: encodeTurnTiming(r.finishReason, {
+                lane: "fast",
+                firstTokenMs,
+                firstPartMs,
+                totalMs,
+              }),
+              toolErrors: Prisma.DbNull,
+            },
+          })
+        } catch (err) {
+          logger.error("[chat] failed to write fast ChatTurn (non-fatal)", err)
+        }
+        try {
+          await userPersistPromise
+          await appendMessage(chatPrisma, {
+            conversationId: conversationId!,
+            role: "assistant",
+            content: r.prose,
+            toolCalls: r.toolCalls.map((t) => ({
+              toolName: t.toolName,
+              args: t.input,
+              result: t.output,
+              durationMs: 0,
+            })),
+          })
+          const conv = await chatPrisma.conversation.findUnique({
+            where: { id: conversationId! },
+            select: { title: true },
+          })
+          if (!conv?.title) {
+            const title = verdictTitle(verdict)
+            if (title) await setConversationTitle(chatPrisma, conversationId!, title)
+          }
+        } catch (err) {
+          logger.error("[chat] failed to persist fast answer (non-fatal)", err)
+        }
+      })
     },
   })
-  // Surface the conversation id so the client can pin it after first turn.
-  response.headers.set("x-conversation-id", conversationId!)
-  /*
-   * AND THE TURN ID, BEFORE THE TURN CAN FAIL.
-   *
-   * The footer's thumb needs a `ChatTurn` to write to, and it was reading the
-   * id off `message.metadata`, which the SDK only emits on the `finish` part.
-   * So a turn that errored, was stopped, or dropped mid-stream answered a
-   * thumb press with "This turn was not recorded, so it cannot be rated" —
-   * and those are precisely the turns worth rating. The id is minted before
-   * the model runs (see `chatTurnId` above) and the error path writes a row
-   * under it, so the header can carry it from the first byte.
-   */
+  return withTurnHeaders(createUIMessageStreamResponse({ stream }), conversationId!, chatTurnId)
+}
+
+/**
+ * How long a question waits for a brief that is not cached anywhere before it
+ * gives up on the fast lane and goes to the tool loop. The build keeps going
+ * and warms the next question.
+ */
+const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "2500")
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    p,
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms)
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer)
+  })
+}
+
+/**
+ * Work that must outlive the response: Next's `after()` inside a request,
+ * a plain floating promise anywhere `after()` is not available (scripts,
+ * tests).
+ */
+function runAfter(task: () => Promise<unknown>): void {
+  try {
+    after(task)
+  } catch {
+    void task().catch(() => undefined)
+  }
+}
+
+async function recordFastUsage(
+  usage: Promise<FastUsage | null>,
+  durationMs: number,
+  userId: string,
+): Promise<void> {
+  const u = await usage
+  if (!u) return
+  await recordAiUsage({
+    feature: "chat-fast",
+    provider: "openai",
+    model: CHAT_FAST_MODEL,
+    inputTokens: u.inputTokens,
+    outputTokens: u.outputTokens,
+    cachedTokens: u.cachedTokens,
+    // The spend cap sums an account's rows by user: without it this call
+    // would be billed and never counted.
+    userId,
+    durationMs,
+  })
+}
+
+/*
+ * The conversation id, so the client can pin it after the first turn, AND THE
+ * TURN ID, BEFORE THE TURN CAN FAIL.
+ *
+ * The footer's thumb needs a `ChatTurn` to write to, and it was reading the
+ * id off `message.metadata`, which the SDK only emits on the `finish` part.
+ * So a turn that errored, was stopped, or dropped mid-stream answered a
+ * thumb press with "This turn was not recorded, so it cannot be rated" —
+ * and those are precisely the turns worth rating. The id is minted before
+ * the model runs (see `chatTurnId` above) and the error path writes a row
+ * under it, so the header can carry it from the first byte.
+ */
+function withTurnHeaders(response: Response, conversationId: string, chatTurnId: string): Response {
+  response.headers.set("x-conversation-id", conversationId)
   response.headers.set("x-chat-turn-id", chatTurnId)
   return response
 }

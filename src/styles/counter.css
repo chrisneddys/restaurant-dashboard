@@ -424,6 +424,31 @@
   --ct-brand-warn:       light-dark(oklch(46.4% 0.099 73), oklch(46.4% 0.099 73));
   --ct-brand-bad:        light-dark(oklch(49.6% 0.186 29), oklch(49.6% 0.186 29));
   --ct-brand-bad-wash:   light-dark(oklch(93.8% 0.028 29), oklch(93.8% 0.028 29));
+
+  /* ═══ CNE AI — the phone bar's key and the CNE AI mark (owned by the phone
+     bar: m-tabs.tsx, brand/cne-mark.tsx; added 2026-12-20) ═══════════════
+     The approved mock-ups' marquee yellow (#fdb515 there), the colour of the
+     CNE AI key's border, the ask-mode ring round the bar and the send button.
+     It is a FILL and an edge, never text on paper: yellow text on a light
+     ground is under 2:1, so text that must read as yellow uses --ct-ai-ink,
+     which deepens to an amber in light. Pairs are asserted in
+     tests/styles/cne-ai-tokens.test.ts.
+     - --ct-ai       fill / border / ring colour, both themes
+     - --ct-ai-hi    the fill under a hovering pointer
+     - --ct-on-ai    text and glyphs ON an --ct-ai fill (≥ 4.5:1)
+     - --ct-ai-ink   yellow-family text on --ct-paper / --ct-surface (≥ 4.5:1)
+     - --ct-ai-ring  the soft halo outside the bar in ask mode
+     Durations are --ct-dur-* like every other and are zeroed with them. */
+  --ct-ai:       light-dark(oklch(82% 0.167 79), oklch(82% 0.167 79));
+  --ct-ai-hi:    light-dark(oklch(76% 0.160 75), oklch(88% 0.135 86));
+  --ct-on-ai:    light-dark(oklch(20% 0.012 48), oklch(20% 0.012 48));
+  --ct-ai-ink:   light-dark(oklch(50% 0.110 68), oklch(82% 0.167 79));
+  --ct-ai-ring:  light-dark(oklch(82% 0.167 79 / 0.24), oklch(82% 0.167 79 / 0.14));
+  --ct-dur-ai-ring:    2600ms;
+  --ct-dur-ai-hop:     900ms;
+  --ct-dur-ai-talk:    560ms;
+  --ct-dur-ai-breathe: 2800ms;
+  /* ═══ end CNE AI ═══════════════════════════════════════════════════════ */
 }
 
 @theme inline {
@@ -494,7 +519,7 @@
   :root { --ct-press: .96; --ct-press-row: .985; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; --ct-dur-inv-rise: 0ms; --ct-dur-inv-step: 0ms; --ct-dur-inv-flow: 0ms; --ct-dur-grow: 0ms; --ct-dur-sheet: 0ms; --ct-dur-pulse: 0ms; }
+  :root { --ct-dur-tap: 0ms; --ct-dur-quick: 0ms; --ct-dur-rise: 0ms; --ct-dur-step: 0ms; --ct-dur-leave: 0ms; --ct-dur-spring: 0ms; --ct-dur-inv-rise: 0ms; --ct-dur-inv-step: 0ms; --ct-dur-inv-flow: 0ms; --ct-dur-grow: 0ms; --ct-dur-sheet: 0ms; --ct-dur-pulse: 0ms; --ct-dur-ai-ring: 0ms; --ct-dur-ai-hop: 0ms; --ct-dur-ai-talk: 0ms; --ct-dur-ai-breathe: 0ms; }
 }
 
 @keyframes ct-bar-grow {

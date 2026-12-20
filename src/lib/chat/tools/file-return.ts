@@ -11,19 +11,8 @@ import type { ChatTool } from "./types"
  * See `docs/superpowers/specs/2026-08-19-chat-answer-block-design.md`.
  */
 
-/** The department stamped on the return's head, and the one signal that puts
- * the block into its empty form. */
-export const RETURN_DEPARTMENTS = [
-  "Sales",
-  "Costs",
-  "Menu",
-  "Forecast",
-  "Inventory",
-  "Orders",
-  "Labor",
-  "Checks",
-  "No data",
-] as const
+export { RETURN_DEPARTMENTS } from "../departments"
+import { RETURN_DEPARTMENTS } from "../departments"
 
 const figureSchema = z
   .object({

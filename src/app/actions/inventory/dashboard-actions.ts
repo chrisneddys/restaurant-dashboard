@@ -71,6 +71,21 @@ export async function getInventoryDashboardData(input: {
   const session = (await getSession()) as SessionLike | null
   const user = session?.user ?? null
   if (!user) return null
+  return getInventoryDashboardDataForAccount({ ...input, accountId: user.accountId })
+}
+
+/**
+ * The same read for a caller that already holds the account — a background
+ * job with no signed-in session (the Ask business brief, rebuilt after a
+ * sync). `accountId` is the tenancy boundary: the store must belong to it, and
+ * every query below is filtered by it or by that verified store.
+ */
+export async function getInventoryDashboardDataForAccount(input: {
+  storeId: string
+  accountId: string
+  asOf?: Date
+}): Promise<GetInventoryDashboardResult> {
+  const user = { accountId: input.accountId }
 
   const store = await prisma.store.findUnique({
     where: { id: input.storeId },

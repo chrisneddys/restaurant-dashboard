@@ -234,6 +234,16 @@ export const TOOL_LABELS: Record<
     done: "Checked the schema",
     short: "the schema",
   },
+  /*
+   * Not a registered tool: the fast lane writes this part when it answers
+   * from the business brief (`src/lib/chat/fast-lane/run.ts`), so the Read
+   * row and the source chip name what it read in plain words.
+   */
+  readBusinessBrief: {
+    running: "Reading the latest numbers",
+    done: "Read the latest numbers",
+    short: "latest numbers",
+  },
   fileReturn: {
     running: "Filing the answer",
     done: "Filed the answer",

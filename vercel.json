@@ -35,7 +35,7 @@
   },
   "headers": [
     {
-      "source": "/((?!api/invoices/[^/]+/pdf$|checks/).*)",
+      "source": "/((?!api/invoices/[^/]+/pdf$|checks/|m$|m/|dashboard$|dashboard/).*)",
       "headers": [
         {
           "key": "X-Frame-Options",
@@ -81,6 +81,31 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(self), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/((?:m|dashboard)(?:/.*)?)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(self), geolocation=()"
         }
       ]
     },

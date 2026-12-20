@@ -267,3 +267,20 @@ export function uncheckedLine(unchecked: readonly string[]): string | null {
     ? `Not checked: ${list} doesn't match any number the chat looked up. Treat it as unverified.`
     : `Not checked: ${list}${more} don't match any number the chat looked up. Treat them as unverified.`
 }
+
+/**
+ * The fast lane's tool part: the brief the answer was written from. Its
+ * output carries the brief's raw numbers, so the client check above runs on a
+ * fast answer exactly as on a tool-loop one — the brief IS this turn's lookup.
+ */
+export const BRIEF_TOOL = "readBusinessBrief"
+
+/**
+ * The same check, server side, for a fast-lane answer: every amount in the
+ * figures, verdict and prose against the brief's numbers. The route logs the
+ * result and sends it with the turn's metadata.
+ */
+export function checkBriefAnswer(facts: unknown, filed: FiledReturn | null, body: string): NumberCheck {
+  const parts: ReturnPart[] = [{ type: `tool-${BRIEF_TOOL}`, state: "output-available", output: facts }]
+  return checkAnswerNumbers(parts, filed, body)
+}

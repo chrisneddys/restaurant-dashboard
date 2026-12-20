@@ -344,7 +344,26 @@ export function useAsk(
        * has already settled.
        */
       if (last && (status === "submitted" || status === "streaming")) {
-        return { id: `${i}`, question, state: { status: "asking", question, steps: askSteps(parts) } }
+        /*
+         * The answer as it arrives, built by the SAME functions as the
+         * settled answer below, so nothing the reader is already reading
+         * changes when the turn settles: the verdict and figures the moment
+         * `fileReturn` lands, the prose word by word.
+         */
+        const filed = selectFiledReturn(parts)
+        return {
+          id: `${i}`,
+          question,
+          state: {
+            status: "asking",
+            question,
+            steps: askSteps(parts),
+            text: proseFrom(parts),
+            filed,
+            read: filed ? toolReadsFrom(parts) : [],
+            shown: filed ? shownFrom(parts, filed) : [],
+          },
+        }
       }
 
       // `ready` with no assistant turn yet is the tick between the send and

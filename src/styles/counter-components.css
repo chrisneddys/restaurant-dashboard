@@ -521,14 +521,14 @@ width:340px; height:718px; flex:none;
 .masksheet .row svg{width:15px;height:15px;color:var(--accent);flex:none}
 .masksheet .row .ph{flex:1;font-size:var(--t-body);color:var(--accent-hi);font-weight:600}
 .masksheet .sugs .sug{background:var(--surface)}
-/* The phone's bottom bar, as the approved mock-ups draw it (2026-12-09): five
-   mono words on the chrome band, a 22x4 red bar over the current one. */
-.mtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);background:var(--chrome);padding:0;align-items:stretch}
-.mtab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;min-width:0;font-family:var(--mono);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);white-space:nowrap}
-.mtab::before{content:"";width:22px;height:4px;border-radius:2px;background:transparent}
-.mtab:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:var(--r)}
-/* 320px: five words in 64px each, so the letters close up a little. */
-@media (max-width:359px){.mtab{font-size:11px;letter-spacing:.01em}}
+/* The phone's bottom bar (owner, 2026-12-20): a floating pill, four icon-and-
+   word tabs and the CNE AI key. Where it sits, ask mode and the motion are in
+   Part 3, "THE PHONE'S BOTTOM BAR". */
+.mtab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;min-width:0;border-radius:24px;font-family:var(--sans);font-size:11px;font-weight:600;line-height:1.1;letter-spacing:0;color:var(--ink-2);white-space:nowrap}
+.mtab svg{flex:none}
+.mtab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* 320px: four words in ~48px each, so the letters close up a little. */
+@media (max-width:359px){.mtab{font-size:10px;letter-spacing:-.01em}}
 .mrow .lead{font-size:var(--t-lg);font-weight:700;line-height:1.1;text-align:right;letter-spacing:-.02em}
 .mrow .go{align-self:center;color:var(--ink-3)}
 .mrow .go svg{width:14px;height:14px}
@@ -2583,44 +2583,97 @@ button.wkd {
 
 /*
  * ============================================================================
- * THE PHONE'S BOTTOM BAR, AGAINST THE PHONE'S BOTTOM EDGE
+ * THE PHONE'S BOTTOM BAR — THE FLOATING PILL AND ASK MODE (owner, 2026-12-20)
  * ============================================================================
  *
- * `.mtabs` is drawn by `MTabs` and styled entirely by `counter-components.css`
- * — grid, five columns, the mono labels, the red bar. One thing the
- * ported rule cannot carry: WHERE it sits.
+ * `MTabs` draws `nav.mtabs`: four tabs, the CNE AI key and an empty
+ * `#m-ask-slot`. Approved mock-ups: C4A0/C4A0L (at rest), C4A1 (ask mode),
+ * P1Pass (the motion between them).
  *
- * In the prototype `.pframe` is a fixed-height flex column and `.mtabs` is its
- * last child, so the bar lands on the frame's bottom edge because the frame
- * has one. The application has no frame — a phone route scrolls the window,
- * and `.mscroll` under `main.m-shell__main` is not a scroll container (the
- * comment above `.mscroll > .composer` measured exactly this). Last-child of a
- * document that is 4,758px tall puts the bar 4,758px down.
+ * WHERE IT SITS. Fixed, floating 12px in from each side and 16px above the
+ * bottom edge, or on the home indicator's safe area where that is taller. A
+ * phone route scrolls the window, so last-child placement would put the bar
+ * at the foot of the document; fixed is what the flush bar before it did, at
+ * the same z-index 40. `--m-bar-h` (below) is its whole footprint, 80px, and
+ * every page that keeps content clear of the bar reads that.
  *
- * Fixed, then, which is what the editorial `.m-tabbar` this replaces already
- * did, at the same `z-index: 40` and against the same safe area. The bar is
- * the mock-up's 64px tab plus its 1px top line; the safe area is added under
- * it, so a phone with a home indicator keeps the whole tab above it.
+ * HOW IT MOVES. The pill never changes size. Its children are absolutely
+ * placed and only `translate` and `opacity` change (DESIGN.md motion rule 6):
+ * the tabs fade and drift left, the key slides from the right end to the left
+ * (`100cqw` — the pill is an inline-size container, so the distance is known
+ * to CSS without JavaScript measuring it), the slot fades in behind it, and a
+ * yellow edge and ring fade up on a pseudo-element. Ask mode is `[data-ask]`,
+ * which `MTabs` sets from the URL, so the bar animates in place as the layout
+ * that holds it survives the navigation. Durations are `--ct-dur-*` tokens,
+ * zeroed by reduced motion; the persistent key pulse only runs under
+ * `prefers-reduced-motion: no-preference`, twice, then stops.
  */
+/* Border-box throughout: the pill's 64px and the key's 80px are outer sizes,
+   and the slot's width must not grow by its own padding. */
+.mtabs,
+.mtabs *,
+.mtabs ::before,
+.mtabs ::after,
+.mtabs::before {
+  box-sizing: border-box;
+}
 .ct-root > .mtabs {
+  --mkey-w: 80px;
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
   z-index: 40;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  max-width: 520px;
+  margin-inline: auto;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 24px -12px var(--scrim);
+  container: mtabs / inline-size;
+}
+/* The ask-mode edge and ring, faded rather than repainted per frame. */
+.ct-root > .mtabs::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid var(--ct-ai);
+  box-shadow: 0 0 0 5px var(--ct-ai-ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ct-dur-sheet) var(--ease);
+}
+.ct-root > .mtabs[data-ask]::before {
+  opacity: 1;
 }
 
-/*
- * `.mtab` is an anchor here and a `<button>` in the prototype, so the two
- * declarations `:where(.pframe) button` made for it — no underline, inherited
- * colour — have to be made again for a link.
- *
- * WHERE YOU ARE is keyed on `aria-current`, the attribute `MTabs` sets for
- * screen readers, so the look and the announcement cannot disagree, and it
- * lives after the resting rule so order cannot undo it: the label goes to
- * `--ink` at 700 and the red bar over it lights.
- */
+.mtabs__tabs {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 7px;
+  right: calc(7px + var(--mkey-w) + 4px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  transform-origin: left center;
+  transition:
+    opacity var(--ct-dur-quick) var(--ease) var(--ct-dur-tap),
+    translate var(--ct-dur-spring) var(--ease),
+    scale var(--ct-dur-spring) var(--ease);
+}
+.mtabs[data-ask] .mtabs__tabs {
+  opacity: 0;
+  translate: -20px 0;
+  scale: 0.94;
+  pointer-events: none;
+  transition:
+    opacity var(--ct-dur-quick) var(--ease),
+    translate var(--ct-dur-spring) var(--ease),
+    scale var(--ct-dur-spring) var(--ease);
+}
 .mtabs .mtab {
   text-decoration: none;
   color: var(--ink-2);
@@ -2629,8 +2682,184 @@ button.wkd {
   color: var(--ink);
   font-weight: 700;
 }
-.mtabs .mtab[aria-current="page"]::before {
-  background: var(--accent);
+@media (hover:hover){
+  .mtabs .mtab:hover {
+    color: var(--ink);
+    background: var(--sunk);
+  }
+}
+
+/* The key. Without container units it simply sits at the right end at rest
+   and at the left in ask mode, with no slide between them. */
+.mtabs__key {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: var(--mkey-w);
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  border-radius: 24px;
+  background: var(--paper);
+  border: 1.5px solid var(--ct-ai);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--ct-dur-quick) var(--ease);
+}
+.mtabs[data-ask] .mtabs__key {
+  right: auto;
+  left: 7px;
+}
+@supports (width: 1cqw) {
+  .mtabs__key,
+  .mtabs[data-ask] .mtabs__key {
+    left: 7px;
+    right: auto;
+  }
+  .mtabs__key {
+    translate: calc(100cqw - 14px - var(--mkey-w)) 0;
+    transition:
+      translate var(--ct-dur-spring) var(--ct-ease-spring),
+      background-color var(--ct-dur-quick) var(--ease);
+  }
+  .mtabs[data-ask] .mtabs__key {
+    translate: 0 0;
+  }
+}
+.mtabs__key:active {
+  scale: var(--ct-press);
+}
+@media (hover:hover){
+  .mtabs__key:hover {
+    background: var(--sunk);
+  }
+}
+/* The resting pulse: a ring that swells and fades, twice after the bar
+   mounts, never in ask mode, never under reduced motion. */
+.mtabs__key::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px var(--ct-ai-ring);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mtabs:not([data-ask]) .mtabs__key::after {
+    animation: mtabs-key-ring var(--ct-dur-ai-ring) var(--ease) 2;
+  }
+}
+
+/* Where the Ask page's field, mic and send button go: a flex row right of
+   the key, 48px tall. Inert and invisible at rest; the content arrives a
+   beat after the key has started moving. */
+.mtabs__slot {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: calc(7px + var(--mkey-w) + 8px);
+  right: 7px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  translate: 24px 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ct-dur-tap) var(--ease),
+    translate var(--ct-dur-quick) var(--ease);
+}
+.mtabs[data-ask] .mtabs__slot {
+  opacity: 1;
+  translate: 0 0;
+  pointer-events: auto;
+  transition:
+    opacity var(--ct-dur-rise) var(--ease) var(--ct-dur-quick),
+    translate var(--ct-dur-spring) var(--ct-ease-spring) var(--ct-dur-tap);
+}
+
+/* A focused control scrolled into view lands above the bar, not under it. */
+:root:has(.ct-root > .mtabs) {
+  scroll-padding-bottom: calc(16px + var(--m-bar-h, 80px) + env(safe-area-inset-bottom, 0px));
+}
+
+@keyframes mtabs-key-ring {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.22, 1.4); }
+}
+
+/*
+ * ============================================================================
+ * THE CNE AI MARK (`CneMark`, src/components/counter/brand/cne-mark.tsx)
+ * ============================================================================
+ *
+ * The mark's font-size is its height (set inline), so every length here is
+ * in em. The N sits at 63% height, tucked into the C and E; the "AI" tag
+ * overhangs at the upper right like a superscript, ink on paper so it flips
+ * with the theme. Motion opts in under `no-preference` only.
+ */
+.cne-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  line-height: 1;
+}
+.cne-mark > img {
+  display: block;
+  height: 100%;
+  width: auto;
+  user-select: none;
+}
+.cne-mark > .cne-mark__n {
+  height: 63%;
+  margin: 0.09em -0.08em 0;
+}
+.cne-mark__ai {
+  position: absolute;
+  left: 100%;
+  top: -0.02em;
+  margin-left: -0.05em;
+  padding: 0.2em 0.34em;
+  border-radius: 0.32em;
+  background: var(--ct-ink);
+  color: var(--ct-paper);
+  font-family: var(--mono);
+  font-size: max(9px, 0.25em);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cne-mark[data-motion="breathe"] {
+    animation: cne-breathe var(--ct-dur-ai-breathe) ease-in-out infinite;
+  }
+  .cne-mark[data-motion="hop"] > img {
+    animation: cne-hop var(--ct-dur-ai-hop) ease-in-out infinite;
+  }
+  .cne-mark[data-motion="hop"] > img:nth-child(2) { animation-delay: calc(var(--ct-dur-ai-hop) / 6); }
+  .cne-mark[data-motion="hop"] > img:nth-child(3) { animation-delay: calc(var(--ct-dur-ai-hop) / 3); }
+  .cne-mark[data-motion="talk"] > img {
+    transform-origin: 50% 100%;
+    animation: cne-talk var(--ct-dur-ai-talk) ease-in-out infinite alternate;
+  }
+  .cne-mark[data-motion="talk"] > img:nth-child(2) { animation-duration: calc(var(--ct-dur-ai-talk) * 0.7); animation-delay: calc(var(--ct-dur-ai-talk) / -3); }
+  .cne-mark[data-motion="talk"] > img:nth-child(3) { animation-duration: calc(var(--ct-dur-ai-talk) * 1.3); animation-delay: calc(var(--ct-dur-ai-talk) / -2); }
+}
+@keyframes cne-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes cne-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-22%); }
+}
+@keyframes cne-talk {
+  0% { transform: scale(1.04, 0.72); }
+  100% { transform: scale(0.97, 1.08); }
 }
 
 /*
@@ -2658,11 +2887,13 @@ button.wkd {
  *
  * The 76px bottom reserve goes with the padding, so `.mscroll` takes over the
  * job of keeping the last block clear of the fixed bar. `--m-bar-h` is that
- * bar's drawn height — `.mtab`'s 64px and the 1px line over it — declared
+ * bar's footprint — the floating pill's 64px and the 16px under it — declared
  * once here rather than restated at the places that need to clear it.
  */
 .ct-root {
-  --m-bar-h: 65px;
+  /* The floating pill's whole footprint: 64px of pill and the 16px it floats
+     above the bottom edge (2026-12-20; was 65px for the flush bar). */
+  --m-bar-h: 80px;
 }
 
 .m-shell .m-shell__main:has(> .ct-root.ct-phone) {
@@ -5103,3 +5334,681 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   transform: translateY(-50%);
   height: 44px;
 }
+
+/*
+ * ============================================================================
+ * CHRISNEDDYS AI — "A · THREAD" (owner-approved 2026-12-20)
+ * ============================================================================
+ *
+ * The Ask screens on the phone (/m/ask) and the desk (/dashboard/ask): start
+ * (C4A1), thinking (C4A2), the answer (C4A3), a follow-up (C4A4) and Past
+ * answers (C4A5). Components: src/components/counter/ask/{ask-head,
+ * ask-start, thread, thread-answer, past-answers-body, phone-composer,
+ * ask-voice-body}.tsx. Everything is `.ath-*` so nothing here can reach the
+ * old `.chat`/`.ans`/`.mchat` rules or be reached by them.
+ *
+ * Colour only through the alias layer and counter.css tokens; the yellow is
+ * the phone bar's `--ct-ai` family (a fill and an edge), and yellow TEXT is
+ * `--ct-ai-ink`, which deepens to amber on the light ground. The question
+ * line's ground is `--line`: lighter than the page in dark, darker in light,
+ * which is exactly what the mock-ups draw. Motion is transform and opacity,
+ * timed by `--ct-dur-*` tokens, so reduced motion stills all of it.
+ */
+.ath {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.ath-head {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ath-head__mark { display: inline-flex; align-items: center; padding-right: 18px }
+.ath-head__t {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: var(--t-xl);
+  letter-spacing: -.02em;
+  line-height: 1.1;
+}
+.ath-head__x { display: flex; align-items: center; gap: 2px }
+.ath-ib {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--ct-dur-quick) var(--ease), transform var(--ct-dur-tap) var(--ease);
+}
+.ath-ib svg { width: 20px; height: 20px }
+.ath-ib:active { transform: scale(var(--ct-press)) }
+@media (hover:hover){ .ath-ib:hover { background: var(--sunk) } }
+
+/* Section captions — "RIGHT NOW · TAP TO ASK ABOUT IT", "TODAY". */
+.ath-k {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.ath-block { display: grid; gap: 8px }
+.ath-block.is-ph-chips { min-height: 96px }
+
+/* ---- start ------------------------------------------------------------- */
+.ath-start { display: grid; gap: 22px; padding-top: 6px }
+.ath-hello {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: var(--t-hero);
+  letter-spacing: -.02em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.ath-now { display: grid }
+.ath-nowrow,
+.ath-row {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ct-dur-quick) var(--ease);
+}
+.ath-nowrow:active,
+.ath-row:active { background: var(--sunk) }
+@media (hover:hover){ .ath-nowrow:hover, .ath-row:hover { background: var(--sunk) } }
+.ath-nowrow__v,
+.ath-row__v {
+  flex: none;
+  width: 84px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ath .is-good { color: var(--good) }
+.ath .is-bad { color: var(--bad) }
+.ath-nowrow__t,
+.ath-row__t {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  font-size: var(--t-mid);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ath-nowrow__t b { font-weight: 600 }
+.ath-nowrow__t span,
+.ath-row__s {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.ath-chev { width: 16px; height: 16px; flex: none; color: var(--ink-2) }
+/* Placeholder rows: the same 56px, so the brief landing moves nothing. */
+.ath-nowrow.is-ph { cursor: default }
+.ath-nowrow.is-ph > i,
+.ath-nowrow.is-ph span i,
+.ath-prow.is-ph i,
+.ath-hold i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  animation: ath-breathe var(--ct-dur-pulse) var(--ease) infinite alternate;
+}
+.ath-nowrow.is-ph > i { width: 64px; height: 18px }
+.ath-nowrow.is-ph span { flex: 1; display: grid; gap: 6px }
+.ath-nowrow.is-ph span i:first-child { width: 55% }
+.ath-nowrow.is-ph span i:last-child { width: 75%; height: 10px }
+
+/* ---- chips (follow-ups, pick-up, Continue / Ask again) ------------------ */
+.ath-chips { display: flex; flex-wrap: wrap; gap: 8px }
+.ath-chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ct-dur-quick) var(--ease), background-color var(--ct-dur-quick) var(--ease), transform var(--ct-dur-tap) var(--ease);
+}
+.ath-chip:active { transform: scale(var(--ct-press)) }
+.ath-chip.is-primary { background: var(--ct-ai); border-color: var(--ct-ai); color: var(--ct-on-ai); font-weight: 700 }
+@media (hover:hover){
+  .ath-chip:hover { border-color: var(--ct-ai); background: var(--sunk) }
+  .ath-chip.is-primary:hover { background: var(--ct-ai-hi) }
+}
+
+/* ---- the thread ---------------------------------------------------------- */
+.ath-thread { display: grid; gap: 18px; min-width: 0 }
+.ath-turn { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 8px }
+.ath-q {
+  justify-self: end;
+  max-width: min(300px, 82%);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: var(--t-mid);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  animation: ath-rise var(--ct-dur-rise) var(--ct-ease) both;
+}
+.ath-wait {
+  justify-self: end;
+  margin: -6px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ath-tail { height: 45vh }
+
+/* An older answer, folded to its number and its title. */
+.ath-fold {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-mid);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ct-dur-quick) var(--ease), background-color var(--ct-dur-quick) var(--ease);
+}
+.ath-fold__v {
+  flex: none;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ath-fold__v.is-good { color: var(--good) }
+.ath-fold__v.is-bad { color: var(--bad) }
+.ath-fold__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ath-fold .ath-chev { transition: transform var(--ct-dur-quick) var(--ease) }
+.ath-fold.is-open .ath-chev { transform: rotate(90deg) }
+@media (hover:hover){ .ath-fold:hover { border-color: var(--line-strong); background: var(--sunk) } }
+
+/* ---- one answer ------------------------------------------------------------ */
+.ath-ans { display: grid; gap: 14px; min-width: 0 }
+.ath-ans > * { animation: ath-rise var(--ct-dur-rise) var(--ct-ease) both }
+.ath-ans > :nth-child(2) { animation-delay: calc(var(--ct-dur-step) * 1) }
+.ath-ans > :nth-child(3) { animation-delay: calc(var(--ct-dur-step) * 2) }
+.ath-ans > :nth-child(4) { animation-delay: calc(var(--ct-dur-step) * 3) }
+.ath-ans > :nth-child(5) { animation-delay: calc(var(--ct-dur-step) * 4) }
+.ath-ans > :nth-child(n+6) { animation-delay: calc(var(--ct-dur-step) * 5) }
+/* A replayed answer arrives flat, all at once. */
+.ath-ans.is-cached > * { animation-delay: 0ms }
+.ath-hero {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 2px;
+}
+.ath-hero__v {
+  font-size: clamp(44px, 13vw, 58px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.02em;
+  color: var(--ct-ai-ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ath-hero__d {
+  font-size: var(--t-mid);
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ath-say {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.ath-say.is-lead { font-size: var(--t-lg); font-weight: 600; line-height: 1.35 }
+.ath-say.is-refusal { color: var(--ink-2) }
+.ath-pic { min-width: 0; min-height: 120px }
+.ath-rows { display: grid }
+.ath-note {
+  margin: 0;
+  font-size: var(--t-body);
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.ath-was {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .04em;
+  color: var(--ink-2);
+}
+.ath-was button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ct-ai-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ath-out {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--warn-wash);
+  color: var(--ink);
+  font-size: 13px;
+}
+.ath-out p { margin: 0 }
+.ath-out .ath-chip { justify-self: start }
+.ath-checked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.ath-checked__k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--good);
+}
+.ath-checked__k svg { width: 14px; height: 14px }
+.ath-checked.is-not {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--warn);
+}
+.ath-srcs { display: flex; flex-wrap: wrap; gap: 6px }
+.ath-src {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.ath-foot { display: grid; gap: 6px; color: var(--ink-2) }
+
+/* ---- thinking ---------------------------------------------------------------- */
+.ath-think { display: grid; gap: 12px; min-height: 180px }
+.ath-think__h {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ct-ai-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ath-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.ath-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--t-mid);
+  animation: ath-rise var(--ct-dur-rise) var(--ct-ease) both;
+}
+.ath-step i {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 10px;
+  border: 3px solid var(--ct-ai);
+}
+.ath-step.is-reading i { animation: ath-blink var(--ct-dur-pulse) steps(2) infinite }
+.ath-step.is-read i { border: 0; background: var(--good) }
+.ath-step.is-read i::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 4px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--paper);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ath-step.is-failed { color: var(--ink-2) }
+.ath-step.is-failed i { border-color: var(--bad) }
+.ath-step em { font-style: normal; color: var(--bad) }
+.ath-skel { display: grid; gap: 12px; padding-top: 6px }
+.ath-skel i {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  animation: ath-breathe var(--ct-dur-pulse) var(--ease) infinite alternate;
+}
+.ath-skel i:nth-child(1) { width: 62% }
+.ath-skel i:nth-child(2) { width: 88% }
+.ath-skel i:nth-child(3) { width: 74% }
+.ath-partial { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-line }
+.ath-think__n { margin: 0; font-size: 13px; color: var(--ink-2) }
+
+/* A stored thread loading: a question line and the answer's first lines. */
+.ath-hold { display: grid; gap: 12px; padding-top: 4px }
+.ath-hold i:nth-child(n) { width: 70% }
+.ath-hold i.q { justify-self: end; width: 55%; height: 38px; border-radius: 18px }
+.ath-hold i.n { width: 40%; height: 48px; border-radius: 10px }
+
+/* ---- Past answers -------------------------------------------------------- */
+.ath-past { display: grid; gap: 16px; min-width: 0 }
+.ath-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.ath-search svg { width: 16px; height: 16px; flex: none }
+.ath-search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.ath-search input::placeholder { color: var(--ink-2) }
+.ath-pgroup { display: grid; gap: 2px }
+.ath-pgroup + .ath-pgroup { margin-top: 10px }
+.ath-prow {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ct-dur-quick) var(--ease);
+}
+.ath-prow[aria-current] .ath-prow__t b { color: var(--ct-ai-ink) }
+.ath-prow:active { background: var(--sunk) }
+@media (hover:hover){ .ath-prow:hover { background: var(--sunk) } }
+.ath-prow__t { flex: 1; min-width: 0; display: grid; gap: 2px }
+.ath-prow__t b {
+  font-size: var(--t-mid);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ath-prow__t span { font-size: 13px; color: var(--ink-2) }
+.ath-prow__v {
+  flex: none;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.ath-prow.is-ph { cursor: default }
+.ath-prow.is-ph i:first-child { width: 60% }
+.ath-prow.is-ph i:last-child { width: 35%; height: 10px }
+.ath-search.is-ph { border-color: var(--line) }
+.ath-empty { margin: 0; color: var(--ink-2); font-size: var(--t-mid) }
+.ath-pfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .04em;
+  color: var(--ink-3);
+}
+.ath-pfoot button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ath-pfoot button.is-arming { color: var(--bad); font-weight: 600 }
+
+/* ---- the phone composer, inside the bar's #m-ask-slot ----------------------- */
+.ath-pcomp {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.ath-pcomp input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16px: iOS Safari zooms on focus below it */
+}
+.ath-pcomp input::placeholder { color: var(--ink-2) }
+.ath-mic,
+.ath-send {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 22px;
+  cursor: pointer;
+  transition: transform var(--ct-dur-tap) var(--ease), background-color var(--ct-dur-quick) var(--ease);
+}
+.ath-mic svg,
+.ath-send svg { width: 20px; height: 20px }
+.ath-mic { background: var(--ct-ai); color: var(--ct-on-ai) }
+.ath-mic.is-ph { display: block; opacity: .5 }
+.ath-mic.is-on { box-shadow: 0 0 0 4px var(--ct-ai-ring) }
+.ath-mic[disabled] { opacity: .5; cursor: default }
+.ath-send { background: var(--ink); color: var(--paper) }
+.ath-send[hidden] { display: none }
+.ath-mic:active,
+.ath-send:active { transform: scale(var(--ct-press)) }
+@media (hover:hover){ .ath-mic:hover { background: var(--ct-ai-hi) } }
+@media (prefers-reduced-motion: no-preference) {
+  .ath-mic.is-speaking { animation: ath-breathe var(--ct-dur-ai-breathe) var(--ease) infinite alternate }
+}
+/* No slot (a shell without ask mode, or a test): the same box, pinned. */
+.ath-pcomp-fallback {
+  position: sticky;
+  bottom: 12px;
+  z-index: 3;
+  height: 56px;
+  padding: 0 5px 0 18px;
+  border-radius: 28px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+/* ---- voice: the live transcript above the bar / dock ------------------------ */
+.ath-vhost {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 64px + 12px);
+  z-index: 41;
+  max-width: 520px;
+  margin-inline: auto;
+  background: none;
+  container-type: normal;
+  pointer-events: none;
+}
+.ath-vstage {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--ct-ai);
+  background: var(--surface);
+  box-shadow: 0 10px 24px -12px var(--scrim);
+  animation: ath-rise var(--ct-dur-rise) var(--ct-ease) both;
+}
+.ath-dock .ath-vstage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+}
+.ath-vstage__said {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.ath-vstage__said.is-idle { color: var(--ink-2) }
+.ath-vstage__err { margin: 0; font-size: var(--t-mid); color: var(--bad) }
+.ath-wave { display: flex; align-items: center; gap: 4px; height: 24px }
+.ath-wave i {
+  display: block;
+  width: 4px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--ct-ai);
+  transition: transform var(--ct-dur-tap) linear;
+}
+
+/* ---- the desk ---------------------------------------------------------------- */
+.ath-desk {
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.ath-rail {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.ath-rail .ath-head__t { font-size: var(--t-lg) }
+.ath-col {
+  width: 100%;
+  max-width: 760px;
+  min-height: calc(100dvh - 96px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ath-col .ath-hello { font-size: 40px }
+.ath-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: 10px 0 12px;
+  background: var(--paper);
+}
+.ath-dock .ath-mic { width: 34px; height: 34px }
+.ath-dock .ath-mic svg { width: 16px; height: 16px }
+@media (max-width: 1080px) {
+  .ath-desk { grid-template-columns: minmax(0, 1fr) }
+  .ath-rail { position: static; max-height: 280px }
+}
+
+@keyframes ath-rise {
+  from { opacity: 0; transform: translateY(8px) }
+  to { opacity: 1; transform: none }
+}
+@keyframes ath-blink {
+  from { opacity: 1 }
+  to { opacity: .3 }
+}
+@keyframes ath-breathe {
+  from { opacity: 1 }
+  to { opacity: .55 }
+}
+/* ═══ end ChrisnEddys AI ═════════════════════════════════════════════════ */

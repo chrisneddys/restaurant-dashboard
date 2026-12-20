@@ -58,13 +58,25 @@ export { Thinking } from "./thinking"
  * exempts it by name with this reason.
  */
 export { AskShow } from "./ask-show"
-/* The second pass (2026-09-07): the Read row and its drawer, the cache tag,
-   and the morning brief an empty Ask opens on. */
+/* The second pass (2026-09-07): the Read row and its drawer, the cache tag. */
 export { ReadRow, HowIGotHere, CacheTag } from "./read-row"
-export { MorningBrief, StarterChips } from "./morning-brief"
-/* The `.convs` rail of past conversations — the prototype's Ask page is a
-   two-column `.askpage` and this is its left column. */
-export { Conversations, ConversationsRail } from "./conversations"
+/*
+ * ChrisnEddys AI, "A · Thread" (owner-approved 2026-12-20): the screens both
+ * Ask pages draw. The morning brief and the `.convs` rail they replace are
+ * gone — "Right now" (`AskStart`, from GET /api/chat/brief) and Past answers
+ * (`PastAnswers`) are what an empty Ask and the history are now.
+ *
+ * `PastAnswers` and `AskVoice` are lazy WRAPPERS: their bodies
+ * (`past-answers-body`, `ask-voice-body`) load through `next/dynamic` and are
+ * deliberately not exported, for `ask-show-body`'s reason below.
+ */
+export { AskHead } from "./ask-head"
+export { AskStart, PickUp } from "./ask-start"
+export { AskThread, ThreadHold } from "./thread"
+export { ThreadAnswer, ThreadThinking } from "./thread-answer"
+export { PastAnswers } from "./past-answers"
+export { AskVoice } from "./ask-voice"
+export { PhoneComposer } from "./phone-composer"
 /*
  * The rail's five glyphs. Pure inline SVG, no data and no imports, and here
  * only because the completeness rule above is the point of the rule: a file

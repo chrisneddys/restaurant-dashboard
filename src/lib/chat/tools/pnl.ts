@@ -108,7 +108,7 @@ type CogsDay = {
   date: Date
 }
 
-interface PnlTotals {
+export interface PnlTotals {
   grossSales: number
   netAfterCommissions: number
   cogsDollars: number
@@ -136,7 +136,7 @@ interface PnlTotals {
   breakEvenSales: number | null
 }
 
-interface PnlPeriodCell {
+export interface PnlPeriodCell {
   label: string
   startDate: string
   endDate: string
@@ -150,7 +150,7 @@ interface PnlChannelCell {
   pctOfTotal: number
 }
 
-interface PnlStoreBlock {
+export interface PnlStoreBlock {
   storeId: string
   storeName: string
   rows: PnLRow[]
@@ -158,7 +158,7 @@ interface PnlStoreBlock {
   channelMix: PnlChannelCell[]
 }
 
-interface PnlSummaryResult {
+export interface PnlSummaryResult {
   scope: {
     storeCount: number
     storeNames: string[]
@@ -244,8 +244,15 @@ function rowSum(rows: PnLRow[], code: string): number {
   return r ? sum(r.values) : 0
 }
 
-/** Build the totals block from a row matrix + extras. */
-function buildTotals(input: {
+/**
+ * Build the totals block from a row matrix + extras.
+ *
+ * Exported for the business brief (`@/lib/chat/brief`), which loads ONE daily
+ * P&L over eight weeks and reads each window (yesterday, week to date, each
+ * week) off it by handing this the rows sliced to that window's days — the
+ * same sums and ratios a call for that window alone would make.
+ */
+export function buildTotals(input: {
   rows: PnLRow[]
   orderCount: number
   targetCogsPct: number | null
