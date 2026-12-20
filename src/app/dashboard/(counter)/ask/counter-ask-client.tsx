@@ -160,7 +160,7 @@ export function CounterAskClient({
                 <AskVoice
                   stage="desk"
                   onUtterance={page.submit}
-                  onBargeIn={page.stop}
+                  onBargeIn={page.interrupt}
                   onState={page.setVoiceState}
                   speech={page.speech}
                 />

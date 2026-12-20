@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { VoiceEngine, type VoiceDeps } from "@/components/counter/ask/voice/engine"
-import { VOICE_ERRORS } from "@/lib/chat/voice/state"
+import { VOICE_ERRORS, VOICE_NOTES } from "@/lib/chat/voice/state"
 import { getVoiceLevel } from "@/components/counter/ask/voice/level-store"
 
 interface Fake {
@@ -20,7 +20,16 @@ interface Fake {
   clock: { t: number }
 }
 
-function fake(opts: { session?: Response; gumError?: unknown; supported?: boolean } = {}): Fake {
+function fake(
+  opts: {
+    session?: Response
+    gumError?: unknown
+    supported?: boolean
+    sdp?: () => Promise<Response>
+    extra?: Partial<VoiceDeps>
+    noOpen?: boolean
+  } = {},
+): Fake {
   const sent: Fake["sent"] = []
   const track = { stop: vi.fn(), onended: null as unknown, kind: "audio" }
   const stream = { getAudioTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream
@@ -31,6 +40,7 @@ function fake(opts: { session?: Response; gumError?: unknown; supported?: boolea
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/chat/voice/session")
       return opts.session ?? new Response(JSON.stringify({ value: "ek_1", expiresAt: Date.now() / 1000 + 600 }), { status: 200 })
+    if (opts.sdp) return opts.sdp()
     return new Response("answer-sdp", { status: 201 })
   })
   const gum = vi.fn(async () => {
@@ -55,7 +65,7 @@ function fake(opts: { session?: Response; gumError?: unknown; supported?: boolea
       createOffer: async () => ({ type: "offer", sdp: "offer-sdp" }),
       setLocalDescription: async () => {},
       setRemoteDescription: async () => {
-        queueMicrotask(() => dc.onopen?.())
+        if (!opts.noOpen) queueMicrotask(() => dc.onopen?.())
       },
       close: pcClose,
       connectionState: "connected",
@@ -75,6 +85,7 @@ function fake(opts: { session?: Response; gumError?: unknown; supported?: boolea
     clearInterval: () => {},
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+    ...opts.extra,
   }
   return { deps, sent, track, pcClose, beacon, fetch: fetchMock, gum, audio, clock }
 }
@@ -86,8 +97,11 @@ async function ready(f: Fake, events = { utterance: vi.fn(), bargeIn: vi.fn() })
   return { e, events }
 }
 
+/** The chunk each read-aloud request carried, without its <read> wrapper. */
 const spoken = (f: Fake) =>
-  f.sent.filter((s) => s.type === "response.create").map((s) => s.response!.input[0].content[0].text)
+  f.sent
+    .filter((s) => s.type === "response.create")
+    .map((s) => /<read>\n([\s\S]*)\n<\/read>/.exec(s.response!.input[0].content[0].text)![1])
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -146,7 +160,7 @@ describe("VoiceEngine", () => {
     expect(e.getSnapshot().state).toBe("listening")
   })
 
-  it("barges in when the owner talks over the answer: audio cut, queue dropped, UI told", async () => {
+  it("a question over the answer: the voice holds at once, the answer stops only when the words are a question", async () => {
     const f = fake()
     const { e, events } = await ready(f)
     e.speakDelta("One. Two. Three. ")
@@ -155,23 +169,116 @@ describe("VoiceEngine", () => {
     e.tickLevel(0.8)
     f.clock.t = 1050
     e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "b1" })
-    expect(events.bargeIn).toHaveBeenCalledTimes(1)
+    // Held: muted and cancelled at once, but the page is NOT told yet.
+    expect(events.bargeIn).not.toHaveBeenCalled()
     expect(f.audio.muted).toBe(true)
     const types = f.sent.map((s) => s.type)
     expect(types.slice(-2)).toEqual(["response.cancel", "output_audio_buffer.clear"])
     expect(e.getSnapshot().state).toBe("hearing")
-    // The rest of the interrupted answer is not spoken...
+    // The rest of the answer keeps streaming in, but nothing is read while held...
     const before = spoken(f).length
     e.speakDelta("Four. Five. ")
     e.handleServerEvent({ type: "response.done", response: { metadata: { voice_seq: "1" } } })
     expect(spoken(f)).toHaveLength(before)
-    // ...the owner's new question goes through, and the next answer speaks.
+    // ...the owner's new question stops the answer and goes to the page first.
     e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "b1", transcript: "Stop, what about Hollywood?" })
-    expect(events.utterance).toHaveBeenCalledWith("Stop, what about Hollywood?")
+    expect(events.bargeIn).toHaveBeenCalledTimes(1)
+    expect(events.bargeIn).toHaveBeenCalledWith("Stop, what about Hollywood?")
+    expect(events.utterance).not.toHaveBeenCalled()
+    // The stopped answer's tail is not read; the next answer is.
+    e.speakDelta("Six. ")
+    e.speakEnd()
     e.speakDelta("Hollywood sold $3,900. ")
     e.speakDelta("x")
     expect(spoken(f).at(-1)).toBe("Hollywood sold $3,900.")
+    expect(spoken(f)).not.toContain("Six.")
     expect(f.audio.muted).toBe(false)
+  })
+
+  it("noise over the answer never stops it: reading resumes from the first sentence not heard", async () => {
+    const f = fake()
+    const { e, events } = await ready(f)
+    // VAD fires in the gap before any audio has played (the 0.5–1.5 s window).
+    e.speakDelta("Glendale sold $4,210. Labor was 28%. ")
+    expect(spoken(f)).toEqual(["Glendale sold $4,210."])
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "n1" })
+    expect(f.audio.muted).toBe(true)
+    e.speakDelta("Food cost was 31%. ")
+    e.handleServerEvent({ type: "input_audio_buffer.speech_stopped", item_id: "n1" })
+    e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "n1", transcript: "uh" })
+    expect(events.bargeIn).not.toHaveBeenCalled()
+    expect(events.utterance).not.toHaveBeenCalled()
+    // Nothing had been heard, so the first sentence is read again, then the rest.
+    expect(spoken(f).at(-1)).toBe("Glendale sold $4,210. Labor was 28%. Food cost was 31%.")
+    expect(f.audio.muted).toBe(false)
+    expect(e.getSnapshot()).toMatchObject({ state: "speaking", note: "Didn't catch that. Still reading." })
+    vi.advanceTimersByTime(3000)
+    expect(e.getSnapshot().note).toBeNull()
+  })
+
+  it("a single stray word mid-answer is noise; a hold that never gets a transcript resumes by itself", async () => {
+    const f = fake()
+    const { e, events } = await ready(f)
+    e.speakDelta("One thing. Two things. ")
+    e.handleServerEvent({ type: "response.done", response: { metadata: { voice_seq: "1" } } })
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "n2" })
+    e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "n2", transcript: "Glendale." })
+    expect(events.bargeIn).not.toHaveBeenCalled()
+    expect(e.getSnapshot().state).toBe("speaking")
+
+    const sentBefore = spoken(f).length
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "n3" })
+    e.handleServerEvent({ type: "input_audio_buffer.speech_stopped", item_id: "n3" })
+    expect(spoken(f)).toHaveLength(sentBefore)
+    vi.advanceTimersByTime(3100)
+    expect(spoken(f).length).toBeGreaterThan(sentBefore)
+    expect(e.getSnapshot().state).toBe("speaking")
+  })
+
+  it("resumes from the sentence in progress, not from the start, when audio had been playing", async () => {
+    const f = fake()
+    const { e } = await ready(f)
+    e.speakDelta("Short one. ")
+    e.speakDelta("A second sentence that is a good deal longer than the first one was. Third. ")
+    e.handleServerEvent({ type: "output_audio_buffer.started" })
+    e.handleServerEvent({ type: "response.done", response: { metadata: { voice_seq: "1" } } })
+    // "Short one." (11 chars) is ~1 s of speech; 1.2 s in, the second is in progress.
+    f.clock.t = 1200
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "n4" })
+    e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "n4", transcript: "hmm" })
+    expect(spoken(f).at(-1)).toBe("A second sentence that is a good deal longer than the first one was. Third.")
+  })
+
+  it('"stop" stops the reading and asks nothing', async () => {
+    const f = fake()
+    const { e, events } = await ready(f)
+    e.speakDelta("One. Two. Three. ")
+    e.handleServerEvent({ type: "output_audio_buffer.started" })
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "s1" })
+    e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "s1", transcript: "Stop talking." })
+    expect(events.bargeIn).not.toHaveBeenCalled()
+    expect(events.utterance).not.toHaveBeenCalled()
+    const n = spoken(f).length
+    e.speakDelta("Four. Five. ")
+    e.handleServerEvent({ type: "response.done", response: { metadata: { voice_seq: "1" } } })
+    expect(spoken(f)).toHaveLength(n)
+    expect(e.getSnapshot()).toMatchObject({ state: "listening", note: "Stopped reading." })
+    // The answer ends; the next one is read.
+    e.speakEnd()
+    e.speakDelta("Next answer. ")
+    e.speakDelta("x")
+    expect(spoken(f).at(-1)).toBe("Next answer.")
+  })
+
+  it("after a stop once the answer had finished streaming, the next answer is still read", async () => {
+    const f = fake()
+    const { e } = await ready(f)
+    e.speakDelta("One. Two. ")
+    e.speakEnd()
+    e.cancelSpeech()
+    e.speakDelta("Fresh answer. ")
+    e.speakDelta("x")
+    expect(spoken(f).at(-1)).toBe("Fresh answer.")
   })
 
   it("does not interrupt itself on speaker echo, and never answers its own words", async () => {
@@ -192,8 +299,50 @@ describe("VoiceEngine", () => {
     e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "echo1", transcript: "Sales were up." })
     expect(events.bargeIn).not.toHaveBeenCalled()
     expect(events.utterance).not.toHaveBeenCalled()
-    expect(e.getSnapshot()).toMatchObject({ state: "speaking", partial: "" })
+    expect(e.getSnapshot()).toMatchObject({ state: "speaking", partial: "", note: "That sounded like the speaker. Still reading." })
     expect(f.sent.some((s) => s.type === "response.cancel")).toBe(false)
+  })
+
+  it("a quiet owner the level gate took for echo is still heard: 3+ words that are not what is being read", async () => {
+    const f = fake()
+    const { e, events } = await ready(f)
+    e.speakDelta("Sales were up. More soon. ")
+    e.handleServerEvent({ type: "output_audio_buffer.started" })
+    f.clock.t = 1000
+    e.handleServerEvent({ type: "input_audio_buffer.speech_started", item_id: "q1" })
+    for (let t = 1066; t <= 1700; t += 66) {
+      f.clock.t = t
+      e.tickLevel(0) // an iPhone whose meter reads nothing
+    }
+    e.handleServerEvent({ type: "conversation.item.input_audio_transcription.completed", item_id: "q1", transcript: "What about labor at Hollywood?" })
+    expect(events.bargeIn).toHaveBeenCalledWith("What about labor at Hollywood?")
+  })
+
+  it("checks the numbers the voice said against the chunk: a mismatch stops reading and says so", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const f = fake()
+    const { e } = await ready(f)
+    e.speakDelta("Glendale sold $2,140.50 at 27.4% labor. Next. ")
+    e.handleServerEvent({ type: "response.created", response: { id: "r1", metadata: { voice_seq: "1" } } })
+    e.handleServerEvent({
+      type: "response.output_audio_transcript.done",
+      response_id: "r1",
+      transcript: "Glendale sold two thousand one hundred forty dollars and fifty cents at twenty-seven point four percent labor.",
+    })
+    expect(f.sent.some((s) => s.type === "response.cancel")).toBe(false)
+    e.handleServerEvent({ type: "response.done", response: { id: "r1", metadata: { voice_seq: "1" } } })
+    e.handleServerEvent({ type: "response.created", response: { id: "r2", metadata: { voice_seq: "2" } } })
+    e.speakDelta("Hollywood did $3,900. ")
+    e.handleServerEvent({ type: "response.output_audio_transcript.done", response_id: "r2", transcript: "Next." })
+    expect(f.sent.some((s) => s.type === "response.cancel")).toBe(false)
+    e.handleServerEvent({ type: "response.done", response: { id: "r2", metadata: { voice_seq: "2" } } })
+    e.handleServerEvent({ type: "output_audio_buffer.started" })
+    e.handleServerEvent({ type: "response.created", response: { id: "r3", metadata: { voice_seq: "3" } } })
+    e.handleServerEvent({ type: "response.output_audio_transcript.done", response_id: "r3", transcript: "Hollywood did $3,600." })
+    expect(f.sent.map((s) => s.type).slice(-2)).toEqual(["response.cancel", "output_audio_buffer.clear"])
+    expect(e.getSnapshot()).toMatchObject({ state: "listening", note: "Read the numbers on screen" })
+    expect(warn).toHaveBeenCalledWith("[voice] read-aloud-numbers-mismatch", { seq: 3 })
+    warn.mockRestore()
   })
 
   it("plain-words errors: mic denied, unsupported, over budget — and the mic is released", async () => {
@@ -224,6 +373,93 @@ describe("VoiceEngine", () => {
     expect(getVoiceLevel()).toBe(0)
     expect(f.beacon).toHaveBeenCalledWith("/api/chat/voice/usage", expect.stringContaining('"audioOutTokens":900'))
     expect(e.getSnapshot()).toMatchObject({ state: "off", error: null })
+  })
+
+  it("a failed SDP exchange clears the connect timer and leaves no unhandled rejection", async () => {
+    const f = fake({ sdp: async () => new Response("no", { status: 500 }) })
+    const { e } = await ready(f)
+    expect(e.getSnapshot()).toMatchObject({ state: "error", error: VOICE_ERRORS.failed })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("a fetch that times out says so in plain words, and every fetch carries a timeout signal", async () => {
+    const signals: (AbortSignal | undefined)[] = []
+    const f = fake({
+      sdp: async () => {
+        throw Object.assign(new Error("timed out"), { name: "TimeoutError" })
+      },
+      extra: { timeoutSignal: () => new AbortController().signal },
+    })
+    const orig = f.deps.fetch
+    f.deps.fetch = ((url: string, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined)
+      return orig(url, init)
+    }) as typeof fetch
+    const { e } = await ready(f)
+    expect(e.getSnapshot()).toMatchObject({ state: "error", error: VOICE_ERRORS.slow })
+    expect(signals).toHaveLength(2)
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true)
+  })
+
+  it("ends the session cleanly at the server's maxSessionMs", async () => {
+    const f = fake({
+      session: new Response(JSON.stringify({ value: "ek_2", expiresAt: Date.now() / 1000 + 600, maxSessionMs: 60_000 }), { status: 200 }),
+    })
+    const { e } = await ready(f)
+    expect(e.getSnapshot().state).toBe("listening")
+    vi.advanceTimersByTime(60_001)
+    expect(e.getSnapshot()).toMatchObject({ state: "off", error: null, note: VOICE_NOTES.timedOut })
+    expect(f.track.stop).toHaveBeenCalled()
+  })
+
+  it("stops cleanly when the page is hidden, and a mic track ended by hiding is not 'another app'", async () => {
+    let hide: (() => void) | null = null
+    let hidden = false
+    const off = vi.fn()
+    const f = fake({
+      extra: {
+        onHidden: (fn) => {
+          hide = fn
+          return off
+        },
+        hidden: () => hidden,
+      },
+    })
+    const { e } = await ready(f)
+    hidden = true
+    ;(f.track.onended as () => void)()
+    expect(e.getSnapshot()).toMatchObject({ state: "off", error: null })
+    expect(off).toHaveBeenCalled()
+
+    hidden = false
+    await e.start()
+    expect(e.getSnapshot().state).toBe("listening")
+    hide!()
+    expect(e.getSnapshot()).toMatchObject({ state: "off", error: null })
+  })
+
+  it("routes the level meter through a silent gain to the destination (WebKit skips unconnected nodes)", async () => {
+    const connects: string[] = []
+    const node = (name: string) => ({
+      connect: (to: { name: string }) => connects.push(`${name}->${to.name}`),
+      disconnect: vi.fn(),
+      name,
+    })
+    const gain = { ...node("gain"), gain: { value: 1 } }
+    const ctx = {
+      resume: async () => {},
+      close: async () => {},
+      createMediaStreamSource: () => node("src"),
+      createAnalyser: () => ({ ...node("analyser"), fftSize: 0, getFloatTimeDomainData: () => {} }),
+      createGain: () => gain,
+      destination: { name: "destination" },
+    }
+    const f = fake({ extra: { createAudioContext: () => ctx as unknown as AudioContext } })
+    const { e } = await ready(f)
+    expect(connects).toEqual(["src->analyser", "analyser->gain", "gain->destination"])
+    expect(gain.gain.value).toBe(0)
+    e.stop()
+    expect(gain.disconnect).toHaveBeenCalled()
   })
 
   it("reuses a still-valid secret on the next start", async () => {

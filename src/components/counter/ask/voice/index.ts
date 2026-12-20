@@ -15,6 +15,7 @@ export interface VoiceApi {
    */
   level: number
   error: string | null // plain-words message for the owner
+  note: string | null // a short note for a moment: "Didn't catch that. Still reading.", "Read the numbers on screen"
   start(): Promise<void> // called from a tap
   stop(): void
   speakDelta(text: string): void // streamed answer text, in order

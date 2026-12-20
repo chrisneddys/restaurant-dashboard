@@ -59,14 +59,16 @@ vi.mock("@/lib/chat/spend-cap", () => ({
 
 import { getServerSession } from "next-auth"
 import { POST } from "@/app/api/chat/route"
-import { appendMessage, setConversationTitle } from "@/lib/chat/conversation"
+import { appendMessage, getRecentHistory, setConversationTitle } from "@/lib/chat/conversation"
 
-function req(text: string, effort?: "quick" | "careful") {
+function req(text: string, effort?: "quick" | "careful", extra: { signal?: AbortSignal; conversationId?: string } = {}) {
   return new Request("http://x/api/chat", {
     method: "POST",
+    signal: extra.signal,
     body: JSON.stringify({
       messages: [{ id: "1", role: "user", parts: [{ type: "text", text }] }],
       askScope: { pageId: "sales", ...(effort ? { effort } : {}) },
+      ...(extra.conversationId ? { conversationId: extra.conversationId } : {}),
     }),
   })
 }
@@ -191,5 +193,75 @@ describe("POST /api/chat — fast lane", () => {
     const res = await POST(req("How was yesterday?"))
     expect(await res.text()).toContain("From the tools.")
     expect(modelIds).toHaveLength(1)
+  })
+
+  it("stores the answer as the reader saw it: verdict, figures and paragraph", async () => {
+    models.push(mockFastModel(ANSWER))
+    await (await POST(req("How was yesterday?"))).text()
+    await settle()
+    const turn = (chatTurnCreate.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data
+    expect(turn.assistantMessage).toBe(
+      "Yesterday's net sales were $8,210.\nNet sales: $8,210 (+3.9%)\nUp $310 on the same Tuesday last week.",
+    )
+    // The thread's row keeps the paragraph; the head is drawn from its filed
+    // return and replayed with it by `getRecentHistory`.
+    const assistant = vi.mocked(appendMessage).mock.calls.find((c) => c[1].role === "assistant")!
+    expect(assistant[1].content).toBe(ANSWER.prose)
+  })
+
+  it("an answer with no paragraph is stored as its verdict and figures, never empty", async () => {
+    models.push(mockFastModel({ ...ANSWER, prose: "" }))
+    await (await POST(req("How was yesterday?"))).text()
+    await settle()
+    const assistant = vi.mocked(appendMessage).mock.calls.find((c) => c[1].role === "assistant")!
+    expect(assistant[1].content).toBe("Yesterday's net sales were $8,210.\nNet sales: $8,210 (+3.9%)")
+  })
+
+  it("a fast answer the reader stops is recorded as STOPPED and its spend is booked as an estimate", async () => {
+    const ctl = new AbortController()
+    models.push(mockFastModel(ANSWER, { chunkDelayMs: 15, chunkSize: 8 }))
+    const res = await POST(req("How was yesterday?", undefined, { signal: ctl.signal }))
+    setTimeout(() => ctl.abort(), 150)
+    await res.text().catch(() => "")
+    await new Promise((r) => setTimeout(r, 200))
+    const turn = (chatTurnCreate.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data
+    expect(turn.status).toBe("STOPPED")
+    expect(String(turn.finishReason)).toMatch(/^aborted;lane=fast/)
+    const usage = (aiUsageCreate.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data
+    expect(usage.feature).toBe("chat-fast-estimated")
+    expect(Number(usage.inputTokens)).toBeGreaterThan(0)
+  })
+
+  it("waits about 300 ms for a brief that is not cached, then answers from the tool loop", async () => {
+    getBusinessBrief.mockImplementation(
+      () => new Promise((r) => setTimeout(() => r({ brief: briefFixture(), state: "built", waitedMs: 3000 }), 3000)),
+    )
+    models.push(toolLoopModel("From the tools."))
+    const started = performance.now()
+    const res = await POST(req("How was yesterday?"))
+    expect(await res.text()).toContain("From the tools.")
+    expect(performance.now() - started).toBeLessThan(1_200)
+    expect(modelIds).toHaveLength(1)
+  })
+
+  it("asks for the brief without waiting for the thread's history to load", async () => {
+    let historyDone = false
+    vi.mocked(getRecentHistory).mockImplementationOnce(
+      () =>
+        new Promise((r) =>
+          setTimeout(() => {
+            historyDone = true
+            r([])
+          }, 80),
+        ),
+    )
+    let askedBeforeHistory: boolean | null = null
+    getBusinessBrief.mockImplementation(async () => {
+      askedBeforeHistory ??= !historyDone
+      return { brief: briefFixture(), state: "fresh", waitedMs: 0 }
+    })
+    models.push(mockFastModel(ANSWER))
+    await (await POST(req("How was yesterday?", undefined, { conversationId: "conv-9" }))).text()
+    expect(askedBeforeHistory).toBe(true)
   })
 })

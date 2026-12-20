@@ -100,6 +100,32 @@ describe("business brief cache", () => {
     const r = await getBusinessBrief("acct-A", { now: NOW })
     expect(r.state).toBe("fresh")
     expect(buildBusinessBrief).toHaveBeenCalledTimes(1)
-    expect(redis.get).toHaveBeenCalledWith("chat-brief:v1:acct-A")
+    expect(redis.get).toHaveBeenCalledWith("chat-brief:v2:acct-A")
+  })
+})
+
+describe("after a sync", () => {
+  it("reads the stamp past its memo, so the rebuilt brief carries the post-sync stamp", async () => {
+    const { refreshBusinessBriefs } = await import("@/lib/chat/brief/cache")
+    const { maxAsOfForTools } = await import("@/lib/chat/data-as-of")
+    await refreshBusinessBriefs(["acct-A"])
+    expect(vi.mocked(maxAsOfForTools).mock.calls[0][1]).toEqual({ fresh: true })
+    // A question right after serves it as fresh: no second rebuild.
+    const r = await getBusinessBrief("acct-A", { now: NOW })
+    expect(r.state).toBe("fresh")
+    expect(buildBusinessBrief).toHaveBeenCalledTimes(1)
+  })
+
+  it("queues ONE more build behind a build already running, instead of being swallowed by it", async () => {
+    const { refreshBusinessBriefs, rebuildBusinessBrief } = await import("@/lib/chat/brief/cache")
+    const running = rebuildBusinessBrief("acct-A", { now: NOW }) // started before the sync landed
+    stamp.value = "2026-12-16T19:45:00.000Z"
+    const a = refreshBusinessBriefs(["acct-A"])
+    const b = refreshBusinessBriefs(["acct-A"]) // a second sync in the same window coalesces
+    await Promise.all([running, a, b])
+    expect(buildBusinessBrief).toHaveBeenCalledTimes(2)
+    const r = await getBusinessBrief("acct-A", { now: NOW })
+    expect(r.brief.stamp).toBe("2026-12-16T19:45:00.000Z")
+    expect(r.state).toBe("fresh")
   })
 })

@@ -26,8 +26,12 @@ export interface AskSpeech {
 export interface AskVoiceProps {
   /** A finished utterance — sent exactly as if it had been typed. */
   onUtterance: (text: string) => void
-  /** The owner talked over the answer: stop the stream. */
-  onBargeIn?: () => void
+  /**
+   * The owner asked a new question over the answer being read (noise and
+   * "stop" never get here): stop the answer and ask this first. Without it
+   * the question goes to `onUtterance`.
+   */
+  onBargeIn?: (question: string) => void
   /** Coarse state for the page (the mark talks while `speaking`). */
   onState?: (state: VoiceState) => void
   /** The newest answer, as it streams. */

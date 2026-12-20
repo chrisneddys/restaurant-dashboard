@@ -1,6 +1,6 @@
 "use client"
 
-import { useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useDraft } from "@/components/counter/keep/use-draft"
 
@@ -39,6 +39,8 @@ export function PhoneComposer({
 }) {
   const [value, setValue, clearDraft] = useDraft("ask-question", "", { isEmpty: (v) => v.trim() === "" })
   const host = useSlot(ASK_SLOT_ID)
+  const [focused, setFocused] = useState(false)
+  useKeyboardLift(focused)
 
   const send = () => {
     const q = value.trim()
@@ -52,6 +54,10 @@ export function PhoneComposer({
   const form = (
     <form
       className="ath-pcomp"
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         send()
@@ -112,4 +118,48 @@ function subscribeDom(onChange: () => void): () => void {
   const mo = new MutationObserver(onChange)
   mo.observe(document.body, { childList: true, subtree: true })
   return () => mo.disconnect()
+}
+
+/** The CSS variable the bar and the voice stage lift by (counter-components.css). */
+export const KEYBOARD_VAR = "--ath-kb"
+
+/**
+ * Lifts the fixed bottom bar above the iOS keyboard while the field has focus.
+ *
+ * iOS Safari does not shrink the layout viewport for the keyboard, so a
+ * `position: fixed; bottom` bar stays behind it. `visualViewport` does shrink:
+ * the keyboard's height is what the window has below the visual viewport.
+ * That number goes into one CSS variable, written at most once a frame, and
+ * the bar moves by `translate` — nothing is laid out again. Only while the
+ * field is focused (a pinch-zoom also moves the visual viewport), removed on
+ * blur and on unmount, and a no-op where `visualViewport` is missing.
+ */
+export function useKeyboardLift(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof window === "undefined") return
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    let frame = 0
+    let last = -1
+    const write = () => {
+      frame = 0
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+      if (inset === last) return
+      last = inset
+      root.style.setProperty(KEYBOARD_VAR, `${inset}px`)
+    }
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(write)
+    }
+    vv.addEventListener("resize", schedule)
+    vv.addEventListener("scroll", schedule)
+    schedule()
+    return () => {
+      vv.removeEventListener("resize", schedule)
+      vv.removeEventListener("scroll", schedule)
+      if (frame !== 0) cancelAnimationFrame(frame)
+      root.style.removeProperty(KEYBOARD_VAR)
+    }
+  }, [active])
 }

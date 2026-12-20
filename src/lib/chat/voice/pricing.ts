@@ -165,3 +165,50 @@ export function addTranscriptionUsage(total: VoiceUsage, usage: unknown): void {
 export function isEmptyUsage(u: VoiceUsage): boolean {
   return Object.values(u).every((v) => v === 0)
 }
+
+/**
+ * The longest one voice session may run. The browser is told it at mint time
+ * (`maxSessionMs`) and ends the call there; OpenAI's client-secret API has no
+ * session-length setting (its `expires_after` limits only how long the secret
+ * can START a session — "the session itself may continue after that time"),
+ * so this is enforced by the client and covered on the server by the reserve.
+ */
+export const VOICE_MAX_SESSION_MS = 10 * 60_000
+
+/**
+ * What the reserve assumes a minute of voice uses — generous on purpose, so a
+ * session that never reports its usage is still counted at a ceiling:
+ * a full minute of the owner's speech transcribed and heard by the model,
+ * a full minute of answers read aloud, and a few thousand tokens of text in.
+ * (Realtime audio is about 600 input / 1,200 output tokens a minute.)
+ */
+const RESERVE_USAGE_PER_MINUTE: VoiceUsage = {
+  textInTokens: 4_000,
+  textCachedInTokens: 0,
+  audioInTokens: 600,
+  audioCachedInTokens: 0,
+  textOutTokens: 200,
+  audioOutTokens: 1_200,
+  transcribeSeconds: 60,
+  transcribeTokens: 0,
+}
+
+/**
+ * The spend booked when a session's key is minted, before the browser has
+ * reported anything: `RESERVE_USAGE_PER_MINUTE` for the whole of
+ * `VOICE_MAX_SESSION_MS`, priced like any usage. About $0.37 on
+ * gpt-realtime-2.1-mini with gpt-transcribe. Usage the browser posts later
+ * draws this down before anything new is booked, so a session costs
+ * max(reserve, reported) — never reserve + reported, and never $0 when the
+ * browser posts nothing.
+ */
+export function voiceSessionReserveUsd(
+  realtimeModel: string,
+  sttModel: string,
+  maxSessionMs: number = VOICE_MAX_SESSION_MS,
+): number {
+  const minutes = maxSessionMs / 60_000
+  const u = emptyVoiceUsage()
+  for (const k of Object.keys(u) as (keyof VoiceUsage)[]) u[k] = RESERVE_USAGE_PER_MINUTE[k] * minutes
+  return voiceCostUsd(u, realtimeModel, sttModel)
+}

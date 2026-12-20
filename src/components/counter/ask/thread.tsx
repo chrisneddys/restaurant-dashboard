@@ -128,6 +128,15 @@ export function AskThread({
   const count = turns.length + waiting.length
   const lastTurn = turns.at(-1)
   const pendingTail = waiting.length > 0 || (lastTurn ? askPending(lastTurn.state) : false)
+  /*
+   * The room under the answer stays once a question has been asked here. It
+   * used to go the moment the answer settled, and a short answer then pulled
+   * the page up under the reader. The next question needs the same room, so
+   * keeping it until then moves nothing. (Decided during render: the tail is
+   * part of the same commit as the turn that first needs it.)
+   */
+  const [keepTail, setKeepTail] = useState(false)
+  if (pendingTail && !keepTail) setKeepTail(true)
 
   // A NEW QUESTION scrolls its own line to the top of the view, once — the
   // answer then grows downward under it without moving it.
@@ -163,6 +172,7 @@ export function AskThread({
                 onFork={onFork}
                 onContinue={onContinue}
                 scopeNow={last ? scopeNow : null}
+                announce={last && !foldAll}
                 showQuestion
               />
             )}
@@ -177,8 +187,9 @@ export function AskThread({
       ))}
       {/* While an answer is on its way, room under it so the question's line
           can sit at the top of the view and the answer grows into the space
-          rather than pushing the page. */}
-      {pendingTail ? <div className="ath-tail" aria-hidden="true" /> : null}
+          rather than pushing the page — and it stays after the answer
+          settles (see `keepTail`). */}
+      {pendingTail || keepTail ? <div className="ath-tail" aria-hidden="true" /> : null}
     </div>
   )
 }
@@ -216,6 +227,7 @@ const TurnBody = memo(function TurnBody({
   onFork,
   onContinue,
   scopeNow,
+  announce,
   showQuestion,
 }: {
   turn: ThreadTurn
@@ -226,6 +238,8 @@ const TurnBody = memo(function TurnBody({
   onFork?: (messageId: string) => void
   onContinue: (q: string) => void
   scopeNow?: ThreadAnswerProps["scopeNow"]
+  /** The newest turn only: announced to screen readers. */
+  announce: boolean
   showQuestion: boolean
 }) {
   const stopped = askStopped(turn.state)
@@ -252,6 +266,7 @@ const TurnBody = memo(function TurnBody({
           onFork={onFork}
           liveMs={liveMs}
           scopeNow={scopeNow}
+          announce={announce}
         />
       )}
     </>

@@ -39,7 +39,8 @@ const STAMP_TOOLS = ["getPnlSummary", "getHourlyTrend", "getTopMenuItems", "getT
 const FRESH_MS = 10 * 60_000
 const STALE_MS = 2 * 60 * 60_000
 const REDIS_TTL_S = 6 * 60 * 60
-const KEY_PREFIX = "chat-brief:v1:"
+/** v2: windows computed as one period each, "Mon to yesterday" labels (2026-12-20). */
+const KEY_PREFIX = "chat-brief:v2:"
 
 interface Entry {
   brief: BusinessBrief
@@ -49,11 +50,14 @@ interface Entry {
 
 const memory = new Map<string, Entry>()
 const inflight = new Map<string, Promise<BusinessBrief>>()
+/** One more build per account, queued behind a build that started before a sync landed. */
+const queued = new Map<string, Promise<BusinessBrief>>()
 
 /** Test hook. */
 export function clearBriefMemory(): void {
   memory.clear()
   inflight.clear()
+  queued.clear()
 }
 
 export type BriefState = "fresh" | "stale" | "built"
@@ -65,9 +69,9 @@ export interface BriefRead {
   waitedMs: number
 }
 
-async function currentStamp(): Promise<{ stamp: string; asOf: string | null }> {
+async function currentStamp(fresh = false): Promise<{ stamp: string; asOf: string | null }> {
   try {
-    const asOf = await maxAsOfForTools(STAMP_TOOLS)
+    const asOf = await maxAsOfForTools(STAMP_TOOLS, fresh ? { fresh: true } : {})
     return { stamp: asOf ?? "none", asOf }
   } catch {
     return { stamp: "none", asOf: null }
@@ -100,15 +104,43 @@ function contextFor(accountId: string, ownerId: string | null): ChatToolContext 
   return { accountId, ownerId: ownerId ?? "system", prisma: chatPrisma, activeTools: null }
 }
 
-/** Build now (coalesced per account), store in both layers. */
+/**
+ * Build now (coalesced per account), store in both layers.
+ *
+ * `afterSync` is the sync jobs' call: the stamp is read past its memo (so the
+ * brief is stamped with the sync it follows), and if a build is already
+ * running — one that started before the sync's rows landed — ONE more build
+ * is queued behind it instead of the refresh being swallowed by it.
+ */
 export function rebuildBusinessBrief(
   accountId: string,
-  opts: { ownerId?: string | null; now?: Date; ctx?: ChatToolContext } = {},
+  opts: {
+    ownerId?: string | null
+    now?: Date
+    ctx?: ChatToolContext
+    afterSync?: boolean
+    /** Read the stamp past its memo without queueing (the queued build itself). */
+    freshStamp?: boolean
+  } = {},
 ): Promise<BusinessBrief> {
   const running = inflight.get(accountId)
-  if (running) return running
+  if (running) {
+    if (!opts.afterSync) return running
+    const waiting = queued.get(accountId)
+    if (waiting) return waiting
+    const next = running
+      .catch(() => undefined)
+      .then(() => {
+        queued.delete(accountId)
+        // Fresh stamp, but no further queueing: whatever runs now started after the sync.
+        return rebuildBusinessBrief(accountId, { ...opts, afterSync: false, freshStamp: true })
+      })
+    queued.set(accountId, next)
+    return next
+  }
+  const fresh = opts.afterSync === true || opts.freshStamp === true
   const run = (async () => {
-    const { stamp, asOf } = await currentStamp()
+    const { stamp, asOf } = await currentStamp(fresh)
     const brief = await buildBusinessBrief({
       ctx: opts.ctx ?? contextFor(accountId, opts.ownerId ?? null),
       now: opts.now,
@@ -191,7 +223,9 @@ export async function getBusinessBrief(
 export async function refreshBusinessBriefs(accountIds: readonly string[]): Promise<void> {
   await Promise.all(
     [...new Set(accountIds)].map((id) =>
-      rebuildBusinessBrief(id).catch((err) => logger.warn(`[chat-brief] refresh failed accountId=${id}`, err)),
+      rebuildBusinessBrief(id, { afterSync: true }).catch((err) =>
+        logger.warn(`[chat-brief] refresh failed accountId=${id}`, err),
+      ),
     ),
   )
 }

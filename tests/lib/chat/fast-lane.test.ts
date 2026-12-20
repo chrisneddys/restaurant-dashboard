@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { createUIMessageStream, readUIMessageStream, type UIMessage } from "ai"
 import { MockLanguageModelV3 } from "ai/test"
-import { runFastLane, fastLanePrompt, filedFromAnswer, type FastAnswer } from "@/lib/chat/fast-lane/run"
+import { runFastLane, fastLanePrompt, filedFromAnswer, DEFAULT_DECISION_TIMEOUT_MS, type FastAnswer } from "@/lib/chat/fast-lane/run"
 import { mockFastModel } from "@/lib/chat/fast-lane/mock-model"
 import { FAST_LANE_INSTRUCTIONS } from "@/lib/chat/fast-lane/prompt"
 import { selectFiledReturn, selectPresentations, type ReturnPart } from "@/lib/chat/return"
@@ -156,6 +156,49 @@ describe("fast lane", () => {
       decisionTimeoutMs: 50,
     })
     expect(decision).toMatchObject({ kind: "escalate", reason: "timeout" })
+    // Aborted, so the provider reports nothing — the input it billed is booked
+    // as an estimate from the prompt's size, never as $0.
+    if (decision.kind !== "escalate") return
+    const usage = await decision.usage
+    const { system } = fastLanePrompt({ brief: briefFixture(), history: [], question: "q" })
+    expect(usage.estimated).toBe(true)
+    expect(usage.inputTokens).toBeGreaterThanOrEqual(Math.floor(system.length / 4))
+  })
+
+  it("books an errored call's input as an estimate too", async () => {
+    const model = new MockLanguageModelV3({
+      doStream: async () => {
+        throw new Error("upstream 500")
+      },
+    })
+    const decision = await runFastLane({ model, brief: briefFixture(), history: [], question: "q" })
+    if (decision.kind !== "escalate") throw new Error("expected escalate")
+    expect(await decision.usage).toMatchObject({ estimated: true })
+    expect((await decision.usage).inputTokens).toBeGreaterThan(0)
+  })
+
+  it("decides within 1.5 s by default, so an escalated answer still starts inside the 5 s budget", () => {
+    expect(DEFAULT_DECISION_TIMEOUT_MS).toBe(1_500)
+  })
+
+  it("an answer the reader stops is reported as stopped, with its usage estimated", async () => {
+    const ctl = new AbortController()
+    const decision = await runFastLane({
+      model: mockFastModel(ANSWER, { chunkDelayMs: 15, chunkSize: 8 }),
+      brief: briefFixture(),
+      history: [],
+      question: "q",
+      abortSignal: ctl.signal,
+    })
+    if (decision.kind !== "answer") throw new Error("expected answer")
+    let result: Awaited<ReturnType<typeof decision.emit>> | null = null
+    await collect(async (writer) => {
+      setTimeout(() => ctl.abort(), 120)
+      result = await decision.emit(writer)
+    })
+    expect(result!.outcome).toBe("stopped")
+    expect(result!.usage.estimated).toBe(true)
+    expect(result!.usage.inputTokens).toBeGreaterThan(0)
   })
 
   it("shapes a fileReturn within the client's limits", () => {

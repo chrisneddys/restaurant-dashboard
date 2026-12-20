@@ -4,9 +4,8 @@ import { businessDay } from "@/lib/counter/business-date"
 import { loadElapsedCompare } from "@/lib/counter/adapters/elapsed-compare"
 import { loadPrices } from "@/lib/counter/adapters/prices"
 import { money, pct, unitCost } from "@/lib/counter/format"
-import type { PnLRow } from "@/lib/pnl"
 import { barsOf, lineOf, tableOf, type Presentation } from "@/lib/chat/present"
-import { buildTotals, getPnlSummary, type PnlSummaryResult } from "@/lib/chat/tools/pnl"
+import { getPnlWindows, type PnlTotals, type PnlWindowSpec, type PnlWindowsResult } from "@/lib/chat/tools/pnl"
 import { getTopMenuItems } from "@/lib/chat/tools/menu"
 import { getInventoryStatusForAccount } from "@/lib/chat/tools/inventory"
 import { getCleaningChecks } from "@/lib/chat/tools/checks"
@@ -26,12 +25,13 @@ import type {
  *
  * ## Where each number comes from (nothing here is a new formula)
  *
- * - Sales, kept, labor %, food cost % — ONE `getPnlSummary` call (the chat's
- *   own P&L tool, `computeStorePnL` underneath, the function the P&L pages
- *   use), daily, over this week plus the eight Monday weeks before it. Each
- *   window is the tool's `buildTotals` over that window's days, which is the
- *   arithmetic the tool runs for a call over that window alone. One load,
- *   sliced (docs/query-rules.md rule 1), instead of a rollup per window.
+ * - Sales, kept, labor %, food cost % — ONE `getPnlWindows` load (the chat
+ *   P&L tool's, `computeStorePnL` underneath, the function the P&L pages
+ *   use) over this week plus the eight Monday weeks before it. Each window
+ *   (yesterday, a week, Mon to yesterday) is computed from those rows as ONE
+ *   period, so the period rules — a closed day in a week carries its share
+ *   of fixed labor — are the P&L page's, not a sum of daily statements. One
+ *   load, sliced (docs/query-rules.md rule 1), instead of a rollup per window.
  * - Sales so far today against the same time on the comparison day —
  *   `loadElapsedCompare`, the Overview's own like-for-like read.
  * - Top sellers — `getTopMenuItems`; price movers — `loadPrices` (the Prices
@@ -52,7 +52,7 @@ import type {
  * question about it to the tool loop instead of answering without it.
  */
 
-const BRIEF_VERSION = 1
+const BRIEF_VERSION = 2
 /** Per-section ceiling. The brief is built ahead of the question whenever it can be (see `cache.ts`). */
 const SECTION_TIMEOUT_MS = 8_000
 const WEEKS = 8
@@ -129,29 +129,31 @@ async function section<T>(
   }
 }
 
-/** The P&L rows sliced to the given day indices, for `buildTotals`. */
-function sliceRows(rows: PnLRow[], idx: number[]): PnLRow[] {
-  return rows.map((r) => ({
-    ...r,
-    values: idx.map((i) => r.values[i] ?? 0),
-    percents: idx.map((i) => r.percents[i] ?? 0),
-  }))
+/** The words for Monday..yesterday: "Monday" on a Tuesday, else "Mon to yesterday". */
+export function weekToDateWords(cal: Pick<Calendar, "weekToDate">): string {
+  if (!cal.weekToDate) return "this week"
+  return cal.weekToDate.start === cal.weekToDate.end ? "Monday" : "Mon to yesterday"
 }
 
-function windowOf(
-  rows: PnLRow[],
-  dayIndex: Map<string, number>,
-  label: string,
-  from: string,
-  to: string,
-): BriefWindow | null {
-  const idx: number[] = []
-  for (let d = from; d <= to; d = addDaysIso(d, 1)) {
-    const i = dayIndex.get(d)
-    if (i !== undefined) idx.push(i)
+/** The brief's windows, as the P&L load computes them: all-stores keys, then `week:<start>`. */
+function windowSpecs(cal: Calendar): PnlWindowSpec[] {
+  const specs: PnlWindowSpec[] = [
+    { key: "yesterday", from: cal.yesterday, to: cal.yesterday },
+    { key: "sameDayLastWeek", from: cal.sameDayLastWeek, to: cal.sameDayLastWeek },
+    { key: "lastWeek", from: cal.lastWeek.start, to: cal.lastWeek.end },
+    { key: "weekBefore", from: cal.weekBefore.start, to: cal.weekBefore.end },
+  ]
+  if (cal.weekToDate && cal.sameDaysLastWeek) {
+    specs.push(
+      { key: "weekToDate", from: cal.weekToDate.start, to: cal.weekToDate.end },
+      { key: "sameDaysLastWeek", from: cal.sameDaysLastWeek.start, to: cal.sameDaysLastWeek.end },
+    )
   }
-  if (idx.length === 0) return null
-  const t = buildTotals({ rows: sliceRows(rows, idx), orderCount: 0, targetCogsPct: null, fixedCostsTotal: 0 })
+  for (const w of cal.weeks) specs.push({ key: `week:${w.start}`, from: w.start, to: w.end })
+  return specs
+}
+
+function briefWindow(label: string, from: string, to: string, t: PnlTotals): BriefWindow {
   return {
     label,
     from,
@@ -165,29 +167,39 @@ function windowOf(
   }
 }
 
-/** Every window the brief reports, off one row matrix. */
-function windowsFor(rows: PnLRow[], dayIndex: Map<string, number>, cal: Calendar) {
+/** Every named window the brief reports, for all stores (`storeId` null) or one store. */
+function windowsFor(pnl: PnlWindowsResult, cal: Calendar, storeId: string | null) {
   const windows: Record<string, BriefWindow> = {}
-  const put = (key: string, w: BriefWindow | null) => {
-    if (w) windows[key] = w
+  const totalsOf = (key: string): PnlTotals | null => {
+    const w = pnl.windows[key]
+    if (!w) return null
+    if (storeId === null) return w.totals
+    return w.perStore.find((s) => s.storeId === storeId)?.totals ?? null
   }
-  put("yesterday", windowOf(rows, dayIndex, `Yesterday (${dayWords(cal.yesterday)})`, cal.yesterday, cal.yesterday))
-  put(
-    "sameDayLastWeek",
-    windowOf(rows, dayIndex, `Same day last week (${dayWords(cal.sameDayLastWeek)})`, cal.sameDayLastWeek, cal.sameDayLastWeek),
-  )
+  const put = (key: string, label: string, from: string, to: string) => {
+    const t = totalsOf(key)
+    if (t) windows[key] = briefWindow(label, from, to, t)
+  }
+  put("yesterday", `Yesterday (${dayWords(cal.yesterday)})`, cal.yesterday, cal.yesterday)
+  put("sameDayLastWeek", `Same day last week (${dayWords(cal.sameDayLastWeek)})`, cal.sameDayLastWeek, cal.sameDayLastWeek)
   if (cal.weekToDate && cal.sameDaysLastWeek) {
+    // "Mon to yesterday" in the label itself: the Overview's week-to-date
+    // includes today, and this one does not, so it must not read as that number.
     put(
       "weekToDate",
-      windowOf(rows, dayIndex, `This week so far (${dayWords(cal.weekToDate.start)} – ${dayWords(cal.weekToDate.end)})`, cal.weekToDate.start, cal.weekToDate.end),
+      `This week so far, ${weekToDateWords(cal)} (${dayWords(cal.weekToDate.start)} – ${dayWords(cal.weekToDate.end)})`,
+      cal.weekToDate.start,
+      cal.weekToDate.end,
     )
     put(
       "sameDaysLastWeek",
-      windowOf(rows, dayIndex, `Same days last week (${dayWords(cal.sameDaysLastWeek.start)} – ${dayWords(cal.sameDaysLastWeek.end)})`, cal.sameDaysLastWeek.start, cal.sameDaysLastWeek.end),
+      `Same days last week (${dayWords(cal.sameDaysLastWeek.start)} – ${dayWords(cal.sameDaysLastWeek.end)})`,
+      cal.sameDaysLastWeek.start,
+      cal.sameDaysLastWeek.end,
     )
   }
-  put("lastWeek", windowOf(rows, dayIndex, `Last week (${dayWords(cal.lastWeek.start)} – ${dayWords(cal.lastWeek.end)})`, cal.lastWeek.start, cal.lastWeek.end))
-  put("weekBefore", windowOf(rows, dayIndex, `Week before (${dayWords(cal.weekBefore.start)} – ${dayWords(cal.weekBefore.end)})`, cal.weekBefore.start, cal.weekBefore.end))
+  put("lastWeek", `Last week (${dayWords(cal.lastWeek.start)} – ${dayWords(cal.lastWeek.end)})`, cal.lastWeek.start, cal.lastWeek.end)
+  put("weekBefore", `Week before (${dayWords(cal.weekBefore.start)} – ${dayWords(cal.weekBefore.end)})`, cal.weekBefore.start, cal.weekBefore.end)
   return windows
 }
 
@@ -261,10 +273,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
   // Independent loads, together (query rule 4).
   const [pnl, elapsed, top, prices, invoices, inventory, checks, crew, weather] = await Promise.all([
     section("sales and P&L", unavailable, () =>
-      getPnlSummary.execute(
-        { dateRange: { from: cal.loadFrom, to: cal.today }, granularity: "daily" } as never,
-        ctx,
-      ) as Promise<PnlSummaryResult>,
+      getPnlWindows(ctx, { from: cal.loadFrom, to: cal.today, windows: windowSpecs(cal) }),
     ),
     section("sales so far today", unavailable, () =>
       loadElapsedCompare({ range: { start: todayLocal, end: todayLocal }, storeId: null, accountId, now }),
@@ -313,28 +322,36 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
 
   /* ── P&L windows ───────────────────────────────────────────────────── */
   const dayIndex = new Map<string, number>()
-  pnl?.periods.forEach((p, i) => dayIndex.set(p.startDate, i))
-  const windows = pnl ? windowsFor(pnl.rows, dayIndex, cal) : {}
+  pnl?.daily.periods.forEach((p, i) => dayIndex.set(p.startDate, i))
+  const windows = pnl ? windowsFor(pnl, cal, null) : {}
   const weeks: BriefWindow[] = pnl
     ? cal.weeks
-        .map((w) => windowOf(pnl.rows, dayIndex, `Week of ${shortDay(w.start)}`, w.start, w.end))
+        .map((w) => {
+          const t = pnl.windows[`week:${w.start}`]
+          return t ? briefWindow(`Week of ${shortDay(w.start)}`, w.start, w.end, t.totals) : null
+        })
         .filter((w): w is BriefWindow => w !== null)
     : []
-  const salesRow = pnl?.rows.find((r) => r.code === "TOTAL_SALES")
+  const salesRow = pnl?.daily.rows.find((r) => r.code === "TOTAL_SALES")
   const days =
     pnl && salesRow
-      ? pnl.periods
+      ? pnl.daily.periods
           .map((p, i) => ({ date: p.startDate, netSales: salesRow.values[i] ?? 0 }))
           .filter((d) => d.date < cal.today)
           .slice(-14)
       : []
   const todayIdx = dayIndex.get(cal.today)
   const todayDaily = todayIdx !== undefined && salesRow ? (salesRow.values[todayIdx] ?? null) : null
-  const perStore = (pnl?.perStore ?? []).map((s) => ({
-    storeId: s.storeId,
-    storeName: s.storeName,
-    windows: windowsFor(s.rows, dayIndex, cal),
-  }))
+  // Per store only where there is more than one: with one store its windows
+  // are the all-stores ones.
+  const perStore =
+    pnl && (pnl.daily.perStore ?? []).length > 1
+      ? (pnl.daily.perStore ?? []).map((s) => ({
+          storeId: s.storeId,
+          storeName: s.storeName,
+          windows: windowsFor(pnl, cal, s.storeId),
+        }))
+      : []
 
   const todayFacts: BriefFacts["today"] = elapsed
     ? {
@@ -430,7 +447,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
     checks: checkFacts,
     crew: crewFacts,
     weather: weatherFacts,
-    caveats: pnl?.caveats ?? [],
+    caveats: pnl?.daily.caveats ?? [],
   }
 
   const pictures = buildPictures(facts)
@@ -527,7 +544,10 @@ export function buildCards(facts: BriefFacts): BriefCard[] {
   const sdl = facts.windows.sameDaysLastWeek
   const lw = facts.windows.lastWeek
   const wb = facts.windows.weekBefore
-  const [cur, prev, what] = wtd && sdl ? [wtd, sdl, "Kept this week"] : [lw, wb, "Kept last week"]
+  // The range in words, so "this week" can't be read as the Overview's
+  // week-to-date, which includes today.
+  const wtdWords = wtd && wtd.from === wtd.to ? "Monday" : "Mon to yesterday"
+  const [cur, prev, what] = wtd && sdl ? [wtd, sdl, `Kept ${wtdWords}`] : [lw, wb, "Kept last week"]
   if (cur) {
     const diff = prev ? cur.kept - prev.kept : null
     cards.push({
@@ -539,7 +559,10 @@ export function buildCards(facts: BriefFacts): BriefCard[] {
           ? `${money(cur.netSales)} net sales`
           : `${diff >= 0 ? "+" : "−"}${money(Math.abs(diff))} vs ${wtd && sdl ? "same days last week" : "the week before"}`,
       tone: diff === null || diff === 0 ? "neutral" : diff > 0 ? "good" : "bad",
-      question: wtd && sdl ? "How much have we kept this week?" : "How much did we keep last week?",
+      question:
+        wtd && sdl
+          ? `How much have we kept this week, ${wtdWords === "Monday" ? "on Monday" : "Monday to yesterday"}?`
+          : "How much did we keep last week?",
     })
   }
 
@@ -626,7 +649,7 @@ export function renderBriefText(
     if (w[key]) L.push(windowLine(w[key], { costs: true }))
   }
   const p1 = pairLine("Yesterday vs same day last week", w.yesterday, w.sameDayLastWeek)
-  const p2 = pairLine("This week so far vs same days last week", w.weekToDate, w.sameDaysLastWeek)
+  const p2 = pairLine(`This week so far (${weekToDateWords(cal)}) vs same days last week`, w.weekToDate, w.sameDaysLastWeek)
   const p3 = pairLine("Last week vs the week before", w.lastWeek, w.weekBefore)
   for (const p of [p1, p2, p3]) if (p) L.push(p)
 

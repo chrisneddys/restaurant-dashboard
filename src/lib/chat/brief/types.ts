@@ -8,8 +8,8 @@ import type { Presentation } from "@/lib/chat/present"
  * Three views of one load:
  *   - `text`   what the fast-lane model reads (plain text, ~3-5k tokens);
  *   - `facts`  the same numbers, raw, which ride on the answer as the
- *              `readBusinessBrief` tool part so `verify-numbers.ts` checks a
- *              fast answer against them exactly as it checks a tool answer;
+ *              `readBusinessBrief` tool part with `check`, the short list
+ *              `verify-numbers.ts` checks a fast answer against;
  *   - `cards`  the three live facts for the chat start screen.
  */
 
@@ -39,7 +39,7 @@ export interface BriefCard {
   question: string
 }
 
-/** Raw numbers, deliberately flat-ish: `verify-numbers` pairs siblings and same-named keys. */
+/** Raw numbers. `briefCheckList` (verify-numbers) reads them with the brief text to check a fast answer. */
 export interface BriefFacts {
   businessDay: string
   stores: Array<{ id: string; name: string }>

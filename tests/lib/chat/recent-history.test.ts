@@ -65,10 +65,44 @@ describe("getRecentHistory", () => {
     expect(findMany.mock.calls[0][0]).toMatchObject({ take: 20, orderBy: [{ createdAt: "desc" }, { id: "desc" }] })
   })
 
-  it("never loads tool calls", async () => {
+  it("loads no tool call but the filed return's args, in the same query", async () => {
     const { prisma, findMany } = fakePrisma(thread(30, 0))
     await getRecentHistory(prisma, "acct-A", "c1", 20)
-    expect(findMany.mock.calls[0][0].select).toEqual({ role: true, content: true })
+    expect(findMany.mock.calls[0][0].select).toEqual({
+      role: true,
+      content: true,
+      toolCalls: { where: { toolName: "fileReturn" }, select: { args: true }, take: 1 },
+    })
+  })
+
+  it("replays an answer whole — verdict, figures, paragraph — so a follow-up keeps its figure", async () => {
+    const findMany = vi.fn(async () => [
+      {
+        role: "assistant",
+        content: "Up $310 on the same Tuesday last week.",
+        toolCalls: [
+          {
+            args: {
+              verdict: "Yesterday's net sales were $8,210.",
+              figures: [{ value: "$8,210", label: "Net sales", delta: "+3.9%" }],
+            },
+          },
+        ],
+      },
+      { role: "user", content: "How was yesterday?", toolCalls: [] },
+    ])
+    const prisma = {
+      conversation: { findUnique: vi.fn(async () => ({ accountId: "acct-A" })) },
+      message: { findMany },
+    } as unknown as PrismaClient
+    const out = await getRecentHistory(prisma, "acct-A", "c1", 20)
+    expect(out).toEqual([
+      { role: "user", content: "How was yesterday?" },
+      {
+        role: "assistant",
+        content: "Yesterday's net sales were $8,210.\nNet sales: $8,210 (+3.9%)\nUp $310 on the same Tuesday last week.",
+      },
+    ])
   })
 
   it("keeps the ownership errors", async () => {

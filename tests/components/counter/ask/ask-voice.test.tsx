@@ -12,11 +12,11 @@ import type { VoiceApi, VoiceState } from "@/components/counter/ask/voice"
 
 const api = {
   current: null as null | VoiceApi,
-  opts: null as null | { onUtterance(t: string): void; onBargeIn?(): void },
+  opts: null as null | { onUtterance(t: string): void; onBargeIn?(q: string): void },
 }
 
 vi.mock("@/components/counter/ask/voice", () => ({
-  useVoice: (opts: { onUtterance(t: string): void; onBargeIn?(): void }) => {
+  useVoice: (opts: { onUtterance(t: string): void; onBargeIn?(q: string): void }) => {
     api.opts = opts
     return api.current
   },
@@ -32,6 +32,7 @@ function voice(state: VoiceState, over: Partial<VoiceApi> = {}): VoiceApi {
     partial: "",
     level: 0,
     error: null,
+    note: null,
     start: vi.fn(async () => {}),
     stop: vi.fn(),
     speakDelta: vi.fn(),
@@ -69,8 +70,21 @@ describe("AskVoice", () => {
     render(<AskVoiceBody stage="desk" onUtterance={onUtterance} onBargeIn={onBargeIn} />)
     api.opts!.onUtterance("how is today going")
     expect(onUtterance).toHaveBeenCalledWith("how is today going")
-    api.opts!.onBargeIn!()
-    expect(onBargeIn).toHaveBeenCalled()
+    api.opts!.onBargeIn!("what about Hollywood")
+    expect(onBargeIn).toHaveBeenCalledWith("what about Hollywood")
+  })
+
+  it("without onBargeIn, a question spoken over the answer is still asked", () => {
+    const onUtterance = vi.fn()
+    render(<AskVoiceBody stage="desk" onUtterance={onUtterance} />)
+    api.opts!.onBargeIn!("what about Hollywood")
+    expect(onUtterance).toHaveBeenCalledWith("what about Hollywood")
+  })
+
+  it("shows the voice's note even while it is reading, so nothing heard is dropped silently", () => {
+    api.current = voice("speaking", { note: "Read the numbers on screen" })
+    render(<AskVoiceBody stage="desk" onUtterance={() => {}} />)
+    expect(screen.getByRole("status").textContent).toBe("Read the numbers on screen")
   })
 
   it("shows the live transcript large while hearing, with a level wave", () => {

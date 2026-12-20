@@ -8,7 +8,7 @@ import {
   type UIMessageStreamWriter,
 } from "ai"
 import { RETURN_DEPARTMENTS } from "@/lib/chat/departments"
-import { checkBriefAnswer, BRIEF_TOOL } from "@/lib/chat/verify-numbers"
+import { briefCheckList, checkBriefAnswer, BRIEF_TOOL } from "@/lib/chat/verify-numbers"
 import type { FiledReturn } from "@/lib/chat/return"
 import { BRIEF_PICTURE_IDS, type BriefPictureId, type BusinessBrief } from "@/lib/chat/brief/types"
 import { FAST_LANE_INSTRUCTIONS } from "./prompt"
@@ -76,13 +76,19 @@ export interface FastUsage {
   inputTokens: number
   outputTokens: number
   cachedTokens: number
+  /**
+   * True when the provider never reported usage (the call was stopped, timed
+   * out or failed) and these are worked out from the prompt and the output
+   * seen so far. Booked anyway: OpenAI bills a stopped call's input.
+   */
+  estimated?: boolean
 }
 
 export interface FastLaneResult {
   filed: Record<string, unknown>
   prose: string
   show: BriefPictureId | null
-  usage: FastUsage | null
+  usage: FastUsage
   finishReason: string | null
   /** From the call's start: first model token, first part written, end. */
   firstTokenMs: number | null
@@ -90,6 +96,8 @@ export interface FastLaneResult {
   totalMs: number
   /** Amounts the answer printed that match no number in the brief. */
   unchecked: string[]
+  /** How the call ended: "stopped" by the reader, "error" mid-answer, or "ok". */
+  outcome: "ok" | "stopped" | "error"
   /** The parts written, as `{ toolName, input, output }`, for persistence. */
   toolCalls: Array<{ toolName: string; input: unknown; output: unknown }>
 }
@@ -106,8 +114,12 @@ export type FastLaneDecision =
       reason: string
       decisionMs: number
       firstTokenMs: number | null
-      /** The lane's own spend, once the call has finished (it is not aborted, so it is billed in full and recorded). */
-      usage: Promise<FastUsage | null>
+      /**
+       * The lane's own spend. A "needMore" call is let finish, so its usage is
+       * the provider's; a timed-out or failed one is aborted, and its usage is
+       * an estimate (`estimated: true`) — never nothing, since the input was billed.
+       */
+      usage: Promise<FastUsage>
     }
 
 export interface FastLaneInput {
@@ -127,7 +139,12 @@ export interface FastLaneInput {
 }
 
 const HISTORY_TURNS = 6
-const DEFAULT_DECISION_TIMEOUT_MS = 4_000
+/**
+ * The answer must start within 1-2 s and never take more than 5. The decision
+ * is in the first handful of output tokens, so a lane that has not decided by
+ * now is slow, and the tool loop still has time to answer inside the budget.
+ */
+export const DEFAULT_DECISION_TIMEOUT_MS = 1_500
 const DEFAULT_MAX_OUTPUT_TOKENS = 450
 
 /**
@@ -146,6 +163,17 @@ export function fastLanePrompt(input: Pick<FastLaneInput, "brief" | "history" | 
   return {
     system: `${FAST_LANE_INSTRUCTIONS}\n\n${input.brief.text}`,
     messages: [...history, { role: "user", content: input.question }],
+  }
+}
+
+/** About four characters a token: the same rough rule the mock model uses. */
+function estimateUsage(promptChars: number, outputChars: number): FastUsage {
+  return {
+    inputTokens: Math.ceil(promptChars / 4),
+    outputTokens: Math.ceil(outputChars / 4),
+    // Counted as uncached: an estimate errs toward more spend, not less.
+    cachedTokens: 0,
+    estimated: true,
   }
 }
 
@@ -220,10 +248,14 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
 
   let firstTokenMs: number | null = null
   let failure: unknown = null
+  const prompt = fastLanePrompt(input)
+  const promptChars = prompt.system.length + JSON.stringify(prompt.messages).length
+  /** Raw output characters seen, for an estimate if the call never reports usage. */
+  let outputChars = 0
 
   const result = streamText({
     model: input.model,
-    ...fastLanePrompt(input),
+    ...prompt,
     output: Output.object({ schema: fastAnswerSchema, name: "answer" }),
     maxOutputTokens: input.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
     abortSignal: ctl.signal,
@@ -237,7 +269,10 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       },
     },
     onChunk: ({ chunk }) => {
-      if (firstTokenMs === null && chunk.type === "text-delta") firstTokenMs = since()
+      if (chunk.type === "text-delta") {
+        if (firstTokenMs === null) firstTokenMs = since()
+        outputChars += chunk.text.length
+      }
     },
     onError: ({ error }) => {
       failure = error
@@ -272,6 +307,8 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       return null
     }
   }
+  /** The provider's usage, or an estimate when it never came (stopped, timed out, failed). */
+  const usageOrEstimate = async (): Promise<FastUsage> => (await finalUsage()) ?? estimateUsage(promptChars, outputChars)
 
   // ── The decision ──────────────────────────────────────────────────────
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -311,7 +348,8 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       reason,
       decisionMs: since(),
       firstTokenMs,
-      usage: decision === "needMore" ? finalUsage() : Promise.resolve(null),
+      // Aborted above, so the provider reports nothing: book the estimate.
+      usage: decision === "needMore" ? usageOrEstimate() : Promise.resolve(estimateUsage(promptChars, outputChars)),
     }
   }
 
@@ -346,6 +384,9 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       const briefOutput = {
         asOf: input.brief.asOf,
         facts: input.brief.facts,
+        // What the client and a reopened thread check the answer against:
+        // the same list `checkBriefAnswer` uses here (see verify-numbers).
+        check: briefCheckList(input.brief),
         ...(picture ? { present: picture } : {}),
       }
       filed = filedFromAnswer(last, showTool)
@@ -410,7 +451,8 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
     filed = finalFiled
     toolCalls.push({ toolName: "fileReturn", input: finalFiled, output: finalFiled })
 
-    const usage = await finalUsage()
+    const usage = await usageOrEstimate()
+    const outcome: FastLaneResult["outcome"] = input.abortSignal?.aborted ? "stopped" : failure ? "error" : "ok"
     let finishReason: string | null = null
     try {
       finishReason = (await result.finishReason) ?? null
@@ -419,7 +461,7 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
     }
     input.abortSignal?.removeEventListener("abort", onOuterAbort)
     const filedNow = filed as Record<string, unknown> | null
-    const check = checkBriefAnswer(input.brief.facts, filedNow ? asFiledReturn(filedNow) : null, shown)
+    const check = checkBriefAnswer(input.brief, filedNow ? asFiledReturn(filedNow) : null, shown)
     return {
       filed: filedNow ?? {},
       prose: shown.trim(),
@@ -430,6 +472,7 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       firstPartMs,
       totalMs: since(),
       unchecked: check.unchecked,
+      outcome,
       toolCalls,
     }
   }

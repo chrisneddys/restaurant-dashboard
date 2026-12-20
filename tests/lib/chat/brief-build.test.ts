@@ -17,7 +17,7 @@ vi.mock("@/lib/account-stores", () => ({
 const pnlExecute = vi.fn()
 vi.mock("@/lib/chat/tools/pnl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/chat/tools/pnl")>()
-  return { ...actual, getPnlSummary: { ...actual.getPnlSummary, execute: (...a: unknown[]) => pnlExecute(...a) } }
+  return { ...actual, getPnlWindows: (...a: unknown[]) => pnlExecute(...a) }
 })
 const topExecute = vi.fn(async () => [
   { itemName: "Double Slider", category: "Burgers", qty: 412, revenue: 4120, avgPrice: 10 },
@@ -105,9 +105,44 @@ function pnlResult(from: string, to: string) {
   }
 }
 
+/**
+ * What `getPnlWindows` returns for the fixture: the daily statement, and each
+ * window as the sum of its days (the real function computes each as one
+ * period; `tests/lib/chat/tools/pnl-windows.test.ts` pins that). Each window's
+ * combined total carries 0.5 of extra labor so a test can tell it was read
+ * from the window, not re-added from the daily rows.
+ */
+function windowsResult(args: { from: string; to: string; windows: Array<{ key: string; from: string; to: string }> }) {
+  const daily = pnlResult(args.from, args.to)
+  const idxOf = (from: string, to: string) =>
+    daily.periods.flatMap((p, i) => (p.startDate >= from && p.startDate <= to ? [i] : []))
+  const totalsOf = (rows: PnLRow[], idx: number[], extraLabor = 0) => {
+    const sliced = rows.map((r) => ({
+      ...r,
+      values: idx.map((i) => (r.code === "6200" && i === idx[0] ? r.values[i] - extraLabor : r.values[i])),
+    }))
+    return buildTotals({ rows: sliced, orderCount: 0, targetCogsPct: null, fixedCostsTotal: 0 })
+  }
+  const windows = Object.fromEntries(
+    args.windows.map((w) => {
+      const idx = idxOf(w.from, w.to)
+      return [
+        w.key,
+        {
+          from: w.from,
+          to: w.to,
+          totals: totalsOf(daily.rows, idx, 0.5),
+          perStore: daily.perStore.map((s) => ({ storeId: s.storeId, storeName: s.storeName, totals: totalsOf(s.rows, idx) })),
+        },
+      ]
+    }),
+  )
+  return { daily, windows }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
-  pnlExecute.mockImplementation(async (args: { dateRange: { from: string; to: string } }) => pnlResult(args.dateRange.from, args.dateRange.to))
+  pnlExecute.mockImplementation(async (_ctx: unknown, args: Parameters<typeof windowsResult>[0]) => windowsResult(args))
   invExecute.mockImplementation(async (_accountId: string, { storeId }: { storeId: string }) => ({
     storeId,
     storeName: storeId === "s1" ? "Hollywood" : "Glendale",
@@ -138,12 +173,15 @@ describe("briefCalendar", () => {
 })
 
 describe("buildBusinessBrief", () => {
-  it("loads the P&L ONCE, daily, and every window is the tool's own totals over that window's days", async () => {
+  it("loads the P&L ONCE and reads every window off that load, as its own period", async () => {
     const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "s", asOf: "2026-12-17T19:00:00.000Z" })
     expect(pnlExecute).toHaveBeenCalledTimes(1)
-    const [args, passedCtx] = pnlExecute.mock.calls[0]
-    expect(args).toMatchObject({ dateRange: { from: "2026-10-19", to: "2026-12-16" }, granularity: "daily" })
+    const [passedCtx, args] = pnlExecute.mock.calls[0]
     expect(passedCtx.accountId).toBe("acct-A")
+    expect(args).toMatchObject({ from: "2026-10-19", to: "2026-12-16" })
+    const keys = (args.windows as Array<{ key: string; from: string; to: string }>).map((w) => w.key)
+    expect(keys).toEqual(expect.arrayContaining(["yesterday", "sameDayLastWeek", "weekToDate", "sameDaysLastWeek", "lastWeek", "weekBefore", "week:2026-10-19", "week:2026-12-07"]))
+    expect(args.windows.find((w: { key: string }) => w.key === "weekToDate")).toMatchObject({ from: "2026-12-14", to: "2026-12-15" })
 
     const full = pnlResult("2026-10-19", "2026-12-16")
     const idx = (d: string) => full.periods.findIndex((p) => p.startDate === d)
@@ -151,15 +189,25 @@ describe("buildBusinessBrief", () => {
     expect(y.netSales).toBe(full.rows[0].values[idx("2026-12-15")])
     const wtd = brief.facts.windows.weekToDate
     expect(wtd.netSales).toBe(full.rows[0].values[idx("2026-12-14")] + full.rows[0].values[idx("2026-12-15")])
-    // Same function as a call for that window alone would run.
-    const sliced = full.rows.map((r) => ({ ...r, values: [r.values[idx("2026-12-14")], r.values[idx("2026-12-15")]] }))
-    const t = buildTotals({ rows: sliced, orderCount: 0, targetCogsPct: null, fixedCostsTotal: 0 })
-    expect(wtd).toMatchObject({ netSales: t.grossSales, kept: t.bottomLine, laborPct: t.laborPct, foodCostPct: t.cogsPct })
-    expect(wtd.laborPct).toBeCloseTo(0.25)
+    // The window's own labor figure, not the daily rows added up again.
+    const dailyLabor = 0.25 * (full.rows[0].values[idx("2026-12-14")] + full.rows[0].values[idx("2026-12-15")])
+    expect(wtd.laborDollars).toBeCloseTo(dailyLabor + 0.5, 9)
     expect(brief.facts.weeks).toHaveLength(8)
     expect(brief.facts.weeks[0].from).toBe("2026-10-19")
+    expect(brief.facts.weeks.at(-1)?.laborDollars).toBe(brief.facts.windows.lastWeek.laborDollars)
     expect(brief.facts.perStore.map((s) => s.storeName)).toEqual(["Hollywood", "Glendale"])
     expect(brief.facts.days.at(-1)?.date).toBe("2026-12-15")
+  })
+
+  it("says the range of 'this week so far' in words, so it can't be read as the Overview's week to date", async () => {
+    const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "s", asOf: null })
+    expect(brief.facts.windows.weekToDate.label).toMatch(/^This week so far, Mon to yesterday \(/)
+    expect(brief.text).toContain("This week so far (Mon to yesterday) vs same days last week")
+    const kept = brief.cards.find((c) => c.id === "kept-week")!
+    expect(kept.label).toBe("Kept Mon to yesterday")
+    // On a Tuesday the week so far is Monday alone.
+    const tue = await buildBusinessBrief({ ctx, now: new Date("2026-12-15T20:00:00.000Z"), stamp: "s", asOf: null })
+    expect(tue.cards.find((c) => c.id === "kept-week")!.label).toBe("Kept Monday")
   })
 
   it("scopes every other section to the account and survives a failing one", async () => {
@@ -191,9 +239,9 @@ describe("buildBusinessBrief", () => {
     expect(brief.text).toContain("## PICTURES you may show")
     expect(Object.keys(brief.pictures).sort()).toEqual(["days", "stores", "topSellers", "weeksKept", "weeksSales"])
     // The brief itself passes the answer check: nothing in it is a number its facts do not hold.
-    const check = checkBriefAnswer(brief.facts, null, brief.text.replace(/^# BUSINESS BRIEF.*$/m, ""))
+    const check = checkBriefAnswer(brief, null, brief.text.replace(/^# BUSINESS BRIEF.*$/m, ""))
     // Text-only check: run the prose path by passing a filed return with a verdict.
-    const prose = checkBriefAnswer(brief.facts, { verdict: "x", department: "Sales", scope: "", figures: [], followUps: [], show: [] }, brief.text)
+    const prose = checkBriefAnswer(brief, { verdict: "x", department: "Sales", scope: "", figures: [], followUps: [], show: [] }, brief.text)
     expect(check.unchecked).toEqual([])
     expect(prose.unchecked).toEqual([])
   })

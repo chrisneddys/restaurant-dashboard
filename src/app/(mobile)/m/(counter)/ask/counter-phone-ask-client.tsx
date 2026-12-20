@@ -139,7 +139,7 @@ export function CounterPhoneAskClient({
           <AskVoice
             stage="phone"
             onUtterance={page.submit}
-            onBargeIn={page.stop}
+            onBargeIn={page.interrupt}
             onState={page.setVoiceState}
             speech={page.speech}
           />

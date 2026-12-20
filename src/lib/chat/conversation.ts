@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client"
+import { answerAsText } from "./return"
 
 /**
  * Conversation persistence layer for the chat. Every read and write is
@@ -351,6 +352,13 @@ export async function getConversation(
  * row whose text is only whitespace is dropped after the read (Prisma has no
  * trim filter), so a short batch is topped up until `limit` rows are kept or
  * the thread runs out, which is the same set `filter(...).slice(-limit)` gave.
+ *
+ * AN ANSWER IS REPLAYED WHOLE: verdict, figures and paragraph. The row's text
+ * is the paragraph only — the verdict and the big figures live on its filed
+ * return, drawn above it — so a follow-up ("and the week before?") used to
+ * reach the model without the figure it was about. Only the filed return's
+ * `args` are read (one small JSON per answer, in the same query), never the
+ * other tool calls' results; see `answerAsText`.
  */
 export async function getRecentHistory(
   prisma: PrismaClient,
@@ -378,9 +386,17 @@ export async function getRecentHistory(
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: want,
-      select: { role: true, content: true },
+      select: {
+        role: true,
+        content: true,
+        toolCalls: { where: { toolName: "fileReturn" }, select: { args: true }, take: 1 },
+      },
     })
-    for (const m of batch) if (m.content.trim()) kept.push(m)
+    for (const m of batch) {
+      if (!m.content.trim()) continue
+      const filed = m.role === "assistant" ? m.toolCalls?.[0]?.args : undefined
+      kept.push({ role: m.role, content: filed ? answerAsText(filed, m.content) : m.content })
+    }
     if (batch.length < want) break
     skip += batch.length
   }

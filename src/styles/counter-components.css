@@ -5418,7 +5418,9 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   line-height: 1.08;
   text-wrap: balance;
 }
-.ath-now { display: grid }
+/* Three rows' worth of room from the first paint (the brief sends at most
+   three), so the brief landing with fewer moves nothing under it. */
+.ath-now { display: grid; align-content: start; min-height: calc(3 * 56px) }
 .ath-nowrow,
 .ath-row {
   width: 100%;
@@ -5689,6 +5691,30 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   color: var(--ink-2);
 }
 .ath-foot { display: grid; gap: 6px; color: var(--ink-2) }
+/* "Sources and steps": the rating, copy, cost and the calls made, folded
+   into one quiet line that is closed by default (the mock draws none). */
+.ath-more { color: var(--ink-2) }
+.ath-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  list-style: none;
+  cursor: pointer;
+}
+.ath-more > summary::-webkit-details-marker { display: none }
+.ath-more > summary .ath-chev { width: 14px; height: 14px; transition: transform var(--ct-dur-quick) var(--ease) }
+.ath-more[open] > summary .ath-chev { transform: rotate(90deg) }
+.ath-more > summary:focus-visible { outline: 2px solid var(--ct-ai-ink); outline-offset: 2px; border-radius: 4px }
+@media (hover:hover){ .ath-more > summary:hover { color: var(--ink) } }
+.ath-more__in { display: grid; gap: 6px; padding-bottom: 4px }
+.ath-more .turnfoot { border-top: 0; padding-top: 0 }
 
 /* ---- thinking ---------------------------------------------------------------- */
 .ath-think { display: grid; gap: 12px; min-height: 180px }
@@ -5870,6 +5896,16 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   font-size: 16px; /* 16px: iOS Safari zooms on focus below it */
 }
 .ath-pcomp input::placeholder { color: var(--ink-2) }
+/* The bar's yellow ring is always on in ask mode, so it cannot also say
+   "the field has focus". A keyboard or tap focus draws an underline instead. */
+.ath-pcomp input:focus-visible { box-shadow: inset 0 -2px 0 var(--ct-ai-ink) }
+/* Lifted above the on-screen keyboard: `--ath-kb` is the keyboard's height,
+   written by PhoneComposer from visualViewport while the field has focus.
+   A translate, so lifting it lays nothing out again. */
+.ct-root > .mtabs[data-ask],
+.ath-vhost {
+  translate: 0 calc(-1 * var(--ath-kb, 0px));
+}
 .ath-mic,
 .ath-send {
   width: 44px;
@@ -5946,6 +5982,7 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
 }
 .ath-vstage__said.is-idle { color: var(--ink-2) }
 .ath-vstage__err { margin: 0; font-size: var(--t-mid); color: var(--bad) }
+.ath-vstage__note { margin: 0; font-size: var(--t-mid); font-weight: 600; color: var(--ct-ai-ink) }
 .ath-wave { display: flex; align-items: center; gap: 4px; height: 24px }
 .ath-wave i {
   display: block;
@@ -6010,5 +6047,12 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
 @keyframes ath-breathe {
   from { opacity: 1 }
   to { opacity: .55 }
+}
+/* Every ChrisnEddys AI animation off under reduced motion — not just made
+   instant by the zeroed duration tokens, so nothing loops at 0ms. */
+@media (prefers-reduced-motion: reduce) {
+  .ath *,
+  .ath-vstage,
+  .ath-vstage * { animation: none !important }
 }
 /* ═══ end ChrisnEddys AI ═════════════════════════════════════════════════ */

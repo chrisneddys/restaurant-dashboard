@@ -261,3 +261,31 @@ export function splitProvenance(text: string): { body: string; footer: string | 
     footer: match[0].replace(/^[\s>]+/, "").trim(),
   }
 }
+
+/**
+ * One answer as plain text: the verdict, the filed figures, then the
+ * paragraph — what the reader saw, in the order they saw it. Used to replay
+ * an answer to the model and to store a fast answer's `ChatTurn` text. A
+ * paragraph that already opens with the verdict does not repeat it.
+ */
+export function answerAsText(filed: unknown, prose: string): string {
+  const f = (filed && typeof filed === "object" ? filed : {}) as {
+    verdict?: unknown
+    figures?: unknown
+  }
+  const verdict = typeof f.verdict === "string" ? f.verdict.trim() : ""
+  const figures = (Array.isArray(f.figures) ? f.figures : [])
+    .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
+    .filter((x) => typeof x.value === "string" && x.value.trim())
+    .map((x) => {
+      const label = typeof x.label === "string" && x.label.trim() ? `${x.label.trim()}: ` : ""
+      const delta = typeof x.delta === "string" && x.delta.trim() ? ` (${x.delta.trim()})` : ""
+      return `${label}${String(x.value).trim()}${delta}`
+    })
+  const body = prose.trim()
+  const lines: string[] = []
+  if (verdict && !body.startsWith(verdict)) lines.push(verdict)
+  if (figures.length > 0) lines.push(figures.join("; "))
+  if (body) lines.push(body)
+  return lines.join("\n")
+}

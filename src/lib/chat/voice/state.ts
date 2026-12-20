@@ -37,6 +37,7 @@ export const VOICE_ERRORS = {
   signedOut: "You've been signed out. Sign in again to use voice.",
   tooMany: "Too many voice starts in a minute. Wait a moment and tap the mic again.",
   failed: "Voice couldn't connect. Tap the mic to try again.",
+  slow: "Voice took too long to connect. Tap the mic to try again.",
   dropped: "Voice lost its connection. Tap the mic to try again.",
 } as const
 
@@ -56,3 +57,16 @@ export function sessionErrorMessage(status: number, body?: { error?: string } | 
   if (status === 429) return VOICE_ERRORS.tooMany
   return VOICE_ERRORS.failed
 }
+
+/**
+ * Short notes the voice shows for a moment beside the answer. A transcript is
+ * never dropped without one of these, so the owner knows they were heard.
+ */
+export const VOICE_NOTES = {
+  noise: "Didn't catch that. Still reading.",
+  missed: "Didn't catch that.",
+  echo: "That sounded like the speaker. Still reading.",
+  stopped: "Stopped reading.",
+  numbers: "Read the numbers on screen",
+  timedOut: "Voice turned off after a long session. Tap the mic to keep talking.",
+} as const

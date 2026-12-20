@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { checkDailyBudget } from "@/lib/chat/spend-cap"
 import { loadVoiceVocabulary, type VocabularyDb } from "@/lib/chat/voice/vocabulary"
+import { VOICE_MAX_SESSION_MS, voiceSessionReserveUsd } from "@/lib/chat/voice/pricing"
+import { bookVoiceReserve } from "@/lib/chat/voice/reserve"
 import {
   buildVoiceSessionRequest,
   REALTIME_CLIENT_SECRETS_URL,
@@ -25,8 +27,16 @@ import {
  * browser cannot widen any of that: the secret carries the configuration.
  *
  * Guarded like `/api/chat`: a session, owner access, the per-user rate limit
- * and the daily AI spend cap, checked before anything is billed. Usage is
- * recorded by `/api/chat/voice/usage` as the call runs.
+ * and the daily AI spend cap, checked before anything is billed.
+ *
+ * SPEND IS BOOKED HERE, NOT ONLY WHEN THE BROWSER REPORTS IT. A minted key
+ * books a reserve for a whole `VOICE_MAX_SESSION_MS` session (see
+ * `@/lib/chat/voice/reserve`); the usage the browser posts to
+ * `/api/chat/voice/usage` with `voiceSessionId` draws that down rather than
+ * adding to it. The browser is told `maxSessionMs` and ends the call there:
+ * OpenAI's client secrets have no session-length setting (`expires_after`
+ * bounds only when a session may START), so the cap is the client's to keep
+ * and the reserve is what it costs if it does not report.
  *
  * The secret is returned with `no-store` and never logged.
  */
@@ -93,12 +103,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "upstream_invalid" }, { status: 502 })
   }
 
+  // Booked once the key exists (a refused mint costs nothing), before the
+  // browser can open a call with it.
+  const voiceSessionId = await bookVoiceReserve({
+    userId: session.user.id,
+    model: VOICE_REALTIME_MODEL,
+    costUsd: voiceSessionReserveUsd(VOICE_REALTIME_MODEL, VOICE_STT_MODEL),
+  })
+
   return NextResponse.json(
     {
       value: data.value,
       expiresAt: typeof data.expires_at === "number" ? data.expires_at : null,
       model: VOICE_REALTIME_MODEL,
       sttModel: VOICE_STT_MODEL,
+      // Post with every usage flush, so it draws down the reserve.
+      voiceSessionId,
+      // End the call here; the reserve covers a session this long.
+      maxSessionMs: VOICE_MAX_SESSION_MS,
     },
     { headers: { "Cache-Control": "no-store" } },
   )

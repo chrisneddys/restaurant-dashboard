@@ -17,12 +17,18 @@ vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: 
 vi.mock("@/lib/chat/spend-cap", () => ({ checkDailyBudget: vi.fn() }))
 vi.mock("@/lib/chat/voice/vocabulary", () => ({ loadVoiceVocabulary: vi.fn() }))
 vi.mock("@/lib/monitoring/ai-usage", () => ({ recordAiUsage: vi.fn(async () => "ev") }))
+vi.mock("@/lib/chat/voice/reserve", () => ({
+  bookVoiceReserve: vi.fn(async () => "reserve-1"),
+  drawDownVoiceReserve: vi.fn(async () => true),
+}))
 
 import { getServerSession } from "next-auth"
 import { rateLimit } from "@/lib/rate-limit"
 import { checkDailyBudget } from "@/lib/chat/spend-cap"
 import { loadVoiceVocabulary } from "@/lib/chat/voice/vocabulary"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
+import { bookVoiceReserve, drawDownVoiceReserve } from "@/lib/chat/voice/reserve"
+import { VOICE_MAX_SESSION_MS, voiceSessionReserveUsd } from "@/lib/chat/voice/pricing"
 import { POST as session } from "@/app/api/chat/voice/session/route"
 import { POST as usage } from "@/app/api/chat/voice/usage/route"
 
@@ -132,5 +138,45 @@ describe("POST /api/chat/voice/usage", () => {
     expect((await usage(req("/api/chat/voice/usage", { nope: 1 }))).status).toBe(204)
     expect((await usage(new Request("http://x/api/chat/voice/usage", { method: "POST", body: "not json" }))).status).toBe(204)
     expect(recordAiUsage).not.toHaveBeenCalled()
+  })
+
+  it("403 for a signed-in non-owner, booking nothing", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "u2", accountId: "a", role: "CREW" } } as never)
+    expect((await usage(req("/api/chat/voice/usage", { audioOutTokens: 1 }))).status).toBe(403)
+    expect(recordAiUsage).not.toHaveBeenCalled()
+  })
+
+  it("draws the session's reserve down by what it books, for this user only", async () => {
+    const res = await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1" }))
+    expect(res.status).toBe(204)
+    const booked = vi.mocked(recordAiUsage).mock.calls[0][0].costUsd!
+    expect(drawDownVoiceReserve).toHaveBeenCalledWith({ reserveId: "reserve-1", userId: "u1", costUsd: booked })
+  })
+
+  it("without a session id, books the usage in full and touches no reserve", async () => {
+    await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000 }))
+    expect(recordAiUsage).toHaveBeenCalledTimes(1)
+    expect(drawDownVoiceReserve).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/chat/voice/session — the reserve", () => {
+  it("books a reserve for a whole session once the key is minted, and tells the client the cap", async () => {
+    const res = await session(req("/api/chat/voice/session"))
+    const body = (await res.json()) as Record<string, unknown>
+    expect(body).toMatchObject({ voiceSessionId: "reserve-1", maxSessionMs: 10 * 60_000 })
+    expect(VOICE_MAX_SESSION_MS).toBe(600_000)
+    const [arg] = vi.mocked(bookVoiceReserve).mock.calls[0]
+    expect(arg.userId).toBe("u1")
+    expect(arg.costUsd).toBeCloseTo(voiceSessionReserveUsd(body.model as string, body.sttModel as string), 9)
+    // Small and fixed: well under a dollar for ten minutes.
+    expect(arg.costUsd).toBeGreaterThan(0.1)
+    expect(arg.costUsd).toBeLessThan(1)
+  })
+
+  it("books no reserve when the mint fails", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{\"error\":{}}", { status: 400 }))
+    expect((await session(req("/api/chat/voice/session"))).status).toBe(502)
+    expect(bookVoiceReserve).not.toHaveBeenCalled()
   })
 })

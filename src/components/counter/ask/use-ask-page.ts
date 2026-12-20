@@ -33,7 +33,8 @@ import type { AskSpeech } from "./ask-voice"
  *     never prints a turn twice (see the old clients' long notes, kept in git);
  *   - a question sent while an answer streams is drawn at once and QUEUED,
  *     then sent the moment the answer before it settles — the input never
- *     blocks;
+ *     blocks; Stop clears that queue, and a question spoken over the answer
+ *     (`interrupt`) stops it and goes first;
  *   - the rail is refreshed when a turn settles, so the new thread arrives
  *     named;
  *   - ratings, forks, delete-all, the history search (`?cq=`, debounced);
@@ -150,6 +151,32 @@ export function useAskPage({
     [sendNow],
   )
   const fresh = useCallback((q: string) => sendNow(q, true), [sendNow])
+  /*
+   * Stop means stop: the answer in flight AND the questions queued behind it.
+   * Otherwise the next waiting question went out the moment Stop was pressed.
+   */
+  const stopAll = useCallback(() => {
+    setWaiting([])
+    stop()
+  }, [stop])
+  /*
+   * A question spoken over the answer goes FIRST: the answer stops, anything
+   * typed and still waiting is dropped, and this is sent the moment the stop
+   * settles (through the same outbox as any waiting question).
+   */
+  const interrupt = useCallback(
+    (q: string) => {
+      const t = q.trim()
+      if (!t) return
+      if (!busyRef.current) {
+        sendNow(t)
+        return
+      }
+      setWaiting([t])
+      stop()
+    },
+    [sendNow, stop],
+  )
   /*
    * The moment the answer in flight settles, the next waiting question moves
    * to the outbox (decided during render, from the change in `busy`), and the
@@ -300,7 +327,8 @@ export function useAskPage({
     navigating,
     submit,
     fresh,
-    stop,
+    stop: stopAll,
+    interrupt,
     rate,
     fork,
     storedTurns,

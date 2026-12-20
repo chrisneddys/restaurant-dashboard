@@ -6,8 +6,11 @@
  * against the answer's own audio (same peer connection), so the owner's voice
  * arrives loud and the speaker's leftovers arrive quiet. A `speech_started`
  * with no matching local level within a short window is treated as echo or
- * kitchen noise: playback continues, and that utterance's transcript is
- * dropped so the assistant never answers itself.
+ * kitchen noise: playback continues. Its transcript is NOT trusted blindly
+ * either way — see `classifyUtterance` and `echoOf` below: a suspect
+ * transcript that is a real sentence and does not repeat what the speaker
+ * was saying is the owner after all (on an iPhone the local level can read
+ * low or zero, so the level alone must never decide to drop a question).
  *
  * Pure: the hook feeds it levels and events with timestamps.
  */
@@ -66,6 +69,11 @@ export class BargeInGate {
     return this.pending?.itemId ?? null
   }
 
+  /** The transcript for `itemId` arrived first: stop waiting on it. */
+  forget(itemId: string | null): void {
+    if (this.pending && this.pending.itemId === itemId) this.pending = null
+  }
+
   get noiseFloor(): number {
     return this.floor
   }
@@ -88,4 +96,105 @@ export function levelFromSamples(frame: Float32Array): number {
   const rms = Math.sqrt(sum / frame.length)
   // sqrt curve: 0.3 RMS (a close shout) is full scale, 0.075 is half.
   return Math.min(1, Math.sqrt(rms / 0.3))
+}
+
+/* ── What a finished transcript was ─────────────────────────────────────
+ *
+ * In a kitchen the server's VAD fires on clatter, a cough, the hood fan and
+ * the phone's own speaker. Pausing the voice on every one is fine (it resumes);
+ * stopping the ANSWER is not. So the engine only acts on what the transcript
+ * turns out to say:
+ *
+ *   - "noise": empty, filler ("uh", "um", "hmm"), the phrases speech models
+ *     invent for silence ("thank you", "thanks for watching"), or shorter than
+ *     the minimum while an answer is being read;
+ *   - "stop": a short command to stop reading ("stop", "quiet", "stop
+ *     talking") — stops the voice, asks nothing;
+ *   - "question": anything else.
+ */
+export type UtteranceKind = "noise" | "stop" | "question"
+
+/** While an answer is being read, a new question must be at least this many words. */
+export const MIN_BARGE_WORDS = 2
+/** A transcript the gate suspected of being echo needs this many words to count as the owner. */
+export const MIN_SUSPECT_WORDS = 3
+/** Share of a suspect transcript's words that, found in what was just read aloud, make it echo. */
+export const ECHO_OVERLAP = 0.6
+
+const FILLERS = new Set(["uh", "um", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "huh", "eh"])
+
+/** Transcripts of nothing: what speech models emit for a clatter or a cough. */
+const NOISE_PHRASES = new Set(["you", "thank you", "thanks for watching", "bye", "okay", "ok", "yeah", "so"])
+
+const STOP_COMMANDS = new Set([
+  "stop",
+  "stop it",
+  "stop talking",
+  "stop reading",
+  "stop please",
+  "please stop",
+  "ok stop",
+  "okay stop",
+  "quiet",
+  "be quiet",
+  "quiet please",
+  "shh",
+  "shush",
+  "hush",
+  "enough",
+  "thats enough",
+  "hold on",
+])
+
+/** Lower-case words without punctuation; "$4,210" stays one token ("4210"). */
+export function normalizeWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/(\d),(?=\d{3})/g, "$1")
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}.\s]/gu, " ")
+    .replace(/\.(?!\d)/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
+export function classifyUtterance(text: string, minWords = 1): UtteranceKind {
+  const words = normalizeWords(text)
+  if (words.length === 0) return "noise"
+  const joined = words.join(" ")
+  if (STOP_COMMANDS.has(joined)) return "stop"
+  if (NOISE_PHRASES.has(joined)) return "noise"
+  const real = words.filter((w) => !FILLERS.has(w))
+  if (real.length === 0) return "noise"
+  if (real.length < minWords) return "noise"
+  return "question"
+}
+
+/** How many real words a transcript has (fillers not counted). */
+export function wordCount(text: string): number {
+  return normalizeWords(text).filter((w) => !FILLERS.has(w)).length
+}
+
+const NUMBER_TOKEN = /^\d/
+const NUMBER_WORDS = new Set(
+  (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen " +
+    "seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand " +
+    "million billion point percent dollar dollars cent cents and a"
+  ).split(" "),
+)
+
+/**
+ * Is this transcript the phone's own speaker? True when most of its words
+ * (numbers aside — the voice says "four thousand" where the text says
+ * "4,000") appear in what was recently sent to be read aloud.
+ */
+export function echoOf(text: string, recentlyRead: readonly string[]): boolean {
+  const words = normalizeWords(text).filter((w) => !FILLERS.has(w) && !NUMBER_TOKEN.test(w) && !NUMBER_WORDS.has(w))
+  if (words.length === 0) return false
+  const said = new Set<string>()
+  for (const r of recentlyRead) for (const w of normalizeWords(r)) said.add(w)
+  let hits = 0
+  for (const w of words) if (said.has(w)) hits++
+  return hits / words.length >= ECHO_OVERLAP
 }

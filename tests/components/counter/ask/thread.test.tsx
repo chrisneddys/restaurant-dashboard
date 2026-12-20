@@ -160,6 +160,47 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
     expect(container.querySelector(".ath-checked")).not.toBeNull()
   })
 
+  it("settling adds below the paragraph: the cache tag and 'Answered for' never land above the number", () => {
+    const settled = answered({
+      meta: { cached: true, cachedAt: null, failed: [], failedReasons: {} } as never,
+      scope: { store: "Glendale", range: "Last 7 days" } as never,
+    })
+    const { container } = render(
+      <ThreadAnswer state={settled} onAsk={() => {}} onFresh={() => {}} scopeNow={{ store: "Hollywood", range: "Today" }} />,
+    )
+    const order = [...container.querySelector(".ath-ans")!.children].map((c) => c.className.split(" ")[0])
+    expect(order[0]).toBe("ath-hero")
+    expect(order.indexOf("ath-was")).toBeGreaterThan(order.indexOf("ath-note"))
+    expect(order.indexOf("cachetag")).toBeGreaterThan(order.indexOf("ath-note"))
+  })
+
+  it("folds rating, copy, sources and steps into ONE closed 'Sources and steps' row", () => {
+    const { container } = render(<ThreadAnswer state={answered()} onAsk={() => {}} onRate={async () => null} />)
+    const more = container.querySelectorAll("details.ath-more")
+    expect(more).toHaveLength(1)
+    expect((more[0] as HTMLDetailsElement).open).toBe(false)
+    expect(more[0].querySelector("summary")?.textContent).toBe("Sources and steps")
+    // Everything is still there, inside it.
+    expect(more[0].querySelector('[aria-label="Good answer"]')).toBeTruthy()
+    expect(within(more[0] as HTMLElement).getByRole("button", { name: "Copy" })).toBeTruthy()
+    expect(more[0].textContent).toContain("getPnl")
+    expect(more[0].textContent).toContain("Read 2 sources")
+    // No other footer rows under the answer.
+    expect(container.querySelector(".ath-foot")).toBeNull()
+    expect(container.querySelector(".drill")).toBeNull()
+  })
+
+  it("the thinking clock is never read out; only an announced turn is a live region", () => {
+    const asking: AskState = { status: "asking", question: "q", steps: [] }
+    const { container, rerender } = render(<ThreadAnswer state={asking} liveMs={1200} onAsk={() => {}} />)
+    const think = container.querySelector(".ath-think")!
+    expect(think.getAttribute("aria-live")).toBe("polite")
+    const clock = [...think.querySelectorAll("[aria-hidden='true']")].find((n) => n.textContent?.includes("1.2 s"))
+    expect(clock).toBeTruthy()
+    rerender(<ThreadAnswer state={asking} liveMs={1200} onAsk={() => {}} announce={false} />)
+    expect(container.querySelector(".ath-think")!.getAttribute("aria-live")).toBeNull()
+  })
+
   it("a failed turn says why and offers to ask again", () => {
     const onFresh = vi.fn()
     render(<ThreadAnswer state={{ status: "failed", question: "q?", message: "The answer never arrived." }} onAsk={() => {}} onFresh={onFresh} />)
@@ -208,6 +249,25 @@ describe("AskThread — older answers fold to one line", () => {
     expect(screen.getByText("Next in line")).toBeTruthy()
   })
 
+  it("only the newest answer is a live region; a reopened old answer is not announced", () => {
+    const { container } = render(<AskThread turns={turns} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    fireEvent.click(container.querySelector(".ath-fold")!)
+    const answers = [...container.querySelectorAll(".ath-ans")]
+    expect(answers.map((a) => a.getAttribute("aria-live"))).toEqual([null, "polite"])
+  })
+
+  it("keeps the room under the answer after it settles, so a short answer does not pull the page up", () => {
+    const asking: ThreadTurn[] = [{ id: "a", question: "First?", state: { status: "asking", question: "First?", steps: [] } }]
+    const { container, rerender } = render(<AskThread turns={asking} liveMs={0} onAsk={() => {}} onContinue={() => {}} />)
+    expect(container.querySelector(".ath-tail")).toBeTruthy()
+    rerender(<AskThread turns={[{ id: "a", question: "First?", state: answered() }]} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    expect(container.querySelector(".ath-tail")).toBeTruthy()
+    // A thread opened from history, never asked in, has none.
+    cleanup()
+    const stored = render(<AskThread turns={turns} liveMs={null} onAsk={() => {}} onContinue={() => {}} />)
+    expect(stored.container.querySelector(".ath-tail")).toBeNull()
+  })
+
   it("does not re-render a settled answer when the same state object comes back", () => {
     const state = answered()
     const t1: ThreadTurn[] = [{ id: "a", question: "First?", state }, { id: "b", question: "Live?", state: { status: "asking", question: "Live?", steps: [] } }]
@@ -251,6 +311,17 @@ describe("AskStart — Right now, from GET /api/chat/brief", () => {
     await waitFor(() => expect(container.querySelectorAll(".ath-nowrow:not(.is-ph)")).toHaveLength(2))
     expect(container.querySelector(".ath-nowrow__v")?.className).toContain("is-good")
     expect(fetch).toHaveBeenCalledWith("/api/chat/brief", expect.anything())
+  })
+
+  it("keeps the same three-row box from placeholder to brief, so Pick up does not move", async () => {
+    let resolve!: (r: Response) => void
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (resolve = r))))
+    const { container } = render(<AskStart greeting="" onAsk={() => {}} />)
+    const box = container.querySelector(".ath-now")
+    await act(async () => resolve(new Response(JSON.stringify(brief), { status: 200 })))
+    await waitFor(() => expect(container.querySelectorAll(".ath-nowrow:not(.is-ph)")).toHaveLength(2))
+    // The same element (its min-height holds three rows: counter-components.css).
+    expect(container.querySelector(".ath-now")).toBe(box)
   })
 
   it("tapping a row asks that row's own question", async () => {
@@ -314,6 +385,49 @@ describe("PhoneComposer — inside the bottom bar's slot", () => {
     await waitFor(() => expect(slot.querySelector("input")).toBeTruthy())
     expect(container.querySelector(".ath-pcomp-fallback")).toBeNull()
     expect((slot.querySelector("input") as HTMLInputElement).value).toBe("half a question")
+  })
+
+  it("lifts the bar above the on-screen keyboard while the field has focus, and lets go after", () => {
+    const listeners: Record<string, () => void> = {}
+    const vv = {
+      height: 500,
+      offsetTop: 0,
+      addEventListener: (t: string, fn: () => void) => (listeners[t] = fn),
+      removeEventListener: vi.fn(),
+    }
+    vi.stubGlobal("visualViewport", vv)
+    vi.stubGlobal("innerHeight", 800)
+    let frames: FrameRequestCallback[] = []
+    const flush = () => {
+      const run = frames
+      frames = []
+      for (const f of run) f(0)
+    }
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn))
+    vi.stubGlobal("cancelAnimationFrame", () => {})
+    render(<PhoneComposer placeholder="Ask anything" onSubmit={() => {}} busy={false} onStop={() => {}} />)
+    const input = screen.getByRole("textbox")
+    act(() => input.focus())
+    act(flush)
+    expect(document.documentElement.style.getPropertyValue("--ath-kb")).toBe("300px")
+    vv.height = 800
+    act(() => {
+      listeners.resize()
+      listeners.scroll()
+    })
+    expect(frames).toHaveLength(1) // one write per frame, however many events
+    act(flush)
+    expect(document.documentElement.style.getPropertyValue("--ath-kb")).toBe("0px")
+    act(() => input.blur())
+    expect(document.documentElement.style.getPropertyValue("--ath-kb")).toBe("")
+    expect(vv.removeEventListener).toHaveBeenCalledWith("resize", expect.any(Function))
+  })
+
+  it("does nothing about the keyboard where visualViewport is missing", () => {
+    vi.stubGlobal("visualViewport", undefined)
+    render(<PhoneComposer placeholder="Ask anything" onSubmit={() => {}} busy={false} onStop={() => {}} />)
+    act(() => screen.getByRole("textbox").focus())
+    expect(document.documentElement.style.getPropertyValue("--ath-kb")).toBe("")
   })
 
   it("never blocks typing while an answer streams: Stop only when the box is empty", () => {

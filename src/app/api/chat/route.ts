@@ -54,6 +54,7 @@ import { logger } from "@/lib/logger"
 import { generateConversationTitle } from "@/lib/chat/auto-title"
 import { checkDailyBudget } from "@/lib/chat/spend-cap"
 import { answerFiledAndWritten } from "@/lib/chat/stop"
+import { answerAsText } from "@/lib/chat/return"
 import {
   ownerErrorMessage,
   recordUnfinishedTurn,
@@ -184,11 +185,24 @@ export async function POST(req: Request) {
    * questions in a conversation is a normal thing to do, and 2/min would
    * refuse it.
    */
-  const limited = await rateLimit(req, RATE_LIMIT_TIERS.moderate)
-  if (limited) return limited
-
   const ownerId = session.user.id
   const accountId = session.user.accountId
+
+  /*
+   * The rate limit, the day's spend and the body are independent reads, so
+   * they run together (query rule 4): three round trips in series were the
+   * first ~100 ms of every answer. Their verdicts are still applied in the
+   * same order — rate limit, then the body, and the budget where it bites.
+   */
+  const [limited, budget, parsedBody] = await Promise.all([
+    rateLimit(req, RATE_LIMIT_TIERS.moderate),
+    checkDailyBudget(accountId),
+    req.json().then(
+      (b) => ({ ok: true as const, body: b as ChatRequestBody }),
+      () => ({ ok: false as const }),
+    ),
+  ])
+  if (limited) return limited
 
   /*
    * The limiter counts requests; this counts dollars. See `spend-cap.ts` for
@@ -203,7 +217,6 @@ export async function POST(req: Request) {
    * It is still read before anything is billed: an over-budget turn skips the
    * classifier call below, so the only work it can reach is a Redis get.
    */
-  const budget = await checkDailyBudget(accountId)
   const budgetRefusal = () => {
     logger.warn(
       `[chat] accountId=${accountId} over daily AI budget ` +
@@ -222,12 +235,10 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": "3600" } },
     )
   }
-  let body: ChatRequestBody
-  try {
-    body = (await req.json()) as ChatRequestBody
-  } catch {
+  if (!parsedBody.ok || !parsedBody.body || typeof parsedBody.body !== "object") {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 })
   }
+  const body = parsedBody.body
 
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return NextResponse.json({ error: "messages required" }, { status: 400 })
@@ -302,7 +313,13 @@ export async function POST(req: Request) {
   let priorMessages: ModelMessage[] = []
   const historyDelegated = Boolean(conversationId) && body.messages.length === 1
 
-  if (conversationId) {
+  /*
+   * STARTED here, AWAITED below the brief, cache and prompt reads it does not
+   * depend on (query rule 4). Nothing is WRITTEN to the conversation before
+   * it settles: the access check has to pass first.
+   */
+  const historyRead: Promise<{ messages: ModelMessage[] } | { refused: Response }> = (async () => {
+    if (!conversationId) return { messages: [] }
     try {
       if (historyDelegated) {
         // Only the rows the model is replayed: `system` and `tool` rows are
@@ -314,19 +331,21 @@ export async function POST(req: Request) {
           conversationId,
           HISTORY_MESSAGES,
         )
-        priorMessages = recent.map((m) => ({
-          role: m.role === "user" ? ("user" as const) : ("assistant" as const),
-          content: m.content,
-        }))
-      } else {
-        await assertConversationAccess(chatPrisma, accountId, conversationId)
+        return {
+          messages: recent.map((m) => ({
+            role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+            content: m.content,
+          })),
+        }
       }
+      await assertConversationAccess(chatPrisma, accountId, conversationId)
+      return { messages: [] }
     } catch (err) {
       const code = (err as { code?: string }).code
       const status = code === "NOT_OWNED" ? 403 : 404
-      return NextResponse.json({ error: code ?? "not found" }, { status })
+      return { refused: NextResponse.json({ error: code ?? "not found" }, { status }) }
     }
-  }
+  })()
 
   /*
    * THE CONVERSATION AND THE QUESTION ARE WRITTEN ONLY FOR A TURN THAT RUNS.
@@ -366,12 +385,6 @@ export async function POST(req: Request) {
             }),
           )
         : Promise.resolve(null))
-  if (!budget.overBudget) {
-    // Started early so it overlaps the classifier and the cache lookup. A
-    // failure to create the conversation surfaces at the await below.
-    ensureConversation().catch(() => undefined)
-    persistUserMessage().catch(() => undefined)
-  }
 
   /*
    * How long each tool call's own work took, by call id, measured inside
@@ -445,6 +458,15 @@ export async function POST(req: Request) {
   )
 
   /*
+   * The tool loop's replay of what the client sent, converted now so a fast
+   * attempt that hands over ("needMore") starts the tool loop with its inputs
+   * ready: this, the classifier and the system prompt all run alongside the
+   * fast call, and the tool loop's own model call is the only thing left.
+   */
+  const clientMessagesPromise = convertToModelMessages(body.messages, { tools: toolSet })
+  clientMessagesPromise.catch(() => undefined)
+
+  /*
    * THE FAST LANE'S BRIEF, STARTED BEFORE ANYTHING ELSE CAN WAIT ON IT.
    *
    * Almost always an in-memory or Redis read (see `@/lib/chat/brief/cache`).
@@ -459,11 +481,14 @@ export async function POST(req: Request) {
     askedQuestion.trim().length > 0 &&
     body.askScope?.effort !== "careful"
   const briefStartMs = performance.now()
-  const briefPromise: Promise<BusinessBrief | null> = fastEligible
-    ? withTimeout(
-        getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief),
-        BRIEF_WAIT_MS,
-      ).catch((err) => {
+  const briefRead = fastEligible
+    ? getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief)
+    : null
+  // A cold build that outlasts the wait keeps going after the response, so
+  // the NEXT question finds it cached.
+  if (briefRead) runAfter(() => briefRead.catch(() => undefined))
+  const briefPromise: Promise<BusinessBrief | null> = briefRead
+    ? withTimeout(briefRead, BRIEF_WAIT_MS).catch((err) => {
         logger.warn("[chat] brief unavailable; tool loop only", err)
         return null
       })
@@ -544,25 +569,46 @@ export async function POST(req: Request) {
    * `priorMessages` covers the Counter surfaces, which delegate history;
    * `body.messages.length` covers a caller that posts the thread itself.
    */
-  const cacheEligible =
-    priorMessages.length === 0 && body.messages.length === 1
   // The page's set, or every tool: the key no longer waits on the classifier
   // (a narrower set only ever gave an older stamp, so this is the stricter key).
   const cacheToolNames = pageTools ?? Object.keys(toolSet)
-  const dataAsOf = cacheEligible ? await maxAsOfForTools(cacheToolNames) : null
-  const cacheKey = dataAsOf
-    ? answerCacheKey({
-        accountId,
-        question: askedQuestion,
-        scope: askedScope,
-        pageId: body.askScope?.pageId ?? null,
-        effort: body.askScope?.effort ?? null,
-        businessDay: businessDay(new Date()),
-        dataAsOf,
-      })
-    : null
+  /*
+   * The freshness stamp and the cache GET are started BEFORE the history read
+   * settles, for any one-message post (the only shape that can be eligible);
+   * whether the turn really is eligible is known once the history is in. A
+   * follow-up wastes at most one memoised stamp read and one Redis GET.
+   */
+  const maybeCacheable = body.messages.length === 1
+  const keyFor = (asOf: string) =>
+    answerCacheKey({
+      accountId,
+      question: askedQuestion,
+      scope: askedScope,
+      pageId: body.askScope?.pageId ?? null,
+      effort: body.askScope?.effort ?? null,
+      businessDay: businessDay(new Date()),
+      dataAsOf: asOf,
+    })
+  const dataAsOfPromise = maybeCacheable ? maxAsOfForTools(cacheToolNames).catch(() => null) : Promise.resolve(null)
+  const cacheHitPromise = dataAsOfPromise.then((asOf) =>
+    asOf && askedQuestion && !body.askScope?.fresh ? readCachedAnswer(keyFor(asOf)).catch(() => null) : null,
+  )
+
+  const historyResult = await historyRead
+  if ("refused" in historyResult) return historyResult.refused
+  priorMessages = historyResult.messages
+  if (!budget.overBudget) {
+    // Started as soon as access is confirmed, so it overlaps the cache lookup.
+    // A failure to create the conversation surfaces at the await below.
+    ensureConversation().catch(() => undefined)
+    persistUserMessage().catch(() => undefined)
+  }
+
+  const cacheEligible = priorMessages.length === 0 && maybeCacheable
+  const dataAsOf = cacheEligible ? await dataAsOfPromise : null
+  const cacheKey = dataAsOf ? keyFor(dataAsOf) : null
   if (cacheKey && askedQuestion && !body.askScope?.fresh) {
-    const hit = await readCachedAnswer(cacheKey)
+    const hit = await cacheHitPromise
     if (hit) {
       const servedAt = Date.now()
       conversationId = await ensureConversation()
@@ -719,10 +765,7 @@ export async function POST(req: Request) {
      * the same `toolSet`, every presentation payload this turn ever built would
      * be replayed into the prompt in full, on every following turn.
      */
-    const modelMessages = [
-      ...priorMessages,
-      ...(await convertToModelMessages(body.messages, { tools: toolSet })),
-    ]
+    const modelMessages = [...priorMessages, ...(await clientMessagesPromise)]
 
     /*
      * THE TEXT THE OWNER SAW, STEP BY STEP.
@@ -1136,7 +1179,7 @@ export async function POST(req: Request) {
       if (decision.kind === "escalate") {
         let fastCost = 0
         const fastUsagePromise = decision.usage.then((u) => {
-          if (u) fastCost = computeCostUsd(CHAT_FAST_MODEL, u.inputTokens, u.outputTokens, u.cachedTokens)
+          fastCost = computeCostUsd(CHAT_FAST_MODEL, u.inputTokens, u.outputTokens, u.cachedTokens)
           return u
         })
         // The attempt is billed; it is recorded on its own row so the spend
@@ -1159,9 +1202,7 @@ export async function POST(req: Request) {
       const totalMs = Math.round(performance.now() - t0)
       const firstTokenMs = r.firstTokenMs === null ? null : Math.round(laneStartMs + r.firstTokenMs)
       const firstPartMs = r.firstPartMs === null ? null : Math.round(laneStartMs + r.firstPartMs)
-      const costUsd = r.usage
-        ? computeCostUsd(CHAT_FAST_MODEL, r.usage.inputTokens, r.usage.outputTokens, r.usage.cachedTokens)
-        : 0
+      const costUsd = computeCostUsd(CHAT_FAST_MODEL, r.usage.inputTokens, r.usage.outputTokens, r.usage.cachedTokens)
       writer.write({
         type: "message-metadata",
         messageMetadata: {
@@ -1182,8 +1223,9 @@ export async function POST(req: Request) {
       logger.info(
         `[chat] ownerId=${ownerId} convId=${conversationId} lane=fast ` +
           `briefWaitMs=${briefWaitMs} firstTokenMs=${firstTokenMs ?? "n/a"} firstPartMs=${firstPartMs ?? "n/a"} ` +
-          `totalMs=${totalMs} inputTokens=${r.usage?.inputTokens ?? "n/a"} cachedTokens=${r.usage?.cachedTokens ?? "n/a"} ` +
-          `outputTokens=${r.usage?.outputTokens ?? "n/a"} unchecked=${r.unchecked.length}`,
+          `totalMs=${totalMs} inputTokens=${r.usage.inputTokens} cachedTokens=${r.usage.cachedTokens} ` +
+          `outputTokens=${r.usage.outputTokens}${r.usage.estimated ? " usage=estimated" : ""} ` +
+          `outcome=${r.outcome} unchecked=${r.unchecked.length}`,
       )
       if (r.unchecked.length > 0) {
         logger.warn(`[chat] fast answer printed amounts not in the brief: ${r.unchecked.join(", ")}`)
@@ -1192,17 +1234,39 @@ export async function POST(req: Request) {
       // Recorded after the response, so the reader's stream closes now.
       runAfter(async () => {
         const verdict = typeof r.filed.verdict === "string" ? r.filed.verdict : null
-        const text = r.prose || verdict || ""
+        /*
+         * The answer as the reader saw it — verdict, figures, paragraph — so a
+         * follow-up ("and the week before?") is asked against the figure, not
+         * just the paragraph under it. The thread's row keeps the paragraph
+         * (the verdict and figures are drawn from its filed return, and
+         * `getRecentHistory` replays all three); with no paragraph it holds the
+         * verdict and figures, so the answer is never stored empty and dropped.
+         */
+        const text = answerAsText(r.filed, r.prose)
+        const stored = r.prose.trim() ? r.prose : text
         const aiUsageEventId = await recordAiUsage({
-          feature: "chat-fast",
+          // A stopped or failed call never reports usage; it is booked from
+          // the prompt's size, under its own name so the estimate is visible.
+          feature: r.usage.estimated ? "chat-fast-estimated" : "chat-fast",
           provider: "openai",
           model: CHAT_FAST_MODEL,
-          inputTokens: r.usage?.inputTokens ?? 0,
-          outputTokens: r.usage?.outputTokens ?? 0,
-          cachedTokens: r.usage?.cachedTokens ?? 0,
+          inputTokens: r.usage.inputTokens,
+          outputTokens: r.usage.outputTokens,
+          cachedTokens: r.usage.cachedTokens,
           userId: ownerId,
           durationMs: totalMs,
         })
+        // A stopped or failed answer is never recorded as OK, whatever it showed.
+        const status =
+          r.outcome === "stopped"
+            ? "STOPPED"
+            : r.outcome === "error"
+              ? "ERROR"
+              : r.finishReason === "length"
+                ? "TRUNCATED"
+                : text.trim()
+                  ? "OK"
+                  : "EMPTY"
         try {
           await prisma.chatTurn.create({
             data: {
@@ -1213,13 +1277,11 @@ export async function POST(req: Request) {
               assistantMessage: text.slice(0, 4000),
               toolsUsed: r.toolCalls.map((t) => t.toolName),
               aiUsageEventId,
-              status: r.finishReason === "length" ? "TRUNCATED" : text.trim() ? "OK" : "EMPTY",
-              finishReason: encodeTurnTiming(r.finishReason, {
-                lane: "fast",
-                firstTokenMs,
-                firstPartMs,
-                totalMs,
-              }),
+              status,
+              finishReason: encodeTurnTiming(
+                r.outcome === "stopped" ? "aborted" : r.outcome === "error" ? "error" : r.finishReason,
+                { lane: "fast", firstTokenMs, firstPartMs, totalMs },
+              ),
               toolErrors: Prisma.DbNull,
             },
           })
@@ -1231,7 +1293,7 @@ export async function POST(req: Request) {
           await appendMessage(chatPrisma, {
             conversationId: conversationId!,
             role: "assistant",
-            content: r.prose,
+            content: stored,
             toolCalls: r.toolCalls.map((t) => ({
               toolName: t.toolName,
               args: t.input,
@@ -1259,9 +1321,14 @@ export async function POST(req: Request) {
 /**
  * How long a question waits for a brief that is not cached anywhere before it
  * gives up on the fast lane and goes to the tool loop. The build keeps going
- * and warms the next question.
+ * (in `after()`) and warms the next question.
+ *
+ * 300 ms, not the 2.5 s it was: a cached brief arrives in a few ms (memory) or
+ * one Redis GET, so anything slower is a cold BUILD, and waiting 2.5 s for it
+ * plus the lane's decision put an escalated answer past the 5 s the owner
+ * allows before the tool loop had even started.
  */
-const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "2500")
+const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "300")
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -1296,7 +1363,9 @@ async function recordFastUsage(
   const u = await usage
   if (!u) return
   await recordAiUsage({
-    feature: "chat-fast",
+    // Timed out or failed: aborted before the provider reported usage, so it
+    // is an estimate from the prompt's size, booked under its own name.
+    feature: u.estimated ? "chat-fast-estimated" : "chat-fast",
     provider: "openai",
     model: CHAT_FAST_MODEL,
     inputTokens: u.inputTokens,

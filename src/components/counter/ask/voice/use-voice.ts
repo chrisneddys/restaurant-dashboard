@@ -5,7 +5,7 @@ import { browserDeps, VoiceEngine, type VoiceSnapshot } from "./engine"
 import { getVoiceLevel, subscribeVoiceLevel } from "./level-store"
 import type { VoiceApi } from "./index"
 
-const SERVER_SNAPSHOT: VoiceSnapshot = { supported: false, state: "off", partial: "", error: null }
+const SERVER_SNAPSHOT: VoiceSnapshot = { supported: false, state: "off", partial: "", error: null, note: null }
 const serverSnapshot = () => SERVER_SNAPSHOT
 
 /**
@@ -18,19 +18,22 @@ const serverSnapshot = () => SERVER_SNAPSHOT
  * only that component) or `subscribeVoiceLevel(fn)` (no renders at all, for
  * a canvas).
  *
- * After `onBargeIn` (or `cancelSpeech()`), the rest of the answer that was
- * playing is ignored until the next utterance or `speakEnd()`. A UI that
- * aborts an answer's stream should still call `speakEnd()`.
+ * `onBargeIn(question)` fires only once the owner's words over an answer
+ * turn out to be a real question (noise resumes the reading; "stop" stops
+ * it). After it (or `cancelSpeech()`), the rest of the answer that was
+ * streaming is not spoken; `speakEnd()` ends that. A UI that aborts an
+ * answer's stream should still call `speakEnd()`. Without `onBargeIn` the
+ * question goes to `onUtterance`.
  */
-export function useVoice(opts: { onUtterance(text: string): void; onBargeIn?(): void }): VoiceApi {
+export function useVoice(opts: { onUtterance(text: string): void; onBargeIn?(question: string): void }): VoiceApi {
   const [engine] = useState(() => new VoiceEngine(browserDeps()))
   const snap = useSyncExternalStore(engine.subscribe, engine.getSnapshot, serverSnapshot)
 
   const onUtterance = useEffectEvent((text: string) => opts.onUtterance(text))
-  const onBargeIn = useEffectEvent(() => opts.onBargeIn?.())
+  const onBargeIn = useEffectEvent((q: string) => (opts.onBargeIn ? opts.onBargeIn(q) : opts.onUtterance(q)))
 
   useEffect(() => {
-    engine.setEvents({ utterance: (t) => onUtterance(t), bargeIn: () => onBargeIn() })
+    engine.setEvents({ utterance: (t) => onUtterance(t), bargeIn: (q) => onBargeIn(q) })
     return () => {
       engine.setEvents(null)
       engine.stop()
@@ -47,6 +50,7 @@ function toApi(engine: VoiceEngine, snap: VoiceSnapshot): VoiceApi {
     state: snap.state,
     partial: snap.partial,
     error: snap.error,
+    note: snap.note,
     get level() {
       return getVoiceLevel()
     },

@@ -4,7 +4,7 @@ import { memo } from "react"
 import { CneMark } from "@/components/counter/brand/cne-mark"
 import { labelFor } from "@/components/chat/tool-labels"
 import { AskShow } from "@/components/counter/ask/ask-show"
-import { CacheTag, HowIGotHere } from "@/components/counter/ask/read-row"
+import { CacheTag, HowIGotHereList } from "@/components/counter/ask/read-row"
 import { TurnFoot } from "@/components/counter/ask/turn-foot"
 import type { AskFeedback } from "@/lib/counter/ask-feedback"
 import { failureClause } from "@/lib/counter/ask-meta"
@@ -36,12 +36,21 @@ import {
  *   AskShow         the picture, when a tool drew one (chart or table)
  *   .ath-rows       the OTHER filed figures, one row each, tap to ask why
  *   p.ath-note      the model's own paragraph, quiet
+ *   .ath-was        "Answered for …" when the page's scope has moved since
+ *   .cachetag       "From the 06:12 run" for a replayed answer
  *   .ath-checked    "Numbers checked" + one chip per source it read
  *                   — or "Not checked: …" when the answer check found an
  *                   amount no lookup returned (verify-numbers.ts)
  *   .ath-chips      the model's follow-ups
- *   .ath-foot       rate · fork · copy · cost (TurnFoot), how I got here
+ *   details.ath-more  ONE quiet "Sources and steps" disclosure, closed:
+ *                   rate · fork · copy · cost (TurnFoot) and the calls made
  * ```
+ *
+ * Everything that needs the finished turn sits BELOW the paragraph, so a
+ * turn settling only ever adds to the bottom — nothing is inserted above the
+ * number the owner is already reading. The approved mock has no footer rows
+ * under an answer; the rating, copy and provenance stay one tap away in the
+ * closed disclosure rather than as two always-on rows.
  *
  * Every piece comes from the selectors the old renderer used —
  * `selectFiledReturn` (verdict, figures, follow-ups), `selectPresentations`
@@ -76,6 +85,11 @@ export interface ThreadAnswerProps {
    * answer was computed under, a row says so and offers to ask again.
    */
   scopeNow?: { store: string; range: string } | null
+  /**
+   * Announce changes to screen readers (a polite live region). Only the
+   * newest turn should: reopening a folded old answer must not be read out.
+   */
+  announce?: boolean
 }
 
 export const ThreadAnswer = memo(function ThreadAnswer({
@@ -86,13 +100,15 @@ export const ThreadAnswer = memo(function ThreadAnswer({
   onFork,
   liveMs = null,
   scopeNow = null,
+  announce = true,
 }: ThreadAnswerProps) {
+  const live = announce ? ("polite" as const) : undefined
   if (askPending(state)) {
     // The filed return has landed: draw the answer in the layout it will
     // keep, and let the paragraph grow under it. Before that, the steps.
     const draft = askDraft(state)
-    if (draft) return <AnswerLayout answer={draft} live onAsk={onAsk} liveMs={liveMs} />
-    return <ThreadThinking steps={askReading(state)} liveMs={liveMs} partial={streamingText(state)} />
+    if (draft) return <AnswerLayout answer={draft} live onAsk={onAsk} liveMs={liveMs} ariaLive={live} />
+    return <ThreadThinking steps={askReading(state)} liveMs={liveMs} partial={streamingText(state)} announce={announce} />
   }
 
   const answer = askAnswer(state)
@@ -100,7 +116,7 @@ export const ThreadAnswer = memo(function ThreadAnswer({
 
   if (!answer) {
     return (
-      <div className="ath-ans" aria-live="polite">
+      <div className="ath-ans" aria-live={live}>
         <p className="ath-say">{failure ?? "No answer came back."}</p>
         {onFresh ? (
           <div className="ath-chips">
@@ -123,6 +139,7 @@ export const ThreadAnswer = memo(function ThreadAnswer({
       onFork={onFork}
       liveMs={liveMs}
       scopeNow={scopeNow}
+      ariaLive={live}
     />
   )
 })
@@ -135,8 +152,8 @@ export const ThreadAnswer = memo(function ThreadAnswer({
  * paragraph are drawn by the same lines in the same order either way. `live`
  * only holds back what needs the finished turn — the stale-scope row, the
  * cache tag, the failed-source notes, the number check, the follow-ups and
- * the footer — all of which sit BELOW the paragraph, so settling adds to the
- * bottom of the column and moves nothing above it.
+ * the "Sources and steps" disclosure — all of which sit BELOW the paragraph,
+ * so settling adds to the bottom of the column and moves nothing above it.
  */
 function AnswerLayout({
   answer,
@@ -147,9 +164,11 @@ function AnswerLayout({
   onFork,
   liveMs,
   scopeNow = null,
+  ariaLive,
 }: {
   answer: AskAnswer
   live: boolean
+  ariaLive?: "polite"
   onAsk: ThreadAnswerProps["onAsk"]
   onFresh?: ThreadAnswerProps["onFresh"]
   onRate?: ThreadAnswerProps["onRate"]
@@ -185,23 +204,9 @@ function AnswerLayout({
   return (
     <div
       className={`ath-ans${answer.meta?.cached ? " is-cached" : ""}${live ? " is-live" : ""}`}
-      aria-live="polite"
+      aria-live={ariaLive}
       aria-busy={live || undefined}
     >
-      {!live && moved && was && scopeNow ? (
-        <div className="ath-was">
-          <span>
-            Answered for {was.store} · {was.range}
-          </span>
-          <button type="button" onClick={() => onAsk(answer.question)}>
-            Ask again for {scopeNow.store === was.store ? scopeNow.range : `${scopeNow.store} · ${scopeNow.range}`}
-          </button>
-        </div>
-      ) : null}
-      {live ? null : (
-        <CacheTag meta={answer.meta} onFresh={onFresh ? () => onFresh(answer.question) : undefined} />
-      )}
-
       {hero ? (
         <div className="ath-hero">
           <span className="ath-hero__v">{hero.value}</span>
@@ -239,6 +244,23 @@ function AnswerLayout({
       ) : null}
 
       {note ? <p className="ath-note">{note}</p> : null}
+
+      {/* Below the paragraph, never above the number: these arrive when the
+          turn settles, and nothing may be inserted above what is already
+          being read. */}
+      {!live && moved && was && scopeNow ? (
+        <div className="ath-was">
+          <span>
+            Answered for {was.store} · {was.range}
+          </span>
+          <button type="button" onClick={() => onAsk(answer.question)}>
+            Ask again for {scopeNow.store === was.store ? scopeNow.range : `${scopeNow.store} · ${scopeNow.range}`}
+          </button>
+        </div>
+      ) : null}
+      {live ? null : (
+        <CacheTag meta={answer.meta} onFresh={onFresh ? () => onFresh(answer.question) : undefined} />
+      )}
 
       {live ? null : answer.meta && answer.meta.failed.length > 0 ? (
         <div className="ath-out">
@@ -284,19 +306,25 @@ function AnswerLayout({
       ) : null}
 
       {!live && (onRate || answer.read.length > 0) ? (
-        <div className="ath-foot">
-          {onRate ? (
-            <TurnFoot
-              read={answer.read}
-              meta={answer.meta}
-              liveDurationMs={liveMs}
-              copyText={copyText}
-              onRate={(f) => onRate(answer.meta?.chatTurnId ?? null, f)}
-              onFork={onFork && answer.messageId ? () => onFork(answer.messageId!) : undefined}
-            />
-          ) : null}
-          <HowIGotHere read={answer.read} meta={answer.meta} />
-        </div>
+        <details className="ath-more">
+          <summary>
+            Sources and steps
+            <Chevron />
+          </summary>
+          <div className="ath-more__in">
+            {onRate ? (
+              <TurnFoot
+                read={answer.read}
+                meta={answer.meta}
+                liveDurationMs={liveMs}
+                copyText={copyText}
+                onRate={(f) => onRate(answer.meta?.chatTurnId ?? null, f)}
+                onFork={onFork && answer.messageId ? () => onFork(answer.messageId!) : undefined}
+              />
+            ) : null}
+            <HowIGotHereList read={answer.read} meta={answer.meta} />
+          </div>
+        </details>
       ) : null}
     </div>
   )
@@ -316,18 +344,23 @@ export function ThreadThinking({
   steps,
   liveMs,
   partial = "",
+  announce = true,
 }: {
   steps: AskStep[]
   liveMs: number | null
   partial?: string
+  /** A polite live region — the newest turn only. */
+  announce?: boolean
 }) {
   const seconds = liveMs !== null && liveMs >= 0 ? `${(liveMs / 1000).toFixed(1)} s` : null
   return (
-    <div className="ath-think" aria-live="polite" aria-busy="true">
+    <div className="ath-think" aria-live={announce ? "polite" : undefined} aria-busy="true">
       <div className="ath-think__h">
         <CneMark height={22} ai={false} motion="hop" />
         <span>
-          Looking it up{seconds ? ` · ${seconds}` : ""}
+          Looking it up
+          {/* Ten updates a second: never read out. */}
+          {seconds ? <span aria-hidden="true"> · {seconds}</span> : null}
         </span>
       </div>
       <ul className="ath-steps">

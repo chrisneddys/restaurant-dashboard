@@ -36,7 +36,7 @@ export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, d
 
   const voice = useVoice({
     onUtterance: (text) => utter.current(text),
-    onBargeIn: () => barge.current?.(),
+    onBargeIn: (q) => (barge.current ? barge.current(q) : utter.current(q)),
   })
   const { state, supported } = voice
 
@@ -57,19 +57,24 @@ export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, d
         ? "Stop talking"
         : "Stop listening"
 
+  // A note ("Didn't catch that. Still reading.", "Read the numbers on screen")
+  // shows even while the answer is being read: nothing the owner said is
+  // dropped without one.
+  const note = voice.note
   const stageNode =
-    hearing || state === "error" ? (
+    hearing || state === "error" || note ? (
       <div className={`ath-vstage${stage === "phone" ? " is-phone" : ""}`} role="status" aria-live="polite">
         {state === "error" ? (
           <p className="ath-vstage__err">{plainError(voice.error)}</p>
-        ) : (
+        ) : hearing ? (
           <>
             <p className={`ath-vstage__said${voice.partial ? "" : " is-idle"}`}>
               {voice.partial || (state === "connecting" ? "Starting the mic…" : "Listening…")}
             </p>
             <Wave />
           </>
-        )}
+        ) : null}
+        {note && state !== "error" ? <p className="ath-vstage__note">{note}</p> : null}
       </div>
     ) : null
 
