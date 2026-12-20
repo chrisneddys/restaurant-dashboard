@@ -26,11 +26,7 @@ export interface PastAnswersProps {
 /** The list itself, once its code has arrived (by the preload or by a first open). */
 let LoadedBody: ComponentType<PastAnswersProps> | null = null
 
-const loadBody = () =>
-  import("./past-answers-body").then((m) => {
-    LoadedBody = m.PastAnswersBody
-    return m
-  })
+const loadBody = () => import("./past-answers-body")
 
 /**
  * Fetch the list's code ahead of the tap. The phone calls this once the page
@@ -41,7 +37,15 @@ const loadBody = () =>
  * mounts after its code has arrived is drawn directly (see `PastAnswers`).
  */
 export function preloadPastAnswers(): void {
-  void loadBody().catch(() => undefined)
+  // Browser only, and only from here: the server must always render the lazy
+  // wrapper, or its markup would differ from the browser's first render. The
+  // caller runs this from an effect, so the page has hydrated by then.
+  if (typeof window === "undefined") return
+  void loadBody()
+    .then((m) => {
+      LoadedBody = m.PastAnswersBody
+    })
+    .catch(() => undefined)
 }
 
 const Body = dynamic(() => loadBody().then((m) => m.PastAnswersBody), {
