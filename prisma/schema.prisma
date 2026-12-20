@@ -283,6 +283,7 @@ model Store {
   checkCode        String?           @unique
   checkTemplates   CheckTemplate[]
   crewMembers      CrewMember[]
+  leaderSeats      LeaderSeat[]
   checkSubmissions CheckSubmission[]
   checkStarts      CheckStart[]
   checkClosures    CheckClosure[]
@@ -2931,4 +2932,56 @@ model ScreenMedia {
   slides ScreenSlide[]
 
   @@index([accountId, storeId])
+}
+
+// ─── Store leaders board ────────────────────────────────────────────────────
+//
+// Stores › Leaders: who runs each store (GM, assistant GM, morning and night
+// leader, shift leads), placed by dragging people onto seats. A person is
+// keyed by their lower-cased full name (`nameKey`), because the same person
+// is one CrewMember row per store. See src/lib/counter/leaders.ts.
+
+/// One person on the leaders board, by name. A row exists for anyone who was
+/// scored, given a note, marked an owner, or added by hand; everyone else on
+/// the board comes straight from CrewMember.
+model LeaderPerson {
+  id          String   @id @default(cuid())
+  accountId   String
+  /// Lower-cased full name with single spaces; joins to CrewMember first + last name.
+  nameKey     String
+  name        String
+  /// Typed in on the Leaders page, not in Harri or the crew list.
+  addedByHand Boolean  @default(false)
+  isOwner     Boolean  @default(false)
+  /// Stores they usually work at, for someone added by hand.
+  storeIds    String[]
+  /// "Cashier", "Line cook" or "Cashier + line cook", for someone added by hand.
+  job         String?
+  /// Scores 1 to 5 by criterion key, e.g. {"show":5,"speed":4}. See LEADER_CRITERIA.
+  scores      Json?
+  note        String?
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([accountId, nameKey])
+}
+
+/// One seat on a store's leaders board and who sits in it. A seat with no
+/// person can still carry a note ("hiring for this").
+model LeaderSeat {
+  id        String   @id @default(cuid())
+  storeId   String
+  /// gm | agm | am | pm | lead
+  role      String
+  slot      Int      @default(0)
+  /// LeaderPerson.nameKey of who sits here; null when the seat is open.
+  personKey String?
+  note      String?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, role, slot])
 }
