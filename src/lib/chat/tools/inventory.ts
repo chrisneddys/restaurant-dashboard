@@ -8,7 +8,10 @@
 import { z } from "zod"
 import { resolveStoreIds, storeIdsSchema, ymd } from "./_shared"
 import type { ChatTool } from "./types"
-import { getInventoryDashboardData } from "@/app/actions/inventory/dashboard-actions"
+import {
+  getInventoryDashboardData,
+  getInventoryDashboardDataForAccount,
+} from "@/app/actions/inventory/dashboard-actions"
 import { getInventoryCoverageHealth } from "@/app/actions/inventory/coverage-health-actions"
 import { pageSize } from "@/lib/paging"
 
@@ -72,61 +75,85 @@ export const getInventoryStatus: ChatTool<
   async execute(args, ctx) {
     const result = await getInventoryDashboardData({ storeId: args.storeId })
     if (!result) return { ok: false, error: "no_session" }
-    if (!result.ok) return { ok: false, error: result.error }
     void ctx
-
-    const d = result.data
-    let rows = d.rows
-    if (args.statusFilter && args.statusFilter !== "all") {
-      rows = rows.filter((r) => r.status === args.statusFilter)
-    }
-
-    // Sort by urgency — already-blown windows first, then approaching ones.
-    const urgencyRank: Record<string, number> = {
-      urgent: 0,
-      reorder_now: 1,
-      reorder_soon: 2,
-      ok: 3,
-      no_signal: 4,
-    }
-    rows = [...rows].sort((a, b) => {
-      const ra = urgencyRank[a.status] ?? 5
-      const rb = urgencyRank[b.status] ?? 5
-      if (ra !== rb) return ra - rb
-      const ca = a.daysOfCover ?? Number.POSITIVE_INFINITY
-      const cb = b.daysOfCover ?? Number.POSITIVE_INFINITY
-      return ca - cb
-    })
-
-    const reorderNow = d.rows.filter(
-      (r) => r.status === "reorder_now" || r.status === "urgent",
-    ).length
-    const reorderSoon = d.rows.filter((r) => r.status === "reorder_soon").length
-
-    return {
-      storeId: d.storeId,
-      storeName: d.storeName,
-      asOf: d.asOf.toISOString(),
-      totalIngredients: d.rows.length,
-      reorderNow,
-      reorderSoon,
-      rows: rows.slice(0, args.limit ?? 40).map((r) => ({
-        ingredientName: r.ingredientName,
-        category: r.category,
-        recipeUnit: r.recipeUnit,
-        onHand: r.onHand,
-        ratePerDay: r.ratePerDay,
-        daysOfCover: r.daysOfCover,
-        status: r.status,
-        slackDays: r.slackDays,
-        reorderBy: r.reorderBy ? ymd(r.reorderBy) : null,
-        recentVendor: r.recentVendorRaw,
-        leadDays: r.leadDays,
-        confidenceLevel: r.confidenceLevel,
-        isGraduated: r.isGraduated,
-      })),
-    }
+    return inventoryStatusFrom(result, args)
   },
+}
+
+/**
+ * `getInventoryStatus` for a caller that holds the account rather than a
+ * signed-in session — the Ask business brief, which is rebuilt in the
+ * background after a sync. Same result shape as the tool, so a brief built
+ * with or without a session says the same thing. `accountId` is the tenancy
+ * boundary (`getInventoryDashboardDataForAccount` checks the store belongs).
+ */
+export async function getInventoryStatusForAccount(
+  accountId: string,
+  args: { storeId: string; statusFilter?: InventoryStatusArgs["statusFilter"]; limit?: number },
+): Promise<InventoryStatusChatResult | { ok: false; error: string }> {
+  const result = await getInventoryDashboardDataForAccount({ storeId: args.storeId, accountId })
+  return inventoryStatusFrom(result, { statusFilter: args.statusFilter ?? "all", limit: args.limit ?? 40 })
+}
+
+type InventoryStatusArgs = z.infer<typeof inventoryStatusParams>
+
+function inventoryStatusFrom(
+  result: NonNullable<Awaited<ReturnType<typeof getInventoryDashboardData>>>,
+  args: Pick<InventoryStatusArgs, "statusFilter" | "limit">,
+): InventoryStatusChatResult | { ok: false; error: string } {
+  if (!result.ok) return { ok: false, error: result.error }
+
+  const d = result.data
+  let rows = d.rows
+  if (args.statusFilter && args.statusFilter !== "all") {
+    rows = rows.filter((r) => r.status === args.statusFilter)
+  }
+
+  // Sort by urgency — already-blown windows first, then approaching ones.
+  const urgencyRank: Record<string, number> = {
+    urgent: 0,
+    reorder_now: 1,
+    reorder_soon: 2,
+    ok: 3,
+    no_signal: 4,
+  }
+  rows = [...rows].sort((a, b) => {
+    const ra = urgencyRank[a.status] ?? 5
+    const rb = urgencyRank[b.status] ?? 5
+    if (ra !== rb) return ra - rb
+    const ca = a.daysOfCover ?? Number.POSITIVE_INFINITY
+    const cb = b.daysOfCover ?? Number.POSITIVE_INFINITY
+    return ca - cb
+  })
+
+  const reorderNow = d.rows.filter(
+    (r) => r.status === "reorder_now" || r.status === "urgent",
+  ).length
+  const reorderSoon = d.rows.filter((r) => r.status === "reorder_soon").length
+
+  return {
+    storeId: d.storeId,
+    storeName: d.storeName,
+    asOf: d.asOf.toISOString(),
+    totalIngredients: d.rows.length,
+    reorderNow,
+    reorderSoon,
+    rows: rows.slice(0, args.limit ?? 40).map((r) => ({
+      ingredientName: r.ingredientName,
+      category: r.category,
+      recipeUnit: r.recipeUnit,
+      onHand: r.onHand,
+      ratePerDay: r.ratePerDay,
+      daysOfCover: r.daysOfCover,
+      status: r.status,
+      slackDays: r.slackDays,
+      reorderBy: r.reorderBy ? ymd(r.reorderBy) : null,
+      recentVendor: r.recentVendorRaw,
+      leadDays: r.leadDays,
+      confidenceLevel: r.confidenceLevel,
+      isGraduated: r.isGraduated,
+    })),
+  }
 }
 
 // ---------------------------------------------------------------------------

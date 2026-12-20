@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { isCronRequest, rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { bustTags } from "@/lib/cache/cached"
 import { logger } from "@/lib/logger"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 import { shouldSyncStore } from "@/lib/store-lifecycle"
 import {
   runMetricsSyncForStore,
@@ -246,6 +247,9 @@ async function runSyncAllStores(
   // re-read but unchanged are not rewritten and do not count.
   if (totals.rowsChanged > 0) {
     await bustTags(["otter", "dash", "pnl"])
+    // Ask's brief reads the same tables: rebuild it after the response, for
+    // the owner's account (manual) or every synced account (cron).
+    refreshBriefsAfterSync({ accountId })
   }
 
   return {

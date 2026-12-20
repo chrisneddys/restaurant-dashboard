@@ -175,6 +175,21 @@ export type AskState =
        * for that rather than an empty box.
        */
       steps: AskStep[]
+      /**
+       * THE ANSWER AS IT ARRIVES — optional, so a turn with nothing streamed
+       * yet (and every constructor that predates streaming) is still valid.
+       *
+       * `filed` is set the moment the `tool-fileReturn` part lands, which the
+       * fast lane writes before its prose; the screens draw the big number
+       * and the verdict from it at once. `text` is the prose so far, through
+       * the same `proseFrom` the settled answer uses, so the paragraph does
+       * not change when the turn settles. `read` and `shown` are built by the
+       * same functions as the settled answer's, for the same reason.
+       */
+      text?: string
+      filed?: FiledReturn | null
+      read?: ToolRead[]
+      shown?: ShownPresentation[]
     }
   | { status: "answered"; answer: AskAnswer }
   | { status: "failed"; question: string; message: string }
@@ -320,6 +335,39 @@ export function askStopped(
  */
 export function askReading(state: AskState): AskStep[] {
   return state.status === "asking" ? state.steps : []
+}
+
+/**
+ * The answer so far, for a turn still in flight: null until the filed
+ * return has landed (before that there is no verdict or figure to lead with,
+ * and the screens keep their thinking state), and null once the turn is no
+ * longer in flight (read `askAnswer` then).
+ *
+ * Shaped as an `AskAnswer` so the screen draws a streaming answer through the
+ * very layout it draws a settled one with — the hero, the verdict and the
+ * paragraph sit where they will stay, and settling only ADDS the rows that
+ * need the finished turn (the number check, the follow-ups, the footer).
+ */
+/** The prose streamed so far for a turn in flight; "" otherwise. */
+export function askStreamingText(state: AskState): string {
+  return state.status === "asking" ? (state.text ?? "") : ""
+}
+
+export function askDraft(state: AskState): AskAnswer | null {
+  if (state.status !== "asking" || !state.filed) return null
+  const filed = state.filed
+  return {
+    question: state.question,
+    filed,
+    body: state.text ?? "",
+    read: state.read ?? [],
+    shown: state.shown ?? [],
+    scope: null,
+    form: returnForm(filed),
+    meta: null,
+    messageId: null,
+    unchecked: [],
+  }
 }
 
 /**

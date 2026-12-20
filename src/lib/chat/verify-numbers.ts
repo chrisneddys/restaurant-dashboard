@@ -44,6 +44,10 @@ interface Claim {
   value: number
   tol: number
   percent: boolean
+  /** A bare count with a unit word ("17 items"); fast-lane answers only. */
+  count?: boolean
+  /** Where the claim starts in the text it was read from. */
+  at: number
 }
 
 const AMOUNT = String.raw`(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)`
@@ -89,7 +93,7 @@ export function claimsIn(text: string): Claim[] {
     const value = Math.abs(n) * scale
     // 0 and 100% match almost anything and say nothing worth checking.
     if (value === 0 || (percent && value === 100)) continue
-    out.push({ text: token, value, tol: toleranceFor(digits, scale, value), percent })
+    out.push({ text: token, value, tol: toleranceFor(digits, scale, value), percent, at: m.index ?? 0 })
   }
   return out
 }
@@ -225,13 +229,24 @@ export function checkAnswerNumbers(
   const hit = cache.get(parts)?.get(key)
   if (hit) return hit
 
-  const outputs = parts
-    .filter((p) => p && typeof p.type === "string" && p.state === "output-available" && partName(p) !== FILE_RETURN)
-    .map((p) => p.output)
+  const available = parts.filter(
+    (p) => p && typeof p.type === "string" && p.state === "output-available" && partName(p) !== FILE_RETURN,
+  )
+  const outputs = available.map((p) => p.output)
   const figures = (filed?.figures ?? []).map(() => false)
   let result: NumberCheck = { figures, unchecked: [] }
 
-  {
+  // A fast-lane answer carries the brief's own check list: it is checked
+  // against that, the strict way (see `checkAgainstBrief`). An older stored
+  // fast answer without one falls through to the general check below.
+  const briefList = available
+    .filter((p) => partName(p) === BRIEF_TOOL)
+    .map((p) => (p.output as { check?: unknown } | null | undefined)?.check)
+    .find(isBriefCheckList)
+
+  if (briefList) {
+    result = checkAgainstBrief(briefList, filed, body)
+  } else {
     const sources = sourceNumbers(outputs)
     const unchecked: string[] = []
     const flag = (c: Claim) => {
@@ -266,4 +281,418 @@ export function uncheckedLine(unchecked: readonly string[]): string | null {
   return unchecked.length === 1
     ? `Not checked: ${list} doesn't match any number the chat looked up. Treat it as unverified.`
     : `Not checked: ${list}${more} don't match any number the chat looked up. Treat them as unverified.`
+}
+
+
+/* ── The fast lane: checked against the brief it was written from ──────── */
+
+/**
+ * The fast lane's tool part: the brief the answer was written from. Its
+ * output carries `check` (a `BriefCheckList`), so the client and a reopened
+ * thread check a fast answer the same strict way the server does.
+ */
+export const BRIEF_TOOL = "readBusinessBrief"
+
+/**
+ * WHY A FAST ANSWER IS NOT CHECKED THE GENERAL WAY.
+ *
+ * The general check above pairs numbers that sit together, and a brief's
+ * facts put every window's `laborPct` under one key, every week's `kept`
+ * under another: pairing all of them, a made-up percent between 0.1% and 60%
+ * passed 590 times in 600 (review of 2026-12-20). So a fast answer is checked
+ * against a short, explicit list instead:
+ *
+ *   - dollar amounts: every amount the brief TEXT prints (the model read
+ *     that), every raw window field, and two kinds of working-out the brief
+ *     invites — the change in one field between the two windows of a
+ *     comparison it prints, and the gap between two stores in one window;
+ *   - percents: every percent (and "pts" change) the brief text prints, the
+ *     raw window ratios, and three derived ones — kept as a share of sales in
+ *     one window, a field's change between the two windows of a printed
+ *     comparison, and a store's share of all-stores sales in one window.
+ *     Each carries WHAT it measures (labor, food, kept, sales, price, checks,
+ *     rain) and WHICH windows; a claimed percent is matched only against
+ *     entries of the measure named just before it and the windows named in
+ *     its sentence, when the sentence names them;
+ *   - counts: a bare number with a unit word ("17 items", "9 invoices",
+ *     "24 hours") against the counts the brief prints and their all-store sums.
+ */
+export type PercentKind = "labor" | "food" | "kept" | "sales" | "price" | "checks" | "rain"
+
+export interface BriefCheckList {
+  v: 1
+  amounts: number[]
+  counts: number[]
+  /** `[value in percent, measure or null, windows (empty = any)]` */
+  percents: Array<[number, PercentKind | null, string[]]>
+}
+
+function isBriefCheckList(x: unknown): x is BriefCheckList {
+  if (!x || typeof x !== "object") return false
+  const o = x as Partial<BriefCheckList>
+  return o.v === 1 && Array.isArray(o.amounts) && Array.isArray(o.counts) && Array.isArray(o.percents)
+}
+
+const KIND_WORDS: Array<[PercentKind, RegExp]> = [
+  ["labor", /\b(?:labou?r|payroll|wages?)\b/gi],
+  ["food", /\b(?:food|cogs)\b/gi],
+  ["kept", /\b(?:kept|keep|keeps|margin|profit|bottom line)\b/gi],
+  ["sales", /\b(?:sales|sold|revenue)\b/gi],
+  ["price", /\b(?:prices?|priced|paid|median)\b/gi],
+  ["checks", /\b(?:on[- ]time|checks?)\b/gi],
+  ["rain", /\b(?:rain|chance)\b/gi],
+]
+
+/** Longest phrases first, each masked once matched: "same days last week" is not also "last week". */
+const WINDOW_WORDS: Array<[string, RegExp]> = [
+  ["sameDaysLastWeek", /\bsame days (?:of )?last week\b/gi],
+  ["sameDayLastWeek", /\bsame (?:day|\w+day) last week\b|\blast (?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi],
+  ["weekToDate", /\b(?:so far )?this week(?: so far)?\b|\bweek[- ]to[- ]date\b/gi],
+  ["weekBefore", /\b(?:the )?week before\b/gi],
+  ["lastWeek", /\blast week\b/gi],
+  ["yesterday", /\byesterday\b/gi],
+  ["today", /\btoday\b/gi],
+  ["weeks", /\bweek of\b|\b\d+ weeks\b|\bby week\b|\bweekly\b/gi],
+]
+
+/** The brief's comparisons, as it prints them: now, then. */
+const PAIRS: Array<[string, string]> = [
+  ["yesterday", "sameDayLastWeek"],
+  ["weekToDate", "sameDaysLastWeek"],
+  ["lastWeek", "weekBefore"],
+]
+
+const UNIT_WORDS =
+  "items?|ingredients?|products?|invoices?|bills?|orders?|tickets?|hours?|hrs?|checks?|tasks?|crew|people|staff|employees?|shifts?|slots?|days?|weeks?|stores?|locations?|sold|units?|guests?"
+const COUNT_RE = new RegExp(
+  String.raw`(?<![\d.,$#\w])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?!\s*%)\s+(?:(?:more|fewer|extra|new|open|late|missed|urgent|scheduled|other|total|different|menu|crew)\s+){0,2}(?:${UNIT_WORDS})\b`,
+  "gi",
+)
+const PTS_RE = /([+\u2212-]?\d+(?:\.\d+)?)\s?pts\b/g
+
+/** "17 items", "9 invoices", "24 hours" — a bare count the brief has to hold. */
+function countClaimsIn(text: string): Claim[] {
+  const out: Claim[] = []
+  for (const m of text.matchAll(COUNT_RE)) {
+    const n = parseNumber(m[1])
+    if (n === null || n === 0) continue
+    out.push({ text: m[0].trim(), value: Math.abs(n), tol: toleranceFor(m[1], 1, Math.abs(n)), percent: false, count: true, at: m.index ?? 0 })
+  }
+  return out
+}
+
+interface Span {
+  start: number
+  end: number
+}
+
+/** Sentences: split at a full stop (not "vs."), "!" or "?" followed by space, and at line ends. */
+function sentencesOf(text: string): Span[] {
+  const out: Span[] = []
+  let start = 0
+  for (const m of text.matchAll(/(?<!\bvs)[.!?](?=\s|$)|\n/g)) {
+    const end = (m.index ?? 0) + m[0].length
+    out.push({ start, end })
+    start = end
+  }
+  if (start < text.length) out.push({ start, end: text.length })
+  return out
+}
+
+function windowsIn(sentence: string): string[] {
+  let rest = sentence
+  const found: string[] = []
+  for (const [key, re] of WINDOW_WORDS) {
+    rest = rest.replace(re, (hit) => {
+      if (!found.includes(key)) found.push(key)
+      return " ".repeat(hit.length)
+    })
+  }
+  return found
+}
+
+function kindsIn(text: string): Array<{ kind: PercentKind; at: number }> {
+  const out: Array<{ kind: PercentKind; at: number }> = []
+  for (const [kind, re] of KIND_WORDS) for (const m of text.matchAll(re)) out.push({ kind, at: m.index ?? 0 })
+  return out.sort((a, b) => a.at - b.at)
+}
+
+/**
+ * What a percent at `at` measures: the nearest measure word before it since
+ * the previous figure; else, if the words after it up to the next figure name
+ * exactly one measure ("a 12.4% margin"; "of sales" is the denominator, not a
+ * measure), that; else the nearest measure word
+ * earlier in its sentence; else unknown (matched against every measure).
+ */
+function kindAt(text: string, sentence: Span, at: number, prevEnd: number, nextStart: number): PercentKind | null {
+  const segStart = Math.max(sentence.start, prevEnd)
+  const before = kindsIn(text.slice(segStart, at))
+  if (before.length > 0) return before[before.length - 1].kind
+  // "of sales" after a percent names its denominator, not what it measures.
+  const tail = text.slice(at, Math.min(sentence.end, nextStart)).replace(/\bof (?:net |all |total )?sales\b/gi, " ")
+  const after = new Set(kindsIn(tail).map((k) => k.kind))
+  if (after.size === 1) return [...after][0]
+  const earlier = kindsIn(text.slice(sentence.start, at))
+  return earlier.length > 0 ? earlier[earlier.length - 1].kind : null
+}
+
+interface PlacedClaim extends Claim {
+  kind: PercentKind | null
+  windows: string[]
+}
+
+/** Every claim in a text, with the measure and windows its words give it. */
+function placedClaims(text: string): PlacedClaim[] {
+  const claims = [...claimsIn(text), ...countClaimsIn(text)].sort((a, b) => a.at - b.at)
+  const sentences = sentencesOf(text)
+  return claims.map((c, i) => {
+    const s = sentences.find((x) => c.at >= x.start && c.at < x.end) ?? { start: 0, end: text.length }
+    const prev = claims[i - 1]
+    const next = claims[i + 1]
+    const prevEnd = prev && prev.at >= s.start ? prev.at + prev.text.length : s.start
+    const nextStart = next ? next.at : text.length
+    return {
+      ...c,
+      kind: c.percent ? kindAt(text, s, c.at, prevEnd, nextStart) : null,
+      windows: windowsIn(text.slice(s.start, s.end)),
+    }
+  })
+}
+
+/** A date, a clock time, a list number or an invoice number is not a count. */
+const NOT_COUNT_RE = new RegExp(
+  String.raw`\d{4}-\d{2}-\d{2}|\b\d{1,2}:\d{2}\b|#\S+|^\s*\d+\.\s|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\b|\$\s?-?${AMOUNT}(?:\s?[kKmMbB]\b)?|-?${AMOUNT}\s?%`,
+  "gm",
+)
+
+const r4 = (n: number) => Math.round(n * 10_000) / 10_000
+
+interface WindowLike {
+  from?: string
+  to?: string
+  netSales: number
+  kept: number
+  laborDollars: number
+  laborPct: number
+  foodCostDollars: number
+  foodCostPct: number
+}
+interface FactsLike {
+  windows?: Record<string, WindowLike>
+  weeks?: WindowLike[]
+  days?: Array<{ netSales: number }>
+  perStore?: Array<{ windows: Record<string, WindowLike> }>
+  stores?: unknown[]
+  today?: { netSalesSoFar: number | null; priorSameTime: number | null } | null
+  topSellers?: Array<{ qty: number; revenue: number }>
+  priceMovers?: Array<{ latest: number; median: number; change: number; movePct: number }>
+  invoices?: { inReview: number; sample: Array<{ total: number }> } | null
+  inventory?: Array<{ reorderNow: number; reorderSoon: number; urgent: string[] }> | null
+  checks?: Array<{ onTimePct: number | null; missed: number; late: number; open: number }> | null
+  crew?: Array<{ date: string; scheduledHours: number | null; shifts: number; openSlots: number }> | null
+  weather?: Array<{ rainChancePct: number | null }> | null
+}
+
+const MONEY_FIELDS: Array<[keyof WindowLike, PercentKind]> = [
+  ["netSales", "sales"],
+  ["kept", "kept"],
+  ["laborDollars", "labor"],
+  ["foodCostDollars", "food"],
+]
+
+/**
+ * The list a fast answer is checked against, built once from the brief the
+ * model read. Small on purpose: every entry is either printed in the brief
+ * text or one of the few working-outs named above.
+ */
+export function briefCheckList(brief: { text: string; facts: unknown }): BriefCheckList {
+  const facts = (brief.facts ?? {}) as FactsLike
+  const amounts: number[] = []
+  const counts: number[] = []
+  const percents: BriefCheckList["percents"] = []
+  const amount = (n: number | null | undefined) => {
+    if (typeof n === "number" && Number.isFinite(n) && n !== 0) amounts.push(r4(Math.abs(n)))
+  }
+  const count = (n: number | null | undefined) => {
+    if (typeof n === "number" && Number.isFinite(n) && n !== 0) counts.push(r4(Math.abs(n)))
+  }
+  const percent = (n: number | null | undefined, kind: PercentKind | null, windows: string[]) => {
+    if (typeof n === "number" && Number.isFinite(n) && n !== 0) percents.push([r4(Math.abs(n)), kind, windows])
+  }
+
+  // 1. What the text prints, read the way an answer is read.
+  const text = brief.text ?? ""
+  for (const c of placedClaims(text)) {
+    if (c.percent) percent(c.value, c.kind, c.windows)
+    else if (c.count) count(c.value)
+    else amount(c.value)
+  }
+  for (const s of sentencesOf(text)) {
+    const sentence = text.slice(s.start, s.end)
+    const windows = windowsIn(sentence)
+    for (const m of sentence.matchAll(PTS_RE)) {
+      const at = s.start + (m.index ?? 0)
+      const n = parseNumber(m[1].replace("\u2212", "-"))
+      if (n !== null) percent(n, kindAt(text, s, at, s.start, s.end), windows)
+    }
+    for (const m of sentence.replace(NOT_COUNT_RE, " ").matchAll(NUM_RE)) count(parseNumber(m[0]))
+  }
+
+  // 2. The raw window fields and the working-outs the brief invites.
+  const all = facts.windows ?? {}
+  const scopes: Array<Record<string, WindowLike>> = [all, ...(facts.perStore ?? []).map((s) => s.windows ?? {})]
+  const windowFields = (w: WindowLike, keys: string[]) => {
+    for (const [f] of MONEY_FIELDS) amount(w[f] as number)
+    percent(w.laborPct * 100, "labor", keys)
+    percent(w.foodCostPct * 100, "food", keys)
+    if (w.netSales > 0) percent((w.kept / w.netSales) * 100, "kept", keys)
+  }
+  for (const [i, scope] of scopes.entries()) {
+    for (const [key, w] of Object.entries(scope)) {
+      windowFields(w, [key])
+      // A store's share of all-stores sales, in the same window.
+      if (i > 0 && all[key]?.netSales > 0) percent((w.netSales / all[key].netSales) * 100, "sales", [key])
+    }
+    for (const [now, then] of PAIRS) {
+      const a = scope[now]
+      const b = scope[then]
+      if (!a || !b) continue
+      for (const [f, kind] of MONEY_FIELDS) {
+        const x = a[f] as number
+        const y = b[f] as number
+        amount(x - y)
+        if (y !== 0) percent((x / y - 1) * 100, kind, [now, then])
+      }
+      percent((a.laborPct - b.laborPct) * 100, "labor", [now, then])
+      percent((a.foodCostPct - b.foodCostPct) * 100, "food", [now, then])
+    }
+  }
+  // The gap between two stores in one window.
+  const stores = (facts.perStore ?? []).map((s) => s.windows ?? {})
+  for (let i = 0; i < stores.length; i++) {
+    for (let j = i + 1; j < stores.length; j++) {
+      for (const [key, w] of Object.entries(stores[i])) {
+        const o = stores[j][key]
+        if (o) for (const [f] of MONEY_FIELDS) amount((w[f] as number) - (o[f] as number))
+      }
+    }
+  }
+  for (const w of facts.weeks ?? []) {
+    const keys = ["weeks", ...Object.entries(all).filter(([, x]) => x.from === w.from && x.to === w.to).map(([k]) => k)]
+    windowFields(w, keys)
+  }
+  for (const d of facts.days ?? []) amount(d.netSales)
+  const t = facts.today
+  if (t) {
+    amount(t.netSalesSoFar)
+    amount(t.priorSameTime)
+    if (t.netSalesSoFar != null && t.priorSameTime) {
+      amount(t.netSalesSoFar - t.priorSameTime)
+      percent((t.netSalesSoFar / t.priorSameTime - 1) * 100, "sales", ["today"])
+    }
+  }
+  for (const x of facts.topSellers ?? []) {
+    amount(x.revenue)
+    count(x.qty)
+  }
+  for (const m of facts.priceMovers ?? []) {
+    amount(m.latest)
+    amount(m.median)
+    amount(m.change)
+    percent(m.movePct * 100, "price", [])
+  }
+  if (facts.invoices) {
+    count(facts.invoices.inReview)
+    for (const s of facts.invoices.sample) amount(s.total)
+  }
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  if (facts.inventory) {
+    for (const s of facts.inventory) {
+      count(s.reorderNow)
+      count(s.reorderSoon)
+      count(s.urgent.length)
+    }
+    count(sum(facts.inventory.map((s) => s.reorderNow)))
+    count(sum(facts.inventory.map((s) => s.reorderSoon)))
+    count(sum(facts.inventory.map((s) => s.reorderNow + s.reorderSoon)))
+  }
+  if (facts.checks) {
+    for (const s of facts.checks) {
+      percent(s.onTimePct, "checks", [])
+      count(s.missed)
+      count(s.late)
+      count(s.open)
+    }
+    count(sum(facts.checks.map((s) => s.missed)))
+    count(sum(facts.checks.map((s) => s.late)))
+    count(sum(facts.checks.map((s) => s.open)))
+  }
+  if (facts.crew) {
+    const byDate = new Map<string, { hours: number; shifts: number; open: number }>()
+    for (const c of facts.crew) {
+      count(c.scheduledHours)
+      count(c.shifts)
+      count(c.openSlots)
+      const d = byDate.get(c.date) ?? { hours: 0, shifts: 0, open: 0 }
+      d.hours += c.scheduledHours ?? 0
+      d.shifts += c.shifts
+      d.open += c.openSlots
+      byDate.set(c.date, d)
+    }
+    for (const d of byDate.values()) {
+      count(d.hours)
+      count(d.shifts)
+      count(d.open)
+    }
+  }
+  for (const w of facts.weather ?? []) percent(w.rainChancePct, "rain", [])
+  count(facts.stores?.length)
+  count(facts.weeks?.length)
+  count(facts.days?.length)
+
+  return { v: 1, amounts: [...new Set(amounts)], counts: [...new Set(counts)], percents }
+}
+
+function matchesBrief(c: PlacedClaim, list: BriefCheckList): boolean {
+  const { value: v, tol } = c
+  if (c.count) return list.counts.some((n) => near(n, v, tol))
+  if (!c.percent) return list.amounts.some((n) => near(n, v, tol))
+  return list.percents.some(
+    ([n, kind, windows]) =>
+      near(n, v, tol) &&
+      (c.kind === null || kind === null || kind === c.kind) &&
+      (c.windows.length === 0 || windows.length === 0 || windows.some((w) => c.windows.includes(w))),
+  )
+}
+
+function checkAgainstBrief(list: BriefCheckList, filed: FiledReturn | null, body: string): NumberCheck {
+  const unchecked: string[] = []
+  const flag = (c: Claim) => {
+    if (!unchecked.includes(c.text)) unchecked.push(c.text)
+  }
+  const figures = (filed?.figures ?? []).map((f) => {
+    // The label says what the figure measures ("Labor last week"); only the
+    // value's own numbers are checked.
+    const head = `${f.label ?? ""}: `
+    const bad = placedClaims(`${head}${f.value}`).filter((c) => c.at >= head.length && !matchesBrief(c, list))
+    bad.forEach(flag)
+    return bad.length > 0
+  })
+  // The brief IS this turn's lookup, so the paragraph is always checked.
+  for (const c of placedClaims(`${filed?.verdict ?? ""}\n${body}`)) if (!matchesBrief(c, list)) flag(c)
+  return { figures, unchecked }
+}
+
+/**
+ * The same check, server side, for a fast-lane answer: every amount, percent
+ * and count in the figures, verdict and prose against the brief it was
+ * written from. The route logs the result and sends it with the turn's
+ * metadata.
+ */
+export function checkBriefAnswer(
+  brief: { text: string; facts: unknown },
+  filed: FiledReturn | null,
+  body: string,
+): NumberCheck {
+  return checkAgainstBrief(briefCheckList(brief), filed, body)
 }

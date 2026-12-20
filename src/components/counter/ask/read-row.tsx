@@ -103,28 +103,36 @@ export function HowIGotHere({ read, meta }: { read: ToolRead[]; meta: AskTurnMet
       </button>
       <div className={`ldrawer${open ? " is-open" : ""}`}>
         <div>
-          <div className="lpanel">
-            {read.map((r) => {
-              const label = labelFor(r.tool)
-              const clock = clockOf(r.asOf)
-              return (
-                <p key={r.tool}>
-                  <code>{r.tool}</code>
-                  {r.params ? <> ({r.params})</> : null} — {label.done}
-                  {clock ? <>, synced {clock}</> : <>, no sync stamp</>}.
-                </p>
-              )
-            })}
-            <p>
-              <b>Verified</b> means every figure above came from one of these calls, none from
-              the model.
-              {meta?.cached
-                ? " This turn replayed an answer the same calls produced earlier; nothing was re-read."
-                : null}
-            </p>
-          </div>
+          <HowIGotHereList read={read} meta={meta} />
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The same calls as `HowIGotHere`, always open — for a container that is
+ * itself the disclosure (the thread's "Sources and steps").
+ */
+export function HowIGotHereList({ read, meta }: { read: ToolRead[]; meta: AskTurnMeta | null }) {
+  if (read.length === 0) return null
+  return (
+    <div className="lpanel">
+      {read.map((r) => {
+        const label = labelFor(r.tool)
+        const clock = clockOf(r.asOf)
+        return (
+          <p key={r.tool}>
+            <code>{r.tool}</code>
+            {r.params ? <> ({r.params})</> : null} — {label.done}
+            {clock ? <>, synced {clock}</> : <>, no sync stamp</>}.
+          </p>
+        )
+      })}
+      <p>
+        <b>Verified</b> means every figure above came from one of these calls, none from the model.
+        {meta?.cached ? " This turn replayed an answer the same calls produced earlier; nothing was re-read." : null}
+      </p>
     </div>
   )
 }

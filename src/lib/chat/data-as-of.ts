@@ -226,12 +226,16 @@ function sourcesOf(toolName: string): readonly AsOfSource[] {
   return typeof s === "string" ? [s] : s
 }
 
-async function readSource(source: AsOfSource): Promise<Date | null> {
-  const hit = cache.get(source)
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.value
+async function readSource(source: AsOfSource, fresh = false): Promise<Date | null> {
+  // `fresh` skips the memo AND a read already in flight: right after a sync
+  // both can hold the pre-sync stamp. The new reading replaces the memo.
+  if (!fresh) {
+    const hit = cache.get(source)
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.value
 
-  const existing = inflight.get(source)
-  if (existing) return existing
+    const existing = inflight.get(source)
+    if (existing) return existing
+  }
 
   const def = SOURCE_TABLES[source]
   const tables: readonly SourceTable[] = Array.isArray(def) ? def : [def as SourceTable]
@@ -255,10 +259,12 @@ async function readSource(source: AsOfSource): Promise<Date | null> {
       logger.warn(`[chat] asOf read failed for ${source}`, err)
       return null
     } finally {
-      inflight.delete(source)
+      if (!fresh) inflight.delete(source)
     }
   })()
-  inflight.set(source, p)
+  // A fresh read is not shared: a caller that did not ask for one is happy
+  // with the memo, and must not be handed one it did not ask to wait for.
+  if (!fresh) inflight.set(source, p)
   return p
 }
 
@@ -269,12 +275,19 @@ async function readSource(source: AsOfSource): Promise<Date | null> {
  * "has anything these tools read been rewritten since?", and any one table
  * moving is enough to invalidate. An oldest-wins key would hold a stale answer
  * for as long as the least-synced table stood still.
+ *
+ * `fresh` reads past the five-minute memo (the brief's after-sync rebuild
+ * passes it, so the brief it builds carries the post-sync stamp and the next
+ * question does not see a "new" stamp and rebuild it again).
  */
-export async function maxAsOfForTools(toolNames: readonly string[]): Promise<string | null> {
+export async function maxAsOfForTools(
+  toolNames: readonly string[],
+  opts: { fresh?: boolean } = {},
+): Promise<string | null> {
   const sources = new Set<AsOfSource>()
   for (const n of toolNames) for (const s of sourcesOf(n)) sources.add(s)
   if (sources.size === 0) return null
-  const reads = await Promise.all([...sources].map(readSource))
+  const reads = await Promise.all([...sources].map((s) => readSource(s, opts.fresh === true)))
   const newest = reads.reduce<Date | null>(
     (acc, d) => (d && (!acc || d > acc) ? d : acc),
     null,
@@ -328,7 +341,7 @@ export async function asOfForTool(toolName: string): Promise<string | null> {
   if (all.length === 0) return null
   const synced = all.filter((s) => s !== "storeSettings")
   const sources = synced.length > 0 ? synced : all
-  const reads = await Promise.all(sources.map(readSource))
+  const reads = await Promise.all(sources.map((s) => readSource(s)))
   const known = reads.filter((d): d is Date => d != null)
   if (known.length === 0) return null
   const oldest = known.reduce((acc, d) => (d < acc ? d : acc))

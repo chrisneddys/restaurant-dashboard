@@ -31,6 +31,9 @@ vi.mock("@/lib/chat/data-as-of", () => ({
   maxAsOfForTools: vi.fn(async () => null),
   everyToolStamped: () => true,
 }))
+// The fast lane needs a business brief; with none, every turn takes the tool
+// loop these tests are about (see chat-route-fast.test.ts for the lane).
+vi.mock("@/lib/chat/brief", () => ({ getBusinessBrief: vi.fn(async () => { throw new Error("no brief in this test") }) }))
 vi.mock("@/lib/chat/present", () => ({ presentFor: () => null }))
 vi.mock("@/lib/chat/answer-cache", () => ({
   answerCacheKey: () => "k",

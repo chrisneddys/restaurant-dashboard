@@ -154,7 +154,7 @@ function hourAxis(h: number): string {
 }
 
 /** A bar chart over named categories — the shape half these tools return. */
-function barsOf(
+export function barsOf(
   title: string,
   names: string[],
   values: number[],
@@ -177,7 +177,7 @@ function barsOf(
 }
 
 /** A line over an ordered window, optionally with a p10–p90 band. */
-function lineOf(
+export function lineOf(
   title: string,
   labels: string[],
   values: (number | null)[],
@@ -199,7 +199,7 @@ function lineOf(
   return { kind: "chart", title, fmt, spec }
 }
 
-function tableOf(
+export function tableOf(
   title: string,
   columns: PresentColumn[],
   source: readonly unknown[],

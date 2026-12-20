@@ -135,6 +135,22 @@ export function hasStoreBar(pathname: string): boolean {
 }
 
 /**
+ * Ask on the phone draws its own head (`AskHead`: the CNE AI mark, search
+ * past answers, new question — the approved "A · Thread" mock-ups, owner
+ * 2026-12-20), so the shell's top bar would be a second head above it. The
+ * question carries its scope in the URL, as it always has.
+ */
+const OWN_HEAD_ROUTES = /^\/m\/ask\/?$/
+
+/**
+ * Does this phone route draw its own head, so the shell leaves `.mtop` off?
+ * True wherever the store bar replaces it, and on Ask.
+ */
+export function ownsPhoneHead(pathname: string): boolean {
+  return hasStoreBar(pathname) || OWN_HEAD_ROUTES.test(pathname)
+}
+
+/**
  * Where picking a store goes. On a page scoped by `?store=` that is the page
  * itself; on a record route, selecting a store cannot re-scope a page about
  * one order, so it goes to that store's LIST instead — which is the decision

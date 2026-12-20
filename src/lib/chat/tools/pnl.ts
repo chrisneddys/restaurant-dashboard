@@ -108,7 +108,7 @@ type CogsDay = {
   date: Date
 }
 
-interface PnlTotals {
+export interface PnlTotals {
   grossSales: number
   netAfterCommissions: number
   cogsDollars: number
@@ -136,7 +136,7 @@ interface PnlTotals {
   breakEvenSales: number | null
 }
 
-interface PnlPeriodCell {
+export interface PnlPeriodCell {
   label: string
   startDate: string
   endDate: string
@@ -150,7 +150,7 @@ interface PnlChannelCell {
   pctOfTotal: number
 }
 
-interface PnlStoreBlock {
+export interface PnlStoreBlock {
   storeId: string
   storeName: string
   rows: PnLRow[]
@@ -158,7 +158,7 @@ interface PnlStoreBlock {
   channelMix: PnlChannelCell[]
 }
 
-interface PnlSummaryResult {
+export interface PnlSummaryResult {
   scope: {
     storeCount: number
     storeNames: string[]
@@ -244,8 +244,15 @@ function rowSum(rows: PnLRow[], code: string): number {
   return r ? sum(r.values) : 0
 }
 
-/** Build the totals block from a row matrix + extras. */
-function buildTotals(input: {
+/**
+ * Build the totals block from a row matrix + extras.
+ *
+ * Exported for the business brief (`@/lib/chat/brief`), which loads ONE daily
+ * P&L over eight weeks and reads each window (yesterday, week to date, each
+ * week) off it by handing this the rows sliced to that window's days — the
+ * same sums and ratios a call for that window alone would make.
+ */
+export function buildTotals(input: {
   rows: PnLRow[]
   orderCount: number
   targetCogsPct: number | null
@@ -374,36 +381,29 @@ interface WindowComputation {
   caveats: string[]
 }
 
-/** Run the full P&L computation for a single window across the given stores. */
-async function computeWindow(input: {
-  ctx: ChatToolContext
-  stores: StoreFixed[]
-  from: Date
-  to: Date
-  granularity: Granularity
-}): Promise<{ result: WindowComputation; periods: Period[] }> {
-  const { ctx, stores, from, to, granularity } = input
-  const periods = buildPeriods(from, to, granularity)
-  if (periods.length === 0 || stores.length === 0) {
-    const empty: WindowComputation = {
+function emptyComputation(): WindowComputation {
+  return {
+    rows: [],
+    totals: buildTotals({
       rows: [],
-      totals: buildTotals({
-        rows: [],
-        orderCount: 0,
-        targetCogsPct: null,
-        fixedCostsTotal: 0,
-      }),
-      perStore: [],
-      channelMix: [],
-      caveats: [],
-    }
-    return { result: empty, periods }
+      orderCount: 0,
+      targetCogsPct: null,
+      fixedCostsTotal: 0,
+    }),
+    perStore: [],
+    channelMix: [],
+    caveats: [],
   }
+}
 
+/** Everything the statement reads for a span, loaded once (six reads in parallel). */
+async function loadWindowData(
+  ctx: ChatToolContext,
+  stores: StoreFixed[],
+  overallStart: Date,
+  overallEnd: Date,
+) {
   const storeIds = stores.map((s) => s.id)
-  const overallStart = periods[0].startDate
-  const overallEnd = periods[periods.length - 1].endDate
-
   const [summaries, cogsDays, foodCost, laborCost, fixedExpenseRows, feeGroups] = await Promise.all([
     ctx.prisma.otterDailySummary.findMany({
       where: {
@@ -457,6 +457,21 @@ async function computeWindow(input: {
       ctx.prisma,
     ),
   ])
+  return { summaries, cogsDays, foodCost, laborCost, fixedExpenseRows, feeGroups }
+}
+
+type WindowData = Awaited<ReturnType<typeof loadWindowData>>
+
+/**
+ * The statement for a set of periods, from data already loaded. Pure: the
+ * per-period rules (the labor line's coverage rule, commission estimates,
+ * fixed-cost proration) are `computeStorePnL`'s, applied to THESE periods —
+ * so a week computed here as one period is the week the P&L page shows, not
+ * the sum of seven daily statements.
+ */
+function computeFromData(data: WindowData, stores: StoreFixed[], periods: Period[]): WindowComputation {
+  if (periods.length === 0 || stores.length === 0) return emptyComputation()
+  const { summaries, cogsDays, foodCost, laborCost, fixedExpenseRows, feeGroups } = data
   const ratesByStore = new Map<string, StoreCommissionRates>(stores.map((s) => [s.id, s]))
 
   const summariesByStore = new Map<string, SummaryRow[]>()
@@ -637,14 +652,146 @@ async function computeWindow(input: {
   }
 
   return {
-    result: {
-      rows: combinedRows,
-      totals,
-      perStore,
-      channelMix: combinedChannelMix,
-      caveats,
+    rows: combinedRows,
+    totals,
+    perStore,
+    channelMix: combinedChannelMix,
+    caveats,
+  }
+}
+
+/** Run the full P&L computation for a single window across the given stores. */
+async function computeWindow(input: {
+  ctx: ChatToolContext
+  stores: StoreFixed[]
+  from: Date
+  to: Date
+  granularity: Granularity
+}): Promise<{ result: WindowComputation; periods: Period[] }> {
+  const { ctx, stores, from, to, granularity } = input
+  const periods = buildPeriods(from, to, granularity)
+  if (periods.length === 0 || stores.length === 0) return { result: emptyComputation(), periods }
+  const data = await loadWindowData(ctx, stores, periods[0].startDate, periods[periods.length - 1].endDate)
+  return { result: computeFromData(data, stores, periods), periods }
+}
+
+/** The stores a P&L call covers, with the fixed inputs the statement needs. */
+async function loadStores(ctx: ChatToolContext, requested: string[] | undefined): Promise<StoreFixed[]> {
+  const storeIds = await resolveStoreIds(ctx, requested)
+  return (await ctx.prisma.store.findMany({
+    where: { id: { in: storeIds }, accountId: ctx.accountId, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      fixedMonthlyLabor: true,
+      fixedMonthlyRent: true,
+      fixedMonthlyTowels: true,
+      fixedMonthlyCleaning: true,
+      uberCommissionRate: true,
+      doordashCommissionRate: true,
+      uberPickupCommissionRate: true,
+      doordashPickupCommissionRate: true,
+      grubhubCommissionRate: true,
+      employerPayrollTaxRate: true,
+      targetCogsPct: true,
     },
-    periods,
+    orderBy: { name: "asc" },
+  })) as StoreFixed[]
+}
+
+function periodCells(periods: Period[]): PnlPeriodCell[] {
+  return periods.map((p) => ({
+    label: p.label,
+    startDate: ymd(p.startDate),
+    endDate: ymd(p.endDate),
+    days: p.days,
+    isPartial: p.isPartial,
+  }))
+}
+
+/** One window the brief reports: `from`..`to` inclusive, `YYYY-MM-DD`. */
+export interface PnlWindowSpec {
+  key: string
+  from: string
+  to: string
+}
+
+export interface PnlWindowTotals {
+  from: string
+  to: string
+  /** All stores: the combined statement's totals for the window as ONE period. */
+  totals: PnlTotals
+  perStore: Array<{ storeId: string; storeName: string; totals: PnlTotals }>
+}
+
+export interface PnlWindowsResult {
+  /** The daily statement over the whole span (every store block included). */
+  daily: PnlSummaryResult
+  /** Each requested window, computed as a single period of its own. */
+  windows: Record<string, PnlWindowTotals>
+}
+
+/**
+ * THE BRIEF'S P&L: one load, many windows, each window the statement's own.
+ *
+ * The brief used to sum DAILY rows into its weeks. That is not what the P&L
+ * page shows for a week: `computeStorePnL` charges no labor for a day with no
+ * sales and no Harri reading when the period is one day, but in a week that
+ * has a reading on any other day the same closed day carries its share of the
+ * fixed labor budget. So a week with Christmas in it read lower labor and
+ * higher "kept" in the chat than on the P&L page. Here each window is
+ * computed as ONE period by `computeFromData` — the function the tool runs
+ * for any call — from the same rows the daily view uses, so the figures are
+ * the P&L page's to the cent, with no extra query (query rule 1).
+ *
+ * Every window must sit inside `from`..`to`; one that does not is dropped
+ * rather than computed from rows that were never loaded.
+ */
+export async function getPnlWindows(
+  ctx: ChatToolContext,
+  args: { from: string; to: string; windows: readonly PnlWindowSpec[]; storeIds?: string[] },
+): Promise<PnlWindowsResult> {
+  const { from, to } = parseDateRange({ from: args.from, to: args.to })
+  const stores = await loadStores(ctx, args.storeIds)
+  const periods = buildPeriods(from, to, "daily")
+  const data =
+    periods.length > 0 && stores.length > 0
+      ? await loadWindowData(ctx, stores, periods[0].startDate, periods[periods.length - 1].endDate)
+      : null
+  const daily = data ? computeFromData(data, stores, periods) : emptyComputation()
+
+  const windows: Record<string, PnlWindowTotals> = {}
+  for (const w of args.windows) {
+    if (w.from < args.from || w.to > args.to || w.from > w.to) continue
+    const span = parseDateRange({ from: w.from, to: w.to })
+    const days = Math.round((span.to.getTime() - span.from.getTime()) / 86_400_000) + 1
+    const period: Period = { label: `${w.from} → ${w.to}`, startDate: span.from, endDate: span.to, days, isPartial: false }
+    const c = data ? computeFromData(data, stores, [period]) : emptyComputation()
+    windows[w.key] = {
+      from: w.from,
+      to: w.to,
+      totals: c.totals,
+      perStore: c.perStore.map((s) => ({ storeId: s.storeId, storeName: s.storeName, totals: s.totals })),
+    }
+  }
+
+  return {
+    daily: {
+      scope: {
+        storeCount: stores.length,
+        storeNames: stores.map((s) => s.name),
+        dateFrom: ymd(from),
+        dateTo: ymd(to),
+        granularity: "daily",
+      },
+      rows: daily.rows,
+      periods: periodCells(periods),
+      totals: daily.totals,
+      channelMix: daily.channelMix,
+      perStore: daily.perStore,
+      caveats: daily.caveats,
+    },
+    windows,
   }
 }
 
@@ -654,30 +801,10 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
     "Full P&L for an owner-scoped slice of stores and a date range. Returns the complete row matrix (every GL sales line, commissions, COGS, gross profit, labor, rent, cleaning, towels, any store-specific custom fixed expenses (rows with code prefix FX_), bottom line) plus pre-rolled totals (cogsPct, laborPct, marginPct, breakEvenSales, avgTicket, cashSales/cardSales, vsTargetPp), perStore breakdown, channelMix, and an optional comparePrevious window. ONE call answers most P&L questions — pick the right field/row from the result, do not call again per line item. Sign convention: in rows[].values[], sales are positive; commissions/COGS/labor/rent/cleaning/towels are negative. The totals block returns positive magnitudes for cost fields. Labor uses Harri actuals when available with coverage-aware fallback to the fixed monthly budget; read the labor row's `label` ('Labor (actual)' / 'Labor (partial)' / 'Labor (fixed)') and any `caveats[]` entries to know which.",
   parameters: params,
   async execute(args: Params, ctx) {
-    const storeIds = await resolveStoreIds(ctx, args.storeIds)
+    const stores = await loadStores(ctx, args.storeIds)
     const { from, to } = parseDateRange(args.dateRange)
     const granularity: Granularity =
       args.granularity ?? defaultGranularity(from, to)
-
-    const stores = (await ctx.prisma.store.findMany({
-      where: { id: { in: storeIds }, accountId: ctx.accountId, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        fixedMonthlyLabor: true,
-        fixedMonthlyRent: true,
-        fixedMonthlyTowels: true,
-        fixedMonthlyCleaning: true,
-        uberCommissionRate: true,
-        doordashCommissionRate: true,
-        uberPickupCommissionRate: true,
-        doordashPickupCommissionRate: true,
-        grubhubCommissionRate: true,
-        employerPayrollTaxRate: true,
-        targetCogsPct: true,
-      },
-      orderBy: { name: "asc" },
-    })) as StoreFixed[]
 
     const { result, periods } = await computeWindow({
       ctx,
@@ -687,13 +814,7 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
       granularity,
     })
 
-    const periodsOut: PnlPeriodCell[] = periods.map((p) => ({
-      label: p.label,
-      startDate: ymd(p.startDate),
-      endDate: ymd(p.endDate),
-      days: p.days,
-      isPartial: p.isPartial,
-    }))
+    const periodsOut: PnlPeriodCell[] = periodCells(periods)
 
     let previousPeriod: PnlSummaryResult["previousPeriod"]
     if (args.comparePrevious && periods.length > 0) {

@@ -535,7 +535,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ck-cklist{display:flex;gap:6px;overflow-x:auto;padding:6px}
   .ck-cklist button{flex:none;min-width:150px;border:1px solid var(--line)}
   .ck-cklist button[aria-pressed="true"]{box-shadow:inset 0 -3px 0 var(--accent)}
-  .ct-phone .ck-edbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:30;justify-content:flex-end;padding:10px 12px;background:var(--chrome);border-top:1px solid var(--line)}
+  .ct-phone .ck-edbar{position:fixed;left:0;right:0;bottom:calc(var(--m-bar-h) + env(safe-area-inset-bottom,0px));z-index:30;justify-content:flex-end;padding:10px 12px;background:var(--chrome);border-top:1px solid var(--line)}
   .ck-edbar .btn{min-height:44px}
   .ct-phone .ck-ed{padding-bottom:72px}
   .ck-win{grid-template-columns:1fr}

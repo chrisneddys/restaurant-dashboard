@@ -54,6 +54,13 @@ describe("the proxy skips the TVs, and nothing else changed", () => {
     expect(changed.sort()).toEqual(["/api/tv/content", "/api/tv/media/a/b", "/api/tv/player/x1", "/tv"])
   })
 
+  it("does not run on the logo mark's static images", () => {
+    for (const url of ["/brand/cne-c.webp", "/brand/cne-n.webp", "/brand/cne-e.webp"]) {
+      expect(runs(config, url), url).toBe(false)
+    }
+    expect(runs(config, "/branding")).toBe(true)
+  })
+
   it("still runs on paths that only look like the TV ones", () => {
     for (const url of ["/tvs", "/tv/other", "/api/tvx", "/api/tv", "/dashboard/screens", "/m/tv", "/api/stores"]) {
       expect(runs(config, url), url).toBe(runs(BEFORE, url))
