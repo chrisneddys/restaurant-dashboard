@@ -5,7 +5,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/adapters/prices"
 import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
 import { InvoicesHead } from "../invoices-ui"
-import { Photo } from "../../count/inventory-ui"
+import { Photo } from "../../count/photo"
 import { cellHot, cellText, OpenRows } from "../../operations/stock-ui"
 
 /**

@@ -6,7 +6,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CountSessionEntry, CountSessionHead, CountSessionLines, CountSessionSections } from "@/lib/counter/adapters/stock-counts"
 import { Answer, BigNumber, BigNumbers, ButtonRow, Status, Statuses } from "@/components/counter/ui"
 import { MoveCountButton } from "@/components/counter/move-count-button"
-import { Photo } from "../../../../count/inventory-ui"
+import { Photo } from "../../../../count/photo"
 import { cellHot, cellText, OpenRows, ToDoRows } from "../../../stock-ui"
 
 /**
