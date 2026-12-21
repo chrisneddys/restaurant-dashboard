@@ -5,10 +5,11 @@ import Link, { useLinkStatus } from "next/link"
 import { IntentLink } from "./intent-link"
 import { signOut } from "next-auth/react"
 import { LogOut } from "lucide-react"
-import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
+import { NAV_GROUPS, RAIL_PAGES, isActive, isCurrentPage, type NavItem } from "@/lib/counter/nav"
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
 import { NAV_ICONS } from "./nav-icons"
+import { CneMark } from "../brand/cne-mark"
 import { Logo } from "./logo"
 import { StoreSwitcher, type SwitchableStore } from "./store-switcher"
 
@@ -113,7 +114,13 @@ function RailLink({
     >
       {/* The label beside it is the accessible name — an icon announced
           twice (once by name, once by the label) is noise, not help. */}
-      {Icon ? <Icon aria-hidden="true" /> : null}
+      {item.id === "ask" ? (
+        <span className="navbtn__cne" aria-hidden="true">
+          <CneMark height={17} />
+        </span>
+      ) : Icon ? (
+        <Icon aria-hidden="true" />
+      ) : null}
       {item.label}
       {/* The prototype prints the shortcut on Ask alone, and ours is real:
           AskSurface listens for ⌘K from anywhere (note 46). */}
@@ -121,6 +128,31 @@ function RailLink({
       {badge !== undefined ? <NeedsYouBadge count={badge} /> : null}
       <RailLinkPending onSettle={settleThis} />
     </IntentLink>
+  )
+}
+
+/**
+ * The pages inside the open section, listed under it. This is where a
+ * section's own pages live on the desk (they were a bar across the top of
+ * each page, in four different styles), so there is one place to look for
+ * "where can I go from here". Opens the moment the section is tapped.
+ */
+function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: string; scope: string }) {
+  const pages = RAIL_PAGES[id]
+  if (!pages) return null
+  return (
+    <div className="rail__pages">
+      {pages.map((page) => (
+        <IntentLink
+          key={page.href}
+          href={scope ? `${page.href}?${scope}` : page.href}
+          className="rail__page"
+          aria-current={isCurrentPage(page, pages, pathname) ? "page" : undefined}
+        >
+          {page.label}
+        </IntentLink>
+      ))}
+    </div>
   )
 }
 
@@ -247,11 +279,13 @@ export function Rail({
       setMarker({ y: b.top - a.top + nav.scrollTop, h: b.height })
     }
     place()
+    // The list scrolls inside the panel: bring the open section into view.
+    nav.querySelector(`[data-nav="${markedId}"]`)?.scrollIntoView?.({ block: "nearest" })
     // Fonts landing or the window resizing move every link; follow them.
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null
     ro?.observe(nav)
     return () => ro?.disconnect()
-  }, [markedId, groups.length])
+  }, [markedId, groups.length, pathname])
 
   return (
     <aside className={picking ? "rail is-picking" : "rail"}>
@@ -305,15 +339,17 @@ export function Rail({
             <div className="rail__cap">{group.caption}</div>
             <div className="rail__group" role="group" aria-label={group.caption}>
               {group.items.map((item) => (
-                <RailLink
-                  key={item.id}
-                  scope={scope}
-                  item={item}
-                  active={item.id === currentId}
-                  badge={item.id === "needs-you" ? needsYou : undefined}
-                  onChoose={setChosen}
-                  onSettle={settle}
-                />
+                <Fragment key={item.id}>
+                  <RailLink
+                    scope={scope}
+                    item={item}
+                    active={item.id === currentId}
+                    badge={item.id === "needs-you" ? needsYou : undefined}
+                    onChoose={setChosen}
+                    onSettle={settle}
+                  />
+                  {item.id === markedId ? <RailPages id={item.id} pathname={pathname} scope={scope} /> : null}
+                </Fragment>
               ))}
             </div>
           </Fragment>

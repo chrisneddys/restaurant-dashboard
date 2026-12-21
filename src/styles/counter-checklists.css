@@ -72,7 +72,7 @@
 /* Two classes, so .ckl-quiet's font:inherit below doesn't undo them. */
 .ckl-quiet.ckl-sec__en{flex:1 1 10em;font-family:var(--display);font-weight:700;font-size:var(--t-lg)}
 .ckl-quiet.ckl-sec__es{flex:1 1 9em;font-size:var(--t-body);color:var(--ink-2)}
-.ckl-sec__count{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+.ckl-sec__count{font-size:var(--t-cap);color:var(--ink-3);white-space:nowrap}
 .ckl-sec__tools{display:flex;align-items:center;gap:12px;margin-left:auto}
 .ckl-sec__note{position:relative;z-index:2;margin:0;padding:8px 14px;font-size:var(--t-cap);color:var(--ink-2);border-bottom:1px solid var(--line)}
 .ckl-sec__note[data-tone="bad"]{color:var(--bad);font-weight:600}
@@ -97,7 +97,7 @@
 @media (hover:hover){.ckl-row__pick:hover .ckl-row__go{transform:translateX(3px)}}
 
 .ckl-chip{flex:none;padding:3px 7px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper);color:var(--ink-2);
-  font-family:var(--mono);font-size:var(--t-micro);font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+  font-size:var(--t-cap);font-weight:600;white-space:nowrap}
 .ckl-chip[data-pop]{animation:ckl-pop var(--ct-dur-quick) var(--ct-ease-spring) both}
 .ckl-chip--steps{background:var(--warn-wash);border-color:var(--warn-wash);color:var(--ink)}
 .ckl-chip--lang{border-color:transparent;background:none;color:var(--ink-3)}

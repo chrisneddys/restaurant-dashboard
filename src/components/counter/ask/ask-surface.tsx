@@ -9,6 +9,7 @@ import { askHref, describeAskContext, type AskContext } from "@/lib/counter/ask-
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { MENU_PRESETS, type PresetId, type RangeId } from "@/lib/counter/date-range"
 import { NAV_ICONS } from "@/components/counter/shell/nav-icons"
+import { CneMark } from "@/components/counter/brand/cne-mark"
 import { AskGlyph } from "@/components/counter/surface/ask-glyph"
 import { AskAnswerPane } from "@/components/counter/ask/ask-answer"
 import { ModalDialog } from "@/components/counter/modal-dialog"
@@ -663,7 +664,7 @@ export function AskSurface({
     >
       <div ref={wrapRef} className="cmdk">
         <div className="cmdk__in">
-          <AskGlyph />
+          <CneMark height={22} />
           <input
             ref={inputRef}
             type="text"

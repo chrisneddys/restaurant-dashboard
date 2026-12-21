@@ -53,7 +53,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   display:block;cursor:zoom-in;padding:0}
 .ck-thumb img{width:100%;height:100%;object-fit:cover;border-radius:5px;display:block}
 .ck-flagtxt{color:var(--warn);font-size:var(--t-cap);font-weight:600}
-.ck-mono{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.ck-mono{font-size:var(--t-cap);color:var(--ink-3)}
 
 /* photo lightbox */
 .ck-lightbox{position:fixed;inset:0;z-index:80;background:var(--scrim);display:grid;place-items:center;padding:24px}
@@ -66,7 +66,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:1100px){.ck-split{grid-template-columns:1fr}}
 .ck-hist{overflow-x:auto;padding:14px 16px}
 .ck-hgrid{display:grid;gap:5px 5px;align-items:center;width:max-content}
-.ck-hgrid .ck-day{font-family:var(--mono);font-size:10px;color:var(--ink-3);text-align:center;line-height:1.2}
+.ck-hgrid .ck-day{font-size:var(--t-cap);color:var(--ink-3);text-align:center;line-height:1.2}
 .ck-hgrid .ck-day.we{color:var(--ink);font-weight:600}
 .ck-hgrid .ck-sname{font-family:var(--display);font-weight:600;font-size:var(--t-body);padding-right:8px}
 .ck-hgrid .ck-cname{color:var(--ink-2);font-size:var(--t-cap);padding-right:10px}
@@ -111,11 +111,11 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-timeline i{position:absolute;top:0;bottom:0;border-radius:var(--r-sm)}
 .ck-timeline .w{background:var(--good-wash);border:1px solid var(--good)}
 .ck-timeline .g{background:var(--warn-wash);border:1px solid var(--warn)}
-.ck-timeline span{position:absolute;top:32px;font-family:var(--mono);font-size:10px;color:var(--ink-3);transform:translateX(-50%);white-space:nowrap}
+.ck-timeline span{position:absolute;top:32px;font-size:var(--t-cap);color:var(--ink-3);transform:translateX(-50%);white-space:nowrap}
 .ck-timeline span.span-w{color:var(--good);font-weight:600}
 .ck-esect{padding:14px 16px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
 .ck-erow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center}
-.ck-erow--head{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.ck-erow--head{font-size:var(--t-cap);color:var(--ink-3)}
 .ck-iconbtn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);width:28px;height:28px;display:inline-grid;place-items:center;color:var(--ink-2);cursor:pointer}
 @media (hover:hover){.ck-iconbtn:hover{color:var(--ink);border-color:var(--line-strong)}}
 .ck-iconbtn[disabled]{opacity:.35;cursor:default}
@@ -123,13 +123,13 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-check input{accent-color:var(--good);width:16px;height:16px}
 
 .ck-table{width:100%;border-collapse:collapse;font-size:var(--t-body)}
-.ck-table th{text-align:left;font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);
+.ck-table th{text-align:left;font-size:var(--t-cap);color:var(--ink-3);
   font-weight:500;padding:10px 14px;border-bottom:1px solid var(--line)}
 .ck-table td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
 .ck-table tr:last-child td{border-bottom:0}
 .ck-table tr.off td{color:var(--ink-3)}
 .ck-tablewrap{overflow-x:auto}
-.ck-pin{font-family:var(--mono);font-size:var(--t-mid);letter-spacing:.2em}
+.ck-pin{font-size:var(--t-mid);}
 .ck-link{background:none;border:0;padding:0;color:var(--accent);font:inherit;font-weight:600;font-size:var(--t-cap);cursor:pointer}
 @media (hover:hover){.ck-link:hover{color:var(--accent-hi);text-decoration:underline}}
 .ck-link[disabled]{color:var(--ink-3);cursor:default;text-decoration:none}
@@ -156,7 +156,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__logo img{height:9cqw;width:auto;max-width:100%}
 .ck-letter__band{background:var(--ct-brand-red);color:var(--ct-brand-cream);display:grid;justify-items:center;gap:1.2cqw;padding:2.4cqw 6cqw 2.6cqw;text-align:center}
 .ck-letter__band b{font-family:var(--ck-letter-display);font-weight:400;font-size:8.4cqw;line-height:.95;letter-spacing:.03em;text-transform:uppercase}
-.ck-letter__band span{font-family:var(--mono);font-size:2.1cqw;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.ck-letter__band span{font-size:2.1cqw;font-weight:600}
 .ck-letter__body{display:grid;grid-template-columns:38cqw 1fr;gap:4.4cqw;padding:4cqw 6cqw 3cqw;align-items:start}
 .ck-letter__scan{display:grid;justify-items:center;gap:.8cqw;text-align:center}
 .ck-letter .ck-qr svg{color:var(--ct-brand-ink)}
@@ -174,7 +174,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__how li p{font-size:2.5cqw;font-weight:700;line-height:1.22}
 .ck-letter__how li p span{display:block;font-size:2.2cqw;font-weight:500;margin-top:.4cqw}
 .ck-letter__when{display:grid;gap:1.2cqw;width:100%;margin-top:2.6cqw;text-align:left}
-.ck-letter__when > small{font-family:var(--mono);font-size:1.7cqw;letter-spacing:.12em;text-transform:uppercase;color:var(--ct-brand-ink-2);font-weight:600}
+.ck-letter__when > small{font-size:1.7cqw;color:var(--ct-brand-ink-2);font-weight:600}
 .ck-letter__when > small span{color:inherit}
 .ck-letter__when > div{display:grid;gap:.4cqw;background:var(--ct-brand-surface);border:.35cqw solid var(--ct-brand-ink);padding:1.6cqw 2.2cqw}
 .ck-letter__when b{font-family:var(--ck-letter-display);font-weight:400;font-size:2.7cqw;line-height:1;text-transform:uppercase;letter-spacing:.02em;margin-bottom:.3cqw}
@@ -183,14 +183,14 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__help{display:grid;gap:1.2cqw;margin-top:2.2cqw;padding-top:1.8cqw;border-top:.35cqw dashed var(--ct-brand-ink)}
 .ck-letter__help p{font-size:2.2cqw;font-weight:700;line-height:1.25}
 .ck-letter__help p span{display:block;font-weight:500;margin-top:.3cqw}
-.ck-letter__foot{background:var(--ct-brand-ink);color:var(--ct-brand-cream);padding:1.6cqw 6cqw;text-align:center;font-family:var(--mono);font-size:1.6cqw;letter-spacing:.02em;overflow-wrap:anywhere}
+.ck-letter__foot{background:var(--ct-brand-ink);color:var(--ct-brand-cream);padding:1.6cqw 6cqw;text-align:center;font-size:1.6cqw;overflow-wrap:anywhere}
 .ck-letter__foot span{font-weight:600}
 .ck-printsheets{display:none}
 .ck-qr{position:relative;aspect-ratio:1;max-width:100%}
 .ck-qr svg{width:100%;height:100%;display:block;color:var(--ink)}
 .ck-qr .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54%;height:auto;padding:3% 2%;background:var(--surface);border-radius:4px;display:flex}
 .ck-qr .logo img{width:100%;height:auto}
-.ck-url{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);word-break:break-all}
+.ck-url{font-size:var(--t-cap);color:var(--ink-3);word-break:break-all}
 
 /* ---- Phone width -------------------------------------------------------
    The phone routes (/m/checks/...) draw these same clients inside the phone
@@ -280,7 +280,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-week .pair{display:flex;gap:2px}
 .ck-log{display:grid;font-size:var(--t-cap)}
 .ck-log > div{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
-.ck-log time{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-2)}
+.ck-log time{font-size:var(--t-cap);color:var(--ink-2)}
 .ck-log .who{color:var(--ink-2);white-space:nowrap}
 .ck-log .undone{color:var(--ink-3);text-decoration:line-through}
 .ck-log .sent{font-weight:700}
@@ -310,7 +310,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-howto__photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .ck-howto__photo{position:relative;margin:0;aspect-ratio:1;max-width:100%;border-radius:var(--r-sm);overflow:hidden;background:var(--sunk);border:1px solid var(--line-strong)}
 .ck-howto__photo img{width:100%;height:100%;object-fit:cover;display:block}
-.ck-howto__n{position:absolute;left:4px;top:4px;font-family:var(--mono);font-size:var(--t-micro);background:var(--ink);color:var(--surface);padding:1px 6px;border-radius:3px}
+.ck-howto__n{position:absolute;left:4px;top:4px;font-size:var(--t-cap);background:var(--ink);color:var(--surface);padding:1px 6px;border-radius:3px}
 .ck-howto__tools{position:absolute;left:4px;right:4px;bottom:4px;display:flex;justify-content:space-between;gap:4px}
 .ck-howto__add{aspect-ratio:1;max-width:100%;display:grid;place-items:center;border:1.5px dashed var(--line-strong);border-radius:var(--r-sm);background:var(--surface);
   color:var(--ink);font-weight:600;font-size:var(--t-cap);cursor:pointer;min-height:44px}
@@ -327,7 +327,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .ckc__col{width:100%;max-width:480px;display:flex;flex-direction:column;gap:14px;padding-block:14px 24px;min-height:100dvh}
 .ckc__top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.ckc__store{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.ckc__store{font-size:var(--t-cap);color:var(--ink-2)}
 .ckc__logo{height:30px;width:auto}
 .ckc h1,.ckc h2{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
 .ckc h1{font-size:28px;line-height:1.05}
@@ -552,7 +552,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* Desk History: the check opens full width under the grid (2026-11-12). */
 .ck-gl--dim{opacity:.2}
-.ck-hgrid .ck-gl{font-size:var(--t-cap);font-family:var(--mono)}
+.ck-hgrid .ck-gl{font-size:var(--t-cap);}
 .ck-wide{display:grid}
 .ck-wide__head{display:flex;gap:12px 20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:16px;border-bottom:1px solid var(--line)}
 .ck-wide__title{display:grid;gap:2px;min-width:0}
