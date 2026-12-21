@@ -9,16 +9,7 @@ import { Section } from "@/components/counter"
 import { BarRows, Card, ChartKey, StoreCard, StoreCardGrid, Tabs } from "@/components/counter/ui"
 import type { LaborSections, LaborWeekStrip, LaborWeekTable } from "@/lib/counter/adapters/labor"
 import type { SectionData } from "@/lib/counter/section-data"
-import {
-  LaborCurve,
-  LaborDecision,
-  LaborFigures,
-  LaborLeaks,
-  LaborRoles,
-  LaborSchedule,
-  LaborTrend,
-  LaborWeek,
-} from "./labor-figures-ui"
+import { LaborDecision, LaborFigures } from "./labor-figures-ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { DateRange } from "@/lib/counter/date-range"
 import type { LaborSummary } from "@/lib/counter/labor-summary"
@@ -106,6 +97,14 @@ const LaborHoursBlock = dynamic(() => import("./labor-more-ui").then((m) => m.La
 const LaborPeopleBlock = dynamic(() => import("./labor-more-ui").then((m) => m.LaborPeopleBlock), { loading: () => <LoadingBlock /> })
 const LaborClockBlock = dynamic(() => import("./labor-more-ui").then((m) => m.LaborClockBlock), { loading: () => <LoadingBlock /> })
 const LaborMinutesBlock = dynamic(() => import("./labor-more-ui").then((m) => m.LaborMinutesBlock), { loading: () => <LoadingBlock /> })
+
+// The full figures for every tab but Summary (#420), loaded when that tab is first opened.
+const LaborWeek = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborWeek), { loading: () => <LoadingBlock /> })
+const LaborTrend = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborTrend), { loading: () => <LoadingBlock /> })
+const LaborRoles = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborRoles), { loading: () => <LoadingBlock /> })
+const LaborSchedule = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborSchedule), { loading: () => <LoadingBlock /> })
+const LaborCurve = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborCurve), { loading: () => <LoadingBlock /> })
+const LaborLeaks = dynamic(() => import("./labor-figures-tabs-ui").then((m) => m.LaborLeaks), { loading: () => <LoadingBlock /> })
 
 type LaborTab = "summary" | "weeks" | "stores" | "hours" | "people" | "clock"
 

@@ -220,7 +220,7 @@ describe("Labor detail views", () => {
     expect(minutes.textContent).not.toContain("Missed clock-out")
     // The full leak ledger, once in the old "Every figure" fold, is on this tab now (#420), every row of it.
     expect(screen.getByText("Where the hours leaked")).toBeTruthy()
-    expect(screen.getByText("Clocked in late")).toBeTruthy()
+    expect(await screen.findByText("Clocked in late")).toBeTruthy()
     expect(screen.getByText("Missed clock-out")).toBeTruthy()
     expect(screen.getByText(/Paid for outside the schedule: 8.3 h, \$153/)).toBeTruthy()
   })
