@@ -57,7 +57,7 @@
 
 /* ── switches ─────────────────────────────────────────────────────────── */
 .ckt-switches{display:flex;flex-direction:column;border:1px solid var(--ct-line);border-radius:var(--ct-r)}
-.ckt-switchrow{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.ckt-switchrow{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;cursor:pointer}
 .ckt-switchrow+.ckt-switchrow{border-top:1px solid var(--ct-line)}
 .ckt-switchrow__words{display:flex;flex-direction:column;gap:2px;min-width:0}
 .ckt-switchrow__words b{font-size:15px}
