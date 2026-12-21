@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import { useSurfaceHref } from "@/components/counter"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
@@ -7,6 +8,7 @@ import {
   Answer,
   BigNumber,
   BigNumbers,
+  Button,
   ButtonLink,
   Card,
   Freshness,
@@ -17,6 +19,10 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import { matchesFilter, type ItemsPlain, type ItemsPlainDish } from "@/lib/counter/menu-items-plain"
+import { FoodName } from "../../ingredients/food-rows"
+
+/** Rows shown before "Show all" (DESIGN.md "Page layout", rule 5). */
+const ROWS_FIRST = 8
 
 /**
  * Menu > Items made plain, shared by the desk and the phone (mock
@@ -26,6 +32,7 @@ import { matchesFilter, type ItemsPlain, type ItemsPlainDish } from "@/lib/count
 export function ItemsPlainView({ p }: { p: ItemsPlain }) {
   const href = useSurfaceHref()
   const [filter, setFilter] = useUrlParam("show", "all")
+  const [all, setAll] = useState(false)
   const active = p.filters.some((f) => f.key === filter) ? filter : "all"
 
   const columns: RowsColumn<ItemsPlainDish>[] = [
@@ -33,7 +40,11 @@ export function ItemsPlainView({ p }: { p: ItemsPlain }) {
       key: "name",
       label: "Dish",
       slot: "title",
-      render: (r) => <Link href={href(r.href)}>{r.name}</Link>,
+      render: (r) => (
+        <FoodName name={r.name}>
+          <Link href={href(r.href)}>{r.name}</Link>
+        </FoodName>
+      ),
     },
     { key: "detail", label: "Plate", slot: "detail", render: (r) => r.detail },
     {
@@ -96,8 +107,13 @@ export function ItemsPlainView({ p }: { p: ItemsPlain }) {
         </div>
         {/* Keyed on the filter so the list arrives again (a short rise) rather than jumping. */}
         <div key={active} className="cu-filtered">
-          <Rows columns={columns} rows={shown} rowKey={(r) => r.key} />
+          <Rows columns={columns} rows={all ? shown : shown.slice(0, ROWS_FIRST)} rowKey={(r) => r.key} />
         </div>
+        {shown.length > ROWS_FIRST ? (
+          <div>
+            <Button onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${shown.length}`}</Button>
+          </div>
+        ) : null}
       </Card>
     </div>
   )

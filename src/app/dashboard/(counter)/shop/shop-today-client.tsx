@@ -1,11 +1,12 @@
 "use client"
 
+import type { CSSProperties } from "react"
 import Link from "next/link"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { OrderLine, TodayData, TodaySections } from "@/lib/counter/adapters/shop"
 import { OrderRow, ShopGlyphMark, ShopHead, ShopLegend } from "./shop-ui"
-import { BigNumber, Tile, Tiles } from "@/components/counter/ui"
+import { Answer, Fold, BigNumber, Tile, Tiles } from "@/components/counter/ui"
 
 /**
  * Shop — Today. The desk in one screen: late orders on top, then the ship
@@ -23,18 +24,19 @@ export function ShopTodayClient({ sections }: { sections: SectionSources<TodaySe
   return (
     <>
       <ShopHead sub="chrisneddys.com merch · orders, stock and pickup" />
-      <Section
-        bare
-        fold="closed"
-        title="Needs you"
-        meta={(d) => (d.late.length > 0 ? `${d.late.length} late` : d.paused ? "Paused" : undefined)}
-        data={sections.today}
-        pending={pending}
-      >
-        {(d) => <Top data={d} />}
+      <Section bare title="Today" data={sections.today} pending={pending}>
+        {(d) => (
+          <div className="sh-page">
+            <Answer>{sayToday(d.counts)}</Answer>
+            {d.paused && <Paused note={d.paused.note} />}
+            <Fold summary={d.late.length > 0 ? `This week in numbers · ${d.late.length} late` : "This week in numbers"}>
+              <Top data={d} />
+            </Fold>
+          </div>
+        )}
       </Section>
       <Section title="To ship" meta={(d) => `${d.toShip.length} waiting`} data={sections.today} pending={pending} pad={false}>
-        {(d) => <Queue rows={d.toShip} empty="Nothing to ship. Every paid order is out the door." />}
+        {(d) => <Queue rows={d.toShip} main empty="Nothing to ship. Every paid order is out the door." />}
       </Section>
       <Section
         title="Pickup"
@@ -43,7 +45,7 @@ export function ShopTodayClient({ sections }: { sections: SectionSources<TodaySe
         pending={pending}
         pad={false}
       >
-        {(d) => <Queue rows={d.pickup} empty="No pickup orders waiting." />}
+        {(d) => <Queue rows={d.pickup} main={d.toShip.length === 0} empty="No pickup orders waiting." />}
       </Section>
       <div className="ck-split">
         <Section title="Sales, last 7 days" meta={(d) => `${d.sales7.orders} orders`} data={sections.today} pending={pending}>
@@ -60,22 +62,37 @@ export function ShopTodayClient({ sections }: { sections: SectionSources<TodaySe
   )
 }
 
+function sayToday(c: TodayData["counts"]): string {
+  const jobs = [
+    c.toShip > 0 ? `${c.toShip} ${c.toShip === 1 ? "order" : "orders"} to ship${c.lateToShip > 0 ? ` (${c.lateToShip} late)` : ""}` : null,
+    c.toBag > 0 ? `${c.toBag} to bag for pickup` : null,
+    c.readyForPickup > 0 ? `${c.readyForPickup} waiting at the counter` : null,
+  ].filter((x) => x !== null)
+  if (jobs.length === 0) return "Nothing to do. Every paid order is out the door."
+  const list = jobs.length === 1 ? jobs[0] : `${jobs.slice(0, -1).join(", ")} and ${jobs.at(-1)}`
+  return `You have ${list}.`
+}
+
+function Paused({ note }: { note: string | null | undefined }) {
+  const surface = useSurfaceHref()
+  return (
+    <div className="sh-banner" role="status">
+      <ShopGlyphMark glyph="late" title="Shop paused" />
+      <span>
+        <b>The shop is paused.</b> <span className="ck-meta">{note ?? "Customers can look but not buy."}</span>
+      </span>
+      <Link className="btn" href={surface("/dashboard/shop/settings")}>
+        Open settings
+      </Link>
+    </div>
+  )
+}
+
 function Top({ data }: { data: TodayData }) {
   const surface = useSurfaceHref()
   const c = data.counts
   return (
     <div style={{ display: "grid", gap: 10 }}>
-      {data.paused && (
-        <div className="sh-banner" role="status">
-          <ShopGlyphMark glyph="late" title="Shop paused" />
-          <span>
-            <b>The shop is paused.</b> <span className="ck-meta">{data.paused.note ?? "Customers can look but not buy."}</span>
-          </span>
-          <Link className="btn" href={surface("/dashboard/shop/settings")}>
-            Open settings
-          </Link>
-        </div>
-      )}
       {data.late.length > 0 && (
         <div className="ck-alerts">
           {data.late.map((o) => (
@@ -106,13 +123,13 @@ function Top({ data }: { data: TodayData }) {
   )
 }
 
-function Queue({ rows, empty }: { rows: OrderLine[]; empty: string }) {
+function Queue({ rows, empty, main }: { rows: OrderLine[]; empty: string; main?: boolean }) {
   const surface = useSurfaceHref()
   if (rows.length === 0) return <p className="sh-empty">{empty}</p>
   return (
     <div className="sh-queue">
-      {rows.map((o) => (
-        <OrderRow key={o.id} o={o} href={surface(`/dashboard/shop/orders?order=${encodeURIComponent(o.id)}`)} />
+      {rows.map((o, i) => (
+        <OrderRow key={o.id} o={o} main={main && i === 0} href={surface(`/dashboard/shop/orders?order=${encodeURIComponent(o.id)}`)} />
       ))}
     </div>
   )
@@ -126,13 +143,13 @@ function Sales({ data }: { data: TodayData }) {
         <BigNumber
           label="Last 7 days"
           value={data.sales7.total}
-          sub={data.sales7.refunded === "$0.00" ? "No refunds" : `${data.sales7.refunded} refunded`}
+          vs={{ change: "", tone: "flat", against: data.sales7.refunded === "$0.00" ? "No refunds" : `${data.sales7.refunded} refunded` }}
         />
       </div>
       <div className="sh-spark" role="img" aria-label={data.sales7.days.map((d) => `${d.label} ${d.amount}`).join(", ")}>
-        {data.sales7.days.map((d) => (
+        {data.sales7.days.map((d, i) => (
           <span key={d.label} title={`${d.label} · ${d.amount}`}>
-            <i style={{ height: `${Math.round((d.cents / max) * 64)}px` }} />
+            <i style={{ height: `${Math.round((d.cents / max) * 100)}%`, "--i": i } as CSSProperties} />
             <em>{d.label}</em>
           </span>
         ))}

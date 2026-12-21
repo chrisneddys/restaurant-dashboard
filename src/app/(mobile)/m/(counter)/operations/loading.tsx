@@ -3,14 +3,18 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** The phone's operations loading boundary — the two entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function MobileOperationsLoading() {
   return (
     <>
-      <Section bare title="Operations" data={loading()}>
+      <h2 className="mtitle">Operations</h2>
+      <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Areas" data={loading()}>
+      <Section title="Needs you" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="The areas" data={loading()}>
         {() => null}
       </Section>
     </>

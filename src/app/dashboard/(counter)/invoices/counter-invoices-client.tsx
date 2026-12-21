@@ -205,7 +205,7 @@ function openNeeds() {
 function Lede({ week }: { week: InvoiceWeek }) {
   const scoped = useScoped();
   return (
-    <Card as="section" label="This week in one sentence">
+    <Card as="section" className="stk-head" label="This week in one sentence">
       <Answer>
         {week.lede.map((part, i) =>
           part.strong ? (

@@ -15,6 +15,7 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { RecipePlain } from "@/lib/counter/adapters/recipe"
+import { FoodName } from "../../ingredients/food-rows"
 
 /**
  * One recipe made plain, shared by the desk and the phone (mock
@@ -26,7 +27,14 @@ import type { RecipePlain } from "@/lib/counter/adapters/recipe"
 type Line = { key: string; label: string; value: string; missing?: boolean; total?: boolean }
 
 const COLUMNS: RowsColumn<Line>[] = [
-  { key: "label", label: "Line", slot: "title", render: (r) => (r.total ? <strong>{r.label}</strong> : r.label) },
+  {
+    key: "label",
+    label: "Line",
+    slot: "title",
+    // "Ground beef · 0.34 lb": the words before the dot find the photo.
+    render: (r) =>
+      r.total ? <strong>{r.label}</strong> : r.key === "rest" ? r.label : <FoodName name={r.label.split(" · ")[0]}>{r.label}</FoodName>,
+  },
   {
     key: "value",
     label: "Cost",

@@ -1,5 +1,6 @@
 "use client"
 
+import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
 import { useCallback, useMemo } from "react"
@@ -273,6 +274,7 @@ export function CounterStoreAnalyticsClient({
       {/* Analytics made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Analytics views"
         tabs={[
@@ -391,7 +393,11 @@ export function CounterStoreAnalyticsClient({
                   pad={false}
                   askAbout="how the days in this range compare"
                 >
-                  {(b) => <Table columns={DAY_BOOK_COLUMNS} rows={dayBookRows(b)} />}
+                  {(b) => (
+                    <Capped rows={dayBookRows(b)} noun="days">
+                      {(rows) => <Table columns={DAY_BOOK_COLUMNS} rows={rows} />}
+                    </Capped>
+                  )}
                 </Section>
               </>
             ),
@@ -428,6 +434,7 @@ export function CounterStoreAnalyticsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

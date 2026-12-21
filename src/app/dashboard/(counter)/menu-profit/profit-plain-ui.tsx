@@ -2,6 +2,7 @@
 
 import { Answer, BigNumber, BigNumbers, Card, Freshness, Status, Statuses } from "@/components/counter/ui"
 import type { ProfitPlain } from "@/lib/counter/menu-profit-plain"
+import { FoodName } from "../ingredients/food-rows"
 
 /**
  * Menu > Profit made plain, shared by the desk and the phone (mock
@@ -29,11 +30,19 @@ export function ProfitPlainView({ p }: { p: ProfitPlain }) {
         <div className="cu-quad__in">
         {p.groups.map((g) => (
           <Card key={g.key} caption={g.title}>
-            <p className="cu-quad__names">
-              {g.names.length === 0 ? "None this time" : g.names.join(", ")}
-              {g.more > 0 ? ` and ${g.more} more` : ""}
-            </p>
             <Status tone={g.tone}>{g.hint}</Status>
+            {g.names.length === 0 ? (
+              <p className="cu-quad__names">None this time</p>
+            ) : (
+              <ul className="mp-names">
+                {g.names.map((n) => (
+                  <li key={n}>
+                    <FoodName name={n} />
+                  </li>
+                ))}
+                {g.more > 0 ? <li>and {g.more} more</li> : null}
+              </ul>
+            )}
           </Card>
         ))}
         </div>

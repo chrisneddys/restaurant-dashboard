@@ -103,7 +103,10 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
   return (
     <div className="ckn ckn--owner">
       {data.stores.length > 1 && (
-        <Link className="ckn__switch" href={`${base}/walk`}>{data.store.name} · change store</Link>
+        <div className="stk-store">
+          <b>{data.store.name}</b>
+          <Link className="ckn__switch" href={`${base}/walk`}>Change store</Link>
+        </div>
       )}
       <CountFlow
         key={storeId}

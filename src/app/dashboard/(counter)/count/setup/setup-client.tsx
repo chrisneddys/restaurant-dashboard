@@ -29,7 +29,7 @@ export function SetupClient({ sections }: { sections: SectionSources<SetupSectio
   return (
     <>
       <CountHead title="Sizes & list" sub="What goes on the inventory, where it lives, and how it comes in" />
-      <Section title="Sizes & list" meta={(d) => `${d.items.length} stops`} data={sections.setup} pending={pending} pad={false}>
+      <Section title="On the list" meta={(d) => `${d.items.length} stops`} data={sections.setup} pending={pending}>
         {(d) => <Setup data={d} />}
       </Section>
     </>
@@ -65,7 +65,7 @@ function Setup({ data }: { data: SetupData }) {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <div className="cw-pad" style={{ borderBottom: "1px solid var(--line)" }}>
+      <div className="cw-pad">
         <div className="cw-ed__row">
           <select className="cw__input" value={addId} onChange={(e) => setAddId(e.target.value)} aria-label="Ingredient to add" style={{ flex: "1 1 260px" }}>
             <option value="">Add an item…</option>
@@ -101,7 +101,7 @@ function Setup({ data }: { data: SetupData }) {
         if (rows.length === 0) return null
         return (
           <div key={a.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-            <div className="cw__mono" style={{ padding: "12px 14px 6px", background: "var(--paper)", borderBottom: "1px solid var(--line)" }}>{a.label}</div>
+            <h4 className="cw-area">{a.label}</h4>
             {rows.map((it, i) => (
               <div className="cw-set" key={it.id}>
                 <div className="cw-set__name">

@@ -15,6 +15,7 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { MenuPlain, MenuPlainRank } from "@/lib/counter/menu-plain"
+import { FoodName } from "../ingredients/food-rows"
 
 /**
  * The Menu hub made plain, shared by the desk and the phone (mock
@@ -22,10 +23,13 @@ import type { MenuPlain, MenuPlainRank } from "@/lib/counter/menu-plain"
  * and word arrives from `menu-plain.ts`; this file only lays it out.
  */
 const COLUMNS: RowsColumn<MenuPlainRank>[] = [
-  { key: "name", label: "Item", slot: "title", render: (r) => r.name },
+  { key: "name", label: "Item", slot: "title", render: (r) => <FoodName name={r.name} /> },
   { key: "note", label: "Why", slot: "detail", render: (r) => r.note ?? "" },
   { key: "value", label: "Kept", slot: "amount", align: "end", render: (r) => r.value },
 ]
+
+/** "Why" is drawn only when a row has a reason. */
+const columnsFor = (rows: MenuPlainRank[]) => (rows.some((r) => r.note) ? COLUMNS : COLUMNS.filter((c) => c.key !== "note"))
 
 export function MenuPlainView({ p }: { p: MenuPlain }) {
   const href = useSurfaceHref()
@@ -49,12 +53,12 @@ export function MenuPlainView({ p }: { p: MenuPlain }) {
       ) : null}
       {p.earners.length > 0 ? (
         <Card caption="Earned the most kept">
-          <Rows columns={COLUMNS} rows={p.earners} rowKey={(r) => r.key} />
+          <Rows columns={columnsFor(p.earners)} rows={p.earners} rowKey={(r) => r.key} />
         </Card>
       ) : null}
       {p.thinnest.length > 0 ? (
         <Card caption="Keeps the least per plate">
-          <Rows columns={COLUMNS} rows={p.thinnest} rowKey={(r) => r.key} />
+          <Rows columns={columnsFor(p.thinnest)} rows={p.thinnest} rowKey={(r) => r.key} />
         </Card>
       ) : null}
       <NeedsYou

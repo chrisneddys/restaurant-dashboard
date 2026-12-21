@@ -103,7 +103,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "ChartLine" },
       { id: "pnl", label: "P&L", href: "/dashboard/pnl", icon: "Wallet" },
-      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins" },
+      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
       { id: "labor", label: "Labor", href: "/dashboard/labor", icon: "Users" },
     ],
   },

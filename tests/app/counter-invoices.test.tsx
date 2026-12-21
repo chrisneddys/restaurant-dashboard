@@ -176,17 +176,18 @@ describe("Invoices · All invoices", () => {
         sections={{ list: s.list, spend: s.spend, products: s.products, documents: s.documents }}
       />,
     )
-    expect(screen.getByText("1 shown")).toBeTruthy()
-    expect(screen.getByText("N-short")).toBeTruthy()
-    expect(screen.queryByText("N-fine")).toBeNull()
+    expect(screen.getByText(/^1 invoice · /)).toBeTruthy()
+    expect(screen.getByText(/#N-short/)).toBeTruthy()
+    expect(screen.queryByText(/#N-fine/)).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: /^All/ }))
-    expect(screen.getByText("4 shown")).toBeTruthy()
-    expect(screen.getByText("N-rej")).toBeTruthy()
+    expect(screen.getByText(/^4 invoices · /)).toBeTruthy()
+    expect(screen.getByText(/#N-rej/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("button", { name: /^Rejected/ }))
-    expect(screen.getByText("1 shown")).toBeTruthy()
-    expect(within(screen.getByText("N-rej").closest("tr")!).getByRole("img", { name: "Rejected" })).toBeTruthy()
+    // Every status without a chip of its own is in the menu beside them.
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "rejected" } })
+    expect(screen.getByText(/^1 invoice · /)).toBeTruthy()
+    expect(within(screen.getByText(/#N-rej/).closest("li")!).getByText("Rejected")).toBeTruthy()
   })
 })
 

@@ -6,13 +6,12 @@ import {
   Note,
   PageHead,
   Section,
-  Strip,
   useCounterTransition,
   usePageChrome,
   SubNav,
   useSurfaceHref,
 } from "@/components/counter"
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ready } from "@/lib/counter/section-data"
 import { money } from "@/lib/counter/format"
@@ -34,14 +33,17 @@ import type {
   StoreExpenseLine,
   StoreFileSections,
 } from "@/lib/counter/adapters/stores"
+import { PageTabs } from "@/components/counter/ui"
+import { CostBar, KeepBar, StoreFileTop, worstRate } from "./store-file-open"
 import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 /**
  * One store's file — `P.storecosts`.
  *
  * Every input is shown once, as a field, grouped the way an owner thinks
- * about them (Monthly costs, App commissions, Labor and targets, Store), with
- * one Save. The desk route and `/m/stores/[id]/edit` both render this.
+ * about them, one tab per group (Monthly costs, App fees, Targets, Store),
+ * with one Save under the tabs that keeps all of them. A closed tab stays
+ * mounted, so a half-typed number survives a look at another tab. The desk route and `/m/stores/[id]/edit` both render this.
  */
 
 /** A number field that keeps a blank blank rather than turning it into zero. */
@@ -86,10 +88,10 @@ const STAGES = [
 ]
 
 const MONEY_FIELDS = [
-  { key: "rent" as const, label: "Monthly rent", hint: "Prorates into every P&L period" },
-  { key: "labor" as const, label: "Fixed monthly labor", hint: "Salaried cost the schedule never sees" },
-  { key: "cleaning" as const, label: "Monthly cleaning", hint: "Recurring deep-clean service" },
-  { key: "towels" as const, label: "Monthly linen", hint: "Entered here as a month, billed weekly" },
+  { key: "rent" as const, short: "Rent", label: "Monthly rent", hint: "Every month" },
+  { key: "labor" as const, short: "Fixed pay", label: "Fixed monthly labor", hint: "Salaried pay the schedule never sees" },
+  { key: "cleaning" as const, short: "Cleaning", label: "Monthly cleaning", hint: "Recurring deep-clean service" },
+  { key: "towels" as const, short: "Linen", label: "Monthly linen", hint: "Entered here as a month, billed weekly" },
 ]
 
 /**
@@ -114,10 +116,15 @@ function StoreFileForm({
   data,
   picked,
   onPick,
+  workings,
+  location,
 }: {
   data: StoreFileEditable
   picked: string | null
   onPick: (id: string | null) => void
+  /** The two folds that explain the costs, drawn at the foot of their tab. */
+  workings: ReactNode
+  location: ReactNode
 }) {
   const surface = useSurfaceHref()
   const router = useRouter()
@@ -265,18 +272,13 @@ function StoreFileForm({
   }
 
   /*
-   * ONE LIST, EACH INPUT ONCE (design review, 2026-11-11).
+   * EACH INPUT ONCE, FOUR TABS (open look, 2026-12-21).
    *
-   * The page used to show every input twice: read-only "Operating inputs",
-   * "Delivery commission" and "Targets" panels that looked like fields, then
-   * "Edit this file" with the real fields at the bottom. On a phone that was
-   * 4,475 px, and owners tapped the read-only copies first. Now the fields ARE
-   * the page, grouped the way an owner thinks about them, with one Save.
-   *
-   * Each group is its own `Section` over the one `editable` value it was
-   * handed, so the groups get the Counter section frame without a second
-   * load. Fixed-expense lines sit in Monthly costs, beside rent, because
-   * that is where an owner looks for a recurring bill.
+   * The fields are the page: no read-only copies beside them. Sixteen inputs
+   * in one scroll became four short tabs. Each tab is its own `Section` over
+   * the one `editable` value, so it gets the Counter section frame without a
+   * second load. Fixed-expense lines sit in Monthly costs, beside rent,
+   * because that is where an owner looks for a recurring bill.
    */
   const loaded = ready(data)
   const rateInput = (key: (typeof RATE_FIELDS)[number]["key"], label: string, required: boolean) => (
@@ -296,164 +298,208 @@ function StoreFileForm({
 
   return (
     <>
-      <Section title="Monthly costs" meta={() => "spread across the days on the P&L"} data={loaded}>
-        {() => (
-          <>
-            {MONEY_FIELDS.map((f) => (
-              <div className="setrow" key={f.key}>
-                <div className="tx">
-                  <b>{f.label}</b>
-                  <span>{f.hint}</span>
-                </div>
-                <input
-                  className="inp storefile__num"
-                  type="number"
-                  min="0"
-                  step="1"
-                  inputMode="decimal"
-                  aria-label={f.label}
-                  placeholder="Not set"
-                  value={form[f.key]}
-                  onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))}
-                />
+      <PageTabs
+        label="Store file"
+        tabs={[
+          {
+            key: "costs",
+            label: "Monthly costs",
+            content: (
+              <div className="st-tab">
+                <Section title="Monthly costs" meta="spread over the days of the month" data={loaded}>
+                  {() => (
+                    <>
+                      <CostBar
+                        parts={[
+                          ...MONEY_FIELDS.map((f) => ({ key: f.key, label: f.short, value: numberOf(form[f.key]) })),
+                          {
+                            key: "other",
+                            label: "Other costs",
+                            value: data.expenseLines.reduce((t, l) => t + l.monthly, 0),
+                          },
+                        ]}
+                      />
+                      {MONEY_FIELDS.map((f) => (
+                        <div className="setrow" key={f.key}>
+                          <div className="tx">
+                            <b>{f.label}</b>
+                            <span>{f.hint}</span>
+                          </div>
+                          <input
+                            className="inp storefile__num"
+                            type="number"
+                            min="0"
+                            step="1"
+                            inputMode="decimal"
+                            aria-label={f.label}
+                            placeholder="Not set"
+                            value={form[f.key]}
+                            onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))}
+                          />
+                        </div>
+                      ))}
+                      <ExpenseEditor
+                        storeId={data.storeId}
+                        lines={data.expenseLines}
+                        picked={picked}
+                        onPick={onPick}
+                      />
+                    </>
+                  )}
+                </Section>
+                {workings}
               </div>
-            ))}
-            <ExpenseEditor
-              storeId={data.storeId}
-              lines={data.expenseLines}
-              picked={picked}
-              onPick={onPick}
-            />
-          </>
-        )}
-      </Section>
+            ),
+          },
+          {
+            key: "fees",
+            label: "App fees",
+            content: (
+            <Section title="App fees" meta="percent of the price after discounts" data={loaded}>
+              {() => (
+                <>
+                  <p className="st-say">{worstRate(RATE_FIELDS.map((f) => ({ label: f.label, pct: numberOf(form[f.key]) })))}</p>
+                  {RATE_FIELDS.map((f) => (
+                    <div className="setrow st-fee" key={f.key}>
+                      <div className="tx">
+                        <b>{f.label}</b>
+                        <span>{data.observed[f.key]}</span>
+                      </div>
+                      <KeepBar pct={numberOf(form[f.key])} />
+                      {rateInput(f.key, f.label, f.required)}
+                    </div>
+                  ))}
+                </>
+              )}
+            </Section>
+            ),
+          },
+          {
+            key: "targets",
+            label: "Targets",
+            content: (
+            <Section title="Targets" data={loaded}>
+              {() => (
+                <>
+                  {/* Employer payroll tax: loaded onto Harri wages in every labor figure. */}
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Employer payroll tax</b>
+                      <span>Added to Harri wages. 7.65% is the federal share; add your California rates. Blank adds none.</span>
+                    </div>
+                    <input
+                      className="inp storefile__num"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      inputMode="decimal"
+                      aria-label="Employer payroll tax percent"
+                      placeholder="None"
+                      value={form.payrollTax}
+                      onChange={(e) => setForm((p) => ({ ...p, payrollTax: e.target.value }))}
+                    />
+                  </div>
+                  {/* `.setrow`, not `.editrow` — see the history of this row in git:
+                      borrowed `.editrow` once rendered its label and hint on one
+                      italic line over an unboxed number. */}
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Food-cost target</b>
+                      <span>The plan line on food-cost charts. Blank means no plan, not zero.</span>
+                    </div>
+                    <input
+                      className="inp storefile__num"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      inputMode="decimal"
+                      aria-label="Food cost target percent"
+                      placeholder="No plan"
+                      value={target}
+                      onChange={(e) => setTarget(e.target.value)}
+                    />
+                  </div>
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Labor target</b>
+                      <span>Labor as a percent of sales. The Labor page grades each day and store against it. Blank means no target, not zero.</span>
+                    </div>
+                    <input
+                      className="inp storefile__num"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      inputMode="decimal"
+                      aria-label="Labor target percent"
+                      placeholder="No target"
+                      value={laborTarget}
+                      onChange={(e) => setLaborTarget(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+            </Section>
+            ),
+          },
+          {
+            key: "store",
+            label: "Store",
+            content: (
+              <div className="st-tab">
+            <Section title="Store" data={loaded}>
+              {() => (
+                <>
+                  {/* Lifecycle: what the nightly model and every "trading" badge read. */}
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Stage</b>
+                      <span>Pre-open skips forecasts and syncs. Open is a trading store.</span>
+                    </div>
+                    <select
+                      className="fld"
+                      value={form.stage}
+                      aria-label="Lifecycle stage"
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, stage: e.target.value as StoreFileEditable["stage"] }))
+                      }
+                    >
+                      {STAGES.map((st) => (
+                        <option key={st.value} value={st.value}>
+                          {st.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-      <Section title="App commissions" meta={() => "percent of the price after discounts"} data={loaded}>
-        {() => (
-          <>
-            {RATE_FIELDS.map((f) => (
-              <div className="setrow" key={f.key}>
-                <div className="tx">
-                  <b>{f.label}</b>
-                  <span>{data.observed[f.key]}</span>
-                </div>
-                {rateInput(f.key, f.label, f.required)}
-              </div>
-            ))}
-          </>
-        )}
-      </Section>
+                  <ChecksPauseRow storeId={data.storeId} since={data.checksPausedSince} />
 
-      <Section title="Labor and targets" data={loaded}>
-        {() => (
-          <>
-            {/* Employer payroll tax: loaded onto Harri wages in every labor figure. */}
-            <div className="setrow">
-              <div className="tx">
-                <b>Employer payroll tax</b>
-                <span>Added to Harri wages. 7.65% is the federal share; add your California rates. Blank adds none.</span>
+                  {/* `P.storecosts` draws "Deactivate this store" and "Delete" side
+                      by side. In this codebase those are ONE operation:
+                      `deleteStore` sets `isActive: false` and touches nothing else.
+                      So one button, named for what actually happens. See
+                      `deactivateStore`. It is a row here, away from Save, so the
+                      two are never pressed for each other. */}
+                  <div className="setrow">
+                    <div className="tx">
+                      <b>Deactivate this store</b>
+                      <span>Hides it from every page. Its history stays.</span>
+                    </div>
+                    <button className="btn" type="button" disabled={saving} onClick={deactivate}>
+                      Deactivate
+                    </button>
+                  </div>
+                </>
+              )}
+            </Section>
+                {location}
               </div>
-              <input
-                className="inp storefile__num"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                inputMode="decimal"
-                aria-label="Employer payroll tax percent"
-                placeholder="None"
-                value={form.payrollTax}
-                onChange={(e) => setForm((p) => ({ ...p, payrollTax: e.target.value }))}
-              />
-            </div>
-            {/* `.setrow`, not `.editrow` — see the history of this row in git:
-                borrowed `.editrow` once rendered its label and hint on one
-                italic line over an unboxed number. */}
-            <div className="setrow">
-              <div className="tx">
-                <b>Food-cost target</b>
-                <span>The plan line on food-cost charts. Blank means no plan, not zero.</span>
-              </div>
-              <input
-                className="inp storefile__num"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                inputMode="decimal"
-                aria-label="Food cost target percent"
-                placeholder="No plan"
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              />
-            </div>
-            <div className="setrow">
-              <div className="tx">
-                <b>Labor target</b>
-                <span>Labor as a percent of sales. The Labor page grades each day and store against it. Blank means no target, not zero.</span>
-              </div>
-              <input
-                className="inp storefile__num"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                inputMode="decimal"
-                aria-label="Labor target percent"
-                placeholder="No target"
-                value={laborTarget}
-                onChange={(e) => setLaborTarget(e.target.value)}
-              />
-            </div>
-          </>
-        )}
-      </Section>
-
-      <Section title="Store" data={loaded}>
-        {() => (
-          <>
-            {/* Lifecycle: what the nightly model and every "trading" badge read. */}
-            <div className="setrow">
-              <div className="tx">
-                <b>Stage</b>
-                <span>Pre-open skips forecasts and syncs. Open is a trading store.</span>
-              </div>
-              <select
-                className="fld"
-                value={form.stage}
-                aria-label="Lifecycle stage"
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, stage: e.target.value as StoreFileEditable["stage"] }))
-                }
-              >
-                {STAGES.map((st) => (
-                  <option key={st.value} value={st.value}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <ChecksPauseRow storeId={data.storeId} since={data.checksPausedSince} />
-
-            {/* `P.storecosts` draws "Deactivate this store" and "Delete" side
-                by side. In this codebase those are ONE operation:
-                `deleteStore` sets `isActive: false` and touches nothing else.
-                So one button, named for what actually happens. See
-                `deactivateStore`. It is a row here, away from Save, so the
-                two are never pressed for each other. */}
-            <div className="setrow">
-              <div className="tx">
-                <b>Deactivate this store</b>
-                <span>Hides it from every page. Its history stays.</span>
-              </div>
-              <button className="btn" type="button" disabled={saving} onClick={deactivate}>
-                Deactivate
-              </button>
-            </div>
-          </>
-        )}
-      </Section>
+            ),
+          },
+        ]}
+      />
 
       <div className="btnrow storefile__save">
         <button aria-busy={saving || undefined} className="btn btn--primary" type="button" disabled={saving} onClick={save}>
@@ -463,7 +509,7 @@ function StoreFileForm({
 
       <Note live={said !== null} tone={said === null ? undefined : said.ok ? "good" : "bad"}>
         {said?.text ??
-          "Save changes keeps every cost, commission, payroll tax, target and stage above. Type 25 for 25%."}
+          "Saves every tab at once. Type 25 for 25%."}
       </Note>
     </>
   )
@@ -735,11 +781,8 @@ function ExpenseEditor({
 }
 
 /**
- * One store's file — `P.storecosts`, rebuilt after the 2026-11-11 design
- * review as the owner reads it:
- *
- *   strip -> monthly costs -> app commissions -> labor and targets -> store
- *   -> save -> folded "how this is worked out" (math, where it lands, place).
+ * One store's file: what it costs a month, then four tabs of inputs with one
+ * Save, and the working folded at the foot of the tab it explains.
  *
  * **No date control.** The prototype had one because the math panel prorates
  * fixed cost to a range. That panel is now a fold an owner opens on purpose,
@@ -785,64 +828,62 @@ export function CounterStoreFileClient({
     <>
       <PageHead
         title={title}
-        sub="Store file · the costs and rates only you can tell us. Every number here feeds the P&L."
+        sub="The costs and rates only you can tell us. Every number here feeds the P&L."
       />
 
       {/* `VIEWS.stores` — see `storesViewTabs` in `nav.ts`. */}
       <SubNav items={storesViewTabs("/dashboard/stores", storeId).map((t) => ({ ...t, href: surface(t.href) }))} label="Stores" />
 
       <Section bare title="The figures" data={sections.head} pending={pending}>
-        {(h) => (
-          <>
-            <Note lede>
-              {h.sub}
-            </Note>
-            <Strip cells={h.cells} />
-          </>
-        )}
+        {(h) => <StoreFileTop data={h} />}
       </Section>
 
       <Section bare title="Your inputs" data={sections.editable} pending={pending}>
         {(e) => (
-          <StoreFileForm data={e} picked={pickedExpense} onPick={setPickedExpense} />
+          <StoreFileForm
+            data={e}
+            picked={pickedExpense}
+            onPick={setPickedExpense}
+            workings={
+              <>
+                <Section
+                  title="How this is worked out"
+                  meta={(m) => m.meta}
+                  data={sections.math}
+                  pending={pending}
+                  fold="closed"
+                >
+                  {(m) => (
+                    <>
+                      <MathLines rows={m.rows} />
+                      <Note>{m.note}</Note>
+                    </>
+                  )}
+                </Section>
+                <Section
+                  title="Where each input lands"
+                  meta="on the P&L"
+                  data={sections.lands}
+                  pending={pending}
+                  fold="closed"
+                >
+                  {(rows) => <Kv rows={rows} />}
+                </Section>
+              </>
+            }
+            location={
+              <Section
+                title="Location"
+                meta={(i) => i.placeMeta}
+                data={sections.inputs}
+                pending={pending}
+                fold="closed"
+              >
+                {(i) => <Kv rows={i.place} />}
+              </Section>
+            }
+          />
         )}
-      </Section>
-
-      <Section
-        title="How this is worked out"
-        meta={(m) => m.meta}
-        data={sections.math}
-        pending={pending}
-        fold="closed"
-      >
-        {(m) => (
-          <>
-            <MathLines rows={m.rows} />
-            <Note>
-              {m.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Where each input lands"
-        meta={() => "on the P&L"}
-        data={sections.lands}
-        pending={pending}
-        fold="closed"
-      >
-        {(rows) => <Kv rows={rows} />}
-      </Section>
-
-      <Section
-        title="Location"
-        meta={(i) => i.placeMeta}
-        data={sections.inputs}
-        pending={pending}
-        fold="closed"
-      >
-        {(i) => <Kv rows={i.place} />}
       </Section>
     </>
   )

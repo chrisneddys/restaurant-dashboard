@@ -165,8 +165,8 @@
 /* ---- invoice-to-plate map: wide on a desk, tall in a narrow block ---- */
 .ig-flow{container:ig-flow/inline-size;min-width:0}
 .ig-flow svg{display:block;width:100%;height:auto;overflow:visible}
-.ig-flow__tall{display:none}
-@container ig-flow (max-width:560px){.ig-flow__wide{display:none}.ig-flow svg.ig-flow__tall{display:block;max-width:360px;margin:0 auto}}
+.ig-flow svg.ig-flow__tall{display:none}
+@container ig-flow (max-width:560px){.ig-flow svg.ig-flow__wide{display:none}.ig-flow svg.ig-flow__tall{display:block;max-width:360px;margin:0 auto}}
 .ig-flow__pipe{fill:none;stroke:var(--line-strong);stroke-width:2}
 .ig-flow__box{fill:var(--surface);stroke:var(--line);stroke-width:1}
 .ig-flow__hub{fill:var(--accent-wash);stroke:var(--accent);stroke-width:1.2}

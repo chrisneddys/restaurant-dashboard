@@ -6,7 +6,8 @@ import dynamic from "next/dynamic"
 // page under it does not jump when it lands (2026-11-23).
 import { LoadingBlock } from "@/components/counter/surface/loading-block"
 import { Section } from "@/components/counter"
-import { BarRows, Card, ChartKey, StoreCard, StoreCardGrid, Tabs } from "@/components/counter/ui"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
+import { BarRows, Button, ButtonRow, Card, ChartKey, StoreCard, StoreCardGrid, Tabs } from "@/components/counter/ui"
 import type { LaborSections, LaborWeekStrip, LaborWeekTable } from "@/lib/counter/adapters/labor"
 import type { SectionData } from "@/lib/counter/section-data"
 import { LaborDecision, LaborFigures } from "./labor-figures-ui"
@@ -31,12 +32,18 @@ export function LaborDetailView({
   s,
   onStore,
   show,
+  phone = false,
 }: {
+  /** The phone stops the days at the last seven, with a button for the rest. */
+  phone?: boolean
   s: LaborSummary
   onStore?: (storeId: string) => void
   show?: "days" | "stores"
 }) {
   const days = show !== "stores"
+  const [allDays, setAllDays] = useState(false)
+  const short = phone && s.days.length > 8
+  const shownDays = short && !allDays ? s.days.slice(-7) : s.days
   const rest = show !== "days"
   return (
     <div className="cu-stack">
@@ -52,7 +59,7 @@ export function LaborDetailView({
           <BarRows
             cells
             mark={s.dayMark}
-            rows={s.days.map((d) => ({
+            rows={shownDays.map((d) => ({
               key: d.key,
               title: d.dow,
               sub: d.date,
@@ -64,6 +71,11 @@ export function LaborDetailView({
               ariaLabel: d.aria,
             }))}
           />
+          {short ? (
+            <ButtonRow>
+              <Button onClick={() => setAllDays((v) => !v)}>{allDays ? "Show fewer" : `Show all ${s.days.length} days`}</Button>
+            </ButtonRow>
+          ) : null}
           {s.dayNote ? <p className="cu-note">{s.dayNote}</p> : null}
         </Card>
       ) : null}
@@ -173,7 +185,7 @@ export function LaborDetail({
   const store = !onStore
   const here = store ? " at this store" : ""
   return (
-    <>
+    <MoneyPage>
       <Tabs
         label="Labor views"
         active={tab}
@@ -191,11 +203,11 @@ export function LaborDetail({
         <>
           {lead}
           <Section bare title="Each day" data={sections.summary} pending={pending}>
-            {(d) => <LaborDetailView s={d} show="days" />}
+            {(d) => <LaborDetailView s={d} show="days" phone={phone} />}
           </Section>
           {sections.headline ? (
             <Section bare title="The figures" data={sections.headline} pending={pending}>
-              {(h) => <LaborFigures h={h} store={store} phone={phone} />}
+              {(h) => <LaborFigures h={h} />}
             </Section>
           ) : null}
           {sections.decision ? (
@@ -318,6 +330,6 @@ export function LaborDetail({
           )}
         </>
       ) : null}
-    </>
+    </MoneyPage>
   )
 }

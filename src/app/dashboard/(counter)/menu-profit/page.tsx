@@ -47,11 +47,14 @@ export default async function MenuProfitPage({
   const stores = await getOverviewStores()
 
   return (
-    <CounterMenuProfitClient
-      params={params.toString()}
-      stores={stores}
-      today={today}
-      sections={sections}
-    />
+    <>
+      <CounterMenuProfitClient
+        params={params.toString()}
+        stores={stores}
+        today={today}
+        sections={sections}
+      />
+      <span hidden data-perf-ready="/dashboard/menu-profit" />
+    </>
   )
 }

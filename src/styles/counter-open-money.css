@@ -1,1 +1,276 @@
-/* The open look, money pages. See counter-open.css for the rules. */
+/*
+ * The open look, money pages (Overview, Needs you, The week ahead, Orders,
+ * Sales, P&L, Food cost, Labor). See counter-open.css for the rules.
+ *
+ * Everything is scoped by `.mny` (MoneyPage in money-ui.tsx), so the older
+ * blocks it opens up (`.strip`, `.headline`, `.stcard`, `.wk`) look the same
+ * as before on pages other sections own.
+ */
+.mny { display: contents }
+
+/* ---- Rows: the chat's "right now" list ---- */
+.mny-rows { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line) }
+.mny-row {
+  display: flex; align-items: center; gap: 16px; width: 100%; min-height: 64px; padding: 12px 0;
+  border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+  transition: background-color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring);
+}
+.mny-row__v { flex: none; min-width: 104px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.mny-row__t { flex: 1; min-width: 0; display: grid; gap: 2px }
+.mny-row__t b { font-size: 16px; font-weight: 650; line-height: 1.3 }
+.mny-row__t span { font-size: var(--t-cap); line-height: 1.4; color: var(--ink-2) }
+.mny-row__end { flex: none; font-size: var(--t-body); font-variant-numeric: tabular-nums; color: var(--ink-2) }
+.mny-row--bad .mny-row__end { font-weight: 600; color: var(--accent) }
+.mny-row__go { flex: none; font-size: 20px; line-height: 1; color: var(--ink-3); transition: transform var(--ct-dur-quick) var(--ct-ease) }
+.mny-row:active { transform: scale(var(--ct-press-row)); background: var(--sunk) }
+.mny-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm) }
+@media (hover:hover){ .mny-row:hover { background: var(--sunk) } .mny-row:hover .mny-row__go { transform: translateX(3px) } }
+.ct-phone .mny-row { gap: 10px }
+.ct-phone .mny-row__v { min-width: 68px; font-size: 18px }
+.ct-phone .mny-row__end { font-size: var(--t-cap); white-space: nowrap; text-align: right }
+
+/* Label and amount lines */
+.mny-facts { display: grid; margin: 0; border-top: 1px solid var(--line) }
+.mny-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line) }
+.mny-facts dt { font-size: 16px; font-weight: 600 }
+.mny-facts dt small { display: block; margin-top: 2px; font-size: var(--t-cap); font-weight: 400; color: var(--ink-2) }
+.mny-facts dd { flex: none; margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.mny-facts dd.is-bad { color: var(--bad) }
+
+/* ---- Panels and the answer ---- */
+.mny .cu-pagetabs, .mny .cu-pagetabs__panel { gap: 28px }
+.mny .cu-pagetabs__panel { gap: var(--gap-block) }
+.mny :is(.cu-weeks, .cu-card) { min-width: 0 }
+/* Figures sit side by side on one line: labels level, big figures level. */
+@container (min-width:520.02px) {
+  .mny .cu-bigs__in { grid-auto-columns: auto; justify-content: start; align-items: start; gap: 24px 60px }
+  .mny .cu-bigs__in > .cu-big { grid-template-rows: auto 64px auto }
+  .mny .cu-big__value { align-self: end; white-space: nowrap }
+  .mny .cu-big__vs { max-width: 32ch }
+}
+.mny .cu-big__sub { white-space: nowrap }
+
+/* ---- Leftover inner padding from the old boxes ---- */
+.mny .cu-needs > summary, .mny .cu-needs__g { padding-inline: 0 }
+.mny .cu-needs { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.mny .cu-needs > summary { padding-block: 16px; font-size: 16px; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.mny .cu-needs > summary:active { transform: scale(var(--ct-press-row)) }
+.mny .cu-needs__what { font-size: 16px }
+.mny .cu-bar { padding-inline: 0 }
+.mny .cu-bars__in { gap: 10px }
+.mny .filters { padding: 0 0 12px; border: 0; background: none }
+.mny .ct-note--flush { padding-inline: 0 }
+.mny :is(.askbar, .masksheet) { padding: 0; border: 0; background: none }
+.mny .masksheet .row { min-height: 44px }
+.mny .masksheet .row .ph { font-size: 16px; color: var(--ink) }
+.mny .masksheet .row svg { color: var(--ink-2) }
+.mny .sug { padding: 9px 15px; background: none; border-color: var(--line) }
+.mny .askmini { padding-inline: 0 }
+.mny .btn--quiet { padding-inline: 0 }
+.mny .sec-fold-bare > summary { padding-inline: 0; min-height: 44px }
+
+/* A phone row is two lines, not a card: the 14px the desk cells carry goes. */
+@container (max-width:520px) {
+  .mny .cu-rows__t td { padding: 0 }
+  .mny .cu-rows__t td[data-slot="detail"] { text-align: left }
+  .mny .cu-rows__t tr { gap: 3px 12px }
+  .mny .cu-stores__in > .cu-store { padding-bottom: 0 }
+}
+.ct-phone .mny .cu-stores__in { row-gap: 20px }
+
+/* ---- Section heads ---- */
+.mny .sec__head h3 { margin-right: auto }
+.mny .sec__head .k { min-width: 0; text-wrap: balance }
+.mny .split .sec__head, .mny .tri .sec__head { flex-wrap: nowrap; min-height: 52px }
+.mny .split .sec__head :is(h3, .askmini), .mny .tri .sec__head .askmini { flex: none; white-space: nowrap }
+.mny .split .sec__head .k, .mny .tri .sec__head .k { flex: 0 1 auto; text-align: right }
+.mny :is(.split, .tri) { gap: 44px 48px }
+.mny .split > *, .mny .tri > * { min-width: 0 }
+.ct-phone .mny .askmini { min-height: 32px }
+
+/* ---- The status line on Overview ---- */
+.mny .dispatch { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none }
+.mny .dispatch .spacer { flex: none; width: 6px }
+.mny .dispatch .go { border: 0; font-size: var(--t-body); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--ink) }
+
+/* ---- Store columns ---- */
+.mny .cu-store__figs { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 10px 16px }
+.mny .cu-store__k, .mny .cu-store__v { white-space: nowrap }
+.mny .cu-store__v { font-size: 20px; letter-spacing: -.02em }
+
+/* ---- Where sales came from ---- */
+.mny .chan__cap { align-items: baseline; padding-bottom: 12px; border-bottom-color: var(--line) }
+.mny .chan__cap > span:first-child { font-size: var(--t-lg); font-weight: 700; letter-spacing: -.02em; color: var(--ink) }
+.mny .stores .chan__cap > span:first-child, .ct-phone .mny .lpanel .chan__cap > span:first-child { font-size: 16px; letter-spacing: -.01em }
+.mny .chan__row { grid-template-columns: 118px minmax(40px, 1fr) 84px; padding: 14px 0; row-gap: 5px }
+.mny .chan__row > b { font-size: 17px; font-variant-numeric: tabular-nums }
+.mny .chan__row .chip { font-size: 16px; font-weight: 600 }
+.mny .chan__foot { border-top: 0; padding-top: 0 }
+.ct-phone .mny .chan__row { grid-template-columns: 104px minmax(20px, 1fr) 68px }
+
+/* ---- Strips: small boxes become open columns ---- */
+.mny .strip { background: none; overflow: visible; gap: 26px 0 }
+.mny .strip > div { min-width: 0; align-content: start; gap: 4px; padding: 2px 22px; border: 0; border-left: 1px solid var(--line); background: none; box-shadow: none }
+.mny .strip > div:first-child, .mny .strip[data-n="6"] > div:nth-child(3n+1) { padding-left: 0; border-left: 0 }
+.mny .strip .v { font-size: 30px; font-weight: 700; letter-spacing: -.03em }
+.mny :is(.strip, .mstrip) .band { white-space: normal; line-height: 1.4 }
+.mny .strip[data-n="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.mny .strip--fit > div { flex: 0 1 auto; padding-inline: 32px }
+.mny .strip :is(.k, .d) { line-height: 1.4 }
+.mny :is(.strip, .mstrip, .headline) .d.is-flat { color: var(--ink-2) }
+.mny :is(.blt__tick, .blt__now) { box-shadow: 0 0 0 2px var(--paper) }
+.mny .mstrip { background: none; column-gap: 24px }
+.mny .mstrip > div { align-content: start }
+.mny .mstrip .v { font-size: 26px; font-weight: 700 }
+
+.mny .headline { padding: 0; border: 0; background: none; gap: 40px; align-items: start }
+.mny .headline .v { font-size: 56px; font-weight: 700; letter-spacing: -.045em }
+.mny .headline .fig--co { padding-left: 40px }
+.mny .headline .fig--co .v { margin-top: 16px; font-size: 40px }
+.mny .headline .say { padding-left: 40px }
+.mny .headline .fig { gap: 6px }
+
+.mny .moving { border: 0; border-radius: 0; background: none }
+.mny .moving > div { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: 13px 0; border: 0; border-block: 1px solid var(--line) }
+.mny .moving .k { font-size: 16px; font-weight: 600; color: var(--ink) }
+.mny .moving .v { grid-column: 2; grid-row: 1; font-size: 21px }
+.mny .moving .n { grid-column: 1 / -1 }
+
+/* ---- Drawers, store cards ---- */
+.mny .drill, .mny .drill--wide { padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none }
+.mny .drill__t { min-height: 48px; font-size: var(--t-body); color: var(--ink) }
+.mny .drill__t[aria-expanded="true"] { color: var(--ink) }
+.mny .stores { gap: 28px 0 }
+.mny .stcard { padding: 4px 26px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.mny .stcard:first-child { padding-left: 0; border-left: 0 }
+.mny .stcard[aria-expanded="true"] { border-color: var(--line); background: none }
+@media (hover:hover){ .mny .stcard:hover { border-color: var(--line); background: none } }
+.mny .stcard:active { transform: scale(var(--ct-press-row)) }
+.mny .stcard__h b { font-size: var(--t-lg); font-weight: 700; letter-spacing: -.02em }
+.mny .stcard[aria-expanded="true"] .car { color: var(--ink) }
+.mny .stcard:not([aria-expanded="true"]) .stcard__h b { color: var(--ink-2) }
+.mny .stcard .v { font-size: 30px; font-weight: 700 }
+.mny .stores > .ldrawer { border: 0; border-radius: 0; background: none }
+.mny .stores .lpanel { padding: 0 }
+
+/* ---- Lists of things to do ---- */
+.mny .qitem { grid-template-columns: 84px minmax(0, 1fr); gap: 16px; padding-block: 16px }
+.mny .qitem .lead { font-size: 21px; text-align: left }
+.mny .qitem b { font-size: 16px }
+.mny .qitem p b { font-size: inherit }
+.mny .qitem .do { color: var(--ink); border-bottom-color: var(--line-strong) }
+.mny :is(.linkact) { color: var(--ink) }
+.mny .mlist { border-top: 0 }
+.mny .mli { min-height: 60px; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.mny .mli.is-link:active { transform: scale(var(--ct-press-row)); background: var(--sunk) }
+.mny .mli b { font-size: 16px }
+.mny .mli .rt { font-size: 17px }
+.mny .sec__body:has(> .mlist:first-child) { padding-top: 0 }
+
+/* ---- Filters: quiet pills, the picked ones filled ---- */
+.mny .search { min-height: 40px; padding-inline: 16px; border-color: var(--line); border-radius: 999px }
+.mny .tog { min-height: 36px; padding-inline: 14px; border-color: var(--line); background: none }
+.mny .tog[aria-pressed="true"] { border-color: transparent; background: var(--sunk); color: var(--ink); font-weight: 650 }
+.mny .tog:active { transform: scale(var(--ct-press)) }
+.mny .filters > .k { font-size: var(--t-cap); color: var(--ink-3) }
+
+/* ---- Tables and charts ---- */
+@media (hover:hover){ .mny .tbl tbody tr:is([data-goto], [role="link"], .is-link):hover { background: var(--sunk) } }
+.mny .axis { gap: 6px; overflow: hidden }
+.mny .axis:has(> :nth-child(15)) > :not(:nth-child(5n+1)) { display: none }
+.mny .axis > span { white-space: nowrap }
+.mny .ch svg .chbar[fill="var(--ink)"] { fill: var(--ink-2) }
+.mny p.mono { margin-top: 12px; font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none; color: var(--ink-2); line-height: 1.5 }
+.mny .cu-note { max-width: 76ch }
+.mny .cu-cmp__pick select { min-height: 40px; padding-inline: 14px; border-color: var(--line); border-radius: 999px }
+
+/* The day picker and the days worked */
+.mny .wk { gap: 4px; border: 0; border-radius: 0; background: none; overflow: visible }
+.mny .wkd { padding: 14px 12px; border-radius: var(--r); background: none }
+.mny .wkd:is(.is-sel, .is-today) { outline: 0; background: var(--sunk); box-shadow: none }
+.mny .wkd .fv { font-size: var(--t-lg); font-weight: 700 }
+@media (hover:hover){ .mny button.wkd:hover { background: var(--sunk) } }
+.mny button.wkd:active { transform: scale(var(--ct-press)) }
+
+/* P&L day list */
+.mny .pl-dchart { padding-inline: 0 }
+.mny .pl-day { padding-inline: 0 }
+.mny .pl-day[aria-expanded="true"], .mny .pl-detail { background: none }
+.mny .pl-detail { padding-inline: 0 }
+.mny .pl-bar { border-radius: 10px 10px 3px 3px }
+.mny .pl-dollar { height: 44px; border-radius: 14px }
+.mny .pl-legend { gap: 24px; margin-top: 20px }
+.mny .pl-lg__v { font-size: 26px; letter-spacing: -.03em }
+
+@media (max-width: 900px) {
+  .mny .strip, .mny .strip[data-n] { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .mny .strip > div:nth-child(odd) { padding-left: 0; border-left: 0 }
+  .mny .headline .fig--co, .mny .headline .say { padding-left: 0 }
+  .mny .stcard { padding-inline: 0; border-left: 0 }
+  .mny .strip.strip--fit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px }
+  .mny .strip.strip--fit > div { padding-inline: 0; border: 0 }
+}
+
+/* Small spacing: a closed fold keeps no gap, a "Show all" stands off its list,
+   and fourteen day cells get room for "h". */
+.mny .cu-needs:not([open]) {
+  gap: 0;
+}
+.mny .mny-more {
+  margin-top: 14px;
+}
+.mny .cu-bars--cells .cu-bars__in {
+  column-gap: 18px;
+  row-gap: 24px;
+}
+
+/* The shared "Not available yet" line, in the page's own type. */
+.mny .font-ct-mono.uppercase {
+  font-family: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mny .mlist + .msec__body > .mbtn {
+  margin-top: 14px;
+}
+
+/* A narrow desk (laptop with the side bar open): figures keep their own width
+   and drop to a new line rather than print over each other. */
+@container (min-width: 521px) {
+  .mny .cu-bigs__in {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .mny .cu-bigs__in > .cu-big {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+}
+@container (min-width: 521px) and (max-width: 860px) {
+  .mny .cu-bigs__in {
+    gap: 20px 36px;
+  }
+  .mny .cu-bigs__in > .cu-big:first-child .cu-big__value {
+    font-size: 52px;
+  }
+  .mny .cu-bigs__in > .cu-big:not(:first-child) .cu-big__value {
+    font-size: 32px;
+  }
+  .mny .cu-big__vs {
+    max-width: 24ch;
+  }
+}
+.mny .cu-store__name {
+  white-space: nowrap;
+}
+.mny .cu-store__top {
+  flex-wrap: wrap;
+}
+@media (max-width: 1240px) {
+  .mny .pl-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}

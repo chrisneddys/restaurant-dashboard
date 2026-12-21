@@ -6,7 +6,7 @@ import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CellView, HistoryData, HistorySections } from "@/lib/counter/adapters/checks"
 import { CheckDetail, PhoneView } from "@/app/dashboard/(counter)/checks/checks-plain-ui"
-import { ChecksHead, Glyph, StorePicker } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { ChecksHead, Glyph } from "@/app/dashboard/(counter)/checks/checks-ui"
 import { useUrlFlag } from "@/components/counter/keep/use-url-param"
 import { Answer } from "@/components/counter/ui"
 
@@ -22,7 +22,7 @@ export function ChecksHistoryPhone({ sections }: { sections: SectionSources<Hist
   return (
     <>
       <ChecksHead sub="Every check, by day" />
-      <Section title="History" meta={(d) => `Last ${d.range} days`} data={sections.history} pending={pending} pad={false}>
+      <Section bare title="History" data={sections.history} pending={pending}>
         {(d) => <Days data={d} />}
       </Section>
     </>
@@ -30,6 +30,12 @@ export function ChecksHistoryPhone({ sections }: { sections: SectionSources<Hist
 }
 
 const RANGES = [7, 14, 30] as const
+/** Six checks a day: three days fill the screen, the rest are one press away. */
+const TOP_DAYS = 3
+
+/** "2026-12-20" as "Sunday, Dec 20". Read at noon UTC, so no timezone moves the day. */
+const dayName = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })
 
 type Entry = { key: string; store: string; label: string; cell: CellView }
 
@@ -39,6 +45,7 @@ function Days({ data }: { data: HistoryData }) {
   const [onlyMisses, setOnlyMisses] = useUrlFlag("misses")
   // The key, not the entry: a photo sent back refreshes the data, and the
   // open check should show it.
+  const [allDays, setAllDays] = useState(false)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const setRange = (r: number) => {
     const q = new URLSearchParams()
@@ -60,9 +67,6 @@ function Days({ data }: { data: HistoryData }) {
   return (
     <div className="ckp-hist">
       <Answer>{data.sentence}</Answer>
-      <div className="ckp-scroll">
-        <StorePicker stores={data.stores} current={data.storeId} path="/dashboard/checks/history" allLabel="All stores" extra={`range=${data.range}`} />
-      </div>
       <div className="ck-spread">
         <div className="seg" role="group" aria-label="Range">
           {RANGES.map((r) => (
@@ -79,13 +83,13 @@ function Days({ data }: { data: HistoryData }) {
       {shown.length === 0 && (
         <p className="ck-meta">{onlyMisses ? `Nothing went wrong in the last ${data.range} days.` : "No check was due."}</p>
       )}
-      {shown.map((d) => (
+      {(allDays ? shown : shown.slice(0, TOP_DAYS)).map((d) => (
         <div key={d.day} className="ckp-day">
           <div className="ckp-day__head">
-            <b>
-              {d.top} {d.bottom}
-            </b>
-            <span className="ck-meta">{d.misses === 0 ? "All done" : `${d.misses} went wrong`}</span>
+            <b>{dayName(d.day)}</b>
+            <span className="ck-meta">
+              {d.misses > 0 ? `${d.misses} went wrong` : d.entries.some((e) => e.cell.live) ? "Still open" : "All done"}
+            </span>
           </div>
           <ul>
             {d.entries.map((e) => (
@@ -110,6 +114,11 @@ function Days({ data }: { data: HistoryData }) {
           </ul>
         </div>
       ))}
+      {!allDays && shown.length > TOP_DAYS && (
+        <button type="button" className="btn ck-rep__all" onClick={() => setAllDays(true)}>
+          Show all {shown.length} days
+        </button>
+      )}
       {data.topFlags.length > 0 && (
         <details className="ckp-more">
           <summary>Most flagged · {data.range} days</summary>

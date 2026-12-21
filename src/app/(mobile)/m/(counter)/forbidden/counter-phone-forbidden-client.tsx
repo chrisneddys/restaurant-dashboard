@@ -13,7 +13,7 @@ import Link from "next/link"
 export function CounterPhoneForbiddenClient({ roleLabel }: { roleLabel: string }) {
   return (
     <>
-      <div className="empty" style={{ padding: "40px 12px" }}>
+      <div className="empty">
         <span className="t">Not yours to open</span>
         <span className="s">
           Monitoring is developer-only. Your account is

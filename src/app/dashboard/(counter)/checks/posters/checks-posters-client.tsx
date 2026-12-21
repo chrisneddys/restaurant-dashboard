@@ -40,12 +40,6 @@ export function ChecksPostersClient({ sections }: { sections: SectionSources<Pos
   return (
     <>
       <ChecksHead sub="Text crew the link, print the poster, and choose who gets each check by email" />
-      <Section title="Check emails" data={sections.posters} pending={pending}>
-        {(d) => <ReportEmails emails={d.reportEmails} ready={d.emailReady} />}
-      </Section>
-      <Section title="Check photos" data={sections.posters} pending={pending}>
-        {(d) => <PhotoKeep days={d.photoKeepDays} />}
-      </Section>
       <Section title="Links & QR posters" meta={(d) => `${d.stores.length} stores`} data={sections.posters} pending={pending}>
         {(d) => (
           <>
@@ -65,6 +59,12 @@ export function ChecksPostersClient({ sections }: { sections: SectionSources<Pos
             )}
           </>
         )}
+      </Section>
+      <Section title="Check emails" data={sections.posters} pending={pending}>
+        {(d) => <ReportEmails emails={d.reportEmails} ready={d.emailReady} />}
+      </Section>
+      <Section title="Check photos" data={sections.posters} pending={pending}>
+        {(d) => <PhotoKeep days={d.photoKeepDays} />}
       </Section>
     </>
   )
@@ -144,7 +144,7 @@ function PosterCard({ store, onPrint }: { store: PosterStore; onPrint: () => voi
     <div className="ck-poster-card">
       <Poster store={store} className={bowlby.variable} />
       <div className="ck-row">
-        <button type="button" className="btn btn--primary" onClick={onPrint}>
+        <button type="button" className="btn" onClick={onPrint}>
           Print poster
         </button>
         <button {...actMarks(stateOf("copy"))} type="button" className="btn" onClick={copy}>
@@ -206,15 +206,15 @@ function ReportEmails({ emails, ready }: { emails: string[]; ready: boolean }) {
         <input className="ck-input" type="text" inputMode="email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       <div className="ck-row">
-        <button {...actMarks(stateOf("save"))} type="button" className="btn btn--primary" disabled={busy || text === emails.join(", ")} onClick={save}>
+        <button {...actMarks(stateOf("save"))} type="button" className="btn" disabled={busy || text === emails.join(", ")} onClick={save}>
           Save
         </button>
         <OutcomeLine outcome={outcome} />
       </div>
       {!ready && (
         <span className="ck-meta ck-tone-warn">
-          Email isn&apos;t switched on for the dashboard yet: RESEND_API_KEY and CHECKS_EMAIL_FROM need setting in Vercel.
-          Until then nothing is sent.
+          Email isn&apos;t switched on for the dashboard yet, so nothing is sent. Whoever looks after the dashboard needs to
+          add the email sender.
         </span>
       )}
     </div>
@@ -256,7 +256,7 @@ function PhotoKeep({ days }: { days: number | null }) {
         />
       </label>
       <div className="ck-row">
-        <button {...actMarks(stateOf("save"))} type="button" className="btn btn--primary" disabled={busy || text.trim() === saved} onClick={save}>
+        <button {...actMarks(stateOf("save"))} type="button" className="btn" disabled={busy || text.trim() === saved} onClick={save}>
           Save
         </button>
         <OutcomeLine outcome={outcome} />

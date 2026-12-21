@@ -147,7 +147,7 @@ function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: strin
           key={page.href}
           href={scope ? `${page.href}?${scope}` : page.href}
           className="rail__page"
-          aria-current={isCurrentPage(page, pages, pathname) ? "page" : undefined}
+          aria-current={isCurrentPage(page, pages, pathname) ? "true" : undefined}
         >
           {page.label}
         </IntentLink>

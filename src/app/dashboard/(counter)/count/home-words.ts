@@ -61,7 +61,7 @@ export function homeHead(cards: ReadonlyArray<HomeCard>): HomeHead {
         ? adds.length === 1 ? `${done[0].store.name} adds up on its latest week` : `${done[0].store.name} does not add up on its latest week`
         : adds.length === done.length
           ? `Every store adds up on its latest week`
-          : `${say(adds.length)} of ${say(done.length).toLowerCase()} stores add up on their latest week`
+          : `${adds.length === 0 ? "None" : say(adds.length)} of ${say(done.length).toLowerCase()} stores add up on their latest week`
   const missing = done
     .filter((c) => weekOf(c).tally.missing > 0)
     .sort((a, b) => weekOf(b).tally.missing - weekOf(a).tally.missing || (weekOf(b).tally.missingALotDollars ?? 0) - (weekOf(a).tally.missingALotDollars ?? 0))

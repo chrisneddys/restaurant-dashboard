@@ -13,7 +13,7 @@ import Link from "next/link"
 export function CounterPhoneNotFoundClient() {
   return (
     <>
-      <div className="empty" style={{ padding: "44px 12px" }}>
+      <div className="empty">
         <span className="t">Nothing here</span>
         <span className="s">The link may be old, or the record deleted.</span>
       </div>

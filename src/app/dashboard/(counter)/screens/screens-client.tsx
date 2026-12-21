@@ -4,7 +4,6 @@ import { createContext, startTransition, useContext, useEffect, useOptimistic, u
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHead, Section, usePageChrome } from "@/components/counter"
 import { Answer, BigNumber, Button, ButtonRow, PageTabs, Status, useAct, type StatusTone } from "@/components/counter/ui"
-import { useUrlParam } from "@/components/counter/keep/use-url-param"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MediaRow, ScreenRow, ScreensData, ScreensSections, SlideRow } from "@/lib/counter/adapters/screens"
 import { deleteMedia, identifyScreens, setPictures } from "@/lib/counter/actions/screens"
@@ -106,8 +105,10 @@ const one = (mediaId: string): SlideRow[] => [{ mediaId, seconds: SLIDE_SECONDS_
 function Body({ data: saved }: { data: ScreensData }) {
   const router = useRouter()
   const [data, showNow] = useOptimistic(saved, applyChanges)
-  const [storeParam, setStore] = useUrlParam("store", ALL)
-  const pairCode = useSearchParams().get("pair") ?? ""
+  const search = useSearchParams()
+  // The shell's store picker writes `?store=`; every store's TVs are already here.
+  const storeParam = search.get("store") ?? ALL
+  const pairCode = search.get("pair") ?? ""
   // A scanned code opens the form once; it leaves the URL at once, so a reload or Back does not reopen it.
   const [scanned] = useState(pairCode)
   const [adding, setAdding] = useState(Boolean(pairCode))
@@ -241,19 +242,6 @@ function Body({ data: saved }: { data: ScreensData }) {
 
   return (
     <div className="sc">
-      {data.stores.length > 1 ? (
-        <div className="sc-ws" role="group" aria-label="Store">
-          <button type="button" className="sc-chip" aria-pressed={view === ALL} onClick={() => setStore(ALL)}>
-            All {data.stores.length} stores
-          </button>
-          {data.stores.map((s) => (
-            <button key={s.id} type="button" className="sc-chip" aria-pressed={view === s.id} onClick={() => setStore(s.id)}>
-              {s.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       <PageTabs
         label="Screens views"
         tabs={[

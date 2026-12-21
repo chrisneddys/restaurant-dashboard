@@ -30,6 +30,27 @@ desktop, four mobile), the `m/[...notFound]` catch-all and `m/login` — see
 Don't mistake any of that for the old design still being live: none of those
 pages render it.
 
+
+## The open look (owner, 2026-12-21)
+
+The phone Ask page's style is the style of every page, desk and phone. It lives
+in `src/styles/counter-open*.css`, loaded after the older sheets.
+
+- **No boxes.** Blocks sit on the paper, parted by space and hairlines. Only
+  things that float (the sidebar, the bottom bars, menus, sheets) get a
+  surface, round corners and a soft shadow.
+- **Order on a page:** a 40px title, one plain sentence, one or two very big
+  figures, then open rows (photo or coloured figure, bold label over a grey
+  line, amount at the right). Everything starts on the same left edge.
+- **Desk sidebar** is the phone's floating bar stood on its side. A section's
+  own pages open under it (`RAIL_PAGES` in `nav.ts`); the phone shows them as a
+  word row with a yellow dot. Pill tabs are only for parts of one page.
+- **Ask** is the pill at the foot of every desk page (`AskPill`). The panel
+  grows up out of it.
+- **No typewriter captions and no capitals.** Mono is for codes only, and for
+  the Ask page's own list captions.
+- Where this section and an older one below differ, this one wins.
+
 ## Type
 
 Two tiers, three faces on Counter pages — four are loaded overall. This is

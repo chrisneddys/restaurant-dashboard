@@ -9,7 +9,7 @@ export default function Loading() {
   return (
     <>
       <CountHead title="Sizes & list" sub="Loading" />
-      <Section title="Sizes & list" data={loading()}>
+      <Section title="On the list" data={loading()}>
         {() => null}
       </Section>
     </>

@@ -112,16 +112,10 @@ describe("AppShell", () => {
     expect(heading.id).not.toBe("")
   })
 
-  it("names the aggregate in the breadcrumb when a store list exists but none is picked", () => {
+  it("names the page in the sidebar, not in a trail, on a top-level page", () => {
     const { container } = shell({ stores })
-    expect((container.querySelector(".crumbs") as HTMLElement).textContent).toBe(
-      "All stores/Overview",
-    )
-  })
-
-  it("starts the trail at the page on a shell with no stores at all", () => {
-    const { container } = shell()
-    expect((container.querySelector(".crumbs") as HTMLElement).textContent).toBe("Overview")
+    expect(container.querySelector(".crumbs")).toBeNull()
+    expect(container.querySelector('.rail [aria-current="page"]')?.textContent).toContain("Overview")
   })
 
   it("gives the content column a floor of zero, so 390px does not scroll the document sideways", () => {
@@ -130,7 +124,7 @@ describe("AppShell", () => {
     // the viewport. Measured in a real browser at 390 before this.
     const { container } = shell()
     const root = container.firstElementChild as HTMLElement
-    expect(root.className).toContain("grid-cols-[212px_minmax(0,1fr)]")
+    expect(root.className).toContain("grid-cols-[256px_minmax(0,1fr)]")
     // And the row, for the same reason vertically: with only an implicit
     // `auto` row the rail grew past `h-dvh` instead of scrolling inside it.
     expect(root.className).toContain("grid-rows-[minmax(0,1fr)]")

@@ -32,6 +32,7 @@ import { decideProposal, proposeMatches } from "@/lib/counter/actions/proposal"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   CatalogProposals, CatalogList, MenuCatalogSections } from "@/lib/counter/adapters/menu-catalog"
+import { withPhotos } from "../../ingredients/food-rows"
 
 /**
  * The menu catalog, composed from `P.catalog.desk()`
@@ -529,7 +530,7 @@ function CatalogTable({
             : `${shown.length} of ${matching.length} shown`
         }
       />
-      <Table columns={COLUMNS} rows={rows} />
+      <Table columns={COLUMNS} rows={withPhotos(rows, "item")} />
     </>
   )
 }

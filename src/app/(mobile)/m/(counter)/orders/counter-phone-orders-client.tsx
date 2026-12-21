@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrdersPlainView } from "@/app/dashboard/(counter)/orders/orders-plain-ui"
 import { Suspense, use, type ReactNode } from "react"
@@ -107,6 +108,7 @@ export function CounterPhoneOrdersClient({
       </div>
 
       {/* The page made plain, the same view the desk shows. */}
+      <MoneyPage>
       <PageTabs
         label="Order views"
         tabs={[
@@ -153,6 +155,7 @@ export function CounterPhoneOrdersClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

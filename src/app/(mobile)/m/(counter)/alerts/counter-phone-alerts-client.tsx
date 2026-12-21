@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { useMemo, useState, useTransition } from "react"
 import { PageTabs } from "@/components/counter/ui"
 import { AlertsPlainView } from "@/app/dashboard/(counter)/alerts/alerts-plain-ui"
@@ -277,6 +278,7 @@ export function CounterPhoneAlertsClient({
       {/* The page made plain, the same block the desk renders (mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). The lists are
           in their own tabs; picking an alert opens the Alerts tab. */}
+      <MoneyPage>
       <PageTabs
         label="Alert views"
         initial={selectedAlert !== null ? "alerts" : undefined}
@@ -351,6 +353,7 @@ export function CounterPhoneAlertsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

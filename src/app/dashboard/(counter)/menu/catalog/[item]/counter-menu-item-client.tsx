@@ -239,7 +239,7 @@ export function CounterMenuItemClient({
                   pending={pending}
                   askAbout
                 >
-                  {(s) => <Chart {...s.chart} />}
+                  {(s) => <Chart {...s.chart} fmt={(v) => v.toLocaleString("en-US")} />}
                 </Section>
               </>
             ),

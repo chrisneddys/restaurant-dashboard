@@ -79,10 +79,10 @@
 .rail__pages { display: grid; margin: 2px 0 6px 39px; animation: open-pages var(--ct-dur-rise) var(--ct-ease) both }
 @keyframes open-pages { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
 .rail__page { position: relative; padding: 5px 10px; border-radius: 999px; font-size: 13.5px; color: var(--ink-2); text-decoration: none; transition: color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
-.rail__page[aria-current="page"] { color: var(--ink); font-weight: 650 }
-.rail__page[aria-current="page"]::before { content: ""; position: absolute; left: -5px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ct-ai) }
+.rail__page[aria-current] { color: var(--ink); font-weight: 650 }
+.rail__page[aria-current]::before { content: ""; position: absolute; left: -5px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ct-ai) }
 .rail__page:active, .navbtn:active { transform: scale(var(--ct-press)) }
-@media (hover:hover) { .rail__page:hover { color: var(--ink) } }
+@media (hover:hover){ .rail__page:hover { color: var(--ink) } }
 .rail__foot { padding: 10px 10px 2px; border-top: 1px solid var(--line) }
 .rail__foot .nm { font-size: var(--t-body) }
 .rail__foot .rl { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none }
@@ -139,6 +139,7 @@
 .cu-rows__t td[data-slot="amount"] { font-size: 17px; font-weight: 650 }
 @container (max-width:520px) {
   .cu-rows__t, .cu-rows__t tbody { gap: 0 }
+  .cu-rows__t td { padding: 0 }
   .cu-rows__t tr { padding: 14px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 }
 }
 
@@ -185,14 +186,14 @@
 .askpill__key { display: flex; align-items: center; width: 80px; height: 46px; padding-left: 14px; border: 1.5px solid var(--ct-ai); border-radius: 23px; background: var(--paper) }
 .askpill__ph { flex: 1 }
 .askpill kbd { font-family: inherit; font-size: 12.5px; color: var(--ink-3) }
-@media (hover:hover) { .askpill:hover { border-color: var(--ct-ai); transform: translateY(-2px) } }
+@media (hover:hover){ .askpill:hover { border-color: var(--ct-ai); transform: translateY(-2px) } }
 .askpill:active { transform: scale(var(--ct-press)) }
 body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 @media (max-width: 900px) { .askpill { display: none } }
 
 /* The panel grows up out of the pill: the box stays put at the bottom. */
 @media (min-width: 901px) {
-  .cmdkwrap { align-items: end; justify-items: center; padding: 40px 16px 20px 272px; background: color-mix(in oklab, var(--scrim) 60%, transparent) }
+  .cmdkwrap { align-items: end; justify-items: center; padding: 40px 16px 20px 272px; background: var(--scrim) }
   .cmdk { width: min(720px, 100%); max-height: min(620px, 100%); grid-template-rows: auto minmax(0, 1fr) auto auto; border: 1px solid var(--line); border-radius: 30px; transform-origin: 50% 100%; animation: open-ask var(--ct-dur-spring) var(--ct-ease-spring) both }
   .cmdk__ctx { order: 0; border: 0; background: none }
   .cmdk__mid { order: 1 }
@@ -203,7 +204,8 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 .cmdk__in { height: 60px; margin: 6px; padding: 0 18px 0 16px; gap: 26px; border: 1.5px solid var(--ct-ai); border-radius: 30px; box-shadow: 0 0 0 4px var(--ct-ai-ring); background: var(--surface) }
 .cmdk__in input { font-size: 17px }
 .cmdk__row { width: calc(100% - 16px); margin-inline: 8px; padding: 11px 14px; border-radius: 14px }
-.cmdk__row.on, .cmdk__row.on:hover { background: var(--sunk); color: var(--ink) }
+.cmdk__row.on { background: var(--sunk); color: var(--ink) }
+@media (hover:hover){ .cmdk__row.on:hover { background: var(--sunk) } }
 .cmdk__row.on svg, .cmdk__row.on .hint { color: var(--ink-2) }
 .cmdk__k, .cmdk__ctx, .cmdk__foot, .cmdk__row .hint { font-family: inherit; font-size: 12.5px; letter-spacing: 0; text-transform: none }
 .cmdk__k { padding: 14px 22px 6px }
@@ -224,7 +226,7 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 .mscroll > :is(.pagehead, .mtitle, :has(> .mtitle)) { order: -3 }
 .mscroll > .msub { order: -2; margin-top: calc(8px - var(--gap-block)) }
 .ct-phone nav.seg, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) { order: -1; display: flex; grid-template-columns: none; flex-wrap: nowrap; width: auto; gap: 20px; margin: -18px -16px -14px; padding: 0 16px; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none }
-.ct-phone nav.seg > a, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) > a { flex: none; width: auto; position: relative; min-height: 44px; display: grid; place-items: center; padding: 0; background: none; box-shadow: none; font-size: var(--t-body); font-weight: 500; color: var(--ink-2); white-space: nowrap }
+.ct-phone nav.seg > a, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) > a { flex: none; width: auto; position: relative; min-height: 44px; display: grid; place-items: center; padding: 0; background: none; box-shadow: none; font-size: var(--t-body); font-weight: 500; color: var(--ink-2); text-wrap: nowrap }
 .ct-phone nav.seg > a[aria-current="page"] { font-weight: 700; color: var(--ink) }
 .ct-phone nav.seg > a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ct-ai) }
 .ct-phone nav.seg:has(> :only-child) { display: none }
@@ -238,3 +240,13 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 @media (prefers-reduced-motion: reduce) {
   .rail__pages, .cmdk { animation: none }
 }
+
+/* ---- Left edges: padding the old boxes needed ---- */
+.cu-needs > summary, .cu-needs__g, .cu-needs__list--n > .cu-needs__g { padding-inline: 0 }
+.askmini { padding-inline: 0 }
+.strip > div { background: none }
+.cu-bigs__in { grid-auto-columns: minmax(max-content, 1fr); min-width: 0 }
+.cu-needs__n { color: var(--ct-on-ai) }
+.ct-phone .dr__next { border-radius: 0 999px 999px 0 }
+.ct-phone .tbl tr[data-goto] { position: relative }
+.askpill:focus-visible { outline: 2px solid var(--ct-ai); outline-offset: 4px }

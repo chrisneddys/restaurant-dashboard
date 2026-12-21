@@ -40,68 +40,65 @@ function useGo() {
 function Customers({ data }: { data: CustomersData }) {
   const go = useGo()
   const [q, setQ] = useState(data.query)
+  const [all, setAll] = useState(false)
+  const shown = all ? data.rows : data.rows.slice(0, 8)
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="sh-page">
       <form
-        className="ck-row"
+        className="ck-row sh-find"
         role="search"
         onSubmit={(e) => {
           e.preventDefault()
           go({ q, customer: null })
         }}
       >
-        <input className="ck-input" style={{ maxWidth: 320 }} placeholder="Name or email" aria-label="Find a customer" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="ck-input" placeholder="Name or email" aria-label="Find a customer" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn">
           Find
         </button>
         <span className="ck-mono">{data.rows.length} customers</span>
       </form>
-      <div className="ck-split">
-        <div className="sec">
-          <div className="ck-tablewrap">
-            <table className="ck-table sh-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Orders</th>
-                  <th>Spent</th>
-                  <th>Last order</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="ck-meta">
-                      {data.query ? "Nobody matches that." : "No customers yet."}
-                    </td>
-                  </tr>
-                )}
-                {data.rows.map((c) => (
-                  <tr key={c.key} className={data.selected?.key === c.key ? "sh-sel" : ""}>
-                    <td>
-                      <button type="button" className="ck-link" onClick={() => go({ customer: c.key })} aria-pressed={data.selected?.key === c.key}>
-                        <b>{c.name}</b>
-                      </button>
-                      <div className="ck-meta">{c.email}</div>
-                    </td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {c.orders}
-                      {c.refunded > 0 && <span className="ck-meta"> · {c.refunded} refunded</span>}
-                    </td>
-                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{c.spent}</td>
-                    <td className="ck-meta">{c.last}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <div className={data.selected ? "ck-split sh-split" : "sh-one"}>
+        <div className="sh-queue">
+          {data.rows.length === 0 && <p className="sh-empty">{data.query ? "Nobody matches that." : "No customers yet."}</p>}
+          {shown.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className={`sh-cust${data.selected?.key === c.key ? " sh-order--sel" : ""}`}
+              onClick={() => go({ customer: c.key })}
+              aria-pressed={data.selected?.key === c.key}
+            >
+              <span className="sh-av" aria-hidden>
+                {initials(c.name)}
+              </span>
+              <span className="who">
+                <b>{c.name}</b>
+                <span className="ck-mono">{c.email}</span>
+              </span>
+              <span className="what">
+                {c.orders} {c.orders === 1 ? "order" : "orders"}
+                {c.refunded > 0 ? ` · ${c.refunded} refunded` : ""}
+                {c.last ? ` · last ${c.last}` : ""}
+              </span>
+              <span className="amt">{c.spent}</span>
+            </button>
+          ))}
+          {data.rows.length > shown.length && (
+            <button type="button" className="btn sh-all" onClick={() => setAll(true)}>
+              Show all {data.rows.length}
+            </button>
+          )}
         </div>
-        <div className="sec">
-          {data.selected ? <Drawer c={data.selected} onClose={() => go({ customer: null })} /> : <p className="sh-empty">Pick a customer to see their orders.</p>}
-        </div>
+        {data.selected && <Drawer c={data.selected} onClose={() => go({ customer: null })} />}
       </div>
     </div>
   )
+}
+
+function initials(name: string): string {
+  const parts = name.split(/\s+/).filter(Boolean)
+  return (parts.slice(0, 2).map((p) => p[0]).join("") || "?").toUpperCase()
 }
 
 function Drawer({ c, onClose }: { c: CustomerView; onClose: () => void }) {

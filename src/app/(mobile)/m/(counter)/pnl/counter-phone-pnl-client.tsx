@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import type { PhonePnlSections } from "@/lib/counter/adapters/pnl"
 import { useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
@@ -156,6 +157,7 @@ export function CounterPhonePnlClient({
         </p>
       </div>
 
+      <MoneyPage>
       <PageTabs
         label="P&L views"
         tabs={[
@@ -290,6 +292,7 @@ export function CounterPhonePnlClient({
           },
         ]}
       />
+      </MoneyPage>
 
     </>
   )
