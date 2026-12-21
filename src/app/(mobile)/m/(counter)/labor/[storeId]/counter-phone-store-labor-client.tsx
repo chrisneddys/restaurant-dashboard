@@ -1,15 +1,11 @@
 "use client"
 
-import { Fold } from "@/components/counter/ui"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import type { PhoneStoreLaborSections } from "@/lib/counter/adapters/labor"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  Chart,
-  MList,
-  MStrip,
   Section,
   useCounterTransition,
   usePageChrome,
@@ -148,40 +144,10 @@ export function CounterPhoneStoreLaborClient({
         }
         sections={sections}
         pending={pending}
+        phone
         onWeek={(next) => go({ range: next })}
       />
 
-      <Fold summary="Every figure, as before">
-
-      {/* Two cells: Labor % · Leak — `h.phoneCells`, the store arm of
-          `buildHeadline`, never a slice of `h.cells` (which carries four:
-          Hourly labor, Hours, Sales / labor hour, Leak, and loses the Leak
-          cell whenever the ledger fails to load). */}
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
-      </Section>
-
-      {/* `s.phoneChart` is the adapter's own shorter, tickless, legend-on
-          chart — not a reshaping done here. No sentence: at 340px there is no
-          room left for the prose the desk prints beside its own chart. */}
-      <Section
-        title="Scheduled vs actual"
-        meta={(s) => s.meta}
-        data={sections.schedule}
-        pending={pending}
-      >
-        {(s) => <Chart {...s.phoneChart} fmt={HOURS} />}
-      </Section>
-
-      {/* `r.phoneRows` — the adapter's own `MListRow[]`, built beside the
-          desk's table so the two surfaces cannot format one role two ways. */}
-      <Section title="By role" meta={(r) => r.meta} data={sections.roles} pending={pending}>
-        {(r) => <MList rows={r.phoneRows} />}
-      </Section>
-      </Fold>
     </>
   )
 }
-
-/** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
-const HOURS = (v: number) => `${v.toFixed(1)} h`

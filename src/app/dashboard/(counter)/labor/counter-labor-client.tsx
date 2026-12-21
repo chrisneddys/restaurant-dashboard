@@ -1,40 +1,23 @@
 "use client"
 
-import { Fold } from "@/components/counter/ui"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
-import { Fragment, useCallback, useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  Chart,
   DateControl,
-  HeadBlock,
-  LeadFigure,
-  Note,
   PageHead,
-  Queue,
-  Say,
   Section,
-  Strip,
-  Table,
-  Tag,
-  WeekStrip,
   useCounterTransition,
   usePageChrome,
-  type Column,
-  type QueueItem,
-  type Row,
   type SwitchableStore,
   SubNav,
 } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { pct } from "@/lib/counter/format"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { LaborSections, LeakRowView, RolesSection, LeaksSection } from "@/lib/counter/adapters/labor"
-import type { QueueEntry } from "@/lib/counter/adapters/overview"
-import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
+import type { LaborSections } from "@/lib/counter/adapters/labor"
 
 /**
  * Counter Labor on the desk, composed from `P.labor.desk()`
@@ -102,134 +85,6 @@ import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
 type CounterLaborSections = SectionSources<LaborSections>
-
-/** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
-const HOURS = (v: number) => `${v.toFixed(1)} h`
-
-/**
- * A reading on the staffing curve. Both series are already a percentage of
- * their OWN peak (see departure 4), so the unit is the only honest thing to
- * print — the absolute count for the hour is in its own tooltip.
- */
-const PEAK_SHARE = (v: number) => `${Math.round(v)}% of peak`
-
-/** A share, on a chart whose readings are already 0..100. */
-const SHARE = (v: number) => pct(v, { scaled: true })
-
-const ROLE_COLUMNS: Column[] = [
-  { key: "role", label: "Role" },
-  { key: "pay", label: "Pay" },
-  { key: "hours", label: "Hours", numeric: true },
-  { key: "cost", label: "Cost", numeric: true },
-  { key: "share", label: "% of labor", numeric: true },
-]
-
-const LEAK_COLUMNS: Column[] = [
-  { key: "leak", label: "Leak" },
-  { key: "kind", label: "Kind" },
-  { key: "alerts", label: "Alerts", numeric: true },
-  { key: "hours", label: "Hours", numeric: true },
-  { key: "cost", label: "Cost", numeric: true },
-  { key: "people", label: "People", numeric: true },
-]
-
-/**
- * The word and the tone for a ledger row's kind.
- *
- * The page's, not the adapter's, for the reason `STAGE_TAG` is the page's on
- * the P&L: it is the rendering of a closed enum, not a judgement about data.
- * It has to be here because the table's `total` is the LEAK rows only — a
- * reader who summed the visible Hours column would get 24.94 against the
- * stated 13.47, and the column that stops that happening is this one.
- */
-const KIND: Record<LeakRowView["kind"], { label: string; tone?: "warn" }> = {
-  leak: { label: "leak", tone: "warn" },
-  // Neutral. Clocking in late or leaving early is a short shift, not a saving:
-  // the floor ran with less than was planned.
-  short: { label: "short shift" },
-  uncostable: { label: "not costed" },
-}
-
-/** The verdict sentence, with the adapter's own emphasis. Same shape as the P&L's. */
-function Verdict({ segments }: { segments: ReadingSegment[] }) {
-  return (
-    <>
-      {segments.map((s, i) =>
-        s.strong ? <b key={i}>{s.text}</b> : <Fragment key={i}>{s.text}</Fragment>,
-      )}
-    </>
-  )
-}
-
-/** By role, with the adapter's own total line — never a second sum of the rows. */
-function roleRows(r: RolesSection): Row[] {
-  const rows: Row[] = r.rows.map((row) => ({
-    key: row.key,
-    cells: {
-      role: <b>{row.role}</b>,
-      pay: <Tag>{row.payType === "SALARIED" ? "salaried" : "hourly"}</Tag>,
-      hours: row.hours,
-      cost: row.cost,
-      share: row.share,
-    },
-  }))
-  rows.push({
-    key: "total",
-    cells: {
-      role: <b>Total</b>,
-      pay: "",
-      hours: <b>{r.total.hours}</b>,
-      cost: <b>{r.total.cost}</b>,
-      share: <b>{r.total.share}</b>,
-    },
-  })
-  return rows
-}
-
-/** The leak ledger. The total is the LEAK rows only, which is what the Kind column exists to say. */
-function leakRows(l: LeaksSection): Row[] {
-  const rows: Row[] = l.rows.map((row) => {
-    const kind = KIND[row.kind]
-    return {
-      key: row.key,
-      cells: {
-        leak: <b>{row.leak}</b>,
-        kind: <Tag tone={kind.tone}>{kind.label}</Tag>,
-        alerts: row.alerts,
-        hours: row.hours,
-        cost: row.cost,
-        people: row.people,
-      },
-    }
-  })
-  rows.push({
-    key: "total",
-    cells: {
-      leak: <b>Total</b>,
-      kind: "",
-      alerts: "",
-      hours: <b>{l.total.hours}</b>,
-      cost: <b>{l.total.cost}</b>,
-      people: "",
-    },
-  })
-  return rows
-}
-
-/** `QueueEntry` is the adapter's plain shape; `QueueItem` is the component's.
- *  `act` and `href` are inseparable in `QueueItem`'s union — a button that goes
- *  nowhere is worse than no button — so they are spread as a pair or not at all. */
-function queueItems(items: QueueEntry[]): QueueItem[] {
-  return items.map((i) => ({
-    key: i.key,
-    tone: i.tone,
-    lead: i.lead,
-    unit: i.unit,
-    title: i.title,
-    body: i.body,
-    ...(i.actLabel && i.href ? { act: i.actLabel, href: i.href } : {}),
-  })) as QueueItem[]
-}
 
 /** The ⌘K palette's "Ask about Labor" group. Module-level, so the shell is not
  *  republished on every render of this page. */
@@ -325,191 +180,6 @@ export function CounterLaborClient({
         onStore={(id) => push({ storeId: id })}
       />
 
-      <Fold summary="Every figure, the schedule, roles and the trend">
-
-      {/* One figure and the verdict beside it — `.headline`, no `--duo`. Both
-          halves read the same `headline` section, so a week that failed to load
-          says so once in each place rather than printing half a headline. */}
-      <HeadBlock
-        figures={[
-          <Section bare key="lead" title="Hourly labor" data={sections.headline} pending={pending}>
-            {(h) => (
-              <LeadFigure
-                label={h.figure.label}
-                value={h.figure.value}
-                detail={h.figure.detail}
-                // The adapter's judgement, not the arrow in the string: a
-                // qualifier left unclassed paints in the colour of good news.
-                detailTone={h.figure.detailTone}
-              />
-            )}
-          </Section>,
-        ]}
-      >
-        <Section bare title="The verdict" data={sections.headline} pending={pending}>
-          {(h) => (
-            <Say tone={h.verdict.tone} headline={h.verdict.headline}>
-              <Verdict segments={h.verdict.body} />
-            </Say>
-          )}
-        </Section>
-      </HeadBlock>
-
-      {/* Page level, above the first `.sec`, exactly as `strip([...])` is
-          written in `P.labor.desk()`. Five cells (L-R3). */}
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <Strip cells={h.cells} />}
-      </Section>
-
-      <Section
-        title="The week, day by day"
-        pending={pending}
-        // The adapter's: it names what the bars are scaled to, which is the
-        // whole of L-R13 — a scale is not a verdict.
-        meta={(w) => w.meta}
-        data={sections.week}
-        askAbout="how the week went day by day"
-      >
-        {(w) => (
-          <>
-            <WeekStrip days={w.days} />
-            <Note>
-              {w.sentence}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Scheduled against actual hours"
-        pending={pending}
-        meta={(s) => s.meta}
-        data={sections.schedule}
-        askAbout="whether we worked the hours we published"
-      >
-        {(s) => (
-          <>
-            <Chart {...s.chart} fmt={HOURS} />
-            <Note>
-              {s.sentence}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="The staffing curve"
-        pending={pending}
-        meta={(c) => c.meta}
-        data={sections.curve}
-        askAbout="whether the schedule matches the demand curve"
-      >
-        {(c) => (
-          <>
-            <Chart {...c.chart} fmt={PEAK_SHARE} />
-            <Note>
-              {c.sentence}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <div className="split">
-        <Section
-          title="By role"
-          pending={pending}
-          meta={(r) => r.meta}
-          data={sections.roles}
-          // `tbl()` in the prototype IS a `raw()` body — a table fills the
-          // section edge to edge and must not be inset a second time.
-          pad={false}
-          askAbout="which roles carry the hours"
-        >
-          {(r) => (
-            <>
-              <Table columns={ROLE_COLUMNS} rows={roleRows(r)} />
-              {/* NO `.sec__body` around this note. `sec__body` is a landmark
-                  class and `P.labor.desk()` writes ZERO of them for this
-                  section — `tbl()` returns `raw()`, so the prototype's `sec()`
-                  emits the table alone. The note therefore carries the body's
-                  own inset (`.sec__body{padding:13px 15px}`) inline rather than
-                  opening a second landmark to get it. The P&L's "By store"
-                  wraps its notes because its OWN prototype section writes two
-                  `sec__body` (`counter-prototype.html:5327`); this one does not.
-                  Only when there is something to say. */}
-              {r.note ? (
-                <Note flush>
-                  {r.note}
-                </Note>
-              ) : null}
-            </>
-          )}
-        </Section>
-
-        <Section
-          title="Where the hours leaked"
-          pending={pending}
-          meta={(l) => l.meta}
-          data={sections.leaks}
-          pad={false}
-          askAbout="where the hours leaked"
-        >
-          {(l) => (
-            <>
-              {/* Missed punches to fix in Harri, first: until they are fixed
-                  the hours under every figure on this page are wrong. */}
-              {l.fixes.length > 0 ? <Queue items={queueItems(l.fixes)} /> : null}
-              <Table columns={LEAK_COLUMNS} rows={leakRows(l)} />
-              {/* Unwrapped, for the reason the role note above is unwrapped. */}
-              <Note flush>
-                {l.note}
-              </Note>
-            </>
-          )}
-        </Section>
-      </div>
-
-      <Section
-        fold="closed"
-        title="Needs a decision"
-        pending={pending}
-        meta={(d) => d.meta}
-        data={sections.decision}
-        askAbout="what needs deciding about the schedule"
-      >
-        {(d) => (
-          <>
-            {/* ONE item for the whole uncovered stretch, not one per day
-                (L-R8): publishing a schedule for it is a single action, and
-                `.qitem` is a landmark the prototype writes exactly one of. */}
-            <Queue items={queueItems(d.items)} />
-            <Note>
-              {d.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Twelve weeks"
-        pending={pending}
-        meta={(t) => t.meta}
-        data={sections.trend}
-        askAbout="the twelve-week labor trend"
-      >
-        {(t) => (
-          <>
-            {/* No `rule` and no band (L-R10): the prototype draws a 23.9–26.2%
-                band it invented, and a line drawn here would be one this page
-                then graded twelve weeks against. */}
-            <Chart {...t.chart} fmt={SHARE} />
-            <Note>
-              {t.sentence} {t.note}
-            </Note>
-          </>
-        )}
-      </Section>
-      </Fold>
     </>
   )
 }
