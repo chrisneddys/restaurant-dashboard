@@ -5217,6 +5217,17 @@ button.setrow--pick.is-on { background: var(--accent-wash) }
   text-align: center;
   justify-content: center;
 }
+/* That grid takes the whole row (#424). Its `.phactions` parent sits right
+   with `margin-left: auto`, so the grid started 43 px in on Store checks and
+   was 254 px wide on Shop, indented against the title and cards. */
+.ct-phone .pagehead .phactions:has(.seg > :nth-child(5)) {
+  flex-basis: 100%;
+  width: 100%;
+  margin-left: 0;
+}
+.ct-phone .pagehead .seg:has(> :nth-child(5)) {
+  width: 100%;
+}
 
 /* ─── Entry motion, cut for speed (2026-11-17) ───────────────────────────
  * The prototype's entry motion (counter-components.css, generated, so it is
