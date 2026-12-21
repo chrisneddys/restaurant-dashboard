@@ -1,13 +1,11 @@
 "use client"
 
-import { Fold } from "@/components/counter/ui"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import type { PhoneLaborSections } from "@/lib/counter/adapters/labor"
-import Link from "next/link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { Chart, MList, MStrip, Section, useCounterTransition, SubNav } from "@/components/counter"
+import { Section, useCounterTransition, SubNav } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
@@ -155,55 +153,10 @@ export function CounterPhoneLaborClient({
         }
         sections={sections}
         pending={pending}
+        phone
         onWeek={(next) => go({ range: next })}
         onStore={(id) => go({ storeId: id })}
       />
-
-      <Fold summary="Every figure, as before">
-
-      {/* Two cells: Hourly labor, SPLH. `h.phoneCells`, never a slice of
-          `h.cells` — see the file note above. */}
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
-      </Section>
-
-      {/* `s.phoneChart` is the adapter's own shorter, tickless, legend-on
-          chart — not a reshaping done here. No sentence: at 340px there is no
-          room left for the prose the desk prints beside its own chart, and
-          the prototype's phone composition stops at the chart too. */}
-      <Section
-        title="Scheduled vs actual"
-        meta={(s) => s.meta}
-        data={sections.schedule}
-        pending={pending}
-      >
-        {(s) => <Chart {...s.phoneChart} fmt={HOURS} />}
-      </Section>
-
-      {/* `r.phoneRows` — the adapter's own `MListRow[]`, built beside the
-          desk's table so the two surfaces cannot format one role two ways.
-          The leak ledger, the staffing curve and the twelve-week trend are
-          not on this surface at all; see the file note's departure table. */}
-      <Section title="By role" meta={(r) => r.meta} data={sections.roles} pending={pending}>
-        {(r) => <MList rows={r.phoneRows} />}
-      </Section>
-
-      {/* Page level, below the last `.sec`, exactly where the prototype puts
-          it — and pointed at somewhere real, or not rendered at all. See the
-          file note. */}
-      <Section bare fold="closed" title="Needs a decision" meta={(d) => d.meta} data={sections.decision} pending={pending}>
-        {(d) =>
-          d.items.length === 0 || !d.items[0].href ? null : (
-            <Link className="mbtn mbtn--primary" href={d.items[0].href}>
-              {d.items[0].actLabel ?? d.items[0].title}
-            </Link>
-          )
-        }
-      </Section>
-      </Fold>
     </>
   )
 }
-
-/** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
-const HOURS = (v: number) => `${v.toFixed(1)} h`

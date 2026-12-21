@@ -287,11 +287,7 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
  * Fix each with its area's rebuild, then DELETE its line. Never add one.
  */
 export const KNOWN: string[] = [
-  "src/app/(mobile)/m/(counter)/labor/[storeId]/counter-phone-store-labor-client.tsx",
-  "src/app/(mobile)/m/(counter)/labor/counter-phone-labor-client.tsx",
   "src/app/dashboard/(counter)/invoices/counter-invoices-client.tsx",
-  "src/app/dashboard/(counter)/labor/[storeId]/counter-store-labor-client.tsx",
-  "src/app/dashboard/(counter)/labor/counter-labor-client.tsx",
   "src/app/dashboard/(counter)/stores/[id]/counter-store-file-client.tsx",
 ]
 

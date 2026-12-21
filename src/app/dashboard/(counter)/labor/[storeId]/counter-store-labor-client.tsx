@@ -1,39 +1,23 @@
 "use client"
 
-import { Fold } from "@/components/counter/ui"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  Chart,
   DateControl,
-  Note,
   PageHead,
-  Queue,
   Section,
-  Strip,
-  Table,
-  Tag,
   useCounterTransition,
   usePageChrome,
-  type Column,
-  type QueueItem,
-  type Row,
   type SwitchableStore,
   SubNav,
 } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { pct } from "@/lib/counter/format"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type {
-  LaborWeekTable,
-  RolesSection,
-  StoreLaborSections,
-} from "@/lib/counter/adapters/labor"
-import type { QueueEntry } from "@/lib/counter/adapters/overview"
+import type { StoreLaborSections } from "@/lib/counter/adapters/labor"
 
 /**
  * One store's Labor on the desk, composed from `P.laborstore.desk()`
@@ -106,99 +90,6 @@ import type { QueueEntry } from "@/lib/counter/adapters/overview"
 
 /** The shapes `page.tsx` hands this island — the adapter's own, imported rather than restated. */
 type CounterStoreLaborSections = SectionSources<StoreLaborSections>
-
-/** Hours on an axis. The prototype's `HRS`, at the one decimal a labour day is measured to. */
-const HOURS = (v: number) => `${v.toFixed(1)} h`
-
-/** A share, on a chart whose readings are already 0..100. */
-const SHARE = (v: number) => pct(v, { scaled: true })
-
-/** The group page's five, not the prototype's four — see departure 3. */
-const ROLE_COLUMNS: Column[] = [
-  { key: "role", label: "Role" },
-  { key: "pay", label: "Pay" },
-  { key: "hours", label: "Hours", numeric: true },
-  { key: "cost", label: "Cost", numeric: true },
-  { key: "share", label: "% of labor", numeric: true },
-]
-
-/**
- * The week, day by day.
- *
- * "Sales" and not the prototype's "Net": the column is this day's Total Sales
- * off the statement, which is the denominator of the Labor % beside it (L-R2).
- * Calling it Net would name the one figure on the row it is not.
- */
-const WEEK_COLUMNS: Column[] = [
-  { key: "day", label: "Day" },
-  { key: "sales", label: "Sales", numeric: true },
-  { key: "hours", label: "Hours", numeric: true },
-  { key: "splh", label: "Sales / labor hr", numeric: true },
-  { key: "laborPct", label: "Labor %", numeric: true },
-  { key: "verdict", label: "Against the schedule" },
-]
-
-/** By role, with the adapter's own total line — never a second sum of the rows. */
-function roleRows(r: RolesSection): Row[] {
-  const rows: Row[] = r.rows.map((row) => ({
-    key: row.key,
-    cells: {
-      role: <b>{row.role}</b>,
-      pay: <Tag>{row.payType === "SALARIED" ? "salaried" : "hourly"}</Tag>,
-      hours: row.hours,
-      cost: row.cost,
-      share: row.share,
-    },
-  }))
-  rows.push({
-    key: "total",
-    cells: {
-      role: <b>Total</b>,
-      pay: "",
-      hours: <b>{r.total.hours}</b>,
-      cost: <b>{r.total.cost}</b>,
-      share: <b>{r.total.share}</b>,
-    },
-  })
-  return rows
-}
-
-/**
- * The week table.
- *
- * The last cell is a `Tag` only when the adapter gave it a tone — a day that
- * held its schedule, or one that published none, is a plain sentence rather
- * than a pill, because a pill on every row turns the column into a verdict
- * badge and the two untoned readings are not verdicts.
- */
-function weekRows(w: LaborWeekTable): Row[] {
-  return w.rows.map((row) => ({
-    key: row.key,
-    cells: {
-      day: <b>{row.day}</b>,
-      sales: row.sales,
-      hours: row.hours,
-      splh: row.splh,
-      laborPct: row.laborPct,
-      verdict: row.verdictTone ? <Tag tone={row.verdictTone}>{row.verdict}</Tag> : row.verdict,
-    },
-  }))
-}
-
-/** `QueueEntry` is the adapter's plain shape; `QueueItem` is the component's.
- *  `act` and `href` are inseparable in `QueueItem`'s union — a button that goes
- *  nowhere is worse than no button — so they are spread as a pair or not at all. */
-function queueItems(items: QueueEntry[]): QueueItem[] {
-  return items.map((i) => ({
-    key: i.key,
-    tone: i.tone,
-    lead: i.lead,
-    unit: i.unit,
-    title: i.title,
-    body: i.body,
-    ...(i.actLabel && i.href ? { act: i.actLabel, href: i.href } : {}),
-  })) as QueueItem[]
-}
 
 /** The ⌘K palette's "Ask about Labor" group — this route's own three questions. */
 const ASK_SUGGESTIONS = [
@@ -320,132 +211,6 @@ export function CounterStoreLaborClient({
         onWeek={(next) => push({ range: next })}
       />
 
-      <Fold summary="Every figure, the schedule, roles and the trend">
-
-      {/* The prototype's `storeNote()` and its strip, in one block above the
-          first `.sec`. The note is the adapter's — it states what this route
-          adds to the group page, and it is one sentence rather than a second
-          page-level heading. Four cells (`buildStoreStrip`): the group's first
-          three and the leak as one, with Overtime dropped. */}
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => (
-          <>
-            <Note lede>
-              {h.note}
-            </Note>
-            <Strip cells={h.cells} />
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Scheduled against actual"
-        pending={pending}
-        meta={(s) => s.meta}
-        data={sections.schedule}
-        askAbout="whether this store worked the hours it published"
-      >
-        {(s) => (
-          <>
-            <Chart {...s.chart} fmt={HOURS} />
-            <Note>
-              {s.sentence}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <div className="split">
-        <Section
-          title="By role"
-          pending={pending}
-          meta={(r) => r.meta}
-          data={sections.roles}
-          // `tbl()` in the prototype IS a `raw()` body — a table fills the
-          // section edge to edge and must not be inset a second time.
-          pad={false}
-          askAbout="which roles carry the hours here"
-        >
-          {(r) => (
-            <>
-              <Table columns={ROLE_COLUMNS} rows={roleRows(r)} />
-              {/* NO `.sec__body` around this note, for the reason the group
-                  page states: `tbl()` returns `raw()`, so the prototype's
-                  `sec()` emits the table alone and there is no body landmark
-                  to reopen. The note carries the body's own inset
-                  (`.sec__body{padding:13px 15px}`) inline instead, and only
-                  when there is something to say. */}
-              {r.note ? (
-                <Note flush>
-                  {r.note}
-                </Note>
-              ) : null}
-            </>
-          )}
-        </Section>
-
-        <Section
-          title="Where the hours leaked"
-          pending={pending}
-          meta={(l) => l.meta}
-          data={sections.leaks}
-          askAbout="where the hours leaked at this store"
-        >
-          {(l) => (
-            <>
-              {/* Missed punches, then the LEAK codes (departure 2). A range
-                  whose only alerts were short shifts has an empty worklist and no
-                  `.queue` at all — the note below is then the whole reading,
-                  and it is the sentence that explains why. */}
-              {l.items.length > 0 ? <Queue items={queueItems(l.items)} /> : null}
-              <Note bare={l.items.length === 0}>{l.note}</Note>
-            </>
-          )}
-        </Section>
-      </div>
-
-      {/* The section the group page cannot draw once per store. */}
-      <Section
-        title="The week, day by day"
-        pending={pending}
-        meta={(w) => w.meta}
-        data={sections.week}
-        pad={false}
-        askAbout="how each day went against its schedule"
-      >
-        {(w) => (
-          <>
-            <Table columns={WEEK_COLUMNS} rows={weekRows(w)} />
-            {/* Unwrapped, for the reason the role note above is unwrapped. This
-                is the note that says the last column is read against this
-                store's own published shifts and against no floor (L-R1). */}
-            <Note flush>
-              {w.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Twelve weeks"
-        pending={pending}
-        meta={(t) => t.meta}
-        data={sections.trend}
-        askAbout="the twelve-week labor trend at this store"
-      >
-        {(t) => (
-          <>
-            {/* No `rule` and no band (L-R10): the prototype draws a 23.9–26.2%
-                band it invented, and a line drawn here would be one this page
-                then graded twelve weeks against. */}
-            <Chart {...t.chart} fmt={SHARE} />
-            <Note>
-              {t.sentence} {t.note}
-            </Note>
-          </>
-        )}
-      </Section>
-      </Fold>
     </>
   )
 }
