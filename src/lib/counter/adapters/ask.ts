@@ -456,13 +456,11 @@ export function getAskSectionPromises(input: {
     conversations: guardSection(
       classify(() => loadConversations(input.accountId, (input.query ?? "").trim()), {
         retryAction: "retryConversations",
-        isEmpty: (rows) => rows.length === 0,
-        // `no_match` rather than `pre_open` or `all_clear`: an account with no
-        // history has asked nothing, which is the same shape as a search that
-        // matched nothing — not a store that has not opened, and certainly not
-        // "all clear", which would read as reassurance about a question nobody
-        // asked. With `?cq=` live it is now literally the second of those, too.
-        emptyReason: "no_match",
+        // No `isEmpty`: an empty list is drawn by the rail itself, which says
+        // "Nothing asked yet." (or "Nothing you asked matches that." for a
+        // search). The shared `no_match` copy told the reader to widen a date
+        // range and filters that Ask does not have (#425). "Pick up where you
+        // left off" draws nothing for an empty list on its own.
       }),
       "retryConversations",
     ),
