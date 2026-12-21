@@ -270,7 +270,7 @@ export function LaborDetail({
           </Section>
           {sections.schedule ? (
             <Section
-              title={phone ? "Scheduled vs actual" : "Scheduled against actual hours"}
+              title={phone ? "Scheduled vs actual" : store ? "Scheduled against actual" : "Scheduled against actual hours"}
               meta={(s) => s.meta}
               data={sections.schedule}
               pending={pending}

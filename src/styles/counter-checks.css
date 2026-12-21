@@ -542,9 +542,8 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ck-erow .ck-phototag{width:auto}
   /* 44 px taps on the phone Store checks screens (#423): store switch,
      Crew & PINs buttons, History chips and "Only misses". */
-  .ct-phone :is(.ck-spread,.ckl-bar,.ckp-scroll) .seg button,
-  .ct-phone .ck-spread .btn,
-  .ct-phone .ckl-bar .btn{min-height:44px}
+  .ct-phone :is(.ck-spread,.ckp-scroll) .seg button,
+  .ct-phone .ck-spread .btn{min-height:44px}
   .ct-phone .ckp-check{min-height:44px}
   /* The History store row scrolls sideways: fade its edge so a cut-off store
      reads as "more this way", like the phone page tabs. */

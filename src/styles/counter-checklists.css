@@ -157,3 +157,9 @@
 @keyframes ckl-leave{to{opacity:0;transform:translateX(-12px)}}
 @keyframes ckl-pop{from{opacity:0;transform:scale(.8)}}
 @keyframes ckl-press{50%{transform:scale(.99)}}
+
+/* 44 px taps on the phone (#423): the store switch and the bar's buttons. */
+@media (max-width:760px){
+  .ct-phone .ckl-bar .seg button,
+  .ct-phone .ckl-bar .btn{min-height:44px}
+}
