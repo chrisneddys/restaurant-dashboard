@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { getProductMixSectionPromises } from "@/lib/counter/adapters/product-mix"
+import { getMixChannelSectionPromises } from "@/lib/counter/adapters/product-mix-channels"
 import { getOverviewStores } from "@/lib/counter/adapters/overview"
 import { CounterProductMixClient } from "./counter-product-mix-client"
 import { counterToday } from "@/lib/counter/today"
@@ -35,6 +36,10 @@ export default async function ProductMixPage({
     storeId: counterParams.storeId,
     accountId: session.user.accountId,
   })
+  const channelSections = getMixChannelSectionPromises({
+    storeId: counterParams.storeId,
+    accountId: session.user.accountId,
+  })
 
   const stores = await storesP
 
@@ -44,7 +49,7 @@ export default async function ProductMixPage({
         params={params.toString()}
         stores={stores}
         today={today}
-        sections={sections}
+        sections={{ ...sections, ...channelSections }}
       />
       <span hidden data-perf-ready="/dashboard/product-mix" />
     </>

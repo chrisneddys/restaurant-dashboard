@@ -574,7 +574,7 @@ export async function orderFrequency(accountId: string, storeId: string, ingredi
   const lines = await prisma.invoiceLineItem.findMany({
     where: {
       canonicalIngredientId: ingredientIds.length ? { in: ingredientIds } : { not: null },
-      invoice: { accountId, storeId, invoiceDate: { gte: since } },
+      invoice: { accountId, storeId, invoiceDate: { gte: since }, status: { not: "REJECTED" } },
     },
     select: {
       canonicalIngredientId: true,

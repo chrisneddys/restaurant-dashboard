@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest"
 import type { InvoiceExtraction } from "@/types/invoice"
-import { describeMoneyProblems, dropDuplicatedLines, findLineMathMismatches, fixCreditLineSigns, moneyProblemScore } from "@/lib/invoice-sanity"
+import { describeMoneyProblems, dropDuplicatedLines, findLineMathMismatches, fixCreditLineSigns, moneyProblemScore, normalizeCatchWeightMeatLines } from "@/lib/invoice-sanity"
 
 const line = (lineNumber: number, productName: string, extendedPrice: number, quantity = 1) => ({
   lineNumber,
@@ -125,5 +125,31 @@ describe("fixCreditLineSigns", () => {
       lineItems: [line({ extendedPrice: 118.71 }), line({ lineNumber: 2, quantity: -1 })],
     } as unknown as InvoiceExtraction
     expect(fixCreditLineSigns(ex).flipped).toEqual([])
+  })
+})
+
+describe("normalizeCatchWeightMeatLines on goods already in pounds (#432)", () => {
+  const cheese = (over: Partial<InvoiceExtraction["lineItems"][number]> = {}) =>
+    normalizeCatchWeightMeatLines(
+      extraction({
+        vendorName: "Premier Deli Services, Inc.",
+        lineItems: [
+          { ...line(1, "American Cheese Yellow", 547.5, 5), category: "Dairy", packSize: 5, unitSize: 30, unitSizeUom: "LB", unitPrice: 3.65, ...over },
+        ],
+      }),
+    ).lineItems[0]
+
+  it("turns the case count into the pounds the bill charged for", () => {
+    expect(cheese()).toMatchObject({ quantity: 150, unit: "LB", packSize: 5, unitSize: 30, unitSizeUom: "LB" })
+  })
+
+  it("reads packs inside a case, and a credit's minus sign", () => {
+    expect(cheese({ packSize: 6, unitSize: 5 })).toMatchObject({ quantity: 150, packSize: 5, unitSize: 30 })
+    expect(cheese({ quantity: -5, extendedPrice: -547.5 })).toMatchObject({ quantity: -150 })
+  })
+
+  it("leaves a line alone when the case weight does not prove it", () => {
+    expect(cheese({ unitSize: 20 })).toMatchObject({ quantity: 5, unitSize: 20 })
+    expect(cheese({ quantity: 150 })).toMatchObject({ quantity: 150, packSize: 5 })
   })
 })

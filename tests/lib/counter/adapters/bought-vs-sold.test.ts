@@ -106,7 +106,7 @@ async function load(picked: string | null = "2026-11-23"): Promise<BvsView> {
 const rowOf = (rows: BvsView["company"]["rows"], id: string) => rows.find((r) => r.ingredientId === id)!
 let billNo = 0
 const bill = (storeId: string | null, id: string, day: string, quantity: number, unit: string | null = "CS", status = "MATCHED") => ({
-  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, unitPrice: 10,
+  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, unitPrice: quantity ? 100 / quantity : 10,
   invoice: { id: `inv_${billNo++}`, storeId, invoiceDate: new Date(`${day}T00:00:00Z`), status, vendorName: "Sysco" },
 })
 
@@ -313,6 +313,13 @@ describe("what is not known", () => {
     // A free line in a unit that will not convert is unknown too.
     bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), { ...bill(HW, "beef", "2026-11-03", 2, "CS"), extendedPrice: 0 }]
     expect(rowOf((await load(null)).stores[1].rows, "beef").bought).toBeNull()
+  })
+
+  it("a quantity the bill's own price disproves is not believed (#432)", async () => {
+    bills = [{ ...bill(HW, "beef", "2026-11-24", 5, "LB"), unitPrice: 3.65, extendedPrice: 547.5 }]
+    const beef = rowOf((await load(null)).stores[1].rows, "beef")
+    expect(beef.bought).toBeNull()
+    expect(beef.why).toContain("can't be read as an amount")
   })
 
   it("four weeks carry bought and sold week by week", async () => {

@@ -83,8 +83,8 @@ describe("computeRunningOnHand", () => {
       stockCount: { countedAt: new Date("2026-05-01") },
     } as never)
     vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
-      { quantity: 5, unit: "lb" },
-      { quantity: 16, unit: "oz" }, // 1 lb
+      { quantity: 5, unit: "lb", invoice: { status: "MATCHED" } },
+      { quantity: 16, unit: "oz", invoice: { status: "MATCHED" } }, // 1 lb
     ] as never)
     const result = await computeRunningOnHand({
       storeId: "s1",
@@ -162,7 +162,7 @@ describe("computeRunningOnHand", () => {
 
   it("flags `partial` when an invoice line uses a unit that can't be converted to the recipe unit", async () => {
     vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
-      { quantity: 5, unit: "head" }, // can't convert head → lb
+      { quantity: 5, unit: "head", invoice: { status: "MATCHED" } }, // can't convert head → lb
     ] as never)
     const result = await computeRunningOnHand({ storeId: "s1", ingredientId: "ing-1" })
     expect(result!.partial).toBe(true)

@@ -6,6 +6,9 @@ import { emailAccounts } from "@/lib/inventory/weekly-email-send"
 import { priceWatchRecipients } from "@/lib/price-watch/email"
 import { buildPriceWatchEmail, loadPriceWatchRuns, sendPriceWatchEmail } from "@/lib/price-watch/send"
 
+/** Long enough for the web price look-ups before the send. In the file, not `vercel.json`: a one-route entry there lost to the general 10 s one, and Monday's emails were cut off (#433). */
+export const maxDuration = 120
+
 /**
  * The weekly price email (owner, 2026-12-19): every Monday morning, one email
  * per account with the prices that went up enough to be worth a call, what to

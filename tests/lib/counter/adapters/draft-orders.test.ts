@@ -61,7 +61,7 @@ const HALAL = ing("halal", "ground beef 73/27 halal creekstone", "lb", 5, 10)
 const BEEF = ing("beef", "ground beef fine grnd", "lb", 4, 10)
 
 const bill = (id: string, day: string, quantity: number) => ({
-  canonicalIngredientId: id, quantity, unit: "LB", extendedPrice: 100, unitPrice: 10,
+  canonicalIngredientId: id, quantity, unit: "LB", extendedPrice: 100, unitPrice: 100 / quantity,
   invoice: { id: `inv_${id}_${day}`, storeId: HW, invoiceDate: new Date(`${day}T00:00:00Z`), status: "MATCHED", vendorName: "Sysco" },
 })
 

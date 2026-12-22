@@ -526,3 +526,8 @@ a.cu-tile:active,a.cu-card:active,button.cu-card:active{transform:translateY(1px
 .cu-sure i b[data-on]{background:var(--ink-2)}
 /* `Section placeholder=`: a block's own outline while it loads stands where the block will; the holder is not a box of its own. */
 .sec-hold{display:contents}
+
+/* Product mix > By channel: one row of small bars per channel, and a phone card's three channels under its total. */
+.mx-channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px 32px;align-items:start;min-width:0}
+.mx-by{display:flex;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
+@container (max-width:520px){.mx-table .cu-rows__t tr:has(.mx-by){grid-template-areas:"title amount" "detail detail"}}

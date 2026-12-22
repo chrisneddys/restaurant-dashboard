@@ -12,6 +12,7 @@ import {
 import {
   depletionWindow,
   MS_PER_DAY,
+  deliveryMisread,
   sumDeliveries,
   sumDepletion,
   type DeliveryLine,
@@ -147,13 +148,16 @@ const storeRowParts = cache((accountId: string, storeId: string) => {
     prisma.invoiceLineItem.findMany({
       where: {
         canonicalIngredientId: { not: null },
-        invoice: { storeId: storeIn(ids), store: { accountId } },
+        // Set aside by the owner or the sync: not a delivery, as in `purchases.ts`.
+        invoice: { storeId: storeIn(ids), store: { accountId }, status: { not: "REJECTED" } },
       },
       select: {
         canonicalIngredientId: true,
         quantity: true,
         unit: true,
-        invoice: { select: { invoiceDate: true, storeId: true } },
+        unitPrice: true,
+        extendedPrice: true,
+        invoice: { select: { invoiceDate: true, storeId: true, status: true } },
       },
     }),
   ).then((rows) =>
@@ -161,6 +165,7 @@ const storeRowParts = cache((accountId: string, storeId: string) => {
       canonicalIngredientId: r.canonicalIngredientId,
       quantity: r.quantity,
       unit: r.unit,
+      misread: deliveryMisread(r, r.invoice.status),
       invoice: { invoiceDate: r.invoice.invoiceDate },
     })),
   )
@@ -496,6 +501,7 @@ export async function loadStoreInventoryContext(input: {
     bucket.push({
       quantity: line.quantity,
       unit: line.unit,
+      misread: line.misread,
       invoiceDate: line.invoice.invoiceDate,
     })
     deliveriesByIngredient.set(line.canonicalIngredientId, bucket)

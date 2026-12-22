@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { getAccountStores } from "@/lib/account-stores"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
-import { convertDelivered } from "@/lib/inventory/usage-math"
+import { convertDelivered, deliveryMisread } from "@/lib/inventory/usage-math"
 import { businessDay, businessWallClock } from "@/lib/counter/business-date"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { layersFor } from "@/lib/counter/count-layers"
@@ -461,9 +461,10 @@ export async function loadBills(opts: { accountId: string; items: ReadonlyArray<
     // count where the unit converts, and the row says so. One that reads as a
     // mistake (the quantity is the line's own unit price: the price per pound
     // taken as a quantity) is not believed: bought is unknown and the invoice
-    // is named, as for a line whose unit will not convert.
+    // is named, as for a line whose unit will not convert. So is a quantity
+    // the bill's own arithmetic disproves (`deliveryMisread`).
     const free = l.extendedPrice === 0
-    const misread = free && l.unitPrice > 0 && l.quantity === l.unitPrice
+    const misread = (free && l.unitPrice > 0 && l.quantity === l.unitPrice) || deliveryMisread(l, l.invoice.status)
     const unit = units.get(id)!
     bills.push({
       invoiceId: l.invoice.id,

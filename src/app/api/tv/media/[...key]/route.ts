@@ -4,6 +4,9 @@ import { checkThumbKey, getScreenMediaStream, screenFhdKey } from "@/lib/blob"
 import { logger } from "@/lib/logger"
 import { tvShutDown } from "@/lib/screens/core"
 
+/** A large screen image on a slow line. In the file, not `vercel.json`, whose one-route entry lost to the general 10 s one (#433). */
+export const maxDuration = 60
+
 /**
  * A screen image, for the TV and for the dashboard's thumbnails. No sign-in:
  * a TV cannot send one with an <img>. The key holds a random uuid, it must

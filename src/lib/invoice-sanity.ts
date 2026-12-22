@@ -2,7 +2,7 @@
 
 import type { InvoiceExtraction } from "@/types/invoice"
 import { goodsLines, tieOut, TIE_OUT_TOLERANCE } from "@/lib/invoice-charges"
-import { convert } from "@/lib/unit-conversion"
+import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
 
 const PAST_DATE_TOLERANCE_DAYS = 60
 const FUTURE_DATE_TOLERANCE_DAYS = 30
@@ -215,6 +215,32 @@ export function findTotalReconciliationMismatch(
     tolerance: TIE_OUT_TOLERANCE,
     goodsLineCount: priced.length,
   }
+}
+
+/** Do quantity x price and the printed amount disagree by more than rounding? */
+export function lineMathFails(line: { quantity: number; unitPrice: number; extendedPrice: number }): boolean {
+  if (Math.abs(line.extendedPrice) < 0.01) return false
+  return Math.abs(line.quantity * line.unitPrice - line.extendedPrice) / Math.abs(line.extendedPrice) > LINE_MATH_TOLERANCE
+}
+
+/**
+ * A paper whose goods and money cannot both be right: it bills $0 for priced
+ * goods, or it is marked a return while its goods add up to a purchase.
+ *
+ * Premier Meats sent bill 2384579 ($1,875.10 of beef), then a second paper
+ * with the same number marked "return/cancelled" for $0 (#431). Its lines tied
+ * to its printed subtotal, so it passed, and 560 lb of beef counted twice.
+ * Only a person or the vendor can say whether it is a copy or a cancellation.
+ */
+export function findUnsettledPaper(
+  extraction: Pick<InvoiceExtraction, "lineItems" | "totalAmount"> & { isReturn?: boolean | null },
+): { goods: number; chargesNothing: boolean } | null {
+  // A total that was never read is not a $0 total; `verifyInvoice` holds it.
+  if (extraction.totalAmount == null) return null
+  const goods = goodsLines(extraction.lineItems).reduce((sum, li) => sum + Number(li.extendedPrice), 0)
+  if (!(goods > TIE_OUT_TOLERANCE)) return null
+  const chargesNothing = Math.abs(Number(extraction.totalAmount)) < 0.01
+  return chargesNothing || extraction.isReturn ? { goods, chargesNothing } : null
 }
 
 interface EmptyExtraction {
@@ -452,6 +478,31 @@ function inferCatchWeightPackFromCartonCount(
   return { packSize: rounded, unitSize, unitSizeUom: "LB" }
 }
 
+/**
+ * A line billed by the pound whose quantity is the case count: Premier Deli's
+ * cheese, "5" cases of 30 LB at $3.65/lb for $547.50, stored as 5 LB (#432).
+ * The weight is rewritten only when the paper proves it twice: the printed
+ * amount over the price per pound, and the count times the case weight.
+ */
+function provenPoundWeight(
+  line: InvoiceExtraction["lineItems"][number],
+  impliedQuantity: number,
+): { quantity: number; packSize: number; unitSize: number } | null {
+  if (canonicalizeUnit(line.unit ?? "") !== "lb" || canonicalizeUnit(line.unitSizeUom ?? "") !== "lb") return null
+  const { unitSize } = line
+  const cases = Math.abs(Number(line.quantity))
+  if (unitSize == null || !(unitSize > 1) || !Number.isInteger(cases) || cases < 1) return null
+  // `packSize` is either the same case count again, or the packs in one case.
+  const packs = line.packSize != null && line.packSize > 0 ? line.packSize : 1
+  for (const perCase of [unitSize, unitSize * packs]) {
+    const drift = Math.abs(cases * perCase - Math.abs(impliedQuantity)) / Math.abs(impliedQuantity)
+    if (drift <= LINE_MATH_TOLERANCE) {
+      return { quantity: roundQuantity(impliedQuantity), packSize: cases, unitSize: roundQuantity(perCase) }
+    }
+  }
+  return null
+}
+
 function isCatchWeightCandidate(
   vendorName: string | null | undefined,
   line: InvoiceExtraction["lineItems"][number],
@@ -519,6 +570,11 @@ export function normalizeCatchWeightMeatLines(
     if (drift <= LINE_MATH_TOLERANCE) return line
 
     const impliedQuantity = ext / unitPrice
+    const proven = Number.isFinite(impliedQuantity) ? provenPoundWeight(line, impliedQuantity) : null
+    if (proven) {
+      changed = true
+      return { ...line, ...proven, unit: "LB", unitSizeUom: "LB" }
+    }
     if (
       !Number.isFinite(impliedQuantity) ||
       !isCatchWeightCandidate(extraction.vendorName, line, impliedQuantity)
