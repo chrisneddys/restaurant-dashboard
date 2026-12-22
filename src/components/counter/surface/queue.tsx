@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { toneStyle, type Tone } from "./tone"
 import { useFreshKeys } from "@/components/counter/motion/use-fresh-keys"
 

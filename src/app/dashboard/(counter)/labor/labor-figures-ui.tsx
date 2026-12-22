@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Facts, type Fact } from "@/app/dashboard/(counter)/money-ui"
 import { Note, Queue, type QueueItem } from "@/components/counter"
 import { Card } from "@/components/counter/ui"

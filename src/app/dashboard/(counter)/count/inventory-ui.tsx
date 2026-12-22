@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ModalDialog, PAGE_TITLE_ID, PhoneSheet, StoreBar, useOnPhone, usePageChrome, useSurfaceHref, type StoreBarProps } from "@/components/counter"
 import type { PlainStore } from "@/lib/counter/adapters/inventory-plain"

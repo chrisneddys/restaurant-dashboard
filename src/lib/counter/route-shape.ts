@@ -76,6 +76,12 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/dashboard\/count(\/.*)?$/,
   /^\/m\/count(\/.*)?$/,
+  /*
+   * Menu items reads the last 30 days unless told otherwise, so its page draws
+   * its own picker; the top bar's read "yesterday" beside it.
+   * Its New screen always looks back 30 days and reads no range.
+   */
+  /^\/m\/menu\/items(\/new)?\/?$/,
   /^\/m\/more\/?$/,
   /^\/m\/settings\/?$/,
   /*

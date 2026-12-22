@@ -1091,6 +1091,6 @@ What the same pass found and deliberately did NOT change, so it is not
 re-litigated: layout shift is ~0 product-wide (worst 0.034); total blocking
 time is 0 on every route at 4× CPU throttling except `/m/ask`, whose 32ms is
 the AI SDK it exists to run; the ~350kB desk bundle is react-dom, the App
-Router runtime, 68kB of Counter components and sonner, with recharts and the AI
+Router runtime, 68kB of Counter components, with recharts and the AI
 SDK correctly absent from Counter routes; and the 112kB core-js chunk in the
 HTML is served `noModule`, so no modern browser fetches it.

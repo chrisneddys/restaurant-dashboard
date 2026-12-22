@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link, { useLinkStatus } from "next/link"
 import { IntentLink } from "./intent-link"
-import { signOut } from "next-auth/react"
+import { signOutToLogin } from "./sign-out"
 import { LogOut } from "lucide-react"
 import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
 import { RAIL_PAGES, isCurrentPage } from "./rail-pages"
@@ -87,6 +87,14 @@ function RailLinkPending({ onSettle }: { onSettle: () => void }) {
   return pending ? <span className="navbtn__pending" aria-hidden="true" /> : null
 }
 
+/**
+ * The sections opened most, fetched in a quiet moment so they open at once.
+ * Not all of them: each is a real page render, and warming the whole rail came
+ * to 48 fetches and 2 s of server time per visit. The rest are fetched when the
+ * pointer rests on them.
+ */
+const WARM: ReadonlySet<NavItem["id"]> = new Set(["overview", "pnl", "invoices", "count", "labor"])
+
 function RailLink({
   item,
   active,
@@ -111,6 +119,7 @@ function RailLink({
       aria-current={active ? "page" : undefined}
       className="navbtn"
       data-nav={item.id}
+      warm={!active && WARM.has(item.id)}
       onClick={() => onChoose(item.id)}
     >
       {/* The label beside it is the accessible name — an icon announced
@@ -148,6 +157,7 @@ function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: strin
           key={page.href}
           href={scope ? `${page.href}?${scope}` : page.href}
           className="rail__page"
+          warm={page.href !== pathname}
           aria-current={isCurrentPage(page, pages, pathname) ? "true" : undefined}
         >
           {page.label}
@@ -371,7 +381,7 @@ export function Rail({
           <button
             className="navbtn rail__signout"
             type="button"
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={() => void signOutToLogin()}
           >
             <LogOut aria-hidden="true" />
             Sign out

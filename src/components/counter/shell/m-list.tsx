@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { ReactNode } from "react"
 import { phoneHref } from "@/lib/phone-routes"
 
@@ -64,6 +64,8 @@ export interface MListRow {
    * only overrides the sheet has, so there is no third tone to pass.
    */
   noteTone?: "up" | "down"
+  /** Fetch the page this row opens in a quiet moment, before the tap (`warm-queue.ts`). */
+  warm?: boolean
   /** Where the row goes. Absent means the row is not a link and wears no chevron. */
   href?: string
 }
@@ -86,7 +88,7 @@ export function MList({ rows }: { rows: MListRow[] }) {
         )
 
         return r.href ? (
-          <Link key={r.key} className="mli is-link" href={phoneHref(r.href)}>
+          <Link key={r.key} warm={r.warm} className="mli is-link" href={phoneHref(r.href)}>
             {body}
           </Link>
         ) : (

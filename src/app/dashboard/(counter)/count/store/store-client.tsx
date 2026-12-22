@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic"
 import type { ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSearchParams } from "next/navigation"
 import { LoadingBlock, Section, StoreNamed, useCounterTransition } from "@/components/counter"
 import { PageTabs } from "@/components/counter/ui"

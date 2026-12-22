@@ -3,7 +3,7 @@
 import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrdersPlainView } from "./orders-plain-ui"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, useLayoutEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {

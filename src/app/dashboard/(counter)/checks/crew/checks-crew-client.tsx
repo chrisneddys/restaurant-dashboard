@@ -15,7 +15,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CrewData, CrewRow, CrewSections } from "@/lib/counter/adapters/checks"
 import { countTextBody, formatUsPhone, howToTextBody, pinTextBody, smsHref } from "@/lib/checks/text"
 import { ChecksHead, OutcomeLine, StorePicker, type Outcome } from "../checks-ui"
-import { actMarks, Answer, menuKeys, menuTrigger, useAct } from "@/components/counter/ui"
+import { actMarks, Answer, MoreText, menuKeys, menuTrigger, useAct } from "@/components/counter/ui"
 
 /**
  * Store checks — Crew & PINs. Crew come in from Harri with a PIN already
@@ -113,8 +113,10 @@ function Crew({ data }: { data: CrewData }) {
       <div className="ck-spread">
         {/* The minutes can tick over between the server's render and the browser's. */}
         <span className="ck-meta" suppressHydrationWarning>
-          {data.harriLinked ? `Harri roster from ${ago(data.harriSyncedAt)}` : "This store isn't linked to Harri"}
-          {data.emailReady ? "" : ". PIN emails are off until the dashboard has an email sender, so text the PIN or read it here."}
+          <MoreText>
+            {data.harriLinked ? `Harri roster from ${ago(data.harriSyncedAt)}` : "This store isn't linked to Harri"}
+            {data.emailReady ? "" : ". PIN emails are off until the dashboard has an email sender, so text the PIN or read it here."}
+          </MoreText>
         </span>
         <span className="ck-row">
           <OutcomeLine outcome={outcome} />

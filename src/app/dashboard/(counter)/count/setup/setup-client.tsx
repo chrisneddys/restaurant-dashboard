@@ -14,7 +14,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { SetupData, SetupItem, SetupSections } from "@/lib/counter/adapters/count"
 import { COUNT_AREAS, fmtQty, resolveLayers, type LayerInput } from "@/lib/counter/count-layers"
 import { CountHead, money, OutcomeLine, type Outcome } from "../count-ui"
-import { Button, useAct, type ActState } from "@/components/counter/ui"
+import { Button, MoreText, useAct, type ActState } from "@/components/counter/ui"
 
 /**
  * Count & waste — Setup. What is on the weekly count, in which area, in walk
@@ -92,7 +92,9 @@ function Setup({ data }: { data: SetupData }) {
         <OutcomeLine outcome={outcome} />
         {data.items.length > 0 && (
           <p className="cw__sub">
-            New items start as loose amounts. Press Edit to add how it comes in — a case, then what&apos;s inside — so the inventory can be done the way the shelf looks.
+            <MoreText>
+              New items start as loose amounts. Press Edit to add how it comes in — a case, then what&apos;s inside — so the inventory can be done the way the shelf looks.
+            </MoreText>
           </p>
         )}
       </div>

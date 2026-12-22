@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 
 /**
  * No access, on a phone — `P.forbidden.phone()`.

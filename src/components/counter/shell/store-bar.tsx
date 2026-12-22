@@ -1,7 +1,7 @@
 "use client"
 
 import { Suspense, createContext, use, type MouseEvent, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { shortStoreName } from "@/lib/checks/names"
 import type { SwitchableStore } from "./store-switcher"

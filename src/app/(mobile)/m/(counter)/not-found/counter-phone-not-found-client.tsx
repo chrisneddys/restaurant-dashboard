@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 
 /**
  * The 404, on a phone — `P.notfound.phone()`.

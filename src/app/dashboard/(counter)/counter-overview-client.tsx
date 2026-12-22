@@ -1,7 +1,7 @@
 "use client"
 
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {

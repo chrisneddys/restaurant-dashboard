@@ -2,7 +2,7 @@
 
 import { RevealOrder, revealKeyFor } from "@/components/counter/surface/reveal-order"
 import { Suspense, use, useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { MTop, type MTopProps } from "./m-top"
 import { MDateSheet } from "./m-date-sheet"

@@ -2,7 +2,7 @@
 
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import type { PhoneOverviewSections } from "@/lib/counter/adapters/overview"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {

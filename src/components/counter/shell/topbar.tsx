@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
 import { SyncChip, type SyncState } from "./sync-chip"
 

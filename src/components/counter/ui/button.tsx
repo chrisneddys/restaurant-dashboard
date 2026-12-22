@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import type { ActState } from "./act"
 
@@ -55,14 +55,17 @@ export function Button({
 export function ButtonLink({
   href,
   variant = "plain",
+  warm,
   children,
 }: {
   href: string
+  /** The page's main way on: fetched in a quiet moment, so it opens at once. */
+  warm?: boolean
   variant?: ButtonVariant
   children: ReactNode
 }) {
   return (
-    <Link href={href} className={cls(variant)}>
+    <Link href={href} warm={warm} className={cls(variant)}>
       {children}
     </Link>
   )

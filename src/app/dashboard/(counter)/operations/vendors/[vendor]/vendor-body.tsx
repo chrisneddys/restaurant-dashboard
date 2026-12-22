@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Note, Section, useCounterTransition, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { VendorBasket, VendorHead, VendorInvoices, VendorSections, VendorSpend } from "@/lib/counter/adapters/vendor"

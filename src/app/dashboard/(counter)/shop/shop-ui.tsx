@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { SHOP_TABS } from "@/lib/counter/nav"
 import {

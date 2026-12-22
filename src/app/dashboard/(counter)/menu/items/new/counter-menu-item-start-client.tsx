@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { MenuPhoto, PageHead, Section, SubNav, usePageChrome, useSurfaceHref } from "@/components/counter"

@@ -3,7 +3,7 @@
 import { warmAskRoute } from "@/lib/counter/ask-warm"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from "react"
 import { createPortal } from "react-dom"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Calendar, Store as StoreGlyph } from "lucide-react"
 import { askHref, describeAskContext, type AskContext } from "@/lib/counter/ask-context"
 import { visibleNavGroups } from "@/lib/counter/nav-access"

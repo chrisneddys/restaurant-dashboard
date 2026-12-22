@@ -3,6 +3,13 @@ import { describe, it, expect, vi } from "vitest"
 import { render, screen, fireEvent } from "@testing-library/react"
 import { DateControl } from "@/components/counter/shell/date-control"
 
+const prefetch = vi.hoisted(() => vi.fn())
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/dashboard/pnl",
+  useRouter: () => ({ prefetch }),
+  useSearchParams: () => new URLSearchParams("store=s1"),
+}))
+
 const range = { start: new Date(2026, 7, 15), end: new Date(2026, 7, 21) }
 const props = {
   presetId: "d7" as const,
@@ -24,6 +31,13 @@ async function calendarLoaded() {
 }
 
 describe("DateControl", () => {
+  it("fetches the window an arrow goes to when the pointer reaches it, at the address the press will write", () => {
+    prefetch.mockClear()
+    const { container } = render(<DateControl {...props} />)
+    fireEvent.pointerEnter(container.querySelector(".dr__step")!)
+    expect(prefetch).toHaveBeenCalledWith("/dashboard/pnl?store=s1&from=2026-08-08&to=2026-08-14", { kind: "full" })
+  })
+
   it("has a TWO-LINE trigger: the dates over the preset and the comparison", () => {
     // The old control printed "Last 7 days" and hid the actual dates, so the
     // one thing every figure on the page is a claim about was not on screen.

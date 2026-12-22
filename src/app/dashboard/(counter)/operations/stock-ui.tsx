@@ -1,9 +1,9 @@
 "use client"
 
 import { useState, type CSSProperties, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSurfaceHref, type CellObject, type QueueItem, type Row } from "@/components/counter"
-import { Button } from "@/components/counter/ui"
+import { Button, MoreText } from "@/components/counter/ui"
 
 /**
  * The open rows the stock pages share (Invoices, Vendors, Packaging,
@@ -162,7 +162,9 @@ export function ToDoRows({ items, none }: { items: QueueItem[]; none: string }) 
           </span>
           <span className="stk-todo__say">
             <b>{i.title}</b>
-            <span>{i.body}</span>
+            <span>
+              <MoreText>{i.body}</MoreText>
+            </span>
           </span>
           {i.act && i.href ? (
             <Link className="cu-btn" href={surface(i.href)}>

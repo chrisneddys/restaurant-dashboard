@@ -24,7 +24,7 @@
  * and it inherits the tokens `.seg` already resolves on `/dashboard/alerts`.
  */
 import { useEffect, useRef } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname } from "next/navigation"
 import type { SubNavItem } from "@/lib/counter/nav"
 
@@ -43,6 +43,7 @@ export function SubNav({ items, label }: { items: readonly SubNavItem[]; label: 
         <Link
           key={item.href}
           href={item.href}
+          warm={item.href.split("?")[0] !== pathname}
           // EXACT on the PATH, unlike `isActive`. These are siblings under one
           // prefix, and the first of them is that prefix: a `startsWith` match
           // would light Bridge on all eight.

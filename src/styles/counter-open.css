@@ -109,7 +109,16 @@
 
 /* ---- Words and figures ---- */
 .cu-answer { max-width: 46ch; font-size: 23px; font-weight: 500; line-height: 1.34; letter-spacing: -.012em }
-.ct-phone .cu-answer { font-size: 19px; line-height: 1.38 }
+.ct-phone .cu-answer { font-size: 18px; line-height: 1.36 }
+/* A long answer opens with its first sentence or two on a phone; "More" shows the rest in place (ui/answer.tsx). */
+.cu-answer__more { display: none }
+.ct-phone .cu-answer__rest:not([data-open]) { display: none }
+.ct-phone .cu-answer__rest[data-open] { animation: ct-entry var(--ct-dur-rise) var(--ct-ease) backwards }
+.ct-phone .cu-answer__more { display: inline; position: relative; margin: 0 0 0 .35em; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: var(--t-body); font-weight: 600; letter-spacing: 0; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; cursor: pointer }
+.ct-phone .cu-answer__more::before { content: attr(data-word) }
+/* A 44px target around a word that sits in the line. */
+.ct-phone .cu-answer__more::after { content: ""; position: absolute; inset: -12px -14px }
+.ct-phone .cu-answer__more:active { opacity: .6 }
 .cu-answer small { font-size: var(--t-body); letter-spacing: 0 }
 .cu-big { gap: 6px }
 .cu-big__label, .cu-tile__label, .cu-store__k { font-family: inherit; font-size: var(--t-cap); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-2) }
@@ -250,3 +259,57 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 .ct-phone .dr__next { border-radius: 0 999px 999px 0 }
 .ct-phone .tbl tr[data-goto] { position: relative }
 .askpill:focus-visible { outline: 2px solid var(--ct-ai); outline-offset: 4px }
+
+/* ==== Phone: the first screen (owner, 2026-12-22) ====
+ * Title, tabs, the short answer and the main figure sit in the top half, so
+ * the list or chart starts on the first screen. Phone only. */
+.ct-phone {
+  --gap-block: 24px;
+
+  /* The head: subtitle, words, tabs, answer, "Updated", figure. */
+  & .mscroll { padding-top: 6px }
+  & .mny .cu-pagetabs, & .cu-pagetabs { gap: 18px }
+  & .cu-card { gap: 12px }
+  & .stk-head { gap: 14px }
+  & .stk-list { gap: 12px }
+  & .stk-todo > li { padding-block: 14px }
+  & .cu-fresh { margin-top: -2px }
+  & .crw { gap: 16px }
+
+  /* Figures: the first one big, the others one short row each. One column no
+     wider than the page: it took the longest line's width, which cut long
+     words off and pushed the amounts off the right edge. */
+  & .cu-bigs__in { grid-template-columns: minmax(0, 1fr); gap: 10px }
+  & .cu-bigs__in > .cu-big:not(:first-child) { padding-top: 9px; row-gap: 0 }
+  & .cu-big__vs { line-height: 1.35 }
+
+  /* Statuses: one line that scrolls sideways, not a stack of pills. */
+  & .cu-statuses { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none }
+  & .cu-statuses > * { flex: none }
+  & .ig-head .cu-statuses { margin-right: 84px; padding-right: 0 }
+
+  /* Menu items: the date and the button on one line. Its store and dates are
+     in the pickers, so the line under the title does not say them again. */
+  & .mscroll:has([data-perf-ready="/m/menu/items"]) {
+    & .pagehead .sub { display: none }
+    & .phactions { flex-wrap: nowrap; width: 100%; justify-content: space-between }
+    & .pagehead { margin-bottom: 0 }
+    & .dr { flex: 0 1 auto; min-width: 0 }
+    & .dr__main { gap: 5px; padding-inline: 7px }
+    & .phactions > .btn { flex: none; min-height: 44px; padding-inline: 15px }
+  }
+  /* New menu item: "Items" in the row under the title is the same way back. */
+  & .mscroll:has([data-perf-ready="/m/menu/items/new"]) .phactions { display: none }
+  & .mi-need--start > .btn { grid-column: 1 / 3; padding-inline: 14px }
+  & .mi-need--start > .btn--primary { grid-column: 3 }
+
+  /* Edit a recipe: the top bar already holds the store and the dates, and
+     the form matters more than the photo. */
+  & .mscroll:has([data-perf-ready="/m/recipes/[id]/edit"]) .pagehead :is(.sub, .phactions) { display: none }
+  & .mi-hero { flex-direction: row; align-items: center; gap: 14px }
+  & .mi-hero .mi-photo--full { width: 130px }
+
+  /* Checks report: three short counts on one line. */
+  & .ck-rep .cu-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+  & .ck-rep .cu-tile__value { font-size: 28px }
+}
