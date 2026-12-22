@@ -20,8 +20,10 @@ import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductMixSections } from "@/lib/counter/adapters/product-mix"
+import type { MixChannelSections } from "@/lib/counter/adapters/product-mix-channels"
 import { PageTabs } from "@/components/counter/ui"
 import { MixPlainView } from "./mix-plain-ui"
+import { MixChannelsView } from "./mix-channels-ui"
 import { withPhotos } from "../ingredients/food-rows"
 
 /**
@@ -33,7 +35,7 @@ import { withPhotos } from "../ingredients/food-rows"
  * margin change was the mix" — see the adapter, which also says why the order
  * of its lines is a choice rather than an identity.
  */
-type CounterProductMixSections = SectionSources<ProductMixSections>
+type CounterProductMixSections = SectionSources<ProductMixSections & MixChannelSections>
 
 const MIX_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
@@ -187,6 +189,15 @@ export function CounterProductMixClient({
                   </Section>
                 </div>
               </>
+            ),
+          },
+          {
+            key: "channels",
+            label: "By channel",
+            content: (
+              <Section bare title="By channel" data={sections.channels} pending={pending}>
+                {(c) => <MixChannelsView c={c} />}
+              </Section>
             ),
           },
         ]}

@@ -30,6 +30,7 @@ import {
   findLineMathMismatches,
   findPackShapeAnomalies,
   findTotalReconciliationMismatch,
+  findUnsettledPaper,
   type ReviewReason,
 } from "@/lib/invoice-sanity"
 
@@ -53,7 +54,7 @@ const LINE_NOTE_KINDS: ReadonlySet<string> = new Set(["line_math", "pack_shape"]
 type Line = InvoiceExtraction["lineItems"][number]
 
 interface VerifyInput {
-  extraction: Pick<InvoiceExtraction, "lineItems" | "subtotal" | "taxAmount" | "totalAmount">
+  extraction: Pick<InvoiceExtraction, "lineItems" | "subtotal" | "taxAmount" | "totalAmount"> & { isReturn?: boolean | null }
   /** The printed date was read and rejected as implausible. */
   dateSuspect: boolean
   /** The store match, or null when no store matched the address. */
@@ -72,6 +73,18 @@ interface VerifyResult {
 const fmt = (n: number) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+function unsettledMessage(u: { goods: number; chargesNothing: boolean }, isReturn: boolean): string {
+  const goods = fmt(u.goods)
+  if (!u.chargesNothing) {
+    return `This paper is marked as a return, but its ${goods} of goods read as bought, not sent back. Check it against the PDF.`
+  }
+  return (
+    `This paper lists ${goods} of goods but charges $0${isReturn ? " and is marked as a return or cancellation" : ""}, so its goods are not ` +
+    "counted as delivered, and approving it will not add them. If it is only a copy of a bill already here, reject it. If the delivery was cancelled, " +
+    "reject the original bill too."
+  )
+}
+
 /**
  * Decide an invoice's status from what its document proves.
  *
@@ -88,6 +101,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   })
   const totalMismatch = findTotalReconciliationMismatch(extraction)
   const emptyExtraction = findEmptyExtraction(extraction)
+  const unsettled = findUnsettledPaper(extraction)
 
   const unpricedLines = [
     ...new Set([
@@ -101,7 +115,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
   const totalMissing = extraction.totalAmount == null || !Number.isFinite(totalAmount)
 
   // The money or the date is not proved: held, every reason recorded.
-  if (input.dateSuspect || totalMismatch || emptyExtraction || totalMissing) {
+  if (input.dateSuspect || totalMismatch || emptyExtraction || totalMissing || unsettled) {
     return {
       status: "REVIEW",
       reviewReasons: [
@@ -115,6 +129,7 @@ export function verifyInvoice(input: VerifyInput): VerifyResult {
               },
             ]
           : []),
+        ...(unsettled ? [{ kind: "total_reconciliation" as const, message: unsettledMessage(unsettled, Boolean(extraction.isReturn)) }] : []),
         ...composeReviewReasons({
         dateSuspect: input.dateSuspect,
         mathMismatches,

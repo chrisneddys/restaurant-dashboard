@@ -10,6 +10,7 @@ import { counterToday } from "@/lib/counter/today"
 import { loadPriceMovesUncached, movePctOf } from "@/lib/counter/price-move"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { deliveryMisread } from "@/lib/inventory/usage-math"
 
 /**
  * One ingredient's page (`adapters/ingredient.ts`): its reads, shared within a
@@ -139,7 +140,7 @@ export const WEEKS = 8
 export const DELIVERIES = 8
 
 /** The saved catalog's name in its key. Bump with any change to `IngredientCatalog`. */
-export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v1"
+export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v2"
 
 export interface SkuRow {
   vendor: string
@@ -167,6 +168,8 @@ export interface DeliveryLineRow {
   quantity: number
   unit: string | null
   value: number
+  /** The bill's own arithmetic disproves the weight, so no total counts it. */
+  misread?: boolean
 }
 
 /** A recipe line on this ingredient, before the range's sold volume joins it. */
@@ -259,13 +262,13 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
     // natural negative sign (schema comment on `Invoice.isReturn`), so
     // leaving it in nets it out of the total rather than overstating what
     // arrived; it shows on the list as a negative row, and the note names it.
-    prisma.$queryRaw<Array<{ id: string; d: Date; vendor: string; qty: number; unit: string | null; ext: number }>>`
-        SELECT li.id AS id, i."invoiceDate" AS d, i."vendorName" AS vendor,
+    prisma.$queryRaw<Array<{ id: string; d: Date; vendor: string; qty: number; unit: string | null; price: number; ext: number; status: string }>>`
+        SELECT li.id AS id, i.status::text AS status, li."unitPrice"::float AS price, i."invoiceDate" AS d, i."vendorName" AS vendor,
                li.quantity::float AS qty, li.unit AS unit,
                li."extendedPrice"::float AS ext
         FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
         WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
-          AND i."invoiceDate" IS NOT NULL
+          AND i."invoiceDate" IS NOT NULL AND i.status <> 'REJECTED'
         ORDER BY i."invoiceDate" DESC, li.id DESC
         LIMIT ${DELIVERIES}`,
   ])
@@ -307,6 +310,7 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
       quantity: l.qty,
       unit: l.unit,
       value: l.ext,
+      misread: deliveryMisread({ quantity: l.qty, unit: l.unit, unitPrice: l.price, extendedPrice: l.ext }, l.status),
     })),
   }
 }

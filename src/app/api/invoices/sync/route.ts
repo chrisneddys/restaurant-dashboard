@@ -12,7 +12,7 @@ import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
 import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
 import { isCronRequest, rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
-import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, findTotalReconciliationMismatch, findEmptyExtraction, isAccountPaper, describeMoneyProblems, moneyProblemScore, type ReviewReason } from "@/lib/invoice-sanity"
+import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, findTotalReconciliationMismatch, findEmptyExtraction, findUnsettledPaper, isAccountPaper, describeMoneyProblems, moneyProblemScore, type ReviewReason } from "@/lib/invoice-sanity"
 import {
   applyPackShapePriors,
   lineMatchesPrior,
@@ -1209,7 +1209,9 @@ async function runSync(
       pdfBlobUrl: inv.pdfUpload?.url ?? null,
       pdfSize: inv.pdfUpload?.size ?? null,
       pdfUploadedAt: inv.pdfUpload?.uploadedAt ?? null,
-      lineItems: inv.extraction.lineItems,
+      // Goods on a paper that charges $0 are held with it, not counted as a
+      // second delivery (#431). What was read stays in `rawExtractionJson`.
+      lineItems: findUnsettledPaper(inv.extraction)?.chargesNothing ? [] : inv.extraction.lineItems,
     }
   })
 

@@ -135,6 +135,17 @@ describe("POST /api/invoices/sync — every PDF", () => {
     expect(byIndex[1]).not.toBe("REJECTED")
   })
 
+  it("holds a $0 return paper and keeps its goods from counting as a second delivery (#431)", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: { ...bill("2384579"), totalAmount: 0, isReturn: true }, model: "gpt" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.status).toBe("REVIEW")
+    expect(row.lineItems.create).toEqual([])
+    expect(row.reviewReasons[0].message).toContain("charges $0")
+  })
+
   it("reads only the PDF not stored yet in an email it has seen", async () => {
     graph.fetchInvoiceEmails.mockResolvedValue([msg("m1"), msg("m2")])
     db.invoice.findMany.mockImplementation(async (args: { select?: Record<string, unknown> }) =>

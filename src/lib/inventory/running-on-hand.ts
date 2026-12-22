@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "./anchor-line"
 import { walkRecipeForIngredient } from "./recipe-walk"
-import { sumDeliveries, unitsSold } from "./usage-math"
+import { deliveryMisread, sumDeliveries, unitsSold } from "./usage-math"
 
 export interface RunningOnHandResult {
   asOf: Date
@@ -76,12 +76,18 @@ export async function computeRunningOnHand(input: {
       invoice: {
         storeId: input.storeId,
         invoiceDate: { gte: sinceFilter, lte: asOf },
+        // Set aside by the owner or the sync: not a delivery, as in `purchases.ts`.
+        status: { not: "REJECTED" },
       },
     },
-    select: { quantity: true, unit: true },
+    select: { quantity: true, unit: true, unitPrice: true, extendedPrice: true, invoice: { select: { status: true } } },
   })
 
-  const { deliveriesQty, partial } = sumDeliveries(deliveryLines, recipeUnit, ingredient)
+  const { deliveriesQty, partial } = sumDeliveries(
+    deliveryLines.map((l) => ({ quantity: l.quantity, unit: l.unit, misread: deliveryMisread(l, l.invoice.status) })),
+    recipeUnit,
+    ingredient,
+  )
 
   const sales = await prisma.otterMenuItem.findMany({
     where: {

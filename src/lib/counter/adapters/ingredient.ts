@@ -712,14 +712,14 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
   const said = d.shown?.noun ?? unit?.toLowerCase() ?? ""
   const lines = d.deliveries
   const converted = lines.map((l) =>
-    unit === null ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, d.pack),
+    unit === null || l.misread ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, d.pack),
   )
   const dropped = converted.filter((q) => q === null).length
   const total =
     unit === null
       ? null
       : sumDeliveries(
-          lines.map((l) => ({ quantity: l.quantity, unit: l.unit })),
+          lines.map((l) => ({ quantity: l.quantity, unit: l.unit, misread: l.misread })),
           unit,
           d.pack,
         ).deliveriesQty

@@ -50,7 +50,7 @@ const ing = (id: string, name: string, recipeUnit: string, cost: number | null, 
 type Bill = { canonicalIngredientId: string; quantity: number; unit: string | null; extendedPrice: number; unitPrice: number; invoice: { id: string; storeId: string | null; invoiceDate: Date; status: string; vendorName: string } }
 let billNo = 0
 const bill = (id: string, day: string, quantity: number, unit: string | null = "CS", status = "MATCHED"): Bill => ({
-  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, unitPrice: 10,
+  canonicalIngredientId: id, quantity, unit, extendedPrice: 100, unitPrice: 100 / quantity,
   invoice: { id: `inv_${billNo++}`, storeId: HW, invoiceDate: new Date(`${day}T00:00:00Z`), status, vendorName: "Sysco" },
 })
 
