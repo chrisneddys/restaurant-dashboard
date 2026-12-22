@@ -5,7 +5,7 @@ import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
 import { VOICE_REALTIME_MODEL, VOICE_STT_MODEL } from "@/lib/chat/voice/config"
 import { sanitizeVoiceUsage, voiceCostUsd } from "@/lib/chat/voice/pricing"
-import { drawDownVoiceReserve } from "@/lib/chat/voice/reserve"
+import { drawDownVoiceReserve, settleVoiceReserve } from "@/lib/chat/voice/reserve"
 
 /**
  * POST /api/chat/voice/usage — book what a voice session spent.
@@ -21,7 +21,10 @@ import { drawDownVoiceReserve } from "@/lib/chat/voice/reserve"
  *
  * With the `voiceSessionId` the session route returned, the same amount is
  * drawn off that session's reserve (`@/lib/chat/voice/reserve`), so a session
- * costs max(reserve, reported) rather than both. Owner-only, like the
+ * costs max(reserve, reported) rather than both. The post sent when voice is
+ * stopped cleanly carries `final: true`; after booking it, the reserve is
+ * settled to zero, so a finished session costs exactly what it reported (it
+ * may carry no usage at all, only the id and `final`). Owner-only, like the
  * session route: nobody else can open a voice session to report on.
  */
 export async function POST(req: Request) {
@@ -34,23 +37,33 @@ export async function POST(req: Request) {
   if (limited) return limited
 
   const body = await req.json().catch(() => null)
+  const raw = (body ?? {}) as { voiceSessionId?: unknown; final?: unknown }
+  const sessionId =
+    typeof raw.voiceSessionId === "string" && raw.voiceSessionId.length > 0 && raw.voiceSessionId.length <= 64
+      ? raw.voiceSessionId
+      : null
   const usage = sanitizeVoiceUsage(body)
-  if (!usage) return new NextResponse(null, { status: 204 })
 
-  const costUsd = voiceCostUsd(usage, VOICE_REALTIME_MODEL, VOICE_STT_MODEL)
-  await recordAiUsage({
-    feature: "ask-voice",
-    provider: "openai",
-    model: VOICE_REALTIME_MODEL,
-    inputTokens: usage.textInTokens + usage.audioInTokens,
-    cachedTokens: usage.textCachedInTokens + usage.audioCachedInTokens,
-    outputTokens: usage.textOutTokens + usage.audioOutTokens,
-    userId: session.user.id,
-    costUsd,
-  })
-  const sessionId = (body as { voiceSessionId?: unknown } | null)?.voiceSessionId
-  if (typeof sessionId === "string" && sessionId.length > 0 && sessionId.length <= 64) {
-    await drawDownVoiceReserve({ reserveId: sessionId, userId: session.user.id, costUsd })
+  // Null when the write failed: then the reserve is the only record of this
+  // spend, so it is neither drawn down nor settled.
+  let booked = true
+  if (usage) {
+    const costUsd = voiceCostUsd(usage, VOICE_REALTIME_MODEL, VOICE_STT_MODEL)
+    const rowId = await recordAiUsage({
+      feature: "ask-voice",
+      provider: "openai",
+      model: VOICE_REALTIME_MODEL,
+      inputTokens: usage.textInTokens + usage.audioInTokens,
+      cachedTokens: usage.textCachedInTokens + usage.audioCachedInTokens,
+      outputTokens: usage.textOutTokens + usage.audioOutTokens,
+      userId: session.user.id,
+      costUsd,
+    })
+    booked = rowId !== null
+    if (sessionId && booked) await drawDownVoiceReserve({ reserveId: sessionId, userId: session.user.id, costUsd })
+  }
+  if (sessionId && booked && raw.final === true) {
+    await settleVoiceReserve({ reserveId: sessionId, userId: session.user.id })
   }
   return new NextResponse(null, { status: 204 })
 }

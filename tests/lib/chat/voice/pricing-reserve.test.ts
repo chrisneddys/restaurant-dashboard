@@ -11,7 +11,7 @@ const recordAiUsage = vi.fn(async (_a: unknown) => "ev-reserve")
 vi.mock("@/lib/monitoring/ai-usage", () => ({ recordAiUsage: (a: unknown) => recordAiUsage(a) }))
 
 import { VOICE_MAX_SESSION_MS, voiceCostUsd, voiceSessionReserveUsd, emptyVoiceUsage } from "@/lib/chat/voice/pricing"
-import { bookVoiceReserve, drawDownVoiceReserve, VOICE_RESERVE_FEATURE } from "@/lib/chat/voice/reserve"
+import { bookVoiceReserve, drawDownVoiceReserve, settleVoiceReserve, VOICE_RESERVE_FEATURE } from "@/lib/chat/voice/reserve"
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -53,5 +53,17 @@ describe("the reserve ledger", () => {
     executeRaw.mockResolvedValue(0)
     expect(await drawDownVoiceReserve({ reserveId: "someone-else", userId: "u1", costUsd: 0.01 })).toBe(false)
     expect(await drawDownVoiceReserve({ reserveId: "x", userId: "u1", costUsd: 0 })).toBe(false)
+  })
+
+  it("settles to zero in one statement, scoped to the user and the reserve row", async () => {
+    executeRaw.mockResolvedValue(1)
+    expect(await settleVoiceReserve({ reserveId: "ev-reserve", userId: "u1" })).toBe(true)
+    const [strings, ...values] = executeRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]]
+    const sql = strings.join("?")
+    expect(sql).toContain('"estimatedCostUsd" = 0')
+    expect(sql).toContain('"userId" = ?')
+    expect(values).toEqual(expect.arrayContaining(["ev-reserve", "u1", VOICE_RESERVE_FEATURE]))
+    executeRaw.mockResolvedValue(0)
+    expect(await settleVoiceReserve({ reserveId: "someone-else", userId: "u1" })).toBe(false)
   })
 })

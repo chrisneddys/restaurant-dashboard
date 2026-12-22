@@ -20,6 +20,7 @@ vi.mock("@/lib/monitoring/ai-usage", () => ({ recordAiUsage: vi.fn(async () => "
 vi.mock("@/lib/chat/voice/reserve", () => ({
   bookVoiceReserve: vi.fn(async () => "reserve-1"),
   drawDownVoiceReserve: vi.fn(async () => true),
+  settleVoiceReserve: vi.fn(async () => true),
 }))
 
 import { getServerSession } from "next-auth"
@@ -27,7 +28,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { checkDailyBudget } from "@/lib/chat/spend-cap"
 import { loadVoiceVocabulary } from "@/lib/chat/voice/vocabulary"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
-import { bookVoiceReserve, drawDownVoiceReserve } from "@/lib/chat/voice/reserve"
+import { bookVoiceReserve, drawDownVoiceReserve, settleVoiceReserve } from "@/lib/chat/voice/reserve"
 import { VOICE_MAX_SESSION_MS, voiceSessionReserveUsd } from "@/lib/chat/voice/pricing"
 import { POST as session } from "@/app/api/chat/voice/session/route"
 import { POST as usage } from "@/app/api/chat/voice/usage/route"
@@ -157,6 +158,35 @@ describe("POST /api/chat/voice/usage", () => {
     await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000 }))
     expect(recordAiUsage).toHaveBeenCalledTimes(1)
     expect(drawDownVoiceReserve).not.toHaveBeenCalled()
+  })
+
+  it("a final post books its usage, then settles the session's reserve to zero", async () => {
+    const res = await usage(
+      req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1", final: true }),
+    )
+    expect(res.status).toBe(204)
+    expect(recordAiUsage).toHaveBeenCalledTimes(1)
+    expect(drawDownVoiceReserve).toHaveBeenCalledTimes(1)
+    expect(settleVoiceReserve).toHaveBeenCalledWith({ reserveId: "reserve-1", userId: "u1" })
+  })
+
+  it("a final post with no usage still settles the reserve, booking nothing", async () => {
+    await usage(req("/api/chat/voice/usage", { voiceSessionId: "reserve-1", final: true }))
+    expect(recordAiUsage).not.toHaveBeenCalled()
+    expect(settleVoiceReserve).toHaveBeenCalledWith({ reserveId: "reserve-1", userId: "u1" })
+  })
+
+  it("when the usage row cannot be written, the reserve stands", async () => {
+    vi.mocked(recordAiUsage).mockResolvedValueOnce(null)
+    await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1", final: true }))
+    expect(drawDownVoiceReserve).not.toHaveBeenCalled()
+    expect(settleVoiceReserve).not.toHaveBeenCalled()
+  })
+
+  it("a periodic (not final) post never settles the reserve", async () => {
+    await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1" }))
+    await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1", final: "true" }))
+    expect(settleVoiceReserve).not.toHaveBeenCalled()
   })
 })
 

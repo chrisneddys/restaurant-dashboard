@@ -16,6 +16,14 @@ import { recordAiUsage } from "@/lib/monitoring/ai-usage"
  * down by the same amount, floored at zero, in one statement. So a session's
  * total is max(reserve, reported): the reserve until the reported spend
  * passes it, the reported spend after. No schema change.
+ *
+ * When the session ENDS CLEANLY (the owner taps stop, leaves the page, or the
+ * session cap is reached) the browser's last usage post says `final`, and the
+ * reserve is settled to zero: what the session used has been reported on its
+ * own rows by then, bar a sentence still being read when stop was tapped. Without this a ten-second question stayed booked
+ * at the full ten-minute reserve (~$0.37) for good, which showed voice at
+ * about 50 times its real cost on 2026-12-20. A session that drops, errors or
+ * whose tab is killed never says `final`, so its reserve stands as before.
  */
 export const VOICE_RESERVE_FEATURE = "ask-voice-reserve"
 
@@ -62,6 +70,28 @@ export async function drawDownVoiceReserve(input: {
     return n > 0
   } catch (err) {
     logger.warn("[voice] reserve draw-down failed; usage booked in full", err)
+    return false
+  }
+}
+
+/**
+ * Settle this user's reserve for this session to zero: the session ended
+ * cleanly and its usage was reported in full on `ask-voice` rows. False when
+ * there is no such reserve (another user's, an old or a forged id).
+ */
+export async function settleVoiceReserve(input: { reserveId: string; userId: string }): Promise<boolean> {
+  try {
+    const n = await prisma.$executeRaw`
+      UPDATE "AiUsageEvent"
+         SET "estimatedCostUsd" = 0
+       WHERE id = ${input.reserveId}
+         AND "userId" = ${input.userId}
+         AND feature = ${VOICE_RESERVE_FEATURE}
+         AND "occurredAt" > now() - make_interval(hours => ${RESERVE_WINDOW_HOURS})
+    `
+    return n > 0
+  } catch (err) {
+    logger.warn("[voice] reserve settle failed; reserve stands", err)
     return false
   }
 }
