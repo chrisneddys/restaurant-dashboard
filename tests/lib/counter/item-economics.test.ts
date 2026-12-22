@@ -31,6 +31,7 @@ vi.mock("@/lib/prisma", () => ({
     otterSubItemMapping: { findMany: vi.fn() },
     otterOrder: { count: vi.fn() },
     recipe: { findMany: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findMany: vi.fn() },
     menuItemElasticity: { findMany: vi.fn() },
     $queryRaw: vi.fn(),

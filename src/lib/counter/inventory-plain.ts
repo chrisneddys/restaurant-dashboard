@@ -76,6 +76,10 @@ const WHOLE_THINGS: Record<string, string> = {
 
 /** An item counted one by one ("each"), named by what one of it is. First match wins. */
 const EACH_NOUNS: ReadonlyArray<readonly [RegExp, string]> = [
+  // Before the bun rule: "can liner … black roll" is not a bun.
+  [/can liner/i, "liners"],
+  [/cup carrier/i, "carriers"],
+  [/\bcont(?:ainer)? foam/i, "boxes"],
   [/cheese/i, "slices"],
   [/potato roll|\broll|\bbun|bread/i, "buns"],
   [/patty paper/i, "sheets"],
@@ -85,6 +89,8 @@ const EACH_NOUNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bcoke\b|fanta|sprite|soda|water/i, "bottles"],
   [/\beggs?\b/i, "eggs"],
   [/\bfork/i, "forks"],
+  [/\bstraws?\b/i, "straws"],
+  [/\bbowls?\b/i, "bowls"],
   [/napkin/i, "napkins"],
   [/towel/i, "towels"],
 ]
@@ -112,7 +118,39 @@ const isLoose = (l: Layer) => /^(?:loose|opened|open|partial)\b/i.test(l.label.t
 const nounOfLabel = (label: string) => label.replace(/\(.*?\)/g, "").trim().toLowerCase()
 
 /**
+ * What the owner calls one of these (agreed 2026-12-22), whatever unit its
+ * recipes use. First match wins. The size comes from the item's own list (the
+ * smallest layer whose name ends in the noun); `size` is only for a pack that
+ * is the same everywhere, and stands in when the list has no such layer.
+ */
+const OWNER_UNITS: ReadonlyArray<{ name: RegExp; noun: string; size?: readonly [number, string] }> = [
+  { name: /\b(?:coke|coca.?cola|fanta|sprite)\b.*\bmex|\bmex\w*\b.*\b(?:coke|coca.?cola|fanta|sprite)\b/i, noun: "bottles", size: [500, "ml"] },
+  { name: /^water\b|spring water|crystal geyser/i, noun: "bottles", size: [16.9, "oz"] },
+  { name: /syrup.*\b(?:chocolate|strawberry)|\b(?:chocolate|strawberry)\b.*syrup/i, noun: "jugs", size: [1, "gal"] },
+  { name: /^syrup\b/i, noun: "boxes", size: [5, "gal"] },
+  { name: /ketchup packet/i, noun: "packets", size: [9, "g"] },
+  { name: /mustard packet/i, noun: "packets", size: [5.5, "g"] },
+  { name: /house sauce(?! cup)/i, noun: "bags" },
+  { name: /potato fry|french fr/i, noun: "bags" },
+  { name: /\bbleach\b|degreaser|sanitizer|dish soap|soap dish/i, noun: "jugs", size: [1, "gal"] },
+]
+
+/** The agreed unit for this item, or null when there is none or its size isn't known. */
+function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArray<Layer> }): DisplayUnit | null {
+  const rule = OWNER_UNITS.find((r) => r.name.test(item.name))
+  if (!rule) return null
+  const onList = item.layers
+    .filter((l) => !l.unsized && l.per > 0 && nounOfLabel(l.label).split(/\s+/).at(-1) === rule.noun && !/^cases?\b/i.test(l.label.trim()))
+    .sort((a, b) => a.per - b.per)[0]
+  const per = onList?.per ?? (rule.size ? convertQty(rule.size[0], rule.size[1], item.recipeUnit) : null)
+  if (per === null || !(per > 0)) return null
+  return { noun: rule.noun, one: singular(rule.noun), per, whole: false }
+}
+
+/**
  * The unit an item is shown in. Never ml, oz, gal, l, leaf or chip:
+ *  0. An item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
+ *     in bags though recipes weigh them, house sauce in bags not bottles.
  *  1. A whole thing a person counts (each, ea, ct, or a slice, a bun) is
  *     shown as that thing, plural: buns, slices, cups.
  *  2. A recipe unit of lb stays lb; so does an item weighed loose on a scale
@@ -124,6 +162,8 @@ const nounOfLabel = (label: string) => label.replace(/\(.*?\)/g, "").trim().toLo
 export function displayUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArray<Layer> }): UnitPick {
   const unit = item.recipeUnit.trim()
   const key = unit.toLowerCase()
+  const agreed = canonicalizeUnit(unit) === "each" ? null : ownerUnit(item)
+  if (agreed) return { ok: true, unit: agreed }
   if (canonicalizeUnit(unit) === "each") {
     const noun = eachNoun(item.name)
     return { ok: true, unit: { noun, one: singular(noun), per: 1, whole: true } }

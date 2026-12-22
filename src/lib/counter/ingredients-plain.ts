@@ -1,6 +1,8 @@
 import type { PriceMove } from "@/lib/counter/price-move"
 import { count, money, plural, unitCost } from "@/lib/counter/format"
 import { plainName } from "@/lib/counter/plain-names"
+import { priceWords, type ShownMove } from "@/lib/counter/shown-unit"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
 import type { Vs } from "@/components/counter/ui"
 
 /**
@@ -62,7 +64,8 @@ export interface PantryInput {
   recipes: number
   /** Booked cost per recipe unit. */
   cost: number | null
-  recipeUnit: string | null
+  /** The unit it is shown in (`shown-unit.ts`); null when it has no recipe unit. */
+  shown: DisplayUnit | null
 }
 
 export interface UnmatchedInput {
@@ -79,7 +82,8 @@ export interface IngredientsPlainInput {
   total: number
   costed: number
   recipes: number
-  moves: PriceMove[]
+  /** In the shown unit already (`moveInShownUnit`). */
+  moves: ShownMove[]
   spend: SpendCell[]
   pantry: PantryInput[]
   unmatched: UnmatchedInput
@@ -95,14 +99,14 @@ export interface PlainMover {
   pctText: string
   impact: number
   impactText: string
-  /** Cost per recipe unit now, and the usual (median) one. */
+  /** Cost of one shown unit (a bottle, a bag) now, and the usual (median) one. */
   now: number
   usual: number
   nowText: string
   usualText: string
   unit: string
   recipes: number
-  /** Cost per recipe unit, one per week, oldest first. */
+  /** Cost of one shown unit, one per week, oldest first. */
   series: number[]
   /** Volume over the last 30 days, worded. */
   bought: string
@@ -210,7 +214,7 @@ export function weeklySeries(move: Pick<PriceMove, "readings">, day: Date): numb
   })
 }
 
-function moverOf(m: PriceMove, day: Date): PlainMover {
+function moverOf(m: ShownMove, day: Date): PlainMover {
   const name = plainName(m.name)
   const up = m.latest > m.baseline
   const unit = m.recipeUnit
@@ -230,7 +234,7 @@ function moverOf(m: PriceMove, day: Date): PlainMover {
     unit,
     recipes: m.recipes,
     series: weeklySeries(m, day),
-    bought: `${count(Math.round(m.volume30))} ${unit} in 30 days`,
+    bought: `${m.boughtText} in 30 days`,
     ariaLabel:
       `${name}: ${perUnit(m.latest, unit)}, ${pctWord(m.move)} ${up ? "more" : "less"} than usual, ` +
       `${up ? "costing" : "saving"} about ${money(Math.abs(m.impact30))} a month`,
@@ -345,19 +349,19 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const groups = [
     ...new Set(
       d.pantry
-        .filter((p) => p.cost !== null && p.recipeUnit)
+        .filter((p) => p.cost !== null && p.shown)
         .map((p) => p.category ?? "No group yet"),
     ),
   ].sort()
   const pantry = d.pantry
-    .filter((p) => p.cost !== null && p.recipeUnit)
+    .filter((p) => p.cost !== null && p.shown)
     .sort((a, b) => b.recipes - a.recipes || a.name.localeCompare(b.name))
     .map((p) => ({
       id: p.id,
       name: plainName(p.name),
       invoiceName: p.name,
       group: p.category ?? "No group yet",
-      costText: perUnit(p.cost!, p.recipeUnit!),
+      costText: priceWords(p.cost!, p.shown!),
       recipes: p.recipes,
     }))
 

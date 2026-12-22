@@ -79,6 +79,7 @@ function loaded(over: Partial<Loaded> = {}): Loaded {
     categories: ["Burgers", "Sides"],
     usedInCount: 0,
     usedInName: null,
+    shownOf: new Map(),
     costUnitOf: new Map([["flour", "lb"]]),
     componentUnits: new Map(),
     pantry: [],

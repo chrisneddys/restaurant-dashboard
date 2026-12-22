@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 import { ingredientsPlainOf, type IngredientsPlainInput } from "@/lib/counter/ingredients-plain"
-import type { PriceMove } from "@/lib/counter/price-move"
+import type { ShownMove } from "@/lib/counter/shown-unit"
 import { IngredientsFixList, IngredientsPlainHead, IngredientsSummaryTab } from "@/app/dashboard/(counter)/ingredients/ingredients-plain-ui"
 import { IngredientsPricesTab } from "@/app/dashboard/(counter)/ingredients/ingredients-prices-tab"
 import { IngredientsPantryTab, IngredientsSpendTab } from "@/app/dashboard/(counter)/ingredients/ingredients-pantry-spend"
@@ -22,7 +22,7 @@ import { IngredientsPantryTab, IngredientsSpendTab } from "@/app/dashboard/(coun
 const DAY = new Date("2026-11-28T00:00:00.000Z")
 const ago = (n: number) => new Date(DAY.getTime() - n * 86_400_000)
 
-const move = (id: string, name: string, latest: number, baseline: number, impact30: number): PriceMove => ({
+const move = (id: string, name: string, latest: number, baseline: number, impact30: number): ShownMove => ({
   id,
   name,
   recipeUnit: "lb",
@@ -33,6 +33,7 @@ const move = (id: string, name: string, latest: number, baseline: number, impact
   baseline,
   move: (latest - baseline) / baseline,
   volume30: 200,
+  boughtText: "200 lb",
   impact30,
   held: false,
   readings: [
@@ -42,6 +43,8 @@ const move = (id: string, name: string, latest: number, baseline: number, impact
   ],
   packVaries: false,
 })
+
+const LB = { noun: "lb", one: "lb", per: 1, whole: false }
 
 const input: IngredientsPlainInput = {
   day: DAY,
@@ -59,8 +62,8 @@ const input: IngredientsPlainInput = {
     { ago: 45, storeName: "Hollywood", vendor: "Sysco", group: "Meat", matched: true, spend: 30000 },
   ],
   pantry: [
-    { id: "beef", name: "ground beef fine grnd 73/27 creekstone", category: "Meat", recipes: 6, cost: 3.56, recipeUnit: "lb" },
-    { id: "tom", name: "imported fresh tomato bulk 5x6 fresh", category: "Produce", recipes: 1, cost: 3.2, recipeUnit: "lb" },
+    { id: "beef", name: "ground beef fine grnd 73/27 creekstone", category: "Meat", recipes: 6, cost: 3.56, shown: LB },
+    { id: "tom", name: "imported fresh tomato bulk 5x6 fresh", category: "Produce", recipes: 1, cost: 3.2, shown: LB },
   ],
   unmatched: { lines: 129, spend: 8989, products: 40, biggest: "Ground Beef 73/27 Halal Creekstone" },
 }

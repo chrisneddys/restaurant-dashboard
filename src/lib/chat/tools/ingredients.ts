@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client"
+import { loadShownUnits, type UnitOf } from "@/lib/counter/adapters/shown-units"
 import { z } from "zod"
 import { embed, toVectorLiteral } from "@/lib/chat/embeddings"
 import { resolveStoreIds, storeIdsSchema, ymd } from "./_shared"
@@ -37,11 +38,21 @@ const pricesParams = z
   })
   .strict()
 
+/** Price and unit as the Ingredients page prints them: "$1.64 a bottle", never "$0.0033 a ml". */
+function shownCost(
+  c: { id: string; name: string; recipeUnit: string | null; defaultUnit: string; costPerRecipeUnit: number | null },
+  unitOf: UnitOf,
+): { unit: string; currentCost: number | null } {
+  if (!c.recipeUnit) return { unit: c.defaultUnit, currentCost: c.costPerRecipeUnit ?? null }
+  const shown = unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit })
+  return { unit: shown.one, currentCost: c.costPerRecipeUnit === null ? null : c.costPerRecipeUnit * shown.per }
+}
+
 type IngredientPriceRow = {
   ingredient: string
-  /** Recipe unit when set, else the ingredient's default unit. */
+  /** The unit the app shows it in ("bottle", "lb"), else the ingredient's default unit. */
   unit: string
-  /** Dollars per recipe unit. Null when no cost has been derived yet. */
+  /** Dollars per `unit`. Null when no cost has been derived yet. */
   currentCost: number | null
   costSource: "manual" | "invoice" | null
   /** Most recent linked invoice's invoice-date in `YYYY-MM-DD`, null if no invoice has linked. */
@@ -60,6 +71,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
     // the assert ensures the caller can't probe foreign-store scoping.
     await resolveStoreIds(ctx, args.storeIds)
 
+    const unitsP = loadShownUnits(ctx.accountId, ctx.prisma)
     const canonicals = await ctx.prisma.canonicalIngredient.findMany({
       where: {
         accountId: ctx.accountId,
@@ -85,6 +97,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
     // the same row the per-ingredient `findFirst` picked (Postgres DESC puts
     // a null date first, as Prisma's `desc` did).
     const ids = canonicals.map((c) => c.id)
+    const unitOf = await unitsP
     const lastLines = await ctx.prisma.$queryRaw<
       Array<{ canonicalIngredientId: string; vendorName: string; invoiceDate: Date | null }>
     >(Prisma.sql`
@@ -104,8 +117,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
       const source = c.costSource as IngredientPriceRow["costSource"]
       results.push({
         ingredient: c.name,
-        unit: c.recipeUnit ?? c.defaultUnit,
-        currentCost: c.costPerRecipeUnit ?? null,
+        ...shownCost(c, unitOf),
         costSource: source === "manual" || source === "invoice" ? source : null,
         lastInvoiceDate: lastLine?.invoiceDate ? ymd(lastLine.invoiceDate) : null,
         vendor: lastLine?.vendorName ?? null,
@@ -195,7 +207,7 @@ type IngredientPriceResult = {
   category: string | null
   unit: string
   defaultUnit: string
-  /** Dollars per recipe unit. */
+  /** Dollars per `unit`. */
   currentCost: number | null
   costSource: "manual" | "invoice" | null
   costLocked: boolean
@@ -246,9 +258,8 @@ export const getIngredientPrice: ChatTool<typeof byIdParams, IngredientPriceResu
       canonicalIngredientId: c.id,
       name: c.name,
       category: c.category,
-      unit: c.recipeUnit ?? c.defaultUnit,
+      ...shownCost(c, await loadShownUnits(ctx.accountId, ctx.prisma)),
       defaultUnit: c.defaultUnit,
-      currentCost: c.costPerRecipeUnit ?? null,
       costSource: source === "manual" || source === "invoice" ? source : null,
       costLocked: c.costLocked,
       costUpdatedAt: c.costUpdatedAt ? ymd(c.costUpdatedAt) : null,

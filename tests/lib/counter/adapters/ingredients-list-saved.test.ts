@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { $queryRaw: vi.fn() },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, $queryRaw: vi.fn() },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 vi.mock("@/lib/counter/price-move", async (orig) => {
@@ -186,17 +186,18 @@ describe("ingredients list · saved reads", () => {
     await render(null)
     const keys = redis.saved()
     // The moves are `loadPriceMoves`'s own saved entry (faked here; its key is
-    // tested in price-move-cache.test.ts), so this page saves two payloads.
-    expect(keys).toHaveLength(2)
+    // tested in price-move-cache.test.ts), so this page saves
+    // two payloads, plus the count layers its units come from.
+    expect(keys).toHaveLength(3)
     for (const k of keys) expect(k).toContain("acct_ours")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain("s=all")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain(new Date(Date.UTC(2026, 7, 1)).toISOString())
     expect(keys.find((k) => k.includes("ingredients-modifiers:v1"))).toContain("s=[store_a,store_b]")
     await render("store_a")
-    expect(redis.saved()).toHaveLength(4)
+    expect(redis.saved()).toHaveLength(5)
     // Another range is another main payload and modifier read.
     await awaitSections(getIngredientsSectionPromises({ ...input(null), range: { start: new Date(2026, 7, 2), end: new Date(2026, 7, 26) } }))
-    expect(redis.saved()).toHaveLength(6)
+    expect(redis.saved()).toHaveLength(7)
   })
 
   it("an accepted match (a write the hook sees) shows at once", async () => {

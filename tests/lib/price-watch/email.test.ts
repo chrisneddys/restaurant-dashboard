@@ -7,17 +7,17 @@ import { describe, expect, it, vi } from "vitest"
 // The look-up module records its AI usage through Prisma; nothing here calls it.
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
-import type { PriceMove } from "@/lib/counter/price-move"
+import type { ShownMove } from "@/lib/counter/shown-unit"
 import {
   DROP_LINES, FULL_CARDS, SHORT_LINES, headlineWords, netWords, onePage, pctWords, pickPriceWatch, priceWatchEmail,
   priceWatchRecipients, subjectFor, unitPrice, whatToSay,
 } from "@/lib/price-watch/email"
 import { citedUrls, parseResearch } from "@/lib/price-watch/research"
 
-function move(id: string, baseline: number, latest: number, volume30: number, extra: Partial<PriceMove> = {}): PriceMove {
+function move(id: string, baseline: number, latest: number, volume30: number, extra: Partial<ShownMove> = {}): ShownMove {
   return {
     id, name: `Item ${id}`, recipeUnit: "lb", recipes: 1, latest, latestAt: new Date("2026-12-14"), setAside: [], baseline,
-    move: (latest - baseline) / baseline, volume30, impact30: (latest - baseline) * volume30, held: false, readings: [], packVaries: false,
+    move: (latest - baseline) / baseline, volume30, impact30: (latest - baseline) * volume30, held: false, boughtText: `${volume30.toLocaleString("en-US")} lb`, readings: [], packVaries: false,
     ...extra,
   }
 }

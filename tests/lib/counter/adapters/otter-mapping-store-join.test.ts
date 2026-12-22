@@ -21,7 +21,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: {
+  prisma: { countItem: { findMany: vi.fn(async () => []) },
     recipe: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     canonicalIngredient: { findFirst: vi.fn(), findMany: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },

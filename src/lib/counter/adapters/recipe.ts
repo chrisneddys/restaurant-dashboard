@@ -8,6 +8,9 @@ import {
   readRecipeRow,
 } from "@/lib/counter/adapters/recipe-reads"
 import { count, money, pct, titleCase, unitCost } from "@/lib/counter/format"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
+import { priceSlash } from "@/lib/counter/shown-unit"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -286,6 +289,8 @@ export interface Loaded {
   usedInName: string | null
   /** canonicalIngredientId → the unit it is priced in, for the line's unit box. */
   costUnitOf: Map<string, string | null>
+  /** canonicalIngredientId → the unit its price is shown in. */
+  shownOf: Map<string, DisplayUnit>
   /** componentRecipeId → the units a line drawing on it may use. */
   componentUnits: Map<string, string[]>
   pantry: PantryOption[]
@@ -307,6 +312,18 @@ export interface Loaded {
 }
 
 /**
+ * A line's price in the unit the owner buys: "$1.64 / bottle". The amount
+ * beside it stays in the recipe's own measure. A line costed in some other
+ * unit than the ingredient's own is printed as costed.
+ */
+function linePrice(l: RecipeCostLine, d: Pick<Loaded, "costUnitOf" | "shownOf">): string {
+  const cost = l.unitCost ?? 0
+  const unit = (l.costUnit ?? "unit").toLowerCase()
+  const shown = d.shownOf.get(l.refId)
+  return shown && unit === d.costUnitOf.get(l.refId)?.toLowerCase() ? priceSlash(cost, shown) : `${unitCost(cost)} / ${unit}`
+}
+
+/**
  * Every read in one wave, each saved under the version it may be keyed on —
  * see `./recipe-reads` for the table of tables, writers and versions. The row
  * is the masthead's own read (one per request) and the account-wide fold was
@@ -319,7 +336,7 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
 
   const storeIdsP = getScopedStores(accountId, storeId ?? null).then((stores) => stores.map((s) => s.id))
 
-  const [recipe, fold, trend, econ] = await Promise.all([
+  const [recipe, fold, trend, econ, unitOf] = await Promise.all([
     readRecipeRow(accountId, recipeId),
     loadRecipeFold(accountId, recipeId),
     // Scoped by store, like the economics beside it — see `loadRecipeTrend`.
@@ -329,6 +346,7 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
     // It used to be AVG(line price) over the order feed: an unweighted mean
     // of line prices, before discounts, beside a cost at today's prices.
     storeIdsP.then((storeIds) => loadRecipeEconomics({ accountId, recipeId, storeIds, startDate, endDate })),
+    loadShownUnits(accountId),
   ])
   if (!recipe) return null
 
@@ -356,6 +374,9 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
     overrideApplied: walked?.overrideApplied ?? false,
     categoryOf: new Map(canonicals.map((c) => [c.id, c.category])),
     costUnitOf: new Map(canonicals.map((c) => [c.id, c.recipeUnit])),
+    shownOf: new Map(
+      canonicals.flatMap((c) => (c.recipeUnit ? [[c.id, unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit })] as const] : [])),
+    ),
     componentUnits: new Map(
       allRecipes.map((r) => [
         r.id,
@@ -381,7 +402,9 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
         price:
           c.costPerRecipeUnit === null
             ? "no price"
-            : `${unitCost(c.costPerRecipeUnit)} / ${(c.recipeUnit ?? "unit").toLowerCase()}`,
+            : c.recipeUnit
+              ? priceSlash(c.costPerRecipeUnit, unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit }))
+              : `${unitCost(c.costPerRecipeUnit)} / unit`,
         unit,
         kind: "ingredient" as const,
         unitOptions: unitChoices(unit),
@@ -648,7 +671,7 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
                 l.costSource === "manual" ? null : l.sourceSku ? `part ${l.sourceSku}` : null,
                 l.unitCost === null
                   ? "no price"
-                  : `${unitCost(l.unitCost)} / ${(l.costUnit ?? "unit").toLowerCase()}`,
+                  : linePrice(l, d),
                 // The date the price came from. Without it a vendor and a part
                 // number read as provenance when they are only a label — an
                 // owner could not tell Tuesday's invoice from March's.
