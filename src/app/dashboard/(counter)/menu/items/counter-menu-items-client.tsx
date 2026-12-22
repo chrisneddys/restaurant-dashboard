@@ -273,10 +273,10 @@ function AllItems({ data }: { data: MenuItemsData }) {
             ) : (
               rows.map((r) => (
                 <tr key={r.id}>
-                  <td>
+                  <td data-cell="glyph">
                     <Glyph glyph={r.glyph} title={r.why} small />
                   </td>
-                  <td>
+                  <td data-cell="dish">
                     <Link className="mi-dish" href={surface(r.href)}>
                       <MenuPhoto frame={r.photo} alt={r.name} />
                       <span>
@@ -285,9 +285,9 @@ function AllItems({ data }: { data: MenuItemsData }) {
                       </span>
                     </Link>
                   </td>
-                  <td className="num">{r.avgPrice}</td>
-                  <td className="num">{r.plateCost}</td>
-                  <td>
+                  <td className="num" data-label="Avg price">{r.avgPrice}</td>
+                  <td className="num" data-label="Plate cost">{r.plateCost}</td>
+                  <td data-label="Food cost">
                     <span className="mi-bar" aria-hidden="true">
                       <i
                         className={r.foodCostPct != null && r.foodCostPct > 0.35 ? "hi" : undefined}
@@ -296,11 +296,11 @@ function AllItems({ data }: { data: MenuItemsData }) {
                     </span>
                     {r.foodCost}
                   </td>
-                  <td className="num">
+                  <td className="num" data-cell="keep" data-label="Keep per plate">
                     <b>{r.keep}</b>
                   </td>
-                  <td className="num">{r.soldLabel}</td>
-                  <td className="num">{count(r.posNames)}</td>
+                  <td className="num" data-label="Sold">{r.soldLabel}</td>
+                  <td className="num" data-label="POS names">{count(r.posNames)}</td>
                 </tr>
               ))
             )}

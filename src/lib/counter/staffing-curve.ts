@@ -7,6 +7,7 @@ import { closedRangeVersion, decisionsGeneration, laDatesBetween } from "@/lib/c
 import { addDaysLA, todayInLA } from "@/lib/dashboard-utils"
 import { MAX_SAVED_DAYS, SAVED_OPEN_TTL, savedRangeKey } from "@/lib/counter/adapters/saved-range-read"
 import { toQueryBounds } from "@/lib/counter/date-range"
+import { hourWords } from "@/lib/counter/elapsed-compare"
 import { serviceDayOrder } from "@/lib/counter/service-profile"
 import { newestGenerationPerHour } from "@/lib/counter/forecast-generation"
 
@@ -139,14 +140,14 @@ function staffingSentence(hours: StaffedHour[], tightest: number | null): string
 
   if (next && next.demand !== null) {
     return (
-      `At ${at.hour}h, ${at.scheduled} people meet ${fmtDemand(at.demand)} forecast orders; ` +
-      `by ${next.hour}h it's ${next.scheduled} people against ${fmtDemand(next.demand)} — ` +
+      `At ${hourWords(at.hour)}, ${at.scheduled} people meet ${fmtDemand(at.demand)} forecast orders; ` +
+      `by ${hourWords(next.hour)} it's ${next.scheduled} people against ${fmtDemand(next.demand)} — ` +
       `the shape, not the total, is what costs you.`
     )
   }
 
   return (
-    `At ${at.hour}h, ${at.scheduled} people meet ${fmtDemand(at.demand)} forecast orders — ` +
+    `At ${hourWords(at.hour)}, ${at.scheduled} people meet ${fmtDemand(at.demand)} forecast orders — ` +
     `the shape, not the total, is what costs you.`
   )
 }

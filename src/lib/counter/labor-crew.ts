@@ -354,7 +354,7 @@ export function buildLaborHours(curve: StaffingCurve, day: string): LaborHoursVi
       key: String(h.hour),
       title: hourWord(h.hour),
       value: plural(h.scheduled, "person", "people"),
-      detail: h.demand === null ? "no forecast" : `${Math.round(h.demand)} orders forecast`,
+      detail: h.demand === null ? "no forecast" : `${plural(Math.round(h.demand), "order", "orders")} forecast`,
       fill: top > 0 ? Math.round((h.scheduled / top) * 100) : 0,
       tight: curve.tightest === h.hour,
     })),

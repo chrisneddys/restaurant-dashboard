@@ -11,6 +11,7 @@ import type { WalkData } from "@/lib/counter/adapters/count"
 import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/count-closed"
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
 import { CHANGE_CLOSED } from "@/lib/inventory/count-changes"
+import { shortStoreName } from "@/lib/checks/names"
 import { CountWalk } from "./count-walk"
 
 /**
@@ -104,7 +105,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
     <div className="ckn ckn--owner">
       {data.stores.length > 1 && (
         <div className="stk-store">
-          <b>{data.store.name}</b>
+          <b>{shortStoreName(data.store.name)}</b>
           <Link className="ckn__switch" href={`${base}/walk`}>Change store</Link>
         </div>
       )}

@@ -716,7 +716,7 @@ function ExpenseEditor({
               {l.frequency === "MONTHLY"
                 ? "Monthly"
                 : `${l.frequency === "WEEKLY" ? "Weekly" : "Yearly"} ${money(l.amount)}`}
-               · tap to change
+              {" · tap to change"}
             </span>
           </span>
           <span className="setrow__val">{money(l.monthly)}/mo</span>

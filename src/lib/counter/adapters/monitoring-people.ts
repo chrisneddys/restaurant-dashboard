@@ -230,7 +230,7 @@ function peopleHeadlineOf(d: PeopleData): PeopleHeadline {
   const realCell: FigureProps = {
     label: "Views over 3s",
     value: count(d.humanViews),
-    delta: `of ${count(d.totalViews)} · median dwell ${d.medianDwellMs === null ? "—" : `${Math.round(d.medianDwellMs)}ms`}`,
+    delta: `of ${count(d.totalViews)} · median dwell ${d.medianDwellMs === null ? "—" : secs(d.medianDwellMs / 1000)}`,
     deltaTone: "is-down",
   }
 
@@ -364,7 +364,7 @@ function peoplePagesOf(d: PeopleData): PeoplePages {
     note:
       `Counted from the ${count(d.humanViews)} views that lasted more than ` +
       `${count(HUMAN_DWELL_MS / 1000)} seconds, not all ${count(d.totalViews)}. The median dwell ` +
-      `across everything is ${d.medianDwellMs === null ? "—" : `${Math.round(d.medianDwellMs)}ms`}, ` +
+      `across everything is ${d.medianDwellMs === null ? "—" : secs(d.medianDwellMs / 1000)}, ` +
       `which is a router transition rather than a reading; including those would make this a ` +
       `table of navigations and call it attention.`,
   }

@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { useRouter } from "next/navigation"
+import { shortStoreName } from "@/lib/checks/names"
 import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { CHECKS_TABS } from "@/lib/counter/nav"
 import type { CellStatus } from "@/lib/checks/status"
@@ -166,8 +167,16 @@ export function StorePicker({
     const qs = q.toString()
     router.push(qs ? `${target}?${qs}` : target)
   }
+  // On a phone the pills scroll sideways: bring the picked store into view.
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = row.current
+    const picked = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!el || !picked || el.scrollWidth <= el.clientWidth) return
+    el.scrollLeft += picked.getBoundingClientRect().left - el.getBoundingClientRect().left - 40
+  }, [current])
   return (
-    <div className="seg" role="group" aria-label="Store">
+    <div ref={row} className="seg" role="group" aria-label="Store">
       {allLabel && (
         <button type="button" aria-pressed={current === null} onClick={() => go(null)}>
           {allLabel}
@@ -175,7 +184,7 @@ export function StorePicker({
       )}
       {stores.map((s) => (
         <button key={s.id} type="button" aria-pressed={current === s.id} onClick={() => go(s.id)}>
-          {s.name}
+          {shortStoreName(s.name)}
         </button>
       ))}
     </div>

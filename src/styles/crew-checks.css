@@ -150,10 +150,10 @@
    mistakes them for the proof photos crew take with the camera. */
 .ckb__task.has-help { grid-template-columns: minmax(0, 1fr) 52px 52px }
 .ckb__task.has-help.is-done { grid-template-columns: minmax(0, 1fr) 52px }
-.ckb__how { display: grid; place-items: center; align-content: center; gap: 3px; border: 1.5px solid var(--accent-hi); background: var(--accent-wash);
+button.ckb__how { display: grid; place-items: center; align-content: center; gap: 3px; border: 1.5px solid var(--accent-hi); background: var(--accent-wash);
   color: var(--ink); cursor: pointer; min-height: 60px; padding: 4px 0 }
-.ckb__how small { font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase }
-.ckb__how:active { background: var(--chrome) }
+button.ckb__how small { font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase }
+button.ckb__how:active { background: var(--chrome) }
 /* The how-to is a ui-sdk Drawer: it owns translate and the backdrop's opacity,
    this owns size, surface and colour. */
 /* Solid ink: the drawer sets its opacity from how far the sheet is open. */
@@ -239,3 +239,16 @@
 .ckb__step.done .ck { background: var(--good); border-color: var(--good) }
 .ckb__step:active { background: var(--chrome) }
 .ckb__temp { display: inline-block; margin-left: 4px; padding: 0 6px; background: var(--accent); font-family: var(--mono); font-size: 13px; font-weight: 600 }
+
+/* phone polish 2026-12-22 */
+.ckb__band .ckc__lang button { min-height: 40px; min-width: 40px; }
+.ckb__need, button.ckb__how small, .ckb__reftag { font-size: 11px }
+.ckb .ckc__flagbtn { min-height: 44px }
+.ckb .ckc__chips button { min-height: 44px }
+/* A short phone (iPhone SE in Safari): the whole PIN pad fits, "Forgot?" and 0 included. */
+@media (max-height: 660px) {
+  .ckb .ckc__col:has(> .ckc__pad) { gap: 8px; padding-bottom: 10px }
+  .ckb .ckc__pad { gap: 8px }
+  .ckb .ckc__pad button { height: 50px }
+  .ckb .ckc__dots i { height: 46px }
+}

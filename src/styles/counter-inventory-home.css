@@ -62,7 +62,7 @@
 /* The store picks: beside the title on the desk, on their own line under it on a phone. */
 .ih-top__aside{margin-left:auto;min-width:0;max-width:100%}
 .ih-top__aside:empty{display:none}
-@container ih (max-width:40rem){.ih-top__aside{margin-left:0;flex-basis:100%}}
+@container ih (max-width:40rem){.ih-top__aside{margin-left:0;flex-basis:100%}.ih-top--sub .ih-top__aside{margin-left:12px;flex-basis:calc(100% - 12px);max-width:calc(100% - 12px)}}
 .ih-lede{font-size:var(--t-body);color:var(--ink-2);text-wrap:pretty}
 .ih-headrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ih-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

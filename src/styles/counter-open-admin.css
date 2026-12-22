@@ -443,3 +443,47 @@
 @media (prefers-reduced-motion: reduce) {
   .st-cost__bar, .sh-run__bar, .st-keep__bar > i, .sh-spark i, .ck-rep__bar span, .ck-rep__col > i, .ck-drawer { animation: none }
 }
+
+/* ---- Phone: shop, stores, people ---- */
+.ct-phone .sh-order .who b { white-space: normal; overflow-wrap: anywhere }
+.ct-phone .sh-order .what { text-wrap: pretty }
+.ct-phone :is(.sh-page, .sh-banner, .sh-form, .ck-drawer, .storefile__save) .btn { justify-content: center; min-height: 44px }
+/* An opened order, product or customer: never wider than the page. */
+.ct-phone .ck-split > * { min-width: 0 }
+.ct-phone .sh-split .ck-drawer { grid-template-columns: minmax(0, 1fr) }
+.ct-phone .sh-split .ck-drawer > .ck-spread { flex-wrap: nowrap; align-items: start }
+.ct-phone .sh-split .ck-drawer h3 { min-width: 0; padding-top: 9px; overflow-wrap: anywhere }
+.ct-phone .sh-split .ck-kv { grid-template-columns: auto minmax(0, 1fr) }
+.ct-phone .sh-split .ck-kv dd { overflow-wrap: anywhere }
+.ct-phone .sh-split .ck-kv a { display: inline-block; padding-block: 10px; margin-block: -10px }
+.ct-phone .sh-totals > :nth-child(even) { text-align: right }
+.ct-phone .sh-totals, .ct-phone .sh-lines li { font-size: var(--t-body) }
+.ct-phone .sh-check { min-height: 44px; font-size: var(--t-body) }
+.ct-phone .sh-check input { flex: none; width: 22px; height: 22px }
+.ct-phone .sh-form .row > .btn { white-space: nowrap }
+.ct-phone .sh-form .row:has(> .ck-field:only-of-type) > .ck-field { flex-basis: 100% }
+.ct-phone .ck-table .sh-low { white-space: nowrap }
+.ct-phone .ck-table td .sh-rowlink { display: block; padding-block: 12px; margin-block: -12px }
+/* Two by two: the left column starts on the page's edge. */
+.ct-phone .sh-page .cu-tiles > .cu-tile { padding-left: 16px }
+.ct-phone .sh-page .cu-tiles > .cu-tile:nth-child(odd) { padding-left: 0; border-left: 0 }
+.ct-phone .storefile__save > .btn { flex: 1; min-height: 48px }
+/* Three counts on one line: figures level with each other, words under them. */
+.ct-phone .pp-figs { grid-template-rows: auto auto; align-items: end; gap: 6px 12px }
+.ct-phone .pp-figs > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-content: stretch; align-items: end }
+.ct-phone .pp-figs span { align-self: start }
+.ct-phone .pp-acts > .pp-meta { display: none }
+.ct-phone .pp-acts:not(:has(button)) { display: none }
+.ct-phone .pp-tabs { flex-wrap: wrap; border-radius: 26px }
+.ct-phone .pp-tabs button { min-height: 44px }
+.ct-phone .pp-needs > summary { min-height: 48px }
+.ct-phone .pp-panel .pp-row > .btn { flex: 1 1 100%; min-height: 48px; justify-content: center }
+.ct-phone .pp-needs__body > .btn { min-height: 44px }
+.ct-phone .pp-linkbox { flex-wrap: wrap }
+.ct-phone .pp-linkbox input { font-size: 16px; min-height: 44px }
+.ct-phone .pp-linkbox .btn { min-height: 44px }
+.ct-phone .pp-flash__x { top: 0; right: 0; width: 44px; height: 44px }
+.ct-phone .pp-flash__act { min-height: 40px; padding-inline: 8px }
+.ct-phone .pp-menu button { min-height: 44px }
+/* More: the theme switch and its name on one line. */
+.ct-phone .mscroll:has([data-perf-ready="/m/more"]) .kv > div { align-items: center }

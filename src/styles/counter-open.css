@@ -239,7 +239,8 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 .ct-phone nav.seg > a[aria-current="page"] { font-weight: 700; color: var(--ink) }
 .ct-phone nav.seg > a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ct-ai) }
 .ct-phone nav.seg:has(> :only-child) { display: none }
-.mtop { padding: 14px 16px 4px; border: 0; background: none }
+/* Solid: it stays put while the page scrolls under it, and the words showed through. */
+.mtop { padding: 14px 16px 4px; border: 0; background: var(--paper) }
 .mscroll { padding: 12px 16px 24px }
 .mhead { padding: 0 }
 .mhead .v { font-size: 54px; letter-spacing: -.045em }
@@ -283,10 +284,23 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
   & .cu-bigs__in > .cu-big:not(:first-child) { padding-top: 9px; row-gap: 0 }
   & .cu-big__vs { line-height: 1.35 }
 
-  /* Statuses: one line that scrolls sideways, not a stack of pills. */
-  & .cu-statuses { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none }
-  & .cu-statuses > * { flex: none }
-  & .ig-head .cu-statuses { margin-right: 84px; padding-right: 0 }
+  /* Statuses: all of them in view. The one line that scrolled sideways hid
+     the last ones (owner, 2026-12-22: every page ready for the phone). */
+  & .cu-statuses { flex-wrap: wrap; min-width: 0; max-width: 100%; overflow: visible }
+  & .cu-statuses > * { flex: 0 1 auto; min-width: 0; white-space: normal }
+  & :is(a, button).cu-status { position: relative }
+  & :is(a, button).cu-status::after { content: ""; position: absolute; inset: -8px 0 }
+
+  /* Small text buttons: a full finger's height. */
+  & .askmini { min-height: 44px; margin-block: -8px }
+  & .ct-note__more > summary, & .cu-fold > summary { min-height: 44px }
+  & .cu-fold > summary { display: flex; align-items: center; gap: .3em; padding-block: 0 }
+
+  /* Figures in a row start level when one label takes two lines. */
+  & :is(.mstrip, .strip) > div { align-content: start }
+
+  /* With the dates in the top bar, the back arrow says enough. */
+  & .mtop:has(.mdatebar) .mback__lb { display: none }
 
   /* Menu items: the date and the button on one line. Its store and dates are
      in the pickers, so the line under the title does not say them again. */

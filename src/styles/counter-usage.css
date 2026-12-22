@@ -158,3 +158,14 @@
 
 @keyframes us-grow-x{from{transform:scaleX(0)}}
 @keyframes us-grow-y{from{transform:scaleY(0)}}
+
+/* phone polish 2026-12-22: a limit's name and figure on one line with the bar
+   under them, so every bar starts and ends at the same place, on the page's own
+   edge; the source pills are a full tap. */
+.ct-phone .us-chip{min-height:40px}
+.mscroll:has([data-perf-ready^="/m/monitoring"]){
+  & .cu-bar{padding-inline:0}
+  & .cu-bars:not(.cu-bars--cells) .cu-bar:has(.cu-bar__detail){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title value" "bar bar" "det det"}
+  /* Tiles two to a row: the one that starts a row sits on the page's edge, with no line before it. */
+  & .cu-tiles > .cu-tile:nth-child(odd){padding-left:0;border-left:0}
+}

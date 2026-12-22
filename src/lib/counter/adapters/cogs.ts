@@ -1004,10 +1004,10 @@ function buildPlan(
       (readable.length < 2
         ? "one reading"
         : plural(readable.length, `${GRAIN_WORD[granularity]} bucket`)) +
-      " · cost from DailyCogsItem over the statement's net sales",
+      " · recipe cost over net sales",
     // C-R4, published to the reader rather than left as a silent gap.
     note:
-      "One line. DailyCogsItem.lineCost already IS the theoretical cost — recipes valued at " +
+      "One line. The daily cost already IS the theoretical cost — recipes valued at " +
       "invoice prices times units sold — so a second “theoretical” series would be the " +
       "same number drawn twice. The only actual available is purchasing, and purchasing is not " +
       "consumption without an inventory bridge: measured month by month the two swing from 37% " +

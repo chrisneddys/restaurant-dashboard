@@ -259,7 +259,7 @@ export function MonitoringView({
               ) : (
                 <ul className="mo-rows">
                   {p.rows.map((r) => (
-                    <li key={r.key} className="mo-row">
+                    <li key={r.key} className="mo-row mo-row--said">
                       <IconBox name={r.icon} tone={r.tone === "good" ? "off" : r.tone} />
                       <span className="mo-row__name">{r.title}</span>
                       <Status tone={r.tone}>{r.word}</Status>

@@ -129,3 +129,11 @@
 .su-phead p{margin:0;font-size:var(--t-body);color:var(--ink-2);line-height:1.45}
 .plogin--sign a.mbtn{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.su-meter i,.pp-chev{transition:none}}
+
+/* ── Sign in on a phone: words you can read, room between the fields ──── */
+.plogin--sign .login__op{font-size:11px}
+.plogin--sign .login__fields{display:grid;gap:14px}
+.plogin--sign .login__fields .inp{min-height:48px}
+.plogin--sign .login__fields .inp input{min-height:44px}
+.plogin--sign .login__fields .reveal{min-width:52px;min-height:44px;font-family:inherit;font-size:var(--t-body);font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-2)}
+.plogin--sign .login__go{min-height:48px}

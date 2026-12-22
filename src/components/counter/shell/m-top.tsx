@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import { useId, useState, type CSSProperties, type ReactNode } from "react"
 import { PhoneSheet } from "./phone-sheet"
 import { STAGE_TAG, type SwitchableStore } from "./store-switcher"
@@ -127,7 +128,7 @@ export function MTop({ stores, selectedStoreId, onSelectStore, date, back, store
         onClick={() => setOpen(true)}
       >
         <span className="st__nm">
-          {selected ? selected.name : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
+          {selected ? shortStoreName(selected.name) : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
         </span>
         <StoreChevron />
       </button>

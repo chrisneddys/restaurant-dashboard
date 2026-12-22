@@ -1,5 +1,5 @@
 -- Lettuce and tomatoes are counted in unopened cases and heads only (owner 2026-12-22).
--- NOT APPLIED until the owner says yes. Back up the rows first.
+-- Applied live 2026-12-22 on the owner's yes, before the ship. Old values: project files, backups/lettuce-tomato-2026-12-22.md.
 -- StockCountLine."updatedAt" is left alone on purpose: it is when a count was
 -- really done, and moving it moves sales between weeks.
 BEGIN;
@@ -16,6 +16,12 @@ WHERE l."canonicalIngredientId" = i.id
   AND ci.layers::jsonb -> -1 ->> 'label' = 'Trays'
   AND jsonb_typeof(l.breakdown::jsonb -> ci.id) = 'array'
   AND jsonb_array_length(l.breakdown::jsonb -> ci.id) = jsonb_array_length(ci.layers::jsonb);
+
+-- November's lettuce lines were [Cases, Trays], before heads were counted: the
+-- second value would now read as heads, so it becomes 0 heads.
+UPDATE "StockCountLine"
+SET breakdown = jsonb_set(breakdown::jsonb, ARRAY['cmvt3jd2h000707l7uyuu4cfn','1'], '0'::jsonb), "nativeUnit" = 'leaf'
+WHERE id IN ('cmwiz6lbj000308l9umc3yolj', 'cmwzjpncv000c07jo4luqv1nt');
 
 -- The count list (and the crew's): no Trays box on these two.
 UPDATE "CountItem"
