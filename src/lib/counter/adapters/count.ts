@@ -62,7 +62,7 @@ export type ItemRow = {
   canonicalIngredientId: string
   /** `category` is the supplier category ("Produce"); Not accounted for reads it to know where trim can apply. */
   /** `photoBlobPathname` set means an uploaded photo is served for it (the item's picture). */
-  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null; category?: string | null; photoBlobPathname?: string | null }
+  canonicalIngredient: { name: string; recipeUnit: string | null; costPerRecipeUnit: number | null; category?: string | null; photoBlobPathname?: string | null; yieldNote?: string | null }
 }
 
 /** Once per request: the home list, the waste form and each store's report all read the same list. Read it, never change it. */
@@ -75,7 +75,7 @@ export const countItems = cache(async (accountId: string): Promise<ItemRow[]> =>
       area: true,
       layers: true,
       canonicalIngredientId: true,
-      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true, photoBlobPathname: true } },
+      canonicalIngredient: { select: { name: true, recipeUnit: true, costPerRecipeUnit: true, category: true, photoBlobPathname: true, yieldNote: true } },
     },
   })
   const areaIdx = (a: string) => {

@@ -5,9 +5,11 @@ import type { ItemDetail, PlainRow, PlainWeek } from "@/lib/counter/adapters/inv
 import { openItem, type Loaded } from "@/lib/counter/actions/inventory-plain"
 import { Button, ButtonLink } from "@/components/counter/ui"
 import { barShares, deltaWords, itemWhy, num, usdWords, type PlainFigures } from "@/lib/counter/inventory-plain"
+import { packBreakdown } from "@/lib/counter/pack-breakdown"
 import { moveSums, type PlainMove } from "@/lib/counter/inventory-moves"
 import { StoreSquare, useInv } from "../inventory-ui"
 import { PlainPill, StackBar } from "../plain-ui"
+import { PackDrawing } from "../unit-drawings"
 import { ItemMoves } from "./moves"
 
 /**
@@ -56,6 +58,7 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
   const { figs, unit } = row
   const noun = unit?.noun ?? ""
   const detail = got?.ok ? got.data : null
+  const pack = packBreakdown({ rawName: row.rawName, unit, boxes: row.boxes, trimNote: detail?.trimNote ?? null, sold: figs.sold })
   return (
     <div className="ip-detail" data-fresh="">
       <p className="ip-detail__why"><b>{itemWhy(figs, unit)}</b></p>
@@ -63,6 +66,12 @@ export function ItemOpen({ row, week }: { row: PlainRow; week: PlainWeek }) {
         <span><ButtonLink href={to("/dashboard/count/setup")}>Add the size</ButtonLink></span>
       ) : null}
       <Sum figs={figs} moves={row.moves} delta={row.before && figs.tag !== "cant" && row.before.tag !== "cant" ? deltaWords(figs.missing, row.before.missing) : null} />
+      {pack ? (
+        <div className="ip-block">
+          <PackDrawing pack={pack} />
+          {pack.used ? <p className="ih-body">{pack.used}</p> : null}
+        </div>
+      ) : null}
       <ItemMoves row={row} week={week} />
       <p className="ip-src">
         Bought comes from invoices. Sold comes from orders. Left comes from the inventory

@@ -171,6 +171,10 @@ img.ih-img{object-fit:cover}
 .ih-bag__body{fill:var(--ink-3)}
 .ih-bag__cap{fill:var(--ink-2)}
 .ih-bag__sauce{fill:var(--accent);opacity:.85}
+.ih-pack__leaf,.ih-pack__stem{fill:var(--good)}
+.ih-draw[data-drawing="pack"]{max-width:28rem}
+.ih-pack__vein{fill:none;stroke:var(--paper);stroke-width:1.5;stroke-linecap:round}
+.ih-pack__seed{fill:var(--paper);opacity:.7}
 
 /* ---------- the store bar (the item page) ---------- */
 /* A name never breaks inside a word: each column is at least its longest
