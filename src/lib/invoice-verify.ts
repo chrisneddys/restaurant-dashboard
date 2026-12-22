@@ -80,7 +80,7 @@ function unsettledMessage(u: { goods: number; chargesNothing: boolean }, isRetur
   }
   return (
     `This paper lists ${goods} of goods but charges $0${isReturn ? " and is marked as a return or cancellation" : ""}, so its goods are not ` +
-    "counted as delivered. If it is only a copy of a bill already here, reject it. If the delivery was cancelled, " +
+    "counted as delivered, and approving it will not add them. If it is only a copy of a bill already here, reject it. If the delivery was cancelled, " +
     "reject the original bill too."
   )
 }

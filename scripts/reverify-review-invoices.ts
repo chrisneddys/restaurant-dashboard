@@ -135,6 +135,9 @@ async function main() {
 
       console.log(`\nAccount ${accountId}: ${held.length} held invoice(s)`)
       for (const inv of held) {
+        // A $0 paper is stored without its goods (#431), so there is nothing
+        // left here to re-check it with: a person settles it.
+        if (inv.totalAmount === 0 && inv.lineItems.length === 0) continue
         const fuzzy = inv.deliveryAddress ? matchInvoiceToStore(inv.deliveryAddress, stores) : null
         const confirmedStore = inv.deliveryAddress ? confirmed.get(addressKey(inv.deliveryAddress)) : undefined
         const match =
