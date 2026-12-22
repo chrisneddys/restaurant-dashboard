@@ -89,6 +89,8 @@ type ListItem = {
   pick: UnitPick
   /** The first box with no size on its list, for "Entered in buckets…". */
   unsizedBox: string | null
+  /** How its trim was measured, in the owner's words. Null when nobody wrote it down. */
+  trimNote: string | null
   /** CountItem id → its layers, for reading a line as it was typed. */
   layersBy: Map<string, Layer[]>
   /** The boxes a move between stores is entered in. Null when it has no sized box. */
@@ -257,6 +259,7 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
       hasPhoto: ing.photoBlobPathname != null,
       cost: ing.costPerRecipeUnit,
       pick: displayUnit({ name: ing.name, recipeUnit: ing.recipeUnit!, layers: all }),
+      trimNote: ing.yieldNote ?? null,
       unsizedBox: all.find((l) => l.unsized)?.label ?? null,
       layersBy,
     }
@@ -610,6 +613,8 @@ export type ItemDetail = {
   others: Array<{ store: PlainStore; label: string | null; figs: PlainFigures | null }>
   /** What was left at the close of the open week, as it was typed. Null when it was not entered box by box. */
   typed: string | null
+  /** How its trim was measured, for a case of tomatoes in slices (`packBreakdown`). */
+  trimNote: string | null
 }
 
 /** Runs `load` once, on the first call, and hands every caller the same promise. */
@@ -674,6 +679,7 @@ export async function loadItemDetail(accountId: string, storeId: string, ingredi
       .filter((s) => s.store.id !== storeId)
       .map((s) => ({ store: s.store, label: s.week?.label ?? null, figs: s.week?.rows.find((r) => r.id === ingredientId)?.figs ?? null })),
     typed: line ? asTyped(line, item) : null,
+    trimNote: item.trimNote,
   }
 }
 
