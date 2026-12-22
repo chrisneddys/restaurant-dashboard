@@ -102,7 +102,7 @@ async function main() {
         matchConfidence: true,
         subtotal: true,
         taxAmount: true,
-        totalAmount: true,
+        totalAmount: true, isReturn: true,
         reviewReasons: true,
         lineItems: {
           select: {
@@ -155,6 +155,7 @@ async function main() {
             subtotal: inv.subtotal,
             taxAmount: inv.taxAmount,
             totalAmount: inv.totalAmount,
+            isReturn: inv.isReturn,
           },
           dateSuspect,
           match,

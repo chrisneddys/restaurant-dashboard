@@ -1,4 +1,5 @@
 import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
+import { lineMathFails } from "@/lib/invoice-sanity"
 
 /**
  * Pure arithmetic shared by the per-ingredient inventory readers
@@ -28,6 +29,20 @@ export function convertQty(
 export interface DeliveryLine {
   quantity: number
   unit: string | null
+  /** The bill's own arithmetic says `quantity` was misread: never added, and the sum says it is short. */
+  misread?: boolean
+}
+
+/**
+ * Was this delivered quantity misread? Its quantity x price is not the printed
+ * amount (5 LB of cheese billed as 150, #432). A bill the owner approved is
+ * their own check of it, as in `isLinePriceable`.
+ */
+export function deliveryMisread(
+  line: { quantity: number; unitPrice: number; extendedPrice: number },
+  invoiceStatus: string,
+): boolean {
+  return invoiceStatus !== "APPROVED" && lineMathFails(line)
 }
 
 /**
@@ -116,7 +131,7 @@ export function sumDeliveries(
   let deliveriesQty = 0
   let partial = false
   for (const line of lines) {
-    const qty = convertDelivered(line.quantity, line.unit ?? recipeUnit, recipeUnit, pack)
+    const qty = line.misread ? null : convertDelivered(line.quantity, line.unit ?? recipeUnit, recipeUnit, pack)
     if (qty == null) {
       partial = true
       continue
