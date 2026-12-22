@@ -14,6 +14,7 @@
  * /dashboard/blocks.
  */
 export { Answer } from "./answer"
+export { MoreText } from "./more-text"
 export { BigNumber, BigNumbers, type Vs } from "./big-number"
 export { Status, Statuses, type StatusTone } from "./status"
 export { Button, ButtonLink, ButtonRow } from "./button"

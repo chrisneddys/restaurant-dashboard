@@ -1,6 +1,6 @@
 "use client"
 
-import { signOut } from "next-auth/react"
+import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
 import { phoneHref } from "@/lib/phone-routes"
@@ -173,7 +173,7 @@ export function CounterPhoneMoreClient({
 
 
       {/* `P.settings.phone()`'s closing `.mbtn`, outside every section. */}
-      <button className="mbtn" type="button" onClick={() => signOut({ callbackUrl: "/login" })}>
+      <button className="mbtn" type="button" onClick={() => void signOutToLogin()}>
         Sign out
       </button>
     </>
@@ -194,12 +194,16 @@ export function CounterPhoneMoreClient({
 /** More rows whose desk page sits under /dashboard/admin, which only a developer can open. */
 const DEVELOPER_ONLY_KEYS = new Set(["monitoring", "developer", "people"])
 
+/** The rows opened most; each warmed page is a server render, so not every row. */
+const WARM = new Set(["alerts", "orders", "pnl", "cogs", "labor", "items", "menu"])
+
 const r = (key: string, deskHref: string, title: string, detail: string): MListRow => ({
   key,
   href: phoneHref(deskHref),
   title,
   detail,
   value: "",
+  warm: WARM.has(key),
 })
 
 /**

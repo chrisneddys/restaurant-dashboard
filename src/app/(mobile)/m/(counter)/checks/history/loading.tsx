@@ -9,7 +9,7 @@ export default function Loading() {
   return (
     <>
       <ChecksHead sub="Loading" />
-      <Section title="History" data={loading()}>
+      <Section bare title="History" data={loading()}>
         {() => null}
       </Section>
     </>

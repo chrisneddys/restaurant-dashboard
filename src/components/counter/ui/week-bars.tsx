@@ -56,11 +56,21 @@ export function WeekBars({
       </div>
       <div className="cu-weeks__bars" style={{ gridTemplateColumns: `repeat(${weeks.length},minmax(0,1fr))` }}>
         {weeks.map((w, i) => (
-          <button key={w.key} type="button" aria-pressed={Boolean(w.selected)} aria-label={w.ariaLabel} onClick={() => onPick(w.key)}>
+          // `--h` is the bar's share of the room its number and label leave (counter-ui.css).
+          // As a plain % height it counted their room too, so every tall bar was
+          // squeezed to one size: $55.6k and $60.9k looked the same.
+          <button
+            key={w.key}
+            type="button"
+            aria-pressed={Boolean(w.selected)}
+            aria-label={w.ariaLabel}
+            onClick={() => onPick(w.key)}
+            style={{ "--h": w.value > 0 ? Math.max(2, (w.value / max) * 100) : 0 } as CSSProperties}
+          >
             <span className="cu-weeks__top-n">{w.top}</span>
             <span
               className={`cu-weeks__bar${w.partial ? " is-part" : ""}`}
-              style={{ height: w.value > 0 ? `${Math.max(2, (w.value / max) * 100)}%` : 0, "--i": i } as CSSProperties}
+              style={{ "--i": i } as CSSProperties}
             />
             <span className="cu-weeks__lbl">{w.label}</span>
           </button>

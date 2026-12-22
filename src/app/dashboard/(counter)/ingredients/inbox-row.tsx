@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter } from "next/navigation"
 import { RowLine, Tag, useSurfaceHref } from "@/components/counter"
 import type { InboxCluster } from "@/lib/counter/adapters/ingredients"

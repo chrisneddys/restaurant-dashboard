@@ -10,14 +10,14 @@ export default function ProductUsageLoading() {
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Where the variance sits" data={loading()} pad={false}>
+      <Section title="Biggest gaps" data={loading()}>
         {() => null}
       </Section>
       <div className="split">
-        <Section title="Theoretical against purchased" data={loading()}>
+        <Section title="What to do" data={loading()}>
           {() => null}
         </Section>
-        <Section title="What to do" data={loading()}>
+        <Section title="Day by day" data={loading()}>
           {() => null}
         </Section>
       </div>

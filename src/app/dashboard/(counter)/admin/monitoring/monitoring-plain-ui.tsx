@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Section } from "@/components/counter"
 import { Answer, Button, ButtonLink, Card, Fold, NeedsYou, Status, Statuses, Tabs } from "@/components/counter/ui"
 import { CountUp } from "@/components/counter/motion/count-up"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter } from "next/navigation";
 import {
   Section,
@@ -205,7 +205,7 @@ function openNeeds() {
 function Lede({ week }: { week: InvoiceWeek }) {
   const scoped = useScoped();
   return (
-    <Card as="section" label="This week in one sentence">
+    <Card as="section" className="stk-head" label="This week in one sentence">
       <Answer>
         {week.lede.map((part, i) =>
           part.strong ? (

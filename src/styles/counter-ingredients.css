@@ -84,7 +84,7 @@
 .ig-facts small{display:block;color:var(--ink-2);font-size:var(--t-cap)}
 .ig-line{display:block;width:100%;height:auto;overflow:visible}
 .ig-line__grid{stroke:var(--line);stroke-width:1}
-.ig-line__axis{fill:var(--ink-3);font-family:var(--mono);font-size:11px}
+.ig-line__axis{fill:var(--ink-3);font-size:var(--t-cap)}
 .ig-line__usual{stroke:var(--ink-3);stroke-width:1.2;stroke-dasharray:4 4}
 .ig-line__area{opacity:.09;animation:ig-fade var(--ct-dur-rise) var(--ease) both;animation-delay:calc(var(--ct-dur-rise)*2)}
 .ig-line__path{fill:none;stroke-width:2.5;stroke-dasharray:1;stroke-dashoffset:0;animation:ig-draw calc(var(--ct-dur-rise)*3) var(--ease) both}
@@ -165,8 +165,8 @@
 /* ---- invoice-to-plate map: wide on a desk, tall in a narrow block ---- */
 .ig-flow{container:ig-flow/inline-size;min-width:0}
 .ig-flow svg{display:block;width:100%;height:auto;overflow:visible}
-.ig-flow__tall{display:none}
-@container ig-flow (max-width:560px){.ig-flow__wide{display:none}.ig-flow svg.ig-flow__tall{display:block;max-width:360px;margin:0 auto}}
+.ig-flow svg.ig-flow__tall{display:none}
+@container ig-flow (max-width:560px){.ig-flow svg.ig-flow__wide{display:none}.ig-flow svg.ig-flow__tall{display:block;max-width:360px;margin:0 auto}}
 .ig-flow__pipe{fill:none;stroke:var(--line-strong);stroke-width:2}
 .ig-flow__box{fill:var(--surface);stroke:var(--line);stroke-width:1}
 .ig-flow__hub{fill:var(--accent-wash);stroke:var(--accent);stroke-width:1.2}

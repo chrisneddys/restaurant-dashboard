@@ -7,7 +7,7 @@
 .sc { container: sc / inline-size; display: grid; gap: 16px; min-width: 0; }
 .sc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .sc-head > .cu-btnrow { width: min(100%, 320px); margin: 0; }
-.sc-ws, .sc-when, .sc-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-when, .sc-days { display: flex; gap: 6px; flex-wrap: wrap; }
 .sc-chip {
   border: 1px solid var(--ct-line); background: var(--ct-surface); color: var(--ct-ink-2);
   border-radius: 999px; padding: 6px 12px; font: inherit; font-size: var(--ct-t-body); cursor: pointer; min-height: 34px;

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
 import { BarRows, Card } from "@/components/counter/ui"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"

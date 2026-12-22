@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo, useState, useTransition, type CSSProperties } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -239,7 +239,7 @@ export function CounterMenuItemClient({
                   pending={pending}
                   askAbout
                 >
-                  {(s) => <Chart {...s.chart} />}
+                  {(s) => <Chart {...s.chart} fmt={(v) => v.toLocaleString("en-US")} />}
                 </Section>
               </>
             ),

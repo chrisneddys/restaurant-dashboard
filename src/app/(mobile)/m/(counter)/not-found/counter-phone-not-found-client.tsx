@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 
 /**
  * The 404, on a phone — `P.notfound.phone()`.
@@ -13,7 +13,7 @@ import Link from "next/link"
 export function CounterPhoneNotFoundClient() {
   return (
     <>
-      <div className="empty" style={{ padding: "44px 12px" }}>
+      <div className="empty">
         <span className="t">Nothing here</span>
         <span className="s">The link may be old, or the record deleted.</span>
       </div>

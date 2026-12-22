@@ -1,7 +1,8 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import type { PhoneOverviewSections } from "@/lib/counter/adapters/overview"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -263,6 +264,7 @@ return (
       {/* The Overview made plain, stacked: the same blocks the desk renders,
           in the same order (mock https://claude.ai/artifact/8ZrnRsGAYWc2WV6tg6wb5D).
           What the phone said before sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Overview views"
         tabs={[
@@ -410,6 +412,7 @@ return (
         href={askHref({ question: "", params, origin: "/m", route: ASK_PHONE_ROUTE })}
         suggestions={askSuggestions}
       />
+      </MoneyPage>
 
     </>
   )

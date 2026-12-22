@@ -13,7 +13,7 @@ export function CountWalkClient({ sections }: { sections: SectionSources<WalkSec
   return (
     <>
       <CountHead title="Count" sub="One item at a time, in cases, bags and trays. Each item saves as you go." />
-      <Section title="Store" meta={(d) => (d?.picked ? d.store.name : "")} data={sections.walk} pending={pending}>
+      <Section bare title="Count" data={sections.walk} pending={pending}>
         {(d) => (d ? <OwnerCount key={d.store.id} data={d} base="/dashboard/count" /> : null)}
       </Section>
     </>

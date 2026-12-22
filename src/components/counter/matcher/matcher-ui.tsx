@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useMemo, useState } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { Chart } from "@/components/counter"
 import { ModalDialog } from "@/components/counter/modal-dialog"
@@ -19,6 +19,7 @@ import {
   useAct,
   type RowsColumn,
   type StatusTone,
+  MoreText,
 } from "@/components/counter/ui"
 import { linkMatcherLines, undoAutoLink } from "@/lib/counter/actions/matcher"
 import { money } from "@/lib/counter/format"
@@ -383,7 +384,7 @@ export function MatcherDiveBlock({ dive, phone = false }: { dive: DiveData; phon
           ) : null}
         </div>
       </div>
-      {dive.insight ? <p className="mt-say">{dive.insight}</p> : null}
+      {dive.insight ? <p className="mt-say"><MoreText>{dive.insight}</MoreText></p> : null}
       <PageTabs
         label="About this item"
         param="view"

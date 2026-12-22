@@ -1,6 +1,7 @@
 "use client"
 
 import { Chart, MList, MStrip, Note, Section, useCounterTransition } from "@/components/counter"
+import { FoodPic } from "@/app/dashboard/(counter)/ingredients/food-rows"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { IngredientSections } from "@/lib/counter/adapters/ingredient"
 
@@ -36,7 +37,8 @@ export function CounterPhoneIngredientClient({
     <>
       <Section bare title="Ingredient" data={sections.head} pending={pending}>
         {(h) => (
-          <div>
+          <div className="in-title">
+            <FoodPic name={h.title} />
             <h2 className="mtitle">{h.title}</h2>
             <p className="msub">
               {h.cells[0].value} · {h.cells[0].delta}

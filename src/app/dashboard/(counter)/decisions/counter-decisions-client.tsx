@@ -1,7 +1,8 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs, useAct } from "@/components/counter/ui"
-import { WeekPlanView } from "./week-plan-ui"
+import { WeekPlanView, WeekStockView } from "./week-plan-ui"
 import { weekParam } from "@/lib/counter/week-plan"
 
 import { Fragment, useCallback, useMemo, useState } from "react"
@@ -357,6 +358,7 @@ export function CounterDecisionsClient({
           next, each day, each store's hours, the to-dos. Desk and phone draw
           the same block. Everything the page said before sits in named tabs
           (DESIGN.md "Page layout"): Forecast, Stock, and the track record. */}
+      <MoneyPage>
       <PageTabs
         label="Week ahead views"
         tabs={[
@@ -423,7 +425,7 @@ export function CounterDecisionsClient({
 
                 <Section
                   title="The call this week"
-                  meta="forecast, P10–P90 · click a day"
+                  meta="the forecast and its likely range · pick a day"
                   data={sections.week}
                   pending={pending}
                 >
@@ -441,8 +443,8 @@ export function CounterDecisionsClient({
                           wide bar is the model hedging. */}
                       <Note>
                         A day is marked once it has closed and reconciled &mdash; inside 3% of the call is a
-                        hit. A day still ahead carries its forecast, and the bar under it is the 80%
-                        interval: a wide bar is the model saying it is guessing.
+                        hit. A day still ahead carries its forecast, and the bar under it is the range
+                        eight days in ten land in: a wide bar means it is less sure.
                       </Note>
                     </>
                   )}
@@ -535,6 +537,9 @@ export function CounterDecisionsClient({
                     </>
                   )}
                 </Section>
+                <Section bare title="The shelf and what will sell" data={sections.plan} pending={pending}>
+                  {(p) => <WeekStockView plan={p} />}
+                </Section>
               </>
             ),
           },
@@ -594,6 +599,7 @@ export function CounterDecisionsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

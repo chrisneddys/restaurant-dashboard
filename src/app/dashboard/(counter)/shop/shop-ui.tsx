@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { SHOP_TABS } from "@/lib/counter/nav"
 import {
@@ -77,39 +77,68 @@ export function useShopAction() {
   return { busy, outcome, run, setOutcome }
 }
 
-/** One order on the desk: glyph, who, what, total, and the next step as a button. */
-export function OrderRow({ o, href }: { o: OrderLine; href: string }) {
+/**
+ * One order: status, who, what, total, and the next step as a button. The
+ * words open the order: a link (`href`), or `onOpen` where the order opens on
+ * the same page. The button never does, so a tap on the row can't ship it.
+ */
+export function OrderRow({
+  o,
+  href,
+  onOpen,
+  open,
+  main,
+}: {
+  o: OrderLine
+  href?: string
+  onOpen?: () => void
+  open?: boolean
+  /** The one row whose button is red: the next job. */
+  main?: boolean
+}) {
   const { busy, outcome, run } = useShopAction()
   const [shipping, setShipping] = useState(false)
+  const btn = main ? "btn btn--primary" : "btn"
+  const who = (
+    <>
+      <b>
+        {o.customer} <span className="sh-no">#{o.number.replace(/^CNE-/, "")}</span>
+      </b>
+      <span className="ck-mono">
+        {o.stateLabel}
+        {o.placed ? ` · ${o.placed}` : ""}
+      </span>
+    </>
+  )
   return (
     <>
-      <div className={`sh-order${shipping ? " sh-order--open" : ""}`}>
+      <div className={`sh-order${shipping ? " sh-order--open" : ""}${open ? " sh-order--sel" : ""}`}>
         <ShopGlyphMark glyph={o.glyph} title={o.stateLabel} />
-        <Link href={href} className="who" style={{ color: "inherit", textDecoration: "none" }}>
-          <b>
-            #{o.number.replace(/^CNE-/, "")} {o.customer}
-          </b>
-          <span className="ck-mono">
-            {o.stateLabel}
-            {o.placed ? ` · ${o.placed}` : ""}
-          </span>
-        </Link>
+        {onOpen ? (
+          <button type="button" className="who" onClick={onOpen} aria-pressed={open}>
+            {who}
+          </button>
+        ) : (
+          <Link href={href ?? "#"} className="who">
+            {who}
+          </Link>
+        )}
         <span className="what">{o.items}</span>
         <span className="amt">{o.total}</span>
         <span className="act">
           <OutcomeLine outcome={outcome} />
           {o.next === "ship" && (
-            <button type="button" className="btn btn--primary" onClick={() => setShipping((v) => !v)} aria-expanded={shipping}>
+            <button type="button" className={btn} onClick={() => setShipping((v) => !v)} aria-expanded={shipping}>
               {shipping ? "Cancel" : "Ship it"}
             </button>
           )}
           {o.next === "ready" && (
-            <button aria-busy={busy || undefined} type="button" className="btn btn--primary" disabled={busy} onClick={() => run(() => markOrderReady({ orderId: o.id }))}>
+            <button aria-busy={busy || undefined} type="button" className={btn} disabled={busy} onClick={() => run(() => markOrderReady({ orderId: o.id }))}>
               {NEXT_STEP_LABEL.ready}
             </button>
           )}
           {o.next === "picked_up" && (
-            <button aria-busy={busy || undefined} type="button" className="btn btn--primary" disabled={busy} onClick={() => run(() => markOrderPickedUp({ orderId: o.id }))}>
+            <button aria-busy={busy || undefined} type="button" className={btn} disabled={busy} onClick={() => run(() => markOrderPickedUp({ orderId: o.id }))}>
               {NEXT_STEP_LABEL.picked_up}
             </button>
           )}

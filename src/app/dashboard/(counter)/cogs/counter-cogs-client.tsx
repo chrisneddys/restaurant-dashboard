@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { CogsPlainView } from "@/app/dashboard/(counter)/cogs/cogs-plain-ui"
 import { useCallback, useMemo } from "react"
@@ -239,6 +240,7 @@ export function CounterCogsClient({
       {/* Food cost made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Food cost views"
         tabs={[
@@ -382,6 +384,7 @@ export function CounterCogsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

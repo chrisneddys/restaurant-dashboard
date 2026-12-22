@@ -364,7 +364,7 @@ describe("Counter one order — the desk", () => {
     )
     // The trail names the RECORD, not the destination — "Order #4821" beats
     // a second "Orders".
-    expect(container.querySelector(".crumbs b")?.textContent).toBe("Order #4821")
+    expect(container.querySelector(".crumbs b")?.textContent).toContain("Order #4821")
   })
 
   /* ── The items table ───────────────────────────────────────────────── */

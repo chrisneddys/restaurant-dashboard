@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
 import { Answer, BigNumber, BigNumbers, Button, Card, Freshness, Status, Statuses } from "@/components/counter/ui"
 import type { AddOnRow, AddOns } from "@/lib/counter/add-ons"

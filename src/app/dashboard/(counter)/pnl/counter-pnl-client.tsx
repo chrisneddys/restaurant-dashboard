@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -259,6 +260,7 @@ export function CounterPnlClient({
           store is picked. */}
       <SubNav items={storeViewTabs("/dashboard/pnl", counterParams.storeId, paramsString)} label="P&L" />
 
+      <MoneyPage>
       <PageTabs
         label="P&L views"
         tabs={[
@@ -430,6 +432,7 @@ export function CounterPnlClient({
           },
         ]}
       />
+      </MoneyPage>
 
     </>
   )

@@ -1,5 +1,6 @@
 "use client"
 
+import { Capped } from "@/app/dashboard/(counter)/money-ui"
 import { Answer, BarRows, Card, ChartKey, Rows, Status, type RowsColumn } from "@/components/counter/ui"
 import type { LeakRowView, LeaksSection } from "@/lib/counter/adapters/labor"
 import type { LaborClockView, LaborHoursView, LaborPeopleView, LaborPersonRow } from "@/lib/counter/labor-crew"
@@ -56,7 +57,9 @@ export function LaborPeopleBlock({ p }: { p: LaborPeopleView }) {
     <div className="cu-stack">
       <Card as="section" label="People" caption="People · published schedule">
         <Answer>{p.sentence}</Answer>
-        <Rows columns={PERSON_COLUMNS} rows={p.rows} rowKey={(r) => r.key} />
+        <Capped rows={p.rows} noun="people">
+          {(rows) => <Rows columns={PERSON_COLUMNS} rows={rows} rowKey={(r) => r.key} />}
+        </Capped>
         <p className="cu-note">{p.note}</p>
       </Card>
     </div>

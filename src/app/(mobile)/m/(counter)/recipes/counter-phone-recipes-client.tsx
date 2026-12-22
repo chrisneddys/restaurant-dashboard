@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { phoneHref } from "@/lib/phone-routes"
 import { MList, MStrip, Section, useCounterTransition } from "@/components/counter"
 import type { RecipesSections } from "@/lib/counter/adapters/recipes"

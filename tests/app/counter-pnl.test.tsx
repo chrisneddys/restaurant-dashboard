@@ -156,9 +156,8 @@ describe("Counter P&L", () => {
     expect(container.querySelector(".pagehead .sub")?.textContent).toBe(
       "All stores · Aug 24 · 1 day · vs the prior period",
     )
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i }).textContent).toBe(
-      "All stores/P&L",
-    )
+    // The sidebar says which page this is; a top-level page has no trail.
+    expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull()
   })
 
   it("leads with what was kept, says it is an upper bound when labor is missing, and how it moved", () => {

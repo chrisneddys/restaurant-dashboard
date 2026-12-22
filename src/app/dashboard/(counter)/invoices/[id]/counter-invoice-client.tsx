@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import {
   Kv,
   MoneyLines,
@@ -10,15 +9,14 @@ import {
   Table,
   useCounterTransition,
   usePageChrome,
-  useSurfaceHref,
   type Column,
   type SwitchableStore,
 } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { InvoiceCheck, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
+import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
 import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
-import { PageTabs, Button, ButtonRow, Status, useAct, type StatusTone } from "@/components/counter/ui"
-import { InvoiceGlyph, Tiles, type InvoiceGlyphKind } from "../invoices-ui"
+import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct, type StatusTone } from "@/components/counter/ui"
+import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
 
 /**
  * One invoice, laid out the way Store checks lays out a check: the verdict
@@ -234,13 +232,9 @@ export function CounterInvoiceClient({
   usePageChrome({ leaf: title, askSuggestions: ASK_SUGGESTIONS })
 
   const { pending } = useCounterTransition()
-  const surface = useSurfaceHref()
 
   return (
     <>
-      <nav className="iv-crumb" aria-label="Breadcrumb">
-        <Link href={surface("/dashboard/invoices")}>Invoices</Link> / {vendor} · {title}
-      </nav>
 
       <PageHead title={`${vendor} · ${title}`} sub="One invoice, checked against its own PDF" />
 
@@ -253,19 +247,14 @@ export function CounterInvoiceClient({
             content: (
               <>
                 <Section bare title="The figures" data={sections.head} pending={pending}>
-                  {(h) => (
-                    <div className="iv-head">
-                      <p className="iv-sub">{h.sub}</p>
-                      <Tiles cells={h.cells} />
-                    </div>
-                  )}
+                  {(h) => <Figures head={h} />}
                 </Section>
 
                 <Section bare title="Decision" data={sections.lines} pending={pending}>
                   {(l) => <DecisionBar lines={l} />}
                 </Section>
 
-                <div className="split">
+                <div className="stk-cols">
                   <Section title="The invoice" meta={(d) => d.meta} data={sections.document} pending={pending}>
                     {(d) => (
                       <>
@@ -293,7 +282,6 @@ export function CounterInvoiceClient({
                     meta={(r) => r.meta}
                     data={sections.reasons}
                     pending={pending}
-                    pad={false}
                     askAbout="why is this invoice in review"
                   >
                     {(r) => (
@@ -309,7 +297,7 @@ export function CounterInvoiceClient({
                             </li>
                           ))}
                         </ul>
-                        <Note flush>{r.note}</Note>
+                        <Note>{r.note}</Note>
                       </>
                     )}
                   </Section>
@@ -331,8 +319,10 @@ export function CounterInvoiceClient({
                 >
                   {(l) => (
                     <>
-                      <Table columns={LINE_COLUMNS} rows={l.rows} />
-                      <div className="sec__body">
+                      <div className="stk-printed">
+                        <Table columns={LINE_COLUMNS} rows={l.rows} />
+                      </div>
+                      <div className="stk-under">
                         <MoneyLines rows={l.money} />
                         <Note>{l.note}</Note>
                       </div>
@@ -351,15 +341,15 @@ export function CounterInvoiceClient({
                   {(p) => (
                     <div className="iv-panels">
                       <div>
-                        <span className="ck-mono">Arrival</span>
+                        <b className="stk-cap">Arrival</b>
                         <Kv rows={p.arrival.rows} />
                       </div>
                       <div>
-                        <span className="ck-mono">What we store · {p.storage.meta}</span>
+                        <b className="stk-cap">What we store · {p.storage.meta}</b>
                         <Kv rows={p.storage.rows} />
                       </div>
                       <div>
-                        <span className="ck-mono">Matching · {p.matching.meta}</span>
+                        <b className="stk-cap">Matching · {p.matching.meta}</b>
                         <Kv rows={p.matching.rows} />
                         <Note tight>{p.matching.note}</Note>
                       </div>
@@ -373,6 +363,30 @@ export function CounterInvoiceClient({
       />
 
     </>
+  )
+}
+
+/** Whether the lines add up to the paper, then what each of them comes to. */
+function Figures({ head }: { head: InvoiceHead }) {
+  const [printed, lines, gap, flagged, status] = head.cells
+  const even = gap.value === "—"
+  return (
+    <div className="stk-head">
+      <Answer>
+        {even ? (
+          <>The lines add up to what the invoice prints, <b>{printed.value}</b>.</>
+        ) : (
+          <>The lines come to <b>{gap.value}</b> {gap.delta}.</>
+        )}
+        <small>{head.sub}</small>
+      </Answer>
+      <BigNumbers>
+        <BigNumber label={printed.label} value={String(printed.value)} vs={{ change: "", tone: "flat", against: printed.delta ?? "" }} />
+        <BigNumber label="Our lines come to" value={String(lines.value)} vs={{ change: "", tone: "flat", against: lines.delta ?? "" }} />
+        <BigNumber label="Gap" value={even ? "None" : String(gap.value)} vs={{ change: "", tone: "flat", against: gap.delta ?? "" }} />
+        <BigNumber label="Flagged" value={String(flagged.value)} vs={{ change: "", tone: "flat", against: `${flagged.delta} · ${status.delta}` }} />
+      </BigNumbers>
+    </div>
   )
 }
 

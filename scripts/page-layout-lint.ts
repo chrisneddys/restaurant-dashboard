@@ -288,7 +288,6 @@ export function checkSource(file: string, source: string): LayoutViolation[] {
  */
 export const KNOWN: string[] = [
   "src/app/dashboard/(counter)/invoices/counter-invoices-client.tsx",
-  "src/app/dashboard/(counter)/stores/[id]/counter-store-file-client.tsx",
 ]
 
 function walk(dir: string): string[] {

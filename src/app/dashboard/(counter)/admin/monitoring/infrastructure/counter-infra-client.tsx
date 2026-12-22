@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, type ComponentProps } from "react"
 import {
   Kv,
   Note,
@@ -15,6 +16,23 @@ import {
 import { MONITORING_TABS } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { InfraSections } from "@/lib/counter/adapters/monitoring-infra"
+
+const TOP_JOBS = 8
+
+/** The adapter puts the jobs that failed most first, so the cut hides the quiet ones. */
+function Jobs({ rows }: { rows: ComponentProps<typeof Table>["rows"] }) {
+  const [all, setAll] = useState(false)
+  return (
+    <>
+      <Table columns={JOB_COLUMNS} rows={all ? rows : rows.slice(0, TOP_JOBS)} />
+      {!all && rows.length > TOP_JOBS && (
+        <button type="button" className="btn mo-all" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      )}
+    </>
+  )
+}
 
 /**
  * Infrastructure — `P.moninfra`.
@@ -92,7 +110,7 @@ export function CounterInfraClient({ sections }: { sections: SectionSources<Infr
       >
         {(j) => (
           <>
-            <Table columns={JOB_COLUMNS} rows={j.rows} />
+            <Jobs rows={j.rows} />
             {/* No `.sec__body` — a table section emits the table alone. */}
             <Note flush>
               {j.note}

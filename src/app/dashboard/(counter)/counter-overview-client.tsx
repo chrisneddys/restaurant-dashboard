@@ -1,6 +1,7 @@
 "use client"
 
-import Link from "next/link"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -384,6 +385,7 @@ export function CounterOverviewClient({
         />
       </PageHead>
 
+      <MoneyPage>
       {/* `.dispatch` is the first thing inside the screen, above everything.
           The `.go` action points at `/dashboard/alerts`, which is the queue
           this application actually serves and the same destination every
@@ -762,6 +764,7 @@ export function CounterOverviewClient({
           "Which channel is costing the most to sell through?",
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

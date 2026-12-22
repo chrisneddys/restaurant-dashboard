@@ -221,14 +221,14 @@ export function PlainDays({ days, showStores }: { days: PlainDay[]; showStores: 
           aria-label={days.map((d) => `${d.label} kept ${money(d.kept)}`).join(", ")}
         >
           {days.map((d) => (
-            <div key={d.date}>
+            // `--h`: the bar's share of the room its two labels leave, as in `WeekBars`.
+            <div key={d.date} style={{ "--h": (Math.max(0, d.kept) / max) * 100 } as CSSProperties}>
               <span className={`pl-dchart__v${d.kept < 0 ? " pl-neg" : ""}`}>
                 {d.atMost ? "≤ " : ""}
                 {money(d.kept)}
               </span>
               <span
                 className={`pl-bar${d.atMost ? " is-part" : ""}${d.best ? " is-best" : ""}`}
-                style={{ height: `${(Math.max(0, d.kept) / max) * 80}%` }}
               />
               <span className="pl-dchart__l">{d.short}</span>
             </div>

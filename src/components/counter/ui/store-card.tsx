@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { ReactNode } from "react"
 import { Status, type StatusTone } from "./status"
 
@@ -73,7 +73,7 @@ export function StoreCard({ name, status, figures, note, href, onClick, more, mo
               {action}
             </button>
           ) : href ? (
-            <Link className="cu-btn cu-store__go" href={href}>
+            <Link warm className="cu-btn cu-store__go" href={href}>
               {action}
             </Link>
           ) : null}
@@ -89,7 +89,7 @@ export function StoreCard({ name, status, figures, note, href, onClick, more, mo
     )
   }
   return href ? (
-    <Link className="cu-card cu-store" href={href}>
+    <Link warm className="cu-card cu-store" href={href}>
       {body}
     </Link>
   ) : (

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, useEffectEvent } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import { finishCount, saveCountItem, startCount } from "@/lib/counter/actions/count"

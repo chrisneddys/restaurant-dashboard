@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useSurfaceHref } from "@/components/counter"
 import {
   Answer,
@@ -13,8 +12,9 @@ import {
   Statuses,
   type RowsColumn,
 } from "@/components/counter/ui"
+import { OpenRow, OpenRows } from "@/app/dashboard/(counter)/money-ui"
 import { count } from "@/lib/counter/format"
-import type { PlainTone, OrderPlain, OrderPlainLine, OrdersPlain, OrdersPlainLatest } from "@/lib/counter/orders-plain"
+import type { PlainTone, OrderPlain, OrderPlainLine, OrdersPlain } from "@/lib/counter/orders-plain"
 
 /**
  * Orders and one order made plain, shared by the desk and the phone (mock
@@ -38,12 +38,6 @@ function StatusList({ items }: { items: Array<{ tone: PlainTone; text: string }>
 
 export function OrdersPlainView({ p }: { p: OrdersPlain }) {
   const href = useSurfaceHref()
-  const columns: RowsColumn<OrdersPlainLatest>[] = [
-    { key: "what", label: "Order", slot: "title", render: (r) => <Link href={href(r.href)}>{r.what}</Link> },
-    { key: "sub", label: "Details", slot: "detail", render: (r) => r.sub },
-    { key: "ticket", label: "Ticket", slot: "amount", align: "end", render: (r) => r.ticket },
-    { key: "net", label: "You keep", slot: "status", align: "end", render: (r) => r.net },
-  ]
   return (
     <div className="cu-stack">
       <Card label="Orders in a sentence">
@@ -61,12 +55,19 @@ export function OrdersPlainView({ p }: { p: OrdersPlain }) {
       <StatusList items={p.statuses} />
       {p.latest.length > 0 ? (
         <Card caption="Latest orders">
-          <Rows columns={columns} rows={p.latest} rowKey={(r) => r.key} />
+          <OpenRows label="Latest orders">
+            {p.latest.map((r) => (
+              <OpenRow key={r.key} href={href(r.href)} lead={r.ticket} title={r.what} sub={itemsWord(r.sub)} end={`You keep ${r.net}`} />
+            ))}
+          </OpenRows>
         </Card>
       ) : null}
     </div>
   )
 }
+
+/** "#8239 · 1" says what the 1 is. */
+const itemsWord = (sub: string) => (/ · \d+$/.test(sub) ? `${sub} ${sub.endsWith(" · 1") ? "item" : "items"}` : sub)
 
 export function OrderPlainView({ p }: { p: OrderPlain }) {
   const columns: RowsColumn<OrderPlainLine>[] = [

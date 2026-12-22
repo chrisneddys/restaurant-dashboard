@@ -1,5 +1,6 @@
 "use client"
 
+import { Capped } from "@/app/dashboard/(counter)/money-ui"
 import {
   Chart,
   MList,
@@ -154,7 +155,7 @@ export function LaborWeek({ w }: { w: LaborWeekStrip | LaborWeekTable }) {
   }
   return (
     <>
-      <Table columns={WEEK_COLUMNS} rows={weekRows(w)} />
+      <Capped rows={weekRows(w)} noun="days">{(rows) => <Table columns={WEEK_COLUMNS} rows={rows} />}</Capped>
       <Note flush>{w.note}</Note>
     </>
   )

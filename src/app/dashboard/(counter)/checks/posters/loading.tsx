@@ -9,13 +9,13 @@ export default function Loading() {
   return (
     <>
       <ChecksHead sub="Loading" />
+      <Section title="Links & QR posters" data={loading()}>
+        {() => null}
+      </Section>
       <Section title="Check emails" data={loading()}>
         {() => null}
       </Section>
       <Section title="Check photos" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Links & QR posters" data={loading()}>
         {() => null}
       </Section>
     </>

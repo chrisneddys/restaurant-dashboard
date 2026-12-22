@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
 import { useMemo } from "react"
@@ -123,6 +124,7 @@ export function CounterPhoneAnalyticsClient({
       {/* Analytics made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Analytics views"
         tabs={[
@@ -186,6 +188,7 @@ export function CounterPhoneAnalyticsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

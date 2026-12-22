@@ -22,6 +22,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductMixSections } from "@/lib/counter/adapters/product-mix"
 import { PageTabs } from "@/components/counter/ui"
 import { MixPlainView } from "./mix-plain-ui"
+import { withPhotos } from "../ingredients/food-rows"
 
 /**
  * Product mix, composed from `P.productmix.desk()`
@@ -165,7 +166,7 @@ export function CounterProductMixClient({
                     // `tbl()` returns `raw()`, so a table section has no `.sec__body`.
                     pad={false}
                   >
-                    {(t) => <Table columns={MIX_COLUMNS} rows={t.rows} />}
+                    {(t) => <Table columns={MIX_COLUMNS} rows={withPhotos(t.rows, "item")} />}
                   </Section>
 
                   <Section
