@@ -44,9 +44,12 @@ export async function POST(req: Request) {
       : null
   const usage = sanitizeVoiceUsage(body)
 
+  // Null when the write failed: then the reserve is the only record of this
+  // spend, so it is neither drawn down nor settled.
+  let booked = true
   if (usage) {
     const costUsd = voiceCostUsd(usage, VOICE_REALTIME_MODEL, VOICE_STT_MODEL)
-    await recordAiUsage({
+    const rowId = await recordAiUsage({
       feature: "ask-voice",
       provider: "openai",
       model: VOICE_REALTIME_MODEL,
@@ -56,9 +59,10 @@ export async function POST(req: Request) {
       userId: session.user.id,
       costUsd,
     })
-    if (sessionId) await drawDownVoiceReserve({ reserveId: sessionId, userId: session.user.id, costUsd })
+    booked = rowId !== null
+    if (sessionId && booked) await drawDownVoiceReserve({ reserveId: sessionId, userId: session.user.id, costUsd })
   }
-  if (sessionId && raw.final === true) {
+  if (sessionId && booked && raw.final === true) {
     await settleVoiceReserve({ reserveId: sessionId, userId: session.user.id })
   }
   return new NextResponse(null, { status: 204 })

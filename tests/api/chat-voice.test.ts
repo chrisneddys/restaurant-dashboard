@@ -176,6 +176,13 @@ describe("POST /api/chat/voice/usage", () => {
     expect(settleVoiceReserve).toHaveBeenCalledWith({ reserveId: "reserve-1", userId: "u1" })
   })
 
+  it("when the usage row cannot be written, the reserve stands", async () => {
+    vi.mocked(recordAiUsage).mockResolvedValueOnce(null)
+    await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1", final: true }))
+    expect(drawDownVoiceReserve).not.toHaveBeenCalled()
+    expect(settleVoiceReserve).not.toHaveBeenCalled()
+  })
+
   it("a periodic (not final) post never settles the reserve", async () => {
     await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1" }))
     await usage(req("/api/chat/voice/usage", { audioOutTokens: 2000, voiceSessionId: "reserve-1", final: "true" }))

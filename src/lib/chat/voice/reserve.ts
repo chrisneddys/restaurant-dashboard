@@ -19,8 +19,8 @@ import { recordAiUsage } from "@/lib/monitoring/ai-usage"
  *
  * When the session ENDS CLEANLY (the owner taps stop, leaves the page, or the
  * session cap is reached) the browser's last usage post says `final`, and the
- * reserve is settled to zero: everything the session used has been reported
- * on its own rows by then. Without this a ten-second question stayed booked
+ * reserve is settled to zero: what the session used has been reported on its
+ * own rows by then, bar a sentence still being read when stop was tapped. Without this a ten-second question stayed booked
  * at the full ten-minute reserve (~$0.37) for good, which showed voice at
  * about 50 times its real cost on 2026-12-20. A session that drops, errors or
  * whose tab is killed never says `final`, so its reserve stands as before.

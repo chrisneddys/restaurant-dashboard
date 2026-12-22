@@ -390,6 +390,24 @@ describe("VoiceEngine", () => {
     expect(JSON.parse(f.beacon.mock.calls[0][1])).toMatchObject({ audioOutTokens: 900, voiceSessionId: "res-1", final: true })
   })
 
+  it("a lost session never says final, even when stop() follows", async () => {
+    const f = fake({
+      session: new Response(
+        JSON.stringify({ value: "ek_1", expiresAt: Date.now() / 1000 + 600, voiceSessionId: "res-3" }),
+        { status: 200 },
+      ),
+    })
+    const { e } = await ready(f)
+    e.handleServerEvent({ type: "response.done", response: { usage: { output_token_details: { audio_tokens: 900 } } } })
+    ;(f.track.onended as () => void)()
+    expect(e.getSnapshot().state).toBe("error")
+    e.stop()
+    expect(f.beacon).toHaveBeenCalledTimes(1)
+    const body = JSON.parse(f.beacon.mock.calls[0][1])
+    expect(body).toMatchObject({ audioOutTokens: 900, voiceSessionId: "res-3" })
+    expect(body.final).toBeUndefined()
+  })
+
   it("a clean stop with nothing used still releases the reserve", async () => {
     const f = fake({
       session: new Response(

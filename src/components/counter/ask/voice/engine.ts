@@ -1020,6 +1020,11 @@ export class VoiceEngine {
   private lost(message: string): void {
     this.attempt++
     this.flushUsage()
+    // Usage may have been cut off with the call, so this session's reserve must
+    // stand: forget its id, or the stop() on leaving the page would settle it,
+    // and its key, so a retry books a reserve of its own.
+    this.voiceSessionId = null
+    this.secret = null
     this.fail(message)
   }
 
