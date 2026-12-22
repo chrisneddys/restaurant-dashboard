@@ -7,6 +7,7 @@ import { countEmailPdfAttachments, fetchInvoiceEmails, getEmailAttachments, type
 import { extractInvoiceData } from "@/lib/gemini-invoice"
 import { matchInvoiceToStore } from "@/lib/address-matcher"
 import { checkVendorAccount, learnAccountStores, parseVendorAccount, type AccountStores } from "@/lib/invoice-vendor-account"
+import { emailInvoicesToCheck } from "@/lib/invoice-check-send"
 import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
 import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
@@ -360,8 +361,8 @@ async function detectAndAlertPriceHikes(invoiceIds: string[], userId: string, ac
 
 /**
  * Store a PDF that failed to read `tries` times as an invoice held for review:
- * no lines, $0, the PDF attached, the email's sender as the vendor. Returns
- * false if even that row cannot be written (the next run tries again).
+ * no lines, $0, the PDF attached, the email's sender as the vendor. Says
+ * `held: false` if even that row cannot be written (the next run tries again).
  */
 async function holdUnreadablePdf(
   unit: {
@@ -372,7 +373,7 @@ async function holdUnreadablePdf(
   tries: number,
   userId: string,
   accountId: string,
-): Promise<boolean> {
+): Promise<{ held: boolean; id: string | null }> {
   const { msg, pdf, index } = unit
   let upload: InvoicePdfUpload | null = null
   try {
@@ -382,7 +383,8 @@ async function holdUnreadablePdf(
   }
   const sender = msg.from?.emailAddress?.name?.trim() || msg.from?.emailAddress?.address?.trim() || "Unknown sender"
   try {
-    await prisma.invoice.create({
+    const row = await prisma.invoice.create({
+      select: { id: true },
       data: {
         ownerId: userId,
         accountId,
@@ -410,11 +412,11 @@ async function holdUnreadablePdf(
       },
     })
     logger.warn(`[invoice-sync] held "${pdf.name}" from "${msg.subject}" for review after ${tries} failed reads`)
-    return true
+    return { held: true, id: row.id }
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return true
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { held: true, id: null }
     logger.error(`[invoice-sync] could not hold unreadable PDF "${pdf.name}":`, err)
-    return false
+    return { held: false, id: null }
   }
 }
 
@@ -1219,6 +1221,7 @@ async function runSync(
 
   // ─── Phase 4: Write to database ───
   const createdInvoiceIds: string[] = []
+  const heldIds: string[] = []
   // The same bill arriving in a second email (a forward, a reminder, a
   // receipt) has a new message id, so the message dedup above lets it
   // through. Before this check four bills were stored twice, $3,353 of spend
@@ -1359,8 +1362,10 @@ async function runSync(
       nextState.readFailures.set(key, tries)
       continue
     }
-    if (await holdUnreadablePdf(unit, tries, userId, accountId)) {
+    const hold = await holdUnreadablePdf(unit, tries, userId, accountId)
+    if (hold.held) {
       doneKeys.add(key)
+      if (hold.id !== null) heldIds.push(hold.id)
     } else {
       nextState.readFailures.set(key, tries)
     }
@@ -1405,6 +1410,16 @@ async function runSync(
   // burning a Redis round-trip every minute.
   if (counts.created > 0 || retried > 0) {
     await bustTags(["invoices", `account:${accountId}`])
+  }
+
+  // ─── Phase 7: tell the owner about invoices filed for review ───
+  // Last, so a slow email service holds up nothing the run has already done.
+  try {
+    const mail = await emailInvoicesToCheck(accountId, [...createdInvoiceIds, ...heldIds])
+    if (mail.sent > 0) logger.info(`Invoice-check email sent about ${mail.sent} invoice(s)`)
+    else if (mail.reason) logger.warn(`Invoice-check email not sent: ${mail.reason}`)
+  } catch (err) {
+    logger.error("Invoice-check email failed:", err)
   }
 
   return { message, ...counts, lookbackDays, state: nextState }

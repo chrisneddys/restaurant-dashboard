@@ -108,7 +108,7 @@ export function CounterPhoneAnalyticsClient({
     <>
       {/* `VIEWS`'s group/store pair, first inside `.mscroll`. "One store"
           appears only once a store is picked — the design's own sequence. */}
-      <SubNav items={storeViewTabs("/m/analytics", counterParams.storeId, paramsString)} label="Analytics" />
+      <SubNav items={storeViewTabs("/m/analytics", counterParams.storeId, paramsString, [{ label: "Reviews", href: "/m/analytics/reviews" }])} label="Analytics" />
 
       {/*
         The page's NAME, and the window beneath it — `P.analytics.phone()`

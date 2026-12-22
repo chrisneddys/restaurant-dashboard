@@ -64,6 +64,7 @@ model Account {
   alertPreferences              AlertPreference[]
   recipeMappingProposals        RecipeMappingProposal[]
   ingredientMatchDecisions      IngredientMatchDecision[]
+  writeUps                      WriteUp[]
 }
 
 /// Single-use, time-limited signup token. A DEVELOPER issues one from
@@ -288,6 +289,7 @@ model Store {
   checkClosures    CheckClosure[]
   checkPauses      CheckPause[]
   checkMarks       CheckMark[]
+  writeUps         WriteUp[]
 
   // Screens (2026-11-23): TVs in the store and what they play.
   screens         Screen[]
@@ -442,7 +444,7 @@ model OtterMenuItem {
 }
 
 model OtterRating {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   storeId          String
   externalReviewId String
   brandName        String
@@ -454,7 +456,11 @@ model OtterRating {
   rating           Int
   externalOrderId  String?
   orderItemNames   String?
-  syncedAt         DateTime @default(now()) @updatedAt
+  /// The owner marked this review as handled on the Reviews page. The Otter
+  /// sync writes its own columns only, so a later sync leaves these alone.
+  handledAt        DateTime?
+  handledBy        String?
+  syncedAt         DateTime  @default(now()) @updatedAt
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
@@ -2653,6 +2659,7 @@ model CrewMember {
   submissions CheckSubmission[]
   starts      CheckStart[]
   stockCounts StockCount[]
+  writeUps    WriteUp[]
 
   @@unique([storeId, pin])
   @@unique([storeId, harriUserId])
@@ -2704,6 +2711,46 @@ model CheckPhoto {
   submission CheckSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
 
   @@index([submissionId])
+}
+
+/// One employee write-up (2026-12-22): who, when, for what and which step.
+/// Owners only. A signed write-up is never edited, only deleted.
+model WriteUp {
+  id           String    @id @default(cuid())
+  accountId    String
+  storeId      String
+  /// The crew row it was written against. Null once that row is deleted; the
+  /// name and Harri id below keep the record readable and matched.
+  crewMemberId String?
+  /// Harri `user_id`, so one person's write-ups at two stores are one record.
+  harriUserId  Int?
+  /// Full name as it was when written.
+  personName   String
+  /// LA business day it happened on.
+  happenedOn   DateTime  @db.Date
+  /// late | no_show | no_clock_out | missed_task | food_safety | behavior | other
+  reason       String
+  details      String
+  /// verbal | written | final
+  step         String
+  /// Name of the owner who wrote it.
+  reportedBy   String
+  signedAt     DateTime?
+  /// The signature as SVG path data on a 600 x 200 canvas.
+  signature    String?
+  photoKey     String?
+  /// Records it points at: [{ kind, id, label, sub, href }].
+  attachments  Json      @default("[]")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  account    Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  crewMember CrewMember? @relation(fields: [crewMemberId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, happenedOn(sort: Desc)])
+  @@index([storeId])
+  @@index([crewMemberId])
 }
 
 /// Someone entered their PIN for a check that is not in yet. Lets Today tell

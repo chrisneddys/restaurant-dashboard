@@ -134,7 +134,7 @@ export function CounterPhoneLaborClient({
     <>
       {/* `VIEWS`'s group/store pair, first inside `.mscroll`. "One store"
           appears only once a store is picked — the design's own sequence. */}
-      <SubNav items={storeViewTabs("/m/labor", counterParams.storeId, paramsString)} label="Labor" />
+      <SubNav items={storeViewTabs("/m/labor", counterParams.storeId, paramsString, [{ label: "Write-ups", href: "/m/labor/write-ups" }])} label="Labor" />
 
       <div>
         <h2 className="mtitle">Labor</h2>

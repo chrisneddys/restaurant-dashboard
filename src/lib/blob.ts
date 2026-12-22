@@ -8,6 +8,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3"
 import { helpPhotoPrefix } from "@/lib/checks/help"
+import { writeUpPhotoPrefix } from "@/lib/counter/write-up-photo"
 import { countS3 } from "@/lib/usage/s3-count"
 
 export type InvoicePdfUpload = {
@@ -282,6 +283,17 @@ export async function putCheckHelpPhoto(
   contentType: ProductPhotoContentType,
 ): Promise<ProductPhotoUpload> {
   const key = `${helpPhotoPrefix(accountId)}${randomUUID()}.${PRODUCT_PHOTO_CONTENT_TYPES[contentType]}`
+  await putCheckObject(key, photoBytes, contentType)
+  return { pathname: key, size: photoBytes.byteLength, uploadedAt: new Date() }
+}
+
+/** A photo on an employee write-up: `write-ups/<account>/<uuid>.<ext>`. */
+export async function putWriteUpPhoto(
+  accountId: string,
+  photoBytes: Buffer,
+  contentType: ProductPhotoContentType,
+): Promise<ProductPhotoUpload> {
+  const key = `${writeUpPhotoPrefix(accountId)}${randomUUID()}.${PRODUCT_PHOTO_CONTENT_TYPES[contentType]}`
   await putCheckObject(key, photoBytes, contentType)
   return { pathname: key, size: photoBytes.byteLength, uploadedAt: new Date() }
 }

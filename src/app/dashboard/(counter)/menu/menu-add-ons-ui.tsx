@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
-import { Answer, BigNumber, BigNumbers, Button, Card, Freshness, Status, Statuses } from "@/components/counter/ui"
+import { Answer, BigNumber, BigNumbers, Button, ButtonLink, Card, Freshness, Status, Statuses } from "@/components/counter/ui"
 import type { AddOnRow, AddOns } from "@/lib/counter/add-ons"
 
 /** Tiles before "Show all" (DESIGN.md "Page layout", rule 5): the first is drawn wide. */
@@ -37,6 +37,9 @@ export function MenuAddOnsBoard({ a }: { a: AddOns }) {
           <Status tone="bad">{`${a.unpriced} rung ${a.unpriced === 1 ? "add-on is" : "add-ons are"} missing a price`}</Status>
         </Statuses>
       ) : null}
+      <div>
+        <ButtonLink href={href("/dashboard/menu/add-ons")}>Add-ons without a cost</ButtonLink>
+      </div>
       {costing.length > 0 ? (
         <Card caption={all || costing.length <= TILES_FIRST ? "Costs the most" : `Costs the most · ${TILES_FIRST} of ${costing.length}`}>
           <ul className="mn-board">

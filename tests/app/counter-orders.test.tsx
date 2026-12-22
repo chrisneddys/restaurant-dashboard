@@ -119,6 +119,7 @@ const list = (over: Partial<OrdersList> = {}): OrdersList => ({
 
 const BY_HOUR = {
   meta: "band = the last four Tuesdays",
+  hours: [],
   chart: {
     type: "bars" as const,
     h: 132,
@@ -164,6 +165,7 @@ describe("the orders desk composition", () => {
     const kids = [...folded(container).children].map((c) => c.className.split(" ")[0])
     expect(kids).toEqual([
       "strip", // page level — `strip([...])` precedes the first `<div class="sec">`
+      "cu-btnrow", // "Only the discounted ones", on a one-day range (owner, 2026-12-22)
       "sec", // the filters and the table
       "sec", // orders by hour
     ])

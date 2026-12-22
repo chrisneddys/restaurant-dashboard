@@ -5,12 +5,13 @@ import { NAV_GROUPS, isActive } from "@/lib/counter/nav"
 const links = (...a: Parameters<typeof railPages>) => railPages(...a).map((p) => [p.label, p.to])
 
 describe("railPages", () => {
-  it("has no list for a section with one page, until a store is picked", () => {
-    expect(links("labor", "/dashboard/labor", "range=d7")).toEqual([])
-    expect(links("labor", "/dashboard/labor", "range=d7&store=s1")).toEqual([
-      ["All stores", "/dashboard/labor?range=d7"],
-      ["One store", "/dashboard/labor/s1?range=d7"],
-    ])
+  it("lists Labor's write-ups, and one store once a store is picked", () => {
+    expect(links("labor", "/dashboard/labor", "range=d7").map(([label]) => label)).toEqual(["Hours and cost", "Write-ups"])
+    expect(links("labor", "/dashboard/labor", "range=d7&store=s1").map(([label]) => label)).toEqual(["All stores", "Write-ups", "One store"])
+  })
+
+  it("has no list for a section with one page", () => {
+    expect(links("pnl", "/dashboard/pnl", "range=d7")).toEqual([])
   })
 
   it("keeps COGS' other page, and marks One store when it is open", () => {

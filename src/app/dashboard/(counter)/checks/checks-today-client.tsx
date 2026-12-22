@@ -177,7 +177,7 @@ function Stores({ data }: { data: TodayData }) {
     const s = data.stores.find((x) => x.id === pick.storeId)
     const c = s?.week.find((w) => w.day === pick.day)?.cells.find((x) => x?.kind === pick.kind)
     const label = data.columns.find((x) => x.kind === pick.kind)?.label ?? ""
-    return s && c ? { store: shortStoreName(s.name), label, cell: c } : null
+    return s && c ? { storeId: s.id, store: shortStoreName(s.name), label, cell: c } : null
   })()
   const isPicked = (storeId: string, c: CellView) =>
     pick?.storeId === storeId && pick.day === c.day && pick.kind === c.kind
@@ -259,7 +259,7 @@ function Stores({ data }: { data: TodayData }) {
         </div>
         <div className="sec">
           {picked ? (
-            <CheckDetail store={picked.store} label={picked.label} cell={picked.cell} />
+            <CheckDetail storeId={picked.storeId} store={picked.store} label={picked.label} cell={picked.cell} />
           ) : (
             <div className="ck-drawer">
               <span className="ck-meta">Pick a check to see every task with its time and who did it.</span>

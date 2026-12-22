@@ -130,7 +130,7 @@ describe("AskSurface", () => {
   it("names the store in the placeholder and the range in the footer", () => {
     render(<AskSurface {...props} />)
     openWith("k", { metaKey: true })
-    expect(input().placeholder).toBe("Ask about Hollywood, or jump to anything…")
+    expect(input().placeholder).toBe("Ask about Hollywood, or find an invoice, vendor or person…")
     expect(wrap().querySelector(".cmdk__foot")!.textContent).toContain("Reading Last 7 days")
   })
 

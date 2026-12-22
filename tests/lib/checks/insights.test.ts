@@ -149,7 +149,7 @@ describe("checkReport", () => {
   })
 
   it("ranks the task missed most, out of the checks it was on", () => {
-    expect(r.mostMissed).toEqual([{ store: "Van Nuys", check: "Night", item: "Mop", missed: 1, of: 2 }])
+    expect(r.mostMissed).toEqual([{ storeId: expect.any(String), kind: "EVENING", store: "Van Nuys", check: "Night", item: "Mop", missed: 1, of: 2 }])
   })
 
   it("splits the share by the weekday the check belongs to, Monday first", () => {

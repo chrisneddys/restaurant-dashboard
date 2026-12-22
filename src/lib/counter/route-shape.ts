@@ -29,6 +29,12 @@
 const RECORD_ROUTES: readonly { readonly match: RegExp; readonly list: string }[] = [
   { match: /^\/dashboard\/orders\/[^/]+\/?$/, list: "/dashboard/orders" },
   { match: /^\/m\/orders\/[^/]+\/?$/, list: "/m/orders" },
+  { match: /^\/dashboard\/labor\/(write-ups|people)\/[^/]+\/?$/, list: "/dashboard/labor" },
+  { match: /^\/m\/labor\/(write-ups|people)\/[^/]+\/?$/, list: "/m/labor" },
+  { match: /^\/dashboard\/checks\/task\/?$/, list: "/dashboard/checks/history" },
+  { match: /^\/m\/checks\/task\/?$/, list: "/m/checks/history" },
+  { match: /^\/dashboard\/stores\/[^/]+\/day\/?$/, list: "/dashboard/stores" },
+  { match: /^\/m\/stores\/[^/]+\/day\/?$/, list: "/m/stores" },
 ]
 
 function recordRoute(pathname: string) {
@@ -98,6 +104,10 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/m\/stores(\/new)?\/?$/,
   /^\/m\/invoices\/[^/]+\/?$/,
+  // Write-ups look back 90 days, reviews and add-ons 30, whatever `?range=` says.
+  /^\/m\/labor\/write-ups\/?$/,
+  /^\/m\/analytics\/reviews\/?$/,
+  /^\/m\/menu\/add-ons\/?$/,
   // The list of past inventories is every one ever done: it reads no range either.
   /^\/m\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
   /^\/dashboard\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
@@ -234,6 +244,12 @@ const PHONE_TRAILS: readonly {
   { match: /^\/m\/invoices\/[^/]+\/?$/, href: "/m/invoices", label: "Invoices" },
   { match: /^\/m\/recipes\/[^/]+\/?$/, href: "/m/recipes", label: "Recipes" },
   { match: /^\/m\/ingredients\/(?!prices\/?$)[^/]+\/?$/, href: "/m/ingredients", label: "Ingredients" },
+  { match: /^\/m\/labor\/write-ups\/[^/]+\/?$/, href: "/m/labor/write-ups", label: "Write-ups" },
+  { match: /^\/m\/labor\/(write-ups|people\/[^/]+)\/?$/, href: "/m/labor", label: "Labor" },
+  { match: /^\/m\/checks\/task\/?$/, href: "/m/checks/history", label: "Check history" },
+  { match: /^\/m\/analytics\/reviews\/?$/, href: "/m/analytics", label: "Analytics" },
+  { match: /^\/m\/menu\/add-ons\/?$/, href: "/m/menu", label: "Menu" },
+  { match: /^\/m\/stores\/[^/]+\/day\/?$/, href: "/m/stores", label: "Stores" },
   { match: /^\/m\/menu\/catalog\/[^/]+\/?$/, href: "/m/menu/catalog", label: "Menu catalog" },
   {
     match: /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,

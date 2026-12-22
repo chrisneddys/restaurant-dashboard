@@ -41,12 +41,14 @@ import {
   bucketFor,
   COMPARISONS,
   dayCount,
+  isoDay,
   rangeLabel,
   rangeSubtitle,
   rangeTitle,
   type ComparisonId,
   type DateRange,
 } from "@/lib/counter/date-range"
+import { reviewsHref } from "@/lib/counter/links"
 import { count, money, plural } from "@/lib/counter/format"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -419,7 +421,7 @@ export function CounterOverviewClient({
                   <div className="cu-stack">
                     <OverviewHero o={o} range={range} onWeek={(r) => push({ range: r })} />
                     <OverviewStatuses o={o} />
-                    <OverviewStores o={o} onStore={(id) => push({ storeId: id })} />
+                    <OverviewStores o={o} day={isoDay(range.end < today ? range.end : today)} onStore={(id) => push({ storeId: id })} />
                   </div>
                 )}
               </Section>
@@ -745,6 +747,9 @@ export function CounterOverviewClient({
                         {count(r.count)} reviews in {count(r.windowDays)} days
                         {r.lowCount > 0 ? ` · ${count(r.lowCount)} at one or two stars` : ""}
                       </p>
+                      <Link className="btn btn--quiet" href={reviewsHref({ storeId: counterParams.storeId })}>
+                        Read the reviews
+                      </Link>
                     </>
                   )}
                 </Section>

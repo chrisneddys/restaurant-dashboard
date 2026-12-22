@@ -27,6 +27,14 @@ export const RAIL_PAGES: Partial<Record<NavId, readonly SubNavItem[]>> = {
     { label: "Food cost", href: "/dashboard/cogs" },
     { label: "Planned vs used", href: "/dashboard/operations/product-usage" },
   ],
+  labor: [
+    { label: "Hours and cost", href: "/dashboard/labor" },
+    { label: "Write-ups", href: "/dashboard/labor/write-ups" },
+  ],
+  analytics: [
+    { label: "Sales", href: "/dashboard/analytics" },
+    { label: "Reviews", href: "/dashboard/analytics/reviews" },
+  ],
   menu: MENU_TABS,
   invoices: INVOICES_TABS,
   count: [
@@ -58,6 +66,9 @@ const PER_STORE: Partial<Record<NavId, { base: string; all: string }>> = {
   cogs: { base: "/dashboard/cogs", all: "Food cost" },
 }
 
+/** Pages under those sections that are not a store's: their first word is not a store id. */
+const NOT_A_STORE = new Set(["write-ups", "people", "reviews"])
+
 export interface RailPage extends SubNavItem {
   /** The address to open, with the window (and store) being read. */
   to: string
@@ -72,7 +83,8 @@ export function railPages(id: NavId, pathname: string, scope: string): RailPage[
   const at = (href: string, params: URLSearchParams) => (params.size > 0 ? `${href}?${params}` : href)
   const params = new URLSearchParams(scope)
   const per = PER_STORE[id]
-  const inPath = per && pathname.startsWith(`${per.base}/`) ? pathname.slice(per.base.length + 1).split("/")[0] : null
+  const segment = per && pathname.startsWith(`${per.base}/`) ? pathname.slice(per.base.length + 1).split("/")[0] : null
+  const inPath = segment && !NOT_A_STORE.has(segment) ? segment : null
   const store = per ? inPath || params.get("store") : null
   if (!per || !store) return (RAIL_PAGES[id] ?? []).map((p) => ({ ...p, to: at(p.href, params) }))
 

@@ -1,7 +1,9 @@
 "use client"
 
 import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
-import { PageTabs } from "@/components/counter/ui"
+import { Chip } from "@/app/dashboard/(counter)/record-ui"
+import { Button, ButtonRow, PageTabs } from "@/components/counter/ui"
+import { hourSpan } from "@/lib/counter/day-orders"
 import { OrdersPlainView } from "./orders-plain-ui"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, useLayoutEffect } from "react"
@@ -22,7 +24,7 @@ import {
   type SwitchableStore,
 } from "@/components/counter"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { rangeSubtitle } from "@/lib/counter/date-range"
+import { isoDay, rangeSubtitle } from "@/lib/counter/date-range"
 import { CHANNELS, type ChannelId } from "@/lib/counter/channels"
 import type { OrdersList, OrdersRow, OrdersSections } from "@/lib/counter/adapters/orders"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -280,6 +282,8 @@ export function CounterOrdersClient({
   )
 
   const { range, presetId, comparisonId, channels, search } = counterParams
+  // One day can be narrowed to an hour or to the discounted orders (`narrowed-orders-client.tsx`).
+  const oneDay = isoDay(range.start) === isoDay(range.end)
   const selectedStore = stores.find((s) => s.id === counterParams.storeId) ?? null
   const storeName = selectedStore?.name ?? "All stores"
 
@@ -414,6 +418,12 @@ export function CounterOrdersClient({
                   {(cells) => <Strip cells={cells} />}
                 </Section>
 
+                {oneDay ? (
+                  <ButtonRow>
+                    <Button onClick={() => push({ narrow: { hour: null, discounted: true, item: null } })}>Only the discounted ones</Button>
+                  </ButtonRow>
+                ) : null}
+
                 {/* The prototype's own headless `.sec` — see the file note. */}
                 <div className="sec">
                   <Section bare title="Orders" data={sections.list} pending={pending}>
@@ -456,6 +466,15 @@ export function CounterOrdersClient({
                       {/* The two pieces of page furniture the adapter does not carry,
                           because neither is a figure: the prototype's own closing
                           sentence and the way to the page it names (line 4874). */}
+                      {oneDay ? (
+                        <div className="lk-chips" role="group" aria-label="Open one hour's orders" style={{ marginTop: "10px" }}>
+                          {h.hours.filter((x) => x.orders > 0).map((x) => (
+                            <Chip key={x.hour} on={false} onClick={() => push({ narrow: { hour: x.hour, discounted: false, item: null } })}>
+                              {hourSpan(x.hour)}
+                            </Chip>
+                          ))}
+                        </div>
+                      ) : null}
                       <Note>
                         This is the list. The shape of it &mdash; which channel, which hour, which way it is
                         moving &mdash; is one page over.

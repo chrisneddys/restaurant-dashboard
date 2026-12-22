@@ -100,6 +100,7 @@ const STRIP = [
 
 const BY_HOUR = {
   meta: "band = the last four Tuesdays",
+  hours: [],
   chart: {
     type: "bars" as const,
     h: 132,

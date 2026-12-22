@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { Section, useCounterTransition, usePageChrome } from "@/components/counter"
+import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { personHref } from "@/lib/counter/links"
 import {
   addCrewMember,
   emailCrewPin,
@@ -171,6 +173,7 @@ function CrewLine({
   storeName: string
   checkLink: string
 }) {
+  const href = useSurfaceHref()
   const [show, setShow] = useState(false)
   const [editing, setEditing] = useState(false)
   const { busy, outcome, run, marks } = useAction()
@@ -211,7 +214,11 @@ function CrewLine({
         {initials(c.name)}
       </span>
       <div className="crw-who">
-        <b>{c.name}</b>
+        <b>
+          <IntentLink className="lk-name" href={href(personHref(c.id))}>
+            {c.name}
+          </IntentLink>
+        </b>
         {contact ? <span>{contact}</span> : <span className={c.active ? "ck-tone-bad" : undefined}>No phone or email</span>}
       </div>
       <div className="crw-facts">

@@ -161,6 +161,8 @@ export async function sendEmail(m: { to: string[]; subject: string; text: string
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from, to: m.to, subject: m.subject, text: m.text, html: m.html }),
+      // A sync waits on this. A hung email service must not take the run down with it.
+      signal: AbortSignal.timeout(8000),
     })
     if (!res.ok) {
       const body = await res.text().catch(() => "")

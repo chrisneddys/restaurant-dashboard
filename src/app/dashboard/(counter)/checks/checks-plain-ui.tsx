@@ -1,6 +1,9 @@
 "use client"
 
 import { useEffect, useState, type ReactNode, useEffectEvent } from "react"
+import { useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { checkTaskHref } from "@/lib/counter/links"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { reviewCheckPhoto, reviewCheckPhotos } from "@/lib/counter/actions/checks"
 import type { CellView } from "@/lib/counter/adapters/checks"
@@ -235,18 +238,21 @@ const DAY_FMT: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short",
  * one at a time, when it happened) so nothing scrolls inside a narrow box.
  */
 export function CheckDetail({
+  storeId,
   store,
   label,
   cell,
   wide,
   actions,
 }: {
+  storeId: string
   store: string
   label: string
   cell: CellView
   wide?: boolean
   actions?: ReactNode
 }) {
+  const href = useSurfaceHref()
   const [open, setOpen] = useState<{ id: string; section: string; mark: boolean } | null>(null)
   const caption = `${store} · ${label} · ${cell.day}`
   const hasLog = cell.log.length > 0
@@ -261,7 +267,10 @@ export function CheckDetail({
         <ul>
           {cell.missed.map((m) => (
             <li key={`${m.section}:${m.item}`}>
-              {m.item} <span className="ck-meta">· {m.section}</span>
+              <IntentLink className="lk-name" href={href(checkTaskHref({ storeId, kind: cell.kind, item: m.item, day: cell.day }))}>
+                {m.item}
+              </IntentLink>{" "}
+              <span className="ck-meta">· {m.section}</span>
             </li>
           ))}
         </ul>
