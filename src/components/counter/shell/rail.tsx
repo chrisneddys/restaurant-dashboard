@@ -6,7 +6,7 @@ import { IntentLink } from "./intent-link"
 import { signOutToLogin } from "./sign-out"
 import { LogOut } from "lucide-react"
 import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
-import { RAIL_PAGES, isCurrentPage } from "./rail-pages"
+import { railPages, isCurrentPage } from "./rail-pages"
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
 import { NAV_ICONS } from "./nav-icons"
@@ -148,14 +148,14 @@ function RailLink({
  * "where can I go from here". Opens the moment the section is tapped.
  */
 function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: string; scope: string }) {
-  const pages = RAIL_PAGES[id]
-  if (!pages) return null
+  const pages = railPages(id, pathname, scope)
+  if (pages.length === 0) return null
   return (
     <div className="rail__pages">
       {pages.map((page) => (
         <IntentLink
           key={page.href}
-          href={scope ? `${page.href}?${scope}` : page.href}
+          href={page.to}
           className="rail__page"
           warm={page.href !== pathname}
           aria-current={isCurrentPage(page, pages, pathname) ? "true" : undefined}

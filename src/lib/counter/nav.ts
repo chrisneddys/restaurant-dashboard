@@ -110,7 +110,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     caption: "Menu",
     items: [
-      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen" },
+      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen", also: ["/dashboard/menu-profit", "/dashboard/product-mix"] },
       { id: "recipes", label: "Recipes", href: "/dashboard/recipes", icon: "ChefHat" },
       { id: "screens", label: "Screens", href: "/dashboard/screens", icon: "Tv" },
     ],
@@ -125,7 +125,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // past-inventories pages are reached from Items and Missing.
       { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
       { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
-      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck" },
+      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck", also: ["/dashboard/operations/packaging"] },
     ],
   },
   {

@@ -43,7 +43,9 @@ export function queueItems(items: QueueEntry[]): QueueItem[] {
 export function LaborFigures({ h }: { h: LaborHeadline }) {
   const said = new Set(["Hours", "Sales / labor hour"])
   const words = h.verdict.body.map((s) => s.text).join("")
-  const gap = /about (\$[\d,]+) of labor/.exec(words)
+  // Named from its own sentence, not the headline: that one gives way to missed
+  // punches or a store with labor missing, and would put their name on this amount.
+  const gap = /\b(over|under) the .*?published.*?about (\$[\d,]+) of labor/.exec(words)
   const rows = h.cells.flatMap((c): Fact[] => {
     if (said.has(c.label)) return []
     const delta = typeof c.delta === "string" ? c.delta : undefined
@@ -53,7 +55,7 @@ export function LaborFigures({ h }: { h: LaborHeadline }) {
     }
     return [{ key: c.label, label: c.label, note: delta, value: String(c.value), bad: c.deltaTone === "is-down" }]
   })
-  if (gap) rows.splice(1, 0, { key: "gap", label: h.verdict.headline, note: "the hours between them, priced", value: `about ${gap[1]}` })
+  if (gap) rows.splice(1, 0, { key: "gap", label: gap[1] === "over" ? "Over the published schedule" : "Under the published schedule", note: "the hours between them, priced", value: `about ${gap[2]}` })
   return (
     <Card as="section" label="Also in these days" caption="Also in these days">
       <Facts rows={rows} />

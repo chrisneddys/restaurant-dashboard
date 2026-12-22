@@ -50,3 +50,40 @@ export function isCurrentPage(page: SubNavItem, pages: readonly SubNavItem[], pa
   const best = Math.max(0, ...pages.flatMap(under))
   return best > 0 && Math.max(0, ...under(page)) === best
 }
+
+/** Sections whose page has a deeper page per store, and what their all-stores page is called. */
+const PER_STORE: Partial<Record<NavId, { base: string; all: string }>> = {
+  analytics: { base: "/dashboard/analytics", all: "All stores" },
+  labor: { base: "/dashboard/labor", all: "All stores" },
+  cogs: { base: "/dashboard/cogs", all: "Food cost" },
+}
+
+export interface RailPage extends SubNavItem {
+  /** The address to open, with the window (and store) being read. */
+  to: string
+}
+
+/**
+ * What the rail lists under an open section. Once a store is picked, Analytics,
+ * COGS and Labor add "One store", that store's own page: the row of tabs that
+ * held it is not drawn on the desk, and nothing else links there.
+ */
+export function railPages(id: NavId, pathname: string, scope: string): RailPage[] {
+  const at = (href: string, params: URLSearchParams) => (params.size > 0 ? `${href}?${params}` : href)
+  const params = new URLSearchParams(scope)
+  const per = PER_STORE[id]
+  const inPath = per && pathname.startsWith(`${per.base}/`) ? pathname.slice(per.base.length + 1).split("/")[0] : null
+  const store = per ? inPath || params.get("store") : null
+  if (!per || !store) return (RAIL_PAGES[id] ?? []).map((p) => ({ ...p, to: at(p.href, params) }))
+
+  // The store is in the path of its own page, and "all stores" must not keep it.
+  const window = new URLSearchParams(params)
+  window.delete("store")
+  const rest = (RAIL_PAGES[id] ?? []).filter((p) => p.href !== per.base)
+  const one = `${per.base}/${store}`
+  return [
+    { label: per.all, href: per.base, to: at(per.base, window) },
+    ...rest.map((p) => ({ ...p, to: at(p.href, params) })),
+    { label: "One store", href: one, to: at(one, window) },
+  ]
+}

@@ -58,4 +58,10 @@ describe("IntentLink", () => {
     unmount()
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it("never fetches a link that asked not to be", () => {
+    const a = render(<IntentLink prefetch={false} href="/a">A</IntentLink>).getByText("A")
+    fireEvent.focus(a)
+    expect(state(a)).toBe("false")
+  })
 })

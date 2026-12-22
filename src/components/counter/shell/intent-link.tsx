@@ -49,7 +49,8 @@ export function IntentLink({ warm = false, ...props }: IntentLinkProps) {
   return (
     <Link
       {...rest}
-      prefetch={wanted ? true : null}
+      // `prefetch={false}` still means never: a link that only changes the address.
+      prefetch={props.prefetch === false ? false : wanted ? true : null}
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") wantAfter(REST_MS)
         onPointerEnter?.(e)
