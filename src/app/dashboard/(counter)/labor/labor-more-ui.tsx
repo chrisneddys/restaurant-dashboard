@@ -1,5 +1,8 @@
 "use client"
 
+import { useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { harriPersonHref } from "@/lib/counter/links"
 import { Capped } from "@/app/dashboard/(counter)/money-ui"
 import { Answer, BarRows, Card, ChartKey, Rows, Status, type RowsColumn } from "@/components/counter/ui"
 import type { LeakRowView, LeaksSection } from "@/lib/counter/adapters/labor"
@@ -35,7 +38,7 @@ export function LaborHoursBlock({ h }: { h: LaborHoursView }) {
 }
 
 const PERSON_COLUMNS: RowsColumn<LaborPersonRow>[] = [
-  { key: "name", label: "Person", slot: "title", render: (r) => r.name },
+  { key: "name", label: "Person", slot: "title", render: (r) => <PersonLink r={r} /> },
   { key: "shifts", label: "Shifts", slot: "detail", render: (r) => (r.store ? `${r.shifts} · ${r.store}` : r.shifts) },
   { key: "hours", label: "Scheduled", slot: "amount", align: "end", render: (r) => r.hours },
   {
@@ -50,6 +53,16 @@ const PERSON_COLUMNS: RowsColumn<LaborPersonRow>[] = [
       ) : null,
   },
 ]
+
+/** A person's name, which opens their page. The row's key is their Harri id. */
+function PersonLink({ r }: { r: LaborPersonRow }) {
+  const href = useSurfaceHref()
+  return (
+    <IntentLink className="lk-name" href={href(harriPersonHref(Number(r.key)))}>
+      {r.name}
+    </IntentLink>
+  )
+}
 
 /** Each person's published hours, and who is past 40 hours or has a punch flagged. */
 export function LaborPeopleBlock({ p }: { p: LaborPeopleView }) {

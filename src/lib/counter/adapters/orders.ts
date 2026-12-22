@@ -202,6 +202,8 @@ export interface OrdersList {
  */
 export interface OrdersByHour {
   meta: string
+  /** The bars' own hours, for opening one of them. */
+  hours: Array<{ hour: number; orders: number }>
   chart: ChartSpec
 }
 
@@ -753,6 +755,7 @@ export function buildOrdersByHour(
 
   return {
     meta: hasBand ? baselineMeta(range) : "no baseline for this range",
+    hours: hourly.map((h) => ({ hour: h.hour, orders: h.orderCount })),
     chart: {
       type: "bars",
       h: 132,

@@ -35,8 +35,8 @@ export type GridSubmission = {
   photos: Array<{ id: string; sectionName: string; purgedAt?: Date | null }>
 }
 
-/** One task on a check's record. `at` and `by` are on records from 2026-10-29 on. */
-export type RecordTask = { section: string; item: string; done: boolean; note: string | null; by: string | null; at: Date | null; photo: boolean }
+/** One task on a check's record. `at` and `by` are on records from 2026-10-29 on, `itemId` from 2026-11-11 on. */
+export type RecordTask = { itemId?: string | null; section: string; item: string; done: boolean; note: string | null; by: string | null; at: Date | null; photo: boolean }
 
 /** One row of a check's log: a tick, an untick or a note, by whom and when. */
 export type GridMark = {
@@ -47,6 +47,8 @@ export type GridMark = {
   done: boolean
   note: string | null
   crewName: string
+  /** Their crew row, for a link to the person. */
+  crewMemberId?: string | null
   at: Date
   hasPhoto: boolean
   /** When the retention job deleted this mark's photo file (the task keeps "had a photo"). */
@@ -118,6 +120,7 @@ function recordTasks(content: unknown): RecordTask[] {
   for (const s of c?.sections ?? []) {
     for (const i of s.items ?? []) {
       out.push({
+        itemId: i.itemId ?? null,
         section: s.name,
         item: i.text,
         done: Boolean(i.done),
@@ -212,7 +215,7 @@ export async function loadCheckGrid(opts: {
       where: { storeId: { in: storeIds }, businessDate: range, store: { accountId: opts.accountId } },
       select: {
         id: true, storeId: true, kind: true, businessDate: true, itemId: true, itemText: true, sectionName: true,
-        done: true, note: true, crewName: true, at: true, photoKey: true, photoPurgedAt: true, review: true, reviewNote: true,
+        done: true, note: true, crewName: true, crewMemberId: true, at: true, photoKey: true, photoPurgedAt: true, review: true, reviewNote: true,
       },
       orderBy: [{ at: "asc" }, { id: "asc" }],
     }),
@@ -295,6 +298,7 @@ export async function loadCheckGrid(opts: {
             done: m.done,
             note: m.note,
             crewName: m.crewName,
+            crewMemberId: m.crewMemberId,
             at: m.at,
             hasPhoto: Boolean(m.photoKey),
             photoGoneAt: m.photoPurgedAt,

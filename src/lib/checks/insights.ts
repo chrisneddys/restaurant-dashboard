@@ -87,7 +87,7 @@ export function taskShare(cells: GridCell[]): { done: number; total: number; pct
 
 // ─── Report ────────────────────────────────────────────────────────────────
 
-export type ReportMissedTask = { store: string; check: string; item: string; missed: number; of: number }
+export type ReportMissedTask = { storeId: string; kind: CheckKindName; store: string; check: string; item: string; missed: number; of: number }
 export type ReportWeekday = { kind: CheckKindName; label: string; days: Array<{ weekday: number; short: string; pct: number | null; checks: number }> }
 export type ReportPerson = {
   name: string
@@ -131,7 +131,7 @@ export function checkReport(grid: GridStore[], days: string[]): CheckReportFigur
   for (const { store, cell } of counted) {
     for (const t of cell.submission?.tasks ?? []) {
       const key = `${store.id}:${cell.kind}:${t.item}`
-      const cur = tally.get(key) ?? { store: store.name, check: CHECK_LABEL[cell.kind].en, item: t.item, missed: 0, of: 0 }
+      const cur = tally.get(key) ?? { storeId: store.id, kind: cell.kind, store: store.name, check: CHECK_LABEL[cell.kind].en, item: t.item, missed: 0, of: 0 }
       cur.of += 1
       if (!t.done) cur.missed += 1
       tally.set(key, cur)

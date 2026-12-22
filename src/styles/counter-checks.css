@@ -247,12 +247,13 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Printing posters: only the sheets put under <body> for printing show,
    one US Letter page each, edge to edge. */
 @media print{
-  html,body{background:none !important;margin:0 !important;padding:0 !important}
-  body > *:not(.ck-printsheets){display:none !important}
-  .ck-printsheets{display:block}
+  /* Only while the poster is up: this sheet loads on every page, and unscoped it printed all of them blank. */
+  html:has(.ck-printsheets),body:has(.ck-printsheets){background:none !important;margin:0 !important;padding:0 !important}
+  body:has(> .ck-printsheets) > *:not(.ck-printsheets){display:none !important}
+  .ck-printsheets{display:block;page:ck-poster}
   .ck-printsheets .ck-letter{width:8.5in;height:11in;aspect-ratio:auto;border:0;break-after:page;break-inside:avoid}
   .ck-printsheets .ck-letter:last-child{break-after:auto}
-  @page{size:letter portrait;margin:0}
+  @page ck-poster{size:letter portrait;margin:0}
 }
 
 /* ── Today: one summary, store cards, week strip, the timestamped log ── */

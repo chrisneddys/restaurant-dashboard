@@ -67,7 +67,7 @@ function Stores({ data }: { data: TodayData }) {
     const s = data.stores.find((x) => x.id === pick.storeId)
     const c = s?.week.find((w) => w.day === pick.day)?.cells.find((x) => x?.kind === pick.kind)
     const label = data.columns.find((x) => x.kind === pick.kind)?.label ?? ""
-    return s && c ? { store: shortStoreName(s.name), label, cell: c } : null
+    return s && c ? { storeId: s.id, store: shortStoreName(s.name), label, cell: c } : null
   })()
   const open = (storeId: string, c: CellView) => setPick({ storeId, day: c.day, kind: c.kind })
 
@@ -134,7 +134,7 @@ function Stores({ data }: { data: TodayData }) {
       </div>
       {picked && (
         <PhoneView title={`${picked.store} · ${picked.label}`} onBack={() => setPick(null)}>
-          <CheckDetail store={picked.store} label={picked.label} cell={picked.cell} />
+          <CheckDetail storeId={picked.storeId} store={picked.store} label={picked.label} cell={picked.cell} />
         </PhoneView>
       )}
     </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CellView, HistoryData, HistorySections } from "@/lib/counter/adapters/checks"
@@ -37,7 +37,7 @@ const TOP_DAYS = 3
 const dayName = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })
 
-type Entry = { key: string; store: string; label: string; cell: CellView }
+type Entry = { key: string; storeId: string; store: string; label: string; cell: CellView }
 
 function Days({ data }: { data: HistoryData }) {
   const router = useRouter()
@@ -46,23 +46,30 @@ function Days({ data }: { data: HistoryData }) {
   // The key, not the entry: a photo sent back refreshes the data, and the
   // open check should show it.
   const [allDays, setAllDays] = useState(false)
-  const [openKey, setOpenKey] = useState<string | null>(null)
+  const params = useSearchParams()
+  // A link from a store's day, a person or the check email names the check to open.
+  const [openKey, setOpenKey] = useState<string | null>(() => {
+    const day = params.get("day")
+    const row = data.rows.find((r) => r.kind === params.get("kind") && r.storeId === data.storeId)
+    return day && row ? `${row.storeId}-${row.kind}-${day}` : null
+  })
   const setRange = (r: number) => {
     const q = new URLSearchParams()
     q.set("range", String(r))
     if (data.storeId) q.set("store", data.storeId)
     router.push(href(`/dashboard/checks/history?${q.toString()}`))
   }
+  const entryOf = (r: HistoryData["rows"][number], col: number): Entry => ({ key: `${r.storeId}-${r.kind}-${data.days[col].day}`, storeId: r.storeId, store: r.store, label: r.label, cell: r.cells[col] })
   const days = data.days
     .map((d, col) => {
       const entries: Entry[] = data.rows
-        .map((r) => ({ key: `${r.storeId}-${r.kind}-${d.day}`, store: r.store, label: r.label, cell: r.cells[col] }))
+        .map((r) => entryOf(r, col))
         .filter((e) => (e.cell.counted || e.cell.live) && (!onlyMisses || e.cell.problem))
       return { ...d, entries, misses: data.rows.filter((r) => r.cells[col].problem).length }
     })
     .reverse()
   const shown = days.filter((d) => d.entries.length > 0)
-  const open = openKey ? (days.flatMap((d) => d.entries).find((e) => e.key === openKey) ?? null) : null
+  const open = openKey ? (data.rows.flatMap((r) => data.days.map((_, col) => entryOf(r, col))).find((e) => e.key === openKey) ?? null) : null
 
   return (
     <div className="ckp-hist">
@@ -137,7 +144,7 @@ function Days({ data }: { data: HistoryData }) {
       )}
       {open && (
         <PhoneView title={`${open.store} · ${open.label}`} onBack={() => setOpenKey(null)}>
-          <CheckDetail store={open.store} label={open.label} cell={open.cell} />
+          <CheckDetail storeId={open.storeId} store={open.store} label={open.label} cell={open.cell} />
         </PhoneView>
       )}
     </div>

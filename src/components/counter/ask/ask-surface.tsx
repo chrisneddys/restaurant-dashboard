@@ -4,7 +4,8 @@ import { warmAskRoute } from "@/lib/counter/ask-warm"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from "react"
 import { createPortal } from "react-dom"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
-import { Calendar, Store as StoreGlyph } from "lucide-react"
+import { Calendar, Search as SearchGlyph, Store as StoreGlyph } from "lucide-react"
+import { useFind } from "@/lib/counter/use-find"
 import { askHref, describeAskContext, type AskContext } from "@/lib/counter/ask-context"
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { MENU_PRESETS, type PresetId, type RangeId } from "@/lib/counter/date-range"
@@ -409,8 +410,24 @@ export function AskSurface({
 
   /* ---------------------------------------------------------------- rows */
 
+  // Vendors, invoices, items, people and orders matching what is typed. Each
+  // row opens the record itself. Every row the server sent is a match, so its
+  // `dataT` is the question and the page's own filter never hides one.
+  const found = useFind(question, open && !answering)
+  const foundQuery = question.trim().toLowerCase()
+
   const groups = useMemo<PaletteGroup[]>(() => {
-    const out: PaletteGroup[] = []
+    const out: PaletteGroup[] = found.groups.map((g) => ({
+      caption: g.title,
+      rows: g.rows.map((r) => ({
+        key: `found:${r.key}`,
+        dataT: foundQuery,
+        icon: <SearchGlyph aria-hidden="true" />,
+        label: r.title,
+        hint: [r.sub, r.end].filter(Boolean).join(" · "),
+        href: r.href,
+      })),
+    }))
 
     if (suggestions.length > 0) {
       out.push({
@@ -491,7 +508,7 @@ export function AskSurface({
     }
 
     return out
-  }, [suggestions, context.page, stores, onSelectStore, presetId, onSelectPreset, isDeveloper])
+  }, [found.groups, foundQuery, suggestions, context.page, stores, onSelectStore, presetId, onSelectPreset, isDeveloper])
 
   /* ------------------------------------------------------------ filtering */
 
@@ -676,7 +693,7 @@ export function AskSurface({
               if (answering) onAskBack?.()
               setQuestion(e.target.value)
             }}
-            placeholder={`Ask about ${context.store}, or jump to anything…`}
+            placeholder={`Ask about ${context.store}, or find an invoice, vendor or person…`}
             aria-label="Ask, or jump to anything"
           />
         </div>

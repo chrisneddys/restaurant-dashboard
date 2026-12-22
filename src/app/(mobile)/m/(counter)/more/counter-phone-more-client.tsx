@@ -3,6 +3,7 @@
 import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
+import { PhoneFind } from "./phone-find"
 import { phoneHref } from "@/lib/phone-routes"
 import { saveNotificationPreferences } from "@/lib/counter/actions/settings"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -140,11 +141,13 @@ export function CounterPhoneMoreClient({
           so each group resolves with the shell. */}
       {/* Developer-only rows (desk pages under /dashboard/admin) are left off
           for an owner, the same rule the rail follows (nav-access.ts). */}
-      {MORE_GROUPS.map((g) => (
-        <Section key={g.title} title={g.title} data={sections.account} pending={pending}>
-          {() => <MList rows={role === "DEVELOPER" ? g.rows : g.rows.filter((row) => !DEVELOPER_ONLY_KEYS.has(row.key))} />}
-        </Section>
-      ))}
+      <PhoneFind>
+        {MORE_GROUPS.map((g) => (
+          <Section key={g.title} title={g.title} data={sections.account} pending={pending}>
+            {() => <MList rows={role === "DEVELOPER" ? g.rows : g.rows.filter((row) => !DEVELOPER_ONLY_KEYS.has(row.key))} />}
+          </Section>
+        ))}
+      </PhoneFind>
 
       <MHead
         label="Signed in as"
@@ -235,7 +238,9 @@ const MORE_GROUPS: ReadonlyArray<{ title: string; rows: MListRow[] }> = [
       r("pnl", "/dashboard/pnl", "P&L", "The statement, line by line"),
       r("cogs", "/dashboard/cogs", "COGS", "What the food actually cost"),
       r("labor", "/dashboard/labor", "Labor", "Hours and cost against the budget"),
+      r("writeups", "/dashboard/labor/write-ups", "Write-ups", "Who was written up, when and for what"),
       r("analytics", "/dashboard/analytics", "Analytics", "Channels, hours, days"),
+      r("reviews", "/dashboard/analytics/reviews", "Reviews", "What guests wrote, low ones first"),
     ],
   },
   {
@@ -245,6 +250,7 @@ const MORE_GROUPS: ReadonlyArray<{ title: string; rows: MListRow[] }> = [
       r("menu", "/dashboard/menu", "Menu", "The catalogue and what it earns"),
       r("recipes", "/dashboard/recipes", "Recipes", "What each plate is made of"),
       r("menuprofit", "/dashboard/menu-profit", "Menu profit", "Margin per item"),
+      r("addons", "/dashboard/menu/add-ons", "Add-ons without a cost", "Sold, but food cost counts nothing"),
       r("productmix", "/dashboard/product-mix", "Product mix", "What sells with what"),
     ],
   },

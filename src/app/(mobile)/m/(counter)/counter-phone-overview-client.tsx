@@ -31,7 +31,7 @@ import {
   OverviewStores,
 } from "@/app/dashboard/(counter)/overview-plain-ui"
 import { ASK_PHONE_ROUTE, askHref } from "@/lib/counter/ask-context"
-import { dayCount, rangeLabel, rangeSubtitle, rangeTitle } from "@/lib/counter/date-range"
+import { dayCount, isoDay, rangeLabel, rangeSubtitle, rangeTitle } from "@/lib/counter/date-range"
 import { count, money } from "@/lib/counter/format"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -278,7 +278,7 @@ return (
                     <div className="cu-stack">
                       <OverviewHero o={o} range={range} onWeek={(r) => push({ range: r })} />
                       <OverviewStatuses o={o} />
-                      <OverviewStores o={o} onStore={(id) => push({ storeId: id })} />
+                      <OverviewStores o={o} day={isoDay(range.end < today ? range.end : today)} onStore={(id) => push({ storeId: id })} />
                     </div>
                   )}
                 </Section>

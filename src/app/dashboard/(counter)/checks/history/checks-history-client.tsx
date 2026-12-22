@@ -38,7 +38,8 @@ function History({ data }: { data: HistoryData }) {
   const [onlyProblems, setOnlyProblems] = useState(false)
   const [sel, setSel] = useState<{ row: number; col: number } | null>(
     // A link from the check email names the day and check to open.
-    () => linked(data, params.get("day"), params.get("kind")) ?? firstInteresting(data),
+    // A day that isn't here opens nothing: another day's check would pass for it.
+    () => (params.get("day") ? linked(data, params.get("day"), params.get("kind")) : firstInteresting(data)),
   )
   const row = sel ? data.rows[sel.row] : null
   const cell = row && sel ? row.cells[sel.col] : null
@@ -146,6 +147,7 @@ function History({ data }: { data: HistoryData }) {
           <CheckDetail
             key={`${sel?.row}-${sel?.col}`}
             wide
+            storeId={row.storeId}
             store={row.store}
             label={row.label}
             cell={cell}

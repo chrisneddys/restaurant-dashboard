@@ -219,7 +219,7 @@ export const USAGE_TABS: readonly SubNavItem[] = [
 /** Store checks — five tabs over one feature. See `src/lib/checks/`. */
 export const CHECKS_TABS: readonly SubNavItem[] = [
   { label: "Today", href: "/dashboard/checks" },
-  { label: "History", href: "/dashboard/checks/history" },
+  { label: "History", href: "/dashboard/checks/history", also: ["/dashboard/checks/task"] },
   { label: "Checks report", href: "/dashboard/checks/report" },
   { label: "Checklists", href: "/dashboard/checks/checklists" },
   { label: "Crew & PINs", href: "/dashboard/checks/crew" },
@@ -353,6 +353,7 @@ export const MENU_TABS: readonly SubNavItem[] = [
   { label: "Overview", href: "/dashboard/menu" },
   { label: "Items", href: "/dashboard/menu/items" },
   { label: "Catalog", href: "/dashboard/menu/catalog" },
+  { label: "Add-ons", href: "/dashboard/menu/add-ons" },
   { label: "Profit", href: "/dashboard/menu-profit" },
   { label: "Mix", href: "/dashboard/product-mix" },
 ] as const

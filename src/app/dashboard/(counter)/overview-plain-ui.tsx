@@ -19,6 +19,7 @@ import {
 } from "@/components/counter/ui"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import { isoDay, readWeekWindow, type DateRange } from "@/lib/counter/date-range"
+import { storeDayHref } from "@/lib/counter/links"
 import type { OverviewPlain, OverviewTone } from "@/lib/counter/overview-plain"
 
 /**
@@ -124,7 +125,8 @@ const perDollar = (v: number | null) => (v === null ? "—" : `${Math.round(v * 
  * opens in place for what it kept and where the rest went, so two stores can
  * be read side by side before the page is narrowed to one.
  */
-export function OverviewStores({ o, onStore }: { o: OverviewPlain; onStore: (storeId: string) => void }) {
+export function OverviewStores({ o, day, onStore }: { o: OverviewPlain; /** The last day on screen, which each store's day opens on. */ day: string; onStore: (storeId: string) => void }) {
+  const href = useSurfaceHref()
   if (o.stores.length === 0) return null
   return (
     <StoreCardGrid>
@@ -169,6 +171,7 @@ export function OverviewStores({ o, onStore }: { o: OverviewPlain; onStore: (sto
               : undefined
           }
           moreAction={`Show only ${s.name}`}
+          also={{ label: `${s.name}’s day`, href: href(storeDayHref(s.storeId, day)) }}
         />
       ))}
     </StoreCardGrid>

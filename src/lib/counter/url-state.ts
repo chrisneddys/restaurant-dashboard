@@ -87,6 +87,22 @@ interface CounterParams {
    * which of them are pressed.
    */
   sources: AlertSource[]
+  /**
+   * The Orders list narrowed to one hour, one item or the discounted orders
+   * (`day-orders.ts`), as a link from a store's day or a tapped hour sets it.
+   * Null unless the window is a single day: "6 to 7 pm" across a month is a
+   * different question, and the page reads one day's orders to answer this one.
+   */
+  narrow: { hour: number | null; discounted: boolean; item: string | null } | null
+}
+
+function readNarrow(params: URLSearchParams, range: DateRange): CounterParams["narrow"] {
+  if (isoDay(range.start) !== isoDay(range.end)) return null
+  const rawHour = params.get("hour")
+  const hour = rawHour !== null && /^\d{1,2}$/.test(rawHour) && Number(rawHour) < 24 ? Number(rawHour) : null
+  const discounted = params.get("discounted") === "1"
+  const item = params.get("item")?.trim().slice(0, 200) || null
+  return hour === null && !discounted && item === null ? null : { hour, discounted, item }
 }
 
 /**
@@ -227,6 +243,7 @@ export function readCounterParams(params: URLSearchParams, today: Date): Counter
     })(),
     severities: readIdList(params, "sev", isAlertSeverity),
     sources: readIdList(params, "src", isAlertSource),
+    narrow: readNarrow(params, range),
   }
 }
 
@@ -264,7 +281,7 @@ export function writeCounterParams(
   next: Partial<
     Pick<
       CounterParams,
-      "comparisonId" | "storeId" | "channels" | "search" | "day" | "segment" | "severities" | "sources"
+      "comparisonId" | "storeId" | "channels" | "search" | "day" | "segment" | "severities" | "sources" | "narrow"
     >
   > & {
     presetId?: PresetId
@@ -365,6 +382,12 @@ export function writeCounterParams(
    * toggle pressed", which IS "every severity"; writing all three ids instead
    * would be a filter, and Clear must never narrow.
    */
+  if (next.narrow !== undefined) {
+    for (const key of ["hour", "discounted", "item"]) out.delete(key)
+    if (next.narrow?.hour != null) out.set("hour", String(next.narrow.hour))
+    if (next.narrow?.discounted) out.set("discounted", "1")
+    if (next.narrow?.item) out.set("item", next.narrow.item)
+  }
   if (next.segment !== undefined) {
     if (next.segment === DEFAULT_ALERT_SEGMENT) out.delete("seg")
     else out.set("seg", next.segment)

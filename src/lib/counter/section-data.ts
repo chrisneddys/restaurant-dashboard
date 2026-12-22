@@ -60,6 +60,7 @@ export type EmptyReason =
   | "verdict_carried_it"
   | "no_labor_synced"
   | "no_counts"
+  | "gone"
 
 /*
  * `nothing_received` is the fifth, and it exists because `no_delivery`'s advice

@@ -3,6 +3,8 @@
 import { useState, type CSSProperties } from "react"
 import { useRouter } from "next/navigation"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { checkTaskHref } from "@/lib/counter/links"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ReportData, ReportSections } from "@/lib/counter/adapters/checks"
 import { ChecksHead } from "../checks-ui"
@@ -111,6 +113,7 @@ function Report({ data }: { data: ReportData }) {
                           where: data.storeId ? t.check : `${t.store} · ${t.check}`,
                           count: `${t.missed} of ${t.of}`,
                           share: t.missed / t.of,
+                          href: checkTaskHref(t),
                         }))}
                       />
                     )}
@@ -189,10 +192,11 @@ function Report({ data }: { data: ReportData }) {
 
 const TOP = 5
 
-type Bar = { key: string; item: string; where: string | null; count: string; share: number }
+type Bar = { key: string; item: string; where: string | null; count: string; share: number; href?: string }
 
 /** The worst few as bars that grow in; the rest one press away. */
 function BarList({ rows, warn }: { rows: Bar[]; warn?: boolean }) {
+  const href = useSurfaceHref()
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, TOP)
   return (
@@ -202,7 +206,15 @@ function BarList({ rows, warn }: { rows: Bar[]; warn?: boolean }) {
           <li key={t.key}>
             <div className="ck-rep__barhead">
               <span>
-                <b>{t.item}</b>
+                <b>
+                  {t.href ? (
+                    <IntentLink className="lk-name" href={href(t.href)}>
+                      {t.item}
+                    </IntentLink>
+                  ) : (
+                    t.item
+                  )}
+                </b>
                 {t.where ? <span className="ck-meta">{t.where}</span> : null}
               </span>
               <b>{t.count}</b>

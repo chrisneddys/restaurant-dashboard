@@ -1,3 +1,4 @@
+import { parseIsoDay } from "@/lib/counter/date-range"
 import { getAccountStores } from "@/lib/account-stores"
 import QRCode from "qrcode"
 import { prisma } from "@/lib/prisma"
@@ -531,20 +532,28 @@ export type HistoryData = {
 
 export type HistorySections = { history: SectionData<HistoryData> }
 
+/** The days History shows: the last `range`, stretched or moved back so a day a link asked for is always in it. */
+export function historyWindow(today: string, asked: number | undefined, day: string | null): { range: 7 | 14 | 30; toDay: string } {
+  const range = asked === 7 || asked === 30 ? asked : 14
+  if (day === null || day > today || day >= addDays(today, -(range - 1))) return { range, toDay: today }
+  return day >= addDays(today, -29) ? { range: 30, toDay: today } : { range, toDay: day }
+}
+
 export function getChecksHistorySectionPromises(opts: {
   accountId: string
   range?: number
   storeId?: string
+  /** The day a link asked for. */
+  day?: string
   now?: Date
 }): StreamedSections<HistorySections> {
   const now = opts.now ?? new Date()
-  const range = (opts.range === 7 || opts.range === 30 ? opts.range : 14) as 7 | 14 | 30
+  const { range, toDay } = historyWindow(todayLA(now), opts.range, opts.day && parseIsoDay(opts.day) ? opts.day : null)
   return {
     history: guardSection(
       classify(async () => {
         const stores = await accountStores(opts.accountId)
         const only = stores.find((s) => s.id === opts.storeId)
-        const toDay = todayLA(now)
         const fromDay = addDays(toDay, -(range - 1))
         const grid = await loadCheckGrid({
           accountId: opts.accountId,
@@ -580,7 +589,7 @@ export function getChecksHistorySectionPromises(opts: {
           })
         }
         const topFlags = topFlagsOf(grid, days.map((d) => d.day))
-        return { range, storeId: only?.id ?? null, stores, days, rows, topFlags, sentence: historySentence(grid, range) }
+        return { range, storeId: only?.id ?? null, stores, days, rows, topFlags, sentence: historySentence(grid, toDay === todayLA(now) ? `in the last ${range} days` : `in the ${range} days to ${dayLabel(toDay)}`) }
       }, { retryAction: "checks.history", isEmpty: (d) => d.rows.length === 0, emptyReason: "no_stores" }),
       "checks.history",
     ),
@@ -606,12 +615,12 @@ function topFlagsOf(grid: GridStore[], days: string[]): Array<{ store: string; i
   return [...count.values()].sort((a, b) => b.count - a.count).slice(0, 6)
 }
 
-function historySentence(grid: GridStore[], range: number): string {
+function historySentence(grid: GridStore[], when: string): string {
   const cells = grid.flatMap((s) => s.cells).filter((c) => countsToward(c.status) !== null)
-  if (cells.length === 0) return `Nothing was due in the last ${range} days.`
+  if (cells.length === 0) return `Nothing was due ${when}.`
   const full = cells.filter((c) => c.status === "on_time" || c.status === "late").length
   const bad = cells.filter((c) => c.status === "missed" || c.status === "partial")
-  const head = `${full} of ${cells.length} checks fully done in the last ${range} days.`
+  const head = `${full} of ${cells.length} checks fully done ${when}.`
   if (bad.length === 0) return `${head} Nothing was missed.`
   const kinds = [...new Set(bad.map((c) => c.kind))]
   return kinds.length === 1 ? `${head} Every miss was on a ${CHECK_LABEL[kinds[0]].en} check.` : head

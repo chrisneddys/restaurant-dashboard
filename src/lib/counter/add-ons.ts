@@ -54,6 +54,8 @@ export interface AddOnRecipe {
   partial: boolean
   /** The walk produced nothing and fell back to the hand-set figure. */
   emptyWalk: boolean
+  /** No ingredients and no cost set by hand: started and never finished, so its $0 is not a cost. */
+  blank?: boolean
   /** Uses over the range. */
   uses: number
 }
@@ -142,7 +144,7 @@ export function addOnsOf(input: {
   // Crispy" adds nothing; "Loaded Plain" is a credit). That is a real number,
   // but it is not an ingredient price, so it is labelled as what it is.
   const handSet = (r: AddOnRecipe) => r.emptyWalk && r.lines === 0
-  const priced = (r: AddOnRecipe) => !removal(r) && r.cost !== null && !r.partial
+  const priced = (r: AddOnRecipe) => !removal(r) && r.cost !== null && !r.partial && !r.blank
   const spendOf = (r: AddOnRecipe) => (priced(r) ? r.uses * (r.cost as number) : 0)
   const spend = toppings.reduce((t, r) => t + spendOf(r), 0)
   const rung = toppings.filter((r) => r.uses > 0)
