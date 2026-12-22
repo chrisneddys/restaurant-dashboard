@@ -111,6 +111,7 @@ export { Logo } from "./shell/logo"
 export { StoreSwitcher, STAGE_TAG, type SwitchableStore } from "./shell/store-switcher"
 export { DateControl } from "./shell/date-control"
 export { Topbar } from "./shell/topbar"
+export { AskPill } from "./shell/ask-pill"
 
 /* The phone's own three. `.mhead`, `.mstrip` and `.mlist` had no emitter
    anywhere in this tree until Phase C task 4; the phone surface was 0 of 51

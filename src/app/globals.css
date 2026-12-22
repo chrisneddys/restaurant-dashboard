@@ -48,6 +48,11 @@
 @import "../styles/counter-usage.css";
 @import "../styles/counter-ingredients.css";
 @import "../styles/counter-ui.css";
+@import "../styles/counter-open.css";
+@import "../styles/counter-open-money.css";
+@import "../styles/counter-open-menu.css";
+@import "../styles/counter-open-stock.css";
+@import "../styles/counter-open-admin.css";
 @import "../styles/counter-motion.css";
 
 @theme {

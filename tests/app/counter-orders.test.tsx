@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(SEARCH),
 }))
 
-import { pastSummary, tabPanels } from "./page-tabs-support"
+import { pageBlocks, pastSummary, tabPanels } from "./page-tabs-support"
 import { AppShell } from "@/components/counter"
 import { CounterOrdersClient as OrdersIsland } from "@/app/dashboard/(counter)/orders/counter-orders-client"
 
@@ -156,7 +156,7 @@ describe("the orders desk composition", () => {
   it("composes the page in the prototype's order, with the strip OUTSIDE any section", () => {
     const { container } = render(<CounterOrdersClient {...base} sections={sections()} />)
     // The plain answer leads the Summary tab; the old page sits in the tabs after it.
-    expect([...main(container).children].map((c) => c.className.split(" ")[0])).toEqual([
+    expect(pageBlocks(main(container)).map((c) => c.className.split(" ")[0])).toEqual([
       "pagehead",
       "cu-pagetabs",
     ])

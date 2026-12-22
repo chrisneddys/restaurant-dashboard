@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useMemo } from "react"
 import { MList, MStrip, Section, useCounterTransition, SubNav } from "@/components/counter"
 import { PHONE_MENU_TABS } from "@/lib/counter/nav"

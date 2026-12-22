@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Rail, type RailUser } from "./rail"
 import { PAGE_TITLE_ID } from "./page-head"
 import { Topbar } from "./topbar"
+import { AskPill } from "./ask-pill"
 import { MTabs } from "./m-tabs"
 import { PageChromeContext, type PageChrome } from "./page-chrome"
 import { CounterTransitionContext, type CounterTransition } from "./counter-transition"
@@ -250,7 +251,7 @@ export function AppShell({
     // applied and half did not: measured at 390, the rail stayed a 212px
     // sidebar holding a row-flex nav whose store switcher had been hidden by
     // the sheet. Two breakpoints, one number, and the number is the sheet's.
-    <div className="ct-root grid h-dvh grid-cols-[212px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="ct-root grid h-dvh grid-cols-[256px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
       <a
         href="#ct-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-ct-sm focus:bg-ct-ink focus:px-3 focus:py-2 focus:text-ct-mid focus:text-ct-paper"
@@ -306,6 +307,8 @@ export function AppShell({
             </main>
           </div>
         </div>
+
+        {pathname === "/dashboard/ask" ? null : <AskPill />}
 
         {/*
          * Mounted here, but it PORTALS to `document.body` — see its own doc

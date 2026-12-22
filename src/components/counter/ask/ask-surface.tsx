@@ -3,12 +3,13 @@
 import { warmAskRoute } from "@/lib/counter/ask-warm"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, useLayoutEffect } from "react"
 import { createPortal } from "react-dom"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Calendar, Store as StoreGlyph } from "lucide-react"
 import { askHref, describeAskContext, type AskContext } from "@/lib/counter/ask-context"
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { MENU_PRESETS, type PresetId, type RangeId } from "@/lib/counter/date-range"
 import { NAV_ICONS } from "@/components/counter/shell/nav-icons"
+import { CneMark } from "@/components/counter/brand/cne-mark"
 import { AskGlyph } from "@/components/counter/surface/ask-glyph"
 import { AskAnswerPane } from "@/components/counter/ask/ask-answer"
 import { ModalDialog } from "@/components/counter/modal-dialog"
@@ -663,7 +664,7 @@ export function AskSurface({
     >
       <div ref={wrapRef} className="cmdk">
         <div className="cmdk__in">
-          <AskGlyph />
+          <CneMark height={22} />
           <input
             ref={inputRef}
             type="text"

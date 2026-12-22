@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useTransition, type CSSProperties } from "react"
-import { signOut } from "next-auth/react"
+import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import {
   Kv,
   Note,
@@ -391,7 +391,7 @@ export function CounterSettingsClient({
                         <button
                           className="btn"
                           type="button"
-                          onClick={() => signOut({ callbackUrl: "/login" })}
+                          onClick={() => void signOutToLogin()}
                         >
                           Sign out
                         </button>

@@ -13,7 +13,7 @@ export default function Loading() {
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Ranked by cost" data={loading()}>
+      <Section title="What each move costs you" data={loading()}>
         {() => null}
       </Section>
     </>

@@ -4,14 +4,23 @@
  * one "Every figure" fold.
  */
 
+/**
+ * What a page draws, top level. The money pages (Overview to Labor) sit in one
+ * layout-less `.mny` wrapper that scopes `counter-open-money.css`; it is not a
+ * block of the page, so it reads as if its children stood in its place.
+ */
+export function pageBlocks(main: Element): HTMLElement[] {
+  return [...main.children].flatMap((c) => (c.classList.contains("mny") ? [...c.children] : [c])) as HTMLElement[]
+}
+
 /** Every tab panel directly under `root`'s PageTabs, in tab order. */
 export function tabPanels(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(":scope > .cu-pagetabs > .cu-pagetabs__panel")]
+  return [...root.querySelectorAll<HTMLElement>(":scope > .cu-pagetabs > .cu-pagetabs__panel, :scope > .mny > .cu-pagetabs > .cu-pagetabs__panel")]
 }
 
 /** One panel by its tab key. */
 export function tabPanel(root: ParentNode, key: string): HTMLElement {
-  const p = root.querySelector<HTMLElement>(`:scope > .cu-pagetabs > .cu-pagetabs__panel[data-tab="${key}"]`)
+  const p = tabPanels(root).find((x) => x.dataset.tab === key)
   if (!p) throw new Error(`no tab panel "${key}"`)
   return p
 }

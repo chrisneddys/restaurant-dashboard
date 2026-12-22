@@ -122,6 +122,7 @@ export function MTabs() {
         </div>
         <IntentLink
           className="mtabs__key"
+          warm={!asking}
           href={asking ? withScope(PHONE_HOME_HREF) : withScope(PHONE_ASK_HREF)}
           aria-label={asking ? "Close CNE AI" : "Ask CNE AI"}
           onClick={asking ? closeAsk : undefined}
@@ -140,7 +141,7 @@ function MTab({ tab, on, href }: { tab: PhoneTab; on: boolean; href: string }) {
   // `counter-components.css` keys on it, so what a reader sees and what a
   // screen reader hears come from the same attribute.
   return (
-    <IntentLink className="mtab" href={href} aria-current={on ? "page" : undefined}>
+    <IntentLink className="mtab" warm={!on} href={href} aria-current={on ? "page" : undefined}>
       <TabIcon icon={tab.icon} />
       <span>{tab.label}</span>
     </IntentLink>

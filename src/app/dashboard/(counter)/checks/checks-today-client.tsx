@@ -3,7 +3,7 @@
 import { CheckDetail, PlainHead } from "./checks-plain-ui"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import { setChecksPaused, setStoreClosed } from "@/lib/counter/actions/checks"
 import { shortStoreName } from "@/lib/checks/names"

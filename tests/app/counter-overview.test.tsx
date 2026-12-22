@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(SEARCH),
 }))
 
-import { pastSummary, tabPanel, tabPanels } from "./page-tabs-support"
+import { pageBlocks, pastSummary, tabPanel, tabPanels } from "./page-tabs-support"
 import { AppShell } from "@/components/counter"
 import { CounterOverviewClient as OverviewIsland } from "@/app/dashboard/(counter)/counter-overview-client"
 
@@ -172,11 +172,8 @@ describe("Counter Overview", () => {
     // "yesterday" — one day, Monday 24 Aug 2026.
     render(<CounterOverviewClient {...base} sections={sections} />)
     expect(screen.getByRole("heading", { level: 2, name: "Monday's numbers" })).toBeTruthy()
-    // `crumbs()` always opens with a store; with no `store` param that is the
-    // aggregate, which the prototype carries as an "All stores" pseudo-store.
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i }).textContent).toBe(
-      "All stores/Overview",
-    )
+    // The sidebar says which page this is; a top-level page has no trail.
+    expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull()
   })
 
   it("subtitles it with the store, the window and what it is measured against", () => {
@@ -192,7 +189,7 @@ describe("Counter Overview", () => {
     // the page said before in named tabs (DESIGN.md "Page layout").
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
-    const kids = [...main.children].map((c) => c.className.split(" ")[0])
+    const kids = pageBlocks(main).map((c) => c.className.split(" ")[0])
     expect(kids).toEqual(["pagehead", "dispatch", "cu-pagetabs", "askbar"])
     expect(tabPanels(main).map((p) => p.dataset.tab)).toEqual(["summary", "trends", "stores", "checks"])
     expect(tabPanels(main).map((p) => p.hidden)).toEqual([false, true, true, true])
@@ -240,7 +237,7 @@ describe("Counter Overview", () => {
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
     const dispatch = main.querySelector(".dispatch") as HTMLElement
-    expect(dispatch.parentElement).toBe(main)
+    expect(pageBlocks(main)).toContain(dispatch)
     expect(dispatch.closest(".sec")).toBeNull()
   })
 

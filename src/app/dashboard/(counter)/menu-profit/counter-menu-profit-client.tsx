@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   DateControl,
@@ -26,6 +26,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CoverageSection, MenuProfitSections } from "@/lib/counter/adapters/menu-profit"
 import { PageTabs } from "@/components/counter/ui"
 import { ProfitPlainView } from "./profit-plain-ui"
+import { withPhotos } from "../ingredients/food-rows"
 
 /**
  * Menu profit, composed from `P.menu.desk()`
@@ -262,7 +263,7 @@ export function CounterMenuProfitClient({
                 >
                   {(l) => (
                     <>
-                      <Table columns={LEDGER_COLUMNS} rows={l.rows} />
+                      <Table columns={LEDGER_COLUMNS} rows={withPhotos(l.rows, "item")} />
                       {/* No `.sec__body` wrapper — it is a landmark and the prototype's
                           `sec(..., tbl(...))` emits the table alone. The note carries the
                           body's own inset via `<Note flush>`. */}

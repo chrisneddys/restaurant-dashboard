@@ -5,15 +5,17 @@ import { useRouter } from "next/navigation"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import { markOrderPickedUp, markOrderReady } from "@/lib/counter/actions/shop"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { OrderView, OrdersData, OrdersSections } from "@/lib/counter/adapters/shop"
+import type { OrderLine, OrderView, OrdersData, OrdersSections } from "@/lib/counter/adapters/shop"
 import { NEXT_STEP_LABEL, ORDER_TABS } from "@/lib/shop/status"
-import { OutcomeLine, RefundForm, ShipForm, ShopGlyphMark, ShopHead, ShopLegend, useShopAction } from "../shop-ui"
+import { Answer, Tabs } from "@/components/counter/ui"
+import { OrderRow, OutcomeLine, RefundForm, ShipForm, ShopGlyphMark, ShopHead, ShopLegend, useShopAction } from "../shop-ui"
 
 /**
- * Shop — Orders. The list by status on the left; the open order on the
- * right with its address, lines, timeline and the one next step. The
- * selection lives in `?order=`, so a link from Today or a customer lands on
- * the same view.
+ * Shop — Orders. The open list is grouped by what the owner does next (ship,
+ * bag, hand over) with that step on the row; the other lists are one run.
+ * Pressing a row opens the order beside the list (above it on a phone) with
+ * its address, lines and timeline. The selection lives in `?order=`, so a
+ * link from Today or a customer lands on the same view.
  */
 export function ShopOrdersClient({ sections }: { sections: SectionSources<OrdersSections> }) {
   usePageChrome({ leaf: "Orders" })
@@ -43,64 +45,63 @@ function useGo() {
   }
 }
 
+/** The open orders in the order they are worked, late ones first in each. */
+const STEPS = [
+  { next: "ship", title: "Ship these" },
+  { next: "ready", title: "Bag for pickup" },
+  { next: "picked_up", title: "Waiting to be picked up" },
+  { next: null, title: "Nothing to do yet" },
+] as const
+
+function groupsOf(rows: OrderLine[]) {
+  const lateFirst = (a: OrderLine, b: OrderLine) => Number(b.glyph === "late") - Number(a.glyph === "late")
+  return STEPS.map((s) => ({ ...s, rows: rows.filter((o) => o.next === s.next).sort(lateFirst) })).filter((g) => g.rows.length > 0)
+}
+
+function sayOpen(data: OrdersData): string | null {
+  if (data.filter !== "open" || data.rows.length === 0) return null
+  const need = data.rows.filter((o) => o.next !== null)
+  const late = need.filter((o) => o.glyph === "late").length
+  if (need.length === 0) return "No order needs you right now."
+  // One page of the list, not every open order, when there are more to load.
+  const n = `${need.length}${data.nextCursor ? " or more" : ""}`
+  return `${n} ${need.length === 1 ? "order needs" : "orders need"} you${late > 0 ? `, and ${late} ${late === 1 ? "is" : "are"} late` : ""}.`
+}
+
 function Orders({ data }: { data: OrdersData }) {
   const go = useGo()
+  const groups = data.filter === "open" ? groupsOf(data.rows) : [{ next: "all", title: null, rows: data.rows }]
+  const say = sayOpen(data)
   return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <div className="ck-spread">
-        <div className="seg" role="group" aria-label="Show">
-          {ORDER_TABS.map((t) => (
-            <button key={t.filter} type="button" aria-pressed={data.filter === t.filter} onClick={() => go({ filter: t.filter, cursor: null })}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <ShopLegend />
-      </div>
-      <div className="ck-split">
-        <div className="sec">
-          <div className="ck-tablewrap">
-            <table className="ck-table sh-table sh-table--orders">
-              <thead>
-                <tr>
-                  <th />
-                  <th>Order</th>
-                  <th>Items</th>
-                  <th>Placed</th>
-                  <th style={{ textAlign: "right" }}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="ck-meta">
-                      {data.filter === "open" ? "Nothing waiting. Every paid order is out the door." : "No orders here."}
-                    </td>
-                  </tr>
-                )}
-                {data.rows.map((o) => (
-                  <tr key={o.id} className={data.selected?.id === o.id ? "sh-sel" : ""}>
-                    <td>
-                      <ShopGlyphMark glyph={o.glyph} title={o.stateLabel} small />
-                    </td>
-                    <td>
-                      <button type="button" className="ck-link" onClick={() => go({ order: o.id })} aria-pressed={data.selected?.id === o.id}>
-                        <b>#{o.number.replace(/^CNE-/, "")}</b> {o.customer}
-                      </button>
-                      <div className="ck-meta">
-                        {o.stateLabel} · {o.fulfilment === "ship" ? "Ship" : "Pickup"}
-                      </div>
-                    </td>
-                    <td className="ck-meta">{o.items}</td>
-                    <td className="ck-meta">{o.placed}</td>
-                    <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{o.total}</td>
-                  </tr>
+    <div className="sh-page">
+      <Tabs
+        label="Show"
+        items={ORDER_TABS.map((t) => ({ key: t.filter, label: t.label }))}
+        active={data.filter}
+        onSelect={(filter) => go({ filter, cursor: null })}
+      />
+      {say && <Answer>{say}</Answer>}
+      <div className={data.selected ? "ck-split sh-split" : "sh-one"}>
+        <div className="sh-groups">
+          {data.rows.length === 0 && (
+            <p className="sh-empty">{data.filter === "open" ? "Nothing waiting. Every paid order is out the door." : "No orders here."}</p>
+          )}
+          {groups.map((g, gi) => (
+            <section key={String(g.next)} aria-label={g.title ?? "Orders"}>
+              {g.title && (
+                <h3 className="sh-step">
+                  {g.title} <span>{g.rows.length}</span>
+                </h3>
+              )}
+              <div className="sh-queue">
+                {g.rows.map((o, i) => (
+                  <OrderRow key={o.id} o={o} main={data.filter === "open" && gi === 0 && i === 0} open={data.selected?.id === o.id} onOpen={() => go({ order: o.id })} />
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </section>
+          ))}
           {(data.cursor || data.nextCursor) && (
-            <div className="ck-spread" style={{ padding: "10px 14px", borderTop: "1px solid var(--line)" }}>
+            <div className="ck-spread">
               {data.cursor ? (
                 <button type="button" className="btn btn--quiet" onClick={() => go({ cursor: null })}>
                   Back to newest
@@ -115,14 +116,11 @@ function Orders({ data }: { data: OrdersData }) {
               )}
             </div>
           )}
+          {data.rows.length > 0 && <ShopLegend />}
         </div>
-        <div className="sec">
-          {data.selected ? (
-            <OrderDrawer key={`${data.selected.id}-${data.selected.status}`} o={data.selected} onClose={() => go({ order: null })} />
-          ) : (
-            <p className="sh-empty">Pick an order to see its address, items and what happens next.</p>
-          )}
-        </div>
+        {data.selected && (
+          <OrderDrawer key={`${data.selected.id}-${data.selected.status}`} o={data.selected} onClose={() => go({ order: null })} />
+        )}
       </div>
     </div>
   )

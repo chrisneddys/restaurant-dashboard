@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSearchParams } from "next/navigation"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
 import { Answer, Card } from "@/components/counter/ui"

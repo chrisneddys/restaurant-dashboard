@@ -1,13 +1,13 @@
 "use client"
 
-import { MList, MStrip, Note, Section, useCounterTransition } from "@/components/counter"
+import { Note } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   CountSessionEntry,
   CountSessionSections,
 } from "@/lib/counter/adapters/stock-counts"
 import { useCountEntry } from "@/lib/counter/use-count-entry"
-import { MoveCountButton } from "@/components/counter/move-count-button"
+import { CountSessionBody } from "@/app/dashboard/(counter)/operations/inventory/counts/[id]/count-session-body"
 
 /**
  * COUNTING, on the surface you count from.
@@ -84,18 +84,7 @@ function PhoneCountEntry({ entry }: { entry: CountSessionEntry }) {
   )
 }
 
-/**
- * One count session, on a phone — `P.countsession.phone()`.
- *
- * A masthead, a two-cell strip, the entry list and the lines. The prototype
- * calls its list "Biggest gaps" and sorts by variance; there is no variance in
- * this account to sort by, so it is the lines in the order they were counted,
- * which is the order someone walking the shelves entered them.
- *
- * The variance panel and the worklist are desk-only. Both are arguments about
- * what the count cannot tell you yet, and this surface is the one you hold
- * while counting.
- */
+/** One inventory on a phone: the same blocks the desk draws, with this surface's own boxes to type into. */
 export function CounterPhoneCountSessionClient({
   title,
   sections,
@@ -106,51 +95,10 @@ export function CounterPhoneCountSessionClient({
   /** An owner, who can move a finished count to another week. */
   canMove?: boolean
 }) {
-  const { pending } = useCounterTransition()
-
   return (
     <>
-      <Section bare title={title} data={sections.head} pending={pending}>
-        {(h) => (
-          <div>
-            <h2 className="mtitle">{h.title}</h2>
-            <p className="msub">{h.sub}</p>
-          </div>
-        )}
-      </Section>
-
-      <Section bare title="The figures" data={sections.head} pending={pending}>
-        {(h) => (
-          <>
-            <MStrip cells={h.phoneCells} />
-            {canMove && h.move ? (
-              <MoveCountButton countId={h.move.countId} storeId={h.move.storeId} weekLabel={h.move.weekLabel} />
-            ) : null}
-          </>
-        )}
-      </Section>
-
-      {/* Above "What was counted", not below it: the box you are filling in
-          comes before the record of what you already filled in. */}
-      <Section
-        title="Do the inventory"
-        meta={(e) => e.meta}
-        data={sections.entry}
-        pending={pending}
-      >
-        {(e) => <PhoneCountEntry entry={e} />}
-      </Section>
-
-      <Section title="What was entered" meta={(l) => l.meta} data={sections.lines} pending={pending}>
-        {(l) => (
-          <>
-            <MList rows={l.phoneRows} />
-            <Note>
-              {l.note}
-            </Note>
-          </>
-        )}
-      </Section>
+      <h2 className="mtitle">{title}</h2>
+      <CountSessionBody sections={sections} canMove={canMove} entry={(e) => <PhoneCountEntry entry={e} />} />
     </>
   )
 }

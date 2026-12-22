@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
+import { useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import {
   Answer,
@@ -16,7 +17,6 @@ import {
   Statuses,
   StoreCard,
   StoreCardGrid,
-  Tabs,
 } from "@/components/counter/ui"
 import type { PlanDay, PlanFigure, PlanTodo, PlanWeekKey, WeekPlan } from "@/lib/counter/week-plan"
 
@@ -25,8 +25,8 @@ import type { PlanDay, PlanFigure, PlanTodo, PlanWeekKey, WeekPlan } from "@/lib
  * https://claude.ai/artifact/9X3YWGHNAKdimeJh6ToQNF). Every figure and word
  * arrives from `week-plan.ts`; this file lays it out and keeps two picks in
  * the URL: which week, and which day the detail shows. Both weeks are in
- * the one payload, so switching is instant. The store is a link: it scopes
- * the whole page, the same `?store=` the rail's switcher writes.
+ * the one payload, so switching is instant. The store is the shell's own
+ * picker (`?store=`).
  *
  * Layout is `counter-week.css` (`wa-`), with the phone differences decided
  * by each block's own width, not the screen's.
@@ -73,40 +73,26 @@ export function WeekPlanView({
     remember(wk, key)
   }
 
-  const scopeHref = (key: string) => {
-    const q = new URLSearchParams()
-    if (key !== "all") q.set("store", key)
-    q.set("week", wk)
-    return href(`/dashboard/decisions?${q.toString()}`)
-  }
-
   const max = Math.max(1, ...week.days.map((d) => Math.max(d.amount ?? 0, d.p90 ?? 0)))
   const due = day ? week.todos.filter((t) => t.due === day.key) : []
   const kinds = (["Order", "Schedule", "Calls"] as const).filter((k) => week.todos.some((t) => t.kind === k))
 
   return (
     <div className="cu-stack wa">
-      <div className="wa-picks">
-        <Tabs
-          label="Week"
-          items={[
-            { key: "this", label: "This week" },
-            { key: "next", label: "Next week" },
-          ]}
-          active={wk}
-          onSelect={pickWeek}
-        />
-        <Tabs
-          label="Store"
-          items={plan.scopes.map((s) => ({ key: s.key, label: s.label, href: scopeHref(s.key) }))}
-          active={plan.scope.id ?? "all"}
-        />
-      </div>
-
       <Card label={`${week.name}, ${week.label}`}>
-        <p className="wa-cap">
-          {week.name} · {week.label} · {plan.scope.name}
-        </p>
+        {/* One quiet line under the tabs. The store is picked where every page
+            picks it: the sidebar on the desk, the top bar on the phone. */}
+        <div className="wa-wk" role="group" aria-label="Week">
+          <button type="button" aria-pressed={wk === "this"} onClick={() => pickWeek("this")}>
+            This week
+          </button>
+          <button type="button" aria-pressed={wk === "next"} onClick={() => pickWeek("next")}>
+            Next week
+          </button>
+          <span>
+            {week.label} · {plan.scope.name}
+          </span>
+        </div>
         <Answer>
           {week.sentence.map((s, i) => (s.strong ? <b key={i}>{s.text}</b> : <span key={i}>{s.text}</span>))}
         </Answer>
@@ -201,18 +187,18 @@ export function WeekPlanView({
                   </li>
                 ))}
               </ul>
-              {due.length > 0 ? (
-                <>
-                  <p className="wa-cap wa-cap--gap">Due this day</p>
-                  <NeedsYouList>
-                    {due.map((t) => (
-                      <Todo key={t.key} t={t} href={href} />
-                    ))}
-                  </NeedsYouList>
-                </>
-              ) : null}
             </div>
           </div>
+          {due.length > 0 ? (
+            <div className="wa-due">
+              <p className="wa-cap">Due this day</p>
+              <NeedsYouList>
+                {due.map((t) => (
+                  <Todo key={t.key} t={t} href={href} />
+                ))}
+              </NeedsYouList>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 
@@ -229,6 +215,40 @@ export function WeekPlanView({
         ))}
       </StoreCardGrid>
 
+      {week.todos.length > 0 ? (
+        <Fold
+          summary={
+            <>
+              Needs you <span className="wa-sum">{week.todos.length} for {week.name.toLowerCase()}</span>
+            </>
+          }
+        >
+          {kinds.map((k) => (
+            <div key={k} className="wa-group">
+              <p className="wa-cap">{k === "Calls" ? "Calls" : k}</p>
+              <NeedsYouList>
+                {week.todos
+                  .filter((t) => t.kind === k)
+                  .map((t) => (
+                    <Todo key={t.key} t={t} href={href} />
+                  ))}
+              </NeedsYouList>
+            </div>
+          ))}
+        </Fold>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The shelf and what will sell, for the Stock tab. The week is the one picked
+ * on the Plan tab: both read `?week=`.
+ */
+export function WeekStockView({ plan }: { plan: WeekPlan }) {
+  const asked = useSearchParams().get("week")
+  const week = plan.weeks[asked === "this" || asked === "next" ? asked : plan.defaultWeek]
+  return (
       <div className="wa-two">
       <Card caption="The shelf against the forecast">
         {plan.shelfNote ? <p className="wa-note">{plan.shelfNote}</p> : null}
@@ -267,30 +287,6 @@ export function WeekPlanView({
         ) : null}
       </Card>
       </div>
-
-      {week.todos.length > 0 ? (
-        <Fold
-          summary={
-            <>
-              Needs you <span className="wa-sum">{week.todos.length} for {week.name.toLowerCase()}</span>
-            </>
-          }
-        >
-          {kinds.map((k) => (
-            <div key={k} className="wa-group">
-              <p className="wa-cap">{k === "Calls" ? "Calls" : k}</p>
-              <NeedsYouList>
-                {week.todos
-                  .filter((t) => t.kind === k)
-                  .map((t) => (
-                    <Todo key={t.key} t={t} href={href} />
-                  ))}
-              </NeedsYouList>
-            </div>
-          ))}
-        </Fold>
-      ) : null}
-    </div>
   )
 }
 
@@ -299,8 +295,7 @@ function Figure({ label, f }: { label: string; f: PlanFigure }) {
     <BigNumber
       label={label}
       value={f.value}
-      vs={f.vs ?? undefined}
-      sub={f.sub || undefined}
+      vs={[...(f.sub ? [{ change: "", tone: "flat" as const, against: f.sub }] : []), ...(f.vs ? [f.vs].flat() : [])]}
       missing={f.missing}
     />
   )
@@ -310,7 +305,7 @@ function Todo({ t, href }: { t: PlanTodo; href: (p: string) => string }) {
   return (
     <NeedsYouItem what={t.what} why={t.why} bad={t.bad}>
       {t.action ? (
-        <ButtonLink href={href(t.action.href)} variant={t.kind === "Order" ? "primary" : "plain"}>
+        <ButtonLink href={href(t.action.href)} variant="plain">
           {t.action.label}
         </ButtonLink>
       ) : null}

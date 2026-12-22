@@ -3,24 +3,22 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** Vendors' loading boundary — the four entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function VendorsLoading() {
   return (
     <>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Vendors" data={loading()} pad={false}>
+      <Section title="Who you buy from" data={loading()}>
         {() => null}
       </Section>
-      <div className="split">
-        <Section title="Price trend" data={loading()}>
-          {() => null}
-        </Section>
-        <Section title="Worth a call" data={loading()}>
-          {() => null}
-        </Section>
-      </div>
+      <Section title="Worth a call" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="How their prices moved" data={loading()}>
+        {() => null}
+      </Section>
     </>
   )
 }

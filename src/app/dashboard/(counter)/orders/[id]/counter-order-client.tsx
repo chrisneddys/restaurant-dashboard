@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrderPlainView } from "../orders-plain-ui"
 import { type ReactNode } from "react"
@@ -143,6 +144,7 @@ export function CounterOrderClient({
       {/* The order made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). The items, the
           timeline and the platform detail sit in named tabs beside it. */}
+      <MoneyPage>
       <PageTabs
         label="Order views"
         tabs={[
@@ -226,7 +228,6 @@ export function CounterOrderClient({
                       with nothing to fix arrives here as an EMPTY section, which is what
                       the adapter means by it and what `Section` draws. */}
                   <Section
-                    fold="closed"
                     title="Needs you"
                     meta={countMeta(dataOf(sections.needsYou)?.length)}
                     data={sections.needsYou}
@@ -239,6 +240,7 @@ export function CounterOrderClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

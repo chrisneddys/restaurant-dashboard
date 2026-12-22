@@ -9,7 +9,7 @@ export default function Loading() {
   return (
     <>
       <ShopHead sub="Loading" />
-      <Section bare title="Needs you" data={loading()}>
+      <Section bare title="Today" data={loading()}>
         {() => null}
       </Section>
       <Section title="To ship" data={loading()}>

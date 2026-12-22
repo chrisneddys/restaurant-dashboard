@@ -1,8 +1,9 @@
 "use client"
 
+import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrdersPlainView } from "./orders-plain-ui"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, useLayoutEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -385,6 +386,7 @@ export function CounterOrdersClient({
       {/* The page made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). The figures, the
           filters and every order sit in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Order views"
         tabs={[
@@ -471,6 +473,7 @@ export function CounterOrdersClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }
@@ -505,7 +508,9 @@ function OrdersTable({
         onClear={onClear}
         count={list.count}
       />
-      <Table columns={columnsFor(list)} rows={orderRows(list.rows, list.feesUnrecorded)} />
+      <Capped rows={orderRows(list.rows, list.feesUnrecorded)} cap={12} noun="orders on this page">
+        {(rows) => <Table columns={columnsFor(list)} rows={rows} />}
+      </Capped>
     </>
   )
 }

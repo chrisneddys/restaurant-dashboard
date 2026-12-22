@@ -1,18 +1,21 @@
 "use client"
 
+import { useState, type CSSProperties } from "react"
 import { useRouter } from "next/navigation"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ReportData, ReportSections } from "@/lib/counter/adapters/checks"
-import { ChecksHead, StorePicker } from "../checks-ui"
-import { Card, Tile, Tiles } from "@/components/counter/ui"
+import { ChecksHead } from "../checks-ui"
+import { PageTabs, Tile, Tiles } from "@/components/counter/ui"
 import { PlainHead } from "../checks-plain-ui"
 
 /**
  * Store checks — Report. What the saved ticks say over 7, 14 or 30 days: the
  * share of tasks done, the tasks missed most, the nights that slip, and what
  * each person did. Every figure is counted from the ticks; nothing is guessed.
- * The same client renders on the desk and the phone; the layout stacks.
+ * The same client renders on the desk and the phone; the layout stacks. The
+ * answer and its figures stay; what gets missed, the weekdays and the crew are
+ * three tabs.
  */
 export function ChecksReportClient({ sections }: { sections: SectionSources<ReportSections> }) {
   usePageChrome({ leaf: "Report", askSuggestions: ["Which task gets missed most?"] })
@@ -20,7 +23,7 @@ export function ChecksReportClient({ sections }: { sections: SectionSources<Repo
   return (
     <>
       <ChecksHead sub="What the checks say" />
-      <Section title="Report" meta={(d) => `Last ${d.range} days`} data={sections.report} pending={pending} pad={false}>
+      <Section bare title="Report" data={sections.report} pending={pending}>
         {(d) => <Report data={d} />}
       </Section>
     </>
@@ -52,8 +55,7 @@ function Report({ data }: { data: ReportData }) {
 
   return (
     <div className="ck-rep">
-      <div className="ck-spread" style={{ padding: "14px 14px 0" }}>
-        <StorePicker stores={data.stores} current={data.storeId} path="/dashboard/checks/report" allLabel="All stores" extra={`range=${data.range}`} />
+      <div className="ck-spread">
         <div className="seg" role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button key={r} type="button" aria-pressed={data.range === r} onClick={() => setRange(r)}>
@@ -89,118 +91,169 @@ function Report({ data }: { data: ReportData }) {
       )}
 
       {quiet ? null : (
-      <>
-      <div className="ck-rep__grid">
-        <Card className="ck-rep__c">
-          <h3>Missed most</h3>
-          {f.mostMissed.length === 0 ? (
-            <p className="ck-meta">No task was missed in these {data.range} days.</p>
-          ) : (
-            <ol className="ck-rep__bars">
-              {f.mostMissed.map((t) => {
-                const pct = Math.round((t.missed / t.of) * 100)
-                return (
-                  <li key={`${t.store}:${t.check}:${t.item}`}>
-                    <div className="ck-rep__barhead">
-                      <span>{t.item}</span>
-                      <b>
-                        {t.missed} of {t.of}
-                      </b>
-                    </div>
-                    <div className="ck-rep__bar" aria-hidden>
-                      <span style={{ width: `${pct}%` }} />
-                    </div>
-                    <span className="ck-meta">
-                      {data.storeId ? t.check : `${t.store} · ${t.check}`}
-                    </span>
-                  </li>
-                )
-              })}
-            </ol>
-          )}
-        </Card>
-
-        <Card className="ck-rep__c">
-          <h3>By weekday</h3>
-          {f.weekdays.length === 0 ? (
-            <p className="ck-meta">No check with a task list was due.</p>
-          ) : (
-            f.weekdays.map((w) => (
-              <div key={w.kind} className="ck-rep__wk">
-                <span className="ck-meta">{w.label}</span>
-                <div className="ck-rep__wkrow">
-                  {w.days.map((d) => (
-                    <div
-                      key={d.weekday}
-                      className={`ck-rep__wd${d.pct === null ? " none" : d.pct === 100 ? " full" : d.pct >= 80 ? " most" : " low"}`}
-                      title={d.pct === null ? `${d.short}: none due` : `${d.short}: ${d.pct}% of tasks over ${d.checks} checks`}
-                    >
-                      <span>{d.short}</span>
-                      <b>{d.pct === null ? "—" : `${d.pct}%`}</b>
-                    </div>
-                  ))}
+        <PageTabs
+          label="Report"
+          tabs={[
+            {
+              key: "missed",
+              label: "Missed most",
+              content: (
+                <div className={data.topFlags.length > 0 ? "ck-rep__grid" : undefined}>
+                  <section className="ck-rep__c">
+                    <h3>Missed most</h3>
+                    {f.mostMissed.length === 0 ? (
+                      <p className="ck-meta">No task was missed in these {data.range} days.</p>
+                    ) : (
+                      <BarList
+                        rows={f.mostMissed.map((t) => ({
+                          key: `${t.store}:${t.check}:${t.item}`,
+                          item: t.item,
+                          where: data.storeId ? t.check : `${t.store} · ${t.check}`,
+                          count: `${t.missed} of ${t.of}`,
+                          share: t.missed / t.of,
+                        }))}
+                      />
+                    )}
+                  </section>
+                  {data.topFlags.length > 0 && (
+                    <section className="ck-rep__c">
+                      <h3>Flagged most</h3>
+                      <BarList
+                        warn
+                        rows={data.topFlags.map((t) => ({
+                          key: `${t.store}:${t.item}`,
+                          item: t.item,
+                          where: data.storeId ? null : t.store,
+                          count: `${t.count}×`,
+                          share: t.count / data.topFlags[0].count,
+                        }))}
+                      />
+                      <p className="ck-meta">Tasks crew marked as needing attention.</p>
+                    </section>
+                  )}
                 </div>
-              </div>
-            ))
-          )}
-          <p className="ck-meta">Share of tasks done, by the day the check belongs to.</p>
-        </Card>
-      </div>
-
-      {data.topFlags.length > 0 && (
-        <Card className="ck-rep__c">
-          <h3>Flagged most</h3>
-          <ol className="ck-rep__bars">
-            {data.topFlags.map((t) => (
-              <li key={`${t.store}:${t.item}`}>
-                <div className="ck-rep__barhead">
-                  <span>{t.item}</span>
-                  <b>{t.count}×</b>
-                </div>
-                <div className="ck-rep__bar" aria-hidden>
-                  <span style={{ width: `${(t.count / data.topFlags[0].count) * 100}%` }} />
-                </div>
-                {data.storeId ? null : <span className="ck-meta">{t.store}</span>}
-              </li>
-            ))}
-          </ol>
-          <p className="ck-meta">Tasks crew marked as needing attention.</p>
-        </Card>
-      )}
-
-      <Card className="ck-rep__c ck-rep__people">
-        <h3>Crew</h3>
-        {f.people.length === 0 ? (
-          <p className="ck-meta">Nobody ticked a task in these {data.range} days.</p>
-        ) : (
-          <>
-            <div className="ck-rep__prow ck-rep__phead ck-meta" aria-hidden>
-              <span>Name</span>
-              <span>Checks</span>
-              <span>Tasks</span>
-              <span>Late</span>
-              <span>Notes</span>
-              <span>Typical time</span>
-            </div>
-            <ul>
-              {f.people.map((p) => (
-                <li key={p.name} className="ck-rep__prow">
-                  <b>{p.name}</b>
-                  <span data-l="Checks">{p.checks}</span>
-                  <span data-l="Tasks">{p.tasks}</span>
-                  <span data-l="Late">{p.lateTicks}</span>
-                  <span data-l="Notes">{p.notes}</span>
-                  <span data-l="Typical time">{p.typicalSpan ?? "—"}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="ck-meta">Typical time is the middle of each person's first-to-last tick on a check.</p>
-          </>
-        )}
-      </Card>
-      </>
+              ),
+            },
+            {
+              key: "weekdays",
+              label: "Weekdays",
+              content: (
+                <section className="ck-rep__c">
+                  <h3>By weekday</h3>
+                  {f.weekdays.length === 0 ? (
+                    <p className="ck-meta">No check with a task list was due.</p>
+                  ) : (
+                    <div className="ck-rep__wks">
+                      {f.weekdays.map((w) => (
+                        <div key={w.kind} className="ck-rep__wk">
+                          <b>{w.label}</b>
+                          <div className="ck-rep__wkrow">
+                            {w.days.map((d, i) => (
+                              <div
+                                key={d.weekday}
+                                className={`ck-rep__wd${d.pct === null ? " none" : d.pct === 100 ? " full" : d.pct >= 80 ? " most" : " low"}`}
+                                title={d.pct === null ? `${d.short}: none due` : `${d.short}: ${d.pct}% of tasks over ${d.checks} checks`}
+                              >
+                                <b>{d.pct === null ? "—" : `${d.pct}%`}</b>
+                                <span className="ck-rep__col" aria-hidden>
+                                  <i style={{ height: `${d.pct ?? 0}%`, "--i": i } as CSSProperties} />
+                                </span>
+                                <span>{d.short}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="ck-meta">Share of tasks done, by the day the check belongs to.</p>
+                </section>
+              ),
+            },
+            {
+              key: "crew",
+              label: "Crew",
+              content: (
+                <section className="ck-rep__c ck-rep__people">
+                  <h3>Crew</h3>
+                  <Crew people={f.people} range={data.range} />
+                </section>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   )
 }
 
+const TOP = 5
+
+type Bar = { key: string; item: string; where: string | null; count: string; share: number }
+
+/** The worst few as bars that grow in; the rest one press away. */
+function BarList({ rows, warn }: { rows: Bar[]; warn?: boolean }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? rows : rows.slice(0, TOP)
+  return (
+    <>
+      <ol className={`ck-rep__bars${warn ? " ck-rep__bars--warn" : ""}`}>
+        {shown.map((t, i) => (
+          <li key={t.key}>
+            <div className="ck-rep__barhead">
+              <span>
+                <b>{t.item}</b>
+                {t.where ? <span className="ck-meta">{t.where}</span> : null}
+              </span>
+              <b>{t.count}</b>
+            </div>
+            <div className="ck-rep__bar" aria-hidden>
+              <span style={{ width: `${Math.round(t.share * 100)}%`, "--i": i } as CSSProperties} />
+            </div>
+          </li>
+        ))}
+      </ol>
+      {rows.length > shown.length && (
+        <button type="button" className="btn ck-rep__all" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </button>
+      )}
+    </>
+  )
+}
+
+function Crew({ people, range }: { people: ReportData["figures"]["people"]; range: number }) {
+  const [all, setAll] = useState(false)
+  if (people.length === 0) return <p className="ck-meta">Nobody ticked a task in these {range} days.</p>
+  const shown = all ? people : people.slice(0, 8)
+  return (
+    <>
+      <div className="ck-rep__prow ck-rep__phead ck-meta" aria-hidden>
+        <span>Name</span>
+        <span>Checks</span>
+        <span>Tasks</span>
+        <span>Late</span>
+        <span>Notes</span>
+        <span>Typical time</span>
+      </div>
+      <ul>
+        {shown.map((p) => (
+          <li key={p.name} className="ck-rep__prow">
+            <b>{p.name}</b>
+            <span data-l="Checks">{p.checks}</span>
+            <span data-l="Tasks">{p.tasks}</span>
+            <span data-l="Late">{p.lateTicks}</span>
+            <span data-l="Notes">{p.notes}</span>
+            <span data-l="Typical time">{p.typicalSpan ?? "—"}</span>
+          </li>
+        ))}
+      </ul>
+      {people.length > shown.length && (
+        <button type="button" className="btn ck-rep__all" onClick={() => setAll(true)}>
+          Show all {people.length}
+        </button>
+      )}
+      <p className="ck-meta">Typical time is the middle of each person&apos;s first-to-last tick on a check.</p>
+    </>
+  )
+}

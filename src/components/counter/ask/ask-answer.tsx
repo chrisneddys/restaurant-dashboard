@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { AskGlyph } from "@/components/counter/surface/ask-glyph"
 import { Strip } from "@/components/counter/surface/strip"
 import { MStrip } from "@/components/counter/shell/m-strip"

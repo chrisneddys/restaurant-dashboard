@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MList, MStrip, Section, useCounterTransition } from "@/components/counter"
 import { PageTabs } from "@/components/counter/ui"
 import { ItemPlainView } from "@/app/dashboard/(counter)/menu/catalog/[item]/item-plain-ui"

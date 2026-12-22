@@ -150,8 +150,8 @@ export function OverviewStores({ o, onStore }: { o: OverviewPlain; onStore: (sto
             { label: "Sales", value: money(s.sales) },
             { label: "Orders", value: s.orders === null ? "—" : count(s.orders) },
             {
-              label: "Labor",
-              value: s.laborMissingDays > 0 ? `${plural(s.laborMissingDays, "day")} missing` : `${pct(s.laborPct)} of sales`,
+              label: "Labor, of sales",
+              value: s.laborMissingDays > 0 ? `${plural(s.laborMissingDays, "day")} missing` : pct(s.laborPct),
             },
           ]}
           more={

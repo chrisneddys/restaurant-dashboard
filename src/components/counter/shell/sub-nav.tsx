@@ -23,18 +23,27 @@
  * pass on both sides — it is judged by the dark sweep like any other chrome,
  * and it inherits the tokens `.seg` already resolves on `/dashboard/alerts`.
  */
-import Link from "next/link"
+import { useEffect, useRef } from "react"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname } from "next/navigation"
 import type { SubNavItem } from "@/lib/counter/nav"
 
 export function SubNav({ items, label }: { items: readonly SubNavItem[]; label: string }) {
   const pathname = usePathname()
+  const row = useRef<HTMLElement>(null)
+  // The phone's row scrolls sideways: start with the open page in view.
+  useEffect(() => {
+    const el = row.current
+    const on = el?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (el && on && el.scrollWidth > el.clientWidth) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+  }, [pathname])
   return (
-    <nav className="seg" aria-label={label}>
+    <nav className="seg" aria-label={label} ref={row}>
       {items.map((item) => (
         <Link
           key={item.href}
           href={item.href}
+          warm={item.href.split("?")[0] !== pathname}
           // EXACT on the PATH, unlike `isActive`. These are siblings under one
           // prefix, and the first of them is that prefix: a `startsWith` match
           // would light Bridge on all eight.

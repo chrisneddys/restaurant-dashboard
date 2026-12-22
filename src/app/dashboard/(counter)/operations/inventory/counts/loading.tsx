@@ -4,21 +4,21 @@ import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
 
-/** Stock counts' loading boundary — the three entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function CountsLoading() {
   return (
     <>
-      <CountHead title="Past inventories" sub="Loading" />
+      <CountHead title="Past inventories" sub="Every inventory and what it found" />
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Each inventory" data={loading()} pad={false}>
+      <Section bare title="The inventory in progress" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Missing" data={loading()}>
+      <Section title="Each inventory" data={loading()}>
         {() => null}
       </Section>
-      <Section title="The inventory in progress" data={loading()}>
+      <Section title="How missing is worked out" data={loading()}>
         {() => null}
       </Section>
     </>

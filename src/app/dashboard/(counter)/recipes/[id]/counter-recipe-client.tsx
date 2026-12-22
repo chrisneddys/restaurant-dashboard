@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 // A block still downloading holds a skeleton's height, not nothing, so the
 // page under it does not jump when it lands (2026-11-23).
 import { LoadingBlock } from "@/components/counter/surface/loading-block"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   CostBar,

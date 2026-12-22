@@ -8,17 +8,8 @@ import { loading } from "@/lib/counter/section-data"
 export default function AllInvoicesLoading() {
   return (
     <>
-      <InvoicesHead sub="Loading" />
-      <Section title="Invoices" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Spend" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="What the spend was on" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="The files" data={loading()}>
+      <InvoicesHead title="All invoices" sub="Loading" />
+      <Section bare title="Invoices" data={loading()}>
         {() => null}
       </Section>
     </>

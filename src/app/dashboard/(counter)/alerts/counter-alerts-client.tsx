@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AlertsPlainView } from "./alerts-plain-ui"
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useLayoutEffect } from "react"
@@ -517,6 +518,7 @@ export function CounterAlertsClient({
       {/* The page made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). The list it opens
           sits in the Alerts and History tabs; picking an alert opens Alerts. */}
+      <MoneyPage>
       <PageTabs
         label="Alert views"
         initial={selectedAlert !== null ? "alerts" : undefined}
@@ -627,6 +629,7 @@ export function CounterAlertsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }
@@ -728,9 +731,7 @@ function AlertFilterRows({
        * rule matches hex/oklch/rgb/hsl literals only.
        */}
       <div className="filters" style={{ borderTop: 0 }}>
-        <span className="mono" style={{ letterSpacing: ".14em", textTransform: "uppercase" }}>
-          Source
-        </span>
+        <span className="k">Source</span>
         <Toggles toggles={filters.sources} onToggle={onSource} />
       </div>
     </>

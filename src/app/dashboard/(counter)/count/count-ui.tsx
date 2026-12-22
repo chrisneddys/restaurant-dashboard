@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSearchParams } from "next/navigation"
 import { PAGE_TITLE_ID, useSurfaceHref } from "@/components/counter"
 import { INVENTORY_BACK } from "@/lib/counter/nav"

@@ -3,17 +3,21 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** The phone's vendors loading boundary — the four entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function MobileVendorsLoading() {
   return (
     <>
-      <Section bare title="Vendors" data={loading()}>
-        {() => null}
-      </Section>
+      <h2 className="mtitle">Vendors</h2>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="By spend" data={loading()}>
+      <Section title="Who you buy from" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="Worth a call" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="How their prices moved" data={loading()}>
         {() => null}
       </Section>
     </>

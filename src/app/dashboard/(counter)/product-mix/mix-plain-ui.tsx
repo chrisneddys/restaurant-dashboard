@@ -11,6 +11,7 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { MixPlain } from "@/lib/counter/adapters/product-mix"
+import { FoodName } from "../ingredients/food-rows"
 
 /**
  * Menu > Mix made plain, shared by the desk and the phone (mock
@@ -26,7 +27,7 @@ const BRIDGE: RowsColumn<BridgeRow>[] = [
 ]
 
 const MOVED: RowsColumn<MovedRow>[] = [
-  { key: "name", label: "Item", slot: "title", render: (r) => r.name },
+  { key: "name", label: "Item", slot: "title", render: (r) => <FoodName name={r.name} /> },
   {
     key: "change",
     label: "Change",

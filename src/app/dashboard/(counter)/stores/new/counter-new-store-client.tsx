@@ -104,7 +104,7 @@ export function CounterNewStoreClient({
             <div className="setrow">
               <div className="tx">
                 <b>Address</b>
-                <span>Recorded now, geocoded later — see below</span>
+                <span>Weather and local events start once it is placed on the map</span>
               </div>
               <input
                 className="inp"
@@ -119,7 +119,7 @@ export function CounterNewStoreClient({
             <div className="setrow">
               <div className="tx">
                 <b>Phone</b>
-                <span>Optional — no store on this account has one</span>
+                <span>Optional</span>
               </div>
               <input
                 className="inp"
@@ -163,6 +163,7 @@ export function CounterNewStoreClient({
       </Section>
 
       <Section
+        fold="closed"
         title="What each field switches on"
         meta={(s) => s.meta}
         data={sections.switches}

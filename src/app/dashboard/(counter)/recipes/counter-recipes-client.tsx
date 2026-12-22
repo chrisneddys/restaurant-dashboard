@@ -22,6 +22,7 @@ import type { RecipesSections } from "@/lib/counter/adapters/recipes"
 import { PageTabs } from "@/components/counter/ui"
 import { RecipesPlainView } from "./recipes-plain-ui"
 import { RecipesToppingsView } from "./recipes-toppings-ui"
+import { withPhotos } from "../ingredients/food-rows"
 
 /**
  * Recipes, composed from `P.recipes.desk()`
@@ -140,7 +141,7 @@ export function CounterRecipesClient({
                 >
                   {(c) => (
                     <>
-                      <Table columns={CATALOGUE_COLUMNS} rows={c.rows} />
+                      <Table columns={CATALOGUE_COLUMNS} rows={withPhotos(c.rows, "recipe")} />
                       {/* No `.sec__body` — a table section emits the table alone, so the
                           note carries the body's own inset via `<Note flush>`. */}
                       <Note flush>
@@ -192,7 +193,7 @@ export function CounterRecipesClient({
                 >
                   {(c) => (
                     <>
-                      <Table columns={COMPONENT_COLUMNS} rows={c.rows} />
+                      <Table columns={COMPONENT_COLUMNS} rows={withPhotos(c.rows, "component")} />
                       <Note flush>
                         {c.note}
                       </Note>

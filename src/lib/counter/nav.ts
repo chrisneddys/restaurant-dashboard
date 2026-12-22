@@ -103,14 +103,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "ChartLine" },
       { id: "pnl", label: "P&L", href: "/dashboard/pnl", icon: "Wallet" },
-      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins" },
+      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
       { id: "labor", label: "Labor", href: "/dashboard/labor", icon: "Users" },
     ],
   },
   {
     caption: "Menu",
     items: [
-      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen" },
+      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen", also: ["/dashboard/menu-profit", "/dashboard/product-mix"] },
       { id: "recipes", label: "Recipes", href: "/dashboard/recipes", icon: "ChefHat" },
       { id: "screens", label: "Screens", href: "/dashboard/screens", icon: "Tv" },
     ],
@@ -125,7 +125,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // past-inventories pages are reached from Items and Missing.
       { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
       { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
-      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck" },
+      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck", also: ["/dashboard/operations/packaging"] },
     ],
   },
   {

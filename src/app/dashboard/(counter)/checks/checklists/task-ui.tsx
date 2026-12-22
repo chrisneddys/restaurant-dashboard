@@ -21,7 +21,11 @@ export function GrowText({ value, className, ...rest }: Omit<TextareaHTMLAttribu
   )
 }
 
-/** On and off, said in words beside it. The whole row is the control's label. */
+/**
+ * On and off, said in words beside it. The whole row is the control's label:
+ * a `<label>` for the button, so a tap on the words flips it too (#423; the
+ * 26 px switch was the only target on the row).
+ */
 export function Switch({
   title,
   hint,
@@ -35,12 +39,13 @@ export function Switch({
 }) {
   const id = useId()
   return (
-    <div className="ckt-switchrow">
+    <label className="ckt-switchrow" htmlFor={`${id}-s`}>
       <span className="ckt-switchrow__words">
         <b id={`${id}-t`}>{title}</b>
         <span id={`${id}-h`}>{hint}</span>
       </span>
       <button
+        id={`${id}-s`}
         type="button"
         role="switch"
         aria-checked={on}
@@ -51,7 +56,7 @@ export function Switch({
       >
         <span aria-hidden />
       </button>
-    </div>
+    </label>
   )
 }
 

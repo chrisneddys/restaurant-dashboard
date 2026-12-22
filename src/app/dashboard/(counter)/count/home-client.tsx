@@ -137,7 +137,7 @@ function StoreTile({ card, i }: { card: HomeCard; i: number }) {
         {last ? <><br />{whoWords(last)}</> : null}
       </span>
       <span className="ip-store__go">
-        <ButtonLink href={to(`${HOME}/store/${store.id}`, { store: null })}>Open {store.name}</ButtonLink>
+        <ButtonLink warm href={to(`${HOME}/store/${store.id}`, { store: null })}>Open {store.name}</ButtonLink>
       </span>
     </article>
   )

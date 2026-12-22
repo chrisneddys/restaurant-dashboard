@@ -1,18 +1,18 @@
 "use client"
 
-import { MList, MStrip, Section, SubNav, useCounterTransition } from "@/components/counter"
+import { Queue, Section, SubNav, useCounterTransition } from "@/components/counter"
 import { PHONE_USAGE_TABS } from "@/lib/counter/nav"
+import { phoneHref } from "@/lib/phone-routes"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductUsageSections } from "@/lib/counter/adapters/product-usage"
+import { UsageHead, UsageRows } from "@/app/dashboard/(counter)/operations/product-usage/usage-plain-ui"
 
 /**
- * Product usage, on a phone — `P.usage.phone()`: the title, a two-cell strip
- * and the biggest gaps.
+ * Product usage, on a phone: the desk's answer, rows and to-do list, stacked.
  *
- * The trend is desk-only. Its whole meaning is in a caveat — the two lines are
- * not meant to track day by day, because purchases land on delivery days and
- * theoretical accrues on selling days — and a chart whose reading depends on a
- * paragraph underneath it is the wrong thing to put on a phone.
+ * The day-by-day lines are desk-only: the two are not meant to track each
+ * other (purchases land on delivery days), and a chart whose reading depends
+ * on a paragraph under it is the wrong thing to put on a phone.
  */
 export function CounterPhoneUsageClient({
   sections,
@@ -48,16 +48,15 @@ export function CounterPhoneUsageClient({
       </div>
 
       <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
+        {(h) => <UsageHead h={h} />}
       </Section>
 
-      <Section
-        title="Biggest gaps"
-        meta={(v) => v.meta}
-        data={sections.variance}
-        pending={pending}
-      >
-        {(v) => <MList rows={v.phoneRows} />}
+      <Section title="Biggest gaps" data={sections.variance} pending={pending}>
+        {(v) => <UsageRows v={v} />}
+      </Section>
+
+      <Section title="What to do" meta={(w) => w.meta} data={sections.work} pending={pending}>
+        {(w) => <Queue items={w.items.map((i) => (i.href ? { ...i, href: phoneHref(i.href) } : i))} />}
       </Section>
     </>
   )

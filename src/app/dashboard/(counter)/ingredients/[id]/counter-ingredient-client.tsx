@@ -16,7 +16,7 @@ import {
   type Column,
   type SwitchableStore,
 } from "@/components/counter"
-import { PageTabs } from "@/components/counter/ui"
+import { BigNumber, BigNumbers, PageTabs } from "@/components/counter/ui"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -45,6 +45,9 @@ import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
  * expensive, where this one got cheaper.
  */
 type CounterIngredientSections = SectionSources<IngredientSections>
+
+/** The stored price as a person would type it: 6.158500000000001 is 6.1585. */
+const asTyped = (v: number | null) => (v === null ? "" : String(Number(v.toPrecision(12))))
 
 /**
  * CORRECTING THE PRICE — the one figure on this page the owner can be right
@@ -78,19 +81,21 @@ type CounterIngredientSections = SectionSources<IngredientSections>
 function CostForm({ cost }: { cost: IngredientCost }) {
   const router = useRouter()
   const [saving, startSaving] = useTransition()
-  const [price, setPrice] = useState(cost.costNow === null ? "" : String(cost.costNow))
+  const [price, setPrice] = useState(asTyped(cost.costNow))
   const [unit, setUnit] = useState(cost.recipeUnit ?? "")
   const [locked, setLocked] = useState(cost.costLocked)
   // Ask before leaving with a typed price or unit not saved.
   // Numbers compare as numbers: "2.50" saved comes back as 2.5.
   const typedPrice = price.trim() === "" ? null : Number(price.trim())
-  useLeaveGuard(typedPrice !== cost.costNow || unit.trim() !== (cost.recipeUnit ?? ""))
+  const untouched = price === asTyped(cost.costNow)
+  useLeaveGuard((!untouched && typedPrice !== cost.costNow) || unit.trim() !== (cost.recipeUnit ?? ""))
   const [error, setError] = useState<string | null>(null)
 
   const save = (nextLocked: boolean) => {
     setError(null)
     const trimmed = price.trim()
-    const parsed = trimmed === "" ? null : Number(trimmed)
+    // Not edited: the stored price goes back exactly, not as it was shown.
+    const parsed = untouched ? cost.costNow : trimmed === "" ? null : Number(trimmed)
     if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) {
       setError("That is not a price.")
       return
@@ -114,8 +119,8 @@ function CostForm({ cost }: { cost: IngredientCost }) {
   }
 
   return (
-    <div className="sec__body">
-      <label className="search" style={{ display: "block", marginBottom: 7 }}>
+    <div className="sec__body in-cost">
+      <label className="search" style={{ display: "block" }}>
         <input
           type="text"
           inputMode="decimal"
@@ -279,10 +284,15 @@ export function CounterIngredientClient({
                       {/* Recipe unit and category. These belong under the title and
                           cannot go there: the masthead renders before the loader
                           resolves. */}
-                      <Note lede>
-                        {h.sub}
-                      </Note>
-                      <Strip cells={h.cells} />
+                      <BigNumbers>
+                        <BigNumber
+                          label={h.cells[0].label}
+                          value={String(h.cells[0].value)}
+                          sub={h.sub.replace("Canonical ingredient · ", "")}
+                          vs={{ change: "", tone: "flat", against: String(h.cells[0].delta ?? "") }}
+                        />
+                      </BigNumbers>
+                      <Strip cells={h.cells.slice(1)} />
                     </>
                   )}
                 </Section>

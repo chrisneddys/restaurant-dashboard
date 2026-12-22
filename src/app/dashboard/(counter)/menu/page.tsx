@@ -62,11 +62,14 @@ export default async function MenuPage({
   const stores = await getOverviewStores()
 
   return (
-    <CounterMenuClient
-      params={params.toString()}
-      stores={stores}
-      today={today}
-      sections={sections}
-    />
+    <>
+      <CounterMenuClient
+        params={params.toString()}
+        stores={stores}
+        today={today}
+        sections={sections}
+      />
+      <span hidden data-perf-ready="/dashboard/menu" />
+    </>
   )
 }

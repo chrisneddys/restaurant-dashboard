@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, type ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSurfaceHref } from "@/components/counter"
 import { COUNT_TEXT, CountFlow, type CountApi } from "@/components/count-flow/count-flow"
@@ -103,7 +103,10 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
   return (
     <div className="ckn ckn--owner">
       {data.stores.length > 1 && (
-        <Link className="ckn__switch" href={`${base}/walk`}>{data.store.name} · change store</Link>
+        <div className="stk-store">
+          <b>{data.store.name}</b>
+          <Link className="ckn__switch" href={`${base}/walk`}>Change store</Link>
+        </div>
       )}
       <CountFlow
         key={storeId}

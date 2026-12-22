@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrderPlainView } from "@/app/dashboard/(counter)/orders/orders-plain-ui"
 import {
@@ -129,6 +130,7 @@ export function CounterPhoneOrderClient({
       </div>
 
       {/* The order made plain, the same view the desk shows. */}
+      <MoneyPage>
       <PageTabs
         label="Order views"
         tabs={[
@@ -177,6 +179,7 @@ export function CounterPhoneOrderClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

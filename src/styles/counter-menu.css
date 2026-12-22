@@ -16,7 +16,7 @@
 .mi-photo--thumb{width:60px}
 .mi-photo--full{width:100%}
 .mi-photo--none{display:grid;place-items:center;background:var(--paper);box-shadow:none;border:1px dashed var(--line-strong);
-  box-sizing:border-box;font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+  box-sizing:border-box;font-size:var(--t-cap);color:var(--ink-3)}
 
 /* ── needs-you rows ───────────────────────────────────────────────────── */
 .mi-needs{display:grid}
@@ -42,7 +42,7 @@
 .mi-search{flex:0 1 240px;min-width:0;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:6px 10px;background:var(--surface);color:var(--ink);font:inherit}
 .mi-wrap{overflow-x:auto}
 .mi-tbl{width:100%;border-collapse:collapse;min-width:760px}
-.mi-tbl th{text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);
+.mi-tbl th{text-align:left;font-size:var(--t-cap);color:var(--ink-3);
   font-weight:500;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
 .mi-tbl td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:middle;font-variant-numeric:tabular-nums}
 .mi-tbl tr:last-child td{border-bottom:0}

@@ -8,14 +8,14 @@ import { loading } from "@/lib/counter/section-data"
 export default function InvoicePricesLoading() {
   return (
     <>
-      <InvoicesHead sub="Loading" />
+      <InvoicesHead title="Price changes" sub="Loading" />
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Ranked by what it costs you" data={loading()}>
+      <Section title="What moved, by what it costs you" data={loading()}>
         {() => null}
       </Section>
-      <Section title="The three biggest moves in dollars, by week" data={loading()}>
+      <Section title="The three biggest moves, by week" data={loading()}>
         {() => null}
       </Section>
     </>

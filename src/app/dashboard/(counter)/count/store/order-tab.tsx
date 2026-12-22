@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import { openOrder, type Loaded } from "@/lib/counter/actions/inventory-plain"
 import {

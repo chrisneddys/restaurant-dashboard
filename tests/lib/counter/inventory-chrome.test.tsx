@@ -29,6 +29,12 @@ describe("the date control", () => {
     expect(hasWindow("/m/operations/inventory/counts")).toBe(false)
     expect(hasWindow("/m/operations/inventory/counts/sc_1")).toBe(false)
   })
+  it("is not in the phone's top bar on Menu items, whose page draws its own", () => {
+    expect(hasWindow("/m/menu/items")).toBe(false)
+    expect(hasWindow("/m/menu/items/new")).toBe(false)
+    expect(hasWindow("/m/menu/catalog")).toBe(true)
+    expect(hasWindow("/dashboard/menu/items")).toBe(true)
+  })
   it("still is on pages that read a range", () => {
     expect(hasWindow("/dashboard/pnl")).toBe(true)
     expect(hasWindow("/m/cogs")).toBe(true)
