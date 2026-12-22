@@ -12,7 +12,7 @@ vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   rateLimit: vi.fn(async () => null),
 }))
 vi.mock("@/lib/prisma", () => ({
-  prisma: { jobRun: { findMany: vi.fn() }, account: { findMany: vi.fn() }, invoiceLineItem: { findMany: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, jobRun: { findMany: vi.fn() }, account: { findMany: vi.fn() }, invoiceLineItem: { findMany: vi.fn() } },
 }))
 vi.mock("@/lib/checks/email", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/checks/email")>()),

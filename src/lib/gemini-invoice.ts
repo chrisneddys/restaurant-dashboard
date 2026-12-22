@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai"
+import { correctDrinkPacks } from "@/lib/invoice-drink-packs"
 import OpenAI from "openai"
 import type { InvoiceExtraction } from "@/types/invoice"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
@@ -61,7 +62,8 @@ const KNOWN_SKU_PACK_PROFILES: KnownSkuPackProfile[] = [
     unit: "EA",
     packSize: 1,
     unitSize: 1,
-    unitSizeUom: "PAIL",
+    // "EA", not "PAIL": the pickle price turns one EA into chips, and PAIL is no unit it knows.
+    unitSizeUom: "EA",
     label: "Premier Deli sandwich-cut pickle, 5-gal pail",
   },
   {
@@ -108,6 +110,17 @@ const KNOWN_SKU_PACK_PROFILES: KnownSkuPackProfile[] = [
     unitSize: 1,
     unitSizeUom: "GAL",
     label: "Sysco Lyon strawberry syrup, 4x1-gal case",
+  },
+  // The pack column runs together ("2 1 GAL" reads as 21 gallons), which put a
+  // jug at $4.85 instead of $50.88 on 9 of 15 invoices through 2026-11.
+  {
+    vendorMatch: /\bsysco\b/i,
+    sku: "8116788",
+    unit: "CS",
+    packSize: 2,
+    unitSize: 1,
+    unitSizeUom: "GAL",
+    label: "Sysco Keyston quat sanitizer, 2x1-gal case",
   },
   // The model repeatedly promotes the "20 OZ" cup volume from the product
   // name into the pack fields (9 distinct shapes extracted across 14
@@ -165,7 +178,7 @@ function applyKnownSkuPackProfiles(extraction: InvoiceExtraction): InvoiceExtrac
 function normalizeExtraction(extraction: InvoiceExtraction): InvoiceExtraction {
   const normalized = foldFractionalPackSizes(
     normalizeCountPackLines(
-      normalizeCatchWeightMeatLines(applyKnownSkuPackProfiles(extraction))
+      normalizeCatchWeightMeatLines(correctDrinkPacks(applyKnownSkuPackProfiles(extraction)))
     )
   )
   const { extraction: signed, flipped } = fixCreditLineSigns(normalized)

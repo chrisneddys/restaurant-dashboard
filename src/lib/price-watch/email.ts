@@ -1,6 +1,6 @@
 import { EMAIL } from "@/lib/email-colors"
 import { escapeEmailHtml as esc } from "@/lib/checks/email"
-import type { PriceMove } from "@/lib/counter/price-move"
+import type { ShownMove } from "@/lib/counter/shown-unit"
 
 /**
  * The weekly price email ("Price watch", owner 2026-12-19): every Monday,
@@ -10,7 +10,7 @@ import type { PriceMove } from "@/lib/counter/price-move"
  *
  * Every figure is `loadPriceMoves`' (`@/lib/counter/price-move`, the one
  * function that owns a price move): the latest price against the item's own
- * usual price (trailing 120-day median), per recipe unit, and the dollars a
+ * usual price (trailing 120-day median), in the unit the item is shown in (`shown-unit.ts`), and the dollars a
  * month at the last 30 days' volume. So a row here reads the same as the
  * Prices page.
  *
@@ -54,7 +54,7 @@ export type Research = { seller: string; price: string; url: string }
 /** The newest invoice line for an item: who it comes from and what the vendor calls it. */
 export type WatchSource = { vendor: string; product: string }
 
-export type WatchItem = Pick<PriceMove, "id" | "name" | "recipeUnit" | "baseline" | "latest" | "move" | "volume30" | "impact30"> & {
+export type WatchItem = Pick<ShownMove, "id" | "name" | "recipeUnit" | "baseline" | "latest" | "move" | "boughtText" | "impact30"> & {
   source?: WatchSource | null
   research?: Research | null
 }
@@ -66,7 +66,7 @@ export type PriceWatch = { up: WatchItem[]; down: WatchItem[] }
  * at least `MIN_MOVE` and worth at least `MIN_DOLLARS` a month. Biggest
  * dollars first on both sides.
  */
-export function pickPriceWatch(moves: Iterable<PriceMove>): PriceWatch {
+export function pickPriceWatch(moves: Iterable<ShownMove>): PriceWatch {
   const up: WatchItem[] = []
   const down: WatchItem[] = []
   for (const m of moves) {
@@ -86,7 +86,7 @@ export function pickPriceWatch(moves: Iterable<PriceMove>): PriceWatch {
 const count = (n: number) => Math.round(n).toLocaleString("en-US")
 /** "$241", whole dollars. */
 export const dollars = (n: number) => `$${count(Math.abs(n))}`
-/** A price per recipe unit: cents need a third digit ("$0.346"), dollars do not ("$3.56"). */
+/** A price for one: cents need a third digit ("$0.346"), dollars do not ("$3.56"). */
 export function unitPrice(n: number): string {
   return `$${n.toFixed(Math.abs(n) < 1 ? 3 : 2)}`
 }
@@ -120,7 +120,7 @@ const moveLine = (m: WatchItem) => `${unitPrice(m.baseline)} → ${unitPrice(m.l
 
 /** What to say on the call, from the item's own figures. */
 export function whatToSay(m: WatchItem): string {
-  return `"We bought ${count(m.volume30)} ${m.recipeUnit} of ${m.name} in the last 30 days. It went from ${unitPrice(m.baseline)} to ${unitPrice(m.latest)} per ${m.recipeUnit}, about ${dollars(m.impact30)} more a month. Can you hold us at ${unitPrice(m.baseline)}?"`
+  return `"We bought ${m.boughtText} of ${m.name} in the last 30 days. It went from ${unitPrice(m.baseline)} to ${unitPrice(m.latest)} per ${m.recipeUnit}, about ${dollars(m.impact30)} more a month. Can you hold us at ${unitPrice(m.baseline)}?"`
 }
 
 /** "Sysco · ROLL POTATO 3.5": who it comes from and what they call it, when the newest invoice line is known. */

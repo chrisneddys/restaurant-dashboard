@@ -113,6 +113,27 @@ describe("loadStoreDraft · the account boundary", () => {
   })
 })
 
+describe("loadStoreDraft · said in the owner's units", () => {
+  it("orders a drink kept in ml by the case of bottles, and by the bottle with no case size", async () => {
+    const coke = (recipeUnitsPerCase: number | null) =>
+      h.answers.set("canonicalIngredient.findMany", () => [
+        { id: "ci_coke", name: "Coke Mexican", recipeUnit: "ml", costPerRecipeUnit: 0.003, caseUnit: "CS", recipeUnitsPerCase, innerPackUnit: null, innerPacksPerCase: null },
+      ])
+    h.loadContext.mockResolvedValue({ sales: [], lastCountByIngredient: new Map([["ci_coke", { qtyInRecipeUnit: 1000, countedAt: NEWEST }]]) as Base })
+    h.rate.mockImplementation(() => ({ ratePerDay: 5000 }))
+    coke(12000)
+    const byCase = (await loadStoreDraft("acct_ours", "store_a", 4)).vendors[0].rows[0]
+    expect(byCase).toMatchObject({ onHand: "2 bottles", perDay: "10 bottles", caseNote: "1 case = 24 bottles", unit: "bottles", eachDollars: 36 })
+    expect(byCase.orderQty).toBe(byCase.cases! * 24)
+    coke(null)
+    const loose = (await loadStoreDraft("acct_ours", "store_a", 7)).vendors[0].rows[0]
+    expect(loose.eachDollars).toBeCloseTo(1.5)
+    expect(loose.order).toBe(`${loose.orderQty} bottles`)
+    expect(Number.isInteger(loose.orderQty)).toBe(true)
+    expect(loose.dollars).toBeCloseTo(loose.orderQty * 1.5)
+  })
+})
+
 describe("loadStoreDraft · what the shelf views read", () => {
   it("says which count each item starts from, whether or not anything uses it", async () => {
     const d = await loadStoreDraft("acct_ours", "store_a", 4)

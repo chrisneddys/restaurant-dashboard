@@ -16,6 +16,8 @@ import {
   loadIngredientsModifiers,
   loadIngredientsMoves,
 } from "@/lib/counter/adapters/ingredients-reads"
+import { loadShownUnits, type UnitOf } from "@/lib/counter/adapters/shown-units"
+import { moveInShownUnit } from "@/lib/counter/shown-unit"
 import { ingredientsPlainOf, type IngredientsPlain, type SpendCell } from "@/lib/counter/ingredients-plain"
 import type { FigureProps, QueueItem, Row } from "@/components/counter"
 
@@ -253,6 +255,8 @@ interface IngredientData {
   moves: PriceMove[]
   /** Invoice-line money by day, store, vendor and group, the last 12 weeks. */
   spend: SpendCell[]
+  /** Picks the unit an ingredient is shown in. */
+  unitOf: UnitOf
   recipeCount: number
   /** The business day the price-move windows are anchored on. */
   day: Date
@@ -289,7 +293,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
-  const [catalogueCounts, main, modifiers, moves] = await Promise.all([
+  const [catalogueCounts, main, modifiers, moves, unitOf] = await Promise.all([
     /*
      * THREE COUNTS OVER ONE TABLE, asked once.
      *
@@ -314,6 +318,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
     // The move column — the one definition every page that prints a price
     // move reads. Store-scoped when the page is.
     loadIngredientsMoves({ accountId, storeIds: storeId ? storeIds : null, today }),
+    loadShownUnits(accountId),
   ])
   const { lineCounts, catalogue, spendRows, unmatched, orphanRows, categories } = main
   const priceMoves = { moves }
@@ -356,6 +361,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
       matched: r.matched,
       spend: r.spend,
     })),
+    unitOf,
     recipeCount: catalogueCounts[0]?.recipes ?? 0,
     day,
     unmatched: unmatched.map((u) => ({
@@ -746,7 +752,7 @@ function plainOf(d: IngredientData): IngredientsPlain {
     total: d.total,
     costed: d.costedCount,
     recipes: d.recipeCount,
-    moves: d.moves,
+    moves: d.moves.map((m) => moveInShownUnit(m, d.unitOf(m))),
     spend: d.spend,
     pantry: d.catalogue.map((c) => ({
       id: c.id,
@@ -754,7 +760,7 @@ function plainOf(d: IngredientData): IngredientsPlain {
       category: c.category,
       recipes: c.recipes,
       cost: c.cost,
-      recipeUnit: c.recipeUnit,
+      shown: c.recipeUnit ? d.unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit }) : null,
     })),
     unmatched: {
       lines: d.unmatched.reduce((t, u) => t + u.n, 0),

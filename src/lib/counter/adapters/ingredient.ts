@@ -17,6 +17,7 @@ import {
   convertDelivered,
   sumDeliveries,
   type IngredientPack,
+  convertQty,
 } from "@/lib/inventory/usage-math"
 import {
   count,
@@ -27,6 +28,9 @@ import {
   titleCase,
   unitCost,
 } from "@/lib/counter/format"
+import { num, qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { amountWords, priceSlash, priceWords } from "@/lib/counter/shown-unit"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -169,6 +173,8 @@ interface Loaded {
   id: string
   name: string
   recipeUnit: string | null
+  /** The unit the page prints; null with no recipe unit. */
+  shown: DisplayUnit | null
   category: string | null
   costNow: number | null
   costSource: string | null
@@ -206,7 +212,7 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
 
   const storeIdsP = getScopedStores(accountId, storeId ?? null).then((stores) => stores.map((s) => s.id))
 
-  const [ing, catalog, figures, sold, counts] = await Promise.all([
+  const [ing, catalog, figures, sold, counts, unitOf] = await Promise.all([
     readIngredientRow(accountId, ingredientId),
     loadIngredientCatalog(accountId, ingredientId, today),
     storeIdsP.then((storeIds) =>
@@ -222,6 +228,7 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
     // Sold volume per recipe, over the reader's range.
     storeIdsP.then((storeIds) => loadIngredientSold({ accountId, ingredientId, storeIds, startDate, endDate })),
     loadIngredientCounts(accountId, ingredientId),
+    loadShownUnits(accountId),
   ])
   if (!ing) return null
 
@@ -232,6 +239,7 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
     id: ing.id,
     name: ing.name,
     recipeUnit: ing.recipeUnit,
+    shown: ing.recipeUnit ? unitOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit }) : null,
     category: ing.category,
     costNow: ing.costPerRecipeUnit,
     costSource: ing.costSource,
@@ -354,6 +362,23 @@ const EXCLUSIVE: RegExp[][] = [
   [/\bfrozen\b|\bfrz\b/i, /\bfresh\b/i],
 ]
 
+/** "500 ml", "4.5 lb", "20 good leaves": what one shown unit holds. */
+const sizeWords = (per: number, recipeUnit: string): string =>
+  recipeUnit.toLowerCase() === "leaf" ? `${num(per)} good leaves` : `${num(per)} ${recipeUnit.toLowerCase()}`
+
+/**
+ * A recipe line's amount. A line that uses whole shown units says so ("1
+ * bottle"); a smaller measure stays the recipe's own ("2.5 fl oz").
+ */
+function useWords(u: UseRow, d: Loaded): string {
+  const raw = `${u.quantity} ${u.unit.toLowerCase()}`
+  if (!d.shown || d.shown.per === 1 || !d.recipeUnit) return raw
+  const inRecipeUnit = convertQty(u.quantity, u.unit, d.recipeUnit)
+  if (inRecipeUnit === null) return raw
+  const n = inRecipeUnit / d.shown.per
+  return n >= 1 && Math.abs(n - Math.round(n)) < 0.01 ? qtyWords(Math.round(n), d.shown) : raw
+}
+
 /* -- sections --------------------------------------------------------- */
 
 /**
@@ -376,7 +401,9 @@ function headOf(d: Loaded): IngredientHead {
     value:
       d.costNow === null
         ? "—"
-        : `${unitCost(d.costNow)} / ${(d.recipeUnit ?? "unit").toLowerCase()}`,
+        : d.shown
+          ? priceSlash(d.costNow, d.shown)
+          : `${unitCost(d.costNow)} / unit`,
     delta: d.move === null ? "no prior" : `${moveText(d.move)} vs ${count(HISTORY_DAYS)}-day median`,
     // A price RISE is the bad one — this is what the restaurant pays.
     deltaTone: d.move === null ? "is-flat" : d.move > FLAT_PCT ? "is-down" : "is-flat",
@@ -396,7 +423,11 @@ function headOf(d: Loaded): IngredientHead {
   return {
     title: titleCase(d.name),
     sub:
-      `Canonical ingredient · recipe unit: ${(d.recipeUnit ?? "not set").toLowerCase()}` +
+      (d.shown === null
+        ? "No unit set yet"
+        : d.shown.per === 1
+          ? `Tracked in ${d.shown.noun}`
+          : `Tracked in ${d.shown.noun} · one ${d.shown.one} is ${sizeWords(d.shown.per, d.recipeUnit!)}`) +
       (d.category ? ` · ${d.category}` : ""),
     cells: [
       priceCell,
@@ -607,7 +638,7 @@ function usedInOf(d: Loaded): IngredientUsedIn {
       href: `/dashboard/recipes/${u.recipeId}`,
       cells: {
         recipe: u.recipe,
-        qty: `${u.quantity} ${u.unit.toLowerCase()}`,
+        qty: useWords(u, d),
         cost: u.lineCost === null ? { v: "—", cls: "hot" } : unitCost(u.lineCost),
         sold: u.sold === 0 ? { v: "none", cls: "hot" } : count(u.sold),
         move: moveCell(u),
@@ -617,7 +648,7 @@ function usedInOf(d: Loaded): IngredientUsedIn {
       key: u.recipeId,
       href: `/dashboard/recipes/${u.recipeId}`,
       title: u.recipe,
-      detail: `${u.quantity} ${u.unit.toLowerCase()} · ${u.sold === 0 ? "none sold" : `${count(u.sold)} sold`}`,
+      detail: `${useWords(u, d)} · ${u.sold === 0 ? "none sold" : `${count(u.sold)} sold`}`,
       value: u.lineCost === null ? "—" : unitCost(u.lineCost),
     })),
     meta:
@@ -677,6 +708,8 @@ function usedInOf(d: Loaded): IngredientUsedIn {
  */
 function deliveriesOf(d: Loaded): IngredientDeliveries {
   const unit = d.recipeUnit
+  /** What the column and the note call it: "bottles", never the recipe's ml. */
+  const said = d.shown?.noun ?? unit?.toLowerCase() ?? ""
   const lines = d.deliveries
   const converted = lines.map((l) =>
     unit === null ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, d.pack),
@@ -700,7 +733,7 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
   const allDropped = lines.length > 0 && dropped === lines.length
 
   const qtyText = (i: number) =>
-    converted[i] === null ? null : `${count(converted[i])} ${(unit ?? "").toLowerCase()}`
+    converted[i] === null || d.shown === null ? null : amountWords(converted[i], d.shown)
   const billed = (l: DeliveryLineRow) => `${count(l.quantity)} ${(l.unit ?? "").toLowerCase()}`.trim()
 
   return {
@@ -727,7 +760,7 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
       detail: `${l.vendor} · ${billed(l)}`,
       value: qtyText(i) ?? "—",
     })),
-    unit,
+    unit: d.shown?.noun ?? null,
     meta:
       sinceLast === null
         ? `never delivered`
@@ -754,16 +787,16 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
             : allDropped
               ? `${plural(lines.length, "delivery", "deliveries")}. ` +
                 `${pluralWord(lines.length, "It is not", "None of them is")} billed in a ` +
-                `unit that converts to ${unit.toLowerCase()}, so there is no total under this ` +
+                `unit that converts to ${said}, so there is no total under this ` +
                 `list — ` +
                 `only the lines themselves.`
-              : `${plural(lines.length, "delivery", "deliveries")}, ${count(total)} ` +
-                `${unit.toLowerCase()} in total` +
+              : `${plural(lines.length, "delivery", "deliveries")}, ` +
+                `${amountWords(total ?? 0, d.shown!)} in total` +
                 (dropped === 0
-                  ? `. Every line on the list converted to ${unit.toLowerCase()}.`
+                  ? `. Every line on the list converted to ${said}.`
                   : `. ${count(dropped)} of these ${count(lines.length)} lines ` +
                     `${pluralWord(dropped, "is", "are")} billed in a unit that will not ` +
-                    `convert to ${unit.toLowerCase()}, so ` +
+                    `convert to ${said}, so ` +
                     `${pluralWord(dropped, "it is", "they are")} left out of that figure — ` +
                     `what actually arrived is understated by an unknown amount.`)) +
           (credits === 0
@@ -861,6 +894,13 @@ function costOf(d: Loaded): IngredientCost {
     costLocked: d.costLocked,
     meta: d.costLocked ? "locked" : (d.costSource ?? "not set"),
     note:
+      // The form edits the stored figure, which recipes multiply by, so it
+      // stays in their unit; this says what that is in the page's own.
+      (d.shown && d.shown.per !== 1 && d.costNow !== null
+        ? `This box is the price of 1 ${d.recipeUnit!.toLowerCase()}, because recipes measure it that way. ` +
+          `One ${d.shown.one} is ${sizeWords(d.shown.per, d.recipeUnit!)}, so it comes to ${priceWords(d.costNow, d.shown)}. `
+        : "") +
+      (
       d.costSource === "manual"
         ? `This cost was typed, not derived. ${
             d.costLocked
@@ -872,7 +912,7 @@ function costOf(d: Loaded): IngredientCost {
             `A price here fixes all of them at once.`
           : `Derived from invoice lines. Correct it here when the pack size was misread — ` +
             `a case price stored as a unit price multiplies straight through into COGS. ` +
-            `Lock it to stop the next sync from putting the bad figure back.`,
+            `Lock it to stop the next sync from putting the bad figure back.`),
   }
 }
 

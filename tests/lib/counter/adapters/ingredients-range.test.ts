@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { $queryRaw: vi.fn() },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, $queryRaw: vi.fn() },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 // The price move is `@/lib/counter/price-move`'s, tested on its own; this

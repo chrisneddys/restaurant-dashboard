@@ -193,6 +193,7 @@ describe("getIngredientPrices", () => {
     const rows = await getIngredientPrices.execute(
       { query: "beef", limit: 10 },
       ctxWith({
+        countItem: { findMany: vi.fn(async () => []) },
         canonicalIngredient: {
           findMany: vi.fn(async () => [
             { id: "c1", name: "Ground beef", defaultUnit: "lb", recipeUnit: null, costPerRecipeUnit: 4.2, costSource: "invoice" },

@@ -449,8 +449,10 @@ export const INVENTORY_TTL = 10 * 60
  *    (`since`), a store's week what the move sheet places a move by (`plan`,
  *    `endLabel`), a question the week it was asked about (`weekId`), the bar
  *    a moved-out share.
+ * 5: the owner's units (2026-12-22): the same figures said in bottles, heads,
+ *    bags and boxes, and To order's quantities in them too.
  */
-export const INVENTORY_BOARD_SHAPE = 4
+export const INVENTORY_BOARD_SHAPE = 5
 
 /** A saved board's Redis key (before the environment namespace `cached` adds). */
 export const savedBoardKey = (board: string, accountId: string, version: string) =>

@@ -1,6 +1,8 @@
 import { count, money, pct, unitCost } from "@/lib/counter/format"
 import { COST_SPIKE_THRESHOLD } from "@/lib/invoice-line-shape"
 import { loadPriceMoves, VOLUME_DAYS } from "@/lib/counter/price-move"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { moveInShownUnit } from "@/lib/counter/shown-unit"
 import { counterToday } from "@/lib/counter/today"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -77,6 +79,7 @@ interface Delivery {
 interface Mover {
   id: string
   name: string
+  /** What one is: "bottle", "lb". */
   unit: string
   recipes: number
   /** The trailing median — `PriceMove.baseline`. */
@@ -86,8 +89,8 @@ interface Mover {
   latestAt: Date
   /** A fraction. */
   move: number
-  /** Recipe units bought in the last 30 days. */
-  volume: number
+  /** Bought in the last 30 days, worded: "240 bottles". */
+  bought: string
   costs: number
   deliveries: number
   packVaries: boolean
@@ -117,13 +120,12 @@ export async function loadPrices(
   accountId: string,
   opts: { asOf?: Date; storeIds?: string[] | null } = {},
 ): Promise<PriceData> {
-  const set = await loadPriceMoves({
-    accountId,
-    storeIds: opts.storeIds,
-    asOf: opts.asOf ?? counterToday(),
-  })
+  const [set, unitOf] = await Promise.all([
+    loadPriceMoves({ accountId, storeIds: opts.storeIds, asOf: opts.asOf ?? counterToday() }),
+    loadShownUnits(accountId),
+  ])
 
-  const movers: Mover[] = [...set.moves.values()].map((m) => ({
+  const movers: Mover[] = [...set.moves.values()].map((raw) => moveInShownUnit(raw, unitOf(raw))).map((m) => ({
     id: m.id,
     name: m.name,
     unit: m.recipeUnit,
@@ -132,7 +134,7 @@ export async function loadPrices(
     latest: m.latest,
     latestAt: m.latestAt,
     move: m.move,
-    volume: m.volume30,
+    bought: m.boughtText,
     costs: m.impact30,
     deliveries: m.readings.length,
     packVaries: m.packVaries,
@@ -233,7 +235,7 @@ function chartOf(d: PriceData): PriceChart {
       h: 158,
       labels: weeks.map((w) => w.slice(5)),
       legend: true,
-      alt: "Price per recipe unit by week, for the three ingredients whose moves cost the most",
+      alt: "Price by week, for the three ingredients whose moves cost the most",
       series: drawn.map((m, i) => {
         const byWeek = new Map<string, number[]>()
         for (const h of m.history) {
@@ -243,8 +245,8 @@ function chartOf(d: PriceData): PriceChart {
         // `null` is a gap: a week with no delivery is not a price of zero.
         const raw = weeks.map((w) => median(byWeek.get(w) ?? []) ?? null)
         // Indexed to the first week that has a price. Three ingredients priced
-        // in $/lb, $/each and $/ml share no axis — plotted raw, the one in
-        // millilitres is a flat line on the floor and the step this chart
+        // in $/lb, $/bun and $/bottle share no axis — plotted raw, the
+        // cheapest is a flat line on the floor and the step this chart
         // exists to show is invisible. An index compares shape, which is the
         // only thing comparable across units.
         const first = raw.find((v) => v !== null) ?? null
@@ -261,7 +263,7 @@ function chartOf(d: PriceData): PriceChart {
     },
     meta: `${count(CHART_WEEKS)} weeks · each indexed to 100 at its first delivery`,
     note:
-      `Indexed to 100, because these are priced per pound, per each and per millilitre and ` +
+      `Indexed to 100, because these are priced per pound, per bottle and per bag and ` +
       `share no axis. A week with no delivery is a gap, not a zero. The step in the fry line ` +
       `is the ` +
       `reason this page compares the latest price against a trailing median rather than ` +
@@ -292,7 +294,7 @@ function moversOf(d: PriceData): PriceMovers {
         median: unitCost(m.median),
         latest: unitCost(m.latest),
         move: pct(m.move),
-        volume: `${count(Math.round(m.volume))} ${m.unit}`,
+        volume: m.bought,
         costs: m.costs > 0 ? { v: money(m.costs), cls: "hot" } : money(m.costs),
         recipes: m.recipes === 0 ? "none" : count(m.recipes),
       },
@@ -306,7 +308,7 @@ function moversOf(d: PriceData): PriceMovers {
     phoneRows: shown.slice(0, 6).map((m) => ({
       key: m.id,
       title: m.name,
-      detail: `${unitCost(m.median)} → ${unitCost(m.latest)} · ${count(Math.round(m.volume))} ${m.unit}`,
+      detail: `${unitCost(m.median)} → ${unitCost(m.latest)} · ${m.bought}`,
       value: money(m.costs),
       note: pct(m.move),
       tone: m.costs > 0 ? "down" : "up",
@@ -322,7 +324,7 @@ function moversOf(d: PriceData): PriceMovers {
         const beef = d.movers.find((m) => m.name.includes("ground beef"))
         return beef
           ? `${pct(beef.move)} and costs ${money(beef.costs)}, because it is ` +
-              `${count(Math.round(beef.volume))} ${beef.unit}`
+              beef.bought
           : "less but on far more volume"
       })()}. A percentage ranking puts those the other way round and buries the one that ` +
       `matters. A name in red carries more than one pack shape for a single SKU, which is ` +

@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findMany: vi.fn(), findFirst: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
@@ -249,7 +250,7 @@ describe("the same ingredient gets the same move on every page", () => {
     const beef = d.movers.find((m) => m.id === "ci_beef")!
     expect(beef.move).toBeCloseTo(0.37)
     // One case bought in the last 30 days = 160 oz, $0.04625/oz dearer.
-    expect(beef.volume).toBeCloseTo(160)
+    expect(beef.bought).toBe("160 oz")
     expect(beef.costs).toBeCloseTo(7.4)
     const s = await getPriceSections(ACCOUNT)
     if (!hasData(s.movers)) throw new Error("movers did not load")

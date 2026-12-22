@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findFirst: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
     recipeIngredient: { findMany: vi.fn() },
@@ -232,8 +233,8 @@ describe("ingredient detail · saved reads", () => {
     redisState.client = redis
     await render(null)
     const keys = redis.saved()
-    // row, catalog, figures, sold, count lines
-    expect(keys).toHaveLength(5)
+    // row, catalog, figures, sold, count lines, count layers (the unit shown)
+    expect(keys).toHaveLength(6)
     for (const k of keys) expect(k).toContain("acct_ours")
     const figures = keys.find((k) => k.includes("ingredient-figures:v1"))!
     expect(figures).toContain("s=all")
@@ -244,7 +245,7 @@ describe("ingredient detail · saved reads", () => {
     await render("store_a")
     // A store's figures and sold volume are their own; the row, catalog and
     // count lines are account-wide and shared.
-    expect(redis.saved()).toHaveLength(7)
+    expect(redis.saved()).toHaveLength(8)
     expect(redis.saved().filter((k) => k.includes("ingredient-sold:v1") && k.includes("s=[store_a]"))).toHaveLength(1)
   })
 

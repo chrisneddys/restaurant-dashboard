@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma"
 import { shortStoreName } from "@/lib/checks/names"
 import { money, plural } from "@/lib/counter/format"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { priceWords } from "@/lib/counter/shown-unit"
 import { invoiceHref, itemHref, orderHref, personHref, vendorHref } from "@/lib/counter/links"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 
@@ -33,7 +35,7 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
   // A ticket is looked up by its printed code, which always carries a digit or is all capitals and digits.
   const ticket = q.length >= 4 && /\d/.test(q) && /^[\w-]+$/.test(q)
 
-  const [vendors, invoices, items, people, orders] = await Promise.all([
+  const [vendors, invoices, items, people, orders, unitOf] = await Promise.all([
     prisma.invoice.groupBy({
       by: ["vendorName"],
       where: { accountId, vendorName: has, status: { not: "REJECTED" } },
@@ -77,6 +79,7 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
           take: ROWS,
         })
       : [],
+    loadShownUnits(accountId),
   ])
 
   // One vendor is written several ways; its page is found by the folded name.
@@ -129,7 +132,7 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
         key: `item:${i.id}`,
         title: i.name,
         sub: i.category ?? "Ingredient",
-        end: i.costPerRecipeUnit !== null && i.recipeUnit ? `${money(i.costPerRecipeUnit, { cents: true })} per ${i.recipeUnit}` : "No price yet",
+        end: i.costPerRecipeUnit !== null && i.recipeUnit ? priceWords(i.costPerRecipeUnit, unitOf({ id: i.id, name: i.name, recipeUnit: i.recipeUnit })) : "No price yet",
         href: itemHref(i.id),
       })),
     },

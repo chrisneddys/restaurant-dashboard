@@ -7,6 +7,8 @@ import {
   movePctOf,
   type PriceMove,
 } from "@/lib/counter/price-move"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { moveInShownUnit } from "@/lib/counter/shown-unit"
 import { counterToday } from "@/lib/counter/today"
 import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
 import type { AdjustmentTotals } from "@/lib/counter/waste-reasons"
@@ -1357,11 +1359,14 @@ function loadEverything(input: CogsSectionsInput) {
   // Store-scoped on the store route; every account invoice on the group one.
   const movedP = classify(
     () =>
-      loadPriceMoves({
-        accountId,
-        storeIds: storeId ? [storeId] : null,
-        asOf: counterToday(),
-      }).then((set) => [...set.moves.values()]),
+      Promise.all([
+        loadPriceMoves({
+          accountId,
+          storeIds: storeId ? [storeId] : null,
+          asOf: counterToday(),
+        }),
+        loadShownUnits(accountId),
+      ]).then(([set, unitOf]) => [...set.moves.values()].map((m) => moveInShownUnit(m, unitOf(m)))),
     { retryAction: "retryMoved" },
   )
 
