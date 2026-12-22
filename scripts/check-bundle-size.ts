@@ -107,7 +107,10 @@ const BUDGETS: BudgetRule[] = [
     // in a Fold (opened on this page) and add an `editing` branch, +1.5 KB to
     // 684.2. The plain answer itself is loaded on its own and never on this
     // page. Pure UI, no new dependency.
-    uncompressedBytes: 710_000,
+    // 710 -> 684 KB on 2026-12-22 (#421): the toast library left the shell in
+    // #428 and took ~25 KB off every phone page. /m/recipes/[id]/edit, the
+    // heaviest, is 678.5 KB; this keeps ~5 KB of room so the saving stays.
+    uncompressedBytes: 684_000,
   },
   {
     label: "dashboard chat (AI SDK)",
