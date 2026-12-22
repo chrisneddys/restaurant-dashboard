@@ -15,6 +15,8 @@ import { describe, it, expect, vi } from "vitest"
 vi.mock("@/lib/chat/owner-scope", () => ({
   assertOwnerOwnsStores: vi.fn(async (_a: string, req: string[] | null) => req ?? ["s1", "s2"]),
 }))
+// The tools read through `ctx.prisma`; the app's own client is only imported.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 vi.mock("@/lib/chat/embeddings", () => ({
   embed: vi.fn(async () => [0.1, 0.2]),
   toVectorLiteral: (v: number[]) => `[${v.join(",")}]`,
