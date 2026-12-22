@@ -51,4 +51,11 @@ describe("IntentLink", () => {
     rerender(<IntentLink warm href="/d">D</IntentLink>)
     expect(queryByText("A")).toBeNull()
   })
+
+  it("leaves no timer running once every warm link has gone", () => {
+    const { unmount } = render(<IntentLink warm href="/a">A</IntentLink>)
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

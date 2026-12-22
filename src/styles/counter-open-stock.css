@@ -70,7 +70,9 @@ a.stk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .stk-weeks__in { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 88px); align-items: end; gap: 10px; height: 190px; margin: 0; padding: 0; list-style: none }
 .stk-weeks__in li { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; height: 100%; min-width: 0; text-align: center; font-size: var(--t-cap); color: var(--ink-3); font-variant-numeric: tabular-nums }
 .stk-weeks__in b { font-weight: 600; color: var(--ink-2) }
-.stk-weeks__in i { flex: 0 1 auto; border-radius: 10px 10px 3px 3px; background: var(--good); opacity: .5; transform-origin: bottom; animation: ct-bar-grow calc(var(--ct-dur-rise) * 2) var(--ct-ease) backwards; animation-delay: calc(var(--i, 0) * var(--ct-dur-step)) }
+.stk-weeks__in li::before { content: ""; flex: calc(100 - var(--h, 0)) 0 0 }
+.stk-weeks__in li > :not(i) { flex: none }
+.stk-weeks__in i { flex: var(--h, 0) 0 0; min-height: 3px; border-radius: 10px 10px 3px 3px; background: var(--good); opacity: .5; transform-origin: bottom; animation: ct-bar-grow calc(var(--ct-dur-rise) * 2) var(--ct-ease) backwards; animation-delay: calc(var(--i, 0) * var(--ct-dur-step)) }
 
 /* ---- Each vendor's own line ---- */
 .stk-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 26px 36px }

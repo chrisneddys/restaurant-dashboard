@@ -162,7 +162,9 @@ describe("shared blocks", () => {
       />,
     )
     const bars = [...container.querySelectorAll<HTMLElement>(".cu-weeks__bar")]
-    expect(bars.map((b) => b.style.height)).toEqual(["50%", "100%", "0px"])
+    // A share of the room beside its labels, never a % height, which squeezed tall bars to one size.
+    expect(bars.map((b) => b.closest("button")!.style.getPropertyValue("--h"))).toEqual(["50", "100", "0"])
+    expect(bars.map((b) => b.style.height)).toEqual(["", "", ""])
     expect(bars[1].classList.contains("is-part")).toBe(true)
     expect(screen.getByRole("button", { name: "b" }).getAttribute("aria-pressed")).toBe("true")
     fireEvent.click(screen.getByRole("button", { name: "a" }))

@@ -260,7 +260,9 @@ a.cu-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cu-weeks__bars button{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:4px;height:100%;font:inherit;color:inherit;border-radius:var(--r-sm);min-width:0}
 .cu-weeks__bars button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cu-weeks__top-n{font-size:var(--t-cap);font-weight:600;text-align:center;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:clip}
-.cu-weeks__bar{background:var(--good);border-radius:3px 3px 0 0;opacity:.45;min-height:3px}
+.cu-weeks__bars button::before{content:"";flex:calc(100 - var(--h,0)) 0 0}
+.cu-weeks__bars button>:not(.cu-weeks__bar){flex:none}
+.cu-weeks__bar{flex:var(--h,0) 0 0;box-sizing:border-box;background:var(--good);border-radius:3px 3px 0 0;opacity:.45;min-height:3px}
 .cu-weeks__bars button[aria-pressed="true"] .cu-weeks__bar{opacity:1}
 .cu-weeks__bars button[aria-pressed="true"] .cu-weeks__top-n{color:var(--ink)}
 .cu-weeks__lbl{font-size:var(--t-cap);color:var(--ink-3);text-align:center;border-top:1px solid var(--line);padding-top:4px}

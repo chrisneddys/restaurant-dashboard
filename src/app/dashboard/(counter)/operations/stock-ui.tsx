@@ -137,9 +137,10 @@ export function WeekColumns({ title, bars, label }: { title: string; bars: Array
       <figcaption className="cu-weeks__title">{title}</figcaption>
       <ol className="stk-weeks__in">
         {bars.map((b, i) => (
-          <li key={b.label}>
+          // `--h`: the bar's share of the room its two labels leave, as in `WeekBars`.
+          <li key={b.label} style={{ "--h": Math.max(2, (b.value / max) * 100) } as CSSProperties}>
             <b>{b.top}</b>
-            <i style={{ height: `${Math.max(2, (b.value / max) * 100)}%`, "--i": i } as CSSProperties} />
+            <i style={{ "--i": i } as CSSProperties} />
             <span>{b.label}</span>
           </li>
         ))}

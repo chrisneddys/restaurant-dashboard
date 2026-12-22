@@ -36,6 +36,7 @@ function next(delay: number) {
   if (timer !== null || waiting.size === 0) return
   timer = setTimeout(() => {
     timer = null
+    if (waiting.size === 0) return
     if (document.hidden) {
       document.addEventListener("visibilitychange", () => next(SETTLE_MS), { once: true })
       return
@@ -58,5 +59,10 @@ export function warmLater(fetchIt: () => void): () => void {
   next(SETTLE_MS)
   return () => {
     waiting.delete(fetchIt)
+    // Nothing left to fetch: stop the clock rather than let it fire for no one.
+    if (waiting.size === 0 && timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
   }
 }
