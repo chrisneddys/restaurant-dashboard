@@ -6,14 +6,14 @@
  * Two facts shape everything here:
  *
  *  1. The repository is PUBLIC. An error message can hold a crew name, a
- *     vendor, an invoice total or a store's checks link. `publicText` works
- *     from an allow-list: words, numbers and quoted values it does not know
- *     are replaced. The untouched text stays in the database, and the issue
- *     names the row so an agent can read it there.
- *  2. An issue is read by an agent that can merge code, and the browser error
- *     endpoint takes reports from signed-out phones. So a signed-out report
- *     contributes no free text at all: only a page from a fixed list and a
- *     message when it is one of the shapes browsers themselves produce.
+ *     vendor, an invoice total or a store's checks link, in any spelling. So
+ *     no message is ever cleaned up and published: `publicText` says which
+ *     known phrase it contains, or that it is withheld. The original stays in
+ *     the database, and the issue names the row so an agent can read it there.
+ *  2. An issue is read by an agent that can merge code, and strangers can make
+ *     the site log an error of their choosing (a broken request, a made-up
+ *     browser report). Fixed phrases leave them no words to choose, and keep
+ *     them from making one fault look like hundreds.
  *
  * Pure, and imports only Node built-ins.
  */
@@ -60,68 +60,108 @@ export const LIVE_ERROR_WINDOW_MS = 48 * 3600_000
 
 /* ── making text safe to publish ──────────────────────────────────────── */
 
-const KNOWN_WORDS = new Set(
+/** Stands in for every message no phrase below recognises. */
+export const WITHHELD = "(its message is not one known to be safe to publish; read the full record)"
+
+const NAME = "[A-Za-z_$][\\w$]{0,39}"
+const DOTTED = `${NAME}(?:\\.${NAME}){0,4}`
+
+/**
+ * What an error may say in public: these phrases, each with at most a name
+ * from our own code or schema in it. A pattern that captures must capture only
+ * such a name. `null` text means "the match itself".
+ *
+ * Anchored patterns are ones a message made of someone's input could contain.
+ * Order matters: the first match speaks.
+ */
+const PHRASES: ReadonlyArray<readonly [RegExp, string | null]> = [
+  // Parsers quote the text they choked on, so they go first and say nothing of it.
+  [/is not valid JSON|in JSON at position|end of JSON input|^Unexpected (?:token|non-whitespace|number|string)/i, "Something that should have been JSON was not"],
+  // The browser and React.
+  [new RegExp(`^(?:TypeError: )?Cannot (?:read|set) propert(?:y|ies) of (?:null|undefined)(?: \\((?:reading|setting) '${NAME}'\\))?$`), null],
+  [new RegExp(`^(?:[A-Z][A-Za-z]{1,19}Error: )?${DOTTED} is not (?:a function|defined|an object|iterable|a constructor)$`), null],
+  [new RegExp(`^\\{imported module [\\w./\\[\\]()-]{1,120}\\}\\.${NAME} is not a function$`), null],
+  [new RegExp(`^Attempted to call ${NAME}\\(\\) from the server but ${NAME} is on the client`), null],
+  [new RegExp(`^Can't find variable: ${NAME}$`), null],
+  [/^Minified React error #\d{1,4}/, null],
+  [/^Hydration failed|did not match\. Server/, "The page the server sent did not match the one the browser drew"],
+  [/^Loading (?:CSS )?chunk \w{1,20} failed/i, "A piece of the page's code would not load"],
+  [/^Maximum call stack size exceeded|^Too much recursion/i, "Maximum call stack size exceeded"],
+  [/Maximum update depth exceeded/, "Maximum update depth exceeded"],
+  [/^(?:[\w' ]{1,40}: )?(?:Load failed|Failed to fetch|NetworkError\b.*|network error)$/i, "The connection dropped while loading"],
+  [/stream errored/i, "The connection dropped while the page was being sent"],
+  // The database: tables, columns and codes are ours; values never match.
+  [/Unique constraint failed/, "A record like that already exists (unique constraint)"],
+  [/duplicate key value/, "A record like that already exists (unique constraint)"],
+  [/Foreign key constraint/i, "A record it points at does not exist (foreign key)"],
+  [/The (?:table|column) `[\w.]{1,80}` does not exist/, null],
+  [/(?:relation|column) "[\w.]{1,80}" (?:of relation "\w{1,80}" )?does not exist/, null],
+  [/Argument `\w{1,40}` is missing/, null],
+  [/Unknown (?:argument|field) `\w{1,40}`/, null],
+  [/current transaction is aborted/, "current transaction is aborted"],
+  [/Transaction (?:already closed|API error)/, "The database transaction timed out or was already closed"],
+  [/canceling statement due to (?:statement timeout|lock timeout)/, null],
+  [/deadlock detected/, null],
+  [/No record was found|required but not found|No \w+ found/, "A record it needed was not found"],
+  // Services.
+  [/has been deprecated|model_not_found|model .{1,60} does not exist/, "The AI model it asked for is no longer available"],
+  [/Refresh Token has expired/i, "The sign-in to an outside service has expired"],
+  [/invalid_api_key|Incorrect API key/i, "An outside service refused our key"],
+  [/rate.?limit|too many requests/i, "An outside service said we are asking too often"],
+  [/insufficient_quota|exceeded your current quota/i, "An outside service says we are over our allowance"],
+  [/\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EPIPE|EAI_AGAIN|ETIMEDOUT|ENOENT|ENOSPC)\b/, null],
+  [/fetch failed/i, "A request to an outside service did not go through"],
+  [/timed? ?out|timeout/i, "It ran out of time"],
+  [/\baborted\b/i, "It was cut off partway"],
+  [/It started and never reported finishing/, null],
+]
+
+const HTTP = /(?:\b(?:status|answered|returned|HTTP|code|error|failed)[ :=(]{1,3})([45]\d\d)\b/i
+
+/** What `raw` may say in public, or `WITHHELD`. Built from known phrases, never by editing `raw`. */
+export function publicText(raw: string): string {
+  const text = raw.slice(0, 8000).trim()
+  const call = /Invalid `prisma\.((?:\w{1,40}\.)?\$?\w{1,40})\(\)` invocation/.exec(text)?.[1]
+  const http = HTTP.exec(text)?.[1]
+  let said: string | null = null
+  for (const [pattern, words] of PHRASES) {
+    const m = pattern.exec(text)
+    if (!m) continue
+    said = words ?? m[0].replace(/[`"]/g, "'")
+    break
+  }
+  const parts = [call && `Database call ${call} failed`, said, http && `status ${http}`].filter(Boolean)
+  return parts.length ? parts.join(": ") : WITHHELD
+}
+
+const LOG_WORDS = new Set(
   (
-    "A Access Account An Argument Array Bad Body Boolean Browser Bucket Can Cannot Check Chunk Client Column Connection " +
-    "Could Cron Data Database Date Element Email Empty Error Expected Expired Failed Failure Fetch Field File Forbidden " +
-    "Foreign Function Gateway Graph Hydration Image Internal Invalid Invoice It Job Key Limit Load Loading Maximum Method " +
-    "Minified Missing Model Module Mutation Network Neon No Node Not Null Number Object Only Operation Page Permission " +
-    "Prisma Promise Property Query Rate React Record Redis Refresh Rejected Rendered Request Response Resend Route Row " +
-    "Schema Script Section Server Service Session Something Store String Suspense Symbol Sync Syntax System Table Task " +
-    "Text That The There This Timed Timeout Token Too Transaction Type Unable Unauthorized Undefined Unexpected Unhandled " +
-    "Unique Unknown Unsupported Upload Value Vercel When While Worker Write Wrong You Harri Otter Next Get Create Update " +
-    "Delete Save Saving Read Raw Code Message Runtime Component Components Minute Seconds"
+    "a an and as at background bump by cached call could count create crew date delete deleted did does email error event " +
+    "extract failed failing fetch figure finish for from generation get give giving hold image in ingredient invoice is it " +
+    "job labor lookup matching message narration no not of on or order pdf persist photo photos previous prior query read " +
+    "record refresh refused report request response retry run save saved schedule secret send set some stamp start storage " +
+    "store sync task the to token turn unreadable up update upload user value version week with write"
   ).split(" "),
 )
-const KNOWN_CAPS = new Set(
-  ("API CSV DELETE ECONNREFUSED ECONNRESET EAI ENOENT ENOTFOUND EPIPE ETIMEDOUT GET HTTP HTTPS HTML JSON JWT NOT NULL OCR " +
-    "PATCH PDF POST PUT SQL TLS SSL URL UTC UUID XML").split(" "),
-)
-const IDENTIFIER = /^[A-Za-z_$][\w$]*(?:[.[\]()]+[\w$]*)*$/
-const GONE = "…"
 
-/** Postgres naming a table or column of ours: names from the schema, never values. */
-const MISSING_IN_DB = /^(?:relation|column|table|function|type) "?[\w.]{1,60}"?(?: of relation "\w{1,60}")? does not exist$/
-
-function keepQuoted(inner: string): boolean {
-  // A Postgres or Prisma error code.
-  if (/^(?:P\d{4}|[0-9A-Z]{5})$/.test(inner) && /\d/.test(inner) && /[A-Z]/.test(inner)) return true
-  if (inner.length > 60 || !IDENTIFIER.test(inner) || /\d{3,}/.test(inner)) return false
-  // "Maria" is an identifier too. A lone capitalised word has to be a known one.
-  return !/^[A-Z][a-z]+$/.test(inner) || KNOWN_WORDS.has(inner)
-}
-
-/** The line that says what went wrong. Prisma's first line only names the call; its last says why. */
-function tellingLine(raw: string): string {
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  if (lines.length === 0) return ""
-  const at = lines.findIndex((l) => l.includes("Invalid `prisma."))
-  return at >= 0 && at < lines.length - 1 ? `${lines[at]} ${lines[lines.length - 1]}` : lines[0]!
-}
-
-/** `raw`, with everything that could name a person, a vendor, an amount or a secret taken out. */
-export function publicText(raw: string, max = 200): string {
-  const text = tellingLine(raw.slice(0, 8000))
-    .replace(/\u001b\[[0-9;]*m|[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, "")
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[url]")
-    .replace(/[^\s@<>"'(]+@[^\s@<>"')]+/g, "[email]")
-    .replace(/`([^`]*)`/g, (whole, inner: string) => (MISSING_IN_DB.test(inner) ? inner.replace(/"/g, "'") : whole))
-    .replace(/"[^"]*"|“[^”]*”/g, `"${GONE}"`)
-    .replace(/(^|[\s([{=:,])(['`])([^'`]*)\2/g, (_, before: string, _q, inner: string) =>
-      `${before}'${keepQuoted(inner) ? inner : GONE}'`)
-    // An unclosed quote: everything after it was going to be the value.
-    .replace(/(^|\s)["“][^"”…]*$/, `$1"${GONE}"`)
-    .replace(/\b(?=[\w+/=-]*\d)[\w+/=-]{12,}|\b[\w+/=-]{40,}/g, "[id]")
-    .replace(/\$\s?\d[\d,.]*/g, "$#")
-    .replace(/(React error #\d+)|(?<![\w#])\+?\d[\d,.:/-]*(?!\w)/g, (m, react?: string) =>
-      react ?? (/^[45]\d\d$/.test(m) ? m : "#"))
-    .replace(/(?<![\w.$])[A-Z][a-z]+(?![\w$])/g, (w) => (KNOWN_WORDS.has(w) ? w : GONE))
-    .replace(/(?<![\w.$])[A-Z]{3,}(?![\w$])/g, (w) => (KNOWN_CAPS.has(w) ? w : GONE))
-    .replace(/[<>`@|]/g, "")
-    .replace(/…(?:\s+…)+/g, GONE)
-    .replace(/\s+/g, " ")
-    .trim()
-  return text.length > max ? `${text.slice(0, max - 1)}${GONE}` : text || "(no message)"
+/**
+ * The fixed words a log line starts with. A template's values come right after
+ * them (`Failed to save invoice ${number}`), so this stops at the first word
+ * it does not know. That also keeps one fault to one name.
+ */
+export function publicTag(tag: string): string {
+  const scope = /^\[([a-z][\w./-]{0,29}(?: [a-z]{1,12}(?=[ \]])){0,2})/.exec(tag)?.[1]
+  const rest = (scope ? tag.slice(tag.indexOf("]") + 1) : tag).trim().split(/\s+/)
+  const words: string[] = []
+  for (const [i, w] of rest.entries()) {
+    const bare = w.replace(/[:;,.]$/, "")
+    // `updateProfile error:` leads with the name of the function that failed.
+    const ours = LOG_WORDS.has(bare.toLowerCase()) || (i === 0 && !scope && /^[a-z]{2,}[A-Z][A-Za-z]{1,40}$/.test(bare))
+    if (!ours) break
+    words.push(bare)
+    if (bare !== w) break
+  }
+  return [scope && `[${scope}]`, words.join(" ")].filter(Boolean).join(" ") || "a log line"
 }
 
 /**
@@ -152,26 +192,20 @@ function unverifiedRoute(path: string): string {
   return "a page not recognised"
 }
 
-const NAME = "[\\w$.]{1,40}"
-/** Messages browsers write themselves. Nothing here can carry a sentence. */
-const BROWSER_SHAPES = [
-  new RegExp(`^(?:[A-Za-z]{1,20}Error: )?Cannot (?:read|set) propert(?:y|ies) of (?:null|undefined)(?: \\((?:reading|setting) '${NAME}'\\))?$`),
-  new RegExp(`^(?:[A-Za-z]{1,20}Error: )?${NAME} is not (?:a function|defined|an object|iterable|a constructor)$`),
-  new RegExp(`^Can't find variable: ${NAME}$`),
-  /^(?:Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?|network error)$/i,
-  /^Minified React error #\d{1,4}/,
-  /^Loading (?:CSS )?chunk \w{1,20} failed/i,
-  /^Maximum call stack size exceeded\.?$/,
-]
-
+/**
+ * The same phrases with the names taken out: a stranger may pick which fault
+ * to claim, not a single word of how it reads.
+ */
 function unverifiedMessage(message: string): string {
-  // The route boundary puts the page's own title in front: "This page: Load failed".
-  const bare = message.replace(/^[\w' ]{1,40}: (?=Load failed$|Failed to fetch$)/, "").trim()
-  for (const shape of BROWSER_SHAPES) {
-    const m = shape.exec(bare)
-    if (m) return m[0]
-  }
-  return "(the phone was not signed in, so its message is not repeated here)"
+  const said = publicText(message)
+  if (said === WITHHELD) return said
+  return said
+    .replace(/'[^']*'/g, "'…'")
+    .replace(/^.*? is not (a function|defined|an object|iterable|a constructor)$/, "… is not $1")
+    .replace(/^(Can't find variable): .*/, "$1: …")
+    .replace(/^Database call .*/, WITHHELD)
+    .replace(/^Attempted to call .*/, WITHHELD)
+    .replace(/^Minified React error.*/, "A React error")
 }
 
 /** Function and file names only, from our own code. */
@@ -199,7 +233,11 @@ function alreadyHandled(r: FailureRow): boolean {
   return /Graph sendMail failed \(403\)|Price-alert email NOT sent/.test(r.message)
 }
 
-/** A phone losing signal, a closed tab, or a tab older than the last update. Only a pattern is news. */
+/**
+ * A phone losing signal, a closed tab, or a tab older than the last update:
+ * only a pattern is news. Browser reports and page renders only. The same
+ * words from a job or a save are a real failure.
+ */
 const PASSING =
   /Load failed|Failed to fetch|NetworkError|network error|stream errored|connection (?:closed|reset)|\baborted\b|ResizeObserver loop|Loading (?:CSS )?chunk|Unexpected token '<'|Failed to find Server Action/i
 
@@ -207,12 +245,14 @@ const PASSING =
 const DB_DOWN =
   /Can't reach database server|Server has closed the connection|Connection terminated|too many (?:clients|connections)|Timed out fetching a new connection|(?:ECONNREFUSED|ETIMEDOUT|ECONNRESET).*:5432|exceeded the (?:compute time|data transfer) quota/i
 
+const isPassing = (r: FailureRow) => (r.source === "client" || r.source === "render") && PASSING.test(r.message)
+
 const isDbDown = (r: FailureRow) => r.trusted && r.source !== "client" && DB_DOWN.test(r.message)
 
 function needed(r: FailureRow): number {
   // One slow wake-up from sleep clears itself.
   if (isDbDown(r)) return 3
-  if (PASSING.test(r.message)) return 5
+  if (isPassing(r)) return 5
   // The chat retries a refused lookup by itself; three is a lookup it cannot get right.
   if (r.source === "chat-lookup") return 3
   if (r.source === "job-partial") return 2
@@ -267,8 +307,9 @@ function describe(r: FailureRow): Described {
         ? { what: `The ${route} page broke in the browser`, where, message }
         : { what: `An error in the browser on ${route}`, where, message }
     case "section": {
-      // Keyed by the error alone: one bad query usually takes down several sections.
-      return { what: "Part of a page could not load", where: "section", message }
+      // One bad query takes down several sections, so the error alone names the
+      // fault; when it says nothing, the section has to.
+      return { what: "Part of a page could not load", where: message === WITHHELD ? sectionOf(r) : "section", message }
     }
     case "api":
       return { what: `A request to ${route} failed`, where: route, message }
@@ -285,21 +326,22 @@ function describe(r: FailureRow): Described {
     case "chat-lookup":
       return { what: `Ask's ${name} lookup keeps failing`, where: name, message }
     case "log": {
-      const tag = publicText(meta(r, "tag") || "log", 80).replace(/[\s:]+$/, "")
-      const detail = meta(r, "detail")
-      return {
-        what: `The app caught a problem and carried on (${tag})`,
-        where: tag,
-        message: detail ? publicText(detail) : message,
-      }
+      const tag = publicTag(meta(r, "tag"))
+      return { what: `The app caught a problem and carried on (${tag})`, where: tag, message: publicText(meta(r, "detail") || r.message) }
     }
+    case "proxy":
+      return { what: "The check every page passes through first failed", where: "proxy", message }
     default:
       return { what: `An error in ${/^[\w.-]{1,30}$/.test(r.source) ? r.source : "the app"}`, where, message }
   }
 }
 
+function sectionOf(r: FailureRow): string {
+  return /^\w{1,40}$/.test(meta(r, "section")) ? meta(r, "section") : "unnamed"
+}
+
 function sectionsOf(rows: readonly FailureRow[]): string {
-  const names = [...new Set(rows.map((r) => publicText(meta(r, "section") || "unknown", 40)))].sort()
+  const names = [...new Set(rows.map(sectionOf))].sort()
   return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ")
 }
 
@@ -342,7 +384,7 @@ export function groupLiveErrors(rows: readonly FailureRow[]): LiveError[] {
     .filter(([, g]) => g.rows.length >= needed(g.first))
     .map(([key, g]): LiveError => {
       const newest = [...g.rows].sort((a, b) => b.at.getTime() - a.at.getTime())
-      const passing = PASSING.test(g.first.message)
+      const passing = isPassing(g.first)
       return {
         key,
         what: g.first.source === "section" && !isDbDown(g.first) ? `${g.d.what} (${sectionsOf(g.rows)})` : g.d.what,

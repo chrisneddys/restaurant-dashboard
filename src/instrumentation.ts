@@ -20,29 +20,35 @@ export async function register() {
   const { attachNodeErrorHandlers } = await import("@/lib/monitoring/node-handlers")
   attachNodeErrorHandlers()
 
-  const [{ recordError }, { installServerErrorRecorder }, { createDedupe, ERROR_DEDUPE_MS }] =
+  const [{ recordError }, { installServerErrorRecorder }, { createDedupe, ERROR_DEDUPE_MS }, { waitUntil }] =
     await Promise.all([
       import("@/lib/monitoring/errors"),
       import("@/lib/monitoring/server-error-hook"),
       import("@/lib/monitoring/error-dedupe"),
+      import("@vercel/functions"),
     ])
   const shouldRecord = createDedupe(ERROR_DEDUPE_MS)
   installServerErrorRecorder((report) => {
     const where = report.route ?? String(report.metadata?.section ?? "")
     const digest = String(report.metadata?.digest ?? "")
     if (!shouldRecord(`${report.source}|${where}|${report.message}|${digest}`)) return
-    return recordError(report)
+    const written = recordError(report)
+    // Most reporters do not wait. Hold the instance open so the row lands.
+    try {
+      waitUntil(written)
+    } catch {
+      // Outside a request there is nothing to hold; the write still runs.
+    }
+    return written
   })
 
   if (process.env.NODE_ENV === "production") {
-    const [{ captureHandledErrors }, { reportServerError }, { waitUntil }] = await Promise.all([
+    const [{ captureHandledErrors }, { reportServerError }] = await Promise.all([
       import("@/lib/monitoring/handled-errors"),
       import("@/lib/monitoring/server-error-hook"),
-      import("@vercel/functions"),
     ])
     captureHandledErrors(({ tag, detail, message, stack }) => {
-      // Held open past the response: the code that logged this is not waiting for it.
-      waitUntil(reportServerError({ source: "log", message, stack, metadata: { tag, detail } }))
+      void reportServerError({ source: "log", message, stack, metadata: { tag, detail } })
     })
   }
 

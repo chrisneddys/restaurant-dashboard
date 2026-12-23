@@ -6,7 +6,7 @@
 // only Node built-ins and repo files that do the same.
 // tests/scripts/reporter-no-packages.test.ts holds this.
 import { execFileSync } from "node:child_process"
-import { LIVE_ERROR_LABEL, planIssues, type LiveErrorIssue } from "../src/lib/monitoring/live-error-issues"
+import { LIVE_ERROR_LABEL, planIssues, type IssueStep, type LiveErrorIssue } from "../src/lib/monitoring/live-error-issues"
 import type { LiveError } from "../src/lib/monitoring/live-errors"
 
 function env(name: string): string {
@@ -66,31 +66,47 @@ function filedIssues(): LiveErrorIssue[] {
   return out
 }
 
+/** When recent production builds started. Vercel records each one as a GitHub deployment. */
+function productionBuilds(): string[] {
+  const list = gh("GET", "deployments?per_page=100") as Array<{ environment: string; created_at: string }>
+  return list.filter((d) => /^Production/.test(d.environment)).map((d) => d.created_at)
+}
+
+function carryOut(step: IssueStep): void {
+  if (step.do === "create") {
+    // GitHub makes a label it has not seen when an issue is opened with it.
+    gh("POST", "issues", { title: step.title, body: step.body, labels: step.labels })
+    return
+  }
+  if (step.do === "refresh") {
+    gh("PATCH", `issues/${step.number}`, { body: step.body })
+    return
+  }
+  for (const label of step.dropLabels) gh("DELETE", `issues/${step.number}/labels/${encodeURIComponent(label)}`)
+  gh("PATCH", `issues/${step.number}`, { state: "open", body: step.body })
+  gh("POST", `issues/${step.number}/comments`, { body: step.comment })
+}
+
 async function main() {
   const errors = await liveErrors()
   if (errors === null) {
     console.log("The live dashboard does not have this check yet; it starts after the next ship.")
     return
   }
-  const steps = planIssues(errors, filedIssues())
+  const steps = planIssues(errors, filedIssues(), productionBuilds())
   console.log(`${errors.length} live error(s), ${steps.length} change(s) to make`)
 
   for (const step of steps) {
     const name = step.do === "create" ? step.title : `#${step.number}`
     console.log(`${dryRun ? "would " : ""}${step.do}: ${name}`)
     if (dryRun) continue
-    if (step.do === "create") {
-      // GitHub makes a label it has not seen when an issue is opened with it.
-      gh("POST", "issues", { title: step.title, body: step.body, labels: step.labels })
-      continue
+    try {
+      carryOut(step)
+    } catch (err) {
+      // One issue GitHub refuses must not keep the others from being filed.
+      console.error(`${step.do} ${name} failed:`, err instanceof Error ? err.message : err)
+      process.exitCode = 1
     }
-    if (step.do === "refresh") {
-      gh("PATCH", `issues/${step.number}`, { body: step.body })
-      continue
-    }
-    for (const label of step.dropLabels) gh("DELETE", `issues/${step.number}/labels/${encodeURIComponent(label)}`)
-    gh("PATCH", `issues/${step.number}`, { state: "open", body: step.body })
-    gh("POST", `issues/${step.number}/comments`, { body: step.comment })
   }
 }
 

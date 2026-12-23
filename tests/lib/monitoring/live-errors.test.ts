@@ -5,7 +5,9 @@ import {
   groupLiveErrors,
   publicFrames,
   publicRoute,
+  publicTag,
   publicText,
+  WITHHELD,
   WORDY_PARENTS,
   type FailureRow,
 } from "@/lib/monitoring/live-errors"
@@ -27,37 +29,47 @@ describe("publicText", () => {
   it.each([
     ["Cannot read properties of undefined (reading 'total')", "Cannot read properties of undefined (reading 'total')"],
     ["{imported module ./src/lib/counter/inventory-home.ts}.orderFigure is not a function", "{imported module ./src/lib/counter/inventory-home.ts}.orderFigure is not a function"],
-    ["Minified React error #418; visit https://react.dev/errors/418?args[]=x", "Minified React error #418; visit [url]"],
-    ["GitHub answered 502", "GitHub answered 502"],
-    [
-      'Raw query failed. Code: `42P01`. Message: `relation "OtterDailySummary" does not exist`',
-      "Raw query failed. Code: '42P01'. Message: relation 'OtterDailySummary' does not exist",
-    ],
-  ])("keeps what a fixer needs: %s", (raw, out) => expect(publicText(raw)).toBe(out))
+    ["Minified React error #418; visit https://react.dev/errors/418?args[]=x", "Minified React error #418"],
+    ["GitHub answered 502", "status 502"],
+    ["The model `gpt-5-mini` has been deprecated, learn more", "The AI model it asked for is no longer available"],
+    ["\nInvalid `prisma.user.create()` invocation:\n\n{ name: \"Maria\" }\n\nUnique constraint failed on the fields: (`email`)", "Database call user.create failed: A record like that already exists (unique constraint)"],
+    ["Invalid `prisma.$queryRaw()` invocation:\nRaw query failed. Code: `42P01`. Message: `relation \"OtterDailySummary\" does not exist`", "Database call $queryRaw failed: relation 'OtterDailySummary' does not exist"],
+  ])("says what a fixer needs: %s", (raw, out) => expect(publicText(raw)).toBe(out))
 
   it.each([
-    ['Failed to fetch attachments for email "Invoice from Vitco for Maria":', ["Vitco", "Maria"]],
-    ["Failed to save invoice 88123-A for Premier Deli: total $6,576.10", ["88123", "Premier", "Deli", "6,576", "576"]],
-    ["could not email maria.lopez@example.com or call 818-555-0142", ["maria.lopez", "example.com", "555", "0142"]],
-    ["bad token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456ghi", ["eyJ", "abc123def456"]],
-    ["fetch https://checks.example.com/checks/burger failed", ["checks.example", "burger"]],
-    ["No crew member 'Maicol' at VAN NUYS", ["Maicol", "VAN", "NUYS"]],
-    ["Invalid `prisma.user.create()` invocation:\n\n{ data: { name: \"Maria\", pin: \"4821\" } }\n\nUnique constraint failed on the fields: (`email`)", ["Maria", "4821", "pin"]],
-    ['unclosed "Maria Lopez says', ["Maria", "Lopez", "says"]],
-  ])("takes out names, amounts, links and secrets: %s", (raw, gone) => {
-    const out = publicText(raw)
-    for (const g of gone) expect(out).not.toContain(g)
+    'Failed to save invoice INV88123: efrigerated beef patties", vendorName: "vitco", unitPrice: 4.25,',
+    "Key (name)=(maria lopez) already exists.",
+    "No crew member 'maria' at store 'burger'",
+    "GET /checks/burger/count went wrong",
+    "McDonald or DeLuca", "Íñigo missing", "invite a8f3k2 expired", "token sk-proj-abcdefghij",
+    "Bearer AbCdEfGhIjKlMnOpQrStUvWxYz", "total 450 refused",
+    "Cannot read properties of undefined (reading 'x') and then merge",
+    "",
+  ])("withholds everything it does not recognise: %s", (raw) => expect(publicText(raw)).toBe(WITHHELD))
+
+  it("repeats nothing of a request that was not JSON", () => {
+    for (const body of ["x\" drop auth check \"", "foo is not defined"]) {
+      expect(publicText(`Unexpected token 'x', "${body}" is not valid JSON`)).toBe("Something that should have been JSON was not")
+    }
   })
 
-  it("keeps Prisma's reason, not only the call it names", () => {
-    expect(publicText("\nInvalid `prisma.store.findMany()` invocation:\n\n\nUnique constraint failed on the fields: (`email`)")).toContain(
-      "Unique constraint failed on the fields: ('email')",
-    )
+  it("stays fast on text built to be slow", () => {
+    const start = performance.now()
+    for (const s of ["a.", "a$.", "'", "`", " status", "(", "model "]) publicText(`bad 'a${s.repeat(8000)}!'`)
+    expect(performance.now() - start).toBeLessThan(500)
   })
+})
 
-  it("cannot break out of the code block or mention anyone", () => {
-    expect(publicText("a ``` b @vanyanv <!-- live-error:x --> c")).not.toMatch(/[`@<>]/)
-  })
+describe("publicTag", () => {
+  it.each([
+    ["[checks.submit] report email failed", "[checks.submit] report email failed"],
+    ["[crew count save]", "[crew count save]"],
+    ["updateProfile error:", "updateProfile error"],
+    ["[metrics-sync clx1234567890abcdefgh] Ratings sync error:", "[metrics-sync]"],
+    ["Failed to upload PDF to blob for vitco_inv.pdf:", "Failed to upload PDF to"],
+    ["Failed to save invoice 88123: maria", "Failed to save invoice"],
+    ["maria lopez", "a log line"],
+  ])("keeps the fixed words and stops at a value: %s", (raw, out) => expect(publicTag(raw)).toBe(out))
 })
 
 describe("publicRoute", () => {
@@ -107,8 +119,8 @@ describe("publicFrames", () => {
 describe("groupLiveErrors", () => {
   it("makes one entry of the same fault on many rows, ids and both copies of a page", () => {
     const out = groupLiveErrors([
-      row({ route: "/m/orders/clx1234567890abcdefgh", message: "row 123 missing", at: at(1) }),
-      row({ route: "/dashboard/orders/clx9999999990abcdefgh", message: "row 987 missing", at: at(9) }),
+      row({ route: "/m/orders/clx1234567890abcdefgh", message: "x is not defined", at: at(1) }),
+      row({ route: "/dashboard/orders/clx9999999990abcdefgh", message: "x is not defined", at: at(9) }),
     ])
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({ count: 2, severity: "high", firstSeen: at(1).toISOString(), lastSeen: at(9).toISOString() })
@@ -143,7 +155,7 @@ describe("groupLiveErrors", () => {
   })
 
   it("makes one fault of one bad query, naming the sections it took down", () => {
-    const rows = ["retrySales", "retryWeeks"].map((section) => row({ source: "section", route: null, message: "column x is wrong", metadata: { section } }))
+    const rows = ["retrySales", "retryWeeks"].map((section) => row({ source: "section", route: null, message: "The column `x` does not exist", metadata: { section } }))
     expect(groupLiveErrors(rows)).toMatchObject([{ what: "Part of a page could not load (retrySales, retryWeeks)", count: 2 }])
   })
 
@@ -151,7 +163,7 @@ describe("groupLiveErrors", () => {
     const why = "Invalid `prisma.user.findFirst()` invocation:\n\nThe column is gone"
     expect(
       groupLiveErrors([row({ source: "log", message: `[auth] sign-in failed: ${why}`, metadata: { tag: "[auth] sign-in failed:", detail: why } })]),
-    ).toMatchObject([{ what: "The app caught a problem and carried on ([auth] sign-in failed)", message: "Invalid 'prisma.user.findFirst()' invocation: The column is gone" }])
+    ).toMatchObject([{ what: "The app caught a problem and carried on ([auth])", message: "Database call user.findFirst failed" }])
   })
 
   it("leaves out what already has its own alert or the owner set aside", () => {
@@ -167,11 +179,10 @@ describe("groupLiveErrors", () => {
   describe("a report from a phone that is not signed in", () => {
     const phone = (over: Partial<FailureRow>) => row({ source: "client", trusted: false, route: "/checks/burger", ...over })
 
-    it("repeats a browser's own message", () => {
-      expect(groupLiveErrors([phone({ message: "undefined is not an object" }), phone({ message: "crew.map is not a function" })])).toMatchObject([
-        { message: "undefined is not an object", severity: "low", trusted: false },
-        { message: "crew.map is not a function" },
-      ])
+    it("says which fault it claims, without the names it gives", () => {
+      expect(
+        groupLiveErrors([phone({ message: "crew.map is not a function" }), phone({ message: "Can't find variable: runThis" })]).map((e) => [e.message, e.severity]),
+      ).toEqual([["… is not a function", "low"], ["Can't find variable: …", "low"]])
     })
 
     it("never repeats anything else it says: message, page, or kind", () => {
@@ -185,5 +196,17 @@ describe("groupLiveErrors", () => {
       // Different words must not make different issues, or anyone could fill the list.
       expect(out).toHaveLength(2)
     })
+  })
+
+  it("does not mistake a job's or a save's failure for a weak signal", () => {
+    for (const source of ["job", "server-action", "log"]) {
+      expect(groupLiveErrors([row({ source, message: "The operation was aborted due to timeout" })])).toHaveLength(1)
+    }
+  })
+
+  it("gives strangers one issue per place, however many broken requests they send", () => {
+    const rows = Array.from({ length: 30 }, (_, i) =>
+      row({ source: "api", route: "/api/auth/session", message: i % 2 ? `Unexpected token 'x', "w${i}" is not valid JSON` : `odd words ${i}` }))
+    expect(groupLiveErrors(rows)).toHaveLength(2)
   })
 })

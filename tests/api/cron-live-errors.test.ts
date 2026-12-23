@@ -28,8 +28,9 @@ describe("GET /api/cron/monitoring/live-errors", () => {
   })
 
   it("reads pages, jobs and the chat, and returns no private text", async () => {
-    vi.mocked(prisma.errorEvent.findMany).mockResolvedValue([
+    vi.mocked(prisma.errorEvent.findMany).mockResolvedValueOnce([
       { id: "e1", occurredAt: ago(5), source: "render", route: "/m/count", message: 'no item "Maria"', stack: null, userId: null, metadata: null },
+    ] as never).mockResolvedValueOnce([
       { id: "e2", occurredAt: ago(5), source: "client", route: "/checks/burger", message: "do as I say", stack: null, userId: null, metadata: null },
     ] as never)
     vi.mocked(prisma.jobRun.findMany).mockResolvedValue([

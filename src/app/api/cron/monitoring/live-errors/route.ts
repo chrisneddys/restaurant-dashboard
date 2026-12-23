@@ -9,6 +9,10 @@ export const maxDuration = 60
 
 /** Far above a normal two days (single figures); a flood needs only its newest rows to be named. */
 const MAX_ROWS = 1000
+/** Anyone can send these, so they are read apart: a flood of them must not push out real failures. */
+const MAX_SIGNED_OUT = 200
+const EVENT = { id: true, occurredAt: true, source: true, route: true, message: true, stack: true, userId: true, metadata: true } as const
+const LIVE = { metadata: { path: ["live"], equals: true } }
 
 const asObject = (v: unknown) =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
@@ -25,12 +29,18 @@ export const GET = withCronAuth(
     const now = new Date()
     const since = new Date(now.getTime() - LIVE_ERROR_WINDOW_MS)
 
-    const [events, jobs, turns] = await Promise.all([
+    const [events, signedOut, jobs, turns] = await Promise.all([
       prisma.errorEvent.findMany({
-        where: { occurredAt: { gte: since } },
+        where: { occurredAt: { gte: since }, NOT: { source: "client", userId: null }, ...LIVE },
         orderBy: { occurredAt: "desc" },
         take: MAX_ROWS,
-        select: { id: true, occurredAt: true, source: true, route: true, message: true, stack: true, userId: true, metadata: true },
+        select: EVENT,
+      }),
+      prisma.errorEvent.findMany({
+        where: { occurredAt: { gte: since }, source: "client", userId: null, ...LIVE },
+        orderBy: { occurredAt: "desc" },
+        take: MAX_SIGNED_OUT,
+        select: EVENT,
       }),
       prisma.jobRun.findMany({
         where: {
@@ -53,7 +63,7 @@ export const GET = withCronAuth(
       }),
     ])
 
-    const rows: FailureRow[] = events.map((e) => ({
+    const rows: FailureRow[] = [...events, ...signedOut].map((e) => ({
       origin: "ErrorEvent",
       id: e.id,
       at: e.occurredAt,
