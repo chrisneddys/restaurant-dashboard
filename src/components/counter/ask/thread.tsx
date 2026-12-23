@@ -107,7 +107,6 @@ export function AskThread({
   onFork,
   onContinue,
   scopeNow,
-  inline = false,
 }: {
   turns: readonly ThreadTurn[]
   /** Questions typed while an answer streamed, not yet sent. */
@@ -123,8 +122,6 @@ export function AskThread({
   /** A stopped turn's "Continue" — the same question again. */
   onContinue: (q: string) => void
   scopeNow?: ThreadAnswerProps["scopeNow"]
-  /** Sits inside another page: no room held under the answer, and it never scrolls that page. */
-  inline?: boolean
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   const reduced = useReducedMotion()
@@ -145,9 +142,9 @@ export function AskThread({
   // A NEW QUESTION scrolls its own line to the top of the view, once — the
   // answer then grows downward under it without moving it.
   useEffect(() => {
-    if (count === 0 || inline) return
+    if (count === 0) return
     newest.current?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" })
-  }, [count, reduced, inline])
+  }, [count, reduced])
 
   const toggle = (id: string) =>
     setOpen((s) => {
@@ -193,7 +190,7 @@ export function AskThread({
           can sit at the top of the view and the answer grows into the space
           rather than pushing the page — and it stays after the answer
           settles (see `keepTail`). */}
-      {!inline && (pendingTail || keepTail) ? <div className="ath-tail" aria-hidden="true" /> : null}
+      {pendingTail || keepTail ? <div className="ath-tail" aria-hidden="true" /> : null}
     </div>
   )
 }

@@ -28,10 +28,10 @@ import {
   type DispatchItem,
   type QueueItem,
   type StoreCard,
+  usePageChrome,
   type SwitchableStore,
   type SyncState,
 } from "@/components/counter"
-import { AskHome } from "@/components/counter/ask"
 import { PageTabs } from "@/components/counter/ui"
 import { OverviewHero, OverviewNeeds, OverviewStatuses, OverviewStores } from "./overview-plain-ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
@@ -275,6 +275,14 @@ export function CounterOverviewClient({
   const buckets = BUCKET_WORD[bucketFor(range)]
   const comparing = comparisonId !== "none"
   const cmpName = comparisonLabel(comparisonId)
+  // The bar at the foot of the page offers these when it opens.
+  usePageChrome({
+    askSuggestions: [
+      "What are the newest invoices?",
+      comparing ? `What changed vs ${cmpName}?` : "What changed over this range?",
+      "What do I need to reorder?",
+    ],
+  })
 
   /**
    * A card, and the channel panel that opens under it.
@@ -384,17 +392,6 @@ export function CounterOverviewClient({
           onRange={(next) => push({ range: next })}
         />
       </PageHead>
-
-      <AskHome
-        params={params}
-        storeName={selectedStore?.name ?? null}
-        today={today}
-        suggestions={[
-          "What are the newest invoices?",
-          comparing ? `What changed vs ${cmpName}?` : "What changed over this range?",
-          "What do I need to reorder?",
-        ]}
-      />
 
       <MoneyPage>
       {/* `.dispatch` is the first thing inside the screen, above everything.

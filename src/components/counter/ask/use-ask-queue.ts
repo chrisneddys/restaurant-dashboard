@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
  *
  * The input never blocks: a question sent while an answer streams waits here
  * and goes out the moment that answer settles. One copy for every surface that
- * holds a thread (the two Ask pages, the bottom bar, the homepage box).
+ * holds a thread (the two Ask pages, the bottom bar).
  */
 export function useAskQueue({
   busy,

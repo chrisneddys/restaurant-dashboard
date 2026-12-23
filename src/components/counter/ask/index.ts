@@ -19,7 +19,7 @@
  * ## What belongs here
  *
  * Anything under `ask/`. Three pages render one of these directly (the two
- * Ask pages and the two overview clients); everything else reaches the ⌘K
+ * Ask pages and the phone overview); everything else reaches the ⌘K
  * palette through `AppShell`, which loads it on demand rather than importing
  * it eagerly — see the `next/dynamic` call there.
  *
@@ -28,7 +28,6 @@
  * from exactly one of the two barrels, so a new file cannot end up reachable
  * only by a deep path.
  */
-export { AskHome } from "./ask-home"
 export { AskOpening } from "./ask-opening"
 export { AskMatches } from "./ask-matches"
 export { AskSheet } from "./ask-sheet"
@@ -87,8 +86,8 @@ export {
  * It calls `renameAskThread`/`deleteAskThread` in
  * `@/lib/counter/actions/conversation`, a `"use server"` module whose graph
  * runs through `@/lib/auth` to `@/lib/prisma`. This barrel is imported by the
- * two OVERVIEW clients as well as the two Ask ones — they take `AskHome` and
- * `AskSheet` from it — and an overview page has no business carrying a
+ * phone OVERVIEW client as well as the two Ask ones — it takes `AskSheet`
+ * from it — and an overview page has no business carrying a
  * reference to Prisma-backed actions it never calls. It is not theoretical:
  * exporting it here failed `tests/app/counter-overview.test.tsx` and its phone
  * twin outright, both with "DATABASE_URL is required", raised while merely
