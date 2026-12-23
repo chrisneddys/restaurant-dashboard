@@ -64,7 +64,8 @@ export async function holdPriceJumps(input: {
       where: {
         canonicalIngredientId: { in: itemIds },
         quantity: { not: 0 },
-        invoice: { accountId, invoiceDate: { gte: since, lte: day } },
+        // A refused copy never sets the usual price.
+        invoice: { accountId, status: { not: "REJECTED" }, invoiceDate: { gte: since, lte: day } },
       },
       select: LINE_SELECT,
     }),
