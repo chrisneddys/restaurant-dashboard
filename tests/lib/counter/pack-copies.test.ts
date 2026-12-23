@@ -78,3 +78,9 @@ describe("cheese said the way it comes", () => {
     expect(boughtWords(559.73, { noun: "lb", one: "lb", per: 1, whole: false }, caseOf(beef))).toBe("7 cases")
   })
 })
+
+it("says ten of them as cases when the list's label is the singular \"Case\"", () => {
+  const box = caseOf({ recipeUnit: "fl oz", layers: [[{ label: "Case", qty: 768, of: "fl oz", per: 768 }, { label: "Opened", qty: 1, of: "fl oz", per: 1 }]] })
+  expect(box).toMatchObject({ one: "case", noun: "cases" })
+  expect(boughtWords(7680, { noun: "fl oz", one: "fl oz", per: 1, whole: false }, box)).toBe("10 cases")
+})

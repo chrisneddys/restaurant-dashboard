@@ -149,7 +149,7 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
   const rule = OWNER_UNITS.find((r) => r.name.test(item.name))
   if (!rule) return null
   const onList = item.layers
-    .filter((l) => !l.unsized && l.per > 0 && nounOfLabel(l.label).split(/\s+/).at(-1) === rule.noun && (rule.noun === "cases" || !/^cases?\b/i.test(l.label.trim())))
+    .filter((l) => !l.unsized && l.per > 0 && singular(nounOfLabel(l.label).split(/\s+/).at(-1) ?? "") === singular(rule.noun) && (rule.noun === "cases" || !/^cases?\b/i.test(l.label.trim())))
     .sort((a, b) => a.per - b.per)[0]
   const per = onList?.per ?? (rule.size ? convertQty(rule.size[0], rule.size[1], item.recipeUnit) : null)
   if (per === null || !(per > 0)) return null
@@ -161,8 +161,8 @@ function pickedUnit(layers: ReadonlyArray<Layer>): DisplayUnit | null {
   const l = layers.find((x) => x.say && !x.unsized && x.per > 0)
   if (!l) return null
   // "Cases of sauce bags" is a case; "Loose sauce bags" is a bag.
-  const noun = nounOfLabel(l.label).split(/\s+of\s+/)[0].split(/\s+/).at(-1) || "pieces"
-  return { noun, one: singular(noun), per: l.per, whole: false }
+  const one = singular(nounOfLabel(l.label).split(/\s+of\s+/)[0].split(/\s+/).at(-1) || "pieces")
+  return { noun: plural(one), one, per: l.per, whole: false }
 }
 
 /**
@@ -200,8 +200,8 @@ export function displayUnit(item: { name: string; recipeUnit: string; layers: Re
   }
   const boxes = sized.filter((l) => !isLoose(l) && nounOfLabel(l.label)).sort((a, b) => a.per - b.per)
   if (boxes.length > 0) {
-    const noun = nounOfLabel(boxes[0].label)
-    return { ok: true, unit: { noun, one: singular(noun), per: boxes[0].per, whole: false } }
+    const one = singular(nounOfLabel(boxes[0].label))
+    return { ok: true, unit: { noun: plural(one), one, per: boxes[0].per, whole: false } }
   }
   return {
     ok: false,
@@ -560,7 +560,7 @@ export function typedWords(parts: ReadonlyArray<{ label: string; qty: number }>,
         return `${n} ${loose[1].toLowerCase()} ${what}`
       }
       const label = nounOfLabel(p.label)
-      return `${n} ${p.qty === 1 ? singular(label) : label}`
+      return `${n} ${p.qty === 1 ? singular(label) : plural(singular(label))}`
     })
   return said.length ? said.join(" + ") : "none"
 }

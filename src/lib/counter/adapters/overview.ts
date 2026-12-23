@@ -495,7 +495,7 @@ export const getOverviewStores = cache(async function getOverviewStores(): Promi
   SwitchableStore[]
 > {
   const stores = await getStores()
-  return stores.map((s) => ({ id: s.id, name: s.name, stage: CARD_STAGE_FOR[s.lifecycleStage] }))
+  return stores.map((s) => ({ id: s.id, name: shortStoreName(s.name), stage: CARD_STAGE_FOR[s.lifecycleStage] }))
 })
 
 /* ── Plumbing ─────────────────────────────────────────────────────────── */

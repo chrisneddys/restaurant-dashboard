@@ -527,7 +527,7 @@ export function headOf(d: Loaded): RecipeHead {
     // cents and costing sixty dollars.
     sub:
       `${d.category} · makes ${count(d.servingSize)} ` +
-      `${d.yieldUnit ?? (d.servingSize === 1 ? "portion" : "portions")} · ` +
+      `${d.yieldUnit && !/^(?:ea|each|ct)$/i.test(d.yieldUnit) ? d.yieldUnit : d.servingSize === 1 ? "portion" : "portions"} · ` +
       (d.isConfirmed ? "confirmed" : "not confirmed"),
     cells: [
       costCell,

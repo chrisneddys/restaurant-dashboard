@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { ymdUTC } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import {
@@ -1318,7 +1319,7 @@ function buildLedger(records: DecisionRecord[]): LedgerRow[] {
   return records.map((r) => ({
     key: `${r.storeId}|${r.opportunityType}|${r.rawTitle}|${r.decidedAt.toISOString()}`,
     date: shortDate(r.decidedAt),
-    decision: r.storeName ? `${r.title} · ${r.storeName}` : r.title,
+    decision: r.storeName ? `${r.title} · ${shortStoreName(r.storeName)}` : r.title,
     worth: `${money(r.predictedImpactUsdPerWeek)} a week`,
     outcome: outcomeWord(r),
     outcomeTone: outcomeTone(r),
@@ -1564,7 +1565,7 @@ async function loadPlanStores(
   ])
   return {
     asOf: asOfKey,
-    stores: storeIds.map((id, i) => ({ id, name: storeNameById.get(id) ?? "Store", ...views[i] })),
+    stores: storeIds.map((id, i) => ({ id, name: shortStoreName(storeNameById.get(id) ?? "Store"), ...views[i] })),
     closed,
   }
 }

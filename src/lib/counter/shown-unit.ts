@@ -1,6 +1,6 @@
 import { layersFor } from "@/lib/counter/count-layers"
 import { money, unitCost } from "@/lib/counter/format"
-import { displayUnit, eachNoun, inUnit, qtyWords, singular, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { displayUnit, eachNoun, inUnit, qtyWords, plural, singular, type DisplayUnit } from "@/lib/counter/inventory-plain"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
 import type { PriceMove } from "@/lib/counter/price-move"
 
@@ -58,8 +58,9 @@ export function caseOf(item: { recipeUnit: string; layers: StoredLayers }): Disp
     .filter((l) => !l.unsized && l.per > 0 && /\b(?:case|box|bucket|carton)(?:e?s)?\b/i.test(l.label) && !/^loose|^opened/i.test(l.label.trim()))
   if (sized.length === 0) return null
   const top = sized.reduce((a, b) => (b.per > a.per ? b : a))
-  const noun = top.label.replace(/\(.*?\)/g, "").trim().toLowerCase().split(/\s+of\s+/)[0].split(/\s+/).at(-1)!
-  return { noun, one: singular(noun), per: top.per, whole: false }
+  // Lists say "Case" and "Cases" both; ten of them are always "10 cases".
+  const one = singular(top.label.replace(/\(.*?\)/g, "").trim().toLowerCase().split(/\s+of\s+/)[0].split(/\s+/).at(-1)!)
+  return { noun: plural(one), one, per: top.per, whole: false }
 }
 
 /** "8 cases", or "2 cases and 3 sleeves", or "3 sleeves": how a person says what came in or is on order. */

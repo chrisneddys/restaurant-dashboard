@@ -52,10 +52,10 @@ function useAction() {
   return { busy, outcome, run, stateOf }
 }
 
-/** "Cases = 6 sleeves · Sleeves = 160 slices". */
+/** "1 case = 6 sleeves · 1 sleeve = 160 slices". */
 function summary(it: SetupItem): string {
   return it.layers
-    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? looseWord(l.label, it) : `${l.label} = ${fmtQty(l.qty)} ${ofWord(l.of, it)}`))
+    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? looseWord(l.label, it) : `1 ${singular(l.label.trim().toLowerCase())} = ${fmtQty(l.qty)} ${ofWord(l.of, it)}`))
     .join(" · ")
 }
 

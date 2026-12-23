@@ -17,6 +17,11 @@ import {
   readForecastRows,
 } from "@/lib/inventory/forecast-depletion"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { loadPacks } from "@/lib/counter/adapters/shown-units"
+import { shortStoreName } from "@/lib/checks/names"
+import { plainName } from "@/lib/counter/plain-names"
+import { amountWords } from "@/lib/counter/shown-unit"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
 import { weekDayLabel } from "@/lib/counter/week-window"
 import { weekdayDay } from "@/lib/counter/when"
 import type { Tone } from "@/components/counter"
@@ -90,7 +95,7 @@ export interface RunOutRow {
   /** "Order now" / "Order Fri" / "Fine". */
   tag: string
   tagTone: Tone
-  /** How much to bring in, in recipe units. Empty when nothing is owed. */
+  /** How much to bring in, by the box or the unit it is shown in. Empty when nothing is owed. */
   qty: string
   href: string
 }
@@ -148,7 +153,8 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   // instead of after them, and the forecast is worked out from what they
   // read (`known`), so its own ingredient and link reads are not made again.
   const forecastRows = readRunOutForecastRows(input.accountId, input.storeIds, input.asOf)
-  const [ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
+  const [packOf, ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
+    loadPacks(input.accountId),
     prisma.canonicalIngredient.findMany({
       where: { accountId: input.accountId },
       orderBy: [{ name: "asc" }],
@@ -196,7 +202,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   ])
   if (ingredients.length === 0) return empty
 
-  const storeNames = new Map(storeRows.map((r) => [r.id, r.name]))
+  const storeNames = new Map(storeRows.map((r) => [r.id, shortStoreName(r.name)]))
   const leadByVendor = new Map(
     leadTimeRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]),
   )
@@ -270,7 +276,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
       rows.push({
         key: `${storeId}:${ing.id}`,
-        name: ing.name,
+        name: plainName(ing.name),
         // Unit, vendor and lead time FIRST. The caption is one line and
         // ellipsises; with more than one store in view the store name led it
         // and ate the whole row, leaving four captions that all read
@@ -291,7 +297,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
         outLabel: outLabel(input.asOf, cover.coverDays),
         tag: tagFor(reco.status, input.asOf, reco.reorderBy),
         tagTone: toneFor(reco.status),
-        qty: owedQty(shaped.days.map((d) => d.qty), onHand, leadDays, reco.safetyDays, ing.recipeUnit ?? ""),
+        qty: owedQty(shaped.days.map((d) => d.qty), onHand, leadDays, reco.safetyDays, packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })),
         href: `/dashboard/count/item/${encodeURIComponent(ing.id)}?store=${encodeURIComponent(storeId)}`,
       })
     }
@@ -368,13 +374,15 @@ function owedQty(
   onHand: number,
   leadDays: number,
   safetyDays: number,
-  unit: string,
+  pack: { unit: DisplayUnit; box: DisplayUnit | null },
 ): string {
   const through = Math.ceil(leadDays + safetyDays)
   let need = 0
   for (let i = 0; i < Math.min(through, series.length); i++) need += series[i]
   const owed = need - onHand
   if (owed <= 0) return ""
-  const rounded = owed >= 20 ? Math.ceil(owed / 5) * 5 : Math.ceil(owed)
-  return `${rounded.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`
+  // Bought by the box, so said by the whole box; else by the whole unit.
+  const by = pack.box ?? pack.unit
+  const count = Math.ceil(owed / by.per)
+  return amountWords((by.per === pack.unit.per && count >= 20 ? Math.ceil(count / 5) * 5 : count) * by.per, by)
 }
