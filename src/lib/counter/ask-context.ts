@@ -43,6 +43,12 @@ export interface AskContext {
    * route answers that with the full tool set rather than a guess.
    */
   pageId: NavId | null
+  /**
+   * The address the question was asked from, with the few query keys that pick
+   * one record (`?date=`). The route reads the open invoice, person or day off
+   * it, so "this one" means what is on screen. Absent when Ask was opened bare.
+   */
+  at?: string | null
 }
 
 /**
@@ -97,6 +103,8 @@ export function scopeFromSentence(sentence: string): AskTurnScope | null {
  */
 export interface AskRequestScope {
   pageId: NavId | null
+  /** `AskContext.at`. Untrusted: see `src/lib/chat/open-record.ts`. */
+  at?: string | null
   /**
    * The dock's Quick / Careful choice. `careful` lifts the model's reasoning
    * effort for this one turn; absent or `quick` leaves the route's default.
@@ -117,6 +125,20 @@ export const ASK_EFFORTS: ReadonlyArray<{ id: AskEffort; label: string; hint: st
   { id: "quick", label: "Quick", hint: "Quick · about 5s" },
   { id: "careful", label: "Careful", hint: "Careful · about 20s · thinks longer" },
 ]
+
+/** The query keys that, with a path, name one record. */
+const RECORD_KEYS = ["date", "store", "kind", "item", "day"] as const
+
+/** The address of what is on screen, as Ask carries it. */
+export function askAddress(pathname: string, params: URLSearchParams): string {
+  const out = new URLSearchParams()
+  for (const key of RECORD_KEYS) {
+    const value = params.get(key)
+    if (value) out.set(key, value)
+  }
+  const qs = out.toString()
+  return qs ? `${pathname}?${qs}` : pathname
+}
 
 export function describeAskContext({
   pathname,
@@ -148,7 +170,8 @@ export function describeAskContext({
    */
   const items = NAV_GROUPS.flatMap((g) => g.items)
   const here = items.find((i) => isActive(i, deskRouteFor(pathname)))
-  const from = origin ? items.find((i) => isActive(i, deskRouteFor(origin))) : undefined
+  const fromPath = origin?.split("?", 1)[0]
+  const from = fromPath ? items.find((i) => isActive(i, deskRouteFor(fromPath))) : undefined
 
   /*
    * THE ASK PAGE IS NOT A SUBJECT.
@@ -202,6 +225,7 @@ export function describeAskContext({
     askedFrom: from?.label ?? null,
     sentence,
     pageId: subject?.id ?? null,
+    at: isAskRoute(pathname) ? origin : askAddress(pathname, params),
   }
 }
 

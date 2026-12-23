@@ -52,6 +52,7 @@ import {
   fastLaneEnabled,
 } from "@/lib/chat/openai-client"
 import { getBusinessBrief, type BusinessBrief } from "@/lib/chat/brief"
+import { describeOpenRecord, openRecordRef, pointsAtRecord, recordKey, RECORD_GROUPS } from "@/lib/chat/open-record"
 import { runFastLane, type FastUsage } from "@/lib/chat/fast-lane/run"
 import { encodeTurnTiming, type ChatLane } from "@/lib/chat/turn-timing"
 import { logger } from "@/lib/logger"
@@ -338,7 +339,12 @@ export async function POST(req: Request) {
    * that database work instead of following it. An over-budget turn can still
    * reach the cache, but it must not pay the classifier to get there.
    */
+  /** The invoice, order, person or day open when this was asked. See `open-record.ts`. */
+  const openRecord = openRecordRef(body.askScope?.at)
   let activeTools = activeToolsForPage(body.askScope?.pageId ?? null, askedQuestion)
+  if (activeTools && openRecord) {
+    activeTools = [...new Set([...activeTools, ...toolsInGroups(RECORD_GROUPS[openRecord.kind])])]
+  }
   const classifyPromise =
     !activeTools && userMessageText && !budget.overBudget
       ? classifyToolGroups(askedQuestion, ownerId)
@@ -520,7 +526,28 @@ export async function POST(req: Request) {
    * ready: this, the classifier and the system prompt all run alongside the
    * fast call, and the tool loop's own model call is the only thing left.
    */
-  const clientMessagesPromise = convertToModelMessages(body.messages, { tools: toolSet })
+  const recordLine: Promise<string | null> = openRecord
+    ? linkStores
+        .then((stores) => describeOpenRecord(openRecord, { accountId, prisma: chatPrisma, stores }))
+        // The question still stands without it.
+        .catch((err) => {
+          logger.warn("[chat] open record not read", err)
+          return null
+        })
+    : Promise.resolve(null)
+  /** What the model reads: the question with the open record named above it. Never stored. */
+  const askedForModel = recordLine.then((line) => {
+    if (!line || newlineAt < 0) return userMessageText
+    return `${askedScope}\n${line}\n${askedQuestion}`
+  })
+  const clientMessagesPromise = askedForModel.then((text) =>
+    convertToModelMessages(
+      text === userMessageText
+        ? body.messages
+        : [...body.messages.slice(0, -1), { ...lastMessage, parts: [{ type: "text" as const, text }] }],
+      { tools: toolSet },
+    ),
+  )
   clientMessagesPromise.catch(() => undefined)
 
   /*
@@ -536,7 +563,9 @@ export async function POST(req: Request) {
     !budget.overBudget &&
     lastMessage.role === "user" &&
     askedQuestion.trim().length > 0 &&
-    body.askScope?.effort !== "careful"
+    body.askScope?.effort !== "careful" &&
+    // The brief holds the business, not one record: "who worked this shift?" needs the look-ups.
+    !(openRecord && pointsAtRecord(askedQuestion))
   /** Why the fast lane is not tried, when it is not: recorded on the turn. */
   let fastSkipped: string | null = fastEligible
     ? null
@@ -546,7 +575,9 @@ export async function POST(req: Request) {
         ? "careful"
         : budget.overBudget
           ? "budget"
-          : "no_question"
+          : openRecord && askedQuestion.trim()
+            ? "record"
+            : "no_question"
   const briefStartMs = performance.now()
   const briefRead = fastEligible
     ? getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief)
@@ -593,7 +624,7 @@ export async function POST(req: Request) {
       // A follow-up ("what was on that one?") names nothing itself, so the
       // question before it says what the pair of them is about.
       const words = [...groupsNamedIn(askedQuestion), ...(await earlierGroups)]
-      if (groups) activeTools = toolsInGroups([...(NAV_TOOL_GROUPS[body.askScope?.pageId ?? ""] ?? []), ...groups, ...words])
+      if (groups) activeTools = toolsInGroups([...(NAV_TOOL_GROUPS[body.askScope?.pageId ?? ""] ?? []), ...(openRecord ? RECORD_GROUPS[openRecord.kind] : []), ...groups, ...words])
       else if (activeTools) activeTools = [...new Set([...activeTools, ...toolsInGroups(words)])]
       // Settled. `describeSchema` answers "what can you reach?" from this, and
       // the system prompt's routing guide is cut to the same set below, so the
@@ -672,7 +703,7 @@ export async function POST(req: Request) {
     answerCacheKey({
       accountId,
       question: askedQuestion,
-      scope: askedScope,
+      scope: openRecord ? `${askedScope ?? ""} ${recordKey(openRecord)}` : askedScope,
       pageId: body.askScope?.pageId ?? null,
       effort: body.askScope?.effort ?? null,
       businessDay: businessDay(new Date()),
@@ -1303,7 +1334,7 @@ export async function POST(req: Request) {
         model: openai(CHAT_FAST_MODEL),
         brief,
         history,
-        question: userMessageText,
+        question: await askedForModel,
         abortSignal: req.signal,
         // Same key per account so its brief prefix lands on a warm cache; a
         // hash, so the account id itself is not sent to OpenAI.

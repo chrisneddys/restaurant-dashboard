@@ -306,6 +306,7 @@ export function useAsk(
       setAskedAt(Date.now())
       askScopeRef.current = {
         pageId: context.pageId,
+        ...(context.at ? { at: context.at } : {}),
         ...(opts?.effort ? { effort: opts.effort } : {}),
         ...(opts?.fresh ? { fresh: true } : {}),
       }
