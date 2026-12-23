@@ -4,6 +4,7 @@ import { platformLabel } from "@/lib/counter/channels"
 import { pct, plural } from "@/lib/counter/format"
 import { checkDayHref, checkTaskHref, harriPersonHref, invoiceHref, reviewsHref } from "@/lib/counter/links"
 import { shiftFlags, type PersonPunch } from "@/lib/counter/person-plain"
+import { invoiceStanding } from "@/lib/counter/page-words"
 import { reasonLabel } from "@/lib/counter/invoice-reasons"
 
 /** The words on one store's day. Pure: `adapters/store-day.ts` reads, this says. */
@@ -101,7 +102,7 @@ export function invoiceNeeds(invoices: readonly DayInvoice[]): NeedRow[] {
       key: `invoice:${i.id}`,
       lead: "Invoice",
       title: `${i.vendor}, ${dayLabel(i.day)}`,
-      sub: i.reasons.length > 0 ? `${reasonLabel(i.reasons[0])}` : "Needs checking",
+      sub: i.reasons.length > 0 ? `${reasonLabel(i.reasons[0])}` : invoiceStanding({ status: "REVIEW" }).word,
       href: invoiceHref(i.id),
     }))
 }

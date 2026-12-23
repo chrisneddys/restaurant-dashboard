@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { embed, toVectorLiteral } from "@/lib/chat/embeddings"
 import { isStoreScoped, resolveStoreIds, storeIdsSchema } from "./_shared"
@@ -83,7 +84,7 @@ export const searchPnlHistory: ChatTool<typeof params, PnlHistoryRow[]> = {
 
     return rows.map((r) => ({
       weekStart: r.weekStart.toISOString().slice(0, 10),
-      scope: r.storeId ? (r.storeName ?? "Unknown store") : "All stores",
+      scope: r.storeId ? (r.storeName ? shortStoreName(r.storeName) : "Unknown store") : "All stores",
       storeId: r.storeId,
       snapshot: r.contentSnapshot,
       score: Number(r.score),

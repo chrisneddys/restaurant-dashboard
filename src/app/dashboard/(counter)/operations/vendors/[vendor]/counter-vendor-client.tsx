@@ -20,7 +20,7 @@ type CounterVendorSections = SectionSources<VendorSections>
 const ASK_SUGGESTIONS = [
   "What do I buy from this vendor?",
   "Is anything cheaper somewhere else?",
-  "Which of their invoices do not reconcile?",
+  "Which of their invoices don't add up?",
 ]
 
 export function CounterVendorClient({

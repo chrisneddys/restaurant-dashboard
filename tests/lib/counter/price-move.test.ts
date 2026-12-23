@@ -299,7 +299,7 @@ describe("the same ingredient gets the same move on every page", () => {
     expect(beef.costs).toBeCloseTo(7.4)
     const s = await getPriceSections(ACCOUNT)
     if (!hasData(s.movers)) throw new Error("movers did not load")
-    expect(text(s.movers.data.rows[0].cells.move)).toContain("37")
+    expect(s.movers.data.rows[0].pct).toBe("▲ 37%")
   })
 
   it("is ▲ 37% in the Ingredients list's move column", async () => {
@@ -324,7 +324,7 @@ describe("the same ingredient gets the same move on every page", () => {
     })
     const head = await s.head
     if (!hasData(head)) throw new Error("head did not load")
-    expect(head.data.cells[0].delta).toBe("▲ 37% vs 120-day median")
+    expect(head.data.cells[0].delta).toBe("▲ 37% against your usual price")
   })
 
   it("is ▲ 37% in COGS' What moved, from the same baseline and latest", async () => {

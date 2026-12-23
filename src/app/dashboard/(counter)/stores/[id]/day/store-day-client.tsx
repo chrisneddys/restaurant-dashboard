@@ -6,6 +6,7 @@ import { Answer, BigNumber, BigNumbers, ButtonLink, ButtonRow, WeekBars } from "
 import { addDays, dayLabel } from "@/lib/checks/time"
 import type { StoreDayMoney, StoreDayRow, StoreDaySections } from "@/lib/counter/adapters/store-day"
 import type { SectionSources } from "@/lib/counter/adapters/types"
+import { KEPT, SALES } from "@/lib/counter/words"
 import { hourSpan } from "@/lib/counter/day-orders"
 import { storeDayHref } from "@/lib/counter/links"
 import type { NeedRow } from "@/lib/counter/store-day-plain"
@@ -105,8 +106,8 @@ function Money({ m }: { m: StoreDayMoney }) {
     <div className="lk-page">
       <Answer>{m.sentence}</Answer>
       <BigNumbers>
-        <BigNumber label="Sales" value={m.sales} vs={m.vs ?? undefined} missing={m.open ?? undefined} />
-        {m.kept ? <BigNumber label="Kept" value={m.kept.value} sub={m.kept.sub} atMost={m.kept.atMost} missing={m.kept.missing} /> : null}
+        <BigNumber label={SALES} value={m.sales} vs={m.vs ?? undefined} missing={m.open ?? undefined} />
+        {m.kept ? <BigNumber label={KEPT} value={m.kept.value} sub={m.kept.sub} atMost={m.kept.atMost} missing={m.kept.missing} /> : null}
         <BigNumber label="Labor, of sales" value={m.labor.value} sub={m.labor.sub} missing={m.labor.missing} />
       </BigNumbers>
       <ButtonRow>

@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import { useCallback, useMemo } from "react"
@@ -94,7 +95,7 @@ type CounterStoreLaborSections = SectionSources<StoreLaborSections>
 /** The ⌘K palette's "Ask about Labor" group — this route's own three questions. */
 const ASK_SUGGESTIONS = [
   "Which day this week cost the most against its schedule?",
-  "Where did the hours leak at this store?",
+  "Who clocks in early or out late at this store?",
   "Which roles carry the hours here?",
 ]
 
@@ -126,7 +127,7 @@ export function CounterStoreLaborClient({
   const store = stores.find((s) => s.id === storeId) ?? null
   // `page.tsx` 404s on a store the switcher does not list, so this fallback is
   // for a store list that failed to load rather than for a wrong id.
-  const storeName = store?.name ?? "This store"
+  const storeName = store ? shortStoreName(store.name) : "This store"
 
   /*
    * `storeId` and `storeName` are owed here and `leaf` is not.

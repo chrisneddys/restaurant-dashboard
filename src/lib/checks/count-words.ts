@@ -34,9 +34,9 @@ const ITEMS: Record<string, string> = {
   "sprite syrup": "Jarabe de Sprite",
   "fanta syrup": "Jarabe de Fanta",
   "pibb syrup": "Jarabe de Pibb",
-  "hi-c fruit punch syrup": "Jarabe de Hi-C ponche de frutas",
+  "hi-c syrup": "Jarabe de Hi-C ponche de frutas",
   "lemonade syrup": "Jarabe de limonada",
-  "foam box, 9 x 6": "Caja de unicel, 9 x 6",
+  "foam boxes 9 x 6": "Cajas de unicel, 9 x 6",
   "patty paper": "Papel para hamburguesa",
   "20 oz cups": "Vasos de 20 oz",
 }

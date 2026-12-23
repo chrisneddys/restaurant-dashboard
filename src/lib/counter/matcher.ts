@@ -8,7 +8,8 @@ import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { median } from "@/lib/counter/median"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { priceMoveOf, pricedReadingOf, type PricedReading } from "@/lib/counter/price-move"
-import { money, titleCase } from "@/lib/counter/format"
+import { money } from "@/lib/counter/format"
+import { plainName } from "@/lib/counter/plain-names"
 import { perUnitText } from "@/lib/counter/matcher-format"
 
 /**
@@ -224,12 +225,12 @@ export function usualPrice(readings: PricedReading[], volumeSince: Date): number
 /** "3.8¢", "52¢", "$4.60": a price per unit the way a buyer says it. */
 export { perUnitText }
 
-/** "a lb", "an each" reads badly; "a pound", "each". */
+/** "an each" reads badly; "each". "lb" stays "lb", as every other page says it. */
 export function unitWords(unit: string | null): string {
   if (!unit) return "a unit"
   const u = canonicalizeUnit(unit) ?? unit.toLowerCase()
   const words: Record<string, string> = {
-    lb: "a pound", oz: "an ounce", gal: "a gallon", "fl oz": "a fluid ounce", g: "a gram", kg: "a kilo",
+    lb: "a lb", oz: "an ounce", gal: "a gallon", "fl oz": "a fluid ounce", g: "a gram", kg: "a kilo",
     each: "each", ea: "each", ct: "each", dz: "a dozen", l: "a litre", ml: "a millilitre", qt: "a quart",
     pt: "a pint", cup: "a cup", cs: "a case", case: "a case",
   }
@@ -645,7 +646,7 @@ export function buildShelf(items: MatcherItem[], p: Proposals, linked: MatcherLi
         })),
         ...cands.map((c) => ({ key: `c:${c.group.key}`, vendor: c.group.vendor, kind: c.status, text: candidateTagText(c, prices?.usual ?? null) })),
       ]
-      const name = titleCase(item.name.toLowerCase())
+      const name = plainName(item.name)
       const kind: ShelfItem["kind"] = cands.length > 0 ? "decide" : vendors.size >= 2 ? "compare" : "other"
       return {
         sortSpend: cands.length > 0 ? cands.reduce((t, c) => t + c.group.spend, 0) : (spend.get(item.id) ?? 0),
@@ -656,7 +657,7 @@ export function buildShelf(items: MatcherItem[], p: Proposals, linked: MatcherLi
           photo: matcherPhoto(item.name),
           kind,
           tags,
-          search: [name, ...vendors, ...cands.map((c) => c.group.vendor)].join(" ").toLowerCase(),
+          search: [name, item.name, ...vendors, ...cands.map((c) => c.group.vendor)].join(" ").toLowerCase(),
         } satisfies ShelfItem,
       }
     })
@@ -786,7 +787,7 @@ export function buildDive(input: {
   const { item, unit, usual, lines, candidates, day } = input
   const months = monthKeys(day)
   const readings = readingsOf(lines, unit, item.conversion)
-  const name = titleCase(item.name.toLowerCase())
+  const name = plainName(item.name)
 
   // One series per linked vendor, biggest first (at most three), then each look-alike.
   const byVendor = new Map<string, MatcherLine[]>()

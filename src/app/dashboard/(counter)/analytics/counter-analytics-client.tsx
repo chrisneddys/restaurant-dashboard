@@ -23,6 +23,7 @@ import {
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { money, pct, plural } from "@/lib/counter/format"
+import { APP_FEES } from "@/lib/counter/words"
 import { dayCount, rangeSubtitle, rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { AnalyticsSections, MixDrill } from "@/lib/counter/adapters/analytics"
@@ -88,10 +89,10 @@ const orders = (v: number) => `${Math.round(v)} order${Math.round(v) === 1 ? "" 
 
 const MIX_COLUMNS: Column[] = [
   { key: "channel", label: "Channel" },
-  { key: "was", label: "First third", numeric: true },
-  { key: "now", label: "Last third", numeric: true },
+  { key: "was", label: "Start of range", numeric: true },
+  { key: "now", label: "End of range", numeric: true },
   { key: "change", label: "Change", numeric: true },
-  { key: "commission", label: "Commission", numeric: true },
+  { key: "commission", label: APP_FEES, numeric: true },
 ]
 
 /**
@@ -116,7 +117,7 @@ function mixRows(drill: MixDrill): Row[] {
  *  not republished on every render of this page. */
 const ASK_SUGGESTIONS = [
   "Which channel is costing the most to sell through?",
-  "Is the marketplace share still rising?",
+  "Are delivery apps still taking a bigger share?",
   "When should the extra hands be on?",
 ]
 
@@ -225,7 +226,7 @@ export function CounterAnalyticsClient({
                     what belongs here is whether the mix is MOVING — which is why the
                     bands are drawn as share and the subtitle says so. */}
                 <Section
-                  title="Channel mix"
+                  title="Share of sales by channel"
                   pending={pending}
                   // The adapter's, not the page's: the denominator is a fact about the
                   // data (A-R2), and `/m/analytics` prints the same line.
@@ -236,7 +237,7 @@ export function CounterAnalyticsClient({
                   {(m) => (
                     <>
                       <Chart {...m.chart} fmt={share} />
-                      <Drill label="How the mix moved, and what it cost">
+                      <Drill label="What changed, and what it cost">
                         {m.drill.enough ? (
                           <>
                             <Table columns={MIX_COLUMNS} rows={mixRows(m.drill)} />
@@ -276,7 +277,7 @@ export function CounterAnalyticsClient({
                      */
                     meta={(w) =>
                       `${windowLabel} · ${plural(days, "day")}, ${
-                        w.averaged ? "averaged by weekday" : "one reading per weekday"
+                        w.averaged ? "averaged by weekday" : "one day each"
                       }`
                     }
                     data={sections.weekday}

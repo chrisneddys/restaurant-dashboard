@@ -1,3 +1,4 @@
+import { shortStoreName } from "./names"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import type { SubmissionContent } from "./data"
@@ -132,7 +133,7 @@ export async function sendCheckReport(submissionId: string): Promise<void> {
   if (to.length === 0) return
   const day = dbToDay(sub.businessDate)
   const report = checkReportContent({
-    store: sub.store.name,
+    store: shortStoreName(sub.store.name),
     kind: sub.kind as CheckKindName,
     day,
     by: sub.crewName,

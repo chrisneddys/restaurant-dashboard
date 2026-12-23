@@ -13,7 +13,7 @@ type CounterCountsSections = SectionSources<StockCountsSections>
 
 const ASK_SUGGESTIONS = [
   "When was the last inventory?",
-  "Why is there no shrink figure?",
+  "Why is there no short or over figure?",
   "What was entered and what is it worth?",
 ]
 

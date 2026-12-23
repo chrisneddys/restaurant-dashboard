@@ -92,7 +92,7 @@ describe("invoice money", () => {
       ctxWith({ invoiceLineItem: { findMany } }),
     )
     expect(r.totalAmount).toBe(450)
-    expect(r.products.map((p) => [p.name, p.amount])).toEqual([["ground beef", 500], ["BEEF GROUND CREDIT", -50]])
+    expect(r.products.map((p) => [p.name, p.amount])).toEqual([["Ground beef", 500], ["BEEF GROUND CREDIT", -50]])
     expect(r.byStore).toEqual([{ store: "Glendale", amount: 350 }, { store: "Hollywood", amount: 100 }])
     expect(findMany.mock.calls[0][0].where.invoice).toMatchObject({ accountId: "acct-A", status: { not: "REJECTED" } })
   })

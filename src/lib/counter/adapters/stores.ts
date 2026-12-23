@@ -1,8 +1,13 @@
 import { getAccountStoreRows } from "@/lib/account-stores"
+import { shortStoreName } from "@/lib/checks/names"
+import { PLATFORM_LABEL } from "@/lib/counter/channels"
+import { OTHER_COSTS, missingCostWords } from "@/lib/counter/store-costs-plain"
+import { APP_FEES, FOOD_AND_LABOR, KEPT, stageWord } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 import { clockLabel, dayLabel, todayLA } from "@/lib/checks/time"
 import { prisma } from "@/lib/prisma"
 import { monthlyCostForDays } from "@/lib/pnl"
-import { count, money, pct, plural, pluralWord, titleCase } from "@/lib/counter/format"
+import { count, money, pct, plural, pluralWord } from "@/lib/counter/format"
 import {
   classify,
   guardSection,
@@ -78,6 +83,7 @@ import type {
 /** A rate this close to the platform default is almost certainly the default. */
 const DEFAULT_UBER = 0.21
 const DEFAULT_DOORDASH = 0.25
+const STANDARD_FEES = `${PLATFORM_LABEL.ubereats} ${pct(DEFAULT_UBER)}, ${PLATFORM_LABEL.doordash} ${pct(DEFAULT_DOORDASH)}`
 
 export interface StoresHeadline {
   cells: FigureProps[]
@@ -334,9 +340,6 @@ const fixedMonthly = (s: StoreRow): number =>
 
 const isTrading = (s: StoreRow): boolean => s.stage === "ready"
 
-const stageLabel = (s: StoreRow): string =>
-  s.stage === null ? "stage not set" : titleCase(s.stage.replace(/_/g, " "))
-
 /** True when both rates equal the platform defaults — see the module note. */
 const defaultRates = (s: StoreRow): boolean =>
   s.uber === DEFAULT_UBER && s.doordash === DEFAULT_DOORDASH
@@ -345,8 +348,8 @@ const defaultRates = (s: StoreRow): boolean =>
 const missingInputs = (s: StoreRow): string[] => {
   const gaps: string[] = []
   if (s.rent === null) gaps.push("rent")
-  if (s.cogsTarget === null) gaps.push("COGS target")
-  if (s.labor === 0) gaps.push("labor budget")
+  if (s.cogsTarget === null) gaps.push("food cost target")
+  if (s.labor === 0) gaps.push(STORE_COST.fixedPay.toLowerCase())
   return gaps
 }
 
@@ -365,21 +368,21 @@ function headlineOf(d: Data): StoresHeadline {
   const onDefaults = d.stores.filter(defaultRates)
 
   const fixedCell: FigureProps = {
-    label: "Fixed cost, monthly",
+    label: "Every month",
     value: money(monthly),
     delta:
       noRent.length === 0
         ? "every store has rent on file"
-        : `${noRent.map((s) => shortName(s.name)).join(" and ")} ${noRent.length === 1 ? "has" : "have"} no rent on file`,
+        : `${noRent.map((s) => shortStoreName(s.name)).join(" and ")} ${noRent.length === 1 ? "has" : "have"} no rent on file`,
     deltaTone: noRent.length > 0 ? "is-down" : "is-flat",
   }
   const ratesCell: FigureProps = {
-    label: "Commission rates",
+    label: "App fees entered",
     value: `${count(d.stores.length - onDefaults.length)} of ${count(d.stores.length)}`,
     delta:
       onDefaults.length === 0
         ? "all entered by hand"
-        : `${count(onDefaults.length)} still on the platform defaults`,
+        : `${count(onDefaults.length)} still on the standard rates`,
     deltaTone: onDefaults.length > 0 ? "is-down" : "is-flat",
   }
 
@@ -388,13 +391,13 @@ function headlineOf(d: Data): StoresHeadline {
       {
         label: "Locations",
         value: count(d.stores.length),
-        delta: `${count(trading.length)} trading, ${count(d.stores.length - trading.length)} opening`,
+        delta: `${count(trading.length)} open, ${count(d.stores.length - trading.length)} not open yet`,
         deltaTone: "is-flat",
       },
       fixedCell,
       ratesCell,
       {
-        label: "Missing inputs",
+        label: "Numbers missing",
         value: count(d.stores.reduce((t, s) => t + missingInputs(s).length, 0)),
         delta: `across ${plural(d.stores.filter((s) => missingInputs(s).length > 0).length, "store")}`,
         deltaTone: "is-down",
@@ -402,12 +405,6 @@ function headlineOf(d: Data): StoresHeadline {
     ],
     phoneCells: [fixedCell, ratesCell],
   }
-}
-
-/** First word after the dash, or the whole name — "Chris N Eddys - Glendale". */
-function shortName(name: string): string {
-  const tail = name.split(/\s+-\s+/).pop()
-  return tail && tail !== name ? tail : name
 }
 
 function tableOf(d: Data): StoresTable {
@@ -418,8 +415,8 @@ function tableOf(d: Data): StoresTable {
       key: s.id,
       href: `/dashboard/stores/${s.id}`,
       cells: {
-        store: shortName(s.name),
-        status: isTrading(s) ? stageLabel(s) : { v: stageLabel(s), cls: "hot" },
+        store: shortStoreName(s.name),
+        status: isTrading(s) ? stageWord(s.stage) : { v: stageWord(s.stage), cls: "hot" },
         rent: s.rent === null ? { v: "not set", cls: "hot" } : money(s.rent),
         fixed: fixedMonthly(s) === 0 ? { v: "nothing", cls: "hot" } : money(fixedMonthly(s)),
         target:
@@ -428,16 +425,17 @@ function tableOf(d: Data): StoresTable {
             : pct(s.cogsTarget, { scaled: true }),
         commissions:
           s.uber === null && s.doordash === null
-            ? { v: "not set", cls: "hot" }
-            : `UE ${pct((s.uber ?? 0) * 100, { scaled: true })} · DD ${pct((s.doordash ?? 0) * 100, { scaled: true })}` +
-              (defaultRates(s) ? " (default)" : ""),
+            ? "App fees not set"
+            : `${PLATFORM_LABEL.ubereats} takes ${pct((s.uber ?? 0) * 100, { scaled: true })}, ` +
+              `${PLATFORM_LABEL.doordash} takes ${pct((s.doordash ?? 0) * 100, { scaled: true })}` +
+              (defaultRates(s) ? ". Standard rates, not confirmed" : ""),
       },
     })),
     phoneRows: d.stores.map((s) => ({
       key: s.id,
       href: `/dashboard/stores/${s.id}`,
-      title: shortName(s.name),
-      detail: `${stageLabel(s)} · ${s.rent === null ? "no rent on file" : `rent ${money(s.rent)}`}`,
+      title: shortStoreName(s.name),
+      detail: `${stageWord(s.stage)} · ${s.rent === null ? "no rent on file" : `rent ${money(s.rent)}`}`,
       value: fixedMonthly(s) === 0 ? "—" : money(fixedMonthly(s)),
       // Says WHICH inputs, not "2 missing": a count sends the owner into the
       // file to find out what the count is of (design review 2026-11-11).
@@ -450,23 +448,13 @@ function tableOf(d: Data): StoresTable {
       // store is the one thing the rows cannot do.
       return d.stores.length > 0 ? { href: "/dashboard/stores/new", label: "Add a store" } : null
     })(),
-    meta: `${count(d.stores.length)} · standing inputs, not a period`,
+    meta: plural(d.stores.length, "store"),
     note:
       onDefaults > 0
-        ? `${count(onDefaults)} of ${plural(d.stores.length, "store")} ` +
-          `${pluralWord(onDefaults, "carries", "carry")} Uber at ` +
-          `${pct(DEFAULT_UBER * 100, { scaled: true })} and DoorDash at ` +
-          `${pct(DEFAULT_DOORDASH * 100, { scaled: true })} — the platform defaults, to the ` +
-          // "three" was the one literal left in a sentence whose every other
-          // number is derived — it is the count of stores ON THE DEFAULTS, and
-          // on a two-store account it read "2 of 2 stores carry Uber at 21.0%
-          // … Either three contracts happen to match".
-          `digit. Either ${plural(onDefaults, "contract")} ` +
-          `${pluralWord(onDefaults, "happens", "happen")} to match or nobody has entered a ` +
-          `signed rate. ` +
-          `Commissions are the second largest line on the P&L, so this is the biggest standing ` +
-          `assumption in the product and it is invisible everywhere else.`
-        : `Every store's commission rates were entered by hand.`,
+        ? `${count(onDefaults)} of ${plural(d.stores.length, "store")} still ${pluralWord(onDefaults, "uses", "use")} ` +
+          `the standard app fees (${STANDARD_FEES}). Check them against your contracts: ` +
+          `a wrong fee makes ${KEPT} wrong.`
+        : `Every store's app fees were entered by hand.`,
   }
 }
 
@@ -483,12 +471,7 @@ function workOf(d: Data): StoresWork {
       lead: count(noRent.length),
       unit: noRent.length === 1 ? "store" : "stores",
       title: `${noRent.length === 1 ? "A store has" : "Stores have"} no rent on file`,
-      body:
-        `${noRent.map((s) => shortName(s.name)).join(" and ")} ` +
-        `${noRent.length === 1 ? "carries" : "carry"} no rent, so ` +
-        `${noRent.length === 1 ? "it is" : "they are"} held out of the group P&L entirely rather ` +
-        `than folded in at zero — folding them in would report a prime cost that is low and a ` +
-        `margin that is high, which is the opposite of the truth.`,
+      body: `${noRent.map((s) => shortStoreName(s.name)).join(" and ")}: ${missingCostWords(["rent"], false)}`,
       act: "Open the store file",
       href: `/dashboard/stores/${noRent[0].id}`,
     })
@@ -500,13 +483,11 @@ function workOf(d: Data): StoresWork {
       tone: "warn",
       lead: count(onDefaults.length),
       unit: onDefaults.length === 1 ? "store" : "stores",
-      title: "Commission rates are the platform defaults",
+      title: "App fees are the standard ones, not confirmed",
       body:
-        `Uber at ${pct(DEFAULT_UBER * 100, { scaled: true })} and DoorDash at ` +
-        `${pct(DEFAULT_DOORDASH * 100, { scaled: true })} on ` +
-        `${onDefaults.length === d.stores.length ? "every store" : `${count(onDefaults.length)} of them`}, ` +
-        `to the digit. If a signed rate differs by a point, every third-party margin in the ` +
-        `product is wrong by that point — and nothing else surfaces which rate is in use.`,
+        `${STANDARD_FEES} on ` +
+        `${onDefaults.length === d.stores.length ? "every store" : `${count(onDefaults.length)} of them`}. ` +
+        `If your contract says something else, enter it, or what each app leaves you is wrong.`,
       act: "Open a store file",
       href: `/dashboard/stores/${onDefaults[0].id}`,
     })
@@ -518,12 +499,8 @@ function workOf(d: Data): StoresWork {
       tone: "warn",
       lead: count(zeroLabour.length),
       unit: zeroLabour.length === 1 ? "store" : "stores",
-      title: "A labor budget of zero reads as configured",
-      body:
-        `${zeroLabour.map((s) => shortName(s.name)).join(" and ")} ` +
-        `${zeroLabour.length === 1 ? "carries" : "carry"} a labor budget of exactly $0 while ` +
-        `paying wages every week. The flag the rest of the product reads to decide whether a ` +
-        `store's costs are on file tests for null, and zero is not null, so it passes.`,
+      title: `${STORE_COST.fixedPay} is set to $0`,
+      body: `${zeroLabour.map((s) => shortStoreName(s.name)).join(" and ")}: ${missingCostWords([], true)}`,
       act: "Open the store file",
       href: `/dashboard/stores/${zeroLabour[0].id}`,
     })
@@ -678,24 +655,24 @@ const COMMISSION_RATES: ReadonlyArray<{
   platform: string
   mode: FulfillmentKind
 }> = [
-  { key: "doordash", label: "DoorDash delivery", platform: "doordash", mode: "delivery" },
-  { key: "doordashPickup", label: "DoorDash pickup", platform: "doordash", mode: "pickup" },
-  { key: "uber", label: "Uber Eats delivery", platform: "ubereats", mode: "delivery" },
-  { key: "uberPickup", label: "Uber Eats pickup", platform: "ubereats", mode: "pickup" },
-  { key: "grubhub", label: "Grubhub", platform: "grubhub", mode: "delivery" },
+  { key: "doordash", label: `${PLATFORM_LABEL.doordash} delivery`, platform: "doordash", mode: "delivery" },
+  { key: "doordashPickup", label: `${PLATFORM_LABEL.doordash} pickup`, platform: "doordash", mode: "pickup" },
+  { key: "uber", label: `${PLATFORM_LABEL.ubereats} delivery`, platform: "ubereats", mode: "delivery" },
+  { key: "uberPickup", label: `${PLATFORM_LABEL.ubereats} pickup`, platform: "ubereats", mode: "pickup" },
+  { key: "grubhub", label: PLATFORM_LABEL.grubhub, platform: "grubhub", mode: "delivery" },
 ]
 
 /** "your orders: 25.3%", or what is missing. Grubhub pools both modes, as its one rate does. */
 function observedText(rates: ObservedRate[], platform: string, mode: FulfillmentKind): string {
   const hits = rates.filter((r) => r.platform === platform && (platform === "grubhub" || r.mode === mode))
   const orders = hits.reduce((t, r) => t + r.orders, 0)
-  if (orders === 0) return "no recorded fees in 90 days"
+  if (orders === 0) return "no real fees in from the last 90 days"
   // Pooled from the parts — Σfee / Σticket — not a mean of two rates.
   const fee = hits.reduce((t, r) => t + r.fee, 0)
   const ticket = hits.reduce((t, r) => t + r.ticket, 0)
   const rate = ticket > 0 ? fee / ticket : null
   return rate === null
-    ? "no recorded fees in 90 days"
+    ? "no real fees in from the last 90 days"
     : `your orders: ${(rate * 100).toFixed(1)}% · ${count(orders)} with a fee`
 }
 
@@ -736,7 +713,7 @@ export async function getStoreFileName(
   // The request's one store read (`@/lib/account-stores`), by id: the same
   // account boundary, and no second round trip beside the layout's own.
   const row = (await getAccountStoreRows(accountId)).find((s) => s.id === storeId)
-  return row ? { name: shortName(row.name) } : null
+  return row ? { name: shortStoreName(row.name) } : null
 }
 
 /** Prorated to a 30-day month, which is what an owner reads a rent as. */
@@ -812,7 +789,7 @@ export function getStoreFileSectionPromises(
       const monthly = fixedMonthly(store)
       const gaps = missingInputs(store)
       const fixedCell: FigureProps = {
-        label: "Fixed cost, monthly",
+        label: "Every month",
         value: money(monthly),
         delta:
           store.rent === null
@@ -821,35 +798,35 @@ export function getStoreFileSectionPromises(
         deltaTone: store.rent === null ? "is-down" : "is-flat",
       }
       const gapsCell: FigureProps = {
-        label: "Missing inputs",
+        label: "Numbers missing",
         value: count(gaps.length),
         delta: gaps.length === 0 ? "the file is complete" : gaps.join(", "),
         deltaTone: gaps.length > 0 ? "is-down" : "is-flat",
       }
       return {
         storeId: store.id,
-        title: shortName(store.name),
+        title: shortStoreName(store.name),
         sub:
-          `${stageLabel(store)}${store.address ? ` · ${store.address}` : ""}` +
+          `${stageWord(store.stage)}${store.address ? ` · ${store.address}` : ""}` +
           (store.openedAt
             ? ` · opened ${store.openedAt.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`
             : ""),
         cells: [
           fixedCell,
           {
-            label: "COGS target",
+            label: "Food cost target",
             value:
               store.cogsTarget === null ? "—" : pct(store.cogsTarget, { scaled: true }),
-            delta: store.cogsTarget === null ? "not set" : "the plan this store is judged on",
+            delta: store.cogsTarget === null ? "not set" : "what this store aims for",
             deltaTone: store.cogsTarget === null ? "is-down" : "is-flat",
           },
           {
-            label: "Commissions",
+            label: "Uber Eats delivery fee",
             value:
               store.uber === null
                 ? "—"
                 : pct((store.uber ?? 0) * 100, { scaled: true }),
-            delta: defaultRates(store) ? "platform default, not confirmed" : "entered by hand",
+            delta: defaultRates(store) ? "standard rate, not confirmed" : "entered by hand",
             deltaTone: defaultRates(store) ? "is-down" : "is-flat",
           },
           gapsCell,
@@ -860,29 +837,29 @@ export function getStoreFileSectionPromises(
     inputs: s((store) => ({
       fixed: [
         { label: "Rent", value: store.rent === null ? "not set" : money(store.rent), ...(store.rent === null ? { tone: "bad" as const } : {}) },
-        { label: "Labor budget", value: store.labor === null ? "not set" : money(store.labor), ...(store.labor === null || store.labor === 0 ? { tone: "bad" as const } : {}) },
-        { label: "Cleaning", value: store.cleaning === null ? "not set" : money(store.cleaning) },
-        { label: "Towels", value: store.towels === null ? "not set" : money(store.towels) },
+        { label: STORE_COST.fixedPay, value: store.labor === null ? "not set" : money(store.labor), ...(store.labor === null || store.labor === 0 ? { tone: "bad" as const } : {}) },
+        { label: STORE_COST.cleaning, value: store.cleaning === null ? "not set" : money(store.cleaning) },
+        { label: STORE_COST.linen, value: store.towels === null ? "not set" : money(store.towels) },
         { label: "Monthly total", value: money(fixedMonthly(store)) },
       ],
       trade: [
         {
-          label: "COGS target",
+          label: "Food cost target",
           value: store.cogsTarget === null ? "not set" : pct(store.cogsTarget, { scaled: true }),
           ...(store.cogsTarget === null ? { tone: "bad" as const } : {}),
         },
         {
-          label: "Uber Eats",
+          label: PLATFORM_LABEL.ubereats,
           value: store.uber === null ? "not set" : pct(store.uber * 100, { scaled: true }),
           ...(defaultRates(store) ? { tone: "warn" as const } : {}),
         },
         {
-          label: "DoorDash",
+          label: PLATFORM_LABEL.doordash,
           value: store.doordash === null ? "not set" : pct(store.doordash * 100, { scaled: true }),
           ...(defaultRates(store) ? { tone: "warn" as const } : {}),
         },
-        { label: "Stage", value: stageLabel(store) },
-        { label: "Active", value: store.active ? "yes" : "no" },
+        { label: "Stage", value: stageWord(store.stage) },
+        { label: "In use", value: store.active ? "yes" : "no" },
       ],
       /**
        * The prototype lists five: Address, Phone, Geocoded, Event radius,
@@ -921,19 +898,16 @@ export function getStoreFileSectionPromises(
          * The fact stays — whether weather is on is worth knowing — and the
          * caption below now carries what it means instead.
          */
-        { label: "Geocoded", value: store.geocoded ? "yes" : "no" },
-        { label: "Lifecycle", value: stageLabel(store) },
+        { label: "On the map", value: store.geocoded ? "yes" : "no" },
+        { label: "Stage", value: stageWord(store.stage) },
       ],
-      meta: "standing inputs",
+      meta: "what you entered",
       placeMeta: store.geocoded
         ? "weather and events on"
-        : "no map position yet",
-      note:
-        defaultRates(store)
-          ? `The commission rates are the platform defaults to the digit. Nothing in the product ` +
-            `distinguishes a default from a rate somebody read off a contract, and every ` +
-            `third-party margin is computed from them.`
-          : `The commission rates were entered rather than defaulted.`,
+        : "not on the map yet, so no weather",
+      note: defaultRates(store)
+        ? `App fees are the standard ones (${STANDARD_FEES}). Check them against your contracts.`
+        : `App fees were entered by hand.`,
     })),
     /**
      * The four operating inputs, as the prototype draws them: amount, the
@@ -943,29 +917,20 @@ export function getStoreFileSectionPromises(
      */
     operating: s((store) => ({
       rows: [
-        rateRow("rent", "Rent", store.rent, "Monthly"),
+        rateRow("rent", STORE_COST.rent, store.rent, "Every month"),
         rateRow(
           "labor",
-          "Fixed labor",
+          STORE_COST.fixedPay,
           store.labor,
-          store.labor === 0 ? "Monthly, salaried — entered as zero" : "Monthly, salaried",
+          store.labor === 0 ? "Every month, set to $0" : "Every month, people on salary",
         ),
-        rateRow(
-          "towels",
-          "Towels & linen",
-          store.towels,
-          store.towels === null
-            ? "Weekly"
-            : `Weekly → ${money(store.towels)}/mo`,
-        ),
-        rateRow("cleaning", "Deep cleaning", store.cleaning, "Monthly"),
+        rateRow("cleaning", STORE_COST.cleaning, store.cleaning, "Every month"),
+        rateRow("towels", STORE_COST.linen, store.towels, "Every month"),
       ],
       note:
         store.labor === 0
-          ? `Fixed labor is $0, and that is a value somebody entered rather than a blank. ` +
-            `Every check for "is this store configured" tests for null, so a zero passes ` +
-            `it and the store reads as complete.`
-          : `Each of these lands on the P&L as its own line, prorated to the range above.`,
+          ? missingCostWords([], true)
+          : `Each of these is its own line on the P&L, spread over the days you pick.`,
     })),
 
     math: s((store) => {
@@ -974,22 +939,22 @@ export function getStoreFileSectionPromises(
       const inRange = monthlyCostForDays(monthly, days) ?? 0
       return {
         rows: [
-          { key: "monthly", label: "Fixed cost, monthly", value: money(monthly) },
+          { key: "monthly", label: "Every month", value: money(monthly) },
           {
             key: "perday",
-            label: "× 12 ÷ 365 → per day",
+            label: "× 12 ÷ 365, so each day",
             value: money(perDay, { cents: true }),
             op: true,
           },
           {
             key: "inrange",
-            label: `× ${count(days)} day${days === 1 ? "" : "s"} in range`,
+            label: `× ${count(days)} day${days === 1 ? "" : "s"} you picked`,
             value: money(inRange),
             op: true,
           },
           {
             key: "charged",
-            label: "Charged to this period",
+            label: "Counted in these days",
             value: money(inRange),
             strong: true,
           },
@@ -1026,9 +991,9 @@ export function getStoreFileSectionPromises(
         columns: [
           { key: "label", label: "Expense" },
           { key: "amount", label: "Amount", numeric: true },
-          { key: "cadence", label: "Cadence" },
+          { key: "cadence", label: "How often" },
           { key: "monthly", label: "Monthly", numeric: true },
-          { key: "range", label: "In this range", numeric: true },
+          { key: "range", label: "In these days", numeric: true },
         ],
         rows: store.expenses.map((e) => ({
           key: e.id,
@@ -1051,8 +1016,8 @@ export function getStoreFileSectionPromises(
             ? [
                 {
                   key: "none",
-                  title: "No fixed expenses on file",
-                  detail: "each one added becomes its own P&L row",
+                  title: "No other monthly costs on file",
+                  detail: "each one you add gets its own line on the P&L",
                   value: "—",
                 },
               ]
@@ -1064,8 +1029,8 @@ export function getStoreFileSectionPromises(
               })),
         meta:
           store.expenses.length === 0
-            ? "none on file · each would become its own P&L row"
-            : `${count(store.expenses.length)} line${store.expenses.length === 1 ? "" : "s"} · each becomes its own P&L row`,
+            ? "none on file"
+            : plural(store.expenses.length, "cost"),
       }),
     ),
 
@@ -1090,22 +1055,22 @@ export function getStoreFileSectionPromises(
           note: observed[r.key],
         })),
         note:
-          `Charged on the price after discounts. A fee the marketplace recorded on an order ` +
-          `always wins; these price the orders that arrive without one. A blank rate is ` +
-          `"not known", and the P&L flags that line rather than charging nothing.`,
+          `Charged on the price after discounts. When an app sends its real fee, that is used. ` +
+          `These price the orders that come without one. A blank rate means not known, and the ` +
+          `P&L says so.`,
       }
     }),
 
     targets: s((store) => ({
       rows: [
-        pctRow("cogs", "COGS target", store.cogsTarget === null ? null : store.cogsTarget / 100),
+        pctRow("cogs", "Food cost target", store.cogsTarget === null ? null : store.cogsTarget / 100),
         pctRow("labor", "Labor target", store.laborTarget === null ? null : store.laborTarget / 100),
         {
           key: "prime",
-          label: "Prime ceiling",
+          label: FOOD_AND_LABOR,
           value: PRIME_CEILING_PCT.toFixed(1),
           unit: "%",
-          note: "the trade's ceiling, not this store's",
+          note: "keep it under this, at every store",
         },
         {
           key: "payrollTax",
@@ -1114,31 +1079,30 @@ export function getStoreFileSectionPromises(
           unit: "%",
           note:
             store.payrollTax === null
-              ? "none on file · labor is wages only"
-              : "added to Harri wages in every labor figure",
+              ? "none on file, so labor is wages only"
+              : "added to Harri wages everywhere",
         },
       ],
       note:
-        `The COGS target drives the band on every food-cost chart. The prime ceiling is ` +
-        `${PRIME_CEILING_PCT.toFixed(0)}% for every store — it is a trade constant, and no ` +
-        `column publishes a per-store one. Employer payroll tax starts at 7.65%, the federal ` +
-        `FICA employer share; raise it by this store's California UI and ETT rates.`,
+        `The food cost target is the line on every food-cost chart. ${FOOD_AND_LABOR} should stay ` +
+        `under ${PRIME_CEILING_PCT.toFixed(0)}% of sales at every store. Employer payroll tax starts at ` +
+        `7.65%, the federal share. Add your California rates to it.`,
     })),
 
     lands: s((store) => [
-      { label: "Rent", value: "Occupancy" },
-      { label: "Fixed labor", value: "Labor" },
+      { label: STORE_COST.rent, value: STORE_COST.rent },
+      { label: STORE_COST.fixedPay, value: "Labor" },
       { label: "Payroll tax", value: "Labor, on Harri wages" },
-      { label: "Towels, cleaning", value: "Other operating" },
+      { label: `${STORE_COST.cleaning}, ${STORE_COST.linen.toLowerCase()}`, value: OTHER_COSTS },
       {
         label:
           store.expenses.length === 0
-            ? "Fixed expenses"
-            : `${count(store.expenses.length)} fixed expenses`,
-        value: store.expenses.length === 0 ? "none on file" : "their own rows",
+            ? "Other monthly costs"
+            : plural(store.expenses.length, "other monthly cost"),
+        value: store.expenses.length === 0 ? "none on file" : "their own lines",
         ...(store.expenses.length === 0 ? { tone: "bad" as const } : {}),
       },
-      { label: "Commissions", value: "Marketplace fees" },
+      { label: APP_FEES, value: APP_FEES },
     ]),
   }
 }

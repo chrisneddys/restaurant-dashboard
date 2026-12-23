@@ -10,6 +10,7 @@ import {
   selectNonSpikeCostIndex,
   type IngredientConversion,
 } from "@/lib/invoice-line-shape"
+import { INVOICE_LINE_ORDER } from "@/lib/invoice-line-order"
 import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -99,6 +100,8 @@ export interface PricedReading {
   key: string
   /** packSize × unitSize — more than one per SKU is a pack-shape change. */
   shape: number
+  /** Who billed it, as the bill prints it. */
+  vendor?: string
 }
 
 interface PriceMoveFigures {
@@ -222,7 +225,7 @@ export interface PriceLine {
   unitSizeUom: string | null
   unitPrice: number
   extendedPrice: number
-  invoice: { invoiceDate: Date | null }
+  invoice: { invoiceDate: Date | null; vendorName?: string }
 }
 
 /**
@@ -246,6 +249,7 @@ export function pricedReadingOf(
     qty: (Math.sign(line.quantity) * Math.abs(line.extendedPrice)) / cost,
     key: line.sku ?? line.productName.toLowerCase(),
     shape: (line.packSize ?? 1) * (line.unitSize ?? 1),
+    ...(line.invoice.vendorName === undefined ? {} : { vendor: line.invoice.vendorName }),
   }
 }
 
@@ -283,7 +287,7 @@ function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
 }
 
 /** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
-export const PRICE_MOVES_LOAD = "price-moves:v3"
+export const PRICE_MOVES_LOAD = "price-moves:v5"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 
@@ -370,7 +374,9 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
           ...(storeIds ? { storeId: { in: storeIds } } : {}),
         },
       },
-      orderBy: { invoice: { invoiceDate: "asc" } },
+      // Newest first in the order booked costs read, so three stores billed on
+      // one day settle on the same "latest" on every page. Turned round below.
+      orderBy: INVOICE_LINE_ORDER,
       select: {
         canonicalIngredientId: true,
         lineNumber: true,
@@ -389,7 +395,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
   ])
 
   const byCanonical = new Map<string, typeof lines>()
-  for (const line of lines) {
+  for (const line of [...lines].reverse()) {
     const id = line.canonicalIngredientId
     if (id === null || !isLinePriceable(line.invoice, line.lineNumber)) continue
     const bucket = byCanonical.get(id) ?? []

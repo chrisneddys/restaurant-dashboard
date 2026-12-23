@@ -37,32 +37,9 @@ const PHOTOS: Array<[RegExp, string]> = [
   [/paper patty/i, "paper"],
 ]
 
-/**
- * What the item is called on the phone, where `plainName` leaves two items
- * reading alike ("Ground beef" twice, for regular and halal) or still reading
- * like an invoice line. First match wins; anything else is `plainName`.
- */
-const NAMES: Array<[RegExp, string]> = [
-  [/ground beef.*halal|halal.*ground beef/i, "Halal ground beef"],
-  [/ground beef/i, "Ground beef"],
-  [/american cheese/i, "American cheese"],
-  [/peppers whole yellow/i, "Yellow peppers"],
-  [/pickle chip/i, "Pickle chips"],
-  [/sauce cup/i, "House sauce cups"],
-  [/syrup coca cola classic/i, "Coke syrup"],
-  [/syrup diet coca cola/i, "Diet Coke syrup"],
-  [/syrup coca cola zero/i, "Coke Zero syrup"],
-  [/syrup sprite/i, "Sprite syrup"],
-  [/syrup orange fanta/i, "Fanta syrup"],
-  [/syrup pibb/i, "Pibb syrup"],
-  [/syrup hi-c/i, "Hi-C fruit punch syrup"],
-  [/syrup lemonade/i, "Lemonade syrup"],
-  [/foam hinged white 9x6/i, "Foam box, 9 x 6"],
-  [/paper patty/i, "Patty paper"],
-]
-
+/** The crew count says the same name as every owner page. */
 export function countName(ingredientName: string): string {
-  return NAMES.find(([re]) => re.test(ingredientName))?.[1] ?? plainName(ingredientName)
+  return plainName(ingredientName)
 }
 
 export function countPhoto(ingredientName: string): string | null {

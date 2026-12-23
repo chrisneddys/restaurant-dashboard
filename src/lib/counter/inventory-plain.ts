@@ -4,6 +4,7 @@ import { convertQty } from "@/lib/inventory/usage-math"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
 import { countDay, countWeekEnd, countWeekStart } from "@/lib/inventory/count-week"
 import { addDays } from "@/lib/checks/time"
+import { clock, weekdayDay } from "@/lib/counter/when"
 
 /**
  * Inventory made plain (owner-picked layout C, 2026-12-17): one store at a
@@ -104,7 +105,7 @@ export function singular(noun: string): string {
 }
 
 /** The noun for an item counted one by one: from the map, else the last word of its plain name, else "pieces". */
-function eachNoun(rawName: string): string {
+export function eachNoun(rawName: string): string {
   const name = plainName(rawName)
   for (const [re, noun] of EACH_NOUNS) if (re.test(name) || re.test(rawName)) return noun
   const last = name.trim().split(/\s+/).at(-1)?.toLowerCase() ?? ""
@@ -130,8 +131,16 @@ const OWNER_UNITS: ReadonlyArray<{ name: RegExp; noun: string; size?: readonly [
   { name: /^syrup\b/i, noun: "boxes", size: [5, "gal"] },
   { name: /ketchup packet/i, noun: "packets", size: [9, "g"] },
   { name: /mustard packet/i, noun: "packets", size: [5.5, "g"] },
-  { name: /house sauce(?! cup)/i, noun: "bags" },
+  { name: /house sauce cup/i, noun: "cases" },
+  { name: /house sauce/i, noun: "bags" },
   { name: /potato fry|french fr/i, noun: "bags" },
+  // Agreed 2026-12-23: "everything in the dashboard should be shown naturally".
+  { name: /american cheese/i, noun: "sleeves" },
+  { name: /peppers whole yellow/i, noun: "jars" },
+  { name: /shortening fry|fry(?:ing)? oil/i, noun: "cases" },
+  { name: /\bbutter\b.*(?:solid|unsalted)/i, noun: "sticks", size: [1, "lb"] },
+  { name: /paper patty|patty paper/i, noun: "boxes" },
+  { name: /cup pet 20 ?oz|20 ?oz cup/i, noun: "cases" },
   { name: /\bbleach\b|degreaser|sanitizer|dish soap|soap dish/i, noun: "jugs", size: [1, "gal"] },
 ]
 
@@ -140,16 +149,26 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
   const rule = OWNER_UNITS.find((r) => r.name.test(item.name))
   if (!rule) return null
   const onList = item.layers
-    .filter((l) => !l.unsized && l.per > 0 && nounOfLabel(l.label).split(/\s+/).at(-1) === rule.noun && !/^cases?\b/i.test(l.label.trim()))
+    .filter((l) => !l.unsized && l.per > 0 && singular(nounOfLabel(l.label).split(/\s+/).at(-1) ?? "") === singular(rule.noun) && (rule.noun === "cases" || !/^cases?\b/i.test(l.label.trim())))
     .sort((a, b) => a.per - b.per)[0]
   const per = onList?.per ?? (rule.size ? convertQty(rule.size[0], rule.size[1], item.recipeUnit) : null)
   if (per === null || !(per > 0)) return null
   return { noun: rule.noun, one: singular(rule.noun), per, whole: false }
 }
 
+/** The box the owner picked in Sizes & list ("Say it in: Sleeves"), or null when none is picked. */
+function pickedUnit(layers: ReadonlyArray<Layer>): DisplayUnit | null {
+  const l = layers.find((x) => x.say && !x.unsized && x.per > 0)
+  if (!l) return null
+  // "Cases of sauce bags" is a case; "Loose sauce bags" is a bag.
+  const one = singular(nounOfLabel(l.label).split(/\s+of\s+/)[0].split(/\s+/).at(-1) || "pieces")
+  return { noun: plural(one), one, per: l.per, whole: false }
+}
+
 /**
  * The unit an item is shown in. Never ml, oz, gal, l, leaf or chip:
- *  0. An item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
+ *  0. The box the owner picked in Sizes & list. That is the one place this is
+ *     changed; the rules below only stand in until something is picked. Then an item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
  *     in bags though recipes weigh them, house sauce in bags not bottles.
  *  1. A whole thing a person counts (each, ea, ct, or a slice, a bun) is
  *     shown as that thing, plural: buns, slices, cups.
@@ -162,7 +181,7 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
 export function displayUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArray<Layer> }): UnitPick {
   const unit = item.recipeUnit.trim()
   const key = unit.toLowerCase()
-  const agreed = canonicalizeUnit(unit) === "each" ? null : ownerUnit(item)
+  const agreed = pickedUnit(item.layers) ?? ownerUnit(item)
   if (agreed) return { ok: true, unit: agreed }
   if (canonicalizeUnit(unit) === "each") {
     const noun = eachNoun(item.name)
@@ -181,8 +200,8 @@ export function displayUnit(item: { name: string; recipeUnit: string; layers: Re
   }
   const boxes = sized.filter((l) => !isLoose(l) && nounOfLabel(l.label)).sort((a, b) => a.per - b.per)
   if (boxes.length > 0) {
-    const noun = nounOfLabel(boxes[0].label)
-    return { ok: true, unit: { noun, one: singular(noun), per: boxes[0].per, whole: false } }
+    const one = singular(nounOfLabel(boxes[0].label))
+    return { ok: true, unit: { noun: plural(one), one, per: boxes[0].per, whole: false } }
   }
   return {
     ok: false,
@@ -455,9 +474,6 @@ export function itemWhy(f: PlainFigures, unit: Pick<DisplayUnit, "noun" | "one">
 // Weeks, and who took each inventory
 // ---------------------------------------------------------------------------
 
-const LA = "America/Los_Angeles"
-const whenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", hour: "numeric", minute: "2-digit" })
-const longWhenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 const dayMonth = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
 const dayOnly = (day: string) => dayMonth.format(new Date(`${day}T12:00:00Z`))
 
@@ -505,13 +521,14 @@ export function minutesTaken(startedAt: Date | string, doneAt: Date | string | n
  */
 export type WhoDid = { at: string; doneAt: string; by: string | null; minutes: number | null; late: boolean }
 
-/** "Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week". The time is `doneAt`. */
+/** "Finished Sun 10:02 pm by Maria · took 34 min · finished late, filed to this week". The time is `doneAt`. */
 export function whoWords(w: WhoDid, opts: { long?: boolean } = {}): string {
-  const when = (opts.long ? longWhenFmt : whenFmt).format(new Date(w.doneAt))
+  const at = new Date(w.doneAt)
+  const when = opts.long ? `${weekdayDay(at)}, ${clock(at)}` : `${weekdayDay(at).slice(0, 3)} ${clock(at)}`
   return [
-    `Done ${when}${w.by ? ` by ${w.by}` : ""}`,
+    `Finished ${when}${w.by ? ` by ${w.by}` : ""}`,
     w.minutes !== null ? `took ${w.minutes} min` : null,
-    w.late ? "done late, filed to this week" : null,
+    w.late ? "finished late, filed to this week" : null,
   ].filter(Boolean).join(" · ")
 }
 
@@ -543,7 +560,14 @@ export function typedWords(parts: ReadonlyArray<{ label: string; qty: number }>,
         return `${n} ${loose[1].toLowerCase()} ${what}`
       }
       const label = nounOfLabel(p.label)
-      return `${n} ${p.qty === 1 ? singular(label) : label}`
+      return `${n} ${p.qty === 1 ? singular(label) : plural(singular(label))}`
     })
   return said.length ? said.join(" + ") : "none"
+}
+
+/** "box" → "boxes", "bottle" → "bottles", "lb" → "lb". The other way round from `singular`. */
+export function plural(one: string): string {
+  if (canonicalizeUnit(one) !== null || one === "count") return one
+  if (/(?:x|ch|sh|s)$/.test(one)) return `${one}es`
+  return `${one}s`
 }

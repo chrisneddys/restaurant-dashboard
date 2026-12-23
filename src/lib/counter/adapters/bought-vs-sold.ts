@@ -19,6 +19,8 @@ import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { WINDOW_MS, batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import type { SectionData } from "@/lib/counter/section-data"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { shortDay } from "@/lib/counter/when"
 
 /**
  * Inventory — Summary: bought versus sold for a count week, the company
@@ -95,7 +97,6 @@ export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
-const dayMonthUtc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
 /**
  * Which bills count as bought: the same rule that decides which bills may
  * price an ingredient (`PRICED_INVOICE_STATUSES`), so a bill is never in one
@@ -469,7 +470,7 @@ export async function loadBills(opts: { accountId: string; items: ReadonlyArray<
     bills.push({
       invoiceId: l.invoice.id,
       status: billStatus(l.invoice.status),
-      label: `${l.invoice.vendorName}, ${dayMonthUtc.format(l.invoice.invoiceDate)}`,
+      label: `${normalizeVendorName(l.invoice.vendorName)}, ${shortDay(l.invoice.invoiceDate.toISOString())}`,
       storeId: l.invoice.storeId,
       ingredientId: id,
       day: l.invoice.invoiceDate.toISOString().slice(0, 10),

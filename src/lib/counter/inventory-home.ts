@@ -6,6 +6,8 @@ import { CANT_TELL_SAY, gapTotals, type GapTotals } from "@/lib/counter/gap-pict
 import { daysLeftSay } from "@/lib/counter/days-left"
 import type { ItemFlow } from "@/lib/counter/item-flow"
 import type { Enough } from "@/lib/counter/adapters/item-flow"
+import { qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { shortDay, weekdayDay } from "@/lib/counter/when"
 
 /**
  * Inventory home (owner-approved 2026-12-07): the words and the arithmetic of
@@ -32,23 +34,8 @@ const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`
 
 const LA = "America/Los_Angeles"
 const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: LA })
-const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, hour: "numeric", minute: "2-digit" })
-const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: LA, weekday: "short", day: "numeric", month: "short" })
-const shortDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: LA, day: "numeric", month: "short" })
-
-/** "Sun 6 Dec". */
-export function daySay(iso: string): string {
-  return dayFmt.format(new Date(iso)).replace(",", "")
-}
-/** "27 Nov". */
-export function shortDay(iso: string): string {
-  return shortDayFmt.format(new Date(iso))
-}
-/** "Today 9:41 AM", or "Sun 6 Dec" for any other day. `today` is the store's day, YYYY-MM-DD. */
-function whenSay(iso: string, today: string): string {
-  const at = new Date(iso)
-  return dayKeyFmt.format(at) === today ? `Today ${timeFmt.format(at)}` : daySay(iso)
-}
+/** "Sun Dec 6". */
+export const daySay = (iso: string): string => weekdayDay(new Date(iso))
 
 // ---------------------------------------------------------------------------
 // This week
@@ -75,7 +62,7 @@ export type WeekBoard = {
   list: number
   /** The store's day, YYYY-MM-DD. */
   today: string
-  /** "Mon 7 Dec". */
+  /** "Mon Dec 7". */
   todaySay: string
   /** 0 is Monday, 6 is Sunday: the day the week closes. */
   weekday: number
@@ -83,33 +70,6 @@ export type WeekBoard = {
 }
 
 export const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
-
-/** Sunday is the last day: an inventory still not sent then is late. */
-const isLate = (board: Pick<WeekBoard, "weekday">, s: Pick<WeekStore, "state">) => s.state !== "finished" && board.weekday === 6
-
-export type StatePill = { words: string; tone: "good" | "warn" | "bad" | "quiet" }
-
-export function statePill(board: Pick<WeekBoard, "weekday">, s: Pick<WeekStore, "state">): StatePill {
-  if (s.state === "finished") return { words: "Finished", tone: "good" }
-  if (isLate(board, s)) return { words: "Late", tone: "bad" }
-  return s.state === "open" ? { words: "Not finished", tone: "warn" } : { words: "Not started", tone: "quiet" }
-}
-
-const allOr = (n: number, list: number) => (list > 0 && n >= list ? `all ${list}` : `${n} of ${list}`)
-
-/** The tile's last line, short enough for one line on a 104px tile: "today · all 29", "7 Dec · all 29", "29 saved", "nothing yet". */
-export function tileSub(board: WeekBoard, s: WeekStore): string {
-  if (s.state === "finished") return `${s.at && dayKeyFmt.format(new Date(s.at)) === board.today ? "today" : s.at ? shortDay(s.at) : "done"} · ${allOr(s.entered, board.list)}`
-  if (s.state === "open") return `${s.entered} saved`
-  return "nothing yet"
-}
-
-/** The row's second line on This week: "Today 9:41 AM · all 29 done". */
-export function weekRowSub(board: WeekBoard, s: WeekStore): string {
-  if (s.state === "none") return s.last ? `Last finished ${daySay(s.last.at)}` : "No inventory yet"
-  const when = s.at ? whenSay(s.at, board.today) : ""
-  return `${when} · ${allOr(s.entered, board.list)} ${s.state === "finished" ? "done" : "saved"}`
-}
 
 export function closesSay(board: Pick<WeekBoard, "weekday">): string {
   const left = 6 - board.weekday
@@ -306,7 +266,7 @@ export function orderFigure(board: OrderBoard, s: OrderStore): number | { mark: 
   return s.lines === 0 && orderDoubt(board, s) ? { mark: "cant", say: "can't tell yet" } : s.lines
 }
 
-/** "From today's inventory" / "From the inventory of Sun 8 Nov". */
+/** "From today's inventory" / "From the inventory of Sun Nov 8". */
 export function orderFromSay(board: Pick<OrderBoard, "today">, s: Pick<OrderStore, "from">): string {
   if (!s.from) return "No inventory yet"
   return dayKeyFmt.format(new Date(s.from.at)) === board.today ? "From today's inventory" : `From ${daySay(s.from.at)}`
@@ -331,7 +291,7 @@ export function orderDoubtSay(board: Pick<OrderBoard, "list" | "today">, s: Orde
 /**
  * Items the list leaves off because their boxes have no size, said small
  * under a trusted list: "American cheese, house sauce and yellow peppers were
- * entered on Mon 7 Dec, but some of their boxes have no size, so they are not
+ * entered on Mon Dec 7, but some of their boxes have no size, so they are not
  * on this list." Null when there are none.
  */
 export function orderUnsizedSay(s: Pick<OrderStore, "unsized" | "from">): string | null {
@@ -354,14 +314,9 @@ export function vendorWhen(v: DraftVendor): { words: string; urgent: boolean } {
   return { words: days.length ? daysLeftSay(Math.min(...days)) : "Not urgent", urgent: false }
 }
 
-/** "1 case", "15 cases", "40 oz". */
-export function qtySay(n: number, word: string): string {
-  return `${n.toLocaleString("en-US")} ${n === 1 || !/^[a-z]+$/i.test(word) || word.length <= 2 ? word : `${word}s`}`
-}
-
 /** The order as plain text, to paste into a text or an email. `qty` is each line's amount as the owner left it. */
-export function orderText(vendor: string, store: string, rows: ReadonlyArray<{ name: string; qty: number; word: string }>): string {
-  return [`${vendor} order for ${store}`, ...rows.filter((r) => r.qty > 0).map((r) => `- ${qtySay(r.qty, r.word)} ${r.name}`)].join("\n")
+export function orderText(vendor: string, store: string, rows: ReadonlyArray<{ name: string; qty: number; unit: Pick<DisplayUnit, "one" | "noun"> }>): string {
+  return [`${vendor} order for ${store}`, ...rows.filter((r) => r.qty > 0).map((r) => `- ${qtyWords(r.qty, r.unit)} ${r.name}`)].join("\n")
 }
 
 // ---------------------------------------------------------------------------
@@ -539,7 +494,7 @@ export function itemFinding(looks: ReadonlyArray<ItemStoreLook>, box: string): {
   return lead || gaps ? { lead, detail, gaps } : null
 }
 
-/** "Hollywood's inventory on Mon 7 Dec found 12 cases, 4 cases fewer than expected." Amounts in the sheet's box, so each has its unit. */
+/** "Hollywood's inventory on Mon Dec 7 found 12 cases, 4 cases fewer than expected." Amounts in the sheet's box, so each has its unit. */
 export function foundSay(store: string, toAt: string, row: Pick<MissingRow, "expected" | "found" | "untold">, box: { label: string; per: number }): string | null {
   if (row.untold || row.expected === null) return null
   const per = box.per > 0 ? box.per : 1
@@ -573,7 +528,7 @@ export function coverSay(company: BvsScope, stores: ReadonlyArray<BvsScope>): st
 /**
  * One item between a store's last two inventories: its flow
  * (`loadItemFlows`, the figures Bought vs sold prints), in `unit`. Every
- * amount is in the unit shown: an item whose recipes use oz is shown in lb.
+ * amount is in the unit the item is shown in (`shownUnit`).
  *
  * expected = start + came in − sold − trim − thrown out − other logged, and
  * found is what the second inventory counted, so expected − found is short.
@@ -735,7 +690,7 @@ export function missingLine(board: MissingBoard, scope: string): HomeLineSay {
   const extra = known.reduce((t, s) => t + s.pair!.extraDollars, 0)
   const one = known.length === 1 ? known[0] : null
   const where = scope !== ALL ? "" : one ? ` · ${one.name}` : ` · ${known.length} stores`
-  const span = one ? `${shortDay(one.pair!.fromAt)} – ${shortDay(one.pair!.toAt)}` : "Between each store's last two inventories"
+  const span = one ? `${shortDay(new Date(one.pair!.fromAt))} to ${shortDay(new Date(one.pair!.toAt))}` : "Between each store's last two inventories"
   const sum = (k: "compared" | "leftOut") => known.reduce((t, s) => t + s.pair![k], 0)
   return {
     answer: noneShort(short) ? `${noneShortSay(sum("compared"), sum("leftOut"))}${where}` : `${usd(short)} short${where}`,
@@ -780,19 +735,13 @@ export type FlowLine = {
 /** The item's kitchen box and how many of the row's unit one holds. Null: the item has no sized box, so it is said in its unit. */
 export type FlowBox = { label: string; per: number } | null
 
-/** How many of the recipe unit make one of the unit a Not accounted for row is said in: an item the recipes count in oz is said in lb. */
-export const rowScale = (recipeUnit: string) => (recipeUnit.trim().toLowerCase() === "oz" ? 16 : 1)
-
 /**
  * A kitchen box (`kitchenBox`, sized in the recipe unit) in the unit a Not
- * accounted for row is said in: an oz item's rows are in lb, so its box holds
- * per ÷ 16 of them. Null when the box is only the recipe unit itself (no
- * sized box), so the row's amounts are said in the row's own unit, never
- * labelled "oz". The one-item page and the Bought vs sold sheet both use it.
+ * accounted for row is said in. Null when the box is only that unit itself, or
+ * smaller, so an amount is never said twice.
  */
-export function rowBox(box: { label: string; per: number } | null, recipeUnit: string): FlowBox {
-  if (!box || box.per <= 0 || (box.per === 1 && box.label === recipeUnit)) return null
-  return { label: box.label, per: box.per / rowScale(recipeUnit) }
+export function rowBox(box: { label: string; per: number } | null, shown: Pick<DisplayUnit, "per">): FlowBox {
+  return box && box.per > shown.per ? { label: box.label, per: box.per / shown.per } : null
 }
 
 /** A menu add-on's name as the owner says it: "Mod: Chris's Way" is "Chris's Way". */

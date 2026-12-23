@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { shortStoreName } from "@/lib/checks/names"
-import { count, money, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money } from "@/lib/counter/format"
 import { rangeLabel, type DateRange } from "@/lib/counter/date-range"
 import {
   classify,
@@ -17,6 +17,13 @@ import {
 import type { FigureProps, KvRow, MListRow, QueueItem, Row } from "@/components/counter"
 import { shortName } from "@/lib/checks/data"
 import { dayLabel } from "@/lib/checks/time"
+import { clock, shortDay } from "@/lib/counter/when"
+import { plainName } from "@/lib/counter/plain-names"
+import { layersFor, valuesFit } from "@/lib/counter/count-layers"
+import { typedWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { plainUnits } from "@/lib/counter/bill-units"
+import { amountWords, priceWords, shelfWords, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
+import { countItems, unitsOf } from "./count"
 import { countWeekOf } from "@/lib/inventory/count-week"
 
 
@@ -133,8 +140,9 @@ export interface CountsVariance {
 export interface CountsProgress {
   lead: string
   meta: string
-  /** Where "Open the count" goes. Absent when nothing is open. */
-  href: string | null
+  /** The button: carry on the open one, or start one. Both open the same walk. */
+  act: string
+  href: string
   note: string
 }
 
@@ -150,6 +158,10 @@ export interface StockCountsSections {
  * a reader means by "the count in progress", and the other is named in the
  * note rather than hidden.
  */
+const WALK = "/dashboard/count/walk"
+/** How long an open inventory can still be carried on in the walk (`getCountWalkSectionPromises`). */
+const CARRY_ON_DAYS = 7
+
 function progressOf(d: Data): CountsProgress {
   // `startedAt` is nullable, and a session with no start cannot be described
   // as "opened at" anything — it is excluded rather than dated from null.
@@ -163,7 +175,8 @@ function progressOf(d: Data): CountsProgress {
     return {
       lead: "No inventory is open right now.",
       meta: "nothing in progress",
-      href: null,
+      act: "Start an inventory",
+      href: WALK,
       note: d.sessions.length === 0
         ? "No inventory has been started yet. Next step: do one inventory from Inventory."
         : finished
@@ -177,16 +190,18 @@ function progressOf(d: Data): CountsProgress {
   return {
     lead:
       `${it.by} opened this inventory on ${DT(startedAt)} at ${it.store} and has entered ` +
-      `${count(it.lines)} line${it.lines === 1 ? "" : "s"}` +
+      `${count(it.lines)} item${it.lines === 1 ? "" : "s"}` +
       (it.value > 0 ? `, worth ${money(it.value)}` : "") +
       `. It has been open ${count(days)} day${days === 1 ? "" : "s"}.`,
-    meta: `${count(it.lines)} line${it.lines === 1 ? "" : "s"} so far`,
-    href: `/dashboard/operations/inventory/counts/${it.id}`,
+    meta: `${count(it.lines)} item${it.lines === 1 ? "" : "s"} so far`,
+    // The walk picks up an inventory opened in the last 7 days; after that it starts fresh.
+    act: days < CARRY_ON_DAYS ? "Carry on the inventory" : "Start a new inventory",
+    href: `${WALK}?store=${it.storeId}`,
     note:
-      (open.length > 1
-        ? `${count(open.length)} inventories are open at once, which is usually one nobody closed. `
-        : "") +
-      `Finish it to see what is short or over.`,
+      (open.length > 1 ? `${count(open.length)} inventories are not finished. ` : "") +
+      (days < CARRY_ON_DAYS
+        ? `Finish it to see what is short or over.`
+        : `It is more than ${CARRY_ON_DAYS} days old, so it can't be carried on. Start a new one.`),
   }
 }
 
@@ -368,26 +383,14 @@ async function loadCounts(input: StockCountsInput): Promise<Data> {
 
 /* -- helpers ---------------------------------------------------------- */
 
-const D = (d: Date | null) =>
-  d === null
-    ? "—"
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+const D = (d: Date | null) => (d === null ? "—" : shortDay(d))
+const DT = (d: Date | null) => (d === null ? "—" : `${shortDay(d)}, ${clock(d)}`)
 
-const DT = (d: Date | null) =>
-  d === null
-    ? "—"
-    : d.toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone: "UTC",
-      })
-
+/** Where one inventory stands, in the words every screen uses. */
 const STATUS_LABEL: Record<string, string> = {
-  IN_PROGRESS: "In progress",
-  ABANDONED: "Abandoned",
-  COMPLETED: "Closed",
+  IN_PROGRESS: "Not finished",
+  ABANDONED: "Never finished",
+  COMPLETED: "Finished",
 }
 
 /* -- sections --------------------------------------------------------- */
@@ -422,12 +425,12 @@ function headlineOf(d: Data): CountsHeadline {
     deltaTone: completed === 0 && d.sessions.length > 0 ? "is-down" : "is-flat",
   }
   const valueCell: FigureProps = {
-    label: "Value on hand",
+    label: "Value of everything entered",
     value: money(value),
     delta:
       counted === 0
         ? "nothing entered"
-        : `${count(counted)} ${counted === 1 ? "line" : "lines"}, all time`,
+        : `${count(counted)} ${counted === 1 ? "item" : "items"} entered, all time`,
     deltaTone: counted === 0 ? "is-down" : "is-flat",
   }
 
@@ -481,16 +484,16 @@ function sessionsOf(d: Data): CountsSessions {
         status:
           s.status === "COMPLETED"
             ? STATUS_LABEL[s.status]
-            : { v: STATUS_LABEL[s.status] ?? titleCase(s.status.toLowerCase()), cls: "hot" },
+            : { v: STATUS_LABEL[s.status] ?? "Not finished", cls: "hot" },
       },
     })),
     phoneRows: d.sessions.slice(0, PHONE_ROWS).map((s) => ({
       key: s.id,
       href: `/dashboard/operations/inventory/counts/${s.id}`,
       title: `${D(s.countedAt)} · ${s.store}`,
-      detail: `${s.by} · ${s.lines === 0 ? "no lines" : `${count(s.lines)} ${s.lines === 1 ? "line" : "lines"}`}`,
+      detail: `${s.by} · ${s.lines === 0 ? "nothing entered" : `${count(s.lines)} ${s.lines === 1 ? "item" : "items"}`}`,
       value: s.lines === 0 ? "—" : money(s.value),
-      note: STATUS_LABEL[s.status] ?? s.status,
+      note: STATUS_LABEL[s.status] ?? "Not finished",
       noteTone: s.status === "COMPLETED" ? "up" : "down",
     })),
     meta:
@@ -503,9 +506,11 @@ function sessionsOf(d: Data): CountsSessions {
         : `Short and over show up once an inventory can be compared with the one before it` +
           (d.linesWithEstimate === 0
             ? `; none can yet. `
-            : `: ${count(d.linesWithEstimate)} of ${count(d.lines.length)} lines can. `) +
-          `Value is what the entered lines are worth at their last price; a line with no price ` +
-          `is left out, so the real figure may be higher.`,
+            : `: ${count(d.linesWithEstimate)} of ${count(d.lines.length)} items can. `) +
+          `Value is what was entered at the last price we paid.` +
+          (d.sessions.some((x) => x.unpriced > 0)
+            ? ` Items with no price are left out, so the real total is higher.`
+            : ""),
   }
 }
 
@@ -533,7 +538,7 @@ function varianceOf(d: Data): CountsVariance {
     lead: has
       ? `Short or over is what was entered against what should have been there: the last ` +
         `finished inventory, plus deliveries since, minus what sales used, minus logged waste. ` +
-        `${count(d.linesWithEstimate)} of ${count(d.lines.length)} entered lines have that figure.`
+        `${count(d.linesWithEstimate)} of ${count(d.lines.length)} items have that figure.`
       : `Short or over is what was entered against what should have been there, worked out ` +
         `from the last finished inventory. ` +
         (completed === 0
@@ -542,18 +547,18 @@ function varianceOf(d: Data): CountsVariance {
           : `None of these inventories had a finished inventory before it to compare with. The next ` +
             `inventory will.`),
     absences:
-      `${count(d.lines.length)} lines entered, ${count(d.linesWithEstimate)} of them with an ` +
+      `${count(d.lines.length)} items entered, ${count(d.linesWithEstimate)} of them with an ` +
       `expected amount. ${count(completed)} of ${count(d.sessions.length)} inventories on ${d.scope} ` +
       `finished.`,
     rows: [
-      { label: "Lines entered", value: count(d.lines.length) },
+      { label: "Items entered", value: count(d.lines.length) },
       {
-        label: "Lines with an expected quantity",
+        label: "Items with an expected amount",
         value: count(d.linesWithEstimate),
         ...(d.linesWithEstimate === 0 ? { tone: "bad" as const } : {}),
       },
       {
-        label: "Items with a learned usage rate",
+        label: "Items we know the usual use of",
         value: count(d.modelStateRows),
         ...(d.modelStateRows === 0 ? { tone: "bad" as const } : {}),
       },
@@ -563,7 +568,7 @@ function varianceOf(d: Data): CountsVariance {
         ...(completed === 0 && d.sessions.length > 0 ? { tone: "bad" as const } : {}),
       },
     ],
-    meta: has ? "expected against entered" : "what it would need",
+    meta: has ? "expected next to entered" : "what it would need",
     note: has
       ? `An item entered for the first time has nothing to compare with yet, which is why the ` +
         `two figures above differ.`
@@ -600,23 +605,23 @@ export function getStockCountsSectionPromises(
 function durationCell(session: Session): FigureProps {
   const start = session.startedAt
   if (start === null) {
-    return { label: "Duration", value: "—", delta: "no start recorded", deltaTone: "is-down" }
+    return { label: "Duration", value: "—", delta: "no start time saved", deltaTone: "is-down" }
   }
   const end = session.completedAt
   const mins = Math.round(((end ?? new Date()).getTime() - start.getTime()) / 60000)
   if (end !== null) {
     return {
       label: "Duration",
-      value: mins < 60 ? `${count(mins)} min` : `${(mins / 60).toFixed(1)} h`,
-      delta: `closed ${D(end)}`,
+      value: mins < 60 ? `${count(mins)} min` : `${(mins / 60).toFixed(1)} hours`,
+      delta: `finished ${D(end)}`,
       deltaTone: "is-flat",
     }
   }
   const days = Math.floor(mins / 1440)
   return {
     label: "Open for",
-    value: days === 0 ? `${count(mins)} min` : `${count(days)} days`,
-    delta: `since ${D(start)}, still running`,
+    value: days === 0 ? `${count(mins)} min` : `${count(days)} ${days === 1 ? "day" : "days"}`,
+    delta: `since ${D(start)}, not finished`,
     deltaTone: "is-down",
   }
 }
@@ -648,33 +653,33 @@ function varianceCell(lines: CountedLine[]): FigureProps {
   const withEstimate = lines.filter((l) => l.estimate !== null)
   if (withEstimate.length === 0) {
     return {
-      label: "Variance",
+      label: "Short or over",
       value: "—",
-      delta: "no closed inventory to expect from",
+      delta: "no finished inventory before it to compare with",
       deltaTone: "is-down",
     }
   }
   const priced = withEstimate.filter((l) => l.unitCost !== null)
   if (priced.length === 0) {
     return {
-      label: "Variance",
+      label: "Short or over",
       value: "—",
-      delta: `${count(withEstimate.length)} expected, none priced`,
+      delta: `${count(withEstimate.length)} can be compared, but none have a price`,
       deltaTone: "is-down",
     }
   }
   const unpriced = withEstimate.length - priced.length
   const gap = priced.reduce((t, l) => t + ((l.estimate as number) - l.qty) * (l.unitCost ?? 0), 0)
   return {
-    label: "Variance",
+    label: "Short or over",
     value: money(gap),
     delta:
       unpriced > 0
         ? `${count(priced.length)} of ${count(lines.length)} ` +
-          `${lines.length === 1 ? "line" : "lines"} expected and priced · ` +
-          `${count(unpriced)} unpriced, either way`
+          `${lines.length === 1 ? "item" : "items"} compared. ` +
+          `${count(unpriced)} more ${unpriced === 1 ? "has" : "have"} no price, so this can change`
         : `${count(priced.length)} of ${count(lines.length)} ` +
-          `${lines.length === 1 ? "line" : "lines"} expected`,
+          `${lines.length === 1 ? "item" : "items"} compared`,
     deltaTone: gap > 0 || unpriced > 0 ? "is-down" : "is-flat",
   }
 }
@@ -692,23 +697,24 @@ function sessionWorkOf(session: Session, lines: CountedLine[]): CountSessionWork
       tone: "bad",
       lead: count(days),
       unit: days === 1 ? "day" : "days",
-      title: "This inventory was never closed",
+      title: "This inventory is not finished",
       body:
-        `Opened ${start === null ? "at an unrecorded time" : `on ${D(start)}`} and still open, ` +
-        `with ${count(lines.length)} ${lines.length === 1 ? "line" : "lines"} entered. Its ` +
-        `numbers are only used once it is finished. Next step: finish it from Inventory.`,
-      act: "See every inventory",
-      href: "/dashboard/operations/inventory/counts",
+        `Opened ${start === null ? "some time ago" : `on ${D(start)}`} and still open, ` +
+        `with ${count(lines.length)} ${lines.length === 1 ? "item" : "items"} entered. Its ` +
+        `numbers are only used once it is finished.` +
+        (days < CARRY_ON_DAYS ? "" : ` It is too old to carry on, so start a new one.`),
+      act: days < CARRY_ON_DAYS ? "Carry on the inventory" : "Start a new inventory",
+      href: `${WALK}?store=${session.storeId}`,
     })
   } else if (session.status === "ABANDONED") {
     items.push({
       key: "abandoned",
       tone: "warn",
       lead: count(lines.length),
-      unit: lines.length === 1 ? "line" : "lines",
-      title: "This inventory was abandoned",
+      unit: lines.length === 1 ? "item" : "items",
+      title: "This inventory was never finished",
       body:
-        `It was opened ${start === null ? "at an unrecorded time" : `on ${D(start)}`} and ` +
+        `It was opened ${start === null ? "some time ago" : `on ${D(start)}`} and ` +
         `${lines.length === 0 ? "nothing was ever entered in it" : "left before it was finished"}. ` +
         `Its numbers are not used anywhere, and the next inventory is compared with the last finished one instead.`,
       act: "See every inventory",
@@ -788,8 +794,12 @@ export interface CountSessionEntryRow {
   ingredientId: string
   name: string
   category: string
+  /** The bill's own name, small under the plain one. Null when they read the same. */
+  billName: string | null
   /** The unit the number is in. "each" when the ingredient has no recipe unit. */
   unit: string
+  /** That unit in words: "slices", "ounces". */
+  unitWord: string
   estimate: number | null
   /** What is already recorded for this ingredient on this count. */
   entered: number | null
@@ -819,22 +829,53 @@ interface CountSessionInput {
 
 async function loadSession(
   input: CountSessionInput,
-): Promise<{ session: Session; lines: CountedLine[]; data: Data } | null> {
+): Promise<{
+  session: Session
+  lines: CountedLine[]
+  data: Data
+  /** The boxes as they were typed ("2 cases + 3 loose slices"). Null when nothing was typed. */
+  typed: (l: CountedLine) => string | null
+  units: (l: CountedLine) => { shown: DisplayUnit; use: DisplayUnit } | null
+} | null> {
   const { countId, accountId } = input
   const all = await loadCounts({ accountId, storeId: null, range: { start: new Date(), end: new Date() } })
   const session = all.sessions.find((s) => s.id === countId)
   if (!session) return null
   // `loadCounts` flattens every line in the account; re-narrow to this one by
   // the ids the session actually holds.
-  const ids = new Set(
-    (
-      await prisma.stockCountLine.findMany({
-        where: { stockCountId: countId },
-        select: { id: true },
+  const [own, items] = await Promise.all([
+    prisma.stockCountLine.findMany({
+      where: { stockCountId: countId },
+      select: { id: true, breakdown: true },
+    }),
+    countItems(accountId),
+  ])
+  const boxesOf = new Map(own.map((l) => [l.id, l.breakdown]))
+  const itemById = new Map(items.map((it) => [it.id, it]))
+  const listed = unitsOf(items)
+  const units = (l: CountedLine) => {
+    const known = l.ingredientId ? listed(l.ingredientId) : null
+    if (known || !l.unit) return known
+    const own = { name: l.ingredient, recipeUnit: l.unit }
+    return { shown: shownUnit({ ...own, layers: [] }), use: recipeUnitWords(own) }
+  }
+  const typed = (l: CountedLine): string | null => {
+    const boxes = boxesOf.get(l.id)
+    if (boxes && typeof boxes === "object" && !Array.isArray(boxes)) {
+      const parts = Object.entries(boxes as Record<string, unknown>).map(([id, raw]) => {
+        const it = itemById.get(id)
+        const layers = it ? layersFor(it.layers, it.canonicalIngredient.recipeUnit ?? "") : []
+        const vals = Array.isArray(raw) ? raw.map((n) => (typeof n === "number" ? n : 0)) : null
+        return it && vals && valuesFit(layers, vals) ? layers.map((x, i) => ({ label: x.label, qty: vals[i] })) : null
       })
-    ).map((l) => l.id),
-  )
-  return { session, lines: all.lines.filter((l) => ids.has(l.id)), data: all }
+      if (parts.length > 0 && parts.every((p) => p !== null)) return typedWords(parts.flat(), units(l)?.use ?? null)
+    }
+    if (l.nativeQty === null) return null
+    const u = units(l)
+    if (u && l.nativeUnit && l.unit && l.nativeUnit.toLowerCase() === l.unit.toLowerCase()) return amountWords(l.nativeQty, u.use)
+    return plainUnits(`${count(l.nativeQty)} ${l.nativeUnit ?? ""}`.trim())
+  }
+  return { session, lines: all.lines.filter((l) => boxesOf.has(l.id)), data: all, typed, units }
 }
 
 export async function getCountSessionName(
@@ -871,21 +912,21 @@ export function getCountSessionSectionPromises(
         value: money(value),
         delta:
           session.unpriced > 0
-            ? `at least — ${count(session.unpriced)} unpriced`
-            : `${count(lines.length)} ${lines.length === 1 ? "line" : "lines"}`,
+            ? `at least. ${count(session.unpriced)} ${session.unpriced === 1 ? "item has" : "items have"} no price`
+            : `${count(lines.length)} ${lines.length === 1 ? "item" : "items"}`,
         deltaTone: session.unpriced > 0 ? "is-down" : "is-flat",
       }
       const statusCell: FigureProps = {
         label: "Status",
-        value: STATUS_LABEL[session.status] ?? titleCase(session.status.toLowerCase()),
-        delta: session.completedAt === null ? "never closed" : `closed ${D(session.completedAt)}`,
+        value: STATUS_LABEL[session.status] ?? "Not finished",
+        delta: session.completedAt === null ? "" : D(session.completedAt),
         deltaTone: session.completedAt === null ? "is-down" : "is-flat",
       }
       return {
         title: `${D(session.countedAt)} inventory`,
         sub: `${session.store} · started by ${session.by} · ${DT(session.startedAt)}`,
         cells: [
-          { label: "Lines", value: count(lines.length), delta: lines.length === 0 ? "nothing entered" : "entered", deltaTone: lines.length === 0 ? "is-down" : "is-flat" },
+          { label: "Items", value: count(lines.length), delta: lines.length === 0 ? "nothing entered" : "entered", deltaTone: lines.length === 0 ? "is-down" : "is-flat" },
           valueCell,
           statusCell,
           // The prototype's fourth cell. It stays an em-dash while no line on
@@ -908,20 +949,19 @@ export function getCountSessionSectionPromises(
             : null,
       }
     }),
-    lines: s(({ session, lines }) => ({
+    lines: s(({ session, lines, typed, units }) => ({
       // `Row` is a discriminated union — a link row, a press row, or neither —
       // so each branch is built whole. A spread of `href` produces a shape
       // that matches none of the three, and a line whose ingredient was
       // deleted genuinely has nowhere to link.
       rows: lines.map((l): Row => {
         const cells = {
-          ingredient: titleCase(l.ingredient),
-          native:
-            l.nativeQty === null
-              ? "—"
-              : `${l.nativeQty.toFixed(2)} ${(l.nativeUnit ?? "").toLowerCase()}`.trim(),
-          qty: `${l.qty.toLocaleString("en-US")} ${(l.unit ?? "").toLowerCase()}`.trim(),
-          cost: l.unitCost === null ? { v: "no cost", cls: "hot" } : unitCost(l.unitCost),
+          ingredient: plainName(l.ingredient),
+          // The bill's own name: photos are looked up by it.
+          raw: l.ingredient,
+          native: typed(l) ?? "—",
+          qty: units(l) ? shelfWords(l.qty, units(l)!.shown, units(l)!.use) : count(l.qty),
+          cost: l.unitCost === null ? { v: "no price", cls: "hot" } : units(l) ? priceWords(l.unitCost, units(l)!.shown) : money(l.unitCost, { cents: true }),
           value: l.value === null ? { v: "—", cls: "hot" } : money(l.value, { cents: true }),
         }
         return l.ingredientId
@@ -930,26 +970,21 @@ export function getCountSessionSectionPromises(
       }),
       phoneRows: lines.slice(0, 8).map((l) => ({
         key: l.id,
-        title: titleCase(l.ingredient),
-        detail:
-          l.nativeQty === null
-            ? `${l.qty.toLocaleString("en-US")} ${(l.unit ?? "").toLowerCase()}`.trim()
-            : `${l.nativeQty.toFixed(2)} ${(l.nativeUnit ?? "").toLowerCase()}`.trim(),
+        title: plainName(l.ingredient),
+        detail: typed(l) ?? (units(l) ? shelfWords(l.qty, units(l)!.shown, units(l)!.use) : count(l.qty)),
         value: l.value === null ? "—" : money(l.value, { cents: true }),
       })),
       meta:
         lines.length === 0
-          ? "no line"
-          : `${count(lines.length)} ${lines.length === 1 ? "line" : "lines"}`,
+          ? "nothing yet"
+          : `${count(lines.length)} ${lines.length === 1 ? "item" : "items"}`,
       note:
         lines.length === 0
-          ? `This session was opened and nothing was entered in it.`
-          : `Entered in the unit the shelf uses and converted to the ingredient's recipe unit, ` +
-            `which is what prices it. ` +
-            (session.unpriced > 0
-              ? `${count(session.unpriced)} ${session.unpriced === 1 ? "line has" : "lines have"} ` +
-                `no cost on the ingredient, so the total is a floor.`
-              : `Every line priced.`),
+          ? `Nothing was entered in this inventory.`
+          : session.unpriced > 0
+            ? `${count(session.unpriced)} ${session.unpriced === 1 ? "item has" : "items have"} no price and ` +
+              `${session.unpriced === 1 ? "is" : "are"} left out, so the real total is higher.`
+            : `Every item has a price.`,
     })),
     variance: s(({ data }) => varianceOf(data)),
     work: s(({ session, lines }) => sessionWorkOf(session, lines)),
@@ -1099,12 +1134,14 @@ async function loadCountEntry(
 
   const rows: CountSessionEntryRow[] = ingredients.map((i) => ({
     ingredientId: i.id,
-    name: titleCase(i.name),
-    category: i.category ?? "Uncategorized",
+    name: plainName(i.name),
+    billName: plainName(i.name).toLowerCase() === i.name.trim().toLowerCase() ? null : i.name,
+    category: i.category ?? "Other",
     // The unit the number is IN. An ingredient with no recipe unit is counted
     // in whatever "each" means for it, which the box says rather than leaving
     // the reader to guess.
     unit: i.recipeUnit ?? "each",
+    unitWord: recipeUnitWords({ name: i.name, recipeUnit: i.recipeUnit ?? "each" }).noun,
     estimate: estimateById.get(i.id) ?? null,
     entered: enteredById.get(i.id) ?? null,
   }))
@@ -1113,51 +1150,27 @@ async function loadCountEntry(
   const expected = rows.filter((r) => r.estimate !== null).length
   const open = countRow.status === "IN_PROGRESS"
   const saving =
-    `Enter what is on the shelf, in the unit the shelf uses. Each box saves when you ` +
-    `leave it, and re-entering a number corrects it rather than adding to it. `
+    `Type what is on the shelf. Each box saves when you leave it, and typing a new number ` +
+    `replaces the old one. `
   return {
     countId,
     open,
     rows,
     meta: `${count(done)} of ${count(rows.length)}`,
+    // No finished inventory before this one, and one that cannot be compared,
+    // call for different sentences: finishing this one only fixes the first.
     note: !open
-      ? `This inventory is closed, so its lines can no longer be edited.`
+      ? `This inventory is finished, so it can no longer be changed here.`
       : expected > 0
         ? saving +
-          // "carries", not "records": the expectation is attached to a line AS
-          // IT SAVES, so a row nobody has typed into yet has nothing stored
-          // against it. Saying "N of M record" would also be wrong for a line
-          // saved in an earlier session render, before this store had a closed
-          // count — `useCountEntry` skips a write when the number is unchanged,
-          // so that line keeps its null until someone corrects the figure.
-          `${count(expected)} of ${count(rows.length)} ingredients also carry what was ` +
-          `expected on the shelf when this session opened on ${DT(startedAt)}, and each one ` +
-          `is attached to its line as that line saves: the last closed inventory on this store, ` +
-          `plus deliveries since, minus what the recipes say the sales consumed. The rest ` +
-          `have no closed inventory behind them to be expected from, or their deliveries do not ` +
-          `all convert to the unit on the shelf, so nothing is attached rather than a guess.`
-        : // There are TWO ways to arrive at nothing, and they call for
-          // different sentences. No anchor means no closed count to measure
-          // from, and closing this one is the fix. An anchor with nothing
-          // computable means the walk ran and every ingredient was
-          // disqualified — usually because its deliveries do not convert to
-          // the unit on the shelf — and closing another count fixes none of
-          // that. Telling the second reader "there is none" would be a false
-          // statement about their own data in the one sentence explaining why
-          // the column is empty.
-          anchor === null
+          `${count(expected)} of ${count(rows.length)} items can be checked against the last finished ` +
+          `inventory. The rest were not on it, or need a case size set.`
+        : anchor === null
           ? saving +
-            `Nothing here records an expected quantity, and finishing this inventory will not ` +
-            `change that: an expectation is measured FROM the last closed inventory on this ` +
-            `store, and there is none. Closing this one is what creates that baseline — the ` +
-            `next inventory taken against it carries an expected quantity, and a variance.`
+            `This store has no finished inventory yet, so short or over will show from the next one on.`
           : saving +
-            `Nothing here carries an expected quantity, and it is not for want of a closed ` +
-            `inventory — this store has one. Every ingredient was disqualified: either its ` +
-            `deliveries do not all convert to the unit on the shelf, so the figure would be ` +
-            `a shortfall of unknown size, or it was not on the last closed inventory and has ` +
-            `nothing of its own to be measured from. Setting case sizes on the ingredients ` +
-            `you buy by the case is what fills this in.`,
+            `Short or over can't be shown for this one: the items were not on the last finished inventory, ` +
+            `or their case sizes are not set. Set them in Sizes & list.`,
   }
 }
 

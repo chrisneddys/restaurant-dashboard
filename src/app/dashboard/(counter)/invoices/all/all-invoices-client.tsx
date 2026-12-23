@@ -20,8 +20,9 @@ import { PageTabs, Status } from "@/components/counter/ui"
 import { SearchGlyph } from "@/components/counter/surface/search-glyph"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
-import { cellText, OpenRows, plainUnits, type OpenRow } from "../../operations/stock-ui"
-import { GROUPS, VIEWS, VIEW_LABEL, inView, isView, standing, type View } from "./views"
+import { cellText, OpenRows, type OpenRow } from "../../operations/stock-ui"
+import { invoiceStanding } from "@/lib/counter/page-words"
+import { GROUPS, VIEWS, VIEW_LABEL, inView, isView, type View } from "./views"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 
 /**
@@ -55,7 +56,7 @@ export function AllInvoicesClient({
 
   usePageChrome({
     leaf: "All invoices",
-    askSuggestions: ["Which invoices do not reconcile, and by how much?", "What did I spend the most on this month?"],
+    askSuggestions: ["Which invoices don't add up, and by how much?", "What did I spend the most on this month?"],
   })
   const { pending, startTransition } = useCounterTransition()
 
@@ -239,7 +240,7 @@ function InvoiceTable({ list, initialView }: { list: InvoiceList; initialView: V
           label="Invoices, newest first"
           scope={`${view}|${needle}`}
           rows={matched.map((r) => {
-            const s = standing(r)
+            const s = invoiceStanding({ status: r.status, gap: r.gap !== null, isReturn: r.isReturn })
             return {
               key: r.id,
               href: surface(`/dashboard/invoices/${r.id}`),
@@ -255,7 +256,7 @@ function InvoiceTable({ list, initialView }: { list: InvoiceList; initialView: V
               ),
               status: <Status plain tone={s.tone}>{s.word}</Status>,
               amount: r.total,
-              amountSub: r.isReturn ? "credit" : undefined,
+              amountSub: r.gap ?? (r.isReturn ? "credit" : undefined),
             }
           })}
         />
@@ -268,9 +269,9 @@ function InvoiceTable({ list, initialView }: { list: InvoiceList; initialView: V
 function productRow(p: ProductRow): OpenRow {
   return {
     key: p.key,
-    lead: <Photo rawName={p.name} name={p.name} />,
+    lead: <Photo rawName={p.rawName} name={p.name} />,
     title: p.name,
-    sub: `${p.vendor} · ${plainUnits(p.qty)} · ${plainUnits(p.price)}`,
+    sub: [p.vendor, p.qty, p.price].filter(Boolean).join(" · "),
     status: <Status plain tone={p.movedTone ?? "off"}>{p.moved}</Status>,
     amount: p.spend,
   }

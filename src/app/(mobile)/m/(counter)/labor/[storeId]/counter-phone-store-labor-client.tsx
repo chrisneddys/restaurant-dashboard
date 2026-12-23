@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import type { PhoneStoreLaborSections } from "@/lib/counter/adapters/labor"
@@ -84,7 +85,7 @@ export function CounterPhoneStoreLaborClient({
   const store = stores.find((s) => s.id === storeId) ?? null
   // `page.tsx` 404s on a store the switcher does not list, so this fallback is
   // for a store list that failed to load rather than for a wrong id.
-  const storeName = store?.name ?? "This store"
+  const storeName = store ? shortStoreName(store.name) : "This store"
 
   // The store is published upward because the URL cannot say it here: the
   // phone's `.mtop` reads `?store=`, and there is none on this route, so

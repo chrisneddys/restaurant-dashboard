@@ -1,3 +1,4 @@
+import { shortStoreName } from "./names"
 import { prisma } from "@/lib/prisma"
 import { JobStatus, type Prisma } from "@/generated/prisma/client"
 import { loadCheckGrid, type GridStore } from "./data"
@@ -141,7 +142,7 @@ export async function recordCheckAlerts(opts: {
           storeId: store.id,
           day,
           problems,
-          alert: storeDayAlert(store.name, day, problems),
+          alert: storeDayAlert(shortStoreName(store.name), day, problems),
           metadata: { day, checks: problems.map((p) => ({ kind: p.kind, status: p.level })) },
         })
       }

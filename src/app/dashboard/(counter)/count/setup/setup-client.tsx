@@ -13,6 +13,7 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { SetupData, SetupItem, SetupSections } from "@/lib/counter/adapters/count"
 import { COUNT_AREAS, fmtQty, resolveLayers, type LayerInput } from "@/lib/counter/count-layers"
+import { singular } from "@/lib/counter/inventory-plain"
 import { CountHead, money, OutcomeLine, type Outcome } from "../count-ui"
 import { Button, MoreText, useAct, type ActState } from "@/components/counter/ui"
 
@@ -51,11 +52,17 @@ function useAction() {
   return { busy, outcome, run, stateOf }
 }
 
+/** "1 case = 6 sleeves · 1 sleeve = 160 slices". */
 function summary(it: SetupItem): string {
   return it.layers
-    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? l.label : `${l.label} = ${fmtQty(l.qty)} ${l.of}`))
+    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? looseWord(l.label, it) : `1 ${singular(l.label.trim().toLowerCase())} = ${fmtQty(l.qty)} ${ofWord(l.of, it)}`))
     .join(" · ")
 }
+
+/** A unit as the owner says it: "each" is "slices" for cheese. The value saved is never this word. */
+const ofWord = (of: string, it: SetupItem) => (of === it.unit ? it.unitWord : it.layers.some((l) => l.label === of) ? of.toLowerCase() : of)
+/** "Loose (each)" as "Loose slices". */
+const looseWord = (label: string, it: SetupItem) => label.replace(/\s*\((.+)\)$/, (_, u: string) => ` ${ofWord(u, it)}`)
 
 function Setup({ data }: { data: SetupData }) {
   const { busy, outcome, run, stateOf } = useAction()
@@ -71,7 +78,7 @@ function Setup({ data }: { data: SetupData }) {
             <option value="">Add an item…</option>
             {data.options.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name} ({o.unit}){o.spend > 0 ? ` · ${money(o.spend)} in 60 days` : ""}
+                {o.name}{o.fullName.toLowerCase() === o.name.toLowerCase() ? "" : ` (${o.fullName})`}{o.spend > 0 ? ` · ${money(o.spend)} in 60 days` : ""}
               </option>
             ))}
           </select>
@@ -127,12 +134,12 @@ function Setup({ data }: { data: SetupData }) {
 }
 
 /** `key` follows the layer, so adding or removing one never moves a cursor to another. */
-type Draft = { key: number; label: string; qty: string; of: string; quarters: boolean }
+type Draft = { key: number; label: string; qty: string; of: string; quarters: boolean; say: boolean }
 
 function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean; state: ActState; onSave: (area: string, layers: LayerInput[]) => void }) {
   const [area, setArea] = useState(item.area)
-  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : fmtQty(l.qty).replace(/,/g, ""), of: l.of, quarters: Boolean(l.quarters) })))
-  const layers: LayerInput[] = rows.map((r) => ({ label: r.label, qty: Number(r.qty), of: r.of, quarters: r.quarters, ...(r.qty.trim() === "" ? { unsized: true } : {}) }))
+  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : String(l.qty), of: l.of, quarters: Boolean(l.quarters), say: Boolean(l.say) })))
+  const layers: LayerInput[] = rows.map((r) => ({ label: r.label, qty: Number(r.qty), of: r.of, quarters: r.quarters, ...(r.qty.trim() === "" ? { unsized: true } : r.say ? { say: true } : {}) }))
   const check = resolveLayers(layers, item.unit)
   const set = (i: number, patch: Partial<Draft>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
@@ -147,7 +154,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             ))}
           </select>
         </label>
-        <span className="cw__sub">Recipes use {item.unit}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: what is entered is kept as typed and left out of the total.</span>
+        <span className="cw__sub">Recipes use {item.unitWord}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: what is entered is kept as typed and left out of the total.</span>
       </div>
       {rows.map((r, i) => {
         const lower = rows.slice(i + 1).map((x) => x.label.trim()).filter(Boolean)
@@ -161,7 +168,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             <select className="cw__input" value={choices.includes(r.of) ? r.of : ""} aria-label="Of what" onChange={(e) => set(i, { of: e.target.value })}>
               {!choices.includes(r.of) && <option value="">Pick…</option>}
               {choices.map((c) => (
-                <option key={c} value={c}>{c}</option>
+                <option key={c} value={c}>{ofWord(c, item)}</option>
               ))}
             </select>
             <label>
@@ -176,15 +183,31 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
       })}
       <div className="cw-ed__row">
         {rows.length < 4 && (
-          <Button variant="quiet" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false }, ...rs])}>
+          <Button variant="quiet" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false, say: false }, ...rs])}>
             + Add a bigger layer on top
           </Button>
         )}
         <span className={`cw__msg ${check.ok ? "cw__msg--ok" : "cw__msg--bad"}`}>
           {check.ok
-            ? check.layers.map((l) => (l.unsized ? `${l.label}: no size yet, kept as typed` : `1 ${l.label} = ${fmtQty(l.per)} ${item.unit}`)).join(" · ")
+            ? check.layers.map((l) => (l.unsized ? `${l.label}: no size yet, kept as typed` : `1 ${singular(l.label.trim().toLowerCase())} = ${fmtQty(l.per)} ${item.unitWord}`)).join(" · ")
             : check.error}
         </span>
+      </div>
+      <div className="cw-ed__row">
+        <label>
+          Say it everywhere in
+          <select
+            className="cw__input"
+            value={rows.find((r) => r.say && r.qty.trim() !== "")?.key ?? ""}
+            onChange={(e) => setRows((rs) => rs.map((r) => ({ ...r, say: String(r.key) === e.target.value })))}
+          >
+            <option value="">{item.said} (picked for you)</option>
+            {rows.filter((r) => r.label.trim() && r.qty.trim() !== "").map((r) => (
+              <option key={r.key} value={r.key}>{r.label.trim().toLowerCase()}</option>
+            ))}
+          </select>
+        </label>
+        <span className="cw__sub">Prices, bills, orders and inventory all use these sizes and this word. Recipes keep their own small amounts.</span>
       </div>
       <div className="cw-ed__row">
         <Button variant="primary" state={state} disabled={busy || !check.ok} onClick={() => onSave(area, layers)}>

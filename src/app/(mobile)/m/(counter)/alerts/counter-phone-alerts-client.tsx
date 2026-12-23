@@ -151,8 +151,8 @@ function PhoneAlertDecision({
           * does it says so before it is pressed rather than after.
           */}
         {alert.ids.length > 1
-            ? `Acknowledge all ${alert.ids.length}`
-            : "Acknowledge"}
+            ? `Got it, all ${alert.ids.length}`
+            : "Got it"}
       </button>
       <button
         className="mbtn"

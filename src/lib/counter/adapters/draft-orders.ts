@@ -16,8 +16,11 @@ import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-ord
 import { countedAgo } from "@/lib/counter/counted-ago"
 import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
-import { amountWords } from "@/lib/counter/shown-unit"
-import { loadShownUnits, type UnitOf } from "./shown-units"
+import { amountWords, caseNote } from "@/lib/counter/shown-unit"
+import { plural, qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { unitWord } from "@/lib/counter/bill-units"
+import { weekdayDay } from "@/lib/counter/when"
+import { loadPacks, type PackOf } from "./shown-units"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { newestFinishedCounts, withFlowAt, type FinishedCount } from "./inventory-home-counts"
@@ -99,8 +102,8 @@ export type DraftRow = {
   hasPhoto: boolean
   /** Whole cases to order. Null when no case size is set: the order is in `unit`. */
   cases: number | null
-  /** "case" / "bag": what one of `cases` is called. */
-  caseWord: string
+  /** What the order is stepped in: the case, or the shown unit with no case size. */
+  buy: Pick<DisplayUnit, "one" | "noun">
   /** What the order brings in, in `unit`. */
   orderQty: number
   /** What one case (or, with no case size, one `unit`) costs. Null with no price. */
@@ -200,8 +203,19 @@ function q(n: number): string {
   return fmtQty(Math.round(n * 10) / 10)
 }
 
-function dayLabel(d: Date): string {
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles" })
+/**
+ * The box an order rounds to: the one on Sizes & list, which the owner sets.
+ * With no sized box there, the case size stored on the ingredient.
+ */
+function orderBox(ing: Pick<DraftIngredient, "caseUnit" | "recipeUnitsPerCase">, pack: ReturnType<PackOf>): DisplayUnit | null {
+  if (pack.box) return pack.box
+  const per = ing.recipeUnitsPerCase
+  if (per == null || !(per > 0)) return null
+  const code = (ing.caseUnit ?? "case").trim().toLowerCase()
+  // Billed one at a time ("EA"), so what comes is the thing itself: a bucket of pickles.
+  if (code === "ea" || code === "each") return per === pack.unit.per ? pack.unit : { one: "pack", noun: "packs", per, whole: false }
+  const one = unitWord(code) || "case"
+  return { one, noun: plural(one), per, whole: false }
 }
 
 function countedLabel(at: Date, asOf: Date): string {
@@ -213,7 +227,7 @@ function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean
   if (line.status === "urgent" || line.status === "reorder_now" || !line.orderBy) return { when: "Order today", urgent: true }
   const days = Math.round((line.orderBy.getTime() - asOf.getTime()) / DAY_MS)
   if (days <= 0) return { when: "Order today", urgent: true }
-  return { when: `Order by ${dayLabel(line.orderBy)}`, urgent: false }
+  return { when: `Order by ${weekdayDay(line.orderBy)}`, urgent: false }
 }
 
 type DraftIngredient = {
@@ -256,8 +270,8 @@ type DraftInputs = {
   soldToday: boolean
   rows: IngredientRead[]
   reads: Map<string, DraftRead>
-  /** The unit each ingredient is said in. */
-  unitOf: UnitOf
+  /** The unit each ingredient is said in, and the box it comes in. */
+  packOf: PackOf
 }
 
 /**
@@ -362,10 +376,10 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // Awaited by the forecast below; this only keeps a failure while the rest load from being reported as unhandled.
   forecastRows.catch(() => {})
 
-  const [ingredients, leadRows, unitOf, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
+  const [ingredients, leadRows, packOf, liveCtx, vendorLines, olderCounts, flow] = await Promise.all([
     loadAccountIngredients(accountId),
     loadLeadTimes(accountId),
-    loadShownUnits(accountId),
+    loadPacks(accountId),
     // Skipping swaps in counts older than the store's last ones, so the
     // sales must reach back past them: read them all, as before.
     loadStoreInventoryContext({ storeId, accountId, asOf, earliestStart: countsBefore ? new Date(0) : undefined }),
@@ -466,7 +480,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
       oh,
     })
   }
-  return { asOf, skip, countsBefore, from, soldToday, rows, reads, unitOf }
+  return { asOf, skip, countsBefore, from, soldToday, rows, reads, packOf }
 })
 
 /**
@@ -489,7 +503,7 @@ function flowReader(
 
 /** The draft itself, for one "how long should it last". Arithmetic only: no query. */
 function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
-  const { asOf, from, soldToday, unitOf } = inputs
+  const { asOf, from, soldToday, packOf } = inputs
   const groups = new Map<string, DraftVendor>()
   const notCounted: string[] = []
   const notCountedIds: string[] = []
@@ -503,7 +517,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     if (!(tailRate > 0) || !oh) continue
     // The arithmetic stays in recipe units; every figure below is said in the
     // unit the rest of the app shows ("40 bottles", never "20,000 ml").
-    const shown = unitOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })
+    const pack = packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })
+    const shown = pack.unit
     const amt = (recipeQty: number) => amountWords(recipeQty, shown).trim()
     // A day's use keeps its decimal: a slow item uses "0.3 bottles", not 0.
     const aDay = (recipeQty: number) => amountWords(recipeQty, { ...shown, whole: false }).trim()
@@ -521,11 +536,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     const stale = asOf.getTime() - oh.baseAt.getTime() > STALE_COUNT_DAYS * DAY_MS
     const leadDays = measured ?? FALLBACK_LEAD_DAYS
     const lead = measured != null ? `Arrives in about ${q(measured)} days` : `Delivery time not measured yet, ${FALLBACK_LEAD_DAYS} days used`
-    const perCase = ing.recipeUnitsPerCase
-    const billed = (ing.caseUnit ?? "case").toLowerCase()
-    // Billed one at a time ("EA"), so what comes is the thing itself: a bucket of pickles.
-    const single = billed === "ea" && perCase != null && perCase === shown.per
-    const caseWord = single ? shown.one : billed === "cs" ? "case" : billed
+    const box = orderBox(ing, pack)
+    const perCase = box?.per ?? null
     const basis =
       rateFrom === "forecast" ? "store's 14-day sales forecast × recipes"
       : rateFrom === "recent" ? "recent sales × recipes"
@@ -540,8 +552,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
         onHand: amt(onHand),
         perDay: aDay(line.perDay),
         basis,
-        order: line.cases != null ? `${line.cases} ${line.cases === 1 ? caseWord : `${caseWord}s`}` : amt(orderQty * shown.per),
-        caseNote: perCase && !single ? `1 ${caseWord} = ${amt(perCase)}` : null,
+        order: line.cases != null && box ? qtyWords(line.cases, box) : amt(orderQty * shown.per),
+        caseNote: caseNote(shown, box),
         needCaseSize: perCase == null,
         dollars: ing.costPerRecipeUnit != null ? orderQty * shown.per * ing.costPerRecipeUnit : null,
         partial: oh.partial,
@@ -550,7 +562,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
         rawName: ing.name,
         hasPhoto: ing.photoBlobPathname != null,
         cases: line.cases,
-        caseWord,
+        buy: box ? { one: box.one, noun: box.noun } : { one: shown.one, noun: shown.noun },
         orderQty,
         eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? shown.per) * ing.costPerRecipeUnit : null,
         ...extra,
@@ -586,7 +598,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       tailRate,
       leadDays,
       coverDays,
-      recipeUnitsPerCase: ing.recipeUnitsPerCase,
+      recipeUnitsPerCase: perCase,
       asOf,
     })
     const { when, urgent } = whenLabel(line, asOf)
@@ -603,7 +615,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
         daysLeft == null ? "Not used lately"
         : daysLeft >= 60 ? "Lasts 60+ days"
         : daysLeft < 1 ? "Runs out today"
-        : `Runs out ${dayLabel(new Date(from.getTime() + daysLeft * DAY_MS))}`,
+        : `Runs out ${weekdayDay(new Date(from.getTime() + daysLeft * DAY_MS))}`,
       status: !ordering ? "ok" : urgent ? "now" : "soon",
       statusText: !ordering ? "Enough" : when,
       counted,
@@ -618,7 +630,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     const how =
       `Use ${amt(line.need)} over ${q(line.windowDays)} days from ${soldToday ? "tomorrow" : "today"} ` +
       `(${q(leadDays)} to arrive + ${coverDays} to last + ${q(line.safetyDays)} buffer) − ${amt(oh.onHand)} on hand = ${amt(line.short)} short` +
-      (perCase ? `, ${amt(perCase)} a case, rounded up` : ", rounded up")
+      (box ? `, ${amt(box.per)} a ${box.one}, rounded up` : ", rounded up")
 
     // Grouped on the normalized name, so "SYSCO" and "Sysco" are one vendor.
     const key = vendorRaw ? normalizeVendorName(vendorRaw) : ""

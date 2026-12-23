@@ -68,7 +68,7 @@ export function CounterPhoneRecipeClient({
                   {(h) => <MStrip cells={h.phoneCells} />}
                 </Section>
 
-                <Section title="What it costs" meta={() => "live"} data={sections.cost} pending={pending}>
+                <Section title="What it costs" data={sections.cost} pending={pending}>
                   {(c) => (
                     <>
                       {/* CostBar draws its own legend — see the desk client. */}
@@ -91,9 +91,9 @@ export function CounterPhoneRecipeClient({
                       rows={b.lines.map((l) => ({
                         key: l.key,
                         title: l.name,
-                        detail: `${l.quantity} ${l.unit}`,
+                        detail: `${l.quantity} ${l.unitWords[l.unit] ?? l.unit}`,
                         value: l.ext,
-                        note: l.missing ? "no cost" : undefined,
+                        note: l.missing ? "no price" : undefined,
                         noteTone: l.missing ? "down" : undefined,
                       }))}
                     />

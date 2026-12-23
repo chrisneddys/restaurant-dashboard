@@ -1,3 +1,5 @@
+import { keepsCell } from "@/lib/counter/menu-plain"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, pct, plural } from "@/lib/counter/format"
 import { menuTab, navById, type SubNavItem } from "@/lib/counter/nav"
@@ -214,24 +216,20 @@ export { blendedMargin } from "@/lib/counter/blended-margin"
 function headline(c: MenuCounts): MenuHubHeadline {
   const margin = c.menu.marginPct
   const marginCell: FigureProps = {
-    label: "Blended margin",
-    value: margin === null ? "—" : pct(margin, { scaled: true }),
-    // The denominator, in the cell itself. A margin whose base is not named is
-    // the defect this project has now fixed on four pages.
-    delta: "of menu revenue, after discounts",
+    ...keepsCell(margin, "after food and deals"),
     deltaTone: "is-flat",
   }
   const unmapped: FigureProps = {
-    label: "Unmapped",
+    label: "Dishes with no recipe",
     value: count(c.unmappedItems),
-    delta: `of ${count(c.items)} sold · no recipe`,
+    delta: `of ${count(c.items)} sold`,
     deltaTone: c.unmappedItems > 0 ? "is-down" : "is-flat",
   }
 
   return {
     cells: [
       {
-        label: "Items",
+        label: "Dishes sold",
         value: count(c.items),
         delta: `${count(c.categories.length)} categories`,
         deltaTone: "is-flat",
@@ -239,7 +237,7 @@ function headline(c: MenuCounts): MenuHubHeadline {
       marginCell,
       unmapped,
       {
-        label: "Uncosted modifiers",
+        label: "Add-ons with no recipe",
         value: count(c.unmappedModifiers),
         delta: `of ${count(c.modifiers)} sold`,
         deltaTone: c.unmappedModifiers > 0 ? "is-down" : "is-flat",
@@ -249,7 +247,7 @@ function headline(c: MenuCounts): MenuHubHeadline {
     // and a page slicing by position gets the wrong pair the moment one cell is
     // withheld.
     phoneCells: [marginCell, unmapped],
-    sub: `${count(c.items)} items · ${count(c.unmappedItems)} unmapped`,
+    sub: `${count(c.items)} dishes · ${noRecipeWords(c.unmappedItems, "dish")}`,
   }
 }
 
@@ -271,20 +269,20 @@ const WORK: ReadonlyArray<{ key: string; lead: string; body: string; tab: SubNav
   {
     key: "catalog",
     lead: "A",
-    body: "Everything the POS sells, with the recipe behind each item and what it is worth.",
+    body: "Everything on the register, with the recipe behind it and what it sold for.",
     tab: menuTab("Catalog"),
   },
   {
     key: "recipes",
     lead: "B",
-    body: "What each plate is made of, what it costs, and which are still unconfirmed.",
+    body: "What each plate is made of, what it costs, and which ones nobody has checked.",
     // Not a Menu tab — Recipes is its own rail item, so it comes from there.
     tab: navById("recipes"),
   },
   {
     key: "menu-profit",
     lead: "C",
-    body: "Volume against margin, and the groups worth acting on.",
+    body: "What sells and what it keeps, and the dishes worth a look.",
     tab: menuTab("Profit"),
   },
 ]
@@ -370,24 +368,14 @@ function categories(c: MenuCounts, rangeLabel: string): MenuCategoriesSection {
     center: count(c.items),
     meta: `${count(c.categories.length)} categories · ${rangeLabel}`,
     note:
-      `${lead ? `${lead.category} is the largest at ${count(lead.items)} of ${count(c.items)} items. ` : ""}` +
-      (uncategorized
-        ? `${plural(uncategorized.items, "row")} ${uncategorized.items === 1 ? "carries" : "carry"} ` +
-          `no category, but only ` +
-          `${plural(c.onlyUncategorized, "item")} ${c.onlyUncategorized === 1 ? "is" : "are"} ` +
-          `uncategorized everywhere — the POS emits ` +
-          `some items with a category and sometimes without, so the rest appear twice. ` +
-          `They are drawn as their own slice rather than folded into "Other": a ring that ` +
-          `hides the menu's biggest data gap behind a neutral wedge is decoration. `
+      `${lead ? `${lead.category} is the largest, with ${count(lead.items)} of ${count(c.items)} dishes. ` : ""}` +
+      (uncategorized && c.onlyUncategorized > 0
+        ? `${plural(c.onlyUncategorized, "dish", "dishes")} ${c.onlyUncategorized === 1 ? "has" : "have"} no category on the register. `
         : "") +
-      // "1 items carry" was on screen at this account: one item is multi-category
-      // right now, and the sentence said so twice wrongly — the noun and the
-      // verb both have to agree with a number that comes from the data.
-      `${plural(c.multiCategory, "item")} ${c.multiCategory === 1 ? "carries" : "carry"} ` +
-      `more than one category, so the slices total ` +
-      `${count(placements)} placements across ${count(c.items)} items and each share is of ` +
-      `placements, not of items. This ring counts ITEMS, not money: a category with many ` +
-      `cheap items is a wide slice here and a narrow one on the cost page.`,
+      (c.multiCategory > 0
+        ? `${plural(c.multiCategory, "dish", "dishes")} ${c.multiCategory === 1 ? "is" : "are"} in more than one category and counted in each. `
+        : "") +
+      `This shows how many dishes each category has, not what it sold.`,
   }
 }
 

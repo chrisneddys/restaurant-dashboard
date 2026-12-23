@@ -86,6 +86,16 @@ Two things the linter cannot check, because they need judgment:
   route, each exporting `get*SectionPromises(...)`. `prime-cost.ts` is the
   worked example — its docblock names itself "the one function that owns
   prime cost", and `targets.ts` defers to it rather than recomputing.
+- **Sizes, units, names and words each have one home** (owner, 2026-12-23:
+  "everything in the dashboard should be shown naturally", changed in one
+  place). A pack size, and the unit an item is said in, is set on Sizes & list
+  (`CountItem.layers`); `inventory/pack-save.ts` makes the older copies follow.
+  Print a quantity or a price through `shown-unit.ts` with `loadPacks`, never
+  a raw `recipeUnit`; an item's name through `plain-names.ts`; a bill's unit
+  code through `bill-units.ts`; a day through `when.ts`; the money words
+  (sales, what you keep, app fees) through `words.ts`, and the ones only some
+  pages print through `page-words.ts`; a store through
+  `shortStoreName`. A new rule goes in the shared file, not the page.
 - **An adapter takes `accountId` and filters every query by it.** `accountId`
   is the tenancy boundary, not `ownerId` and not `storeId` — see
   `src/lib/auth-scope.ts`. The page reads it from the session and passes it

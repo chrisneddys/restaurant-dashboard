@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { embed, toVectorLiteral } from "@/lib/chat/embeddings"
 import {
@@ -71,7 +72,7 @@ export const getMenuPrices: ChatTool<typeof menuPricesParams, MenuPriceRow[]> = 
       where: { id: { in: storeIds } },
       select: { id: true, name: true },
     })
-    const storeNameById = new Map(stores.map((s) => [s.id, s.name]))
+    const storeNameById = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
 
     type Bucket = {
       storeId: string
@@ -169,7 +170,7 @@ export const searchMenuItems: ChatTool<typeof searchMenuParams, MenuSearchRow[]>
       menuItemId: r.menuItemId,
       itemName: r.itemName,
       category: r.category,
-      store: r.storeName,
+      store: shortStoreName(r.storeName),
       score: Number(r.score),
     }))
   },

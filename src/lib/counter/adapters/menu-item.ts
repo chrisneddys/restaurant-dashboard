@@ -4,7 +4,7 @@ import { count, money, pct, plural } from "@/lib/counter/format"
 import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { CHANNEL_FOR_PLATFORM, commissionRateFor } from "@/lib/counter/channel-mix"
 import { channelById, type ChannelId } from "@/lib/counter/channels"
-import { buildItemPlain, type ItemPlain } from "@/lib/counter/menu-item-plain"
+import { buildItemPlain, type ItemPlain, soldShare } from "@/lib/counter/menu-item-plain"
 import { loadOrderFeeGroups, totalCommission } from "@/lib/counter/commission"
 import {
   discountShare,
@@ -373,10 +373,10 @@ async function loadItem(input: MenuItemInput): Promise<ItemData | null> {
 }
 
 /** A channel this account holds no commission rate for — Grubhub, ChowNow, Caviar. */
-const RATE_ABSENT = "no rate on file"
+const RATE_ABSENT = "fee not known"
 
 /** The order feed carries no row for this name, so there is no cut to take. */
-const CHANNELS_ABSENT = "no channel data"
+const CHANNELS_ABSENT = "we don't know where it sold"
 
 /**
  * What the kitchen keeps after the marketplaces take their share, or `null`
@@ -411,20 +411,20 @@ function headlineOf(d: ItemData): ItemHeadline {
     deltaTone: "is-flat",
   }
   const marginCell: FigureProps = {
-    label: "Counter margin",
+    label: "Kept after food",
     value: d.margin === null ? "—" : pct(d.margin, { scaled: true }),
     delta:
       d.margin === null
-        ? "no costed sales"
+        ? "no food cost yet"
         : d.dealRunning
-          ? `deal running · ${pct(d.discountShare * 100, { scaled: true })} off, after discounts`
-          : "after discounts, before the marketplace's share",
+          ? `a deal is running, ${pct(d.discountShare * 100, { scaled: true })} off`
+          : "after deals, before app fees",
     deltaTone: d.dealRunning ? "is-down" : "is-flat",
   }
 
   return {
     title: d.name,
-    sub: `${d.categories.join(" · ")} · ${plural(d.byChannel.length, "channel")}`,
+    sub: `${d.categories.join(" · ")} · sold in ${plural(d.byChannel.length, "place")}`,
     cells: [
       soldCell,
       {
@@ -432,12 +432,12 @@ function headlineOf(d: ItemData): ItemHeadline {
         value: money(d.revenue),
         delta:
           d.discountShare > 0
-            ? `before ${money(d.revenue * d.discountShare)} of discounts`
-            : "before commission",
+            ? `before ${money(d.revenue * d.discountShare)} of deals`
+            : "before app fees",
         deltaTone: "is-flat",
       },
       {
-        label: "Kept",
+        label: "Left after app fees",
         // Charged LESS the marketplaces' cut. `keptOf` is null when any
         // channel this item sold on publishes no rate, because a total that
         // counts an unpriceable fee as zero is the same claim as "the
@@ -448,17 +448,17 @@ function headlineOf(d: ItemData): ItemHeadline {
         delta:
           kept !== null
             ? d.discountShare > 0
-              ? "after discounts and commission"
-              : "after commission"
+              ? "after deals and app fees"
+              : "after app fees"
             : d.byChannel.length === 0
               ? CHANNELS_ABSENT
               : RATE_ABSENT,
         deltaTone: "is-flat",
       },
       {
-        label: "Plate cost",
+        label: "Costs to make",
         value: d.plateCost === null ? "—" : money(d.plateCost, { cents: true }),
-        delta: d.plateCost === null ? "no recipe costed it" : "per unit sold",
+        delta: d.plateCost === null ? "no recipe yet" : "each",
         deltaTone: "is-flat",
       },
       marginCell,
@@ -474,8 +474,8 @@ function seriesOf(d: ItemData): ItemSeries {
       h: 148,
       zero: true,
       labels: d.daily.map((r) => r.date.slice(5)),
-      series: [{ name: "Units", color: "var(--ink)", data: d.daily.map((r) => r.qty) }],
-      alt: `${d.name} units sold`,
+      series: [{ name: "Sold", color: "var(--ink)", data: d.daily.map((r) => r.qty) }],
+      alt: `${d.name} sold by day`,
     },
     meta: `${count(d.qty)} over ${plural(d.daily.length, "day")}`,
   }
@@ -483,7 +483,6 @@ function seriesOf(d: ItemData): ItemSeries {
 
 function channelsOf(d: ItemData): ItemChannels {
   const feedQty = d.byChannel.reduce((t, c) => t + c.qty, 0)
-  const feedGap = d.qty > 0 ? (feedQty - d.qty) / d.qty : 0
   const sellsInHouse = d.byChannel.some((c) => c.channel === "house")
   const marketOnly = !sellsInHouse && d.byChannel.length > 0
   const rows: ItemChannelRow[] = d.byChannel.map((c) => {
@@ -501,7 +500,7 @@ function channelsOf(d: ItemData): ItemChannels {
       channel: meta.name,
       tint: meta.markVar,
       price: money(price, { cents: true }),
-      sold: count(c.qty),
+      sold: feedQty > 0 ? pct((c.qty / feedQty) * 100, { scaled: true }) : "—",
       // The channel's own cut, and what a unit leaves behind once it is taken.
       // Both were `money(0)` and the gross price — a marketplace row asserting
       // in dollars that Uber took nothing.
@@ -522,12 +521,12 @@ function channelsOf(d: ItemData): ItemChannels {
       return {
         key: c.channel,
         title: meta.name,
-        detail: `${count(c.qty)} sold`,
+        detail: soldShare(c.qty, feedQty),
         value: money(price, { cents: true }),
         note: "each",
       }
     }),
-    meta: `${plural(d.byChannel.length, "channel")} · by units`,
+    meta: "most sold first",
     note:
       // Two counts of the same item, both labelled Sold, one on top of the
       // other. `feedQty` is the ORDER feed; the strip is the POS's daily
@@ -546,29 +545,13 @@ function channelsOf(d: ItemData): ItemChannels {
       // marketplace rows would otherwise conclude this item is not sold in
       // the restaurant.
       (marketOnly
-        ? `This name sells only on the marketplaces. The in-house POS uses DIFFERENT names ` +
-          `for the same food — only ${count(d.namesOnBoth)} of ${count(d.namesTotal)} names on ` +
-          `this account sell on both — so the same item is very likely in the restaurant under ` +
-          `another name, and no figure here includes it. `
+        ? `This name sells only on the apps. The restaurant's register uses another name for the same food, ` +
+          `and that is not counted here. `
         : sellsInHouse && d.byChannel.length === 1
-          ? `This name sells only in-house, and only ${count(d.namesOnBoth)} of ` +
-            `${count(d.namesTotal)} names on this account sell on both the POS and a ` +
-            `marketplace — so the marketplaces very likely carry the same food under another ` +
-            `name. `
+          ? `This name sells only in the restaurant. The apps may use another name for the same food. `
           : "") +
-      `The Sold column counts the ORDER feed; the figure above counts the POS's daily ` +
-      `rollup, which every other menu page reads. The feed runs about ` +
-      `${pct(feedGap * 100, { scaled: true })} high on this item and does so on every ` +
-      `item — cancelled orders do not account for it. ` +
-      (d.feesRecorded
-        ? "Margin is against the plate cost, which does not vary by channel."
-        : `No order in this window carries a recorded fee — the last that did is dated ` +
-          `22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the ` +
-          `same rule the P&L charges its Uber and DoorDash lines at. A channel with no ` +
-          `rate on file reads "${RATE_ABSENT}" rather than zero, because a zero would ` +
-          `say the marketplaces took nothing. Margin is against the PLATE cost, which ` +
-          `does not vary by channel, so it is what the kitchen keeps before the ` +
-          `marketplace's share.`),
+      (d.feesRecorded ? "" : `App fees here use your agreed rate, not each order's own fee. `) +
+      `Kept after food is before app fees.`,
   }
 }
 
@@ -593,14 +576,14 @@ function behindOf(d: ItemData): ItemBehind {
     {
       key: "recipe",
       title: d.name,
-      detail: d.mapped ? "Recipe · mapped to this item" : "No recipe is mapped to this item",
+      detail: d.mapped ? "Has a recipe" : "No recipe yet",
       mapped: d.mapped,
     },
     ...d.modifiers.map((m) => ({
       key: `mod-${m.name}`,
       title: m.name,
       detail:
-        `Modifier · ${count(m.qty)} sold · ` +
+        `Add-on · ${count(m.qty)} sold · ` +
         (m.revenue > 0 ? money(m.revenue / m.qty, { cents: true }) : "free"),
       mapped: m.mapped,
     })),
@@ -621,12 +604,12 @@ function behindOf(d: ItemData): ItemBehind {
      * many modifiers are unmapped even though mapping one needs a SKU this
      * page does not carry.
      */
-    actions: [{ label: "Back to the catalog", href: "/dashboard/menu/catalog" }],
+    actions: [{ label: "Back to the full list", href: "/dashboard/menu/catalog" }],
     unmappedModifiers: unmapped.length,
     meta:
       d.modifiers.length === 0
-        ? "the recipe · no modifiers sold with it"
-        : `recipe and ${plural(d.modifiers.length, "modifier")}`,
+        ? "no add-ons sold with it"
+        : plural(d.modifiers.length, "add-on"),
   }
 }
 

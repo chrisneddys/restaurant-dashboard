@@ -162,16 +162,16 @@ describe("weeks and who took each inventory", () => {
     expect(minutesTaken("2026-12-14T05:00:00Z", "2026-12-14T05:34:00Z")).toBe(34)
     expect(minutesTaken("2026-12-14T05:00:00Z", null)).toBeNull()
     const said = whoWords({ at: "2026-12-14T06:02:00Z", doneAt: "2026-12-14T06:02:00Z", by: "Maria", minutes: 34, late: true })
-    expect(said).toBe("Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week")
+    expect(said).toBe("Finished Sun 10:02 pm by Maria · took 34 min · finished late, filed to this week")
     expect(said).not.toMatch(/count/i)
   })
 
   it("prints when it was really done, not the filing stamp", () => {
     // Filed to the week ending Sun Dec 13 (3:59 am Mon Dec 14 LA), really done Mon Dec 14 10:13 am LA.
     const said = whoWords({ at: "2026-12-14T11:59:00Z", doneAt: "2026-12-14T18:13:00Z", by: "Ana", minutes: 40, late: true })
-    expect(said).toBe("Done Mon 10:13 AM by Ana · took 40 min · done late, filed to this week")
+    expect(said).toBe("Finished Mon 10:13 am by Ana · took 40 min · finished late, filed to this week")
     expect(whoWords({ at: "2026-12-14T11:59:00Z", doneAt: "2026-12-14T18:13:00Z", by: null, minutes: null, late: true }, { long: true })).toBe(
-      "Done Mon, Dec 14, 10:13 AM · done late, filed to this week",
+      "Finished Mon Dec 14, 10:13 am · finished late, filed to this week",
     )
   })
 

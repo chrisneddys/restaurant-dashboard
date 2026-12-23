@@ -12,7 +12,7 @@ import { COUNT_CLOSED, COUNT_MOVED, OWNER_SIGNED_OUT } from "@/lib/inventory/cou
 import { WEEK_DONE } from "@/lib/inventory/count-week-text"
 import { CHANGE_CLOSED } from "@/lib/inventory/count-changes"
 import { shortStoreName } from "@/lib/checks/names"
-import { CountWalk } from "./count-walk"
+import { StorePick } from "./store-pick"
 
 /**
  * The owner's count, on the same screens a crew member counts on with a PIN
@@ -21,8 +21,7 @@ import { CountWalk } from "./count-walk"
  * from the crew page is who is asking: here the three calls are the owner's
  * server actions, so the same checks and the same arithmetic apply.
  *
- * Picking a store, when there is more than one and none was chosen, is still
- * the older walk's first screen.
+ * With more than one store and none chosen, it starts with `StorePick`.
  */
 const SIGNED_OUT = OWNER_SIGNED_OUT
 
@@ -92,7 +91,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
     [storeId],
   )
 
-  if (!data.picked) return <CountWalk data={data} base={base} />
+  if (!data.picked) return <StorePick cards={data.storeCards} base={base} />
 
   const after: ReactNode = (
     <div className="ckn__after">
@@ -116,7 +115,7 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         initial={initial}
         api={api}
         doneExtra={after}
-        emptyExtra={<Link className="ckc__btn" href={href("/dashboard/count/setup")}>Set up the count list</Link>}
+        emptyExtra={<Link className="ckc__btn" href={href("/dashboard/count/setup")}>Set up the inventory list</Link>}
         onSignedOut={() => router.refresh()}
         startAtReview={finish}
       />

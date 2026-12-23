@@ -60,7 +60,7 @@ export function RecipesPlainView({ p, add }: { p: RecipesPlain; add?: ReactNode 
       </Card>
       {p.components > 0 ? (
         <Statuses>
-          <Status tone="good">{`${p.components} component ${p.components === 1 ? "recipe" : "recipes"}, used inside others`}</Status>
+          <Status tone="good">{`${p.components} ${p.components === 1 ? "recipe" : "recipes"} used inside others`}</Status>
         </Statuses>
       ) : null}
       <NeedsYou

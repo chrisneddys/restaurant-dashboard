@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import {
   resolveStoreIds,
@@ -238,7 +239,7 @@ export const getAlerts: ChatTool<typeof params, AlertsChatResult> = {
         body: r.body,
         explanation: r.explanation,
       occurredOn: ymd(r.occurredOn),
-      storeName: r.store.name,
+      storeName: shortStoreName(r.store.name),
     }))
 
     return { alerts, counts, mutedByPreference }

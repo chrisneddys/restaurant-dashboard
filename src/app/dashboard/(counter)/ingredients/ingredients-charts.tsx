@@ -290,4 +290,4 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 const ariaOf = (flow: IngredientsPlain["flow"]) =>
   `Invoices from ${flow.vendors.map((x) => x.name).join(", ")} flow into ${flow.total} ingredients, ` +
-  `then ${flow.recipes} recipes, then food cost on the P and L.`
+  `then ${flow.recipes} recipes, then food cost on the P&L.`

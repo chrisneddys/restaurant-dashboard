@@ -1,5 +1,7 @@
 "use client"
 
+import { BUSINESS_TIME_ZONE, businessCalendarDate } from "@/lib/counter/business-date"
+import { shortDay } from "@/lib/counter/when"
 import { useEffect, useRef, useState } from "react"
 import { Section } from "@/components/counter/surface/section"
 import { SearchGlyph } from "@/components/counter/surface/search-glyph"
@@ -171,7 +173,7 @@ export function groupPast<T extends { updatedAt: Date | string }>(
 ): { label: string; items: T[] }[] {
   const groups: { label: string; items: T[] }[] = []
   for (const it of items) {
-    const days = Math.round((dayStart(today) - dayStart(new Date(it.updatedAt))) / DAY)
+    const days = Math.round((dayStart(today) - dayStart(businessCalendarDate(new Date(it.updatedAt)))) / DAY)
     const label = days <= 0 ? "Today" : days < 7 ? "This week" : "Earlier"
     const last = groups.at(-1)
     if (last?.label === label) last.items.push(it)
@@ -181,8 +183,8 @@ export function groupPast<T extends { updatedAt: Date | string }>(
 }
 
 function whenLabel(d: Date, today: Date): string {
-  const days = Math.round((dayStart(today) - dayStart(d)) / DAY)
+  const days = Math.round((dayStart(today) - dayStart(businessCalendarDate(d))) / DAY)
   if (days <= 0) return threadClock(d)
-  if (days < 7) return d.toLocaleDateString("en-US", { weekday: "long" })
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  if (days < 7) return d.toLocaleDateString("en-US", { weekday: "long", timeZone: BUSINESS_TIME_ZONE })
+  return shortDay(d)
 }

@@ -1,3 +1,5 @@
+import { PLATFORM_LABEL } from "@/lib/counter/channels"
+
 /**
  * The ONE parser for a commission rate an owner types on the store file.
  *
@@ -53,11 +55,11 @@ export function percentToFraction(pct: number): number {
 
 /** The five rate fields: form key, the label errors use, and whether blank is allowed. */
 export const COMMISSION_RATE_INPUTS = [
-  { field: "doordashCommissionRate", label: "DoorDash delivery", required: true },
-  { field: "doordashPickupCommissionRate", label: "DoorDash pickup", required: false },
-  { field: "uberCommissionRate", label: "Uber Eats delivery", required: true },
-  { field: "uberPickupCommissionRate", label: "Uber Eats pickup", required: false },
-  { field: "grubhubCommissionRate", label: "Grubhub", required: false },
+  { field: "doordashCommissionRate", label: `${PLATFORM_LABEL.doordash} delivery`, required: true },
+  { field: "doordashPickupCommissionRate", label: `${PLATFORM_LABEL.doordash} pickup`, required: false },
+  { field: "uberCommissionRate", label: `${PLATFORM_LABEL.ubereats} delivery`, required: true },
+  { field: "uberPickupCommissionRate", label: `${PLATFORM_LABEL.ubereats} pickup`, required: false },
+  { field: "grubhubCommissionRate", label: PLATFORM_LABEL.grubhub, required: false },
 ] as const
 
 export type CommissionRateField = (typeof COMMISSION_RATE_INPUTS)[number]["field"]

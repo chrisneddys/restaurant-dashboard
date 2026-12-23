@@ -50,12 +50,12 @@ describe("buildLaborPeople", () => {
 
   it("puts the person past 40 hours first, then missed punches", () => {
     expect(view.rows.map((r) => r.name)).toEqual(["Ana G.", "Ben", "Not in the crew list", "Not in the crew list"])
-    expect(view.rows[0]).toMatchObject({ hours: "42 h", shifts: "6 shifts", over: "42 h the week of Nov 9", records: "", fill: 100 })
+    expect(view.rows[0]).toMatchObject({ hours: "42 hours", shifts: "6 shifts", over: "2 hours over 40 the week of Nov 9", records: "", fill: 100 })
   })
 
   it("does not flag 40 hours spread over two weeks, and counts punches per person", () => {
     const ben = view.rows[1]
-    expect(ben).toMatchObject({ hours: "16 h", over: null, store: "Hollywood, Van Nuys" })
+    expect(ben).toMatchObject({ hours: "16 hours", over: null, store: "Hollywood, Van Nuys" })
     expect(ben.records).toBe("2 missed punches · 1 late clock-in")
   })
 
@@ -80,7 +80,7 @@ describe("buildLaborPeople", () => {
       weeks: [{ userId: 1, weekStart: "2026-11-09", minutes: 2405 }],
       alerts: [],
     })!
-    expect(part.rows[0]).toMatchObject({ hours: "7 h", over: "40.1 h the week of Nov 9" })
+    expect(part.rows[0]).toMatchObject({ hours: "7 hours", over: "5 min over 40 the week of Nov 9" })
     expect(part.sentence).toContain("1 person is on the published schedule for 7 hours.")
   })
 

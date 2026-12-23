@@ -39,15 +39,15 @@ type CounterProductMixSections = SectionSources<ProductMixSections & MixChannelS
 
 const MIX_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
-  { key: "share", label: "Share", numeric: true },
-  { key: "prior", label: "Prior", numeric: true },
+  { key: "share", label: "Share of sold", numeric: true },
+  { key: "prior", label: "Before", numeric: true },
   { key: "change", label: "Change", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
+  { key: "margin", label: "You keep", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
-  "Which items gained share this period?",
-  "How much of the margin change was the mix?",
+  "Which items sold more this time?",
+  "Why did what we keep change?",
   "How many items are in an average order?",
 ]
 
@@ -133,7 +133,7 @@ export function CounterProductMixClient({
           },
           {
             key: "units",
-            label: "Units",
+            label: "Sold",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -143,7 +143,7 @@ export function CounterProductMixClient({
                 {/* `sec(..., chart({...}), true)` — the fourth argument is ASK, and a
                     chart body keeps its `.sec__body`. */}
                 <Section
-                  title="Units by item"
+                  title="Sold, by item"
                   meta={(u) => u.meta}
                   data={sections.units}
                   pending={pending}
@@ -161,7 +161,7 @@ export function CounterProductMixClient({
               <>
                 <div className="split">
                   <Section
-                    title="Mix against last period"
+                    title="What people bought, now and before"
                     meta={(t) => t.meta}
                     data={sections.table}
                     pending={pending}
@@ -172,18 +172,16 @@ export function CounterProductMixClient({
                   </Section>
 
                   <Section
-                    title="What the mix cost you"
+                    title="Why what you keep changed"
                     meta={(b) => b.meta}
                     data={sections.bridge}
                     pending={pending}
-                    askAbout="how much of the margin change was the mix"
+                    askAbout="why did what we keep change"
                   >
                     {(b) => (
                       <>
                         <MathLines rows={b.rows} />
-                        <Note>
-                          {b.note}
-                        </Note>
+                        {b.note ? <Note>{b.note}</Note> : null}
                       </>
                     )}
                   </Section>

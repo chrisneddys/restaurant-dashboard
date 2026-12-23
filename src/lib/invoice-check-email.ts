@@ -1,10 +1,12 @@
 import { EMAIL } from "@/lib/email-colors"
 import { escapeEmailHtml as esc } from "@/lib/checks/email"
 import { reasonLabel } from "@/lib/counter/invoice-reasons"
+import { money as dollars, plural } from "@/lib/counter/format"
 import { invoiceHref } from "@/lib/counter/links"
+import { weekdayDay } from "@/lib/counter/when"
 
 /**
- * "An invoice needs checking": sent once, the moment the sync files an invoice
+ * "One invoice needs a look": sent once, the moment the sync files an invoice
  * it could not prove, to the owners who have "Invoice review" on in Settings.
  * Each invoice carries its own button to that invoice, never to the list.
  * Pure: the read and the send are `invoice-check-send.ts`.
@@ -24,31 +26,28 @@ export type InvoiceToCheck = {
 /** Invoices drawn in full; a bigger batch says how many more and links to the queue. */
 export const SHOWN = 5
 
-const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" })
-const dayWords = (d: string) =>
-  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
 const nameOf = (i: InvoiceToCheck) => (i.number ? `${i.vendor} #${i.number}` : i.vendor)
 const factsOf = (i: InvoiceToCheck) =>
-  [i.store ?? "No store matched", i.day ? dayWords(i.day) : "No date", i.total === 0 ? "No total read" : money(i.total)].join(", ")
+  [i.store ?? "No store picked", i.day ? weekdayDay(i.day) : "No date", i.total === 0 ? "We could not read the total" : dollars(i.total, { cents: true })].join(", ")
 const whyOf = (i: InvoiceToCheck) => {
   const labels = [...new Set(i.reasons.map(reasonLabel))]
-  return labels.length > 0 ? `${labels.join(". ")}.` : "The app could not prove its total."
+  return labels.length > 0 ? `${labels.join(". ")}.` : "We could not make its total add up."
 }
 
 export function checkSubject(list: InvoiceToCheck[]): string {
-  return list.length === 1 ? `Needs checking: ${nameOf(list[0])}` : `${list.length} invoices need checking`
+  return list.length === 1 ? `Needs a look: ${nameOf(list[0])}` : `${plural(list.length, "invoice")} need a look`
 }
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-const FOOTER = "Its cost isn’t used in your food prices until you’ve checked it. To stop these, turn off “Invoice review” in Settings."
+const FOOTER = "Its cost isn’t used in your food prices until you approve it. To stop these, turn off “Invoice review” in Settings."
 
 export function invoiceCheckEmail(list: InvoiceToCheck[], base: string): { subject: string; html: string; text: string } {
   const baseUrl = base.replace(/\/+$/, "")
   const subject = checkSubject(list)
   const shown = list.slice(0, SHOWN)
   const more = list.length - shown.length
-  const head = list.length === 1 ? "One invoice needs checking" : `${list.length} invoices need checking`
-  const lead = `The app read ${list.length === 1 ? "it" : "them"} but couldn’t be sure of ${list.length === 1 ? "it" : "them"}.`
+  const head = list.length === 1 ? "One invoice needs a look" : `${plural(list.length, "invoice")} need a look`
+  const lead = `We read ${list.length === 1 ? "it" : "them"} but couldn’t be sure of ${list.length === 1 ? "it" : "them"}.`
   const font = `font-family:${FONT}`
 
   const card = (i: InvoiceToCheck) => `<tr><td style="padding:16px 20px;background:${EMAIL.surface};border-top:1px solid ${EMAIL.line};${font}">
@@ -69,7 +68,7 @@ export function invoiceCheckEmail(list: InvoiceToCheck[], base: string): { subje
 <div style="font-size:15px;line-height:1.5;color:${EMAIL.ink2};margin-top:6px">${esc(lead)}</div>
 </td></tr>
 ${shown.map(card).join("\n")}
-${more > 0 ? `<tr><td style="padding:14px 20px;background:${EMAIL.surface};border-top:1px solid ${EMAIL.line};${font};font-size:14px"><a href="${esc(`${baseUrl}/dashboard/invoices`)}" style="color:${EMAIL.ink}">and ${more} more to check</a></td></tr>` : ""}
+${more > 0 ? `<tr><td style="padding:14px 20px;background:${EMAIL.surface};border-top:1px solid ${EMAIL.line};${font};font-size:14px"><a href="${esc(`${baseUrl}/dashboard/invoices`)}" style="color:${EMAIL.ink}">and ${more} more to look at</a></td></tr>` : ""}
 <tr><td style="padding:14px 20px 18px;background:${EMAIL.surface};border-top:1px solid ${EMAIL.line};${font};font-size:12px;line-height:1.45;color:${EMAIL.ink2}">${esc(FOOTER)}</td></tr>
 </table>
 </td></tr></table>

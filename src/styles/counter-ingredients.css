@@ -188,3 +188,6 @@
 .ig-fixes li::before{content:"";position:absolute;left:0;top:16px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
 .ig-fixes li[data-tone="bad"]::before{background:var(--bad)}
 .ig-fixes span{font-size:var(--t-body);color:var(--ink-2)}
+
+/* How the item comes ("1 case = 6 sleeves"), a line of its own under its price. */
+.ig-comes{margin:0 0 14px;font-size:var(--t-body);color:var(--ink-2)}

@@ -5,7 +5,7 @@
  * Ask tool say what Not accounted for says, from the one rule in
  * `gap-picture.ts` (`gapCantTell` / `gapTotals`).
  *
- * Hollywood, Mon 30 Nov → Mon 7 Dec, as it was on 2026-12-07: 20 oz cups were
+ * Hollywood, Mon Nov 30 → Mon Dec 7, as it was on 2026-12-07: 20 oz cups were
  * expected at −1,303 and 2,100 were found, which the old totals read as
  * $135.45 "more than the numbers say", and the Ask tool's "extra" was the
  * $1,468 that still had such items in it.

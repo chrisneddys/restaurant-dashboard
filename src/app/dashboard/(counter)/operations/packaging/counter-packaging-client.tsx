@@ -28,7 +28,7 @@ type CounterPackagingSections = SectionSources<PackagingSections>
 const ASK_SUGGESTIONS = [
   "What does packaging cost per order?",
   "Which containers do the invoices disagree with?",
-  "How much of COGS is packaging?",
+  "How much of my food cost is packaging?",
 ]
 
 export function CounterPackagingClient({

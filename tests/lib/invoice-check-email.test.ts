@@ -12,17 +12,17 @@ const inv = (id: string, o: Partial<InvoiceToCheck> = {}): InvoiceToCheck => ({ 
 describe("the email", () => {
   it("opens the exact invoice, and says why", () => {
     const m = invoiceCheckEmail([inv("abc")], "https://x.test/")
-    expect(m.subject).toBe("Needs checking: Sysco #40314")
+    expect(m.subject).toBe("Needs a look: Sysco #40314")
     expect(m.html).toContain('href="https://x.test/dashboard/invoices/abc"')
     expect(m.html).not.toContain('href="https://x.test/dashboard/invoices"')
-    expect(m.text).toContain("Hollywood, Thu, Dec 17, $1,096.00")
-    expect(m.text).toContain("arithmetic does not hold")
+    expect(m.text).toContain("Hollywood, Thu Dec 17, $1,096.00")
+    expect(m.text).toContain("don't match its total")
   })
 
   it("gives each its own button and counts the ones it leaves out", () => {
     const m = invoiceCheckEmail(Array.from({ length: SHOWN + 2 }, (_, i) => inv(`i${i}`)), "https://x.test")
     expect(m.html.match(/Check this invoice/g)).toHaveLength(SHOWN)
-    expect(m.html).toContain("and 2 more to check")
+    expect(m.html).toContain("and 2 more to look at")
   })
 
   it("escapes what a vendor printed", () => {

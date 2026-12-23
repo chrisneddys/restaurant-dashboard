@@ -88,7 +88,7 @@ describe("WeekPicker", () => {
     const { container } = render(<WeekPicker days={BANDED} selected="a" onSelect={() => {}} />)
     const mon = container.querySelectorAll(".wkd")[0]
     expect(mon.querySelector(".iv .pt")).toBeTruthy()
-    expect(mon.getAttribute("aria-label")).toContain("80% interval")
+    expect(mon.getAttribute("aria-label")).toContain("likely between $6,000 and $7,200")
   })
 
   // A settled day keeps the band it was given BEFOREHAND. That is what makes

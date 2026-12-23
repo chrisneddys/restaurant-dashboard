@@ -2,20 +2,20 @@
   "plain": {
     "status": "ready",
     "data": {
-      "sentence": "6 register items aren't linked to a recipe, so what they sell isn't costed. 2 modifiers have no cost yet.",
+      "sentence": "6 dishes have no recipe, so their food cost isn't counted. 2 add-ons have no recipe.",
       "big": {
-        "label": "Linked to a recipe",
+        "label": "Dishes with a recipe",
         "value": "3 of 9",
-        "sub": "4 modifiers · 2 linked"
+        "sub": "2 of 4 add-ons too"
       },
       "statuses": [
         {
           "tone": "warn",
-          "text": "3 of 9 items linked"
+          "text": "3 of 9 dishes have a recipe"
         },
         {
           "tone": "warn",
-          "text": "2 of 4 modifiers linked"
+          "text": "2 of 4 add-ons have a recipe"
         }
       ],
       "toLink": [
@@ -76,33 +76,33 @@
           "deltaTone": "is-flat"
         },
         {
-          "label": "Mapped to a recipe",
+          "label": "Dishes with a recipe",
           "value": "3",
           "delta": "33.3%",
           "deltaTone": "is-flat"
         },
         {
-          "label": "Unmapped",
+          "label": "Dishes with no recipe",
           "value": "6",
           "delta": "$636 of sales",
           "deltaTone": "is-down"
         },
         {
-          "label": "Modifiers",
+          "label": "Add-ons",
           "value": "4",
-          "delta": "2 costed",
+          "delta": "2 with a recipe",
           "deltaTone": "is-flat"
         }
       ],
       "phoneCells": [
         {
-          "label": "Mapped to a recipe",
+          "label": "Dishes with a recipe",
           "value": "3",
           "delta": "33.3%",
           "deltaTone": "is-flat"
         },
         {
-          "label": "Unmapped",
+          "label": "Dishes with no recipe",
           "value": "6",
           "delta": "$636 of sales",
           "deltaTone": "is-down"
@@ -305,18 +305,18 @@
         {
           "key": "mod::Add Pickles",
           "title": "Add Pickles",
-          "detail": "Modifier · free",
+          "detail": "Add-on · free",
           "value": "241",
-          "note": "servings, no recipe",
+          "note": "sold, no recipe",
           "noteTone": "down",
           "href": "/dashboard/menu/catalog/add-pickles"
         },
         {
           "key": "mod:: Add Sauce",
           "title": " Add Sauce",
-          "detail": "Modifier · free",
+          "detail": "Add-on · free",
           "value": "34",
-          "note": "servings, no recipe",
+          "note": "sold, no recipe",
           "noteTone": "down",
           "href": "/dashboard/menu/catalog/add-sauce"
         }
@@ -327,7 +327,7 @@
           "title": "Signature Slider",
           "detail": "On The Side · 100 sold",
           "value": "$6.75 of $13.49",
-          "note": "77.0% · deal margin",
+          "note": "you keep 77.0% · deal",
           "noteTone": "up",
           "href": "/dashboard/menu/catalog/signature-slider"
         },
@@ -336,7 +336,7 @@
           "title": "Fries",
           "detail": "Sides · 50 sold",
           "value": "$5.01",
-          "note": "70.0% margin",
+          "note": "you keep 70.0%",
           "noteTone": "up",
           "href": "/dashboard/menu/catalog/fries"
         },
@@ -345,7 +345,7 @@
           "title": "NFL Promo",
           "detail": "NFL Promo · 40 sold",
           "value": "$10.01",
-          "note": "not costed",
+          "note": "no food cost",
           "noteTone": "down",
           "href": "/dashboard/menu/catalog/nfl-promo"
         },
@@ -354,7 +354,7 @@
           "title": "Loaded Fries",
           "detail": "Loaded Fries · Sides · 14 sold",
           "value": "$8.99",
-          "note": "not costed",
+          "note": "no food cost",
           "noteTone": "down",
           "href": "/dashboard/menu/catalog/loaded-fries"
         }
@@ -369,38 +369,38 @@
           "key": "modifiers",
           "tone": "bad",
           "lead": "275",
-          "title": "275 modifier servings left the kitchen with no cost",
-          "body": "1 of 4 modifiers carry no recipe. 2 of them are FREE, so they earn nothing and never appear in anything ranked by revenue — but the food still went out. Add Pickles 241. A further 1 are the same name as a mapped modifier with a stray space, which is a trim in the sync rather than a recipe.",
-          "act": "Map the modifiers",
+          "title": "1 add-on has no recipe",
+          "body": "They went out 275 times and their food cost is not counted. 2 of them are free to the guest, but the food still costs you. Add Pickles 241. 1 more is the same as an add-on that has a recipe, with a stray space in the name.",
+          "act": "Add recipes",
           "href": "/dashboard/recipes"
         },
         {
           "key": "items",
           "tone": "warn",
           "lead": "6",
-          "title": "6 items sell with no recipe behind them",
-          "body": "$636 of sales, which is the whole of this gap. Most of these are single open-item rows the POS emitted once — a mapping loop will not help them, and merchandise has no recipe by nature.",
-          "act": "See which items",
+          "title": "6 dishes have no recipe",
+          "body": "They sold $636, and their food cost is not counted. Merchandise needs no recipe.",
+          "act": "See which dishes",
           "href": "/dashboard/menu/catalog?filter=unmapped"
         }
       ],
       "phoneRows": [
         {
           "key": "modifiers",
-          "title": "275 modifier servings left the kitchen with no cost",
+          "title": "1 add-on has no recipe",
           "value": "275",
-          "note": "servings",
+          "note": "sold",
           "noteTone": "down"
         },
         {
           "key": "items",
-          "title": "6 items sell with no recipe behind them",
+          "title": "6 dishes have no recipe",
           "value": "6",
-          "note": "items",
+          "note": "dishes",
           "noteTone": "down"
         }
       ],
-      "meta": "275 servings · $636 of sales"
+      "meta": "2 add-ons, 6 dishes"
     }
   },
   "categories": {
@@ -434,8 +434,8 @@
         }
       ],
       "centre": "9",
-      "meta": "sales share · POS categories",
-      "note": "These are the POS's categories, and they do not describe the food. On The Side is 64.8% of sales and holds Signature Slider — 100 sold, the biggest seller on this menu. NFL Promo and Loaded Fries hold one item each. Read the ring as a picture of the filing, not of what the restaurant sells."
+      "meta": "share of sales",
+      "note": "These are the register's own categories. On The Side is 64.8% of sales. Its best seller is Signature Slider, with 100 sold. NFL Promo and Loaded Fries have one dish each."
     }
   },
   "proposals": {
@@ -443,8 +443,8 @@
     "data": {
       "pending": [],
       "unmapped": 6,
-      "meta": "none waiting · 6 unmapped",
-      "note": "Nothing is waiting on a decision. That is not the same as nothing to do: 6 sold item names still carry no recipe, and proposing matches for them is what fills this queue. A normalised exact-name match costs nothing; the rest go to the model, one billed call each, so this page never generates on its own."
+      "meta": "6 dishes have no recipe",
+      "note": "Nothing to check. 6 dishes have no recipe. Press the button to find a match for them."
     }
   }
 }

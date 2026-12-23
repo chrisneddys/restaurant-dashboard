@@ -34,7 +34,7 @@ describe("buildOverviewPlain", () => {
   it("says the period in one sentence, with at most when labor is missing", () => {
     const o = buildOverviewPlain(input())
     expect(o.sentence).toBe(
-      "Your two stores sold $84,102, up $8,493 (11.2%) on Oct 19 – 25, and kept at most $23,916 after app fees, food, labor and rent. Some labor is missing, so the true kept figure is lower.",
+      "Your two stores sold $84,102, up $8,493 (11.2%) on Oct 19 – 25, and kept at most $23,916 after app fees, food, labor and rent. Some labor is missing, so you really kept less.",
     )
   })
 
@@ -121,8 +121,8 @@ describe("buildOverviewPlain", () => {
     const pnl = {
       ...plainFixture(WEEKS),
       atMost: null,
-      keptNote: "estimated · 3 days of labor estimated from your labor budget",
-      statuses: [{ tone: "warn" as const, text: "Labor: 3 days estimated from your labor budget" }],
+      keptNote: "estimated · 3 days of labor estimated from your fixed pay",
+      statuses: [{ tone: "warn" as const, text: "Labor: 3 days estimated from your fixed pay" }],
       todos: [],
     }
     pnl.stores = pnl.stores.map((s) => ({ ...s, laborMissingDays: 0 }))
@@ -130,8 +130,8 @@ describe("buildOverviewPlain", () => {
     const o = buildOverviewPlain(input({ pnl }))
     expect(o.keptNote).toBe(pnl.keptNote)
     expect(o.sentence).toContain("kept an estimated $23,916")
-    expect(o.sentence).toContain("Part of the kept figure is estimated.")
-    expect(o.statuses).toContainEqual({ tone: "warn", text: "Labor: 3 days estimated from your labor budget" })
+    expect(o.sentence).toContain("Part of that is estimated.")
+    expect(o.statuses).toContainEqual({ tone: "warn", text: "Labor: 3 days estimated from your fixed pay" })
     expect(o.statuses.some((s) => s.text === "Every cost on file")).toBe(false)
   })
 })

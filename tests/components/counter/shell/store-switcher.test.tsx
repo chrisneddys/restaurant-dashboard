@@ -89,9 +89,9 @@ describe("StoreSwitcher", () => {
     const tags = [...container.querySelectorAll(".mtag")].map((t) => [t.className, t.textContent])
     expect(tags).toEqual([
       ["mtag", "3"],
-      ["mtag good", "Trading"],
-      ["mtag warn", "Pre-open"],
-      ["mtag", "Warming up"],
+      ["mtag good", "Open"],
+      ["mtag warn", "Not open yet"],
+      ["mtag", "Just opened"],
     ])
   })
 

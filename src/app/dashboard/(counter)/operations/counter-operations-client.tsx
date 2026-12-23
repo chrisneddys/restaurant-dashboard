@@ -18,9 +18,9 @@ import type { OperationsSections } from "@/lib/counter/adapters/operations"
 type CounterOperationsSections = SectionSources<OperationsSections>
 
 const ASK_SUGGESTIONS = [
-  "What is open across operations?",
-  "Which areas have stopped being used?",
-  "Why is there no on-hand value?",
+  "What needs doing in operations?",
+  "Which areas are not being used?",
+  "Why can't I see what is on hand?",
 ]
 
 export function CounterOperationsClient({
@@ -61,7 +61,7 @@ export function CounterOperationsClient({
 
   return (
     <>
-      <PageHead title="Operations" sub={`${storeName} · what is open and what each area is worth`}>
+      <PageHead title="Operations" sub={`${storeName} · what needs doing in each area`}>
         <DateControl
           presetId={presetId}
           comparisonId={comparisonId}

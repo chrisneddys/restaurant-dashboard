@@ -57,7 +57,7 @@ describe("MenuAddOnsBoard", () => {
 
   it("lists removals and hand-set add-ons in words, never as $0 tiles", () => {
     render(<MenuAddOnsBoard a={a} />)
-    expect(screen.getByText(/takes its part off the plate/)).toBeTruthy()
+    expect(screen.getByText(/takes its part off the dish/)).toBeTruthy()
     expect(screen.getByText(/adds nothing, set by hand/)).toBeTruthy()
     expect(screen.queryByText("$0")).toBeNull()
   })

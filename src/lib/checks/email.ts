@@ -60,7 +60,7 @@ export function pinEmailContent(e: PinEmail): { subject: string; text: string; h
   const text = [
     `Hi ${e.firstName},`,
     "",
-    `Your PIN for store checks at ${e.storeName}: ${e.pin}`,
+    `Your PIN for store checks at ${place}: ${e.pin}`,
     "Only for you. Your name goes on every check you send.",
     ...(e.link ? ["", `Open store checks: ${e.link}`] : []),
     "",

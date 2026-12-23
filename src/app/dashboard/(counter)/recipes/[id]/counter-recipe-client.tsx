@@ -1,5 +1,6 @@
 "use client"
 
+import { unitCost } from "@/lib/counter/format"
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import dynamic from "next/dynamic"
 // A block still downloading holds a skeleton's height, not nothing, so the
@@ -381,7 +382,7 @@ export function CounterRecipeClient({
           draws its own border and a body's padding would double it. */}
       <Section
         title="Add an ingredient"
-        meta={() => "search the pantry"}
+        meta={() => "search what you buy"}
         data={sections.builder}
         pending={pending}
         pad={false}
@@ -419,7 +420,7 @@ export function CounterRecipeClient({
       <div className="rcost">
         <Section
           title="What it costs"
-          meta={() => (live ? "unsaved" : "live")}
+          meta={() => (live ? "not saved yet" : "")}
           data={sections.cost}
           pending={pending}
         >
@@ -439,7 +440,7 @@ export function CounterRecipeClient({
               {live ? (
                 <Note bare>
                   Unsaved. Batch {COST(live.batch)}
-                  {live.partial ? " so far — at least one line has no cost." : "."}
+                  {live.partial ? " so far. An ingredient has no price." : "."}
                 </Note>
               ) : c.batch ? (
                 <Note bare>{c.batch}</Note>
@@ -480,8 +481,8 @@ export function CounterRecipeClient({
           the branch that has an ingredient to point at; a recipe with no
           lines at all gets the sentence and no button. */}
       <Section
-        title="Lines with no cost"
-        meta={(c) => c.gap?.lead ?? "every line priced"}
+        title="Ingredients with no price"
+        meta={(c) => c.gap?.lead ?? "none"}
         data={sections.cost}
         pending={pending}
       >
@@ -509,8 +510,7 @@ export function CounterRecipeClient({
             </>
           ) : (
             <p style={{ margin: 0, fontSize: "var(--ct-t-cap)", lineHeight: 1.5 }}>
-              Every line on this recipe has a cost, so the plate cost above is exact rather
-              than a floor.
+              Every ingredient has a price.
             </p>
           )
         }
@@ -525,7 +525,7 @@ export function CounterRecipeClient({
               <div className="linkpop" key={l.key} style={i > 0 ? { marginTop: 7 } : undefined}>
                 {l.name}
                 <Tag tone={l.kind === "item" ? "good" : "warn"}>
-                  {l.kind === "item" ? "Menu item" : "Modifier"}
+                  {l.kind === "item" ? "Dish" : "Add-on"}
                 </Tag>
               </div>
             ))}
@@ -630,7 +630,7 @@ export function CounterRecipeClient({
   )
 }
 
-const COST = (v: number) => `$${v.toFixed(2)}`
+const COST = (v: number) => unitCost(v)
 
 /** How many pantry rows the sheet draws at once. `P.recipe` shows three. */
 const PICK_ROWS = 8
@@ -644,6 +644,7 @@ function lineFromOption(o: PantryOption, at: number): BuilderLine {
     kind: o.kind,
     refId: o.id,
     name: o.name,
+    rawName: o.rawName,
     sub: o.price,
     quantity: 1,
     unit: o.unit,
@@ -651,12 +652,13 @@ function lineFromOption(o: PantryOption, at: number): BuilderLine {
     // the picker starts with the same choices an existing line has, so it
     // cannot be the one row on the plate whose unit is unfixable.
     unitOptions: o.unitOptions,
+    unitWords: o.unitWords,
     // Never a figure until it has been costed. A number here would be this
     // page inventing the extended cost of a quantity nobody has typed yet;
     // the live walk fills it in a beat later.
     ext: "—",
-    missing: o.price === "no price" || o.price === "no cost",
-    missingWhy: o.price === "no price" || o.price === "no cost" ? "no price" : null,
+    missing: o.price === "no price",
+    missingWhy: o.price === "no price" ? "no price" : null,
     priceAgeDays: null,
   }
 }
@@ -703,7 +705,7 @@ function Picker({
   // Unsearched, the sheet shows the head of the pantry rather than all four
   // hundred: a panel that is a page-long list before you have typed is not a
   // picker. The count in the head says what is behind it.
-  const matched = q ? all.filter((o) => o.name.toLowerCase().includes(q)) : all
+  const matched = q ? all.filter((o) => `${o.name} ${o.rawName}`.toLowerCase().includes(q)) : all
   const shown = matched.slice(0, q ? PICK_ROWS : first)
 
   return (
@@ -714,8 +716,8 @@ function Picker({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search the pantry"
-          aria-label="Search the pantry"
+          placeholder="Search what you buy"
+          aria-label="Search what you buy"
         />
         {/* What is BEHIND the sheet, which is what the comment above promises.
             `shown` is `matched` sliced to PICK_ROWS, so a search matching
@@ -730,7 +732,7 @@ function Picker({
 
       {shown.length === 0 ? (
         <div className="pickrow">
-          <span>Nothing in the pantry matches “{query}”.</span>
+          <span>Nothing you buy matches “{query}”.</span>
           <span />
           <Tag>No match</Tag>
         </div>
@@ -745,17 +747,17 @@ function Picker({
             key={`${o.kind}:${o.id}`}
             onClick={() => onAdd(o)}
           >
-            <MenuPhoto frame={pictureOf(o.kind, o.name)} alt={o.name} className="mi-photo--line" />
-            <span className="pickrow__nm">{o.name}</span>
+            <MenuPhoto frame={pictureOf(o.kind, o.rawName)} alt={o.name} className="mi-photo--line" />
+            <span className="pickrow__nm">{o.billName ? `${o.name} (${o.billName})` : o.name}</span>
             <span>{o.price}</span>
             {here ? (
               <Tag tone="good">In this recipe</Tag>
-            ) : o.price === "no price" || o.price === "no cost" ? (
-              <Tag tone="bad">Uncosted</Tag>
+            ) : o.price === "no price" ? (
+              <Tag tone="bad">No price</Tag>
             ) : o.kind === "component" ? (
-              <Tag tone="warn">Sub-recipe</Tag>
+              <Tag tone="warn">Recipe</Tag>
             ) : (
-              <Tag>In the pantry</Tag>
+              <Tag>Ingredient</Tag>
             )}
           </button>
         )
@@ -1001,8 +1003,7 @@ function Builder({
 
       {lines.length === 0 ? (
         <Note lede>
-          No lines. Nothing about this plate has been costed — add one below and its cost stops
-          being whatever the override says.
+          No ingredients yet. Add one below to see what it costs.
         </Note>
       ) : null}
 
@@ -1022,7 +1023,7 @@ function Builder({
             className="rowline--builder"
             name={l.name}
             sub={l.sub}
-            photo={<MenuPhoto frame={pictureOf(l.kind, l.name)} alt={l.name} className="mi-photo--line" />}
+            photo={<MenuPhoto frame={pictureOf(l.kind, l.rawName)} alt={l.name} className="mi-photo--line" />}
           >
             <input
               className="inp"
@@ -1051,11 +1052,11 @@ function Builder({
               }}
             >
               {l.unitOptions.includes(l.unit) ? null : (
-                <option value={l.unit}>{l.unit}</option>
+                <option value={l.unit}>{l.unitWords[l.unit] ?? l.unit}</option>
               )}
               {l.unitOptions.map((u) => (
                 <option key={u} value={u}>
-                  {u}
+                  {l.unitWords[u] ?? u}
                 </option>
               ))}
             </select>
@@ -1067,7 +1068,7 @@ function Builder({
                   needs the box to its left changed. */}
               {missing && l.missingWhy ? <span className="why">{l.missingWhy}</span> : null}
               {!missing && stale ? (
-                <span className="why stale">price is {l.priceAgeDays} days old</span>
+                <span className="why stale">the price is {l.priceAgeDays} days old</span>
               ) : null}
             </span>
             <button

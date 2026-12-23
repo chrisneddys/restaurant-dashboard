@@ -54,6 +54,7 @@ export default async function IngredientPage({
         stores={stores}
         today={today}
         title={named.name}
+        invoiceName={named.invoiceName}
         sections={sections}
       />
       <span hidden data-perf-ready="/dashboard/ingredients/[id]" />

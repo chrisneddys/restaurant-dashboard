@@ -53,7 +53,7 @@ const ROLE_COLUMNS: Column[] = [
 ]
 
 const LEAK_COLUMNS: Column[] = [
-  { key: "leak", label: "Leak" },
+  { key: "leak", label: "What happened" },
   { key: "kind", label: "Kind" },
   { key: "alerts", label: "Alerts", numeric: true },
   { key: "hours", label: "Hours", numeric: true },
@@ -77,10 +77,10 @@ const WEEK_COLUMNS: Column[] = [
  * column why the two differ.
  */
 const KIND: Record<LeakRowView["kind"], { label: string; tone?: "warn" }> = {
-  leak: { label: "leak", tone: "warn" },
+  leak: { label: "paid extra", tone: "warn" },
   // Neutral: a short shift is the floor running with less than was planned, not a saving.
   short: { label: "short shift" },
-  uncostable: { label: "not costed" },
+  uncostable: { label: "no cost shown" },
 }
 
 /** By role, with the adapter's own total line — never a second sum of the rows. */

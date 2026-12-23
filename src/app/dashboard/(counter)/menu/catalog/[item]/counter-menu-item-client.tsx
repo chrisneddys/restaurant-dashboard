@@ -1,5 +1,6 @@
 "use client"
 
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo, useState, useTransition, type CSSProperties } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -26,20 +27,18 @@ import { mapItemToRecipe } from "@/lib/counter/actions/menu-item"
 import type { ItemBehind, MenuItemSections } from "@/lib/counter/adapters/menu-item"
 
 const CHANNEL_COLUMNS: Column[] = [
-  { key: "channel", label: "Channel" },
+  { key: "channel", label: "Where" },
   { key: "price", label: "Price", numeric: true },
-  { key: "sold", label: "Sold", numeric: true },
-  { key: "commission", label: "Commission", numeric: true },
-  { key: "net", label: "Net each", numeric: true },
-  // Named for what it IS. "Margin" alone would read as a net margin, which is
-  // the one thing this window cannot compute.
-  { key: "margin", label: "Margin on plate", numeric: true },
+  { key: "sold", label: "Part of sales", numeric: true },
+  { key: "commission", label: "App fees", numeric: true },
+  { key: "net", label: "Left on each", numeric: true },
+  { key: "margin", label: "Kept after food", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
-  "Which channel sells this item best?",
+  "Where does this item sell best?",
   "What does this item cost to make?",
-  "Which modifiers go out with this item?",
+  "Which add-ons go out with this item?",
 ]
 
 /**
@@ -81,7 +80,7 @@ function Behind({ b }: { b: ItemBehind }) {
         recipeId,
       })
       if (!result.ok) {
-        setSaid({ ok: false, text: `Not mapped: ${result.error}.` })
+        setSaid({ ok: false, text: `Not linked: ${result.error}.` })
         return
       }
       // No router.refresh(): mapItemToRecipe revalidates this page and the
@@ -97,7 +96,7 @@ function Behind({ b }: { b: ItemBehind }) {
             <b>{r.title}</b>
             <span>{r.detail}</span>
           </div>
-          {r.mapped ? <Tag tone="good">Mapped</Tag> : <Tag tone="bad">No recipe</Tag>}
+          {r.mapped ? <Tag tone="good">Has a recipe</Tag> : <Tag tone="bad">No recipe</Tag>}
         </div>
       ))}
 
@@ -126,7 +125,7 @@ function Behind({ b }: { b: ItemBehind }) {
           disabled={saving}
           onClick={map}
         >
-          {saving ? "Mapping…" : b.mapped ? "Change the recipe" : "Map it to this recipe"}
+          {saving ? "Saving…" : b.mapped ? "Change the recipe" : "Use this recipe"}
         </button>
         {b.actions.map((a) => (
           <Link key={a.href} className="btn" href={a.href}>
@@ -137,12 +136,8 @@ function Behind({ b }: { b: ItemBehind }) {
 
       <Note tone={said && !said.ok ? "bad" : undefined}>
         {said?.text ??
-          (b.unmappedModifiers > 0
-            ? `The mapping is written for every store, because an item name belongs to the POS ` +
-              `rather than a location. ${b.unmappedModifiers} of the modifiers sold with this ` +
-              `item still have no recipe; mapping one needs a SKU this page does not carry.`
-            : `The mapping is written for every store, because an item name belongs to the POS ` +
-              `rather than a location.`)}
+          `This changes it at every store.` +
+            (b.unmappedModifiers > 0 ? ` ${noRecipeWords(b.unmappedModifiers, "add-on")}. Set those on the Add-ons page.` : "")}
       </Note>
     </>
   )
@@ -233,7 +228,7 @@ export function CounterMenuItemClient({
                     asks about the section by its title, and a chart body is not `raw()`
                     so it keeps its `.sec__body`. */}
                 <Section
-                  title="Units sold"
+                  title="Sold by day"
                   meta={(s) => s.meta}
                   data={sections.series}
                   pending={pending}
@@ -246,15 +241,15 @@ export function CounterMenuItemClient({
           },
           {
             key: "channels",
-            label: "Channels",
+            label: "Where it sold",
             content: (
               <>
                 <Section
-                  title="By channel"
+                  title="Where it sold"
                   meta={(c) => c.meta}
                   data={sections.channels}
                   pending={pending}
-                  askAbout="which channel sells this item best"
+                  askAbout="where does this item sell best"
                   /* `tbl()` returns `raw()` in the prototype, so a section whose body
                      is a table has no `.sec__body`. The note below carries the body's
                      own inset via `<Note flush>`, as the Menu profit ledger's does. */

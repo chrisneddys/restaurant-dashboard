@@ -127,7 +127,7 @@ function PosterCard({ store, onPrint }: { store: PosterStore; onPrint: () => voi
   const smsHref = `sms:?&body=${encodeURIComponent(message)}`
   const share = async () => {
     try {
-      await navigator.share({ title: `${store.name} store checks`, text: message })
+      await navigator.share({ title: `${shortStoreName(store.name)} store checks`, text: message })
     } catch {
       // Dismissed, or not supported: the other buttons still work.
     }
@@ -175,7 +175,7 @@ function PosterCard({ store, onPrint }: { store: PosterStore; onPrint: () => voi
       </div>
       {confirm && (
         <span className="ck-meta">
-          A new link stops every {store.name} poster already printed. Use it if a poster was shared outside the store.
+          A new link stops every {shortStoreName(store.name)} poster already printed. Use it if a poster was shared outside the store.
         </span>
       )}
       <OutcomeLine outcome={outcome} />

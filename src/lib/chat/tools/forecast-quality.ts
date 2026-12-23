@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import {
   combineEvaluations,
@@ -203,7 +204,7 @@ export const getForecastQuality: ChatTool<typeof params, ForecastQualityResult> 
     return {
       scorecard,
       evaluations: rows.map((r) => ({
-        storeName: r.store.name,
+        storeName: shortStoreName(r.store.name),
         target: r.target,
         horizonDay: r.horizonDay,
         modelVersion: r.modelVersion,

@@ -13,13 +13,17 @@ import {
   fmtQty,
   layersFor,
   shelfTotal,
-  showQty,
   unitChoices,
   valuesFit,
   wasteReasonLabel,
   type Layer,
 } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
+import { shelfWords, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
+import { clock, shortDay, weekdayDay } from "@/lib/counter/when"
+import { shortStoreName } from "@/lib/checks/names"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { REASON_CLASS_LABEL, isThrownOut, reasonClass, sumAdjustments, type ValuedAdjustment } from "@/lib/counter/waste-reasons"
 import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/counter/waste-picture"
 import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
@@ -44,7 +48,7 @@ export type StoreOption = { id: string; name: string }
 
 async function accountStores(accountId: string): Promise<StoreOption[]> {
   // The request's one store read (`@/lib/account-stores`): active, by name.
-  return (await getAccountStores(accountId)).map(({ id, name }) => ({ id, name }))
+  return (await getAccountStores(accountId)).map(({ id, name }) => ({ id, name: shortStoreName(name) }))
 }
 
 function pickStore(stores: StoreOption[], requested: string | undefined): StoreOption | null {
@@ -52,7 +56,7 @@ function pickStore(stores: StoreOption[], requested: string | undefined): StoreO
 }
 
 export function dayLabel(d: Date): string {
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles" })
+  return weekdayDay(d)
 }
 
 export type ItemRow = {
@@ -87,6 +91,22 @@ export const countItems = cache(async (accountId: string): Promise<ItemRow[]> =>
   // Stable sort keeps sortOrder within an area; areas walk in COUNT_AREAS order.
   return named.sort((a, b) => areaIdx(a.area) - areaIdx(b.area))
 })
+
+/** What each listed ingredient is said in, from every place it is kept: the unit its amounts show in, and the recipe's own for a little. */
+export function unitsOf(items: ReadonlyArray<ItemRow>): (id: string) => { shown: DisplayUnit; use: DisplayUnit } | null {
+  const by = new Map<string, { name: string; recipeUnit: string; layers: unknown[] }>()
+  for (const it of items) {
+    const recipeUnit = it.canonicalIngredient.recipeUnit
+    if (!recipeUnit) continue
+    const got = by.get(it.canonicalIngredientId)
+    if (got) got.layers.push(it.layers)
+    else by.set(it.canonicalIngredientId, { name: it.canonicalIngredient.name, recipeUnit, layers: [it.layers] })
+  }
+  return (id) => {
+    const own = by.get(id)
+    return own ? { shown: shownUnit(own), use: recipeUnitWords(own) } : null
+  }
+}
 
 // ---------------------------------------------------------------------------
 // The walk
@@ -339,7 +359,9 @@ const loadAdjustmentLog = cache((accountId: string) =>
  * the by-store bars all cut their 7 days at the same instant.
  */
 export const loadStoreWaste = cache(async (accountId: string, storeId: string): Promise<StoreWaste> => {
-  const log = (await loadAdjustmentLog(accountId)).filter((r) => r.storeId === storeId)
+  const [all, items] = await Promise.all([loadAdjustmentLog(accountId), countItems(accountId)])
+  const log = all.filter((r) => r.storeId === storeId)
+  const unitsFor = unitsOf(items)
   const now = Date.now()
   const weekStart = now - WASTE_WINDOW_DAYS * DAY_MS
   const dollarsOf = (r: (typeof log)[number]) => {
@@ -351,18 +373,23 @@ export const loadStoreWaste = cache(async (accountId: string, storeId: string): 
   const before = summarizeWaste(
     log.filter((r) => r.occurredAt.getTime() < weekStart && isThrownOut(r.reason)).map((r) => ({ reason: r.reason, dollars: dollarsOf(r) })),
   )
+  const amountOf = (r: (typeof log)[number]) => {
+    const own = { name: r.canonicalIngredient.name, recipeUnit: r.canonicalIngredient.recipeUnit ?? "" }
+    const u = unitsFor(r.canonicalIngredientId) ?? { shown: shownUnit({ ...own, layers: [] }), use: recipeUnitWords(own) }
+    return shelfWords(r.qty, u.shown, u.use).trim()
+  }
   const entry = (r: (typeof log)[number]): WasteEntry => ({
     id: r.id,
     ingredientId: r.canonicalIngredientId,
     name: plainName(r.canonicalIngredient.name),
     rawName: r.canonicalIngredient.name,
     hasPhoto: r.canonicalIngredient.photoBlobPathname != null,
-    amount: showQty(r.qty, r.canonicalIngredient.recipeUnit ?? "").trim(),
+    amount: amountOf(r),
     reason: wasteReasonLabel(r.reason),
     reasonId: r.reason,
     at: r.occurredAt.toISOString(),
     storeId: r.storeId,
-    when: r.occurredAt.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }),
+    when: `${weekdayDay(r.occurredAt).slice(0, 3)} ${clock(r.occurredAt)}`,
     dollars: dollarsOf(r),
     note: r.note,
   })
@@ -594,7 +621,8 @@ export async function orderFrequency(accountId: string, storeId: string, ingredi
     const a = acc.get(id) ?? { id, name: plainName(l.canonicalIngredient.name), vendors: new Map(), days: new Map(), qty: new Map(), spend: 0 }
     const day = d.toISOString().slice(0, 10)
     a.days.set(day, (a.days.get(day) ?? 0) + l.quantity)
-    a.vendors.set(l.invoice.vendorName, (a.vendors.get(l.invoice.vendorName) ?? 0) + 1)
+    const vendor = normalizeVendorName(l.invoice.vendorName)
+    a.vendors.set(vendor, (a.vendors.get(vendor) ?? 0) + 1)
     const u = (l.unit ?? "").trim() || "units"
     a.qty.set(u, [...(a.qty.get(u) ?? []), l.quantity])
     a.spend += l.extendedPrice
@@ -621,7 +649,7 @@ export async function orderFrequency(accountId: string, storeId: string, ingredi
       orders: days.length,
       usually: usual.length ? usual.join(" + ") : "No set day",
       amount: `${fmtQty(median(qtys))} ${unit}`,
-      last: new Date(days[days.length - 1] + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+      last: shortDay(days[days.length - 1]),
       every: avgGap == null ? "Once" : avgGap < 1.5 ? "Daily" : `${fmtQty(Math.round(avgGap * 2) / 2)} days`,
     }
   })
@@ -730,7 +758,7 @@ async function loadGap(
     // before it: the context's latest COMPLETED count at or before
     // `asOf` is `prev`, because `asOf` sits just before `cur`.
     const asOf = new Date(cur.countedAt.getTime() - 1)
-    const [ctx, lines, ings, waste] = await Promise.all([
+    const [ctx, lines, ings, waste, items] = await Promise.all([
       loadStoreInventoryContext({ storeId: storeId, accountId: accountId, asOf }),
       // Only lines that are the whole shelf. A line saved with a box that has
       // no size (`partial`) holds just the part that could be converted: read
@@ -750,7 +778,9 @@ async function loadGap(
         where: { storeId: storeId, store: { accountId: accountId }, occurredAt: { gt: prev.countedAt, lte: asOf } },
         select: { canonicalIngredientId: true, reason: true, qty: true, canonicalIngredient: { select: { costPerRecipeUnit: true } } },
       }),
+      countItems(accountId),
     ])
+    const unitsFor = unitsOf(items)
     const adjBy = new Map<string, ValuedAdjustment[]>()
     for (const a of waste) {
       const list = adjBy.get(a.canonicalIngredientId) ?? []
@@ -773,13 +803,14 @@ async function loadGap(
       const logged = adjBy.get(ing.id) ?? []
       const adj = sumAdjustments(logged)
       const thrown = logged.filter((e) => isThrownOut(e.reason))
-      // Shown in lb when the recipes use oz; dollars are worked out first.
-      const k = ing.recipeUnit.trim().toLowerCase() === "oz" ? 16 : 1
+      // Said in the unit the item is shown in; dollars are worked out first.
+      const shown = unitsFor(ing.id)?.shown ?? shownUnit({ name: ing.name, recipeUnit: ing.recipeUnit, layers: [] })
+      const k = shown.per
       rows.push({
         ingredientId: ing.id,
         name: plainName(ing.name),
         rawName: ing.name,
-        unit: k === 16 ? "lb" : ing.recipeUnit,
+        unit: shown.noun,
         last: r.baseQty / k,
         delivered: r.deliveriesQty / k,
         used: r.depletionQty / k,
@@ -914,14 +945,18 @@ export type SetupItem = {
   name: string
   area: string
   unit: string
+  /** The unit in words: "slices" for an item counted one by one. */
+  unitWord: string
   units: string[]
   cost: number | null
   layers: Layer[]
+  /** What the app says this item in when no box is picked: "sleeves". */
+  said: string
 }
 export type SetupData = {
   items: SetupItem[]
   /** Ingredients that can be added, biggest 60-day spend first. */
-  options: Array<{ id: string; name: string; unit: string; spend: number }>
+  options: Array<{ id: string; name: string; fullName: string; spend: number }>
 }
 export type SetupSections = { setup: SectionData<SetupData> }
 
@@ -954,13 +989,15 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
               name: plainName(it.canonicalIngredient.name),
               area: it.area,
               unit,
+              unitWord: recipeUnitWords({ name: it.canonicalIngredient.name, recipeUnit: unit }).noun,
               units: unitChoices(unit),
               cost: it.canonicalIngredient.costPerRecipeUnit,
               layers: layersFor(it.layers, unit),
+              said: shownUnit({ name: it.canonicalIngredient.name, recipeUnit: unit, layers: [layersFor(it.layers, unit).map((l) => ({ ...l, say: false }))] }).noun,
             }]
           }),
           options: ings
-            .map((i) => ({ id: i.id, name: i.name, unit: i.recipeUnit!, spend: spendBy.get(i.id) ?? 0 }))
+            .map((i) => ({ id: i.id, name: plainName(i.name), fullName: i.name, spend: spendBy.get(i.id) ?? 0 }))
             .sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name)),
         }
       }, { retryAction: "count.setup" }),

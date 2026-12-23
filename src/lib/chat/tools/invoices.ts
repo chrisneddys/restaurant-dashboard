@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { Prisma } from "@/generated/prisma/client"
 import { embed, toVectorLiteral } from "@/lib/chat/embeddings"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import {
@@ -10,6 +11,10 @@ import {
   isStoreScoped,
 } from "./_shared"
 import { laDateOf } from "@/lib/dashboard-utils"
+import { shortStoreName } from "@/lib/checks/names"
+import { unitWord } from "@/lib/counter/bill-units"
+import { plainName } from "@/lib/counter/plain-names"
+import { idsCalled, itemNames } from "./item-words"
 import type { ChatTool, ChatToolContext } from "./types"
 
 /**
@@ -105,7 +110,7 @@ export const searchInvoices: ChatTool<typeof searchParams, InvoiceSearchRow[]> =
       lineId: r.invoiceLineId ?? "",
       vendor: r.vendorName,
       item: r.productName,
-      unit: r.unit,
+      unit: unitWord(r.unit) || null,
       amount: Number(r.extendedPrice),
       date: r.invoiceDate ? ymd(r.invoiceDate) : null,
       storeId: r.storeId,
@@ -235,7 +240,7 @@ export async function loadNewestInvoices(
         invoiceId: r.id,
         invoiceNumber: r.invoiceNumber,
         vendor: r.vendorName,
-        store: r.store?.name ?? null,
+        store: r.store ? shortStoreName(r.store.name) : null,
         storeId: r.storeId,
         date: r.invoiceDate ? ymd(r.invoiceDate) : null,
         receivedOn: laDateOf(r.emailReceivedAt ?? r.createdAt),
@@ -248,7 +253,7 @@ export async function loadNewestInvoices(
               items: lines.map((l) => ({
                 product: l.productName,
                 quantity: l.quantity,
-                unit: l.unit,
+                unit: unitWord(l.unit) || null,
                 total: l.extendedPrice,
               })),
             }
@@ -538,7 +543,7 @@ export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResul
       invoiceNumber: inv.invoiceNumber,
       date: inv.invoiceDate ? ymd(inv.invoiceDate) : null,
       storeId: inv.storeId,
-      storeName: inv.store?.name ?? null,
+      storeName: inv.store ? shortStoreName(inv.store.name) : null,
       status: inv.status,
       subtotal: inv.subtotal,
       taxAmount: inv.taxAmount,
@@ -550,11 +555,11 @@ export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResul
         productName: l.productName,
         description: l.description,
         category: l.category,
-        unit: l.unit,
+        unit: unitWord(l.unit) || null,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
         extendedPrice: l.extendedPrice,
-        canonicalIngredient: l.canonicalIngredient?.name ?? null,
+        canonicalIngredient: l.canonicalIngredient ? plainName(l.canonicalIngredient.name) : null,
       })),
       ...(others.length > 0
         ? {
@@ -590,7 +595,7 @@ type ItemSpendResult = {
   lineCount: number
   invoiceCount: number
   /** What matched, so a wrong match can be seen and said. Biggest first. */
-  products: Array<{ name: string; itemId: string | null; amount: number; lineCount: number }>
+  products: Array<{ name: string; invoiceName?: string; itemId: string | null; amount: number; lineCount: number }>
   byVendor: Array<{ vendor: string; amount: number }>
   byMonth: Array<{ month: string; amount: number }>
   byStore: Array<{ store: string; amount: number }>
@@ -640,7 +645,7 @@ export const getItemSpend: ChatTool<typeof itemSpendParams, ItemSpendResult> = {
     }
     if (words.length === 0) return { ...out, note: "No usable word to search for." }
 
-    const lines = await ctx.prisma.invoiceLineItem.findMany({
+    const read = (called: Prisma.InvoiceLineItemWhereInput[]) => ctx.prisma.invoiceLineItem.findMany({
       where: {
         invoice: {
           accountId: ctx.accountId,
@@ -651,10 +656,7 @@ export const getItemSpend: ChatTool<typeof itemSpendParams, ItemSpendResult> = {
             ? [{ storeId: { in: storeIds } }]
             : [{ storeId: null }, { storeId: { in: storeIds } }],
         },
-        OR: [
-          { AND: words.map((w) => ({ OR: w.map((v) => ({ productName: { contains: v, mode: "insensitive" as const } })) })) },
-          { canonicalIngredient: { AND: words.map((w) => ({ OR: w.map((v) => ({ name: { contains: v, mode: "insensitive" as const } })) })) } },
-        ],
+        OR: called,
       },
       select: {
         extendedPrice: true,
@@ -664,6 +666,15 @@ export const getItemSpend: ChatTool<typeof itemSpendParams, ItemSpendResult> = {
         invoice: { select: { vendorName: true, invoiceDate: true, store: { select: { name: true } } } },
       },
     })
+    let lines = await read([
+      { AND: words.map((w) => ({ OR: w.map((v) => ({ productName: { contains: v, mode: "insensitive" as const } })) })) },
+      { canonicalIngredient: { AND: words.map((w) => ({ OR: w.map((v) => ({ name: { contains: v, mode: "insensitive" as const } })) })) } },
+    ])
+    if (lines.length === 0) {
+      // "Foam boxes" is what the app calls it; the bill calls it "container foam".
+      const called = await idsCalled(ctx, (n) => words.every((w) => w.some((v) => n.includes(v))))
+      if (called.length > 0) lines = await read([{ canonicalIngredientId: { in: called } }])
+    }
     if (lines.length === 0) {
       return { ...out, note: `No invoice line in this period names "${args.item}". Try one simpler word, or searchCanonicalIngredients for the name it is filed under.` }
     }
@@ -676,13 +687,13 @@ export const getItemSpend: ChatTool<typeof itemSpendParams, ItemSpendResult> = {
     for (const l of lines) {
       out.totalAmount += l.extendedPrice
       const name = l.canonicalIngredient?.name ?? l.productName
-      const p = products.get(name) ?? { name, itemId: l.canonicalIngredient?.id ?? null, amount: 0, lineCount: 0 }
+      const p = products.get(name) ?? { ...itemNames(name), itemId: l.canonicalIngredient?.id ?? null, amount: 0, lineCount: 0 }
       p.amount += l.extendedPrice
       p.lineCount += 1
       products.set(name, p)
       add(vendors, normalizeVendorName(l.invoice.vendorName), l.extendedPrice)
       add(months, l.invoice.invoiceDate ? l.invoice.invoiceDate.toISOString().slice(0, 7) : "unknown", l.extendedPrice)
-      add(stores, l.invoice.store?.name ?? "No store", l.extendedPrice)
+      add(stores, l.invoice.store ? shortStoreName(l.invoice.store.name) : "No store", l.extendedPrice)
     }
     const all = [...products.values()].sort((a, b) => b.amount - a.amount)
     const desc = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])

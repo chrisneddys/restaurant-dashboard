@@ -1,3 +1,4 @@
+import { shortStoreName } from "./names"
 import { prisma } from "@/lib/prisma"
 import { isOverLimitKey, rateLimitKey } from "@/lib/rate-limit"
 import { recordError } from "@/lib/monitoring/errors"
@@ -88,7 +89,7 @@ async function raisePinGuessAlert(store: PinStore, day: string): Promise<void> {
           target: "STORE_CHECK",
           targetId: null,
           severity: "WATCH",
-          title: `${store.name} · ${PIN_WRONG_PER_STORE_DAY.limit}+ wrong crew PINs · ${dayLabel(day)}`,
+          title: `${shortStoreName(store.name)} · ${PIN_WRONG_PER_STORE_DAY.limit}+ wrong crew PINs · ${dayLabel(day)}`,
           body:
             "Someone may be guessing crew PINs from the poster link. Crew who know their PIN can still sign in; " +
             "wrong tries are slowed for the rest of the day. If it keeps happening, make a new poster link on Store checks.",

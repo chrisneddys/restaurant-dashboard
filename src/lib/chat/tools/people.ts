@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { findRecords } from "@/lib/counter/adapters/find"
 import { loadAccountCrew, loadPersonActivity, resolvePerson } from "@/lib/counter/adapters/person-read"
@@ -59,9 +60,9 @@ async function peopleNamed(accountId: string, name: string, prisma: Parameters<t
   crew.forEach((c, i) => {
     const was = people.get(keys[i])
     if (was) {
-      was.stores.push(c.store)
+      was.stores.push(shortStoreName(c.store))
       was.active ||= c.active
-    } else people.set(keys[i], { id: c.id, name: c.name, stores: [c.store], active: c.active })
+    } else people.set(keys[i], { id: c.id, name: c.name, stores: [shortStoreName(c.store)], active: c.active })
   })
   // Scheduled in Harri and never put on a crew list.
   const listed = new Set(crew.flatMap((c) => (c.harriUserId === null ? [] : [c.harriUserId])))
@@ -70,7 +71,7 @@ async function peopleNamed(accountId: string, name: string, prisma: Parameters<t
     select: { userId: true, firstName: true, lastName: true, store: { select: { name: true } } },
   })) {
     if (listed.has(e.userId) || people.has(`h${e.userId}`)) continue
-    people.set(`h${e.userId}`, { id: `harri-${e.userId}`, name: fullName(e.firstName, e.lastName), stores: [e.store.name], active: true })
+    people.set(`h${e.userId}`, { id: `harri-${e.userId}`, name: fullName(e.firstName, e.lastName), stores: [shortStoreName(e.store.name)], active: true })
   }
 
   const all = [...people.values()]

@@ -63,7 +63,7 @@ const TOGGLES = [
  * six off the front. A fixture of six could not tell a cap from a coincidence.
  *
  * Row 2 is the In-house one: its `fees` is the adapter's em dash, which the
- * prototype turns into "no fees" rather than "— fees". Row 8 carries a single
+ * prototype turns into "no app fee" rather than "— fees". Row 8 carries a single
  * item, which is the only row that can catch "1 items".
  */
 const ROWS: OrdersList["rows"] = [
@@ -82,7 +82,7 @@ const list = (over: Partial<OrdersList> = {}): OrdersList => ({
   search: "",
   count: "8 of 187",
   // Every fixture row carries a recorded fee, so the column heading stays
-  // the plain "Fees" and the per-row marker is the thing under test.
+  // the plain "App fees" and the per-row marker is the thing under test.
   feesUnrecorded: false,
   nextCursor: "cursor-9",
   rows: ROWS,
@@ -92,10 +92,10 @@ const list = (over: Partial<OrdersList> = {}): OrdersList => ({
 /** The DESK's five cells — the phone picks two of them and reads two more for its sub. */
 const STRIP = [
   { label: "Orders", value: "187", delta: "▲ 5.1%" },
-  { label: "Net sales", value: "$4,912", delta: "▲ 8.4%" },
-  { label: "Avg ticket", value: "$26.27", delta: "▼ 1.2%", deltaTone: "is-down" as const },
-  { label: "Marketplace fees", value: "$684", delta: "23.3% of 3P", deltaTone: "is-down" as const },
-  { label: "Details not drained", value: "0", delta: "all drained", deltaTone: "is-flat" as const },
+  { label: "Sales, before refunds", value: "$4,912", delta: "▲ 8.4%" },
+  { label: "Average order", value: "$26.27", delta: "▼ 1.2%", deltaTone: "is-down" as const },
+  { label: "App fees", value: "$684", delta: "23.3% of 3P", deltaTone: "is-down" as const },
+  { label: "Missing their items", value: "0", delta: "all drained", deltaTone: "is-flat" as const },
 ]
 
 const BY_HOUR = {
@@ -229,7 +229,7 @@ describe("Counter Orders — the phone", () => {
     // and both figures come off the SAME `getOrdersSections` call the strip
     // below is drawn from — not a second loader, which is how one range ends
     // up with two answers.
-    expect(container.querySelector(".msub")?.textContent).toBe("187 orders · $4,912")
+    expect(container.querySelector(".msub")?.textContent).toBe("187 orders · $4,912 before refunds")
   })
 
   it("counts orders, not rows: the sub reads the RANGE's total, not the six shown", () => {
@@ -247,15 +247,15 @@ describe("Counter Orders — the phone", () => {
     const strip = container.querySelector(".mstrip") as HTMLElement
     expect(Array.from(strip.querySelectorAll(".k")).map((e) => e.textContent)).toEqual([
       "Orders",
-      "Avg ticket",
+      "Average order",
     ])
     expect(Array.from(strip.querySelectorAll(".v")).map((e) => e.textContent)).toEqual([
       "187",
       "$26.27",
     ])
-    // Not the first two of the five: "Net sales" belongs to the sub here.
-    expect(strip.textContent).not.toContain("$4,912")
-    expect(strip.textContent).not.toContain("Marketplace fees")
+    // Not the first two of the five: "Sales, before refunds" belongs to the sub here.
+    expect(strip.textContent).not.toContain("$4,912 before refunds")
+    expect(strip.textContent).not.toContain("App fees")
   })
 
   it("keeps each cell's own delta and the tone the ADAPTER gave it", () => {
@@ -307,7 +307,7 @@ describe("Counter Orders — the phone", () => {
     expect(first.querySelector("div > span")?.textContent).toBe("9:32pm · 3 items")
     // The NET, which is `ticket + commission` — never the ticket. See
     // `order-signs.ts`: this page does no arithmetic on either column.
-    expect(first.querySelector(".rt")?.textContent).toBe("$27.49$9.16 fees")
+    expect(first.querySelector(".rt")?.textContent).toBe("$27.49after $9.16 app fee")
     expect(first.querySelector(".rt em")?.className).toBe("")
   })
 
@@ -337,14 +337,14 @@ describe("Counter Orders — the phone", () => {
       ),
     })
     const note = container.querySelector(".mlist .rt em")
-    expect(note?.textContent).toBe("fees not recorded")
-    expect(note?.textContent).not.toBe("no fees")
+    expect(note?.textContent).toBe("app fee not in yet")
+    expect(note?.textContent).not.toBe("no app fee")
   })
 
   it("says 'no fees' where the channel took none, never '— fees'", () => {
     // The prototype's own `o[6] === '&mdash;' ? 'no fees' : o[6] + ' fees'`.
     const { container } = renderPhone()
-    expect(rows(container)[1].querySelector(".rt em")?.textContent).toBe("no fees")
+    expect(rows(container)[1].querySelector(".rt em")?.textContent).toBe("no app fee")
   })
 
   it("pluralises the item count off the row's own figure", () => {
@@ -395,7 +395,7 @@ describe("Counter Orders — the phone", () => {
       list: failed("the orders query is down", "retryOrders"),
     })
     expect(container.querySelector(".mstrip")).not.toBeNull()
-    expect(container.querySelector(".msub")?.textContent).toBe("187 orders · $4,912")
+    expect(container.querySelector(".msub")?.textContent).toBe("187 orders · $4,912 before refunds")
     expect(container.querySelector(".mlist")).toBeNull()
     expect(container.textContent).toContain("the orders query is down")
   })

@@ -41,7 +41,7 @@ const tomato = (over: Partial<MissingRow> = {}): MissingRow => missingRow({
 })
 
 const draw = (row: MissingRow, box: { label: string; per: number } | null = null) => {
-  const { container } = render(<Breakdown row={row} from="Mon 30 Nov" to="Mon 7 Dec" unit={row.unit} box={box} />)
+  const { container } = render(<Breakdown row={row} from="Mon Nov 30" to="Mon Dec 7" unit={row.unit} box={box} />)
   // A line is its words and its amount, read apart.
   const lines = [...container.querySelectorAll("[data-flow-line]")].map((el) =>
     [...el.children].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" "))
@@ -61,12 +61,12 @@ describe("the item breakdown", () => {
       "Found Mon Dec cases",
       "Short lb",
     ])
-    expect(lines[0]).toBe("Inventory of Mon 30 Nov · 1 case 25")
+    expect(lines[0]).toBe("Inventory of Mon Nov 30 · 1 case 25")
     expect(lines[1]).toBe("+ Came in · 3 cases 75")
     expect(lines[2]).toBe("− Sold · mostly Chris's Way 46")
     expect(lines[3]).toBe("− Cut off as trim · 23% 14")
     expect(lines[5]).toBe("= Should be there 37")
-    expect(lines[6]).toBe("Found Mon 7 Dec · 1.2 cases 30")
+    expect(lines[6]).toBe("Found Mon Dec 7 · 1.2 cases 30")
     expect(lines[7]).toBe("Short 7 lb · $12")
     // Each line carries its place in the sum, for the motion to hang its delay on.
     expect([...container.querySelectorAll("[data-flow-line]")].map((el) => el.getAttribute("data-i"))).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"])
@@ -173,7 +173,7 @@ describe("the item breakdown", () => {
       ingredientId: "i_syr", name: "Sprite syrup", rawName: "syrup sprite", unit: "gal",
       start: 1.24, cameIn: 3, sold: 2.37, thrownOut: 0.18, expected: 1.24 + 3 - 2.37 - 0.18, found: 1.05, dollars: 28, linked: true, untold: false,
     }))
-    expect(small.lines).toEqual(["Inventory of Mon 30 Nov 1.2", "+ Came in 3", "− Sold 2.4", "− Thrown out, logged 0.2", "= Should be there 1.6", "Found Mon 7 Dec 1.1", "Short 0.5 gal · $28"])
+    expect(small.lines).toEqual(["Inventory of Mon Nov 30 1.2", "+ Came in 3", "− Sold 2.4", "− Thrown out, logged 0.2", "= Should be there 1.6", "Found Mon Dec 7 1.1", "Short 0.5 gal · $28"])
   })
 
   it("an item with no price says so beside its short", () => {
@@ -195,8 +195,8 @@ describe("the one-item page", () => {
     const { container } = render(<StoreBarStores stores={arrived}><ItemClient sections={{ item: ready(fx.item("one")) }} /></StoreBarStores>)
     const since = container.querySelector("[aria-label='Since the last inventory']")!
     const lines = [...since.querySelectorAll("[data-flow-line]")].map((el) => [...el.children].map((c) => c.textContent).filter(Boolean).join(" "))
-    expect(lines[0]).toBe("Inventory of Sat 21 Nov · 1 case 80")
-    expect(lines.at(-2)).toBe("Found Fri 27 Nov · 0.9 cases 70")
+    expect(lines[0]).toBe("Inventory of Sat Nov 21 · 1 case 80")
+    expect(lines.at(-2)).toBe("Found Fri Nov 27 · 0.9 cases 70")
     expect(lines.at(-1)).toBe("Short 18 lb · $63")
   })
 })

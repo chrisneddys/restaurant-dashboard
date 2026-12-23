@@ -113,7 +113,7 @@ export function LaborMinutesBlock({ l }: { l: LeaksSection }) {
       <Card as="section" label="Early and late minutes" caption="Early and late minutes">
         {rows.length > 0 ? <Rows columns={LEAK_COLUMNS} rows={rows} rowKey={(r) => r.key} /> : null}
         <p className="cu-note">
-          Paid for outside the schedule: {l.total.hours}, {l.total.cost}. {l.note}
+          Paid outside the schedule: {l.total.hours}, about {l.total.cost}. {l.note}
         </p>
       </Card>
     </div>

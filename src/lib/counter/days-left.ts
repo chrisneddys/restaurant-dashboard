@@ -14,5 +14,9 @@ export function daysLeftSay(days: number | null): string {
   return n >= 60 ? "60+ days left" : `${n} ${n === 1 ? "day" : "days"} left`
 }
 
+/** The shelf against the forecast: "about 3 days left", "under a day left". `more` when it outlasts the forecast. */
+export const coverSay = (days: number, more: boolean): string =>
+  days > 0 && days < 1 ? "under a day left" : days <= 0 ? daysLeftSay(days) : `about ${daysLeftSay(days)}${more ? " or more" : ""}`
+
 /** How full the days-left bar is: two weeks or more fills it. */
 export const daysLeftShare = (days: number | null) => (days === null ? 0 : Math.max(0, Math.min(1, days / 14)))

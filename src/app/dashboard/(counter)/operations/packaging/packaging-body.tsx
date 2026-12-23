@@ -14,7 +14,7 @@ export function PackagingBody({ sections }: { sections: SectionSources<Packaging
       <Section bare title="The figures" data={sections.headline} pending={pending}>
         {(h) => <Head head={h} />}
       </Section>
-      <Section title="Needed and bought" meta={(l) => l.meta} data={sections.ledger} pending={pending} askAbout="which containers do the invoices disagree with">
+      <Section title="Needed and bought" meta={(l) => l.meta} data={sections.ledger} pending={pending} askAbout="which boxes did we buy more or less of than orders needed">
         {(l) => <Containers ledger={l} />}
       </Section>
       <Section title="What to check" meta={(w) => w.meta} data={sections.work} pending={pending}>
@@ -31,13 +31,13 @@ function Head({ head }: { head: PackagingHeadline }) {
       <Answer>
         Packaging cost <b>{spend.value}</b>
         {perOrder.value === "—" ? null : <>, about <b>{perOrder.value} an order</b></>}.{" "}
-        {agree.value === "—" ? "Nothing was bought in these dates to check it against." : `What was bought matches what orders needed on ${agree.value} containers.`}
+        {agree.value === "—" ? "Nothing was bought in these dates to check it against." : `What was bought matches what orders needed for ${agree.value} sizes.`}
       </Answer>
       <BigNumbers>
-        <BigNumber label={`Packaging, ${spend.delta ?? ""}`} value={String(spend.value)} vs={{ change: "", tone: "flat", against: `${share.value} of cost of goods (${(share.delta ?? "").replace("of ", "")})` }} />
+        <BigNumber label={`Packaging, ${spend.delta ?? ""}`} value={String(spend.value)} vs={{ change: "", tone: "flat", against: `${share.value} of food cost (${(share.delta ?? "").replace("of ", "")})` }} />
         <BigNumber label="For each order" value={perOrder.value === "—" ? null : String(perOrder.value)} vs={{ change: "", tone: "flat", against: perOrder.delta ?? "" }} />
         <BigNumber
-          label="Containers that match"
+          label="Sizes that match"
           value={agree.value === "—" ? null : String(agree.value)}
           vs={{ change: "", tone: "flat", against: agree.delta ?? "" }}
         />
@@ -52,7 +52,7 @@ function Containers({ ledger }: { ledger: PackagingLedger }) {
   return (
     <>
       <OpenRows
-        label="Containers"
+        label="Boxes"
         rows={ledger.rows.map((r) => {
           const name = cellText(r.cells.container)
           const used = cellText(r.cells.used)
@@ -74,9 +74,8 @@ function Containers({ ledger }: { ledger: PackagingLedger }) {
                 <b>{bought === "—" ? "none" : bought}</b>
               </span>
             ),
-            status: share === "—" ? <Status tone="wait">Nothing to compare</Status> : <Status tone={off ? "bad" : "good"}>{off ? "Does not match" : "Matches"}</Status>,
+            status: share === "—" ? <Status tone="wait">Nothing to compare</Status> : <Status tone={off ? "bad" : "good"}>{off ? "Doesn't match" : "Matches"}</Status>,
             amount: cellText(r.cells.spend),
-            amountSub: share === "—" ? undefined : `${share} used`,
           }
         })}
       />

@@ -12,7 +12,6 @@ import {
 import { INGREDIENT_TABS } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PriceSections } from "@/lib/counter/adapters/prices"
-import { plainName } from "@/lib/counter/plain-names"
 import { PriceRows, PricesHead } from "./prices-plain-ui"
 
 /**
@@ -72,7 +71,6 @@ export function CounterPricesClient({ sections }: { sections: SectionSources<Pri
             <Chart
               {...c.chart}
               labels={c.chart.labels.map(dayName)}
-              series={c.chart.series.map((x) => ({ ...x, name: plainName(x.name) }))}
               fmt={(v) => `${v.toFixed(0)}`}
             />
             <Note>{c.note}</Note>

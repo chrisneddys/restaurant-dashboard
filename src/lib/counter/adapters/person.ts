@@ -1,9 +1,10 @@
+import { hours } from "@/lib/counter/format"
 import { classify, guardSection, lazy, type StreamedSections } from "@/lib/counter/adapters/types"
 import type { SectionData } from "@/lib/counter/section-data"
 import { addDays, CHECK_LABEL, dayLabel, todayLA, weekdayOf } from "@/lib/checks/time"
 import { checkDayHref } from "@/lib/counter/links"
 import { loadPersonActivity, resolvePerson } from "@/lib/counter/adapters/person-read"
-import { hoursText, missingClockOuts, shiftRows, type PersonDayRow } from "@/lib/counter/person-plain"
+import { missingClockOuts, shiftRows, type PersonDayRow } from "@/lib/counter/person-plain"
 import { loadPersonWriteUps, personOf } from "@/lib/counter/adapters/write-up-read"
 import type { WriteUpRow } from "@/lib/counter/write-ups"
 
@@ -63,7 +64,7 @@ export function getPersonSectionPromises(input: { accountId: string; id: string;
           const parts: string[] = []
           if (!linked) parts.push(`${person.first} isn’t linked to Harri, so there are no shifts to show.`)
           else if (thisWeek.length === 0) parts.push(`${person.first} isn’t on the schedule this week.`)
-          else parts.push(`${person.first} is scheduled for ${hoursText(minutes)} over ${plural(thisWeek.length, "shift")} this week.`)
+          else parts.push(`${person.first} is scheduled for ${hours(minutes / 60)} over ${plural(thisWeek.length, "shift")} this week.`)
           if (missing > 0) parts.push(`Harri flagged ${plural(missing, "missing clock-out")} in the last two weeks.`)
           else if (writeUps.length > 0) parts.push(`${plural(writeUps.length, "write-up")} on file.`)
 
@@ -73,7 +74,7 @@ export function getPersonSectionPromises(input: { accountId: string; id: string;
             name: person.name,
             where: stores.length > 0 ? `${active ? "Crew" : "No longer active"} at ${list(stores)}` : "On the Harri roster",
             sentence: parts.join(" "),
-            week: linked ? { hours: hoursText(minutes), shifts: thisWeek.length } : null,
+            week: linked ? { hours: hours(minutes / 60), shifts: thisWeek.length } : null,
             missing: linked ? missing : null,
             tasks: activity.checks.reduce((n, c) => n + c.done, 0),
             shifts: shiftRows(activity.shifts, activity.punches, stores.length > 1),

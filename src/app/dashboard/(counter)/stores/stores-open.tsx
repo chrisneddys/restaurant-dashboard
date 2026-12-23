@@ -8,23 +8,11 @@ import type { StoresHeadline, StoresTable } from "@/lib/counter/adapters/stores"
 /**
  * The Stores page's two blocks, the same on the desk and the phone: what the
  * stores cost a month in one sentence, then one open column per store.
- *
- * Every figure is the adapter's own string. This file only says them in
- * words: the adapter prints commissions as "UE 21.0% · DD 25.0% (default)",
- * which nobody outside the code reads as a delivery app's cut.
  */
 
 /** A `Row` cell is a string, or `{ v, cls }` when it is marked. */
 const text = (cell: unknown): string =>
   typeof cell === "object" && cell !== null && "v" in cell ? String((cell as { v: unknown }).v) : String(cell ?? "")
-
-const sayRates = (cell: string): string =>
-  cell === "not set"
-    ? "App commissions not set"
-    : cell
-        .replace(/^UE /, "Uber takes ")
-        .replace(" · DD ", ", DoorDash takes ")
-        .replace(" (default)", ". Standard rates, not confirmed")
 
 const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -40,9 +28,9 @@ export function StoresAnswer({ data }: { data: StoresHeadline }) {
       <BigNumbers>
         <BigNumber label="Every month" value={String(fixed.value)} vs={{ change: "", tone: "flat", against: String(locations.delta ?? "") }} />
         <BigNumber
-          label="App commissions entered"
+          label="App fees entered"
           value={String(rates.value)}
-          vs={{ change: "", tone: "flat", against: String(rates.delta ?? "").replace("platform defaults", "standard rates") }}
+          vs={{ change: "", tone: "flat", against: String(rates.delta ?? "") }}
         />
         <BigNumber
           label="Numbers missing"
@@ -69,15 +57,15 @@ export function StoreColumns({ data }: { data: StoresTable }) {
             name={text(r.cells.store)}
             href={href(r.href ?? "/dashboard/stores")}
             status={{
-              tone: short || stage !== "Ready" ? "warn" : "good",
+              tone: short || stage !== "Open" ? "warn" : "good",
               label: short ? `${stage}, ${String(needs)}` : stage,
             }}
             figures={[
-              { label: "Fixed cost a month", value: sentenceCase(text(r.cells.fixed)) },
+              { label: "Every month", value: sentenceCase(text(r.cells.fixed)) },
               { label: "Rent", value: sentenceCase(text(r.cells.rent)) },
               { label: "Food cost target", value: sentenceCase(text(r.cells.target)) },
             ]}
-            note={sayRates(text(r.cells.commissions))}
+            note={text(r.cells.commissions)}
           />
         )
       })}

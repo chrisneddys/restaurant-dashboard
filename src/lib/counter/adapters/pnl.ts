@@ -50,7 +50,10 @@ import {
   type SectionData,
 } from "@/lib/counter/section-data"
 import type { Reference } from "@/lib/counter/bullet-state"
-import { buildPlain, PLAIN_MAX_DAYS, type PnlPlain } from "@/lib/counter/pnl-plain"
+import { APP_FEES, FOOD_AND_LABOR, KEPT, SALES } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
+import { OTHER_COSTS } from "@/lib/counter/store-costs-plain"
+import { buildPlain, PLAIN_MAX_DAYS, upperBoundCauses, type PnlPlain } from "@/lib/counter/pnl-plain"
 import { elapsedWithoutReads, mayBeIncomplete, type ElapsedCompare } from "@/lib/counter/elapsed-compare"
 import { loadElapsedCompare } from "@/lib/counter/adapters/elapsed-compare"
 import type {
@@ -501,14 +504,14 @@ function buildStrip(
 
   const margin = marginPoints(p)
   cells.push({
-    label: "Bottom line",
+    label: KEPT,
     value: money(p.bottomLine),
     delta: margin === null ? undefined : `${pct(margin, { scaled: true })} of sales`,
     // The bottom line is after commission; when any of that commission is an
     // estimate (a rate, or a day priced off sales because its order rows are
     // missing), the cell says so in the statement's own words.
     caption: commissionIsEstimated(p.commission)
-      ? `Commission ${commissionBasis(p.commission)}`
+      ? `${APP_FEES} ${commissionBasis(p.commission)}`
       : undefined,
     // The prototype compares the two bottom lines RAW (line 5266), which reads
     // a four-occurrence weekday window as four times the money. The divisor
@@ -527,20 +530,20 @@ function buildStrip(
   if (prime?.primePct != null) {
     const move = moveVs(prime.primePct, c?.prime.primePct, cmp)
     cells.push({
-      label: "Prime cost",
+      label: FOOD_AND_LABOR,
       value: pct(prime.primePct, { scaled: true }),
       delta: move === null ? undefined : `${points(move)} vs ${cmp.short}`,
       deltaTone: move !== null && move > 0 ? "is-down" : undefined,
       // Partial food under a known one — days with no food cost, sales not
       // fully costed — labelled in the plain page's words (`food-coverage.ts`).
-      caption: withFoodGap(`Ceiling ${pct(prime.ceilingPct, { scaled: true })}`, p),
+      caption: withFoodGap(`of sales · keep under ${pct(prime.ceilingPct, { scaled: true })}`, p),
       reference: {
         v: prime.primePct,
         target: prime.ceilingPct,
         better: "low",
         label:
-          `Prime cost ${pct(prime.primePct, { scaled: true })} against a ` +
-          `${pct(prime.ceilingPct, { scaled: true })} ceiling`,
+          `Food and labor ${pct(prime.primePct, { scaled: true })} of sales, ` +
+          `keep it under ${pct(prime.ceilingPct, { scaled: true })}`,
         ...(primeTrail ? { series: primeTrail } : {}),
       },
     })
@@ -591,7 +594,7 @@ function buildStrip(
 
   const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   cells.push({
-    label: "Net sales",
+    label: SALES,
     value: money(p.grossSales),
     delta: sales.text,
     deltaTone: sales.tone,
@@ -633,7 +636,7 @@ function buildPhoneStrip(p: Statement): StripCell[] {
 
   const margin = marginPoints(p)
   cells.push({
-    label: "Bottom line",
+    label: KEPT,
     value: money(p.bottomLine),
     delta: margin === null ? undefined : `${pct(margin, { scaled: true })} of sales`,
   })
@@ -650,11 +653,11 @@ function buildPhoneStrip(p: Statement): StripCell[] {
   if (prime?.primePct != null && prime.roomPp != null) {
     const room = prime.roomPp
     cells.push({
-      label: "Prime cost",
+      label: FOOD_AND_LABOR,
       value: pct(prime.primePct, { scaled: true }),
       delta: prime.overCeiling
-        ? `${Math.abs(room).toFixed(1)} pts over the ceiling`
-        : `${room.toFixed(1)} pts of room`,
+        ? `${Math.abs(room).toFixed(1)} points over the limit`
+        : `${room.toFixed(1)} points under the limit`,
       deltaTone: prime.overCeiling ? "is-down" : undefined,
       // No caption on a whole figure (the prototype's phone has none). A
       // partial food cost is the exception: an incomplete figure is labelled
@@ -665,8 +668,8 @@ function buildPhoneStrip(p: Statement): StripCell[] {
         target: prime.ceilingPct,
         better: "low",
         label:
-          `Prime cost ${pct(prime.primePct, { scaled: true })} against a ` +
-          `${pct(prime.ceilingPct, { scaled: true })} ceiling`,
+          `Food and labor ${pct(prime.primePct, { scaled: true })} of sales, ` +
+          `keep it under ${pct(prime.ceilingPct, { scaled: true })}`,
       },
     })
   }
@@ -706,7 +709,7 @@ function buildReading(p: Statement, targets: StripTargets | null): ReadingSegmen
 
   const kept = p.bottomLine >= 0
   strong(`You ${kept ? "kept" : "lost"} ${money(Math.abs(p.bottomLine))}`)
-  say(` of ${money(p.grossSales)} over ${plural(p.days, "day")} — a margin of `)
+  say(` of ${money(p.grossSales)} in sales over ${plural(p.days, "day")}, `)
   strong(pct(marginPoints(p), { scaled: true }))
   say(".")
 
@@ -717,16 +720,16 @@ function buildReading(p: Statement, targets: StripTargets | null): ReadingSegmen
   if (prime?.primePct == null || prime.roomPp == null) {
     // No labour posted against these sales: prime cost has no reading, and the
     // strip has no prime cell either. Saying so is the point.
-    say(" Prime cost has no reading for this range, because no labor is posted against these sales.")
+    say(` Food and labor cannot be worked out for these days: ${foodKnown(p) ? "no labor has come in" : NO_FOOD_COST}.`)
     return out
   }
 
-  say(" Prime cost is ")
+  say(" Food and labor together are ")
   strong(pct(prime.primePct, { scaled: true }))
   say(`, ${Math.abs(prime.roomPp).toFixed(1)} points `)
   if (prime.roomPp >= 0) say("under")
   else strong("over")
-  say(` the ${PRIME_CEILING_PCT}% ceiling.`)
+  say(` the ${PRIME_CEILING_PCT}% limit.`)
 
   const foodPlan = targets?.foodCost ?? null
   const laborPlan = targets?.labor ?? null
@@ -783,13 +786,13 @@ function buildReading(p: Statement, targets: StripTargets | null): ReadingSegmen
     const inside = sentenceList(judgedNames)
     const missing = sentenceList(unjudgedNames)
     if (judgedNames.length === 0) {
-      say(` Neither half of it is judged: ${missing} ${hasVerb(unjudgedNames)} no target to judge against.`)
+      say(` ${capitalise(missing)} ${hasVerb(unjudgedNames)} no target set.`)
     } else if (unjudgedNames.length === 0) {
       say(` ${capitalise(inside)} ${verb(judgedNames)} inside ${possessive(judgedNames)}.`)
     } else {
       say(
         ` ${capitalise(inside)} ${verb(judgedNames)} inside ${possessive(judgedNames)}, and ` +
-          `${missing} ${hasVerb(unjudgedNames)} no target to judge against.`,
+          `${missing} ${hasVerb(unjudgedNames)} no target set.`,
       )
     }
     return out
@@ -803,7 +806,7 @@ function buildReading(p: Statement, targets: StripTargets | null): ReadingSegmen
     strong(`${o.over.toFixed(1)} points over ${o.against}`)
     // Only the worst line is priced: two dollar figures in one sentence and
     // the reader has to work out that they do not add up to the shortfall.
-    if (i === 0) say(`, worth ${money((o.over / 100) * p.grossSales)} of this range's margin`)
+    if (i === 0) say(`, worth ${money((o.over / 100) * p.grossSales)} in these days`)
   })
   say(".")
   return out
@@ -844,22 +847,22 @@ function buildCascade(
     // Gross → discounts → refunds → net sales. Tax is not on this cascade at
     // all: Otter's gross already excludes it (see `GL_ROWS` in `@/lib/pnl`).
     lead: {
-      name: "Gross sales",
+      name: "Sales before discounts",
       sub: orders === null ? undefined : plural(orders, "order"),
       amount: p.salesBeforeDiscounts,
       cuts: [
         { name: "Discounts", amount: p.discounts },
-        { name: "Refunds", sub: "and marketplace adjustments", amount: p.refunds },
+        { name: "Refunds", sub: "and app adjustments", amount: p.refunds },
       ],
     },
     start: {
-      name: "Net sales",
+      name: SALES,
       sub: p.taxCollected > 0 ? `plus ${money(p.taxCollected)} sales tax, not counted` : undefined,
       amount: p.grossSales,
     },
     cuts: [
       {
-        name: "Marketplace commissions",
+        name: APP_FEES,
         // How the figure was arrived at — recorded fees, and the share of
         // orders priced at the store's own rate — before how many took one.
         sub:
@@ -867,7 +870,7 @@ function buildCascade(
             ? commissionBasis(p.commission)
             : marketplaces === null
               ? undefined
-              : `${count(marketplaces)} marketplace${marketplaces === 1 ? "" : "s"}`,
+              : plural(marketplaces, "delivery app"),
         amount: p.commissions,
       },
       {
@@ -890,25 +893,24 @@ function buildCascade(
         // — Harri actuals for the days Harri covers, the store file prorated
         // for the days it does not. It is a substitution, not a sum, and
         // `prime-cost.ts` says so at length.
-        sub: laborSub(p, "clock-ins where Harri covers, the store file where it does not"),
+        sub: laborSub(p, "clock-ins, and fixed pay on days with none"),
         amount: p.laborValue,
       },
       {
-        name: "Occupancy",
-        sub: `rent, prorated across ${plural(p.days, "day")}`,
+        name: STORE_COST.rent,
+        sub: `monthly rent, for ${plural(p.days, "day")}`,
         amount: p.occupancy,
       },
       {
-        name: "Other operating",
+        name: OTHER_COSTS,
         // The prototype adds packaging at a per-order rate it invented. This
         // line is the rollup's REMAINDER — fixed costs less labour and rent —
-        // which is towels, cleaning and any custom fixed line, and no more.
-        sub: "towels, cleaning and custom fixed lines",
+        // which is linen, cleaning and any custom fixed line, and no more.
         amount: p.otherOperating,
       },
     ],
     end: {
-      name: "Bottom line",
+      name: KEPT,
       sub: margin === null ? undefined : `${pct(margin, { scaled: true })} of sales`,
     },
   }
@@ -968,6 +970,8 @@ function buildStatement(
     }
   }
 
+  // A cost counted as nothing makes the last line an upper bound, and it says so.
+  const causes = upperBoundCauses(p)
   const thenGross = perPeriod(c?.grossSales, cmp)
   // Derived here rather than lifted out of `comparisonPhrase`'s sentence: this
   // is a table cell, and a cell reading "no the prior period to compare" is
@@ -993,12 +997,12 @@ function buildStatement(
     worth: DASH,
   })
   const lines: StatementLine[] = [
-    salesLine("sales-gross", "Gross sales", p.salesBeforeDiscounts, false, "before discounts"),
+    salesLine("sales-gross", "Sales before discounts", p.salesBeforeDiscounts, false),
     salesLine("discounts", "Discounts", p.discounts, true),
-    salesLine("refunds", "Refunds", p.refunds, true, "and marketplace adjustments"),
+    salesLine("refunds", "Refunds", p.refunds, true, "and app adjustments"),
     {
       key: "gross",
-      name: "Net sales",
+      name: SALES,
       sub: orders === null ? undefined : plural(orders, "order"),
       strong: true,
       amount: money(p.grossSales),
@@ -1014,12 +1018,12 @@ function buildStatement(
           ? DASH
           : `${p.grossSales >= thenGross ? "+" : "−"}${money(Math.abs(p.grossSales - thenGross))}`,
     },
-    line("commissions", "Marketplace commissions", p.commissions, sharePct(p.commissions, p), sharePct(c?.commissions, c), {
+    line("commissions", APP_FEES, p.commissions, sharePct(p.commissions, p), sharePct(c?.commissions, c), {
       negative: true,
-      sub: p.commission.orders > 0 ? commissionBasis(p.commission) : "what the marketplaces kept",
+      sub: p.commission.orders > 0 ? commissionBasis(p.commission) : "what the delivery apps took",
       href: "/dashboard/analytics",
     }),
-    line("net", "Net revenue", p.grossSales - p.commissions, sharePct(p.grossSales - p.commissions, p), c ? sharePct(c.grossSales - c.commissions, c) : null, {
+    line("net", "Sales after app fees", p.grossSales - p.commissions, sharePct(p.grossSales - p.commissions, p), c ? sharePct(c.grossSales - c.commissions, c) : null, {
       strong: true,
     }),
     // Same gates as the strip: a food share only when food is posted, a prime
@@ -1042,28 +1046,28 @@ function buildStatement(
     line("labor", "Labor", p.laborValue, laborKnown(p) ? p.prime.laborPct : null, c && laborKnown(c) ? c.prime.laborPct : null, {
       negative: true,
       act: ACT_PTS.labor,
-      sub: laborSub(p, "clock-ins plus the store file"),
+      sub: laborSub(p, "clock-ins plus fixed pay"),
       href: "/dashboard/labor",
     }),
-    line("prime", "Prime cost", p.prime.primeValue, primeKnown(p) ? p.prime.primePct : null, c && primeKnown(c) ? c.prime.primePct : null, {
+    line("prime", FOOD_AND_LABOR, p.prime.primeValue, primeKnown(p) ? p.prime.primePct : null, c && primeKnown(c) ? c.prime.primePct : null, {
       strong: true,
       act: ACT_PTS.prime,
       sub: primeKnown(p)
-        ? withFoodGap(`ceiling ${pct(PRIME_CEILING_PCT, { scaled: true })}`, p)
-        : `ceiling ${pct(PRIME_CEILING_PCT, { scaled: true })} · ${!foodKnown(p) ? NO_FOOD_COST : "no labor posted"}`,
+        ? withFoodGap(`together, keep under ${pct(PRIME_CEILING_PCT, { scaled: true })}`, p)
+        : `keep under ${pct(PRIME_CEILING_PCT, { scaled: true })} · ${!foodKnown(p) ? NO_FOOD_COST : "no labor in yet"}`,
     }),
-    line("occupancy", "Occupancy", p.occupancy, sharePct(p.occupancy, p), sharePct(c?.occupancy, c), {
+    line("occupancy", STORE_COST.rent, p.occupancy, sharePct(p.occupancy, p), sharePct(c?.occupancy, c), {
       negative: true,
-      sub: "rent, prorated",
+      sub: "monthly rent, for these days",
       href: "/dashboard/stores",
     }),
-    line("other", "Other operating", p.otherOperating, sharePct(p.otherOperating, p), sharePct(c?.otherOperating, c), {
+    line("other", OTHER_COSTS, p.otherOperating, sharePct(p.otherOperating, p), sharePct(c?.otherOperating, c), {
       negative: true,
-      sub: "towels, cleaning and custom fixed lines",
       href: "/dashboard/stores",
     }),
-    line("bottom", "Bottom line", p.bottomLine, marginPoints(p), c ? marginPoints(c) : null, {
+    line("bottom", causes.length > 0 ? `${KEPT} (at most)` : KEPT, p.bottomLine, marginPoints(p), c ? marginPoints(c) : null, {
       strong: true,
+      sub: causes.length > 0 ? causes.join(" · ") : undefined,
     }),
   ]
 

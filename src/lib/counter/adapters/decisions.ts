@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { ymdUTC } from "@/lib/date-utils"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import {
@@ -24,9 +25,13 @@ import {
   weekDayLabel,
   weekStartUTC,
 } from "@/lib/counter/week-window"
-import { count, delta, deltaSign, money, pct } from "@/lib/counter/format"
+import { count, hours as hoursWords, money, pct } from "@/lib/counter/format"
+import { hourWord } from "@/lib/counter/when"
+import { coverSay } from "@/lib/counter/days-left"
 import {
+  accuracyWords,
   buildWeekPlan,
+  likelyRangeWords,
   type PlanMenuInput,
   type PlanSalesDayInput,
   type PlanStoreDayInput,
@@ -92,39 +97,11 @@ import type { BriefingLine, MathRow, QueueItem, RecordMark, Tone, WeekDay } from
  * through `newestGenerationPerDay` or it is a bug regardless of what the
  * loader did.
  *
- * ## The headline's week IS the picker's week (ruling N-R17)
+ * ## The headline's week is the Plan's week
  *
- * It was not, between N-R14 and N-R17, and the split was documented rather
- * than fixed. `vitals.weekForecast.total` is the ROLLING window
- * `getDecisionsView` loads — today and the six days after it — while the
- * picker is the CALENDAR week, Monday to Sunday, because a picker of forward
- * days has no actual to show against any of them and "forecast against
- * actual" was therefore seven grey cells. On 2026-08-27 the headline read
- * $51,338 and the seven cells beneath it summed to $52,111: $773 apart, on one
- * page, both labelled "this week".
- *
- * Prototype note 39 — **a total is the sum of the series beside it** — and
- * this codebase has already repaired one violation of it: the tax row in
- * `MathLines`, drawn as a subtraction and then not applied. "The prototype
- * does it too" (its own headline says $38,930 over a `WK` summing $34,930)
- * was the argument rejected then, and the prototype's own comment records the
- * repair.
- *
- * So `weekTotal` sums `buildDecisionsWeek`'s output — the merged Mon–Sun
- * series the picker renders, settled half and forward half — and the headline,
- * the desk strip's first cell and the phone strip's first cell all read it.
- * **This is not a second sum of the week.** It is the one series, summed once,
- * by the one function three callers share; nothing here computes a new window
- * and nothing re-derives a day. `vitals.weekForecast.total` is no longer read
- * by this page.
- *
- * What still comes from the vitals is the DELTA beside the figure ("▲ 6.1% on
- * last week"), because it is not a total: `computeVitals` recovers it from
- * each forward day's own `pctVsTrailing`, and a settled day carries no
- * comparison against the same weekday a week earlier. It is therefore a rate
- * measured over the forward window sitting beside a calendar-week total, which
- * is owed work — a calendar-week comparison needs the PRIOR week's rows, which
- * is a second load and a second ruling, not a sum taken here.
+ * `weekSales` reads the Plan tab's figure and its comparison with last week,
+ * so the two tabs cannot print two totals for one week. The day cells under it
+ * show each day's forecast and, once it is over, what it sold.
  *
  * ## One promise per section (ruling N-R13)
  *
@@ -212,8 +189,6 @@ export interface DayDetail {
    * be told which side of it to hedge on.
    */
   sureness: string
-  /** Which model, how far out, calibrated how. See `Provenance`. */
-  provenance: Array<{ label: string; value: string }>
 }
 
 /** "How well we have been calling it". */
@@ -515,50 +490,16 @@ function loadError(error: "no_session" | "store_not_in_account" | "no_stores"): 
 /* ── The builders, one per section ────────────────────────────────────── */
 
 /**
- * The week's forecast — ONE number, read by the headline, the desk strip and
- * the phone strip, and it is the sum of the series the picker draws.
- *
- * Ruling N-R17, and the module note above is the argument. `week` is
- * `buildDecisionsWeek`'s output: the merged Mon–Sun cells, the settled half
- * from `loadSettledDays` and the forward half from `view.days`. Summing THAT
- * is not a second opinion about the week — it is the only opinion, taken once,
- * over the exact seven figures printed underneath it. Reading
- * `vitals.weekForecast.total` here instead is what put $51,338 above a picker
- * summing $52,111.
- *
- * A cell's `forecast` is what the cell PRINTS, so this total cannot drift from
- * the row below it even if the merge changes which half a day comes from.
- * Null when the week has no cells at all — distinct from a forecast of zero,
- * and the state a store with no forecast rows written is genuinely in.
- *
- * Note it is also not `view.potUsdPerWeek`, which is the sum of the ACTIONS'
- * weekly impact — a different quantity that happens to be money per week. The
- * prototype's "This week's pot" is the revenue the week is forecast to take
- * ($38,930 against a strip that also says "▲ 6.1% on last week"); an actions
- * total has no last-week to move against.
+ * The week's sales, as the Plan tab says them: sold days at what they sold,
+ * the rest at their forecast, against what last week sold. The Forecast tab's
+ * lead figure and both strips read this, so one page has one week total.
  */
-function weekTotal(week: WeekDay[]): number | null {
-  if (week.length === 0) return null
-  return week.reduce((sum, d) => sum + d.forecast, 0)
-}
-
-/**
- * "▲ 6.1% on last week", or that there is nothing to compare against.
- *
- * A RATE, not a total, which is why N-R17 leaves it on the vitals:
- * `computeVitals` recovers the prior week by dividing each forward day by its
- * own `pctVsTrailing`, and a settled cell carries no such comparison. So this
- * is measured over the forward window while the figure beside it is the
- * calendar week. Stated in the module note as owed work rather than closed by
- * inventing a prior week here.
- */
-function weekDelta(view: DecisionsView): { text: string; tone?: DeltaTone } {
-  const v = view.vitals.weekForecast.vsPriorWeek
-  if (v === null) return { text: "no comparison set", tone: "is-flat" }
-  const sign = deltaSign(v)
+export function weekSales(plan: WeekPlan): { value: string; text: string; tone?: DeltaTone } {
+  const { value, vs, missing, sub } = plan.weeks.this.sales
   return {
-    text: `${delta(v)} on last week`,
-    tone: sign === 0 ? "is-flat" : sign === -1 ? "is-down" : undefined,
+    value: value ?? money(null),
+    text: vs ? `${vs.change} ${vs.against}` : (missing ?? sub),
+    tone: vs?.tone === "up" ? undefined : vs?.tone === "down" ? "is-down" : "is-flat",
   }
 }
 
@@ -571,10 +512,8 @@ function insideOf(view: DecisionsView): { inside: number | null; sample: number 
   return { inside: Math.round(s.intervalCoverage80 * s.sampleSize), sample: s.sampleSize }
 }
 
-function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead {
-  const total = weekTotal(week)
-  const d = weekDelta(view)
-  const value = money(total)
+function buildDecisionsHead(view: DecisionsView, plan: WeekPlan): DecisionsHead {
+  const sales = weekSales(plan)
   const { inside, sample } = insideOf(view)
 
   // The verdict is one sentence from `getVerdictLine` — the LLM's, or the
@@ -591,16 +530,16 @@ function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead
 
   return {
     figure: {
-      label: "The call this week",
-      value,
-      detail: d.text,
-      detailTone: d.tone,
+      label: "Sales this week",
+      value: sales.value,
+      detail: sales.text,
+      detailTone: sales.tone,
     },
     verdict: {
       // A week with something that decays today is warned about; a week whose
       // worst item has a date is not an emergency. `good` emits no modifier.
       tone: first ? toneFor(first) : "good",
-      headline: view.verdict.line.length > 0 ? headlineFor(view) : "The week is called",
+      headline: view.verdict.line.length > 0 ? headlineFor(view) : "The week has a forecast",
       body,
       action:
         first === null
@@ -608,10 +547,10 @@ function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead
           : { label: `Open ${categoryLabel(first)}`, href: hrefFor(first) },
     },
     phoneCells: [
-      { label: "This week's pot", value, delta: d.text, deltaTone: d.tone },
+      { label: "Sales this week", value: sales.value, delta: sales.text, deltaTone: sales.tone },
       {
-        label: "Accuracy",
-        value: inside === null ? count(null) : `${inside}/${sample}`,
+        label: "Days in the likely range",
+        value: inside === null ? count(null) : `${inside} of ${sample}`,
         delta: coverageWord(view),
         deltaTone: "is-flat",
       },
@@ -639,7 +578,7 @@ function buildDecisionsHead(view: DecisionsView, week: WeekDay[]): DecisionsHead
 function headlineFor(view: DecisionsView): string {
   const first = view.actions[0]
   if (first && first.deadline.kind === "decays") return "One decision cannot wait"
-  if (view.vitals.laborGap.status === "short") return "The week is short on cover"
+  if (view.vitals.laborGap.status === "short") return "The week is short on hours"
   if (first) return "One decision to make"
   if (view.verdict.fromBriefing) return "One thing to look at"
   return "Nothing needs you this week"
@@ -673,46 +612,45 @@ export function hrefFor(a: DecisionAction): string {
   return ACTION_ROUTE[a.type] ?? FALLBACK_ACTION_ROUTE
 }
 
-/** "80% interval, calibrated" — or what it is instead. */
+/** How often days land in the likely range, against how often they should. */
 function coverageWord(view: DecisionsView): string {
   const s = view.scorecard
-  if (!s || s.intervalCoverage80 == null) return "not yet measured"
-  if (s.coverageMeetsTarget === true) return "80% interval, calibrated"
+  if (!s || s.intervalCoverage80 == null) return "not checked yet"
+  if (s.coverageMeetsTarget === true) return "as often as they should"
   return s.intervalCoverage80 < COVERAGE_TARGET
-    ? "80% interval, over-confident"
-    : "80% interval, wide"
+    ? "less often than they should"
+    : "more often than they should"
 }
 
-function buildDecisionsStrip(view: DecisionsView, week: WeekDay[]): StripCell[] {
-  const total = weekTotal(week)
-  const d = weekDelta(view)
+function buildDecisionsStrip(view: DecisionsView, plan: WeekPlan): StripCell[] {
+  const sales = weekSales(plan)
   const { inside, sample } = insideOf(view)
   const gap = view.vitals.laborGap
   const splh = view.vitals.splh
 
   return [
     {
-      label: "This week's pot",
-      value: money(total),
-      delta: d.text,
-      deltaTone: d.tone,
+      label: "Sales this week",
+      value: sales.value,
+      delta: sales.text,
+      deltaTone: sales.tone,
     },
     {
-      label: "Forecast accuracy",
+      label: "Days in the likely range",
       value: inside === null ? count(null) : `${inside} of ${sample}`,
       delta: coverageWord(view),
       deltaTone: "is-flat",
     },
     {
-      label: "Labor gap",
+      label: "Hours short or spare",
       // The lane's own arithmetic, absolute: the WORD says which side of level
       // it falls on, so a minus sign in front of "11 hrs" would say it twice.
-      value: gap.hours === null ? count(null) : `${Math.abs(gap.hours)} hrs`,
+      value: gap.hours === null ? count(null) : hoursWords(Math.abs(gap.hours)),
       delta: laborWord(view),
       deltaTone: gap.status === "short" ? "is-down" : "is-flat",
     },
     {
-      label: "Sales / labor hour",
+      label: "Sales per labor hour",
       value: splh.actual === null ? count(null) : money(splh.actual, { cents: true }),
       /*
        * WHY THERE IS NO RATE, when there is no rate — never the floor it is
@@ -722,15 +660,15 @@ function buildDecisionsStrip(view: DecisionsView, week: WeekDay[]): StripCell[] 
        * so a week with no schedule published has no rate at all. The cell then
        * rendered an em dash under the words "against $116.95", which reads as
        * a measurement that came out level, and sat immediately beside a Labor
-       * gap cell already saying "no schedule to judge" — one cause, two cells,
+       * gap cell already saying "no schedule posted yet" — one cause, two cells,
        * and only one of them admitting it.
        */
       delta:
         splh.actual === null
-          ? "no schedule to divide by"
+          ? "no schedule posted yet"
           : splh.target === null
-            ? "no floor on file"
-            : `against ${money(splh.target, { cents: true })}`,
+            ? "nothing to compare to yet"
+            : `usually ${money(splh.target, { cents: true })}`,
       deltaTone: splh.status === "below" ? "is-down" : splh.status === "above" ? undefined : "is-flat",
       /*
        * THE SPARKLINE SLOT, FILLED.
@@ -763,17 +701,17 @@ function buildDecisionsStrip(view: DecisionsView, week: WeekDay[]): StripCell[] 
 
 function laborWord(view: DecisionsView): string {
   const gap = view.vitals.laborGap
-  if (gap.status === "unknown") return "no schedule to judge"
+  if (gap.status === "unknown") return "no schedule posted yet"
   if (gap.unscheduledDays > 0) {
-    return `${gap.unscheduledDays} day${gap.unscheduledDays === 1 ? "" : "s"} unposted`
+    return `${gap.unscheduledDays} day${gap.unscheduledDays === 1 ? "" : "s"} with no schedule`
   }
   if (gap.status === "short") {
     return `${gap.shortDays} day${gap.shortDays === 1 ? "" : "s"} short`
   }
   if (gap.status === "heavy") {
-    return `${gap.heavyDays} day${gap.heavyDays === 1 ? "" : "s"} heavy`
+    return `${gap.heavyDays} day${gap.heavyDays === 1 ? "" : "s"} with hours to spare`
   }
-  return "level across the week"
+  return "about right all week"
 }
 
 /**
@@ -900,7 +838,7 @@ async function loadSettledDays(
 /**
  * The whole-day forecast rows of these stores over `[start, end)`, read once
  * per render for every caller that asks (`readClosedDays` for the closed half
- * of the week, `loadWeekProvenance` for the whole week, the Week ahead plan for
+ * of the week, the Week ahead plan for
  * last week): one superset `select`, so a wider read is cut back to each
  * caller's days (`batchedDayRows`) and each gets the rows its own read would
  * have returned. `forecastDate` is a `@db.Date`, so `< end` is `<= end - 1 day`.
@@ -1022,96 +960,6 @@ function mergeClosedDays(perStore: Iterable<SettledDay[]>): SettledDay[] {
  * at zero. That is a store with no forecast row written for that day, and an
  * empty cell claims a call nobody made.
  */
-/* ── How the day was called, and by what ──────────────────────────────── */
-
-/**
- * The provenance row under the day panel, per day of the calendar week.
- *
- * READ, never asserted. The interval method is not a constant of this system —
- * `ml/models/revenue.py` fits CQR when `interval_method == "cqr"` and falls
- * back to symmetric split conformal when the calibration window is too thin or
- * the quantile fit fails (`_LOG.warning("cqr unavailable, falling back")`).
- * A page that printed "CQR" unconditionally would be telling the owner the
- * band is quantile-calibrated on exactly the days it is not. So the row prints
- * `modelVersion` and `reconciliationMethod` out of the row that made the
- * forecast, and says "conformal" for the interval without claiming which
- * flavour — the column that would settle it does not exist.
- *
- * Its own FUNCTION rather than a widening of `loadSettledDays` (whose window
- * is the settled half by design and whose return shape three call sites read),
- * but not its own query any more: both read `readForecastDays`, so one read of
- * the week serves them.
- */
-interface DayProvenance {
-  modelVersion: string | null
-  reconciliation: string | null
-  reconciled: boolean
-}
-
-async function loadWeekProvenance(
-  asOfKey: string,
-  storeId: string | undefined,
-  accountId: string,
-): Promise<Map<string, DayProvenance>> {
-  const out = new Map<string, DayProvenance>()
-  const asOf = parseDayKey(asOfKey)
-  if (asOf === null) return out
-  const start = weekStartUTC(asOf)
-  const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000)
-
-  const resolved = await resolveStoreContext(storeId, accountId)
-  if (!resolved.ok) return out
-  const storeIds = resolved.ctx.storeIds
-  if (storeIds.length === 0) return out
-
-  // The same read `readClosedDays` makes, over the whole week: one read of
-  // the widest span serves both. This one used to carry no account filter.
-  const rows = await readForecastDays(storeIds, start, end, accountId)
-
-  for (const row of newestGenerationPerDay(rows)) {
-    const key = row.forecastDate.toISOString().slice(0, 10)
-    const held = out.get(key)
-    // Aggregate: a day is reconciled only when every store's row is, the same
-    // rule `loadSettledDays` applies to the actual. One store short and the
-    // day has not been reconciled, whatever the others say.
-    out.set(key, {
-      modelVersion: held?.modelVersion ?? row.modelVersion,
-      reconciliation: held?.reconciliation ?? row.reconciliationMethod,
-      reconciled: (held?.reconciled ?? true) && row.reconciledAt !== null,
-    })
-  }
-  return out
-}
-
-/** "today" / "1 day out" / "3 days out" / "closed". */
-function horizonWords(asOf: string, date: string): string {
-  if (date < asOf) return "closed"
-  const from = parseDayKey(asOf)
-  const to = parseDayKey(date)
-  if (from === null || to === null) return "—"
-  const days = Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000))
-  if (days <= 0) return "today"
-  return `${days} day${days === 1 ? "" : "s"} out`
-}
-
-function provenanceRows(
-  asOf: string,
-  date: string,
-  prov: DayProvenance | undefined,
-  hasWaterfall: boolean,
-): Array<{ label: string; value: string }> {
-  return [
-    { label: "Model", value: prov?.modelVersion ?? "not recorded" },
-    { label: "Horizon", value: horizonWords(asOf, date) },
-    { label: "Interval", value: "conformal, 80%" },
-    {
-      label: "Reconciled",
-      value: prov?.reconciled ? (prov.reconciliation ?? "yes") : "not yet",
-    },
-    { label: "Attribution", value: hasWaterfall ? "TreeSHAP" : "not published" },
-  ]
-}
-
 /**
  * What the band is asking the reader to do.
  *
@@ -1133,35 +981,22 @@ function sureness(
   p90: number | null,
   settled: boolean,
 ): string {
-  if (settled) {
-    return (
-      "This day is closed. The band is what we said beforehand, kept as it was — "
-      + "so the call can be judged rather than quietly rewritten."
-    )
-  }
+  if (settled) return "This day is over. The range is the one we gave before it."
   if (p10 === null || p90 === null) {
-    return (
-      "No interval was published for this day, so there is nothing here to say how "
-      + "firm the figure is. Treat it as a point estimate and nothing more."
-    )
+    return "There is no likely range for this day, so we can't say how sure the forecast is."
   }
   const spread = p90 - p10
   if (point > 0 && spread / point >= WIDE_BAND_SHARE) {
     return (
-      `A ${money(spread)} spread on a ${money(point)} day. Staff and order to the top `
-      + "of the band and accept an idle hour — being short on a day this size costs "
-      + "more than the hour does."
+      `The range is wide: ${money(spread)} on a ${money(point)} day. Staff and order for the top ` +
+      "of it. Being short on a day like this costs more than a spare hour."
     )
   }
-  return (
-    "A band this tight means the model has seen this day many times. Staff to the "
-    + "figure itself; the interval is not asking you to hedge."
-  )
+  return "The range is narrow, so staff for the forecast itself."
 }
 
 function bandWords(p10: number | null, p90: number | null): string {
-  if (p10 === null || p90 === null) return "no interval published"
-  return `${money(p10)} – ${money(p90)}`
+  return p10 === null || p90 === null ? "No likely range yet" : likelyRangeWords(p10, p90)
 }
 
 function buildDecisionsWeek(view: DecisionsView, settled: SettledDay[]): WeekDay[] {
@@ -1243,23 +1078,21 @@ function selectDay(
  */
 function buildSettledDayDetail(
   day: SettledDay,
-  asOf: string,
-  prov?: DayProvenance,
 ): DayDetail {
   const rows: MathRow[] = [
     { key: "forecast", label: "Forecast", value: money(day.forecast) },
-    { key: "actual", label: "Actual", value: money(day.actual) },
+    { key: "actual", label: "Sold", value: money(day.actual) },
     {
       key: "interval",
-      label: "80% interval",
+      label: "Likely range",
       op: true,
       value:
         day.p10 === null || day.p90 === null
           ? money(null)
-          : `${money(day.p10)} – ${money(day.p90)}`,
+          : `${money(day.p10)} to ${money(day.p90)}`,
     },
     { key: "hours", label: "Hours planned", op: true, value: count(null) },
-    { key: "splh", label: "Implied sales per labor hour", op: true, value: money(null) },
+    { key: "splh", label: "Sales per labor hour", op: true, value: money(null) },
     { key: "moves", label: "How it landed", strong: true, rule: true, value: "" },
   ]
 
@@ -1268,15 +1101,14 @@ function buildSettledDayDetail(
     label: dayLabel(day.date),
     meta:
       day.actual === null
-        ? `closed · called ${money(day.forecast)} · not reconciled yet`
-        : `closed · called ${money(day.forecast)} · came in ${money(day.actual)}`,
+        ? `forecast was ${money(day.forecast)} · sales not counted yet`
+        : `forecast was ${money(day.forecast)} · sold ${money(day.actual)}`,
     rows,
     moves: landedFor(day),
     attribution: day.attribution,
     forecast: day.forecast,
     band: bandWords(day.p10, day.p90),
     sureness: sureness(day.forecast, day.p10, day.p90, true),
-    provenance: provenanceRows(asOf, day.date, prov, day.attribution !== null),
   }
 }
 
@@ -1292,30 +1124,29 @@ function buildSettledDayDetail(
  */
 function landedFor(day: SettledDay): string {
   if (day.actual === null) {
-    return "The day has closed, but reconciliation has not posted what it took yet"
+    return "The day is over, but its sales have not been counted yet"
   }
   const gap = day.actual - day.forecast
   const inside =
     day.p10 !== null && day.p90 !== null && day.actual >= day.p10 && day.actual <= day.p90
   const direction =
     Math.round(gap) === 0
-      ? "landed on the call"
+      ? "landed on the forecast"
       : gap > 0
-        ? `beat the call by ${money(gap)}`
-        : `came in ${money(-gap)} under the call`
+        ? `came in ${money(gap)} over the forecast`
+        : `came in ${money(-gap)} under the forecast`
   const band =
     day.p10 === null || day.p90 === null
       ? ""
       : inside
-        ? ", inside the 80% interval"
-        : ", outside the 80% interval"
+        ? ", inside the likely range"
+        : ", outside the likely range"
   return `It ${direction}${band}`
 }
 
 function buildDayDetail(
   view: DecisionsView,
   day: DecisionDay,
-  prov?: DayProvenance,
 ): DayDetail {
   const settled = day.date < view.asOf
   const hours = day.labor.scheduledHours
@@ -1325,7 +1156,7 @@ function buildDayDetail(
     { key: "forecast", label: "Forecast", value: money(day.predictedRevenue) },
     {
       key: "actual",
-      label: settled ? "Actual" : "Actual so far",
+      label: settled ? "Sold" : "Sold so far",
       // An em-dash, not a zero: a day still ahead has taken nothing YET.
       // This is the FORWARD panel — a closed day is `buildSettledDayDetail`,
       // which prints a real Actual out of this adapter's own query (N-R14).
@@ -1333,22 +1164,22 @@ function buildDayDetail(
     },
     {
       key: "interval",
-      label: "80% interval",
+      label: "Likely range",
       op: true,
       value:
         day.p10 === null || day.p90 === null
           ? money(null)
-          : `${money(day.p10)} – ${money(day.p90)}`,
+          : `${money(day.p10)} to ${money(day.p90)}`,
     },
     {
       key: "hours",
       label: "Hours planned",
       op: true,
-      value: hours > 0 ? `${hours} h` : count(null),
+      value: hours > 0 ? hoursWords(hours) : count(null),
     },
     {
       key: "splh",
-      label: "Implied sales per labor hour",
+      label: "Sales per labor hour",
       op: true,
       value: money(impliedSplh, { cents: true }),
     },
@@ -1360,15 +1191,14 @@ function buildDayDetail(
     label: dayLabel(day.date),
     meta:
       day.p10 === null || day.p90 === null
-        ? `forecast ${money(day.predictedRevenue)} · no interval published`
-        : `forecast ${money(day.predictedRevenue)} · P10–P90 ${money(day.p10)}–${money(day.p90)}`,
+        ? `forecast ${money(day.predictedRevenue)} · no likely range yet`
+        : `forecast ${money(day.predictedRevenue)}`,
     rows,
     moves: movesFor(day),
     attribution: day.attribution,
     forecast: day.predictedRevenue,
     band: bandWords(day.p10, day.p90),
     sureness: sureness(day.predictedRevenue, day.p10, day.p90, settled),
-    provenance: provenanceRows(view.asOf, day.date, prov, day.attribution !== null),
   }
 }
 
@@ -1388,12 +1218,12 @@ function movesFor(day: DecisionDay): string {
   const stretch = day.hourly.worstStretch
   if (stretch) {
     parts.push(
-      `the forecast wants more cover between ${clockHour(stretch.startHour)} and ` +
-        `${clockHour(stretch.endHour)}`,
+      `the forecast needs more people between ${hourWord(stretch.startHour)} and ` +
+        `${hourWord(stretch.endHour)}`,
     )
   }
   if (day.labor.status === "short" && day.labor.gapHours !== null) {
-    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short of what it earns`)
+    parts.push(`the schedule is ${Math.abs(day.labor.gapHours)} hours short for these sales`)
   }
   if (day.weatherPhrase) parts.push(day.weatherPhrase.toLowerCase())
   if (day.eventPhrase) parts.push(day.eventPhrase.toLowerCase())
@@ -1401,17 +1231,10 @@ function movesFor(day: DecisionDay): string {
   if (day.foodCostNote) parts.push(day.foodCostNote.toLowerCase())
 
   if (parts.length === 0) {
-    return "Nothing in the week's signals moves this day off its own weekday average"
+    return "Nothing unusual is expected, so this is a normal day of its kind"
   }
   const sentence = parts.join("; ")
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
-}
-
-function clockHour(hour: number): string {
-  const h = ((hour % 24) + 24) % 24
-  const suffix = h < 12 ? "am" : "pm"
-  const twelve = h % 12 === 0 ? 12 : h % 12
-  return `${twelve}${suffix}`
 }
 
 function buildAccuracy(view: DecisionsView): SectionData<Accuracy> {
@@ -1434,15 +1257,15 @@ function buildAccuracy(view: DecisionsView): SectionData<Accuracy> {
   const rows: MathRow[] = [
     {
       key: "inside",
-      label: "Inside the 80% interval",
+      label: "Days in the likely range",
       value: inside === null ? count(null) : `${inside} of ${sample}`,
     },
-    { key: "expected", label: "Expected at 80%", value: count(expected) },
-    { key: "error", label: "Average error", value: pct(s.wape) },
+    { key: "expected", label: "Should be about", value: count(expected) },
+    { key: "error", label: "Usually off by", value: pct(s.wape) },
     {
       key: "baseline",
-      label: "Against a four-week average",
-      value: s.beatsBaselineBy === null ? count(null) : `${pct(s.beatsBaselineBy)} better`,
+      label: "Against guessing from the last four weeks",
+      value: s.beatsBaselineBy === null ? count(null) : `${pct(Math.abs(s.beatsBaselineBy))} ${s.beatsBaselineBy < 0 ? "worse" : "better"}`,
       noBorder: true,
     },
   ]
@@ -1473,16 +1296,12 @@ function accuracyNote(
   sample: number,
   expected: number,
 ): string {
-  if (inside === null) {
-    return `Coverage has not been measured over the last ${sample} reconciled days.`
-  }
-  const lead = `An 80% interval should catch ${expected} in ${sample}. It caught ${inside}`
-  if (view.scorecard?.coverageMeetsTarget === true) {
-    return `${lead}, so the interval is calibrated — it is neither over-confident nor useless.`
-  }
+  if (inside === null) return `The last ${sample} days have not been checked yet.`
+  const lead = `${accuracyWords(inside, sample)}. It should be about ${expected}`
+  if (view.scorecard?.coverageMeetsTarget === true) return `${lead}, so the range is about right.`
   return inside < expected
-    ? `${lead}, so the interval is too narrow — the model is more confident than its record supports.`
-    : `${lead}, so the interval is wider than it needs to be — the band is safe but says less.`
+    ? `${lead}, so real sales land further from the forecast than the range says.`
+    : `${lead}, so the range is wider than it needs to be.`
 }
 
 /**
@@ -1500,8 +1319,8 @@ function buildLedger(records: DecisionRecord[]): LedgerRow[] {
   return records.map((r) => ({
     key: `${r.storeId}|${r.opportunityType}|${r.rawTitle}|${r.decidedAt.toISOString()}`,
     date: shortDate(r.decidedAt),
-    decision: r.storeName ? `${r.title} · ${r.storeName}` : r.title,
-    worth: `${money(r.predictedImpactUsdPerWeek)}/wk`,
+    decision: r.storeName ? `${r.title} · ${shortStoreName(r.storeName)}` : r.title,
+    worth: `${money(r.predictedImpactUsdPerWeek)} a week`,
     outcome: outcomeWord(r),
     outcomeTone: outcomeTone(r),
   }))
@@ -1516,16 +1335,16 @@ function shortDate(d: Date): string {
 function outcomeWord(r: DecisionRecord): string {
   if (r.state === "DISMISSED") return "Dismissed"
   const o = r.outcome
-  if (!o || o.frozenDays === 0) return "Not measured"
+  if (!o || o.frozenDays === 0) return "Not checked yet"
   switch (o.verdict) {
     case "measuring":
-      return `Measuring · ${o.daysObserved} of ${o.frozenDays} days`
+      return `Checking, ${o.daysObserved} of ${o.frozenDays} days in`
     case "working":
-      return "Holding"
+      return "Working"
     case "backfiring":
-      return "Reversed"
+      return "Made it worse"
     case "no-clear-effect":
-      return "No clear effect"
+      return "No clear change"
   }
 }
 
@@ -1652,15 +1471,13 @@ function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
   const urgent = runOut.rows.filter((r) => r.tagTone !== "good")
   return {
     hot: runOut.hot,
-    meta: runOut.hot > 0 ? `${runOut.hot} before delivery` : "all covered",
+    meta: runOut.hot > 0 ? `${runOut.hot} to order now` : "nothing to order now",
     items: urgent.map((r) => ({
       key: r.key,
       title: r.name,
-      detail: `Out ${r.outLabel}${r.qty ? ` · bring in ${r.qty}` : ""}`,
+      detail: `Runs out ${r.outLabel}${r.qty ? ` · bring in ${r.qty}` : ""}`,
       value:
-        r.forecastCoverDays === null
-          ? "—"
-          : `${(Math.round(r.forecastCoverDays * 10) / 10).toFixed(1)}d`,
+        r.forecastCoverDays === null ? "—" : coverSay(r.forecastCoverDays, r.extrapolated),
       note: r.tag,
       noteTone: r.tagTone === "bad" ? ("down" as const) : undefined,
       href: r.href,
@@ -1676,10 +1493,10 @@ function firstSentence(body: string): string {
 
 function confidenceWords(a: DecisionAction): string {
   return a.confidence === "high"
-    ? "high confidence"
+    ? "we are sure of this"
     : a.confidence === "medium"
-      ? "medium confidence"
-      : "low confidence"
+      ? "we are fairly sure"
+      : "this is a rough guess"
 }
 
 /** The deadline words for something whose value runs down by the day. */
@@ -1748,7 +1565,7 @@ async function loadPlanStores(
   ])
   return {
     asOf: asOfKey,
-    stores: storeIds.map((id, i) => ({ id, name: storeNameById.get(id) ?? "Store", ...views[i] })),
+    stores: storeIds.map((id, i) => ({ id, name: shortStoreName(storeNameById.get(id) ?? "Store"), ...views[i] })),
     closed,
   }
 }
@@ -1985,8 +1802,8 @@ function buildPlanFrom(
  *
  * The version is read once per render, before any data. A load that throws
  * is never saved (`cached` saves only a value), and `null` is not saved.
- * Two loads hold `Map`s, which JSON cannot carry: they are saved as entry
- * lists and rebuilt, and every load was checked to come back deep-equal
+ * The plan's stores hold a `Map`, which JSON cannot carry: it is saved as an
+ * entry list and rebuilt, and every load was checked to come back deep-equal
  * through JSON on the live data.
  */
 const decisionsVersionThisRequest = cache(async (): Promise<string | null> => {
@@ -2002,11 +1819,6 @@ async function savedDecisions<T>(name: string, scope: string, load: () => Promis
   const version = await decisionsVersionThisRequest()
   if (version === null) return load()
   return cached(savedDecisionsKey(name, scope, version), DECISIONS_TTL, [], load)
-}
-
-/** A `Map`'s trip through Redis: saved as its entries, rebuilt on the way out. */
-async function savedMap<K, V>(name: string, scope: string, load: () => Promise<Map<K, V>>): Promise<Map<K, V>> {
-  return new Map(await savedDecisions(name, scope, async () => [...(await load())]))
 }
 
 export function getDecisionsSectionPromises(
@@ -2063,14 +1875,14 @@ export function getDecisionsSectionPromises(
     )
 
   /*
-   * The week's settled half (N-R14) and its provenance, STARTED WITH the view.
+   * The week's settled half (N-R14), STARTED WITH the view.
    *
    * Which week it is comes from `view.asOf`, never from a `new Date()` here:
    * two halves of one picker must not disagree about which Monday they
    * belong to across a midnight. `view.asOf` is always `businessDayKey`, the
-   * key this function hands `getDecisionsView`, so both loads start from it
+   * key this function hands `getDecisionsView`, so this load starts from it
    * at once instead of waiting for the whole view (2-5 s cold) and then adding
-   * their own 0.4-1.1 s in series. `afterView` keeps every answer the old
+   * its own 0.4-1.1 s in series. `afterView` keeps every answer the old
    * chain gave: a failed view yields nothing, and a view whose `asOf` is not
    * `businessDayKey` (it cannot be today) loads again for its own day.
    *
@@ -2090,13 +1902,6 @@ export function getDecisionsSectionPromises(
     const early = load(businessDayKey)
     early.catch(() => {})
     return afterView(early, load, () => []).catch(() => [])
-  })
-
-  const provenanceP: Promise<Map<string, DayProvenance>> = lazy(() => {
-    const load = (asOf: string) => savedMap(`provenance:${asOf}`, scope, () => loadWeekProvenance(asOf, input.storeId, input.accountId))
-    const early = load(businessDayKey)
-    early.catch(() => {})
-    return afterView(early, load, () => new Map<string, DayProvenance>()).catch(() => new Map<string, DayProvenance>())
   })
 
   /*
@@ -2162,27 +1967,6 @@ export function getDecisionsSectionPromises(
       "retryDecisions",
     )
 
-  /**
-   * The three sections that print the week's TOTAL, over the same series the
-   * picker draws (ruling N-R17).
-   *
-   * `buildDecisionsWeek` is called once per section rather than hoisted into a
-   * shared promise, deliberately: it is a pure merge of two arrays already in
-   * memory, so calling it three times costs three map-and-sorts and cannot
-   * disagree with itself — whereas a hoisted `weekP` would be a fourth place
-   * that decides what the week is. The ONE-FUNCTION rule is about there being
-   * one implementation, not one invocation.
-   *
-   * The cost of the fix is that the headline and the strip now wait for
-   * `settledP` as well as `viewP` — one extra `findMany` before the biggest
-   * figure on the page can paint. That is the price of the figure being true,
-   * and `loadSettledDays` fails closed to `[]`, so a settled query that broke
-   * degrades the headline to the forward half rather than taking it down.
-   */
-  const withWeekDays = <T,>(
-    f: (view: DecisionsView, week: WeekDay[]) => SectionData<T>,
-  ): Promise<SectionData<T>> => withWeek((view, settled) => f(view, buildDecisionsWeek(view, settled)))
-
   /*
    * Every store's fortnight, read store by store so the plan can count hours
    * where a schedule is posted and leave out a store that has none (an
@@ -2205,8 +1989,7 @@ export function getDecisionsSectionPromises(
     return afterView<PlanStores>(early, load, () => ({ asOf: "", stores: [], closed: new Map() }))
   })
 
-  return {
-    plan: lazy(() => guardSection(
+  const planP: Promise<SectionData<WeekPlan>> = lazy(() => guardSection(
       Promise.all([viewP, guardSection(runOutP, "retryDecisions"), planStoresP, menuLoad]).then(([sd, runSd, perStore, menu]) => {
         if (sd.status !== "ready" && sd.status !== "stale") {
           return mapReady(sd, () => undefined as never)
@@ -2215,9 +1998,21 @@ export function getDecisionsSectionPromises(
         return ready(buildPlanFrom(view, perStore, runSd, input.storeId ?? null, menu))
       }),
       "retryDecisions",
-    )),
-    head: lazy(() => withWeekDays((view, week) => ready(buildDecisionsHead(view, week)))),
-    strip: lazy(() => withWeekDays((view, week) => ready(buildDecisionsStrip(view, week)))),
+    ))
+
+  /** The Forecast tab's figures and the Plan tab's come from one plan. */
+  const withPlan = <T,>(f: (view: DecisionsView, plan: WeekPlan) => T): Promise<SectionData<T>> =>
+    guardSection(
+      Promise.all([viewP, planP]).then(([sd, planSd]) =>
+        mapReadyTo(sd, (view) => mapReady(planSd, (plan) => f(view, plan))),
+      ),
+      "retryDecisions",
+    )
+
+  return {
+    plan: planP,
+    head: lazy(() => withPlan(buildDecisionsHead)),
+    strip: lazy(() => withPlan(buildDecisionsStrip)),
     /*
      * The briefing, and the two ways it can be empty.
      *
@@ -2234,7 +2029,6 @@ export function getDecisionsSectionPromises(
     )),
 
     // Monday to Sunday, forecast against actual — not the forward window.
-    // The same series the headline and the strip sum, one function above.
     week: lazy(() => withWeek((view, settled) => ready(buildDecisionsWeek(view, settled)))),
 
     // The one section that can be asked about a day the week does not have.
@@ -2242,7 +2036,7 @@ export function getDecisionsSectionPromises(
     // forecast has not been written for this store yet, which is a real state
     // for a store that has not opened.
     day: lazy(() => guardSection(
-      Promise.all([viewP, settledP, provenanceP]).then(([sd, settled, prov]) => {
+      Promise.all([viewP, settledP]).then(([sd, settled]) => {
         if (sd.status !== "ready" && sd.status !== "stale") {
           return mapReady(sd, () => undefined as never)
         }
@@ -2251,13 +2045,13 @@ export function getDecisionsSectionPromises(
         if (picked === null) {
           return notComputed<DayDetail>(
             // No forecast rows have been written for this store's week.
-            "No forecast has been made for this store's week yet, so there is no day to show.",
+            "There is no forecast for this week yet, so there is no day to show.",
           )
         }
         return ready(
           picked.kind === "forward"
-            ? buildDayDetail(view, picked.day, prov.get(picked.day.date))
-            : buildSettledDayDetail(picked.day, view.asOf, prov.get(picked.day.date)),
+            ? buildDayDetail(view, picked.day)
+            : buildSettledDayDetail(picked.day),
         )
       }),
       "retryDecisions",

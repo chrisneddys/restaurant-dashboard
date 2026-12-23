@@ -94,14 +94,14 @@ export function WeekPicker({
             aria-pressed={d.key === selected}
             aria-label={
               banded
-                ? `${d.label}, forecast ${money(d.forecast)}, 80% interval ${money(d.p10!)} to ${money(d.p90!)}`
+                ? `${d.label}, forecast ${money(d.forecast)}, likely between ${money(d.p10!)} and ${money(d.p90!)}`
                 : `${d.label}, forecast ${money(d.forecast)}`
             }
           >
             <span className="dn">{d.label}</span>
             <span className="fv">{money(d.forecast)}</span>
             <span className="av">
-              {settled ? `${money(d.actual!)}` : banded ? "P10–P90" : "forecast"}
+              {settled ? `sold ${money(d.actual!)}` : "forecast"}
             </span>
             {banded ? (
               <span className="iv">

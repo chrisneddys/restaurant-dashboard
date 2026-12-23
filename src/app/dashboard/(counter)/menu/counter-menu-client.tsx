@@ -50,8 +50,8 @@ type CounterMenuHubSections = SectionSources<MenuHubSections>;
 
 const ASK_SUGGESTIONS = [
   "Which menu items have no recipe yet?",
-  "What is the blended margin on the menu?",
-  "Which modifiers are still uncosted?",
+  "How much do we keep of every $100 the menu sells?",
+  "Which add-ons have no recipe?",
 ];
 
 export function CounterMenuClient({

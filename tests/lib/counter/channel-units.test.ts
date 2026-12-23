@@ -120,7 +120,7 @@ describe("the count", () => {
   it("says who sold the most and who brought in the most", () => {
     const { weeks, bars } = channelsOf(countChannelWeeks([week, "2026-11-30"], rows))
     expect(weeks[0].sentence).toBe(
-      "From Nov 23 to Nov 29, Uber sold the most sliders: 10 of 14. The restaurant had the most menu sales, $160.",
+      "From Nov 23 to Nov 29, Uber Eats sold the most sliders: 10 of 14. In-house and own web had the most menu sales, $160.",
     )
     expect(weeks[0].rows[0]).toEqual({ key: "sliders", label: "Sliders", restaurant: "4", uber: "10", doordash: "0", total: "14" })
     expect(weeks[0].unlinked).toBe("2 items have no recipe linked, so they are not counted here.")

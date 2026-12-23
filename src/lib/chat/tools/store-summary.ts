@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import {
   dateRangeSchema,
@@ -66,7 +67,7 @@ export const getStoreBreakdown: ChatTool<typeof breakdownParams, StoreBreakdownR
       where: { id: { in: storeIds } },
       select: { id: true, name: true },
     })
-    const storeNameById = new Map(stores.map((s) => [s.id, s.name]))
+    const storeNameById = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
 
     type Acc = {
       gross: number
@@ -222,7 +223,7 @@ export const getOperationalCosts: ChatTool<typeof operationalParams, Operational
         : null
       return {
         storeId: s.id,
-        storeName: s.name,
+        storeName: shortStoreName(s.name),
         fixedMonthlyLabor: s.fixedMonthlyLabor,
         fixedMonthlyRent: s.fixedMonthlyRent,
         fixedMonthlyTowels: s.fixedMonthlyTowels,

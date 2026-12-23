@@ -103,7 +103,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
           </b>
           <span className="ck-meta">
             {selling.length === 0
-              ? "Every POS item that sold in the last 30 days has a recipe"
+              ? "Every dish that sold in the last 30 days has a recipe"
               : `${count(selling.length)} · last 30 days, all stores · biggest first`}
           </span>
         </div>
@@ -142,7 +142,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
           <div className="mi-needs">
             {data.empty.map((r) => (
               <div className="mi-need" key={r.id}>
-                <span className="ck-gl ck-gl--miss" role="img" aria-label="Not costed">
+                <span className="ck-gl ck-gl--miss" role="img" aria-label="No food cost">
                   ✕
                 </span>
                 <MenuPhoto frame={r.photo} alt={r.name} />
@@ -150,7 +150,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
                   <b>{r.name}</b>
                   <span className="ck-mono">{r.category}</span>
                 </Link>
-                <span className="what">No lines and no typed-in cost</span>
+                <span className="what">Nothing in it and no cost typed in</span>
                 <span className="amt">{r.sold > 0 ? `${count(r.sold)} sold` : "—"}</span>
                 <Link className="btn btn--primary" href={surface(`/dashboard/recipes/${r.id}`)}>
                   Add lines
@@ -184,7 +184,7 @@ function SellingItem({
   const [linkTo, setLinkTo] = useState("")
   return (
     <div className="mi-need mi-need--start" aria-current={focused || undefined}>
-      <span className="ck-gl ck-gl--miss" role="img" aria-label="Selling, not costed">
+      <span className="ck-gl ck-gl--miss" role="img" aria-label="Selling, no recipe">
         ✕
       </span>
       <MenuPhoto frame={row.photo} alt={row.name} />
@@ -303,7 +303,7 @@ function NewDish({
         <button type="button" role="radio" aria-checked={copyFrom === null} tabIndex={copyFrom === null ? 0 : -1} className="mi-card" onClick={() => pick(null)}>
           <MenuPhoto frame={null} alt="Blank" className="mi-photo--fill" />
           <b>Blank</b>
-          <span className="ck-meta">No lines yet</span>
+          <span className="ck-meta">Nothing in it yet</span>
         </button>
         {data.copy.map((d) => (
           <button

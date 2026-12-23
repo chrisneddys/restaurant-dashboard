@@ -1,3 +1,4 @@
+import { FOOD_COST } from "@/lib/counter/words"
 import { phoneHref } from "@/lib/phone-routes"
 
 /**
@@ -43,6 +44,7 @@ export type NavId =
 
 export interface NavItem {
   id: NavId
+  /** The page's one name: the rail, the phone's More and the page titles read it here. */
   label: string
   href: string
   /** lucide icon name, resolved by the Rail so this module stays render-free. */
@@ -103,7 +105,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "ChartLine" },
       { id: "pnl", label: "P&L", href: "/dashboard/pnl", icon: "Wallet" },
-      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
+      { id: "cogs", label: FOOD_COST, href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
       { id: "labor", label: "Labor", href: "/dashboard/labor", icon: "Users" },
     ],
   },

@@ -12,12 +12,12 @@ import {
   orderSay,
   orderText,
   orderUnsizedSay,
-  qtySay,
   usd,
   vendorWhen,
   type OrderBoard,
   type OrderStore,
 } from "@/lib/counter/inventory-home"
+import { qtyWords } from "@/lib/counter/inventory-plain"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { Button, ButtonLink, Status } from "@/components/counter/ui"
 import { FigureSkeleton, Icon, Photo, Rise, useInv } from "../inventory-ui"
@@ -88,7 +88,6 @@ export function OrderLoading() {
 
 /** One line's amount, in whole cases or, with no case size, in the item's own unit. */
 const startQty = (r: DraftRow) => r.cases ?? Math.ceil(r.orderQty)
-const wordOf = (r: DraftRow) => (r.cases !== null ? r.caseWord : r.unit)
 
 function OverLine({ names }: { names: string[] }) {
   if (names.length === 0) return null
@@ -113,7 +112,7 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
   const live = rows.filter((r) => of(r) > 0)
   const doubt = orderDoubtSay(board, store)
 
-  const textOf = (v: DraftVendor) => orderText(v.vendor, store.name, v.rows.map((r) => ({ name: r.name, qty: of(r), word: wordOf(r) })))
+  const textOf = (v: DraftVendor) => orderText(v.vendor, store.name, v.rows.map((r) => ({ name: r.name, qty: of(r), unit: r.buy })))
   const copy = async (vs: DraftVendor[], what: string) => {
     try {
       await navigator.clipboard.writeText(vs.map(textOf).join("\n\n"))
@@ -203,9 +202,9 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
                     </Link>
                     <div className="ih-step">
                       <button type="button" aria-label={`One less ${r.name}`} onClick={() => step(r, -1)}>−</button>
-                      <output aria-live="polite" aria-label={`${r.name}: ${qtySay(of(r), wordOf(r))}`}>
+                      <output aria-live="polite" aria-label={`${r.name}: ${qtyWords(of(r), r.buy)}`}>
                         <b>{of(r)}</b>
-                        <span>{qtySay(of(r), wordOf(r)).replace(/^[\d,]+ /, "")}</span>
+                        <span>{of(r) === 1 ? r.buy.one : r.buy.noun}</span>
                       </output>
                       <button type="button" aria-label={`One more ${r.name}`} onClick={() => step(r, 1)}>+</button>
                     </div>

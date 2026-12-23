@@ -121,7 +121,7 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
       rows: invoices.map((i) => ({
         key: `invoice:${i.id}`,
         title: [normalizeVendorName(i.vendorName), i.invoiceNumber ? `#${i.invoiceNumber}` : ""].filter(Boolean).join(" "),
-        sub: [i.store ? shortStoreName(i.store.name) : "No store yet", day(i.invoiceDate)].join(", ") + (i.status === "REVIEW" ? ". Needs checking" : ""),
+        sub: [i.store ? shortStoreName(i.store.name) : "No store yet", day(i.invoiceDate)].join(", ") + (i.status === "REVIEW" ? ". Needs a look" : ""),
         end: money(i.totalAmount, { cents: true }),
         href: invoiceHref(i.id),
       })),

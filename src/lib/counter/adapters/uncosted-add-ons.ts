@@ -1,3 +1,4 @@
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { getAccountStores } from "@/lib/account-stores"
 import { todayLA, addDays, dayToDb } from "@/lib/checks/time"
 import { addOnsOf, isAddOn } from "@/lib/counter/add-ons"
@@ -29,7 +30,7 @@ export function uncostedSentence(a: { need: number; unpriced: number; sales: num
   if (a.need === 0 && a.unpriced === 0) return `Every add-on sold in the last ${ADD_ON_DAYS} days has a cost.`
   if (a.need === 0) return `Every add-on has a recipe, but ${plural(a.unpriced, "recipe")} ${a.unpriced === 1 ? "is" : "are"} empty or missing a price.`
   const sold = a.sales > 0 ? ` ${a.need === 1 ? "It" : "They"} sold ${money(a.sales, { cents: a.sales < 100 })} in the last ${ADD_ON_DAYS} days.` : " Guests aren’t charged for " + (a.need === 1 ? "it." : "them.")
-  return `${plural(a.need, "add-on")} ${a.need === 1 ? "has" : "have"} no recipe, so the app counts ${a.need === 1 ? "it" : "them"} as costing nothing.${sold}`
+  return `${noRecipeWords(a.need, "add-on")}, so ${a.need === 1 ? "its" : "their"} food cost isn't counted.${sold}`
 }
 
 export function getUncostedAddOnsSectionPromises(input: { accountId: string; storeId: string | null; now: Date }): StreamedSections<UncostedAddOnsSections> {

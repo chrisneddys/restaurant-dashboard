@@ -77,7 +77,7 @@ import {
   menuMargin,
   rollUpByRecipe,
 } from "@/lib/counter/item-economics"
-import { pct } from "@/lib/counter/format"
+import { money, pct } from "@/lib/counter/format"
 import { hasData } from "@/lib/counter/section-data"
 import { getMenuCatalogSectionPromises } from "@/lib/counter/adapters/menu-catalog"
 import { getMenuItemSectionPromises } from "@/lib/counter/adapters/menu-item"
@@ -316,10 +316,10 @@ describe("a BOGO item reads the same food cost on every screen", () => {
   it("Menu item page", async () => {
     const head = await getMenuItemSectionPromises({ ...input, slug: "signature-slider" }).headline
     if (!hasData(head)) throw new Error("headline")
-    expect(head.data.cells.find((c) => c.label === "Counter margin")!.value).toBe(
+    expect(head.data.cells.find((c) => c.label === "Kept after food")!.value).toBe(
       marginText(SLIDER_FOOD_COST),
     )
-    expect(head.data.cells.find((c) => c.label === "Plate cost")!.value).toBe("$1.55")
+    expect(head.data.cells.find((c) => c.label === "Costs to make")!.value).toBe("$1.55")
   })
 
   it("Menu items", async () => {
@@ -354,7 +354,7 @@ describe("a BOGO item reads the same food cost on every screen", () => {
   it("Recipe page", async () => {
     const head = await getRecipeSectionPromises({ ...input, recipeId: "r_slider", today: TODAY }).head
     if (!hasData(head)) throw new Error("head")
-    expect(head.data.cells.find((c) => c.label === "Margin")!.value).toBe(marginText(SLIDER_FOOD_COST))
+    expect(head.data.cells.find((c) => c.label === "Kept after food")!.value).toBe(marginText(SLIDER_FOOD_COST))
     expect(head.data.cells.find((c) => c.label === "Sells at")!.value).toBe("$6.75")
   })
 
@@ -401,8 +401,8 @@ describe("the three Blended margin cells are one number", () => {
     const profit = await getMenuProfitSectionPromises(input).headline
     if (!hasData(hub) || !hasData(mix) || !hasData(profit)) throw new Error("headline")
     const cell = (cells: { label: string; value: string }[]) =>
-      cells.find((c) => c.label === "Blended margin")!.value
-    const expected = pct(FIXTURE_MENU_MARGIN, { scaled: true })
+      cells.find((c) => c.label === "You keep, of every $100")!.value
+    const expected = money(FIXTURE_MENU_MARGIN, { cents: true })
     expect(cell(hub.data.cells)).toBe(expected)
     expect(cell(mix.data.cells)).toBe(expected)
     expect(cell(profit.data.cells)).toBe(expected)
@@ -510,8 +510,8 @@ describe("the three Blended margin cells agree for any selection", () => {
     const s = getProductMixSectionPromises(input)
     const [head, bridge] = await Promise.all([s.headline, s.bridge])
     if (!hasData(head) || !hasData(bridge)) throw new Error("mix")
-    const cell = head.data.cells.find((c) => c.label === "Blended margin")!.value
-    const expected = pct(100 - ((230 + 4) / (924.5 + 10)) * 100, { scaled: true })
+    const cell = head.data.cells.find((c) => c.label === "You keep, of every $100")!.value
+    const expected = money(100 - ((230 + 4) / (924.5 + 10)) * 100, { cents: true })
     expect(cell).toBe(expected)
     expect(bridge.data.rows.find((r) => r.key === "now")!.value).toBe(expected)
   })

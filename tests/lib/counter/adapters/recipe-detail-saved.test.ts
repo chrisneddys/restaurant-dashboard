@@ -287,7 +287,7 @@ describe("recipe detail · saved reads", () => {
     const subs = later.builder.data.lines.map((l: { sub: string }) => l.sub)
     // The saved invoice date ages; the "now" one is filled in again.
     expect(subs.some((s: string) => s.endsWith("· 9 days ago"))).toBe(true)
-    expect(subs.some((s: string) => s.endsWith("$0.12 / slice · today"))).toBe(true)
+    expect(subs.some((s: string) => s.endsWith("$0.12 a slice · today"))).toBe(true)
     // The fold was a hit (the walk did not run again).
     expect(queriesRun() - ran).toBeLessThan(3)
   })

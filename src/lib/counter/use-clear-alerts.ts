@@ -83,5 +83,5 @@ export function useClearAlerts(scope: ClearAlertsScope) {
 
 /** "Clear 12?" or "Clear 12, including 3 critical?" */
 export function clearQuestion(total: number, critical: number): string {
-  return critical > 0 ? `Clear ${total}, including ${critical} critical?` : `Clear ${total}?`
+  return critical > 0 ? `Clear ${total}, including ${critical} serious?` : `Clear ${total}?`
 }

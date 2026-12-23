@@ -1,3 +1,4 @@
+import { shortStoreName } from "./names"
 import { currentMarks, type GridCell, type GridMark, type GridStore } from "./data"
 import { countsToward } from "./status"
 import { CHECK_LABEL, clockLabel, durationLabel, weekdayOf, windowBounds, type CheckKindName, type CheckWindow } from "./time"
@@ -131,7 +132,7 @@ export function checkReport(grid: GridStore[], days: string[]): CheckReportFigur
   for (const { store, cell } of counted) {
     for (const t of cell.submission?.tasks ?? []) {
       const key = `${store.id}:${cell.kind}:${t.item}`
-      const cur = tally.get(key) ?? { storeId: store.id, kind: cell.kind, store: store.name, check: CHECK_LABEL[cell.kind].en, item: t.item, missed: 0, of: 0 }
+      const cur = tally.get(key) ?? { storeId: store.id, kind: cell.kind, store: shortStoreName(store.name), check: CHECK_LABEL[cell.kind].en, item: t.item, missed: 0, of: 0 }
       cur.of += 1
       if (!t.done) cur.missed += 1
       tally.set(key, cur)

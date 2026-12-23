@@ -1,3 +1,6 @@
+import { plainName } from "@/lib/counter/plain-names"
+import { shortDay } from "@/lib/counter/when"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { DecimalSum } from "@/lib/exact-sum"
@@ -339,7 +342,7 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
       key: `pos:${u.name}:${u.category}`,
       glyph: "miss",
       title: u.name,
-      sub: `${u.category || "Uncategorized"} · on the POS, no recipe`,
+      sub: `${u.category || "Other"} · no recipe`,
       what: `Sold ${count(u.sold)} with nothing counted for food.`,
       amount: `${count(u.sold)} sold`,
       act: { label: "Set it up", href: `/dashboard/menu/items/new?pos=${encodeURIComponent(u.name)}` },
@@ -355,7 +358,7 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
     const empty = d.ingredients.length === 0 && d.foodCostOverride == null
     const isStale = staleDishes.has(d.id)
     let glyph: ItemGlyph = "ok"
-    let why = "Every line priced"
+    let why = "Every ingredient has a price"
     if (!a || a.sold === 0) {
       glyph = "up"
       why = "Not sold in this range"
@@ -367,7 +370,7 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
       why = a.override
         ? "Cost is typed in, not from the recipe"
         : a.partialDays > 0
-          ? "Some days had a line with no price"
+          ? "Some days an ingredient had no price"
           : "Uses an ingredient with an old price"
     }
     // Only a dish that sold can be vouched for: the stale-price check runs on
@@ -451,9 +454,9 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
       title: partial.length === 1 ? top.itemName : `${top.itemName} and ${partial.length - 1} more`,
       sub:
         partial.length === 1
-          ? `${top.category.trim()} · ${count(agg.get(top.id)!.partialDays)} store-days short`
+          ? `${top.category.trim()} · ${count(agg.get(top.id)!.partialDays)} days with a missing price`
           : partial.map((d) => d.itemName).slice(0, 5).join(", "),
-      what: "On some days one line had no price, so those days are counted a little low.",
+      what: "On some days an ingredient had no price, so its food cost is a little higher than shown.",
       amount: `${partial.length} ${partial.length === 1 ? "dish" : "dishes"}`,
       act: { label: "See the recipe", href: `/dashboard/recipes/${top.id}` },
       photo: photoFrame(top.itemName),
@@ -464,13 +467,13 @@ export async function loadMenuItems(input: MenuItemsInput): Promise<MenuItemsDat
   for (const s of stale) {
     const names = [...s.dishes].map((id) => byId.get(id)?.itemName).filter(Boolean) as string[]
     const weight = [...s.dishes].reduce((sum, id) => sum + (agg.get(id)?.revenue ?? 0), 0)
-    const when = new Date(s.last!).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+    const when = shortDay(new Date(s.last!).toISOString())
     needs.push({
       key: `stale:${s.id}`,
       glyph: "open",
-      title: s.name,
+      title: plainName(s.name),
       sub: `Ingredient · in ${names.length === 1 ? names[0] : `${names.length} dishes`}`,
-      what: `Newest price is from ${when}${s.vendor ? ` (${s.vendor})` : ""}. If you buy it somewhere else now, that invoice isn't linked to it.`,
+      what: `Newest price is from ${when}${s.vendor ? ` (${normalizeVendorName(s.vendor)})` : ""}. If you buy it somewhere else now, that invoice isn't linked to it.`,
       amount: `Since ${when}`,
       act: { label: "Open the ingredient", href: `/dashboard/ingredients/${s.id}` },
       photo: ingredientPhoto(s.name),

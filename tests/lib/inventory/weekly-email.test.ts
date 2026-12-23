@@ -53,8 +53,8 @@ describe("the weekly inventory email", () => {
 
   it("has one card per store with who did it, the three numbers and a button to the store", () => {
     const e = build()
-    expect(e.html).toContain("Done Sun 9:40 PM by Maria")
-    expect(e.html).toContain("Done Sun 8:02 PM by José")
+    expect(e.html).toContain("Finished Sun 9:40 pm by Maria")
+    expect(e.html).toContain("Finished Sun 8:02 pm by José")
     expect(e.html).toContain(`href="${BASE}/dashboard/count/store/s-holly"`)
     expect(e.html).toContain("Open Hollywood")
     expect(e.html).toContain("Open Van Nuys")
@@ -181,7 +181,7 @@ describe("when an inventory was done", () => {
     // Filed to the week ending Sun Dec 13 (3:59 am Mon), really done Mon Dec 14 10:13 am LA.
     board.stores[0].last = { ...board.stores[0].last!, at: "2026-12-14T11:59:00.000Z", doneAt: "2026-12-14T18:13:00.000Z", late: true }
     const [holly] = storeCards(board, WEEK, BEFORE)
-    expect(holly).toMatchObject({ kind: "week", who: "Done Mon 10:13 AM by Maria · done late, filed to this week" })
+    expect(holly).toMatchObject({ kind: "week", who: "Finished Mon 10:13 am by Maria · finished late, filed to this week" })
   })
 })
 

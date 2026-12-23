@@ -1,5 +1,5 @@
 import type { PriceMove } from "@/lib/counter/price-move"
-import { count, money, plural, unitCost } from "@/lib/counter/format"
+import { count, money, plural, roughPct, unitCost } from "@/lib/counter/format"
 import { plainName } from "@/lib/counter/plain-names"
 import { priceWords, type ShownMove } from "@/lib/counter/shown-unit"
 import type { DisplayUnit } from "@/lib/counter/inventory-plain"
@@ -179,8 +179,6 @@ export interface IngredientsPlain {
 const shortDate = (d: Date) =>
   d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
-const pctWord = (fraction: number) => `${Math.abs(fraction * 100).toFixed(0)}%`
-
 const perUnit = (v: number, unit: string) => `${unitCost(v)} a ${unit}`
 
 /** "−$6,574" / "+$345": a signed figure for a change, never brackets. */
@@ -224,7 +222,7 @@ function moverOf(m: ShownMove, day: Date): PlainMover {
     invoiceName: m.name,
     up,
     move: m.move,
-    pctText: `${up ? "▲" : "▼"} ${pctWord(m.move)}`,
+    pctText: `${up ? "▲" : "▼"} ${roughPct(m.move)}`,
     impact: m.impact30,
     impactText: signedMoney(m.impact30),
     now: m.latest,
@@ -236,7 +234,7 @@ function moverOf(m: ShownMove, day: Date): PlainMover {
     series: weeklySeries(m, day),
     bought: `${m.boughtText} in 30 days`,
     ariaLabel:
-      `${name}: ${perUnit(m.latest, unit)}, ${pctWord(m.move)} ${up ? "more" : "less"} than usual, ` +
+      `${name}: ${perUnit(m.latest, unit)}, ${roughPct(m.move)} ${up ? "more" : "less"} than usual, ` +
       `${up ? "costing" : "saving"} about ${money(Math.abs(m.impact30))} a month`,
   }
 }
@@ -284,12 +282,12 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const many = (n: string) => /s$/i.test(n)
   if (fall)
     parts.push(
-      `${fall.name} ${many(fall.name) ? "are" : "is"} ${pctWord(fall.move)} cheaper than usual, ` +
+      `${fall.name} ${many(fall.name) ? "are" : "is"} ${roughPct(fall.move)} cheaper than usual, ` +
         `saving about ${money(Math.abs(fall.impact))} a month.`,
     )
   if (rise)
     parts.push(
-      `${rise.name} ${many(rise.name) ? "cost" : "costs"} ${pctWord(rise.move)} more than usual, ` +
+      `${rise.name} ${many(rise.name) ? "cost" : "costs"} ${roughPct(rise.move)} more than usual, ` +
         `about ${money(rise.impact)} a month.`,
     )
   const sentence =
@@ -302,10 +300,10 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const vs: Vs | undefined =
     hasPrior && spendPrior > 0
       ? {
-          change: `${spend30 >= spendPrior ? "▲" : "▼"} ${pctWord((spend30 - spendPrior) / spendPrior)}`,
+          change: `${spend30 >= spendPrior ? "▲" : "▼"} ${roughPct((spend30 - spendPrior) / spendPrior)}`,
           // Neutral: more supplies is mostly more sales, not a price problem.
           tone: "flat",
-          against: `vs the 30 days before (${money(spendPrior)})`,
+          against: `against the 30 days before (${money(spendPrior)})`,
         }
       : undefined
 
@@ -394,10 +392,10 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
       what: `${plural(odd.length, "price")} ${odd.length === 1 ? "looks" : "look"} wrong`,
       why: [
         held.length > 0
-          ? `${names(held)}: a price far from usual, so its move is left out.`
+          ? `${names(held)}: a price far from usual, so its change is left out.`
           : null,
         packs.length > 0
-          ? `${names(packs)}: the same product came in under more than one pack size, so check its move before trusting it.`
+          ? `${names(packs)}: the same product came in more than one case size, so check it before trusting the change.`
           : null,
       ]
         .filter(Boolean)

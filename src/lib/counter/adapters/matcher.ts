@@ -5,6 +5,7 @@ import { priceMoveWindows } from "@/lib/counter/price-move"
 import { LINE_SELECT, loadMatcherInputs } from "@/lib/matcher-load"
 import { findStatementInvoices } from "@/lib/matcher-run"
 import { money } from "@/lib/counter/format"
+import { shortStoreName } from "@/lib/checks/names"
 import {
   CANDIDATE_DAYS,
   DIVE_MONTHS,
@@ -171,7 +172,7 @@ async function loadDive(accountId: string, itemId: string, today: Date): Promise
   ])
   const perStore = new Map<string, { store: string; qty: number; at: Date }>()
   for (const c of counts) {
-    const store = c.stockCount.store.name.replace(/^.*?\s[-–]\s/, "")
+    const store = shortStoreName(c.stockCount.store.name)
     if (!perStore.has(store)) perStore.set(store, { store, qty: c.qtyInRecipeUnit, at: c.stockCount.countedAt })
   }
   return {

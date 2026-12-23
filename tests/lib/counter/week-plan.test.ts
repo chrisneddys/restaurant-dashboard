@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
+import { weekSales } from "@/lib/counter/adapters/decisions"
 import {
   buildSellers,
   buildWeekPlan,
@@ -314,5 +318,19 @@ describe("what will sell", () => {
     const plan = buildWeekPlan(base({ menu }))
     expect(plan.weeks.next.sellers.rows[0].item).toBe("Shake")
     expect(plan.weeks.this.sellers.rows[0].item).toBe("Slider")
+  })
+})
+
+describe("the Forecast tab's week total", () => {
+  // Three sold days at $10,400 (forecast $10,000 each) and four at $10,000.
+  it("is the Plan's: sold days at what they sold, not at their forecast", () => {
+    const plan = buildWeekPlan(base({ storeId: "hw", lastWeek: 70000 }))
+    expect(plan.weeks.this.sales.value).toBe("$71,200")
+    expect(weekSales(plan)).toEqual({ value: "$71,200", text: "▲ 1.7% vs $70,000 sold last week", tone: undefined })
+  })
+
+  it("says what is missing when last week cannot be compared", () => {
+    const plan = buildWeekPlan(base({ storeId: "hw", lastWeek: null }))
+    expect(weekSales(plan)).toEqual({ value: "$71,200", text: "last week not counted yet", tone: "is-flat" })
   })
 })

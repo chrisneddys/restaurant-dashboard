@@ -1,3 +1,4 @@
+import { hourWord } from "@/lib/counter/when"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { cached, stableKey } from "@/lib/cache/cached"
@@ -41,7 +42,7 @@ export interface PeakBlock {
   endHour: number
   /** Share of the range's orders landing in the block, 0..100. */
   share: number
-  /** "7p to midnight" — written the way the prototype writes an hour. */
+  /** "7 pm to midnight". */
   label: string
 }
 
@@ -124,18 +125,7 @@ export function serviceDayOrder(hours: number[]): number[] {
 }
 
 /**
- * An hour written the way the prototype's `HOURS` list writes one — `8p`,
- * `11a` — extended with the two labels that list never needed because it
- * never crossed either boundary: `midnight` for 0 and `noon` for 12.
- */
-function hourWord(hour: number): string {
-  if (hour === 0) return "midnight"
-  if (hour === 12) return "noon"
-  return hour < 12 ? `${hour}a` : `${hour - 12}p`
-}
-
-/**
- * "8p to 1a" — the block's first hour, and the clock hour right AFTER its
+ * "8 pm to 1 am" — the block's first hour, and the clock hour right AFTER its
  * last one. The block itself is inclusive of `endHour` (a 20–0 block holds
  * five hours: 20, 21, 22, 23, 0), so the label's second half is `endHour + 1`,
  * wrapping past midnight the same way the block itself does.

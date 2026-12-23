@@ -9,6 +9,7 @@ import {
 import { tieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { count, money, pct, plural } from "@/lib/counter/format"
+import { shortDay } from "@/lib/counter/when"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
@@ -288,16 +289,9 @@ function trendVendors(d: VendorData): VendorRow[] {
   return d.vendors.filter((v) => d.weekly.some((p) => p.vendor === v.name)).slice(0, SERIES)
 }
 
-const D = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  })
-
 const trendText = (t: number | null) =>
   t === null
-    ? "no prior"
+    ? "no earlier price"
     : Math.abs(t) < FLAT_PCT
       ? "flat"
       : `${t > 0 ? "▲" : "▼"} ${Math.abs(t).toFixed(0)}%`
@@ -340,10 +334,10 @@ function headlineOf(d: VendorData): VendorHeadline {
     deltaTone: "is-flat",
   }
   const brokenCell: FigureProps = {
-    label: "Does not reconcile",
+    label: "Doesn't add up",
     value: count(broken),
     delta: (() => {
-      if (broken === 0) return "every invoice ties out"
+      if (broken === 0) return "every invoice adds up"
       const n = d.vendors.filter((v) => v.broken > 0).length
       return `across ${count(n)} ${n === 1 ? "vendor" : "vendors"}`
     })(),
@@ -414,27 +408,21 @@ function tableOf(d: VendorData): VendorTable {
             : trendText(v.trend),
         reconciles:
           v.broken === 0
-            ? "Clean"
-            : { v: `${count(v.broken)} short`, cls: "hot" },
+            ? "All add up"
+            : { v: `${count(v.broken)} not adding up`, cls: "hot" },
       },
     })),
     meta: `${count(d.vendors.length)} · ${d.rangeLabel}`,
     note:
       (merged.length > 0
-        ? `${merged.map((v) => `${v.name} bills under ${count(v.spellings.length)} names`).join("; ")} — ` +
-          `folded onto one row each, so the spend column is the supplier's and not the ` +
-          `spelling's. Casing, punctuation and spacing never separate two suppliers; beyond ` +
-          `those, the fold follows a hand-kept list of the spellings this account's invoice ` +
-          `templates use, which is a judgement and not a registry lookup. A supplier the list ` +
-          `has not seen keeps its own row. `
+        ? `${merged.map((v) => `${v.name} bills under ${count(v.spellings.length)} names`).join("; ")}. ` +
+          `Each is one row here, with all its invoices together. `
         : "") +
       (broken === 0
-        ? `Every invoice in the range ties out.`
+        ? `Every invoice adds up.`
         : broken === 1
-          ? `The one that does not reconcile is OUR extraction failing to read a line, not a ` +
-            `vendor billing wrong. The column reports the state of our records.`
-          : `The ${count(broken)} that do not reconcile are OUR extraction failing to read a ` +
-            `line, not a vendor billing wrong. The column reports the state of our records.`),
+          ? `1 invoice doesn't add up because we misread a line, not because the vendor billed wrong.`
+          : `${count(broken)} invoices don't add up because we misread a line, not because a vendor billed wrong.`),
   }
 }
 
@@ -469,7 +457,7 @@ function trendOf(d: VendorData): VendorTrend {
     h,
     ticks,
     legend: true,
-    labels: weeks.map(D),
+    labels: weeks.map((w) => shortDay(w)),
     series: picked.map((v, i) => ({
       name: names[i],
       color: COLOURS[i % COLOURS.length],
@@ -483,11 +471,10 @@ function trendOf(d: VendorData): VendorTrend {
   return {
     chart: build(142, true),
     phoneChart: build(112, false),
-    meta: `${count(picked.length)} biggest · change from ${D(weeks[0])}`,
+    meta: `${count(picked.length)} biggest · change from ${shortDay(weeks[0])}`,
     note:
-      `Each vendor is indexed to its own first week, because they do not bill in the same ` +
-      `unit: Premier Meats prices by the pound and Vitco by the case, and on a shared dollar ` +
-      `axis the largest vendor in the account is a flat line on the floor.`,
+      `Each line starts at that vendor's own first week and shows how far the middle price on ` +
+      `their bills has moved since. It can also move because you bought different things.`,
   }
 }
 
@@ -503,13 +490,12 @@ function workOf(d: VendorData): VendorWork {
       key: "rising",
       tone: "warn",
       lead: trendText(rising.trend).replace("▲ ", ""),
-      unit: "basket",
-      title: `${rising.name} is getting dearer`,
+      unit: "more",
+      title: `${rising.name} is getting more expensive`,
       body:
-        `${rising.name}'s basket median is up ${trendText(rising.trend).replace("▲ ", "")} over ` +
-        `${count(BASKET_WEEKS)} weeks, on ${money(rising.spend)} of spend in ${d.rangeLabel}. That is ` +
-        `the vendor's whole basket rather than one line, so it is a conversation about the ` +
-        `account and not about a product.`,
+        `The middle price on ${rising.name}'s bills is up ${trendText(rising.trend).replace("▲ ", "")} over ` +
+        `${count(BASKET_WEEKS)} weeks. You bought ${money(rising.spend)} from them in ${d.rangeLabel}. ` +
+        `It covers everything they sell you, so buying different things can move it too.`,
       act: "See what they sell",
       href: `/dashboard/operations/vendors/${encodeURIComponent(rising.name)}`,
     })
@@ -523,12 +509,11 @@ function workOf(d: VendorData): VendorWork {
       tone: "bad",
       lead: count(total),
       unit: total === 1 ? "invoice" : "invoices",
-      title: "Invoices we cannot read in full",
+      title: "Invoices that don't add up",
       body:
-        `${worst.name} ${total === 1 ? "has it" : `leads them with ${count(worst.broken)}`}. ` +
-        `${total === 1 ? "It is a line" : "These are lines"} our extraction dropped, duplicated ` +
-        `or misread — the vendor billed correctly and we recorded it wrong, so the fix is on ` +
-        `this side and the goods are already in the total.`,
+        `${total === 1 ? `It is from ${worst.name}` : `${worst.name} has the most, ${count(worst.broken)}`}. ` +
+        `We missed or misread a line. The vendor billed it right and the total is right, ` +
+        `so open ${total === 1 ? "it" : "each one"} and fix the line.`,
       act: "Open the invoices",
       href: "/dashboard/invoices",
     })

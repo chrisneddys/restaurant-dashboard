@@ -16,10 +16,10 @@ export function OperationsBody({ sections }: { sections: SectionSources<Operatio
       <Section bare title="The figures" data={sections.headline} pending={pending}>
         {(h) => <Head head={h} />}
       </Section>
-      <Section title="Needs you" meta={(w) => w.meta} data={sections.work} pending={pending} askAbout="what is open across operations">
+      <Section title="Needs you" meta={(w) => w.meta} data={sections.work} pending={pending} askAbout="what is waiting in operations">
         {(w) => <ToDoRows items={w.items} none="Nothing is waiting on you." />}
       </Section>
-      <Section title="The areas" meta={(a) => a.meta} data={sections.areas} pending={pending} askAbout="which areas have stopped being used">
+      <Section title="The areas" meta={(a) => a.meta} data={sections.areas} pending={pending} askAbout="which areas are not being used">
         {(a) => <Areas areas={a} />}
       </Section>
     </>
@@ -33,10 +33,10 @@ function Head({ head }: { head: OperationsHeadline }) {
   return (
     <div className="stk-head">
       <Answer>
-        <b>{open.value === "0" ? "Nothing is open" : `${open.value} open`}</b> {open.delta}. {capital(moving.delta ?? "")}.
+        <b>{head.sentence}</b> {capital(moving.delta ?? "")}.
       </Answer>
       <BigNumbers>
-        <BigNumber label={open.label} value={String(open.value)} vs={{ change: "", tone: "flat", against: `${moving.value} areas still moving` }} />
+        <BigNumber label={open.label} value={String(open.value)} vs={{ change: "", tone: "flat", against: `${moving.value} areas in use` }} />
         <BigNumber label={counts.label} value={String(counts.value)} vs={{ change: "", tone: "flat", against: counts.delta ?? "" }} />
         <BigNumber
           label={packaging.label}
@@ -69,8 +69,6 @@ function Areas({ areas }: { areas: OperationsAreas }) {
         label="Areas"
         rows={areas.rows.map((r) => {
           const Icon = ICONS[r.key]
-          const open = cellText(r.cells.open)
-          const what = cellText(r.cells.what)
           const worth = cellText(r.cells.worth)
           const stale = cellHot(r.cells.touched)
           return {
@@ -78,11 +76,10 @@ function Areas({ areas }: { areas: OperationsAreas }) {
             href: r.href ? scoped(r.href) : undefined,
             lead: <span className="stk-letter">{Icon ? <Icon aria-hidden="true" /> : null}</span>,
             title: cellText(r.cells.area),
-            // "5 suppliers" already carries its number; anything else with none open says so.
-            sub: open !== "—" ? `${open} ${what}` : /^\d/.test(what) ? what : `none ${what}`,
+            sub: cellText(r.cells.waiting),
             status: (
               <Status plain tone={stale ? "warn" : "good"}>
-                {`Last touched ${cellText(r.cells.touched)}`}
+                {cellText(r.cells.touched) === "never" ? "Never used" : `Last used ${cellText(r.cells.touched)}`}
               </Status>
             ),
             amount: worth === "—" ? "" : worth,

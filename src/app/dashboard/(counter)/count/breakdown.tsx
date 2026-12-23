@@ -37,7 +37,7 @@ export function Breakdown({ row, from, to, unit, box = null }: { row: MissingRow
   return (
     <div className="ih-flow">
       <div className="ih-headrow">
-        <span className="ih-cap">{from} – {to}{unitCap}</span>
+        <span className="ih-cap">{from} to {to}{unitCap}</span>
         {row.rough ? <SureTag sure="rough" /> : null}
       </div>
       {drawing?.place === "top" ? drawn : null}

@@ -16,11 +16,9 @@ import {
   MathLines,
   Note,
   PageHead,
-  Provenance,
   Queue,
   Record,
   RunOut,
-  RunOutKey,
   Say,
   Section,
   Strip,
@@ -38,7 +36,7 @@ import {
 } from "@/components/counter"
 import { ALERT_TABS } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { weekDayLabel } from "@/lib/counter/week-window"
+import { weekdayDay } from "@/lib/counter/when"
 import type { DecisionQueueItem, DecisionsSections, LedgerRow } from "@/lib/counter/adapters/decisions"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { recordDecision } from "@/lib/counter/actions/decision"
@@ -86,7 +84,7 @@ import type { ReadingSegment } from "@/lib/counter/adapters/pnl"
  * day on a phone. The SERVER then builds the detail panel for that day, which
  * is why the panel and the picker cannot disagree about which day is selected.
  *
- * `weekDayLabel` is imported rather than read off `sections.day`, and that is
+ * `weekdayDay` is imported rather than read off `sections.day`, and that is
  * not a shortcut: the section's title has to be on screen while the section is
  * still loading (`Section` renders its head in every state), so the label
  * cannot come from the data the head is waiting for. It is the same function
@@ -121,8 +119,8 @@ const LEDGER_COLUMNS: Column[] = [
  *  not republished on every render of this page. */
 const ASK_SUGGESTIONS = [
   "What is the one thing that needs me this week?",
-  "How well has the forecast been calling it?",
-  "Which day is short on cover?",
+  "How close has the forecast been?",
+  "Which day is short on hours?",
 ]
 
 function ledgerRows(rows: LedgerRow[]): Row[] {
@@ -384,7 +382,7 @@ export function CounterDecisionsClient({
                     headline. */}
                 <HeadBlock
                   figures={[
-                    <Section bare key="pot" title="The call this week" data={sections.head} pending={pending}>
+                    <Section bare key="pot" title="Sales this week" data={sections.head} pending={pending}>
                       {(h) => (
                         <LeadFigure
                           label={h.figure.label}
@@ -414,8 +412,7 @@ export function CounterDecisionsClient({
                 </Section>
 
                 <Section
-                  title="The briefing"
-                  meta="what the week turns on"
+                  title="What matters this week"
                   data={sections.briefing}
                   pending={pending}
                   askAbout="what the week turns on"
@@ -424,8 +421,8 @@ export function CounterDecisionsClient({
                 </Section>
 
                 <Section
-                  title="The call this week"
-                  meta="the forecast and its likely range · pick a day"
+                  title="Day by day"
+                  meta="pick a day"
                   data={sections.week}
                   pending={pending}
                 >
@@ -442,9 +439,8 @@ export function CounterDecisionsClient({
                           staff or order against the figure above it needs to know that a
                           wide bar is the model hedging. */}
                       <Note>
-                        A day is marked once it has closed and reconciled &mdash; inside 3% of the call is a
-                        hit. A day still ahead carries its forecast, and the bar under it is the range
-                        eight days in ten land in: a wide bar means it is less sure.
+                        Each day shows its forecast, then what it sold. A day that sold less than 97% of its
+                        forecast is marked as a miss. The bar is the likely range: 8 days in 10 land in it.
                       </Note>
                     </>
                   )}
@@ -462,7 +458,7 @@ export function CounterDecisionsClient({
                   // data — the head is drawn in every state, including before that
                   // data exists. `meta` is the data's, because what the day was called
                   // at is a fact about the day the server resolved.
-                  title={`${weekDayLabel(selectedDay)} in detail`}
+                  title={`${weekdayDay(selectedDay)}`}
                   meta={(d) => d.meta}
                   data={sections.day}
                   pending={pending}
@@ -491,7 +487,6 @@ export function CounterDecisionsClient({
                         </div>
                         <Sureness band={d.band}>{d.sureness}</Sureness>
                       </div>
-                      <Provenance items={d.provenance} />
                     </>
                   )}
                 </Section>
@@ -514,8 +509,8 @@ export function CounterDecisionsClient({
                   title="What you will run out of"
                   meta={(r) =>
                     r.hot > 0
-                      ? `${r.hot} before delivery`
-                      : `${r.rows.length} watched · cover to ${r.scaleDays}d`
+                      ? `${r.hot} to order now`
+                      : "nothing to order now"
                   }
                   metaHot={(r) => r.hot > 0}
                   data={sections.runOut}
@@ -524,15 +519,11 @@ export function CounterDecisionsClient({
                 >
                   {(r) => (
                     <>
-                      <RunOutKey />
                       <RunOut rows={r.rows} scaleDays={r.scaleDays} />
                       <Note>
-                        Cover is what is on the shelf divided by what gets through it. The grey bar
-                        divides by a flat fourteen-day average, which is what this product has always
-                        done; the coloured bar divides by the week&rsquo;s own forecast demand, exploded
-                        through the recipes. The marker is lead time plus safety &mdash; past it,
-                        ordering is already late.
-                        {r.partial ? " Some demand could not be exploded, so these are floors." : ""}
+                        The bar is how long the shelf lasts at this week&rsquo;s forecast. Once it is shorter than
+                        the marker, order now: that is the delivery time plus a day or so to spare.
+                        {r.partial ? " Some dishes have no full recipe, so these could run out sooner." : ""}
                       </Note>
                     </>
                   )}
@@ -549,8 +540,7 @@ export function CounterDecisionsClient({
             content: (
               <>
                   <Section
-                    title="How well we have been calling it"
-                    meta="the last reconciled window"
+                    title="How close the forecast has been"
                     data={sections.accuracy}
                     pending={pending}
                     askAbout="how accurate the forecast has been"

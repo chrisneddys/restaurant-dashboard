@@ -1,10 +1,12 @@
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
-import { COUNT_AREAS, areaLabel, layersFor, showQty } from "@/lib/counter/count-layers"
+import { COUNT_AREAS, areaLabel, layersFor } from "@/lib/counter/count-layers"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { gapVerdict, type GapVerdict } from "@/lib/counter/gap-picture"
 import { plainName } from "@/lib/counter/plain-names"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
+import { amountWords, shelfWords } from "@/lib/counter/shown-unit"
 import { ALL_STORES, type ShelfState } from "@/lib/counter/shelf-state"
-import { countItems, orderFrequency, type OrderRow } from "./count"
+import { countItems, orderFrequency, unitsOf, type OrderRow } from "./count"
 import { loadStoreDraft } from "./draft-orders"
 import {
   loadStores,
@@ -18,7 +20,7 @@ import {
 import { classify, guardSection, type StreamedSections } from "./types"
 import { shortStoreName } from "@/lib/checks/names"
 import { countWeekStart } from "@/lib/inventory/count-week"
-import { daySay, orderDoubt, qtySay, rowBox, rowScale, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, rowBox, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
 import { kitchenBox } from "@/lib/counter/bought-vs-sold"
 import { loadLatestFlows, loadOrderBoard } from "./inventory-home"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -119,7 +121,7 @@ export type ItemView = SwitcherData & {
 
 export type ItemSections = { item: SectionData<ItemView | null> }
 
-function storeBar(store: { id: string; name: string }, read: StoreLines, ingredientId: string, unit: string, weekStart: Date): ItemStoreBar {
+function storeBar(store: { id: string; name: string }, read: StoreLines, ingredientId: string, shown: DisplayUnit, weekStart: Date): ItemStoreBar {
   const lines = read.lines.filter((l) => l.ingredientId === ingredientId)
   const saved = read.latest.get(ingredientId) ?? null
   const partial = saved?.nativeUnit === UNCONVERTED_UNIT
@@ -129,7 +131,7 @@ function storeBar(store: { id: string; name: string }, read: StoreLines, ingredi
     id: store.id,
     name: store.name,
     qty,
-    amount: qty !== null ? showQty(qty, unit).trim() : null,
+    amount: qty !== null ? amountWords(qty, shown) : null,
     typed: typed || null,
     day: saved ? daySay(saved.countedAt.toISOString()) : null,
     older: saved ? saved.countedAt < weekStart : false,
@@ -183,8 +185,9 @@ export function getInventoryItemSectionPromises(opts: {
         }
         const ing = stops[0].canonicalIngredient
         const unit = ing.recipeUnit ?? ""
+        const { shown, use } = unitsOf(stops)(ingredientId)!
         const areas = COUNT_AREAS.map((a) => a.id).filter((a) => stops.some((s) => s.area === a)).map(areaLabel)
-        const byStore = stores.map((s, i) => storeBar(s, reads[i], ingredientId, unit, weekStart))
+        const byStore = stores.map((s, i) => storeBar(s, reads[i], ingredientId, shown, weekStart))
         const whole = byStore.filter((b) => b.qty !== null)
 
         let one: ItemOne | null = null
@@ -202,7 +205,7 @@ export function getInventoryItemSectionPromises(opts: {
           const vendor = onBoard?.vendors.find((v) => v.rows.some((r) => r.id === ingredientId)) ?? null
           const orderRow = vendor?.rows.find((r) => r.id === ingredientId) ?? null
           const order = vendor && orderRow
-            ? { amount: orderRow.cases !== null ? qtySay(orderRow.cases, orderRow.caseWord) : orderRow.order, vendor: vendor.vendor, out: orderRow.out === true }
+            ? { amount: orderRow.order, vendor: vendor.vendor, out: orderRow.out === true }
             : null
           const orderWhy = order || !onBoard || !board
             ? null
@@ -218,13 +221,13 @@ export function getInventoryItemSectionPromises(opts: {
           for (const s of stops) {
             for (const l of layersFor(s.layers, unit)) {
               if (l.per === 1) continue
-              // "Cases: 27 lb each"; for an item counted in each, "Cases: 1,000 each", not "1,000 each each".
-              const amt = showQty(l.per, unit).trim()
-              sizes.set(`${l.label}|${l.per}`, l.per > 0 ? `${l.label}: ${amt}${/\beach$/i.test(amt) ? "" : " each"}` : `${l.label}: no size yet`)
+              // "Cases: 24 bottles"; the box it is said in says what it holds in the recipe's unit.
+              const amt = l.per === shown.per ? amountWords(l.per, use) : shelfWords(l.per, shown, use)
+              sizes.set(`${l.label}|${l.per}`, l.per > 0 ? `${l.label}: ${amt}` : `${l.label}: no size yet`)
             }
           }
           // The box the first inventory's amount fills, as Bought vs sold picks one (`kitchenBox`), in the row's unit (`rowBox`).
-          const kb = row ? kitchenBox(layersFor(stops[0].layers, unit), unit, row.start * rowScale(unit)) : null
+          const kb = row ? kitchenBox(layersFor(stops[0].layers, unit), unit, row.start * shown.per) : null
           one = {
             store,
             lines,
@@ -236,7 +239,7 @@ export function getInventoryItemSectionPromises(opts: {
             sizes: [...sizes.values()],
             gap: pair && row ? { from: daySay(pair.fromAt), to: daySay(pair.toAt), row, verdict: verdictOf(row) } : null,
             gapWhy: !pair ? "one_count" : !row ? "not_compared" : null,
-            box: rowBox(kb, unit),
+            box: rowBox(kb, shown),
             ordering: ordering[0] ?? null,
             order,
             orderWhy,
@@ -246,11 +249,11 @@ export function getInventoryItemSectionPromises(opts: {
         return {
           ...switcher,
           view,
-          item: { id: ingredientId, name: plainName(ing.name), fullName: ing.name, hasPhoto: ing.photoBlobPathname != null, unit, areas: areas.join(" · ") },
+          item: { id: ingredientId, name: plainName(ing.name), fullName: ing.name, hasPhoto: ing.photoBlobPathname != null, unit: shown.noun, areas: areas.join(" · ") },
           one,
           byStore,
           across: whole.length
-            ? { amount: showQty(whole.reduce((t, b) => t + (b.qty ?? 0), 0), unit).trim(), stores: whole.length }
+            ? { amount: amountWords(whole.reduce((t, b) => t + (b.qty ?? 0), 0), shown), stores: whole.length }
             : null,
           barDays: BAR_DAYS,
         }

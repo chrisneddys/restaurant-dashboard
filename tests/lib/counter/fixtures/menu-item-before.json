@@ -3,12 +3,12 @@
     "plain": {
       "status": "ready",
       "data": {
-        "sentence": "Sold 93. Each one keeps $5.18 after food, deals and app commission. It keeps $6.71 on In-house but only $3.83 on Uber Eats, because of the deal and the commission.",
+        "sentence": "Sold 93. You keep $5.18 on each one after food, deals and app fees. It keeps $6.71 on In-house but only $3.83 on Uber Eats, because of the deal and the app fee.",
         "big": {
-          "label": "Kept per plate",
+          "label": "You keep on each one",
           "value": "$5.18",
-          "sub": "plate costs $3.29",
-          "missing": "1 channel not counted"
+          "sub": "it costs $3.29",
+          "missing": "Grubhub not counted"
         },
         "bars": [
           {
@@ -17,7 +17,7 @@
             "tint": "var(--ch-ue)",
             "value": "$3.83",
             "share": 0.5708924933199272,
-            "sold": "43 sold"
+            "sold": "48.3% of what sold"
           },
           {
             "key": "In-house",
@@ -25,7 +25,7 @@
             "tint": "var(--ch-house)",
             "value": "$6.71",
             "share": 1,
-            "sold": "30 sold"
+            "sold": "33.7% of what sold"
           },
           {
             "key": "DoorDash",
@@ -33,21 +33,21 @@
             "tint": "var(--ch-dd)",
             "value": "$6.21",
             "share": 0.9254385964912281,
-            "sold": "12 sold"
+            "sold": "13.5% of what sold"
           },
           {
             "key": "Grubhub",
             "channel": "Grubhub",
             "tint": "var(--ch-gh)",
-            "value": "no rate on file",
+            "value": "app fee not known",
             "share": 0,
-            "sold": "4 sold"
+            "sold": "4.5% of what sold"
           }
         ],
         "statuses": [
           {
             "tone": "good",
-            "text": "Recipe linked"
+            "text": "Has a recipe"
           },
           {
             "tone": "warn",
@@ -55,11 +55,11 @@
           },
           {
             "tone": "warn",
-            "text": "1 channel with no rate on file"
+            "text": "App fee not known for Grubhub"
           },
           {
             "tone": "warn",
-            "text": "4 modifiers not costed"
+            "text": "4 add-ons have no recipe"
           }
         ],
         "recipe": {
@@ -72,7 +72,7 @@
       "status": "ready",
       "data": {
         "title": "Smash Burger",
-        "sub": "Burgers · Specials · 4 channels",
+        "sub": "Burgers · Specials · sold in 4 places",
         "cells": [
           {
             "label": "Sold",
@@ -83,25 +83,25 @@
           {
             "label": "Charged",
             "value": "$1,114",
-            "delta": "before $168 of discounts",
+            "delta": "before $168 of deals",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Kept",
+            "label": "Left after app fees",
             "value": "—",
-            "delta": "no rate on file",
+            "delta": "fee not known",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Plate cost",
+            "label": "Costs to make",
             "value": "$3.29",
-            "delta": "per unit sold",
+            "delta": "each",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "67.3%",
-            "delta": "deal running · 15.1% off, after discounts",
+            "delta": "a deal is running, 15.1% off",
             "deltaTone": "is-down"
           }
         ],
@@ -113,9 +113,9 @@
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "67.3%",
-            "delta": "deal running · 15.1% off, after discounts",
+            "delta": "a deal is running, 15.1% off",
             "deltaTone": "is-down"
           }
         ]
@@ -134,7 +134,7 @@
           ],
           "series": [
             {
-              "name": "Units",
+              "name": "Sold",
               "color": "var(--ink)",
               "data": [
                 50,
@@ -142,7 +142,7 @@
               ]
             }
           ],
-          "alt": "Smash Burger units sold"
+          "alt": "Smash Burger sold by day"
         },
         "meta": "93 over 2 days"
       }
@@ -156,7 +156,7 @@
             "channel": "Uber Eats",
             "tint": "var(--ch-ue)",
             "price": "$12.90",
-            "sold": "43",
+            "sold": "48.3%",
             "commission": "$98",
             "netEach": "$7.12",
             "margin": "65.0%"
@@ -166,7 +166,7 @@
             "channel": "In-house",
             "tint": "var(--ch-house)",
             "price": "$10.00",
-            "sold": "30",
+            "sold": "33.7%",
             "commission": "$0",
             "netEach": "$10.00",
             "margin": "67.1%"
@@ -176,7 +176,7 @@
             "channel": "DoorDash",
             "tint": "var(--ch-dd)",
             "price": "$13.50",
-            "sold": "12",
+            "sold": "13.5%",
             "commission": "$38",
             "netEach": "$9.50",
             "margin": "74.0%"
@@ -186,9 +186,9 @@
             "channel": "Grubhub",
             "tint": "var(--ch-gh)",
             "price": "$14.00",
-            "sold": "4",
-            "commission": "no rate on file",
-            "netEach": "no rate on file",
+            "sold": "4.5%",
+            "commission": "fee not known",
+            "netEach": "fee not known",
             "margin": "76.5%"
           }
         ],
@@ -196,34 +196,34 @@
           {
             "key": "ubereats",
             "title": "Uber Eats",
-            "detail": "43 sold",
+            "detail": "48.3% of what sold",
             "value": "$12.90",
             "note": "each"
           },
           {
             "key": "house",
             "title": "In-house",
-            "detail": "30 sold",
+            "detail": "33.7% of what sold",
             "value": "$10.00",
             "note": "each"
           },
           {
             "key": "doordash",
             "title": "DoorDash",
-            "detail": "12 sold",
+            "detail": "13.5% of what sold",
             "value": "$13.50",
             "note": "each"
           },
           {
             "key": "grubhub",
             "title": "Grubhub",
-            "detail": "4 sold",
+            "detail": "4.5% of what sold",
             "value": "$14.00",
             "note": "each"
           }
         ],
-        "meta": "4 channels · by units",
-        "note": "The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about -4.3% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+        "meta": "most sold first",
+        "note": "App fees here use your agreed rate, not each order's own fee. Kept after food is before app fees."
       }
     },
     "behind": {
@@ -233,43 +233,43 @@
           {
             "key": "recipe",
             "title": "Smash Burger",
-            "detail": "Recipe · mapped to this item",
+            "detail": "Has a recipe",
             "mapped": true
           },
           {
             "key": "mod-Extra Cheese",
             "title": "Extra Cheese",
-            "detail": "Modifier · 36 sold · $1.00",
+            "detail": "Add-on · 36 sold · $1.00",
             "mapped": false
           },
           {
             "key": "mod-Bacon",
             "title": "Bacon",
-            "detail": "Modifier · 32 sold · $2.00",
+            "detail": "Add-on · 32 sold · $2.00",
             "mapped": true
           },
           {
             "key": "mod-No Onion",
             "title": "No Onion",
-            "detail": "Modifier · 28 sold · free",
+            "detail": "Add-on · 28 sold · free",
             "mapped": false
           },
           {
             "key": "mod-Pickles",
             "title": "Pickles",
-            "detail": "Modifier · 24 sold · free",
+            "detail": "Add-on · 24 sold · free",
             "mapped": true
           },
           {
             "key": "mod-Jalapeño",
             "title": "Jalapeño",
-            "detail": "Modifier · 20 sold · $0.50",
+            "detail": "Add-on · 20 sold · $0.50",
             "mapped": false
           },
           {
             "key": "mod-Avocado",
             "title": "Avocado",
-            "detail": "Modifier · 16 sold · $1.50",
+            "detail": "Add-on · 16 sold · $1.50",
             "mapped": false
           }
         ],
@@ -287,12 +287,12 @@
         ],
         "actions": [
           {
-            "label": "Back to the catalog",
+            "label": "Back to the full list",
             "href": "/dashboard/menu/catalog"
           }
         ],
         "unmappedModifiers": 4,
-        "meta": "recipe and 6 modifiers"
+        "meta": "6 add-ons"
       }
     }
   },
@@ -300,11 +300,11 @@
     "plain": {
       "status": "ready",
       "data": {
-        "sentence": "Sold 51. Each one keeps $2.11 after food, deals and app commission.",
+        "sentence": "Sold 51. You keep $2.11 on each one after food, deals and app fees.",
         "big": {
-          "label": "Kept per plate",
+          "label": "You keep on each one",
           "value": "$2.11",
-          "sub": "plate costs $0.39"
+          "sub": "it costs $0.39"
         },
         "bars": [
           {
@@ -313,13 +313,13 @@
             "tint": "var(--ch-house)",
             "value": "$2.11",
             "share": 1,
-            "sold": "51 sold"
+            "sold": "100.0% of what sold"
           }
         ],
         "statuses": [
           {
             "tone": "bad",
-            "text": "No recipe linked"
+            "text": "No recipe"
           }
         ],
         "recipe": null
@@ -329,7 +329,7 @@
       "status": "ready",
       "data": {
         "title": "Soda",
-        "sub": "Drinks · 1 channel",
+        "sub": "Drinks · sold in 1 place",
         "cells": [
           {
             "label": "Sold",
@@ -340,25 +340,25 @@
           {
             "label": "Charged",
             "value": "$128",
-            "delta": "before commission",
+            "delta": "before app fees",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Kept",
+            "label": "Left after app fees",
             "value": "$128",
-            "delta": "after commission",
+            "delta": "after app fees",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Plate cost",
+            "label": "Costs to make",
             "value": "$0.39",
-            "delta": "per unit sold",
+            "delta": "each",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "84.3%",
-            "delta": "after discounts, before the marketplace's share",
+            "delta": "after deals, before app fees",
             "deltaTone": "is-flat"
           }
         ],
@@ -370,9 +370,9 @@
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "84.3%",
-            "delta": "after discounts, before the marketplace's share",
+            "delta": "after deals, before app fees",
             "deltaTone": "is-flat"
           }
         ]
@@ -390,14 +390,14 @@
           ],
           "series": [
             {
-              "name": "Units",
+              "name": "Sold",
               "color": "var(--ink)",
               "data": [
                 51
               ]
             }
           ],
-          "alt": "Soda units sold"
+          "alt": "Soda sold by day"
         },
         "meta": "51 over 1 day"
       }
@@ -411,7 +411,7 @@
             "channel": "In-house",
             "tint": "var(--ch-house)",
             "price": "$2.50",
-            "sold": "51",
+            "sold": "100.0%",
             "commission": "$0",
             "netEach": "$2.50",
             "margin": "84.3%"
@@ -421,13 +421,13 @@
           {
             "key": "house",
             "title": "In-house",
-            "detail": "51 sold",
+            "detail": "100.0% of what sold",
             "value": "$2.50",
             "note": "each"
           }
         ],
-        "meta": "1 channel · by units",
-        "note": "This name sells only in-house, and only 2 of 4 names on this account sell on both the POS and a marketplace — so the marketplaces very likely carry the same food under another name. The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about 0.0% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+        "meta": "most sold first",
+        "note": "This name sells only in the restaurant. The apps may use another name for the same food. App fees here use your agreed rate, not each order's own fee. Kept after food is before app fees."
       }
     },
     "behind": {
@@ -437,7 +437,7 @@
           {
             "key": "recipe",
             "title": "Soda",
-            "detail": "No recipe is mapped to this item",
+            "detail": "No recipe yet",
             "mapped": false
           }
         ],
@@ -455,12 +455,12 @@
         ],
         "actions": [
           {
-            "label": "Back to the catalog",
+            "label": "Back to the full list",
             "href": "/dashboard/menu/catalog"
           }
         ],
         "unmappedModifiers": 0,
-        "meta": "the recipe · no modifiers sold with it"
+        "meta": "no add-ons sold with it"
       }
     }
   },
@@ -468,34 +468,34 @@
     "plain": {
       "status": "ready",
       "data": {
-        "sentence": "Sold 10. No recipe costs it yet, so what a plate keeps isn't counted.",
+        "sentence": "Sold 10. It has no recipe yet, so we can't say what it keeps.",
         "big": {
-          "label": "Kept per plate",
+          "label": "You keep on each one",
           "value": null,
-          "sub": "no plate cost"
+          "sub": "no food cost yet"
         },
         "bars": [
           {
             "key": "DoorDash",
             "channel": "DoorDash",
             "tint": "var(--ch-dd)",
-            "value": "not costed",
+            "value": "no food cost",
             "share": 0,
-            "sold": "7 sold"
+            "sold": "70.0% of what sold"
           },
           {
             "key": "Uber Eats",
             "channel": "Uber Eats",
             "tint": "var(--ch-ue)",
-            "value": "not costed",
+            "value": "no food cost",
             "share": 0,
-            "sold": "3 sold"
+            "sold": "30.0% of what sold"
           }
         ],
         "statuses": [
           {
             "tone": "bad",
-            "text": "No recipe linked"
+            "text": "No recipe"
           }
         ],
         "recipe": null
@@ -505,7 +505,7 @@
       "status": "ready",
       "data": {
         "title": "Shake",
-        "sub": "Uncategorized · 2 channels",
+        "sub": "Uncategorized · sold in 2 places",
         "cells": [
           {
             "label": "Sold",
@@ -516,25 +516,25 @@
           {
             "label": "Charged",
             "value": "$60",
-            "delta": "before commission",
+            "delta": "before app fees",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Kept",
+            "label": "Left after app fees",
             "value": "$44",
-            "delta": "after commission",
+            "delta": "after app fees",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Plate cost",
+            "label": "Costs to make",
             "value": "—",
-            "delta": "no recipe costed it",
+            "delta": "no recipe yet",
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "—",
-            "delta": "no costed sales",
+            "delta": "no food cost yet",
             "deltaTone": "is-flat"
           }
         ],
@@ -546,9 +546,9 @@
             "deltaTone": "is-flat"
           },
           {
-            "label": "Counter margin",
+            "label": "Kept after food",
             "value": "—",
-            "delta": "no costed sales",
+            "delta": "no food cost yet",
             "deltaTone": "is-flat"
           }
         ]
@@ -566,14 +566,14 @@
           ],
           "series": [
             {
-              "name": "Units",
+              "name": "Sold",
               "color": "var(--ink)",
               "data": [
                 10
               ]
             }
           ],
-          "alt": "Shake units sold"
+          "alt": "Shake sold by day"
         },
         "meta": "10 over 1 day"
       }
@@ -587,7 +587,7 @@
             "channel": "DoorDash",
             "tint": "var(--ch-dd)",
             "price": "$6.00",
-            "sold": "7",
+            "sold": "70.0%",
             "commission": "$11",
             "netEach": "$4.50",
             "margin": "—"
@@ -597,7 +597,7 @@
             "channel": "Uber Eats",
             "tint": "var(--ch-ue)",
             "price": "$6.00",
-            "sold": "3",
+            "sold": "30.0%",
             "commission": "$5",
             "netEach": "$4.20",
             "margin": "—"
@@ -607,20 +607,20 @@
           {
             "key": "doordash",
             "title": "DoorDash",
-            "detail": "7 sold",
+            "detail": "70.0% of what sold",
             "value": "$6.00",
             "note": "each"
           },
           {
             "key": "ubereats",
             "title": "Uber Eats",
-            "detail": "3 sold",
+            "detail": "30.0% of what sold",
             "value": "$6.00",
             "note": "each"
           }
         ],
-        "meta": "2 channels · by units",
-        "note": "This name sells only on the marketplaces. The in-house POS uses DIFFERENT names for the same food — only 2 of 4 names on this account sell on both — so the same item is very likely in the restaurant under another name, and no figure here includes it. The Sold column counts the ORDER feed; the figure above counts the POS's daily rollup, which every other menu page reads. The feed runs about 0.0% high on this item and does so on every item — cancelled orders do not account for it. No order in this window carries a recorded fee — the last that did is dated 22 Jul — so Commission and Net are priced at the store's CONTRACT rate, the same rule the P&L charges its Uber and DoorDash lines at. A channel with no rate on file reads \"no rate on file\" rather than zero, because a zero would say the marketplaces took nothing. Margin is against the PLATE cost, which does not vary by channel, so it is what the kitchen keeps before the marketplace's share."
+        "meta": "most sold first",
+        "note": "This name sells only on the apps. The restaurant's register uses another name for the same food, and that is not counted here. App fees here use your agreed rate, not each order's own fee. Kept after food is before app fees."
       }
     },
     "behind": {
@@ -630,7 +630,7 @@
           {
             "key": "recipe",
             "title": "Shake",
-            "detail": "No recipe is mapped to this item",
+            "detail": "No recipe yet",
             "mapped": false
           }
         ],
@@ -648,12 +648,12 @@
         ],
         "actions": [
           {
-            "label": "Back to the catalog",
+            "label": "Back to the full list",
             "href": "/dashboard/menu/catalog"
           }
         ],
         "unmappedModifiers": 0,
-        "meta": "the recipe · no modifiers sold with it"
+        "meta": "no add-ons sold with it"
       }
     }
   },

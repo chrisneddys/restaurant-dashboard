@@ -51,7 +51,8 @@ a.fr__row:active { transform: scale(var(--ct-press-row)) }
 .pu-also { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; color: var(--ink-3) }
 .pu-also a { color: var(--ink); font-weight: 600; text-underline-offset: 3px }
 .ct-phone .pu-also { display: none }
-.pm { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; align-items: center; font-variant-numeric: tabular-nums lining-nums }
+.pm { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 14px; align-items: center; font-variant-numeric: tabular-nums lining-nums }
+.pm__was small { display: block; color: var(--ink-3); font-size: inherit }
 .pm__was { color: var(--ink-2); white-space: nowrap }
 .pm__was b { color: var(--ink); font-weight: 650 }
 .pm__trk { background: none }

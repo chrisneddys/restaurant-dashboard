@@ -155,7 +155,7 @@ export function CounterPhoneAnalyticsClient({
                 {/* The legend is ON and direct labels are OFF: at 340px a label written
                     on a 20px band is a label nobody can read. That is the prototype's
                     own choice (`m.phoneChart`), not a reshaping done here. */}
-                <Section title="Channel mix" meta={(m) => m.subtitle} data={sections.mix} pending={pending}>
+                <Section title="Share of sales by channel" meta={(m) => m.subtitle} data={sections.mix} pending={pending}>
                   {(m) => (
                     <>
                       <Chart {...m.phoneChart} fmt={share} />

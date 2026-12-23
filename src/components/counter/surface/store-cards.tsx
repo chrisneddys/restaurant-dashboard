@@ -1,5 +1,6 @@
 "use client"
 
+import { stageWord } from "@/lib/counter/words"
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { Caret } from "./caret"
 import { Spark } from "./spark"
@@ -229,11 +230,7 @@ export function StoreCards({
  * happened, which `CARD_STAGE_FOR` in the Overview adapter had to unpick.
  */
 export function stageLabel(store: StoreCard): string {
-  if (store.kind === "pre_open") return "Pre-open"
-  // "Warming up" rather than the prototype's own "Fit-out 68%", because
-  // warming-up is a stage the model actually publishes and 68% is not a figure
-  // anything measures.
-  return store.stage === "warming_up" ? "Warming up" : "Trading"
+  return stageWord(store.kind === "pre_open" ? "pre_open" : store.stage === "warming_up" ? "warming_up" : "ready")
 }
 
 function Tag({ store }: { store: StoreCard }) {

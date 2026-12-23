@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { isFeeRow, tieOut, type TieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { count, money, plural, pluralWord, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money, plural, pluralWord, titleCase } from "@/lib/counter/format"
 import { comparisonRange, rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -11,7 +11,13 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { reasonLabel } from "@/lib/counter/invoice-reasons"
+import { reasonWords } from "@/lib/counter/invoice-reasons"
+import { BILL_ITEM_SELECT, billLineWords, billPrice, billQty, billReading, isBoxUnit, type BillItem } from "@/lib/counter/bill-line"
+import { loadPacks, type PackOf } from "@/lib/counter/adapters/shown-units"
+import { unitWord } from "@/lib/counter/bill-units"
+import { plainName } from "@/lib/counter/plain-names"
+import { boughtWords, priceWords } from "@/lib/counter/shown-unit"
+import { invoiceStanding } from "@/lib/counter/page-words"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { shortStoreName } from "@/lib/checks/names"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -180,6 +186,8 @@ export interface InvoiceReview {
 export interface ProductRow {
   key: string
   name: string
+  /** The ingredient's own name, which finds its photo. */
+  rawName: string
   vendor: string
   qty: string
   spend: string
@@ -196,7 +204,6 @@ export interface ProductRow {
 
 export interface InvoiceProducts {
   rows: ProductRow[]
-  phoneRows: MListRow[]
   meta: string
   note: string
 }
@@ -310,12 +317,17 @@ interface InvoicesInput {
 
 interface LoadedLine {
   id: string
+  lineNumber: number
   productName: string
   sku: string | null
   canonicalId: string | null
   canonicalName: string | null
+  item: BillItem | null
   quantity: number
   unit: string | null
+  packSize: number | null
+  unitSize: number | null
+  unitSizeUom: string | null
   unitPrice: number
   extendedPrice: number
 }
@@ -324,6 +336,8 @@ interface LoadedInvoice {
   id: string
   number: string
   vendor: string
+  /** As the bill prints it: conversions are looked up by it. */
+  rawVendor: string
   invoiceDate: Date | null
   /** The date printed on the document. Null on the invoices that print none. */
   dueDate: Date | null
@@ -356,6 +370,7 @@ interface InvoiceData {
   /** The window before the reader's, same length. Null when there is none. */
   prior: LoadedInvoice[] | null
   rangeLabelText: string
+  packOf: PackOf
   /** The reader's today, carried so `listOf` can judge a due date against it. */
   today: Date
   /** Every store on the account, whatever the reader's scope ("Different store"). */
@@ -392,6 +407,8 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
 
   const stores = await getScopedStores(accountId, storeId ?? null)
   const storeIds = stores.map((s) => s.id)
+  const packsP = loadPacks(accountId)
+  packsP.catch(() => {})
   const everyStore = storeId ? await getScopedStores(accountId, null) : stores
 
   const rows = storeIds.length === 0
@@ -415,12 +432,16 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
           lineItems: {
             select: {
               id: true,
+              lineNumber: true,
               productName: true,
               sku: true,
               canonicalIngredientId: true,
-              canonicalIngredient: { select: { name: true } },
+              canonicalIngredient: { select: BILL_ITEM_SELECT },
               quantity: true,
               unit: true,
+              packSize: true,
+              unitSize: true,
+              unitSizeUom: true,
               unitPrice: true,
               extendedPrice: true,
             },
@@ -429,7 +450,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
         orderBy: { invoiceDate: "desc" },
       })
 
-  const storeNames = new Map(stores.map((s) => [s.id, s.name ?? null]))
+  const storeNames = new Map(stores.map((s) => [s.id, s.name ? shortStoreName(s.name) : null]))
 
   const all: LoadedInvoice[] = rows.map((r) => ({
     id: r.id,
@@ -442,6 +463,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     // merges in one of those four and not the others is worse than one that
     // never merges at all.
     vendor: normalizeVendorName(r.vendorName),
+    rawVendor: r.vendorName,
     invoiceDate: r.invoiceDate,
     dueDate: r.dueDate,
     totalAmount: r.totalAmount,
@@ -452,12 +474,17 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     reviewReasons: reasonsOf(r.reviewReasons),
     lines: r.lineItems.map((l) => ({
       id: l.id,
+      lineNumber: l.lineNumber,
       productName: l.productName,
       sku: l.sku,
       canonicalId: l.canonicalIngredientId,
       canonicalName: l.canonicalIngredient?.name ?? null,
+      item: l.canonicalIngredient,
       quantity: l.quantity,
       unit: l.unit,
+      packSize: l.packSize,
+      unitSize: l.unitSize,
+      unitSizeUom: l.unitSizeUom,
       unitPrice: l.unitPrice,
       extendedPrice: l.extendedPrice,
     })),
@@ -482,6 +509,7 @@ async function loadInvoices(input: InvoicesInput): Promise<InvoiceData> {
     prior: priorRange ? within(all, priorRange) : null,
     rangeLabelText: rangeLabel(range, "custom"),
     today,
+    packOf: await packsP,
     accountStores: everyStore.map((s) => ({ id: s.id, name: s.name ?? s.id })),
   }
 }
@@ -786,13 +814,11 @@ function dueNoteOf(d: InvoiceData): string {
   const none = d.all.length - printed.length
 
   return (
-    `Due is the date the vendor printed on the document. Across all ` +
-    `${plural(d.all.length, "invoice")} this page holds — every date, not just this window — ` +
-    `${count(past)} ${pluralWord(past, "is", "are")} past the date it prints, ` +
-    `${count(soon)} ${pluralWord(soon, "falls", "fall")} inside the next ${DUE_SOON_DAYS} days, ` +
-    `and ${count(none)} ${pluralWord(none, "prints", "print")} no due date at all. ` +
-    `Payments are not tracked here, so a date in the past means the due date has passed, ` +
-    `not that the invoice is unpaid.`
+    `The due date is the one the vendor printed. Of all ${plural(d.all.length, "invoice")} here, ` +
+    `${count(past)} ${pluralWord(past, "is", "are")} past it, ` +
+    `${count(soon)} ${pluralWord(soon, "is", "are")} due in the next ${DUE_SOON_DAYS} days ` +
+    `and ${count(none)} ${pluralWord(none, "has", "have")} none. ` +
+    `Payments aren't tracked here, so past due does not mean unpaid.`
   )
 }
 
@@ -821,8 +847,7 @@ function spendOf(d: InvoiceData): InvoiceSpend {
     // day would draw seventeen empty columns and read as seventeen days with
     // no spend; a bar per DELIVERY day is what actually happened.
     note:
-      `One bar per delivery day — ${count(delivered)} in this range, not one per calendar day. ` +
-      `Invoices arrive with the truck, and the days between them are not days that cost nothing.`,
+      `One bar for each day a delivery came, ${count(delivered)} in these dates. Days with no delivery are left out.`,
   }
 }
 
@@ -844,12 +869,12 @@ function documentsOf(d: InvoiceData): InvoiceDocuments {
       {
         key: "unread",
         cells: {
-          held: { v: "Stored, not read", cls: "held is-none" },
+          held: { v: "On file, not read", cls: "held is-none" },
           n: count(unread.length),
           do:
             unread.length === 0
-              ? "Nothing to re-read"
-              : `Re-extract ${unread.map((i) => i.number).join(", ")}`,
+              ? "Nothing to read again"
+              : `Read again: ${unread.map((i) => i.number).join(", ")}`,
         },
       },
       {
@@ -857,28 +882,22 @@ function documentsOf(d: InvoiceData): InvoiceDocuments {
         cells: {
           held: { v: "No file", cls: "held is-none" },
           n: count(noFile),
-          do: noFile === 0 ? "Nothing to refetch" : "Refetch from the original email",
+          do: noFile === 0 ? "None missing" : "The PDF is in the original email",
         },
       },
     ],
-    meta: `${count(held.length)} of ${count(d.all.length)} have the file`,
+    meta: `${count(held.length)} of ${count(d.all.length)} have the PDF`,
     // The prototype's argument, kept; its subject, replaced. It was written
     // for an account where 3 of 34 predated object storage. Here the file is
     // held for every one of them, and the custody gap that IS real is the
     // invoice we hold and never read (measurement §6).
     lead:
-      `Invoices arrive as email attachments and the PDF goes straight into private object ` +
-      `storage — it is the only copy that proves what a line said, so every figure downstream ` +
-      `is checkable against it. ` +
       (noFile === 0
-        ? `Every one of these ${count(d.all.length)} has its file. The gap is one layer in: ` +
-          `${count(unread.length)} of them ` +
-          (unread.length === 1 ? "was" : "were") +
-          ` stored and never read into lines, so ` +
-          (unread.length === 1 ? "its" : "their") +
-          ` goods are in the total and in nothing else.`
-        : `${count(noFile)} of these ${count(d.all.length)} have no file: they were synced before ` +
-          `storage was switched on, and their extractions cannot be verified against anything.`),
+        ? `Every invoice here has its PDF. `
+        : `${plural(noFile, "invoice")} ${pluralWord(noFile, "has", "have")} no PDF, so ${pluralWord(noFile, "its", "their")} lines can't be checked. `) +
+      (unread.length === 0
+        ? `All of the PDFs were read.`
+        : `${count(unread.length)} ${pluralWord(unread.length, "was", "were")} never read into lines, so food cost is missing what ${pluralWord(unread.length, "it", "they")} bought.`),
     // ONE button, as the prototype draws it. It goes to the document that was
     // never read when there is one, because that is the only thing on this
     // panel a reader can act on; with nothing to re-read it goes to where the
@@ -1026,7 +1045,7 @@ function reviewOf(d: InvoiceData): InvoiceReview {
  */
 function deskOf(d: InvoiceData): InvoiceDesk {
   const where = (i: LoadedInvoice) =>
-    [i.storeName ? shortStoreName(i.storeName) : null, i.invoiceDate ? D(i.invoiceDate) : null]
+    [i.storeName, i.invoiceDate ? D(i.invoiceDate) : null]
       .filter(Boolean)
       .join(" · ") || "no store, no date"
 
@@ -1055,13 +1074,13 @@ function deskOf(d: InvoiceData): InvoiceDesk {
             ? "No lines were read from the PDF."
             : doubled
               ? "One return was read twice."
-              : `The lines are ${off} of the printed ${i.subtotal === null ? "total" : "subtotal"}.`,
+              : `The lines are ${off} of the bill's ${i.subtotal === null ? "total" : "subtotal"}.`,
         detail:
           i.lines.length === 0
-            ? `${money(printedOf(i), { cents: true })} of goods is in the invoice total and in nothing that costs a plate.`
+            ? `Food cost is missing ${money(printedOf(i), { cents: true })} of goods.`
             : `${plural(i.lines.length, "line")} ${pluralWord(i.lines.length, "comes", "come")} to ` +
-              `${money(goodsOf(i), { cents: true })} against a printed ${money(printedOf(i), { cents: true })}. ` +
-              `Delivery and tax rows are already left out.`,
+              `${money(goodsOf(i), { cents: true })}. The bill says ${money(printedOf(i), { cents: true })}. ` +
+              `Delivery and tax are already left out.`,
         total: money(i.totalAmount, { cents: true }),
         gap: off,
         act: "Open and fix",
@@ -1072,7 +1091,6 @@ function deskOf(d: InvoiceData): InvoiceDesk {
 
   for (const i of d.all.filter((x) => x.status === "REVIEW" && !brokenIds.has(x.id))) {
     const reason = i.reviewReasons[0]
-    const at = reason?.lines[0]
     // Held only because the address half-matched a store: that is a yes/no
     // question, so it is asked as one.
     const storeOnly =
@@ -1080,7 +1098,8 @@ function deskOf(d: InvoiceData): InvoiceDesk {
       i.storeName !== null &&
       i.reviewReasons.length > 0 &&
       i.reviewReasons.every((r) => r.kind === "low_match_confidence")
-    const store = storeOnly && i.storeName ? shortStoreName(i.storeName) : null
+    const store = storeOnly ? i.storeName : null
+    const said = reason ? reasonWords(reason, i.storeName) : null
     const goods = i.lines.filter((l) => !isFeeRow(l) && l.extendedPrice !== 0)
     ranked.push({
       weight: Math.abs(i.totalAmount) / 100,
@@ -1093,15 +1112,15 @@ function deskOf(d: InvoiceData): InvoiceDesk {
         where: where(i),
         reason: store
           ? `Is this ${store}?`
-          : reason
-            ? `${reasonLabel(reason.kind)}${at === undefined ? "" : ` (line ${at})`}.`
-            : "Held for review before the sync recorded why.",
+          : said
+            ? `${said.title}${said.title.endsWith("?") ? "" : "."}`
+            : "It was held before we kept the reason.",
         detail: store
-          ? `${goods.length > 0 ? `${goodsSummary(goods)}. ` : ""}The delivery address only partly matched ${store}, so it waited for you.`
-          : (reason?.message ??
+          ? `${goods.length > 0 ? `${goodsSummary(goods, i, d.packOf)}. ` : ""}${said!.body}`
+          : (said?.body ??
             (i.hasPdf
-              ? "It ties out and its PDF is on file. It needs a look, not a fix."
-              : "It ties out, but no PDF is on file. It needs a look, not a fix.")),
+              ? "The lines add up and the PDF is here. It needs a look, not a fix."
+              : "The lines add up, but there is no PDF. It needs a look, not a fix.")),
         total: money(i.totalAmount, { cents: true }),
         gap: null,
         act: "Check it",
@@ -1125,14 +1144,26 @@ function deskOf(d: InvoiceData): InvoiceDesk {
   }
 }
 
-/** "484.74 lb ground beef fine grnd 73/27 at $3.67" — the biggest line, said plainly. */
-function goodsSummary(lines: LoadedLine[]): string {
+/** One line as a person says it, unless the sync doubted that line's figures. */
+function wordsOf(l: LoadedLine, i: LoadedInvoice, packOf: PackOf) {
+  return billLineWords(l, readingOf(l, i), packFor(l, packOf))
+}
+
+const readingOf = (l: LoadedLine, i: LoadedInvoice) =>
+  i.reviewReasons.some((r) => r.lines.includes(l.lineNumber)) ? null : billReading(l, i.rawVendor, l.item)
+
+const packFor = (l: LoadedLine, packOf: PackOf) =>
+  l.canonicalId && l.canonicalName && l.item?.recipeUnit
+    ? packOf({ id: l.canonicalId, name: l.canonicalName, recipeUnit: l.item.recipeUnit })
+    : null
+
+/** "6 cases of ground beef at $295.00 a case and 2 more lines": the biggest line, said plainly. */
+function goodsSummary(lines: LoadedLine[], i: LoadedInvoice, packOf: PackOf): string {
   const top = [...lines].sort((a, b) => Math.abs(b.extendedPrice) - Math.abs(a.extendedPrice))[0]
-  const what = (top.canonicalName ?? top.productName).toLowerCase()
-  const qty = Number.isInteger(top.quantity) ? String(top.quantity) : top.quantity.toFixed(2)
-  const unit = top.unit ? ` ${top.unit.toLowerCase()}` : ""
+  const what = plainName(top.canonicalName ?? top.productName).toLowerCase()
+  const words = wordsOf(top, i, packOf)
   const rest = lines.length > 1 ? ` and ${plural(lines.length - 1, "more line")}` : ""
-  return `${qty}${unit} ${what} at ${money(top.unitPrice, { cents: true })}${rest}`
+  return `${words.qty}${/[a-z]$/i.test(words.qty) ? " of" : ""} ${what} at ${words.price}${rest}`
 }
 
 /* -- this week -------------------------------------------------------- */
@@ -1257,17 +1288,11 @@ function weekOf(d: InvoiceData): InvoiceWeek {
   }
 
   const statusOf = (i: LoadedInvoice): WeekRow["status"] => {
-    if (i.status === "REJECTED") return { tone: "off", label: "Set aside" }
-    if (openGap(i)) return { tone: "bad", label: "Doesn't add up" }
-    if (i.status === "REVIEW") {
-      const item = desk.items.find((x) => x.key === i.id)
-      return { tone: "warn", label: item?.confirmStore ? "Confirm store" : "Needs a look" }
-    }
+    const { tone, word } = invoiceStanding({ status: i.status, gap: openGap(i), isReturn: i.isReturn })
+    if (tone === "warn" && desk.items.find((x) => x.key === i.id)?.confirmStore) return { tone, label: "Confirm store" }
     const n = i.lines.filter(unlinkedLine).length
-    if (n > 0) return { tone: "warn", label: `Link ${plural(n, "line")}` }
-    if (!isChecked(i)) return { tone: "off", label: "Being read" }
-    if (i.isReturn) return { tone: "good", label: "Credit" }
-    return { tone: "good", label: "Checked" }
+    if (tone === "good" && n > 0) return { tone: "warn", label: `Link ${plural(n, "line")}` }
+    return { tone, label: word }
   }
 
   const noteOf = (i: LoadedInvoice) => {
@@ -1299,7 +1324,7 @@ function weekOf(d: InvoiceData): InvoiceWeek {
       href: `/dashboard/invoices/${i.id}`,
       vendor: i.vendor,
       note: noteOf(i),
-      store: i.storeName ? shortStoreName(i.storeName) : "No store",
+      store: i.storeName ?? "No store",
       total: money(i.totalAmount, { cents: true }),
       status: statusOf(i),
     })
@@ -1347,10 +1372,13 @@ function weekOf(d: InvoiceData): InvoiceWeek {
  */
 function productsOf(d: InvoiceData): InvoiceProducts {
   interface Agg {
-    name: string
+    rawName: string
     vendors: Set<string>
-    qty: number
-    unit: string | null
+    /** What the bills print, by unit word: case, 8, "CS". */
+    billed: Map<string, { n: number; code: string | null }>
+    /** The same in recipe units; null once one line can't be converted. */
+    converted: number | null
+    pack: ReturnType<PackOf> | null
     spend: number
     canonical: boolean
   }
@@ -1362,83 +1390,95 @@ function productsOf(d: InvoiceData): InvoiceProducts {
         if (isFeeRow(l)) continue
         const key = l.canonicalId ?? `raw:${l.productName}`
         const a = by.get(key) ?? {
-          name: l.canonicalName ?? l.productName,
+          rawName: l.canonicalName ?? l.productName,
           vendors: new Set<string>(),
-          qty: 0,
-          unit: l.unit,
+          billed: new Map<string, { n: number; code: string | null }>(),
+          converted: 0,
+          pack: packFor(l, d.packOf),
           spend: 0,
           canonical: l.canonicalId !== null,
         }
+        const unit = unitWord(l.unit)
+        const reading = readingOf(l, i)
         a.vendors.add(i.vendor)
-        a.qty += l.quantity
+        a.billed.set(unit, { n: (a.billed.get(unit)?.n ?? 0) + l.quantity, code: l.unit })
+        a.converted = a.converted === null || reading === null ? null : a.converted + reading.qty
         a.spend += l.extendedPrice
-        if (a.unit === null) a.unit = l.unit
         by.set(key, a)
       }
     }
     return by
   }
 
+  /**
+   * What an item's amounts are added in: the bill's one unit when that is a
+   * case or nothing better is known, else recipe units. Null when its bills
+   * mix units that can't be added.
+   */
+  const basisOf = (a: Agg): string | null => {
+    const only = a.billed.size === 1 ? [...a.billed.keys()][0] : null
+    if (only !== null && isBoxUnit(only)) return only
+    if (a.converted !== null && a.pack !== null) return "recipe"
+    return only
+  }
+  const amountIn = (a: Agg, basis: string | null): number | null =>
+    basis === null ? null : basis === "recipe" ? a.converted : a.billed.size === 1 ? (a.billed.get(basis)?.n ?? null) : null
+  const priceIn = (a: Agg, basis: string | null): number | null => {
+    const n = amountIn(a, basis)
+    return n !== null && n > 0 ? a.spend / n : null
+  }
+
   const now = build(d.inRange)
   const before = d.prior ? build(d.prior) : null
 
   const ranked = [...now.entries()].sort((a, b) => b[1].spend - a[1].spend)
-  const shown = ranked.slice(0, PRODUCT_ROWS)
 
-  const unitPrice = (a: Agg) => (a.qty > 0 ? a.spend / a.qty : null)
-
-  const built = shown.map(([key, a]) => {
-    const up = unitPrice(a)
-    const was = before ? before.get(key) : undefined
-    const wasUp = was ? unitPrice(was) : null
+  const built = ranked.slice(0, PRODUCT_ROWS).map(([key, a]) => {
+    const basis = basisOf(a)
+    const up = priceIn(a, basis)
+    const was = before?.get(key)
+    const wasUp = was ? priceIn(was, basis) : null
     const move = up !== null && wasUp !== null && wasUp !== 0 ? ((up - wasUp) / wasUp) * 100 : null
-    return { key, a, up, move }
+    const n = amountIn(a, basis)
+    const said =
+      n === null || basis === null
+        ? null
+        : basis === "recipe"
+          ? {
+              qty: boughtWords(n, a.pack!.unit, a.pack!.box),
+              price: up === null ? "" : priceWords(up, a.pack!.box && n >= a.pack!.box.per * 0.98 ? a.pack!.box : a.pack!.unit),
+            }
+          : { qty: billQty(Math.round(n), a.billed.get(basis)?.code ?? null), price: up === null ? "" : billPrice(up, basis) }
+    return { key, a, move, said }
   })
 
   const uncosted = [...now.values()].filter((a) => !a.canonical)
   const uncostedSpend = uncosted.reduce((t, a) => t + a.spend, 0)
 
   return {
-    rows: built.map((r) => ({
-      key: r.key,
-      name: titleCase(r.a.name),
-      vendor:
-        r.a.vendors.size === 1
-          ? [...r.a.vendors][0]
-          : plural(r.a.vendors.size, "vendor"),
-      qty: `${count(Math.round(r.a.qty))}${r.a.unit ? ` ${r.a.unit.toLowerCase()}` : ""}`,
-      spend: money(r.a.spend),
-      price: r.up === null ? "—" : `${unitCost(r.up)}${r.a.unit ? ` / ${r.a.unit.toLowerCase()}` : ""}`,
+    rows: built.map(({ key, a, move, said }) => ({
+      key,
+      name: plainName(a.rawName),
+      rawName: a.rawName,
+      vendor: a.vendors.size === 1 ? [...a.vendors][0] : plural(a.vendors.size, "vendor"),
+      qty: said?.qty ?? "",
+      spend: money(a.spend),
+      price: said?.price ?? "",
       moved:
-        r.move === null
-          ? "no prior"
-          : Math.abs(r.move) < 2
-            ? "flat"
-            : `${r.move > 0 ? "▲" : "▼"} ${Math.abs(r.move).toFixed(0)}%`,
-      movedTone:
-        r.move === null || Math.abs(r.move) < 2 ? null : r.move > 0 ? "warn" : "good",
+        move === null
+          ? "No earlier price"
+          : Math.abs(move) < 2
+            ? "Same price"
+            : `${move > 0 ? "▲" : "▼"} ${Math.abs(move).toFixed(0)}%`,
+      movedTone: move === null || Math.abs(move) < 2 ? null : move > 0 ? "warn" : "good",
     })),
-    phoneRows: built.slice(0, PHONE_ROWS).map((r) => ({
-      key: r.key,
-      title: titleCase(r.a.name),
-      detail:
-        r.up === null
-          ? [...r.a.vendors][0]
-          : `${unitCost(r.up)}${r.a.unit ? ` / ${r.a.unit.toLowerCase()}` : ""}`,
-      value: money(r.a.spend),
-      note: r.move === null ? undefined : `${r.move > 0 ? "▲" : "▼"} ${Math.abs(r.move).toFixed(0)}%`,
-      noteTone: r.move !== null && r.move > 0 ? "down" : "up",
-    })),
-    meta: `top products · ${d.rangeLabelText}`,
+    meta: `biggest first · ${d.rangeLabelText}`,
     note:
-      `Grouped on the costed ingredient, not on the name the supplier printed — ground beef ` +
-      `alone arrives under four spellings. ` +
+      `Each item is added up across every vendor and every name a bill gives it. ` +
       (uncosted.length === 0
-        ? `Every line in this range is costed.`
-        : `${plural(uncosted.length, "row")} worth ${money(uncostedSpend)} ` +
-          `${pluralWord(uncosted.length, "carries", "carry")} no costed ingredient ` +
-          `and are listed under the supplier's own name: can liners, gloves and paper, which are ` +
-          `real spend and not food cost.`),
+        ? `Every line in these dates is linked to an ingredient.`
+        : `${plural(uncosted.length, "item")} worth ${money(uncostedSpend)} ` +
+          `${pluralWord(uncosted.length, "is", "are")} not linked to an ingredient, so food cost is missing ${pluralWord(uncosted.length, "it", "them")}.`),
   }
 }
 

@@ -7,7 +7,7 @@ import { rowCantTellSay } from "@/lib/counter/inventory-home"
 import { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
 import { ButtonLink, ButtonRow, Status } from "@/components/counter/ui"
 import { FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
-import { plainUnits } from "../../../operations/stock-ui"
+import { plainUnits } from "@/lib/counter/bill-units"
 import { Breakdown } from "../../breakdown"
 
 /**

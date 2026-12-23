@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { CHECK_LABEL, type CheckKindName } from "@/lib/checks/time"
 import {
   checkDayHref,
@@ -122,9 +123,6 @@ const KIND_OF_LABEL = new Map(
   (Object.keys(CHECK_LABEL) as CheckKindName[]).map((k) => [CHECK_LABEL[k].en.toLowerCase(), k]),
 )
 
-/** "Chris N Eddy's - Glendale" → "Glendale". */
-const shortStore = (name: string) => name.split(/\s+[-–—]\s+/).pop() ?? name
-
 function storeOf(r: Rec, at: At, stores: readonly LinkStore[]): Pick<At, "storeId" | "storeName"> {
   const named = str(r.storeName) ?? str(r.store)
   const id = str(r.storeId)
@@ -133,7 +131,7 @@ function storeOf(r: Rec, at: At, stores: readonly LinkStore[]): Pick<At, "storeI
     return { storeId: id, storeName: known?.name ?? named }
   }
   if (named) {
-    const hit = stores.find((s) => s.name === named || shortStore(s.name) === shortStore(named))
+    const hit = stores.find((s) => s.name === named || shortStoreName(s.name) === shortStoreName(named))
     return hit ? { storeId: hit.id, storeName: hit.name } : { storeId: null, storeName: named }
   }
   return at
@@ -156,7 +154,7 @@ function dayOf(r: Rec): string | null {
  */
 function linksOfRow(r: Rec, at: At, today: string): AnswerLink[] {
   const out: AnswerLink[] = []
-  const where = at.storeName ? ` at ${shortStore(at.storeName)}` : ""
+  const where = at.storeName ? ` at ${shortStoreName(at.storeName)}` : ""
   const vendor = str(r.vendor) ?? str(r.vendorName)
   const number = str(r.invoiceNumber) ?? str(r.number)
   const id = str(r.id)

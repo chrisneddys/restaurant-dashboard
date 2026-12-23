@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /**
  * Each ingredient's vendor on the newest invoice that carried it, for one
@@ -31,7 +32,7 @@ export function loadLatestVendors(
     storeIds: [storeId],
     storeOf: (r) => r.storeId,
     load: (ids: string[]) => (ids.length === 1 ? readOne(accountId, ids[0]!) : readMany(accountId, ids)),
-  }).then((rows) => rows.map((r) => ({ canonicalIngredientId: r.canonicalIngredientId, vendorName: r.vendorName })))
+  }).then((rows) => rows.map((r) => ({ canonicalIngredientId: r.canonicalIngredientId, vendorName: normalizeVendorName(r.vendorName) })))
 }
 
 type VendorRow = { storeId: string; canonicalIngredientId: string; vendorName: string }

@@ -142,9 +142,9 @@ describe("StoreCards", () => {
       return [t.className, t.textContent]
     })
     expect(tags).toEqual([
-      ["mtag good", "Trading"],
-      ["mtag", "Pre-open"],
-      ["mtag", "Pre-open"],
+      ["mtag good", "Open"],
+      ["mtag", "Not open yet"],
+      ["mtag", "Not open yet"],
     ])
   })
 
@@ -231,7 +231,7 @@ describe("StoreCards", () => {
       <StoreCards stores={[{ ...HOLLYWOOD, stage: "warming_up" }]} />,
     )
     const tag = container.querySelector(".mtag")!
-    expect([tag.className, tag.textContent]).toEqual(["mtag warn", "Warming up"])
+    expect([tag.className, tag.textContent]).toEqual(["mtag warn", "Just opened"])
     expect(container.querySelector(".stcard .v")!.textContent).toBe("$25,879")
   })
 

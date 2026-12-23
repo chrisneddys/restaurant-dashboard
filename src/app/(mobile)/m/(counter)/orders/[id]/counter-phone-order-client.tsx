@@ -1,5 +1,7 @@
 "use client"
 
+import { AFTER_APP_FEES } from "@/lib/counter/orders-plain"
+import { FOOD_COST } from "@/lib/counter/words"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrderPlainView } from "@/app/dashboard/(counter)/orders/orders-plain-ui"
@@ -163,7 +165,7 @@ export function CounterPhoneOrderClient({
 
                 {/* `sec('What you keep', '', money(…))` — no meta in the prototype, and
                     none here. */}
-                <Section title="What you keep" data={sections.keep}>
+                <Section title="What is left" data={sections.keep}>
                   {(keep) => <MoneyLines rows={moneyRows(keep)} />}
                 </Section>
 
@@ -195,7 +197,7 @@ export function CounterPhoneOrderClient({
  * rendering a hole — and `.mstrip` is a two-track grid, so the layout survives
  * one cell as well as two.
  */
-const PHONE_LABELS = ["Ticket", "You keep"] as const
+const PHONE_LABELS = ["Ticket", AFTER_APP_FEES]
 
 function phoneCells(cells: StripCell[]): StripCell[] {
   return PHONE_LABELS.map((label) => cells.find((c) => c.label === label)).filter(
@@ -222,9 +224,8 @@ function phoneCells(cells: StripCell[]): StripCell[] {
  */
 const PHONE_KEEP_LABELS: Record<string, string> = {
   ticket: "Ticket",
-  commission: "Commission",
-  food: "Food cost",
-  contribution: "Contribution",
+  commission: "App fee",
+  food: FOOD_COST,
 }
 
 /** The one row the phone drops. See above. */
@@ -273,12 +274,12 @@ const NO_FIGURE = "—"
  * a tap that does nothing — the ported sheet's own comment above that rule.
  */
 function toListRow(l: OrderItemRow): MListRow {
-  const margin = l.uncosted ? "not costed" : l.margin === NO_FIGURE ? null : `${l.margin} margin`
+  const margin = l.uncosted ? "no food cost" : l.margin === NO_FIGURE ? null : `${l.margin} left after food`
 
   return {
     key: l.key,
     title: l.name,
-    detail: l.modifier ? (l.uncosted ? "modifier · no recipe" : "modifier") : l.qty,
+    detail: l.modifier ? (l.uncosted ? "add-on · no recipe" : "add-on") : l.qty,
     // What the channel charged for this line. Already formatted.
     value: l.price,
     ...(margin === null

@@ -85,6 +85,6 @@ describe("listInvoices", () => {
       row("a", null, 5, { lineItems: [{ productName: "House sauce", quantity: 10, unit: "CS", extendedPrice: 576.8 }] }),
     ])
     const out = await listInvoices.execute({ withItems: true, limit: 1 }, ctx)
-    expect(out.invoices[0]).toMatchObject({ date: null, items: [{ product: "House sauce", quantity: 10, unit: "CS", total: 576.8 }] })
+    expect(out.invoices[0]).toMatchObject({ date: null, items: [{ product: "House sauce", quantity: 10, unit: "case", total: 576.8 }] })
   })
 })

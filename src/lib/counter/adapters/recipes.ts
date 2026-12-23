@@ -327,17 +327,17 @@ function headlineOf(d: RecipeData): RecipeHeadline {
   const zeroCost = sellable.filter(costsNothing)
 
   const unconfirmedCell: FigureProps = {
-    label: "On unconfirmed recipes",
+    label: "Sold on recipes not checked",
     value: money(unconfirmedRevenue),
     delta: share === null ? d.rangeLabel : `${pct(share, { scaled: true })} of ${d.rangeLabel}`,
     deltaTone: unconfirmedRevenue > 0 ? "is-down" : "is-flat",
   }
   const zeroCell: FigureProps = {
-    label: "Plates costing nothing",
+    label: "Recipes with no cost",
     value: count(zeroCost.length),
     delta:
       zeroCost.length === 0
-        ? "every plate is costed"
+        ? "every recipe has a cost"
         : /*
            * NOT "at 100% margin". The catalogue below deliberately prints an
            * em dash in the margin column for exactly these plates, and its own
@@ -346,7 +346,7 @@ function headlineOf(d: RecipeData): RecipeHeadline {
            * placeholder. This cell was stating as fact the one number the table
            * four inches under it refuses to state.
            */
-          `${money(zeroCost.reduce((t, r) => t + r.revenue, 0))} sold with no cost behind it`,
+          `${money(zeroCost.reduce((t, r) => t + r.revenue, 0))} sold, food cost not counted`,
     deltaTone: zeroCost.length > 0 ? "is-down" : "is-flat",
   }
 
@@ -460,25 +460,19 @@ function catalogueOf(d: RecipeData): RecipeCatalogue {
            * `hasLines`.
            */
           state: zero
-            ? { v: r.lines === 0 ? "No lines" : "Nothing priced", cls: "hot" }
+            ? { v: r.lines === 0 ? "No ingredients" : "No prices", cls: "hot" }
             : r.confirmed
               ? "Confirmed"
-              : { v: "Unconfirmed", cls: "hot" },
+              : { v: "Not confirmed", cls: "hot" },
         },
       }
     }),
     categories: [...new Set(d.rows.map((r) => r.category).filter(Boolean))].sort(),
-    meta: `${count(sellable.length)} sellable · ${count(shown.length)} shown`,
+    meta: `${count(shown.length)} of ${count(sellable.length)} on the menu`,
     note:
-      `Sorted by what is wrong with it, then by what it sold. ` +
-      `Cost is what COGS booked per plate over ${d.rangeLabel}, and price is what a plate ` +
-      `collected after discounts; a plate that did not sell shows its recipe at today's prices, ` +
-      `marked "today", and no margin. ` +
-      `${count(priced)} of ${count(sellable.length)} carry an observed price over ${d.rangeLabel}; ` +
-      `the rest show an em-dash rather than a zero, because a plate nobody bought has no margin ` +
-      `rather than a margin of nothing. A plate with no lines shows one too: its $0.00 is an ` +
-      `override standing in for a cost nobody computed, and a margin against that is arithmetic ` +
-      `on a placeholder. No yield column: every recipe in this account yields 1.`,
+      `The ones that need fixing come first, then what sold most. Cost is what one cost to make when ` +
+      `it sold over ${d.rangeLabel}, and "today" marks one that did not sell. ` +
+      `${count(priced)} of ${count(sellable.length)} sold.`,
   }
 }
 
@@ -506,27 +500,18 @@ function workOf(d: RecipeData): RecipeWork {
       key: "zero-cost",
       tone: "bad",
       lead: count(zeroCost.length),
-      unit: zeroCost.length === 1 ? "plate" : "plates",
-      title: "Sold, and costing nothing",
+      unit: zeroCost.length === 1 ? "recipe" : "recipes",
+      title: "No food cost counted",
       body:
         (worst.lines === 0
-          ? `"${worst.name}" has no ingredient lines at all, so nothing was ever costed and its `
-          : `"${worst.name}" has ${count(worst.lines)} ingredient ` +
-            `${worst.lines === 1 ? "line" : "lines"} and not one of them could be priced, so its `) +
-        `recipe-level override stands in as the answer: ${unitCost(worst.cost ?? 0)} a serving. ` +
+          ? `"${worst.name}" has no ingredients yet, so we can't say what it keeps. `
+          : `None of the ${count(worst.lines)} ${worst.lines === 1 ? "ingredient" : "ingredients"} in "${worst.name}" has a price. `) +
+        ((worst.cost ?? 0) > 0 ? `We are using the ${unitCost(worst.cost ?? 0)} you typed in. ` : "") +
         (worst.soldQty > 0
-          ? `It sold ${count(worst.soldQty)} for ${money(worst.revenue)} over ${d.rangeLabel}, ` +
-            `against a cost nobody computed — which is why the margin column shows an em dash ` +
-            `rather than the 100% that arithmetic would give. `
+          ? `It sold ${count(worst.soldQty)} for ${money(worst.revenue)} over ${d.rangeLabel}. `
           : "") +
-        (worst.partialDays > 0
-          ? `The cost walk has flagged it as an understatement on ${count(worst.partialDays)} ` +
-            `separate days over ${d.rangeLabel} and no rule has ever surfaced it.`
-          : "") +
-        (zeroCost.length > 1
-          ? ` ${count(zeroCost.length - 1)} more ${zeroCost.length === 2 ? "plate reports" : "plates report"} a cost nobody computed.`
-          : ""),
-      act: "Give it lines",
+        (zeroCost.length > 1 ? `${count(zeroCost.length - 1)} more ${zeroCost.length === 2 ? "is" : "are"} the same.` : ""),
+      act: "Add its ingredients",
       href: `/dashboard/recipes/${worst.id}`,
     })
   }
@@ -543,25 +528,12 @@ function workOf(d: RecipeData): RecipeWork {
       tone: "warn",
       lead: count(unconfirmed.length),
       unit: "recipes",
-      title: "Costing real plates, unconfirmed",
+      title: "Selling, but nobody checked the recipe",
       body:
-        `${money(unconfirmedRevenue)} sold over ${d.rangeLabel} on recipes nobody has checked — ` +
-        `${biggest.map((r) => r.name).join(", ")} lead them, and ${money(unconfirmedCogs)} of ` +
-        `cost of goods over the same window comes off their lines. ` +
-        `These feed the COGS page, the menu margins and the P&L food line, so confirming is not ` +
-        `bookkeeping: it is whether those three are reading a quantity somebody stands behind. ` +
-        // CONFIRMING CHANGES NO NUMBER, and the product has never said so.
-        // `isConfirmed` is written by `confirmRecipe`, read by this page and
-        // the recipe's own header, and by nothing in the cost chain — the
-        // COGS materializer costs an unconfirmed recipe exactly as it costs a
-        // confirmed one. That is the right behaviour (gating COGS on a
-        // checkbox would take real cost OUT of the P&L and make food cost
-        // look better the less anybody had checked), but a control that
-        // silently changes nothing is worse than one that says what it is.
-        `Confirming does not change any of those figures: the cost is counted either way, and ` +
-        `the mark records that a person has read the lines. ` +
-        `None of them is AI-generated — every recipe in this account was typed by hand.`,
-      act: "Open the catalogue",
+        `${money(unconfirmedRevenue)} sold over ${d.rangeLabel} on recipes nobody has checked, with ` +
+        `${money(unconfirmedCogs)} of food cost. The biggest: ${biggest.map((r) => r.name).join(", ")}. ` +
+        `Confirming changes no figure. It says someone read the ingredients.`,
+      act: "See all recipes",
       href: "/dashboard/recipes",
     })
   }
@@ -602,28 +574,16 @@ function componentsOf(d: RecipeData): RecipeComponents {
         also:
           r.sellable && r.soldQty > 0
             ? { v: `sold ${count(r.soldQty)}`, cls: "hot" }
-            : "prep only",
+            : "not sold on its own",
       },
     })),
-    meta: `${count(used.length)} used inside others · ${count(shown.length)} shown`,
-    note: (() => {
-      const yieldNote =
-        `No yield column: every recipe in this account yields 1, so there is no batch to ` +
-        `divide a cost across.`
-      if (alsoSold.length === 0) return `Every component here is prep only. ${yieldNote}`
-      // Three names, then a count. The full list runs to nine here and takes
-      // five lines under a six-row table — a note longer than the thing it
-      // annotates is not a note.
-      const named = alsoSold.slice(0, 3).map((r) => r.name).join(", ")
-      const rest = alsoSold.length - 3
-      return (
-        `${alsoSold.length === 1 ? "One of these is" : `${count(alsoSold.length)} of these are`} ` +
-        `also sold on ${alsoSold.length === 1 ? "its" : "their"} own — ${named}` +
-        (rest > 0 ? ` and ${count(rest)} more` : "") +
-        ` — so ${alsoSold.length === 1 ? "it is" : "they are"} both a line inside other recipes ` +
-        `and a plate over ${d.rangeLabel}. ${yieldNote}`
-      )
-    })(),
+    meta: `${count(shown.length)} of ${count(used.length)}`,
+    note:
+      alsoSold.length === 0
+        ? `None of these is sold on its own.`
+        : `Also sold on ${alsoSold.length === 1 ? "its" : "their"} own over ${d.rangeLabel}: ` +
+          `${alsoSold.slice(0, 3).map((r) => r.name).join(", ")}` +
+          (alsoSold.length > 3 ? ` and ${count(alsoSold.length - 3)} more.` : "."),
   }
 }
 
@@ -645,7 +605,7 @@ export function plainOf(d: RecipeData): RecipesPlain {
   const unconfirmedSold = unconfirmed.filter((r) => r.soldQty > 0).length
   if (unconfirmedSold > 0) {
     parts.push(
-      `${count(unconfirmedSold)} that sold ${unconfirmedSold === 1 ? "isn't" : "aren't"} confirmed yet but ${isAre(unconfirmedSold)} costing real plates` +
+      `${count(unconfirmedSold)} that sold ${unconfirmedSold === 1 ? "isn't" : "aren't"} confirmed yet` +
         (unconfirmedRevenue > 0 ? `, ${money(unconfirmedRevenue)} of sales over ${d.rangeLabel}.` : "."),
     )
   } else if (unconfirmed.length > 0) {
@@ -653,7 +613,7 @@ export function plainOf(d: RecipeData): RecipesPlain {
   }
   if (zero.length > 0) {
     parts.push(
-      `${plural(zero.length, "recipe")} cost${zero.length === 1 ? "s" : ""} $0 because no line on ${zero.length === 1 ? "it" : "them"} has a price.`,
+      `${plural(zero.length, "recipe")} cost${zero.length === 1 ? "s" : ""} $0 because nothing in ${zero.length === 1 ? "it" : "them"} has a price.`,
     )
   }
 
@@ -661,8 +621,8 @@ export function plainOf(d: RecipeData): RecipesPlain {
   if (zero.length > 0) {
     needs.push({
       key: "zero",
-      what: `${plural(zero.length, "recipe")} cost${zero.length === 1 ? "s" : ""} $0, no line has a price`,
-      why: `"${zero[0].name}" leads them. Its food cost is not counted until a line is priced.`,
+      what: `${plural(zero.length, "recipe")} cost${zero.length === 1 ? "s" : ""} $0, nothing in ${zero.length === 1 ? "it" : "them"} has a price`,
+      why: `"${zero[0].name}" leads them. Its food cost is not counted until an ingredient has a price.`,
       act: "Fix",
       href: `/dashboard/recipes/${zero[0].id}`,
     })
@@ -671,7 +631,7 @@ export function plainOf(d: RecipeData): RecipesPlain {
     needs.push({
       key: "confirm",
       what: `${plural(unconfirmed.length, "recipe")} to confirm`,
-      why: `"${unconfirmed[0].name}" sells the most of them. Confirming changes no figure; it records that someone read the lines.`,
+      why: `"${unconfirmed[0].name}" sells the most of them. Confirming changes no figure. It says someone read the ingredients.`,
       act: "Confirm",
       href: `/dashboard/recipes/${unconfirmed[0].id}`,
     })
@@ -688,7 +648,7 @@ export function plainOf(d: RecipeData): RecipesPlain {
       sub:
         total - confirmed === 0
           ? "every recipe is confirmed"
-          : `${count(total - confirmed)} unconfirmed` + (unconfirmedRevenue > 0 ? ` · on ${money(unconfirmedRevenue)} of sales` : ""),
+          : `${count(total - confirmed)} not confirmed` + (unconfirmedRevenue > 0 ? ` · on ${money(unconfirmedRevenue)} of sales` : ""),
     },
     needs,
     rows: shown.map((r) => {
@@ -727,14 +687,14 @@ function recentOf(d: RecipeData): RecipeRecent {
         href: `/dashboard/recipes/${r.id}`,
         title: r.name,
         detail: zero
-          ? "no lines · costed at nothing"
-          : `${r.category} · ${r.confirmed ? "confirmed" : "unconfirmed"}`,
+          ? "no price, so no food cost is counted"
+          : `${r.category} · ${r.confirmed ? "confirmed" : "not confirmed"}`,
         value: zero ? "$0.00" : costCell(r),
-        note: margin === null ? "no sale in range" : `${pct(margin, { scaled: true })} margin`,
+        note: margin === null ? "not sold" : `you keep ${pct(margin, { scaled: true })}`,
         noteTone: zero ? "down" : "up",
       }
     }),
-    meta: `${count(sellable.length)} sellable`,
+    meta: `${count(sellable.length)} on the menu`,
   }
 }
 

@@ -8,7 +8,7 @@ import {
   type PriceMove,
 } from "@/lib/counter/price-move"
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
-import { moveInShownUnit } from "@/lib/counter/shown-unit"
+import { moveInShownUnit, priceChangeWords } from "@/lib/counter/shown-unit"
 import { counterToday } from "@/lib/counter/today"
 import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
 import type { AdjustmentTotals } from "@/lib/counter/waste-reasons"
@@ -30,7 +30,8 @@ import {
   type CogsWindow,
   type UnpostedInvoices,
 } from "@/lib/counter/cogs"
-import { count, delta, deltaSign, money, moneyCompact, pct, plural, points } from "@/lib/counter/format"
+import { count, delta, deltaSign, money, moneyCompact, pct, plural, points, unitCost } from "@/lib/counter/format"
+import { plainName } from "@/lib/counter/plain-names"
 import {
   COUNTER_WEEK_STARTS_ON,
   dayCount,
@@ -396,19 +397,14 @@ const DONUT_OTHER_COLOR = "var(--line-strong)"
  */
 const ON_PLAN_WITHIN_PTS = 0.05
 
-/** The grain a caption names. `Granularity` reads badly in a sentence. */
-const GRAIN_WORD: Record<Granularity, string> = {
-  daily: "daily",
-  weekly: "weekly",
-  monthly: "monthly",
+/** One step of the chart, in words. */
+const GRAIN_ONE: Record<Granularity, string> = {
+  daily: "day",
+  weekly: "week",
+  monthly: "month",
 }
 
 /* ── Small formatters ─────────────────────────────────────────────────── */
-
-/** "$2.80", or an em-dash. A price nobody measured is not a price of zero. */
-function priceText(v: number | null): string {
-  return v === null || !Number.isFinite(v) ? DASH : money(v, { cents: true })
-}
 
 /** "12 recipes" / "1 recipe" / an em-dash for an ingredient in none. */
 function recipeText(n: number): string {
@@ -574,8 +570,7 @@ function noCostRows(d: CogsData): boolean {
 /** The words every COGS section uses when an operational store simply has no rows. */
 // DailyCogsItem carries no line inside the range.
 const NO_COGS_OWED =
-  "No food cost for these dates yet. It shows once the day's sales are costed " +
-  "against your recipes."
+  "No food cost for these dates yet. It shows once the day's sales are in."
 
 /* ── The head block ───────────────────────────────────────────────────── */
 
@@ -600,70 +595,64 @@ function buildVerdict(
   const strong = (text: string) => body.push({ text, strong: true })
 
   strong(money(w.cost))
-  say(" of food and packaging against ")
+  say(" of food for ")
   strong(money(w.sales))
-  say(" of net sales — ")
+  say(" of sales. That is ")
   strong(pct(w.foodPct, { scaled: true }))
-  say(" food cost.")
+  say(" of sales.")
 
   let tone: Tone = "good"
-  let headline = "Inside the published plan"
+  let headline = "Under your target"
 
   if (w.plan === null) {
     tone = "warn"
-    headline = "No published plan"
+    headline = "No target set"
     say(
-      " No food-cost target is set for this selection, so the figure above is not compared " +
-        "with one. Either no store here has a COGS target, or the stores selected have different " +
-        "ones. Next step: set a COGS target on each store.",
+      " No target is set for these stores, or they have different ones. Set one on each store to compare.",
     )
   } else if (w.againstPlan === null) {
     tone = "warn"
-    headline = "Nothing to read against the plan"
+    headline = "No sales to compare"
     say(
-      ` The plan is ${pct(w.plan, { scaled: true })}, but this range carries no net sales, ` +
-        "so there is no percentage to compare with it.",
+      ` Your target is ${pct(w.plan, { scaled: true })}, but there are no sales in these dates.`,
     )
   } else if (Math.abs(w.againstPlan) < ON_PLAN_WITHIN_PTS) {
-    headline = "On the published plan"
-    say(` That is the published ${pct(w.plan, { scaled: true })} plan, to the point.`)
+    headline = "On your target"
+    say(` That is right on your ${pct(w.plan, { scaled: true })} target.`)
   } else {
     const under = w.againstPlan < 0
     const dollars = (Math.abs(w.againstPlan) / 100) * w.sales
     tone = under ? "good" : "warn"
-    headline = under ? "Inside the published plan" : "Over the published plan"
-    say(" The plan is ")
+    headline = under ? "Under your target" : "Over your target"
+    say(" Your target is ")
     strong(pct(w.plan, { scaled: true }))
-    say(`, so the range came in `)
-    strong(`${Math.abs(w.againstPlan).toFixed(1)} points ${under ? "inside" : "over"}`)
+    say(`, so you were `)
+    strong(`${Math.abs(w.againstPlan).toFixed(1)} points ${under ? "under" : "over"}`)
     say(
       under
-        ? ` it — about ${money(dollars)} of margin the plan did not expect to keep.`
-        : ` it — about ${money(dollars)} of margin the plan expected to keep and did not.`,
+        ? `. You kept about ${money(dollars)} more than planned.`
+        : `. That cost you about ${money(dollars)}.`,
     )
   }
 
   if (w.partialLines > 0) {
     say(
-      ` ${count(w.partialLines)} of the range's cost lines are marked partial — at least one ` +
-        "ingredient in the recipe walk could not be priced — so the cost above is an " +
-        "understatement, not an estimate that could go either way.",
+      ` A price was missing ${plural(w.partialLines, "time")}, so the real cost is higher.`,
     )
   }
   if (w.unmappedLines > 0) {
     say(
-      ` ${count(w.unmappedLines)} line${w.unmappedLines === 1 ? " carries" : "s carry"} no recipe ` +
-        "at all and costs nothing until one is mapped.",
+      ` A dish with no recipe showed up ${plural(w.unmappedLines, "time")}, and that food cost is not counted.`,
     )
   }
 
   if (invoices !== null && invoices.count > 0) {
     say(
       ` ${count(invoices.count)} ${invoiceWord(invoices.count)} worth ${money(invoices.total)} ` +
-        "are still in review, so the ingredient prices behind that cost have not seen them yet" +
+        `${invoices.count === 1 ? "is" : "are"} waiting for a check, so ${invoices.count === 1 ? "its" : "their"} prices are not in yet` +
         (invoices.oldest === null
           ? "."
-          : `, and the oldest of them is dated ${dateText(invoices.oldest)}.`),
+          : `. The oldest is from ${dateText(invoices.oldest)}.`),
     )
   }
 
@@ -697,33 +686,33 @@ function buildStrip(
       value: pct(w.foodPct, { scaled: true }),
       // Names the denominator out loud, beside the figure that carries it.
       // C-R1 exists because that denominator is not the obvious one.
-      delta: `${money(w.cost)} of ${money(w.sales)} net sales`,
+      delta: `${money(w.cost)} of ${money(w.sales)} sales`,
       deltaTone: "is-flat",
     },
   ]
 
   if (store) {
     cells.push({
-      label: "Cost of goods",
+      label: "Food cost in dollars",
       value: money(w.cost),
       delta:
         w.partialLines > 0
-          ? `${count(w.partialLines)} partial line${w.partialLines === 1 ? "" : "s"} — an understatement`
-          : "every costed line priced in full",
+          ? `a price was missing ${plural(w.partialLines, "time")}, so the real cost is higher`
+          : "every price known",
       deltaTone: w.partialLines > 0 ? "is-down" : "is-flat",
     })
   }
 
   cells.push({
-    label: "Against plan",
+    label: "Against your target",
     // The SIGN survives. `points()` prints "▼ 1.6 pts" for a range inside
     // plan and "▲ 1.6 pts" for one over it, and making that absolute would
     // make the two indistinguishable — the exact failure C-R2 is about.
     value: points(w.againstPlan),
     delta:
       w.plan === null
-        ? "no plan published on this selection"
-        : `plan ${pct(w.plan, { scaled: true })} · Store.targetCogsPct`,
+        ? "no target set"
+        : `your target is ${pct(w.plan, { scaled: true })}`,
     deltaTone: w.againstPlan !== null && w.againstPlan > ON_PLAN_WITHIN_PTS ? "is-down" : "is-flat",
   })
 
@@ -735,11 +724,11 @@ function buildStrip(
   if (waste !== null) {
     const elsewhere = waste.dollars.shrink + waste.dollars.return
     cells.push({
-      label: "Waste logged",
+      label: "Thrown out",
       value: money(waste.dollars.waste),
       delta:
         waste.entries.waste === 0
-          ? "nothing logged in this range"
+          ? "nothing logged"
           : `${count(waste.entries.waste)} ${waste.entries.waste === 1 ? "entry" : "entries"}` +
             (elsewhere > 0
               ? ` · theft ${money(waste.dollars.shrink)} · sent back ${money(waste.dollars.return)}`
@@ -752,9 +741,9 @@ function buildStrip(
   // printing a zero — no backlog and no answer are different sentences.
   if (invoices !== null) {
     cells.push({
-      label: "Unposted invoices",
+      label: "Invoices to check",
       value: money(invoices.total),
-      delta: `${count(invoices.count)} in review · the whole backlog, not this range`,
+      delta: `${count(invoices.count)} waiting, from any date`,
       deltaTone: invoices.count > 0 ? "is-down" : "is-flat",
     })
   }
@@ -774,7 +763,7 @@ function buildHeadline(input: {
     figure: {
       label: "Food cost",
       value: pct(w.foodPct, { scaled: true }),
-      detail: "of net sales · the P&L's own denominator",
+      detail: "of sales",
       detailTone: "is-flat",
     },
     verdict: buildVerdict(w, invoices),
@@ -787,21 +776,19 @@ function buildHeadline(input: {
       {
         label: "Food cost",
         value: pct(w.foodPct, { scaled: true }),
-        delta: "of net sales",
+        delta: "of sales",
         deltaTone: "is-flat",
       },
       {
-        label: "Against plan",
+        label: "Against your target",
         value: points(w.againstPlan),
-        delta: w.plan === null ? "no plan published" : `plan ${pct(w.plan, { scaled: true })}`,
+        delta: w.plan === null ? "no target set" : `your target is ${pct(w.plan, { scaled: true })}`,
         deltaTone:
           w.againstPlan !== null && w.againstPlan > ON_PLAN_WITHIN_PTS ? "is-down" : "is-flat",
       },
     ],
     note: store
-      ? "The group page answers for every store at once. This one answers for the store whose " +
-        "invoices and recipes you are about to change — its own cost, its own published plan, " +
-        "and the items losing the most margin on this floor and no other."
+      ? "This store only: its own food cost, its own target and its own dishes."
       : null,
   }
 }
@@ -921,16 +908,16 @@ function buildPlan(
     h: 162,
     labels: folded.labels,
     series,
-    ...(plan === null ? {} : { rule: { v: plan, label: "Plan" } }),
+    ...(plan === null ? {} : { rule: { v: plan, label: "Target" } }),
     notes: folded.labels.map((_, i) =>
       folded.sales[i] > 0
         ? `${money(folded.cost[i])} of ${money(folded.sales[i])}`
-        : `${money(folded.cost[i])} of cost · no sales`,
+        : `${money(folded.cost[i])} of food, no sales`,
     ),
     alt:
       plan === null
-        ? "Food cost as a share of net sales"
-        : "Food cost as a share of net sales, against the published plan",
+        ? "Food cost, part of sales"
+        : "Food cost, part of sales, against your target",
   }
 
   const readable = folded.pct
@@ -948,29 +935,25 @@ function buildPlan(
   let sentence: string
   if (readable.length === 0) {
     sentence =
-      "No bucket in this range carries any net sales, so no bucket has a food-cost " +
-      "percentage to draw."
+      "There are no sales in these dates, so there is no food cost to show."
   } else {
     const w = d.window
     const head =
       w.foodPct === null
-        ? "The range carries no net sales to divide by."
+        ? "There are no sales in these dates."
         : plan === null || w.againstPlan === null
-          ? `Food cost ran ${pct(w.foodPct, { scaled: true })} across the range, with no ` +
-            "published plan to read it against."
+          ? `Food cost was ${pct(w.foodPct, { scaled: true })} of sales. No target is set.`
           : Math.abs(w.againstPlan) < ON_PLAN_WITHIN_PTS
-            ? `Food cost ran ${pct(w.foodPct, { scaled: true })} across the range — the ` +
-              `published ${pct(plan, { scaled: true })} plan, to the point.`
-            : `Food cost ran ${pct(w.foodPct, { scaled: true })} across the range, ` +
-              `${Math.abs(w.againstPlan).toFixed(1)} points ` +
-              `${w.againstPlan < 0 ? "inside" : "over"} the published ` +
-              `${pct(plan, { scaled: true })} plan.`
+            ? `Food cost was ${pct(w.foodPct, { scaled: true })} of sales, right on your ${pct(plan, { scaled: true })} target.`
+            : `Food cost was ${pct(w.foodPct, { scaled: true })} of sales, ` +
+              `${Math.abs(w.againstPlan).toFixed(1)} points ${w.againstPlan < 0 ? "under" : "over"} ` +
+              `your ${pct(plan, { scaled: true })} target.`
 
     const spread =
       high === null || low === null || high.label === low.label
         ? ""
-        : ` The dearest ${GRAIN_WORD[granularity] === "daily" ? "day" : "bucket"} was ` +
-          `${high.label} at ${pct(high.v, { scaled: true })}; the cheapest ${low.label} at ` +
+        : ` The highest ${GRAIN_ONE[granularity]} was ` +
+          `${high.label} at ${pct(high.v, { scaled: true })}. The lowest was ${low.label} at ` +
           `${pct(low.v, { scaled: true })}.`
 
     const over =
@@ -979,8 +962,8 @@ function buildPlan(
       plan === null || readable.length === 0
         ? ""
         : over === 0
-          ? " Not one bucket finished above the plan."
-          : ` ${count(over)} of ${plural(readable.length, "bucket")} finished above it.`
+          ? ` No ${GRAIN_ONE[granularity]} was over your target.`
+          : ` ${count(over)} of ${plural(readable.length, GRAIN_ONE[granularity])} ${over === 1 ? "was" : "were"} over it.`
 
     sentence = `${head}${spread}${overClause}`
   }
@@ -1002,19 +985,11 @@ function buildPlan(
     meta:
       `${rangeLabel(range, "custom")} · ` +
       (readable.length < 2
-        ? "one reading"
-        : plural(readable.length, `${GRAIN_WORD[granularity]} bucket`)) +
-      " · recipe cost over net sales",
+        ? "one figure"
+        : plural(readable.length, GRAIN_ONE[granularity])),
     // C-R4, published to the reader rather than left as a silent gap.
     note:
-      "One line. The daily cost already IS the theoretical cost — recipes valued at " +
-      "invoice prices times units sold — so a second “theoretical” series would be the " +
-      "same number drawn twice. The only actual available is purchasing, and purchasing is not " +
-      "consumption without an inventory bridge: measured month by month the two swing from 37% " +
-      "under to 38% over inside six months, which is invoice cadence and not waste, and " +
-      "StockCount holds four rows in the whole table. Drawn as a second line it would invite " +
-      "reading a heavy invoice month as a leak and a light one as a saving, when neither " +
-      "happened.",
+      "This is what the recipes say the food should cost at invoice prices. It is not what you bought.",
   }
 }
 
@@ -1082,9 +1057,9 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
 
   const view: MovedRow[] = shown.map(({ row, now, then, change }) => ({
     key: row.id,
-    ingredient: row.name,
-    then: priceText(then),
-    now: priceText(now),
+    ingredient: plainName(row.name),
+    then: unitCost(then),
+    now: `${unitCost(now)} a ${row.recipeUnit}`,
     change: delta(change, { scaled: true }),
     // A cost page reads a price RISE as bad news and a fall as good news.
     // `delta` already picked the arrow; this only picks what it means — and
@@ -1096,8 +1071,8 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
 
   const phoneRows: MListRow[] = shown.slice(0, PHONE_ROWS).map(({ row, now, then, change }) => ({
     key: row.id,
-    title: row.name,
-    detail: `${priceText(then)} → ${priceText(now)}`,
+    title: plainName(row.name),
+    detail: priceChangeWords(then, now, row.recipeUnit),
     value: delta(change, { scaled: true }),
     note: recipeText(row.recipes),
     noteTone: toneOfMove(change) === "bad" ? "down" : undefined,
@@ -1108,12 +1083,12 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
 
   const sentence =
     top === null
-      ? `No ingredient carries ${count(MIN_READINGS)} priced invoices in ${count(HISTORY_DAYS)} days, so nothing has a movement to report.`
-      : `${top.row.name} moved most: ${priceText(top.then)} to ${priceText(top.now)}, ` +
-        `${delta(top.change, { scaled: true })} against its ${count(HISTORY_DAYS)}-day median` +
+      ? `No ingredient has ${count(MIN_READINGS)} invoice prices in ${count(HISTORY_DAYS)} days yet, so there is nothing to compare.`
+      : `${plainName(top.row.name)} moved most, from ${priceChangeWords(top.then, top.now, top.row.recipeUnit)} ` +
+        `(${delta(top.change, { scaled: true })})` +
         (top.row.recipes > 0
           ? `, and it is in ${recipeText(top.row.recipes)}.`
-          : ", and no recipe carries it yet.") +
+          : ", and it is in no recipe yet.") +
         /*
          * "Of the 30 that moved, 5 got dearer" — NOT "5 of 30 moved
          * ingredients got dearer".
@@ -1126,7 +1101,7 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
          * wrong conclusion. Rewritten so the shapes cannot be confused even
          * when the figures collide.
          */
-        ` Of the ${count(all.length)} that moved, ${count(risers)} got dearer.`
+        ` Of the ${count(all.length)} that moved, ${count(risers)} went up.`
 
   return {
     rows: view,
@@ -1136,17 +1111,10 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
       // "5 of 30 shown", not "5 of 30 moved" — the card is titled "What moved"
       // already, and the word was doing double duty against the sentence
       // below. See there.
-      `${count(shown.length)} of ${count(all.length)} shown · vs ${count(HISTORY_DAYS)}-day median · ` +
-      "normalized price per recipe unit",
+      `${count(shown.length)} of ${count(all.length)} shown`,
     note:
-      `A movement compares the latest normalized invoice price — spike-guarded the way booked ` +
-      `costs are — against the median of that ingredient's own priced invoices over the last ` +
-      `${count(HISTORY_DAYS)} days, per recipe unit, so two vendors quoting the same ` +
-      `ingredient in different pack sizes are compared on the same basis. It is the same ` +
-      `figure the Ingredients and Prices pages print, and it does NOT follow the date control ` +
-      `above: an ingredient price moves on invoice cadence, not on the range a reader happens ` +
-      `to be looking at. Ingredients with fewer than ${count(MIN_READINGS)} priced invoices ` +
-      `carry no movement and are not listed at all.`,
+      `Compared with the usual price over the last ${count(HISTORY_DAYS)} days. It does not follow the dates above. ` +
+      `Ingredients with fewer than ${count(MIN_READINGS)} invoice prices are left out.`,
   }
 }
 
@@ -1195,18 +1163,15 @@ function buildCategories(w: CogsWindow): CategoriesSection {
     center: moneyCompact(w.cost),
     sentence:
       top === null
-        ? "No cost line in this range carries a category."
-        : `${top.category} is the biggest single line at ${money(top.cost)}, ` +
-          `${pct(top.share, { scaled: true })} of the range's cost.` +
+        ? "Nothing sold in these dates has a category."
+        : `${top.category} is the biggest, at ${money(top.cost)}, ` +
+          `${pct(top.share, { scaled: true })} of food cost.` +
           (rest.length > 0
-            ? ` The remaining ${count(rest.length)} categories are ${money(restCost)} between them.`
+            ? ` The remaining ${count(rest.length)} categories are ${money(restCost)} together.`
             : ""),
     meta: `${count(w.categories.length)} menu categories · ${money(w.cost)}`,
     note:
-      "These are MENU categories — the category each sold item carries — not ingredient " +
-      "categories. Proteins, produce and packaging spend is a different question, answered from " +
-      "the invoice line to the canonical ingredient rather than from what was sold, and it is " +
-      "not what this ring shows. Shares are of the range's own cost and sum to 100.",
+      "These are the groups on your menu, not what kind of ingredient it was.",
   }
 }
 
@@ -1255,15 +1220,10 @@ function buildItems(items: CogsItem[], plan: number): ItemsSection {
     rows,
     phoneRows,
     meta:
-      `${count(shown.length)} of ${count(ranked.length)} items over the ` +
-      `${pct(plan, { scaled: true })} plan · ${money(lostTotal)} between them`,
+      `${count(shown.length)} of ${count(ranked.length)} dishes over your ` +
+      `${pct(plan, { scaled: true })} target · ${money(lostTotal)} together`,
     note:
-      "An item's percentage is its own booked cost over what it collected after discounts, because there is no " +
-      "statement-level net sales for one item to divide by. That is a different denominator " +
-      "from the headline's, which is the statement's net sales for the whole store — so these " +
-      "rows do not sum to the figure above, and are not meant to. “Lost” is the points " +
-      "over plan applied to that item's own revenue: what the overshoot cost, not what the item " +
-      "is worth.",
+      "Food % is what the dish cost to make out of what it sold for after deals. Lost is what being over your target cost you.",
   }
 }
 
@@ -1306,7 +1266,7 @@ function buildWorst(items: CogsItem[], plan: number | null): WorstSection {
       title: i.itemName,
       detail: `${count(Math.round(i.units))} sold`,
       value: pct(i.foodPct, { scaled: true }),
-      note: lost === null ? "inside plan" : `${money(lost)} lost`,
+      note: lost === null ? "under target" : `${money(lost)} lost`,
       noteTone: lost === null ? undefined : "down",
     }
   })
@@ -1317,18 +1277,15 @@ function buildWorst(items: CogsItem[], plan: number | null): WorstSection {
     rows,
     phoneRows,
     meta:
-      `${count(shown.length)} of ${count(ranked.length)} costed items · ` +
+      `${count(shown.length)} of ${count(ranked.length)} dishes · ` +
       (plan === null
-        ? "no published plan to rank against"
-        : `${count(overCount)} over the ${pct(plan, { scaled: true })} plan`),
+        ? "no target set"
+        : `${count(overCount)} over your ${pct(plan, { scaled: true })} target`),
     note:
-      "Ranked by each item's own food cost — its booked cost over what it collected after discounts — which is a " +
-      "different denominator from the headline's net sales and does not roll up into it. " +
+      "Highest food cost first: what the dish cost to make out of what it sold for after deals. " +
       (plan === null
-        ? "No plan is published for this store, so no row carries a loss figure."
-        : "“Lost” is the points over the store's own published plan applied to that " +
-          "item's revenue; an item inside plan carries an em-dash rather than a zero, because " +
-          "it did not lose nothing measurable — it did not lose."),
+        ? "No target is set for this store, so there is no Lost figure."
+        : "Lost is what being over your target cost you. A dash means it was not over."),
   }
 }
 
@@ -1500,7 +1457,7 @@ function plainSection(
       moves:
         moves === null
           ? null
-          : movedRows(moves).map(({ row, now, then, change }) => ({ key: row.id, name: row.name, then, now, change })),
+          : movedRows(moves).map(({ row, now, then, change }) => ({ key: row.id, name: plainName(row.name), one: row.recipeUnit, then, now, change })),
     }),
   )
 }
@@ -1521,7 +1478,7 @@ function movedSection(
   return mapReadyTo(sd, (moves) =>
     movedRows(moves).length === 0
       ? notComputed<MovedSection>(
-          `Not enough price history yet. No recipe ingredient has ${count(MIN_READINGS)} ` +
+          `Not enough price history yet. No ingredient in a recipe has ${count(MIN_READINGS)} ` +
             `invoice prices in the last ${count(HISTORY_DAYS)} days to compare against.`,
         )
       : ready(buildMoved(moves)),
@@ -1575,7 +1532,7 @@ export function getCogsSectionPromises(
         mapReadyTo(cogsSd, (d) =>
           d.window.categories.length === 0
             ? notComputed<CategoriesSection>(
-                "None of the items sold in this range has a menu category, so the cost " +
+                "None of the dishes sold in these dates has a menu category, so the cost " +
                   "can't be split by category.",
               )
             : ready(buildCategories(d.window)),
@@ -1591,7 +1548,7 @@ export function getCogsSectionPromises(
           if (plan === null) {
             return notComputed<ItemsSection>(
               // No published plan; ranking against an invented one would be the page grading itself.
-              "Set a food-cost target in store settings to rank items against it. With several stores picked, they need the same target, or pick one store.",
+              "Set a food cost target in store settings to see which dishes are over it. With several stores picked, they need the same target, or pick one store.",
             )
           }
           if (d.items.length === 0) return notComputed<ItemsSection>(NO_COGS_OWED)
@@ -1655,7 +1612,7 @@ export function getStoreCogsSectionPromises(
         mapReadyTo(cogsSd, (d) =>
           d.items.every((i) => i.foodPct === null)
             ? notComputed<WorstSection>(
-                "No item in this range has both a recipe cost and sales, so there is nothing " +
+                "No dish sold in these dates has a food cost, so there is nothing " +
                   "to rank.",
               )
             : ready(buildWorst(d.items, d.window.plan)),

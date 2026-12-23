@@ -29,8 +29,8 @@ export function RecipesToppingsView({ t }: { t: RecipeToppings }) {
   const href = useSurfaceHref()
   const [all, setAll] = useState(false)
   const columns: RowsColumn<Row>[] = [
-    { key: "name", label: "Topping", slot: "title", render: (r) => <Link href={href(r.href)}>{r.name}</Link> },
-    { key: "detail", label: "Rung", slot: "detail", render: (r) => r.detail },
+    { key: "name", label: "Add-on", slot: "title", render: (r) => <Link href={href(r.href)}>{r.name}</Link> },
+    { key: "detail", label: "Sold", slot: "detail", render: (r) => r.detail },
     {
       key: "each",
       label: "Each",
@@ -38,12 +38,12 @@ export function RecipesToppingsView({ t }: { t: RecipeToppings }) {
       align: "end",
       render: (r) => (r.tone === "bad" ? <Status tone="bad">{r.each}</Status> : r.each),
     },
-    { key: "total", label: "Over the range", slot: "status", align: "end", render: (r) => r.total },
+    { key: "total", label: "In all", slot: "status", align: "end", render: (r) => r.total },
   ]
   const shown = all ? t.rows : t.rows.slice(0, ROWS_FIRST)
   return (
     <div className="cu-stack">
-      <Card label="Toppings in a sentence">
+      <Card label="Add-ons in a sentence">
         <Answer>{t.sentence}</Answer>
         <BigNumbers>
           <BigNumber label={t.big.label} value={t.big.value} sub={t.big.sub} />
@@ -51,7 +51,7 @@ export function RecipesToppingsView({ t }: { t: RecipeToppings }) {
       </Card>
       {t.unpriced > 0 ? (
         <Statuses>
-          <Status tone="bad">{`${t.unpriced} rung ${t.unpriced === 1 ? "topping is" : "toppings are"} missing a price`}</Status>
+          <Status tone="bad">{`${t.unpriced} ${t.unpriced === 1 ? "add-on has" : "add-ons have"} no price`}</Status>
         </Statuses>
       ) : null}
       {t.rows.length > 0 ? (

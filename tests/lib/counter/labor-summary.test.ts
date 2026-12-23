@@ -52,7 +52,7 @@ describe("buildLaborSummary", () => {
       roles: [],
       storeShares: [],
     })
-    expect(s.days[0]).toMatchObject({ dow: "Mon", date: "Nov 9", share: "32.0%", missing: false, detail: "$2,050 on $6,400 · 112 h" })
+    expect(s.days[0]).toMatchObject({ dow: "Mon", date: "Nov 9", share: "32.0%", missing: false, detail: "$2,050 on $6,400 · 112 hours" })
     expect(s.days[0].fill).toBeGreaterThan(s.dayMark as number)
     expect(s.dayMarkLabel).toBe("the range, 28.0%")
     expect(s.dayNote).toContain("No labor target is on file")
@@ -144,7 +144,7 @@ describe("buildLaborSummary", () => {
       storeShares: [],
     })
     expect(s.days[0].share).toBe("30.0%")
-    expect(s.days[0].detail).toBe("$1,800 on $6,000 · 100 h · 1 store missing")
+    expect(s.days[0].detail).toBe("$1,800 on $6,000 · 100 hours · 1 store missing")
   })
 
   it("marks days Harri has not settled and shows only the last days of a long range", () => {
@@ -183,7 +183,7 @@ describe("buildLaborSummary", () => {
       storeShares: [],
     })
     expect(s.roles.map((r) => r.label)).toEqual(["Line cook", "Cashier"])
-    expect(s.roles[0]).toMatchObject({ fill: 100, cost: "$7,380", detail: "410 h · 61.8%" })
+    expect(s.roles[0]).toMatchObject({ fill: 100, cost: "$7,380", detail: "410 hours · 61.8%" })
     expect(s.rolesNote).toContain("Overtime paid: $378")
   })
 })
@@ -253,7 +253,7 @@ describe("compareLaborWeeks", () => {
       ["sales", "$55,800", "$52,000", "▲ $3,800", "up"],
       ["cost", "$15,610", "$14,000", "▲ $1,610", "flat"],
       ["share", "28.0%", "26.9%", "▲ 1.1 pts", "down"],
-      ["hours", "850 h", "800 h", "▲ 50 h", "flat"],
+      ["hours", "850 hours", "800 hours", "▲ 50 hours", "flat"],
       ["splh", "$65.65", "$65.00", "▲ $0.65", "up"],
     ])
   })

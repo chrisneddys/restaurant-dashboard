@@ -16,9 +16,9 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
 import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
-import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct, type StatusTone } from "@/components/counter/ui"
+import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
-import { plainUnits } from "../../operations/stock-ui"
+import { invoiceStanding } from "@/lib/counter/page-words"
 
 /**
  * One invoice, laid out the way Store checks lays out a check: the verdict
@@ -37,31 +37,23 @@ type CounterInvoiceSections = SectionSources<InvoiceSections>
 
 const LINE_COLUMNS: Column[] = [
   { key: "n", label: "#", numeric: true },
-  { key: "product", label: "As printed" },
-  { key: "qty", label: "Qty", numeric: true },
-  { key: "price", label: "Unit", numeric: true },
-  { key: "ext", label: "Extended", numeric: true },
-  { key: "matched", label: "Goes to ingredient" },
+  { key: "product", label: "On the bill" },
+  { key: "qty", label: "Amount", numeric: true },
+  { key: "price", label: "Price", numeric: true },
+  { key: "ext", label: "Total", numeric: true },
+  { key: "matched", label: "Ingredient" },
 ]
 
 const ASK_SUGGESTIONS = [
-  "Why is this invoice in review?",
-  "Which lines match nothing in the catalogue?",
-  "Does this invoice tie out?",
+  "Why does this invoice need a look?",
+  "Which lines are not linked to an ingredient?",
+  "Does this invoice add up?",
 ]
 
 const CHECK_GLYPH: Record<InvoiceCheck["tone"], InvoiceGlyphKind> = {
   good: "ok",
   bad: "miss",
   warn: "open",
-}
-
-const STATUS_PILL: Record<string, { word: string; tone: StatusTone }> = {
-  REVIEW: { word: "In review", tone: "warn" },
-  APPROVED: { word: "Approved", tone: "good" },
-  MATCHED: { word: "Matched", tone: "good" },
-  REJECTED: { word: "Rejected", tone: "off" },
-  PENDING: { word: "No store matched", tone: "warn" },
 }
 
 /**
@@ -120,9 +112,9 @@ const STATUS_PILL: Record<string, { word: string; tone: StatusTone }> = {
  */
 /** What a decided button says for a moment after it saved. */
 const DONE_WORDS: Record<"APPROVED" | "REJECTED" | "REVIEW", string> = {
-  APPROVED: "Approved and posted",
-  REJECTED: "Rejected",
-  REVIEW: "Back in review",
+  APPROVED: "Checked",
+  REJECTED: "Set aside",
+  REVIEW: "Needs a look again",
 }
 
 function ReviewDecision({
@@ -151,18 +143,18 @@ function ReviewDecision({
   /** The affirmative move available from where this invoice stands. */
   const primary =
     status === "APPROVED"
-      ? { label: "Reopen the review", to: "REVIEW" as const, gated: false }
-      : { label: "Approve and post", to: "APPROVED" as const, gated: true }
+      ? { label: "Open it again", to: "REVIEW" as const, gated: false }
+      : { label: "Approve", to: "APPROVED" as const, gated: true }
 
   /** Its opposite — never the same target as the primary. */
   const quiet =
     status === "REJECTED"
-      ? { label: "Reopen the review", to: "REVIEW" as const }
+      ? { label: "Open it again", to: "REVIEW" as const }
       : status === "REVIEW" || status === "APPROVED"
-        ? { label: "Reject", to: "REJECTED" as const }
+        ? { label: "Set aside", to: "REJECTED" as const }
         : // PENDING / MATCHED: nothing has asked for a verdict, but an owner
           // who distrusts the document can still put it in the queue.
-          { label: "Send to review", to: "REVIEW" as const }
+          { label: "Mark as needs a look", to: "REVIEW" as const }
 
   const blocked = primary.gated && !reconciles
 
@@ -204,15 +196,14 @@ function ReviewDecision({
       {error ? (
         <Note tight>
           {error === "forbidden"
-            ? "This account cannot change an invoice's status."
-            : `The decision did not save (${error}).`}
+            ? "This account can't change an invoice."
+            : "That didn't save. Try again."}
         </Note>
       ) : blocked ? (
         <Note tight>
-          Approve unlocks when the gap is under a dollar. These lines do not sum to the
-          total the document prints, so posting them would put a figure into
-          COGS that the invoice itself contradicts. Reject it, or record it as a
-          credit, if that is what it is.
+          You can approve this once the difference is under a dollar. Until then its lines
+          don&apos;t match the bill. If the bill itself is wrong, set it aside or record it as a
+          credit.
         </Note>
       ) : null}
     </>
@@ -238,7 +229,7 @@ export function CounterInvoiceClient({
   return (
     <>
 
-      <PageHead title={`${vendor} · ${title}`} sub="One invoice, checked against its own PDF" />
+      <PageHead title={`${vendor} · ${title}`} sub="One invoice, checked against its PDF" />
 
       <PageTabs
         label="Invoice views"
@@ -284,7 +275,7 @@ export function CounterInvoiceClient({
                     meta={(r) => r.meta}
                     data={sections.reasons}
                     pending={pending}
-                    askAbout="why is this invoice in review"
+                    askAbout="why does this invoice need a look"
                   >
                     {(r) => (
                       <>
@@ -317,12 +308,12 @@ export function CounterInvoiceClient({
                   meta={(l) => l.meta}
                   data={sections.lines}
                   pending={pending}
-                  askAbout="which lines match nothing in the catalogue"
+                  askAbout="which lines are not linked to an ingredient"
                 >
                   {(l) => (
                     <>
                       <div className="stk-printed">
-                        <Table columns={LINE_COLUMNS} rows={l.rows.map(plainQty)} />
+                        <Table columns={LINE_COLUMNS} rows={l.rows.map(withBillNotes)} />
                       </div>
                       <div className="stk-under">
                         <MoneyLines rows={l.money} />
@@ -343,15 +334,11 @@ export function CounterInvoiceClient({
                   {(p) => (
                     <div className="iv-panels">
                       <div>
-                        <b className="stk-cap">Arrival</b>
+                        <b className="stk-cap">How it came</b>
                         <Kv rows={p.arrival.rows} />
                       </div>
                       <div>
-                        <b className="stk-cap">What we store · {p.storage.meta}</b>
-                        <Kv rows={p.storage.rows} />
-                      </div>
-                      <div>
-                        <b className="stk-cap">Matching · {p.matching.meta}</b>
+                        <b className="stk-cap">Linked {p.matching.meta}</b>
                         <Kv rows={p.matching.rows} />
                         <Note tight>{p.matching.note}</Note>
                       </div>
@@ -376,7 +363,7 @@ function Figures({ head }: { head: InvoiceHead }) {
     <div className="stk-head">
       <Answer>
         {even ? (
-          <>The lines add up to what the invoice prints, <b>{printed.value}</b>.</>
+          <>The lines add up to the bill, <b>{printed.value}</b>.</>
         ) : (
           <>The lines come to <b>{gap.value}</b> {gap.delta}.</>
         )}
@@ -385,32 +372,41 @@ function Figures({ head }: { head: InvoiceHead }) {
       <BigNumbers>
         <BigNumber label={printed.label} value={String(printed.value)} vs={{ change: "", tone: "flat", against: printed.delta ?? "" }} />
         <BigNumber label="Our lines come to" value={String(lines.value)} vs={{ change: "", tone: "flat", against: lines.delta ?? "" }} />
-        <BigNumber label="Gap" value={even ? "None" : String(gap.value)} vs={{ change: "", tone: "flat", against: gap.delta ?? "" }} />
-        <BigNumber label="Flagged" value={String(flagged.value)} vs={{ change: "", tone: "flat", against: `${flagged.delta} · ${status.delta}` }} />
+        <BigNumber label="Difference" value={even ? "None" : String(gap.value)} vs={{ change: "", tone: "flat", against: gap.delta ?? "" }} />
+        <BigNumber label={flagged.label} value={String(flagged.value)} vs={{ change: "", tone: "flat", against: `${flagged.delta}. ${status.delta}` }} />
       </BigNumbers>
     </div>
   )
 }
 
-/** A line's quantity in words ("6 cases"), where the document prints a code. */
-function plainQty(row: Row): Row {
-  const { qty } = row.cells
-  return typeof qty === "string" ? { ...row, cells: { ...row.cells, qty: plainUnits(qty) } } : row
+/** Each line's amount and price, with the bill's own figures small under them where they differ. */
+function withBillNotes(row: Row): Row {
+  const { qty, qtyNote, price, priceNote } = row.cells
+  return { ...row, cells: { ...row.cells, qty: withNote(qty, qtyNote), price: withNote(price, priceNote) } }
+}
+
+function withNote(value: Row["cells"][string], note: Row["cells"][string]): Row["cells"][string] {
+  if (typeof value !== "string" || typeof note !== "string" || note === "") return value
+  return {
+    v: (
+      <>
+        {value}
+        <br />
+        <small className="ck-meta">{note}</small>
+      </>
+    ),
+  }
 }
 
 /** The verdict and its buttons, above everything they are a verdict on. */
 function DecisionBar({ lines }: { lines: InvoiceLines }) {
-  const pill = STATUS_PILL[lines.status] ?? { word: lines.status, tone: "off" as const }
+  const standing = invoiceStanding({ status: lines.status, gap: !lines.reconciles, isReturn: lines.isReturn })
+  const noStore = standing.word === "Being read"
   return (
     <div className={`iv-decide${lines.reconciles ? "" : " iv-decide--bad"}`}>
       <div className="iv-decide__state">
-        <Status tone={pill.tone}>{pill.word}</Status>
-        {lines.isReturn ? <Status tone="off">Credit memo</Status> : null}
-        {lines.reconciles ? (
-          <Status tone="good">Ties out</Status>
-        ) : (
-          <Status tone="bad">Does not add up</Status>
-        )}
+        {noStore ? <Status tone="warn">No store picked</Status> : <Status tone={standing.tone}>{standing.word}</Status>}
+        {lines.isReturn && standing.word !== "Credit" ? <Status tone="off">Credit</Status> : null}
       </div>
       <ReviewDecision
         invoiceId={lines.invoiceId}

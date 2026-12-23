@@ -122,7 +122,7 @@ export function buildAlertsPlain(input: AlertsPlainInput): AlertsPlain {
   const statuses: AlertsPlain["statuses"] = []
   if (time) statuses.push({ tone: "warn", text: time.what })
   if (critical > 0) statuses.push({ tone: "bad", text: `${count(critical)} serious` })
-  if (rest > 0) statuses.push({ tone: "warn", text: `${count(rest)} to glance at` })
+  if (rest > 0) statuses.push({ tone: "warn", text: `${count(rest)} less serious` })
   if (input.closed > 0) statuses.push({ tone: "good", text: `${count(input.closed)} closed recently` })
   if (open === 0) statuses.push({ tone: "good", text: time ? "No alerts open" : "Nothing open" })
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { clock, shortDay } from "@/lib/counter/when"
 import { useRef, useState } from "react"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { Answer, BigNumber, BigNumbers, Button, ButtonRow, Notice, Status, useAct, type StatusTone } from "@/components/counter/ui"
@@ -31,20 +32,16 @@ function kindOf(s: ScreenRow, latest: ScreensData["latest"]): Kind {
 
 const LOOK: Record<Kind, { tone: StatusTone; words: string }> = {
   current: { tone: "good", words: "Up to date" },
-  behind: { tone: "warn", words: "Behind" },
-  "old-app": { tone: "wait", words: "Old app" },
+  behind: { tone: "warn", words: "Needs an update" },
+  "old-app": { tone: "wait", words: "Needs the new app" },
   undone: { tone: "bad", words: "Update undone" },
   off: { tone: "bad", words: "Off" },
   waiting: { tone: "wait", words: "Not seen yet" },
 }
 
-function versions(s: ScreenRow): string {
-  if (!s.app) return s.player ? `Player ${s.player}, in a browser` : "Old app, no versions reported"
-  return `App ${s.app} · player ${s.player ?? "?"}`
-}
-
 function when(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+  const at = new Date(iso)
+  return `${shortDay(at)}, ${clock(at)}`
 }
 
 export function TvsTab({ screens, latest, fullName }: {
@@ -66,19 +63,19 @@ export function TvsTab({ screens, latest, fullName }: {
   if (screens.length === 0) sentence = "No TVs yet."
   else if (old.length === 1) sentence = `${fullName(old[0].s)} needs the new app installed once. After that, it updates itself.`
   else if (old.length) sentence = `${plural(old.length, "TV")} need the new app installed once. After that, they update themselves.`
-  else if (behind.length) sentence = `${fullName(behind[0].s)} is on player ${behind[0].s.player}; the newest is ${latest.player}.${behind.length > 1 ? ` ${behind.length - 1} more ${behind.length === 2 ? "is" : "are"} behind.` : ""}`
+  else if (behind.length) sentence = behind.length === 1
+    ? `${fullName(behind[0].s)} needs an update. It updates by itself at its next check-in.`
+    : `${plural(behind.length, "TV")} need an update. They update by themselves at their next check-in.`
   else if (undone.length) sentence = `An update didn't start on ${fullName(undone[0].s)}. It's back on the last menu.`
-  else if (current === screens.length) sentence = `Every TV is on the newest version (player ${latest.player}). Nothing needs you.`
-  else sentence = `${current} of ${plural(screens.length, "TV")} on the newest version. The rest are off or haven't checked in yet.`
+  else if (current === screens.length) sentence = "Every TV is up to date. Nothing needs you."
+  else sentence = `${current} of ${plural(screens.length, "TV")} up to date. The rest are off or haven't checked in yet.`
 
   return (
     <div className="sc-tvs-tab">
       <Answer>{sentence}</Answer>
       {screens.length ? (
         <BigNumbers>
-          <BigNumber label="On the newest version" value={`${current} of ${screens.length}`} />
-          <BigNumber label="Newest player" value={latest.player} />
-          {latest.app ? <BigNumber label="Newest app" value={latest.app} /> : null}
+          <BigNumber label="Up to date" value={`${current} of ${screens.length}`} />
         </BigNumbers>
       ) : null}
       {screens.length ? (
@@ -88,7 +85,6 @@ export function TvsTab({ screens, latest, fullName }: {
               <button type="button" className="sc-tvrow" aria-label={`${fullName(s)}, ${LOOK[kind].words}`} onClick={() => setOpenId(s.id)}>
                 <span className="sc-tvrow__name">
                   <b>{fullName(s)}</b>
-                  <span className="sc-sub">{versions(s)}</span>
                 </span>
                 <Status tone={LOOK[kind].tone} plain>{LOOK[kind].words}</Status>
               </button>
@@ -132,14 +128,14 @@ function TvVersions({ s, kind, latest, name, onClose }: {
           <p className="sc-tvv__note">This TV has the app from before TVs updated themselves. It needs the new app installed once, from a computer on the store Wi-Fi. After that it updates by itself.</p>
         ) : null}
         {kind === "undone" ? (
-          <Notice tone="bad">{`Player ${s.skipped} didn't start on this TV. It went back to player ${s.player} and stays there until the next version. Check for changes now on the TV's remote tries it again.`}</Notice>
+          <Notice tone="bad">{`The last update didn't start on this TV, so it went back to the version before. To try again, choose "Check for changes now" with the TV's remote.`}</Notice>
         ) : null}
-        {kind === "behind" ? <p className="sc-tvv__note">{`On player ${s.player}; the newest is ${latest.player}. It updates at its next check-in, or now.`}</p> : null}
+        {kind === "behind" ? <p className="sc-tvv__note">It updates by itself at its next check-in, or now if you press Update now.</p> : null}
         {kind === "off" ? <Notice tone="bad">This TV is off. It updates by itself once it's back on.</Notice> : null}
 
         <dl className="sc-kv">
-          <div><dt>App</dt><dd>{s.app ?? "Old app"}</dd></div>
-          <div><dt>Menu player</dt><dd>{s.player ?? "Not reported"}</dd></div>
+          <div><dt>App</dt><dd>{s.app ?? (s.player ? "In a browser" : "Old app")}</dd></div>
+          <div><dt>Menu player</dt><dd>{s.player ? `${s.player}${s.player === latest.player ? "" : `, newest is ${latest.player}`}` : "Not reported"}</dd></div>
           <div><dt>Last check-in</dt><dd>{s.lastSeenAt ? when(s.lastSeenAt) : "Not yet"}</dd></div>
           <div><dt>The TV says</dt><dd>{s.device ?? "Nothing yet"}</dd></div>
         </dl>

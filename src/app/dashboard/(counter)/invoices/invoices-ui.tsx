@@ -48,11 +48,11 @@ export function InvoicesHead({ title = "Invoices", sub, children }: { title?: st
 export type InvoiceGlyphKind = InvoiceListRow["glyph"]
 
 const GLYPH: Record<InvoiceGlyphKind, { cls: string; mark: ReactNode; label: string }> = {
-  miss: { cls: "ck-gl--miss", mark: "✕", label: "Does not add up" },
+  miss: { cls: "ck-gl--miss", mark: "✕", label: "Doesn't add up" },
   open: { cls: "ck-gl--open", mark: "◷", label: "Needs a look" },
-  ok: { cls: "ck-gl--ok", mark: "✓", label: "Ties out" },
-  up: { cls: "ck-gl--up", mark: "·", label: "Credit memo" },
-  off: { cls: "ck-gl--closed", mark: "–", label: "Rejected" },
+  ok: { cls: "ck-gl--ok", mark: "✓", label: "Checked" },
+  up: { cls: "ck-gl--up", mark: "·", label: "Credit" },
+  off: { cls: "ck-gl--closed", mark: "–", label: "Set aside" },
 }
 
 export function InvoiceGlyph({ kind, title, small }: { kind: InvoiceGlyphKind; title?: string; small?: boolean }) {

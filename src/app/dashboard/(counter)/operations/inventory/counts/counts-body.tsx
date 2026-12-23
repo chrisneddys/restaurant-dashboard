@@ -20,7 +20,7 @@ export function CountsBody({ sections }: { sections: SectionSources<StockCountsS
       <Section title="Each inventory" meta={(s) => s.meta} data={sections.sessions} pending={pending} askAbout="when was the last inventory">
         {(s) => <Sessions sessions={s} />}
       </Section>
-      <Section fold="closed" title="How missing is worked out" meta={(v) => v.meta} data={sections.variance} pending={pending}>
+      <Section fold="closed" title="How short or over is worked out" meta={(v) => v.meta} data={sections.variance} pending={pending}>
         {(v) => (
           <div className="stk-words">
             <p>{v.lead}</p>
@@ -45,7 +45,7 @@ function Head({ head }: { head: CountsHeadline }) {
       </Answer>
       <BigNumbers>
         <BigNumber label={all.label} value={String(all.value)} vs={{ change: "", tone: "flat", against: all.delta ?? "" }} />
-        <BigNumber label="Value of everything entered" value={String(value.value)} vs={{ change: "", tone: "flat", against: value.delta ?? "" }} />
+        <BigNumber label={value.label} value={String(value.value)} vs={{ change: "", tone: "flat", against: value.delta ?? "" }} />
       </BigNumbers>
       <Freshness />
     </div>
@@ -60,8 +60,8 @@ function Progress({ progress }: { progress: CountsProgress }) {
       <p>
         <b>{progress.lead}</b> {progress.note}
       </p>
-      <ButtonLink variant="primary" href={surface(progress.href ?? "/dashboard/count/walk")}>
-        {progress.href ? "Carry on the inventory" : "Start an inventory"}
+      <ButtonLink variant="primary" href={surface(progress.href)}>
+        {progress.act}
       </ButtonLink>
     </div>
   )
@@ -90,7 +90,7 @@ function Sessions({ sessions }: { sessions: CountsSessions }) {
               ),
               title: cellText(r.cells.store),
               sub: [time, cellText(r.cells.by), lines === "none" ? "nothing entered" : `${lines} ${lines === "1" ? "item" : "items"}`].filter(Boolean).join(" · "),
-              status: <Status plain tone={open ? "warn" : "good"}>{cellText(r.cells.status) === "Closed" ? "Finished" : cellText(r.cells.status)}</Status>,
+              status: <Status plain tone={open ? "warn" : "good"}>{cellText(r.cells.status)}</Status>,
               amount: cellText(r.cells.value),
             }
           })}

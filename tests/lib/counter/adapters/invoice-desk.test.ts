@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { invoice: { findMany: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 
@@ -95,7 +95,7 @@ describe("invoices adapter · the Needs you desk", () => {
     const desk = await ready((await sectionsOf(rows)).desk)
     expect(desk.items.map((i) => i.key)).toEqual(["big", "mid", "held", "small"])
     expect(desk.items[0]).toMatchObject({ glyph: "miss", gap: "$500.00 short", where: "Van Nuys · Oct 15", act: "Open and fix" })
-    expect(desk.items[2]).toMatchObject({ glyph: "open", gap: null, reason: "A pack shape looks wrong (line 1)." })
+    expect(desk.items[2]).toMatchObject({ glyph: "open", gap: null, reason: "The case size on line 1 looks misread." })
     expect(desk.broken).toBe(3)
     expect(desk.brokenNet).toBe("$560.00 short")
   })
@@ -155,7 +155,7 @@ describe("invoices adapter · the list's status shapes", () => {
   it("says total, not subtotal, when the invoice prints no subtotal", async () => {
     const row = { ...invoice("nosub", { lines: [80], total: 100 }), subtotal: null }
     const desk = await ready((await sectionsOf([row])).desk)
-    expect(desk.items[0].reason).toBe("The lines are $20.00 short of the printed total.")
+    expect(desk.items[0].reason).toBe("The lines are $20.00 short of the bill's total.")
   })
 
   it("names the store, marks credits, and flags what needs the owner", async () => {
@@ -201,5 +201,43 @@ describe("invoices adapter · tie-out in whole cents", () => {
     row.lineItems.push({ ...row.lineItems[0], productName: "Freight/Misc.", extendedPrice: 7.75, unitPrice: 7.75 })
     const list = await ready((await sectionsOf([row])).list)
     expect(list.rows[0].gap).toBeNull()
+  })
+})
+
+describe("invoices adapter · what it was on", () => {
+  const cheese = (o: object) => ({
+    productName: "CHEESE AMER 160 SLI",
+    sku: null,
+    canonicalIngredientId: "ing_cheese",
+    canonicalIngredient: { id: "ing_cheese", name: "american cheese", recipeUnit: "lb", skuMatches: [] },
+    packSize: null,
+    unitSize: null,
+    unitSizeUom: null,
+    ...o,
+  })
+  const withLine = (id: string, date: string, l: { extendedPrice: number; quantity: number; unit: string; unitPrice: number; packSize?: number; unitSize?: number; unitSizeUom?: string }) => ({
+    ...invoice(id, { date, lines: [l.extendedPrice] }),
+    lineItems: [cheese(l)],
+  })
+  const aCase = (size: number) => ({ unit: "CS", packSize: 1, unitSize: size, unitSizeUom: "LB" })
+  const NOW = "2026-10-15T00:00:00.000Z"
+  const BEFORE = "2026-10-09T00:00:00.000Z"
+
+  it("adds a case and a weight up in pounds, and compares the price a pound", async () => {
+    const s = await sectionsOf([
+      withLine("a", NOW, { quantity: 1, unitPrice: 80, extendedPrice: 80, ...aCase(20) }),
+      withLine("b", NOW, { quantity: 20, unit: "LB", unitPrice: 4, extendedPrice: 80 }),
+      withLine("c", BEFORE, { quantity: 10, unit: "LB", unitPrice: 3.2, extendedPrice: 32 }),
+    ])
+    // 1 case + 20 lb used to print as 21. It is 40 lb for $160, $4.00 against $3.20.
+    expect((await ready(s.products)).rows[0]).toMatchObject({ qty: "40 lb", price: "$4.00 a lb", spend: "$160", moved: "▲ 25%" })
+  })
+
+  it("leaves the amount out when the bills mix units that can't be added", async () => {
+    const s = await sectionsOf([
+      withLine("a", NOW, { quantity: 1, unit: "CS", unitPrice: 80, extendedPrice: 80 }),
+      withLine("b", NOW, { quantity: 20, unit: "LB", unitPrice: 4, extendedPrice: 80 }),
+    ])
+    expect((await ready(s.products)).rows[0]).toMatchObject({ qty: "", price: "", spend: "$160", moved: "No earlier price" })
   })
 })

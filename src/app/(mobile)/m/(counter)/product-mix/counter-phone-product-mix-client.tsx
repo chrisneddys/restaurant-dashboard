@@ -72,7 +72,7 @@ export function CounterPhoneProductMixClient({
           },
           {
             key: "units",
-            label: "Units",
+            label: "Sold",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -80,7 +80,7 @@ export function CounterPhoneProductMixClient({
                 </Section>
 
                 <Section
-                  title="Units by item"
+                  title="Sold, by item"
                   meta={() => windowLabel}
                   data={sections.units}
                   pending={pending}
