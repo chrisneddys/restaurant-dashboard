@@ -25,15 +25,18 @@ interface LineCostInput {
      * (`pack-toppings.ts`). Absent means `quantity`.
      */
     uses?: number
-    /** What the channel charged for this line. */
+    /**
+     * What the channel charged for the WHOLE line: Otter's unit price × how
+     * many (`flattenOrderLines` multiplies). Never the price of one.
+     */
     price: number
   }>
   /** skuId -> recipeId, from OtterItemMapping / OtterSubItemMapping. */
   recipeBySku: Map<string, string>
   /** recipeId -> { totalCost, partial }, from batchRecipeCosts. */
   costByRecipe: Map<string, { totalCost: number; partial: boolean }>
-  /** The order's commission as a fraction of its ticket. */
-  commissionRate: number
+  /** The order's commission as a fraction of its ticket, or null when it is not known. */
+  commissionRate: number | null
   /**
    * What the customer was actually charged for the whole order — `ticketOf`,
    * i.e. `subtotal + discount`. See `lineScale` for what it is used for and
@@ -105,8 +108,8 @@ export interface LineCost {
    * them, and lower on the rest.
    */
   charged: number
-  /** charged × (1 − commissionRate) — the prototype's `l.keep`, on the DISCOUNTED price. */
-  keep: number
+  /** charged × (1 − commissionRate) — the prototype's `l.keep`, on the DISCOUNTED price. Null when the fee is not known. */
+  keep: number | null
   /** null when this line has no recipe behind it, or its recipe does not fully price. */
   cost: number | null
   /** Why there is no cost, for the queue item. */
@@ -134,7 +137,7 @@ export function resolveLineCosts(input: LineCostInput): LineCost[] {
 
   return lines.map((line) => {
     const charged = line.price * scale
-    const keep = charged * (1 - commissionRate)
+    const keep = commissionRate === null ? null : charged * (1 - commissionRate)
 
     const recipeId = recipeBySku.get(lineSku(line))
     if (!recipeId) {

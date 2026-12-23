@@ -166,6 +166,8 @@ export type OrderListResponse = {
   undrainedCount: number
   /** The whole matched range, not just the returned page — see OrderListTotals. */
   totals: OrderListTotals
+  /** Each listed store's own app-fee rates, for an order whose fee has not arrived. */
+  feeRates?: ReadonlyMap<string, StoreCommissionRates>
 }
 
 /** One row of the range-figures read: a group, or the whole range (`total_row` 1). */
@@ -476,10 +478,8 @@ export async function getOrdersList(
     fee: Math.max(0, -(g.commission ?? 0)),
     ticket: Math.max(0, (g.subtotal ?? 0) + (g.discount ?? 0)),
   }))
-  const fees = totalCommission(
-    groups,
-    new Map<string, StoreCommissionRates>(stores.map((s) => [s.id, s])),
-  )
+  const feeRates = new Map<string, StoreCommissionRates>(stores.map((s) => [s.id, s]))
+  const fees = totalCommission(groups, feeRates)
 
   // A summary load counted not-cancelled orders only and has no list, so
   // its row count IS its order count.
@@ -490,6 +490,7 @@ export async function getOrdersList(
   const trimmed = hasMore ? rows.slice(0, limit) : rows
 
   return {
+    feeRates,
     rows: trimmed.map((r) => ({
       id: r.id,
       otterOrderId: r.otterOrderId,

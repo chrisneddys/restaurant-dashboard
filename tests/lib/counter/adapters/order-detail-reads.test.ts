@@ -13,6 +13,7 @@ vi.mock("@/app/actions/order-actions", () => ({
   getOrderDetailWithStoreId: vi.fn(),
 }))
 vi.mock("@/app/actions/hourly-orders-actions", () => ({ getHourlyPatternsForRange: vi.fn() }))
+vi.mock("@/lib/account-stores", () => ({ getAccountStoreRows: vi.fn(async () => []) }))
 vi.mock("@/lib/recipe-cost-batch", () => ({ batchRecipeCosts: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {

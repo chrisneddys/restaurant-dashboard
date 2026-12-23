@@ -84,6 +84,7 @@ const one = (over: Partial<OrderPlainInput> = {}): OrderPlainInput => ({
   keep: 28.8,
   cost: 11.2,
   uncosted: 0,
+  estimated: false,
   ...over,
 })
 
@@ -120,5 +121,12 @@ describe("buildOrderPlain", () => {
     const p = buildOrderPlain(one({ platform: "Website", house: true, commission: 0, rate: 0, keep: 38.4 }))
     expect(p.lines.map((l) => l.key)).toEqual(["paid", "food", "left"])
     expect(p.statuses.map((s) => s.text)).toContain("No app fee")
+  })
+
+  it("says a fee is an estimate, and never calls an unknown fee free", () => {
+    expect(buildOrderPlain(one({ estimated: true })).sentence).toContain("about $9.60")
+    const unknown = buildOrderPlain(one({ commission: null, rate: null, keep: null }))
+    expect(unknown.lines.map((l) => l.value).join(" ")).not.toContain("$0.00")
+    expect(unknown.big).toMatchObject({ label: "Paid", missing: "app fee not recorded" })
   })
 })

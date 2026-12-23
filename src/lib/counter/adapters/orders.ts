@@ -16,7 +16,9 @@ import {
   type Channel,
   type ChannelId,
 } from "@/lib/counter/channels"
-import { ticketOf, feeAmount, netOf } from "@/lib/counter/order-signs"
+import { ticketOf } from "@/lib/counter/order-signs"
+import { orderFee, type OrderFee, type StoreCommissionRates } from "@/lib/counter/commission-core"
+import { getAccountStoreRows } from "@/lib/account-stores"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import {
   comparisonContext,
@@ -145,7 +147,8 @@ export interface OrdersRow {
   /** An em dash when the channel took nothing — never `$0.00`. */
   fees: string
   /**
-   * Whether the fee on this row is KNOWN, which is not the same as being zero.
+   * Whether the fee on this row is KNOWN, which is not the same as being zero:
+   * recorded by the marketplace, or estimated at the store's own rate ("est.").
    *
    * An in-house order has no marketplace fee and `fees` is an em dash: true.
    * A DoorDash order whose `commission` never synced also shows an em dash,
@@ -159,7 +162,7 @@ export interface OrdersRow {
    * carries no "not recorded for this range" to qualify it.
    */
   feesRecorded: boolean
-  /** `ticket + commission` (the column is negative). What this order left behind before food. */
+  /** Ticket less `fees`. What this order left behind before food; an em dash when the fee is not known. */
   net: string
 }
 
@@ -481,12 +484,9 @@ function instantStamp(d: Date): string {
  * Grubhub — the claim that a marketplace worked for free. An in-house order
  * has no marketplace at all, so there is nothing to state.
  */
-function feeFigure(commission: number, opts: { cents?: boolean } = {}): string {
-  // `feeAmount`, not `commission > 0`: the column is stored NEGATIVE, so the
-  // old test was false for every marketplace order on file and this cell read
-  // an em dash on all 25,648 of them. See `order-signs.ts`.
-  const fee = feeAmount({ commission })
-  return money(fee > 0 ? fee : null, opts)
+function feeFigure(fee: OrderFee, opts: { cents?: boolean } = {}): string {
+  const text = money(fee.amount !== null && fee.amount > 0 ? fee.amount : null, opts)
+  return fee.kind === "estimated" && fee.amount > 0 ? `est. ${text}` : text
 }
 
 /** A margin, or an em dash where the division has no reading — rule 2. */
@@ -500,8 +500,8 @@ function feeFigure(commission: number, opts: { cents?: boolean } = {}): string {
  * `marginFigure(-1, 3)` gave **400.0%**. A number that plausible is worse on a
  * page than `Infinity%`, because nothing about it looks wrong.
  */
-function marginFigure(keep: number, cost: number | null): string {
-  if (cost === null || keep <= 0) return DASH
+function marginFigure(keep: number | null, cost: number | null): string {
+  if (cost === null || keep === null || keep <= 0) return DASH
   return pct(((keep - cost) / keep) * 100, { scaled: true })
 }
 
@@ -690,14 +690,17 @@ export function buildOrdersList(
     toggles: buildToggles(opts.channels),
     search: opts.search,
     count: `${count(res.rows.length)} of ${count(res.totalCount)}`,
-    // Read off the SAME response the strip reads, so "not recorded for this
-    // range" up there and a blank fee column down here are one fact.
+    // Read off the SAME response the strip reads. Not one fee recorded AND
+    // none that could be estimated: only then does the heading say so.
     feesUnrecorded:
-      res.totals.thirdPartyWithFees === 0 && res.totals.thirdPartyNetSales > 0,
+      res.totals.thirdPartyWithFees === 0 &&
+      res.totals.thirdPartyEstimatedCount === 0 &&
+      res.totals.thirdPartyNetSales > 0,
     nextCursor: res.nextCursor,
     rows: res.rows.map((r) => {
       const channel = channelOf(r.platform)
       const ticket = ticketOf(r)
+      const fee = orderFee(r, res.feeRates?.get(r.storeId))
       return {
         key: r.id,
         href: `/dashboard/orders/${r.id}`,
@@ -711,11 +714,12 @@ export function buildOrdersList(
         },
         items: count(r.itemCount),
         ticket: money(ticket, { cents: true }),
-        fees: feeFigure(r.commission, { cents: true }),
-        // In-house takes no commission, so a zero there is the truth. On a
-        // marketplace it means the figure never arrived.
-        feesRecorded: channel === null || channel.id === "house" || r.commission !== 0,
-        net: money(netOf(r), { cents: true }),
+        fees: feeFigure(fee, { cents: true }),
+        // In-house takes no commission, so nothing there is the truth. On a
+        // marketplace with no fee and no rate it means nobody knows, and then
+        // what is left is not known either.
+        feesRecorded: fee.kind !== "unknown",
+        net: money(fee.amount === null ? null : ticket - fee.amount, { cents: true }),
       }
     }),
   }
@@ -804,7 +808,10 @@ export function flattenOrderLines(order: OrderDetail): OrderLine[] {
       modifier: false,
       skuId: item.skuId,
       quantity: item.quantity,
-      price: item.price,
+      // Otter's `price` is for ONE; the line was charged for all of them.
+      // price × quantity × the item's quantity equals the ticket on every
+      // order checked (`add-on-uses.ts`).
+      price: item.price * item.quantity,
     })
     for (const sub of item.subItems) {
       lines.push({
@@ -819,7 +826,7 @@ export function flattenOrderLines(order: OrderDetail): OrderLine[] {
           sub.quantity *
           item.quantity *
           packToppingMultiplier(item.name, sub.name, sub.subHeader),
-        price: sub.price,
+        price: sub.price * sub.quantity * item.quantity,
       })
     }
   }
@@ -905,53 +912,48 @@ export function buildRecipeBySku(
  * two figures SHOULD differ, and the difference is exactly the lines not yet on
  * file. The Items section's own meta says how many that is.
  */
-export function commissionRateOf(order: Pick<OrderDetail, "subtotal" | "discount" | "commission">): number {
+export function commissionRateOf(order: FeeOrder, store?: StoreCommissionRates | null): number | null {
   const ticket = ticketOf(order)
-  // `feeAmount`, not `order.commission`: the column is negative, and a negative
-  // rate makes `price × (1 − rate)` GREATER than the price — every line would
-  // report keeping more than it sold for.
-  return ticket > 0 ? feeAmount(order) / ticket : 0
+  const fee = orderFee(order, store)
+  if (fee.amount === null) return null
+  return ticket > 0 ? fee.amount / ticket : 0
 }
+
+type FeeOrder = Pick<
+  OrderDetail,
+  "platform" | "fulfillmentMode" | "orderStatus" | "subtotal" | "discount" | "commission"
+>
 
 /** Every money figure the order page prints, derived once from the lines. */
 interface OrderMoney {
   /** The order's ticket, from `ticketOf` — `subtotal + discount`. */
   ticket: number
-  commission: number
-  rate: number
-  /** Σ line keep. */
-  keep: number
+  /** Null when no fee was sent and the store has no rate for it. */
+  commission: number | null
+  /** `commission` is the store's rate, not a fee the marketplace sent. */
+  estimated: boolean
+  rate: number | null
+  /** Ticket less commission; null when the commission is not known. */
+  keep: number | null
   /** Σ of the lines that ARE costed, or `null` when not one of them is. */
   cost: number | null
   uncosted: number
 }
 
-
-function orderMoney(order: OrderDetail, costs: LineCost[]): OrderMoney {
-  // With no lines on file, the order's own columns are all there is — and the
-  // Items section says so rather than drawing a $0.00 ticket.
-  if (costs.length === 0) {
-    const ticket = ticketOf(order)
-    return {
-      ticket,
-      commission: feeAmount(order),
-      rate: commissionRateOf(order),
-      keep: netOf(order),
-      cost: null,
-      uncosted: 0,
-    }
-  }
-
+function orderMoney(order: OrderDetail, costs: LineCost[], store?: StoreCommissionRates | null): OrderMoney {
   // NOT `Σ l.price`. See `ticketOf`: summing the drained lines under-reports a
-  // partially-drained order, and the list beside it does not.
+  // partially-drained order, and the list beside it does not. With no lines on
+  // file the order's own columns are all there is, and the Items section says
+  // so rather than drawing a $0.00 ticket.
   const ticket = ticketOf(order)
-  const keep = netOf(order)
+  const fee = orderFee(order, store)
   const costed = costs.filter((l) => l.cost !== null)
   return {
     ticket,
-    commission: feeAmount(order),
-    rate: commissionRateOf(order),
-    keep,
+    commission: fee.amount,
+    estimated: fee.kind === "estimated" && fee.amount > 0,
+    rate: commissionRateOf(order, store),
+    keep: fee.amount === null ? null : ticket - fee.amount,
     // Zero costed lines is an absence, not a free order. A `0` here would
     // print a 100% contribution margin on an order nobody has priced.
     cost: costed.length === 0 ? null : costed.reduce((t, l) => t + (l.cost ?? 0), 0),
@@ -977,11 +979,15 @@ export function buildOrderHead(order: OrderDetail): { title: string; sub: string
  * Five cells, in the prototype's order — and, per ruling O-R2, not one of them
  * carries a `reference`. Nothing in this schema publishes a per-order target.
  */
-export function buildOrderStrip(order: OrderDetail, costs: LineCost[]): StripCell[] {
-  const m = orderMoney(order, costs)
+export function buildOrderStrip(
+  order: OrderDetail,
+  costs: LineCost[],
+  store?: StoreCommissionRates | null,
+): StripCell[] {
+  const m = orderMoney(order, costs, store)
   const label = PLATFORM_LABEL[order.platform] ?? order.platform
   const house = channelOf(order.platform)?.id === "house"
-  const contribution = m.cost === null ? null : m.keep - m.cost
+  const contribution = m.cost === null || m.keep === null ? null : m.keep - m.cost
 
   return [
     {
@@ -993,17 +999,20 @@ export function buildOrderStrip(order: OrderDetail, costs: LineCost[]): StripCel
       label: "Commission",
       // An em dash, not `$0.00`: an in-house order has no marketplace to have
       // taken a share. Same rule as the list's Fees column.
-      value: m.commission > 0 ? `−${money(m.commission, { cents: true })}` : DASH,
+      // One whose fee has not arrived is a different dash and says so.
+      value: m.commission !== null && m.commission > 0 ? `−${money(m.commission, { cents: true })}` : DASH,
       delta:
-        m.commission > 0
-          ? `${pct(m.rate * 100, { scaled: true })} of ticket`
-          : "no marketplace took a share",
-      deltaTone: m.commission > 0 ? "is-down" : "is-flat",
+        m.commission === null || m.rate === null
+          ? "fee not recorded"
+          : m.commission > 0
+            ? `${m.estimated ? "estimated, " : ""}${pct(m.rate * 100, { scaled: true })} of ticket`
+            : "no marketplace took a share",
+      deltaTone: m.commission === null || m.commission > 0 ? "is-down" : "is-flat",
     },
     {
       label: "You keep",
       value: money(m.keep, { cents: true }),
-      delta: `${pct((1 - m.rate) * 100, { scaled: true })} of ticket`,
+      delta: m.rate === null ? "fee not recorded" : `${pct((1 - m.rate) * 100, { scaled: true })} of ticket`,
     },
     {
       label: "Food cost",
@@ -1021,8 +1030,10 @@ export function buildOrderStrip(order: OrderDetail, costs: LineCost[]): StripCel
       value: money(contribution, { cents: true }),
       // Rule 2 again, one level up: a comped order has no share to state.
       delta:
-        contribution === null
-          ? "no food cost to subtract"
+        contribution === null || m.keep === null
+          ? m.keep === null
+            ? "fee not recorded"
+            : "no food cost to subtract"
           : m.keep === 0
             ? DASH
             : `${pct((contribution / m.keep) * 100, { scaled: true })} of what you keep`,
@@ -1070,7 +1081,11 @@ export function buildOrderStrip(order: OrderDetail, costs: LineCost[]): StripCel
  * "this order has no lines" apart from "this order's lines have not been
  * drained from Otter yet".
  */
-export function buildOrderItems(order: OrderDetail, costs: LineCost[]): OrderItems {
+export function buildOrderItems(
+  order: OrderDetail,
+  costs: LineCost[],
+  store?: StoreCommissionRates | null,
+): OrderItems {
   const rows: OrderItemRow[] = costs.map((l) => ({
     key: l.key,
     name: l.name,
@@ -1086,7 +1101,8 @@ export function buildOrderItems(order: OrderDetail, costs: LineCost[]): OrderIte
   const qty = costs.reduce((t, l) => t + l.quantity, 0)
   const listed = costs.reduce((t, l) => t + l.price, 0)
   const price = costs.reduce((t, l) => t + l.charged, 0)
-  const keep = costs.reduce((t, l) => t + l.keep, 0)
+  const rate = commissionRateOf(order, store)
+  const keep = rate === null ? null : costs.reduce((t, l) => t + (l.keep ?? 0), 0)
   const costed = costs.filter((l) => l.cost !== null)
   const cost = costed.length === 0 ? null : costed.reduce((t, l) => t + (l.cost ?? 0), 0)
 
@@ -1094,7 +1110,6 @@ export function buildOrderItems(order: OrderDetail, costs: LineCost[]): OrderIte
   const modifiers = costs.length - items
 
   const ticket = ticketOf(order)
-  const rate = commissionRateOf(order)
   // A cent, not zero: `charged` is a float product and the column is printed
   // to cents, so a residual smaller than what the table can draw is not a
   // residual — it is a row that would read "$0.00 not on any line here".
@@ -1111,14 +1126,14 @@ export function buildOrderItems(order: OrderDetail, costs: LineCost[]): OrderIte
           // The same rate the lines were charged at. The absent lines paid the
           // marketplace too, which is why "Net to you" beside this table is
           // larger than the after-commission total above.
-          keep: money(shortfall * (1 - rate), { cents: true }),
+          keep: money(rate === null ? null : shortfall * (1 - rate), { cents: true }),
           strong: false,
         },
         {
           key: "ticket",
           label: "Ticket",
           price: money(ticket, { cents: true }),
-          keep: money(netOf(order), { cents: true }),
+          keep: money(rate === null ? null : ticket * (1 - rate), { cents: true }),
           strong: true,
         },
       ]
@@ -1173,8 +1188,12 @@ export function buildOrderItems(order: OrderDetail, costs: LineCost[]): OrderIte
  * tip in it. Rather than port a bug that has not fired yet, the tip is stated
  * beside the tax.
  */
-export function buildOrderKeep(order: OrderDetail, costs: LineCost[]): OrderKeep {
-  const m = orderMoney(order, costs)
+export function buildOrderKeep(
+  order: OrderDetail,
+  costs: LineCost[],
+  store?: StoreCommissionRates | null,
+): OrderKeep {
+  const m = orderMoney(order, costs, store)
   const label = PLATFORM_LABEL[order.platform] ?? order.platform
   const house = channelOf(order.platform)?.id === "house"
 
@@ -1185,10 +1204,12 @@ export function buildOrderKeep(order: OrderDetail, costs: LineCost[]): OrderKeep
       value: money(m.ticket, { cents: true }),
     },
   ]
-  if (m.commission > 0) {
+  if (m.commission === null || m.rate === null) {
+    rows.push({ key: "commission", label: "− commission", op: true, value: "not recorded" })
+  } else if (m.commission > 0) {
     rows.push({
       key: "commission",
-      label: `− commission ${pct(m.rate * 100, { scaled: true })}`,
+      label: `− commission ${m.estimated ? "est. " : ""}${pct(m.rate * 100, { scaled: true })}`,
       op: true,
       value: `−${money(m.commission, { cents: true })}`,
     })
@@ -1213,11 +1234,22 @@ export function buildOrderKeep(order: OrderDetail, costs: LineCost[]): OrderKeep
       label: "Contribution",
       strong: true,
       noBorder: true,
-      value: money(m.keep - m.cost, { cents: true }),
+      value: money(m.keep === null ? null : m.keep - m.cost, { cents: true }),
     })
   }
 
   const sentences: string[] = []
+  if (m.commission === null) {
+    sentences.push(
+      `${label} has not sent its fee for this order and the store has no rate on file for it, so ` +
+        "what you keep cannot be worked out yet.",
+    )
+  } else if (m.estimated) {
+    sentences.push(
+      `${label} has not sent its fee for this order. The commission here is your store's own rate ` +
+        "from Stores settings, until the real one arrives.",
+    )
+  }
   if (order.tax > 0) {
     sentences.push(
       `${money(order.tax, { cents: true })} of sales tax was collected and remitted by ` +
@@ -1571,6 +1603,8 @@ interface LoadedOrder {
   lines: OrderLine[]
   costs: LineCost[]
   carriedBySku: Map<string, number>
+  /** The order's store, for the fee rate on an order whose fee has not arrived. */
+  store: StoreCommissionRates | null
 }
 
 export async function getOrderSections(input: OrderSectionsInput): Promise<OrderSections> {
@@ -1594,7 +1628,7 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
     // nothing by construction (Prisma sends `1=0`), so it is skipped.
     const subSkus = subLines.map((l) => l.skuId).filter(isSku)
 
-    const [itemMappings, subMappings, costByRecipe] = await Promise.all([
+    const [itemMappings, subMappings, costByRecipe, storeRows] = await Promise.all([
       // BOTH halves of the nullable-sku fallback are asked for in ONE
       // query: rows whose sku matches, and rows whose NAME matches. Which
       // of the two wins is `buildRecipeBySku`'s decision, not the query's.
@@ -1615,13 +1649,16 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
             select: { skuId: true, recipeId: true },
           }),
       batchRecipeCosts(accountId),
+      // The request's one store query, shared with the shell.
+      getAccountStoreRows(accountId),
     ])
+    const store = storeRows.find((s) => s.id === storeId) ?? null
 
     const costs = resolveLineCosts({
       lines,
       recipeBySku: buildRecipeBySku(lines, itemMappings, subMappings),
       costByRecipe,
-      commissionRate: commissionRateOf(order),
+      commissionRate: commissionRateOf(order, store),
       ticket: ticketOf(order),
     })
 
@@ -1631,7 +1668,7 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
       { accountId, today },
     )
 
-    return { order, lines, costs, carriedBySku }
+    return { order, lines, costs, carriedBySku, store }
   }, { retryAction: "retryOrder", isEmpty: (v) => v === null })
 
   /*
@@ -1644,13 +1681,14 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
     mapReadyTo(loaded, (v) => (v === null ? empty<T>("no_match") : ready(f(v))))
 
   return {
-    plain: on(({ order, costs }) => {
-      const m = orderMoney(order, costs)
+    plain: on(({ order, costs, store }) => {
+      const m = orderMoney(order, costs, store)
       return buildOrderPlain({
         platform: PLATFORM_LABEL[order.platform] ?? order.platform,
         house: channelOf(order.platform)?.id === "house",
         ticket: m.ticket,
         commission: m.commission,
+        estimated: m.estimated,
         rate: m.rate,
         keep: m.keep,
         cost: m.cost,
@@ -1658,9 +1696,9 @@ export async function getOrderSections(input: OrderSectionsInput): Promise<Order
       })
     }),
     head: on(({ order }) => buildOrderHead(order)),
-    strip: on(({ order, costs }) => buildOrderStrip(order, costs)),
-    items: on(({ order, costs }) => buildOrderItems(order, costs)),
-    keep: on(({ order, costs }) => buildOrderKeep(order, costs)),
+    strip: on(({ order, costs, store }) => buildOrderStrip(order, costs, store)),
+    items: on(({ order, costs, store }) => buildOrderItems(order, costs, store)),
+    keep: on(({ order, costs, store }) => buildOrderKeep(order, costs, store)),
     timeline: on(({ order }) => buildOrderTimeline(order)),
     platform: on(({ order }) => buildOrderPlatform(order)),
     // The one section that decides its own emptiness — rule 4 — so it is
