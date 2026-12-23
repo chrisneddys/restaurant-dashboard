@@ -77,7 +77,7 @@ export function CopyBody({ storeName, label, others, tasks, steps, onCopy, onClo
           </div>
           {chosen.length > 0 && (
             <div className="ckl-warn">
-              {to}&apos;s {label} list will be replaced by {storeName}&apos;s {what}.
+              {to}{to.endsWith("s") ? "\u2019" : "\u2019s"} {label} list will be replaced by {storeName}&apos;s {what}.
             </div>
           )}
         </>

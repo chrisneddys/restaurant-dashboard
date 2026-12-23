@@ -27,6 +27,9 @@ import type {
 
 const ASK_SUGGESTIONS = ["Which items are selling with no recipe?", "What does a Double Slider cost to make?"]
 
+/** Dishes the phone shows beside "Blank" before "Show all"; the CSS hides from the 9th card. */
+const PHONE_CARDS = 7
+
 export function CounterMenuItemStartClient({
   sections,
   focusPos,
@@ -229,6 +232,7 @@ function NewDish({
   const [name, setName] = useState("")
   const [category, setCategory] = useState("")
   const [copyFrom, setCopyFrom] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
   const source = data.copy.find((d) => d.id === copyFrom) ?? null
 
   // The category a pick filled in, so arrowing past a dish does not leave its
@@ -295,7 +299,7 @@ function NewDish({
         </p>
       </form>
 
-      <div className="mi-cards" role="radiogroup" aria-label="Start from" onKeyDown={radioKeys}>
+      <div className="mi-cards" data-short={!showAll} role="radiogroup" aria-label="Start from" onKeyDown={radioKeys}>
         <button type="button" role="radio" aria-checked={copyFrom === null} tabIndex={copyFrom === null ? 0 : -1} className="mi-card" onClick={() => pick(null)}>
           <MenuPhoto frame={null} alt="Blank" className="mi-photo--fill" />
           <b>Blank</b>
@@ -320,6 +324,12 @@ function NewDish({
           </button>
         ))}
       </div>
+      {/* Phone only (counter-open-menu.css): the desk shows every dish. */}
+      {data.copy.length > PHONE_CARDS ? (
+        <button type="button" className="btn mi-more" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? "Show fewer" : `Show all ${data.copy.length}`}
+        </button>
+      ) : null}
     </section>
   )
 }

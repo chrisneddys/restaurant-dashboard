@@ -34,6 +34,31 @@ export function cellNumber(text: string): number | null {
   return m ? Number(m[0].replace(/,/g, "")) : null
 }
 
+/** Invoice unit codes as words: one, several, and "a case" after a price. */
+const UNIT_WORDS: Record<string, [one: string, many: string]> = {
+  cs: ["case", "cases"],
+  case: ["case", "cases"],
+  bx: ["box", "boxes"],
+  bg: ["bag", "bags"],
+  pk: ["pack", "packs"],
+  ct: ["count", "count"],
+  lb: ["pound", "pounds"],
+  oz: ["ounce", "ounces"],
+  gal: ["gallon", "gallons"],
+}
+
+/** "144 cs" as "144 cases", "$3.10 / lb" as "$3.10 a pound", "6 ea" as "6". A unit not listed stays as printed. */
+export function plainUnits(text: string): string {
+  const m = /^(.*\d)\s*(\/)?\s*([a-z]+)$/i.exec(text)
+  if (!m) return text
+  const [, figure, per, code] = m
+  const unit = code.toLowerCase()
+  if (unit === "ea" || unit === "each") return per ? `${figure} each` : figure
+  const words = UNIT_WORDS[unit]
+  if (!words) return text
+  return per ? `${figure} a ${words[0]}` : `${figure} ${figure.trim() === "1" ? words[0] : words[1]}`
+}
+
 export type OpenRow = {
   key: string
   href?: string

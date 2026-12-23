@@ -157,7 +157,7 @@ export function StepEnd({ row }: { row: Pick<WriteUpRow, "step" | "signed"> }) {
 /** A filter with several answers, drawn as a chip: the phone's own list opens on a tap. */
 function Pick({ label, value, onPick, options }: { label: string; value: string; onPick: (v: string) => void; options: readonly { id: string; label: string }[] }) {
   return (
-    <select className="tog" aria-label={label} data-on={value !== ""} value={value} onChange={(e) => onPick(e.target.value)}>
+    <select className="tog" aria-label={label} data-on={value !== "" || undefined} value={value} onChange={(e) => onPick(e.target.value)}>
       <option value="">{label}</option>
       {options.map((o) => (
         <option key={o.id} value={o.id}>

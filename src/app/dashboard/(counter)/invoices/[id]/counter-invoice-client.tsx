@@ -10,6 +10,7 @@ import {
   useCounterTransition,
   usePageChrome,
   type Column,
+  type Row,
   type SwitchableStore,
 } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -17,6 +18,7 @@ import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@
 import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
 import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct, type StatusTone } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
+import { plainUnits } from "../../operations/stock-ui"
 
 /**
  * One invoice, laid out the way Store checks lays out a check: the verdict
@@ -320,7 +322,7 @@ export function CounterInvoiceClient({
                   {(l) => (
                     <>
                       <div className="stk-printed">
-                        <Table columns={LINE_COLUMNS} rows={l.rows} />
+                        <Table columns={LINE_COLUMNS} rows={l.rows.map(plainQty)} />
                       </div>
                       <div className="stk-under">
                         <MoneyLines rows={l.money} />
@@ -388,6 +390,12 @@ function Figures({ head }: { head: InvoiceHead }) {
       </BigNumbers>
     </div>
   )
+}
+
+/** A line's quantity in words ("6 cases"), where the document prints a code. */
+function plainQty(row: Row): Row {
+  const { qty } = row.cells
+  return typeof qty === "string" ? { ...row, cells: { ...row.cells, qty: plainUnits(qty) } } : row
 }
 
 /** The verdict and its buttons, above everything they are a verdict on. */

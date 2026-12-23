@@ -110,3 +110,8 @@
 @media (prefers-reduced-motion: reduce) {
   .mt-pic { transition: none; }
 }
+
+/* phone polish 2026-12-22: the vendor and price in full under each picture, at a
+   readable size, and a search box the iPhone does not zoom into. */
+.ct-phone .mt-tag { max-inline-size: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; font-size: 11px; line-height: 1.35; padding-block: 3px; text-align: center; border-radius: 12px; }
+.ct-phone .mt-search input { font-size: 16px; min-height: 44px; }

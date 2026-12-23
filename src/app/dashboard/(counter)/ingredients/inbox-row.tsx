@@ -122,14 +122,15 @@ export function InboxRow({
        * the dropdown opens at its own width, so no option becomes harder to
        * read for it.
        */
-      columns="minmax(0,1fr) auto minmax(0,160px) auto"
+      columns="var(--ig-match-cols, minmax(0,1fr) auto minmax(0,160px) auto)"
+      className="ig-match"
       name={cluster.name}
       sub={said ?? cluster.sub}
     >
       <Tag tone={cluster.tone}>
         {cluster.agreement} {cluster.agreement === 1 ? "way" : "ways"}
       </Tag>
-      <span style={{ display: "inline-flex", gap: 7, alignItems: "center" }}>
+      <span className="ig-match__do" style={{ display: "inline-flex", gap: 7, alignItems: "center" }}>
         <select
           className="fld"
           value={choice}

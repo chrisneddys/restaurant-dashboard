@@ -67,7 +67,10 @@ export function LaborFigures({ h }: { h: LaborHeadline }) {
 /** One item for the whole uncovered stretch. Phone: its one button, or nothing. */
 export function LaborDecision({ d, phone }: { d: DecisionSection; phone: boolean }) {
   if (phone) {
-    return d.items.length === 0 || !d.items[0].href ? null : (
+    if (d.items.length === 0) return null
+    // Nothing to open: the fold still has to say what the decision is.
+    if (!d.items[0].href) return <Queue items={queueItems(d.items)} />
+    return (
       <Link className="mbtn mbtn--primary" href={d.items[0].href}>
         {d.items[0].actLabel ?? d.items[0].title}
       </Link>

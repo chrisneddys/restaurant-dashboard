@@ -20,6 +20,9 @@
 .ct-phone .lk-col { gap: var(--gap-block) }
 .ct-phone .lk-block .mny-row__v { min-width: 62px }
 .ct-phone .lk-chips .tog { min-height: 44px }
+/* With pickers among them the chips stand in two even columns, not a ragged wrap. */
+.ct-phone .lk-chips:has(> select) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.ct-phone .lk-chips:has(> select) > .tog { justify-content: center; max-width: none }
 
 /* A picker that sits among the chips and looks pressed once something is picked. */
 .lk-pick { max-width: 220px; text-overflow: ellipsis; font: inherit }
@@ -37,6 +40,8 @@
 .lk-row b { font-size: 16px; font-weight: 650; line-height: 1.3 }
 .lk-row span { font-size: var(--t-cap); line-height: 1.4; color: var(--ink-2) }
 .lk-row > span { flex: none; font-size: var(--t-body) }
+.ct-phone .lk-row > span { font-size: var(--t-cap) }
+.ct-phone .lk-row .lk-step b { font-size: inherit; font-weight: 600 }
 
 /* What someone wrote: a guest, or an owner about a shift. */
 .lk-quote { margin: 0; font-size: var(--t-lg); font-weight: 600; line-height: 1.38; letter-spacing: -.012em; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty }
@@ -100,6 +105,7 @@ textarea.lk-input { min-height: 140px; resize: vertical; field-sizing: content }
 /* A guest's review, open */
 .lk-review { display: grid; gap: 12px; padding: 22px 0; border-bottom: 1px solid var(--line) }
 .lk-review:first-child { padding-top: 0 }
+.ct-phone .mny-rows > .lk-review:first-child { padding-top: 18px }
 .lk-stars { margin: 0; font-size: var(--t-lg); letter-spacing: 2px; color: var(--ink) }
 .lk-stars i { font-style: normal; opacity: .22 }
 

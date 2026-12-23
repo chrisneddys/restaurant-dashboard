@@ -6,7 +6,7 @@ import type { PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/ad
 import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
-import { cellHot, cellText, OpenRows } from "../../operations/stock-ui"
+import { cellHot, cellText, OpenRows, plainUnits } from "../../operations/stock-ui"
 
 /**
  * Every price that moved, ranked by what the move costs at the volume you
@@ -96,7 +96,7 @@ function Movers({ movers }: { movers: PriceMovers }) {
             href: r.href ? surface(r.href) : undefined,
             lead: <Photo rawName={name} name={name} />,
             title: sentence(name),
-            sub: `${cellText(r.cells.volume)} bought · ${recipes === "none" ? "in no recipe" : `in ${recipes} ${recipes === "1" ? "recipe" : "recipes"}`}${cellHot(r.cells.ingredient) ? " · pack size varies" : ""}`,
+            sub: `${plainUnits(cellText(r.cells.volume))} bought · ${recipes === "none" ? "in no recipe" : `in ${recipes} ${recipes === "1" ? "recipe" : "recipes"}`}${cellHot(r.cells.ingredient) ? " · pack size varies" : ""}`,
             mid: (
               <span className="stk-was">
                 <s>{cellText(r.cells.median)}</s> <b>{cellText(r.cells.latest)}</b>

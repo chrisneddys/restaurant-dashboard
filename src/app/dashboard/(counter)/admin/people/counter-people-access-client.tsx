@@ -69,7 +69,7 @@ function sentence(c: PeopleAccessData["counts"]): React.ReactNode {
       {c.waiting > 0 ? ` ${c.waiting} ${c.waiting === 1 ? "is invited and hasn't" : "are invited and haven't"} signed up yet.` : null}
       {c.ran_out > 0 ? (
         <>
-           
+          {" "}
           <b>
             {c.ran_out} sign-up {c.ran_out === 1 ? "link" : "links"} ran out
           </b>

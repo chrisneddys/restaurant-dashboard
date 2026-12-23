@@ -86,7 +86,6 @@
 .mny .split .sec__head .k, .mny .tri .sec__head .k { flex: 0 1 auto; text-align: right }
 .mny :is(.split, .tri) { gap: 44px 48px }
 .mny .split > *, .mny .tri > * { min-width: 0 }
-.ct-phone .mny .askmini { min-height: 32px }
 
 /* ---- The status line on Overview ---- */
 .mny .dispatch { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none }
@@ -273,4 +272,49 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
+}
+
+/* ---- The phone pass (2026-12-22) ---- */
+
+/* Every bar in a list starts and ends at the same place, so two of them can
+   be compared: each row used to size its own name and figure columns. */
+.ct-phone .mny .cu-bars__in { grid-template-columns: fit-content(42%) minmax(0, 1fr) auto; gap: 6px 10px }
+.ct-phone .mny .cu-bar { grid-column: 1 / -1; grid-template-columns: subgrid; padding-block: 6px }
+
+/* What to look at for a person can be three things long: it gets its own line
+   instead of printing over the name. */
+.ct-phone .mny .cu-rows__t tr:has(.lk-name) { grid-template-areas: "title amount" "detail detail" "status status" }
+.ct-phone .mny .cu-rows__t tr:has(.lk-name) > td[data-slot="status"] { justify-self: start }
+.ct-phone .mny .cu-rows__t tr:has(.lk-name) > td[data-slot="status"]:empty { display: none }
+.ct-phone .mny .cu-rows__t tr:has(.lk-name) .cu-status { white-space: normal }
+.ct-phone .mny .lk-name { display: inline-block; padding-block: 8px; margin-block: -8px }
+
+/* A section's title and its Ask link share the first line; the dates go under. */
+.ct-phone .mny .sec__head .k { text-wrap: wrap }
+.ct-phone .mny .sec__head:has(.askmini) { gap: 0 12px }
+.ct-phone .mny .sec__head:has(.askmini) .k { order: 1; flex: 1 0 100%; text-align: left }
+.ct-phone .mny .askmini { min-height: 44px }
+.ct-phone .mny .cu-fold > summary { min-height: 44px }
+
+/* Under a bar chart each day's letter sits under its own bar. */
+.ct-phone .mny .ch:has(.chbar) + .axis > span { flex: 1 1 0; min-width: 0; text-align: center }
+
+/* The first and last week's words stay inside the page's edges. */
+.ct-phone .mny .cu-split__b:first-child > :is(.cu-split__lbl, .cu-split__top) { justify-content: flex-start }
+.ct-phone .mny .cu-split__b:last-child > :is(.cu-split__lbl, .cu-split__top) { justify-content: flex-end }
+
+/* 16px, or an iPhone zooms the page when the picker opens. */
+.ct-phone .mny .cu-cmp__pick select { min-height: 44px; font-size: 16px }
+.ct-phone .mny select.tog { font-size: 16px }
+
+/* The profit figure and its "at most" sign stay on one line. */
+.ct-phone .mny .pl-hero .cu-big__value { font-size: 54px }
+.ct-phone .mny .cu-needs__why ul { margin: 0; padding: 0; list-style: none }
+
+/* Narrow phones: a row's quiet words take two lines before its title does,
+   and a store's three figures stay side by side. */
+@media (max-width: 389.98px) {
+  .ct-phone .mny-row__end:not(:has(.lk-step)) { max-width: 66px; white-space: normal }
+  .ct-phone .mny .cu-store__figs { column-gap: 12px }
+  .ct-phone .mny .cu-store__v { font-size: 18px }
 }

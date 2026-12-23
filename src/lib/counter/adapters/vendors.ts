@@ -42,7 +42,7 @@ const PHONE_ROWS = 5
 /** A trend smaller than this reads "flat". */
 const FLAT_PCT = BASKET_FLAT_PCT
 /** Characters a legend name is cut to. */
-const LEGEND_CHARS = 20
+const LEGEND_CHARS = 28
 
 export interface VendorHeadline {
   cells: FigureProps[]

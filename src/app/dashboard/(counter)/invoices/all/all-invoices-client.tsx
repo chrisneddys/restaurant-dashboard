@@ -20,7 +20,7 @@ import { PageTabs, Status } from "@/components/counter/ui"
 import { SearchGlyph } from "@/components/counter/surface/search-glyph"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
-import { cellText, OpenRows, type OpenRow } from "../../operations/stock-ui"
+import { cellText, OpenRows, plainUnits, type OpenRow } from "../../operations/stock-ui"
 import { GROUPS, VIEWS, VIEW_LABEL, inView, isView, standing, type View } from "./views"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 
@@ -270,7 +270,7 @@ function productRow(p: ProductRow): OpenRow {
     key: p.key,
     lead: <Photo rawName={p.name} name={p.name} />,
     title: p.name,
-    sub: `${p.vendor} · ${p.qty} · ${p.price}`,
+    sub: `${p.vendor} · ${plainUnits(p.qty)} · ${plainUnits(p.price)}`,
     status: <Status plain tone={p.movedTone ?? "off"}>{p.moved}</Status>,
     amount: p.spend,
   }

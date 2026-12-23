@@ -1,12 +1,14 @@
 "use client"
 
 import { Fragment, useState, type CSSProperties } from "react"
-import { useSurfaceHref } from "@/components/counter"
+import { useOnPhone, useSurfaceHref } from "@/components/counter"
 import {
   Answer,
   Freshness,
   BigNumber,
+  Button,
   ButtonLink,
+  ButtonRow,
   Card,
   NeedsYouItem,
   NeedsYouList,
@@ -210,6 +212,10 @@ function changeClass(l: PlainLine): string {
 /** Day by day: a small kept-per-day chart, then one row per day that opens into its lines. */
 export function PlainDays({ days, showStores }: { days: PlainDay[]; showStores: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  // The phone stops a long range at its last ten days, as Labor's day list does.
+  const long = useOnPhone() && days.length > 14
+  const listed = long && !all ? days.slice(-10) : days
   const max = Math.max(1, ...days.map((d) => Math.max(0, d.kept)))
   return (
     <>
@@ -224,7 +230,7 @@ export function PlainDays({ days, showStores }: { days: PlainDay[]; showStores: 
             // `--h`: the bar's share of the room its two labels leave, as in `WeekBars`.
             <div key={d.date} style={{ "--h": (Math.max(0, d.kept) / max) * 100 } as CSSProperties}>
               <span className={`pl-dchart__v${d.kept < 0 ? " pl-neg" : ""}`}>
-                {d.atMost ? "≤ " : ""}
+                {d.atMost ? <span className="pl-dchart__le">≤ </span> : null}
                 {money(d.kept)}
               </span>
               <span
@@ -243,7 +249,7 @@ export function PlainDays({ days, showStores }: { days: PlainDay[]; showStores: 
           <span className="pl-day__n">Kept %</span>
           <span />
         </div>
-        {days.map((d) => {
+        {listed.map((d) => {
           const on = open === d.date
           return (
             <Fragment key={d.date}>
@@ -281,6 +287,13 @@ export function PlainDays({ days, showStores }: { days: PlainDay[]; showStores: 
           )
         })}
       </div>
+      {long ? (
+        <div className="mny-more">
+          <ButtonRow>
+            <Button onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${days.length} days`}</Button>
+          </ButtonRow>
+        </div>
+      ) : null}
     </>
   )
 }

@@ -27,7 +27,12 @@
 .ih-seg a:active{transform:scale(var(--ct-press))}
 .ih-seg__hold{width:5.5rem;min-height:30px}
 .ih-sq{flex:none;display:inline-block;width:8px;height:8px;background:var(--c,var(--line-strong))}
-@container ih (max-width:40rem){.ih-seg a{min-height:44px;font-size:var(--t-body)}.ih-seg__hold{min-height:44px}}
+/* Phone: every store in view, none cut at the edge. */
+@container ih (max-width:40rem){
+  .ih-seg{display:flex;width:100%}
+  .ih-seg a{flex:1 1 auto;justify-content:center;gap:5px;min-height:44px;padding:0 6px;font-size:clamp(12.5px,3.8cqi,15px);white-space:nowrap}
+  .ih-seg__hold{flex:1 1 0;width:auto;min-height:44px}
+}
 
 /* ---------- one store: the store, the week ---------- */
 .ip-where{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:44px}
@@ -53,6 +58,7 @@
 .ip-fresh .cu-fresh{margin:0}
 .ip-who{font-size:var(--t-cap);color:var(--ink-3)}
 .ip-fresh > .ip-who + .cu-fresh::before{content:"·";margin-right:8px}
+@container ih (max-width:40rem){.ip-fresh{display:grid}.ip-fresh > .ip-who + .cu-fresh::before{content:none}}
 
 /* ---------- How it adds up ---------- */
 .ip-adds{display:grid;gap:12px;min-width:0}
@@ -187,6 +193,10 @@ button.ip-tile:active{transform:scale(var(--ct-press))}
 .ip-past__main [data-tone="bad"]{color:var(--bad)}
 .ip-past__btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ip-past__actions:empty{display:none}
+@container ih (max-width:40rem){
+  .ip-past__btns{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .ip-past__actions{grid-column:1/-1;display:grid}
+}
 .ip-sheet{flex:1 1 100%}
 .ip-sheet__table{display:grid;font-size:var(--t-cap);font-variant-numeric:tabular-nums}
 .ip-sheet__row{display:grid;grid-template-columns:minmax(8rem,1.4fr) minmax(8rem,1.6fr) repeat(2,minmax(5rem,1fr)) minmax(3.5rem,.6fr);

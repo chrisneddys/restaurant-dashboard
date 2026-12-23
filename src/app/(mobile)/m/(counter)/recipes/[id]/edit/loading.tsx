@@ -3,7 +3,7 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/** Mirrors the real page's first tab: same sections, order and bare flags. */
 export default function RecipeLoading() {
   return (
     <>
@@ -14,15 +14,6 @@ export default function RecipeLoading() {
         {() => null}
       </Section>
       <Section title="Add an ingredient" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="What it costs" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Sells as" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Cost per serving" data={loading()}>
         {() => null}
       </Section>
     </>

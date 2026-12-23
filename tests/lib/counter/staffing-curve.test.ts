@@ -120,10 +120,10 @@ describe("staffingCurve — the measured 2026-08-28 shape", () => {
   })
 
   it("the sentence is computed from this curve's own numbers", () => {
-    expect(curve.sentence).toContain("20h")
+    expect(curve.sentence).toContain("8 pm")
     expect(curve.sentence).toContain("3 people")
     expect(curve.sentence).toContain("38.4")
-    expect(curve.sentence).toContain("21h")
+    expect(curve.sentence).toContain("9 pm")
     expect(curve.sentence).toContain("6 people")
     expect(curve.sentence).toContain("36.1")
   })

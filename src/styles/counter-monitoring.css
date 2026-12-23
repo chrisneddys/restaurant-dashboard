@@ -172,3 +172,19 @@
 }
 @keyframes mo-grow { from { transform: scaleY(.15); } to { transform: none; } }
 @keyframes mo-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* phone polish 2026-12-22: words inside the drawings stay readable once the
+   drawing is scaled down to a phone, and the three statuses wrap instead of
+   running off the right edge. */
+@container (max-width: 420px) {
+  .mo-ring { width: 112px; height: 112px; }
+  .mo-ring__of { font-size: 10.6px; }
+  .mo-flow__sub--sm { font-size: 11px; }
+  .mo-bar__v { font-size: 17px; }
+  .mo-bar__z, .mo-bar__l { font-size: 16px; }
+}
+.ct-phone .mo .cu-statuses { flex-wrap: wrap; overflow: visible; }
+.ct-phone .mo .cu-statuses > .cu-status { flex: 0 1 auto; white-space: normal; }
+/* A problem's name is a sentence: its status goes under it, not beside it. */
+.ct-phone .mo-row--said > .mo-row__name { grid-column: 2 / -1; }
+.ct-phone .mo-row--said > .cu-status { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-block-start: 6px; }

@@ -194,3 +194,100 @@ a.fr__row:active { transform: scale(var(--ct-press-row)) }
   & .cu-big__value > .cu-big__sub { display: block; margin: 8px 0 0; line-height: 1.35 }
   & .sec__body { padding-top: 4px }
 }
+
+/* ==== Phone polish (owner, 2026-12-22) ====
+ * Fields are 16px so an iPhone does not zoom in, anything pressed is 44px,
+ * and every row fits the screen without a sideways scroll. */
+.mi-more { display: none }
+.ct-phone {
+  /* Filters wrap: a row cut off at the edge hid the last groups. */
+  & :is(.mi-chips, .ig-chips) { flex-wrap: wrap; border-radius: 24px; overflow: visible }
+  & .mi-search { flex: 1 1 100%; min-height: 44px; font-size: 16px; padding-inline: 14px; border-radius: var(--r-sm) }
+  & .ck-legend .ck-gl { justify-content: center }
+  & .mi-photo--thumb.mi-photo--none { font-size: 11px; text-align: center }
+  & :is(.mi-photo--line, .ig-pr__ph).mi-photo--none { font-size: 0 }
+  & .sh-form .btn { justify-content: center }
+  & .mi-need .who b { white-space: normal }
+
+  /* New menu item: the first few dishes to copy, the rest one press away. */
+  & .mi-cards[data-short="true"] > :nth-child(n + 9) { display: none }
+  & .mi-more { display: inline-flex; margin-top: 18px; min-height: 44px }
+
+  /* Every dish as a table: one short block a dish, the figures under it. */
+  & .mi-wrap { overflow: visible }
+  & .mi-tbl { display: block; min-width: 0 }
+  & .mi-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  & .mi-tbl tbody { display: grid }
+  & .mi-tbl tr { position: relative; display: grid; grid-template-columns: minmax(0, 56fr) minmax(0, 60fr) minmax(0, 61fr) minmax(0, 43fr) auto; gap: 10px 4px; padding: 14px 0; border-bottom: 1px solid var(--line) }
+  & .mi-tbl tr:last-child { border-bottom: 0 }
+  & .mi-tbl td { display: grid; align-content: start; padding: 0; border: 0; text-align: left; white-space: nowrap }
+  & .mi-tbl td[data-label]::before { content: attr(data-label); color: var(--ink-3); font-size: 12px }
+  & .mi-tbl td[data-cell="glyph"] { position: absolute; left: -5px; top: 8px; z-index: 1 }
+  & .mi-tbl td[data-cell="dish"] { grid-column: 1 / span 4; grid-row: 1; white-space: normal }
+  & .mi-tbl td[data-cell="keep"] { grid-column: 5; grid-row: 1; justify-items: end; align-content: center }
+  & .mi-tbl td.mi-empty { grid-column: 1 / -1; white-space: normal }
+  & .mi-tbl .mi-bar { display: none }
+
+  /* ---- Edit a recipe ---- */
+  & .rfields { grid-template-columns: minmax(0, 1fr); gap: 14px }
+  & .rfields .field2--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start }
+  & .rfields .inp { position: relative; padding: 0 }
+  & .rfields .inp :is(input, select, textarea) { min-height: 46px; padding: 11px 14px; border-radius: inherit; font-size: 16px }
+  & .rfields .inp--select select { padding-right: 34px }
+  & .rfields .inp--select::after { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none }
+
+  & .rowline--builder { --builder-cols: 96px minmax(0, 1fr) minmax(54px, auto) 44px; gap: 10px; padding: 14px 0 }
+  & .rowline--builder .nm { font-size: var(--t-body); font-weight: 600; line-height: 1.3 }
+  & .rowline--builder .nm > span:not(.mi-photo) { font-size: var(--t-cap); font-weight: 400; white-space: normal; line-height: 1.35 }
+  & .rowline--builder > .inp { min-width: 0; min-height: 46px; padding: 10px 12px; font-size: 16px; font-variant-numeric: tabular-nums }
+  & .rowline--builder select.unit { min-height: 46px; padding: 10px 28px 10px 14px; border-radius: var(--r-sm); font-size: 16px; color: var(--ink);
+    background: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%) right 17px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink-3) 50%) right 12px center / 5px 5px no-repeat, var(--surface) }
+  & .rowline--builder .ext { font-size: var(--t-body) }
+  & .rowline--builder .del { width: 44px; height: 44px; margin-right: -12px; font-size: 22px }
+
+  & .pickersheet .hd { padding: 4px 0 }
+  & .pickersheet .hd input { min-height: 46px; font-size: 16px }
+  & .pickrow { min-height: 64px }
+  & .pickrow .pickrow__nm { font-size: var(--t-body); font-weight: 600; color: var(--ink) }
+
+  /* ---- Match invoice lines: the name and what agrees, then the choice ---- */
+  & .ig-match { --ig-match-cols: minmax(0, 1fr) auto auto; gap: 10px; padding: 14px 0 }
+  & .ig-match > .nm { grid-column: 1 / span 2; font-size: var(--t-body); font-weight: 600; line-height: 1.3; overflow: visible }
+  & .ig-match > .nm > span { font-size: var(--t-cap); font-weight: 400; white-space: normal; line-height: 1.35 }
+  & .ig-match > .mtag { justify-self: end }
+  & .ig-match__do { display: contents !important }
+  & .ig-match .fld { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px }
+  & .ig-match select.fld:has(+ input) { grid-column: 1 / -1 }
+  & .ig-match .btn { min-height: 44px }
+
+  /* ---- Ingredients ---- */
+  /* The photo cards slide off the edge of the glass, not 16px short of it. */
+  & .cu-pagetabs:has(.ig-movers) { overflow-clip-margin: 16px }
+  /* The ring's own words were 7px at this size; "costed" is in the line beside it. */
+  & .ig-ring .ig-ring__sub { font-size: 17px; transform: translateY(4px) }
+  & .ig-ring__unit { display: none }
+  & .ig-line__axis { font-size: 20px }
+  & .ig-pr[aria-pressed="true"] .ig-pr__ph { outline-offset: -2px }
+  & .ig-seg button { min-height: 44px }
+  & .ig-more { display: inline-flex; align-items: center; min-height: 44px }
+  & .ig-detail__sub a { display: inline-block; padding: 12px 14px; margin: -12px -14px }
+  /* The bar takes its own line, so every bar starts and ends in the same place. */
+  & .ig-pair .cu-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title value" "bar bar" "det det"; padding: 8px 0 }
+
+  & .qitem .do, & .sec__head .askmini, & .mn-plain a { position: relative }
+  & .qitem .do::after, & .sec__head .askmini::after, & .mn-plain a::after { content: ""; position: absolute; inset: -11px -8px }
+}
+/* A small line sits beside the money instead of on a third row. */
+@container ig-prices (max-width: 520px) {
+  .ct-phone .ig-pr__mo { grid-column: 2 }
+  .ct-phone .ig-pr__sp { grid-column: 3; grid-row: 2; width: 92px }
+}
+.mscroll:has([data-perf-ready*="/menu"], [data-perf-ready*="/product-mix"], [data-perf-ready*="/recipes"], [data-perf-ready*="/ingredients"], [data-perf-ready*="/screens"]) {
+  /* Two or three statuses: a second line, not one cut off at the edge. */
+  & .cu-statuses { flex-wrap: wrap; overflow: visible }
+  /* Figures side by side share a line, however long the words under them. */
+  & .mstrip > div, & .strip > div { align-content: start }
+  /* Two tiles a row: the left one starts on the title's x. */
+  & .cu-tile:nth-child(odd) { padding-left: 0; border-left: 0 }
+  & .ct-note__more > summary { min-height: 44px }
+}

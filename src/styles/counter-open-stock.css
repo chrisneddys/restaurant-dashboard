@@ -284,7 +284,7 @@ button.ip-tile { position: relative; padding: 4px 22px 12px; border: 0; border-l
 .cw__input { border-radius: 999px; padding-inline: 16px; border-color: var(--line-strong) }
 .cw-area { padding: 26px 0 8px; border-bottom: 1px solid var(--line); font-size: var(--t-mid); font-weight: 650; letter-spacing: -.01em }
 .cw-pick__store { border-radius: 0; border: 0; border-bottom: 1px solid var(--line); padding-inline: 0; background: none }
-@media (max-width: 700px) { .cw-set { grid-template-columns: minmax(0, 1fr) } }
+
 
 @keyframes stk-in { from { opacity: 0; transform: translateY(6px) } }
 @keyframes stk-grow { from { transform: scaleX(0) } }
@@ -296,3 +296,45 @@ button.ip-tile { position: relative; padding: 4px 22px 12px; border: 0; border-l
 .ct-phone:has(.stk-head) .tbl tbody tr[data-goto] { position: relative }
 /* Inventory draws its own page head on the phone: clear the top edge. */
 .ct-phone .ih-top { padding-top: 22px }
+
+/* ---- Phone: nothing hidden off the side, nothing that makes the iPhone zoom ---- */
+.ct-phone .stk-search input, .ct-phone .stk-pick select { font-size: 16px }
+/* The choices are all in view; one with nothing in it is left out. */
+.ct-phone .stk-chips { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; max-width: 100%; overflow: visible }
+.ct-phone .stk-chips button:disabled { display: none }
+.ct-phone .stk-pick:not([data-on="true"]) select { margin-left: -14px }
+.ct-phone .stk-count { align-items: center; min-height: 40px; margin-block: -8px }
+.ct-phone .stk-count button { min-height: 40px }
+/* The last date under the bars ends at the chart's edge instead of running past it. */
+.ct-phone .stk-chart .axis span:last-child { display: flex; justify-content: flex-end }
+/* Prices that changed: on the page's own left edge, like every other row on it. */
+.ct-phone .iv-split .tbl tbody tr { padding: 14px 0 }
+.ct-phone .iv-split .tbl tbody td:first-child { font-size: 16px; font-weight: 650 }
+.ct-phone .iv-split .tbl tbody td:first-child::first-letter { text-transform: uppercase }
+.ct-phone .iv-split .tbl tbody td:last-child::after { content: none }
+.ct-phone .iv-move select { flex: 1 1 100%; min-height: 44px; padding-inline: 12px; font-size: 16px }
+.ct-phone .iv-open a { display: inline-block; padding-block: 12px }
+/* Product usage, "What to do": the figure over its words, so the words get the whole width. */
+.ct-phone .mscroll:has([data-perf-ready="/m/operations/product-usage"]) .qitem {
+  grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 16px;
+  & .lead { display: flex; align-items: baseline; gap: 8px; font-size: 24px; text-align: left }
+  & .lead em { margin: 0 }
+  & b { font-size: 16px }
+  & .do { position: relative; margin-top: 10px }
+  & .do::after { content: ""; position: absolute; inset: -12px -8px }
+}
+
+/* Sizes and list: a row is its name and Edit. Moving and removing show once it is open. */
+.ct-phone .cw-set:not(:has(.cw-ed)) .cw-set__btns > :not([aria-expanded]) { display: none }
+.ct-phone .cw-set:has(.cw-ed) { grid-template-columns: minmax(0, 1fr) }
+.ct-phone .cw__input { font-size: 16px }
+/* Counting: the page's own width, and the store's name on one line. */
+.ct-phone .ckn--owner { max-width: none }
+.ct-phone .stk-store .ckn__switch { flex: none; white-space: nowrap }
+.ct-phone .stk-store b { min-width: 0; font-size: 22px; overflow-wrap: anywhere }
+/* The week it is for runs the page's width; Find sits beside the title above it. */
+.ct-phone .ckn--owner .ckn__titlerow { position: relative; display: block }
+.ct-phone .ckn--owner .ckn__titlerow > .ckn__navbtn { position: absolute; top: 0; right: 0 }
+.ct-phone .ckn--owner .ckn__titletext > :not(.ckn__week) { padding-right: 96px }
+.ct-phone .ih-sbar a { white-space: nowrap }
+.ct-phone .stk-store .ckn__switch { padding-block: 12px; margin-block: -12px }

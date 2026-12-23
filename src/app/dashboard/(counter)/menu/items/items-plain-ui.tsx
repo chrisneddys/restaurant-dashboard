@@ -24,6 +24,9 @@ import { FoodName } from "../../ingredients/food-rows"
 /** Rows shown before "Show all" (DESIGN.md "Page layout", rule 5). */
 const ROWS_FIRST = 8
 
+/** "34.8% food" stays on one line: a row breaks only between its parts. */
+const wholeParts = (s: string) => s.replace(/(?<!·) /g, "\u00a0")
+
 /**
  * Menu > Items made plain, shared by the desk and the phone (mock
  * https://claude.ai/artifact/YNwJ7EneNdAaC7vDp4HhBe, screen 2). Every figure
@@ -46,7 +49,7 @@ export function ItemsPlainView({ p }: { p: ItemsPlain }) {
         </FoodName>
       ),
     },
-    { key: "detail", label: "Plate", slot: "detail", render: (r) => r.detail },
+    { key: "detail", label: "Plate", slot: "detail", render: (r) => wholeParts(r.detail) },
     {
       key: "status",
       label: "Status",

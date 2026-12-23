@@ -80,6 +80,16 @@
   .pl-day__n.is-kept{grid-area:k;font-weight:700}
   .pl-day__n.is-pct{grid-area:p;color:var(--ink-2);font-size:var(--t-cap)}
   .pl-day__chev{grid-area:c}
-  .pl-day__n small{display:inline}
+  .pl-day__n small{display:inline;font-size:var(--t-cap)}
+  /* No chart above the list (over 14 days): one line under the title, not two. */
+  .sec__head+.pl-dlist{border-top:0;margin-top:0}
+  /* A week of bars: "at most" stands over its figure, so neighbours don't touch. */
+  .pl-dchart:has(> :nth-child(5)) .pl-dchart__le{display:block;line-height:1}
+  /* Two weeks of bars are narrower than their words: the list has the amounts,
+     and every other day is named. */
+  .pl-dchart:has(> :nth-child(8)) .pl-dchart__v{visibility:hidden}
+  .pl-dchart:has(> :nth-child(8)) .pl-dchart__l{display:flex;justify-content:center;white-space:nowrap}
+  .pl-dchart:has(> :nth-child(8)) > :first-child .pl-dchart__l{justify-content:flex-start}
+  .pl-dchart:has(> :nth-child(8)) > :nth-child(even) .pl-dchart__l{color:transparent}
 }
 @media (prefers-reduced-motion:reduce){.pl-day__chev{transition:none}}

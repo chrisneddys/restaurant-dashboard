@@ -7,6 +7,7 @@ import { rowCantTellSay } from "@/lib/counter/inventory-home"
 import { daysLeftSay, daysLeftShare } from "@/lib/counter/days-left"
 import { ButtonLink, ButtonRow, Status } from "@/components/counter/ui"
 import { FigureSkeleton, HOME, Photo, Rise, Screen, ScreenSays, useInv } from "../../inventory-ui"
+import { plainUnits } from "../../../operations/stock-ui"
 import { Breakdown } from "../../breakdown"
 
 /**
@@ -173,7 +174,7 @@ function OnOrder({ one }: { one: ItemOne }) {
       ) : (
         <p className="ih-body">{one.orderWhy ?? "Not on To order."}</p>
       )}
-      {o ? <p className="ih-body">Usually {o.amount}, {o.every === "Once" ? "once in 8 weeks" : o.every === "Daily" ? "daily" : `every ${o.every}`}, arriving {o.usually}, from {o.vendor}.</p> : <p className="ih-body">No invoice for it at {one.store.name} in the last 8 weeks.</p>}
+      {o ? <p className="ih-body">Usually {plainUnits(o.amount)}, {o.every === "Once" ? "once in 8 weeks" : o.every === "Daily" ? "daily" : `every ${o.every}`}, arriving {o.usually}, from {o.vendor}.</p> : <p className="ih-body">No invoice for it at {one.store.name} in the last 8 weeks.</p>}
     </Rise>
   )
 }

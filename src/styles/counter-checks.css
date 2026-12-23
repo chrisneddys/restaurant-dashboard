@@ -577,3 +577,22 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-pv__thumb.is-ok::after,.ck-pv__thumb.is-redo::after{position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--surface)}
 .ck-pv__thumb.is-ok::after{content:"✓";background:var(--good)}
 .ck-pv__thumb.is-redo::after{content:"↺";background:var(--bad)}
+
+/* phone polish 2026-12-22: Crew & PINs, one column no wider than the screen (the
+   store pills set the width, and the buttons and lines ran off the right edge). */
+.ct-phone .crw { grid-template-columns: minmax(0, 1fr) }
+.ct-phone .crw .ck-spread > .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none }
+.ct-phone .crw .ck-spread > .seg::-webkit-scrollbar { display: none }
+.ct-phone .crw .pp-kebab { width: 44px; height: 44px }
+/* Today: a tile beside a taller one keeps its words at the top. */
+.ct-phone .ck-tile { align-content: start }
+/* Glyphs: centred in the key, 11px, and a taller tap area around each small square. */
+.ct-phone .ck-legend .ck-gl { display: inline-grid }
+.ct-phone .ck-gl { font-size: 11px }
+.ct-phone .ckp-row .ck-gl { font-size: 14px }
+.ct-phone .ck-gl--late span { font-size: 11px }
+.ct-phone button.ck-gl::before { content: ""; position: absolute; inset: -9px -1px }
+.ct-phone .crw-menu :is(a, button) { min-height: 44px }
+/* One check, full screen: the bar already says the store and the check. */
+.ct-phone .ckp-view .ck-drawer > div:first-child > .ck-mono { display: none }
+.ct-phone .ckp-view .ck-logfold > summary { display: flex; align-items: center; gap: 6px; min-height: 44px }
