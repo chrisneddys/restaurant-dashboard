@@ -16,6 +16,7 @@ import {
 import { openai } from "@ai-sdk/openai"
 import { Prisma } from "@/generated/prisma/client"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { getAccountStores } from "@/lib/account-stores"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { prisma } from "@/lib/prisma"
 import { computeCostUsd, recordAiUsage } from "@/lib/monitoring/ai-usage"
@@ -24,6 +25,7 @@ import { chatTools, type ChatToolContext } from "@/lib/chat/tools"
 import { NAV_TOOL_GROUPS, activeToolsForPage, groupsNamedIn, toolsInGroups } from "@/lib/chat/tool-groups"
 import { classifyToolGroups } from "@/lib/chat/tool-group-classifier"
 import { asOfForTool, maxAsOfForTools, everyToolStamped } from "@/lib/chat/data-as-of"
+import { linksFor, type AnswerLink } from "@/lib/chat/links-for"
 import { presentFor, type Presentation } from "@/lib/chat/present"
 import {
   answerCacheKey,
@@ -108,8 +110,9 @@ function reasoningEffortFor(effort: AskRequestScope["effort"]): string {
 }
 
 /**
- * The result, plus the two things the tool itself does not know: how fresh the
- * table behind it is, and what picture its rows draw.
+ * The result, plus the three things the tool itself does not know: how fresh
+ * the table behind it is, what picture its rows draw, and the page of every
+ * record in it (`links-for.ts`).
  *
  * An ARRAY result is wrapped in `{ rows }` because neither can be attached to
  * an array. That is a change of shape for the eight tools that return one, and
@@ -126,10 +129,12 @@ function withSidecar(
   result: unknown,
   asOf: string | null,
   present: Presentation | null,
+  links: AnswerLink[] = [],
 ): unknown {
   const extra: Record<string, unknown> = {}
   if (asOf) extra.asOf = asOf
   if (present) extra.present = present
+  if (links.length > 0) extra.links = links
   if (Object.keys(extra).length === 0) return result
 
   if (Array.isArray(result)) return { rows: result, ...extra }
@@ -143,12 +148,14 @@ function withSidecar(
   return result
 }
 
-/** The same result with the UI-only payload removed — see `toModelOutput`. */
-function stripPresent(output: unknown): unknown {
+/**
+ * The same result without what is only for the screen: the picture, the page
+ * addresses, and people's ids (see `toModelOutput`).
+ */
+function forModel(output: unknown): unknown {
   if (!output || typeof output !== "object" || Array.isArray(output)) return output
-  if (!("present" in output)) return output
-  const { present: _present, ...rest } = output as Record<string, unknown>
-  return rest
+  const { present: _present, links: _links, ...rest } = output as Record<string, unknown>
+  return JSON.parse(JSON.stringify(rest, (key, value) => (key === "personId" ? undefined : value)))
 }
 
 /**
@@ -453,6 +460,10 @@ export async function POST(req: Request) {
     activeTools: null,
   }
 
+  // Store names for the addresses under each result. A failed read costs the
+  // answer some links, never the answer.
+  const linkStores = getAccountStores(accountId).catch(() => [])
+
   // Wrap each domain tool in the AI SDK `tool()` shape. The owner-scope
   // helpers inside `execute` enforce auth on every call.
   const toolSet: ToolSet = Object.fromEntries(
@@ -478,7 +489,8 @@ export async function POST(req: Request) {
             asOfForTool(t.name),
           ])
           toolDurations.set(toolCallId, Math.round(performance.now() - startedAt))
-          return withSidecar(result, asOf, presentFor(t.name, args, result))
+          const links = linksFor({ toolName: t.name, args, result, stores: await linkStores, today: businessDay(new Date()) })
+          return withSidecar(result, asOf, presentFor(t.name, args, result), links)
         },
         /*
          * WHAT THE MODEL SEES, WHICH IS NOT WHAT THE CLIENT SEES.
@@ -496,7 +508,7 @@ export async function POST(req: Request) {
          */
         toModelOutput: ({ output }) => ({
           type: "json",
-          value: stripPresent(output) as JSONValue,
+          value: forModel(output) as JSONValue,
         }),
       }),
     ]),

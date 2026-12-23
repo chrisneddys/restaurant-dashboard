@@ -65,6 +65,8 @@ interface Dataset {
   /** True for datasets too large to read without a date range. */
   needsRange?: boolean
   columns: Record<string, Column>
+  /** The column holding the row's own id. Always listed, so each row can open its page. */
+  record?: string
   /** Default columns for a plain listing. */
   list: string[]
 }
@@ -95,6 +97,7 @@ export const DATASETS = {
       ...dayCols(`o."referenceTimeLocal"`),
       hour: { sql: `extract(hour from o."referenceTimeLocal")::int`, type: "number", about: "hour of day, local" },
       orderNumber: { sql: `o."externalDisplayId"`, type: "text", about: "platform order number" },
+      orderId: { sql: `o."id"`, type: "text", about: "internal id" },
       platform: { sql: `o."platform"`, type: "text", about: "doordash, ubereats, grubhub, website…" },
       fulfillment: { sql: `o."fulfillmentMode"`, type: "text", about: "delivery or pickup" },
       status: { sql: `o."orderStatus"`, type: "text", about: "order status" },
@@ -103,6 +106,7 @@ export const DATASETS = {
       tip: { sql: `o."tip"`, type: "number", money: true, about: "$" },
       total: { sql: `o."total"`, type: "number", money: true, about: "$" },
     },
+    record: "orderId",
     list: ["store", "day", "hour", "orderNumber", "platform", "fulfillment", "total"],
   },
   order_items: {
@@ -118,11 +122,13 @@ export const DATASETS = {
       ...dayCols(`o."referenceTimeLocal"`),
       hour: { sql: `extract(hour from o."referenceTimeLocal")::int`, type: "number", about: "hour of day, local" },
       orderNumber: { sql: `o."externalDisplayId"`, type: "text", about: "platform order number" },
+      orderId: { sql: `o."id"`, type: "text", about: "internal id" },
       platform: { sql: `o."platform"`, type: "text", about: "platform" },
       item: { sql: `i."name"`, type: "text", about: "menu item as ordered" },
       quantity: { sql: `i."quantity"`, type: "number", about: "count" },
       price: { sql: `i."price"`, type: "number", money: true, about: "$ line price" },
     },
+    record: "orderId",
     list: ["store", "day", "orderNumber", "platform", "item", "quantity", "price"],
   },
   order_modifiers: {
@@ -144,6 +150,7 @@ export const DATASETS = {
       quantity: { sql: `m."quantity"`, type: "number", about: "count" },
       price: { sql: `m."price"`, type: "number", money: true, about: "$ charged for it" },
     },
+    record: "orderId",
     list: ["store", "day", "item", "modifier", "quantity", "price"],
   },
   menu_item_sales: {
@@ -183,6 +190,7 @@ export const DATASETS = {
       status: { sql: `v."status"::text`, type: "text", about: "invoice status" },
       isReturn: { sql: `v."isReturn"`, type: "bool", about: "credit / return" },
     },
+    record: "invoiceId",
     list: ["store", "day", "vendor", "invoiceNumber", "total", "status"],
   },
   invoice_lines: {
@@ -197,6 +205,7 @@ export const DATASETS = {
       store: STORE,
       ...dayCols(`v."invoiceDate"`),
       vendor: { sql: `v."vendorName"`, type: "text", about: "vendor" },
+      invoiceId: { sql: `v."id"`, type: "text", about: "internal id" },
       invoiceNumber: { sql: `v."invoiceNumber"`, type: "text", about: "invoice number" },
       product: { sql: `l."productName"`, type: "text", about: "product as printed" },
       category: { sql: `l."category"`, type: "text", about: "line category" },
@@ -206,6 +215,7 @@ export const DATASETS = {
       unitPrice: { sql: `l."unitPrice"`, type: "number", money: true, about: "$ per unit" },
       lineTotal: { sql: `l."extendedPrice"`, type: "number", money: true, about: "$ line total" },
     },
+    record: "invoiceId",
     list: ["store", "day", "vendor", "product", "quantity", "unit", "unitPrice", "lineTotal"],
   },
   ratings: {
@@ -220,9 +230,11 @@ export const DATASETS = {
       ...dayCols(`(r."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
       platform: { sql: `r."platform"`, type: "text", about: "platform" },
       stars: { sql: `r."rating"`, type: "number", about: "1 to 5" },
+      reviewId: { sql: `r."id"`, type: "text", about: "internal id" },
       review: { sql: `r."reviewText"`, type: "text", about: "what the guest wrote" },
       items: { sql: `r."orderItemNames"`, type: "text", about: "items on the order" },
     },
+    record: "reviewId",
     list: ["store", "day", "platform", "stars", "review", "items"],
   },
   alerts: {
@@ -252,10 +264,12 @@ export const DATASETS = {
       store: STORE,
       ...dayCols(`t."date"`),
       person: { sql: shortName(`e."firstName"`, `e."lastName"`), type: "text", about: "first name, last initial" },
+      personId: { sql: `('harri-' || t."userId")`, type: "text", about: "internal id" },
       position: { sql: `coalesce(t."positionName", t."positionCode")`, type: "text", about: "position" },
       alert: { sql: `t."alertCode"`, type: "text", about: "Harri alert code" },
       minutesOff: { sql: `round(coalesce(t."timeDiffSec", 0) / 60.0)::int`, type: "number", about: "minutes early or late" },
     },
+    record: "personId",
     list: ["store", "day", "person", "position", "alert", "minutesOff"],
   },
   check_submissions: {
@@ -435,6 +449,8 @@ export function repairArgs(args: z.infer<typeof params>): { args: z.infer<typeof
       if (extra.length > 0) out.columns = [...selected, ...new Set(extra)]
     }
   }
+  // A listed row carries its own id, asked for or not: it is what opens it.
+  if (listing && ds.record) out.columns = [...new Set([...(out.columns?.length ? out.columns : ds.list), ds.record])]
   return { args: out, notes }
 }
 

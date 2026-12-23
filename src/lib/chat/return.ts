@@ -1,3 +1,4 @@
+import type { AnswerLink } from "./links-for"
 import type { Presentation } from "./present"
 
 /**
@@ -181,6 +182,37 @@ function isPresentation(v: unknown): v is Presentation {
     return Array.isArray(v.columns) && Array.isArray(v.rows) && v.rows.length > 0
   }
   return false
+}
+
+function isLink(v: unknown): v is AnswerLink {
+  return (
+    isRecord(v) &&
+    typeof v.kind === "string" &&
+    typeof v.label === "string" &&
+    // Our own pages only, whatever a stored row says.
+    typeof v.href === "string" &&
+    v.href.startsWith("/dashboard") &&
+    Array.isArray(v.words) &&
+    v.words.every((w) => typeof w === "string")
+  )
+}
+
+/** The addresses the server attached to one look-up's result. */
+export function linksFromOutput(output: unknown): AnswerLink[] {
+  return isRecord(output) && Array.isArray(output.links) ? output.links.filter(isLink) : []
+}
+
+/** Every address behind a turn, one per page. The look-ups' own order. */
+export function selectLinks(parts: readonly ReturnPart[]): AnswerLink[] {
+  const byHref = new Map<string, AnswerLink>()
+  for (const p of parts) {
+    if (p?.state !== "output-available") continue
+    for (const l of linksFromOutput(p.output)) {
+      const was = byHref.get(l.href)
+      byHref.set(l.href, was ? { ...was, words: [...new Set([...was.words, ...l.words])] } : l)
+    }
+  }
+  return [...byHref.values()]
 }
 
 /** The `present` a tool attached to its own result, if it drew one. */

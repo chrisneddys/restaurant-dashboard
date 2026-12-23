@@ -57,3 +57,20 @@ export const ordersHref = (o: { storeId?: string | null; day: string; hour?: num
 
 export const reviewsHref = (p: { storeId?: string | null; review?: string } = {}) =>
   `/dashboard/analytics/reviews${q({ store: p.storeId, review: p.review })}`
+
+/** The slug a menu item's page is at: its name in lower case, words joined with "-". */
+export const menuItemSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+/** Something on the menu, by the name the register prints. */
+export const menuItemHref = (name: string) => `/dashboard/menu/catalog/${menuItemSlug(name)}`
+export const recipeHref = (id: string) => `/dashboard/recipes/${encodeURIComponent(id)}`
+
+/** A page at one store (or all of them) and one span of days, as its own store and date controls would set it. */
+export const pageAtHref = (path: string, at: { storeId?: string | null; from?: string | null; to?: string | null } = {}) =>
+  `${path}${q({
+    store: at.storeId,
+    ...(at.from && at.to ? { range: "custom", from: at.from, to: at.to } : {}),
+  })}`

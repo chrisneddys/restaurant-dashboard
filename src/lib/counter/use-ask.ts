@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Chat, useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, type UIMessage } from "ai"
-import { returnForm, selectFiledReturn } from "@/lib/chat/return"
+import { returnForm, selectFiledReturn, selectLinks } from "@/lib/chat/return"
 import { checkAnswerNumbers } from "@/lib/chat/verify-numbers"
 import type { AskContext, AskEffort, AskRequestScope, AskTurnScope } from "./ask-context"
 
@@ -386,6 +386,7 @@ export function useAsk(
             filed,
             read: filed ? toolReadsFrom(parts) : [],
             shown: filed ? shownFrom(parts, filed) : [],
+            links: filed ? selectLinks(parts) : [],
           },
         }
       }
@@ -433,6 +434,7 @@ export function useAsk(
             body,
             read: toolReadsFrom(parts),
             shown: shownFrom(parts, filed),
+            links: selectLinks(parts),
             scope: scopes[i] ?? null,
             // Nothing filed means nothing to lay out — the empty form is prose
             // and its sources, which is exactly what there is.

@@ -7,7 +7,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
 import { appendMessage } from "@/lib/chat/conversation"
 import { logger } from "@/lib/logger"
-import { BUSY_SENTENCE, FAILED_SENTENCE, SLOW_SENTENCE } from "@/lib/counter/ask-meta"
+import { BUSY_SENTENCE, FAILED_SENTENCE, SLOW_SENTENCE, UNFINISHED_NOTES } from "@/lib/counter/ask-meta"
 
 export type StepUsage = {
   inputTokens?: number
@@ -44,12 +44,7 @@ export function unfinishedKindOf(error: unknown): Exclude<UnfinishedKind, "STOPP
 
 /** The stored assistant message for a turn that did not finish: what was shown, then why it stopped. */
 function unfinishedContent(shown: string, kind: UnfinishedKind): string {
-  const note =
-    kind === "STOPPED"
-      ? "[Stopped before the answer finished.]"
-      : kind === "RATE_LIMITED"
-        ? "[This answer failed: the AI provider was rate-limiting requests.]"
-        : "[This answer failed before it finished.]"
+  const note = UNFINISHED_NOTES[kind]
   return shown ? `${shown}\n\n${note}` : note
 }
 

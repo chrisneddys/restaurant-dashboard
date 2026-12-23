@@ -4,11 +4,13 @@ import { memo, useEffect, useState } from "react"
 import { CneMark } from "@/components/counter/brand/cne-mark"
 import { labelFor } from "@/components/chat/tool-labels"
 import { AskShow } from "@/components/counter/ask/ask-show"
+import { AnswerText, OpenRecords, SourceChips } from "@/components/counter/ask/answer-text"
 import { CacheTag, HowIGotHereList } from "@/components/counter/ask/read-row"
 import { TurnFoot } from "@/components/counter/ask/turn-foot"
 import type { AskFeedback } from "@/lib/counter/ask-feedback"
 import { failureClause } from "@/lib/counter/ask-meta"
 import { uncheckedLine } from "@/lib/chat/verify-numbers"
+import { linker, recordsToOpen } from "@/lib/chat/link-words"
 import type { ReturnFigure } from "@/lib/chat/return"
 import {
   askAnswer,
@@ -184,7 +186,11 @@ function AnswerLayout({
   const sentence = verdict && !empty ? verdict : answer.body
   const note = verdict && !empty ? answer.body : ""
   const unchecked = empty ? null : uncheckedLine(answer.unchecked ?? [])
-  const sources = uniqueLabels(answer.read.map((r) => labelFor(r.tool).short))
+  const sources = sourcesOf(answer)
+  const links = answer.links ?? []
+  const link = linker(links)
+  const inTable = new Set(answer.shown.flatMap(({ present }) => (present.kind === "table" ? present.rows.flatMap((r) => r.href ?? []) : [])))
+  const open = live || empty ? [] : recordsToOpen([sentence, ...figures.flatMap((f) => [f.label, f.value]), note].join("\n"), links, inTable)
 
   const was = answer.scope
   const moved =
@@ -211,7 +217,9 @@ function AnswerLayout({
         </div>
       ) : null}
       {sentence ? (
-        <p className={`ath-say${hero ? "" : " is-lead"}${empty ? " is-refusal" : ""}`}>{sentence}</p>
+        <p className={`ath-say${hero ? "" : " is-lead"}${empty ? " is-refusal" : ""}`}>
+          <AnswerText text={sentence} link={link} />
+        </p>
       ) : null}
 
       {answer.shown.length > 0 ? (
@@ -240,7 +248,13 @@ function AnswerLayout({
         </div>
       ) : null}
 
-      {note ? <p className="ath-note">{note}</p> : null}
+      {note ? (
+        <p className="ath-note">
+          <AnswerText text={note} link={link} />
+        </p>
+      ) : null}
+
+      <OpenRecords records={open} />
 
       {/* Below the paragraph, never above the number: these arrive when the
           turn settles, and nothing may be inserted above what is already
@@ -293,13 +307,7 @@ function AnswerLayout({
             <Tick />
             Numbers checked
           </span>
-          <span className="ath-srcs" role="list" aria-label="Sources this answer read">
-            {sources.map((s) => (
-              <span className="ath-src" role="listitem" key={s}>
-                {s}
-              </span>
-            ))}
-          </span>
+          <SourceChips sources={sources} />
         </div>
       ) : null}
 
@@ -458,8 +466,14 @@ function toneOf(f: ReturnFigure): string {
   return f.direction === "down" ? "is-bad" : f.direction === "up" ? "is-good" : ""
 }
 
-function uniqueLabels(labels: string[]): string[] {
-  return [...new Set(labels)]
+/** One chip per source, with the page it can be checked on when it has one. */
+function sourcesOf(answer: AskAnswer): Array<{ label: string; href: string | null }> {
+  const by = new Map<string, string | null>()
+  for (const r of answer.read) {
+    const label = labelFor(r.tool).short
+    by.set(label, by.get(label) ?? r.page?.href ?? null)
+  }
+  return [...by].map(([label, href]) => ({ label, href }))
 }
 
 function lowerFirst(s: string): string {

@@ -5684,6 +5684,20 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   font-size: 12px;
   color: var(--ink-2);
 }
+.ath-src.is-link { color: var(--ink); text-decoration: none; transition: border-color var(--ct-dur-quick) var(--ease) }
+@media (hover:hover){ .ath-src.is-link:hover { border-color: var(--line-strong); background: var(--sunk) } }
+/* A record an answer names. Same ink as the words around it, so an answer
+   with six of them still reads as a sentence. */
+.ath-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ct-ai);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+@media (hover:hover){ .ath-link:hover { color: var(--ct-ai-ink) } }
+.ath-link:focus-visible, .ath-src.is-link:focus-visible { outline: 2px solid var(--ct-ai-ink); outline-offset: 2px; border-radius: 4px }
+.ath-row.is-open { text-decoration: none; font-weight: 600 }
 .ath-foot { display: grid; gap: 6px; color: var(--ink-2) }
 /* "Sources and steps": the rating, copy, cost and the calls made, folded
    into one quiet line that is closed by default (the mock draws none). */

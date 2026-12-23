@@ -94,6 +94,16 @@ export const TOOL_LABELS: Record<
     done: "Read the crew and schedule",
     short: "crew schedule",
   },
+  getPerson: {
+    running: "Reading this person's shifts and checks",
+    done: "Read their shifts and checks",
+    short: "person",
+  },
+  findRecord: {
+    running: "Searching the dashboard",
+    done: "Searched the dashboard",
+    short: "search",
+  },
   getCountAndWaste: {
     running: "Reading the count and waste report",
     done: "Read the count and waste report",

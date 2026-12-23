@@ -1,5 +1,6 @@
 import {
   asOfFromOutput,
+  pageFromOutput,
   formatToolParams,
   type ToolRead,
 } from "@/lib/counter/tool-read"
@@ -9,11 +10,13 @@ import { getConversation, searchConversations } from "@/lib/chat/conversation"
 import { scopeFromSentence, type AskTurnScope } from "@/lib/counter/ask-context"
 import {
   selectFiledReturn,
+  selectLinks,
   selectPresentations,
   splitProvenance,
   type FiledReturn,
   type ShownPresentation,
 } from "@/lib/chat/return"
+import type { AnswerLink } from "@/lib/chat/links-for"
 import { checkAnswerNumbers } from "@/lib/chat/verify-numbers"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
 import { openFailures, readFailedReasons, type AskTurnMeta } from "@/lib/counter/ask-meta"
@@ -104,6 +107,8 @@ export interface AskTurn {
    * not text. Empty on a user turn and on any turn that drew nothing.
    */
   shown: ShownPresentation[]
+  /** The page of every record this answer read, off the same rows. */
+  links: AnswerLink[]
   /**
    * The store and window this turn was answered under, recovered from the
    * sentence stored at the head of its question.
@@ -271,6 +276,9 @@ function shownFromCalls(
   )
 }
 
+const linksFromCalls = (calls: ReadonlyArray<{ toolName: string; result: unknown }>): AnswerLink[] =>
+  selectLinks(calls.map((c) => ({ type: `tool-${c.toolName}`, toolName: c.toolName, state: "output-available", output: c.result })))
+
 /**
  * The answer check, over the stored rows — the same `checkAnswerNumbers` a
  * live turn runs on its stream, so a thread reopened tomorrow flags exactly
@@ -393,6 +401,7 @@ const loadThread = cache(
             question,
             filed,
             shown: isUser ? [] : shownFromCalls(m.toolCalls, filed),
+            links: isUser ? [] : linksFromCalls(m.toolCalls),
             scope,
             read: m.toolCalls
               // `fileReturn` reads nothing — the same exclusion the live "Read"
@@ -407,6 +416,7 @@ const loadThread = cache(
                 tool: t.toolName,
                 params: formatToolParams(t.args),
                 asOf: asOfFromOutput(t.result),
+                ...pageFromOutput(t.result),
               })),
             at: m.createdAt,
             meta: isUser ? null : metaFor(stored),

@@ -27,7 +27,7 @@ import type { ChatToolName } from "./tools"
  * failure mode here degrades to slow, never to wrong.
  */
 
-/** The three that belong to every turn regardless of subject. */
+/** The ones that belong to every turn regardless of subject. */
 const ALWAYS: readonly ChatToolName[] = [
   // How the answer becomes UI. A turn that cannot file its return renders
   // as loose prose, so this is never narrowed away.
@@ -41,6 +41,8 @@ const ALWAYS: readonly ChatToolName[] = [
   // for no onions"; its schema is small and its catalogue lives behind
   // describeSchema("explore").
   "queryData",
+  // A bare name or number can be typed on any page.
+  "findRecord",
 ]
 
 /**
@@ -114,9 +116,9 @@ export const TOOL_GROUPS = {
   ],
   vendors: ["listVendorLeadTimes", "getVendorReliability", "compareVendorPrices"],
   orders: ["getOrderById", "listOrdersByDay", "getOrderItemFrequency"],
-  labor: ["getLaborActuals", "getLaborStaffingForecast", "getOperationalCosts", "getCrewAndSchedule"],
+  labor: ["getLaborActuals", "getLaborStaffingForecast", "getOperationalCosts", "getCrewAndSchedule", "getPerson"],
   /** The store cleaning checks and what the crew flagged on them. */
-  checks: ["getCleaningChecks"],
+  checks: ["getCleaningChecks", "getPerson"],
   anomalies: ["getOpenAnomalies", "getAlerts", "getLostSales"],
   /**
    * Guest ratings. Its own group rather than a member of `sales`, because
@@ -208,7 +210,7 @@ export const GROUP_HINTS: Record<ToolGroupName, string> = {
   inventory: "on-hand stock, counts, coverage, waste and shrink, the weekly count & waste report (missing dollars)",
   vendors: "vendor reliability and delivery lead times",
   orders: "individual orders and order-level drilldown",
-  labor: "labour hours and cost actually worked, labour %, overtime, cost by role, clock-in/out problems, future staffing, the crew list and who is on the schedule",
+  labor: "labour hours and cost actually worked, labour %, overtime, cost by role, clock-in/out problems, future staffing, the crew list and who is on the schedule, anything about one named person",
   checks: "store cleaning checks (morning, Transition, evening) — on time, late, missed, items the crew flagged",
   anomalies:
     "open alerts and the alert inbox, things that need attention, price/labour/quantity warnings, lost sales",
@@ -235,7 +237,7 @@ const GROUP_WORDS: ReadonlyArray<readonly [ToolGroupName, RegExp]> = [
   ["sales", /\b(sales|sold|sell|selling|revenue|doordash|uber|grubhub|delivery|refunds?|busiest|busy)\b/i],
   ["orders", /\b(orders?|tickets?|modifiers?|extra|on the side)\b/i],
   ["pnl", /\b(p&l|profit\w*|kept|keep|margins?|rent|break.?even|commissions?)\b/i],
-  ["labor", /\b(labou?r|hours|overtime|staff\w*|crew|shifts?|schedul\w*|clock\w*|working|worked|works|who('?s| is| was)? (on|closing|opening|in)\b|clos(ed|es|ing)|open(ed|s|ing))\b/i],
+  ["labor", /\b(labou?r|hours|overtime|staff\w*|crew|shifts?|schedul\w*|clock\w*|working|worked|works|who('?s| is| was)? (on|closing|opening|in)\b|clos(ed|es|ing)|open(ed|s|ing)|late|clocked|written up|write.?ups?)\b/i],
   ["inventory", /\b(inventory|stock|on hand|counts?|counted|(re)?order (today|soon|now|more)|(need|have|should|want) to (re)?order|what (do|should) (i|we) (re)?order|reorder|run(ning)? (out|low)|ran out|waste\w*|thr(ow|own|ew)( \w+)? (out|away)|missing|short on|left)\b/i],
   ["costs", /\b(costs?|food cost|cogs|ingredients?|prices?|go(ne|ing)? up|went up|pay(ing)? for|lettuce|tomato(es)?|cheese|beef|pattys?|patties|bread|rolls?|buns?|onions?)\b/i],
   ["recipes", /\b(recipes?|to make|made (of|with)|burgers?|sliders?|patties)\b/i],

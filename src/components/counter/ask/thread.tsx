@@ -251,7 +251,8 @@ const TurnBody = memo(function TurnBody({
       {stopped ? (
         <div className="ath-ans">
           <p className="ath-say">
-            Stopped after {(stopped.durationMs / 1000).toFixed(1)} s. The question is kept.
+            {stopped.durationMs > 0 ? `Stopped after ${(stopped.durationMs / 1000).toFixed(1)} s.` : "You stopped this one."} The question
+            is kept.
           </p>
           <div className="ath-chips">
             <button type="button" className="ath-chip is-primary" onClick={() => onContinue(turn.question)}>

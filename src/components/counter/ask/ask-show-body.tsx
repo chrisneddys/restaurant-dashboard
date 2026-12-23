@@ -81,10 +81,9 @@ function TableBlock({ present }: { present: PresentTable }) {
     label: c.label,
     ...(c.numeric ? { numeric: true } : {}),
   }))
-  // Inert rows: a cell in an answer opens nothing. The pages' tables navigate
-  // because a row there IS a record; here it is a reading the answer quoted,
-  // and a link would take the reader off the answer they asked for.
-  const rows: Row[] = present.rows.map((r) => ({ key: r.key, cells: r.cells }))
+  // A row that is a record (an invoice, a review, an item) opens it, as the
+  // same row on its page does; a row that is only a reading opens nothing.
+  const rows: Row[] = present.rows.map((r) => (r.href ? { key: r.key, cells: r.cells, href: r.href } : { key: r.key, cells: r.cells }))
   return (
     <Section
       title={present.title}

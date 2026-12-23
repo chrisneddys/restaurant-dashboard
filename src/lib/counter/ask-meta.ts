@@ -65,6 +65,26 @@ export function ownerFailure(error: unknown): string {
   return FAILED_SENTENCE
 }
 
+/**
+ * What is stored at the end of an answer that never finished. The chat reads
+ * it back when the conversation is replayed; the reader sees the state it
+ * names (`unfinishedFrom`), never the words.
+ */
+export const UNFINISHED_NOTES = {
+  STOPPED: "[Stopped before the answer finished.]",
+  RATE_LIMITED: "[This answer failed: the AI provider was rate-limiting requests.]",
+  ERROR: "[This answer failed before it finished.]",
+} as const
+
+/** A stored answer's own words, and how it ended when it did not finish. */
+export function unfinishedFrom(stored: string): { text: string; ended: "stopped" | "failed" | null } {
+  const text = stored.trimEnd()
+  for (const [kind, note] of Object.entries(UNFINISHED_NOTES)) {
+    if (text.endsWith(note)) return { text: text.slice(0, -note.length).trim(), ended: kind === "STOPPED" ? "stopped" : "failed" }
+  }
+  return { text: stored, ended: null }
+}
+
 export const FAILED_SENTENCE = "The answer didn't come back. Ask again."
 export const BUSY_SENTENCE = "The AI is busy right now. Wait a minute, then ask again."
 export const SLOW_SENTENCE = "That took too long, so it was stopped. Ask again."

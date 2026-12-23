@@ -2,6 +2,8 @@ import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
 import { weekDayLabel } from "@/lib/counter/week-window"
 import { platformLabel } from "@/lib/counter/channels"
+import { rowHref } from "@/lib/chat/links-for"
+import { laDateOf } from "@/lib/dashboard-utils"
 import { money, count as countOf, pct } from "@/lib/counter/format"
 
 /**
@@ -74,7 +76,7 @@ export interface PresentTable {
   title: string
   columns: PresentColumn[]
   /** Cells are already formatted; the client sets them, it does not write them. */
-  rows: Array<{ key: string; cells: Record<string, string> }>
+  rows: Array<{ key: string; cells: Record<string, string>; /** The page of the record this row is. Desk address. */ href?: string }>
   /**
    * How many rows the cap dropped.
    *
@@ -205,12 +207,14 @@ export function tableOf(
   source: readonly unknown[],
   cellsFor: (row: Record<string, unknown>) => Record<string, string> | null,
 ): PresentTable | null {
+  const today = laDateOf(new Date())
   const rows: PresentTable["rows"] = []
   for (const raw of source) {
     if (!isRecord(raw)) continue
     const cells = cellsFor(raw)
     if (!cells) continue
-    rows.push({ key: String(rows.length), cells })
+    const href = rowHref(raw, today)
+    rows.push({ key: String(rows.length), cells, ...(href ? { href } : {}) })
     if (rows.length === MAX_TABLE_ROWS) break
   }
   if (rows.length < 2) return null

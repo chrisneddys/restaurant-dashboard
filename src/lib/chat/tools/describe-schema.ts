@@ -166,6 +166,8 @@ const CATALOG: SchemaDomain[] = [
     summary: "Who works at each store and the published Harri schedule, including future days.",
     tools: [
       { name: "getCrewAndSchedule", useFor: "crew list per store; who is on which shift, position, start/end, scheduled hours, open slots" },
+      { name: "getPerson", useFor: "one person: shifts, late or missed clock-ins, checks worked on, number of write-ups" },
+      { name: "findRecord", useFor: "the invoice, vendor, item, person or order behind a name or number" },
     ],
     notes: "Names only (first name, last initial). No emails, phones or PINs exist in the result.",
   },

@@ -123,16 +123,12 @@ export function HowIGotHereList({ read, meta }: { read: ToolRead[]; meta: AskTur
         const clock = clockOf(r.asOf)
         return (
           <p key={r.tool}>
-            <code>{r.tool}</code>
-            {r.params ? <> ({r.params})</> : null} — {label.done}
-            {clock ? <>, synced {clock}</> : <>, no sync stamp</>}.
+            {label.done}
+            {r.params ? `: ${r.params}` : ""}. {clock ? `Updated ${clock}.` : ""}
           </p>
         )
       })}
-      <p>
-        <b>Verified</b> means every figure above came from one of these calls, none from the model.
-        {meta?.cached ? " This turn replayed an answer the same calls produced earlier; nothing was re-read." : null}
-      </p>
+      {meta?.cached ? <p>Answered earlier today from the same data; nothing was read again.</p> : null}
     </div>
   )
 }
@@ -150,10 +146,10 @@ export function CacheTag({ meta, onFresh }: { meta: AskTurnMeta | null; onFresh?
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 1.5L3.5 9h4l-.5 5.5L12.5 7h-4z" />
       </svg>
-      {clock ? `From the ${clock} run · no model` : "Answered earlier · no model"}
+      {clock ? `Answered with the ${clock} data` : "Answered earlier"}
       {onFresh ? (
         <button type="button" onClick={onFresh}>
-          Re-ask fresh
+          Ask again
         </button>
       ) : null}
     </div>
