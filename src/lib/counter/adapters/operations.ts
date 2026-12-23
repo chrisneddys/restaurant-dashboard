@@ -274,7 +274,8 @@ async function readOperations(
       _sum: { totalAmount: true },
     }),
     prisma.invoice.findFirst({
-      where: { accountId, ...invoiceScope },
+      // A refused or duplicate copy is not the newest bill.
+      where: { accountId, ...invoiceScope, status: { not: "REJECTED" } },
       select: { invoiceDate: true },
       orderBy: { invoiceDate: "desc" },
     }),
