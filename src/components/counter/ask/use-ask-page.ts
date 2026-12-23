@@ -277,7 +277,13 @@ export function useAskPage({
    */
   const opening = urlConversationId !== serverConversationId
 
-  const scopeNow = useMemo(() => ({ store: context.store, range: context.range }), [context.store, context.range])
+  // The dates are compared only when the reader picked some: a thread reopened
+  // from Past answers has none in its address, and was never "asked again".
+  const pickedDates = ["range", "from"].some((k) => new URLSearchParams(shownParams).has(k))
+  const scopeNow = useMemo(
+    () => ({ store: context.store, range: pickedDates ? context.range : null }),
+    [context.store, context.range, pickedDates],
+  )
 
   return {
     params,

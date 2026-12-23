@@ -86,7 +86,7 @@ export interface ThreadAnswerProps {
    * The scope the page is set to now. When it differs from the scope the
    * answer was computed under, a row says so and offers to ask again.
    */
-  scopeNow?: { store: string; range: string } | null
+  scopeNow?: { store: string; range: string | null } | null
   /**
    * Announce changes to screen readers (a polite live region). Only the
    * newest turn should: reopening a folded old answer must not be read out.
@@ -194,7 +194,7 @@ function AnswerLayout({
 
   const was = answer.scope
   const moved =
-    was && scopeNow ? was.store !== scopeNow.store || was.range !== scopeNow.range : false
+    was && scopeNow ? was.store !== scopeNow.store || (scopeNow.range !== null && was.range !== scopeNow.range) : false
 
   const copyText = [
     verdict,

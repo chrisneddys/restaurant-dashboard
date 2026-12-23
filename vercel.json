@@ -39,7 +39,7 @@
   },
   "headers": [
     {
-      "source": "/((?!api/invoices/[^/]+/pdf$|checks/|m$|m/|dashboard$|dashboard/).*)",
+      "source": "/((?!api/invoices/[^/]+/pdf$|checks/|m$|m/|dashboard$|dashboard/|login$).*)",
       "headers": [
         {
           "key": "X-Frame-Options",
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "source": "/((?:m|dashboard)(?:/.*)?)",
+      "source": "/((?:m|dashboard|login)(?:/.*)?)",
       "headers": [
         {
           "key": "X-Frame-Options",

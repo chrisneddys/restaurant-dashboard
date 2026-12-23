@@ -155,7 +155,7 @@ function RightNow({
   if (rows !== null && rows.length === 0) return null
   return (
     <section className="ath-block" aria-label="Right now" aria-busy={rows === null ? true : undefined}>
-      <p className="ath-k">Right now · tap to ask about it</p>
+      <p className="ath-k">Right now, all stores · tap to ask about it</p>
       <div className="ath-now">
         {rows === null
           ? [0, 1, 2].map((i) => (

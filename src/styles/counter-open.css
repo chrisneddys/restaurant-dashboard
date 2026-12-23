@@ -231,6 +231,19 @@ body:has(.askp[open]) .askpill { visibility: hidden }
 @media (hover:hover){ .askm__row:hover { background: var(--sunk) } }
 .askm__note { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--ink-2) }
 
+/* A table in a phone answer: two lines a row. */
+.ath-rows { display: grid; min-width: 0 }
+.ath-rows__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-bottom: 8px }
+.ath-rows__h b { font-size: 18px; font-weight: 650 }
+.ath-rows__h span, .ath-rows__t > span { font-size: 13px; color: var(--ink-2) }
+.ath-rows__r { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
+.ath-rows__t { display: grid; gap: 2px; min-width: 0 }
+.ath-rows__t b { font-weight: 600; overflow-wrap: anywhere }
+.ath-rows__v { flex: none; font-weight: 600; font-variant-numeric: tabular-nums }
+.ath-rows__r.is-link .ath-rows__v::after { content: "›"; margin-left: 8px; color: var(--ink-2); font-weight: 400 }
+.ath-rows .ath-chip { justify-self: start; margin-top: 8px }
+.ath-pnote { margin: 12px 0 0; font-size: 13px; color: var(--ink-2) }
+
 /* The homepage's own box, with its answer opening under it. */
 .askhome { display: grid; gap: 14px; min-width: 0 }
 .askhome .ath-dock { position: relative; z-index: 3; margin: 0; padding: 0; background: none }

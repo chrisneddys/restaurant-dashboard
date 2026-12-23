@@ -164,8 +164,18 @@ export type NumberCheck = "ok" | "mismatch" | "unchecked"
 
 const DIGIT_NUMBER = /\$?\d{1,3}(?:,\d{3})+(?:\.\d+)?|\$?\d+(?:\.\d+)?/g
 
+/**
+ * Digits that are read as a name, a day or a time and not as an amount:
+ * "#396436-00", "invoice 145623456", "2026-12-22", "12/22", "7:00 PM". They are
+ * said in too many ways to check ("three nine six…", "seven"), and holding one
+ * to its digits stopped the reading on an answer that was right.
+ */
+const NOT_AMOUNTS =
+  /(?:#|\b(?:number|no\.|invoice|order|sku|code)\s+)[A-Z]{0,3}\d[\w-]*|\b\d+(?:-\d+)+\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\b\d{1,2}:\d{2}\b/gi
+
 /** Each number in written text, with the forms it may be spoken as. Years are skipped. */
-export function writtenNumbers(text: string): number[][] {
+export function writtenNumbers(written: string): number[][] {
+  const text = written.replace(NOT_AMOUNTS, " ")
   const out: number[][] = []
   DIGIT_NUMBER.lastIndex = 0
   for (let m = DIGIT_NUMBER.exec(text); m; m = DIGIT_NUMBER.exec(text)) {
@@ -396,7 +406,13 @@ export function checkSpokenNumbers(sent: string, transcript: string): NumberChec
   if (!heard.reliable) return "unchecked"
   const close = (a: number, b: number) => Math.abs(a - b) < 0.0051
   for (const forms of written) {
-    if (!heard.values.some((h) => forms.some((f) => close(f, h)))) return "mismatch"
+    if (heard.values.some((h) => forms.some((f) => close(f, h)))) continue
+    // "$9.50" said "nine fifty", and "$0.85" said "eighty-five cents".
+    const whole = Math.trunc(forms[0])
+    const cents = Math.round((forms[0] - whole) * 100)
+    const at = heard.values.findIndex((h) => close(h, whole))
+    const short = cents > 0 && (whole === 0 ? heard.values.some((h) => close(h, cents)) : at >= 0 && close(heard.values[at + 1] ?? -1, cents))
+    if (!short) return "mismatch"
   }
   return "ok"
 }

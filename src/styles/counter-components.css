@@ -2668,6 +2668,11 @@ button.wkd {
   right: auto;
   left: 7px;
 }
+/* Ask mode: the bar is as tall as the question, and its key closes it. */
+.ct-root > .mtabs[data-ask] { --mkey-w: 48px; height: calc(64px + var(--ath-grow, 0px)) }
+.mtabs[data-ask] .mtabs__key { top: auto; bottom: 7px; justify-content: center; padding: 0 }
+.mtabs__key > svg { width: 20px; height: 20px }
+.mtabs[data-ask] .mtabs__slot { align-items: flex-end }
 @supports (width: 1cqw) {
   .mtabs__key,
   .mtabs[data-ask] .mtabs__key {
@@ -5321,6 +5326,7 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   letter-spacing: -.02em;
   line-height: 1.1;
 }
+.ath-head__s { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap }
 .ath-head__x { display: flex; align-items: center; gap: 2px }
 .ath-ib {
   width: 44px;
@@ -5836,17 +5842,19 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
 .ath-pcomp {
   flex: 1;
   min-width: 0;
-  height: 100%;
+  padding-bottom: 2px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 6px;
   margin: 0;
 }
-.ath-pcomp input {
+.ath-pcomp textarea {
   flex: 1;
   min-width: 0;
   height: 44px;
-  padding: 0;
+  padding: 11px 0;
+  resize: none;
+  line-height: 22px;
   border: 0;
   outline: 0;
   background: none;
@@ -5854,10 +5862,10 @@ dialog.ct-dialog::backdrop{background:none;overflow:hidden;overscroll-behavior:c
   font: inherit;
   font-size: 16px; /* 16px: iOS Safari zooms on focus below it */
 }
-.ath-pcomp input::placeholder { color: var(--ink-2) }
+.ath-pcomp textarea::placeholder { color: var(--ink-2) }
 /* The bar's yellow ring is always on in ask mode, so it cannot also say
    "the field has focus". A keyboard or tap focus draws an underline instead. */
-.ath-pcomp input:focus-visible { box-shadow: inset 0 -2px 0 var(--ct-ai-ink) }
+.ath-pcomp textarea:focus-visible { box-shadow: inset 0 -2px 0 var(--ct-ai-ink) }
 /* Lifted above the on-screen keyboard: `--ath-kb` is the keyboard's height,
    written by PhoneComposer from visualViewport while the field has focus.
    A translate, so lifting it lays nothing out again. */

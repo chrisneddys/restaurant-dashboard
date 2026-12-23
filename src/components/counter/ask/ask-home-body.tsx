@@ -32,7 +32,7 @@ export function AskHomeBody({ params, storeName, today, suggestions }: AskHomePr
           busy={t.busy}
           onStop={t.stop}
           voice={
-            <AskVoice stage="desk" onUtterance={t.submit} onBargeIn={t.interrupt} onState={t.setVoiceState} speech={t.speech} />
+            <AskVoice stage="desk" onUtterance={t.submit} onBargeIn={t.interrupt} onStop={t.stop} onState={t.setVoiceState} speech={t.speech} />
           }
         />
       </div>

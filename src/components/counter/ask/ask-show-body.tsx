@@ -1,5 +1,8 @@
 "use client"
 
+import { useState } from "react"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { useOnPhone } from "@/components/counter/shell/use-surface"
 import { Section } from "@/components/counter/surface/section"
 import { Chart } from "@/components/counter/surface/chart"
 import { Table, type Column, type Row } from "@/components/counter/surface/table"
@@ -75,6 +78,59 @@ function tableMeta(present: PresentTable): string {
   return plural(shown, "row")
 }
 
+/** Rows shown before "Show all" on a phone. */
+const PHONE_ROWS = 5
+
+/**
+ * A table on a phone: one two-line row each, the name and its figure on the
+ * first line and the rest under it. The stacked card a page uses spends four
+ * lines a row, so three invoices filled the screen.
+ */
+function PhoneRows({ present }: { present: PresentTable }) {
+  const [all, setAll] = useState(false)
+  const [first, ...others] = present.columns
+  const figure = others.findLast((c) => c.numeric) ?? null
+  const rest = others.filter((c) => c !== figure)
+  const rows = all ? present.rows : present.rows.slice(0, PHONE_ROWS)
+  return (
+    <section className="ath-rows" aria-label={present.title}>
+      <p className="ath-rows__h">
+        <b>{present.title}</b>
+        <span>{tableMeta(present)}</span>
+      </p>
+      {rows.map((r) => {
+        const under = rest
+          .map((c) => (r.cells[c.key] ? (c.numeric ? `${c.label} ${r.cells[c.key]}` : r.cells[c.key]) : ""))
+          .filter(Boolean)
+          .join(" · ")
+        const body = (
+          <>
+            <span className="ath-rows__t">
+              <b>{r.cells[first.key]}</b>
+              {under ? <span>{under}</span> : null}
+            </span>
+            {figure ? <span className="ath-rows__v">{r.cells[figure.key]}</span> : null}
+          </>
+        )
+        return r.href ? (
+          <IntentLink key={r.key} className="ath-rows__r is-link" href={r.href}>
+            {body}
+          </IntentLink>
+        ) : (
+          <div key={r.key} className="ath-rows__r">
+            {body}
+          </div>
+        )
+      })}
+      {present.rows.length > PHONE_ROWS && !all ? (
+        <button type="button" className="ath-chip" onClick={() => setAll(true)}>
+          Show all {present.rows.length}
+        </button>
+      ) : null}
+    </section>
+  )
+}
+
 function TableBlock({ present }: { present: PresentTable }) {
   const columns: Column[] = present.columns.map((c) => ({
     key: c.key,
@@ -97,11 +153,14 @@ function TableBlock({ present }: { present: PresentTable }) {
 }
 
 export function AskShowBody({ shown }: { shown: readonly ShownPresentation[] }) {
+  const phone = useOnPhone()
   return (
     <>
       {shown.map(({ tool, present }) =>
         present.kind === "chart" ? (
           <ChartBlock key={tool} present={present} />
+        ) : phone ? (
+          <PhoneRows key={tool} present={present} />
         ) : (
           <TableBlock key={tool} present={present} />
         ),

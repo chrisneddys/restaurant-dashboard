@@ -1225,7 +1225,7 @@ export async function POST(req: Request) {
               // the sentence the owner already read as the headline, so it is
               // the name they will scan for; the summary model is only asked
               // when no return was filed.
-              const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
+              const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId)) ?? verdictTitle(firstUser)
               if (title) {
                 await setConversationTitle(chatPrisma, conversationId!, title)
               }
@@ -1482,7 +1482,7 @@ export async function POST(req: Request) {
             select: { title: true },
           })
           if (!conv?.title) {
-            const title = verdictTitle(verdict)
+            const title = verdictTitle(verdict) ?? verdictTitle(extractText(lastMessage))
             if (title) await setConversationTitle(chatPrisma, conversationId!, title)
           }
         } catch (err) {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Section } from "@/components/counter/surface/section"
 import { SearchGlyph } from "@/components/counter/surface/search-glyph"
+import { PAST_SHOWN } from "@/lib/counter/ask-past"
 import type { AskConversation } from "@/lib/counter/adapters/ask"
 import type { SectionSource } from "@/lib/counter/section-data"
 import { threadClock } from "@/lib/counter/thread-groups"
@@ -75,7 +76,9 @@ export function PastAnswersBody({
                   ))}
                 </section>
               ))}
-              {onDeleteAll ? <DeleteAll count={items.length} onDeleteAll={onDeleteAll} /> : null}
+              {items.length >= PAST_SHOWN && !query.trim() ? <p className="ath-pnote">Showing the newest {PAST_SHOWN}. Search to find older ones.</p> : null}
+              {/* Deletes every answer, not the ones found, so not beside a search. */}
+              {onDeleteAll && !query.trim() ? <DeleteAll count={items.length} more={items.length >= PAST_SHOWN} onDeleteAll={onDeleteAll} /> : null}
             </>
           )
         }
@@ -115,12 +118,12 @@ function PastRow({
   )
 }
 
-function DeleteAll({ count, onDeleteAll }: { count: number; onDeleteAll: () => Promise<string | null> }) {
+function DeleteAll({ count, more, onDeleteAll }: { count: number; more: boolean; onDeleteAll: () => Promise<string | null> }) {
   const [arming, setArming] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   return (
     <div className="ath-pfoot">
-      <span>{said ?? `${count} answer${count === 1 ? "" : "s"}`}</span>
+      <span>{said ?? (more ? "" : `${count} answer${count === 1 ? "" : "s"}`)}</span>
       <button
         type="button"
         className={arming ? "is-arming" : undefined}
@@ -135,7 +138,7 @@ function DeleteAll({ count, onDeleteAll }: { count: number; onDeleteAll: () => P
         }}
         onBlur={() => setArming(false)}
       >
-        {arming ? `Delete all ${count} for good?` : "Delete all"}
+        {arming ? more ? "Delete every answer for good?" : `Delete all ${count} for good?` : "Delete all"}
       </button>
     </div>
   )

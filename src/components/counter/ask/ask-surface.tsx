@@ -285,7 +285,7 @@ export function AskSurface({
               stage="desk"
               startKey={voiceKey}
               onUtterance={ask}
-              onBargeIn={t.interrupt}
+              onBargeIn={t.interrupt} onStop={t.stop}
               onState={t.setVoiceState}
               speech={t.speech}
             />

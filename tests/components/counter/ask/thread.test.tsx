@@ -373,7 +373,7 @@ describe("PhoneComposer — inside the bottom bar's slot", () => {
     document.body.appendChild(slot)
     const { container } = render(<PhoneComposer placeholder="Ask anything" onSubmit={() => {}} busy={false} onStop={() => {}} />)
     expect(container.querySelector(".ath-pcomp")).toBeNull()
-    expect(slot.querySelector(".ath-pcomp input")).toBeTruthy()
+    expect(slot.querySelector(".ath-pcomp textarea")).toBeTruthy()
   })
 
   it("moves into the slot when the slot arrives later, keeping the draft", async () => {
@@ -384,9 +384,9 @@ describe("PhoneComposer — inside the bottom bar's slot", () => {
     await act(async () => {
       document.body.appendChild(slot)
     })
-    await waitFor(() => expect(slot.querySelector("input")).toBeTruthy())
+    await waitFor(() => expect(slot.querySelector("textarea")).toBeTruthy())
     expect(container.querySelector(".ath-pcomp-fallback")).toBeNull()
-    expect((slot.querySelector("input") as HTMLInputElement).value).toBe("half a question")
+    expect((slot.querySelector("textarea") as HTMLTextAreaElement).value).toBe("half a question")
   })
 
   it("lifts the bar above the on-screen keyboard while the field has focus, and lets go after", () => {

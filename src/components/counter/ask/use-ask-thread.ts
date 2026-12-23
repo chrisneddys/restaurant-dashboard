@@ -6,7 +6,7 @@ import { rateAskTurn } from "@/lib/counter/actions/conversation"
 import type { AskFeedback } from "@/lib/counter/ask-feedback"
 import type { AskContext } from "@/lib/counter/ask-context"
 import type { AskEngine } from "@/lib/counter/ask-engine-host"
-import { askAnswer, askPending } from "@/lib/counter/ask-state"
+import { askAnswer, askFailure, askPending } from "@/lib/counter/ask-state"
 import type { AskSpeech } from "./ask-voice"
 import { useSettledTurns, type ThreadTurn } from "./thread"
 import { streamingText, streamingVerdict } from "./thread-answer"
@@ -19,7 +19,8 @@ export function speechOf(newest: ThreadTurn | null, askedAt: number | null): Ask
   return {
     id: `${askedAt}:${newest.id}`,
     verdict: streamingVerdict(newest.state),
-    prose: answer ? answer.body : streamingText(newest.state),
+    // A failure is said too: someone listening is not looking at the screen.
+    prose: answer ? answer.body : (askFailure(newest.state) ?? streamingText(newest.state)),
     done: !askPending(newest.state),
   }
 }

@@ -26,7 +26,7 @@ import type { AskVoiceProps, AskSpeech } from "./ask-voice"
  * is never read before the answer settles and splits it off. `speakEnd` when
  * the turn completes.
  */
-export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, disabled, startKey = 0 }: AskVoiceProps) {
+export function AskVoiceBody({ onUtterance, onBargeIn, onStop, onState, speech, stage, disabled, startKey = 0 }: AskVoiceProps) {
   const utter = useRef(onUtterance)
   const barge = useRef(onBargeIn)
   useLayoutEffect(() => {
@@ -37,6 +37,7 @@ export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, d
   const voice = useVoice({
     onUtterance: (text) => utter.current(text),
     onBargeIn: (q) => (barge.current ? barge.current(q) : utter.current(q)),
+    onStop,
   })
   const { state, supported } = voice
 

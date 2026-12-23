@@ -32,6 +32,8 @@ export interface AskVoiceProps {
    * the question goes to `onUtterance`.
    */
   onBargeIn?: (question: string) => void
+  /** "Stop" or "cancel" said while an answer is being worked out. */
+  onStop?: () => void
   /** Coarse state for the page (the mark talks while `speaking`). */
   onState?: (state: VoiceState) => void
   /** The newest answer, as it streams. */

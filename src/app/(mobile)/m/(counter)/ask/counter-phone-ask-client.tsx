@@ -86,7 +86,7 @@ export function CounterPhoneAskClient({
           </>
         ) : (
           <>
-            <AskHead talking={page.voiceState === "speaking"} onSearch={() => setHistory(true)} onNew={fresh} />
+            <AskHead scope={[page.context.askedFrom, page.context.store, page.context.range].filter(Boolean).join(" · ")} talking={page.voiceState === "speaking"} onSearch={() => setHistory(true)} onNew={fresh} />
 
             {page.urlConversationId && page.opening ? (
               // Tapped, not loaded yet: its place is held at once. A thread that
@@ -172,6 +172,7 @@ export function CounterPhoneAskClient({
             stage="phone"
             onUtterance={page.submit}
             onBargeIn={page.interrupt}
+                  onStop={page.stop}
             onState={page.setVoiceState}
             speech={page.speech}
           />

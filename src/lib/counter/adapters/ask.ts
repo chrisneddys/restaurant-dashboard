@@ -1,3 +1,4 @@
+import { PAST_SHOWN } from "@/lib/counter/ask-past"
 import {
   asOfFromOutput,
   pageFromOutput,
@@ -171,7 +172,7 @@ const loadConversations = cache(
      * auto-generated titles. A blank query still degrades to the plain listing
      * — one code path, searched or not.
      */
-    const rows = await searchConversations(chatPrisma, accountId, query, 40)
+    const rows = await searchConversations(chatPrisma, accountId, query, PAST_SHOWN)
     return (
       rows
         /*

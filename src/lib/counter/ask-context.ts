@@ -1,7 +1,7 @@
 import { rangeLabel } from "./date-range"
-import { readCounterParams } from "./url-state"
+import { DEFAULT_PRESET, readCounterParams } from "./url-state"
 import { NAV_GROUPS, isActive, type NavId } from "./nav"
-import { deskRouteFor } from "./route-shape"
+import { deskRouteFor, hasWindow } from "./route-shape"
 
 /**
  * What a question is about — derived, never passed.
@@ -314,6 +314,13 @@ export function askHref({
   for (const key of SCOPE_KEYS) {
     const value = params.get(key)
     if (value) out.set(key, value)
+  }
+
+  // A page with dates and none in its address is showing yesterday. Ask with
+  // none means the last seven days, so the page's own window is written down.
+  const leaving = origin && !isAskRoute(origin) ? origin.split("?", 1)[0] : null
+  if (leaving && hasWindow(leaving) && !out.has("range") && !(out.has("from") && out.has("to"))) {
+    out.set("range", DEFAULT_PRESET)
   }
 
   const q = question.trim()
