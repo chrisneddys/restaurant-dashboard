@@ -1,3 +1,4 @@
+import { INVOICE_LINE_ORDER } from "@/lib/invoice-line-order"
 import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -345,23 +346,7 @@ export function preferRecipeUnitReadings<T extends { cost: { unit: string } }>(
   return inRecipeUnit.length > 0 ? inRecipeUnit : resolved
 }
 
-/**
- * The orders every costing read sorts by, shared with `batchCanonicalCosts`
- * so the detail page and the lists pick the same row. Each ends on a unique
- * column, so a choice between rows never depends on the order Postgres
- * happens to return them in (until 2026-12 none of these reads said).
- *
- * Invoice lines: newest invoice date first. Lines dated the same day (the
- * column is a date) come from the invoice that reached us last first
- * (`createdAt`), then by invoice id, then in line order on the invoice.
- */
-export const INVOICE_LINE_ORDER = [
-  { invoice: { invoiceDate: "desc" } },
-  { invoice: { createdAt: "desc" } },
-  { invoice: { id: "desc" } },
-  { lineNumber: "asc" },
-  { id: "asc" },
-] satisfies Prisma.InvoiceLineItemOrderByWithRelationInput[]
+export { INVOICE_LINE_ORDER }
 
 /**
  * The order `conversionForLine` expects a canonical's vendor SKU matches in:

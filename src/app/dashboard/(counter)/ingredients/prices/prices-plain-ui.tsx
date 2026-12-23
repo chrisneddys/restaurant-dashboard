@@ -41,7 +41,7 @@ export function PriceRows({ m }: { m: PriceMovers }) {
     detail: `${r.bought} in 30 days · ${r.recipes}${r.packVaries ? " · case size changed" : ""}`,
     middle: (
       <span className="pm">
-        <span className="pm__was">{`${r.change} · ${r.pct}`}</span>
+        <span className="pm__was">{r.change}<small>{r.pct}</small></span>
         <span className="pm__trk" aria-hidden="true">
           <i data-tone={r.up ? "up" : "down"} style={{ width: `${(100 * r.dollars) / top}%` }} />
         </span>

@@ -229,7 +229,7 @@ describe("ingredient detail · saved reads", () => {
     // row, catalog, figures, sold, count layers (the unit shown)
     expect(keys).toHaveLength(5)
     for (const k of keys) expect(k).toContain("acct_ours")
-    const figures = keys.find((k) => k.includes("ingredient-figures:v2"))!
+    const figures = keys.find((k) => k.includes("ingredient-figures:v3"))!
     expect(figures).toContain("s=all")
     expect(figures).toContain(new Date(Date.UTC(2026, 7, 1)).toISOString())
     const sold = keys.find((k) => k.includes("ingredient-sold:v1"))!

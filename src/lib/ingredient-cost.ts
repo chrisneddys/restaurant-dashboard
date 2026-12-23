@@ -10,6 +10,7 @@ import {
   deriveCostFromLineItem,
   selectNonSpikeCostIndex,
 } from "@/lib/invoice-line-shape"
+import { INVOICE_LINE_ORDER } from "@/lib/invoice-line-order"
 import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 
 export {
@@ -64,7 +65,7 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
       quantity: { not: 0 },
       invoice: { status: { in: [...PRICED_INVOICE_STATUSES] } },
     },
-    orderBy: { invoice: { invoiceDate: "desc" } },
+    orderBy: INVOICE_LINE_ORDER,
     take: COST_HISTORY_WINDOW,
     select: {
       id: true,

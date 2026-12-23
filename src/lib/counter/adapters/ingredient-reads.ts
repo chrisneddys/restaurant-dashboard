@@ -392,7 +392,7 @@ function foldSkus(
 /* -- the figures: day, store set, range ---------------------------------- */
 
 /** The saved figures' name in its key. Bump with any change to `IngredientFigures`. */
-export const INGREDIENT_FIGURES_LOAD = "ingredient-figures:v2"
+export const INGREDIENT_FIGURES_LOAD = "ingredient-figures:v3"
 
 export interface IngredientFigures {
   /** Percent, latest vs trailing 120-day median — `@/lib/counter/price-move`. */

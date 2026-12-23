@@ -11,10 +11,14 @@ import { businessDay } from "@/lib/counter/business-date"
 const short = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
 const at = (day: string) => new Date(`${day}T12:00:00Z`)
 
-/** The calendar day of an instant or a day already. */
-const dayOf = (d: Date | string): string => (typeof d === "string" ? d.slice(0, 10) : businessDay(d))
+/**
+ * The calendar day of an instant or a day already. A bill's date comes from the
+ * database as midnight UTC exactly: that is a day, not 4 pm the day before.
+ */
+const dayOf = (d: Date | string): string =>
+  typeof d === "string" ? d.slice(0, 10) : d.getTime() % 86_400_000 === 0 ? d.toISOString().slice(0, 10) : businessDay(d)
 
-/** "Dec 7". A string is a calendar day, a Date is an instant at the stores. */
+/** "Dec 7". A string, or a Date at midnight UTC, is a calendar day; any other Date is an instant at the stores. */
 export const shortDay = (d: Date | string): string => short.format(at(dayOf(d)))
 
 /** "Mon Dec 7". */

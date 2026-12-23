@@ -282,10 +282,10 @@ export function CounterIngredientClient({
                         <BigNumber
                           label={h.cells[0].label}
                           value={String(h.cells[0].value)}
-                          sub={h.sub}
                           vs={{ change: "", tone: "flat", against: String(h.cells[0].delta ?? "") }}
                         />
                       </BigNumbers>
+                      <p className="ig-comes">{h.sub}</p>
                       <Strip cells={h.cells.slice(1)} />
                     </>
                   )}
