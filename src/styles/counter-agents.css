@@ -246,6 +246,10 @@
   .agb-cols { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: 4px; }
   .agb-col { flex: 0 0 min(84vw, 320px); scroll-snap-align: start; }
 }
+/* Phone: the board's columns one under the other, never a sideways strip. */
+@media (max-width: 640px) {
+  .agb-cols { display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+}
 
 /* Approve from the board, the whole ticket, mocks */
 .agb-err { margin: 6px 0 0; font-size: var(--ct-t-cap); color: var(--ct-bad); }

@@ -86,7 +86,7 @@ img.ih-img{object-fit:cover}
 .ih-status{min-height:18px;font-size:var(--t-cap);color:var(--ink-2)}
 .ih-status[data-tone="bad"]{color:var(--bad)}
 .ih-status[data-tone="good"]{color:var(--good)}
-.ih-dock{margin-top:auto;display:grid;gap:8px}
+.ih-dock{margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .ih-dock__row{display:flex;gap:8px}
 .ih-dock__go{flex:1;min-width:0;min-height:44px}
 .ih-dock__icon{flex:none;width:44px;min-height:44px;padding:0}
@@ -125,7 +125,9 @@ img.ih-img{object-fit:cover}
 .ih-empty .ih-lg{text-wrap:balance}
 .ih-empty--doubt{flex:none;min-height:0;padding:16px 0 0;justify-items:start;text-align:left}
 .ih-orders{display:contents}
-.ih-orders__more{display:grid;gap:8px}
+.ih-orders__more{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+/* A long vendor name takes a second line instead of widening the page. */
+.ih-orders__more .cu-btn{white-space:normal;line-height:1.2;padding-block:8px}
 
 /* ---------- the sheet ---------- */
 .ih-sheet{display:grid;gap:12px;min-width:0}

@@ -500,9 +500,9 @@ own motion, so a page built from them gets it with no page code:
   + `Grip` drag a row to a new place: the others step aside with transforms
   and the list is reordered once, on the drop; arrow keys on the grip move
   it one place. On a phone-width container a tab is 44px tall in body-size
-  words; a row with more tabs than fit scrolls with no scrollbar, fades at
-  the side that has more, and brings the picked tab to the middle; under
-  `.ct-phone` a `PageTabs` row is sticky, and a pick made while it is stuck
+  words; a row with more tabs than fit goes onto a second line and never
+  scrolls sideways (owner, 2026-12-23); under
+  `.ct-phone` a one-line `PageTabs` row is sticky, and a pick made while it is stuck
   starts the new panel at its top. Do not install registry components for these: they bring
   `motion` and their own colours (rule 5 below, and `npm run tokens`).
 
@@ -878,7 +878,10 @@ review it.)
 
 **6. Phone is the same page, stacked.** Same tabs, same order as desk. All
 tabs visible at 360 px without sideways scrolling (that's why the limit is
-five short labels). Rows are stacked cards, never a wide table. A phone tab
+five short labels). Nothing else on a phone scrolls sideways either: tab,
+chip and card rows wrap or stack, and a grid that holds names or amounts
+uses `minmax(0, 1fr)` so a long one breaks instead of widening the page
+(`tests/styles/no-sideways-rows.test.ts`). Rows are stacked cards, never a wide table. A phone tab
 should fit in about two screens (≈1,700 px at 390 px wide); if it doesn't,
 it needs a cap (rule 5) or another tab.
 

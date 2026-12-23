@@ -512,8 +512,6 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ckp-view__body{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom,0px)}
 /* History by day. */
 .ckp-hist{display:grid;gap:12px;padding:12px}
-.ckp-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -12px;padding:0 12px}
-.ckp-scroll .seg{width:max-content}
 .ckp-check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--t-cap);font-weight:600}
 .ckp-check input{width:20px;height:20px;accent-color:var(--accent)}
 .ckp-day{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
@@ -533,8 +531,8 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ck-link{min-height:36px}
   .ck-prv__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   /* Checklist editor: the two checks as chips, Save fixed above the tab bar. */
-  .ck-cklist{display:flex;gap:6px;overflow-x:auto;padding:6px}
-  .ck-cklist button{flex:none;min-width:150px;border:1px solid var(--line)}
+  .ck-cklist{display:flex;flex-wrap:wrap;gap:6px;padding:6px}
+  .ck-cklist button{flex:1 1 150px;min-width:0;border:1px solid var(--line)}
   .ck-cklist button[aria-pressed="true"]{box-shadow:inset 0 -3px 0 var(--accent)}
   .ct-phone .ck-edbar{position:fixed;left:0;right:0;bottom:calc(var(--m-bar-h) + env(safe-area-inset-bottom,0px));z-index:30;justify-content:flex-end;padding:10px 12px;background:var(--chrome);border-top:1px solid var(--line)}
   .ck-edbar .btn{min-height:44px}
@@ -543,12 +541,9 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ck-erow .ck-phototag{width:auto}
   /* 44 px taps on the phone Store checks screens (#423): store switch,
      Crew & PINs buttons, History chips and "Only misses". */
-  .ct-phone :is(.ck-spread,.ckp-scroll) .seg button,
+  .ct-phone .ck-spread .seg button,
   .ct-phone .ck-spread .btn{min-height:44px}
   .ct-phone .ckp-check{min-height:44px}
-  /* The History store row scrolls sideways: fade its edge so a cut-off store
-     reads as "more this way", like the phone page tabs. */
-  .ct-phone .ckp-scroll{mask-image:linear-gradient(to left,transparent,var(--ink) 28px)}
 }
 
 /* Desk History: the check opens full width under the grid (2026-11-12). */
@@ -581,8 +576,6 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* phone polish 2026-12-22: Crew & PINs, one column no wider than the screen (the
    store pills set the width, and the buttons and lines ran off the right edge). */
 .ct-phone .crw { grid-template-columns: minmax(0, 1fr) }
-.ct-phone .crw .ck-spread > .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none }
-.ct-phone .crw .ck-spread > .seg::-webkit-scrollbar { display: none }
 .ct-phone .crw .pp-kebab { width: 44px; height: 44px }
 /* Today: a tile beside a taller one keeps its words at the top. */
 .ct-phone .ck-tile { align-content: start }
