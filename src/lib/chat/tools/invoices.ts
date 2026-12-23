@@ -461,6 +461,29 @@ type InvoiceByIdResult = {
   totalAmount: number
   lineCount: number
   lines: InvoiceByIdLine[]
+  /** Other invoices printed with the same number, when it was looked up by number. */
+  sameNumber?: Array<{ invoiceId: string; vendor: string; date: string | null }>
+}
+
+/** Enough to tell invoices with one number apart; more than this is not a real clash. */
+const SAME_NUMBER_MAX = 5
+
+/**
+ * Invoices carrying this printed number, the one to show first: a rejected copy
+ * comes last, then newest. The model is told to pass an id, but a person only
+ * ever sees the number, so the number is what arrives when they ask by it.
+ */
+async function invoicesNumbered(ctx: ChatToolContext, number: string) {
+  const bare = number.trim().replace(/^#\s*/, "")
+  if (!bare) return []
+  const rows = await ctx.prisma.invoice.findMany({
+    where: { accountId: ctx.accountId, invoiceNumber: { equals: bare, mode: "insensitive" as const } },
+    orderBy: { invoiceDate: { sort: "desc", nulls: "last" } },
+    take: SAME_NUMBER_MAX,
+    select: { id: true, vendorName: true, invoiceDate: true, status: true },
+  })
+  const counted = rows.filter((r) => r.status !== "REJECTED")
+  return counted.length > 0 ? counted : rows.slice(0, 1)
 }
 
 export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResult | null> = {
@@ -469,8 +492,8 @@ export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResul
     "Fetches one invoice header plus all line items for the owner. Use this when the user asks to see / open / look at a specific invoice (typically after searchInvoices or getTopInvoices returned an id). Returns null when the invoice doesn't exist or isn't owned by the caller.",
   parameters: invoiceByIdParams,
   async execute(args, ctx) {
-    const inv = await ctx.prisma.invoice.findFirst({
-      where: { id: args.id, accountId: ctx.accountId },
+    const read = (id: string) => ctx.prisma.invoice.findFirst({
+      where: { id, accountId: ctx.accountId },
       select: {
         id: true,
         vendorName: true,
@@ -499,6 +522,14 @@ export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResul
         },
       },
     })
+    let inv = await read(args.id)
+    let others: Awaited<ReturnType<typeof invoicesNumbered>> = []
+    if (!inv) {
+      const [first, ...rest] = await invoicesNumbered(ctx, args.id)
+      if (!first) return null
+      inv = await read(first.id)
+      others = rest
+    }
     if (!inv) return null
 
     return {
@@ -525,6 +556,15 @@ export const getInvoiceById: ChatTool<typeof invoiceByIdParams, InvoiceByIdResul
         extendedPrice: l.extendedPrice,
         canonicalIngredient: l.canonicalIngredient?.name ?? null,
       })),
+      ...(others.length > 0
+        ? {
+            sameNumber: others.map((o) => ({
+              invoiceId: o.id,
+              vendor: o.vendorName,
+              date: o.invoiceDate ? ymd(o.invoiceDate) : null,
+            })),
+          }
+        : {}),
     }
   },
 }
