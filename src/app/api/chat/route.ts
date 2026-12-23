@@ -21,7 +21,7 @@ import { prisma } from "@/lib/prisma"
 import { computeCostUsd, recordAiUsage } from "@/lib/monitoring/ai-usage"
 import { chatPrisma } from "@/lib/chat/prisma-chat"
 import { chatTools, type ChatToolContext } from "@/lib/chat/tools"
-import { activeToolsForPage, toolsInGroups } from "@/lib/chat/tool-groups"
+import { NAV_TOOL_GROUPS, activeToolsForPage, groupsNamedIn, toolsInGroups } from "@/lib/chat/tool-groups"
 import { classifyToolGroups } from "@/lib/chat/tool-group-classifier"
 import { asOfForTool, maxAsOfForTools, everyToolStamped } from "@/lib/chat/data-as-of"
 import { presentFor, type Presentation } from "@/lib/chat/present"
@@ -32,6 +32,7 @@ import {
 } from "@/lib/chat/answer-cache"
 import type { AskRequestScope } from "@/lib/counter/ask-context"
 import { businessDay } from "@/lib/counter/business-date"
+import { openFailures } from "@/lib/counter/ask-meta"
 import {
   appendMessage,
   assertConversationAccess,
@@ -273,7 +274,7 @@ export async function POST(req: Request) {
         error: "daily_budget_reached",
         message:
           `This account has reached its daily AI limit of $${budget.budgetUsd.toFixed(2)}. ` +
-          `Questions work again after midnight, or raise CHAT_DAILY_BUDGET_USD.`,
+          `Questions work again after midnight.`,
       },
       { status: 429, headers: { "Retry-After": "3600" } },
     )
@@ -322,14 +323,15 @@ export async function POST(req: Request) {
    * department, and the honest answer to that is the full menu rather than a
    * guessed one.
    *
-   * A reader who opened Ask from the rail carries no page, so the question
-   * text is the only evidence there is — one short nano call reads it. Its
+   * A reader who opened Ask from the rail carries no page, and a question
+   * that names no department ("who's on tonight?" from the P&L) may not be
+   * about the page it was typed on, so the question text is the evidence — one short nano call reads it. Its
    * failures all return null, which is the full menu. It is STARTED here and
    * awaited after the conversation is resolved, so its round trip overlaps
    * that database work instead of following it. An over-budget turn can still
    * reach the cache, but it must not pay the classifier to get there.
    */
-  let activeTools = activeToolsForPage(body.askScope?.pageId ?? null)
+  let activeTools = activeToolsForPage(body.askScope?.pageId ?? null, askedQuestion)
   const classifyPromise =
     !activeTools && userMessageText && !budget.overBudget
       ? classifyToolGroups(askedQuestion, ownerId)
@@ -561,11 +563,26 @@ export async function POST(req: Request) {
    * gets both as early as before.
    */
   const pageTools = activeTools
+  const earlierGroups = historyRead.then((h) =>
+    "refused" in h
+      ? []
+      : groupsNamedIn(
+          h.messages
+            .filter((m) => m.role === "user")
+            .slice(-2)
+            .map((m) => String(m.content).replace(/^Answering about [^\n]*\n/, ""))
+            .join("\n"),
+        ),
+  )
   let classifiedGroups: Awaited<typeof classifyPromise> = null
   const classified = classifyPromise
-    .then((groups) => {
+    .then(async (groups) => {
       classifiedGroups = groups
-      if (groups) activeTools = toolsInGroups(groups)
+      // A follow-up ("what was on that one?") names nothing itself, so the
+      // question before it says what the pair of them is about.
+      const words = [...groupsNamedIn(askedQuestion), ...(await earlierGroups)]
+      if (groups) activeTools = toolsInGroups([...(NAV_TOOL_GROUPS[body.askScope?.pageId ?? ""] ?? []), ...groups, ...words])
+      else if (activeTools) activeTools = [...new Set([...activeTools, ...toolsInGroups(words)])]
       // Settled. `describeSchema` answers "what can you reach?" from this, and
       // the system prompt's routing guide is cut to the same set below, so the
       // three things that tell the model what exists now agree with each other.
@@ -811,7 +828,7 @@ export async function POST(req: Request) {
       result: unknown
       durationMs: number
     }> = []
-    const capturedToolErrors: Record<string, string> = {}
+    let capturedToolErrors: Record<string, string> = {}
     /** The last `fileReturn` verdict the model filed this turn, for the title. */
     let filedVerdict: string | null = null
     /** When each model step finished, from the start of the stream. */
@@ -881,6 +898,12 @@ export async function POST(req: Request) {
       // The reader's stop button and a closed tab both abort the request; the
       // model call stops with it instead of running (and billing) to the end.
       abortSignal: req.signal,
+      // A provider that goes quiet, or a turn that never settles, ends here
+      // instead of spinning until the function's own limit.
+      timeout:
+        body.askScope?.effort === "careful"
+          ? { totalMs: 120_000, chunkMs: 60_000 }
+          : { totalMs: 60_000, chunkMs: 25_000 },
       system,
       messages: modelMessages,
       tools: toolSet,
@@ -979,12 +1002,21 @@ export async function POST(req: Request) {
         // AI SDK v6 surfaces tool errors as `tool-error` parts in `step.content`,
         // NOT as a property on `toolResults`. See `node_modules/ai/dist/index.d.ts`
         // (ContentPart union ~line 560, TypedToolError ~line 488).
+        // A lookup that came back in THIS step settles its earlier misses; one
+        // that failed beside a success in the same step does not.
+        const came = toolResults.map((tr) => tr.toolName)
+        capturedToolErrors = openFailures(capturedToolErrors, { after: came })
         for (const part of content ?? []) {
           const p = part as { type?: string; toolName?: string; error?: unknown }
           if (p.type === "tool-error" && p.toolName) {
             capturedToolErrors[p.toolName] = String(p.error).slice(0, 1000)
+            // Logged in full here: a miss the turn recovers from leaves no other trace.
+            logger.warn(`[chat] tool ${p.toolName} failed: ${capturedToolErrors[p.toolName]}`)
           }
         }
+        capturedToolErrors = openFailures(capturedToolErrors, {
+          ever: capturedToolCalls.map((c) => c.toolName),
+        })
       },
       /*
        * `totalUsage`, not `usage`. The SDK's `usage` is the LAST step only, and
@@ -1186,7 +1218,7 @@ export async function POST(req: Request) {
     const uiOptions = {
       // The SDK's default is "An error occurred." — a sentence nobody can act on.
       onError: ownerErrorMessage,
-      messageMetadata: ({ part }: { part: { type: string; totalUsage?: unknown } }) => {
+      messageMetadata: ({ part }: { part: { type: string; totalUsage?: unknown; finishReason?: string } }) => {
         if (part.type !== "finish") return undefined
         const usage = part.totalUsage as
           | {
@@ -1211,6 +1243,7 @@ export async function POST(req: Request) {
           // `ChatTurn.toolErrors`; only the names reached the screen, so every
           // failure read as the same three words.
           failed: Object.keys(capturedToolErrors),
+          ...(part.finishReason === "length" ? { cut: true } : {}),
           failedReasons: capturedToolErrors,
           // An escalated turn also paid for the fast attempt that handed over.
           costUsd:
@@ -1302,6 +1335,7 @@ export async function POST(req: Request) {
           cached: false,
           failed: [],
           failedReasons: {},
+          ...(r.finishReason === "length" || r.outcome === "error" ? { cut: true } : {}),
           lane: "fast",
           firstTokenMs,
           firstPartMs,
@@ -1413,12 +1447,14 @@ export async function POST(req: Request) {
  * gives up on the fast lane and goes to the tool loop. The build keeps going
  * (in `after()`) and warms the next question.
  *
- * 300 ms, not the 2.5 s it was: a cached brief arrives in a few ms (memory) or
- * one Redis GET, so anything slower is a cold BUILD, and waiting 2.5 s for it
- * plus the lane's decision put an escalated answer past the 5 s the owner
- * allows before the tool loop had even started.
+ * 1 s. It was 300 ms, and on a cold instance the first Redis GET alone can
+ * outlast that: of 20 live questions before 2026-12-22, four gave up on it and
+ * took 7 to 10 s through the look-ups, where the brief answers in about 1.5 s.
+ * The look-ups' own preparation runs during the wait, so little is lost when
+ * the brief really is missing. Not the 2.5 s it once was: past a second the
+ * brief is being built from scratch.
  */
-const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "300")
+const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "1000")
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined

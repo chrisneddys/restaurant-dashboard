@@ -16,7 +16,7 @@ import {
 } from "@/lib/chat/return"
 import { checkAnswerNumbers } from "@/lib/chat/verify-numbers"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
-import { readFailedReasons, type AskTurnMeta } from "@/lib/counter/ask-meta"
+import { openFailures, readFailedReasons, type AskTurnMeta } from "@/lib/counter/ask-meta"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -329,6 +329,7 @@ const loadThread = cache(
         // `{ toolName: message }` for every tool that errored — the sources a
         // reopened partial answer still has to name.
         toolErrors: true,
+        toolsUsed: true,
         aiUsageEvent: { select: { estimatedCostUsd: true, durationMs: true } },
       },
     })
@@ -338,6 +339,8 @@ const loadThread = cache(
       const row = turnRows.find((r) => !claimed.has(r.id) && r.userMessage === key)
       if (!row) return null
       claimed.add(row.id)
+      // Rows from before 2026-12-22 also kept misses the turn recovered from.
+      const failures = openFailures(readFailedReasons(row.toolErrors), { ever: row.toolsUsed ?? [] })
       return {
         chatTurnId: row.id,
         costUsd: row.aiUsageEvent ? Number(row.aiUsageEvent.estimatedCostUsd) : null,
@@ -347,13 +350,10 @@ const loadThread = cache(
         // `ChatTurn` keeps no stamp for the run a cached turn replayed; the
         // live footer had it from the stream, a reopened one says "earlier".
         cachedAt: null,
-        failed:
-          row.toolErrors && typeof row.toolErrors === "object" && !Array.isArray(row.toolErrors)
-            ? Object.keys(row.toolErrors)
-            : [],
+        failed: Object.keys(failures),
         // The same row carries WHY each one failed, and the reopened answer
         // should say it for the same reason the live one does.
-        failedReasons: readFailedReasons(row.toolErrors),
+        failedReasons: failures,
       }
     }
 

@@ -5,9 +5,10 @@ import { loadElapsedCompare } from "@/lib/counter/adapters/elapsed-compare"
 import { loadPrices } from "@/lib/counter/adapters/prices"
 import { money, pct, unitCost } from "@/lib/counter/format"
 import { barsOf, lineOf, tableOf, type Presentation } from "@/lib/chat/present"
+import { loadNewestInvoices } from "@/lib/chat/tools/invoices"
 import { getPnlWindows, type PnlTotals, type PnlWindowSpec, type PnlWindowsResult } from "@/lib/chat/tools/pnl"
 import { getTopMenuItems } from "@/lib/chat/tools/menu"
-import { getInventoryStatusForAccount } from "@/lib/chat/tools/inventory"
+import { loadInventoryStatus } from "@/lib/chat/tools/inventory"
 import { getCleaningChecks } from "@/lib/chat/tools/checks"
 import { getCrewAndSchedule } from "@/lib/chat/tools/crew"
 import { getWeatherAndEvents } from "@/lib/chat/tools/weather-events"
@@ -52,7 +53,11 @@ import type {
  * question about it to the tool loop instead of answering without it.
  */
 
-const BRIEF_VERSION = 2
+const BRIEF_VERSION = 4
+/** Newest invoices the brief lists for each store. */
+const STORE_INVOICES = 4
+/** Items to order now the brief names for each store. */
+const BRIEF_ORDER_ITEMS = 6
 /** Per-section ceiling. The brief is built ahead of the question whenever it can be (see `cache.ts`). */
 const SECTION_TIMEOUT_MS = 8_000
 const WEEKS = 8
@@ -287,28 +292,32 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
     section("price movers", unavailable, () => loadPrices(accountId)),
     section("invoices", unavailable, async () => {
       const where = { accountId, status: "REVIEW" as const }
-      const [n, sample] = await Promise.all([
+      const [n, sample, newest] = await Promise.all([
         prisma.invoice.count({ where }),
         prisma.invoice.findMany({
           where,
           orderBy: { invoiceDate: "desc" },
           take: 3,
-          select: { vendorName: true, invoiceNumber: true, totalAmount: true },
+          select: { id: true, vendorName: true, invoiceNumber: true, totalAmount: true },
         }),
+        // One small indexed read per store: "the latest at Glendale" needs
+        // Glendale's newest, however busy the other stores were. The chat's
+        // own `listInvoices` read, so the two lanes name the same invoice.
+        Promise.all(
+          stores.map(async (s) => ({
+            storeId: s.id,
+            storeName: s.name,
+            invoices: (
+              await loadNewestInvoices(prisma, accountId, { storeIds: [s.id], limit: STORE_INVOICES, withItems: true, now })
+            ).invoices,
+          })),
+        ),
       ])
-      return { n, sample }
+      return { n, sample, newest }
     }),
-    // Per store by the tool's own design (it is a one-store read); run together.
-    section("inventory", unavailable, async () => {
-      const out = await Promise.all(
-        // By account, not by session: a brief rebuilt in the background
-        // after a sync has no signed-in owner, and must say what the one
-        // built on a question says.
-        stores.map((s) => getInventoryStatusForAccount(accountId, { storeId: s.id, statusFilter: "all", limit: 5 })),
-      )
-      if (out.every((r) => "ok" in r && r.ok === false)) throw new Error("inventory not readable")
-      return out
-    }),
+    // The Inventory page's own lines, by account and not by session: a brief
+    // rebuilt after a sync has no signed-in owner, and must say the same.
+    section("inventory", unavailable, () => loadInventoryStatus(accountId, stores, { only: "order_now", limit: BRIEF_ORDER_ITEMS })),
     section("store checks", unavailable, () =>
       getCleaningChecks.execute({ dateRange: { from: cal.yesterday, to: cal.today } } as never, ctx),
     ),
@@ -359,9 +368,13 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
         priorSameTime: elapsed.prior,
         against: elapsed.against,
         throughHour: elapsed.throughHour,
+        perStore: stores.flatMap((s) => {
+          const v = elapsed.perStore[s.id]
+          return v ? [{ storeId: s.id, storeName: s.name, netSalesSoFar: v.current, priorSameTime: v.prior }] : []
+        }),
       }
     : todayDaily !== null
-      ? { netSalesSoFar: todayDaily, priorSameTime: null, against: null, throughHour: null }
+      ? { netSalesSoFar: todayDaily, priorSameTime: null, against: null, throughHour: null, perStore: [] }
       : null
 
   /* ── Other sections ─────────────────────────────────────────────────── */
@@ -371,6 +384,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
     .sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime())
     .slice(0, 6)
     .map((m) => ({
+      itemId: m.id,
       name: m.name,
       unit: m.unit,
       latest: m.latest,
@@ -382,22 +396,31 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
   const invoiceFacts = invoices
     ? {
         inReview: invoices.n,
-        sample: invoices.sample.map((i) => ({ vendor: i.vendorName, number: i.invoiceNumber ?? null, total: i.totalAmount })),
+        sample: invoices.sample.map((i) => ({ id: i.id, vendor: i.vendorName, number: i.invoiceNumber ?? null, total: i.totalAmount })),
+        newest: invoices.newest.map((s) => ({
+          storeId: s.storeId,
+          storeName: s.storeName,
+          invoices: s.invoices.map((i) => ({
+            id: i.invoiceId,
+            vendor: i.vendor,
+            number: i.invoiceNumber,
+            date: i.date,
+            total: i.totalAmount,
+            isCredit: i.isCredit,
+            items: [...(i.items ?? [])].sort((a, b) => b.total - a.total).slice(0, 3).map((x) => x.product),
+          })),
+        })),
       }
     : null
   const inventoryFacts = inventory
-    ? inventory.flatMap((r) =>
-        "storeName" in r
-          ? [{
-              storeName: r.storeName,
-              reorderNow: r.reorderNow,
-              reorderSoon: r.reorderSoon,
-              urgent: r.rows
-                .filter((x) => x.status === "urgent" || x.status === "reorder_now")
-                .map((x) => x.ingredientName),
-            }]
-          : [],
-      )
+    ? inventory.map((r) => ({
+        storeId: r.storeId,
+        storeName: r.storeName,
+        countedOn: r.lastCount?.day ?? null,
+        reorderNow: r.toOrderNow,
+        reorderSoon: r.toOrderSoon,
+        urgent: r.items.map((x) => ({ itemId: x.itemId, name: x.item, state: x.state, order: x.order, vendor: x.vendor })),
+      }))
     : null
   const checkFacts = checks
     ? checks.stores.map((s) => ({
@@ -566,15 +589,17 @@ export function buildCards(facts: BriefFacts): BriefCard[] {
     })
   }
 
-  const low = facts.inventory?.reduce((n, s) => n + s.reorderNow, 0) ?? null
+  const low = facts.inventory?.some((s) => s.reorderNow !== null)
+    ? facts.inventory.reduce((n, s) => n + (s.reorderNow ?? 0), 0)
+    : null
   if (low !== null && low > 0) {
     cards.push({
       id: "inventory-low",
       value: String(low),
-      label: "Items to reorder now",
-      sub: facts.inventory!.flatMap((s) => s.urgent).slice(0, 2).join(", ") || "across stores",
+      label: "Items to order now",
+      sub: facts.inventory!.flatMap((s) => s.urgent.map((u) => u.name)).slice(0, 2).join(", ") || "across stores",
       tone: "bad",
-      question: "What do I need to reorder?",
+      question: "What do I need to order?",
     })
   } else if (facts.invoices && facts.invoices.inReview > 0) {
     cards.push({
@@ -589,10 +614,10 @@ export function buildCards(facts: BriefFacts): BriefCard[] {
     cards.push({
       id: "inventory-ok",
       value: "0",
-      label: "Items to reorder now",
+      label: "Items to order now",
       sub: "stock looks covered",
       tone: "good",
-      question: "What should I reorder soon?",
+      question: "What should I order soon?",
     })
   } else if (y) {
     cards.push({
@@ -641,6 +666,13 @@ export function renderBriefText(
         ? ` vs ${money(t.priorSameTime)} at ${comparisonWords(t.against)} (${signedPct(change(t.netSalesSoFar, t.priorSameTime))})`
         : ""
     L.push(`Today so far${through}: net sales ${money(t.netSalesSoFar)}${vs}. Today's costs are not final, so no kept/labor/food figure for today.`)
+    if (t.perStore.length > 1) {
+      for (const s of t.perStore) {
+        L.push(
+          `${s.storeName} today so far${through}: net sales ${money(s.netSalesSoFar)} vs ${money(s.priorSameTime)} at ${comparisonWords(t.against)} (${signedPct(change(s.netSalesSoFar, s.priorSameTime))})`,
+        )
+      }
+    }
   } else {
     L.push("Today so far: no sales synced yet today.")
   }
@@ -675,14 +707,14 @@ export function renderBriefText(
     }
   }
 
-  L.push("", "## Top sellers, last 7 days (by sales)")
+  L.push("", "## Top sellers, last 7 days (by sales, all stores together; needMore for one store)")
   L.push(
     facts.topSellers.length > 0
       ? facts.topSellers.map((x, i) => `${i + 1}. ${x.itemName} — ${money(x.revenue)}, ${x.qty.toLocaleString("en-US")} sold`).join("\n")
       : "No menu sales synced for the last 7 days.",
   )
 
-  L.push("", "## Ingredient price moves (latest delivered price vs its trailing median)")
+  L.push("", "## Ingredient price moves (latest delivered price vs its trailing median, all stores together)")
   L.push(
     facts.priceMovers.length > 0
       ? facts.priceMovers
@@ -699,10 +731,41 @@ export function renderBriefText(
         : `${facts.invoices.inReview} in review. Newest: ${facts.invoices.sample.map((s) => `${s.vendor}${s.number ? ` #${s.number}` : ""} ${money(s.total, { cents: true })}`).join("; ")}`,
     )
   }
+  if (facts.invoices?.newest?.some((s) => s.invoices.length > 0)) {
+    L.push("", "## Newest invoices at each store (newest first, by the date on the invoice; read from every invoice on record, not from a date range)")
+    for (const s of facts.invoices.newest) {
+      if (s.invoices.length === 0) {
+        L.push(`${s.storeName}: no invoices on record.`)
+        continue
+      }
+      L.push(`${s.storeName}:`)
+      for (const i of s.invoices) {
+        L.push(
+          `- ${i.vendor}${i.number ? ` #${i.number}` : ""}, ${i.date ? dayWords(i.date) : "no date read"}, ${money(i.total, { cents: true })}${i.isCredit ? " (credit)" : ""}${i.items.length > 0 ? `; mostly ${i.items.join(", ")}` : ""}`,
+        )
+      }
+      // The day's total, worked out here so the answer never has to add.
+      const newest = s.invoices[0].date
+      const same = s.invoices.filter((i) => i.date !== null && i.date === newest)
+      if (newest && same.length > 1 && same.length < s.invoices.length) {
+        L.push(`  ${same.length} invoices are dated ${dayWords(newest)}, together ${money(same.reduce((a, b) => a + b.total, 0), { cents: true })}.`)
+      }
+    }
+  }
   if (facts.inventory) {
-    L.push("", "## Inventory (reorder status by store)")
+    L.push("", "## Inventory, what to order (the Inventory page's own list)")
     for (const s of facts.inventory) {
-      L.push(`${s.storeName}: ${s.reorderNow} to reorder now, ${s.reorderSoon} soon${s.urgent.length ? ` — most urgent: ${s.urgent.join(", ")}` : ""}`)
+      if (s.reorderNow === null) {
+        L.push(`${s.storeName}: not counted yet, so there is no order list for it. Say it has not been counted.`)
+        continue
+      }
+      L.push(
+        `${s.storeName} (counted ${s.countedOn}): ${s.reorderNow} to order now, ${s.reorderSoon} soon${
+          s.urgent.length
+            ? `. ${s.reorderNow > s.urgent.length ? "First on the list" : "To order now"}: ${s.urgent.map((u) => `${u.name} (${u.state}${u.order ? `, order ${u.order}` : ""}${u.vendor ? ` from ${u.vendor}` : ""})`).join("; ")}`
+            : ""
+        }`,
+      )
     }
   }
   if (facts.checks && facts.checks.length > 0) {

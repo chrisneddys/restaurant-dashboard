@@ -78,10 +78,12 @@ export const TOOL_GROUPS = {
     "listIngredientGaps",
   ],
   invoices: [
+    "listInvoices",
     "searchInvoices",
     "sumInvoiceLines",
     "getTopInvoices",
     "getInvoiceSpend",
+    "getItemSpend",
     "getInvoiceById",
   ],
   menu: [
@@ -218,6 +220,39 @@ export const GROUP_HINTS: Record<ToolGroupName, string> = {
   forecasts: "anything FORWARD-LOOKING — what will happen next week/Saturday, predicted revenue, demand, promos",
 }
 
+/**
+ * The words that name a department outright, whatever page they are typed on.
+ *
+ * A page's groups are a guess about what its readers ask, and it was used as
+ * the whole menu: on the Overview, "what's the latest invoice in Glendale"
+ * was sent without one invoice lookup, so the model had to improvise with
+ * `queryData`. A named department is now ADDED to the page's groups. It can
+ * only widen a turn, never take a lookup away, and it costs no model call.
+ */
+const GROUP_WORDS: ReadonlyArray<readonly [ToolGroupName, RegExp]> = [
+  ["invoices", /\b(invoices?|bills?|vendors?|suppliers?|sysco|vitco|premier|boar'?s head|bought|buy(ing)?|purchas\w*|spen[dt]\b|spending|pay(ing)? for|paid|ground beef)/i],
+  ["vendors", /\b(vendors?|suppliers?|lead times?|cheapest)\b/i],
+  ["sales", /\b(sales|sold|sell|selling|revenue|doordash|uber|grubhub|delivery|refunds?|busiest|busy)\b/i],
+  ["orders", /\b(orders?|tickets?|modifiers?|extra|on the side)\b/i],
+  ["pnl", /\b(p&l|profit\w*|kept|keep|margins?|rent|break.?even|commissions?)\b/i],
+  ["labor", /\b(labou?r|hours|overtime|staff\w*|crew|shifts?|schedul\w*|clock\w*|working|worked|works|who('?s| is| was)? (on|closing|opening|in)\b|clos(ed|es|ing)|open(ed|s|ing))\b/i],
+  ["inventory", /\b(inventory|stock|on hand|counts?|counted|(re)?order (today|soon|now|more)|(need|have|should|want) to (re)?order|what (do|should) (i|we) (re)?order|reorder|run(ning)? (out|low)|ran out|waste\w*|thr(ow|own|ew)( \w+)? (out|away)|missing|short on|left)\b/i],
+  ["costs", /\b(costs?|food cost|cogs|ingredients?|prices?|go(ne|ing)? up|went up|pay(ing)? for|lettuce|tomato(es)?|cheese|beef|pattys?|patties|bread|rolls?|buns?|onions?)\b/i],
+  ["recipes", /\b(recipes?|to make|made (of|with)|burgers?|sliders?|patties)\b/i],
+  ["menu", /\b(menu|items?|top sellers?|best.?sell\w*|sells? (the )?best|burgers?|sliders?|shakes?|fries)\b/i],
+  ["checks", /\b(checks?|checklists?|cleaning|cleaned|flagged|clos(ed|ing)|opening)\b/i],
+  ["ratings", /\b(reviews?|ratings?|stars?|complain\w*|customers?|guests?)\b/i],
+  ["signals", /\b(weather|rain\w*|hot|cold|events?|games?|concerts?)\b/i],
+  ["shop", /\b(merch\w*|shop|t-?shirts?|hats?|hoodies?)\b/i],
+  ["forecasts", /\b(forecast\w*|predict\w*|tonight|tomorrow|(this |the )?weekend|will\b.*\bbe|going to be|next (week|month|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i],
+  ["anomalies", /\b(alerts?|wrong|weird|attention|needs? me)\b/i],
+]
+
+/** The departments a question names in so many words. */
+export function groupsNamedIn(text: string): ToolGroupName[] {
+  return GROUP_WORDS.filter(([, words]) => words.test(text)).map(([group]) => group)
+}
+
 /** Every tool name in every group, deduped — used to assert the map is total. */
 export function toolsInGroups(groups: readonly ToolGroupName[]): ChatToolName[] {
   const seen = new Set<ChatToolName>(ALWAYS)
@@ -228,14 +263,17 @@ export function toolsInGroups(groups: readonly ToolGroupName[]): ChatToolName[] 
 /**
  * The active set for a turn, or `null` for "all of them".
  *
- * `null` is returned for a page with no mapping (Settings, Monitoring), and
- * for Ask itself when the reader arrived with no subject — those are the cases
- * the classifier exists to answer, and until it does, the honest answer is the
- * full menu rather than a guessed department.
+ * `null` is returned for a page with no mapping (Settings, Monitoring), for
+ * Ask itself when the reader arrived with no subject, and for a question that
+ * names no department at all. In each case the page is no evidence of what is
+ * being asked, so the classifier reads the question; until it does, the honest
+ * answer is the full menu rather than a guessed department.
  */
-export function activeToolsForPage(pageId: string | null): ChatToolName[] | null {
+export function activeToolsForPage(pageId: string | null, question = ""): ChatToolName[] | null {
   if (!pageId) return null
   const groups = NAV_TOOL_GROUPS[pageId]
   if (!groups || groups.length === 0) return null
-  return toolsInGroups(groups)
+  const named = groupsNamedIn(question)
+  if (question.trim() && named.length === 0) return null
+  return toolsInGroups([...groups, ...named])
 }

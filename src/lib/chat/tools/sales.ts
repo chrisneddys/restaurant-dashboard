@@ -7,6 +7,8 @@ import {
   ymd,
 } from "./_shared"
 import type { ChatTool, ChatToolContext } from "./types"
+import { businessDay } from "@/lib/counter/business-date"
+import { hourWords, laClock } from "@/lib/counter/elapsed-compare"
 import { rowSales, summarySlices } from "@/lib/pnl"
 import {
   loadOrderFeeGroups,
@@ -287,24 +289,104 @@ type CompareSalesPeriodTotals = {
   label: "A" | "B"
   from: string
   to: string
-  gross: number
-  net: number
+  /** `null` when the last day is cut at an hour: only net sales and orders are kept by the hour. */
+  gross: number | null
+  net: number | null
   /** Marketplace commission, the P&L's figure. `null` when nothing could be priced. */
   fees: number | null
-  tax: number
-  tips: number
-  count: number
+  tax: number | null
+  tips: number | null
+  count: number | null
 }
 
 type CompareSalesResult = {
   periodA: CompareSalesPeriodTotals
   periodB: CompareSalesPeriodTotals
   delta: {
-    gross: number
-    net: number
-    count: number
+    gross: number | null
+    net: number | null
+    count: number | null
     /** Decimal change relative to period B's net sales (A.net - B.net) / B.net. Null when B.net is 0. */
     netPctChange: number | null
+  }
+  /** Set when period A includes today: what was compared, in words. */
+  note?: string
+}
+
+const DAY_MS = 86_400_000
+
+/**
+ * Period A includes today, so the two sides are cut to the same stretch.
+ *
+ * Today is still trading. Against a whole day it always reads as a collapse
+ * ("down 60%" at 2 pm), so A stops at the last finished hour that has synced
+ * and B's matching day stops at the same hour. Both sides come from the hourly
+ * table, the only one that can be cut at an hour; it keeps net sales and
+ * orders, so the other totals are null rather than a whole day's.
+ */
+async function comparePartDay(
+  ctx: ChatToolContext,
+  storeIds: string[],
+  a: { from: Date; to: Date },
+  b: { from: Date; to: Date },
+  now: Date,
+): Promise<CompareSalesResult> {
+  const clock = laClock(now)
+  const today = new Date(`${clock.day}T00:00:00.000Z`)
+  const days = Math.round((today.getTime() - a.from.getTime()) / DAY_MS) + 1
+  const lastB = new Date(Math.min(b.to.getTime(), b.from.getTime() + (days - 1) * DAY_MS))
+  const sameLength = Math.round((lastB.getTime() - b.from.getTime()) / DAY_MS) + 1 === days
+
+  const rows = await ctx.prisma.otterHourlySummary.findMany({
+    where: {
+      storeId: { in: storeIds },
+      OR: [{ date: { gte: a.from, lte: today } }, { date: { gte: b.from, lte: lastB } }],
+    },
+    select: { date: true, hour: true, netSales: true, orderCount: true },
+  })
+  const synced = rows.filter((r) => ymd(r.date) === clock.day).map((r) => r.hour + 1)
+  const through = synced.length > 0 ? Math.min(Math.max(...synced), clock.hour) : 0
+
+  const total = (from: Date, to: Date) => {
+    let net = 0
+    let count = 0
+    let seen = 0
+    for (const r of rows) {
+      if (r.date < from || r.date > to) continue
+      if (r.date.getTime() === to.getTime() && r.hour >= through) continue
+      net += r.netSales
+      count += r.orderCount
+      seen += 1
+    }
+    return seen > 0 ? { net, count } : null
+  }
+  const ready = through > 0 && sameLength
+  const totA = ready ? total(a.from, today) : null
+  const totB = ready ? total(b.from, lastB) : null
+  const side = (label: "A" | "B", from: Date, to: Date, t: { net: number; count: number } | null) => ({
+    label,
+    from: ymd(from),
+    to: ymd(to),
+    gross: null,
+    net: t?.net ?? null,
+    fees: null,
+    tax: null,
+    tips: null,
+    count: t?.count ?? null,
+  })
+  const both = totA && totB ? { a: totA, b: totB } : null
+  return {
+    periodA: side("A", a.from, today, totA),
+    periodB: side("B", b.from, lastB, totB),
+    delta: {
+      gross: null,
+      net: both ? both.a.net - both.b.net : null,
+      count: both ? both.a.count - both.b.count : null,
+      netPctChange: both && both.b.net > 0 ? (both.a.net - both.b.net) / both.b.net : null,
+    },
+    note: both
+      ? `Today is still trading, so both periods stop at ${hourWords(through)} on their last day. Say "through ${hourWords(through)}" and never call it a full day.`
+      : "Today is still trading and there are no matching hours to compare it with yet. Give no percent; say the comparison waits for the day to finish.",
   }
 }
 
@@ -312,7 +394,7 @@ async function totalsFor(
   ctx: ChatToolContext,
   storeIds: string[],
   range: { from: Date; to: Date },
-): Promise<Omit<CompareSalesPeriodTotals, "label" | "from" | "to">> {
+): Promise<{ gross: number; net: number; fees: number | null; tax: number; tips: number; count: number }> {
   const [grouped, fee] = await Promise.all([
     ctx.prisma.otterDailySummary.groupBy({
       by: ["platform"],
@@ -344,12 +426,17 @@ async function totalsFor(
 export const compareSales: ChatTool<typeof compareSalesParams, CompareSalesResult> = {
   name: "compareSales",
   description:
-    "Compares two date ranges side-by-side, returning gross / net / fees / tax / tips / order-count totals for each plus the delta. Use this only when the user asks for a comparison: 'today vs the same day last week', 'this week vs last week', 'March vs February', or 'last Saturday vs the Saturday before'. Do not use this for a single-period question like 'what were sales last week?'. Add getDailySales for the current period when the trace needs a concrete daily row.",
+    "Compares two date ranges side-by-side, returning gross / net / fees / tax / tips / order-count totals for each plus the delta. Use this only when the user asks for a comparison: 'today vs the same day last week', 'this week vs last week', 'March vs February', or 'last Saturday vs the Saturday before'. Do not use this for a single-period question like 'what were sales last week?'. Add getDailySales for the current period when the trace needs a concrete daily row. When period A includes today, both sides are cut at the same hour and only net sales and orders come back; `note` says through what hour.",
   parameters: compareSalesParams,
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
     const a = parseDateRange(args.periodA)
     const b = parseDateRange(args.periodB)
+    const now = new Date()
+    const today = businessDay(now)
+    if (ymd(a.from) <= today && ymd(a.to) >= today && ymd(b.from) < ymd(a.from)) {
+      return comparePartDay(ctx, storeIds, a, b, now)
+    }
     const [totA, totB] = await Promise.all([
       totalsFor(ctx, storeIds, a),
       totalsFor(ctx, storeIds, b),

@@ -29,7 +29,7 @@ vi.mock("@/lib/chat/prisma-chat", () => ({
   chatPrisma: { conversation: { findUnique: vi.fn(async () => ({ title: null })) } },
 }))
 vi.mock("@/lib/chat/tools", () => ({ chatTools: {} }))
-vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [] }))
+vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [], groupsNamedIn: () => [] }))
 vi.mock("@/lib/chat/tool-group-classifier", () => ({ classifyToolGroups: vi.fn(async () => null) }))
 vi.mock("@/lib/chat/data-as-of", () => ({
   asOfForTool: vi.fn(async () => null),

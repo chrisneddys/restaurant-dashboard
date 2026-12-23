@@ -241,6 +241,7 @@ export const SHOWABLE_TOOLS = [
   "getStoreBreakdown",
   "getTopMenuItems",
   "getCogsByItem",
+  "listInvoices",
   "getTopInvoices",
   "getInvoiceSpend",
   "getPnlSummary",
@@ -387,6 +388,46 @@ const BUILDERS = {
         cogs: money(num(r.cogs)),
         // Already a percent, not a fraction — `pct` would multiply it again.
         margin: pct(numOrNull(r.marginPct), { scaled: true }),
+      }),
+    )
+  },
+
+  listInvoices(args, result) {
+    if (!isRecord(result)) return null
+    const invoices = Array.isArray(result.invoices) ? result.invoices.filter(isRecord) : []
+    // One invoice asked for with its lines: the lines are the picture.
+    const items = invoices.length === 1 && Array.isArray(invoices[0].items) ? invoices[0].items : null
+    if (items) {
+      return tableOf(
+        `On ${text(invoices[0].vendor)} ${text(invoices[0].invoiceNumber)}`.trim(),
+        [
+          { key: "item", label: "Item" },
+          { key: "qty", label: "Qty", numeric: true },
+          { key: "total", label: "Total", numeric: true },
+        ],
+        items,
+        (r) => ({
+          item: text(r.product),
+          qty: `${num(r.quantity).toLocaleString("en-US")}${text(r.unit) ? ` ${text(r.unit)}` : ""}`,
+          total: money(num(r.total), { cents: true }),
+        }),
+      )
+    }
+    const dated = isRecord(args) && isRecord(args.dateRange)
+    return tableOf(
+      dated ? "Invoices" : "Newest invoices",
+      [
+        { key: "vendor", label: "Vendor" },
+        { key: "store", label: "Store" },
+        { key: "date", label: "Date" },
+        { key: "amount", label: "Total", numeric: true },
+      ],
+      invoices,
+      (r) => ({
+        vendor: text(r.vendor),
+        store: text(r.store) || "No store",
+        date: text(r.date) || "No date",
+        amount: money(num(r.totalAmount), { cents: true }),
       }),
     )
   },
@@ -574,26 +615,29 @@ const BUILDERS = {
 
   getInventoryStatus(_args, result) {
     if (!isRecord(result)) return null
-    const rows = Array.isArray(result.rows) ? result.rows.filter(isRecord) : []
+    const stores = Array.isArray(result.stores) ? result.stores.filter(isRecord) : []
+    const several = stores.length > 1
+    const rows = stores.flatMap((s) =>
+      (Array.isArray(s.items) ? s.items.filter(isRecord) : []).map((r) => ({ ...r, storeName: s.storeName })),
+    )
     return tableOf(
       "Inventory",
       [
-        { key: "ingredient", label: "Ingredient" },
-        { key: "onHand", label: "On hand", numeric: true },
-        { key: "cover", label: "Days cover", numeric: true },
+        { key: "item", label: "Item" },
+        ...(several ? [{ key: "store", label: "Store" }] : []),
+        { key: "onHand", label: "Last count" },
         { key: "status", label: "Status" },
+        { key: "order", label: "Order" },
       ],
       rows,
-      (r) => {
-        const cover = numOrNull(r.daysOfCover)
-        return {
-          ingredient: text(r.ingredientName),
-          onHand: `${num(r.onHand).toFixed(1)} ${text(r.recipeUnit)}`.trim(),
-          // A null cover is "we cannot say", not zero days left.
-          cover: cover === null ? "—" : cover.toFixed(1),
-          status: text(r.status),
-        }
-      },
+      (r) => ({
+        item: text(r.item),
+        ...(several ? { store: text(r.storeName) } : {}),
+        // An item nobody counted is unknown, not zero.
+        onHand: text(r.counted) || text(r.amount) || "Not counted",
+        status: text(r.state),
+        order: text(r.order) || "—",
+      }),
     )
   },
 

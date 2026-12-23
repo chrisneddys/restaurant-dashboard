@@ -47,6 +47,8 @@ interface Dataset {
   from: string
   /** The account filter, compared with a bound `accountId`. */
   account: string
+  /** A condition on every read of the dataset, unless the question filters on `status`. */
+  always?: string
   /** Store id expression for `storeIds`, when the dataset has stores. */
   store?: string
   /** Day expression for `dateRange`. */
@@ -166,12 +168,15 @@ export const DATASETS = {
     about: "One row per supplier invoice.",
     from: `"Invoice" v LEFT JOIN "Store" s ON s."id" = v."storeId"`,
     account: `v."accountId"`,
+    // Duplicate and refused copies are not bills.
+    always: `v."status" <> 'REJECTED'`,
     store: `v."storeId"`,
     date: `v."invoiceDate"::date`,
     columns: {
       store: STORE,
       ...dayCols(`v."invoiceDate"`),
       vendor: { sql: `v."vendorName"`, type: "text", about: "vendor" },
+      invoiceId: { sql: `v."id"`, type: "text", about: "internal id, for getInvoiceById" },
       invoiceNumber: { sql: `v."invoiceNumber"`, type: "text", about: "invoice number" },
       dueDate: { sql: `to_char(v."dueDate", 'YYYY-MM-DD')`, type: "date", about: "due date" },
       total: { sql: `v."totalAmount"`, type: "number", money: true, about: "$ invoice total" },
@@ -184,6 +189,8 @@ export const DATASETS = {
     about: "One row per line on a supplier invoice.",
     from: `"InvoiceLineItem" l JOIN "Invoice" v ON v."id" = l."invoiceId" LEFT JOIN "Store" s ON s."id" = v."storeId" LEFT JOIN "CanonicalIngredient" ci ON ci."id" = l."canonicalIngredientId"`,
     account: `v."accountId"`,
+    // Duplicate and refused copies are not bills.
+    always: `v."status" <> 'REJECTED'`,
     store: `v."storeId"`,
     date: `v."invoiceDate"::date`,
     columns: {
@@ -296,7 +303,7 @@ const MAX_RANGE_DAYS = 93
 const scalar = z.union([z.string(), z.number(), z.boolean()])
 const params = z
   .object({
-    dataset: z.enum(DATASET_NAMES).describe("Which dataset. describeSchema with domain 'explore' lists each one's columns."),
+    dataset: z.enum(DATASET_NAMES).describe("Which dataset. The tool description lists each one's columns."),
     columns: z.array(z.string()).max(12).optional().describe("Columns to list. Ignored when aggregates are given (use groupBy)."),
     groupBy: z.array(z.string()).max(4).optional().describe("Columns to group by, e.g. ['item'] or ['store','week']."),
     aggregates: z
@@ -343,9 +350,92 @@ type QueryDataResult = {
 }
 
 function col(ds: Dataset, name: string): Column {
-  const c = ds.columns[name]
+  const c = Object.hasOwn(ds.columns, name) ? ds.columns[name] : undefined
   if (!c) throw new Error(`unknown column "${name}" for this dataset; columns: ${Object.keys(ds.columns).join(", ")}`)
   return c
+}
+
+/** Words a model reaches for, and the column that holds them. Tried in order, on the dataset that has one. */
+const COLUMN_WORDS: Record<string, readonly string[]> = {
+  id: ["invoiceId", "orderId", "orderNumber", "invoiceNumber"],
+  number: ["invoiceNumber", "orderNumber"],
+  date: ["day"],
+  invoicedate: ["day"],
+  orderdate: ["day"],
+  createdat: ["day"],
+  occurredat: ["day"],
+  occurredon: ["day"],
+  reviewedat: ["day"],
+  storename: ["store"],
+  location: ["store"],
+  vendorname: ["vendor"],
+  supplier: ["vendor"],
+  amount: ["total", "lineTotal"],
+  totalamount: ["total"],
+  extendedprice: ["lineTotal"],
+  name: ["item", "product", "ingredient", "title", "modifier"],
+  itemname: ["item", "product"],
+  productname: ["product", "item"],
+  description: ["product", "detail"],
+  qty: ["quantity", "quantitySold"],
+  quantity: ["quantitySold"],
+  sold: ["quantitySold"],
+  rating: ["stars"],
+  reviewtext: ["review"],
+  text: ["review", "detail"],
+  body: ["detail"],
+}
+
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
+
+/** The dataset's own name for a column the model named its own way, or null. */
+function columnNamed(ds: Dataset, name: string): string | null {
+  if (Object.hasOwn(ds.columns, name)) return name
+  const want = flat(name)
+  if (!want) return null
+  const same = Object.keys(ds.columns).find((c) => flat(c) === want)
+  if (same) return same
+  return (Object.hasOwn(COLUMN_WORDS, want) ? COLUMN_WORDS[want] : []).find((c) => Object.hasOwn(ds.columns, c)) ?? null
+}
+
+/**
+ * A near miss is repaired here instead of thrown back: every refusal cost the
+ * owner another model step, and its text used to reach the screen.
+ *
+ * Only what cannot change the answer is repaired. A listed column that does
+ * not exist is left out and named in `notes`; a filter, group, aggregate or
+ * sort on one still fails in `buildQuery`, because leaving THAT out would
+ * answer a different question.
+ */
+export function repairArgs(args: z.infer<typeof params>): { args: z.infer<typeof params>; notes: string[] } {
+  const ds: Dataset = DATASETS[args.dataset]
+  const notes: string[] = []
+  const named = (c: string) => columnNamed(ds, c) ?? c
+  const out: z.infer<typeof params> = { ...args }
+  if (args.groupBy) out.groupBy = [...new Set(args.groupBy.map(named))]
+  if (args.aggregates) out.aggregates = args.aggregates.map((a) => (a.column ? { ...a, column: named(a.column) } : a))
+  if (out.groupBy?.length && !out.aggregates?.length) out.aggregates = [{ fn: "count" }]
+  if (args.filters) out.filters = args.filters.map((f) => ({ ...f, column: named(f.column) }))
+
+  const listing = !out.aggregates?.length
+  if (listing && args.columns?.length) {
+    const known = args.columns.map((c) => columnNamed(ds, c))
+    const missing = args.columns.filter((_, i) => known[i] === null)
+    out.columns = [...new Set(known.filter((c): c is string => c !== null))]
+    if (missing.length > 0) notes.push(`This dataset has no ${missing.join(", ")}.`)
+  }
+  if (args.orderBy) {
+    const aggregates = new Set((out.aggregates ?? []).map((a) => aliasOf(a.fn, a.column)))
+    out.orderBy = args.orderBy.map((o) => (aggregates.has(o.column) ? o : { ...o, column: named(o.column) }))
+    if (listing) {
+      // A list may be sorted by a column nobody asked to see; the statement
+      // sorts by selected names, so it is selected.
+      const selected = out.columns?.length ? out.columns : ds.list
+      const extra = out.orderBy.map((o) => o.column).filter((c) => Object.hasOwn(ds.columns, c) && !selected.includes(c))
+      if (extra.length > 0) out.columns = [...selected, ...new Set(extra)]
+    }
+  }
+  return { args: out, notes }
 }
 
 const aliasOf = (fn: string, column?: string) => (column ? `${fn}_${column}` : fn)
@@ -428,6 +518,8 @@ export function buildQuery(
   }
 
   const where: Prisma.Sql[] = [Prisma.sql`${Prisma.raw(ds.account)} = ${scope.accountId}`]
+  // A question about the refused copies themselves names the status.
+  if (ds.always && !(args.filters ?? []).some((f) => f.column === "status")) where.push(Prisma.raw(ds.always))
   if (scope.storeIds && ds.store) where.push(Prisma.sql`${Prisma.raw(ds.store)} IN (${Prisma.join(scope.storeIds)})`)
   if (scope.from && scope.to && ds.date) {
     where.push(dateRangeSql(ds, scope.from, scope.to))
@@ -475,6 +567,17 @@ function plain(v: unknown): string | number | boolean | null {
   return String(v)
 }
 
+/** One line per dataset for the tool's own description, so no turn has to look the columns up first. */
+function catalogLine(): string {
+  const everyday = new Set(["store", "day", "week", "month", "weekday"])
+  return (Object.entries(DATASETS) as Array<[string, Dataset]>)
+    .map(
+      ([name, ds]) =>
+        `${name}${ds.needsRange ? "*" : ""}(${Object.keys(ds.columns).filter((c) => !everyday.has(c)).join(", ")})`,
+    )
+    .join("; ")
+}
+
 /** The dataset catalogue describeSchema prints for domain "explore". */
 export function datasetCatalog(): Array<{ dataset: string; about: string; columns: string; needsDateRange: boolean }> {
   return (Object.entries(DATASETS) as Array<[string, Dataset]>).map(([name, ds]) => ({
@@ -490,16 +593,19 @@ export function datasetCatalog(): Array<{ dataset: string; about: string; column
 export const queryData: ChatTool<typeof params, QueryDataResult> = {
   name: "queryData",
   description:
-    "Fallback for questions no other lookup answers: count, list or group raw rows from a fixed dataset (orders, order_items, order_modifiers, menu_item_sales, invoices, invoice_lines, ratings, alerts, timekeeping, check_submissions, waste_log). Call describeSchema with domain 'explore' first for the columns. Good for 'how many orders asked for no onions', 'which vendor sent the most invoices', 'list the 1-star reviews that mention fries'. Refuses sum/avg of dollar columns: sales, food cost, labour, commission and P&L totals must come from their own lookups. Never the first choice when a dedicated lookup exists.",
+    "Fallback for questions no other lookup answers: count, list or group rows from a fixed dataset. Datasets and their columns (each also has store, day, week, month, weekday; * needs a dateRange): " +
+    catalogLine() +
+    ". Use these names exactly; there is no need to call describeSchema first. Good for 'how many orders asked for no onions', 'which vendor sent the most invoices', 'list the 1-star reviews that mention fries'. Refuses sum/avg of dollar columns: sales, food cost, labour, commission and P&L totals must come from their own lookups. Never the first choice when a dedicated lookup exists.",
   parameters: params,
-  async execute(args, ctx) {
+  async execute(asked, ctx) {
+    const { args, notes } = repairArgs(asked)
     const ds: Dataset = DATASETS[args.dataset]
     const storeIds = args.storeIds ? await resolveStoreIds(ctx, args.storeIds) : null
     let from: Date | null = null
     let to: Date | null = null
     if (args.dateRange) {
       ;({ from, to } = parseDateRange(args.dateRange))
-      if ((to.getTime() - from.getTime()) / 86_400_000 > MAX_RANGE_DAYS - 1) {
+      if (ds.needsRange && (to.getTime() - from.getTime()) / 86_400_000 > MAX_RANGE_DAYS - 1) {
         throw new Error(`dateRange is limited to ${MAX_RANGE_DAYS} days`)
       }
     } else if (ds.needsRange) {
@@ -519,7 +625,8 @@ export const queryData: ChatTool<typeof params, QueryDataResult> = {
       rows: raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))),
       truncated: raw.length > limit,
       note:
-        "Raw rows, not a dashboard figure. Quote counts and listed values as found; say the answer came from a raw lookup. " +
+        notes.map((n) => `${n} `).join("") +
+        "Rows as recorded, not a dashboard figure. Quote counts and listed values as found. " +
         "Dollar values are row values (an order's total, a line's price), never a reconciled sales or cost figure.",
     }
   },

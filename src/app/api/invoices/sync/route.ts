@@ -41,6 +41,7 @@ import {
   serializeSyncState,
   type SyncState,
 } from "@/lib/invoice-sync-state"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 const PRICE_ALERT_PCT_THRESHOLD = 5
 const PRICE_ALERT_MIN_UNIT_PRICE = 0.5
@@ -621,7 +622,10 @@ async function runSync(
       phase: "complete", status: "done", totalProgress: 100,
       detail: "No emails with attachments found", counts,
     })
-    if (retried > 0) await bustTags(["invoices", `account:${accountId}`])
+    if (retried > 0) {
+      await bustTags(["invoices", `account:${accountId}`])
+      refreshBriefsAfterSync({ accountId })
+    }
     return { message: `Sync complete`, ...counts, lookbackDays, state: emptySyncState() }
   }
 
@@ -708,7 +712,10 @@ async function runSync(
       phase: "complete", status: "done", totalProgress: 100,
       detail: `All ${counts.skipped} emails already synced`, counts,
     })
-    if (retried > 0) await bustTags(["invoices", `account:${accountId}`])
+    if (retried > 0) {
+      await bustTags(["invoices", `account:${accountId}`])
+      refreshBriefsAfterSync({ accountId })
+    }
     return { message: `Sync complete`, ...counts, lookbackDays, state: nextState }
   }
 
@@ -1412,6 +1419,8 @@ async function runSync(
   // burning a Redis round-trip every minute.
   if (counts.created > 0 || retried > 0) {
     await bustTags(["invoices", `account:${accountId}`])
+    // The chat answers "latest invoice" from its brief: rebuild it now.
+    refreshBriefsAfterSync({ accountId })
   }
 
   // ─── Phase 7: tell the owner about invoices filed for review ───

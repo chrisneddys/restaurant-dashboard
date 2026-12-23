@@ -14,7 +14,7 @@ vi.mock("@/lib/chat/owner-scope", () => ({
 }))
 
 import { assertOwnerOwnsStores } from "@/lib/chat/owner-scope"
-import { DATASETS, buildQuery, datasetCatalog, queryData } from "@/lib/chat/tools/query-data"
+import { DATASETS, buildQuery, datasetCatalog, queryData, repairArgs } from "@/lib/chat/tools/query-data"
 import type { ChatToolContext } from "@/lib/chat/tools/types"
 
 const scope = { accountId: "acct-A", storeIds: null, from: null, to: null }
@@ -143,5 +143,39 @@ describe("queryData.execute", () => {
     await expect(queryData.execute({ dataset: "orders" }, ctx)).rejects.toThrow(/needs a dateRange/)
     await queryData.execute({ dataset: "ratings", storeIds: ["s9"] }, ctx)
     expect(assertOwnerOwnsStores).toHaveBeenCalledWith("acct-A", ["s9"])
+  })
+})
+
+describe("near misses are repaired, not thrown at the owner", () => {
+  it("the 2026-12-22 failure: an id nobody defined and a sort on an unlisted column", () => {
+    const { args, notes } = repairArgs({
+      dataset: "invoices",
+      columns: ["id", "vendor_name", "date", "amount", "poNumber"],
+      orderBy: [{ column: "status", dir: "desc" }],
+    })
+    expect(args.columns).toEqual(["invoiceId", "vendor", "day", "total", "status"])
+    expect(notes).toEqual(["This dataset has no poNumber."])
+    expect(() => buildQuery(args, scope)).not.toThrow()
+  })
+
+  it("names an item the dataset's own way", () => {
+    const { args } = repairArgs({ dataset: "order_items", groupBy: ["item_name"], filters: [{ column: "Item Name", op: "contains", value: "sauce" }] })
+    expect(args.groupBy).toEqual(["item"])
+    expect(args.filters?.[0].column).toBe("item")
+    expect(args.aggregates).toEqual([{ fn: "count" }])
+  })
+
+  it("never drops what would change the answer, and never reaches past the allowlist", () => {
+    const run = (a: Parameters<typeof repairArgs>[0]) => () => buildQuery(repairArgs(a).args, scope)
+    expect(run({ dataset: "orders", filters: [{ column: "customerName", op: "eq", value: "x" }] })).toThrow(/unknown column/)
+    expect(run({ dataset: "orders", orderBy: [{ column: "customerEmail" }] })).toThrow(/orderBy/)
+    expect(run({ dataset: "orders", groupBy: ["constructor"] })).toThrow(/unknown column/)
+    expect(run({ dataset: "orders", aggregates: [{ fn: "sum", column: "amount" }] })).toThrow(/refused/)
+  })
+
+  it("lists every dataset's columns in its own description", () => {
+    for (const [name, ds] of Object.entries(DATASETS)) {
+      expect(queryData.description).toContain(`${name}${"needsRange" in ds ? "*" : ""}(`)
+    }
   })
 })

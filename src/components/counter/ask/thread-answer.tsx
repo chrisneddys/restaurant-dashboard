@@ -274,6 +274,17 @@ function AnswerLayout({
         </div>
       ) : null}
 
+      {!live && answer.cut ? (
+        <div className="ath-was">
+          <span>This answer was cut short.</span>
+          {onFresh ? (
+            <button type="button" onClick={() => onFresh(answer.question)}>
+              Ask again
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {live ? null : unchecked ? (
         <p className="ath-checked is-not">{unchecked}</p>
       ) : sources.length > 0 && !empty ? (
@@ -389,7 +400,7 @@ export function ThreadThinking({
           <i />
         </div>
       )}
-      <p className="ath-think__n">You can keep typing. It answers in order.</p>
+      <ThinkingNote since={liveSince} />
     </div>
   )
 }
@@ -412,6 +423,23 @@ function LiveSeconds({ since }: { since: number }) {
   }, [since])
   if (now === null) return null
   return <span aria-hidden="true"> · {(Math.max(0, now - since) / 1000).toFixed(1)} s</span>
+}
+
+/** After 20 seconds the line says the wait is longer than usual. */
+function ThinkingNote({ since }: { since: number | null }) {
+  const [slowFor, setSlowFor] = useState<number | null>(null)
+  useEffect(() => {
+    if (since === null) return
+    const t = setTimeout(() => setSlowFor(since), Math.max(0, since + 20_000 - Date.now()))
+    return () => clearTimeout(t)
+  }, [since])
+  return (
+    <p className="ath-think__n">
+      {since !== null && slowFor === since
+        ? "This is taking longer than usual. You can stop it and ask again."
+        : "You can keep typing. It answers in order."}
+    </p>
+  )
 }
 
 /** The words the model has streamed so far, for a turn in flight; "" otherwise. */

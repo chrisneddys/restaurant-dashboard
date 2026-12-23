@@ -122,8 +122,10 @@ const CATALOG: SchemaDomain[] = [
     domain: "invoices",
     summary: "Email-synced vendor invoices with line items.",
     tools: [
+      { name: "listInvoices", useFor: "latest / most recent invoices, invoices in a period, what was on one" },
       { name: "searchInvoices", useFor: "fuzzy text → invoice line items (vector)" },
-      { name: "sumInvoiceLines", useFor: "sum spend matching a search across a window" },
+      { name: "getItemSpend", useFor: "total spent on one product or ingredient in a window" },
+      { name: "sumInvoiceLines", useFor: "sum a hand-picked set of invoice lines" },
       { name: "getTopInvoices", useFor: "biggest invoices in a window" },
       { name: "getInvoiceSpend", useFor: "total spend by vendor / store / period" },
       { name: "getInvoiceById", useFor: "one invoice with all line items" },

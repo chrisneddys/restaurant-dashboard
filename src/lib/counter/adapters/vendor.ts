@@ -175,6 +175,8 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
       accountId,
       ...(storeIds.length > 0 ? { storeId: { in: storeIds } } : {}),
       invoiceDate: { gte: startDate, lte: endDate },
+      // A refused or duplicate copy is not money spent (the Vendors list's rule).
+      status: { not: "REJECTED" },
     },
     select: {
       id: true,

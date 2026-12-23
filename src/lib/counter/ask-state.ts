@@ -119,6 +119,8 @@ export interface AskAnswer {
    * as "Not checked". Absent or empty when everything matched.
    */
   unchecked?: string[]
+  /** The answer ended early: the stream dropped, or the model hit its length limit. */
+  cut?: boolean
 }
 
 /**

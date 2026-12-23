@@ -270,7 +270,7 @@ async function readOperations(
     // Invoices page's own filter.
     prisma.invoice.count({ where: { accountId, ...invoiceScope, status: "REVIEW" } }),
     prisma.invoice.aggregate({
-      where: { accountId, ...invoiceScope, invoiceDate: { gte: startDate, lte: endDate } },
+      where: { accountId, ...invoiceScope, status: { not: "REJECTED" }, invoiceDate: { gte: startDate, lte: endDate } },
       _sum: { totalAmount: true },
     }),
     prisma.invoice.findFirst({
@@ -288,6 +288,7 @@ async function readOperations(
       SELECT COALESCE(SUM(li."extendedPrice"), 0)::float AS spend
       FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
       WHERE i."accountId" = ${accountId} ${invoiceScopeSql}
+        AND i."status" <> 'REJECTED'
         AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
     prisma.canonicalIngredient.findFirst({
       where: { accountId },
@@ -325,6 +326,7 @@ async function readOperations(
       JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
       WHERE i."accountId" = ${accountId} ${invoiceScopeSql}
         AND ci.category IN ('Paper/Supplies', 'Cleaning')
+        AND i."status" <> 'REJECTED'
         AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
     // The distinct spellings, deduplicated in the database. Prisma's
     // `distinct` fetched every invoice row of the account and deduplicated

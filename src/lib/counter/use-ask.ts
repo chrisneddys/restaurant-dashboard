@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport } from "ai"
+import { Chat, useChat } from "@ai-sdk/react"
+import { DefaultChatTransport, type UIMessage } from "ai"
 import { returnForm, selectFiledReturn } from "@/lib/chat/return"
 import { checkAnswerNumbers } from "@/lib/chat/verify-numbers"
 import type { AskContext, AskEffort, AskRequestScope, AskTurnScope } from "./ask-context"
@@ -21,7 +21,7 @@ import {
   type AskTurnView,
 } from "./ask-state"
 import type { ReturnPart } from "@/lib/chat/return"
-import { readAskTurnMeta } from "./ask-meta"
+import { ownerFailure, readAskTurnMeta } from "./ask-meta"
 
 /**
  * The one thing in the Ask surface that talks to the model.
@@ -129,6 +129,14 @@ export function useAsk(
    * pressed is kept here, where it happened.
    */
   const stoppedRef = useRef<Set<number>>(new Set())
+  /*
+   * What went wrong with each failed turn, by index. The SDK holds one error
+   * and clears it on the next send, so without this an earlier failure would
+   * go back to looking unanswered.
+   */
+  const failedRef = useRef<Map<number, string>>(new Map())
+  /** How many questions have been sent in this thread, readable from a callback. */
+  const askedCountRef = useRef(0)
   const [askedAt, setAskedAt] = useState<number | null>(null)
 
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId)
@@ -189,6 +197,7 @@ export function useAsk(
           // The thread this turn was sent in. If the reader is in another by
           // the time it answers, the answer names a thread they have left.
           const sentIn = conversationIdRef.current
+          const sentBy = chatRef.current
           return fetch(input as RequestInfo, init).then((res) => {
             /*
              * THE TURN'S ID, OFF THE HEADER, BEFORE ANYTHING CAN GO WRONG.
@@ -201,6 +210,7 @@ export function useAsk(
              * reading it here makes every turn rateable.
              */
             const turnId = res.headers.get("x-chat-turn-id")
+            if (chatRef.current !== sentBy) return res
             if (turnId) lastTurnIdRef.current = turnId
             if (conversationIdRef.current !== sentIn) return res
 
@@ -240,8 +250,23 @@ export function useAsk(
     [],
   )
 
-  const { messages, sendMessage, setMessages, status, error, stop: stopStream } =
-    useChat({ transport })
+  /*
+   * ONE SDK CHAT PER THREAD. Leaving a thread swaps in a new one and cuts the
+   * old one's stream. Emptying the shared list instead left the old stream
+   * running, and its answer landed under the next thread's question.
+   */
+  const [chat, setChat] = useState(() => new Chat<UIMessage>({ transport }))
+  const chatRef = useRef(chat)
+  const { messages, status, error } = useChat({ chat })
+  const leaveThread = useCallback(() => {
+    void chatRef.current.stop()
+    chatRef.current = new Chat<UIMessage>({ transport })
+    setChat(chatRef.current)
+    stoppedRef.current = new Set()
+    failedRef.current = new Map()
+    askedCountRef.current = 0
+    lastTurnIdRef.current = null
+  }, [transport])
 
   /*
    * A DIFFERENT THREAD ARRIVED IN THE URL.
@@ -253,37 +278,40 @@ export function useAsk(
   useEffect(() => {
     if (initialConversationId === conversationIdRef.current) return
     conversationIdRef.current = initialConversationId
+    leaveThread()
     setQuestions([])
     setScopes([])
-    setMessages([])
-  }, [initialConversationId, setMessages])
+    setAskedAt(null)
+  }, [initialConversationId, leaveThread])
 
   const send = useCallback(
     (raw: string, context: AskContext, fresh: boolean, opts?: AskTurnOptions) => {
       const trimmed = raw.trim()
       if (!trimmed) return
       if (fresh) {
-        // Synchronous on the SDK's own store, so the send below starts from an
-        // empty list rather than appending to the previous question's turn.
-        setMessages([])
+        leaveThread()
         conversationIdRef.current = null
         setConversationId(null)
         setQuestions([trimmed])
         setScopes([{ store: context.store, range: context.range }])
-        stoppedRef.current = new Set()
       } else {
+        const before = chatRef.current
+        if (before.status === "error") {
+          failedRef.current.set(askedCountRef.current - 1, ownerFailure(before.error))
+        }
         setQuestions((q) => [...q, trimmed])
         setScopes((s) => [...s, { store: context.store, range: context.range }])
       }
+      askedCountRef.current += 1
       setAskedAt(Date.now())
       askScopeRef.current = {
         pageId: context.pageId,
         ...(opts?.effort ? { effort: opts.effort } : {}),
         ...(opts?.fresh ? { fresh: true } : {}),
       }
-      void sendMessage({ text: `${context.sentence}.\n${trimmed}` })
+      void chatRef.current.sendMessage({ text: `${context.sentence}.\n${trimmed}` })
     },
-    [sendMessage, setMessages],
+    [leaveThread],
   )
 
   const ask = useCallback(
@@ -296,45 +324,41 @@ export function useAsk(
   )
 
   const reset = useCallback(() => {
+    leaveThread()
     setQuestions([])
     setScopes([])
-    setMessages([])
     conversationIdRef.current = null
     setConversationId(null)
-    stoppedRef.current = new Set()
     setAskedAt(null)
-  }, [setMessages])
+  }, [leaveThread])
 
   const stop = useCallback(() => {
-    if (status !== "submitted" && status !== "streaming") return
-    stoppedRef.current.add(questions.length - 1)
-    void stopStream()
-  }, [status, stopStream, questions.length])
+    const c = chatRef.current
+    if (c.status !== "submitted" && c.status !== "streaming") return
+    stoppedRef.current.add(askedCountRef.current - 1)
+    void c.stop()
+  }, [])
 
   const turns = useMemo<AskTurnView[]>(() => {
     /*
-     * The nth assistant message answers the nth question. `useChat` appends
-     * one assistant message per turn and parts accumulate onto it, so this
-     * pairing holds while a turn is still streaming — which is the point: the
-     * turn in flight is the one being watched.
+     * Each question's answer is the assistant message that follows it, if any.
+     * A turn that failed or was stopped before its first word has none, so
+     * counting assistant messages instead filed every later answer one
+     * question too early and left the newest one waiting for good.
      */
-    const answers = messages.filter((m) => m.role === "assistant")
+    const answers: (UIMessage | null)[] = []
+    for (const m of messages) {
+      if (m.role === "user") answers.push(null)
+      else if (m.role === "assistant" && answers.length > 0) answers[answers.length - 1] = m
+    }
 
     return questions.map((question, i) => {
       const last = i === questions.length - 1
       const parts = (answers[i]?.parts ?? []) as unknown as ReturnPart[]
 
-      if (last && status === "error") {
-        const message = error?.message?.trim()
-        return {
-          id: `${i}`,
-          question,
-          state: {
-            status: "failed",
-            question,
-            message: message && message.length > 0 ? message : "The answer never arrived.",
-          },
-        }
+      const failure = last && status === "error" ? ownerFailure(error) : failedRef.current.get(i)
+      if (failure) {
+        return { id: `${i}`, question, state: { status: "failed", question, message: failure } }
       }
 
       /*
@@ -366,8 +390,6 @@ export function useAsk(
         }
       }
 
-      // `ready` with no assistant turn yet is the tick between the send and
-      // the SDK moving to `submitted`.
       if (!answers[i]) {
         if (stoppedRef.current.has(i)) {
           return {
@@ -376,7 +398,11 @@ export function useAsk(
             state: { status: "stopped", question, steps: [], durationMs: sinceAsked(askedAt) },
           }
         }
-        return { id: `${i}`, question, state: { status: "asking", question, steps: [] } }
+        // Not in the message list yet: the tick between the send and the SDK
+        // moving to `submitted`. In the list with nothing after it: over.
+        return i >= answers.length
+          ? { id: `${i}`, question, state: { status: "asking", question, steps: [] } }
+          : { id: `${i}`, question, state: { status: "failed", question, message: ownerFailure(null) } }
       }
 
       const filed = selectFiledReturn(parts)
@@ -395,6 +421,7 @@ export function useAsk(
         }
       }
       const body = proseFrom(parts)
+      const meta = readAskTurnMeta(answers[i]?.metadata)
       return {
         id: `${i}`,
         question,
@@ -410,7 +437,10 @@ export function useAsk(
             // Nothing filed means nothing to lay out — the empty form is prose
             // and its sources, which is exactly what there is.
             form: filed ? returnForm(filed) : "empty",
-            meta: readAskTurnMeta(answers[i]?.metadata),
+            meta,
+            // Every finished turn sends its metadata last, so none means the
+            // connection dropped part way through.
+            cut: meta === null || meta.cut === true,
             // The SDK's ids are its own, not `Message.id` — see `AskAnswer`.
             messageId: null,
             unchecked: checkAnswerNumbers(parts, filed, body).unchecked,

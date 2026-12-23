@@ -50,15 +50,34 @@ export interface BriefFacts {
     priorSameTime: number | null
     against: string | null
     throughHour: number | null
+    /** The same stretch for each store; empty when there is no fair comparison. */
+    perStore: Array<{ storeId: string; storeName: string; netSalesSoFar: number; priorSameTime: number }>
   } | null
   windows: Record<string, BriefWindow>
   weeks: BriefWindow[]
   days: Array<{ date: string; netSales: number }>
   perStore: Array<{ storeId: string; storeName: string; windows: Record<string, BriefWindow> }>
   topSellers: Array<{ itemName: string; qty: number; revenue: number }>
-  priceMovers: Array<{ name: string; unit: string; latest: number; median: number; change: number; movePct: number; at: string }>
-  invoices: { inReview: number; sample: Array<{ vendor: string; number: string | null; total: number }> } | null
-  inventory: Array<{ storeName: string; reorderNow: number; reorderSoon: number; urgent: string[] }> | null
+  priceMovers: Array<{ itemId: string; name: string; unit: string; latest: number; median: number; change: number; movePct: number; at: string }>
+  invoices: {
+    inReview: number
+    sample: Array<{ id: string; vendor: string; number: string | null; total: number }>
+    /** Each store's newest invoices, newest first. */
+    newest?: Array<{
+      storeId: string
+      storeName: string
+      invoices: Array<{ id: string; vendor: string; number: string; date: string | null; total: number; isCredit: boolean; items: string[] }>
+    }>
+  } | null
+  inventory: Array<{
+    storeId: string
+    storeName: string
+    /** Null: the store has no finished count, and the two numbers below are null with it. */
+    countedOn: string | null
+    reorderNow: number | null
+    reorderSoon: number | null
+    urgent: Array<{ itemId: string; name: string; state: string; order: string | null; vendor: string | null }>
+  }> | null
   checks: Array<{ storeName: string; onTimePct: number | null; missed: number; late: number; open: number }> | null
   crew: Array<{ storeName: string; date: string; scheduledHours: number | null; shifts: number; openSlots: number }> | null
   weather: Array<{ storeName: string; date: string; label: string | null; highF: number | null; lowF: number | null; rainChancePct: number | null }> | null

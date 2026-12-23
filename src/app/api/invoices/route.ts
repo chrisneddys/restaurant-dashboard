@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import type { InvoiceStatus } from "@/generated/prisma/client"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { bustTags } from "@/lib/cache/cached"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 const invoiceStatusValues = ["PENDING", "MATCHED", "REVIEW", "APPROVED", "REJECTED"] as const
 
@@ -125,5 +126,7 @@ export async function PATCH(request: NextRequest) {
   })
 
   await bustTags(["invoices", `account:${session.user.accountId}`])
+  // The chat answers "latest invoice" from its brief: rebuild it now.
+  refreshBriefsAfterSync({ accountId: session.user.accountId })
   return NextResponse.json({ updated: updated.count })
 }

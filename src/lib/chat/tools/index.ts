@@ -20,7 +20,9 @@ import {
 import {
   getInvoiceById,
   getInvoiceSpend,
+  getItemSpend,
   getTopInvoices,
+  listInvoices,
   searchInvoices,
   sumInvoiceLines,
 } from "./invoices"
@@ -115,10 +117,12 @@ export const chatTools = {
   listRecipesByIngredient,
   listIngredientGaps,
   // Invoices
+  listInvoices,
   searchInvoices,
   sumInvoiceLines,
   getTopInvoices,
   getInvoiceSpend,
+  getItemSpend,
   getInvoiceById,
   // Recipes
   searchRecipes,

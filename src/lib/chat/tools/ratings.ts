@@ -6,8 +6,8 @@ import {
   parseDateRange,
   resolveStoreIds,
   storeIdsSchema,
-  ymd,
 } from "./_shared"
+import { laDateOf } from "@/lib/dashboard-utils"
 import type { ChatTool } from "./types"
 
 /**
@@ -28,7 +28,13 @@ import type { ChatTool } from "./types"
 const params = z
   .object({
     storeIds: storeIdsSchema,
-    dateRange: dateRangeSchema,
+    dateRange: dateRangeSchema
+      .optional()
+      .describe("Required for a summary. For the newest or latest review leave it out and pass sort='newest'."),
+    sort: z
+      .enum(["worst", "newest"])
+      .optional()
+      .describe("Only used by view='reviews'. 'newest' for 'latest review' / 'most recent reviews'; 'worst' puts the lowest stars first."),
     view: z
       .enum(["summary", "reviews"])
       .optional()
@@ -87,6 +93,8 @@ type RatingsSummaryRow = {
 }
 
 type RatingsReviewRow = {
+  reviewId: string
+  storeId: string
   rating: number
   reviewText: string | null
   platform: string
@@ -149,7 +157,7 @@ function averageBy<T>(
 export const getRatings: ChatTool<typeof params, RatingsResult> = {
   name: "getRatings",
   description:
-    "Guest star ratings and review text from the delivery platforms (Otter's review feed). view='summary' returns the count, mean, 1-5 distribution and a per-platform / per-store split over a date range. view='reviews' returns individual reviews with their text and the items each guest ordered, lowest rating first and most recent first within a rating, so the default is the worst reviews in the whole range rather than the worst of the most recent ones; pass maxRating=2 to read only complaints. This is the only source in the product for what customers said, as opposed to what they bought. When a range comes back empty the summary still reports latestReviewOnRecord, which is how to tell 'nobody reviewed us' from 'the review sync has stopped'. Reviews only exist for third-party platforms; there is no first-party review feed.",
+    "Guest star ratings and review text from the delivery platforms (Otter's review feed). view='summary' returns the count, mean, 1-5 distribution and a per-platform / per-store split over a date range. view='reviews' returns individual reviews with their text and the items each guest ordered, lowest rating first and most recent first within a rating, so the default is the worst reviews in the whole range rather than the worst of the most recent ones; pass maxRating=2 to read only complaints, or sort='newest' with no dateRange for the latest review on record. This is the only source in the product for what customers said, as opposed to what they bought. When a range comes back empty the summary still reports latestReviewOnRecord, which is how to tell 'nobody reviewed us' from 'the review sync has stopped'. Reviews only exist for third-party platforms; there is no first-party review feed.",
   parameters: params,
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
@@ -169,22 +177,24 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
      */
     // Still parsed, for the from <= to check and the format validation it
     // owns; only the instants it produces are wrong for this column.
-    parseDateRange(args.dateRange)
-    const from = zonedDayStart(args.dateRange.from)
-    const toEnd = new Date(
-      zonedDayStart(args.dateRange.to).getTime() + 24 * 60 * 60 * 1000 - 1,
-    )
+    const range = args.dateRange
+    if (!range && args.view !== "reviews") throw new Error("a ratings summary needs a dateRange")
+    if (range) parseDateRange(range)
+    const from = range ? zonedDayStart(range.from) : null
+    const toEnd = range ? new Date(zonedDayStart(range.to).getTime() + 24 * 60 * 60 * 1000 - 1) : null
 
     const rows = await ctx.prisma.otterRating.findMany({
       where: {
         storeId: { in: storeIds },
-        reviewedAt: { gte: from, lte: toEnd },
+        ...(from && toEnd ? { reviewedAt: { gte: from, lte: toEnd } } : {}),
         ...(args.platform ? { platform: args.platform } : {}),
         ...(args.view === "reviews" && args.maxRating != null
           ? { rating: { lte: args.maxRating } }
           : {}),
       },
       select: {
+        id: true,
+        storeId: true,
         rating: true,
         reviewText: true,
         platform: true,
@@ -205,7 +215,7 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
        * not a distribution.
        */
       orderBy:
-        args.view === "reviews"
+        args.view === "reviews" && args.sort !== "newest"
           ? [{ rating: "asc" as const }, { reviewedAt: "desc" as const }]
           : { reviewedAt: "desc" as const },
       ...(args.view === "reviews" ? { take: Math.max(args.limit ?? 15, 1) } : {}),
@@ -218,10 +228,12 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
         reviews: rows
           .slice(0, limit)
           .map((r) => ({
+            reviewId: r.id,
+            storeId: r.storeId,
             rating: r.rating,
             reviewText: r.reviewText,
             platform: r.platform,
-            reviewedAt: ymd(r.reviewedAt),
+            reviewedAt: laDateOf(r.reviewedAt),
             storeName: r.storeName,
             orderItems: parseOrderItems(r.orderItemNames),
           })),
@@ -260,8 +272,8 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
         average: mean(rows.map((r) => r.rating)),
         lowCount: rows.filter((r) => r.rating <= 2).length,
         distribution,
-        latestReviewAt: rows.length > 0 ? ymd(rows[0].reviewedAt) : null,
-        latestReviewOnRecord: onRecord ? ymd(onRecord) : null,
+        latestReviewAt: rows.length > 0 ? laDateOf(rows[0].reviewedAt) : null,
+        latestReviewOnRecord: onRecord ? laDateOf(onRecord) : null,
         byPlatform: averageBy(
           rows,
           (r) => r.platform,

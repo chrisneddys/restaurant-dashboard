@@ -14,6 +14,10 @@
     "src/app/api/**/*.ts": {
       "maxDuration": 10
     },
+    "src/app/api/chat/route.ts": {
+      "maxDuration": 300,
+      "supportsCancellation": true
+    },
     "src/app/api/tv/media/**/route.ts": {
       "maxDuration": 60
     },

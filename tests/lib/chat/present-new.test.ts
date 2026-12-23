@@ -102,16 +102,21 @@ describe("presentFor — the 2026-09-19 builders", () => {
     expect(p.rows[0].cells.baseline).toBe("20.0%")
   })
 
-  it("getInventoryStatus prints an unknown days-of-cover as a dash, not as zero days left", () => {
+  it("getInventoryStatus prints an item nobody counted as not counted, never as zero", () => {
     const p = presentFor("getInventoryStatus", {}, {
-      rows: [
-        { ingredientName: "beef", recipeUnit: "lb", onHand: 12, daysOfCover: null, status: "unknown" },
-        { ingredientName: "cheese", recipeUnit: "lb", onHand: 4, daysOfCover: 2.5, status: "reorder_now" },
+      stores: [
+        {
+          storeName: "Hollywood",
+          items: [
+            { itemId: "a", item: "Beef", counted: null, amount: null, state: "No inventory yet", order: null },
+            { itemId: "b", item: "Cheese", counted: "2 cases", amount: "40 lb", state: "Order today", order: "3 cases" },
+          ],
+        },
       ],
     })
     if (p?.kind !== "table") throw new Error("expected a table")
-    expect(p.rows[0].cells.cover).toBe("—")
-    expect(p.rows[1].cells.cover).toBe("2.5")
+    expect(p.rows[0].cells.onHand).toBe("Not counted")
+    expect(p.rows[1].cells).toMatchObject({ onHand: "2 cases", status: "Order today", order: "3 cases" })
   })
 
   it("getWasteRootCauses prints the pattern label verbatim", () => {
