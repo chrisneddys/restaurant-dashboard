@@ -162,6 +162,13 @@ export type RecipeCostResult = {
   asOf?: Date
 }
 
+export class RecipeNotFoundError extends Error {
+  constructor(recipeId: string) {
+    super(`Recipe ${recipeId} not found`)
+    this.name = "RecipeNotFoundError"
+  }
+}
+
 export class RecipeCycleError extends Error {
   constructor(public readonly chain: string[]) {
     super(`Recipe cycle detected: ${chain.join(" -> ")}`)
@@ -313,7 +320,7 @@ async function walk(
     // recipes beats refusing to cost any of them — which is what the second
     // batch implementation used to do here, by throwing a plain Error that no
     // per-recipe catch was looking for.
-    if (!asComponent) throw new Error(`Recipe ${recipeId} not found`)
+    if (!asComponent) throw new RecipeNotFoundError(recipeId)
     return null
   }
 
@@ -618,7 +625,7 @@ export async function computeRecipeCost(
   )
   // `asComponent: false` means a missing recipe threw rather than returning
   // null, so this cannot be null. The assertion says why rather than casting.
-  if (!result) throw new Error(`Recipe ${recipeId} not found`)
+  if (!result) throw new RecipeNotFoundError(recipeId)
   return result
 }
 
