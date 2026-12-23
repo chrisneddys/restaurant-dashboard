@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 // `@vercel/functions`, the "close incident on recovery" step threw on every
 // run, and the daily sales sync's first job failed after doing its work, so
 // the per-store sync never started and the dashboard had no sales for two days.
-const REPORTERS = ["scripts/report-workflow-failure.ts", "scripts/report-workflow-recovery.ts"]
+const REPORTERS = ["scripts/report-workflow-failure.ts", "scripts/report-workflow-recovery.ts", "scripts/file-live-errors.ts"]
 
 const ROOT = path.resolve(__dirname, "../..")
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?:type\s+)?(?:[^"'\n]*?\sfrom\s+)?["']([^"']+)["']|(?:import|require)\(\s*["']([^"']+)["']\s*\)/g

@@ -11,7 +11,7 @@
  */
 
 interface ServerErrorReport {
-  source: "section" | "render" | "server-action" | "api" | "proxy"
+  source: "section" | "render" | "server-action" | "api" | "proxy" | "log"
   route?: string | null
   method?: string | null
   message: string

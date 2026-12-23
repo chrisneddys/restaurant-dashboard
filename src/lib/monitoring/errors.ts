@@ -14,6 +14,8 @@ type ErrorSource =
   /** One section of a page failed to load; the rest of the page still showed. */
   | "section"
   | "proxy"
+  /** The app caught it, logged it and carried on (`handled-errors.ts`). */
+  | "log"
 
 /**
  * Persist one error. Never throws; logs and swallows internal failures so the
@@ -30,6 +32,9 @@ export async function recordError(args: {
   storeId?: string | null
   metadata?: Record<string, unknown> | null
 }): Promise<void> {
+  // Marks a row from the live site, so one written by a developer's machine
+  // pointed at the live database is never filed as a live error.
+  const metadata = process.env.VERCEL_ENV === "production" ? { ...args.metadata, live: true } : args.metadata
   try {
     await prisma.errorEvent.create({
       data: {
@@ -41,7 +46,7 @@ export async function recordError(args: {
         stack: args.stack?.slice(0, 16000) ?? null,
         userId: args.userId ?? null,
         storeId: args.storeId ?? null,
-        metadata: args.metadata ? (args.metadata as Prisma.InputJsonValue) : Prisma.DbNull,
+        metadata: metadata ? (metadata as Prisma.InputJsonValue) : Prisma.DbNull,
       },
     })
   } catch (err) {
