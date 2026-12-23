@@ -91,7 +91,7 @@ export function setup(withItems: boolean): SetupData {
     items: withItems
       ? [
           { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", units: ["lb", "oz"], cost: 3.76, said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
-          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", units: ["each"], cost: null, layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
+          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", units: ["each"], cost: null, said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
         ]
       : [],
     options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", unit: "lb", spend: 4200 }, { id: "i_oil", name: "sysco reliable shortening fry", unit: "lb", spend: 900 }],
