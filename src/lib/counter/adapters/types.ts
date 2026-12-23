@@ -77,6 +77,7 @@ export async function classify<T>(
     if (opts.staleSince) return stale(value, opts.staleSince)
     return ready(value)
   } catch (err) {
+    reportSectionFailure(err, opts.retryAction)
     return failed<T>(readerReason(err), opts.retryAction)
   }
 }
@@ -123,6 +124,22 @@ export async function awaitSections<S extends object>(
   return out
 }
 
+/**
+ * The page still shows, with this section marked as failed, which is exactly
+ * why nobody used to hear about it. Records it in the error log, except Next's
+ * own control-flow signals (redirect, notFound, dynamic bail-outs), which
+ * arrive as errors but are not faults.
+ */
+function reportSectionFailure(err: unknown, retryAction: string): void {
+  if (isNextSignal(err)) return
+  void reportServerError({
+    source: "section",
+    message: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? (err.stack ?? null) : null,
+    metadata: { section: retryAction },
+  })
+}
+
 /** Next's control-flow throws carry a digest such as NEXT_REDIRECT or DYNAMIC_SERVER_USAGE. */
 function isNextSignal(err: unknown): boolean {
   const digest = (err as { digest?: unknown } | null)?.digest
@@ -156,16 +173,7 @@ export function guardSection<T>(
   retryAction: string,
 ): Promise<SectionData<T>> {
   return promise.catch((err: unknown) => {
-    // The page still shows, with this section marked as failed — which is
-    // exactly why nobody used to hear about it. Record it in the error log,
-    // except Next's own control-flow signals (redirect, notFound, dynamic
-    // bail-outs), which arrive as rejections but are not faults.
-    if (!isNextSignal(err)) void reportServerError({
-      source: "section",
-      message: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? (err.stack ?? null) : null,
-      metadata: { section: retryAction },
-    })
+    reportSectionFailure(err, retryAction)
     return failed<T>(
       err instanceof Error ? err.message : "Something went wrong building this section",
       retryAction,
