@@ -90,7 +90,7 @@ export function setup(withItems: boolean): SetupData {
   return {
     items: withItems
       ? [
-          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", units: ["lb", "oz"], cost: 3.76, layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
+          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", units: ["lb", "oz"], cost: 3.76, said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
           { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", units: ["each"], cost: null, layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
         ]
       : [],

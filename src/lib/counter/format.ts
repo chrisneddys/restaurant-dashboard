@@ -247,3 +247,24 @@ export function bytes(v: number | null): string {
   if (abs >= 1e6) return `${(v / 1e6).toFixed(1)} MB`
   return `${(v / 1e3).toFixed(0)} KB`
 }
+
+/** "1,200 hours", "6.5 hours", "24 min": whole hours from ten up, minutes under one, as people say them. */
+export function hours(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return DASH
+  const abs = Math.abs(v)
+  if (abs > 0 && Math.round(abs * 60) < 60) return `${Math.round(v * 60)} min`
+  const n = abs >= 10 ? Math.round(v) : Math.round(v * 10) / 10
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} ${Math.abs(n) === 1 ? "hour" : "hours"}`
+}
+
+/** A share of sales as cents: 0.246 is "25¢". Say "of each dollar" beside it. */
+export function perDollar(share: number | null): string {
+  return share === null || !Number.isFinite(share) ? DASH : `${Math.round(share * 100)}¢`
+}
+
+/** A change in words, no decimals: 0.123 is "12%". For a price move or a rise, where a tenth says nothing. */
+export function roughPct(fraction: number | null): string {
+  if (fraction === null || !Number.isFinite(fraction)) return DASH
+  const n = Math.abs(fraction * 100)
+  return n > 0 && n < 1 ? "under 1%" : `${n.toFixed(0)}%`
+}

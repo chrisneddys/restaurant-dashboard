@@ -104,7 +104,7 @@ export function singular(noun: string): string {
 }
 
 /** The noun for an item counted one by one: from the map, else the last word of its plain name, else "pieces". */
-function eachNoun(rawName: string): string {
+export function eachNoun(rawName: string): string {
   const name = plainName(rawName)
   for (const [re, noun] of EACH_NOUNS) if (re.test(name) || re.test(rawName)) return noun
   const last = name.trim().split(/\s+/).at(-1)?.toLowerCase() ?? ""
@@ -130,8 +130,16 @@ const OWNER_UNITS: ReadonlyArray<{ name: RegExp; noun: string; size?: readonly [
   { name: /^syrup\b/i, noun: "boxes", size: [5, "gal"] },
   { name: /ketchup packet/i, noun: "packets", size: [9, "g"] },
   { name: /mustard packet/i, noun: "packets", size: [5.5, "g"] },
-  { name: /house sauce(?! cup)/i, noun: "bags" },
+  { name: /house sauce cup/i, noun: "cases" },
+  { name: /house sauce/i, noun: "bags" },
   { name: /potato fry|french fr/i, noun: "bags" },
+  // Agreed 2026-12-23: "everything in the dashboard should be shown naturally".
+  { name: /american cheese/i, noun: "sleeves" },
+  { name: /peppers whole yellow/i, noun: "jars" },
+  { name: /shortening fry|fry(?:ing)? oil/i, noun: "cases" },
+  { name: /\bbutter\b.*(?:solid|unsalted)/i, noun: "sticks", size: [1, "lb"] },
+  { name: /paper patty|patty paper/i, noun: "boxes" },
+  { name: /cup pet 20 ?oz|20 ?oz cup/i, noun: "cases" },
   { name: /\bbleach\b|degreaser|sanitizer|dish soap|soap dish/i, noun: "jugs", size: [1, "gal"] },
 ]
 
@@ -140,16 +148,26 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
   const rule = OWNER_UNITS.find((r) => r.name.test(item.name))
   if (!rule) return null
   const onList = item.layers
-    .filter((l) => !l.unsized && l.per > 0 && nounOfLabel(l.label).split(/\s+/).at(-1) === rule.noun && !/^cases?\b/i.test(l.label.trim()))
+    .filter((l) => !l.unsized && l.per > 0 && nounOfLabel(l.label).split(/\s+/).at(-1) === rule.noun && (rule.noun === "cases" || !/^cases?\b/i.test(l.label.trim())))
     .sort((a, b) => a.per - b.per)[0]
   const per = onList?.per ?? (rule.size ? convertQty(rule.size[0], rule.size[1], item.recipeUnit) : null)
   if (per === null || !(per > 0)) return null
   return { noun: rule.noun, one: singular(rule.noun), per, whole: false }
 }
 
+/** The box the owner picked in Sizes & list ("Say it in: Sleeves"), or null when none is picked. */
+function pickedUnit(layers: ReadonlyArray<Layer>): DisplayUnit | null {
+  const l = layers.find((x) => x.say && !x.unsized && x.per > 0)
+  if (!l) return null
+  // "Cases of sauce bags" is a case; "Loose sauce bags" is a bag.
+  const noun = nounOfLabel(l.label).split(/\s+of\s+/)[0].split(/\s+/).at(-1) || "pieces"
+  return { noun, one: singular(noun), per: l.per, whole: false }
+}
+
 /**
  * The unit an item is shown in. Never ml, oz, gal, l, leaf or chip:
- *  0. An item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
+ *  0. The box the owner picked in Sizes & list. That is the one place this is
+ *     changed; the rules below only stand in until something is picked. Then an item the owner named a unit for (`OWNER_UNITS`) is shown in it: fries
  *     in bags though recipes weigh them, house sauce in bags not bottles.
  *  1. A whole thing a person counts (each, ea, ct, or a slice, a bun) is
  *     shown as that thing, plural: buns, slices, cups.
@@ -162,7 +180,7 @@ function ownerUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArr
 export function displayUnit(item: { name: string; recipeUnit: string; layers: ReadonlyArray<Layer> }): UnitPick {
   const unit = item.recipeUnit.trim()
   const key = unit.toLowerCase()
-  const agreed = canonicalizeUnit(unit) === "each" ? null : ownerUnit(item)
+  const agreed = pickedUnit(item.layers) ?? ownerUnit(item)
   if (agreed) return { ok: true, unit: agreed }
   if (canonicalizeUnit(unit) === "each") {
     const noun = eachNoun(item.name)

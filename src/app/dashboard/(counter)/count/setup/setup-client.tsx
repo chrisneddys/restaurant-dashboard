@@ -127,12 +127,12 @@ function Setup({ data }: { data: SetupData }) {
 }
 
 /** `key` follows the layer, so adding or removing one never moves a cursor to another. */
-type Draft = { key: number; label: string; qty: string; of: string; quarters: boolean }
+type Draft = { key: number; label: string; qty: string; of: string; quarters: boolean; say: boolean }
 
 function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean; state: ActState; onSave: (area: string, layers: LayerInput[]) => void }) {
   const [area, setArea] = useState(item.area)
-  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : fmtQty(l.qty).replace(/,/g, ""), of: l.of, quarters: Boolean(l.quarters) })))
-  const layers: LayerInput[] = rows.map((r) => ({ label: r.label, qty: Number(r.qty), of: r.of, quarters: r.quarters, ...(r.qty.trim() === "" ? { unsized: true } : {}) }))
+  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : fmtQty(l.qty).replace(/,/g, ""), of: l.of, quarters: Boolean(l.quarters), say: Boolean(l.say) })))
+  const layers: LayerInput[] = rows.map((r) => ({ label: r.label, qty: Number(r.qty), of: r.of, quarters: r.quarters, ...(r.qty.trim() === "" ? { unsized: true } : r.say ? { say: true } : {}) }))
   const check = resolveLayers(layers, item.unit)
   const set = (i: number, patch: Partial<Draft>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
@@ -176,7 +176,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
       })}
       <div className="cw-ed__row">
         {rows.length < 4 && (
-          <Button variant="quiet" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false }, ...rs])}>
+          <Button variant="quiet" onClick={() => setRows((rs) => [{ key: Math.max(-1, ...rs.map((x) => x.key)) + 1, label: "Case", qty: "1", of: rs[0]?.label ?? item.unit, quarters: false, say: false }, ...rs])}>
             + Add a bigger layer on top
           </Button>
         )}
@@ -185,6 +185,22 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             ? check.layers.map((l) => (l.unsized ? `${l.label}: no size yet, kept as typed` : `1 ${l.label} = ${fmtQty(l.per)} ${item.unit}`)).join(" · ")
             : check.error}
         </span>
+      </div>
+      <div className="cw-ed__row">
+        <label>
+          Say it everywhere in
+          <select
+            className="cw__input"
+            value={rows.find((r) => r.say && r.qty.trim() !== "")?.key ?? ""}
+            onChange={(e) => setRows((rs) => rs.map((r) => ({ ...r, say: String(r.key) === e.target.value })))}
+          >
+            <option value="">{item.said} (picked for you)</option>
+            {rows.filter((r) => r.label.trim() && r.qty.trim() !== "").map((r) => (
+              <option key={r.key} value={r.key}>{r.label.trim().toLowerCase()}</option>
+            ))}
+          </select>
+        </label>
+        <span className="cw__sub">Prices, bills, orders and inventory all use these sizes and this word. Recipes keep their own small amounts.</span>
       </div>
       <div className="cw-ed__row">
         <Button variant="primary" state={state} disabled={busy || !check.ok} onClick={() => onSave(area, layers)}>

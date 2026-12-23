@@ -1,6 +1,7 @@
 import { layersFor } from "@/lib/counter/count-layers"
-import { unitCost } from "@/lib/counter/format"
-import { displayUnit, inUnit, qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { money, unitCost } from "@/lib/counter/format"
+import { displayUnit, eachNoun, inUnit, qtyWords, singular, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { canonicalizeUnit } from "@/lib/unit-conversion"
 import type { PriceMove } from "@/lib/counter/price-move"
 
 /**
@@ -30,6 +31,50 @@ export function shownUnit(item: { name: string; recipeUnit: string; layers: Stor
   const raw = item.recipeUnit.trim().toLowerCase()
   const [one, noun] = RAW_NOUNS[raw] ?? [raw, raw]
   return { noun, one, per: 1, whole: false }
+}
+
+/**
+ * The unit a RECIPE amount is said in: one slice of cheese goes on a burger,
+ * never "0.01 sleeves". Only for how much a dish uses; prices, bills, shelves
+ * and orders are said in `shownUnit`.
+ */
+export function useUnit(item: { name: string; recipeUnit: string }): DisplayUnit {
+  const raw = item.recipeUnit.trim().toLowerCase()
+  if (canonicalizeUnit(raw) === "each") {
+    const noun = eachNoun(item.name)
+    return { noun, one: singular(noun), per: 1, whole: false }
+  }
+  const [one, noun] = RAW_NOUNS[raw] ?? [raw, raw]
+  return { noun, one, per: 1, whole: false }
+}
+
+/**
+ * How the item comes in: the biggest sized box on its list ("1 case = 6
+ * sleeves"). This is what is bought and ordered. Null when no box has a size.
+ */
+export function caseOf(item: { recipeUnit: string; layers: StoredLayers }): DisplayUnit | null {
+  const sized = item.layers
+    .flatMap((raw) => (Array.isArray(raw) && raw.length > 0 ? layersFor(raw, item.recipeUnit) : []))
+    .filter((l) => !l.unsized && l.per > 0 && /\b(?:case|box|bucket|carton)(?:e?s)?\b/i.test(l.label) && !/^loose|^opened/i.test(l.label.trim()))
+  if (sized.length === 0) return null
+  const top = sized.reduce((a, b) => (b.per > a.per ? b : a))
+  const noun = top.label.replace(/\(.*?\)/g, "").trim().toLowerCase().split(/\s+of\s+/)[0].split(/\s+/).at(-1)!
+  return { noun, one: singular(noun), per: top.per, whole: false }
+}
+
+/** "8 cases", or "2 cases and 3 sleeves", or "3 sleeves": how a person says what came in or is on order. */
+export function boughtWords(qty: number, unit: DisplayUnit, box: DisplayUnit | null): string {
+  if (!box || box.per <= unit.per || qty < box.per * 0.98) return amountWords(qty, unit)
+  const cases = qty / box.per
+  // Beef is weighed: 7 cases rarely come to exactly 7 x 80.4 lb.
+  if (Math.abs(cases - Math.round(cases)) <= Math.max(0.02, cases * 0.01)) return qtyWords(Math.round(cases), box)
+  const rest = qty - Math.floor(cases) * box.per
+  return `${qtyWords(Math.floor(cases), box)} and ${amountWords(rest, unit)}`
+}
+
+/** "1 case = 6 sleeves". Null when the item is already said by the case. */
+export function caseNote(unit: DisplayUnit, box: DisplayUnit | null): string | null {
+  return box && box.per > unit.per ? `1 ${box.one} = ${amountWords(box.per, unit)}` : null
 }
 
 /** A price per recipe unit as "$1.64 a bottle". */
@@ -64,4 +109,16 @@ export function moveInShownUnit(m: PriceMove, unit: DisplayUnit): ShownMove {
     setAside: m.setAside.map(reading),
     boughtText: amountWords(m.volume30, unit),
   }
+}
+
+/** "$1.64 to $1.79 a bottle": a price change, always saying a price of what. Both prices per `unit`, as `moveInShownUnit` gives them. */
+export function priceChangeWords(from: number, to: number, one: string): string {
+  return `${unitCost(from)} to ${unitCost(to)} a ${one}`
+}
+
+/** "Costs you $36 more a month" / "Saves you $412 a month"; null under a dollar. */
+export function monthlyWords(dollars: number): string | null {
+  const d = Math.round(Math.abs(dollars))
+  if (d < 1) return null
+  return dollars > 0 ? `Costs you ${money(d)} more a month` : `Saves you ${money(d)} a month`
 }

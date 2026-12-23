@@ -59,6 +59,11 @@ export interface LayerInput {
    * and left out of the converted total until a size is set — never guessed.
    */
   unsized?: boolean
+  /**
+   * The owner's pick of what the whole app says this item in ("Sleeves").
+   * One layer at most. Read by `displayUnit`; none picked means its rules do.
+   */
+  say?: boolean
 }
 
 export interface Layer extends LayerInput {
@@ -77,6 +82,7 @@ export function resolveLayers(input: LayerInput[], recipeUnit: string): ResolveR
   if (input.length === 0) return { ok: false, error: "Add at least one way to enter it" }
   if (input.length > 4) return { ok: false, error: "Four layers at most" }
   const out: Layer[] = new Array(input.length)
+  const said = input.findIndex((l) => l.say && !l.unsized)
   for (let i = input.length - 1; i >= 0; i--) {
     const l = input[i]
     const label = l.label.trim()
@@ -99,7 +105,7 @@ export function resolveLayers(input: LayerInput[], recipeUnit: string): ResolveR
     if (per == null || !(per > 0)) {
       return { ok: false, error: `"${label}": can't turn ${l.of} into ${recipeUnit}` }
     }
-    out[i] = { label, qty: l.qty, of: l.of.trim(), quarters: Boolean(l.quarters), per }
+    out[i] = { label, qty: l.qty, of: l.of.trim(), quarters: Boolean(l.quarters), ...(i === said ? { say: true } : {}), per }
   }
   return { ok: true, layers: out }
 }
@@ -117,7 +123,7 @@ export function parseLayers(raw: unknown): Layer[] {
       qty: unsized ? 0 : typeof o.qty === "number" ? o.qty : 1,
       of: typeof o.of === "string" ? o.of : "",
       quarters: o.quarters === true,
-      ...(unsized ? { unsized: true } : {}),
+      ...(unsized ? { unsized: true } : o.say === true ? { say: true } : {}),
       per: o.per,
     }]
   })

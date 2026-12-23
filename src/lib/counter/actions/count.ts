@@ -13,8 +13,11 @@ import {
   guessArea,
   normalizeArea,
   storedAreasFor,
+  layersFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
+import { packCopies } from "@/lib/counter/pack-copies"
+import { savePackCopies } from "@/lib/counter/pack-save"
 import { WEEK_DONE, changeSentCount, closeCount, fileCount, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { countWeekFrom, isWeekStartDay, moveCandidates, moveSpan, type CountWeekPick, type CountWeekView } from "@/lib/inventory/count-week"
 import { dayLabel } from "@/lib/checks/time"
@@ -382,7 +385,7 @@ const LayersInput = z.object({
   id: z.string().min(1),
   area: AREA,
   layers: z
-    .array(z.object({ label: z.string().trim().min(1, "Every layer needs a name").max(40), qty: z.number(), of: z.string().trim().min(1).max(40), quarters: z.boolean().optional(), unsized: z.boolean().optional() }))
+    .array(z.object({ label: z.string().trim().min(1, "Every layer needs a name").max(40), qty: z.number(), of: z.string().trim().min(1).max(40), quarters: z.boolean().optional(), unsized: z.boolean().optional(), say: z.boolean().optional() }))
     .min(1)
     .max(4),
 })
@@ -393,7 +396,7 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
     const v = LayersInput.parse(input)
     const item = await prisma.countItem.findFirst({
       where: { id: v.id, accountId: owner.accountId },
-      select: { id: true, area: true, canonicalIngredientId: true, canonicalIngredient: { select: { recipeUnit: true } } },
+      select: { id: true, area: true, layers: true, canonicalIngredientId: true, canonicalIngredient: { select: { recipeUnit: true, caseUnit: true, innerPacksPerCase: true } } },
     })
     if (!item) return { ok: false, error: "That item isn't on your inventory list" }
     const unit = item.canonicalIngredient.recipeUnit
@@ -408,6 +411,10 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
       if (clash?.active) return { ok: false, error: "It's already on the list in that area" }
       if (clash) await prisma.countItem.delete({ where: { id: clash.id } })
     }
+    // Sizes & list is the one place a size is set, so everything else that
+    // keeps a copy (orders, what came in, what a bill's price means) follows it.
+    const copies = packCopies({ before: layersFor(item.layers, unit), after: r.layers, recipeUnit: unit, ingredient: item.canonicalIngredient })
+    const repriced = await savePackCopies(owner.accountId, item.canonicalIngredientId, copies)
     await prisma.countItem.update({
       where: { id: item.id },
       data: {
@@ -416,7 +423,7 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
       },
     })
     revalidateCount()
-    return { ok: true, message: "Saved" }
+    return { ok: true, message: repriced ? "Saved. What it costs in recipes was worked out again." : "Saved. Prices, orders and inventory all use it." }
   } catch (err) {
     return fail(err)
   }

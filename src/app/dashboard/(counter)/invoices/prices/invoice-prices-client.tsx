@@ -6,7 +6,8 @@ import type { PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/ad
 import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
-import { cellHot, cellText, OpenRows, plainUnits } from "../../operations/stock-ui"
+import { cellHot, cellText, OpenRows } from "../../operations/stock-ui"
+import { plainUnits } from "@/lib/counter/bill-units"
 
 /**
  * Every price that moved, ranked by what the move costs at the volume you

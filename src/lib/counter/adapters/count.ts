@@ -20,6 +20,7 @@ import {
   type Layer,
 } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
+import { shownUnit } from "@/lib/counter/shown-unit"
 import { REASON_CLASS_LABEL, isThrownOut, reasonClass, sumAdjustments, type ValuedAdjustment } from "@/lib/counter/waste-reasons"
 import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/counter/waste-picture"
 import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
@@ -917,6 +918,8 @@ export type SetupItem = {
   units: string[]
   cost: number | null
   layers: Layer[]
+  /** What the app says this item in when no box is picked: "sleeves". */
+  said: string
 }
 export type SetupData = {
   items: SetupItem[]
@@ -957,6 +960,7 @@ export function getCountSetupSectionPromises(opts: { accountId: string }): Strea
               units: unitChoices(unit),
               cost: it.canonicalIngredient.costPerRecipeUnit,
               layers: layersFor(it.layers, unit),
+              said: shownUnit({ name: it.canonicalIngredient.name, recipeUnit: unit, layers: [layersFor(it.layers, unit).map((l) => ({ ...l, say: false }))] }).noun,
             }]
           }),
           options: ings
