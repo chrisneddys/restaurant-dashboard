@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Layer } from "@/lib/counter/count-layers"
 import { resolveLayers } from "@/lib/counter/count-layers"
-import { followedFactor, packCopies } from "@/lib/counter/pack-copies"
+import { followedFactor, packCopies, siblingLayers } from "@/lib/counter/pack-copies"
 import { boughtWords, caseNote, caseOf, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
 
 const layers = (unit: string, ...rows: Array<[string, number, string, boolean?]>): Layer[] => {
@@ -15,27 +15,45 @@ describe("an edit in Sizes & list reaches the copies", () => {
   it("moves the stored case and a vendor link taught by the head", () => {
     const before = layers("leaf", ["Cases", 12, "Heads"], ["Heads", 19, "leaf"])
     const after = layers("leaf", ["Cases", 12, "Heads"], ["Heads", 20, "leaf"])
-    const c = packCopies({ before, after, recipeUnit: "leaf", ingredient: { caseUnit: "CS", innerPacksPerCase: null } })
+    const c = packCopies({ before, after, recipeUnit: "leaf", ingredient: { caseUnit: "CS", recipeUnitsPerCase: null, innerPacksPerCase: null } })
     expect(c.recipeUnitsPerCase).toBe(240)
     expect(followedFactor({ fromUnit: "each", conversionFactor: 19 }, c.factors)).toBe(20)
     expect(followedFactor({ fromUnit: "CS", conversionFactor: 1 }, c.factors)).toBeNull()
   })
 
   it("leaves cheese's 1 lb = 32 slices and its by-the-pound case alone", () => {
-    const c = packCopies({ before: cheese(160), after: cheese(120), recipeUnit: "each", ingredient: { caseUnit: "LB", innerPacksPerCase: null } })
+    const c = packCopies({ before: cheese(160), after: cheese(120), recipeUnit: "each", ingredient: { caseUnit: "LB", recipeUnitsPerCase: 32, innerPacksPerCase: null } })
     expect(c.recipeUnitsPerCase).toBeNull()
     expect(followedFactor({ fromUnit: "LB", conversionFactor: 32 }, c.factors)).toBeNull()
   })
 
   it("changes nothing when only a name or the word picked changed", () => {
-    const c = packCopies({ before: cheese(160), after: cheese(160).map((l, i) => ({ ...l, say: i === 0 })), recipeUnit: "each", ingredient: { caseUnit: "CS", innerPacksPerCase: null } })
+    const c = packCopies({ before: cheese(160), after: cheese(160).map((l, i) => ({ ...l, say: i === 0 })), recipeUnit: "each", ingredient: { caseUnit: "CS", recipeUnitsPerCase: null, innerPacksPerCase: null } })
     expect(c).toEqual({ recipeUnitsPerCase: null, innerPacksPerCase: null, factors: [] })
   })
 
   it("keeps packs per case in step with the list", () => {
     const before = layers("each", ["Cases", 9, "Bags"], ["Bags", 8, "each"])
     const after = layers("each", ["Cases", 12, "Bags"], ["Bags", 8, "each"])
-    expect(packCopies({ before, after, recipeUnit: "each", ingredient: { caseUnit: "CS", innerPacksPerCase: 9 } })).toMatchObject({ recipeUnitsPerCase: 96, innerPacksPerCase: 12 })
+    expect(packCopies({ before, after, recipeUnit: "each", ingredient: { caseUnit: "CS", recipeUnitsPerCase: null, innerPacksPerCase: 9 } })).toMatchObject({ recipeUnitsPerCase: 96, innerPacksPerCase: 12 })
+  })
+})
+
+describe("an item billed one at a time, or kept in two places", () => {
+  it("a bucket billed EA follows the bucket, never the case of buckets", () => {
+    const list = (buckets: number, chips: number) => layers("chip", ["Cases", buckets, "Buckets"], ["Buckets", chips, "chip"])
+    const ingredient = { caseUnit: "EA", recipeUnitsPerCase: 2700, innerPacksPerCase: null }
+    expect(packCopies({ before: list(4, 2700), after: list(6, 2700), recipeUnit: "chip", ingredient }).recipeUnitsPerCase).toBeNull()
+    expect(packCopies({ before: list(4, 2700), after: list(4, 2500), recipeUnit: "chip", ingredient }).recipeUnitsPerCase).toBe(2500)
+  })
+
+  it("the other area takes the new size and word, and keeps its own boxes", () => {
+    const line = layers("each", ["Sleeves", 160, "each"], ["Loose", 1, "each"])
+    const after = layers("each", ["Cases", 5, "Sleeves"], ["Sleeves", 120, "each", true])
+    expect(siblingLayers(line, after, "each")).toMatchObject([{ label: "Sleeves", per: 120, say: true }, { label: "Loose", per: 1 }])
+    const walkIn = layers("each", ["Cases", 960, "each"])
+    expect(siblingLayers(walkIn, after, "each")).toMatchObject([{ label: "Cases", qty: 600, of: "each", per: 600 }])
+    expect(siblingLayers(after, after, "each")).toBeNull()
   })
 })
 

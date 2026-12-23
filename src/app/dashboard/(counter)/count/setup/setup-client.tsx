@@ -138,7 +138,7 @@ type Draft = { key: number; label: string; qty: string; of: string; quarters: bo
 
 function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean; state: ActState; onSave: (area: string, layers: LayerInput[]) => void }) {
   const [area, setArea] = useState(item.area)
-  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : fmtQty(l.qty).replace(/,/g, ""), of: l.of, quarters: Boolean(l.quarters), say: Boolean(l.say) })))
+  const [rows, setRows] = useState<Draft[]>(() => item.layers.map((l, i) => ({ key: i, label: l.label, qty: l.unsized ? "" : String(l.qty), of: l.of, quarters: Boolean(l.quarters), say: Boolean(l.say) })))
   const layers: LayerInput[] = rows.map((r) => ({ label: r.label, qty: Number(r.qty), of: r.of, quarters: r.quarters, ...(r.qty.trim() === "" ? { unsized: true } : r.say ? { say: true } : {}) }))
   const check = resolveLayers(layers, item.unit)
   const set = (i: number, patch: Partial<Draft>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))

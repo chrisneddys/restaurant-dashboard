@@ -1,4 +1,5 @@
-import type { Layer } from "@/lib/counter/count-layers"
+import { resolveLayers, type Layer } from "@/lib/counter/count-layers"
+import { isBoxUnit } from "@/lib/counter/bill-line"
 import { caseOf } from "@/lib/counter/shown-unit"
 import { unitsCompatible } from "@/lib/unit-conversion"
 
@@ -9,7 +10,7 @@ import { unitsCompatible } from "@/lib/unit-conversion"
  * a bill's price means). Until 2026-12-23 nothing carried an edit over to
  * them, which is how lettuce was 15 leaves on bills and 19 on the list.
  *
- * This works out which copies follow an edit. Pure; `savePackCopies` writes.
+ * This works out which copies follow an edit. Pure; `savePack` writes.
  */
 
 export type PackCopies = {
@@ -29,7 +30,7 @@ export function packCopies(edit: {
   before: ReadonlyArray<Layer>
   after: ReadonlyArray<Layer>
   recipeUnit: string
-  ingredient: { caseUnit: string | null; innerPacksPerCase: number | null }
+  ingredient: { caseUnit: string | null; recipeUnitsPerCase: number | null; innerPacksPerCase: number | null }
 }): PackCopies {
   const box = caseOf({ recipeUnit: edit.recipeUnit, layers: [edit.after] })
   const was = caseOf({ recipeUnit: edit.recipeUnit, layers: [edit.before] })
@@ -39,13 +40,19 @@ export function packCopies(edit: {
     if (!old || old.unsized || l.unsized || !(old.per > 0) || !(l.per > 0) || same(old.per, l.per)) return []
     return [{ from: old.per, to: l.per }]
   })
-  const { caseUnit } = edit.ingredient
-  // Cheese is billed by the pound, so its stored "case" is a pound: not this box.
-  const perCase = changed && caseUnit !== null && !isMeasure(caseUnit) ? box.per : null
+  // The stored "case" is whatever a bill counts in: a case for most, one bucket
+  // for pickles (EA), a pound for cheese. A case takes the biggest box, a
+  // bucket follows the bucket, and a pound is not a box at all.
+  const { caseUnit, recipeUnitsPerCase: stored } = edit.ingredient
+  const perCase =
+    caseUnit === null || isMeasure(caseUnit) ? null
+    : isBoxUnit(caseUnit) ? (changed ? box.per : null)
+    : stored === null ? null
+    : (factors.find((f) => same(f.from, stored))?.to ?? null)
   const inner = edit.after.filter((l) => !l.unsized && l.per > 1 && box !== null && l.per < box.per).sort((a, b) => b.per - a.per)[0]
   return {
     recipeUnitsPerCase: perCase,
-    innerPacksPerCase: perCase !== null && inner && edit.ingredient.innerPacksPerCase !== null ? perCase / inner.per : null,
+    innerPacksPerCase: perCase !== null && isBoxUnit(caseUnit) && inner && edit.ingredient.innerPacksPerCase !== null ? perCase / inner.per : null,
     factors,
   }
 }
@@ -54,4 +61,25 @@ export function packCopies(edit: {
 export function followedFactor(link: { fromUnit: string; conversionFactor: number }, factors: PackCopies["factors"]): number | null {
   if (link.conversionFactor === 1 || isMeasure(link.fromUnit)) return null
   return factors.find((f) => same(f.from, link.conversionFactor))?.to ?? null
+}
+
+/**
+ * The same item kept in another area takes the new sizes and the picked word
+ * for every box it shares by name. Null when nothing there changes or its own
+ * boxes would no longer add up.
+ */
+export function siblingLayers(layers: ReadonlyArray<Layer>, after: ReadonlyArray<Layer>, recipeUnit: string): Layer[] | null {
+  const key = (l: Layer) => l.label.trim().toLowerCase()
+  const labels = new Set(layers.map(key))
+  const next = layers.map((l) => {
+    const a = after.find((x) => key(x) === key(l))
+    const { say: _said, ...rest } = l
+    if (!a || a.unsized) return rest
+    // A box here may hold one this area does not keep, so it falls back to the size itself.
+    const known = labels.has(a.of.trim().toLowerCase()) || !after.some((x) => key(x) === a.of.trim().toLowerCase())
+    const { unsized: _was, ...sized } = rest
+    return { ...sized, qty: known ? a.qty : a.per, of: known ? a.of : recipeUnit, ...(a.say ? { say: true } : {}) }
+  })
+  const r = resolveLayers(next, recipeUnit)
+  return r.ok && JSON.stringify(r.layers) !== JSON.stringify(layers) ? r.layers : null
 }

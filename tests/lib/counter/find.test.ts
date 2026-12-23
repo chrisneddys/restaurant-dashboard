@@ -43,7 +43,7 @@ describe("findRecords", () => {
     const groups = await findRecords("acc", "da")
     expect(groups.map((g) => [g.title, g.rows.length])).toEqual([["Vendors", 1], ["Invoices", 1], ["People", 1]])
     expect(groups[0].rows[0].sub).toBe("3 invoices, latest Dec 10, 2026")
-    expect(groups[1].rows[0]).toMatchObject({ href: "/dashboard/invoices/i1", sub: "No store yet, Dec 10, 2026. Needs checking" })
+    expect(groups[1].rows[0]).toMatchObject({ href: "/dashboard/invoices/i1", sub: "No store yet, Dec 10, 2026. Needs a look" })
     expect(groups[2].rows[0]).toMatchObject({ href: "/dashboard/labor/people/c1", sub: "Hollywood, Glendale" })
   })
 })

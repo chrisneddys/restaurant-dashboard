@@ -16,8 +16,8 @@ import {
   layersFor,
   resolveLayers,
 } from "@/lib/counter/count-layers"
-import { packCopies } from "@/lib/counter/pack-copies"
-import { savePackCopies } from "@/lib/inventory/pack-save"
+import { packCopies, siblingLayers } from "@/lib/counter/pack-copies"
+import { savePack } from "@/lib/inventory/pack-save"
 import { WEEK_DONE, changeSentCount, closeCount, fileCount, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { countWeekFrom, isWeekStartDay, moveCandidates, moveSpan, type CountWeekPick, type CountWeekView } from "@/lib/inventory/count-week"
 import { dayLabel } from "@/lib/checks/time"
@@ -396,32 +396,36 @@ export async function saveCountItemSetup(input: z.input<typeof LayersInput>): Pr
     const v = LayersInput.parse(input)
     const item = await prisma.countItem.findFirst({
       where: { id: v.id, accountId: owner.accountId },
-      select: { id: true, area: true, layers: true, canonicalIngredientId: true, canonicalIngredient: { select: { recipeUnit: true, caseUnit: true, innerPacksPerCase: true } } },
+      select: { id: true, area: true, layers: true, canonicalIngredientId: true, canonicalIngredient: { select: { recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPacksPerCase: true } } },
     })
     if (!item) return { ok: false, error: "That item isn't on your inventory list" }
     const unit = item.canonicalIngredient.recipeUnit
     if (!unit) return { ok: false, error: "This ingredient has no recipe unit yet" }
     const r = resolveLayers(v.layers, unit)
     if (!r.ok) return { ok: false, error: r.error }
-    if (v.area !== item.area) {
-      const clash = await prisma.countItem.findFirst({
-        where: { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, area: v.area, id: { not: item.id } },
-        select: { id: true, active: true },
-      })
-      if (clash?.active) return { ok: false, error: "It's already on the list in that area" }
-      if (clash) await prisma.countItem.delete({ where: { id: clash.id } })
-    }
-    // Sizes & list is the one place a size is set, so everything else that
-    // keeps a copy (orders, what came in, what a bill's price means) follows it.
-    const copies = packCopies({ before: layersFor(item.layers, unit), after: r.layers, recipeUnit: unit, ingredient: item.canonicalIngredient })
-    const repriced = await savePackCopies(owner.accountId, item.canonicalIngredientId, copies)
-    await prisma.countItem.update({
-      where: { id: item.id },
-      data: {
-        layers: r.layers as unknown as Prisma.InputJsonValue,
-        ...(v.area !== item.area ? { area: v.area, sortOrder: await nextSort(owner.accountId, v.area) } : {}),
-      },
+    const others = await prisma.countItem.findMany({
+      where: { accountId: owner.accountId, canonicalIngredientId: item.canonicalIngredientId, id: { not: item.id } },
+      select: { id: true, area: true, active: true, layers: true },
     })
+    const clash = v.area === item.area ? undefined : others.find((o) => o.area === v.area)
+    if (clash?.active) return { ok: false, error: "It's already on the list in that area" }
+
+    // Sizes & list is the one place a size is set, so everything else that
+    // keeps a copy (the same item in another area, orders, what came in, what
+    // a bill's price means) follows it, in one transaction.
+    const copies = packCopies({ before: layersFor(item.layers, unit), after: r.layers, recipeUnit: unit, ingredient: item.canonicalIngredient })
+    const sort = v.area === item.area ? null : await nextSort(owner.accountId, v.area)
+    const repriced = await savePack(owner.accountId, item.canonicalIngredientId, copies, [
+      ...(clash ? [prisma.countItem.delete({ where: { id: clash.id } })] : []),
+      ...others.flatMap((o) => {
+        const layers = o === clash ? null : siblingLayers(layersFor(o.layers, unit), r.layers, unit)
+        return layers ? [prisma.countItem.update({ where: { id: o.id }, data: { layers: layers as unknown as Prisma.InputJsonValue } })] : []
+      }),
+      prisma.countItem.update({
+        where: { id: item.id },
+        data: { layers: r.layers as unknown as Prisma.InputJsonValue, ...(sort === null ? {} : { area: v.area, sortOrder: sort }) },
+      }),
+    ])
     revalidateCount()
     return { ok: true, message: repriced ? "Saved. What it costs in recipes was worked out again." : "Saved. Prices, orders and inventory all use it." }
   } catch (err) {

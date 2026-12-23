@@ -243,7 +243,7 @@ export function getStoreDaySectionPromises(input: { accountId: string; storeId: 
           one.push({ key: "checks", lead: `${check.done} of ${check.of}`, title: "Store checks finished clean", sub: check.words, end: null, href: checkDayHref({ storeId, day, kind: worst.kind }) })
         }
         if (last) {
-          one.push({ key: "delivery", lead: money(last.total), title: `${last.vendor}, ${dayLabel(last.day)}`, sub: last.review ? "Last delivery. This invoice needs checking" : "Last delivery", end: `#${last.number}`, href: invoiceHref(last.id) })
+          one.push({ key: "delivery", lead: money(last.total), title: `${last.vendor}, ${dayLabel(last.day)}`, sub: last.review ? "Last delivery. This invoice needs a look" : "Last delivery", end: `#${last.number}`, href: invoiceHref(last.id) })
         }
         if (counted) {
           const who = counted.countedByCrewMember ? shortName(counted.countedByCrewMember.firstName, counted.countedByCrewMember.lastName) : counted.countedByUser?.name
