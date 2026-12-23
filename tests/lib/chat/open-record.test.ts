@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("@/lib/counter/adapters/person-read", () => ({
   resolvePerson: async (_: string, id: string) => (id === "harri-7" ? { id, name: "Ana Maria Lopez", first: "Ana" } : null),
 }))
+// The vendor adapter opens the database when it loads, and CI has none.
+vi.mock("@/lib/counter/adapters/vendor", () => ({
+  getVendorName: async (id: string) => (id === "sysco" ? { name: "Sysco" } : null),
+}))
 
 import { describeOpenRecord, openRecordRef, pointsAtRecord, recordKey } from "@/lib/chat/open-record"
 
@@ -56,6 +60,12 @@ describe("describeOpenRecord", () => {
     const line = await describeOpenRecord({ kind: "person", id: "harri-7" }, { accountId: "acc", prisma: {} as never, stores })
     expect(line).toContain("Ana L")
     expect(line).not.toContain("Lopez")
+  })
+
+  it("names a vendor the way its page does, and only one it has", async () => {
+    const look = { accountId: "acc", prisma: {} as never, stores }
+    expect(await describeOpenRecord({ kind: "vendor", id: "sysco" }, look)).toContain("the vendor Sysco")
+    expect(await describeOpenRecord({ kind: "vendor", id: "nobody" }, look)).toBeNull()
   })
 
   it("says nothing about a store or row that is not the account's", async () => {
