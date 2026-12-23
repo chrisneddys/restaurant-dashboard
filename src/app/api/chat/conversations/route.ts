@@ -18,12 +18,14 @@ export async function GET(req: Request) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
-  const q = new URL(req.url).searchParams.get("q") ?? ""
+  const search = new URL(req.url).searchParams
+  const q = search.get("q") ?? ""
+  const limit = Math.min(100, Math.max(1, Math.trunc(Number(search.get("limit"))) || 100))
   const rows = await searchConversations(
     chatPrisma,
     session.user.accountId,
     q,
-    100,
+    limit,
   )
   return NextResponse.json({ conversations: rows })
 }

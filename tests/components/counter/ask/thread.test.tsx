@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ThreadAnswer } from "@/components/counter/ask/thread-answer"
 import { AskThread, turnsFromStored, type ThreadTurn } from "@/components/counter/ask/thread"
-import { AskStart, PickUp } from "@/components/counter/ask/ask-start"
+import { AskStart, PickUp, forgetBrief } from "@/components/counter/ask/ask-start"
 import { PhoneComposer, ASK_SLOT_ID } from "@/components/counter/ask/phone-composer"
 import { groupPast } from "@/components/counter/ask/past-answers-body"
 import type { AskAnswer, AskState } from "@/lib/counter/ask-state"
@@ -293,6 +293,8 @@ describe("AskThread — older answers fold to one line", () => {
 })
 
 describe("AskStart — Right now, from GET /api/chat/brief", () => {
+  afterEach(() => forgetBrief())
+
   const brief = {
     asOf: "2026-12-20T20:00:00Z",
     items: [

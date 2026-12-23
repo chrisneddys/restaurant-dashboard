@@ -39,6 +39,8 @@ export interface AskVoiceProps {
   /** Phone: the transcript floats above the bottom bar. Desk: above the dock. */
   stage: "phone" | "desk"
   disabled?: boolean
+  /** Changes to this start listening, for a mic button that lives elsewhere. 0 does nothing. */
+  startKey?: number
 }
 
 const Body = dynamic(() => import("./ask-voice-body").then((m) => m.AskVoiceBody), {

@@ -184,7 +184,6 @@ const APP_COMPONENTS = [
   "blt",
   "dispatch",
   "headline",
-  "askbar",
   "moving",
   "qitem",
   "chan",

@@ -385,12 +385,6 @@ width:340px; height:718px; flex:none;
 }
 .pframe *{box-sizing:border-box}
 :where(.pframe) button{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer;font-variant-numeric:inherit}
-.askbar{display:grid;gap:9px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface)}
-.askbar__in{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border-radius:var(--r-sm)}
-@media (hover:hover){.askbar__in:hover .ph{color:var(--ink-2)}}
-.askbar__in svg{width:15px;height:15px;color:var(--accent);flex:none}
-.askbar__in .ph{flex:1;color:var(--ink-3);font-size:var(--t-mid)}
-.askbar__in kbd{font-size:var(--t-cap);color:var(--ink-3);border:1px solid var(--line);border-radius:3px;padding:1px 5px;background:var(--paper)}
 .sugs{display:flex;gap:6px;flex-wrap:wrap}
 .sug{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line-strong);border-radius:999px;background:var(--paper);font-size:var(--t-cap);font-weight:500;color:var(--ink-2);transition:background-color .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease)}
 @media (hover:hover){.sug:hover{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-hi)}}
@@ -432,19 +426,6 @@ width:340px; height:718px; flex:none;
 .stars .s{color:var(--signal);letter-spacing:1px;font-size:13px}
 .barline .t{height:5px;background:var(--sunk);border-radius:2px;overflow:hidden}
 .barline .t i{display:block;height:100%;background:var(--signal);border-radius:2px}
-.cmdk{width:min(548px,90%);background:var(--surface);border:1px solid var(--line-strong);border-radius:11px;box-shadow:0 34px 80px -34px oklch(24% 0.014 40 / .7);overflow:hidden;display:grid;align-content:start}
-.cmdk__in{display:flex;align-items:center;gap:10px;padding:13px 15px;border-bottom:1px solid var(--line)}
-.cmdk__in svg{width:15px;height:15px;color:var(--accent);flex:none}
-.cmdk__in .q{flex:1;font-size:var(--t-mid)}
-.cmdk__in .q u{text-decoration:none;border-right:1.5px solid var(--accent);padding-right:1px;animation:cur 1.1s steps(1) infinite}
-.cmdk__k{font-size:var(--t-cap);color:var(--ink-3);padding:10px 15px 4px}
-.cmdk__row{display:flex;align-items:center;gap:10px;padding:8px 15px;font-size:var(--t-body)}
-.cmdk__row svg{width:14px;height:14px;color:var(--ink-3);flex:none}
-.cmdk__row .hint{margin-left:auto;font-size:var(--t-cap);color:var(--ink-3)}
-.cmdk__row.on{background:var(--accent-wash);color:var(--accent-hi)}
-.cmdk__row.on svg{color:var(--accent)}
-.cmdk__row.on .hint{color:var(--accent)}
-.cmdk__foot{display:flex;gap:14px;padding:9px 15px;border-top:1px solid var(--line);background:var(--paper);font-size:var(--t-cap);color:var(--ink-3)}
 .chat{display:grid;gap:16px;max-width:840px;width:100%}
 .askpage{display:grid;grid-template-columns:206px minmax(0,1fr);gap:18px;align-items:start;width:100%}
 @media (max-width:1080px){
@@ -544,7 +525,6 @@ width:340px; height:718px; flex:none;
   .pframe{width:100%;max-width:340px}
 }
 @media (prefers-reduced-motion:reduce){
-  .cmdk__in .q u{animation:none}
 }
 .logo{display:block;height:auto;image-rendering:auto}
 .rail__logo{padding:4px 8px 2px}
@@ -1304,41 +1284,7 @@ table.drgrid :is(th,td){padding:0;font-weight:inherit}
 .vd.is-fit b{color:var(--good)}
 .vd.is-over{background:var(--signal-wash);border-color:var(--signal-line)}
 .vd.is-over b{color:var(--signal-ink)}
-.cmdkwrap{position:fixed;inset:0;z-index:40;display:grid;justify-items:center;align-items:start;
-  padding:84px 16px 20px;background:oklch(24% 0.014 40 / .32);animation:cnfade .14s var(--ease) both}
-.cmdkwrap:not([open]){display:none}
-.cmdk{max-height:min(560px,100%);grid-template-rows:auto auto minmax(0,1fr) auto;
-  animation:cnrise .18s var(--ease) both}
-.cmdk__ctx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 15px;
-  border-bottom:1px solid var(--line);background:var(--paper);
-  font-size:var(--t-cap);color:var(--ink-3)}
-.cmdk__ctx b{color:var(--ink-2);font-weight:600}
-.cmdk__ctx span{margin-left:auto;color:var(--ink-3)}
-.cmdk__mid{min-height:0;display:grid}
-.cmdk__pane{overflow:auto;min-height:0}
-.cmdk__pane[hidden],.cmdk__list[hidden]{display:none}
-.askans{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
-.askans__q{display:flex;align-items:flex-start;gap:10px;padding:12px 15px 10px;border-bottom:1px solid var(--line)}
-.askans__q svg{width:15px;height:15px;color:var(--accent);flex:none;margin-top:3px}
-.askans__q span{font-size:var(--t-mid);font-weight:600;letter-spacing:-.01em;line-height:1.35}
-.askans__body{padding:13px 15px 15px;display:grid;gap:11px;overflow:auto;min-height:0}
-.askans__fig{border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 12px;background:var(--paper)}
-.askans__foot{display:flex;align-items:center;gap:7px;padding:9px 15px;border-top:1px solid var(--line);
-  background:var(--paper);font-size:var(--t-cap);color:var(--ink-3)}
-.askans__foot .spacer{margin-left:auto}
-.cmdk__in input{flex:1;min-width:0;border:none;background:none;font:inherit;font-size:var(--t-mid);
-  color:var(--ink);font-variant-numeric:inherit}
-.cmdk__in input::placeholder{color:var(--ink-3)}
-.cmdk__in input:focus{outline:none}
-.cmdk__list{overflow:auto;padding-bottom:5px;min-height:0}
-.cmdk__row{width:100%;text-align:left}
-.cmdk__row[hidden],.cmdk__k[hidden]{display:none}
-.cmdk__row>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (hover:hover){.cmdk__row:hover{background:var(--sunk)}}
-@media (hover:hover){.cmdk__row.on:hover{background:var(--accent-wash)}}
-.cmdk__foot span:last-child{color:var(--ink-2)}
 @media (prefers-reduced-motion:reduce){
-  .cmdkwrap,.cmdk{animation:none}
 }
 .csr{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
 .csr svg{width:15px;height:15px;color:var(--ink-3);flex:none}
@@ -1376,11 +1322,9 @@ table.drgrid :is(th,td){padding:0;font-weight:inherit}
 @keyframes cnfade{from{opacity:0}to{opacity:1}}
 @keyframes cngrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes cngrowx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes cnrise{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:none}}
 @keyframes cnsheet{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 @keyframes cnter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 @keyframes cntoast{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes cur{50%{border-color:transparent}}
 @keyframes skm{from{background-position:220% 0}to{background-position:-20% 0}}
 @keyframes tpulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
 
@@ -2360,11 +2304,9 @@ button.wkd {
 .cv,
 .storeopt,
 .pickrow,
-.cmdk__row,
 .sh__r,
 .addrow,
 .rowline .del,
-.askbar__in .ph,
 .reveal,
 .drnav,
 .drd,
@@ -2469,11 +2411,32 @@ button.wkd {
    * telling you it is a hover is a usability regression, not an
    * accessibility win — but it changes instantly, and nothing moves.
    */
-  .cv, .storeopt, .pickrow, .cmdk__row, .sh__r, .addrow, .rowline .del,
-  .askbar__in .ph, .reveal, .drnav, .drd, .dr__today, .drcmp,
-  .mpresets button, .statebar button, .turnfoot button, .padk,
-  .wkt, .mli.is-link, .composer,
-  .btn, .mbtn, .sug, .qbtn, .askbtn, .sendbtn, .navbtn, .rail__signout {
+  .cv,
+.storeopt,
+.pickrow,
+.sh__r,
+.addrow,
+.rowline .del,
+.reveal,
+.drnav,
+.drd,
+.dr__today,
+.drcmp,
+.mpresets button,
+.statebar button,
+.turnfoot button,
+.padk,
+.wkt,
+.mli.is-link,
+.composer,
+.btn,
+.mbtn,
+.sug,
+.qbtn,
+.askbtn,
+.sendbtn,
+.navbtn,
+.rail__signout {
     transition-duration: 0s !important;
   }
   .btn:active, .mbtn:active, .sug:active, .qbtn:active, .askbtn:active,
@@ -3927,12 +3890,6 @@ html[data-theme-switching] .ct-root *::after {
  * order it is read: the verdict, then the figures, then the caveat and what
  * was read, 120ms apart. `Thinking` is replaced by these in one commit, so
  * they all mount together and the delays do the ordering. */
-.askans__body > .ans__lead { animation: cnter .3s var(--ease) both }
-.askans__body > .strip,
-.askans__body > .mstrip,
-.askans__body > .askans__fig { animation: cnter .3s var(--ease) .12s both }
-.askans__body > .callout { animation: cnter .3s var(--ease) .24s both }
-.askans__body > .srcs { animation: cnfade .3s var(--ease) .36s both }
 
 /* ---- D9. Reading a chart ---------------------------------------------
  * The generated sheet eased the crosshair and the tip toward the pointer
@@ -4055,33 +4012,27 @@ html[data-theme-switching] .ct-root *::after {
  * the belt for the braces. */
 @media (prefers-reduced-motion: reduce) {
   .headline .fig .d,
-  .headline .say,
-  .headline .say .state.is-warn,
-  .headline .say .state.is-bad,
-  .strip > div:has(.ct-changed),
-  .mstrip > div:has(.ct-changed),
-  .headline .fig:has(.ct-changed),
-  .qitem.is-new,
-  .qitem.is-new .lead,
-  .dispatch.is-ringing,
-  .dispatch > .hot,
-  .dispatch > .quiet,
-  .sync.is-syncing i,
-  .sync.is-ringing i,
-  .sync .sync__t,
-  .stores > .ldrawer.is-open .cbar i,
-  .stores > .ldrawer.is-open .cbar u,
-  .askans__body > .ans__lead,
-  .askans__body > .strip,
-  .askans__body > .mstrip,
-  .askans__body > .askans__fig,
-  .askans__body > .callout,
-  .askans__body > .srcs,
-  .tbl tbody tr.is-leaving,
-  .navbtn .badge.is-rising,
-  .navbtn:has(.badge.is-rising) svg,
-  .navbtn .badge.is-leaving,
-  .rail__store .nm {
+.headline .say,
+.headline .say .state.is-warn,
+.headline .say .state.is-bad,
+.strip > div:has(.ct-changed),
+.mstrip > div:has(.ct-changed),
+.headline .fig:has(.ct-changed),
+.qitem.is-new,
+.qitem.is-new .lead,
+.dispatch.is-ringing,
+.dispatch > .hot,
+.dispatch > .quiet,
+.sync.is-syncing i,
+.sync.is-ringing i,
+.sync .sync__t,
+.stores > .ldrawer.is-open .cbar i,
+.stores > .ldrawer.is-open .cbar u,
+.tbl tbody tr.is-leaving,
+.navbtn .badge.is-rising,
+.navbtn:has(.badge.is-rising) svg,
+.navbtn .badge.is-leaving,
+.rail__store .nm {
     animation: none !important;
   }
   .rail__marker,

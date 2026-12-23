@@ -1,7 +1,7 @@
 "use client"
 
 import { useDraft } from "@/components/counter/keep/use-draft"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { AskGlyph } from "@/components/counter/surface/ask-glyph"
 import { applySlashCommand, matchSlashCommands } from "@/lib/chat/composer"
 import { ASK_EFFORTS, type AskEffort } from "@/lib/counter/ask-context"
@@ -51,6 +51,12 @@ export function AskComposer({
   prefill = null,
   voice = null,
   draftKey,
+  lead,
+  hints = true,
+  focusKey = 0,
+  onType,
+  onKeys,
+  listbox,
 }: {
   placeholder: string
   onSubmit: (question: string) => void
@@ -77,6 +83,18 @@ export function AskComposer({
    * page (or the app) and coming back finds it still in the field.
    */
   draftKey?: string
+  /** What stands at the front of the field in place of the ask glyph. */
+  lead?: ReactNode
+  /** The keys row under the field. The bar and the homepage box draw none. */
+  hints?: boolean
+  /** Changes to this put the cursor in the field. 0 leaves focus alone. */
+  focusKey?: number
+  /** Every change to the text, for a caller that searches as it is typed. */
+  onType?: (value: string) => void
+  /** First look at a key press; true means the caller has dealt with it. */
+  onKeys?: (e: KeyboardEvent<HTMLTextAreaElement>, value: string) => boolean
+  /** The caller's own list under these keys, for a screen reader. */
+  listbox?: { id: string; active: string | null } | null
 }) {
   const [value, setValue, clearValueDraft] = useDraft(draftKey ?? null, "", { isEmpty: (v) => v.trim() === "" })
   const [cursor, setCursor] = useState(0)
@@ -103,6 +121,17 @@ export function AskComposer({
     setValue(prefill)
     ta.current?.focus()
   }, [prefill])
+
+  const type = useEffectEvent((v: string) => onType?.(v))
+  useEffect(() => type(value), [value])
+
+  useEffect(() => {
+    if (focusKey === 0) return
+    const el = ta.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [focusKey])
 
   const send = () => {
     const q = value.trim()
@@ -163,7 +192,7 @@ export function AskComposer({
           ) : null}
         </div>
         <label className="csr">
-          <AskGlyph />
+          {lead ?? <AskGlyph />}
           <textarea
             ref={ta}
             rows={1}
@@ -173,6 +202,10 @@ export function AskComposer({
               setCursor(0)
             }}
             onKeyDown={(e) => {
+              // Enter that confirms a composed character is not a send. Safari
+              // reports 229 on the key that ends the composition.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (!menuOpen && onKeys?.(e, value)) return
               if (menuOpen && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
                 e.preventDefault()
                 const d = e.key === "ArrowUp" ? -1 : 1
@@ -198,8 +231,8 @@ export function AskComposer({
             placeholder={placeholder}
             aria-label="Ask a question"
             aria-autocomplete="list"
-            aria-controls={menuOpen ? listId : undefined}
-            aria-activedescendant={menuOpen ? optionId(Math.min(cursor, commands.length - 1)) : undefined}
+            aria-controls={menuOpen ? listId : listbox?.id}
+            aria-activedescendant={menuOpen ? optionId(Math.min(cursor, commands.length - 1)) : (listbox?.active ?? undefined)}
           />
         </label>
         <div className="tools">
@@ -254,7 +287,7 @@ export function AskComposer({
         * what it costs in seconds, in place of the model tag it used to print
         * ("gpt-5-mini · low" meant nothing to an owner).
         */}
-      <div className={`hints${busy ? " on" : ""}`} aria-live="polite">
+      {hints ? <div className={`hints${busy ? " on" : ""}`} aria-live="polite">
         <span>
           <kbd>↵</kbd> send
         </span>
@@ -270,7 +303,7 @@ export function AskComposer({
         <span>
           {busy ? "reading… esc to stop" : (ASK_EFFORTS.find((e) => e.id === effort)?.hint ?? "")}
         </span>
-      </div>
+      </div> : null}
     </div>
   )
 }

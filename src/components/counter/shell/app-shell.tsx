@@ -326,7 +326,8 @@ export function AppShell({
           storeName={storeName}
           today={resolvedToday}
           stores={stores}
-          selectedStoreId={selectedStoreId}
+          leaf={page.leaf}
+          windowed={windowed}
           onSelectStore={onSelectStore}
           presetId={windowed ? presetId : undefined}
           onSelectPreset={windowed ? onSelectPreset : undefined}

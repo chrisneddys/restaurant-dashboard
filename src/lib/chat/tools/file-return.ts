@@ -14,23 +14,28 @@ import type { ChatTool } from "./types"
 export { RETURN_DEPARTMENTS } from "../departments"
 import { RETURN_DEPARTMENTS } from "../departments"
 
+/*
+ * The lengths are stops for runaway text, not style. A value past one fails the
+ * whole filing, and the answer loses its headline, so they sit well above what
+ * the descriptions ask for: "Premier Deli Services #903819" is a fair label.
+ */
 const figureSchema = z
   .object({
     value: z
       .string()
       .min(1)
-      .max(24)
+      .max(40)
       .describe(
         'The number, already formatted the way it should read: "$48,912", "1,204", "66.2%". Never a bare float.',
       ),
     label: z
       .string()
       .min(1)
-      .max(28)
+      .max(80)
       .describe('What the number is, in two or three words: "Net sales", "Avg ticket", "Food cost".'),
     delta: z
       .string()
-      .max(16)
+      .max(40)
       .optional()
       .describe('Change against the comparison period, formatted: "+6.4%", "-1.8pt", "+3".'),
     direction: z
@@ -47,7 +52,7 @@ const parameters = z
     verdict: z
       .string()
       .min(1)
-      .max(160)
+      .max(300)
       .describe(
         "One sentence that answers the question, leading with the answer. This is set large at the top of the block, so keep it under about twenty words and let the figures carry the numbers.",
       ),
@@ -58,7 +63,7 @@ const parameters = z
       ),
     scope: z
       .string()
-      .max(80)
+      .max(160)
       .optional()
       .describe('What the answer covers: "Hollywood · Aug 11 – 17", "3 stores · Mar 2026".'),
     figures: z
@@ -68,7 +73,7 @@ const parameters = z
         "The one to three numbers the answer turns on, most important first. File one figure for a single-fact question and none at all when the department is No data.",
       ),
     followUps: z
-      .array(z.string().min(1).max(90))
+      .array(z.string().min(1).max(200))
       .max(3)
       .optional()
       .describe(

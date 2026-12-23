@@ -155,7 +155,7 @@ const sections: OverviewSections = {
 function landmarks(container: HTMLElement): string[] {
   const CLASSES = [
     "dispatch", "headline", "fig", "say", "hfloor", "strip", "sec", "moving",
-    "askbar", "sugs", "sug", "queue", "qitem", "stores", "stcard", "chan",
+    "sugs", "sug", "queue", "qitem", "stores", "stcard", "chan",
     "chan__row", "cbar", "ch", "drill", "tbl", "blt", "sp", "band",
     "sec__head", "sec__body", "btnrow", "btn", "empty", "moneyline",
   ]
@@ -190,7 +190,7 @@ describe("Counter Overview", () => {
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
     const kids = pageBlocks(main).map((c) => c.className.split(" ")[0])
-    expect(kids).toEqual(["pagehead", "dispatch", "cu-pagetabs", "askbar"])
+    expect(kids).toEqual(["pagehead", "askhome", "dispatch", "cu-pagetabs"])
     expect(tabPanels(main).map((p) => p.dataset.tab)).toEqual(["summary", "trends", "stores", "checks"])
     expect(tabPanels(main).map((p) => p.hidden)).toEqual([false, true, true, true])
     const summary = tabPanel(main, "summary")

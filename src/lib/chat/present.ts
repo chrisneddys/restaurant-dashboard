@@ -3,6 +3,8 @@ import { shortLabels } from "@/lib/counter/short-labels"
 import { weekDayLabel } from "@/lib/counter/week-window"
 import { platformLabel } from "@/lib/counter/channels"
 import { rowHref } from "@/lib/chat/links-for"
+import { shortStoreName } from "@/lib/checks/names"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { laDateOf } from "@/lib/dashboard-utils"
 import { money, count as countOf, pct } from "@/lib/counter/format"
 
@@ -125,6 +127,24 @@ function text(v: unknown): string {
 /** `"2026-08-29"` → `"Sat 29"`, and anything else through unchanged. */
 function dayAxis(iso: string): string {
   return weekDayLabel(iso)
+}
+
+/**
+ * `"2026-08-29"` → `"Sat, Aug 29"` for a table cell, with the year when it is
+ * not this one. Anything that is not a day passes through unchanged.
+ */
+function dayCell(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  if (!m) return iso
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  if (Number.isNaN(at.getTime())) return iso
+  return at.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(laDateOf(new Date()).startsWith(m[1]) ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  })
 }
 
 /**
@@ -351,7 +371,7 @@ const BUILDERS = {
     const rows = asRows(result)
     return barsOf(
       "Net sales by store",
-      rows.map((r) => text(r.storeName)),
+      rows.map((r) => shortStoreName(text(r.storeName))),
       rows.map((r) => num(r.net)),
       "money",
     )
@@ -428,9 +448,9 @@ const BUILDERS = {
       ],
       invoices,
       (r) => ({
-        vendor: text(r.vendor),
-        store: text(r.store) || "No store",
-        date: text(r.date) || "No date",
+        vendor: normalizeVendorName(text(r.vendor)),
+        store: shortStoreName(text(r.store)) || "No store",
+        date: dayCell(text(r.date)) || "No date",
         amount: money(num(r.totalAmount), { cents: true }),
       }),
     )
@@ -447,8 +467,8 @@ const BUILDERS = {
       ],
       rows,
       (r) => ({
-        vendor: text(r.vendor),
-        date: text(r.date) || "—",
+        vendor: normalizeVendorName(text(r.vendor)),
+        date: dayCell(text(r.date)) || "—",
         amount: money(num(r.totalAmount)),
       }),
     )
@@ -636,7 +656,7 @@ const BUILDERS = {
       rows,
       (r) => ({
         item: text(r.item),
-        ...(several ? { store: text(r.storeName) } : {}),
+        ...(several ? { store: shortStoreName(text(r.storeName)) } : {}),
         // An item nobody counted is unknown, not zero.
         onHand: text(r.counted) || text(r.amount) || "Not counted",
         status: text(r.state),
@@ -662,7 +682,7 @@ const BUILDERS = {
       sorted,
       (r) => ({
         item: text(r.itemName),
-        gap: `${dayAxis(text(r.gapStart))} – ${dayAxis(text(r.gapEnd))}`,
+        gap: `${dayCell(text(r.gapStart))} – ${dayCell(text(r.gapEnd))}`,
         days: countOf(num(r.gapDays)),
         lost: money(num(r.estimatedLostRevenue)),
       }),
@@ -754,7 +774,7 @@ const BUILDERS = {
       (r) => {
         const body = text(r.reviewText)
         return {
-          date: dayAxis(text(r.reviewedAt)),
+          date: dayCell(text(r.reviewedAt)),
           rating: countOf(num(r.rating)),
           platform: platformLabel(text(r.platform)),
           // A rating with no words is a rating with no words; say so rather
@@ -780,8 +800,8 @@ const BUILDERS = {
       (r) => ({
         severity: text(r.severity),
         title: text(r.title),
-        store: text(r.storeName),
-        date: dayAxis(text(r.occurredOn)),
+        store: shortStoreName(text(r.storeName)),
+        date: dayCell(text(r.occurredOn)),
       }),
     )
   },
@@ -802,7 +822,7 @@ const BUILDERS = {
       ],
       rows,
       (r) => ({
-        store: text(r.storeName),
+        store: shortStoreName(text(r.storeName)),
         target: text(r.target),
         // WAPE is a fraction, so `pct` scales it. The baseline sits beside it
         // because the number alone means nothing: 12% is good against a 20%

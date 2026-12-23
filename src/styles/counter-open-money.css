@@ -60,7 +60,7 @@
 .mny .cu-bars__in { gap: 10px }
 .mny .filters { padding: 0 0 12px; border: 0; background: none }
 .mny .ct-note--flush { padding-inline: 0 }
-.mny :is(.askbar, .masksheet) { padding: 0; border: 0; background: none }
+.mny :is(.masksheet) { padding: 0; border: 0; background: none }
 .mny .masksheet .row { min-height: 44px }
 .mny .masksheet .row .ph { font-size: 16px; color: var(--ink) }
 .mny .masksheet .row svg { color: var(--ink-2) }

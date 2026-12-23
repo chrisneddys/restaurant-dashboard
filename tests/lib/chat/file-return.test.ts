@@ -98,9 +98,18 @@ describe("fileReturn schema", () => {
     expect(fileReturn.parameters.safeParse({ ...base, figures }).success).toBe(false)
   })
 
+  it("takes a vendor and invoice number as a figure label", () => {
+    const parsed = fileReturn.parameters.safeParse({
+      verdict: "The newest invoice is Premier Deli Services #903819.",
+      department: "Costs",
+      figures: [{ value: "$583.50", label: "Premier Deli Services #903819" }],
+    })
+    expect(parsed.success).toBe(true)
+  })
+
   it("rejects a verdict long enough to break the block", () => {
     expect(
-      fileReturn.parameters.safeParse({ ...base, verdict: "x".repeat(161) }).success,
+      fileReturn.parameters.safeParse({ ...base, verdict: "x".repeat(301) }).success,
     ).toBe(false)
   })
 

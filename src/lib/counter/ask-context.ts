@@ -293,6 +293,7 @@ export function askHref({
   params,
   origin = null,
   route = ASK_ROUTE,
+  conversationId = null,
 }: {
   question: string
   params: URLSearchParams
@@ -306,6 +307,8 @@ export function askHref({
    * The query string either takes is identical — one builder, two doors.
    */
   route?: string
+  /** Open this conversation rather than a new one; the question is then already in it. */
+  conversationId?: string | null
 }): string {
   const out = new URLSearchParams()
   for (const key of SCOPE_KEYS) {
@@ -314,7 +317,8 @@ export function askHref({
   }
 
   const q = question.trim()
-  if (q) out.set("q", q)
+  if (conversationId) out.set("c", conversationId)
+  else if (q) out.set("q", q)
 
   const from = origin && !isAskRoute(origin) ? origin : params.get("asked")
   if (from) out.set("asked", from)

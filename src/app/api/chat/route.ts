@@ -1107,58 +1107,8 @@ export async function POST(req: Request) {
             `activeTools=${activeTools ? activeTools.length : Object.keys(toolSet).length}`,
         )
 
-        // Record token usage. Wrapper never throws — returns null on failure.
-        const aiUsageEventId = await recordAiUsage({
-          feature: "chat",
-          provider: "openai",
-          model: CHAT_ROUTING_MODEL,
-          inputTokens: promptTokens ?? 0,
-          outputTokens: completionTokens ?? 0,
-          cachedTokens,
-          userId: ownerId,
-          durationMs: Date.now() - turnStartMs,
-        })
-
-        // Classify the turn.
-        let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
-        if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
-        else if (finishReason === "length") status = "TRUNCATED"
-        else if (finishReason === "content-filter") status = "REFUSED"
-        else if (!text || text.trim().length === 0) status = "EMPTY"
-
-        try {
-          await prisma.chatTurn.create({
-            data: {
-              id: chatTurnId,
-              conversationId: conversationId!,
-              userId: ownerId,
-              userMessage: userMessageStored,
-              assistantMessage: String(text ?? "").slice(0, 4000),
-              toolsUsed: capturedToolCalls.map((c) => c.toolName),
-              aiUsageEventId,
-              status,
-              // The model's reason, then which lane ran and how fast — see
-              // `@/lib/chat/turn-timing` (no schema change).
-              finishReason: encodeTurnTiming(finishReason ?? null, {
-                lane: loop.lane,
-                firstTokenMs: firstTokenFromRequestMs,
-                firstPartMs: firstTokenFromRequestMs,
-                totalMs: performance.now() - t0,
-                escalation: loop.escalation,
-                skipped: loop.lane === "tools" ? fastSkipped : null,
-                loopStartMs: loopStartFromRequestMs,
-                stepEndMs: stepEndFromRequestMs,
-              }),
-              toolErrors:
-                Object.keys(capturedToolErrors).length > 0
-                  ? (capturedToolErrors as Prisma.InputJsonValue)
-                  : Prisma.DbNull,
-            },
-          })
-        } catch (err) {
-          logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
-        }
-
+        // The one save the reader waits for: a queued follow-up is sent the
+        // moment this stream closes, and it reads this answer back as history.
         try {
           await userPersistPromise
           await appendMessage(chatPrisma, {
@@ -1171,72 +1121,131 @@ export async function POST(req: Request) {
           logger.error("[chat] failed to persist assistant message", err)
         }
 
-        /*
-         * Store the answer only if it is safe to serve again.
-         *
-         * `everyToolStamped` against the tools ACTUALLY read, not the ones
-         * offered: one unstamped source and there is no moment that could
-         * invalidate the entry, so no TTL would be honest. A failed, stopped or
-         * empty turn is never stored — a cache that can serve a failure turns
-         * one bad minute into a permanent answer.
-         */
-        const readNames = capturedToolCalls.map((t) => t.toolName)
-        if (
-          cacheKey &&
-          status === "OK" &&
-          text.trim().length > 0 &&
-          Object.keys(capturedToolErrors).length === 0 &&
-          readNames.length > 0 &&
-          everyToolStamped(readNames)
-        ) {
-          await writeCachedAnswer(cacheKey, {
-            text,
-            toolCalls: capturedToolCalls.map((t) => ({
-              toolName: t.toolName,
-              input: t.args,
-              output: t.result,
-            })),
-            costUsd: null,
-            storedAt: new Date().toISOString(),
+        // Everything else is recorded after the response. The stream stays open
+        // until this callback returns, so naming the chat (a model call of its
+        // own) used to hold a finished answer on "writing".
+        const durationMs = Date.now() - turnStartMs
+        const turnTotalMs = performance.now() - t0
+        runAfter(async () => {
+          // Record token usage. Wrapper never throws — returns null on failure.
+          const aiUsageEventId = await recordAiUsage({
+            feature: "chat",
+            provider: "openai",
+            model: CHAT_ROUTING_MODEL,
+            inputTokens: promptTokens ?? 0,
+            outputTokens: completionTokens ?? 0,
+            cachedTokens,
+            userId: ownerId,
+            durationMs,
           })
-        }
 
-        // Auto-title on the first assistant turn. Non-fatal: a failure here
-        // leaves the conversation as "Untitled" and the user can rename
-        // manually.
-        try {
-          const conv = await chatPrisma.conversation.findUnique({
-            where: { id: conversationId! },
-            select: { title: true },
-          })
-          if (!conv?.title) {
-            const firstUser = extractText(lastMessage)
-            // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
-            // summary of the exchange ("food cost zero due to no sales"), which
-            // is the model's note to itself. The verdict the answer filed is
-            // the sentence the owner already read as the headline, so it is
-            // the name they will scan for; the summary model is only asked
-            // when no return was filed.
-            const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
-            if (title) {
-              await setConversationTitle(chatPrisma, conversationId!, title)
-            }
+          // Classify the turn.
+          let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
+          if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
+          else if (finishReason === "length") status = "TRUNCATED"
+          else if (finishReason === "content-filter") status = "REFUSED"
+          else if (!text || text.trim().length === 0) status = "EMPTY"
+
+          try {
+            await prisma.chatTurn.create({
+              data: {
+                id: chatTurnId,
+                conversationId: conversationId!,
+                userId: ownerId,
+                userMessage: userMessageStored,
+                assistantMessage: String(text ?? "").slice(0, 4000),
+                toolsUsed: capturedToolCalls.map((c) => c.toolName),
+                aiUsageEventId,
+                status,
+                // The model's reason, then which lane ran and how fast — see
+                // `@/lib/chat/turn-timing` (no schema change).
+                finishReason: encodeTurnTiming(finishReason ?? null, {
+                  lane: loop.lane,
+                  firstTokenMs: firstTokenFromRequestMs,
+                  firstPartMs: firstTokenFromRequestMs,
+                  totalMs: turnTotalMs,
+                  escalation: loop.escalation,
+                  skipped: loop.lane === "tools" ? fastSkipped : null,
+                  loopStartMs: loopStartFromRequestMs,
+                  stepEndMs: stepEndFromRequestMs,
+                }),
+                toolErrors:
+                  Object.keys(capturedToolErrors).length > 0
+                    ? (capturedToolErrors as Prisma.InputJsonValue)
+                    : Prisma.DbNull,
+              },
+            })
+          } catch (err) {
+            logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
           }
-        } catch (err) {
-          logger.error("[chat] auto-title path failed (non-fatal)", err)
-        }
+
+          /*
+           * Store the answer only if it is safe to serve again.
+           *
+           * `everyToolStamped` against the tools ACTUALLY read, not the ones
+           * offered: one unstamped source and there is no moment that could
+           * invalidate the entry, so no TTL would be honest. A failed, stopped or
+           * empty turn is never stored — a cache that can serve a failure turns
+           * one bad minute into a permanent answer.
+           */
+          const readNames = capturedToolCalls.map((t) => t.toolName)
+          if (
+            cacheKey &&
+            status === "OK" &&
+            text.trim().length > 0 &&
+            Object.keys(capturedToolErrors).length === 0 &&
+            readNames.length > 0 &&
+            everyToolStamped(readNames)
+          ) {
+            await writeCachedAnswer(cacheKey, {
+              text,
+              toolCalls: capturedToolCalls.map((t) => ({
+                toolName: t.toolName,
+                input: t.args,
+                output: t.result,
+              })),
+              costUsd: null,
+              storedAt: new Date().toISOString(),
+            })
+          }
+
+          // Auto-title on the first assistant turn. Non-fatal: a failure here
+          // leaves the conversation as "Untitled" and the user can rename
+          // manually.
+          try {
+            const conv = await chatPrisma.conversation.findUnique({
+              where: { id: conversationId! },
+              select: { title: true },
+            })
+            if (!conv?.title) {
+              const firstUser = extractText(lastMessage)
+              // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
+              // summary of the exchange ("food cost zero due to no sales"), which
+              // is the model's note to itself. The verdict the answer filed is
+              // the sentence the owner already read as the headline, so it is
+              // the name they will scan for; the summary model is only asked
+              // when no return was filed.
+              const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
+              if (title) {
+                await setConversationTitle(chatPrisma, conversationId!, title)
+              }
+            }
+          } catch (err) {
+            logger.error("[chat] auto-title path failed (non-fatal)", err)
+          }
+        })
       },
       // Stopped: the steps that finished were billed and are recorded; what the
       // owner had read is kept, marked as stopped.
-      onAbort: async ({ steps }) => {
+      onAbort: ({ steps }) => {
         const usages =
           steps.length >= stepUsages.length ? steps.map((st) => st.usage as StepUsage) : stepUsages
-        await recordUnfinished("STOPPED", usages, null)
+        runAfter(() => recordUnfinished("STOPPED", usages, null))
       },
       // Failed mid-stream. `streamText` does not throw: a model or stream error
       // arrives here, never at a try/catch around the call.
-      onError: async ({ error }) => {
-        await recordUnfinished(unfinishedKindOf(error), stepUsages, error)
+      onError: ({ error }) => {
+        runAfter(() => recordUnfinished(unfinishedKindOf(error), stepUsages, error))
       },
     })
     /*
