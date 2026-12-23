@@ -275,6 +275,13 @@ export function deriveCostFromLineItem(
     const baseToken = baseCanonical ?? baseUom.toLowerCase().trim()
     const recipeToken = recipeCanonical ?? recipeUnit.toLowerCase().trim()
     if (from === baseToken && to === recipeToken) {
+      // "1 EA = 120 slices" was taught about the EA as billed. When that EA is
+      // itself a pack of pieces (shape 1b) the link already says what is in
+      // it, so the pack count must not divide the price a second time.
+      const billed = canonicalizeUnit(line.unit ?? "")
+      if (from === "each" && billed === "each" && line.quantity !== 0) {
+        return Math.abs(line.extendedPrice / line.quantity) / ingredientConv.conversionFactor
+      }
       // cost per base ÷ (recipe units per 1 base) = cost per recipe
       return costPerBase / ingredientConv.conversionFactor
     }

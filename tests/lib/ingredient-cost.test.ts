@@ -51,6 +51,11 @@ describe("getLineItemBaseQty", () => {
     expect(getLineItemBaseQty({ ...paper, packSize: 24 })?.totalBaseQty).toBe(48000)
   })
 
+  it("does not divide by the pack twice when a link already says what one EA holds", () => {
+    const pack = line({ quantity: 1, unit: "EA", packSize: 1, unitSize: 120, unitSizeUom: "CT", unitPrice: 12, extendedPrice: 12 })
+    expect(deriveCostFromLineItem(pack, "slice", { conversionFactor: 120, fromUnit: "EA", toUnit: "slice" })).toBeCloseTo(0.1)
+  })
+
   it("leaves a count line alone when its size is one", () => {
     expect(getLineItemBaseQty(line({ quantity: 3, unit: "EA", packSize: 24, unitSize: 1, unitSizeUom: "CT" }))?.totalBaseQty).toBe(3)
   })
