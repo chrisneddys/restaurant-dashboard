@@ -27,6 +27,8 @@ export interface BriefingLine {
 
 interface BuildBriefingInput {
   revenue: RevenueForecastData | null
+  /** What the seven days before today sold, or null when a day is missing. */
+  lastWeekSales: number | null
   cash: CashPositionData | null
   foodCost: FoodCostForecastData | null
   /** Target COGS as a decimal (e.g. 0.285 for 28.5%). */
@@ -54,17 +56,14 @@ const n = (value: string): BriefingChunk => ({ kind: "num", value })
 
 function revenueLine(
   rev: RevenueForecastData | null,
+  lastWeekSales: number | null,
   isAggregate?: boolean,
 ): BriefingLine | null {
   if (!rev || rev.days.length < 7) return null
-  // Take next 7 forecast days vs the trailing 7 within the available window.
-  // Forecast windows are typically 14 days, so trailing 7 = days[7..13].
-  const next7 = rev.days.slice(0, 7)
-  const trailing7 = rev.days.slice(7, 14)
-  if (next7.length < 7 || trailing7.length < 7) return null
-  const sumNext = next7.reduce((s, d) => s + d.predictedRevenue, 0)
-  const sumPrev = trailing7.reduce((s, d) => s + d.predictedRevenue, 0)
-  if (sumPrev <= 0) return null
+  // The next seven forecast days against the last seven days' real sales.
+  if (lastWeekSales === null || lastWeekSales <= 0) return null
+  const sumNext = rev.days.slice(0, 7).reduce((s, d) => s + d.predictedRevenue, 0)
+  const sumPrev = lastWeekSales
   const delta = (sumNext - sumPrev) / sumPrev
   const subject = isAggregate ? "Portfolio revenue" : "Revenue"
   if (Math.abs(delta) < 0.005) {
@@ -81,7 +80,7 @@ function revenueLine(
     chunks: [
       t(`${subject} trends `),
       n(fmtSignedPct(delta)),
-      t(" next 7 days vs trailing 7 ("),
+      t(" next 7 days vs the last 7 ("),
       n(fmtUsd(sumNext)),
       t(" projected)."),
     ],
@@ -270,7 +269,7 @@ export function buildBriefing(input: BuildBriefingInput): BriefingLine[] {
   const candidates = [
     cashLine(input.cash), // negative cash floor — most urgent
     cogsLine(input.foodCost, input.targetCogsPct),
-    revenueLine(input.revenue, input.isAggregate),
+    revenueLine(input.revenue, input.lastWeekSales, input.isAggregate),
     anomalyLine(input.anomalies),
     stockoutLine(input.lostSales),
     menuLine(input.menuEngineering),

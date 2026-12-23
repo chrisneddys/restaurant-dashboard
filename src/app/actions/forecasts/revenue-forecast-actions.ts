@@ -47,6 +47,8 @@ export interface RevenueForecastData {
   /** MAPE on the last reconciled window — null until the pipeline runs. */
   recentMape: number | null
   days: RevenueForecastDay[]
+  /** The stores these days are summed over: a store with no trained model has no row. */
+  forecastStoreIds?: string[]
   /** When the store physically opened; null for aggregate views or for stores
    *  that haven't opened yet. Used by the W5 transfer-source caption to
    *  compute "day N of <store>" labelling. */
@@ -215,6 +217,7 @@ export async function getRevenueForecast(input: {
       generatedAt,
       recentMape: lastRun?.mape ?? null,
       days,
+      forecastStoreIds: [...new Set(latestPerStoreDate.map((r) => r.storeId))],
       openedAt: storeRow?.openedAt ?? null,
     },
   }
