@@ -7,7 +7,6 @@ import type { ChecklistsData } from "@/lib/counter/adapters/checks"
 import { PageTabs } from "@/components/counter/ui"
 import { StorePicker } from "../checks-ui"
 import { CheckCards } from "./check-cards"
-import { CopyDialog, loadCopyBody } from "./copy-dialog"
 import { counts } from "./draft"
 import { SaveStatusLine } from "./save-status"
 import { TaskList } from "./task-list"
@@ -17,6 +16,10 @@ import { LoadingBlock } from "@/components/counter/surface/loading-block"
 
 // Hours & days is the second tab: its code stays out of the first load.
 const HoursTab = dynamic(() => import("./hours-tab").then((m) => m.HoursTab), { loading: () => <LoadingBlock /> })
+
+// So does Copy to other stores, fetched when the button is pointed at.
+const loadCopyDialog = () => import("./copy-dialog")
+const CopyDialog = dynamic(() => loadCopyDialog().then((m) => m.CopyDialog))
 
 /**
  * One store's checklists: pick Morning or Night, then its Tasks (sections of
@@ -102,19 +105,20 @@ export function Editor({ data, phone = false }: { data: ChecklistsData; phone?: 
           { key: "hours", label: "Hours & days", content: <HoursTab t={t} storeName={shortStoreName(data.store.name)} onEdit={ed.edit} /> },
         ]}
       />
-      <CopyDialog
-        open={copying}
-        storeName={shortStoreName(data.store.name)}
-        label={t.label}
-        others={others}
-        tasks={c.tasks}
-        steps={c.steps}
-        onCopy={ed.copyTo}
-        onClose={() => setCopying(false)}
-      />
+      {copying ? (
+        <CopyDialog
+          storeName={shortStoreName(data.store.name)}
+          label={t.label}
+          others={others}
+          tasks={c.tasks}
+          steps={c.steps}
+          onCopy={ed.copyTo}
+          onClose={() => setCopying(false)}
+        />
+      ) : null}
     </div>
   )
 }
 
 const warmPanel = () => void loadTaskPanel()
-const warmCopy = () => void loadCopyBody()
+const warmCopy = () => void loadCopyDialog()

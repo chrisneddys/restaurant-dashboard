@@ -1,5 +1,5 @@
 import { count, money, plural, points } from "@/lib/counter/format"
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import type { ItemEconomics, MenuMargin } from "@/lib/counter/item-economics"
 
 /**

@@ -1,4 +1,4 @@
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { listMappingProposals } from "@/app/actions/mapping-proposal-actions"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"

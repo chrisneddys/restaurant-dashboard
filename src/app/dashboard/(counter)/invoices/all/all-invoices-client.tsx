@@ -21,7 +21,7 @@ import { SearchGlyph } from "@/components/counter/surface/search-glyph"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
 import { cellText, OpenRows, type OpenRow } from "../../operations/stock-ui"
-import { invoiceStanding } from "@/lib/counter/words"
+import { invoiceStanding } from "@/lib/counter/page-words"
 import { GROUPS, VIEWS, VIEW_LABEL, inView, isView, type View } from "./views"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 

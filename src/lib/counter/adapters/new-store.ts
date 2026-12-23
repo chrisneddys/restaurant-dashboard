@@ -1,7 +1,8 @@
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { shortStoreName } from "@/lib/checks/names"
-import { KEPT, STORE_COST, stageWord } from "@/lib/counter/words"
+import { KEPT, stageWord } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 import { count, money, pct, plural, pluralWord } from "@/lib/counter/format"
 import {
   classify,

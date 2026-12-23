@@ -50,7 +50,8 @@ import {
   type SectionData,
 } from "@/lib/counter/section-data"
 import type { Reference } from "@/lib/counter/bullet-state"
-import { APP_FEES, FOOD_AND_LABOR, KEPT, SALES, STORE_COST } from "@/lib/counter/words"
+import { APP_FEES, FOOD_AND_LABOR, KEPT, SALES } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 import { OTHER_COSTS } from "@/lib/counter/store-costs-plain"
 import { buildPlain, PLAIN_MAX_DAYS, upperBoundCauses, type PnlPlain } from "@/lib/counter/pnl-plain"
 import { elapsedWithoutReads, mayBeIncomplete, type ElapsedCompare } from "@/lib/counter/elapsed-compare"

@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
 import { PhoneFind } from "./phone-find"
 import { navById, type NavId } from "@/lib/counter/nav"
+import { NAV_DETAIL } from "@/lib/counter/nav-details"
 import { NOTIFICATION_SWITCHES } from "@/lib/counter/settings-words"
 import { phoneHref } from "@/lib/phone-routes"
 import { saveNotificationPreferences } from "@/lib/counter/actions/settings"
@@ -206,8 +207,8 @@ const r = (key: string, deskHref: string, title: string, detail: string): MListR
 
 /** A rail page, named and described as `nav.ts` has it. */
 const page = (id: NavId): MListRow => {
-  const { href, label, detail } = navById(id)
-  return r(id, href, label, detail)
+  const { href, label } = navById(id)
+  return r(id, href, label, NAV_DETAIL[id])
 }
 
 /**

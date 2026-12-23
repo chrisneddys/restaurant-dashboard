@@ -18,7 +18,7 @@ import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@
 import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
 import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
-import { invoiceStanding } from "@/lib/counter/words"
+import { invoiceStanding } from "@/lib/counter/page-words"
 
 /**
  * One invoice, laid out the way Store checks lays out a check: the verdict

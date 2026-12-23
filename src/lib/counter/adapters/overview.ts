@@ -38,7 +38,8 @@ import { getFeedHealth } from "@/lib/counter/adapters/feed-health"
 import type { Reference } from "@/lib/counter/bullet-state"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { count, delta, hours as hoursWords, money, pct, plural, points } from "@/lib/counter/format"
-import { APP_FEES, FOOD_AND_LABOR, FOOD_COST, SALES, STORE_COST } from "@/lib/counter/words"
+import { APP_FEES, FOOD_AND_LABOR, FOOD_COST, SALES } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 import { channelById } from "@/lib/counter/channels"
 import {
   bucketFor,

@@ -1,4 +1,4 @@
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { getAccountStores } from "@/lib/account-stores"
 import { todayLA, addDays, dayToDb } from "@/lib/checks/time"
 import { addOnsOf, isAddOn } from "@/lib/counter/add-ons"

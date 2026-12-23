@@ -1,6 +1,6 @@
 "use client"
 
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo, useState, useTransition, type CSSProperties } from "react"
 import { usePathname, useRouter } from "next/navigation"

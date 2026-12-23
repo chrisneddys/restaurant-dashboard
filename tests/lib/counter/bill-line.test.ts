@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+// Only the pure functions are tested; the client would ask for a database.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
 import { billLineWords, billReading, packWords } from "@/lib/counter/bill-line"
 
 const line = (o: object) => ({

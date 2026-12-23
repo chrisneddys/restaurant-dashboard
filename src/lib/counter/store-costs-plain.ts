@@ -1,5 +1,5 @@
 import { money, plural } from "@/lib/counter/format"
-import { STORE_COST } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 
 /** What a store's monthly costs come to, and what is missing from them, said once for the P&L and Stores. */
 

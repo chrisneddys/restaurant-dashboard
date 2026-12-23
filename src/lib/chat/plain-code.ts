@@ -1,4 +1,5 @@
-import { FOOD_COST, MENU_GROUP } from "@/lib/counter/words"
+import { FOOD_COST } from "@/lib/counter/words"
+import { MENU_GROUP } from "@/lib/counter/page-words"
 
 /** Codes the lookups return, as an owner reads them. One map, so the same code never has two words. */
 const WORDS: Record<string, string> = {

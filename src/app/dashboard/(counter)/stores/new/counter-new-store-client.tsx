@@ -1,6 +1,7 @@
 "use client"
 
-import { APP_FEES, STORE_COST } from "@/lib/counter/words"
+import { APP_FEES } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"

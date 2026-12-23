@@ -93,7 +93,8 @@ Two things the linter cannot check, because they need judgment:
   Print a quantity or a price through `shown-unit.ts` with `loadPacks`, never
   a raw `recipeUnit`; an item's name through `plain-names.ts`; a bill's unit
   code through `bill-units.ts`; a day through `when.ts`; the money words
-  (sales, what you keep, app fees) through `words.ts`; a store through
+  (sales, what you keep, app fees) through `words.ts`, and the ones only some
+  pages print through `page-words.ts`; a store through
   `shortStoreName`. A new rule goes in the shared file, not the page.
 - **An adapter takes `accountId` and filters every query by it.** `accountId`
   is the tenancy boundary, not `ownerId` and not `storeId` — see

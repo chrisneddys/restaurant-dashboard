@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+// Only the pure functions are tested; the client would ask for a database.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
 import type { Layer } from "@/lib/counter/count-layers"
 import { resolveLayers } from "@/lib/counter/count-layers"
 import { followedFactor, packCopies, siblingLayers } from "@/lib/counter/pack-copies"

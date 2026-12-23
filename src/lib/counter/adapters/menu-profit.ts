@@ -11,7 +11,8 @@ import { savedRangeRead, type SavedSpan } from "@/lib/counter/adapters/saved-ran
 import { buildProfitPlain, type ProfitPlain } from "@/lib/counter/menu-profit-plain"
 import { count, money, pct } from "@/lib/counter/format"
 import { keepsCell } from "@/lib/counter/menu-plain"
-import { MENU_GROUP, SALES } from "@/lib/counter/words"
+import { SALES } from "@/lib/counter/words"
+import { MENU_GROUP } from "@/lib/counter/page-words"
 import { dayCount, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { getScopedStores } from "@/lib/account-stores"
 import {

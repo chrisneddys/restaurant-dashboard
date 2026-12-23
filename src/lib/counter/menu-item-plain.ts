@@ -1,4 +1,4 @@
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { count, money, plural, pct } from "@/lib/counter/format"
 
 /**

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { shortStoreName } from "@/lib/checks/names"
 import { count, money } from "@/lib/counter/format"
 import { missingCostWords, OTHER_COSTS, storeCostWords } from "@/lib/counter/store-costs-plain"
-import { STORE_COST } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 import { rangeLabel } from "@/lib/counter/date-range"
 import {
   classify,

@@ -1,5 +1,5 @@
 import { keepsCell } from "@/lib/counter/menu-plain"
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { getScopedStores } from "@/lib/account-stores"
 import { count, pct, plural } from "@/lib/counter/format"
 import { menuTab, navById, type SubNavItem } from "@/lib/counter/nav"

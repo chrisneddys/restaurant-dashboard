@@ -1,5 +1,5 @@
 import { count, pct } from "@/lib/counter/format"
-import { MENU_GROUP } from "@/lib/counter/words"
+import { MENU_GROUP } from "@/lib/counter/page-words"
 import type { MenuEngineeringData, MenuEngineeringRow, MenuQuadrant } from "@/app/actions/forecasts/menu-engineering-actions"
 
 /**

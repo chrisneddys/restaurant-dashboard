@@ -1,4 +1,4 @@
-import { noRecipeWords } from "@/lib/counter/words"
+import { noRecipeWords } from "@/lib/counter/page-words"
 import { count, plural } from "@/lib/counter/format"
 import type { CatalogList, CatalogProposals } from "@/lib/counter/adapters/menu-catalog"
 

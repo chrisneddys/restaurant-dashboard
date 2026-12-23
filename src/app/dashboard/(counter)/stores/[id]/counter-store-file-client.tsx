@@ -1,7 +1,8 @@
 "use client"
 
 import { PLATFORM_LABEL } from "@/lib/counter/channels"
-import { STORE_COST, stageWord } from "@/lib/counter/words"
+import { stageWord } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
 
 import {
   Kv,

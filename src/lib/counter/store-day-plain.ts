@@ -4,7 +4,7 @@ import { platformLabel } from "@/lib/counter/channels"
 import { pct, plural } from "@/lib/counter/format"
 import { checkDayHref, checkTaskHref, harriPersonHref, invoiceHref, reviewsHref } from "@/lib/counter/links"
 import { shiftFlags, type PersonPunch } from "@/lib/counter/person-plain"
-import { invoiceStanding } from "@/lib/counter/words"
+import { invoiceStanding } from "@/lib/counter/page-words"
 import { reasonLabel } from "@/lib/counter/invoice-reasons"
 
 /** The words on one store's day. Pure: `adapters/store-day.ts` reads, this says. */
