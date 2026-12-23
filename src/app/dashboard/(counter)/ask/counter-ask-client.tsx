@@ -183,6 +183,7 @@ export function CounterAskClient({
                   stage="desk"
                   onUtterance={page.submit}
                   onBargeIn={page.interrupt}
+                  onStop={page.stop}
                   onState={page.setVoiceState}
                   speech={page.speech}
                 />

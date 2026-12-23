@@ -96,7 +96,7 @@
 .pagehead .sub { margin-top: 8px; font-family: inherit; font-size: var(--t-body); letter-spacing: 0; text-transform: none; color: var(--ink-2) }
 
 /* ---- No boxes ---- */
-.sec, .cu-card, .cu-tile, .mhead, .mstrip, .card, .tile, .cu-rows__t, .cu-needs, .mlist, .cu-bar, .strip, .askbar, .fig {
+.sec, .cu-card, .cu-tile, .mhead, .mstrip, .card, .tile, .cu-rows__t, .cu-needs, .mlist, .cu-bar, .strip, .fig {
   border: 0; border-radius: 0; background: none; box-shadow: none;
 }
 .cu-card { padding: 0; gap: 16px }
@@ -184,49 +184,86 @@
 .dr__main .cmp { font-family: inherit; font-size: 11.5px; letter-spacing: 0; text-transform: none }
 .storepop { border-radius: 20px; overflow: hidden }
 
-/* ---- The ask pill ---- */
+/* ---- The ask bar: at rest, and the panel it opens into ---- */
 .askpill {
-  position: absolute; left: 50%; bottom: 20px; z-index: 30;
-  display: flex; align-items: center; gap: 12px; width: 372px; height: 60px; margin-left: -186px; padding: 0 20px 0 7px;
-  border: 1px solid var(--line); border-radius: 30px; background: var(--surface); box-shadow: 0 16px 36px -16px var(--scrim), 0 2px 6px -3px var(--scrim);
-  color: var(--ink-2); font: inherit; font-size: 16px; text-align: left; cursor: text;
-  transition: transform var(--ct-dur-spring) var(--ct-ease-spring), border-color var(--ct-dur-quick) var(--ct-ease), opacity var(--ct-dur-quick) var(--ct-ease);
+  position: absolute; left: 0; right: 0; bottom: 20px; z-index: 30;
+  display: flex; align-items: center; width: min(760px, calc(100% - 32px)); height: 60px; margin-inline: auto; padding-right: 8px;
+  border: 1px solid var(--line-strong); border-radius: 30px; background: var(--surface); box-shadow: 0 16px 36px -16px var(--scrim), 0 2px 6px -3px var(--scrim);
+  color: var(--ink-2);
+  transition: transform var(--ct-dur-spring) var(--ct-ease-spring), border-color var(--ct-dur-quick) var(--ct-ease);
 }
-.askpill__key { display: flex; align-items: center; width: 80px; height: 46px; padding-left: 14px; border: 1.5px solid var(--ct-ai); border-radius: 23px; background: var(--paper) }
+.askpill__main { flex: 1; display: flex; align-items: center; gap: 26px; height: 100%; min-width: 0; padding: 0 12px 0 20px; border: 0; border-radius: 30px; background: none; color: inherit; font: inherit; font-size: 17px; text-align: left; cursor: text }
 .askpill__ph { flex: 1 }
-.askpill kbd { font-family: inherit; font-size: 12.5px; color: var(--ink-3) }
+.askpill kbd { font-family: inherit; font-size: 12.5px; color: var(--ink-2) }
 @media (hover:hover){ .askpill:hover { border-color: var(--ct-ai); transform: translateY(-2px) } }
-.askpill:active { transform: scale(var(--ct-press)) }
-body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
+body:has(.askp[open]) .askpill { visibility: hidden }
 @media (max-width: 900px) { .askpill { display: none } }
 
-/* The panel grows up out of the pill: the box stays put at the bottom. */
-@media (min-width: 901px) {
-  .cmdkwrap { align-items: end; justify-items: center; padding: 40px 16px 20px 272px; background: var(--scrim) }
-  .cmdk { width: min(720px, 100%); max-height: min(620px, 100%); grid-template-rows: auto minmax(0, 1fr) auto auto; border: 1px solid var(--line); border-radius: 30px; transform-origin: 50% 100%; animation: open-ask var(--ct-dur-spring) var(--ct-ease-spring) both }
-  .cmdk__ctx { order: 0; border: 0; background: none }
-  .cmdk__mid { order: 1 }
-  .cmdk__foot { order: 2 }
-  .cmdk__in { order: 3 }
+/* One panel, grown up out of the bar. The page under it is not dimmed: the
+   question is about it (`ask-surface.tsx` says why this is not a modal). */
+.askp:not([open]) { display: none }
+.askp {
+  position: fixed; inset: auto 0 20px 256px; z-index: 35;
+  display: flex; flex-direction: column; width: min(760px, calc(100vw - 288px)); max-height: min(660px, calc(100dvh - 40px)); margin-inline: auto; padding: 0 20px 8px; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 30px; background: var(--surface); box-shadow: 0 34px 80px -34px var(--scrim), 0 2px 8px -4px var(--scrim);
+  transform-origin: 50% 100%; animation: askp-open var(--ct-dur-spring) var(--ct-ease-spring) both;
 }
-@keyframes open-ask { from { opacity: .4; transform: scale(.72, .5) } to { opacity: 1; transform: none } }
-.cmdk__in { height: 60px; margin: 6px; padding: 0 18px 0 16px; gap: 26px; border: 1.5px solid var(--ct-ai); border-radius: 30px; box-shadow: 0 0 0 4px var(--ct-ai-ring); background: var(--surface) }
-.cmdk__in input { font-size: 17px }
-.cmdk__row { width: calc(100% - 16px); margin-inline: 8px; padding: 11px 14px; border-radius: 14px }
-.cmdk__row.on { background: var(--sunk); color: var(--ink) }
-@media (hover:hover){ .cmdk__row.on:hover { background: var(--sunk) } }
-.cmdk__row.on svg, .cmdk__row.on .hint { color: var(--ink-2) }
-.cmdk__k, .cmdk__ctx, .cmdk__foot, .cmdk__row .hint { font-family: inherit; font-size: 12.5px; letter-spacing: 0; text-transform: none }
-.cmdk__k { padding: 14px 22px 6px }
-.cmdk__ctx { padding: 16px 22px 6px }
-.cmdk__foot { border: 0; background: none; padding: 6px 22px }
+@media (max-width: 900px) { .askp { left: 0; width: calc(100vw - 16px) } }
+@keyframes askp-open { from { opacity: .3; clip-path: inset(calc(100% - 60px) 0 0 round 30px) } to { opacity: 1; clip-path: inset(0 round 30px) } }
+.askp__head { flex: none; display: flex; align-items: center; margin-right: -12px; padding-top: 6px }
+.askp__head p { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 13.5px; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap }
+.askp__head p b { font-weight: 600; color: var(--ink) }
+.askp__mid { flex: 0 1 auto; min-height: 0; margin-inline: -20px; padding: 4px 20px 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.askp__open { display: grid; gap: 20px; padding-bottom: 8px }
+.askp .ath-tail { height: 0 }
+.askp__dock { position: relative; flex: none; margin: 0 -12px; padding: 8px 0 0; background: none }
+.askp :is(.ath-k), .askhome :is(.ath-k) { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none }
+.askp .ath-chip, .askhome .ath-chip { background: none }
 
-/* The Ask page's own box matches. */
-.ct-root:not(.ct-phone) .composer { padding: 8px 8px 8px 20px; border: 1.5px solid var(--ct-ai); border-radius: 30px; box-shadow: 0 0 0 5px var(--ct-ai-ring) }
+/* What the typed words could open, between the answer and the box. */
+.askm { flex: none; max-height: 336px; margin-inline: -12px; padding-top: 6px; overflow-y: auto; border-top: 1px solid var(--line) }
+.askm__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: var(--t-mid); text-align: left; cursor: pointer }
+.askm__row > svg { width: 16px; height: 16px; flex: none; color: var(--ink-2) }
+.askm__row > .cne-mark { margin-right: 12px }
+.askm__row b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap }
+.askm__row > span:last-child { flex: none; margin-left: auto; font-size: 13px; color: var(--ink-2) }
+.askm__row.is-on { background: var(--sunk) }
+@media (hover:hover){ .askm__row:hover { background: var(--sunk) } }
+.askm__note { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--ink-2) }
+
+/* A table in a phone answer: two lines a row. */
+.ath-rows { display: grid; min-width: 0 }
+.ath-rows__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-bottom: 8px }
+.ath-rows__h b { font-size: 18px; font-weight: 650 }
+.ath-rows__h span, .ath-rows__t > span { font-size: 13px; color: var(--ink-2) }
+.ath-rows__r { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
+.ath-rows__t { display: grid; gap: 2px; min-width: 0 }
+.ath-rows__t b { font-weight: 600; overflow-wrap: anywhere }
+.ath-rows__v { flex: none; font-weight: 600; font-variant-numeric: tabular-nums }
+.ath-rows__r.is-link .ath-rows__v::after { content: "›"; margin-left: 8px; color: var(--ink-2); font-weight: 400 }
+.ath-rows .ath-chip { justify-self: start; margin-top: 8px }
+.ath-pnote { margin: 12px 0 0; font-size: 13px; color: var(--ink-2) }
+
+/* The homepage's own box, with its answer opening under it. */
+.askhome { display: grid; gap: 14px; min-width: 0 }
+.askhome .ath-dock { position: relative; z-index: 3; margin: 0; padding: 0; background: none }
+.askhome .ath-dock .ath-vstage { top: calc(100% + 8px); bottom: auto }
+.askhome__ph { min-height: 44px }
+.askhome__ans { display: grid; gap: 0; max-width: 760px; padding-bottom: 10px; animation: ath-rise var(--ct-dur-rise) var(--ct-ease) both }
+.askhome__x { display: flex; justify-content: flex-end; height: 0 }
+.askhome__x .ath-chip { position: relative; z-index: 1; height: 44px }
+.askhome .ath-q { justify-self: start; max-width: calc(100% - 100px); padding: 10px 0; border-radius: 0; background: none; font-size: 17px; font-weight: 650 }
+.askhome .slash { top: calc(100% + 6px); bottom: auto; transform-origin: top left }
+@media (max-width: 900px) { .askhome { display: none } }
+
+/* Every ask box: the bar's, the homepage's and the Ask page's. */
+.ct-root:not(.ct-phone) .composer { align-items: center; padding: 7px 7px 7px 20px; border: 1.5px solid var(--ct-ai); border-radius: 30px; box-shadow: 0 0 0 5px var(--ct-ai-ring) }
+.ct-root:not(.ct-phone) .composer .csr { align-items: center; gap: 26px }
+.ct-root:not(.ct-phone) .composer :is(textarea, .ph) { font-size: 17px }
+.ct-root:not(.ct-phone) .composer .ath-mic { width: 44px; height: 44px }
+.ct-root:not(.ct-phone) .composer .ath-mic svg { width: 18px; height: 18px }
 .ct-root:not(.ct-phone) .sendbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--ct-ai); color: var(--ct-on-ai) }
 
-/* The big in-page ask box would be a second one beside the pill. */
-.ct-root:not(.ct-phone) .askbar__in { display: none }
 
 /* ---- Phone ---- */
 .ct-phone .pagehead > .phactions { min-width: 0; max-width: 100%; margin-left: 0 }
@@ -248,7 +285,7 @@ body:has(.cmdkwrap[open]) .askpill { opacity: 0 }
 :is(.mhead, .mstrip) .k { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none; color: var(--ink-2) }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail__pages, .cmdk { animation: none }
+  .rail__pages { animation: none }
 }
 
 /* ---- Left edges: padding the old boxes needed ---- */

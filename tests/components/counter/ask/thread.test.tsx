@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ThreadAnswer } from "@/components/counter/ask/thread-answer"
 import { AskThread, turnsFromStored, type ThreadTurn } from "@/components/counter/ask/thread"
-import { AskStart, PickUp } from "@/components/counter/ask/ask-start"
+import { AskStart, PickUp, forgetBrief } from "@/components/counter/ask/ask-start"
 import { PhoneComposer, ASK_SLOT_ID } from "@/components/counter/ask/phone-composer"
 import { groupPast } from "@/components/counter/ask/past-answers-body"
 import type { AskAnswer, AskState } from "@/lib/counter/ask-state"
@@ -293,6 +293,8 @@ describe("AskThread — older answers fold to one line", () => {
 })
 
 describe("AskStart — Right now, from GET /api/chat/brief", () => {
+  afterEach(() => forgetBrief())
+
   const brief = {
     asOf: "2026-12-20T20:00:00Z",
     items: [
@@ -371,7 +373,7 @@ describe("PhoneComposer — inside the bottom bar's slot", () => {
     document.body.appendChild(slot)
     const { container } = render(<PhoneComposer placeholder="Ask anything" onSubmit={() => {}} busy={false} onStop={() => {}} />)
     expect(container.querySelector(".ath-pcomp")).toBeNull()
-    expect(slot.querySelector(".ath-pcomp input")).toBeTruthy()
+    expect(slot.querySelector(".ath-pcomp textarea")).toBeTruthy()
   })
 
   it("moves into the slot when the slot arrives later, keeping the draft", async () => {
@@ -382,9 +384,9 @@ describe("PhoneComposer — inside the bottom bar's slot", () => {
     await act(async () => {
       document.body.appendChild(slot)
     })
-    await waitFor(() => expect(slot.querySelector("input")).toBeTruthy())
+    await waitFor(() => expect(slot.querySelector("textarea")).toBeTruthy())
     expect(container.querySelector(".ath-pcomp-fallback")).toBeNull()
-    expect((slot.querySelector("input") as HTMLInputElement).value).toBe("half a question")
+    expect((slot.querySelector("textarea") as HTMLTextAreaElement).value).toBe("half a question")
   })
 
   it("lifts the bar above the on-screen keyboard while the field has focus, and lets go after", () => {

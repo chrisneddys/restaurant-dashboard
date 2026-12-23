@@ -61,12 +61,12 @@ beforeEach(() => {
 describe("getCrewAndSchedule", () => {
   it("scopes by account, returns short names only, and splits open slots out", async () => {
     prisma.crewMember.findMany.mockResolvedValue([
-      { storeId: "s1", firstName: "Maicol", lastName: "Reyes", active: true, source: "HARRI", email: "x@y.z", pin: "1234" },
+      { id: "c1", storeId: "s1", firstName: "Maicol", lastName: "Reyes", active: true, source: "HARRI", email: "x@y.z", pin: "1234" },
     ])
     prisma.harriEmployee.findMany.mockResolvedValue([{ storeId: "s1", userId: 7, firstName: "Ana", lastName: "Lopez" }])
     prisma.harriShift.findMany.mockResolvedValue([
-      { storeId: "s1", date: d("2026-11-05"), startTime: new Date("2026-11-05T17:00:00Z"), endTime: new Date("2026-11-06T01:00:00Z"), minutes: 480, userId: 7, isVirtual: false, positionName: "Cook", positionCode: "CK" },
-      { storeId: "s1", date: d("2026-11-05"), startTime: new Date("2026-11-06T01:00:00Z"), endTime: new Date("2026-11-06T05:00:00Z"), minutes: 240, userId: null, isVirtual: true, positionName: null, positionCode: "CSH" },
+      { storeId: "s1", date: d("2026-11-05"), startTime: new Date("2026-11-05T09:00:00Z"), endTime: new Date("2026-11-05T17:00:00Z"), minutes: 480, userId: 7, isVirtual: false, positionName: "Cook", positionCode: "CK" },
+      { storeId: "s1", date: d("2026-11-05"), startTime: new Date("2026-11-05T17:00:00Z"), endTime: new Date("2026-11-05T21:00:00Z"), minutes: 240, userId: null, isVirtual: true, positionName: null, positionCode: "CSH" },
     ])
     prisma.harriShift.groupBy.mockResolvedValue([{ storeId: "s1", _max: { date: d("2026-11-05") } }])
 
@@ -75,11 +75,11 @@ describe("getCrewAndSchedule", () => {
     expect(prisma.harriShift.findMany.mock.calls[0][0].where.store).toEqual({ accountId: "acct-A" })
     expect(prisma.crewMember.findMany.mock.calls[0][0].where.store).toEqual({ accountId: "acct-A" })
     const s = out.stores[0]
-    expect(s.crew).toEqual([{ name: "Maicol R.", active: true, source: "HARRI" }])
+    expect(s.crew).toEqual([{ personId: "c1", name: "Maicol R.", active: true, source: "HARRI" }])
     expect(JSON.stringify(out)).not.toMatch(/x@y\.z|1234/)
     expect(s.scheduleSyncedThrough).toBe("2026-11-05")
     expect(s.days[0]).toMatchObject({ date: "2026-11-05", scheduledHours: 8 })
-    expect(s.days[0].shifts).toEqual([{ name: "Ana L.", position: "Cook", start: "9:00 AM", end: "5:00 PM", hours: 8 }])
+    expect(s.days[0].shifts).toEqual([{ personId: "harri-7", name: "Ana L.", position: "Cook", start: "9:00 AM", end: "5:00 PM", hours: 8 }])
     expect(s.days[0].openSlots).toEqual([{ position: "CSH", start: "5:00 PM", end: "9:00 PM", hours: 4 }])
     // Past the synced schedule: unknown, not nobody.
     expect(s.days[1]).toEqual({ date: "2026-11-06", scheduledHours: null, shifts: [], openSlots: [] })

@@ -63,6 +63,8 @@ describe("the Ask bundle boundary", () => {
     // their own bundles are where the SDK belongs.
     const allowed = [
       join(ASK_DIR, "ask-mount.tsx"),
+      // The homepage box: `ask-home.tsx` loads it with `next/dynamic`.
+      join(ASK_DIR, "ask-home-body.tsx"),
       join(SRC, "app/dashboard/(counter)/ask/counter-ask-client.tsx"),
       join(SRC, "app/(mobile)/m/(counter)/ask/counter-phone-ask-client.tsx"),
     ]

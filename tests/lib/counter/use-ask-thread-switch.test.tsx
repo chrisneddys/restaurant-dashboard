@@ -26,7 +26,7 @@ vi.mock("ai", () => ({
 }))
 vi.mock("@ai-sdk/react", () => {
   const chat = { messages: [], sendMessage: vi.fn(), setMessages: vi.fn(), status: "ready", error: undefined, stop: vi.fn() }
-  return { useChat: () => chat }
+  return { useChat: () => chat, Chat: class { status = "ready"; stop = vi.fn(); sendMessage = vi.fn() } }
 })
 
 import { useAskDeferred } from "@/lib/counter/use-ask-deferred"

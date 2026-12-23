@@ -84,6 +84,9 @@ describe("the Counter public surface", () => {
       // the Ask routes' first JavaScript.
       if (
         name === "ask-mount" ||
+        // Reached only by ask-mount; brings the rating action with it.
+        name === "ask-surface" ||
+        name === "ask-home-body" ||
         name === "thread-actions" ||
         name === "ask-show-body" ||
         name === "past-answers-body" ||

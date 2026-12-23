@@ -37,6 +37,17 @@ describe("checkSpokenNumbers", () => {
     expect(checkSpokenNumbers("On Dec 19, 2026 we sold 40.", "On December nineteenth, twenty twenty-six, we sold forty.")).toBe("ok")
   })
 
+  it("does not hold invoice numbers, dates and times to their digits", () => {
+    expect(checkSpokenNumbers("Vitco #396436-00 came to $952.71 on 2026-12-22 at 7:00 PM.", "Vitco number three nine six four three six came to nine hundred fifty-two dollars and seventy-one cents on December twenty-second at seven PM.")).toBe("ok")
+    expect(checkSpokenNumbers("Vitco #396436-00 came to $952.71.", "Vitco number three nine six came to nine hundred twenty-five dollars.")).toBe("mismatch")
+  })
+
+  it("takes prices said the short way", () => {
+    expect(checkSpokenNumbers("It costs $9.50.", "It costs nine fifty.")).toBe("ok")
+    expect(checkSpokenNumbers("It costs $0.85.", "It costs eighty-five cents.")).toBe("ok")
+    expect(checkSpokenNumbers("It costs $9.50.", "It costs nine fifteen.")).toBe("mismatch")
+  })
+
   it("mismatch when a number was changed, rounded or dropped", () => {
     expect(checkSpokenNumbers("Glendale sold $4,210.", "Glendale sold four thousand one hundred twenty dollars.")).toBe("mismatch")
     expect(checkSpokenNumbers("Sales were $2,140.50.", "Sales were about two thousand dollars.")).toBe("mismatch")

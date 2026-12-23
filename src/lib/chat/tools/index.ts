@@ -20,7 +20,9 @@ import {
 import {
   getInvoiceById,
   getInvoiceSpend,
+  getItemSpend,
   getTopInvoices,
+  listInvoices,
   searchInvoices,
   sumInvoiceLines,
 } from "./invoices"
@@ -72,6 +74,7 @@ import { fileReturn } from "./file-return"
 import { getLaborActuals } from "./labor"
 import { getCleaningChecks } from "./checks"
 import { getCrewAndSchedule } from "./crew"
+import { findRecord, getPerson } from "./people"
 import { getCountAndWaste } from "./count-waste"
 import { getWeatherAndEvents } from "./weather-events"
 import { getShopOrders } from "./shop"
@@ -115,10 +118,12 @@ export const chatTools = {
   listRecipesByIngredient,
   listIngredientGaps,
   // Invoices
+  listInvoices,
   searchInvoices,
   sumInvoiceLines,
   getTopInvoices,
   getInvoiceSpend,
+  getItemSpend,
   getInvoiceById,
   // Recipes
   searchRecipes,
@@ -158,6 +163,10 @@ export const chatTools = {
   getCleaningChecks,
   // Crew list and the published Harri schedule
   getCrewAndSchedule,
+  // One person: shifts, clock-ins, checks
+  getPerson,
+  // Any record by name or number
+  findRecord,
   // Count & waste report and the waste log
   getCountAndWaste,
   // Weather and nearby events (the forecasts' own signals)

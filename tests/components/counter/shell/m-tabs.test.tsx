@@ -50,14 +50,20 @@ describe("MTabs — the floating pill at rest", () => {
     expect(within(bar()).getByRole("link", { name: "Inventory" }).getAttribute("aria-current")).toBe("page")
   })
 
-  it("carries the window and store on every tab and on the key, and nothing else", () => {
+  it("carries the window and store on every tab, and the page too on the key", () => {
     at("/m/invoices", "range=d30&store=s_gl&q=beef")
     for (const a of within(bar()).getAllByRole("link")) {
+      if (a.getAttribute("aria-label") === "Ask CNE AI") continue
       expect(a.getAttribute("href")).toMatch(/\?range=d30&store=s_gl$/)
     }
     expect(within(bar()).getByRole("link", { name: "Ask CNE AI" }).getAttribute("href")).toBe(
-      "/m/ask?range=d30&store=s_gl",
+      `/m/ask?store=s_gl&range=d30&asked=${encodeURIComponent("/m/invoices?store=s_gl")}`,
     )
+  })
+
+  it("asks about yesterday from a page showing its default day", () => {
+    at("/m/pnl")
+    expect(within(bar()).getByRole("link", { name: "Ask CNE AI" }).getAttribute("href")).toContain("range=yesterday")
   })
 
   it("keeps an empty, inert answer slot, and the tabs live", () => {

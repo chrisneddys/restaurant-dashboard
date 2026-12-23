@@ -107,6 +107,7 @@ export function AskThread({
   onFork,
   onContinue,
   scopeNow,
+  inline = false,
 }: {
   turns: readonly ThreadTurn[]
   /** Questions typed while an answer streamed, not yet sent. */
@@ -122,6 +123,8 @@ export function AskThread({
   /** A stopped turn's "Continue" — the same question again. */
   onContinue: (q: string) => void
   scopeNow?: ThreadAnswerProps["scopeNow"]
+  /** Sits inside another page: no room held under the answer, and it never scrolls that page. */
+  inline?: boolean
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   const reduced = useReducedMotion()
@@ -142,9 +145,9 @@ export function AskThread({
   // A NEW QUESTION scrolls its own line to the top of the view, once — the
   // answer then grows downward under it without moving it.
   useEffect(() => {
-    if (count === 0) return
+    if (count === 0 || inline) return
     newest.current?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" })
-  }, [count, reduced])
+  }, [count, reduced, inline])
 
   const toggle = (id: string) =>
     setOpen((s) => {
@@ -190,7 +193,7 @@ export function AskThread({
           can sit at the top of the view and the answer grows into the space
           rather than pushing the page — and it stays after the answer
           settles (see `keepTail`). */}
-      {pendingTail || keepTail ? <div className="ath-tail" aria-hidden="true" /> : null}
+      {!inline && (pendingTail || keepTail) ? <div className="ath-tail" aria-hidden="true" /> : null}
     </div>
   )
 }
@@ -251,7 +254,8 @@ const TurnBody = memo(function TurnBody({
       {stopped ? (
         <div className="ath-ans">
           <p className="ath-say">
-            Stopped after {(stopped.durationMs / 1000).toFixed(1)} s. The question is kept.
+            {stopped.durationMs > 0 ? `Stopped after ${(stopped.durationMs / 1000).toFixed(1)} s.` : "You stopped this one."} The question
+            is kept.
           </p>
           <div className="ath-chips">
             <button type="button" className="ath-chip is-primary" onClick={() => onContinue(turn.question)}>

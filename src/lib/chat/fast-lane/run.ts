@@ -11,6 +11,7 @@ import { RETURN_DEPARTMENTS } from "@/lib/chat/departments"
 import { briefCheckList, checkBriefAnswer, BRIEF_TOOL } from "@/lib/chat/verify-numbers"
 import type { FiledReturn } from "@/lib/chat/return"
 import { BRIEF_PICTURE_IDS, type BriefPictureId, type BusinessBrief } from "@/lib/chat/brief/types"
+import { linksFor } from "@/lib/chat/links-for"
 import { FAST_LANE_INSTRUCTIONS } from "./prompt"
 
 /**
@@ -223,6 +224,21 @@ export function filedFromAnswer(a: Partial, showTool: string | null): Record<str
   }
 }
 
+/**
+ * The page behind every record the brief names, so a fast answer links the
+ * same way a looked-up one does. Single records first: the cap falls on days.
+ */
+function briefLinks(brief: BusinessBrief) {
+  const { invoices, inventory, priceMovers, topSellers, days } = brief.facts
+  return linksFor({
+    toolName: BRIEF_TOOL,
+    args: null,
+    result: [invoices, inventory, priceMovers, topSellers, days],
+    stores: brief.facts.stores,
+    today: brief.businessDay,
+  })
+}
+
 function asFiledReturn(filed: Record<string, unknown>): FiledReturn {
   return {
     verdict: String(filed.verdict ?? ""),
@@ -388,6 +404,7 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
         // the same list `checkBriefAnswer` uses here (see verify-numbers).
         check: briefCheckList(input.brief),
         ...(picture ? { present: picture } : {}),
+        links: briefLinks(input.brief),
       }
       filed = filedFromAnswer(last, showTool)
       const briefId = randomUUID()

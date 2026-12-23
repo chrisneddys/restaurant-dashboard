@@ -36,7 +36,7 @@ describe("Topbar", () => {
 
   it("the ask pill opens the ⌘K surface through the attribute every .askmini uses", () => {
     const { container } = render(<AskPill />)
-    const ask = container.querySelector(".askpill") as HTMLElement
+    const ask = container.querySelector(".askpill__main") as HTMLElement
     expect(ask.getAttribute("data-askabout")).toBe("")
     expect(ask.querySelector("kbd")?.textContent).toBe("⌘K")
   })

@@ -2,6 +2,10 @@ import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import { shortLabels } from "@/lib/counter/short-labels"
 import { weekDayLabel } from "@/lib/counter/week-window"
 import { platformLabel } from "@/lib/counter/channels"
+import { rowHref } from "@/lib/chat/links-for"
+import { shortStoreName } from "@/lib/checks/names"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { laDateOf } from "@/lib/dashboard-utils"
 import { money, count as countOf, pct } from "@/lib/counter/format"
 
 /**
@@ -74,7 +78,7 @@ export interface PresentTable {
   title: string
   columns: PresentColumn[]
   /** Cells are already formatted; the client sets them, it does not write them. */
-  rows: Array<{ key: string; cells: Record<string, string> }>
+  rows: Array<{ key: string; cells: Record<string, string>; /** The page of the record this row is. Desk address. */ href?: string }>
   /**
    * How many rows the cap dropped.
    *
@@ -123,6 +127,24 @@ function text(v: unknown): string {
 /** `"2026-08-29"` → `"Sat 29"`, and anything else through unchanged. */
 function dayAxis(iso: string): string {
   return weekDayLabel(iso)
+}
+
+/**
+ * `"2026-08-29"` → `"Sat, Aug 29"` for a table cell, with the year when it is
+ * not this one. Anything that is not a day passes through unchanged.
+ */
+function dayCell(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
+  if (!m) return iso
+  const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  if (Number.isNaN(at.getTime())) return iso
+  return at.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(laDateOf(new Date()).startsWith(m[1]) ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  })
 }
 
 /**
@@ -205,12 +227,14 @@ export function tableOf(
   source: readonly unknown[],
   cellsFor: (row: Record<string, unknown>) => Record<string, string> | null,
 ): PresentTable | null {
+  const today = laDateOf(new Date())
   const rows: PresentTable["rows"] = []
   for (const raw of source) {
     if (!isRecord(raw)) continue
     const cells = cellsFor(raw)
     if (!cells) continue
-    rows.push({ key: String(rows.length), cells })
+    const href = rowHref(raw, today)
+    rows.push({ key: String(rows.length), cells, ...(href ? { href } : {}) })
     if (rows.length === MAX_TABLE_ROWS) break
   }
   if (rows.length < 2) return null
@@ -241,6 +265,7 @@ export const SHOWABLE_TOOLS = [
   "getStoreBreakdown",
   "getTopMenuItems",
   "getCogsByItem",
+  "listInvoices",
   "getTopInvoices",
   "getInvoiceSpend",
   "getPnlSummary",
@@ -346,7 +371,7 @@ const BUILDERS = {
     const rows = asRows(result)
     return barsOf(
       "Net sales by store",
-      rows.map((r) => text(r.storeName)),
+      rows.map((r) => shortStoreName(text(r.storeName))),
       rows.map((r) => num(r.net)),
       "money",
     )
@@ -391,6 +416,46 @@ const BUILDERS = {
     )
   },
 
+  listInvoices(args, result) {
+    if (!isRecord(result)) return null
+    const invoices = Array.isArray(result.invoices) ? result.invoices.filter(isRecord) : []
+    // One invoice asked for with its lines: the lines are the picture.
+    const items = invoices.length === 1 && Array.isArray(invoices[0].items) ? invoices[0].items : null
+    if (items) {
+      return tableOf(
+        `On ${text(invoices[0].vendor)} ${text(invoices[0].invoiceNumber)}`.trim(),
+        [
+          { key: "item", label: "Item" },
+          { key: "qty", label: "Qty", numeric: true },
+          { key: "total", label: "Total", numeric: true },
+        ],
+        items,
+        (r) => ({
+          item: text(r.product),
+          qty: `${num(r.quantity).toLocaleString("en-US")}${text(r.unit) ? ` ${text(r.unit)}` : ""}`,
+          total: money(num(r.total), { cents: true }),
+        }),
+      )
+    }
+    const dated = isRecord(args) && isRecord(args.dateRange)
+    return tableOf(
+      dated ? "Invoices" : "Newest invoices",
+      [
+        { key: "vendor", label: "Vendor" },
+        { key: "store", label: "Store" },
+        { key: "date", label: "Date" },
+        { key: "amount", label: "Total", numeric: true },
+      ],
+      invoices,
+      (r) => ({
+        vendor: normalizeVendorName(text(r.vendor)),
+        store: shortStoreName(text(r.store)) || "No store",
+        date: dayCell(text(r.date)) || "No date",
+        amount: money(num(r.totalAmount), { cents: true }),
+      }),
+    )
+  },
+
   getTopInvoices(_args, result) {
     const rows = asRows(result)
     return tableOf(
@@ -402,8 +467,8 @@ const BUILDERS = {
       ],
       rows,
       (r) => ({
-        vendor: text(r.vendor),
-        date: text(r.date) || "—",
+        vendor: normalizeVendorName(text(r.vendor)),
+        date: dayCell(text(r.date)) || "—",
         amount: money(num(r.totalAmount)),
       }),
     )
@@ -574,26 +639,29 @@ const BUILDERS = {
 
   getInventoryStatus(_args, result) {
     if (!isRecord(result)) return null
-    const rows = Array.isArray(result.rows) ? result.rows.filter(isRecord) : []
+    const stores = Array.isArray(result.stores) ? result.stores.filter(isRecord) : []
+    const several = stores.length > 1
+    const rows = stores.flatMap((s) =>
+      (Array.isArray(s.items) ? s.items.filter(isRecord) : []).map((r) => ({ ...r, storeName: s.storeName })),
+    )
     return tableOf(
       "Inventory",
       [
-        { key: "ingredient", label: "Ingredient" },
-        { key: "onHand", label: "On hand", numeric: true },
-        { key: "cover", label: "Days cover", numeric: true },
+        { key: "item", label: "Item" },
+        ...(several ? [{ key: "store", label: "Store" }] : []),
+        { key: "onHand", label: "Last count" },
         { key: "status", label: "Status" },
+        { key: "order", label: "Order" },
       ],
       rows,
-      (r) => {
-        const cover = numOrNull(r.daysOfCover)
-        return {
-          ingredient: text(r.ingredientName),
-          onHand: `${num(r.onHand).toFixed(1)} ${text(r.recipeUnit)}`.trim(),
-          // A null cover is "we cannot say", not zero days left.
-          cover: cover === null ? "—" : cover.toFixed(1),
-          status: text(r.status),
-        }
-      },
+      (r) => ({
+        item: text(r.item),
+        ...(several ? { store: shortStoreName(text(r.storeName)) } : {}),
+        // An item nobody counted is unknown, not zero.
+        onHand: text(r.counted) || text(r.amount) || "Not counted",
+        status: text(r.state),
+        order: text(r.order) || "—",
+      }),
     )
   },
 
@@ -614,7 +682,7 @@ const BUILDERS = {
       sorted,
       (r) => ({
         item: text(r.itemName),
-        gap: `${dayAxis(text(r.gapStart))} – ${dayAxis(text(r.gapEnd))}`,
+        gap: `${dayCell(text(r.gapStart))} – ${dayCell(text(r.gapEnd))}`,
         days: countOf(num(r.gapDays)),
         lost: money(num(r.estimatedLostRevenue)),
       }),
@@ -706,7 +774,7 @@ const BUILDERS = {
       (r) => {
         const body = text(r.reviewText)
         return {
-          date: dayAxis(text(r.reviewedAt)),
+          date: dayCell(text(r.reviewedAt)),
           rating: countOf(num(r.rating)),
           platform: platformLabel(text(r.platform)),
           // A rating with no words is a rating with no words; say so rather
@@ -732,8 +800,8 @@ const BUILDERS = {
       (r) => ({
         severity: text(r.severity),
         title: text(r.title),
-        store: text(r.storeName),
-        date: dayAxis(text(r.occurredOn)),
+        store: shortStoreName(text(r.storeName)),
+        date: dayCell(text(r.occurredOn)),
       }),
     )
   },
@@ -754,7 +822,7 @@ const BUILDERS = {
       ],
       rows,
       (r) => ({
-        store: text(r.storeName),
+        store: shortStoreName(text(r.storeName)),
         target: text(r.target),
         // WAPE is a fraction, so `pct` scales it. The baseline sits beside it
         // because the number alone means nothing: 12% is good against a 20%

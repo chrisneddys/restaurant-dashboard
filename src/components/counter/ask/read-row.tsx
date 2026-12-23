@@ -43,73 +43,6 @@ function clockOf(iso: string | null): string | null {
   return Number.isFinite(d.getTime()) ? threadClock(d) : null
 }
 
-export function ReadRow({ read }: { read: ToolRead[] }) {
-  if (read.length === 0) return null
-  const newest = Math.max(
-    ...read.map((r) => (r.asOf ? new Date(r.asOf).getTime() : 0)),
-  )
-  return (
-    <div className="srcs" role="list" aria-label="Sources this answer read">
-      <span className="src rk">Read</span>
-      {read.map((r) => {
-        const clock = clockOf(r.asOf)
-        const at = r.asOf ? new Date(r.asOf).getTime() : null
-        const behind = at !== null && newest - at > STALE_BEHIND_MS
-        return (
-          <span
-            className="src v"
-            role="listitem"
-            key={r.tool}
-            title="Answered from a curated loader, not free-form SQL"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 8.5l3 3 7-7" />
-            </svg>
-            <b>{labelFor(r.tool).short}</b>
-            {clock ? (
-              behind ? (
-                <span className="stale" title="Older than the rest of this answer — it moves at the next sync">
-                  <i />
-                  as of {clock}
-                </span>
-              ) : (
-                <span>as of {clock}</span>
-              )
-            ) : null}
-          </span>
-        )
-      })}
-    </div>
-  )
-}
-
-export function HowIGotHere({ read, meta }: { read: ToolRead[]; meta: AskTurnMeta | null }) {
-  const [open, setOpen] = useState(false)
-  if (read.length === 0) return null
-  return (
-    <div className="drill">
-      <button
-        type="button"
-        className="drill__t"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="car">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 3l5 5-5 5" />
-          </svg>
-        </span>
-        How I got here
-      </button>
-      <div className={`ldrawer${open ? " is-open" : ""}`}>
-        <div>
-          <HowIGotHereList read={read} meta={meta} />
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /**
  * The same calls as `HowIGotHere`, always open — for a container that is
  * itself the disclosure (the thread's "Sources and steps").
@@ -123,16 +56,12 @@ export function HowIGotHereList({ read, meta }: { read: ToolRead[]; meta: AskTur
         const clock = clockOf(r.asOf)
         return (
           <p key={r.tool}>
-            <code>{r.tool}</code>
-            {r.params ? <> ({r.params})</> : null} — {label.done}
-            {clock ? <>, synced {clock}</> : <>, no sync stamp</>}.
+            {label.done}
+            {r.params ? `: ${r.params}` : ""}. {clock ? `Updated ${clock}.` : ""}
           </p>
         )
       })}
-      <p>
-        <b>Verified</b> means every figure above came from one of these calls, none from the model.
-        {meta?.cached ? " This turn replayed an answer the same calls produced earlier; nothing was re-read." : null}
-      </p>
+      {meta?.cached ? <p>Answered earlier today from the same data; nothing was read again.</p> : null}
     </div>
   )
 }
@@ -150,10 +79,10 @@ export function CacheTag({ meta, onFresh }: { meta: AskTurnMeta | null; onFresh?
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 1.5L3.5 9h4l-.5 5.5L12.5 7h-4z" />
       </svg>
-      {clock ? `From the ${clock} run · no model` : "Answered earlier · no model"}
+      {clock ? `Answered with the ${clock} data` : "Answered earlier"}
       {onFresh ? (
         <button type="button" onClick={onFresh}>
-          Re-ask fresh
+          Ask again
         </button>
       ) : null}
     </div>

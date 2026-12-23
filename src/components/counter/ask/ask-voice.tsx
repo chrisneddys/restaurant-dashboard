@@ -32,6 +32,8 @@ export interface AskVoiceProps {
    * the question goes to `onUtterance`.
    */
   onBargeIn?: (question: string) => void
+  /** "Stop" or "cancel" said while an answer is being worked out. */
+  onStop?: () => void
   /** Coarse state for the page (the mark talks while `speaking`). */
   onState?: (state: VoiceState) => void
   /** The newest answer, as it streams. */
@@ -39,6 +41,8 @@ export interface AskVoiceProps {
   /** Phone: the transcript floats above the bottom bar. Desk: above the dock. */
   stage: "phone" | "desk"
   disabled?: boolean
+  /** Changes to this start listening, for a mic button that lives elsewhere. 0 does nothing. */
+  startKey?: number
 }
 
 const Body = dynamic(() => import("./ask-voice-body").then((m) => m.AskVoiceBody), {

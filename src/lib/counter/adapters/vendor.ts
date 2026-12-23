@@ -175,6 +175,8 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
       accountId,
       ...(storeIds.length > 0 ? { storeId: { in: storeIds } } : {}),
       invoiceDate: { gte: startDate, lte: endDate },
+      // A refused or duplicate copy is not money spent (the Vendors list's rule).
+      status: { not: "REJECTED" },
     },
     select: {
       id: true,
@@ -281,7 +283,7 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
     FROM "InvoiceLineItem" li
     JOIN "Invoice" i ON i.id = li."invoiceId"
     JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
-    WHERE i."accountId" = ${accountId} AND li."unitPrice" > 0
+    WHERE i."accountId" = ${accountId} AND i.status <> 'REJECTED' AND li."unitPrice" > 0
     GROUP BY 1, 2, 3`
 
   // Keyed on the identity key for the same reason `mine` is, with the display

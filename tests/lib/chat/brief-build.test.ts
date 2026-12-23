@@ -4,7 +4,18 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoice: {
       count: vi.fn(async () => 3),
-      findMany: vi.fn(async () => [{ vendorName: "Sysco", invoiceNumber: "N1", totalAmount: 812.5 }]),
+      // Two reads: the ones in review (no store), and each store's newest.
+      findMany: vi.fn(async (q: { where: { storeId?: { in: string[] } } }) => {
+        const store = q.where.storeId?.in[0]
+        const one = (id: string, vendorName: string, day: string, totalAmount: number) => ({
+          id, vendorName, invoiceNumber: `N-${id}`, invoiceDate: new Date(`${day}T00:00:00Z`), emailReceivedAt: null,
+          createdAt: new Date(`${day}T20:00:00Z`), totalAmount, isReturn: false, status: "MATCHED", store: null,
+          _count: { lineItems: 1 }, lineItems: [{ productName: "HOUSE SAUCE", quantity: 1, unit: "CS", extendedPrice: totalAmount }],
+        })
+        if (!store) return [{ vendorName: "Sysco", invoiceNumber: "N1", totalAmount: 812.5 }]
+        if (store === "s1") return []
+        return [one("a", "Vitco", "2026-12-16", 952.71), one("b", "Premier", "2026-12-16", 583.5), one("c", "Sysco", "2026-12-15", 827.45)]
+      }),
     },
   },
 }))
@@ -27,7 +38,7 @@ vi.mock("@/lib/chat/tools/menu", () => ({ getTopMenuItems: { execute: (...a: unk
 const invExecute = vi.fn()
 // The brief reads inventory BY ACCOUNT (no session), so a background rebuild
 // matches a foreground one: `(accountId, args)`.
-vi.mock("@/lib/chat/tools/inventory", () => ({ getInventoryStatusForAccount: (...a: unknown[]) => invExecute(...a) }))
+vi.mock("@/lib/chat/tools/inventory", () => ({ loadInventoryStatus: (...a: unknown[]) => invExecute(...a) }))
 vi.mock("@/lib/chat/tools/checks", () => ({
   getCleaningChecks: {
     execute: vi.fn(async () => ({
@@ -143,15 +154,18 @@ function windowsResult(args: { from: string; to: string; windows: Array<{ key: s
 beforeEach(() => {
   vi.clearAllMocks()
   pnlExecute.mockImplementation(async (_ctx: unknown, args: Parameters<typeof windowsResult>[0]) => windowsResult(args))
-  invExecute.mockImplementation(async (_accountId: string, { storeId }: { storeId: string }) => ({
-    storeId,
-    storeName: storeId === "s1" ? "Hollywood" : "Glendale",
-    asOf: NOW.toISOString(),
-    totalIngredients: 40,
-    reorderNow: storeId === "s1" ? 2 : 0,
-    reorderSoon: 3,
-    rows: storeId === "s1" ? [{ ingredientName: "buns", status: "reorder_now" }] : [],
-  }))
+  invExecute.mockImplementation(async (_accountId: string, stores: Array<{ id: string; name: string }>) =>
+    stores.map((s) => ({
+      storeId: s.id,
+      storeName: s.name,
+      // Glendale has never been counted: unknown, not zero.
+      lastCount: s.id === "s1" ? { day: "Sun, Dec 13", ago: "3 days ago" } : null,
+      toOrderNow: s.id === "s1" ? 1 : null,
+      toOrderSoon: s.id === "s1" ? 3 : null,
+      items: s.id === "s1" ? [{ itemId: "buns", item: "Buns", state: "Order today", order: "2 cases", vendor: "Sysco" }] : [],
+      moreItems: 0,
+    })),
+  )
 })
 
 describe("briefCalendar", () => {
@@ -173,6 +187,21 @@ describe("briefCalendar", () => {
 })
 
 describe("buildBusinessBrief", () => {
+  it("names each store's newest invoices, today's included, and an answer from them checks out", async () => {
+    pnlExecute.mockImplementation(async (_c: unknown, a: Parameters<typeof windowsResult>[0]) => windowsResult(a))
+    invExecute.mockResolvedValue([])
+    const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "t", asOf: null })
+    expect(brief.text).toContain("Hollywood: no invoices on record.")
+    expect(brief.text).toContain("- Vitco #N-a, Wed Dec 16, $952.71; mostly HOUSE SAUCE")
+    expect(brief.text).toContain("2 invoices are dated Wed Dec 16, together $1,536.21.")
+    const filed = {
+      verdict: "Glendale's latest invoices are two from today.", department: "Costs", scope: "Glendale",
+      figures: [{ value: "$952.71", label: "Vitco" }, { value: "$583.50", label: "Premier" }], followUps: [], show: [],
+    }
+    expect(checkBriefAnswer(brief, filed as never, "Together they come to $1,536.21. Before them, Sysco at $827.45.").unchecked).toEqual([])
+    expect(checkBriefAnswer(brief, filed as never, "Together they come to $1,999.99.").unchecked).toEqual(["$1,999.99"])
+  })
+
   it("loads the P&L ONCE and reads every window off that load, as its own period", async () => {
     const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "s", asOf: "2026-12-17T19:00:00.000Z" })
     expect(pnlExecute).toHaveBeenCalledTimes(1)
@@ -212,8 +241,11 @@ describe("buildBusinessBrief", () => {
 
   it("scopes every other section to the account and survives a failing one", async () => {
     const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "s", asOf: null })
-    expect(invExecute).toHaveBeenCalledTimes(2)
-    for (const call of invExecute.mock.calls) expect(call[0]).toBe("acct-A")
+    // One read for every store, by account.
+    expect(invExecute).toHaveBeenCalledTimes(1)
+    expect(invExecute.mock.calls[0][0]).toBe("acct-A")
+    expect(brief.text).toContain("Hollywood (counted Sun, Dec 13): 1 to order now, 3 soon. To order now: Buns (Order today, order 2 cases from Sysco)")
+    expect(brief.text).toContain("Glendale: not counted yet")
     expect(brief.unavailable).toEqual(["crew schedule"])
     expect(brief.text).toContain("NOT IN THIS BRIEF (failed to load, needMore for these): crew schedule.")
     expect(brief.facts.priceMovers.map((m) => m.name)).toEqual(["ground beef"])

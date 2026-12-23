@@ -66,7 +66,7 @@ describe("tool routing tables", () => {
   it("every registered tool is reachable from at least one page, or is always on", () => {
     // A tool in the registry and in no group can only ever be called on a turn
     // that established no department at all — which is a tool nobody routed to.
-    const ALWAYS = new Set(["fileReturn", "listStores", "describeSchema", "queryData"])
+    const ALWAYS = new Set(["fileReturn", "listStores", "describeSchema", "queryData", "findRecord"])
     const grouped = new Set(Object.values(TOOL_GROUPS).flat())
     const orphans = Object.keys(chatTools).filter(
       (n) => !grouped.has(n as never) && !ALWAYS.has(n),
@@ -116,6 +116,8 @@ describe("freshness stamps", () => {
       getWeatherAndEvents: "weather forecasts are rewritten for days ahead, so no one stamp holds",
       getShopOrders: "read live from the website's API, never cached",
       getStoreSettings: "owner-edited settings, no sync",
+      findRecord: "a search over records, no figures",
+      getPerson: "schedule, clock-ins and checks, each on its own sync; its page prints no one stamp either",
       queryData: "ad hoc rows across many tables, so no one sync stamps it",
     }
     const unstamped = Object.keys(chatTools).filter(

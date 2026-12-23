@@ -94,7 +94,7 @@ function queryVendorBasketWeeks(input: {
     SELECT DATE_TRUNC('week', i."invoiceDate")::date AS wk, i."vendorName" AS vendor,
            (PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY li."unitPrice"))::float AS px
     FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-    WHERE i."accountId" = ${input.accountId} AND li."unitPrice" > 0
+    WHERE i."accountId" = ${input.accountId} AND i.status <> 'REJECTED' AND li."unitPrice" > 0
       AND i."invoiceDate" >= DATE_TRUNC('week', ${input.today}::date) - MAKE_INTERVAL(weeks => ${BASKET_WEEKS - 1})
     GROUP BY 1, 2 ORDER BY 1`
 }

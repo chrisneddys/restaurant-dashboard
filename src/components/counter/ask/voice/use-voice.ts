@@ -25,15 +25,17 @@ const serverSnapshot = () => SERVER_SNAPSHOT
  * answer's stream should still call `speakEnd()`. Without `onBargeIn` the
  * question goes to `onUtterance`.
  */
-export function useVoice(opts: { onUtterance(text: string): void; onBargeIn?(question: string): void }): VoiceApi {
+export function useVoice(opts: { onUtterance(text: string): void; onBargeIn?(question: string): void; onStop?(): void }): VoiceApi {
   const [engine] = useState(() => new VoiceEngine(browserDeps()))
   const snap = useSyncExternalStore(engine.subscribe, engine.getSnapshot, serverSnapshot)
 
   const onUtterance = useEffectEvent((text: string) => opts.onUtterance(text))
   const onBargeIn = useEffectEvent((q: string) => (opts.onBargeIn ? opts.onBargeIn(q) : opts.onUtterance(q)))
 
+  const onStop = useEffectEvent(() => opts.onStop?.())
+
   useEffect(() => {
-    engine.setEvents({ utterance: (t) => onUtterance(t), bargeIn: (q) => onBargeIn(q) })
+    engine.setEvents({ utterance: (t) => onUtterance(t), bargeIn: (q) => onBargeIn(q), stop: () => onStop() })
     return () => {
       engine.setEvents(null)
       engine.stop()

@@ -7,12 +7,12 @@ import { CneMark } from "../brand/cne-mark"
 import {
   activePhoneTab,
   isPhoneAskPath,
-  PHONE_ASK_HREF,
   PHONE_HOME_HREF,
   PHONE_TABS,
   type PhoneTab,
 } from "@/lib/counter/phone-tabs"
 import { scopeQuery } from "@/lib/counter/url-state"
+import { ASK_PHONE_ROUTE, askAddress, askHref } from "@/lib/counter/ask-context"
 
 /**
  * `.mtabs` — the phone's bottom bar: a floating pill with four tabs and the
@@ -75,6 +75,10 @@ export function MTabs() {
   const active = activePhoneTab(pathname.replace(/^\/dashboard(?=\/|$)/, "/m"))
   const qs = scopeQuery(new URLSearchParams(search))
   const withScope = (href: string) => (qs ? `${href}?${qs}` : href)
+  // Ask opens knowing the page it came from, its store, its dates and the
+  // record on it, so "what was on this one?" has something to point at.
+  const leaving = new URLSearchParams(search)
+  const toAsk = askHref({ question: "", params: leaving, origin: askAddress(pathname, leaving), route: ASK_PHONE_ROUTE })
   const here = search ? `${pathname}?${search}` : pathname
 
   // Remember the page under Ask, so closing Ask goes back to it.
@@ -123,11 +127,17 @@ export function MTabs() {
         <IntentLink
           className="mtabs__key"
           warm={!asking}
-          href={asking ? withScope(PHONE_HOME_HREF) : withScope(PHONE_ASK_HREF)}
+          href={asking ? withScope(PHONE_HOME_HREF) : toAsk}
           aria-label={asking ? "Close CNE AI" : "Ask CNE AI"}
           onClick={asking ? closeAsk : undefined}
         >
-          <CneMark height={24} />
+          {asking ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          ) : (
+            <CneMark height={24} />
+          )}
         </IntentLink>
         {/* The Ask page portals its field, mic and send button in here. */}
         <div id="m-ask-slot" className="mtabs__slot" inert={!asking} />

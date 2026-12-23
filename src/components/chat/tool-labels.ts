@@ -94,6 +94,16 @@ export const TOOL_LABELS: Record<
     done: "Read the crew and schedule",
     short: "crew schedule",
   },
+  getPerson: {
+    running: "Reading this person's shifts and checks",
+    done: "Read their shifts and checks",
+    short: "person",
+  },
+  findRecord: {
+    running: "Searching the dashboard",
+    done: "Searched the dashboard",
+    short: "search",
+  },
   getCountAndWaste: {
     running: "Reading the count and waste report",
     done: "Read the count and waste report",
@@ -110,9 +120,9 @@ export const TOOL_LABELS: Record<
     short: "shop",
   },
   queryData: {
-    running: "Looking up the rows",
-    done: "Looked up the rows",
-    short: "raw lookup",
+    running: "Searching your records",
+    done: "Searched your records",
+    short: "your records",
   },
   getStoreSettings: {
     running: "Reading store settings",
@@ -299,6 +309,11 @@ export const TOOL_LABELS: Record<
     done: "Totalled invoice lines",
     short: "invoice lines",
   },
+  listInvoices: {
+    running: "Reading your newest invoices",
+    done: "Read your invoices",
+    short: "your invoices",
+  },
   getTopInvoices: {
     running: "Ranking invoices by amount",
     done: "Read top invoices",
@@ -308,6 +323,11 @@ export const TOOL_LABELS: Record<
     running: "Reading total invoice spend",
     done: "Read invoice spend",
     short: "invoice spend",
+  },
+  getItemSpend: {
+    running: "Adding up what you spent on it",
+    done: "Added up what you spent on it",
+    short: "invoice lines",
   },
   getInvoiceById: {
     running: "Pulling the invoice",

@@ -38,16 +38,29 @@ export interface Brief {
 
 type BriefLoad = { items: BriefItem[] | null; done: boolean }
 
+/** Opening the bar twice in two minutes shows the same rows at once instead of asking again. */
+const BRIEF_KEEP_MS = 2 * 60_000
+let lastBrief: { url: string; items: BriefItem[]; at: number } | null = null
+function recent(url: string): BriefLoad | null {
+  return lastBrief && lastBrief.url === url && Date.now() - lastBrief.at < BRIEF_KEEP_MS ? { items: lastBrief.items, done: true } : null
+}
+/** Test hook. */
+export function forgetBrief(): void {
+  lastBrief = null
+}
+
 /** Fetches the brief once per mount. Exported for the tests. */
 export function useBrief(url = "/api/chat/brief"): BriefLoad {
-  const [load, setLoad] = useState<BriefLoad>({ items: null, done: false })
+  const [load, setLoad] = useState<BriefLoad>(() => recent(url) ?? { items: null, done: false })
   useEffect(() => {
+    if (recent(url)) return
     const ac = new AbortController()
     fetch(url, { signal: ac.signal, headers: { accept: "application/json" } })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
         const body = (await res.json()) as Partial<Brief>
         const items = Array.isArray(body.items) ? body.items.filter(isItem) : []
+        lastBrief = { url, items, at: Date.now() }
         setLoad({ items, done: true })
       })
       .catch(() => {
@@ -107,6 +120,9 @@ function RightNowFetched({ onAsk }: { onAsk: (question: string) => void }) {
   return <RightNow items={brief.done ? (brief.items ?? []) : null} onAsk={onAsk} />
 }
 
+/** The same rows under their own heading, for the bottom bar. */
+export const AskStartRows = RightNowFetched
+
 /** Three placeholder rows of the rows' own height, so nothing moves when they land. */
 export function RightNowHold() {
   return <RightNow items={null} />
@@ -139,7 +155,7 @@ function RightNow({
   if (rows !== null && rows.length === 0) return null
   return (
     <section className="ath-block" aria-label="Right now" aria-busy={rows === null ? true : undefined}>
-      <p className="ath-k">Right now · tap to ask about it</p>
+      <p className="ath-k">Right now, all stores · tap to ask about it</p>
       <div className="ath-now">
         {rows === null
           ? [0, 1, 2].map((i) => (

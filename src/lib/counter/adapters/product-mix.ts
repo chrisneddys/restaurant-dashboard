@@ -1,3 +1,4 @@
+import { menuItemHref } from "@/lib/counter/links"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedWindows } from "@/lib/counter/window-batch"
@@ -435,10 +436,7 @@ function tableOf(d: MixData): MixTable {
   return {
     rows: built.map((r) => ({
       key: r.name,
-      href: `/dashboard/menu/catalog/${r.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")}`,
+      href: menuItemHref(r.name),
       cells: {
         item: r.name,
         share: pct(r.share, { scaled: true }),

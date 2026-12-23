@@ -13,6 +13,7 @@ import { CneMark } from "@/components/counter/brand/cne-mark"
  */
 export function AskHead({
   title,
+  scope,
   talking = false,
   onSearch,
   onBack,
@@ -21,6 +22,8 @@ export function AskHead({
 }: {
   /** A text title in place of the mark — "Past answers". */
   title?: string
+  /** What a question will be asked about: "Glendale · Yesterday". */
+  scope?: string
   talking?: boolean
   /** Opens Past answers. Absent on the desk, where they are always shown. */
   onSearch?: () => void
@@ -40,6 +43,7 @@ export function AskHead({
           <CneMark height={28} ai motion={talking ? "talk" : "none"} />
         </span>
       )}
+      {scope ? <span className="ath-head__s">{scope}</span> : null}
       <span className="ath-head__x">
         {children}
         {onBack ? (

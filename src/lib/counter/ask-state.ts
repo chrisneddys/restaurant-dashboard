@@ -28,7 +28,8 @@ import {
   type ShownPresentation,
 } from "@/lib/chat/return"
 import type { AskTurnScope } from "./ask-context"
-import type { AskTurnMeta } from "./ask-meta"
+import type { AnswerLink } from "@/lib/chat/links-for"
+import { FAILED_SENTENCE, unfinishedFrom, type AskTurnMeta } from "./ask-meta"
 
 /**
  * ONE question's lifecycle, for the ⌘K palette.
@@ -85,6 +86,8 @@ export interface AskAnswer {
    * nothing to draw, and that is the common case rather than a degraded one.
    */
   shown: ShownPresentation[]
+  /** The page of every record the look-ups returned (`links-for.ts`). Absent on turns stored before 2026-12-23. */
+  links?: AnswerLink[]
   /**
    * The store and window THIS turn was answered under — not the ones the
    * surface is set to now.
@@ -119,6 +122,8 @@ export interface AskAnswer {
    * as "Not checked". Absent or empty when everything matched.
    */
   unchecked?: string[]
+  /** The answer ended early: the stream dropped, or the model hit its length limit. */
+  cut?: boolean
 }
 
 /**
@@ -190,6 +195,7 @@ export type AskState =
       filed?: FiledReturn | null
       read?: ToolRead[]
       shown?: ShownPresentation[]
+      links?: AnswerLink[]
     }
   | { status: "answered"; answer: AskAnswer }
   | { status: "failed"; question: string; message: string }
@@ -223,7 +229,7 @@ const FILE_RETURN_TOOL = "fileReturn"
 export {
   type ToolRead,
 } from "./tool-read"
-import { formatToolParams, asOfFromOutput, type ToolRead } from "./tool-read"
+import { formatToolParams, asOfFromOutput, pageFromOutput, type ToolRead } from "./tool-read"
 
 /**
  * The Read row for a finished turn.
@@ -248,6 +254,7 @@ export function toolReadsFrom(parts: readonly ReturnPart[]): ToolRead[] {
       tool: name,
       params: formatToolParams(p.input),
       asOf: asOfFromOutput(p.output),
+      ...pageFromOutput(p.output),
     })
   }
   return out
@@ -362,6 +369,7 @@ export function askDraft(state: AskState): AskAnswer | null {
     body: state.text ?? "",
     read: state.read ?? [],
     shown: state.shown ?? [],
+    links: state.links ?? [],
     scope: null,
     form: returnForm(filed),
     meta: null,
@@ -456,6 +464,7 @@ export function restoredAskState(turn: {
   read: ToolRead[]
   /** Rebuilt from the same `ToolCall.result` rows the Read row came from. */
   shown: ShownPresentation[]
+  links?: AnswerLink[]
   /** Recovered from the scope sentence stored at the head of the question. */
   scope: AskTurnScope | null
   filed: FiledReturn | null
@@ -463,14 +472,23 @@ export function restoredAskState(turn: {
   /** Amounts the answer check could not match, worked out by the adapter from the stored tool rows. */
   unchecked?: string[]
 }): AskState {
+  const { text, ended } = unfinishedFrom(turn.text)
+  // Nothing was written before it ended: say how it ended, never "answered".
+  if (ended && !turn.filed && !text) {
+    return ended === "stopped"
+      ? { status: "stopped", question: turn.question, steps: [], durationMs: 0 }
+      : { status: "failed", question: turn.question, message: FAILED_SENTENCE }
+  }
   return {
     status: "answered",
     answer: {
       question: turn.question,
       filed: turn.filed,
-      body: splitProvenance(turn.text).body.trim(),
+      body: splitProvenance(text).body.trim(),
+      ...(ended ? { cut: true } : {}),
       read: turn.read,
       shown: turn.shown,
+      links: turn.links ?? [],
       scope: turn.scope,
       form: turn.filed ? returnForm(turn.filed) : "empty",
       meta: turn.meta,

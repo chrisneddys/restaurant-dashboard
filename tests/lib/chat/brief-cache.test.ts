@@ -139,7 +139,7 @@ describe("business brief cache", () => {
     const r = await getBusinessBrief("acct-A", { now: NOW })
     expect(r.state).toBe("fresh")
     expect(buildBusinessBrief).toHaveBeenCalledTimes(1)
-    expect(redis.get).toHaveBeenCalledWith("chat-brief:v2:acct-A")
+    expect(redis.get).toHaveBeenCalledWith("chat-brief:v4:acct-A")
   })
 })
 

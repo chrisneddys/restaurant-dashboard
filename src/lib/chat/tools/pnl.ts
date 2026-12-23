@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { ymdUTC as ymd } from "@/lib/date-utils"
+import { businessDay } from "@/lib/counter/business-date"
 import {
   bucketSummariesByPeriod,
   buildPeriods,
@@ -72,7 +73,7 @@ const params = z
       .optional()
       .default(false)
       .describe(
-        "When true, also compute the prior-equivalent window (same span, immediately before) and return pp/dollar deltas.",
+        "When true, also compute the period to compare with (the same weekdays a week earlier for a week or less, else the span right before) and return pp/dollar deltas. Today is left out of the comparison while it is still trading.",
       ),
   })
   .strict()
@@ -172,6 +173,10 @@ export interface PnlSummaryResult {
   channelMix: PnlChannelCell[]
   perStore?: PnlStoreBlock[]
   previousPeriod?: {
+    /** The period compared with, and the last day the current side was read through. */
+    from: string
+    to: string
+    comparedThrough: string
     totals: PnlTotals
     deltas: {
       grossSalesDollars: number
@@ -795,6 +800,33 @@ export async function getPnlWindows(
   }
 }
 
+const DAY_MS = 86_400_000
+
+/**
+ * The two spans `comparePrevious` sets side by side, or null when the range is
+ * today alone (nothing complete to compare).
+ *
+ * A week or less goes back exactly seven days, so weekdays line up: Friday to
+ * Sunday is compared with the last Friday to Sunday, not with Tuesday to
+ * Thursday. A longer span is compared with the one right before it. Today is
+ * left out of both sides while it is still trading.
+ */
+export function comparisonSpan(
+  from: Date,
+  to: Date,
+  today: string,
+): { current: { from: Date; to: Date }; prior: { from: Date; to: Date } } | null {
+  const todayAt = new Date(`${today}T00:00:00.000Z`).getTime()
+  const end = Math.min(to.getTime(), todayAt - (to.getTime() >= todayAt ? DAY_MS : 0))
+  if (end < from.getTime()) return null
+  const days = Math.round((end - from.getTime()) / DAY_MS) + 1
+  const back = (days <= 7 ? 7 : days) * DAY_MS
+  return {
+    current: { from, to: new Date(end) },
+    prior: { from: new Date(from.getTime() - back), to: new Date(end - back) },
+  }
+}
+
 export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
   name: "getPnlSummary",
   description:
@@ -817,30 +849,43 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
     const periodsOut: PnlPeriodCell[] = periodCells(periods)
 
     let previousPeriod: PnlSummaryResult["previousPeriod"]
+    const compareNotes: string[] = []
     if (args.comparePrevious && periods.length > 0) {
-      const span = to.getTime() - from.getTime()
-      const priorTo = new Date(from.getTime() - 86_400_000) // day before `from`
-      const priorFrom = new Date(priorTo.getTime() - span)
-      const prior = await computeWindow({
-        ctx,
-        stores,
-        from: priorFrom,
-        to: priorTo,
-        granularity,
-      })
-      const cur = result.totals
-      const prev = prior.result.totals
-      previousPeriod = {
-        totals: prev,
-        deltas: {
-          grossSalesDollars: cur.grossSales - prev.grossSales,
-          cogsPp: cur.cogsPct - prev.cogsPct,
-          laborPp: cur.laborPct - prev.laborPct,
-          marginPp: cur.netMarginPct - prev.netMarginPct,
-          bottomLineDollars: cur.bottomLine - prev.bottomLine,
-          orderCountDelta: cur.orderCount - prev.orderCount,
-          avgTicketDelta: cur.avgTicket - prev.avgTicket,
-        },
+      const w = comparisonSpan(from, to, businessDay(new Date()))
+      if (!w) {
+        compareNotes.push(
+          "Today is still trading, so it is not compared with a full day. Use compareSales for today against the same hours of another day.",
+        )
+      } else {
+        const [prior, current] = await Promise.all([
+          computeWindow({ ctx, stores, from: w.prior.from, to: w.prior.to, granularity }),
+          // Today is left out of both sides, so the current side is its own read.
+          w.current.to.getTime() === to.getTime()
+            ? null
+            : computeWindow({ ctx, stores, from: w.current.from, to: w.current.to, granularity }),
+        ])
+        const cur = (current ?? { result }).result.totals
+        const prev = prior.result.totals
+        previousPeriod = {
+          from: ymd(w.prior.from),
+          to: ymd(w.prior.to),
+          comparedThrough: ymd(w.current.to),
+          totals: prev,
+          deltas: {
+            grossSalesDollars: cur.grossSales - prev.grossSales,
+            cogsPp: cur.cogsPct - prev.cogsPct,
+            laborPp: cur.laborPct - prev.laborPct,
+            marginPp: cur.netMarginPct - prev.netMarginPct,
+            bottomLineDollars: cur.bottomLine - prev.bottomLine,
+            orderCountDelta: cur.orderCount - prev.orderCount,
+            avgTicketDelta: cur.avgTicket - prev.avgTicket,
+          },
+        }
+        if (current) {
+          compareNotes.push(
+            `The change against the period before stops at ${ymd(w.current.to)}: today is still trading. The totals above include today so far.`,
+          )
+        }
       }
     }
 
@@ -858,7 +903,7 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
       channelMix: result.channelMix,
       perStore: stores.length > 1 ? result.perStore : undefined,
       previousPeriod,
-      caveats: result.caveats,
+      caveats: [...result.caveats, ...compareNotes],
     }
   },
 }

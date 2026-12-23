@@ -361,6 +361,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         // The account boundary reaches a line through its invoice.
         invoice: {
           accountId,
+          status: { not: "REJECTED" },
           invoiceDate: { gte: since, lte: day },
           ...(storeIds ? { storeId: { in: storeIds } } : {}),
         },

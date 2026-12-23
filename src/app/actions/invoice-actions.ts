@@ -11,6 +11,7 @@ import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import type { InvoiceKpis } from "@/types/invoice"
 import { logger } from "@/lib/logger"
 import { tieOut } from "@/lib/invoice-charges"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 function isoToStartOfDay(iso: string): Date {
   return new Date(`${iso}T00:00:00`)
@@ -43,7 +44,8 @@ export async function getInvoiceSummary(options?: {
     async () => {
   const { storeId, days, startDate, endDate } = options ?? {}
 
-  const where: any = { accountId }
+  // Refused and duplicate copies are not bills.
+  const where: any = { accountId, status: { not: "REJECTED" } }
   if (storeId) where.storeId = storeId
   if (startDate && endDate) {
     where.invoiceDate = {
@@ -220,6 +222,8 @@ export async function setInvoiceIsReturn(
   }
 
   await bustTags(["invoices", `account:${accountId}`])
+  // The chat answers "latest invoice" from its brief: rebuild it now.
+  refreshBriefsAfterSync({ accountId })
   return { ok: true }
 }
 
@@ -254,18 +258,11 @@ export async function setInvoiceIsReturn(
  *
  * ## What still counts
  *
- * REJECTED invoices are NOT excluded from spend arithmetic here, because no
- * spend query in this codebase filters on `status` today — they filter on
- * `isReturn` and on date. Making rejection subtract money is a separate
- * change with its own reconciliation, and quietly doing half of it inside a
- * status write is how a total starts disagreeing with itself. An owner who
- * wants a bad invoice out of the numbers marks it a return; rejection records
- * the judgement and takes it off the queue.
- *
- * The one exception is the usage comparison: `src/lib/counter/purchases.ts`
- * (Product usage, Inventory's "delivered") leaves REJECTED invoices out of
- * what was bought, because setting a disowned document against what the
- * recipes used reports a gap the owner has already explained.
+ * REJECTED invoices are left out of spend: Vendors, a vendor's own page,
+ * Operations and the AI's invoice look-ups all read `status: { not:
+ * "REJECTED" }` (2026-12-23), and `src/lib/counter/purchases.ts` leaves them
+ * out of what was bought. A rejected copy is usually a duplicate, so counting
+ * it reported the same delivery twice. A new spend query needs the same filter.
  */
 export async function setInvoiceReviewDecision(
   invoiceId: string,
@@ -293,6 +290,8 @@ export async function setInvoiceReviewDecision(
   })
 
   await bustTags(["invoices", `account:${accountId}`])
+  // The chat answers "latest invoice" from its brief: rebuild it now.
+  refreshBriefsAfterSync({ accountId })
   return { ok: true, status: updated.status }
 }
 
@@ -353,5 +352,7 @@ export async function setInvoiceStore(
   if (moved.count === 0) return { ok: false, reason: "not-in-review" }
 
   await bustTags(["invoices", `account:${accountId}`])
+  // The chat answers "latest invoice" from its brief: rebuild it now.
+  refreshBriefsAfterSync({ accountId })
   return { ok: true, storeId: store.id }
 }

@@ -107,6 +107,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
         JOIN "Invoice" i ON i.id = li."invoiceId"
        WHERE li."canonicalIngredientId" IN (${Prisma.join(ids)})
          AND i."accountId" = ${ctx.accountId}
+         AND i.status <> 'REJECTED'
        ORDER BY li."canonicalIngredientId", i."invoiceDate" DESC
     `)
     const lastById = new Map(lastLines.map((l) => [l.canonicalIngredientId, l]))
@@ -241,7 +242,7 @@ export const getIngredientPrice: ChatTool<typeof byIdParams, IngredientPriceResu
     const recent = await ctx.prisma.invoiceLineItem.findMany({
       where: {
         canonicalIngredientId: c.id,
-        invoice: { accountId: ctx.accountId },
+        invoice: { accountId: ctx.accountId, status: { not: "REJECTED" } },
       },
       orderBy: { invoice: { invoiceDate: "desc" } },
       take: 3,
@@ -332,6 +333,7 @@ export const getIngredientPriceHistory: ChatTool<typeof historyParams, Ingredien
         canonicalIngredientId: c.id,
         invoice: {
           accountId: ctx.accountId,
+          status: { not: "REJECTED" },
           invoiceDate: { gte: since },
         },
       },
@@ -439,6 +441,7 @@ export const compareVendorPrices: ChatTool<typeof compareParams, CompareVendorPr
         ],
         invoice: {
           accountId: ctx.accountId,
+          status: { not: "REJECTED" },
           invoiceDate: { gte: since },
         },
       },

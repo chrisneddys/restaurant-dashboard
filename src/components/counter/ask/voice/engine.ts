@@ -120,6 +120,8 @@ export interface VoiceEvents {
   utterance(text: string): void
   /** The owner asked `question` over the answer being read: stop it, ask this first. */
   bargeIn(question: string): void
+  /** "Stop" said while nothing was being read: give up on the answer being worked out. */
+  stop?(): void
 }
 
 /** Everything the engine needs from the browser. Tests pass fakes. */
@@ -713,6 +715,8 @@ export class VoiceEngine {
         this.setNote(VOICE_NOTES.stopped)
       } else if (heldHere) {
         this.resume()
+      } else {
+        this.events?.stop?.()
       }
       return
     }

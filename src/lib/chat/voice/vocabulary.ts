@@ -1,8 +1,11 @@
 import "server-only"
+import { shortStoreName } from "@/lib/checks/names"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 
 /**
  * The names the owner is likely to say, so recognition spells them the way
- * the data does: the account's store names and its best-selling menu items.
+ * the data does: the account's store names, its vendors and its best-selling
+ * menu items.
  *
  * Scoped by `accountId` at every query (the tenancy boundary — see
  * `src/lib/auth-scope.ts`): stores by `accountId`, menu items through
@@ -21,6 +24,9 @@ export interface VocabularyDb {
       select: { name: true }
     }): Promise<{ name: string }[]>
   }
+  invoice: {
+    groupBy(args: unknown): Promise<unknown>
+  }
   otterMenuItem: {
     groupBy(args: unknown): Promise<unknown>
   }
@@ -28,6 +34,8 @@ export interface VocabularyDb {
 
 const TTL_MS = 10 * 60_000
 const TOP_ITEMS = 40
+const TOP_VENDORS = 15
+const VENDOR_LOOKBACK_DAYS = 120
 const LOOKBACK_DAYS = 30
 const cache = new Map<string, { at: number; words: string[] }>()
 
@@ -41,10 +49,19 @@ export async function loadVoiceVocabulary(db: VocabularyDb, accountId: string): 
     return empty
   }
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000)
-  const [stores, items] = await Promise.all([
+  const [stores, vendors, items] = await Promise.all([
     db.store
       .findMany({ where: { accountId, isActive: true }, select: { name: true } })
       .catch(fail([] as { name: string }[])),
+    (
+      db.invoice.groupBy({
+        by: ["vendorName"],
+        where: { accountId, invoiceDate: { gte: new Date(Date.now() - VENDOR_LOOKBACK_DAYS * 86_400_000) } },
+        _count: { _all: true },
+        orderBy: { _count: { vendorName: "desc" } },
+        take: TOP_VENDORS,
+      }) as Promise<{ vendorName: string }[]>
+    ).catch(fail([] as { vendorName: string }[])),
     (
       db.otterMenuItem.groupBy({
         by: ["itemName"],
@@ -56,7 +73,14 @@ export async function loadVoiceVocabulary(db: VocabularyDb, accountId: string): 
     ).catch(fail([] as { itemName: string }[])),
   ])
 
-  const words = [...stores.map((s) => s.name), ...items.map((i) => i.itemName)]
+  // "Glendale", as it is said, not "Chris N Eddys - Glendale".
+  const words = [
+    ...new Set([
+      ...stores.map((s) => shortStoreName(s.name)),
+      ...vendors.map((v) => normalizeVendorName(v.vendorName)),
+      ...items.map((i) => i.itemName),
+    ]),
+  ]
   // A failed read is not remembered: the next start tries again.
   if (!failed) cache.set(accountId, { at: Date.now(), words })
   return words

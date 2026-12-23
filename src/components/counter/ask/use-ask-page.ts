@@ -22,12 +22,12 @@ import {
 import type { AskFeedback } from "@/lib/counter/ask-feedback"
 import type { AskThread as StoredThread } from "@/lib/counter/adapters/ask"
 import { describeAskContext, type AskEffort } from "@/lib/counter/ask-context"
-import { askAnswer, askPending, askTurnsFor, type AskTurnView } from "@/lib/counter/ask-state"
+import { askPending, askTurnsFor, type AskTurnView } from "@/lib/counter/ask-state"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { useAskDeferred } from "@/lib/counter/use-ask-deferred"
-import { streamingText, streamingVerdict } from "./thread-answer"
 import { turnsFromStored, useSettledTurns, type ThreadTurn } from "./thread"
-import type { AskSpeech } from "./ask-voice"
+import { useAskQueue } from "./use-ask-queue"
+import { speechOf } from "./use-ask-thread"
 
 /**
  * EVERYTHING THE TWO ASK PAGES DECIDE, ONCE.
@@ -157,7 +157,6 @@ export function useAskPage({
 
   /* ---- send, or queue behind the answer in flight ------------------------ */
   const busy = askPending(state)
-  const [waiting, setWaiting] = useState<string[]>([])
   const sendNow = useCallback(
     (q: string, fresh = false) => {
       const e = effortRef.current
@@ -165,66 +164,8 @@ export function useAskPage({
     },
     [follow],
   )
-  const busyRef = useRef(busy)
-  useLayoutEffect(() => {
-    busyRef.current = busy
-  })
-  const submit = useCallback(
-    (q: string) => {
-      const t = q.trim()
-      if (!t) return
-      if (busyRef.current) setWaiting((w) => [...w, t])
-      else sendNow(t)
-    },
-    [sendNow],
-  )
   const fresh = useCallback((q: string) => sendNow(q, true), [sendNow])
-  /*
-   * Stop means stop: the answer in flight AND the questions queued behind it.
-   * Otherwise the next waiting question went out the moment Stop was pressed.
-   */
-  const stopAll = useCallback(() => {
-    setWaiting([])
-    stop()
-  }, [stop])
-  /*
-   * A question spoken over the answer goes FIRST: the answer stops, anything
-   * typed and still waiting is dropped, and this is sent the moment the stop
-   * settles (through the same outbox as any waiting question).
-   */
-  const interrupt = useCallback(
-    (q: string) => {
-      const t = q.trim()
-      if (!t) return
-      if (!busyRef.current) {
-        sendNow(t)
-        return
-      }
-      setWaiting([t])
-      stop()
-    },
-    [sendNow, stop],
-  )
-  /*
-   * The moment the answer in flight settles, the next waiting question moves
-   * to the outbox (decided during render, from the change in `busy`), and the
-   * effect below sends it. Each outbox entry is sent exactly once.
-   */
-  const [outbox, setOutbox] = useState<{ q: string; n: number } | null>(null)
-  const [wasBusy, setWasBusy] = useState(busy)
-  if (wasBusy !== busy) {
-    setWasBusy(busy)
-    if (!busy && waiting.length > 0) {
-      setWaiting(waiting.slice(1))
-      setOutbox({ q: waiting[0], n: (outbox?.n ?? 0) + 1 })
-    }
-  }
-  const sentRef = useRef(0)
-  useEffect(() => {
-    if (!outbox || sentRef.current === outbox.n) return
-    sentRef.current = outbox.n
-    sendNow(outbox.q)
-  }, [outbox, sendNow])
+  const { waiting, submit, stopAll, interrupt, clear: clearWaiting } = useAskQueue({ busy, sendNow, stop })
 
   /* ---- the stored half of a thread, frozen when it is opened -------------
    * Decided once per thread id: a thread opened from history shows all of its
@@ -263,11 +204,11 @@ export function useAskPage({
     next.delete("c")
     next.delete("cq")
     reset()
-    setWaiting([])
+    clearWaiting()
     frozenRef.current = null
     askedRef.current = null
     go(next)
-  }, [params, go, reset])
+  }, [params, go, reset, clearWaiting])
 
   /* ---- history search, debounced into ?cq= ------------------------------- */
   const urlQuery = params.get("cq") ?? ""
@@ -327,16 +268,7 @@ export function useAskPage({
   /* ---- voice ------------------------------------------------------------- */
   const [voiceState, setVoiceState] = useState<VoiceState>("off")
   const newest = live.at(-1) ?? null
-  const speech = useMemo<AskSpeech | null>(() => {
-    if (!newest || askedAt === null) return null
-    const answer = askAnswer(newest.state)
-    return {
-      id: `${askedAt}:${newest.id}`,
-      verdict: streamingVerdict(newest.state),
-      prose: answer ? answer.body : streamingText(newest.state),
-      done: !askPending(newest.state),
-    }
-  }, [newest, askedAt])
+  const speech = useMemo(() => speechOf(newest, askedAt), [newest, askedAt])
 
   /*
    * The thread named in the address is not the one the server last sent, so
@@ -345,7 +277,13 @@ export function useAskPage({
    */
   const opening = urlConversationId !== serverConversationId
 
-  const scopeNow = useMemo(() => ({ store: context.store, range: context.range }), [context.store, context.range])
+  // The dates are compared only when the reader picked some: a thread reopened
+  // from Past answers has none in its address, and was never "asked again".
+  const pickedDates = ["range", "from"].some((k) => new URLSearchParams(shownParams).has(k))
+  const scopeNow = useMemo(
+    () => ({ store: context.store, range: pickedDates ? context.range : null }),
+    [context.store, context.range, pickedDates],
+  )
 
   return {
     params,

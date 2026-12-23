@@ -1,64 +1,63 @@
 /**
- * The Ask brief reads inventory with no signed-in session (it is rebuilt in
- * the background after a sync), so it goes through the account-scoped read.
- * That read must refuse a store from another account before it queries
- * anything else, and filter its account-owned reads by the account it was
- * given — the tenancy boundary is `accountId`, never the session it lacks.
+ * What the chat says about stock is what the Inventory page says: the page's
+ * own lines, by account (the Ask brief is rebuilt with no signed-in session).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
-const storeFind = vi.fn()
-const ingredientFind = vi.fn()
-const leadFind = vi.fn()
-const linesFind = vi.fn()
-const modelFind = vi.fn()
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    store: { findUnique: (...a: unknown[]) => storeFind(...a) },
-    canonicalIngredient: { findMany: (...a: unknown[]) => ingredientFind(...a) },
-    vendorLeadTime: { findMany: (...a: unknown[]) => leadFind(...a) },
-    invoiceLineItem: { findMany: (...a: unknown[]) => linesFind(...a) },
-    ingredientModelState: { findMany: (...a: unknown[]) => modelFind(...a) },
-  },
-}))
-const getSession = vi.fn()
-vi.mock("@/lib/auth-scope", () => ({ getSession: () => getSession() }))
-const loadCtx = vi.fn()
-vi.mock("@/lib/inventory/store-inventory-context", () => ({
-  loadStoreInventoryContext: (...a: unknown[]) => loadCtx(...a),
-  runningOnHandFromContext: () => ({ onHand: 0, baseAt: null, partial: false }),
-  dailyDepletionRateFromContext: () => ({ ratePerDay: 0, windowDays: 0 }),
-}))
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+const loadLines = vi.fn()
+vi.mock("@/lib/counter/adapters/inventory-shelf", () => ({ loadStoresLines: (...a: unknown[]) => loadLines(...a) }))
 vi.mock("@/app/actions/inventory/coverage-health-actions", () => ({ getInventoryCoverageHealth: vi.fn() }))
 
-const { getInventoryStatusForAccount } = await import("@/lib/chat/tools/inventory")
+const { loadInventoryStatus } = await import("@/lib/chat/tools/inventory")
+
+const line = (ingredientId: string, name: string, state: string, more: object = {}) => ({
+  ingredientId, name, state, stateText: state === "out" ? "Out" : state === "order_now" ? "Order today" : "Fine",
+  typed: "2 cases", amount: "40 lb", order: null, when: null, runsOut: null, daysLeft: null, vendor: "Sysco", from: null, note: null, ...more,
+})
+const STORES = [{ id: "s1", name: "Hollywood" }, { id: "s2", name: "Glendale" }]
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  ingredientFind.mockResolvedValue([])
-  leadFind.mockResolvedValue([])
-  linesFind.mockResolvedValue([])
-  modelFind.mockResolvedValue([])
-  loadCtx.mockResolvedValue({})
+  loadLines.mockReset().mockResolvedValue([
+    {
+      lines: [
+        line("beef", "Beef", "ok", { daysLeft: 6 }),
+        line("beef", "Beef", "order_now", { order: "3 cases" }),
+        line("buns", "Buns", "order_soon", { when: "Order by Thu, Dec 24" }),
+        line("fry", "Fries", "ok"),
+      ],
+      lastCount: { day: "Sun, Dec 20", ago: "2 days ago" },
+      toOrder: 1,
+    },
+    { lines: [line("beef", "Beef", "not_counted", { typed: null, amount: null })], lastCount: null, toOrder: null },
+  ])
 })
 
-describe("getInventoryStatusForAccount", () => {
-  it("refuses a store on another account and reads nothing else", async () => {
-    storeFind.mockResolvedValue({ id: "s9", name: "Elsewhere", accountId: "acct-B" })
-    const r = await getInventoryStatusForAccount("acct-A", { storeId: "s9" })
-    expect(r).toEqual({ ok: false, error: "store_not_in_account" })
-    expect(ingredientFind).not.toHaveBeenCalled()
-    expect(loadCtx).not.toHaveBeenCalled()
+describe("loadInventoryStatus", () => {
+  it("reads every store in one load, by the account it was given", async () => {
+    await loadInventoryStatus("acct-A", STORES)
+    expect(loadLines).toHaveBeenCalledTimes(1)
+    expect(loadLines.mock.calls[0].slice(0, 2)).toEqual(["acct-A", ["s1", "s2"]])
   })
 
-  it("reads the account's own store by the account it was given, with no session", async () => {
-    storeFind.mockResolvedValue({ id: "s1", name: "Hollywood", accountId: "acct-A" })
-    const r = await getInventoryStatusForAccount("acct-A", { storeId: "s1", limit: 5 })
-    expect(r).toMatchObject({ storeId: "s1", storeName: "Hollywood", reorderNow: 0, rows: [] })
-    expect(getSession).not.toHaveBeenCalled()
-    expect(ingredientFind.mock.calls[0][0]).toMatchObject({ where: { accountId: "acct-A" } })
-    expect(leadFind.mock.calls[0][0]).toMatchObject({ where: { accountId: "acct-A" } })
-    expect(loadCtx.mock.calls[0][0]).toMatchObject({ storeId: "s1", accountId: "acct-A" })
+  it("lists an item counted at two stops once, by its worst line, and keeps the page's words and count", async () => {
+    const [h] = await loadInventoryStatus("acct-A", STORES)
+    expect(h.items.map((i) => [i.item, i.state, i.order])).toEqual([
+      ["Beef", "Order today", "3 cases"],
+      ["Buns", "Order by Thu, Dec 24", null],
+      ["Fries", "Fine", null],
+    ])
+    expect(h).toMatchObject({ toOrderNow: 1, toOrderSoon: 1, lastCount: { day: "Sun, Dec 20" } })
+  })
+
+  it("says nothing about a store nobody counted, and never zero", async () => {
+    const [, g] = await loadInventoryStatus("acct-A", STORES)
+    expect(g).toMatchObject({ toOrderNow: null, toOrderSoon: null, lastCount: null })
+  })
+
+  it("finds one thing by a plain word, plural or not", async () => {
+    const [h] = await loadInventoryStatus("acct-A", STORES, { item: "bun" })
+    expect(h.items.map((i) => i.item)).toEqual(["Buns"])
   })
 })

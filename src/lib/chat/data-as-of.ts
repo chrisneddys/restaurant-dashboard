@@ -90,13 +90,15 @@ const SOURCE_TABLES: Record<AsOfSource, SourceTable | readonly SourceTable[]> = 
  * Absent on purpose: `listStores`, `describeSchema`, `fileReturn` (structure
  * and presentation, no figures), `simulatePriceChange` and
  * `getMenuItemElasticity` (a model over data already stamped by its inputs),
- * and the menu/recipe/ingredient catalogue tools, which are edited by hand
+ * `findRecord` (a search, no figures), `getPerson` (three sources with three
+ * clocks; its page says the same), and the menu/recipe/ingredient catalogue tools, which are edited by hand
  * rather than synced and so have no refresh moment to report.
  */
 export const TOOL_AS_OF: Partial<Record<ChatToolName, AsOfSource | readonly AsOfSource[]>> = {
   // Sales — the daily rollup, except the hour-of-day view.
   getDailySales: "otterDaily",
-  compareSales: "otterDaily",
+  // A period that includes today is read by the hour.
+  compareSales: ["otterDaily", "otterHourly"],
   getPlatformBreakdown: "otterDaily",
   getStoreBreakdown: "otterDaily",
   // Fees come from the order rows priced at the store's rates, the same
@@ -109,10 +111,12 @@ export const TOOL_AS_OF: Partial<Record<ChatToolName, AsOfSource | readonly AsOf
   getOrderItemFrequency: "otterOrders",
   getRefunds: "otterOrders",
   // Invoices and anything priced off them.
+  listInvoices: "invoices",
   searchInvoices: "invoices",
   sumInvoiceLines: "invoices",
   getTopInvoices: "invoices",
   getInvoiceSpend: "invoices",
+  getItemSpend: "invoices",
   getInvoiceById: "invoices",
   getIngredientPrices: "invoices",
   getIngredientPrice: "invoices",

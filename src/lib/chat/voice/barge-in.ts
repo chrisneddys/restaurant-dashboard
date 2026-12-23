@@ -144,6 +144,11 @@ const STOP_COMMANDS = new Set([
   "enough",
   "thats enough",
   "hold on",
+  "cancel",
+  "cancel that",
+  "never mind",
+  "nevermind",
+  "forget it",
 ])
 
 /** Lower-case words without punctuation; "$4,210" stays one token ("4210"). */

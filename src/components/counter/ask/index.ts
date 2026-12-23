@@ -28,24 +28,12 @@
  * from exactly one of the two barrels, so a new file cannot end up reachable
  * only by a deep path.
  */
-export { AskSurface } from "./ask-surface"
-export { AskBar } from "./ask-bar"
+export { AskHome } from "./ask-home"
+export { AskOpening } from "./ask-opening"
+export { AskMatches } from "./ask-matches"
 export { AskSheet } from "./ask-sheet"
-export { AskAnswerPane, AskAnswerBody } from "./ask-answer"
 export { AskComposer } from "./ask-composer"
-export { Stopped } from "./stopped"
 export { TurnFoot } from "./turn-foot"
-/*
- * The reading log an answer shows while it is worked out.
- *
- * HERE RATHER THAN IN `surface/`, and that placement is load-bearing: it
- * imports `TOOL_LABELS`, ~300 lines of label data, and the main barrel is
- * imported by ~100 files. Exported from there it put that map into all 42
- * Counter routes and pushed two phone routes back over budget — the same
- * defect, one size down, that splitting this entry point out fixed in the
- * first place. It belongs with the Ask code, which already loads the labels.
- */
-export { Thinking } from "./thinking"
 /*
  * The chart-and-table half of an answer.
  *
@@ -58,8 +46,7 @@ export { Thinking } from "./thinking"
  * exempts it by name with this reason.
  */
 export { AskShow } from "./ask-show"
-/* The second pass (2026-09-07): the Read row and its drawer, the cache tag. */
-export { ReadRow, HowIGotHere, CacheTag } from "./read-row"
+export { CacheTag } from "./read-row"
 /*
  * ChrisnEddys AI, "A · Thread" (owner-approved 2026-12-20): the screens both
  * Ask pages draw. The morning brief and the `.convs` rail they replace are
@@ -71,7 +58,8 @@ export { ReadRow, HowIGotHere, CacheTag } from "./read-row"
  * deliberately not exported, for `ask-show-body`'s reason below.
  */
 export { AskHead } from "./ask-head"
-export { AskStart, PickUp, RightNowHold, RightNowRows } from "./ask-start"
+export { AskStart, AskStartRows, PickUp, RightNowHold, RightNowRows } from "./ask-start"
+export { AnswerText, OpenRecords, SourceChips } from "./answer-text"
 export { AskThread, ThreadHold } from "./thread"
 export { ThreadAnswer, ThreadThinking } from "./thread-answer"
 export { PastAnswers, preloadPastAnswers } from "./past-answers"
@@ -99,7 +87,7 @@ export {
  * It calls `renameAskThread`/`deleteAskThread` in
  * `@/lib/counter/actions/conversation`, a `"use server"` module whose graph
  * runs through `@/lib/auth` to `@/lib/prisma`. This barrel is imported by the
- * two OVERVIEW clients as well as the two Ask ones — they take `AskBar` and
+ * two OVERVIEW clients as well as the two Ask ones — they take `AskHome` and
  * `AskSheet` from it — and an overview page has no business carrying a
  * reference to Prisma-backed actions it never calls. It is not theoretical:
  * exporting it here failed `tests/app/counter-overview.test.tsx` and its phone

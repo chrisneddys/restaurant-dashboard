@@ -24,7 +24,7 @@ vi.mock("@/lib/chat/prisma-chat", () => ({
   chatPrisma: { conversation: { findUnique: vi.fn(async () => ({ title: "t" })) } },
 }))
 vi.mock("@/lib/chat/tools", () => ({ chatTools: {} }))
-vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [] }))
+vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [], groupsNamedIn: () => [] }))
 vi.mock("@/lib/chat/tool-group-classifier", () => ({ classifyToolGroups: vi.fn(async () => null) }))
 vi.mock("@/lib/chat/data-as-of", () => ({
   asOfForTool: vi.fn(async () => null),
@@ -104,7 +104,7 @@ describe("POST /api/chat — unfinished turns", () => {
     await settle()
 
     expect(body).not.toContain("An error occurred.")
-    expect(body).toContain("This answer failed before it finished")
+    expect(body).toContain("The answer didn't come back. Ask again.")
     expect(res.headers.get("x-chat-turn-id")).toBeTruthy()
 
     const turn = (chatTurnCreate.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data

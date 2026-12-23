@@ -31,9 +31,7 @@ import {
   type SwitchableStore,
   type SyncState,
 } from "@/components/counter"
-import {
-  AskBar,
-} from "@/components/counter/ask"
+import { AskHome } from "@/components/counter/ask"
 import { PageTabs } from "@/components/counter/ui"
 import { OverviewHero, OverviewNeeds, OverviewStatuses, OverviewStores } from "./overview-plain-ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
@@ -386,6 +384,17 @@ export function CounterOverviewClient({
           onRange={(next) => push({ range: next })}
         />
       </PageHead>
+
+      <AskHome
+        params={params}
+        storeName={selectedStore?.name ?? null}
+        today={today}
+        suggestions={[
+          "What are the newest invoices?",
+          comparing ? `What changed vs ${cmpName}?` : "What changed over this range?",
+          "What do I need to reorder?",
+        ]}
+      />
 
       <MoneyPage>
       {/* `.dispatch` is the first thing inside the screen, above everything.
@@ -757,16 +766,6 @@ export function CounterOverviewClient({
               </>
             ),
           },
-        ]}
-      />
-      {/* Not a section in the prototype either, and it carries no state: a
-          store that is not trading is still a store you can ask about. */}
-      <AskBar
-        placeholder={`Ask anything about ${storeName}, ${windowLabel} or any range…`}
-        suggestions={[
-          "Why is food cost where it is?",
-          comparing ? `What changed vs ${cmpName}?` : "What changed over this range?",
-          "Which channel is costing the most to sell through?",
         ]}
       />
       </MoneyPage>

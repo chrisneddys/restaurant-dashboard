@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useDraft } from "@/components/counter/keep/use-draft"
 
@@ -22,6 +22,10 @@ import { useDraft } from "@/components/counter/keep/use-draft"
  * input is empty and an answer is in flight.
  */
 export const ASK_SLOT_ID = "m-ask-slot"
+/** How much taller than one line the field is; the bar grows by it. */
+const GROW_VAR = "--ath-grow"
+const FIELD_H = 44
+const FIELD_MAX = 108
 
 export function PhoneComposer({
   placeholder,
@@ -42,11 +46,26 @@ export function PhoneComposer({
   const [focused, setFocused] = useState(false)
   useKeyboardLift(focused)
 
+  // Grows with the text to four lines, then scrolls. The bar is as tall as the
+  // field, so what it grew by goes into one variable the bar reads.
+  const ta = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ta.current
+    if (!el) return
+    el.style.height = "auto"
+    const h = Math.max(FIELD_H, Math.min(FIELD_MAX, el.scrollHeight))
+    el.style.height = `${h}px`
+    document.documentElement.style.setProperty(GROW_VAR, `${h - FIELD_H}px`)
+  }, [value, host])
+  useEffect(() => () => void document.documentElement.style.removeProperty(GROW_VAR), [])
+
   const send = () => {
     const q = value.trim()
     if (!q) return
     setValue("")
     clearDraft()
+    // The keyboard goes, so the answer has the screen.
+    ta.current?.blur()
     onSubmit(q)
   }
   const stopping = busy && value.trim() === ""
@@ -63,12 +82,20 @@ export function PhoneComposer({
         send()
       }}
     >
-      <input
-        type="text"
+      <textarea
+        ref={ta}
+        rows={1}
         enterKeyHint="send"
         autoComplete="off"
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter that confirms a composed character is not a send (Safari: 229).
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+          if (e.key !== "Enter" || e.shiftKey) return
+          e.preventDefault()
+          send()
+        }}
         placeholder={placeholder}
         aria-label={placeholder}
       />

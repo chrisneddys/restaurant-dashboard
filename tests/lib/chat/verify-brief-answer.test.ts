@@ -84,7 +84,7 @@ function realisticFacts(): BriefFacts {
       { id: "s1", name: "Hollywood" },
       { id: "s2", name: "Glendale" },
     ],
-    today: { netSalesSoFar: 2_310.4, priorSameTime: 2_188.15, against: "so far today (through noon), vs the same time last Thursday", throughHour: 12 },
+    today: { netSalesSoFar: 2_310.4, priorSameTime: 2_188.15, against: "so far today (through noon), vs the same time last Thursday", throughHour: 12, perStore: [] },
     windows,
     weeks,
     days,
@@ -98,13 +98,13 @@ function realisticFacts(): BriefFacts {
       { itemName: "Carne Asada Burrito", qty: 201, revenue: 2_613 },
     ],
     priceMovers: [
-      { name: "ground beef", unit: "lb", latest: 4.62, median: 4.2, change: 0.42, movePct: 0.1, at: "2026-12-12" },
-      { name: "avocado", unit: "case", latest: 61.5, median: 54, change: 7.5, movePct: 0.1389, at: "2026-12-10" },
+      { itemId: "ground beef", name: "ground beef", unit: "lb", latest: 4.62, median: 4.2, change: 0.42, movePct: 0.1, at: "2026-12-12" },
+      { itemId: "avocado", name: "avocado", unit: "case", latest: 61.5, median: 54, change: 7.5, movePct: 0.1389, at: "2026-12-10" },
     ],
-    invoices: { inReview: 9, sample: [{ vendor: "Sysco", number: "N1", total: 812.5 }] },
+    invoices: { inReview: 9, sample: [{ id: "inv1", vendor: "Sysco", number: "N1", total: 812.5 }] },
     inventory: [
-      { storeName: "Hollywood", reorderNow: 3, reorderSoon: 6, urgent: ["buns", "ground beef"] },
-      { storeName: "Glendale", reorderNow: 2, reorderSoon: 4, urgent: ["avocado"] },
+      { storeId: "hollywood", storeName: "Hollywood", countedOn: "Sun, Dec 13", reorderNow: 3, reorderSoon: 6, urgent: [{ itemId: "buns", name: "buns", state: "Order today", order: "2 cases", vendor: "Sysco" }, { itemId: "ground beef", name: "ground beef", state: "Order today", order: "2 cases", vendor: "Sysco" }] },
+      { storeId: "glendale", storeName: "Glendale", countedOn: "Sun, Dec 13", reorderNow: 2, reorderSoon: 4, urgent: [{ itemId: "avocado", name: "avocado", state: "Order today", order: "2 cases", vendor: "Sysco" }] },
     ],
     checks: [
       { storeName: "Hollywood", onTimePct: 92, missed: 1, late: 2, open: 3 },

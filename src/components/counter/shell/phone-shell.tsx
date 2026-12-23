@@ -11,7 +11,7 @@ import { CounterTransitionContext, type CounterTransition } from "./counter-tran
 import { useKeepPlace } from "./use-keep-place"
 import type { SwitchableStore } from "./store-switcher"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
-import { askHref, ASK_PHONE_ROUTE } from "@/lib/counter/ask-context"
+import { askAddress, askHref, ASK_PHONE_ROUTE } from "@/lib/counter/ask-context"
 import { hasWindow, ownsPhoneHead, phoneTrail, storeScopeHref } from "@/lib/counter/route-shape"
 import type { ComparisonId, DateRange, PresetId } from "@/lib/counter/date-range"
 
@@ -146,7 +146,7 @@ export function PhoneShell({
       const question = askEl.getAttribute("data-askabout") ?? ""
       startTransition(() => {
         router.push(
-          askHref({ question, params, origin: pathname, route: ASK_PHONE_ROUTE }),
+          askHref({ question, params, origin: askAddress(pathname, params), route: ASK_PHONE_ROUTE }),
           { scroll: false },
         )
       })

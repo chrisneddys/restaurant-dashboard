@@ -46,8 +46,8 @@ const REDIS_TTL_S = 6 * 60 * 60
  */
 const STAMP_PEEK_MS = 15
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-/** v2: windows computed as one period each, "Mon to yesterday" labels (2026-12-20). */
-const KEY_PREFIX = "chat-brief:v2:"
+/** v3: newest invoices per store (2026-12-22). v2: windows computed as one period each, "Mon to yesterday" labels (2026-12-20). */
+const KEY_PREFIX = "chat-brief:v4:"
 
 interface Entry {
   brief: BusinessBrief

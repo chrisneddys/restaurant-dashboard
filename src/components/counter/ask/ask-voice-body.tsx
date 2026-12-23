@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { useVoice, useVoiceLevel, type VoiceState } from "@/components/counter/ask/voice"
 import type { AskVoiceProps, AskSpeech } from "./ask-voice"
@@ -26,7 +26,7 @@ import type { AskVoiceProps, AskSpeech } from "./ask-voice"
  * is never read before the answer settles and splits it off. `speakEnd` when
  * the turn completes.
  */
-export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, disabled }: AskVoiceProps) {
+export function AskVoiceBody({ onUtterance, onBargeIn, onStop, onState, speech, stage, disabled, startKey = 0 }: AskVoiceProps) {
   const utter = useRef(onUtterance)
   const barge = useRef(onBargeIn)
   useLayoutEffect(() => {
@@ -37,6 +37,7 @@ export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, d
   const voice = useVoice({
     onUtterance: (text) => utter.current(text),
     onBargeIn: (q) => (barge.current ? barge.current(q) : utter.current(q)),
+    onStop,
   })
   const { state, supported } = voice
 
@@ -45,6 +46,13 @@ export function AskVoiceBody({ onUtterance, onBargeIn, onState, speech, stage, d
   }, [state, onState])
 
   useSpeakAnswer(voice, speech)
+
+  const begin = useEffectEvent(() => {
+    if (supported && (state === "off" || state === "error")) void voice.start()
+  })
+  useEffect(() => {
+    if (startKey > 0) begin()
+  }, [startKey])
 
   if (!supported) return null
   const on = state !== "off" && state !== "error"

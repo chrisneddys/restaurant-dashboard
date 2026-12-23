@@ -72,6 +72,7 @@ export async function getVendorReliability(input: {
         accountId: user.accountId,
         invoiceDate: { gte: windowStart, lte: windowEnd },
         isReturn: false,
+        status: { not: "REJECTED" },
       },
       select: {
         vendorName: true,
@@ -86,6 +87,7 @@ export async function getVendorReliability(input: {
           accountId: user.accountId,
           invoiceDate: { gte: windowStart, lte: windowEnd },
           isReturn: false,
+        status: { not: "REJECTED" },
         },
         canonicalIngredientId: { not: null },
         unitPrice: { gt: 0 },

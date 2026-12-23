@@ -20,7 +20,7 @@ vi.mock("@/lib/chat/prisma-chat", () => ({
   },
 }))
 vi.mock("@/lib/chat/tools", () => ({ chatTools: {} }))
-vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => ["getDailySales"], toolsInGroups: () => [] }))
+vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => ["getDailySales"], toolsInGroups: () => [], groupsNamedIn: () => [] }))
 vi.mock("@/lib/chat/tool-group-classifier", () => ({ classifyToolGroups: vi.fn(async () => null) }))
 vi.mock("@/lib/chat/data-as-of", () => ({
   asOfForTool: vi.fn(async () => null),
@@ -104,6 +104,6 @@ describe("ownerErrorMessage", () => {
       expect(m).not.toBe("An error occurred.")
       expect(m.length).toBeGreaterThan(30)
     }
-    expect(ownerErrorMessage(new Error("429 Rate limit reached"))).toMatch(/rate-limiting/)
+    expect(ownerErrorMessage(new Error("429 Rate limit reached"))).toMatch(/busy right now/)
   })
 })

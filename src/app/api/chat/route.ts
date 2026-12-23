@@ -12,18 +12,21 @@ import {
   type ModelMessage,
   type ToolSet,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai"
 import { openai } from "@ai-sdk/openai"
 import { Prisma } from "@/generated/prisma/client"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { getAccountStores } from "@/lib/account-stores"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 import { prisma } from "@/lib/prisma"
 import { computeCostUsd, recordAiUsage } from "@/lib/monitoring/ai-usage"
 import { chatPrisma } from "@/lib/chat/prisma-chat"
 import { chatTools, type ChatToolContext } from "@/lib/chat/tools"
-import { activeToolsForPage, toolsInGroups } from "@/lib/chat/tool-groups"
+import { NAV_TOOL_GROUPS, activeToolsForPage, groupsNamedIn, toolsInGroups } from "@/lib/chat/tool-groups"
 import { classifyToolGroups } from "@/lib/chat/tool-group-classifier"
 import { asOfForTool, maxAsOfForTools, everyToolStamped } from "@/lib/chat/data-as-of"
+import { linksFor, type AnswerLink } from "@/lib/chat/links-for"
 import { presentFor, type Presentation } from "@/lib/chat/present"
 import {
   answerCacheKey,
@@ -32,6 +35,7 @@ import {
 } from "@/lib/chat/answer-cache"
 import type { AskRequestScope } from "@/lib/counter/ask-context"
 import { businessDay } from "@/lib/counter/business-date"
+import { openFailures, SLOW_SENTENCE } from "@/lib/counter/ask-meta"
 import {
   appendMessage,
   assertConversationAccess,
@@ -49,6 +53,7 @@ import {
   fastLaneEnabled,
 } from "@/lib/chat/openai-client"
 import { getBusinessBrief, type BusinessBrief } from "@/lib/chat/brief"
+import { describeOpenRecord, openRecordRef, pointsAtRecord, recordKey, RECORD_GROUPS } from "@/lib/chat/open-record"
 import { runFastLane, type FastUsage } from "@/lib/chat/fast-lane/run"
 import { encodeTurnTiming, type ChatLane } from "@/lib/chat/turn-timing"
 import { logger } from "@/lib/logger"
@@ -107,8 +112,9 @@ function reasoningEffortFor(effort: AskRequestScope["effort"]): string {
 }
 
 /**
- * The result, plus the two things the tool itself does not know: how fresh the
- * table behind it is, and what picture its rows draw.
+ * The result, plus the three things the tool itself does not know: how fresh
+ * the table behind it is, what picture its rows draw, and the page of every
+ * record in it (`links-for.ts`).
  *
  * An ARRAY result is wrapped in `{ rows }` because neither can be attached to
  * an array. That is a change of shape for the eight tools that return one, and
@@ -125,10 +131,12 @@ function withSidecar(
   result: unknown,
   asOf: string | null,
   present: Presentation | null,
+  links: AnswerLink[] = [],
 ): unknown {
   const extra: Record<string, unknown> = {}
   if (asOf) extra.asOf = asOf
   if (present) extra.present = present
+  if (links.length > 0) extra.links = links
   if (Object.keys(extra).length === 0) return result
 
   if (Array.isArray(result)) return { rows: result, ...extra }
@@ -142,12 +150,14 @@ function withSidecar(
   return result
 }
 
-/** The same result with the UI-only payload removed — see `toModelOutput`. */
-function stripPresent(output: unknown): unknown {
+/**
+ * The same result without what is only for the screen: the picture, the page
+ * addresses, and people's ids (see `toModelOutput`).
+ */
+function forModel(output: unknown): unknown {
   if (!output || typeof output !== "object" || Array.isArray(output)) return output
-  if (!("present" in output)) return output
-  const { present: _present, ...rest } = output as Record<string, unknown>
-  return rest
+  const { present: _present, links: _links, ...rest } = output as Record<string, unknown>
+  return JSON.parse(JSON.stringify(rest, (key, value) => (key === "personId" ? undefined : value)))
 }
 
 /**
@@ -273,7 +283,7 @@ export async function POST(req: Request) {
         error: "daily_budget_reached",
         message:
           `This account has reached its daily AI limit of $${budget.budgetUsd.toFixed(2)}. ` +
-          `Questions work again after midnight, or raise CHAT_DAILY_BUDGET_USD.`,
+          `Questions work again after midnight.`,
       },
       { status: 429, headers: { "Retry-After": "3600" } },
     )
@@ -322,14 +332,20 @@ export async function POST(req: Request) {
    * department, and the honest answer to that is the full menu rather than a
    * guessed one.
    *
-   * A reader who opened Ask from the rail carries no page, so the question
-   * text is the only evidence there is — one short nano call reads it. Its
+   * A reader who opened Ask from the rail carries no page, and a question
+   * that names no department ("who's on tonight?" from the P&L) may not be
+   * about the page it was typed on, so the question text is the evidence — one short nano call reads it. Its
    * failures all return null, which is the full menu. It is STARTED here and
    * awaited after the conversation is resolved, so its round trip overlaps
    * that database work instead of following it. An over-budget turn can still
    * reach the cache, but it must not pay the classifier to get there.
    */
-  let activeTools = activeToolsForPage(body.askScope?.pageId ?? null)
+  /** The invoice, order, person or day open when this was asked. See `open-record.ts`. */
+  const openRecord = openRecordRef(body.askScope?.at)
+  let activeTools = activeToolsForPage(body.askScope?.pageId ?? null, askedQuestion)
+  if (activeTools && openRecord) {
+    activeTools = [...new Set([...activeTools, ...toolsInGroups(RECORD_GROUPS[openRecord.kind])])]
+  }
   const classifyPromise =
     !activeTools && userMessageText && !budget.overBudget
       ? classifyToolGroups(askedQuestion, ownerId)
@@ -451,6 +467,10 @@ export async function POST(req: Request) {
     activeTools: null,
   }
 
+  // Store names for the addresses under each result. A failed read costs the
+  // answer some links, never the answer.
+  const linkStores = getAccountStores(accountId).catch(() => [])
+
   // Wrap each domain tool in the AI SDK `tool()` shape. The owner-scope
   // helpers inside `execute` enforce auth on every call.
   const toolSet: ToolSet = Object.fromEntries(
@@ -476,7 +496,8 @@ export async function POST(req: Request) {
             asOfForTool(t.name),
           ])
           toolDurations.set(toolCallId, Math.round(performance.now() - startedAt))
-          return withSidecar(result, asOf, presentFor(t.name, args, result))
+          const links = linksFor({ toolName: t.name, args, result, stores: await linkStores, today: businessDay(new Date()) })
+          return withSidecar(result, asOf, presentFor(t.name, args, result), links)
         },
         /*
          * WHAT THE MODEL SEES, WHICH IS NOT WHAT THE CLIENT SEES.
@@ -494,7 +515,7 @@ export async function POST(req: Request) {
          */
         toModelOutput: ({ output }) => ({
           type: "json",
-          value: stripPresent(output) as JSONValue,
+          value: forModel(output) as JSONValue,
         }),
       }),
     ]),
@@ -506,7 +527,28 @@ export async function POST(req: Request) {
    * ready: this, the classifier and the system prompt all run alongside the
    * fast call, and the tool loop's own model call is the only thing left.
    */
-  const clientMessagesPromise = convertToModelMessages(body.messages, { tools: toolSet })
+  const recordLine: Promise<string | null> = openRecord
+    ? linkStores
+        .then((stores) => describeOpenRecord(openRecord, { accountId, prisma: chatPrisma, stores }))
+        // The question still stands without it.
+        .catch((err) => {
+          logger.warn("[chat] open record not read", err)
+          return null
+        })
+    : Promise.resolve(null)
+  /** What the model reads: the question with the open record named above it. Never stored. */
+  const askedForModel = recordLine.then((line) => {
+    if (!line || newlineAt < 0) return userMessageText
+    return `${askedScope}\n${line}\n${askedQuestion}`
+  })
+  const clientMessagesPromise = askedForModel.then((text) =>
+    convertToModelMessages(
+      text === userMessageText
+        ? body.messages
+        : [...body.messages.slice(0, -1), { ...lastMessage, parts: [{ type: "text" as const, text }] }],
+      { tools: toolSet },
+    ),
+  )
   clientMessagesPromise.catch(() => undefined)
 
   /*
@@ -522,7 +564,9 @@ export async function POST(req: Request) {
     !budget.overBudget &&
     lastMessage.role === "user" &&
     askedQuestion.trim().length > 0 &&
-    body.askScope?.effort !== "careful"
+    body.askScope?.effort !== "careful" &&
+    // The brief holds the business, not one record: "who worked this shift?" needs the look-ups.
+    !(openRecord && pointsAtRecord(askedQuestion))
   /** Why the fast lane is not tried, when it is not: recorded on the turn. */
   let fastSkipped: string | null = fastEligible
     ? null
@@ -532,7 +576,9 @@ export async function POST(req: Request) {
         ? "careful"
         : budget.overBudget
           ? "budget"
-          : "no_question"
+          : openRecord && askedQuestion.trim()
+            ? "record"
+            : "no_question"
   const briefStartMs = performance.now()
   const briefRead = fastEligible
     ? getBusinessBrief(accountId, { ownerId, ctx, background: runAfter }).then((r) => r.brief)
@@ -561,11 +607,26 @@ export async function POST(req: Request) {
    * gets both as early as before.
    */
   const pageTools = activeTools
+  const earlierGroups = historyRead.then((h) =>
+    "refused" in h
+      ? []
+      : groupsNamedIn(
+          h.messages
+            .filter((m) => m.role === "user")
+            .slice(-2)
+            .map((m) => String(m.content).replace(/^Answering about [^\n]*\n/, ""))
+            .join("\n"),
+        ),
+  )
   let classifiedGroups: Awaited<typeof classifyPromise> = null
   const classified = classifyPromise
-    .then((groups) => {
+    .then(async (groups) => {
       classifiedGroups = groups
-      if (groups) activeTools = toolsInGroups(groups)
+      // A follow-up ("what was on that one?") names nothing itself, so the
+      // question before it says what the pair of them is about.
+      const words = [...groupsNamedIn(askedQuestion), ...(await earlierGroups)]
+      if (groups) activeTools = toolsInGroups([...(NAV_TOOL_GROUPS[body.askScope?.pageId ?? ""] ?? []), ...(openRecord ? RECORD_GROUPS[openRecord.kind] : []), ...groups, ...words])
+      else if (activeTools) activeTools = [...new Set([...activeTools, ...toolsInGroups(words)])]
       // Settled. `describeSchema` answers "what can you reach?" from this, and
       // the system prompt's routing guide is cut to the same set below, so the
       // three things that tell the model what exists now agree with each other.
@@ -643,7 +704,7 @@ export async function POST(req: Request) {
     answerCacheKey({
       accountId,
       question: askedQuestion,
-      scope: askedScope,
+      scope: openRecord ? `${askedScope ?? ""} ${recordKey(openRecord)}` : askedScope,
       pageId: body.askScope?.pageId ?? null,
       effort: body.askScope?.effort ?? null,
       businessDay: businessDay(new Date()),
@@ -811,7 +872,7 @@ export async function POST(req: Request) {
       result: unknown
       durationMs: number
     }> = []
-    const capturedToolErrors: Record<string, string> = {}
+    let capturedToolErrors: Record<string, string> = {}
     /** The last `fileReturn` verdict the model filed this turn, for the title. */
     let filedVerdict: string | null = null
     /** When each model step finished, from the start of the stream. */
@@ -881,6 +942,12 @@ export async function POST(req: Request) {
       // The reader's stop button and a closed tab both abort the request; the
       // model call stops with it instead of running (and billing) to the end.
       abortSignal: req.signal,
+      // A provider that goes quiet, or a turn that never settles, ends here
+      // instead of spinning until the function's own limit.
+      timeout:
+        body.askScope?.effort === "careful"
+          ? { totalMs: 120_000, chunkMs: 60_000 }
+          : { totalMs: 60_000, chunkMs: 25_000 },
       system,
       messages: modelMessages,
       tools: toolSet,
@@ -979,12 +1046,21 @@ export async function POST(req: Request) {
         // AI SDK v6 surfaces tool errors as `tool-error` parts in `step.content`,
         // NOT as a property on `toolResults`. See `node_modules/ai/dist/index.d.ts`
         // (ContentPart union ~line 560, TypedToolError ~line 488).
+        // A lookup that came back in THIS step settles its earlier misses; one
+        // that failed beside a success in the same step does not.
+        const came = toolResults.map((tr) => tr.toolName)
+        capturedToolErrors = openFailures(capturedToolErrors, { after: came })
         for (const part of content ?? []) {
           const p = part as { type?: string; toolName?: string; error?: unknown }
           if (p.type === "tool-error" && p.toolName) {
             capturedToolErrors[p.toolName] = String(p.error).slice(0, 1000)
+            // Logged in full here: a miss the turn recovers from leaves no other trace.
+            logger.warn(`[chat] tool ${p.toolName} failed: ${capturedToolErrors[p.toolName]}`)
           }
         }
+        capturedToolErrors = openFailures(capturedToolErrors, {
+          ever: capturedToolCalls.map((c) => c.toolName),
+        })
       },
       /*
        * `totalUsage`, not `usage`. The SDK's `usage` is the LAST step only, and
@@ -1032,136 +1108,153 @@ export async function POST(req: Request) {
             `activeTools=${activeTools ? activeTools.length : Object.keys(toolSet).length}`,
         )
 
-        // Record token usage. Wrapper never throws — returns null on failure.
-        const aiUsageEventId = await recordAiUsage({
-          feature: "chat",
-          provider: "openai",
-          model: CHAT_ROUTING_MODEL,
-          inputTokens: promptTokens ?? 0,
-          outputTokens: completionTokens ?? 0,
-          cachedTokens,
-          userId: ownerId,
-          durationMs: Date.now() - turnStartMs,
-        })
-
-        // Classify the turn.
-        let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
-        if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
-        else if (finishReason === "length") status = "TRUNCATED"
-        else if (finishReason === "content-filter") status = "REFUSED"
-        else if (!text || text.trim().length === 0) status = "EMPTY"
-
-        try {
-          await prisma.chatTurn.create({
-            data: {
-              id: chatTurnId,
+        // The one save the reader waits for: a queued follow-up is sent the
+        // moment this stream closes, and it reads this answer back as history.
+        const saving = (async () => {
+          try {
+            await userPersistPromise
+            await appendMessage(chatPrisma, {
               conversationId: conversationId!,
-              userId: ownerId,
-              userMessage: userMessageStored,
-              assistantMessage: String(text ?? "").slice(0, 4000),
-              toolsUsed: capturedToolCalls.map((c) => c.toolName),
-              aiUsageEventId,
-              status,
-              // The model's reason, then which lane ran and how fast — see
-              // `@/lib/chat/turn-timing` (no schema change).
-              finishReason: encodeTurnTiming(finishReason ?? null, {
-                lane: loop.lane,
-                firstTokenMs: firstTokenFromRequestMs,
-                firstPartMs: firstTokenFromRequestMs,
-                totalMs: performance.now() - t0,
-                escalation: loop.escalation,
-                skipped: loop.lane === "tools" ? fastSkipped : null,
-                loopStartMs: loopStartFromRequestMs,
-                stepEndMs: stepEndFromRequestMs,
-              }),
-              toolErrors:
-                Object.keys(capturedToolErrors).length > 0
-                  ? (capturedToolErrors as Prisma.InputJsonValue)
-                  : Prisma.DbNull,
-            },
-          })
-        } catch (err) {
-          logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
-        }
-
-        try {
-          await userPersistPromise
-          await appendMessage(chatPrisma, {
-            conversationId: conversationId!,
-            role: "assistant",
-            content: text,
-            toolCalls: capturedToolCalls,
-          })
-        } catch (err) {
-          logger.error("[chat] failed to persist assistant message", err)
-        }
-
-        /*
-         * Store the answer only if it is safe to serve again.
-         *
-         * `everyToolStamped` against the tools ACTUALLY read, not the ones
-         * offered: one unstamped source and there is no moment that could
-         * invalidate the entry, so no TTL would be honest. A failed, stopped or
-         * empty turn is never stored — a cache that can serve a failure turns
-         * one bad minute into a permanent answer.
-         */
-        const readNames = capturedToolCalls.map((t) => t.toolName)
-        if (
-          cacheKey &&
-          status === "OK" &&
-          text.trim().length > 0 &&
-          Object.keys(capturedToolErrors).length === 0 &&
-          readNames.length > 0 &&
-          everyToolStamped(readNames)
-        ) {
-          await writeCachedAnswer(cacheKey, {
-            text,
-            toolCalls: capturedToolCalls.map((t) => ({
-              toolName: t.toolName,
-              input: t.args,
-              output: t.result,
-            })),
-            costUsd: null,
-            storedAt: new Date().toISOString(),
-          })
-        }
-
-        // Auto-title on the first assistant turn. Non-fatal: a failure here
-        // leaves the conversation as "Untitled" and the user can rename
-        // manually.
-        try {
-          const conv = await chatPrisma.conversation.findUnique({
-            where: { id: conversationId! },
-            select: { title: true },
-          })
-          if (!conv?.title) {
-            const firstUser = extractText(lastMessage)
-            // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
-            // summary of the exchange ("food cost zero due to no sales"), which
-            // is the model's note to itself. The verdict the answer filed is
-            // the sentence the owner already read as the headline, so it is
-            // the name they will scan for; the summary model is only asked
-            // when no return was filed.
-            const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId))
-            if (title) {
-              await setConversationTitle(chatPrisma, conversationId!, title)
-            }
+              role: "assistant",
+              content: text,
+              toolCalls: capturedToolCalls,
+            })
+          } catch (err) {
+            logger.error("[chat] failed to persist assistant message", err)
           }
-        } catch (err) {
-          logger.error("[chat] auto-title path failed (non-fatal)", err)
-        }
+        })()
+        // Kept alive on its own too: a reader who leaves now ends the request.
+        runAfter(() => saving)
+        await saving
+
+        // Everything else is recorded after the response. The stream stays open
+        // until this callback returns, so naming the chat (a model call of its
+        // own) used to hold a finished answer on "writing".
+        const durationMs = Date.now() - turnStartMs
+        const turnTotalMs = performance.now() - t0
+        runAfter(async () => {
+          // Record token usage. Wrapper never throws — returns null on failure.
+          const aiUsageEventId = await recordAiUsage({
+            feature: "chat",
+            provider: "openai",
+            model: CHAT_ROUTING_MODEL,
+            inputTokens: promptTokens ?? 0,
+            outputTokens: completionTokens ?? 0,
+            cachedTokens,
+            userId: ownerId,
+            durationMs,
+          })
+
+          // Classify the turn.
+          let status: "OK" | "EMPTY" | "TRUNCATED" | "REFUSED" | "TOOL_FAILED" = "OK"
+          if (Object.keys(capturedToolErrors).length > 0) status = "TOOL_FAILED"
+          else if (finishReason === "length") status = "TRUNCATED"
+          else if (finishReason === "content-filter") status = "REFUSED"
+          else if (!text || text.trim().length === 0) status = "EMPTY"
+
+          try {
+            await prisma.chatTurn.create({
+              data: {
+                id: chatTurnId,
+                conversationId: conversationId!,
+                userId: ownerId,
+                userMessage: userMessageStored,
+                assistantMessage: String(text ?? "").slice(0, 4000),
+                toolsUsed: capturedToolCalls.map((c) => c.toolName),
+                aiUsageEventId,
+                status,
+                // The model's reason, then which lane ran and how fast — see
+                // `@/lib/chat/turn-timing` (no schema change).
+                finishReason: encodeTurnTiming(finishReason ?? null, {
+                  lane: loop.lane,
+                  firstTokenMs: firstTokenFromRequestMs,
+                  firstPartMs: firstTokenFromRequestMs,
+                  totalMs: turnTotalMs,
+                  escalation: loop.escalation,
+                  skipped: loop.lane === "tools" ? fastSkipped : null,
+                  loopStartMs: loopStartFromRequestMs,
+                  stepEndMs: stepEndFromRequestMs,
+                }),
+                toolErrors:
+                  Object.keys(capturedToolErrors).length > 0
+                    ? (capturedToolErrors as Prisma.InputJsonValue)
+                    : Prisma.DbNull,
+              },
+            })
+          } catch (err) {
+            logger.error("[chat] failed to write ChatTurn (non-fatal)", err)
+          }
+
+          /*
+           * Store the answer only if it is safe to serve again.
+           *
+           * `everyToolStamped` against the tools ACTUALLY read, not the ones
+           * offered: one unstamped source and there is no moment that could
+           * invalidate the entry, so no TTL would be honest. A failed, stopped or
+           * empty turn is never stored — a cache that can serve a failure turns
+           * one bad minute into a permanent answer.
+           */
+          const readNames = capturedToolCalls.map((t) => t.toolName)
+          if (
+            cacheKey &&
+            status === "OK" &&
+            text.trim().length > 0 &&
+            Object.keys(capturedToolErrors).length === 0 &&
+            readNames.length > 0 &&
+            everyToolStamped(readNames)
+          ) {
+            await writeCachedAnswer(cacheKey, {
+              text,
+              toolCalls: capturedToolCalls.map((t) => ({
+                toolName: t.toolName,
+                input: t.args,
+                output: t.result,
+              })),
+              costUsd: null,
+              storedAt: new Date().toISOString(),
+            })
+          }
+
+          // Auto-title on the first assistant turn. Non-fatal: a failure here
+          // leaves the conversation as "Untitled" and the user can rename
+          // manually.
+          try {
+            const conv = await chatPrisma.conversation.findUnique({
+              where: { id: conversationId! },
+              select: { title: true },
+            })
+            if (!conv?.title) {
+              const firstUser = extractText(lastMessage)
+              // THE TITLE IS THE VERDICT. The rail used to show a nano-model's
+              // summary of the exchange ("food cost zero due to no sales"), which
+              // is the model's note to itself. The verdict the answer filed is
+              // the sentence the owner already read as the headline, so it is
+              // the name they will scan for; the summary model is only asked
+              // when no return was filed.
+              const title = verdictTitle(filedVerdict) ?? (await generateConversationTitle(firstUser, text, ownerId)) ?? verdictTitle(firstUser)
+              if (title) {
+                await setConversationTitle(chatPrisma, conversationId!, title)
+              }
+            }
+          } catch (err) {
+            logger.error("[chat] auto-title path failed (non-fatal)", err)
+          }
+        })
       },
       // Stopped: the steps that finished were billed and are recorded; what the
       // owner had read is kept, marked as stopped.
-      onAbort: async ({ steps }) => {
+      onAbort: ({ steps }) => {
         const usages =
           steps.length >= stepUsages.length ? steps.map((st) => st.usage as StepUsage) : stepUsages
-        await recordUnfinished("STOPPED", usages, null)
+        // The SDK ends a turn over its time the same way as one the reader
+        // stopped. Only the reader's own is "you stopped this".
+        if (req.signal.aborted) runAfter(() => recordUnfinished("STOPPED", usages, null))
+        else runAfter(() => recordUnfinished("ERROR", usages, new Error("The turn timed out")))
       },
       // Failed mid-stream. `streamText` does not throw: a model or stream error
       // arrives here, never at a try/catch around the call.
-      onError: async ({ error }) => {
-        await recordUnfinished(unfinishedKindOf(error), stepUsages, error)
+      onError: ({ error }) => {
+        runAfter(() => recordUnfinished(unfinishedKindOf(error), stepUsages, error))
       },
     })
     /*
@@ -1186,7 +1279,7 @@ export async function POST(req: Request) {
     const uiOptions = {
       // The SDK's default is "An error occurred." — a sentence nobody can act on.
       onError: ownerErrorMessage,
-      messageMetadata: ({ part }: { part: { type: string; totalUsage?: unknown } }) => {
+      messageMetadata: ({ part }: { part: { type: string; totalUsage?: unknown; finishReason?: string } }) => {
         if (part.type !== "finish") return undefined
         const usage = part.totalUsage as
           | {
@@ -1211,6 +1304,7 @@ export async function POST(req: Request) {
           // `ChatTurn.toolErrors`; only the names reached the screen, so every
           // failure read as the same three words.
           failed: Object.keys(capturedToolErrors),
+          ...(part.finishReason === "length" ? { cut: true } : {}),
           failedReasons: capturedToolErrors,
           // An escalated turn also paid for the fast attempt that handed over.
           costUsd:
@@ -1227,7 +1321,7 @@ export async function POST(req: Request) {
 
   if (!brief) {
     const { result, uiOptions } = await startToolLoop({ lane: "tools", escalation: null, fastCostUsd: () => 0 })
-    const response = result.toUIMessageStreamResponse(uiOptions)
+    const response = createUIMessageStreamResponse({ stream: sayTimeouts(result.toUIMessageStream(uiOptions), req.signal) })
     return withTurnHeaders(response, conversationId!, chatTurnId)
   }
 
@@ -1258,7 +1352,7 @@ export async function POST(req: Request) {
         model: openai(CHAT_FAST_MODEL),
         brief,
         history,
-        question: userMessageText,
+        question: await askedForModel,
         abortSignal: req.signal,
         // Same key per account so its brief prefix lands on a warm cache; a
         // hash, so the account id itself is not sent to OpenAI.
@@ -1284,7 +1378,7 @@ export async function POST(req: Request) {
           escalation: decision.reason,
           fastCostUsd: () => fastCost,
         })
-        writer.merge(result.toUIMessageStream(uiOptions))
+        writer.merge(sayTimeouts(result.toUIMessageStream(uiOptions), req.signal))
         return
       }
 
@@ -1302,6 +1396,7 @@ export async function POST(req: Request) {
           cached: false,
           failed: [],
           failedReasons: {},
+          ...(r.finishReason === "length" || r.outcome === "error" ? { cut: true } : {}),
           lane: "fast",
           firstTokenMs,
           firstPartMs,
@@ -1321,19 +1416,43 @@ export async function POST(req: Request) {
         logger.warn(`[chat] fast answer printed amounts not in the brief: ${r.unchecked.join(", ")}`)
       }
 
-      // Recorded after the response, so the reader's stream closes now.
+      /*
+       * The answer as the reader saw it — verdict, figures, paragraph — so a
+       * follow-up ("and the week before?") is asked against the figure, not
+       * just the paragraph under it. The thread's row keeps the paragraph
+       * (the verdict and figures are drawn from its filed return, and
+       * `getRecentHistory` replays all three); with no paragraph it holds the
+       * verdict and figures, so the answer is never stored empty and dropped.
+       */
+      const text = answerAsText(r.filed, r.prose)
+      const stored = r.prose.trim() ? r.prose : text
+      // Saved before the stream closes: a queued follow-up is sent the moment it
+      // does, and reads this answer back as history.
+      const saving = (async () => {
+        try {
+          await userPersistPromise
+          await appendMessage(chatPrisma, {
+            conversationId: conversationId!,
+            role: "assistant",
+            content: stored,
+            toolCalls: r.toolCalls.map((t) => ({
+              toolName: t.toolName,
+              args: t.input,
+              result: t.output,
+              durationMs: 0,
+            })),
+          })
+        } catch (err) {
+          logger.error("[chat] failed to persist fast answer (non-fatal)", err)
+        }
+      })()
+      // Kept alive on its own too: a reader who leaves now ends the request.
+      runAfter(() => saving)
+      await saving
+
+      // The rest is recorded after the response, so the reader's stream closes now.
       runAfter(async () => {
         const verdict = typeof r.filed.verdict === "string" ? r.filed.verdict : null
-        /*
-         * The answer as the reader saw it — verdict, figures, paragraph — so a
-         * follow-up ("and the week before?") is asked against the figure, not
-         * just the paragraph under it. The thread's row keeps the paragraph
-         * (the verdict and figures are drawn from its filed return, and
-         * `getRecentHistory` replays all three); with no paragraph it holds the
-         * verdict and figures, so the answer is never stored empty and dropped.
-         */
-        const text = answerAsText(r.filed, r.prose)
-        const stored = r.prose.trim() ? r.prose : text
         const aiUsageEventId = await recordAiUsage({
           // A stopped or failed call never reports usage; it is booked from
           // the prompt's size, under its own name so the estimate is visible.
@@ -1379,28 +1498,16 @@ export async function POST(req: Request) {
           logger.error("[chat] failed to write fast ChatTurn (non-fatal)", err)
         }
         try {
-          await userPersistPromise
-          await appendMessage(chatPrisma, {
-            conversationId: conversationId!,
-            role: "assistant",
-            content: stored,
-            toolCalls: r.toolCalls.map((t) => ({
-              toolName: t.toolName,
-              args: t.input,
-              result: t.output,
-              durationMs: 0,
-            })),
-          })
           const conv = await chatPrisma.conversation.findUnique({
             where: { id: conversationId! },
             select: { title: true },
           })
           if (!conv?.title) {
-            const title = verdictTitle(verdict)
+            const title = verdictTitle(verdict) ?? verdictTitle(extractText(lastMessage))
             if (title) await setConversationTitle(chatPrisma, conversationId!, title)
           }
         } catch (err) {
-          logger.error("[chat] failed to persist fast answer (non-fatal)", err)
+          logger.error("[chat] failed to title a fast answer (non-fatal)", err)
         }
       })
     },
@@ -1408,17 +1515,32 @@ export async function POST(req: Request) {
   return withTurnHeaders(createUIMessageStreamResponse({ stream }), conversationId!, chatTurnId)
 }
 
+/** A turn ended by its time limit reads as an error with a reason, not as a stream that just stops. */
+function sayTimeouts(stream: ReadableStream<UIMessageChunk>, signal: AbortSignal): ReadableStream<UIMessageChunk> {
+  return stream.pipeThrough(
+    new TransformStream<UIMessageChunk, UIMessageChunk>({
+      transform(chunk, controller) {
+        controller.enqueue(
+          chunk.type === "abort" && !signal.aborted ? { type: "error", errorText: SLOW_SENTENCE } : chunk,
+        )
+      },
+    }),
+  )
+}
+
 /**
  * How long a question waits for a brief that is not cached anywhere before it
  * gives up on the fast lane and goes to the tool loop. The build keeps going
  * (in `after()`) and warms the next question.
  *
- * 300 ms, not the 2.5 s it was: a cached brief arrives in a few ms (memory) or
- * one Redis GET, so anything slower is a cold BUILD, and waiting 2.5 s for it
- * plus the lane's decision put an escalated answer past the 5 s the owner
- * allows before the tool loop had even started.
+ * 1 s. It was 300 ms, and on a cold instance the first Redis GET alone can
+ * outlast that: of 20 live questions before 2026-12-22, four gave up on it and
+ * took 7 to 10 s through the look-ups, where the brief answers in about 1.5 s.
+ * The look-ups' own preparation runs during the wait, so little is lost when
+ * the brief really is missing. Not the 2.5 s it once was: past a second the
+ * brief is being built from scratch.
  */
-const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "300")
+const BRIEF_WAIT_MS = Number(process.env.CHAT_BRIEF_WAIT_MS ?? "1000")
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined

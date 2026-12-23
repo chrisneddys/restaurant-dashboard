@@ -574,7 +574,8 @@ function dueToneOf(due: Date | null, today: Date): "bad" | "warn" | null {
 }
 
 function headlineOf(d: InvoiceData): InvoiceHeadline {
-  const received = d.received
+  // As the spend on every other page: a refused or duplicate copy is not a bill.
+  const received = d.received.filter((i) => i.status !== "REJECTED")
   const inReview = d.all.filter((i) => i.status === "REVIEW")
   // MATCHED and APPROVED both feed ingredient costs (`PRICED_INVOICE_STATUSES`);
   // counting MATCHED alone left every owner-approved invoice out of "costed".

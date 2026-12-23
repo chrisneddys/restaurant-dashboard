@@ -7,6 +7,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
 import { appendMessage } from "@/lib/chat/conversation"
 import { logger } from "@/lib/logger"
+import { BUSY_SENTENCE, FAILED_SENTENCE, SLOW_SENTENCE, UNFINISHED_NOTES } from "@/lib/counter/ask-meta"
 
 export type StepUsage = {
   inputTokens?: number
@@ -43,12 +44,7 @@ export function unfinishedKindOf(error: unknown): Exclude<UnfinishedKind, "STOPP
 
 /** The stored assistant message for a turn that did not finish: what was shown, then why it stopped. */
 function unfinishedContent(shown: string, kind: UnfinishedKind): string {
-  const note =
-    kind === "STOPPED"
-      ? "[Stopped before the answer finished.]"
-      : kind === "RATE_LIMITED"
-        ? "[This answer failed: the AI provider was rate-limiting requests.]"
-        : "[This answer failed before it finished.]"
+  const note = UNFINISHED_NOTES[kind]
   return shown ? `${shown}\n\n${note}` : note
 }
 
@@ -59,16 +55,9 @@ function unfinishedContent(shown: string, kind: UnfinishedKind): string {
  */
 export function ownerErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  if (/rate.?limit|429/i.test(message)) {
-    return "The AI provider is rate-limiting requests right now, so this answer stopped. Wait a minute and ask again."
-  }
-  if (/abort/i.test(message)) {
-    return "This answer was stopped before it finished."
-  }
-  if (/timeout|timed out|ETIMEDOUT/i.test(message)) {
-    return "The AI provider took too long to respond, so this answer stopped. Ask again in a moment."
-  }
-  return "This answer failed before it finished — the AI call returned an error. Ask again; if it keeps failing, the error is recorded on this turn."
+  if (/rate.?limit|429/i.test(message)) return BUSY_SENTENCE
+  if (/timeout|timed out|ETIMEDOUT/i.test(message)) return SLOW_SENTENCE
+  return FAILED_SENTENCE
 }
 
 interface UnfinishedTurn {
