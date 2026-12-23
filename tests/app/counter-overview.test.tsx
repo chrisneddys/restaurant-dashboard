@@ -185,12 +185,12 @@ describe("Counter Overview", () => {
 
   it("answers first, made plain, and puts the old page in tabs after it", () => {
     // The Overview made plain (owner's go, 2026-11-18): the sentence and the
-    // figures, where sales came from, Needs you, the ask bar, then everything
+    // figures, where sales came from, Needs you, then everything
     // the page said before in named tabs (DESIGN.md "Page layout").
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
     const kids = pageBlocks(main).map((c) => c.className.split(" ")[0])
-    expect(kids).toEqual(["pagehead", "askhome", "dispatch", "cu-pagetabs"])
+    expect(kids).toEqual(["pagehead", "dispatch", "cu-pagetabs"])
     expect(tabPanels(main).map((p) => p.dataset.tab)).toEqual(["summary", "trends", "stores", "checks"])
     expect(tabPanels(main).map((p) => p.hidden)).toEqual([false, true, true, true])
     const summary = tabPanel(main, "summary")

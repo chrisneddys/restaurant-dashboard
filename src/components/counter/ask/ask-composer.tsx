@@ -85,7 +85,7 @@ export function AskComposer({
   draftKey?: string
   /** What stands at the front of the field in place of the ask glyph. */
   lead?: ReactNode
-  /** The keys row under the field. The bar and the homepage box draw none. */
+  /** The keys row under the field. The bar draws none. */
   hints?: boolean
   /** Changes to this put the cursor in the field. 0 leaves focus alone. */
   focusKey?: number

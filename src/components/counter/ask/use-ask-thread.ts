@@ -26,8 +26,8 @@ export function speechOf(newest: ThreadTurn | null, askedAt: number | null): Ask
 }
 
 /**
- * One conversation held on a page that is about something else: the bottom bar
- * and the homepage box. The Ask pages have `useAskPage`, which also owns the
+ * One conversation held on a page that is about something else: the bottom
+ * bar. The Ask pages have `useAskPage`, which also owns the
  * address and the stored half of a thread; this has neither.
  */
 export function useAskThread(engine: AskEngine, context: AskContext) {
