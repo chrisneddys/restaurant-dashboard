@@ -140,11 +140,14 @@ export interface OrderPlainInput {
   platform: string
   house: boolean
   ticket: number
-  commission: number
+  /** The marketplace's share, or null when it is neither recorded nor priceable. */
+  commission: number | null
+  /** The share is the store's own rate, not a fee the marketplace sent. */
+  estimated: boolean
   /** Commission as a fraction of the ticket. */
-  rate: number
+  rate: number | null
   /** Ticket less the marketplace's share: the strip's "You keep". */
-  keep: number
+  keep: number | null
   /** Recipe cost of the costed lines, or null when none is costed. */
   cost: number | null
   uncosted: number
@@ -152,10 +155,17 @@ export interface OrderPlainInput {
 
 export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
   const c = (v: number) => money(v, { cents: true })
+  if (o.commission === null || o.keep === null || o.rate === null) return feeUnknownPlain(o)
   const left = o.cost === null ? null : o.keep - o.cost
 
   const parts: string[] = [`The guest paid ${c(o.ticket)}.`]
-  if (o.commission > 0) parts.push(`${o.platform} took ${c(o.commission)}.`)
+  if (o.commission > 0) {
+    parts.push(
+      o.estimated
+        ? `${o.platform} takes about ${c(o.commission)}, estimated at your store's rate because the real fee has not arrived.`
+        : `${o.platform} took ${c(o.commission)}.`,
+    )
+  }
   if (left !== null) {
     parts.push(`Food cost ${c(o.cost!)}, so ${left >= 0 ? `${c(left)} is left` : `the order lost ${c(-left)}`}.`)
   } else {
@@ -165,7 +175,7 @@ export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
 
   const lines: OrderPlainLine[] = [{ key: "paid", label: "Paid", value: c(o.ticket) }]
   if (o.commission > 0) {
-    lines.push({ key: "fee", label: `${o.platform} fee (${pct(o.rate * 100, { scaled: true })})`, value: `−${c(o.commission)}` })
+    lines.push({ key: "fee", label: `${o.platform} fee (${o.estimated ? "est. " : ""}${pct(o.rate * 100, { scaled: true })})`, value: `−${c(o.commission)}` })
   }
   lines.push(
     o.cost === null
@@ -180,6 +190,7 @@ export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
   else statuses.push({ tone: "good", text: "Every line costed" })
   if (left !== null && left < 0) statuses.push({ tone: "bad", text: "Lost money on this order" })
   if (o.house) statuses.push({ tone: "good", text: "No app fee" })
+  if (o.estimated) statuses.push({ tone: "warn", text: "App fee estimated" })
 
   return {
     sentence: parts.join(" "),
@@ -196,3 +207,22 @@ export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
   }
 }
 
+/** A marketplace order with no fee sent and no rate on file: what is kept cannot be stated. */
+function feeUnknownPlain(o: OrderPlainInput): OrderPlain {
+  const c = (v: number) => money(v, { cents: true })
+  const statuses: OrderPlain["statuses"] = [{ tone: "warn", text: "App fee not recorded" }]
+  if (o.cost === null) statuses.push({ tone: "warn", text: "Food not costed" })
+  else if (o.uncosted > 0) statuses.push({ tone: "warn", text: `${plural(o.uncosted, "line")} not costed` })
+  return {
+    sentence: `The guest paid ${c(o.ticket)}. ${o.platform}'s fee has not arrived and this store has no rate on file for it, so what you keep is not known yet.`,
+    big: { label: "Paid", value: c(o.ticket), sub: "before the app's fee", missing: "app fee not recorded" },
+    lines: [
+      { key: "paid", label: "Paid", value: c(o.ticket) },
+      { key: "fee", label: `${o.platform} fee`, value: "not recorded" },
+      o.cost === null
+        ? { key: "food", label: "Food (recipe cost)", value: "not costed" }
+        : { key: "food", label: o.uncosted > 0 ? "Food (costed lines)" : "Food (recipe cost)", value: `−${c(o.cost)}` },
+    ],
+    statuses,
+  }
+}

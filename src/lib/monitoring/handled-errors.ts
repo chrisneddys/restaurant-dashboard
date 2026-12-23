@@ -26,6 +26,12 @@ export interface HandledError {
  */
 const SKIP = /^(?:\[(?:record-error|job-alerts|client-error|cron\.staleness|usage)\]|prisma:)/
 
+/**
+ * Node's own notices ("(node:7) ExperimentalWarning: ..."), printed through
+ * `console.error` once per server start. Nothing failed.
+ */
+const NODE_NOTICE = /^\(node:\d+\) (?:\[[A-Z0-9]+\] )?(?:Experimental|Deprecation)Warning\b/
+
 /** What a `console.error` call says, or null when it is not one of ours to record. */
 export function handledErrorOf(args: readonly unknown[]): HandledError | null {
   const first = args[0]
@@ -33,7 +39,7 @@ export function handledErrorOf(args: readonly unknown[]): HandledError | null {
   // bare Error, and has already handed those to `onRequestError`.
   if (typeof first !== "string") return null
   const tag = first.replace(/\u001b\[[0-9;]*m/g, "").trim()
-  if (!tag || /^[⨯⚠]/.test(tag) || SKIP.test(tag)) return null
+  if (!tag || /^[⨯⚠]/.test(tag) || SKIP.test(tag) || NODE_NOTICE.test(tag)) return null
 
   let detail = ""
   let stack: string | null = null

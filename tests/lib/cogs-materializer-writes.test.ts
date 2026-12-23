@@ -50,7 +50,14 @@ vi.mock("@/lib/prisma", () => {
   }
 })
 
+vi.mock("@/lib/recipe-cost", async (orig) => ({
+  ...(await orig<typeof import("@/lib/recipe-cost")>()),
+  computeRecipeCost: vi.fn(),
+}))
+
 import { bustTags } from "@/lib/cache/cached"
+import { prisma } from "@/lib/prisma"
+import { computeRecipeCost, RecipeNotFoundError } from "@/lib/recipe-cost"
 import { recomputeDailyCogsForRange } from "@/lib/cogs-materializer"
 
 const STORE = "store-1"
@@ -120,5 +127,29 @@ describe("recomputeDailyCogsForRange — change-only writes", () => {
   it("still honours an explicit dayConcurrency", async () => {
     await recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: end, dayConcurrency: 1 })
     expect(maxInFlight).toBe(1)
+  })
+})
+
+describe("recomputeDailyCogsForRange — a recipe that cannot be read", () => {
+  const mapped = () =>
+    vi.mocked(prisma.otterItemMapping.findMany).mockResolvedValue([
+      { otterItemName: "Mystery Slider", skuId: null, recipeId: "r1" },
+    ] as never)
+
+  it("fails the day on a database error, and writes nothing over it", async () => {
+    mapped()
+    vi.mocked(computeRecipeCost).mockRejectedValue(new Error("connection lost"))
+    await expect(
+      recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: start }),
+    ).rejects.toThrow("connection lost")
+    expect(raw).toHaveLength(0)
+  })
+
+  it("still books a recipe that is gone, or contains itself, as not costed", async () => {
+    mapped()
+    vi.mocked(computeRecipeCost).mockRejectedValue(new RecipeNotFoundError("r1"))
+    const r = await recomputeDailyCogsForRange({ storeId: STORE, accountId: "acct", startDate: start, endDate: start })
+    expect(r.rowsUpserted).toBe(1)
+    expect(JSON.stringify(inserts()[0].values)).toContain("MISSING_COST")
   })
 })

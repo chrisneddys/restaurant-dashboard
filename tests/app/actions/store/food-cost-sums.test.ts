@@ -361,14 +361,14 @@ describe("food cost: one database sum behind both pages", () => {
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
   })
 
-  it("saves the statement under pnl8 (pnl7 entries hold the old arithmetic)", async () => {
+  it("saves the statement under pnl9 (a pnl8 entry can hold a saved error)", async () => {
     const keys: string[] = []
     vi.mocked(cached).mockImplementationOnce(async (key, _t, _tags, fn) => {
       keys.push(key)
       return fn()
     })
     await statement("daily")
-    expect(keys[0].startsWith("pnl8:account:acct-A:")).toBe(true)
+    expect(keys[0].startsWith("pnl9:account:acct-A:")).toBe(true)
   })
 })
 

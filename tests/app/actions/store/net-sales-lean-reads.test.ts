@@ -189,11 +189,22 @@ describe("getNetSalesByPeriod through Redis", () => {
     }
   })
 
+  it("a failed statement is never saved, so Retry loads again", async () => {
+    jsonRedis()
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(prisma.otterDailySummary.findMany).mockRejectedValueOnce(new Error("db blip"))
+    const failed = await getAllStoresPnL({ startDate, endDate, granularity: "daily" })
+    expect("error" in failed && failed.error).toContain("db blip")
+    const retried = await getAllStoresPnL({ startDate, endDate, granularity: "daily" })
+    expect("error" in retried).toBe(false)
+    quiet.mockRestore()
+  })
+
   it("is keyed by account and store set, and saved like the statement", async () => {
     const calls = jsonRedis()
     await statement()
     await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
-    const pnl = calls.find((c) => c.key.startsWith("pnl8:"))!
+    const pnl = calls.find((c) => c.key.startsWith("pnl9:"))!
     const net = calls.find((c) => c.key.startsWith("pnlnet1:"))!
     expect(net.key).toContain("account:acct-A")
     expect(net.key).toContain("ids=[s1,s2]")

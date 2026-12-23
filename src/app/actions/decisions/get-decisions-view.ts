@@ -24,7 +24,7 @@ import { getLostSales } from "@/app/actions/forecasts/lost-sales-actions"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
 import { getOpportunities } from "@/app/actions/growth/opportunities-actions"
 import { buildBriefing, type BriefingLine } from "@/app/actions/decisions/build-briefing"
-import { bucketByMean, pctVsTrailing, trailingMean, type VolumeBucket } from "@/lib/decisions/bucket-volume"
+import { bucketByMean, lastSevenSold, pctVsLastWeek, type VolumeBucket } from "@/lib/decisions/bucket-volume"
 import {
   confidenceFromForecast,
   type DotCount,
@@ -471,7 +471,7 @@ export async function getDecisionsView(input: {
         date: { gte: addDays(today, -60), lt: today },
       },
       _sum: { fpNetSales: true, tpNetSales: true },
-    }) }).then((rows) => sumByDate(rows, ["fpNetSales", "tpNetSales"] as const)).catch(() => []),
+    }) }).catch(() => []),
     // First reader of MlForecastEvaluation anywhere in src/. Ordered newest
     // first and deduped per store below — Prisma has no latest-per-group, and
     // the row count here is stores x model versions, not unbounded.
@@ -507,7 +507,25 @@ export async function getDecisionsView(input: {
   const targetCogsPct = storeTargets?.targetCogsPct ?? null
 
   const scorecard = combineEvaluations(latestPerStore(evaluationRows))
-  const trailing7Mean = revenueData ? trailingMean(revenueData.days) : 0
+  // What the seven days before today sold, at the stores the forecast covers:
+  // the "last week" every comparison below means. Same basis as the forecast
+  // (daily net sales), from the actuals already loaded above.
+  const lastWeek = lastSevenSold({
+    rows: actualsRows.map((r) => ({
+      storeId: r.storeId,
+      date: ymd(r.date),
+      net: (r._sum.fpNetSales ?? 0) + (r._sum.tpNetSales ?? 0),
+    })),
+    forecastStoreIds: revenueData?.forecastStoreIds ?? [],
+    dayKeys: Array.from({ length: 7 }, (_, i) => ymd(addDays(today, i - 7))),
+  })
+  const lastWeekTotal = lastWeek ? lastWeek.reduce((s, v) => s + v, 0) : null
+  const lastWeekMean = lastWeekTotal === null ? 0 : lastWeekTotal / 7
+  /** The same weekday in those seven days, for a forward day. */
+  const soldSameWeekday = (day: Date): number | null => {
+    const ahead = Math.round((day.getTime() - today.getTime()) / 86_400_000)
+    return lastWeek && ahead >= 0 ? lastWeek[ahead % 7] : null
+  }
 
   // Published hours and unfilled slots per day.
   const shiftsByDate = new Map<string, { hours: number; unfilled: number }>()
@@ -591,8 +609,8 @@ export async function getDecisionsView(input: {
   const fortnight = revenueData?.days.slice(0, AHEAD_DAYS) ?? []
   const ahead: DecisionDay[] = fortnight.map((d) => {
     const key = ymd(d.date)
-    const bucket = bucketByMean(d.predictedRevenue, trailing7Mean)
-    const pct = pctVsTrailing(d.predictedRevenue, trailing7Mean)
+    const bucket = bucketByMean(d.predictedRevenue, lastWeekMean)
+    const pct = pctVsLastWeek(d.predictedRevenue, soldSameWeekday(d.date))
     const weather = aggregateWeather(weatherRows, key)
     const event = aggregateEvents(eventRows, key)
     const anom = findAnomalyForDay(anomaliesResult, key)
@@ -656,6 +674,7 @@ export async function getDecisionsView(input: {
   const briefing: BriefingLine[] = revenueData
     ? buildBriefing({
         revenue: revenueData,
+        lastWeekSales: lastWeekTotal,
         cash: cashData,
         foodCost: foodCostData,
         targetCogsPct,

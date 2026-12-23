@@ -1056,7 +1056,7 @@ describe("money that moves the right way", () => {
   it("charges the marketplace's rate on the discounted ticket", () => {
     // 9.37 / 37.47 is DoorDash's own 25%. Against the undiscounted 74.94 it
     // would read 12.5%, and against `subtotal − discount` just 8.3%.
-    expect(commissionRateOf(order(REAL)) * 100).toBeCloseTo(25, 1)
+    expect(commissionRateOf(order(REAL))! * 100).toBeCloseTo(25, 1)
   })
 
   it("keeps the strip's marketplace fees positive", () => {
@@ -1172,6 +1172,20 @@ describe("an em dash that means two different things", () => {
     expect(row.feesRecorded).toBe(false)
   })
 
+  it("estimates a missing fee at the store's own rate, and says it is an estimate", () => {
+    const feeRates = new Map([["st1", { uberCommissionRate: 0.21, doordashCommissionRate: 0.25, doordashPickupCommissionRate: 0.06 }]])
+    const row = (over: Parameters<typeof listRow>[0]) =>
+      buildOrdersList(listResponse({ feeRates, rows: [listRow({ subtotal: 40, discount: -10, commission: 0, ...over })] }), {
+        search: "", channels: [], range: ONE_DAY,
+      }).rows[0]
+    expect(row({})).toMatchObject({ fees: "est. $7.50", net: "$22.50", feesRecorded: true })
+    expect(row({ fulfillmentMode: "FULFILLMENT_MODE_PICKUP" })).toMatchObject({ fees: "est. $1.80", net: "$28.20" })
+    // A fee the marketplace sent always wins.
+    expect(row({ commission: -6 })).toMatchObject({ fees: "$6.00", net: "$24.00" })
+    // A cancelled order paid no fee.
+    expect(row({ orderStatus: "OFO_STATUS_CANCELED" })).toMatchObject({ fees: DASH, feesRecorded: true })
+  })
+
   it("marks an in-house order's em dash as recorded, because zero is the truth there", () => {
     const row = rowFor({ platform: "css-pos", commission: 0 })
     expect(row.fees).toBe(DASH)
@@ -1184,11 +1198,12 @@ describe("an em dash that means two different things", () => {
     expect(row.feesRecorded).toBe(true)
   })
 
-  it("does not call a slug with no Counter channel unrecorded", () => {
-    // `chownow` maps to no channel, so there is no marketplace rate to expect
-    // and nothing is known to be missing.
+  it("calls a platform with no rate on file not recorded, never free", () => {
+    // `commission-core.ts` rule 4: ChowNow has no rate setting, so its fee is
+    // unknown, and so is what the order left behind.
     const row = rowFor({ platform: "chownow", commission: 0 })
-    expect(row.feesRecorded).toBe(true)
+    expect(row.feesRecorded).toBe(false)
+    expect(row.net).toBe(DASH)
   })
 })
 
@@ -1242,5 +1257,46 @@ describe("loadComparisonOrders — an unknown commission stays unknown", () => {
     const w = { start: new Date(2026, 9, 1), end: new Date(2026, 9, 7) }
     const out = await loadComparisonOrders({} as never, [w, w])
     expect(out.totals.commission).toBe(1_368)
+  })
+})
+
+describe("one order whose fee has not arrived", () => {
+  const RATES = { uberCommissionRate: 0.21, doordashCommissionRate: 0.25 }
+  const costsOf = (o: OrderDetail, store?: typeof RATES) =>
+    resolveLineCosts({
+      lines: flattenOrderLines(o),
+      recipeBySku: new Map(),
+      costByRecipe: new Map(),
+      commissionRate: commissionRateOf(o, store),
+      ticket: 20.75,
+    })
+
+  it("uses the store's own rate and says so", () => {
+    const o = order({ commission: 0 })
+    const cells = buildOrderStrip(o, costsOf(o, RATES), RATES)
+    const cell = (l: string) => cells.find((c) => c.label === l)!
+    expect(cell("Commission").value).toBe("−$5.19")
+    expect(cell("Commission").delta).toBe("estimated, 25.0% of ticket")
+    expect(cell("You keep").value).toBe("$15.56")
+    expect(JSON.stringify(buildOrderKeep(o, costsOf(o, RATES), RATES))).toContain("your store's own rate")
+  })
+
+  it("claims nothing when there is no rate either", () => {
+    const o = order({ commission: 0 })
+    const costs = costsOf(o)
+    expect(costs.every((l) => l.keep === null)).toBe(true)
+    const cells = buildOrderStrip(o, costs, null)
+    const cell = (l: string) => cells.find((c) => c.label === l)!
+    expect(cell("You keep").value).toBe(DASH)
+    expect(cell("Commission").delta).toBe("fee not recorded")
+    expect(JSON.stringify(cells)).not.toContain("no marketplace took a share")
+  })
+})
+
+describe("a line of three", () => {
+  it("is priced for all three, add-ons included", () => {
+    const o = order({ subtotal: 38.25 })
+    o.items = [{ ...o.items[0], quantity: 3, subItems: [{ ...o.items[0].subItems[0], quantity: 1 }] }]
+    expect(flattenOrderLines(o).map((l) => l.price)).toEqual([36, 2.25])
   })
 })

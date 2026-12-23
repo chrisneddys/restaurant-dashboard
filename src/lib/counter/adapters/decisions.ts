@@ -2024,11 +2024,15 @@ export function getDecisionsSectionPromises(
   const scope = `${input.accountId}:${input.storeId ?? "all"}`
   const viewP: Promise<SectionData<DecisionsView>> = lazy(() => classify(
     async () => {
-      return savedDecisions(`view:${businessDayKey}`, scope, async () => {
+      const view = await savedDecisions(`view:v2:${businessDayKey}`, scope, async () => {
         const res = await getDecisionsView({ storeId: input.storeId, asOf: businessDayKey })
         if (!res.ok) throw new Error(loadError(res.error))
         return res.data
       })
+      // A saved view comes back through JSON, so its dates are text: the
+      // second look at "What you decided" failed on them. `decidedAt` is the
+      // view's only Date.
+      return { ...view, decisions: view.decisions.map((d) => ({ ...d, decidedAt: new Date(d.decidedAt) })) }
     },
     { retryAction: "retryDecisions" },
   ))

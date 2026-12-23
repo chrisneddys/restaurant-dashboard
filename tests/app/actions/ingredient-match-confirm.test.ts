@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoiceLineItem: { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
-    ingredientSkuMatch: { upsert: vi.fn() },
+    ingredientSkuMatch: { upsert: vi.fn(), findMany: vi.fn() },
     canonicalIngredient: { create: vi.fn(), findFirst: vi.fn() },
     ingredientAlias: { upsert: vi.fn() },
   },
@@ -44,6 +44,7 @@ beforeEach(() => {
     id: "canon-bulk",
   } as never)
   vi.mocked(prisma.ingredientSkuMatch.upsert).mockResolvedValue({} as never)
+  vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([])
   vi.mocked(prisma.invoiceLineItem.updateMany).mockResolvedValue({ count: 0 } as never)
 })
 

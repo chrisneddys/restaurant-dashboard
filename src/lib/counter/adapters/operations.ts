@@ -131,8 +131,9 @@ interface SavedOperations {
  * holds or means, so a deploy never hands new code a payload old code saved.
  *
  * 1: the first saved hub.
+ * 2: the last invoice date no longer counts a rejected invoice.
  */
-export const OPERATIONS_HUB_SHAPE = 1
+export const OPERATIONS_HUB_SHAPE = 2
 
 /** The saved hub's Redis key (before the environment namespace `cached` adds). */
 export const operationsHubKey = (scope: string, version: string) =>
@@ -274,7 +275,8 @@ async function readOperations(
       _sum: { totalAmount: true },
     }),
     prisma.invoice.findFirst({
-      where: { accountId, ...invoiceScope },
+      // A refused or duplicate copy is not the newest bill.
+      where: { accountId, ...invoiceScope, status: { not: "REJECTED" } },
       select: { invoiceDate: true },
       orderBy: { invoiceDate: "desc" },
     }),

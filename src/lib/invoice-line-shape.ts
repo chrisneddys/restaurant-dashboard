@@ -11,6 +11,11 @@
 //        packSize × unitSize is the conversion factor from `unit` to `unitSizeUom`
 //        total base qty = quantity × packSize × unitSize
 //
+//   1b. "Pack of pieces, billed by the pack" (patty paper):
+//        unit = EA and unitSizeUom = CT both mean "each", but a size above 1
+//        ("1 x 1000 CT") says the EA is a pack holding that many pieces.
+//        total base qty = quantity × packSize × unitSize, as in shape 1.
+//
 //   2. "Already-in-base" (catch-weight meat, see normalizeCatchWeightMeatLines):
 //        unit === unitSizeUom (both LB)
 //        quantity is the total weight already in `unitSizeUom`
@@ -181,7 +186,13 @@ export function getLineItemBaseQty(
   // Shape 2: already-in-base. `unit` and `unitSizeUom` refer to the same UOM,
   // so packSize × unitSize is metadata (carton count × avg per-case weight on
   // catch-weight meat lines), not a conversion factor. Quantity IS the total.
-  if (orderToken && sizeToken && orderToken === sizeToken) {
+  //
+  // Except a count: "1 EA, 1 x 1000 CT" is one pack of a thousand sheets, not
+  // one sheet. Read as one sheet it priced patty paper 1,000 times too high.
+  // A size of 1 ("EA, 24 x 1 CT") says nothing about a pack, so the quantity
+  // stands.
+  const packOfPieces = sizeToken === "each" && unitSize > 1
+  if (orderToken && sizeToken && orderToken === sizeToken && !packOfPieces) {
     const totalBaseQty = line.quantity
     if (!isFinite(totalBaseQty) || totalBaseQty === 0) return null
     return { totalBaseQty, baseUom: line.unitSizeUom ?? line.unit ?? "" }
@@ -264,6 +275,13 @@ export function deriveCostFromLineItem(
     const baseToken = baseCanonical ?? baseUom.toLowerCase().trim()
     const recipeToken = recipeCanonical ?? recipeUnit.toLowerCase().trim()
     if (from === baseToken && to === recipeToken) {
+      // "1 EA = 120 slices" was taught about the EA as billed. When that EA is
+      // itself a pack of pieces (shape 1b) the link already says what is in
+      // it, so the pack count must not divide the price a second time.
+      const billed = canonicalizeUnit(line.unit ?? "")
+      if (from === "each" && billed === "each" && line.quantity !== 0) {
+        return Math.abs(line.extendedPrice / line.quantity) / ingredientConv.conversionFactor
+      }
       // cost per base ÷ (recipe units per 1 base) = cost per recipe
       return costPerBase / ingredientConv.conversionFactor
     }

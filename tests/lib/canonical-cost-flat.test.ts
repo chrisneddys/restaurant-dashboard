@@ -76,6 +76,7 @@ vi.mock("@/lib/monitoring/cache-stats", () => ({
 }))
 vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
 
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 import {
   batchCanonicalCosts,
   loadCanonicalCosts,
@@ -149,6 +150,14 @@ describe("the flattened reads give the old chain's answer", () => {
     db.skuMatches.find((m) => m.id === "m_sauce_2")!.confirmedAt = new Date("2026-09-01T00:00:00.000Z")
     const after = (await fake.pump(() => batchCanonicalCosts("acct_a"))).value.get("ci_sauce")
     expect(after?.unitCost).toBeCloseTo(1.28) // 5 per lb
+  })
+
+  it("a line's own vendor link beats a newer link from another vendor", async () => {
+    const own = db.skuMatches.find((m) => m.id === "m_sauce_2")!
+    own.vendorKey = vendorMatchKey("Restaurant Depot")
+    own.sku = "sku_l_sauce_2"
+    const cost = (await fake.pump(() => batchCanonicalCosts("acct_a"))).value.get("ci_sauce")
+    expect(cost?.unitCost).toBeCloseTo(1.28)
   })
 })
 

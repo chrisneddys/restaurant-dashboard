@@ -9,6 +9,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
+import { conversionForNewLink } from "@/lib/sku-conversion"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import type { ResolvedGroup, SuggestedGroup } from "@/lib/ingredient-auto-match-core"
 
@@ -133,6 +134,11 @@ export async function persistResolvedGroups(input: {
         // sample line has one, else an alias scoped to the sample line's
         // store.
         if (r.group.sku) {
+          const taught = await tx.ingredientSkuMatch.findMany({
+            where: { canonicalIngredientId: r.canonicalIngredientId, accountId },
+            orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+            select: { conversionFactor: true, fromUnit: true, toUnit: true },
+          })
           await tx.ingredientSkuMatch.upsert({
             where: {
               // The account key, as confirmSkuMatch: a SKU taught by another
@@ -156,9 +162,7 @@ export async function persistResolvedGroups(input: {
               vendorKey: vendorMatchKey(r.group.vendorName),
               sku: r.group.sku,
               canonicalIngredientId: r.canonicalIngredientId,
-              conversionFactor: 1,
-              fromUnit: r.group.unit ?? "unit",
-              toUnit: r.group.unit ?? "unit",
+              ...conversionForNewLink(r.group.unit, taught),
               confirmedBy: ownerId,
             },
           })
