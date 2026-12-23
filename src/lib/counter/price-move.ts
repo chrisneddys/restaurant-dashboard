@@ -10,6 +10,8 @@ import {
   selectNonSpikeCostIndex,
   type IngredientConversion,
 } from "@/lib/invoice-line-shape"
+import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
+import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { median } from "@/lib/counter/median"
 
@@ -281,7 +283,7 @@ function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
 }
 
 /** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
-export const PRICE_MOVES_LOAD = "price-moves:v2"
+export const PRICE_MOVES_LOAD = "price-moves:v3"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 
@@ -346,11 +348,11 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         name: true,
         recipeUnit: true,
         _count: { select: { recipeIngredients: true } },
-        // The conversion booked costs apply (`recomputeCanonicalCost` and
-        // `batchCanonicalCosts` both take the first match).
+        // The conversions booked costs apply, in the order they read them
+        // (`SKU_MATCH_ORDER`).
         skuMatches: {
-          take: 1,
-          select: { conversionFactor: true, fromUnit: true, toUnit: true },
+          orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+          select: SKU_CONVERSION_SELECT,
         },
       },
     }),
@@ -361,7 +363,9 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         // The account boundary reaches a line through its invoice.
         invoice: {
           accountId,
-          status: { not: "REJECTED" },
+          // Only invoices that may price an ingredient, as booked costs do:
+          // one held for review, or rejected, never sets "the latest price".
+          status: { in: [...PRICED_INVOICE_STATUSES] },
           invoiceDate: { gte: since, lte: day },
           ...(storeIds ? { storeId: { in: storeIds } } : {}),
         },
@@ -369,6 +373,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
       orderBy: { invoice: { invoiceDate: "asc" } },
       select: {
         canonicalIngredientId: true,
+        lineNumber: true,
         sku: true,
         productName: true,
         quantity: true,
@@ -378,7 +383,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         unitSizeUom: true,
         unitPrice: true,
         extendedPrice: true,
-        invoice: { select: { invoiceDate: true } },
+        invoice: { select: { invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
       },
     }),
   ])
@@ -386,7 +391,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
   const byCanonical = new Map<string, typeof lines>()
   for (const line of lines) {
     const id = line.canonicalIngredientId
-    if (id === null) continue
+    if (id === null || !isLinePriceable(line.invoice, line.lineNumber)) continue
     const bucket = byCanonical.get(id) ?? []
     bucket.push(line)
     byCanonical.set(id, bucket)
@@ -401,12 +406,11 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
       unpriceable++
       continue
     }
-    const match = c.skuMatches?.[0]
-    const conversion = match
-      ? { conversionFactor: match.conversionFactor, fromUnit: match.fromUnit, toUnit: match.toUnit }
-      : undefined
+    const matches = c.skuMatches ?? []
     const readings = bucket
-      .map((l) => pricedReadingOf(l, c.recipeUnit!, conversion))
+      .map((l) =>
+        pricedReadingOf(l, c.recipeUnit!, conversionForLine(l, l.invoice.vendorName, c.recipeUnit, matches)),
+      )
       .filter((r): r is PricedReading => r !== null)
     if (readings.length === 0) {
       unpriceable++

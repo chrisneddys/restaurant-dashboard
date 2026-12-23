@@ -5,6 +5,7 @@ import "server-only"
 import { getAuthScope } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
+import { conversionForNewLink } from "@/lib/sku-conversion"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
 import { revalidatePath } from "next/cache"
@@ -72,6 +73,11 @@ export async function confirmSkuMatch(input: {
 
   if (li.sku) {
     const vendorKey = vendorMatchKey(li.invoice.vendorName)
+    const taught = await prisma.ingredientSkuMatch.findMany({
+      where: { canonicalIngredientId: targetCanonicalId, accountId },
+      orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+      select: { conversionFactor: true, fromUnit: true, toUnit: true },
+    })
 
     await prisma.ingredientSkuMatch.upsert({
       where: {
@@ -93,9 +99,7 @@ export async function confirmSkuMatch(input: {
         vendorKey,
         sku: li.sku,
         canonicalIngredientId: targetCanonicalId,
-        conversionFactor: 1,
-        fromUnit: li.unit ?? "unit",
-        toUnit: li.unit ?? "unit",
+        ...conversionForNewLink(li.unit, taught),
         confirmedBy: ownerId,
       },
     })

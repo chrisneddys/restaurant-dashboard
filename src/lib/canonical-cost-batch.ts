@@ -1,3 +1,4 @@
+import { conversionForLine, SKU_CONVERSION_SELECT, type SkuConversion } from "@/lib/sku-conversion"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { COST_HISTORY_WINDOW, selectNonSpikeCostIndex } from "@/lib/invoice-line-shape"
@@ -269,9 +270,7 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
       orderBy: SKU_MATCH_ORDER,
       select: {
         canonicalIngredientId: true,
-        conversionFactor: true,
-        fromUnit: true,
-        toUnit: true,
+        ...SKU_CONVERSION_SELECT,
       },
     }),
     // For the alias fallback below; narrowed to the canonicals still missing a
@@ -302,21 +301,14 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     provenanceWindow.set(r.canonicalIngredientId, list)
   }
 
-  // The most recently confirmed match wins (`SKU_MATCH_ORDER`), as in the
-  // single-row path's `findFirst`.
-  const vendorByCanonical = new Map<
-    string,
-    { conversionFactor: number; fromUnit: string; toUnit: string }
-  >()
+  // Newest first within each canonical (`SKU_MATCH_ORDER`), the order
+  // `conversionForLine` expects.
+  const vendorByCanonical = new Map<string, SkuConversion[]>()
   for (const m of vendorMatches) {
     if (!m.canonicalIngredientId) continue
-    if (!vendorByCanonical.has(m.canonicalIngredientId)) {
-      vendorByCanonical.set(m.canonicalIngredientId, {
-        conversionFactor: m.conversionFactor,
-        fromUnit: m.fromUnit,
-        toUnit: m.toUnit,
-      })
-    }
+    const list = vendorByCanonical.get(m.canonicalIngredientId) ?? []
+    list.push(m)
+    vendorByCanonical.set(m.canonicalIngredientId, list)
   }
 
   for (const c of canonicals) {
@@ -350,10 +342,17 @@ export async function loadCanonicalCosts(accountId: string): Promise<SavedCanoni
     // legacy raw `extendedPrice / quantity` fallback, then the spike guard
     // over the window. The batch used to inline its own version of the first
     // two and skip the third.
-    const vendorMatch = c.recipeUnit ? vendorByCanonical.get(c.id) ?? null : null
+    const matches = c.recipeUnit ? vendorByCanonical.get(c.id) ?? [] : []
     const resolved = preferRecipeUnitReadings(
       window
-        .map((line) => ({ line, cost: resolveLineUnitCost(line, c.recipeUnit, vendorMatch) }))
+        .map((line) => ({
+          line,
+          cost: resolveLineUnitCost(
+            line,
+            c.recipeUnit,
+            conversionForLine(line, line.vendorName, c.recipeUnit, matches) ?? null,
+          ),
+        }))
         .filter(
           (r): r is { line: ProvenanceRow; cost: { unitCost: number; unit: string } } =>
             r.cost !== null,

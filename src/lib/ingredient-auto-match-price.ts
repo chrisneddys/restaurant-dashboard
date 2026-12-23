@@ -24,6 +24,7 @@ import {
   type MatcherLine,
 } from "@/lib/counter/matcher"
 import type { ResolvedGroup } from "@/lib/ingredient-auto-match-core"
+import { packNeedsPerson } from "@/lib/sku-conversion"
 import { LINE_SELECT } from "@/lib/matcher-load"
 
 export type PriceHold = { resolved: ResolvedGroup; problem: string }
@@ -56,7 +57,7 @@ export async function holdPriceJumps(input: {
         name: true,
         category: true,
         recipeUnit: true,
-        skuMatches: { take: 1, select: { conversionFactor: true, fromUnit: true, toUnit: true } },
+        skuMatches: { orderBy: [{ confirmedAt: "desc" }, { id: "desc" }], select: { conversionFactor: true, fromUnit: true, toUnit: true } },
       },
     }),
     prisma.invoiceLineItem.findMany({
@@ -92,7 +93,9 @@ export async function holdPriceJumps(input: {
       held.push({ resolved: r, problem: "The item is not on this account." })
       continue
     }
-    const m = item.skuMatches?.[0]
+    const matches = item.skuMatches ?? []
+    // The newest link that converts anything; a one-to-one link says nothing.
+    const m = matches.find((x) => x.conversionFactor !== 1) ?? matches[0]
     const conversion = m ? { conversionFactor: m.conversionFactor, fromUnit: m.fromUnit, toUnit: m.toUnit } : undefined
     const itemLines = linkedByItem.get(item.id) ?? []
     const unit = itemUnit({ id: item.id, name: item.name, category: item.category, recipeUnit: item.recipeUnit, conversion }, itemLines)
@@ -102,7 +105,12 @@ export async function holdPriceJumps(input: {
     }
     const usual = usualPrice(readingsOf(itemLines, unit, conversion), volumeSince)
     const groupLines = r.group.lineItemIds.map((id) => ownById.get(id)).filter((l): l is MatcherLine => l !== undefined)
-    const verdict = classifyCandidate({ readings: readingsOf(groupLines, unit), usual, unit })
+    const readings = readingsOf(groupLines, unit)
+    if (readings.length === 0 && packNeedsPerson(r.group.unit, matches)) {
+      held.push({ resolved: r, problem: "This vendor's pack may hold a different count, so someone has to say how many are in it." })
+      continue
+    }
+    const verdict = classifyCandidate({ readings, usual, unit })
     if (verdict.status === "held") held.push({ resolved: r, problem: verdict.problem ?? "Price does not match the item." })
     else kept.push(r)
   }

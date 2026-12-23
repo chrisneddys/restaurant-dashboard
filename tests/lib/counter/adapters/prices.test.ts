@@ -74,7 +74,8 @@ function line(
     unitSizeUom: "lb",
     unitPrice: extendedPrice / quantity,
     extendedPrice,
-    invoice: { invoiceDate: at },
+    lineNumber: 1,
+    invoice: { invoiceDate: at, vendorName: "Sysco", status: "MATCHED", reviewReasons: null },
   }
 }
 

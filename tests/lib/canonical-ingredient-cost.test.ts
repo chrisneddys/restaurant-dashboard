@@ -9,7 +9,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     canonicalIngredient: { findUnique: vi.fn() },
     invoiceLineItem: { findMany: vi.fn(), findFirst: vi.fn() },
-    ingredientSkuMatch: { findFirst: vi.fn() },
+    ingredientSkuMatch: { findMany: vi.fn() },
     ingredientAlias: { findMany: vi.fn() },
   },
 }))
@@ -164,7 +164,7 @@ describe("getCanonicalIngredientCost — a newer line that will not convert", ()
       ...bareCanonical,
       recipeUnit: "gal",
     } as never)
-    vi.mocked(prisma.ingredientSkuMatch.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([])
     vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
       syrupLine("newest-no-size", "2026-11-19", null),
       syrupLine("older-5-gal", "2026-11-05", 5),
@@ -183,7 +183,7 @@ describe("getCanonicalIngredientCost — a newer line that will not convert", ()
       ...bareCanonical,
       recipeUnit: "gal",
     } as never)
-    vi.mocked(prisma.ingredientSkuMatch.findFirst).mockResolvedValue(null as never)
+    vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([])
     vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([
       syrupLine("only-no-size", "2026-11-19", null),
     ] as never)

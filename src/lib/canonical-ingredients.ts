@@ -1,3 +1,4 @@
+import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
@@ -363,9 +364,9 @@ export const INVOICE_LINE_ORDER = [
 ] satisfies Prisma.InvoiceLineItemOrderByWithRelationInput[]
 
 /**
- * A canonical with several vendor SKU matches converts with the most recently
- * confirmed one. (Several matches with different conversions is a data error;
- * this only makes the outcome the same every time.)
+ * The order `conversionForLine` expects a canonical's vendor SKU matches in:
+ * a line converts with its own vendor's match, and only when that one does not
+ * reach the recipe unit with the most recently confirmed one that does.
  */
 export const SKU_MATCH_ORDER = [
   { confirmedAt: "desc" },
@@ -546,19 +547,23 @@ export async function getCanonicalIngredientCost(
   const dated = recentLines.filter((c) => c.invoice.invoiceDate)
 
   if (dated.length > 0) {
-    const vendorMatch = canonical?.recipeUnit
-      ? await prisma.ingredientSkuMatch.findFirst({
+    const vendorMatches = canonical?.recipeUnit
+      ? await prisma.ingredientSkuMatch.findMany({
           where: { canonicalIngredientId },
           orderBy: SKU_MATCH_ORDER,
-          select: { conversionFactor: true, fromUnit: true, toUnit: true },
+          select: SKU_CONVERSION_SELECT,
         })
-      : null
+      : []
 
     const resolved = preferRecipeUnitReadings(
       dated
         .map((line) => ({
           line,
-          cost: resolveLineUnitCost(line, canonical?.recipeUnit, vendorMatch),
+          cost: resolveLineUnitCost(
+            line,
+            canonical?.recipeUnit,
+            conversionForLine(line, line.invoice.vendorName, canonical?.recipeUnit, vendorMatches) ?? null,
+          ),
         }))
         .filter(
           (r): r is { line: (typeof dated)[number]; cost: { unitCost: number; unit: string } } =>
