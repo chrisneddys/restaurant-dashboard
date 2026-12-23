@@ -447,7 +447,7 @@ export async function loadIngredientFigures(input: {
                  WHERE li."canonicalIngredientId" = ${ingredientId}), 0)::float AS mine,
                COALESCE(SUM(li."extendedPrice"), 0)::float AS all
         FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE i."accountId" = ${accountId}
+        WHERE i."accountId" = ${accountId} AND i.status <> 'REJECTED'
           AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
       // The move: the one definition the list, COGS and the Prices page read.
       loadPriceMovesUncached({ accountId, storeIds, asOf: today, ingredientIds: [ingredientId] }),

@@ -164,7 +164,8 @@ function linksOfRow(r: Rec, at: At, today: string): AnswerLink[] {
   // A search hit says what it is and what it is called.
   const open = str(r.recordKind) ? FOUND[str(r.recordKind) as string] : undefined
   const title = str(r.title)
-  if (open && id && title) out.push({ kind: open.kind, label: title, href: open.href(id), words: [title, ...(title.match(/#\S{4,}/g) ?? [])] })
+  const foundId = id ?? str(r.personId)
+  if (open && foundId && title) out.push({ kind: open.kind, label: title, href: open.href(foundId), words: [title, ...(title.match(/#\S{4,}/g) ?? [])] })
 
   const invoiceId = str(r.invoiceId) ?? (id && vendor && "number" in r ? id : null)
   if (invoiceId) {

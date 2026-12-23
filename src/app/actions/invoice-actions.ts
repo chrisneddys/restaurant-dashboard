@@ -44,7 +44,8 @@ export async function getInvoiceSummary(options?: {
     async () => {
   const { storeId, days, startDate, endDate } = options ?? {}
 
-  const where: any = { accountId }
+  // Refused and duplicate copies are not bills.
+  const where: any = { accountId, status: { not: "REJECTED" } }
   if (storeId) where.storeId = storeId
   if (startDate && endDate) {
     where.invoiceDate = {

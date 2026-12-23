@@ -47,7 +47,7 @@ interface Dataset {
   from: string
   /** The account filter, compared with a bound `accountId`. */
   account: string
-  /** A condition on every read of the dataset, unless the question filters on `status`. */
+  /** A condition on every read of the dataset, unless a filter names REJECTED itself. */
   always?: string
   /** Store id expression for `storeIds`, when the dataset has stores. */
   store?: string
@@ -482,6 +482,12 @@ function filterSql(ds: Dataset, f: z.infer<typeof params>["filters"] extends (in
   }
 }
 
+/** Only a filter that names REJECTED is a question about the refused copies: "not PENDING" is not. */
+function asksForRejected(f: { column: string; op: string; value?: unknown }): boolean {
+  if (f.column !== "status" || (f.op !== "eq" && f.op !== "in")) return false
+  return [f.value].flat().some((v) => String(v).toUpperCase() === "REJECTED")
+}
+
 /** Build the statement. Exported for tests: every identifier in it comes from `DATASETS`. */
 export function buildQuery(
   args: z.infer<typeof params>,
@@ -535,7 +541,7 @@ export function buildQuery(
 
   const where: Prisma.Sql[] = [Prisma.sql`${Prisma.raw(ds.account)} = ${scope.accountId}`]
   // A question about the refused copies themselves names the status.
-  if (ds.always && !(args.filters ?? []).some((f) => f.column === "status")) where.push(Prisma.raw(ds.always))
+  if (ds.always && !(args.filters ?? []).some(asksForRejected)) where.push(Prisma.raw(ds.always))
   if (scope.storeIds && ds.store) where.push(Prisma.sql`${Prisma.raw(ds.store)} IN (${Prisma.join(scope.storeIds)})`)
   if (scope.from && scope.to && ds.date) {
     where.push(dateRangeSql(ds, scope.from, scope.to))

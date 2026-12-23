@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client"
 import { resolvePerson } from "@/lib/counter/adapters/person-read"
+import { getVendorName } from "@/lib/counter/adapters/vendor"
 import type { OpenRecordRef } from "@/lib/counter/open-record-ref"
 import { CHECK_LABEL } from "@/lib/checks/time"
 import type { ToolGroupName } from "./tool-groups"
@@ -84,8 +85,9 @@ async function name(ref: OpenRecordRef, { accountId, prisma, stores }: Look): Pr
       return r ? `the inventory counted ${iso(r.countedAt)} at ${store(r.storeId)?.name ?? "one store"}` : null
     }
     case "vendor": {
-      const r = await prisma.invoice.findFirst({ where: { accountId, vendorName: ref.id }, select: { vendorName: true } })
-      return r ? `the vendor ${plain(r.vendorName)}` : null
+      // The page is named by the tidy spelling; the invoices carry several.
+      const v = await getVendorName(ref.id, accountId)
+      return v ? `the vendor ${plain(v.name)}` : null
     }
     case "menu":
       return `the menu item ${ref.id.replaceAll("-", " ")}`

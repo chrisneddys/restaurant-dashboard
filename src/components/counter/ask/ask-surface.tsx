@@ -96,6 +96,7 @@ export function AskSurface({
   const context = describeAskContext({ pathname, params, storeName, today })
   const onRecord = Boolean(leaf) && openRecordRef(context.at) !== null
   const t = useAskThread(engine, context)
+  const { submit } = t
   const started = t.turns.length > 0 || t.waiting.length > 0
 
   const close = useCallback(() => {
@@ -115,9 +116,9 @@ export function AskSurface({
   const ask = useCallback(
     (q: string) => {
       usedAt.current = Date.now()
-      t.submit(q)
+      submit(q)
     },
-    [t.submit],
+    [submit],
   )
 
   const summon = useEffectEvent((question: string, voice = false) => {

@@ -12,6 +12,7 @@ import {
   type ModelMessage,
   type ToolSet,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai"
 import { openai } from "@ai-sdk/openai"
 import { Prisma } from "@/generated/prisma/client"
@@ -34,7 +35,7 @@ import {
 } from "@/lib/chat/answer-cache"
 import type { AskRequestScope } from "@/lib/counter/ask-context"
 import { businessDay } from "@/lib/counter/business-date"
-import { openFailures } from "@/lib/counter/ask-meta"
+import { openFailures, SLOW_SENTENCE } from "@/lib/counter/ask-meta"
 import {
   appendMessage,
   assertConversationAccess,
@@ -1109,17 +1110,22 @@ export async function POST(req: Request) {
 
         // The one save the reader waits for: a queued follow-up is sent the
         // moment this stream closes, and it reads this answer back as history.
-        try {
-          await userPersistPromise
-          await appendMessage(chatPrisma, {
-            conversationId: conversationId!,
-            role: "assistant",
-            content: text,
-            toolCalls: capturedToolCalls,
-          })
-        } catch (err) {
-          logger.error("[chat] failed to persist assistant message", err)
-        }
+        const saving = (async () => {
+          try {
+            await userPersistPromise
+            await appendMessage(chatPrisma, {
+              conversationId: conversationId!,
+              role: "assistant",
+              content: text,
+              toolCalls: capturedToolCalls,
+            })
+          } catch (err) {
+            logger.error("[chat] failed to persist assistant message", err)
+          }
+        })()
+        // Kept alive on its own too: a reader who leaves now ends the request.
+        runAfter(() => saving)
+        await saving
 
         // Everything else is recorded after the response. The stream stays open
         // until this callback returns, so naming the chat (a model call of its
@@ -1240,7 +1246,10 @@ export async function POST(req: Request) {
       onAbort: ({ steps }) => {
         const usages =
           steps.length >= stepUsages.length ? steps.map((st) => st.usage as StepUsage) : stepUsages
-        runAfter(() => recordUnfinished("STOPPED", usages, null))
+        // The SDK ends a turn over its time the same way as one the reader
+        // stopped. Only the reader's own is "you stopped this".
+        if (req.signal.aborted) runAfter(() => recordUnfinished("STOPPED", usages, null))
+        else runAfter(() => recordUnfinished("ERROR", usages, new Error("The turn timed out")))
       },
       // Failed mid-stream. `streamText` does not throw: a model or stream error
       // arrives here, never at a try/catch around the call.
@@ -1312,7 +1321,7 @@ export async function POST(req: Request) {
 
   if (!brief) {
     const { result, uiOptions } = await startToolLoop({ lane: "tools", escalation: null, fastCostUsd: () => 0 })
-    const response = result.toUIMessageStreamResponse(uiOptions)
+    const response = createUIMessageStreamResponse({ stream: sayTimeouts(result.toUIMessageStream(uiOptions), req.signal) })
     return withTurnHeaders(response, conversationId!, chatTurnId)
   }
 
@@ -1369,7 +1378,7 @@ export async function POST(req: Request) {
           escalation: decision.reason,
           fastCostUsd: () => fastCost,
         })
-        writer.merge(result.toUIMessageStream(uiOptions))
+        writer.merge(sayTimeouts(result.toUIMessageStream(uiOptions), req.signal))
         return
       }
 
@@ -1407,19 +1416,43 @@ export async function POST(req: Request) {
         logger.warn(`[chat] fast answer printed amounts not in the brief: ${r.unchecked.join(", ")}`)
       }
 
-      // Recorded after the response, so the reader's stream closes now.
+      /*
+       * The answer as the reader saw it — verdict, figures, paragraph — so a
+       * follow-up ("and the week before?") is asked against the figure, not
+       * just the paragraph under it. The thread's row keeps the paragraph
+       * (the verdict and figures are drawn from its filed return, and
+       * `getRecentHistory` replays all three); with no paragraph it holds the
+       * verdict and figures, so the answer is never stored empty and dropped.
+       */
+      const text = answerAsText(r.filed, r.prose)
+      const stored = r.prose.trim() ? r.prose : text
+      // Saved before the stream closes: a queued follow-up is sent the moment it
+      // does, and reads this answer back as history.
+      const saving = (async () => {
+        try {
+          await userPersistPromise
+          await appendMessage(chatPrisma, {
+            conversationId: conversationId!,
+            role: "assistant",
+            content: stored,
+            toolCalls: r.toolCalls.map((t) => ({
+              toolName: t.toolName,
+              args: t.input,
+              result: t.output,
+              durationMs: 0,
+            })),
+          })
+        } catch (err) {
+          logger.error("[chat] failed to persist fast answer (non-fatal)", err)
+        }
+      })()
+      // Kept alive on its own too: a reader who leaves now ends the request.
+      runAfter(() => saving)
+      await saving
+
+      // The rest is recorded after the response, so the reader's stream closes now.
       runAfter(async () => {
         const verdict = typeof r.filed.verdict === "string" ? r.filed.verdict : null
-        /*
-         * The answer as the reader saw it — verdict, figures, paragraph — so a
-         * follow-up ("and the week before?") is asked against the figure, not
-         * just the paragraph under it. The thread's row keeps the paragraph
-         * (the verdict and figures are drawn from its filed return, and
-         * `getRecentHistory` replays all three); with no paragraph it holds the
-         * verdict and figures, so the answer is never stored empty and dropped.
-         */
-        const text = answerAsText(r.filed, r.prose)
-        const stored = r.prose.trim() ? r.prose : text
         const aiUsageEventId = await recordAiUsage({
           // A stopped or failed call never reports usage; it is booked from
           // the prompt's size, under its own name so the estimate is visible.
@@ -1465,18 +1498,6 @@ export async function POST(req: Request) {
           logger.error("[chat] failed to write fast ChatTurn (non-fatal)", err)
         }
         try {
-          await userPersistPromise
-          await appendMessage(chatPrisma, {
-            conversationId: conversationId!,
-            role: "assistant",
-            content: stored,
-            toolCalls: r.toolCalls.map((t) => ({
-              toolName: t.toolName,
-              args: t.input,
-              result: t.output,
-              durationMs: 0,
-            })),
-          })
           const conv = await chatPrisma.conversation.findUnique({
             where: { id: conversationId! },
             select: { title: true },
@@ -1486,12 +1507,25 @@ export async function POST(req: Request) {
             if (title) await setConversationTitle(chatPrisma, conversationId!, title)
           }
         } catch (err) {
-          logger.error("[chat] failed to persist fast answer (non-fatal)", err)
+          logger.error("[chat] failed to title a fast answer (non-fatal)", err)
         }
       })
     },
   })
   return withTurnHeaders(createUIMessageStreamResponse({ stream }), conversationId!, chatTurnId)
+}
+
+/** A turn ended by its time limit reads as an error with a reason, not as a stream that just stops. */
+function sayTimeouts(stream: ReadableStream<UIMessageChunk>, signal: AbortSignal): ReadableStream<UIMessageChunk> {
+  return stream.pipeThrough(
+    new TransformStream<UIMessageChunk, UIMessageChunk>({
+      transform(chunk, controller) {
+        controller.enqueue(
+          chunk.type === "abort" && !signal.aborted ? { type: "error", errorText: SLOW_SENTENCE } : chunk,
+        )
+      },
+    }),
+  )
 }
 
 /**

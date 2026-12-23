@@ -154,7 +154,7 @@ const findParams = z
   })
   .strict()
 
-type FindResult = { records: Array<{ recordKind: string; id: string; title: string; detail: string; amount: string }> }
+type FindResult = { records: Array<{ recordKind: string; id?: string; personId?: string; title: string; detail: string; amount: string }> }
 
 export const findRecord: ChatTool<typeof findParams, FindResult> = {
   name: "findRecord",
@@ -167,7 +167,13 @@ export const findRecord: ChatTool<typeof findParams, FindResult> = {
       records: groups.flatMap((g) =>
         g.rows.map((r) => {
           const at = r.key.indexOf(":")
-          return { recordKind: r.key.slice(0, at), id: r.key.slice(at + 1), title: r.title, detail: r.sub, amount: r.end }
+          const recordKind = r.key.slice(0, at)
+          const row = { recordKind, detail: r.sub, amount: r.end }
+          // A person leaves here as first name and last initial, and their id
+          // stays with the app (`forModel` drops `personId`).
+          return recordKind === "person"
+            ? { ...row, personId: r.key.slice(at + 1), title: short(r.title) }
+            : { ...row, id: r.key.slice(at + 1), title: r.title }
         }),
       ),
     }

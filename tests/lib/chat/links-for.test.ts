@@ -48,6 +48,12 @@ describe("linksFor", () => {
     })
   })
 
+  it("opens a found person whose id the model never sees", () => {
+    expect(run("findRecord", {}, { records: [{ recordKind: "person", personId: "c1", title: "Maria G." }] })[0]).toMatchObject({
+      kind: "person", href: "/dashboard/labor/people/c1",
+    })
+  })
+
   it("reads a store's name off a queryData row", () => {
     expect(rowHref({ store: "Chris N Eddy's - Glendale", day: "2026-12-20" }, today, stores)).toBe("/dashboard/stores/gl/day?date=2026-12-20")
   })

@@ -179,3 +179,15 @@ describe("near misses are repaired, not thrown at the owner", () => {
     }
   })
 })
+
+describe("refused invoices", () => {
+  const sqlFor = (filters: Parameters<typeof buildQuery>[0]["filters"]) =>
+    buildQuery({ dataset: "invoices", aggregates: [{ fn: "count" }], filters }, { accountId: "acc", storeIds: null, from: null, to: null }).sql
+  const rule = `<> 'REJECTED'`
+
+  it("stay out unless the question names them", () => {
+    expect(sqlFor([])).toContain(rule)
+    expect(sqlFor([{ column: "status", op: "neq", value: "PENDING" }])).toContain(rule)
+    expect(sqlFor([{ column: "status", op: "eq", value: "REJECTED" }])).not.toContain(rule)
+  })
+})

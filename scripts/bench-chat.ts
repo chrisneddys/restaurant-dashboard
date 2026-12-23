@@ -115,7 +115,7 @@ async function loadBrief(): Promise<{ brief: BusinessBrief; coldMs: number | nul
     })
     const facts = {
       businessDay: "2026-12-16", stores: [{ id: "s1", name: "Store" }],
-      today: { netSalesSoFar: 2100, priorSameTime: 2000, against: null, throughHour: 12 },
+      today: { netSalesSoFar: 2100, priorSameTime: 2000, against: null, throughHour: 12, perStore: [] },
       windows: { yesterday: w("Yesterday", 8000), lastWeek: w("Last week", 55000) },
       weeks: Array.from({ length: 8 }, (_, i) => w(`Week ${i + 1}`, 50000 + i * 700)),
       days: [], perStore: [], topSellers: [], priceMovers: [], invoices: null, inventory: null,
