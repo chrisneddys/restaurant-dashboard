@@ -182,32 +182,25 @@ a.cu-card:focus-visible,button.cu-card:focus-visible{outline:2px solid var(--acc
 
 /* ---- Tabs ---- */
 .cu-tabs{container-type:inline-size}
-.cu-tabs__in{display:inline-flex;max-width:100%;overflow-x:auto;padding:3px;background:var(--chrome);border:1px solid var(--line);border-radius:999px}
+/* More tabs than fit go onto a second line. The row never scrolls sideways (owner, 2026-12-23). */
+.cu-tabs__in{display:inline-flex;flex-wrap:wrap;max-width:100%;padding:3px;background:var(--chrome);border:1px solid var(--line);border-radius:26px}
 .cu-tab{padding:6px 14px;border:0;border-radius:999px;background:none;color:var(--ink-2);font:inherit;font-size:var(--t-cap);font-weight:600;line-height:1;white-space:nowrap;text-decoration:none;cursor:pointer}
 .cu-tab[aria-pressed="true"],.cu-tab[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong)}
 .cu-tab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* The sliding highlight. Off until tabs.tsx has measured the picked tab
    (data-pill), so the server render shows the highlight on the tab itself.
-   Only transform is animated; the width is set at once. */
+   Only transform is animated; the size is set at once. */
 .cu-tabs__in{position:relative}
 .cu-tab{position:relative;z-index:1}
-.cu-tabs__pill{display:none;position:absolute;top:3px;bottom:3px;left:0;width:var(--cu-pill-w);border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);
-  transform:translateX(var(--cu-pill-x));transition:transform var(--ct-dur-rise) var(--ease);pointer-events:none}
+.cu-tabs__pill{display:none;position:absolute;top:0;left:0;width:var(--cu-pill-w);height:var(--cu-pill-h);border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);
+  transform:translate(var(--cu-pill-x),var(--cu-pill-y));transition:transform var(--ct-dur-rise) var(--ease);pointer-events:none}
 .cu-tabs__in[data-pill]>.cu-tabs__pill{display:block}
 .cu-tabs__in[data-pill]>.cu-tab[aria-pressed="true"],.cu-tabs__in[data-pill]>.cu-tab[aria-current="page"]{background:none;box-shadow:none}
-/* On a phone-width container: a full 44px to press, body-size words, and no
-   scrollbar under a row that scrolls. A row with more tabs than fit fades at
-   the side that has more (data-more, set in tabs.tsx; a mask reads only
-   the alpha, so the ink token stands in for "opaque"). */
-.cu-tabs__in{scrollbar-width:none}
-.cu-tabs__in::-webkit-scrollbar{display:none}
+/* On a phone-width container: a full 44px to press and body-size words. */
 @container (max-width:520px){.cu-tabs__in{display:flex}.cu-tab{flex:1 0 auto;display:grid;place-items:center;min-height:44px;padding:0 10px;font-size:var(--t-body)}}
-.cu-tabs__in[data-more="end"]{mask-image:linear-gradient(to left,transparent,var(--ink) 36px)}
-.cu-tabs__in[data-more="start"]{mask-image:linear-gradient(to right,transparent,var(--ink) 36px)}
-.cu-tabs__in[data-more="both"]{mask-image:linear-gradient(to right,transparent,var(--ink) 36px,var(--ink) calc(100% - 36px),transparent)}
 /* PageTabs: a page split into tabs (DESIGN.md "Page layout"). The panel rises in on each switch. */
-.cu-pagetabs{display:grid;gap:16px;min-width:0}
-.cu-pagetabs__panel{display:grid;gap:16px;min-width:0;animation:ct-entry var(--ct-dur-rise) var(--ease) both}
+.cu-pagetabs{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.cu-pagetabs__panel{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;animation:ct-entry var(--ct-dur-rise) var(--ease) both}
 .cu-pagetabs__panel[hidden]{display:none}
 /* A picked tab's panel comes in from the side the pick moved toward.
    overflow-x:clip (not hidden: no scroll container, sticky still works) keeps
@@ -219,6 +212,8 @@ a.cu-card:focus-visible,button.cu-card:focus-visible{outline:2px solid var(--acc
    it, so a long tab does not need scrolling back up to leave. The paper
    behind it covers what passes underneath. */
 .ct-phone .cu-pagetabs>.cu-tabs{position:sticky;top:0;z-index:5;margin-block:-6px;padding-block:6px;background:var(--paper)}
+/* Two or more lines of tabs stay at the top of the page: pinned, they would take a sixth of the screen. */
+.ct-phone .cu-pagetabs>.cu-tabs:has(>[data-lines="many"]){position:static}
 .cu-pagetabs__panel[data-dir="fwd"]{animation-name:cu-from-right}
 .cu-pagetabs__panel[data-dir="back"]{animation-name:cu-from-left}
 

@@ -50,7 +50,7 @@
 .pp-linkbox{display:flex;gap:6px;flex:1 1 100%;min-width:0}
 .pp-linkbox input{flex:1;min-width:0;font-size:var(--t-cap);padding:7px 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
 
-.pp-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.pp-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .pp-tabs button{border:0;background:none;padding:8px 12px;font:inherit;font-size:var(--t-body);font-weight:500;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap;display:flex;gap:6px;align-items:baseline}
 .pp-tabs button span{color:var(--ink-3);font-size:var(--t-cap)}
 .pp-tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}

@@ -167,11 +167,13 @@
 .cu-tile__value { font-size: 34px; letter-spacing: -.03em }
 
 /* ---- One tab style ---- */
-.cu-tabs__in, .ct-root .seg { gap: 2px; padding: 4px; border: 0; border-radius: 999px; background: var(--sunk) }
-.cu-tabs__pill { top: 4px; bottom: 4px; box-shadow: 0 1px 3px var(--scrim); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cu-tabs__in, .ct-root .seg { gap: 2px; padding: 4px; border: 0; border-radius: 26px; background: var(--sunk) }
+.cu-tabs__pill { box-shadow: 0 1px 3px var(--scrim); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
 .cu-tab { padding: 9px 17px; font-size: var(--t-body) }
+/* Tighter on a phone, so fewer rows of tabs need a second line. */
+.ct-phone .cu-tab { padding-inline: 11px }
 .ct-root .seg > :is(a, button) { padding: 8px 15px; border-radius: 999px; font-family: inherit; font-size: var(--t-cap); font-weight: 600; letter-spacing: 0; text-transform: none }
-.ct-root .seg { width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none }
+.ct-root .seg { flex-wrap: wrap; width: fit-content; max-width: 100%; overflow-x: visible }
 
 /* ---- Buttons and small things ---- */
 .btn, .cu-btn, .mbtn { border-radius: 999px; min-height: 40px; padding-inline: 20px }
@@ -259,7 +261,7 @@ body:has(.askp[open]) .askpill { visibility: hidden }
    so they never look like the page's own tabs. */
 .mscroll > :is(.pagehead, .mtitle, :has(> .mtitle)) { order: -3 }
 .mscroll > .msub { order: -2; margin-top: calc(8px - var(--gap-block)) }
-.ct-phone nav.seg, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) { order: -1; display: flex; grid-template-columns: none; flex-wrap: nowrap; width: auto; gap: 20px; margin: -18px -16px -14px; padding: 0 16px; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none }
+.ct-phone nav.seg, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) { order: -1; display: flex; grid-template-columns: none; flex-wrap: wrap; width: auto; gap: 0 16px; margin: -18px 0 -14px; padding: 0; border-radius: 0; background: none }
 .ct-phone nav.seg > a, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) > a { flex: none; width: auto; position: relative; min-height: 44px; display: grid; place-items: center; padding: 0; background: none; box-shadow: none; font-size: var(--t-body); font-weight: 500; color: var(--ink-2); text-wrap: nowrap }
 .ct-phone nav.seg > a[aria-current="page"] { font-weight: 700; color: var(--ink) }
 .ct-phone nav.seg > a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ct-ai) }

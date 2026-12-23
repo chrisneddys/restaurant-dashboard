@@ -59,7 +59,7 @@ a.fr__row:active { transform: scale(var(--ct-press-row)) }
 .pm__trk i[data-tone="down"] { background: var(--good) }
 
 /* ---- Filters: the tab look, not black buttons ---- */
-.mi-chips, .ig-chips, .qlegend { display: flex; flex-wrap: nowrap; gap: 2px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 999px; background: var(--sunk); overflow-x: auto; scrollbar-width: none }
+.mi-chips, .ig-chips, .qlegend { display: flex; flex-wrap: wrap; gap: 2px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 24px; background: var(--sunk) }
 .mi-chip, .ig-chips button, .qlegend .qbtn { flex: none; min-height: 34px; padding: 6px 14px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: inherit; font-size: var(--t-cap); font-weight: 600; cursor: pointer; transition: background-color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
 :is(.mi-chip, .ig-chips button, .qlegend .qbtn)[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px var(--scrim) }
 :is(.mi-chip, .ig-chips button, .qlegend .qbtn):active { transform: scale(var(--ct-press)) }
@@ -86,7 +86,6 @@ a.fr__row:active { transform: scale(var(--ct-press-row)) }
 .mi-hero { gap: 20px; margin: 0 }
 .mi-hero .mi-photo--full { border-radius: 20px }
 .ig-photo { border-radius: 16px }
-.ct-phone .ig-movers { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px }
 
 .mp-names { margin: 0; padding: 0; list-style: none; display: grid; font-weight: 600 }
 .mp-names > li { padding: 10px 0; border-bottom: 1px solid var(--line) }
@@ -262,7 +261,6 @@ a.fr__row:active { transform: scale(var(--ct-press-row)) }
 
   /* ---- Ingredients ---- */
   /* The photo cards slide off the edge of the glass, not 16px short of it. */
-  & .cu-pagetabs:has(.ig-movers) { overflow-clip-margin: 16px }
   /* The ring's own words were 7px at this size; "costed" is in the line beside it. */
   & .ig-ring .ig-ring__sub { font-size: 17px; transform: translateY(4px) }
   & .ig-ring__unit { display: none }

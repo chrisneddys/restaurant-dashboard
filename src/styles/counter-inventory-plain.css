@@ -19,8 +19,7 @@
  */
 
 /* ---------- the store picks (StorePicks) and a store's square ---------- */
-.ih-seg{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;gap:2px;padding:3px;background:var(--chrome);border:1px solid var(--line);border-radius:999px}
-.ih-seg::-webkit-scrollbar{display:none}
+.ih-seg{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:2px;padding:3px;background:var(--chrome);border:1px solid var(--line);border-radius:26px}
 .ih-seg a{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:999px;font-size:var(--t-cap);font-weight:600;line-height:1;
   color:var(--ink-2);white-space:nowrap;text-decoration:none;transition:transform var(--ct-dur-tap) ease-out}
 .ih-seg a[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong)}
