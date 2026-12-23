@@ -3,13 +3,15 @@ import type { Instrumentation } from "next"
 /**
  * Next instrumentation hook. Runs once per server process start.
  *
- * Three things land in `ErrorEvent` (the error log on Monitoring) from here:
+ * Four things land in `ErrorEvent` (the error log on Monitoring) from here:
  *   - uncaught process errors (`attachNodeErrorHandlers`),
  *   - every request Next itself caught failing — a page that would not
  *     render, a server action or API route that threw (`onRequestError`),
  *   - a single section of a page that failed while the rest still showed
- *     (`guardSection` reports through the recorder installed below).
- * Before this, the last two went only to Vercel's runtime log, which keeps an
+ *     (`classify` and `guardSection` report through the recorder below),
+ *   - an error the app caught, logged and carried on from (`handled-errors`).
+ * `/api/cron/monitoring/live-errors` turns them into issues for the agents.
+ * Before this, the last three went only to Vercel's runtime log, which keeps an
  * hour on the current plan, so a page that broke overnight left no trace.
  */
 export async function register() {
@@ -31,6 +33,18 @@ export async function register() {
     if (!shouldRecord(`${report.source}|${where}|${report.message}|${digest}`)) return
     return recordError(report)
   })
+
+  if (process.env.NODE_ENV === "production") {
+    const [{ captureHandledErrors }, { reportServerError }, { waitUntil }] = await Promise.all([
+      import("@/lib/monitoring/handled-errors"),
+      import("@/lib/monitoring/server-error-hook"),
+      import("@vercel/functions"),
+    ])
+    captureHandledErrors(({ tag, detail, message, stack }) => {
+      // Held open past the response: the code that logged this is not waiting for it.
+      waitUntil(reportServerError({ source: "log", message, stack, metadata: { tag, detail } }))
+    })
+  }
 
   // Usage counting (docs/superpowers/specs/2026-11-27-usage-monitoring-design.md).
   // Last, and unable to stop the server starting: `USAGE_METER=0` turns it off.

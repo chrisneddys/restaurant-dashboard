@@ -316,6 +316,15 @@ export function causeOf(source: string, message: string, route?: string | null):
       icon: "sync",
     }
   }
+  // Also before them: a caught error's text says nothing about a page.
+  if (src === "log") {
+    return {
+      key: "log",
+      title: "The app hit a problem and carried on",
+      hint: "A save, sync or lookup may not have gone through. Filed for the agents to fix.",
+      icon: "page",
+    }
+  }
   if (/is on the client|from the server but/i.test(msg)) {
     // The desk and phone copies of one page are one problem.
     const page = pageName(route).replace(/ on the phone$/, "")

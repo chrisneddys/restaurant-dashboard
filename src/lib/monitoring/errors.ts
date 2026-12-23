@@ -14,6 +14,8 @@ type ErrorSource =
   /** One section of a page failed to load; the rest of the page still showed. */
   | "section"
   | "proxy"
+  /** The app caught it, logged it and carried on (`handled-errors.ts`). */
+  | "log"
 
 /**
  * Persist one error. Never throws; logs and swallows internal failures so the

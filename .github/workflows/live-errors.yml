@@ -1,0 +1,85 @@
+name: Live errors to issues
+
+# Files each distinct error the live dashboard recorded as one GitHub issue
+# labelled `live-error` + `auto-found`, which the daily fixer picks up. The
+# same error again updates its issue; one that comes back after its fix
+# reopens it. What is filed, and what is kept out of public text:
+# src/lib/monitoring/live-errors.ts.
+#
+# sync-ticker.yml dispatches this with the staleness check, when the database
+# is awake anyway; the schedule below is the backup.
+on:
+  schedule:
+    - cron: '50 0-10/2,14,18-22/2 * * *'
+  workflow_dispatch:
+
+# One at a time: two runs side by side would each open the same issue.
+concurrency:
+  group: live-errors
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  # Skip the backup when the ticker's run started in the last 90 minutes.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.recent.outputs.run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - id: recent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WINDOW_MIN: '90'
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash .github/scripts/ran-recently.sh
+
+  file:
+    needs: gate
+    # Runs when the gate was skipped (not a scheduled run) or said run.
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: File live errors
+        id: cron
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          LOG_FILE: logs/live-errors.log
+          CRON_RETRIES: "2"
+        run: bash .github/scripts/run-with-cron-logging.sh npx --yes tsx scripts/file-live-errors.ts
+      # The dashboard or its database not answering is the one error it cannot
+      # record itself, so that opens an incident from here.
+      - name: Open or update incident issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_NAME: Live errors to issues
+          ISSUE_TITLE: "[Auto] The live dashboard's errors could not be read"
+          ISSUE_LABEL: cron-failure
+          LOG_FILE: logs/live-errors.log
+          FAILED_EXIT_CODE: ${{ steps.cron.outputs.status }}
+        run: bash .github/scripts/report-workflow-failure.sh
+      - name: Close incident issue on recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_NAME: Live errors to issues
+          ISSUE_TITLE: "[Auto] The live dashboard's errors could not be read"
+          ISSUE_LABEL: cron-failure
+        run: bash .github/scripts/report-workflow-recovery.sh

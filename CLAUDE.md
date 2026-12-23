@@ -151,6 +151,17 @@ The merge gate is four checks that run side by side: `Unit tests`,
 budget's `check`. The `e2e` browser tests are report-only in their own
 workflow (`e2e.yml`); do not wait for them before merging.
 
+## Live errors
+
+Every failure the live site records (`ErrorEvent`, failed or cut-off jobs,
+failed Ask answers) becomes one GitHub issue labelled `live-error` +
+`auto-found`, through `/api/cron/monitoring/live-errors` and
+`.github/workflows/live-errors.yml`. In a catch block, `logger.error("[area]
+what failed", err)` is all it takes to be heard. Put fixed words in the first
+argument and the error in the second, never a name or an amount in the words:
+the repo is public, and `src/lib/monitoring/live-errors.ts` decides what may be
+published.
+
 ## Database queries
 
 **Read [`docs/query-rules.md`](docs/query-rules.md) before adding or changing
