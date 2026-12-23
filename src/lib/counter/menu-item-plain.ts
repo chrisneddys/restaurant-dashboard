@@ -1,4 +1,5 @@
-import { count, money, plural } from "@/lib/counter/format"
+import { noRecipeWords } from "@/lib/counter/words"
+import { count, money, plural, pct } from "@/lib/counter/format"
 
 /**
  * One menu item "made plain" (owner's go, 2026-11-19; mock
@@ -59,6 +60,9 @@ export interface ItemPlain {
 const keepEach = (c: ItemPlainChannel, plate: number | null) =>
   plate === null || c.commission === null || c.qty <= 0 ? null : (c.revenue - c.discount - c.commission) / c.qty - plate
 
+/** Each place's part of what sold. Never its own count: the order feed's adds up to more than the register's. */
+export const soldShare = (qty: number, all: number): string => (all > 0 ? `${pct((qty / all) * 100, { scaled: true })} of what sold` : "none sold")
+
 export function buildItemPlain(o: ItemPlainInput): ItemPlain {
   const keeps = o.channels.map((c) => ({ c, keep: keepEach(c, o.plateCost) }))
   const priced = keeps.filter((k) => k.keep !== null)
@@ -70,23 +74,24 @@ export function buildItemPlain(o: ItemPlainInput): ItemPlain {
 
   const parts: string[] = [`Sold ${count(o.qty)}.`]
   if (o.plateCost === null) {
-    parts.push("No recipe costs it yet, so what a plate keeps isn't counted.")
+    parts.push("It has no recipe yet, so we can't say what it keeps.")
   } else if (overall === null) {
-    parts.push("No channel it sold on has a commission rate on file, so what a plate keeps can't be worked out.")
+    parts.push("We don't have the app fee for where it sold, so we can't say what it keeps.")
   } else {
-    parts.push(`Each one keeps ${money(overall, { cents: true })} after food, deals and app commission.`)
+    parts.push(`You keep ${money(overall, { cents: true })} on each one after food, deals and app fees.`)
     const sorted = [...priced].sort((a, b) => (a.keep as number) - (b.keep as number))
     const low = sorted[0]
     const high = sorted[sorted.length - 1]
     if (sorted.length > 1 && (high.keep as number) - (low.keep as number) >= 0.5) {
       parts.push(
         `It keeps ${money(high.keep, { cents: true })} on ${high.c.channel} but only ${money(low.keep, { cents: true })} on ${low.c.channel}${
-          o.dealRunning && low.c.discount > 0 ? ", because of the deal and the commission" : ""
+          o.dealRunning && low.c.discount > 0 ? ", because of the deal and the app fee" : ""
         }.`,
       )
     }
   }
 
+  const feed = o.channels.reduce((t, c) => t + c.qty, 0)
   const widest = Math.max(0, ...priced.map((k) => Math.abs(k.keep as number)))
   const bars: ItemPlainBar[] = [...keeps]
     .sort((a, b) => b.c.qty - a.c.qty)
@@ -95,24 +100,24 @@ export function buildItemPlain(o: ItemPlainInput): ItemPlain {
       channel: k.c.channel,
       tint: k.c.tint,
       value:
-        k.keep !== null ? money(k.keep, { cents: true }) : o.plateCost === null ? "not costed" : "no rate on file",
+        k.keep !== null ? money(k.keep, { cents: true }) : o.plateCost === null ? "no food cost" : "app fee not known",
       share: k.keep !== null && widest > 0 ? Math.max(0, k.keep) / widest : 0,
-      sold: `${count(k.c.qty)} sold`,
+      sold: soldShare(k.c.qty, feed),
     }))
 
   const statuses: ItemPlain["statuses"] = []
-  statuses.push(o.mapped ? { tone: "good", text: "Recipe linked" } : { tone: "bad", text: "No recipe linked" })
+  statuses.push(o.mapped ? { tone: "good", text: "Has a recipe" } : { tone: "bad", text: "No recipe" })
   if (o.dealRunning) statuses.push({ tone: "warn", text: "Deal running" })
-  if (unpriced.length > 0) statuses.push({ tone: "warn", text: `${plural(unpriced.length, "channel")} with no rate on file` })
-  if (o.unmappedModifiers > 0) statuses.push({ tone: "warn", text: `${plural(o.unmappedModifiers, "modifier")} not costed` })
+  if (unpriced.length > 0) statuses.push({ tone: "warn", text: `App fee not known for ${unpriced.map((k) => k.c.channel).join(", ")}` })
+  if (o.unmappedModifiers > 0) statuses.push({ tone: "warn", text: noRecipeWords(o.unmappedModifiers, "add-on") })
 
   return {
     sentence: parts.join(" "),
     big: {
-      label: "Kept per plate",
+      label: "You keep on each one",
       value: overall === null ? null : money(overall, { cents: true }),
-      sub: o.plateCost === null ? "no plate cost" : `plate costs ${money(o.plateCost, { cents: true })}`,
-      missing: unpriced.length > 0 ? `${plural(unpriced.length, "channel")} not counted` : undefined,
+      sub: o.plateCost === null ? "no food cost yet" : `it costs ${money(o.plateCost, { cents: true })}`,
+      missing: unpriced.length > 0 ? `${unpriced.map((k) => k.c.channel).join(", ")} not counted` : undefined,
     },
     bars,
     statuses,

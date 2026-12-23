@@ -42,7 +42,7 @@ describe("tool labels", () => {
   })
 
   it("falls back rather than rendering nothing for an unknown tool", () => {
-    expect(labelFor("somethingNew").short).toBe("somethingNew")
+    expect(labelFor("somethingNew").short).toBe("your records")
   })
 
   it("names the fast lane's brief part in plain words, not its identifier", () => {

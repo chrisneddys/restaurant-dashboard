@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { clientIp, rateLimit } from "@/lib/rate-limit"
@@ -93,7 +94,7 @@ async function handle(
       firstName: crew.firstName,
       name: shortName(crew.firstName, crew.lastName),
       view: await loadCrewCount(store),
-      otherStores: elsewhere.flatMap((c) => (c.store.checkCode ? [{ code: c.store.checkCode, name: c.store.name }] : [])),
+      otherStores: elsewhere.flatMap((c) => (c.store.checkCode ? [{ code: c.store.checkCode, name: shortStoreName(c.store.name) }] : [])),
     },
     { headers: { "Cache-Control": "no-store" } },
   )

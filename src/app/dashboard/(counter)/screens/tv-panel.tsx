@@ -1,5 +1,6 @@
 "use client"
 
+import { shortDay } from "@/lib/counter/when"
 import { useEffect, useRef, useState } from "react"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { Button, ButtonRow, Fold, Notice, useAct } from "@/components/counter/ui"
@@ -24,8 +25,8 @@ function seenWords(iso: string | null): string {
   if (!iso) return "It hasn't checked in yet."
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
   if (mins < 60) return `Last seen ${Math.max(1, mins)} min ago.`
-  if (mins < 48 * 60) return `Last seen ${Math.round(mins / 60)} h ago.`
-  return `Last seen ${new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.`
+  if (mins < 48 * 60) return `Last seen ${Math.round(mins / 60)} hours ago.`
+  return `Last seen ${shortDay(new Date(iso))}.`
 }
 
 /** One TV: what it shows, when, and its name. Everything saves as it changes. */

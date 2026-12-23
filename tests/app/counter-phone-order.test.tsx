@@ -69,7 +69,7 @@ const HEAD = { title: "Order #4821", sub: "DoorDash · Aug 21, 9:32pm · 3 items
 
 /**
  * The DESK's five cells. The phone picks two of them BY LABEL — "Ticket" and
- * "You keep" — so a cell inserted ahead of one cannot shift the other left and
+ * "After app fees" — so a cell inserted ahead of one cannot shift the other left and
  * print marketplace fees under a heading that says what you keep.
  *
  * `Commission` carries the FEE this order paid, as a positive amount behind a
@@ -80,19 +80,19 @@ const HEAD = { title: "Order #4821", sub: "DoorDash · Aug 21, 9:32pm · 3 items
 const STRIP = [
   { label: "Ticket", value: "$36.65", delta: "DoorDash prices" },
   {
-    label: "Commission",
+    label: "App fee",
     value: "−$9.16",
     delta: "25% of ticket",
     deltaTone: "is-down" as const,
   },
-  { label: "You keep", value: "$27.49", delta: "75% of ticket" },
+  { label: "After app fees", value: "$27.49", delta: "75% of ticket" },
   {
     label: "Food cost",
     value: "−$8.10",
     delta: "1 line not costed",
     deltaTone: "is-down" as const,
   },
-  { label: "Contribution", value: "$19.39", delta: "71% of what you keep" },
+  { label: "Left after fees and food", value: "$19.39", delta: "71% of what you keep" },
 ]
 
 /** The same four lines the desk fixture uses — see its note on the two em dashes. */
@@ -128,7 +128,7 @@ const ITEMS: OrderItems = {
       qty: "1",
       price: "$0.00",
       keep: "$0.00",
-      cost: "not costed",
+      cost: "no food cost",
       margin: "—",
       uncosted: true,
     },
@@ -164,9 +164,9 @@ const KEEP: OrderKeep = {
   rows: [
     { key: "ticket", label: "Ticket, as charged on DoorDash", value: "$36.65" },
     { key: "commission", label: "− commission 25%", op: true, value: "−$9.16" },
-    { key: "net", label: "Net to you", strong: true, rule: true, value: "$27.49" },
+    { key: "net", label: "After app fees", strong: true, rule: true, value: "$27.49" },
     { key: "food", label: "− food cost", op: true, noBorder: true, value: "−$8.10" },
-    { key: "contribution", label: "Contribution", strong: true, noBorder: true, value: "$19.39" },
+    { key: "contribution", label: "Left after fees and food", strong: true, noBorder: true, value: "$19.39" },
   ],
   note:
     "$4.85 of sales tax was collected and remitted by DoorDash. It is not in any figure above, " +
@@ -316,13 +316,13 @@ describe("Counter one order — the phone", () => {
     const strip = container.querySelector(".mstrip") as HTMLElement
     expect(Array.from(strip.querySelectorAll(".k")).map((e) => e.textContent)).toEqual([
       "Ticket",
-      "You keep",
+      "After app fees",
     ])
     expect(Array.from(strip.querySelectorAll(".v")).map((e) => e.textContent)).toEqual([
       "$36.65",
       "$27.49",
     ])
-    expect(strip.textContent).not.toContain("Contribution")
+    expect(strip.textContent).not.toContain("Left after fees and food")
   })
 
   /* ── The money statement ───────────────────────────────────────────── */
@@ -348,11 +348,10 @@ describe("Counter one order — the phone", () => {
     ])
     expect(lines).toEqual([
       ["Ticket", "$36.65"],
-      ["Commission", "−$9.16"],
+      ["App fee", "−$9.16"],
       ["Food cost", "−$8.10"],
-      ["Contribution", "$19.39"],
+      ["Left after fees and food", "$19.39"],
     ])
-    expect(container.textContent).not.toContain("Net to you")
     // Not "−$-9.16", and not a figure below the tax: the fee is $9.16.
     expect(lines[1][1]).toBe("−$9.16")
   })
@@ -382,7 +381,7 @@ describe("Counter one order — the phone", () => {
   it("prints the margin under each costed line and `not costed` under one that is not", () => {
     const { container } = renderPhone()
     const notes = rows(container).map((r) => r.querySelector(".rt em")?.textContent ?? null)
-    expect(notes).toEqual(["59% margin", null, "not costed", "65% margin"])
+    expect(notes).toEqual(["59% left after food", null, "no food cost", "65% left after food"])
   })
 
   it("says nothing rather than `— margin` on a line that keeps nothing", () => {
@@ -404,7 +403,7 @@ describe("Counter one order — the phone", () => {
   it("marks a modifier as one, and says when it has no recipe", () => {
     const { container } = renderPhone()
     const details = rows(container).map((r) => r.querySelector("div > span")?.textContent)
-    expect(details).toEqual(["1", "modifier", "modifier · no recipe", "2"])
+    expect(details).toEqual(["1", "add-on", "add-on · no recipe", "2"])
   })
 
   it("makes no row a link — the adapter carries no destination for a line", () => {

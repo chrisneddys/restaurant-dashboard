@@ -99,7 +99,7 @@ describe("getAlertsSections", () => {
    * count sourced from the timestamp reports dismissals as acknowledgements.
    */
   it("counts acknowledged from the status, and reads zero", async () => {
-    const c = await cell("Acknowledged")
+    const c = await cell("Got it")
     expect(c.value).toBe("0")
     expect(c.value).not.toBe("10")
     expect(c.note).toBe("none yet")
@@ -107,12 +107,12 @@ describe("getAlertsSections", () => {
 
   /* N-R3 */
   it("prints the time-to-close median with no month-over-month delta", async () => {
-    const c = await cell("Median time to close")
-    expect(c.value).toBe("1.8 h")
+    const c = await cell("You usually clear one in")
+    expect(c.value).toBe("about 2 hours")
     expect(c.delta).toBeNull() // there is no last month — nine days of history
     // The note NAMES its population, size included. See the next test for why
     // the size is load-bearing rather than decoration.
-    expect(c.note).toBe("over 10 dismissals")
+    expect(c.note).toBe("from 10 dismissed alerts")
   })
 
   /*
@@ -127,21 +127,21 @@ describe("getAlertsSections", () => {
       ok: true,
       data: { ...INBOX, alerts: [row({ id: "1" }), DISMISSED[0]] } as never,
     })
-    const c = await cell("Median time to close")
-    expect(c.value).toBe("0.6 h")
-    expect(c.note).toBe("over 1 dismissal")
+    const c = await cell("You usually clear one in")
+    expect(c.value).toBe("under an hour")
+    expect(c.note).toBe("from 1 dismissed alert")
   })
 
   it("counts open from the groupBy, not from the loaded page of rows", async () => {
     const c = await cell("Open")
     expect(c.value).toBe("77")
-    expect(c.note).toBe("40 need a decision")
+    expect(c.note).toBe("40 serious")
   })
 
   it("says no rules are set rather than inventing a mute count", async () => {
     const c = await cell("Muted")
     expect(c.value).toBe("0")
-    expect(c.note).toBe("no rules set")
+    expect(c.note).toBe("nothing is muted")
   })
 
   /* N-R4 */
@@ -172,7 +172,7 @@ describe("getAlertsSections", () => {
     const s = await getAlertsSections({ today: TODAY })
     const series = dataOf(s.chart)!.series[0].data
     expect(series).toHaveLength(9) // 08-18 .. 08-26 inclusive
-    expect(dataOf(s.chart)!.labels[0]).toBe("08-18")
+    expect(dataOf(s.chart)!.labels[0]).toBe("Aug 18")
     expect(series[1]).toBe(0) // 08-19
     expect(series[2]).toBe(0) // 08-20
     expect(series[3]).toBe(1) // 08-21
@@ -181,7 +181,7 @@ describe("getAlertsSections", () => {
   /* The phone's own N-R2. */
   it("prints the live counts in the phone subtitle", async () => {
     const s = await getAlertsSections({ today: TODAY })
-    expect(dataOf(s.phoneHead)!.sub).toBe("77 open · 0 acknowledged")
+    expect(dataOf(s.phoneHead)!.sub).toBe("77 open · 0 marked “Got it”")
   })
 
   /*
@@ -209,7 +209,7 @@ describe("getAlertsSections", () => {
     })
     const list = dataOf((await getAlertsSections({ today: TODAY })).phoneClosed)!
     expect(list.rows).toHaveLength(1)
-    expect(list.meta).toBe("1 dismissal")
+    expect(list.meta).toBe("1 dismissed alert")
   })
 
   /*
@@ -242,6 +242,6 @@ describe("getAlertsSections", () => {
     // The two serious open rows loaded, each with its own button.
     expect(p.serious).toHaveLength(2)
     expect(p.serious.every((x) => x.href.startsWith("/dashboard/alerts?alert="))).toBe(true)
-    expect(p.statuses.map((x) => x.text)).toEqual(["40 serious", "37 to glance at", "10 closed recently"])
+    expect(p.statuses.map((x) => x.text)).toEqual(["40 serious", "37 less serious", "10 closed recently"])
   })
 })

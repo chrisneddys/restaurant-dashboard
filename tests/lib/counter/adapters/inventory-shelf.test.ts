@@ -86,7 +86,7 @@ function counted(
 }
 
 function stockRow(id: string, status: StockRow["status"], over: Partial<StockRow> = {}): StockRow {
-  return { id, name: id, onHand: "", perDay: "", daysLeft: 2, orderAt: 3, runsOut: "Runs out Tue, Nov 17", status, statusText: "", counted: "", stale: false, ...over }
+  return { id, name: id, onHand: "", perDay: "", daysLeft: 2, orderAt: 3, runsOut: "Runs out Tue Nov 17", status, statusText: "", counted: "", stale: false, ...over }
 }
 
 function draftRow(id: string, when: string, order: string): DraftRow {
@@ -136,13 +136,13 @@ describe("buildShelfLines", () => {
 
   it("is in stock, valued, with no run-out date when nothing on the menu uses it", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft({ reads: new Map([["fries", read(60, { vendor: "Sysco" })]]) }))
-    expect(line).toMatchObject({ state: "in_stock", stateText: "In stock", typed: "2 Cases", dollars: 90, daysLeft: null, runsOut: null, order: null, from: null, note: null })
+    expect(line).toMatchObject({ state: "in_stock", stateText: "In stock", typed: "2 cases", dollars: 90, daysLeft: null, runsOut: null, order: null, from: null, note: null })
     expect(line.amount).toContain("60")
   })
 
   it("is out when it was counted at zero, and says why there is no draft", () => {
     const [line] = build([item("towels")], [counted("towels", 0, [0])], draft({ reads: new Map([["towels", read(0, { vendor: "Sysco" })]]) }))
-    expect(line).toMatchObject({ state: "out", stateText: "Out", typed: "0 Cases", amount: null, order: null, belowZero: false })
+    expect(line).toMatchObject({ state: "out", stateText: "Out", typed: "0 cases", amount: null, order: null, belowZero: false })
     expect(line.note).toBe("No draft yet: nothing on the menu uses it, so the app can't size an order. Last from Sysco")
   })
 
@@ -154,14 +154,14 @@ describe("buildShelfLines", () => {
     }))
     expect(line).toMatchObject({
       state: "order_now", stateText: "Order today", order: "3 cases", vendor: "Sysco", when: "Order today",
-      daysLeft: 2, orderAt: 3, runsOut: "Runs out Tue, Nov 17", note: "Draft order: 3 cases from Sysco",
+      daysLeft: 2, orderAt: 3, runsOut: "Runs out Tue Nov 17", note: "Draft order: 3 cases from Sysco",
     })
   })
 
   it("says order soon, never the draft's order-by day, which comes from an assumed delivery time", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft({
       stock: [stockRow("fries", "soon")],
-      vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("fries", "Order by Thu, Nov 19", "2 cases")], dollars: 0, unpriced: 0 }],
+      vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("fries", "Order by Thu Nov 19", "2 cases")], dollars: 0, unpriced: 0 }],
     }))
     expect(line).toMatchObject({ state: "order_soon", stateText: "Order soon" })
   })
@@ -199,7 +199,7 @@ describe("buildShelfLines", () => {
     )
     expect(lines[0]).toMatchObject({ state: "in_stock", from: null })
     // Not "No inventory yet": the Order tab has it to order today, and so does the shelf.
-    expect(lines[1]).toMatchObject({ state: "order_now", from: "Tue, Nov 3", typed: "1 Cases", dollars: 45, order: "2 cases" })
+    expect(lines[1]).toMatchObject({ state: "order_now", from: "Tue Nov 3", typed: "1 case", dollars: 45, order: "2 cases" })
     expect(toOrderNow(lines)).toBe(1)
     expect(shelfCoverage(lines)).toMatchObject({ lines: 2, counted: 2, notCounted: 0 })
   })
@@ -210,7 +210,7 @@ describe("buildShelfLines", () => {
     const [line] = build([item("lettuce", { layers: [...CASES, TRAYS_UNSIZED] })], [counted("lettuce", 30, [1, 3], { nativeUnit: "partial" })])
     expect(line).toMatchObject({
       state: "cant_tell", stateText: "Not valued yet", dollars: null, notValuedWhy: "size",
-      notValued: "3 Trays: no size set yet", typed: "1 Cases + 3 Trays", note: null, belowZero: false,
+      notValued: "3 trays: no size set yet", typed: "1 case + 3 trays", note: null, belowZero: false,
     })
   })
 
@@ -226,7 +226,7 @@ describe("buildShelfLines", () => {
     )
     // Same state as the Order tab; still not valued, and still in "Set sizes".
     expect(line).toMatchObject({ state: "order_now", stateText: "Order today", order: "4 cases", dollars: null, notValuedWhy: "size", daysLeft: 2 })
-    expect(line.note).toBe("Draft order: 4 cases from Sysco. The latest inventory has a box with no size yet. Read from the Tue, Nov 3 inventory")
+    expect(line.note).toBe("Draft order: 4 cases from Sysco. The latest inventory has a box with no size yet. Read from the Tue Nov 3 inventory")
   })
 
   it("points at the other shelf when the box with no size is there", () => {
@@ -235,13 +235,13 @@ describe("buildShelfLines", () => {
       [counted("beef", 60, { stop_a: [2], stop_b: [0, 4] }, { nativeUnit: "partial" })],
     )
     expect(lines[0]).toMatchObject({ state: "cant_tell", dollars: 90, notValuedWhy: null, note: "Another shelf of this item has a box with no size yet" })
-    expect(lines[1]).toMatchObject({ state: "cant_tell", dollars: null, notValuedWhy: "size", notValued: "4 Trays: no size set yet", note: null })
+    expect(lines[1]).toMatchObject({ state: "cant_tell", dollars: null, notValuedWhy: "size", notValued: "4 trays: no size set yet", note: null })
   })
 
   it("says to count again, not to set sizes, once every box has been given a size", () => {
     // Its amount is with unsized trays; the trays were sized afterwards. The saved line is still a floor.
     const [line] = build([item("lettuce", { layers: [...CASES, TRAYS_SIZED] })], [counted("lettuce", 30, [1, 3], { nativeUnit: "partial" })])
-    expect(line).toMatchObject({ state: "cant_tell", stateText: "Can't tell yet", typed: "1 Cases + 3 Trays", note: "Sized after this inventory. Do it again" })
+    expect(line).toMatchObject({ state: "cant_tell", stateText: "Can't tell yet", typed: "1 case + 3 trays", note: "Sized after this inventory. Do it again" })
     // Not valued from today's sizes (1 case of 30 + 3 trays of 5 = 45): the saved line is a floor of 30,
     // and nothing on the page may disagree with it. Not in "Set sizes" either: it is one to count again.
     expect(line).toMatchObject({ dollars: null, amount: null, notValuedWhy: "boxes", notValued: "A size or a box was changed after this inventory" })
@@ -300,7 +300,7 @@ describe("buildShelfLines", () => {
     const bigger = [{ label: "Cases", qty: 60, of: "lb", quarters: false, per: 60 }]
     const [line] = build([item("fries", { layers: bigger })], [counted("fries", 60, [2])], draft({ stock: [stockRow("fries", "ok")], reads: new Map([["fries", read(55)]]) }))
     // 60 lb and $90, as saved and as the draft order starts from; never 2 × 60 = 120.
-    expect(line).toMatchObject({ state: "ok", typed: "2 Cases", dollars: 90, notValuedWhy: null })
+    expect(line).toMatchObject({ state: "ok", typed: "2 cases", dollars: 90, notValuedWhy: null })
     expect(line.amount).toContain("60")
     expect(line.amount).not.toContain("120")
     expect(line.note).toBe("A size or a box was changed after this inventory, so this is the total saved then")
@@ -312,7 +312,7 @@ describe("buildShelfLines", () => {
       [item("fries", { id: "stop_a" }), item("fries", { id: "stop_b", area: "fridge", layers: bigger })],
       [counted("fries", 90, { stop_a: [2], stop_b: [1] })],
     )
-    expect(lines.map((l) => [l.typed, l.dollars])).toEqual([["2 Cases", 135], ["1 Cases", 0]])
+    expect(lines.map((l) => [l.typed, l.dollars])).toEqual([["2 cases", 135], ["1 case", 0]])
     expect(lines[1].amount).toBeNull()
     expect(lines[1].note).toBe("A size or a box was changed after this inventory: its amount is with Frozen")
     expect(shelfCoverage(lines).dollars).toBe(90 * 1.5)
@@ -326,7 +326,7 @@ describe("buildShelfLines", () => {
     )
     // One number was typed for a stop that now has two boxes: it reads nothing, but the item is still fine
     // and its 90 lb is still on the page.
-    expect(lines[0]).toMatchObject({ state: "ok", typed: "2 Cases", dollars: 135 })
+    expect(lines[0]).toMatchObject({ state: "ok", typed: "2 cases", dollars: 135 })
     expect(lines[1]).toMatchObject({ state: "ok", typed: null, dollars: 0 })
   })
 
@@ -349,7 +349,7 @@ describe("buildShelfLines", () => {
 
   it("says what was typed on the count before, with its day, and never an amount worked out from it", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft(), { previous: [counted("fries", 90, [3], { countedAt: OLDER })] })
-    expect(line.last).toEqual({ day: "Tue, Nov 3", typed: "3 Cases" })
+    expect(line.last).toEqual({ day: "Tue Nov 3", typed: "3 cases" })
   })
 
   it("has no last count for an item counted once, or never", () => {
@@ -365,7 +365,7 @@ describe("buildShelfLines", () => {
       draft(),
       { previous: [counted("fries", 150, { stop_a: [4], stop_b: [1] }, { countedAt: OLDER })] },
     )
-    expect(lines.map((l) => l.last?.typed)).toEqual(["4 Cases", "1 Cases"])
+    expect(lines.map((l) => l.last?.typed)).toEqual(["4 cases", "1 case"])
   })
 
   it("shows the saved total, once, when the count before was taken without boxes", () => {
@@ -392,7 +392,7 @@ describe("buildShelfLines", () => {
 
   it("never puts today's box name on a count typed in a different box", () => {
     // Then: 3 Cases of 30 lb, saved as 90 lb. Since: the stop's one box is a 5 lb bag.
-    // The saved "3" still fits one box by position, and would read "3 Bags".
+    // The saved "3" still fits one box by position, and would read "3 bags".
     const bags = [{ label: "Bags", qty: 5, of: "lb", quarters: false, per: 5 }]
     const [line] = build([item("fries", { layers: bags })], [counted("fries", 10, [2])], draft(), {
       previous: [counted("fries", 90, [3], { countedAt: OLDER })],
@@ -502,10 +502,10 @@ describe("the shelf loaders", () => {
     const [glendale] = (await shelfOf()).shelves
     expect(glendale.lines.map((l) => [l.ingredientId, l.state, l.from])).toEqual([
       ["fries", "in_stock", null],
-      ["buns", "out", "Tue, Nov 3"],
+      ["buns", "out", "Tue Nov 3"],
       ["cups", "not_counted", null],
     ])
-    expect(glendale.lastCount).toMatchObject({ day: "Sun, Nov 8", older: 1 })
+    expect(glendale.lastCount).toMatchObject({ day: "Sun Nov 8", older: 1 })
     // 2 of 3 lines have been counted, not 1; buns is still one to order.
     expect(glendale.coverage).toMatchObject({ lines: 3, counted: 2, notCounted: 1 })
     expect(glendale.toOrder).toBe(1)
@@ -513,7 +513,7 @@ describe("the shelf loaders", () => {
     const full = h.calls.find((c) => c.model === "stockCountLine" && c.args.where?.id)
     expect((full?.args.where?.id as { in: string[] }).in.sort()).toEqual(["l_new", "l_old_buns", "l_old_fries"])
     // Fries shows what was typed on Nov 3; buns has no count before its only one.
-    expect(glendale.lines.map((l) => l.last)).toEqual([{ day: "Tue, Nov 3", typed: "1 Cases" }, null, null])
+    expect(glendale.lines.map((l) => l.last)).toEqual([{ day: "Tue Nov 3", typed: "1 case" }, null, null])
   })
 
   it("reads only the counts the draft read while this week's count is skipped", async () => {
@@ -523,9 +523,9 @@ describe("the shelf loaders", () => {
     h.loadStoreDraft.mockResolvedValue(emptyDraft({ skip: true, countsBefore: new Date("2026-11-05T00:00:00Z"), reads: new Map([["fries", read(55, { countedAt: OLDER })]]) }))
     const [glendale] = (await shelfOf()).shelves
     expect(glendale.skip).toBe(true)
-    expect(glendale.lastCount).toMatchObject({ day: "Tue, Nov 3", older: 0 })
+    expect(glendale.lastCount).toMatchObject({ day: "Tue Nov 3", older: 0 })
     // Nov 8 says zero, but the draft never saw it: the shelf is the Nov 3 one, as the order is.
-    expect(glendale.lines[0]).toMatchObject({ state: "in_stock", typed: "2 Cases", from: null })
+    expect(glendale.lines[0]).toMatchObject({ state: "in_stock", typed: "2 cases", from: null })
     expect(glendale.toOrder).toBe(0)
   })
 

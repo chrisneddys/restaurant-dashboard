@@ -64,26 +64,26 @@ describe("one recipe made plain", () => {
       }),
     )
     expect(p.sentence).toBe(
-      "One costs $2.37 today. Over Nov 9 – 15 it sold for $7.99 and kept 70.3% after the food cost booked then ($2.37 a plate). Ground Beef is $1.31 of it.",
+      "One costs $2.37 today. Over Nov 9 – 15 it sold for $7.99 and you kept 70.3% after food (it cost $2.37 to make then). Ground beef is $1.31 of it.",
     )
     expect(p.lines.map((l) => l.label)).toEqual([
-      "Ground Beef · 1.5 oz",
-      "Martin's Roll · 1 each",
-      "American Cheese · 1 slice",
+      "Ground beef · 1.5 oz",
+      "Martin's roll · 1 bun",
+      "American cheese · 1 slice",
       "Sauce · 0.5 oz",
     ])
     expect(p.rest).toEqual({ n: 1, value: "$0.08" })
     // A partial day never moves the comparison; cost going up reads as bad.
-    expect(p.vs).toEqual({ change: "▲ $0.20", tone: "down", against: "booked plate vs Oct 29" })
+    expect(p.vs).toEqual({ change: "▲ $0.20", tone: "down", against: "since Oct 29" })
     expect(p.statuses).toEqual([
-      { tone: "good", text: "Every line priced" },
+      { tone: "good", text: "Every ingredient has a price" },
       { tone: "good", text: "Confirmed" },
     ])
   })
 
   it("a recipe with no priced line costs $0 and says so, never a margin", () => {
     const p = plainOf(loaded({ emptyWalk: true, lines: [line("beef", 1, "oz", 0, true)], isConfirmed: false }))
-    expect(p.sentence).toBe("One costs $0 today because no line on it has a price, so its food cost isn't counted.")
+    expect(p.sentence).toBe("One costs $0 today because none of its ingredients has a price, so its food cost isn't counted.")
     expect(p.big.value).toBe("$0.00")
     expect(p.lines[0]).toMatchObject({ value: "no price", missing: true })
     expect(p.statuses.map((s) => s.text)).toEqual(["Costs $0", "Not confirmed"])
@@ -96,6 +96,6 @@ describe("one recipe made plain", () => {
 
   it("an unpriced line makes the cost a floor", () => {
     const p = plainOf(loaded({ lines: [line("beef", 1, "oz", 1.31), line("bun", 1, "each", 0, true)], totalCost: 1.31 }))
-    expect(p.sentence).toBe("One costs at least $1.31 today. It did not sell over Nov 9 – 15. Beef is $1.31 of it. 1 line has no price yet.")
+    expect(p.sentence).toBe("One costs at least $1.31 today. It did not sell over Nov 9 – 15. Beef is $1.31 of it. 1 ingredient has no price yet.")
   })
 })

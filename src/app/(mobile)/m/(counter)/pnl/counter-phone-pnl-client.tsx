@@ -247,7 +247,7 @@ export function CounterPhonePnlClient({
                     reason `/m/pnl/<id>` is now a shim onto `?store=`. */}
                 {storeSections ? (
                   <Section
-                    title="What this store carries"
+                    title="Monthly costs"
                     meta={(f) => f.meta}
                     data={storeSections.fixed}
                     pending={pending}
@@ -281,7 +281,7 @@ export function CounterPhonePnlClient({
                         the same reason.
                       */}
                       <Note>
-                        Rent and the other monthly lines are charged at {s.fixedInRange} for these {days}{" "}
+                        Rent and the other monthly costs are {s.fixedInRange} for these {days}{" "}
                         {days === 1 ? "day" : "days"}, not a whole month.
                       </Note>
                     </>
@@ -299,42 +299,30 @@ export function CounterPhonePnlClient({
 }
 
 
-/**
- * The lines the phone's statement prints, and what it calls each of them.
- *
- * The desk prints NINE: it keeps "Net revenue" and "Prime cost", the two
- * subtotals that only mean something beside a change column. The phone drops
- * both — the prototype's own `money([…])` — because a subtotal with no
- * comparison against it is a row a reader scrolls past.
- *
- * The words are the prototype's, including "Commissions" where the desk and
- * the cascade both say "Marketplace commissions". That is not a second name
- * for a second figure: it is the same line, shortened for a 316px column, and
- * the amount comes from the adapter either way.
- */
-const PHONE_LINES: ReadonlyArray<readonly [key: string, label: string]> = [
-  ["sales-gross", "Gross sales"],
-  ["discounts", "Discounts"],
-  ["refunds", "Refunds"],
-  ["gross", "Net sales"],
-  ["commissions", "Commissions"],
-  ["food", "Food"],
-  ["labor", "Labor"],
-  ["occupancy", "Occupancy"],
-  ["other", "Other operating"],
-  ["bottom", "Bottom line"],
+/** The lines the phone's statement prints, under the desk's names. It drops the two subtotals. */
+const PHONE_LINES = [
+  "sales-gross",
+  "discounts",
+  "refunds",
+  "gross",
+  "commissions",
+  "food",
+  "labor",
+  "occupancy",
+  "other",
+  "bottom",
 ]
 
 function statementRows(s: PnlStatement): MoneyLine[] {
   const byKey = new Map(s.lines.map((l) => [l.key, l]))
   const out: MoneyLine[] = []
-  for (const [key, label] of PHONE_LINES) {
+  for (const key of PHONE_LINES) {
     const line = byKey.get(key)
     // A line the adapter did not produce is left out rather than printed
     // empty: the statement's shape is the adapter's answer, not this list's.
     if (!line) continue
     out.push({
-      label,
+      label: line.name,
       value: line.amount,
       // The prototype paints two rows: commissions ALWAYS, and food when it
       // beat the target on file. `over` is the adapter's judgement — this

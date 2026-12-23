@@ -87,8 +87,8 @@ describe("vendor detail adapter", () => {
   it("does not print a hand-measured ingredient count the adapter never computes", async () => {
     useInvoices([invoice("Sysco", 5, 1000)])
     asMock(prisma.$queryRaw).mockResolvedValue([
-      { cid: "ci_beef", name: "Beef", vendor: "Sysco", px: 4, unit: "LB", n: 3 },
-      { cid: "ci_bun", name: "Bun", vendor: "Sysco", px: 1, unit: "EA", n: 2 },
+      { cid: "ci_beef", name: "Beef", vendor: "Sysco", unitPrice: 4, unit: "LB" },
+      { cid: "ci_bun", name: "Bun", vendor: "Sysco", unitPrice: 1, unit: "EA" },
     ])
 
     const basket = dataOfOrThrow(await run("Sysco").basket)
@@ -120,7 +120,7 @@ describe("vendor detail adapter", () => {
 
     expect(spend.chart.labels).toHaveLength(1)
     expect(spend.meta).toBe("1 week")
-    expect(spend.note).toContain("One bar per week")
+    expect(spend.note).toContain("One bar for each week")
   })
 
   it("gathers every casing of the vendor's name, the way the list's row does", async () => {

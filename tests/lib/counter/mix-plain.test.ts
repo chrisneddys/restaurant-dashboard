@@ -30,9 +30,9 @@ describe("product mix made plain", () => {
 
     expect(p.big).toEqual({ label: "Items sold", value: "200", sub: "2.0 items per order" })
     expect(p.vs?.tone).toBe("flat")
-    expect(p.sentence).toContain("200 items sold, the same as the window before.")
+    expect(p.sentence).toContain("200 items sold, the same as the days before.")
     expect(p.sentence).toContain("People bought more Slider and less Fries.")
-    expect(p.sentence).toContain("ingredient costs did not move it and menu prices did not move it")
+    expect(p.sentence).toContain("Ingredient prices, no change. Menu prices, no change.")
     expect(p.bridge.map((b) => b.key)).toEqual(["mix", "cost", "price", "total"])
     expect(p.bridge[0].value).toBe(p.bridge[3].value)
     expect(p.moved).toEqual([

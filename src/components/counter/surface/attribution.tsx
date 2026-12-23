@@ -93,7 +93,7 @@ export function Attribution({ base, groups, total }: AttributionProps) {
   const height = TOP + (groups.length + 1) * ROW_H + 42
 
   const label =
-    `A base of ${money(base)}` +
+    `An average day is ${money(base)}` +
     groups
       .map((g) => `, ${g.label} ${g.value >= 0 ? "adds" : "takes off"} ${money(Math.abs(g.value))}`)
       .join("") +
@@ -129,7 +129,7 @@ export function Attribution({ base, groups, total }: AttributionProps) {
         {money(base)}
       </text>
       <text x={baseX} y={height - 6} className="wf-cap" textAnchor="middle">
-        BASE
+        AVERAGE DAY
       </text>
       <line x1={totalX} y1={10} x2={totalX} y2={height - 32} className="wf-axis is-total" />
       <text x={totalX} y={height - 18} className="wf-tick is-total" textAnchor="middle">
@@ -141,7 +141,7 @@ export function Attribution({ base, groups, total }: AttributionProps) {
 
       <g className="attrrow">
         <text x={0} y={TOP + 10} className="wf-lab">
-          Typical day base
+          An average day
         </text>
         <circle cx={baseX} cy={TOP + 6} r={3.5} className="wf-dot" />
         <text x={baseX + 11} y={TOP + 10} className="wf-tick">
@@ -216,27 +216,6 @@ export function Sureness({
       <div className="k">How sure</div>
       <div className="band">{band}</div>
       <p>{children}</p>
-    </div>
-  )
-}
-
-/**
- * `.provenance` — which model, at what horizon, calibrated how.
- *
- * Not decoration. A forecast whose method is invisible is a number the owner
- * has to take on faith, and the three things that most change how much it
- * should be trusted — how far out it was made, whether the interval is
- * calibrated, whether the day was reconciled against its siblings — are
- * exactly the three that never reached the page.
- */
-export function Provenance({ items }: { items: Array<{ label: string; value: string }> }) {
-  return (
-    <div className="provenance">
-      {items.map((i) => (
-        <span key={i.label}>
-          {i.label} <b>{i.value}</b>
-        </span>
-      ))}
     </div>
   )
 }

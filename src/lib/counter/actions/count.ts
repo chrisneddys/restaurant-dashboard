@@ -17,7 +17,7 @@ import {
   resolveLayers,
 } from "@/lib/counter/count-layers"
 import { packCopies } from "@/lib/counter/pack-copies"
-import { savePackCopies } from "@/lib/counter/pack-save"
+import { savePackCopies } from "@/lib/inventory/pack-save"
 import { WEEK_DONE, changeSentCount, closeCount, fileCount, moveFinishedCount, moveNeighbours, openCount, saveCountStop } from "@/lib/inventory/count-core"
 import { countWeekFrom, isWeekStartDay, moveCandidates, moveSpan, type CountWeekPick, type CountWeekView } from "@/lib/inventory/count-week"
 import { dayLabel } from "@/lib/checks/time"

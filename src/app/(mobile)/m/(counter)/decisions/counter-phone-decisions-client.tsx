@@ -234,7 +234,7 @@ export function CounterPhoneDecisionsClient({
                   {(h) => <MStrip cells={h.phoneCells} />}
                 </Section>
 
-                <Section title="The call this week" meta="forecast" data={sections.week} pending={pending}>
+                <Section title="Forecast, day by day" data={sections.week} pending={pending}>
                   {(days) => (
                     <Chart
                       type="bars"
@@ -244,7 +244,7 @@ export function CounterPhoneDecisionsClient({
                       // `var(--ink)` is the prototype's own, and a token reference is
                       // the only colour a Counter file may name.
                       series={[{ name: "Forecast", color: "var(--ink)", data: days.map((d) => d.forecast) }]}
-                      alt="Forecast revenue for each day of the week"
+                      alt="Forecast sales for each day of the week"
                     />
                   )}
                 </Section>

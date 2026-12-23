@@ -36,7 +36,7 @@ import { IngredientsPantryTab, IngredientsSpendTab } from "./ingredients-pantry-
  *
  *   Summary  biggest price moves (photo cards), supplies each week, where the money went, Needs you
  *   Prices   one ingredient's 12-week line, then Going up / Coming down
- *   Pantry   photo cards with cost per use; the full catalogue table in one fold
+ *   Pantry   photo cards with what each costs; the full catalogue table in one fold
  *   Spend    invoice-to-plate map, by store, by vendor
  *   Fix      what needs doing, the review inbox, food in no recipe, modifiers
  *
@@ -65,10 +65,10 @@ const CATALOGUE_COLUMNS: Column[] = [
 ]
 
 const MODIFIER_COLUMNS: Column[] = [
-  { key: "modifier", label: "Modifier" },
+  { key: "modifier", label: "Add-on" },
   { key: "sold", label: "Sold", numeric: true },
   { key: "price", label: "Price", numeric: true },
-  { key: "maps", label: "Maps to" },
+  { key: "maps", label: "Uses" },
   { key: "state", label: "Cost" },
 ]
 
@@ -160,9 +160,9 @@ export function CounterIngredientsClient({
                 <Section bare title="Pantry" data={sections.plain} pending={pending}>
                   {(p) => <IngredientsPantryTab p={p} />}
                 </Section>
-                <Fold summary="Every ingredient with its invoice price">
+                <Fold summary="Every ingredient with its last price">
                   <Section
-                    title="Catalogue"
+                    title="Every ingredient"
                     meta={(c) => `${c.meta} · spend ${windowLabel}`}
                     data={sections.catalogue}
                     pending={pending}
@@ -231,18 +231,18 @@ export function CounterIngredientsClient({
 /**
  * The catalogue row with the ingredient's picture beside its name. Added here
  * rather than in the adapter: the loader's rows cross the server boundary as
- * data, and the name cell is the one string the photo map is keyed on.
+ * data. The photo map is keyed on the bill's own name.
  */
 function withPhoto<R extends { cells: Record<string, unknown> }>(row: R): R {
-  const name = row.cells.item
-  if (typeof name !== "string") return row
+  const { item: name, invoiceName } = row.cells
+  if (typeof name !== "string" || typeof invoiceName !== "string") return row
   return {
     ...row,
     cells: {
       ...row.cells,
       item: (
         <span className="mi-dish">
-          <MenuPhoto frame={ingredientPhoto(name)} alt={name} className="mi-photo--line" />
+          <MenuPhoto frame={ingredientPhoto(invoiceName)} alt={name} className="mi-photo--line" />
           <span>{name}</span>
         </span>
       ),

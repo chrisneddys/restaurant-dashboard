@@ -4,6 +4,7 @@ import { convertQty } from "@/lib/inventory/usage-math"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
 import { countDay, countWeekEnd, countWeekStart } from "@/lib/inventory/count-week"
 import { addDays } from "@/lib/checks/time"
+import { clock, weekdayDay } from "@/lib/counter/when"
 
 /**
  * Inventory made plain (owner-picked layout C, 2026-12-17): one store at a
@@ -473,9 +474,6 @@ export function itemWhy(f: PlainFigures, unit: Pick<DisplayUnit, "noun" | "one">
 // Weeks, and who took each inventory
 // ---------------------------------------------------------------------------
 
-const LA = "America/Los_Angeles"
-const whenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", hour: "numeric", minute: "2-digit" })
-const longWhenFmt = new Intl.DateTimeFormat("en-US", { timeZone: LA, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 const dayMonth = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
 const dayOnly = (day: string) => dayMonth.format(new Date(`${day}T12:00:00Z`))
 
@@ -523,13 +521,14 @@ export function minutesTaken(startedAt: Date | string, doneAt: Date | string | n
  */
 export type WhoDid = { at: string; doneAt: string; by: string | null; minutes: number | null; late: boolean }
 
-/** "Done Sun 10:02 PM by Maria · took 34 min · done late, filed to this week". The time is `doneAt`. */
+/** "Finished Sun 10:02 pm by Maria · took 34 min · finished late, filed to this week". The time is `doneAt`. */
 export function whoWords(w: WhoDid, opts: { long?: boolean } = {}): string {
-  const when = (opts.long ? longWhenFmt : whenFmt).format(new Date(w.doneAt))
+  const at = new Date(w.doneAt)
+  const when = opts.long ? `${weekdayDay(at)}, ${clock(at)}` : `${weekdayDay(at).slice(0, 3)} ${clock(at)}`
   return [
-    `Done ${when}${w.by ? ` by ${w.by}` : ""}`,
+    `Finished ${when}${w.by ? ` by ${w.by}` : ""}`,
     w.minutes !== null ? `took ${w.minutes} min` : null,
-    w.late ? "done late, filed to this week" : null,
+    w.late ? "finished late, filed to this week" : null,
   ].filter(Boolean).join(" · ")
 }
 
@@ -564,4 +563,11 @@ export function typedWords(parts: ReadonlyArray<{ label: string; qty: number }>,
       return `${n} ${p.qty === 1 ? singular(label) : label}`
     })
   return said.length ? said.join(" + ") : "none"
+}
+
+/** "box" → "boxes", "bottle" → "bottles", "lb" → "lb". The other way round from `singular`. */
+export function plural(one: string): string {
+  if (canonicalizeUnit(one) !== null || one === "count") return one
+  if (/(?:x|ch|sh|s)$/.test(one)) return `${one}es`
+  return `${one}s`
 }

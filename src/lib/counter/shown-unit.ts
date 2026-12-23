@@ -38,7 +38,7 @@ export function shownUnit(item: { name: string; recipeUnit: string; layers: Stor
  * never "0.01 sleeves". Only for how much a dish uses; prices, bills, shelves
  * and orders are said in `shownUnit`.
  */
-export function useUnit(item: { name: string; recipeUnit: string }): DisplayUnit {
+export function recipeUnitWords(item: { name: string; recipeUnit: string }): DisplayUnit {
   const raw = item.recipeUnit.trim().toLowerCase()
   if (canonicalizeUnit(raw) === "each") {
     const noun = eachNoun(item.name)
@@ -121,4 +121,9 @@ export function monthlyWords(dollars: number): string | null {
   const d = Math.round(Math.abs(dollars))
   if (d < 1) return null
   return dollars > 0 ? `Costs you ${money(d)} more a month` : `Saves you ${money(d)} a month`
+}
+
+/** An amount in the shown unit, or in the recipe's own when it is too little to read there: "3 slices", never "0 sleeves". */
+export function shelfWords(qty: number, unit: DisplayUnit, use: DisplayUnit): string {
+  return qty !== 0 && inUnit(qty, unit) === 0 ? amountWords(qty, use) : amountWords(qty, unit)
 }

@@ -217,8 +217,8 @@ async function bothPages() {
 describe("note 60 — one prime cost, on every page that prints one", () => {
   it("prints the same prime cost on the Overview and the P&L for the same range", async () => {
     const { overview, pnl } = await bothPages()
-    const a = find(overview, "Prime cost")
-    const b = find(pnl, "Prime cost")
+    const a = find(overview, "Food and labor")
+    const b = find(pnl, "Food and labor")
 
     expect(b.value).toBe(a.value)
     // And it is the real figure, not two matching em-dashes.
@@ -243,7 +243,7 @@ describe("note 60 — one prime cost, on every page that prints one", () => {
     // The P&L prints prime cost three times on one page. Note 60 within a page
     // is the same defect as note 60 across two.
     const { overview, weeks, statement } = await bothPages()
-    const headline = find(overview, "Prime cost").value
+    const headline = find(overview, "Food and labor").value
     expect(statement.find((l) => l.key === "prime")?.share).toBe(headline)
     for (const w of weeks) {
       expect(`${w.primePct?.toFixed(1)}%`).toBe(headline)
@@ -253,7 +253,7 @@ describe("note 60 — one prime cost, on every page that prints one", () => {
   it("prints the same gross sales, which is the denominator under all of it", async () => {
     const { overview, pnl } = await bothPages()
     // A prime cost that agrees over two different denominators agrees by luck.
-    expect(find(pnl, "Net sales").value).toBe("$152,400")
+    expect(find(pnl, "Sales").value).toBe("$152,400")
     const sales = await getOverviewSections({ range, storeId: null, accountId })
     expect(must(sales.sales, "overview sales").grossSales).toBe(GROSS)
     expect(find(overview, "Food cost").reference?.v).toBeCloseTo(31.4, 1)

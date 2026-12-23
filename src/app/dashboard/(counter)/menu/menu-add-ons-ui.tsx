@@ -34,11 +34,11 @@ export function MenuAddOnsBoard({ a }: { a: AddOns }) {
       </Card>
       {a.unpriced > 0 ? (
         <Statuses>
-          <Status tone="bad">{`${a.unpriced} rung ${a.unpriced === 1 ? "add-on is" : "add-ons are"} missing a price`}</Status>
+          <Status tone="bad">{`${a.unpriced} ${a.unpriced === 1 ? "add-on has" : "add-ons have"} no price`}</Status>
         </Statuses>
       ) : null}
       <div>
-        <ButtonLink href={href("/dashboard/menu/add-ons")}>Add-ons without a cost</ButtonLink>
+        <ButtonLink href={href("/dashboard/menu/add-ons")}>Add-ons with no recipe</ButtonLink>
       </div>
       {costing.length > 0 ? (
         <Card caption={all || costing.length <= TILES_FIRST ? "Costs the most" : `Costs the most · ${TILES_FIRST} of ${costing.length}`}>
@@ -58,7 +58,7 @@ export function MenuAddOnsBoard({ a }: { a: AddOns }) {
             {off.map((r) => (
               <li key={r.key}>
                 <Link href={href(r.href)}>{r.name}</Link>
-                <span>{`${r.detail} · takes its part off the plate it was rung on`}</span>
+                <span>{`${r.detail} · takes its part off the dish it was sold with`}</span>
               </li>
             ))}
             {free.map((r) => (

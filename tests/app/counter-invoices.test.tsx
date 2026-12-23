@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }))
 vi.mock("@/lib/prisma", () => ({
-  prisma: { invoice: { findMany: vi.fn(), findFirst: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn(), findFirst: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 vi.mock("@/lib/counter/actions/invoice", () => ({
@@ -86,20 +86,28 @@ async function invoicesSections() {
   )
 }
 
-const moverRows = [
-  {
-    key: "ing_1",
-    href: "/dashboard/ingredients/ing_1",
-    cells: { ingredient: "ground beef", median: "$3.84", latest: "$4.18", move: "+9%", volume: "910 lb", costs: "$264", recipes: "5" },
-  },
-]
-
 const movers = ready({
-  rows: moverRows,
-  allRows: moverRows,
-  phoneRows: [],
-  meta: "1 of 1",
-  note: "Ranked by money.",
+  rows: [
+    {
+      key: "ing_1",
+      href: "/dashboard/ingredients/ing_1",
+      name: "Ground beef",
+      invoiceName: "ground beef",
+      was: "$3.84",
+      now: "$4.18",
+      change: "$3.84 to $4.18 a lb",
+      up: true,
+      pct: "▲ 9%",
+      bought: "910 lb",
+      monthly: "Costs you $264 more a month",
+      amount: "$264",
+      amountNote: "more a month",
+      dollars: 264,
+      recipes: "in 5 recipes",
+      packVaries: false,
+    },
+  ],
+  note: "Biggest money first.",
 })
 
 describe("Invoices · This week", () => {
@@ -124,6 +132,8 @@ describe("Invoices · This week", () => {
     expect(fold.open).toBe(true)
     expect(screen.getByText("Doesn't add up")).toBeTruthy()
     expect(screen.getByText("Set aside")).toBeTruthy()
+    expect(screen.getByText("$3.84 to $4.18 a lb")).toBeTruthy()
+    expect(screen.getByText("Costs you $264 more a month")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Every price that changed" }).getAttribute("href")).toBe("/dashboard/invoices/prices")
   })
 
@@ -187,7 +197,7 @@ describe("Invoices · All invoices", () => {
     // Every status without a chip of its own is in the menu beside them.
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "rejected" } })
     expect(screen.getByText(/^1 invoice · /)).toBeTruthy()
-    expect(within(screen.getByText(/#N-rej/).closest("li")!).getByText("Rejected")).toBeTruthy()
+    expect(within(screen.getByText(/#N-rej/).closest("li")!).getByText("Set aside")).toBeTruthy()
   })
 })
 
@@ -235,10 +245,10 @@ describe("Invoices · one invoice", () => {
     })
     const s = await resolved(getInvoiceSectionPromises({ invoiceId: "inv_1", accountId: "acct_ours" }))
     render(<CounterInvoiceClient stores={[]} title="448812" vendor="Sysco" sections={s} />)
-    const approve = screen.getByRole("button", { name: "Approve and post" }) as HTMLButtonElement
+    const approve = screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement
     expect(approve.disabled).toBe(true)
-    expect(screen.getByText(/Approve unlocks when the gap is under a dollar/)).toBeTruthy()
+    expect(screen.getByText(/approve this once the difference is under a dollar/)).toBeTruthy()
     expect(screen.getByText("The lines are $212.40 short")).toBeTruthy()
-    expect(screen.getByText("Does not add up")).toBeTruthy()
+    expect(screen.getByText("Doesn't add up")).toBeTruthy()
   })
 })

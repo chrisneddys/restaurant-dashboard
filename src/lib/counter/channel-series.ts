@@ -1,29 +1,22 @@
 import {
-  SALES_CASH_CODE,
-  SALES_CREDIT_CARDS_CODE,
-  SALES_DOORDASH_CODE,
-  SALES_GRUBHUB_CODE,
-  SALES_PREPAID_CODE,
-  SALES_UBER_CODE,
   UBER_COMMISSION_CODE,
   DOORDASH_COMMISSION_CODE,
   GRUBHUB_COMMISSION_CODE,
 } from "@/lib/pnl"
 import { CHANNELS, type ChannelId } from "@/lib/counter/channels"
+import type { ChannelDay } from "@/lib/counter/channel-mix"
 import { rowValues, type Statement } from "@/lib/counter/statement"
 
 /**
- * The channel mix, off the statement that prints the headline.
+ * The channel mix through time, in the statement's own buckets.
  *
- * A-R1: the strip's "Net sales", these bands, the marketplace share, the
- * commission and the drill's cost sentence all come from ONE `loadStatement`
- * call — the same `Statement.rows` / `Statement.periods` `buildSalesChart`
- * already reads in the Overview adapter. The bands are the statement's
- * channel sales lines — gross, BEFORE discounts and refunds, which sit on
- * their own lines and are not split by channel there. The commission is the
- * statement's own commission rows (recorded fees plus the store-rate estimate
- * on the after-discount ticket, see `commission-core.ts`), so the rate a band
- * implies is commission over that band's gross.
+ * The bands are `loadChannelDays`' sales, after discounts and refunds: the
+ * same figure Overview prints per channel, so the channels add up to Sales
+ * (less a platform with no channel of its own). The statement's channel lines
+ * are before discounts and are not used. The commission is the statement's own
+ * commission rows (recorded fees plus the store-rate estimate, see
+ * `commission-core.ts`), so the rate a band implies is fees over what that
+ * channel sold after discounts.
  *
  * There is no rates parameter anywhere below. `getAllStoresPnL` already
  * computes `COM_UBER` / `COM_DD` / `COM_GH` per period and `consolidateRows` merges them
@@ -39,7 +32,7 @@ export interface ChannelBand {
   channel: ChannelId
   /** The channel's own name — "In-house", "DoorDash", "Uber Eats", "Grubhub". */
   name: string
-  /** Sales per bucket, in the statement's own gross basis. Same length as periods. */
+  /** Sales per bucket, after discounts and refunds. Same length as periods. */
   values: number[]
   /** Share of the four-channel total per bucket, 0..100. Same length. */
   shares: number[]
@@ -206,16 +199,27 @@ function thirds(bucketCount: number, reading: (idxs: number[]) => number): Drift
 
 /* ── The series ───────────────────────────────────────────────────────── */
 
-export function channelSeries(statement: Statement): ChannelSeries {
+export function channelSeries(
+  statement: Statement,
+  days: ReadonlyArray<Pick<ChannelDay, "day" | "channel" | "net">>,
+): ChannelSeries {
   const { rows, periods } = statement
   const n = periods.length
   const labels = periods.map((p) => p.label)
 
   const valuesByChannel: Record<ChannelId, number[]> = {
-    house: bandValues(rows, n, SALES_CREDIT_CARDS_CODE, SALES_CASH_CODE, SALES_PREPAID_CODE),
-    doordash: bandValues(rows, n, SALES_DOORDASH_CODE),
-    ubereats: bandValues(rows, n, SALES_UBER_CODE),
-    grubhub: bandValues(rows, n, SALES_GRUBHUB_CODE),
+    house: zeros(n),
+    doordash: zeros(n),
+    ubereats: zeros(n),
+    grubhub: zeros(n),
+  }
+  const spans = periods.map((p) => [
+    p.startDate.toISOString().slice(0, 10),
+    p.endDate.toISOString().slice(0, 10),
+  ])
+  for (const d of days) {
+    const i = spans.findIndex(([from, to]) => d.day >= from && d.day <= to)
+    if (i !== -1) valuesByChannel[d.channel][i] += d.net
   }
 
   const commissionByChannel: Record<ChannelId, number | null> = {

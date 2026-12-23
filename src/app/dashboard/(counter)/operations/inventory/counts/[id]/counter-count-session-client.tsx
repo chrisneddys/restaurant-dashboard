@@ -18,7 +18,7 @@ import { useCountEntry } from "@/lib/counter/use-count-entry"
 
 
 const ENTRY_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
+  { key: "ingredient", label: "Item" },
   { key: "category", label: "Where" },
   // STILL no "Expected" column — but no longer for the reason this comment
   // used to give. The 180-second measurement was of the PER-INGREDIENT walk;
@@ -92,7 +92,7 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
   const rows: Row[] = entry.rows.map((r) => ({
     key: r.ingredientId,
     cells: {
-      ingredient: r.name,
+      ingredient: r.billName ? { v: r.name, sub: r.billName } : r.name,
       category: r.category,
       counted: (
         <label className="search">
@@ -101,8 +101,8 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
             inputMode="decimal"
             disabled={!entry.open || finishing}
             value={values[r.ingredientId] ?? ""}
-            aria-label={`${r.name} entered, in ${r.unit}`}
-            placeholder={r.unit}
+            aria-label={`${r.name} entered, in ${r.unitWord}`}
+            placeholder={r.unitWord}
             onChange={(e) => setValue(r.ingredientId, e.target.value)}
             onBlur={() => commit(r)}
           />
@@ -134,8 +134,8 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
 }
 
 const ASK_SUGGESTIONS = [
-  "What was entered in this session?",
-  "Why does this inventory have no variance?",
+  "What was entered in this inventory?",
+  "Why is there no short or over for this inventory?",
 ]
 
 export function CounterCountSessionClient({

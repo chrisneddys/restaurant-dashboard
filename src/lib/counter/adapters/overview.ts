@@ -17,7 +17,7 @@ import {
   loadChannelMixByStore,
   type ChannelReading,
 } from "@/lib/counter/channel-mix"
-import { addCommission } from "@/lib/counter/commission-core"
+import { addCommission, commissionIsEstimated } from "@/lib/counter/commission-core"
 import { foodKnown, withFoodGap } from "@/lib/counter/food-coverage"
 import { loadStripTargets, type StripTargets, type Target } from "@/lib/counter/targets"
 import {
@@ -34,11 +34,12 @@ import {
   savedTimeRecordsNeed,
 } from "@/lib/counter/adapters/overview-reads"
 import { splhLead, type SplhLead } from "@/lib/counter/splh-lead"
-import { hoursText } from "@/lib/counter/schedule-hold"
 import { getFeedHealth } from "@/lib/counter/adapters/feed-health"
 import type { Reference } from "@/lib/counter/bullet-state"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
-import { count, delta, money, pct, plural, points } from "@/lib/counter/format"
+import { count, delta, hours as hoursWords, money, pct, plural, points } from "@/lib/counter/format"
+import { APP_FEES, FOOD_AND_LABOR, FOOD_COST, SALES, STORE_COST } from "@/lib/counter/words"
+import { channelById } from "@/lib/counter/channels"
 import {
   bucketFor,
   dayCount,
@@ -562,14 +563,14 @@ function buildStrip(
     const ticket = orders > 0 ? channelNet / orders : null
     if (ticket !== null) {
       cells.push({
-        label: "Avg ticket",
+        label: "Average order",
         value: money(ticket, { cents: true }),
         arrive: { value: ticket, as: "moneyCents" },
         reference: referenceFor(
           ticket,
           targets?.ticket ?? null,
           "high",
-          `Avg ticket ${money(ticket, { cents: true })}`,
+          `Average order ${money(ticket, { cents: true })}`,
         ),
       })
     }
@@ -618,7 +619,7 @@ function buildStrip(
   if (foodPct !== null) {
     const plan = targets?.foodCost ?? null
     cells.push({
-      label: "Food cost",
+      label: FOOD_COST,
       value: pct(foodPct, { scaled: true }),
       arrive: { value: foodPct, as: "pct" },
       // A known but partial food cost — days with no food cost, sales not
@@ -626,7 +627,7 @@ function buildStrip(
       caption: withFoodGap(plan?.kind === "target" ? `Plan ${pct(plan.value, { scaled: true })}` : undefined, p),
       delta:
         plan?.kind === "target"
-          ? `${(foodPct - plan.value).toFixed(1)} pts vs plan`
+          ? overPlan(foodPct - plan.value)
           : undefined,
       // `DeltaTone` is `"is-down" | "is-flat"` — there is no "is-up", because
       // the prototype leaves a good delta unclassed and lets it read as ink.
@@ -657,18 +658,21 @@ function buildStrip(
     const cogsSeries = rowPercents(p.rows, COGS_CODE)
     const laborSeries = rowPercents(p.rows, LABOR_CODE)
     cells.push({
-      label: "Prime cost",
+      label: FOOD_AND_LABOR,
       value: pct(prime.primePct, { scaled: true }),
       arrive: { value: prime.primePct, as: "pct" },
-      caption: withFoodGap(`Ceiling ${pct(prime.ceilingPct, { scaled: true })}`, p),
-      delta: prime.roomPp != null ? `${prime.roomPp.toFixed(1)} pts of room` : undefined,
+      caption: withFoodGap(`of sales · keep under ${pct(prime.ceilingPct, { scaled: true })}`, p),
+      delta:
+        prime.roomPp != null
+          ? `${Math.abs(prime.roomPp).toFixed(1)} points ${prime.roomPp < 0 ? "over" : "under"} the limit`
+          : undefined,
       reference: {
         v: prime.primePct,
         target: prime.ceilingPct,
         better: "low",
         label:
-          `Prime cost ${pct(prime.primePct, { scaled: true })} against a ` +
-          `${pct(prime.ceilingPct, { scaled: true })} ceiling`,
+          `Food and labor ${pct(prime.primePct, { scaled: true })} of sales, ` +
+          `keep it under ${pct(prime.ceilingPct, { scaled: true })}`,
         series:
           cogsSeries && laborSeries && cogsSeries.length === laborSeries.length
             ? cogsSeries.map((c, i) => c + laborSeries[i])
@@ -687,43 +691,22 @@ function buildStrip(
     const rated = withRate.reduce((t, c) => t + c.net, 0)
     if (withRate.length > 0 && rated > 0) {
       const fees = withRate.reduce((t, c) => t + (c.commission ?? 0), 0)
-      const keptPct = ((rated - fees) / rated) * 100
       const basis = addCommission(
         withRate.flatMap((c) => (c.commissionBasis ? [c.commissionBasis] : [])),
       )
-      const estPct = basis.orders > 0 ? Math.round((basis.ordersEstimated / basis.orders) * 100) : 0
       cells.push({
-        label: "Kept after fees",
-        value: pct(keptPct, { scaled: true }),
-        arrive: { value: keptPct, as: "pct" },
-        // The dollars, in the slot that qualifies the ratio. `is-flat`
-        // because it is a denominator, not a movement — `.strip .d` with no
-        // tone class paints `var(--good)`, which would report the money
-        // leaving as good news.
-        delta: `${money(fees)} to marketplaces`,
+        label: APP_FEES,
+        value: money(fees),
+        // `is-flat`: a share, not a movement. Untoned it would paint good.
+        delta: `${pct((fees / rated) * 100, { scaled: true })} of app sales`,
         deltaTone: "is-flat",
-        // SHORT ON PURPOSE. `.strip .band` is a 9px mono line with
-        // `white-space:nowrap` (counter-components.css:382), and a strip cell
-        // at six tracks is ~168px of content — about 31 characters. The
-        // reason a channel is excluded is on that channel's own row in the
-        // store panel ("no commission · keeps $X"); what this figure needs to
-        // say is WHAT it left out.
+        // One nowrap line of about 31 characters.
         caption:
           withoutRate.length > 0
-            ? `excludes ${withoutRate.map((c) => c.channel).join(", ")}`
-            : estPct > 0
-              ? `of 3P sales · ${estPct}% est.`
-              : "of marketplace sales",
-        /*
-         * NO REFERENCE, deliberately, and `targets.marketplaceFees` is not
-         * quietly reused here.
-         *
-         * That target — which `targets.ts` publishes as `null` anyway — would
-         * be a ceiling on DOLLARS PAID, carrying `better: "low"`. This cell is
-         * a share KEPT, where low is the bad direction. Handing one to the
-         * other would draw a meter that calls a good week a breach, which is
-         * worse than drawing none.
-         */
+            ? `not counting ${withoutRate.map((c) => channelById(c.channel).name).join(", ")}`
+            : commissionIsEstimated(basis)
+              ? "part estimated"
+              : undefined,
       })
     }
   }
@@ -807,7 +790,7 @@ function buildVerdict(
     const worst = breached[0].cell
     return (
       ` ${worst.label} is ${worst.value}` +
-      (worst.caption ? ` against ${worst.caption.toLowerCase()}` : "") +
+      (worst.caption ? ` (${worst.caption.toLowerCase()})` : "") +
       (breached.length === 1
         ? "."
         : `, and ${breached.length - 1} more ${breached.length === 2 ? "figure is" : "figures are"} over too.`)
@@ -816,7 +799,7 @@ function buildVerdict(
 
   const toLabor = { label: "Open the week in Labor", href: "/dashboard/labor" }
   const toCogs = { label: "Show me which items", href: "/dashboard/cogs" }
-  const worstIsFood = breached.length > 0 && breached[0].cell.label === "Food cost"
+  const worstIsFood = breached.length > 0 && breached[0].cell.label === FOOD_COST
 
   /*
    * The schedule's own reading, computed whether or not it ends up leading.
@@ -831,35 +814,33 @@ function buildVerdict(
     if (lead.scheduled === null || lead.gap === null) {
       return {
         tone: "warn",
-        headline: "No published schedule",
+        headline: "No schedule for these days",
         sentence:
-          `${hoursText(lead.hours)} were worked over this range and no shift is published for ` +
-          `it, so the hours are not read against a plan — the only plan there is to read them ` +
-          `against is the schedule the store publishes for itself.`,
+          `${hoursWords(lead.hours)} worked. No shifts are on the schedule for these days, ` +
+          `so there is no plan to compare them with.`,
       }
     }
     if (lead.held) {
       return {
         tone: "good",
-        headline: "On the published schedule",
+        headline: "Hours are on schedule",
         sentence:
-          `${hoursText(lead.hours)} worked against ${hoursText(lead.scheduled)} published — ` +
-          `the schedule held.`,
+          `${hoursWords(lead.hours)} worked, ${hoursWords(lead.scheduled)} scheduled.`,
       }
     }
     const over = lead.gap > 0
     const priced = lead.gapCost === null ? "" : `, about ${money(lead.gapCost)} of labor`
     return {
       tone: over ? "warn" : "good",
-      headline: over ? "Over the published schedule" : "Under the published schedule",
+      headline: over ? "More hours than scheduled" : "Fewer hours than scheduled",
       sentence:
-        `${hoursText(lead.hours)} worked against ${hoursText(lead.scheduled)} published — ` +
-        `${hoursText(Math.abs(lead.gap))} ${over ? "over" : "under"}${priced}.`,
+        `${hoursWords(lead.hours)} worked, ${hoursWords(lead.scheduled)} scheduled: ` +
+        `${hoursWords(Math.abs(lead.gap))} ${over ? "over" : "under"}${priced}.`,
     }
   })()
 
   const breachHeadline =
-    breached.length === 1 ? "One figure is over" : `${breached.length} figures are over`
+    breached.length === 1 ? "One figure is past its limit" : `${breached.length} figures are past their limits`
 
   /*
    * WHICH SENTENCE LEADS.
@@ -920,16 +901,15 @@ function buildVerdict(
     const noComparison = sales.comparisonTone === "is-flat"
     const missing =
       lead === null
-        ? " No hours are posted for this range, so nothing here is read against a plan — " +
-          "sales and labor arrive on separate syncs, and the labor one has not run."
+        ? " No labor hours have come in for these days yet."
         : ""
     return ready({
       tone: down ? "warn" : noComparison ? "warn" : "good",
       headline: noComparison
-        ? "Sales, with nothing to read them against"
+        ? "Sales, with nothing to compare"
         : down
-          ? "Sales are down on the comparison"
-          : "Sales are up on the comparison",
+          ? "Sales are down"
+          : "Sales are up",
       body: `${money(sales.grossSales)}, ${sales.comparison}.${missing}`,
     })
   }
@@ -937,8 +917,8 @@ function buildVerdict(
   if (breached.length === 0) {
     return ready({
       tone: "good",
-      headline: "Everything with a plan is inside it",
-      body: `${judged.length} of the figures above are judged against a published number, and every one of them clears it.`,
+      headline: "Everything is within its limit",
+      body: `${judged.length === 1 ? "One figure" : `${judged.length} figures`} above ${judged.length === 1 ? "has" : "have"} a limit or target, and ${judged.length === 1 ? "it is" : "all are"} within it.`,
     })
   }
 
@@ -948,6 +928,12 @@ function buildVerdict(
     body: worstSentence.trimStart(),
     action: worstIsFood ? toCogs : undefined,
   })
+}
+
+/** "0.6 points under plan", or "on plan". */
+function overPlan(points: number): string {
+  const size = Math.abs(points).toFixed(1)
+  return size === "0.0" ? "on plan" : `${size} points ${points < 0 ? "under" : "over"} plan`
 }
 
 /** How far past its reference a figure sits, in the direction that is bad. 0 when inside. */
@@ -988,17 +974,17 @@ function buildMoving(
     // pricing an ingredient, so recipes cost off the last verified delivery.
     // Its total is in "Received" like any other invoice.
     cells.push({
-      label: "Unverified invoices",
+      label: "Invoices to check",
       value: money(invoices.pendingReviewTotal),
-      note: `${plural(invoices.pendingReviewCount, "invoice")} held · their prices are not used in recipe costs`,
+      note: `${plural(invoices.pendingReviewCount, "invoice")} · their prices are not used in recipe costs yet`,
     })
   }
 
   if (p.laborValue > 0) {
     cells.push({
-      label: "Labor posted",
+      label: "Labor so far",
       value: money(p.laborValue),
-      note: hours != null ? `${plural(Math.round(hours), "hour")} bought` : "hours not posted",
+      note: hours != null ? `${plural(Math.round(hours), "hour")} worked` : "hours not in yet",
     })
   }
 
@@ -1027,7 +1013,7 @@ function buildComparison(
   const thenSales = then.grossSales / cmp.divisor
   rows.push({
     key: "net",
-    figure: "Net sales",
+    figure: SALES,
     now: money(now.grossSales),
     then: money(thenSales),
     // `<= 0`: a comparison window below zero inverts the sign, so a rise
@@ -1041,7 +1027,7 @@ function buildComparison(
   // read as a 30-point improvement.
   const foodBoth = foodKnown(now) && foodKnown(then)
   if (foodBoth) {
-    rows.push(pointsRow("food", "Food cost", now.cogsPct * 100, then.cogsPct * 100))
+    rows.push(pointsRow("food", FOOD_COST, now.cogsPct * 100, then.cogsPct * 100))
   }
 
   // Same guard as the strip's: zero labour over a range with sales is a store
@@ -1053,7 +1039,7 @@ function buildComparison(
     // denominators — the same figures the strip above prints. Prime is food
     // plus labour, so it needs both halves known on both sides.
     if (foodBoth && now.prime.primePct != null && then.prime.primePct != null) {
-      rows.push(pointsRow("prime", "Prime cost", now.prime.primePct, then.prime.primePct))
+      rows.push(pointsRow("prime", FOOD_AND_LABOR, now.prime.primePct, then.prime.primePct))
     }
   }
 
@@ -1154,7 +1140,7 @@ function buildQueue(
       // and `/dashboard/alerts` is a route this app serves — one honest
       // destination rather than three invented ones.
       href: "/dashboard/alerts",
-      actLabel: "Open in the queue",
+      actLabel: "Open alerts",
     }
   }
 
@@ -1179,16 +1165,15 @@ function laborQueue(lead: SplhLead | null): QueueEntry[] {
   const items: QueueEntry[] = []
 
   if (lead.gap !== null && lead.scheduled !== null && lead.held === false && lead.gap > 0) {
-    const priced = lead.gapCost === null ? "" : `, about ${money(lead.gapCost)} at the blended rate`
+    const priced = lead.gapCost === null ? "" : `, about ${money(lead.gapCost)} at the average hourly pay`
     items.push({
       key: "labor-over-schedule",
       tone: "warn",
-      lead: hoursText(lead.gap),
+      lead: hoursWords(lead.gap),
       unit: "over schedule",
-      title: "Hours ran past the schedule the store published",
+      title: "More hours worked than scheduled",
       body:
-        `${hoursText(lead.hours)} worked against ${hoursText(lead.scheduled)} published${priced}. ` +
-        `The schedule is the only plan these hours are read against, and this range did not hold it.`,
+        `${hoursWords(lead.hours)} worked, ${hoursWords(lead.scheduled)} scheduled${priced}.`,
       href: "/dashboard/labor",
       actLabel: "Open the week in Labor",
     })
@@ -1199,14 +1184,13 @@ function laborQueue(lead: SplhLead | null): QueueEntry[] {
       key: "splh-under-usual",
       tone: "warn",
       lead: money(lead.value, { cents: true }),
-      unit: "per hour",
-      title: "Sales per labor hour is under what these weekdays usually return",
+      unit: "an hour",
+      title: "Sales per labor hour are lower than usual",
       body:
-        `${money(lead.value, { cents: true })} against a usual ${money(lead.usual, { cents: true })} — ` +
-        `${money(Math.abs(lead.vsUsual), { cents: true })} less for every hour worked. ` +
-        `The staffing curve is where the hours that did it are.`,
+        `${money(lead.value, { cents: true })} for each hour worked. These weekdays usually bring ` +
+        `${money(lead.usual, { cents: true })}.`,
       href: "/dashboard/labor",
-      actLabel: "See the staffing curve",
+      actLabel: "See hours by time of day",
     })
   }
 
@@ -1239,9 +1223,9 @@ function buildInvoiceLines(k: InvoiceKpis): MoneyLine[] {
    */
   return [
     { label: "Received", value: `${count(k.invoiceCount)} · ${money(k.totalSpend)}` },
-    { label: "Cleared", value: `${count(postedCount)} · ${money(postedTotal)}` },
+    { label: "Checked", value: `${count(postedCount)} · ${money(postedTotal)}` },
     {
-      label: "In review",
+      label: "Needs a look",
       value: `${count(k.pendingReviewCount)} · ${money(k.pendingReviewTotal)}`,
       tone: k.pendingReviewCount > 0 ? "warn" : undefined,
     },
@@ -1557,7 +1541,7 @@ export function getOverviewSectionPromises(
          */
         note:
           orders !== null && orders > 0 && channelNet !== null
-            ? `${count(orders)} orders · ${money(channelNet / orders, { cents: true })} ticket`
+            ? `${count(orders)} orders · ${money(channelNet / orders, { cents: true })} average order`
             : null,
         comparison: reading.text,
         comparisonTone: reading.tone,
@@ -1588,7 +1572,7 @@ export function getOverviewSectionPromises(
           const usual = lead.usual
           const detail =
             lead.vsUsual === null || usual === null
-              ? "no weekday history to compare with yet"
+              ? "not enough history to compare yet"
               : `${lead.vsUsual < 0 ? "\u25bc" : "\u25b2"} ` +
                 `${money(Math.abs(lead.vsUsual), { cents: true })} vs a usual ` +
                 `${money(usual, { cents: true })}`
@@ -1600,17 +1584,17 @@ export function getOverviewSectionPromises(
            * its input is missing, so a range with no schedule reads
            * "74.0 h worked" and stops.
            */
-          const parts = [`${hoursText(lead.hours)} worked`]
+          const parts = [`${hoursWords(lead.hours)} worked`]
           if (lead.scheduled !== null && lead.gap !== null) {
             parts.push(
               lead.held
-                ? `on the ${hoursText(lead.scheduled)} published`
-                : `${hoursText(Math.abs(lead.gap))} ${lead.gap > 0 ? "over" : "under"} the ` +
-                  `${hoursText(lead.scheduled)} published`,
+                ? `${hoursWords(lead.scheduled)} scheduled`
+                : `${hoursWords(Math.abs(lead.gap))} ${lead.gap > 0 ? "over" : "under"} the ` +
+                  `${hoursWords(lead.scheduled)} scheduled`,
             )
             if (!lead.held && lead.gapCost !== null) parts.push(`${money(lead.gapCost)} of labor`)
           } else {
-            parts.push("no schedule published for this range")
+            parts.push("no schedule for these days")
           }
 
           return ready({
@@ -1860,9 +1844,9 @@ function buildSalesChart(p: Statement, cmp: ComparisonContext, range: DateRange)
     // degrades to two read-out cells, and without this the prior cell was
     // captioned with the selected day's date — see `ChartSpec.vsLabels`.
     vsLabels: cmp.scope ? cmp.scope.periods.map((x) => x.label) : undefined,
-    alt: "Net sales",
+    alt: SALES,
     series: [
-      { name: "Net sales", color: "var(--ink)", data: values, fill: true, w: 1.9 },
+      { name: SALES, color: "var(--ink)", data: values, fill: true, w: 1.9 },
       ...(aligned
         ? [
             {
@@ -2024,9 +2008,9 @@ function buildStoreCards(input: {
 /** Which fields of a store's file are still blank. Facts, not a build-out percentage. */
 function missingFromFile(f: StoreFile): string[] {
   const missing: string[] = []
-  if (f.fixedMonthlyRent == null) missing.push("Rent")
-  if (f.fixedMonthlyLabor == null) missing.push("Labor budget")
-  if (f.targetCogsPct == null) missing.push("Food-cost target")
+  if (f.fixedMonthlyRent == null) missing.push(STORE_COST.rent)
+  if (f.fixedMonthlyLabor == null) missing.push(STORE_COST.fixedPay)
+  if (f.targetCogsPct == null) missing.push("Food cost target")
   if (f.openedAt == null) missing.push("Opening date")
   return missing
 }

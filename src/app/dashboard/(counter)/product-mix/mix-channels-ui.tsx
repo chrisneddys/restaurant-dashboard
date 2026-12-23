@@ -11,16 +11,16 @@ import type { ChannelWeek, MixChannels } from "@/lib/counter/adapters/product-mi
  */
 type Row = ChannelWeek["rows"][number]
 
-const DESK: RowsColumn<Row>[] = [
+const desk = (names: MixChannels["names"]): RowsColumn<Row>[] => [
   { key: "label", label: "Sold", slot: "title", render: (r) => r.label },
-  { key: "restaurant", label: "Restaurant", slot: "detail", align: "end", render: (r) => r.restaurant },
-  { key: "uber", label: "Uber", slot: "detail", align: "end", render: (r) => r.uber },
-  { key: "doordash", label: "DoorDash", slot: "detail", align: "end", render: (r) => r.doordash },
+  { key: "restaurant", label: names.restaurant, slot: "detail", align: "end", render: (r) => r.restaurant },
+  { key: "uber", label: names.uber, slot: "detail", align: "end", render: (r) => r.uber },
+  { key: "doordash", label: names.doordash, slot: "detail", align: "end", render: (r) => r.doordash },
   { key: "total", label: "Total", slot: "amount", align: "end", render: (r) => r.total },
 ]
 
 /** Four figures do not fit across a phone: the total leads and the channels sit under it. */
-const PHONE: RowsColumn<Row>[] = [
+const onPhone = (names: MixChannels["names"]): RowsColumn<Row>[] => [
   { key: "label", label: "Sold", slot: "title", render: (r) => r.label },
   { key: "total", label: "Total", slot: "amount", align: "end", render: (r) => r.total },
   {
@@ -29,9 +29,9 @@ const PHONE: RowsColumn<Row>[] = [
     slot: "detail",
     render: (r) => (
       <span className="mx-by">
-        <span>Restaurant {r.restaurant}</span>
-        <span>Uber {r.uber}</span>
-        <span>DoorDash {r.doordash}</span>
+        <span>{names.restaurant} {r.restaurant}</span>
+        <span>{names.uber} {r.uber}</span>
+        <span>{names.doordash} {r.doordash}</span>
       </span>
     ),
   },
@@ -48,10 +48,10 @@ export function MixChannelsView({ c }: { c: MixChannels }) {
         <Answer>{week.sentence}</Answer>
       </Card>
       <Card className="mx-table" caption={`Sold ${week.span}`}>
-        <Rows columns={phone ? PHONE : DESK} rows={week.rows} rowKey={(r) => r.key} />
+        <Rows columns={(phone ? onPhone : desk)(c.names)} rows={week.rows} rowKey={(r) => r.key} />
         <Note>
-          Full weeks only, whatever dates are picked above. Orders after midnight count for the night before. Restaurant
-          is the register and our website, and Grubhub is left out. Menu sales are before promotions, tax and tips.
+          Full weeks only, whatever dates are picked above. Orders after midnight count for the night before. Grubhub
+          is left out. Menu sales are before promotions, tax and tips.
           {week.unlinked ? ` ${week.unlinked}` : ""}
         </Note>
       </Card>

@@ -17,6 +17,7 @@ import {
   type SalesChannel,
   type UnitWeek,
 } from "@/lib/counter/channel-units"
+import { PLATFORM_LABEL } from "@/lib/counter/channels"
 import { count, money } from "@/lib/counter/format"
 import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
@@ -63,6 +64,7 @@ export interface ChannelBars {
 }
 
 export interface MixChannels {
+  names: Record<SalesChannel, string>
   /** Oldest first; the last one is the one to open on. */
   weeks: ChannelWeek[]
   bars: ChannelBars[]
@@ -84,9 +86,14 @@ interface Loaded {
   emptyBecause: "no_stores" | "pre_open" | null
 }
 
-const NAME: Record<SalesChannel, string> = { restaurant: "Restaurant", uber: "Uber", doordash: "DoorDash" }
+/** `restaurant` is the register and the own website together. */
+const MIX_CHANNEL_NAME: Record<SalesChannel, string> = {
+  restaurant: `${PLATFORM_LABEL["css-pos"]} and ${PLATFORM_LABEL["bnm-web"].toLowerCase()}`,
+  uber: PLATFORM_LABEL.ubereats,
+  doordash: PLATFORM_LABEL.doordash,
+}
 /** Mid-sentence. */
-const SAID: Record<SalesChannel, string> = { restaurant: "the restaurant", uber: "Uber", doordash: "DoorDash" }
+const SAID: Record<SalesChannel, string> = { ...MIX_CHANNEL_NAME, restaurant: "in-house and own web" }
 
 async function loadRows(accountId: string, storeIds: string[], from: Date, to: Date): Promise<ChannelRows> {
   const orders = Prisma.sql`
@@ -233,10 +240,11 @@ function weekOf(w: UnitWeek): ChannelWeek {
 
 export function channelsOf(weeks: UnitWeek[]): MixChannels {
   return {
+    names: MIX_CHANNEL_NAME,
     weeks: weeks.map(weekOf),
     bars: SALES_CHANNELS.map((c) => ({
       key: c,
-      name: NAME[c],
+      name: MIX_CHANNEL_NAME[c],
       weeks: weeks.map((w) => {
         const sliders = Math.round(w.units[c].sliders)
         return {
@@ -244,7 +252,7 @@ export function channelsOf(weeks: UnitWeek[]): MixChannels {
           label: barLabel(w.key),
           value: sliders,
           top: sliders > 0 ? count(sliders) : "",
-          ariaLabel: `${NAME[c]}, ${spanOf(w.key)}, ${count(sliders)} sliders`,
+          ariaLabel: `${MIX_CHANNEL_NAME[c]}, ${spanOf(w.key)}, ${count(sliders)} sliders`,
         }
       }),
     })),

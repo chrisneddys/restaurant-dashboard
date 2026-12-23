@@ -1,3 +1,4 @@
+import { hours } from "@/lib/counter/format"
 import type { StaffingCurve } from "@/lib/counter/staffing-curve"
 import { MISSED_CLOCK_IN_CODES, MISSED_CLOCK_OUT_CODES } from "@/lib/counter/time-records"
 
@@ -75,7 +76,6 @@ const OVERTIME_WEEK_HOURS = 40
 const PEOPLE_SHOWN = 40
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const hoursWord = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} h`
 
 /** "Maria G." The crew list's first name and the last name's first letter. */
 export function crewName(n: CrewNameRow | undefined): string | null {
@@ -193,11 +193,10 @@ export function buildLaborPeople(crew: LaborCrew): LaborPeopleView | null {
       key: String(id),
       name: crewName(nameOf.get(id)) ?? "Not in the crew list",
       store: [...a.stores].map((s) => storeName.get(s) ?? "").filter(Boolean).sort().join(", "),
-      hours: a.minutes > 0 ? hoursWord(Math.round(a.minutes / 6) / 10) : "none",
+      hours: a.minutes > 0 ? hours(a.minutes / 60) : "none",
       shifts: a.shifts > 0 ? plural(a.shifts, "shift", "shifts") : "not on the schedule",
       records: records.join(" · "),
-      // Rounded up, so a week a few minutes past 40 never reads "40 h".
-      over: overKey ? `${hoursWord(Math.ceil(overMin / 6) / 10)} the week of ${weekLabel(overKey)}` : null,
+      over: overKey ? `${hours(overMin / 60 - OVERTIME_WEEK_HOURS)} over ${OVERTIME_WEEK_HOURS} the week of ${weekLabel(overKey)}` : null,
       fill: top > 0 ? Math.round((a.minutes / top) * 100) : 0,
     }
   })

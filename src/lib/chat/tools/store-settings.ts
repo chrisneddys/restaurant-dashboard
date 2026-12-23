@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { resolveStoreIds } from "./_shared"
 import type { ChatTool } from "./types"
@@ -89,7 +90,7 @@ export const getStoreSettings: ChatTool<typeof params, StoreSettingsResult> = {
         const observed: ObservedRate[] = await loadObservedRates({ accountId: ctx.accountId, storeId: r.id, asOf: now })
         return {
           storeId: r.id,
-          storeName: r.name,
+          storeName: shortStoreName(r.name),
           stage: STAGE[r.lifecycleStage] ?? String(r.lifecycleStage),
           commissionPct: {
             doordashDelivery: pct(r.doordashCommissionRate),

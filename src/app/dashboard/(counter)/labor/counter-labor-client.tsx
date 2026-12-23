@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import { LaborPlainView } from "@/app/dashboard/(counter)/labor/labor-plain-ui"
 import { LaborDetail } from "@/app/dashboard/(counter)/labor/labor-summary-ui"
 import { useCallback, useMemo } from "react"
@@ -90,7 +91,7 @@ type CounterLaborSections = SectionSources<LaborSections>
  *  republished on every render of this page. */
 const ASK_SUGGESTIONS = [
   "Did we work more hours than we published?",
-  "Where did the hours leak this week?",
+  "Who clocked in early or out late this week?",
   "When does the schedule run out?",
 ]
 
@@ -135,7 +136,7 @@ export function CounterLaborClient({
 
   const { range, presetId, comparisonId } = counterParams
   const selectedStore = stores.find((s) => s.id === counterParams.storeId) ?? null
-  const storeName = selectedStore?.name ?? "All stores"
+  const storeName = selectedStore ? shortStoreName(selectedStore.name) : "All stores"
   // The window named by its ENDS, as every other Counter page names it. NOT
   // `rangeSubtitle`, which would append the comparison's label: no section on
   // this page is drawn against a comparison window, and naming one in the

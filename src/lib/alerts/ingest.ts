@@ -136,17 +136,12 @@ function mapAnomalyTarget(t: AnomalyEvent["target"]): AlertTarget {
   return t as AlertTarget
 }
 
-function fmtSigned(n: number): string {
-  const sign = n > 0 ? "+" : ""
-  return `${sign}${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+function fmtCount(n: number): string {
+  return Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 })
 }
 
 function fmtMoney(n: number): string {
   return `$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
-}
-
-function fmtSignedMoney(n: number): string {
-  return `${n < 0 ? "-" : "+"}${fmtMoney(n)}`
 }
 
 function fmtDay(d: Date): string {
@@ -175,34 +170,27 @@ function comparedTo(ev: Pick<AnomalyEvent, "method">): "forecast" | "usual" {
 // Human-readable title. Kept short — long context lives in the body.
 //
 // Item-scoped targets name their subject: an inbox of nine rows all reading
-// "Menu-item demand -44 below forecast" tells the operator nothing they can
+// "Menu items sold 44 fewer than forecast" tells the operator nothing they can
 // act on. `targetId` carries the menu-item sku / ingredient id for exactly
 // this purpose, so use it whenever it is present.
 export function titleFor(ev: Pick<AnomalyEvent, "residual" | "target" | "targetId" | "method">): string {
-  const dir =
-    comparedTo(ev) === "forecast"
-      ? ev.residual >= 0
-        ? "above forecast"
-        : "below forecast"
-      : "vs usual"
+  const forecast = comparedTo(ev) === "forecast"
+  const side = `${ev.residual >= 0 ? "over" : "under"} ${forecast ? "forecast" : "the usual"}`
+  const more = `${fmtCount(ev.residual)} ${ev.residual >= 0 ? "more" : "fewer"} than ${forecast ? "forecast" : "usual"}`
   const subject = ev.targetId?.trim() || null
   switch (ev.target) {
     case "REVENUE":
-      return `Revenue ${fmtSignedMoney(ev.residual)} ${dir}`
+      return `Sales were ${fmtMoney(ev.residual)} ${side}`
     case "LABOR":
-      return `Labor ${fmtSigned(ev.residual)} ${dir}`
+      return `Labor was ${fmtCount(ev.residual)} ${side}`
     case "REFUNDS":
-      return `Refunds ${fmtSigned(ev.residual)} ${dir}`
+      return `Refunds were ${fmtCount(ev.residual)} ${side}`
     case "MENU_ITEM":
-      return subject
-        ? `${subject} — ${fmtSigned(ev.residual)} units ${dir}`
-        : `Menu-item demand ${fmtSigned(ev.residual)} units ${dir}`
+      return `${subject ?? "Menu items"} sold ${more}`
     case "INGREDIENT":
-      return subject
-        ? `${subject} usage ${fmtSigned(ev.residual)} ${dir}`
-        : `Ingredient usage ${fmtSigned(ev.residual)} ${dir}`
+      return `${subject ?? "Ingredient"} use was ${fmtCount(ev.residual)} ${side}`
     default:
-      return `Anomaly ${fmtSigned(ev.residual)} ${dir}`
+      return `Something unusual: ${fmtCount(ev.residual)} ${side}`
   }
 }
 
@@ -266,7 +254,7 @@ function derivedComparison(ev: EventFacts): string {
   if (ev.target === "REVENUE") {
     return `${fmtMoney(ev.residual)} ${ev.residual >= 0 ? "over" : "under"} ${against}`
   }
-  return `${fmtSigned(ev.residual)} against ${against}`
+  return `${fmtCount(ev.residual)} ${ev.residual >= 0 ? "over" : "under"} ${against}`
 }
 
 /**
@@ -291,12 +279,12 @@ function bodyFor(ev: EventFacts, ctx: AlertContext): string {
     atRisk =
       dollars != null && ctx.unitPrice != null
         ? `About ${fmtMoney(dollars)} of sales at $${ctx.unitPrice.toFixed(2)} each (average price over the last ${PRICE_LOOKBACK_DAYS} days, before discounts).`
-        : "No recent price on file for this item, so the dollar size is not known."
+        : "No recent price on file for this item, so the dollar amount is not known."
   } else if (ev.target === "REVENUE" && dollars != null) {
     const side = ev.residual >= 0 ? "above" : "short of"
     atRisk = `${fmtMoney(dollars)} of sales ${side} ${comparedTo(ev) === "forecast" ? "forecast" : "usual"}.`
   } else {
-    atRisk = "The dollar size is not measured for this kind of alert."
+    atRisk = "The dollar amount is not known for this kind of alert."
   }
 
   return `${where}: ${comparison}. ${atRisk} ${nextStep(ev)}`

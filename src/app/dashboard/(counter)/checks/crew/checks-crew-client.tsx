@@ -1,5 +1,7 @@
 "use client"
 
+import { shortDay } from "@/lib/counter/when"
+import { shortStoreName } from "@/lib/checks/names"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import { IntentLink } from "@/components/counter/shell/intent-link"
@@ -50,10 +52,6 @@ function ago(iso: string | null): string {
   return `${Math.round(min / 1440)} days ago`
 }
 
-function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-}
-
 function useAction() {
   const { act, stateOf, busy } = useAct()
   const [outcome, setOutcome] = useState<Outcome>(null)
@@ -79,7 +77,7 @@ function sayCrew(data: CrewData): ReactNode {
   return (
     <>
       <b>
-        {active.length} {active.length === 1 ? "person" : "people"} can sign in at {data.store.name}.
+        {active.length} {active.length === 1 ? "person" : "people"} can sign in at {shortStoreName(data.store.name)}.
       </b>
       {stuck.length === 0
         ? null
@@ -140,7 +138,7 @@ function Crew({ data }: { data: CrewData }) {
               c={c}
               showAll={showAll}
               emailReady={data.emailReady}
-              storeName={data.store.name}
+              storeName={shortStoreName(data.store.name)}
               checkLink={data.checkLink}
             />
           ))}
@@ -205,7 +203,7 @@ function CrewLine({
       ? "No email in Harri"
       : "No email"
     : c.pinEmailedAt
-      ? `PIN emailed ${shortDate(c.pinEmailedAt)}`
+      ? `PIN emailed ${shortDay(new Date(c.pinEmailedAt))}`
       : "PIN not emailed"
 
   return (

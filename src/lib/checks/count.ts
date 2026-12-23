@@ -1,3 +1,4 @@
+import { shortStoreName } from "./names"
 import { prisma } from "@/lib/prisma"
 import { countItems } from "@/lib/counter/adapters/count"
 import { STALE_OPEN_DAYS, weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
@@ -75,7 +76,7 @@ export async function loadCrewCount(store: CrewStore): Promise<CrewCountView> {
     }
   }
   return {
-    storeName: store.name,
+    storeName: shortStoreName(store.name),
     weekDone: done ? { ...weekDoneView(done), countId: done.id } : null,
     week,
     // With the week's count in, a count still open from before is not offered.

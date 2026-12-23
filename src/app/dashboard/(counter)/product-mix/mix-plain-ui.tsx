@@ -23,7 +23,7 @@ type MovedRow = MixPlain["moved"][number]
 
 const BRIDGE: RowsColumn<BridgeRow>[] = [
   { key: "label", label: "What moved it", slot: "title", render: (r) => (r.total ? <strong>{r.label}</strong> : r.label) },
-  { key: "value", label: "Kept share", slot: "amount", align: "end", render: (r) => (r.total ? <strong>{r.value}</strong> : r.value) },
+  { key: "value", label: "Per $100", slot: "amount", align: "end", render: (r) => (r.total ? <strong>{r.value}</strong> : r.value) },
 ]
 
 const MOVED: RowsColumn<MovedRow>[] = [
@@ -48,7 +48,7 @@ export function MixPlainView({ p }: { p: MixPlain }) {
         </BigNumbers>
       </Card>
       {p.bridge.length > 0 ? (
-        <Card caption="Why the kept share moved">
+        <Card caption="Why what you keep changed">
           <Rows columns={BRIDGE} rows={p.bridge} rowKey={(r) => r.key} />
         </Card>
       ) : null}

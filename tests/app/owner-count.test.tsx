@@ -27,7 +27,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock("@/components/counter", () => ({ useSurfaceHref: () => (h: string) => h }))
-vi.mock("@/app/dashboard/(counter)/count/count-walk", () => ({ CountWalk: () => <div>pick a store</div> }))
+vi.mock("@/app/dashboard/(counter)/count/store-pick", () => ({ StorePick: () => <div>pick a store</div> }))
 
 import { changeCountItem, finishCount, loadCountView, saveCountItem, startCount } from "@/lib/counter/actions/count"
 import type { WalkData, WalkItem } from "@/lib/counter/adapters/count"
@@ -43,7 +43,7 @@ const item = (over: Partial<WalkItem> & Pick<WalkItem, "id" | "fullName" | "laye
   unit: "each",
   cost: 0.4,
   values: null,
-  last: { qty: 144, day: "Sun 30 Nov", values: [2, 0] },
+  last: { qty: 144, day: "Sun Nov 30", values: [2, 0] },
   ...over,
 })
 
@@ -109,7 +109,7 @@ describe("OwnerCount", () => {
     expect(screen.getByText("Ground beef")).toBeTruthy()
     expect(screen.getByText("0 of 2 done")).toBeTruthy()
     // The walk it was built from carries last count and cost; the screen does not.
-    expect(document.body.textContent).not.toMatch(/144|Sun 30 Nov|\$/)
+    expect(document.body.textContent).not.toMatch(/144|Sun Nov 30|\$/)
   })
 
   it("opens the count on the first save, then saves into it", async () => {
@@ -218,9 +218,9 @@ describe("OwnerCount", () => {
   })
 
   it("offers nothing to count once this week's count is in", () => {
-    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6" }, count: { id: "stale", started: "2026-12-01T10:00:00Z" } })} base="/dashboard/count" />)
+    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6" }, count: { id: "stale", started: "2026-12-01T10:00:00Z" } })} base="/dashboard/count" />)
     expect(screen.getByText("This week's inventory is in")).toBeTruthy()
-    expect(screen.getByText("Done by Levon Gambaryan on Sun, Dec 6.")).toBeTruthy()
+    expect(screen.getByText("Done by Levon Gambaryan on Sun Dec 6.")).toBeTruthy()
     expect(screen.queryByText("Start inventory")).toBeNull()
     expect(screen.queryByText("Continue inventory")).toBeNull()
     expect(screen.queryByText("Potato rolls")).toBeNull()
@@ -228,11 +228,11 @@ describe("OwnerCount", () => {
 
   it("changes an item on the week's count after it was sent, with a reason", async () => {
     asMock(changeCountItem).mockResolvedValue({ ok: true, id: "done1" })
-    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, { "ci-rolls": [2, 1] }), weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6", countId: "done1" } } })
-    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun, Dec 6" } })} base="/dashboard/count" />)
+    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, { "ci-rolls": [2, 1] }), weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6", countId: "done1" } } })
+    render(<OwnerCount data={data({ weekDone: { by: "Levon Gambaryan", day: "Sun Dec 6" } })} base="/dashboard/count" />)
     fireEvent.click(screen.getByText("Change an item"))
     fireEvent.click(await screen.findByText("Potato rolls"))
-    expect(screen.getByText("Sent Sun, Dec 6:")).toBeTruthy()
+    expect(screen.getByText("Sent Sun Dec 6:")).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "4" } })
     fireEvent.click(screen.getByText("Found more"))
     fireEvent.click(screen.getByText("Save the change"))
@@ -246,7 +246,7 @@ describe("OwnerCount", () => {
 
   it("shows the week is done when a save is refused for it", async () => {
     asMock(startCount).mockResolvedValue({ ok: false, error: "This week's inventory for this store is already in. The next one opens Monday." })
-    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, {}), weekDone: { by: null, day: "Sun, Dec 6" } } })
+    asMock(loadCountView).mockResolvedValue({ ok: true, view: { ...viewWith(null, {}), weekDone: { by: null, day: "Sun Dec 6" } } })
     render(<OwnerCount data={data()} base="/dashboard/count" />)
     fireEvent.click(screen.getByText("Start inventory"))
     fireEvent.change(screen.getByLabelText("Cases"), { target: { value: "2" } })

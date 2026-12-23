@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
 import type { ChatTool } from "./types"
@@ -133,7 +134,7 @@ export const getCrewAndSchedule: ChatTool<typeof params, CrewScheduleResult> = {
         const mine = shifts.filter((sh) => sh.storeId === s.id)
         return {
           storeId: s.id,
-          storeName: s.name,
+          storeName: shortStoreName(s.name),
           crew: crew
             .filter((c) => c.storeId === s.id)
             .map((c) => ({ personId: c.id, name: shortName(c.firstName, c.lastName), active: c.active, source: String(c.source) })),

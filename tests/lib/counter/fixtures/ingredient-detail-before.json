@@ -1,19 +1,21 @@
 {
   "all": {
     "name": {
-      "name": "Ground Beef 73/27"
+      "name": "Ground beef",
+      "invoiceName": "ground beef 73/27"
     },
     "sections": {
       "head": {
         "status": "ready",
         "data": {
-          "title": "Ground Beef 73/27",
-          "sub": "Tracked in lb · Meat",
+          "title": "Ground beef",
+          "invoiceName": "ground beef 73/27",
+          "sub": "Priced by the lb · Meat · On bills: ground beef 73/27",
           "cells": [
             {
               "label": "Price now",
               "value": "$4.39 / lb",
-              "delta": "▼ 5% vs 120-day median",
+              "delta": "▼ 5% against your usual price",
               "deltaTone": "is-flat"
             },
             {
@@ -29,12 +31,6 @@
               "deltaTone": "is-flat"
             },
             {
-              "label": "On hand",
-              "value": "2",
-              "delta": "count lines",
-              "deltaTone": "is-down"
-            },
-            {
               "label": "Spend",
               "value": "$1,235",
               "delta": "Aug 1 – Aug 26",
@@ -45,14 +41,14 @@
             {
               "label": "Price now",
               "value": "$4.39 / lb",
-              "delta": "▼ 5% vs 120-day median",
+              "delta": "▼ 5% against your usual price",
               "deltaTone": "is-flat"
             },
             {
-              "label": "On hand",
-              "value": "2",
-              "delta": "count lines",
-              "deltaTone": "is-down"
+              "label": "Spend",
+              "value": "$1,235",
+              "delta": "Aug 1 – Aug 26",
+              "deltaTone": "is-flat"
             }
           ]
         }
@@ -92,7 +88,7 @@
                 "fill": false
               }
             ],
-            "alt": "Unit price by week and vendor"
+            "alt": "Price of one lb by week and vendor"
           },
           "phoneChart": {
             "type": "line",
@@ -126,10 +122,10 @@
                 "fill": false
               }
             ],
-            "alt": "Unit price by week and vendor"
+            "alt": "Price of one lb by week and vendor"
           },
-          "meta": "3 weeks · 2 vendors",
-          "note": "Sysco has a single delivery in the window, so it is a point rather than a trend — drawn as one, not joined into a line the data cannot support."
+          "meta": "for one lb · 3 weeks · 2 vendors",
+          "note": "Each point is the middle price that week. Sysco has only one, so there is no line to draw yet."
         }
       },
       "deliveries": {
@@ -141,7 +137,7 @@
               "cells": {
                 "date": "Aug 24",
                 "vendor": "Premier Meats & Crystal Bay",
-                "qty": "2 cs",
+                "qty": "2 cases",
                 "recipeQty": "80 lb",
                 "value": "$353"
               }
@@ -151,7 +147,7 @@
               "cells": {
                 "date": "Aug 20",
                 "vendor": "Premier Meats & Crystal Bay",
-                "qty": "-1 cs",
+                "qty": "-1 cases",
                 "recipeQty": "-40 lb",
                 "value": "($176)"
               }
@@ -174,13 +170,13 @@
             {
               "key": "li_3",
               "title": "Aug 24",
-              "detail": "Premier Meats & Crystal Bay · 2 cs",
+              "detail": "Premier Meats & Crystal Bay · 2 cases",
               "value": "80 lb"
             },
             {
               "key": "li_2",
               "title": "Aug 20",
-              "detail": "Premier Meats & Crystal Bay · -1 cs",
+              "detail": "Premier Meats & Crystal Bay · -1 cases",
               "value": "-40 lb"
             },
             {
@@ -190,9 +186,8 @@
               "value": "—"
             }
           ],
-          "unit": "lb",
           "meta": "2 days ago · 3 deliveries",
-          "note": "3 deliveries, 40 lb in total. 1 of these 3 lines is billed in a unit that will not convert to lb, so it is left out of that figure — what actually arrived is understated by an unknown amount. 1 of these rows carries a negative quantity: a credit, not an arrival."
+          "note": "3 deliveries, 40 lb in total. 1 of these 3 is not in that total, because the case size is not known or the bill was misread. More came in than it says. 1 of these is a credit, not a delivery."
         }
       },
       "skus": {
@@ -204,9 +199,9 @@
               "cells": {
                 "vendor": "Premier Meats & Crystal Bay",
                 "product": "GROUND BEEF 73/27 CHUB",
-                "pack": "6 × 10.00 lb",
-                "conversion": "40 cs to lb",
-                "price": "$4.41",
+                "pack": "6 × 10 lb",
+                "conversion": "1 case = 40 lb",
+                "price": "$4.41 a case",
                 "seen": "Aug 24",
                 "lines": "13"
               }
@@ -219,9 +214,9 @@
                   "v": "BEEF GROUND 75/25",
                   "cls": "hot"
                 },
-                "pack": "1 × 40.00 lb",
-                "conversion": "1 lb",
-                "price": "$4.20",
+                "pack": "40 lb",
+                "conversion": "as billed",
+                "price": "$4.20 a case",
                 "seen": {
                   "v": "Jun 2, 2025",
                   "cls": "hot"
@@ -239,7 +234,7 @@
                 },
                 "pack": "—",
                 "conversion": {
-                  "v": "not learned",
+                  "v": "not known",
                   "cls": "hot"
                 },
                 "price": "—",
@@ -248,8 +243,8 @@
               }
             }
           ],
-          "meta": "3 · 1 learned",
-          "note": "2 of these bill against this ingredient under a different product — BEEF GROUND 75/25, HALAL GROUND BEEF — so their price is part of what this ingredient costs, and that cost feeds every recipe beside this table. That may be a deliberate substitution; nothing in the data says, and nothing else in the product mentions it. 1 of these has not been billed in six months, so the pack, the conversion and the last price beside it are the last ones seen rather than a current quote."
+          "meta": "3 products",
+          "note": "2 of these look like a different product: BEEF GROUND 75/25, HALAL GROUND BEEF. Their prices are part of what this costs in every recipe that uses it. That may be on purpose. 1 of these has not been billed in six months, so its price is old."
         }
       },
       "usedIn": {
@@ -343,7 +338,7 @@
             }
           ],
           "meta": "4 recipes",
-          "note": "▼ 5% against its 120-day median is about $19 less than these recipes would have cost at the median price, across what they sold in Aug 1 – Aug 26. Saved, because the price fell."
+          "note": "At the new price, what sold in Aug 1 – Aug 26 cost about $19 less than at your usual price (▼ 5%)."
         }
       },
       "cost": {
@@ -354,27 +349,33 @@
           "costSource": "invoice",
           "recipeUnit": "lb",
           "costLocked": false,
-          "meta": "invoice",
-          "note": "Derived from invoice lines. Correct it here when the pack size was misread — a case price stored as a unit price multiplies straight through into COGS. Lock it to stop the next sync from putting the bad figure back."
+          "priced": {
+            "one": "lb",
+            "per": 1
+          },
+          "meta": "From your bills",
+          "note": "This comes from your bills. Fix it here if a bill was misread, and lock it so the next bill doesn't change it back."
         }
       }
     }
   },
   "one": {
     "name": {
-      "name": "Ground Beef 73/27"
+      "name": "Ground beef",
+      "invoiceName": "ground beef 73/27"
     },
     "sections": {
       "head": {
         "status": "ready",
         "data": {
-          "title": "Ground Beef 73/27",
-          "sub": "Tracked in lb · Meat",
+          "title": "Ground beef",
+          "invoiceName": "ground beef 73/27",
+          "sub": "Priced by the lb · Meat · On bills: ground beef 73/27",
           "cells": [
             {
               "label": "Price now",
               "value": "$4.39 / lb",
-              "delta": "▼ 2% vs 120-day median",
+              "delta": "▼ 2% against your usual price",
               "deltaTone": "is-flat"
             },
             {
@@ -390,12 +391,6 @@
               "deltaTone": "is-flat"
             },
             {
-              "label": "On hand",
-              "value": "2",
-              "delta": "count lines",
-              "deltaTone": "is-down"
-            },
-            {
               "label": "Spend",
               "value": "$1,235",
               "delta": "Aug 1 – Aug 26",
@@ -406,14 +401,14 @@
             {
               "label": "Price now",
               "value": "$4.39 / lb",
-              "delta": "▼ 2% vs 120-day median",
+              "delta": "▼ 2% against your usual price",
               "deltaTone": "is-flat"
             },
             {
-              "label": "On hand",
-              "value": "2",
-              "delta": "count lines",
-              "deltaTone": "is-down"
+              "label": "Spend",
+              "value": "$1,235",
+              "delta": "Aug 1 – Aug 26",
+              "deltaTone": "is-flat"
             }
           ]
         }
@@ -453,7 +448,7 @@
                 "fill": false
               }
             ],
-            "alt": "Unit price by week and vendor"
+            "alt": "Price of one lb by week and vendor"
           },
           "phoneChart": {
             "type": "line",
@@ -487,10 +482,10 @@
                 "fill": false
               }
             ],
-            "alt": "Unit price by week and vendor"
+            "alt": "Price of one lb by week and vendor"
           },
-          "meta": "3 weeks · 2 vendors",
-          "note": "Sysco has a single delivery in the window, so it is a point rather than a trend — drawn as one, not joined into a line the data cannot support."
+          "meta": "for one lb · 3 weeks · 2 vendors",
+          "note": "Each point is the middle price that week. Sysco has only one, so there is no line to draw yet."
         }
       },
       "deliveries": {
@@ -502,7 +497,7 @@
               "cells": {
                 "date": "Aug 24",
                 "vendor": "Premier Meats & Crystal Bay",
-                "qty": "2 cs",
+                "qty": "2 cases",
                 "recipeQty": "80 lb",
                 "value": "$353"
               }
@@ -512,7 +507,7 @@
               "cells": {
                 "date": "Aug 20",
                 "vendor": "Premier Meats & Crystal Bay",
-                "qty": "-1 cs",
+                "qty": "-1 cases",
                 "recipeQty": "-40 lb",
                 "value": "($176)"
               }
@@ -535,13 +530,13 @@
             {
               "key": "li_3",
               "title": "Aug 24",
-              "detail": "Premier Meats & Crystal Bay · 2 cs",
+              "detail": "Premier Meats & Crystal Bay · 2 cases",
               "value": "80 lb"
             },
             {
               "key": "li_2",
               "title": "Aug 20",
-              "detail": "Premier Meats & Crystal Bay · -1 cs",
+              "detail": "Premier Meats & Crystal Bay · -1 cases",
               "value": "-40 lb"
             },
             {
@@ -551,9 +546,8 @@
               "value": "—"
             }
           ],
-          "unit": "lb",
           "meta": "2 days ago · 3 deliveries",
-          "note": "3 deliveries, 40 lb in total. 1 of these 3 lines is billed in a unit that will not convert to lb, so it is left out of that figure — what actually arrived is understated by an unknown amount. 1 of these rows carries a negative quantity: a credit, not an arrival."
+          "note": "3 deliveries, 40 lb in total. 1 of these 3 is not in that total, because the case size is not known or the bill was misread. More came in than it says. 1 of these is a credit, not a delivery."
         }
       },
       "skus": {
@@ -565,9 +559,9 @@
               "cells": {
                 "vendor": "Premier Meats & Crystal Bay",
                 "product": "GROUND BEEF 73/27 CHUB",
-                "pack": "6 × 10.00 lb",
-                "conversion": "40 cs to lb",
-                "price": "$4.41",
+                "pack": "6 × 10 lb",
+                "conversion": "1 case = 40 lb",
+                "price": "$4.41 a case",
                 "seen": "Aug 24",
                 "lines": "13"
               }
@@ -580,9 +574,9 @@
                   "v": "BEEF GROUND 75/25",
                   "cls": "hot"
                 },
-                "pack": "1 × 40.00 lb",
-                "conversion": "1 lb",
-                "price": "$4.20",
+                "pack": "40 lb",
+                "conversion": "as billed",
+                "price": "$4.20 a case",
                 "seen": {
                   "v": "Jun 2, 2025",
                   "cls": "hot"
@@ -600,7 +594,7 @@
                 },
                 "pack": "—",
                 "conversion": {
-                  "v": "not learned",
+                  "v": "not known",
                   "cls": "hot"
                 },
                 "price": "—",
@@ -609,8 +603,8 @@
               }
             }
           ],
-          "meta": "3 · 1 learned",
-          "note": "2 of these bill against this ingredient under a different product — BEEF GROUND 75/25, HALAL GROUND BEEF — so their price is part of what this ingredient costs, and that cost feeds every recipe beside this table. That may be a deliberate substitution; nothing in the data says, and nothing else in the product mentions it. 1 of these has not been billed in six months, so the pack, the conversion and the last price beside it are the last ones seen rather than a current quote."
+          "meta": "3 products",
+          "note": "2 of these look like a different product: BEEF GROUND 75/25, HALAL GROUND BEEF. Their prices are part of what this costs in every recipe that uses it. That may be on purpose. 1 of these has not been billed in six months, so its price is old."
         }
       },
       "usedIn": {
@@ -704,7 +698,7 @@
             }
           ],
           "meta": "4 recipes",
-          "note": "▼ 2% against its 120-day median is about $10 less than these recipes would have cost at the median price, across what they sold in Aug 1 – Aug 26. Saved, because the price fell."
+          "note": "At the new price, what sold in Aug 1 – Aug 26 cost about $10 less than at your usual price (▼ 2%)."
         }
       },
       "cost": {
@@ -715,8 +709,12 @@
           "costSource": "invoice",
           "recipeUnit": "lb",
           "costLocked": false,
-          "meta": "invoice",
-          "note": "Derived from invoice lines. Correct it here when the pack size was misread — a case price stored as a unit price multiplies straight through into COGS. Lock it to stop the next sync from putting the bad figure back."
+          "priced": {
+            "one": "lb",
+            "per": 1
+          },
+          "meta": "From your bills",
+          "note": "This comes from your bills. Fix it here if a bill was misread, and lock it so the next bill doesn't change it back."
         }
       }
     }

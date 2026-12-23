@@ -23,13 +23,13 @@ const line = (id: string, name: string, area: string, state: ShelfState, over: P
   id, ingredientId: `i_${id}`, name, area, state, stateText: SHELF_STATE_LABEL[state],
   typed: "2 Cases + 1 Bags", amount: "76 lb", dollars: 120, notValued: null, notValuedWhy: null, belowZero: false, from: null,
   daysLeft: 4, orderAt: 2, runsOut: "Thu", order: "3 cases", when: "today", vendor: "Sysco", note: null,
-  last: { day: "Sat 21 Nov", typed: "3 Cases" }, ...over,
+  last: { day: "Sat Nov 21", typed: "3 Cases" }, ...over,
 })
 
 const LINES: ShelfLine[] = [
   line("beef", "Ground beef", "fridge", "order_now"),
   line("rolls", "Potato rolls", "frozen", "out", { typed: "0", amount: "0 each", dollars: 0, daysLeft: 0, note: "Everything on the inventory has been logged off since. No draft: no case size" }),
-  line("fries", "Fries", "frozen", "order_soon", { from: "Sat 21 Nov", note: "Read from the Sat 21 Nov inventory" }),
+  line("fries", "Fries", "frozen", "order_soon", { from: "Sat Nov 21", note: "Read from the Sat Nov 21 inventory" }),
   line("sauce", "House sauce", "fridge", "ok"),
   line("cups", "20 oz cups", "packaging", "in_stock", { daysLeft: null, orderAt: null, runsOut: null, order: null, when: null }),
   line("cheese", "American cheese", "fridge", "cant_tell", { amount: null, dollars: null, notValued: "This inventory had a box with no size. Do it again", notValuedWhy: "size", note: "The latest inventory has a box with no size yet" }),
@@ -50,19 +50,19 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
     one: null,
     byStore: [
       { ...GL, qty: null, amount: null, typed: null, day: null, state: "not_counted", stateText: SHELF_STATE_LABEL.not_counted, why: "not_counted", skip: true, older: false },
-      { ...HW, qty: 76, amount: "76 lb", typed: "2 Cases + 1 Bags", day: "Fri 27 Nov", state: "order_now", stateText: SHELF_STATE_LABEL.order_now, why: null, skip: false, older: false },
-      { id: "s_vn", name: "Van Nuys", qty: null, amount: null, typed: "3 Chubs", day: "Mon 9 Nov", state: "cant_tell", stateText: SHELF_STATE_LABEL.cant_tell, why: "no_size", skip: false, older: true },
+      { ...HW, qty: 76, amount: "76 lb", typed: "2 Cases + 1 Bags", day: "Fri Nov 27", state: "order_now", stateText: SHELF_STATE_LABEL.order_now, why: null, skip: false, older: false },
+      { id: "s_vn", name: "Van Nuys", qty: null, amount: null, typed: "3 Chubs", day: "Mon Nov 9", state: "cant_tell", stateText: SHELF_STATE_LABEL.cant_tell, why: "no_size", skip: false, older: true },
     ],
     across: kind === "all" ? { amount: "76 lb", stores: 1 } : null,
     barDays: 7,
   }
   if (kind === "one") {
     base.one = {
-      store: HW, lines: [LINES[0], { ...LINES[5], ingredientId: "i_beef", from: "Sat 21 Nov" }], counted: "Fri 27 Nov", skip: true, amount: "76 lb", worth: 285, perDay: "98 lb a day",
+      store: HW, lines: [LINES[0], { ...LINES[5], ingredientId: "i_beef", from: "Sat Nov 21" }], counted: "Fri Nov 27", skip: true, amount: "76 lb", worth: 285, perDay: "98 lb a day",
       sizes: ["1 Cases = 80 lb", "Chubs: no size yet"],
-      gap: { from: "Sat 21 Nov", to: "Fri 27 Nov", row: gapRow("beef", "Ground beef"), verdict: "short" },
+      gap: { from: "Sat Nov 21", to: "Fri Nov 27", row: gapRow("beef", "Ground beef"), verdict: "short" },
       gapWhy: null, box: { label: "cases", per: 80 },
-      ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri 27 Nov", every: "every 3 days" },
+      ordering: { ingredientId: "i_beef", name: "Ground beef", vendor: "Premier Meats", orders: 8, usually: "Mon, Thu", amount: "6 cases", last: "Fri Nov 27", every: "every 3 days" },
       order: { amount: "3 cases", vendor: "Premier Meats", out: false }, orderWhy: null,
     }
   }
@@ -74,9 +74,9 @@ export function item(kind: "one" | "blank" | "all" | "gone" | "untold"): ItemVie
     })
     base.item = { id: "i_cups", name: "20 oz cups", fullName: "cup paper 20 oz", hasPhoto: false, unit: "each", areas: "Dry storage" }
     base.one = {
-      store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu, Dec 10", order: "2 cases", daysLeft: 3.5 }],
-      counted: "Mon 7 Dec", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
-      gap: { from: "Mon 30 Nov", to: "Mon 7 Dec", row: cups, verdict: null }, gapWhy: null, box: null, ordering: null,
+      store: HW, lines: [{ ...LINES[3], ingredientId: "i_cups", name: "20 oz cups", state: "order_soon", stateText: "Order soon", when: "Order by Thu Dec 10", order: "2 cases", daysLeft: 3.5 }],
+      counted: "Mon Dec 7", skip: false, amount: "2,100 each", worth: 84, perDay: "600 each", sizes: [],
+      gap: { from: "Mon Nov 30", to: "Mon Dec 7", row: cups, verdict: null }, gapWhy: null, box: null, ordering: null,
       order: null, orderWhy: "Not on To order: there is enough until the next order.",
     }
   }
@@ -90,10 +90,10 @@ export function setup(withItems: boolean): SetupData {
   return {
     items: withItems
       ? [
-          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", units: ["lb", "oz"], cost: 3.76, said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
-          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", units: ["each"], cost: null, said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
+          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", unitWord: "lb", units: ["lb", "oz"], cost: 3.76, said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
+          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", unitWord: "each", units: ["each"], cost: null, said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
         ]
       : [],
-    options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", unit: "lb", spend: 4200 }, { id: "i_oil", name: "sysco reliable shortening fry", unit: "lb", spend: 900 }],
+    options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", fullName: "lamb potato fry ss 1/4 stealth", spend: 4200 }, { id: "i_oil", name: "sysco reliable shortening fry", fullName: "sysco reliable shortening fry", spend: 900 }],
   }
 }

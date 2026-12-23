@@ -1,5 +1,7 @@
 "use client"
 
+import { AFTER_APP_FEES } from "@/lib/counter/orders-plain"
+import { FOOD_COST } from "@/lib/counter/words"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrderPlainView } from "../orders-plain-ui"
@@ -90,9 +92,9 @@ import type {
 /** The ⌘K palette's "Ask about this order" group. Module-level, so the shell
  *  is not republished on every render of this page. */
 const ASK_SUGGESTIONS = [
-  "What did this order actually leave behind?",
-  "Which line on this order is not costed?",
-  "How much did the marketplace take on this one?",
+  "What was left from this order?",
+  "Which item on this order has no food cost?",
+  "How much did the app take on this one?",
 ]
 
 export function CounterOrderClient({
@@ -187,7 +189,7 @@ export function CounterOrderClient({
                     {(items) => <ItemsTable items={items} channel={channel} />}
                   </Section>
 
-                  <Section title="What you keep" meta="the whole chain" data={sections.keep}>
+                  <Section title="What is left" data={sections.keep}>
                     {(keep) => (
                       <>
                         {/* Every row IS summed into the figure below it. That is why the
@@ -213,14 +215,14 @@ export function CounterOrderClient({
             content: (
               <>
                 <div className="tri">
-                  <Section title="Timeline" meta="from the POS" data={sections.timeline}>
+                  <Section title="Timeline" data={sections.timeline}>
                     {(rows) => <Kv rows={rows} />}
                   </Section>
 
                   {/* `sec('Platform', 'DoorDash', …)` — the meta is the channel, which is
                       the section's own first row. Read by label so an inserted row
                       cannot make it print a fulfilment mode instead. */}
-                  <Section title="Platform" meta={channel ?? undefined} data={sections.platform}>
+                  <Section title="Where it came from" meta={channel ?? undefined} data={sections.platform}>
                     {(rows) => <Kv rows={rows} />}
                   </Section>
 
@@ -279,9 +281,9 @@ function ItemsTable({ items, channel }: { items: OrderItems; channel: string | n
     { key: "item", label: "Item" },
     { key: "qty", label: "Qty", numeric: true },
     { key: "price", label: `${channel ?? "Ticket"} price`, numeric: true },
-    { key: "keep", label: "After commission", numeric: true },
-    { key: "cost", label: "Food cost", numeric: true },
-    { key: "margin", label: "Margin", numeric: true },
+    { key: "keep", label: AFTER_APP_FEES, numeric: true },
+    { key: "cost", label: FOOD_COST, numeric: true },
+    { key: "margin", label: "Left after food", numeric: true },
   ]
 
   return (

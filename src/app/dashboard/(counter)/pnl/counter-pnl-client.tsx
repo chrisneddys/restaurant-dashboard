@@ -142,9 +142,9 @@ function statementRows(s: PnlStatement): Row[] {
 /** The ⌘K palette's "Ask about P&L" group. Module-level, so the shell is not
  *  republished on every render of this page. */
 const ASK_SUGGESTIONS = [
-  "Why is the bottom line where it is?",
-  "Which line moved most against the comparison?",
-  "What would posting the outstanding invoices do to this?",
+  "Why did we keep what we kept?",
+  "Which cost changed the most?",
+  "What are we spending too much on?",
 ]
 
 export function CounterPnlClient({
@@ -359,7 +359,7 @@ export function CounterPnlClient({
                     this is a section here rather than a route of its own. */}
                 {storeSections ? (
                   <Section
-                    title="What this store carries"
+                    title="Monthly costs"
                     meta={(f) => f.meta}
                     data={storeSections.fixed}
                     pending={pending}
@@ -396,8 +396,8 @@ export function CounterPnlClient({
                   pending={pending}
                   meta={
                     comparing
-                      ? `against ${cmpName} · same ${plural(days, "day")}, so the change column is readable`
-                      : `${windowLabel} · no comparison set, so there is no change column to read`
+                      ? `compared with ${cmpName}`
+                      : windowLabel
                   }
                   data={sections.statement}
                 >
@@ -412,7 +412,7 @@ export function CounterPnlClient({
                           // absence of one said out loud rather than left blank.
                           { key: "comparison", label: s.comparisonLabel ?? "no comparison", numeric: true },
                           { key: "change", label: "Change", numeric: true },
-                          { key: "worth", label: "Worth", numeric: true },
+                          { key: "worth", label: "Change in dollars", numeric: true },
                         ]}
                         rows={statementRows(s)}
                       />
@@ -420,9 +420,8 @@ export function CounterPnlClient({
                           it has to: three of these nine numbers are painted and nothing
                           else on the page says why. */}
                       <Note>
-                        Change is in points of sales, and <b>Worth</b> is what that many points is in dollars
-                        at this range&rsquo;s volume. A line is called out when it moves more than the trade
-                        acts on: one point on food, two on labor, three on prime.
+                        Change is in points: one point is 1% of sales. A line stands out when it moves one
+                        point on food, two on labor or three on both together.
                       </Note>
                     </>
                   )}
@@ -443,5 +442,5 @@ const FIXED_COLUMNS: Column[] = [
   { key: "line", label: "Line" },
   { key: "monthly", label: "Monthly", numeric: true },
   { key: "range", label: "In this range", numeric: true },
-  { key: "lands", label: "Lands on" },
+  { key: "lands", label: "Counted under" },
 ]

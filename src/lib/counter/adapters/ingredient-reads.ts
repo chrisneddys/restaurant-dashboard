@@ -1,13 +1,12 @@
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
-import { cached, stableKey } from "@/lib/cache/cached"
+import { stableKey } from "@/lib/cache/cached"
 import { savedAccountRead } from "@/lib/cache/saved-account-read"
-import { INVENTORY_TTL, inventoryVersion } from "@/lib/cache/closed-range"
 import { savedRangeRead, savedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { decodeSaved, encodeSaved } from "@/lib/counter/adapters/ingredient-saved-json"
 import { businessDay } from "@/lib/counter/business-date"
 import { counterToday } from "@/lib/counter/today"
-import { loadPriceMovesUncached, movePctOf } from "@/lib/counter/price-move"
+import { loadPriceMovesUncached, movePctOf, type PricedReading } from "@/lib/counter/price-move"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { deliveryMisread } from "@/lib/inventory/usage-math"
@@ -47,7 +46,6 @@ import { deliveryMisread } from "@/lib/inventory/usage-math"
  * |                             | RecipeIngredient                         |                               |
  * | sold (stores, range)        | OtterItemMapping, OtterOrderItem,        | the range's version (global   |
  * |                             | OtterOrder, RecipeIngredient             | generation + day counters)    |
- * | count lines                 | StockCountLine, StockCount, Store        | the inventory version         |
  *
  * Every writer of the global-generation tables writes through the hooked
  * Prisma client outside `withScopedWrites` (the table of them is in
@@ -56,8 +54,7 @@ import { deliveryMisread } from "@/lib/inventory/usage-math"
  * view loads again. That includes every edit this page makes: the cost panel's
  * `saveIngredientCost` is a `canonicalIngredient.update`. The order feed is
  * written by the hourly sync, scoped, which bumps exactly the days it wrote:
- * hence `savedRangeRead` for the sold volume. Count lines are inventory
- * models, which bump the inventory counter (`INVENTORY_MODELS`).
+ * hence `savedRangeRead` for the sold volume.
  *
  * The price move is read uncached inside the figures payload, which is saved
  * under the same generation `loadPriceMoves` would save it under: a saved
@@ -140,7 +137,7 @@ export const WEEKS = 8
 export const DELIVERIES = 8
 
 /** The saved catalog's name in its key. Bump with any change to `IngredientCatalog`. */
-export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v2"
+export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v3"
 
 export interface SkuRow {
   vendor: string
@@ -185,7 +182,6 @@ export interface IngredientCatalog {
   /** Distinct NORMALIZED vendor names across the (vendor, SKU) lines. */
   vendors: number
   skus: SkuRow[]
-  weekly: Array<{ week: string; vendor: string; price: number }>
   /** In the order the recipe-line read returned them; the loader sorts by sold. */
   uses: UseLine[]
   deliveries: DeliveryLineRow[]
@@ -205,7 +201,7 @@ interface SkuLineRow {
 }
 
 async function readCatalog(accountId: string, ingredientId: string, asOf: Date): Promise<IngredientCatalog> {
-  const [lines, weekly, skuMatches, recipeUses, costs, deliveries] = await Promise.all([
+  const [lines, skuMatches, recipeUses, costs, deliveries] = await Promise.all([
     prisma.$queryRaw<SkuLineRow[]>`
         SELECT i."vendorName" AS vendor, li.sku AS sku,
                (ARRAY_AGG(li."productName" ORDER BY i."invoiceDate" DESC))[1] AS product,
@@ -213,7 +209,7 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
                MAX(li."packSize")::int AS pack, MAX(li."unitSize")::float AS unit_size,
                MAX(li."unitSizeUom") AS uom,
                (ARRAY_AGG(li."unitPrice" ORDER BY i."invoiceDate" DESC))[1]::float AS last_px,
-               MAX(li.unit) AS line_unit,
+               (ARRAY_AGG(li.unit ORDER BY i."invoiceDate" DESC))[1] AS line_unit,
                -- Which of these codes is still a code you buy under. NULL when
                -- every line under it is undated, which is not the same finding
                -- as "long ago" and is not rendered as one.
@@ -221,14 +217,6 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
         FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
         WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
         GROUP BY 1, 2 ORDER BY 4 DESC`,
-    prisma.$queryRaw<Array<{ wk: Date; vendor: string; px: number }>>`
-        SELECT DATE_TRUNC('week', i."invoiceDate")::date AS wk, i."vendorName" AS vendor,
-               (PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY li."unitPrice"))::float AS px
-        FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE li."canonicalIngredientId" = ${ingredientId} AND i."accountId" = ${accountId}
-          AND li."unitPrice" > 0
-          AND i."invoiceDate" >= DATE_TRUNC('week', ${asOf}::date) - MAKE_INTERVAL(weeks => ${WEEKS - 1})
-        GROUP BY 1, 2 ORDER BY 1`,
     // The account boundary through the ingredient. The page only reads an
     // ingredient whose row is this account's, so this narrows nothing there;
     // it keeps a payload saved under this account to this account's rows.
@@ -288,14 +276,6 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
   return {
     vendors: new Set(lines.map((l) => normalizeVendorName(l.vendor))).size,
     skus: foldSkus(lines, learned, matchKey),
-    // Weekly medians, normalized vendor, oldest first — the chart's series.
-    // The move is NOT read off it: it is `loadPriceMoves`, normalised per
-    // recipe unit, so this page prints the figure the catalogue and COGS print.
-    weekly: weekly.map((w) => ({
-      week: w.wk.toISOString().slice(0, 10),
-      vendor: normalizeVendorName(w.vendor),
-      price: w.px,
-    })),
     uses: recipeUses.map((r) => ({
       recipeId: r.recipe.id,
       recipe: r.recipe.itemName,
@@ -316,8 +296,7 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
 }
 
 /**
- * The account-wide half of the page, by LA business day (the price chart's
- * eight weeks end on it). One per request: `getIngredientName` starts it, so
+ * The account-wide half of the page, by LA business day (its age counts run to it). One per request: `getIngredientName` starts it, so
  * the slowest read on the page (the costing walk, on a miss) overlaps the
  * masthead's own read instead of following it, and the loader picks up the
  * same promise.
@@ -413,13 +392,15 @@ function foldSkus(
 /* -- the figures: day, store set, range ---------------------------------- */
 
 /** The saved figures' name in its key. Bump with any change to `IngredientFigures`. */
-export const INGREDIENT_FIGURES_LOAD = "ingredient-figures:v1"
+export const INGREDIENT_FIGURES_LOAD = "ingredient-figures:v2"
 
 export interface IngredientFigures {
   /** Percent, latest vs trailing 120-day median — `@/lib/counter/price-move`. */
   move: number | null
   /** Latest − baseline, per recipe unit, from the same function. */
   perUnitMove: number | null
+  /** The priced deliveries behind the move, oldest first: the price chart. */
+  readings: PricedReading[]
   /** This ingredient's invoice spend over the range, and the account's. Null when the query returned no row. */
   spend: { mine: number; all: number } | null
 }
@@ -456,6 +437,7 @@ export async function loadIngredientFigures(input: {
     const figures: IngredientFigures = {
       move: movePctOf(priced),
       perUnitMove: priced && !priced.held ? priced.latest - priced.baseline : null,
+      readings: priced?.readings ?? [],
       spend: spend[0] ?? null,
     }
     return encodeSaved(figures)
@@ -512,37 +494,4 @@ export async function loadIngredientSold(input: {
     },
   )
   return decodeSaved<{ rows: Array<{ rid: string; qty: number }> }>(saved).rows
-}
-
-/* -- count lines: the inventory version ---------------------------------- */
-
-/** The saved count lines' name in its key. Bump with any change to `IngredientCounts`. */
-export const INGREDIENT_COUNTS_LOAD = "ingredient-counts:v1"
-
-export interface IngredientCounts {
-  /** Count lines for this ingredient. */
-  onHand: number
-  /** Count lines on the whole account. */
-  all: number
-}
-
-export async function loadIngredientCounts(accountId: string, ingredientId: string): Promise<IngredientCounts> {
-  const read = async (): Promise<IngredientCounts> => {
-    const [onHand, all] = await Promise.all([
-      prisma.stockCountLine.count({
-        where: { canonicalIngredientId: ingredientId, canonicalIngredient: { accountId } },
-      }),
-      prisma.stockCountLine.count({ where: { stockCount: { store: { accountId } } } }),
-    ])
-    return { onHand, all }
-  }
-  let version: string | null
-  try {
-    version = await inventoryVersion()
-  } catch (err) {
-    console.error("[cache] inventory version read failed", err)
-    version = null
-  }
-  if (version === null) return read()
-  return cached(`counter:${INGREDIENT_COUNTS_LOAD}:${accountId}:${ingredientId}:${version}`, INVENTORY_TTL, [], read)
 }

@@ -1,7 +1,12 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { Prisma } from "@/generated/prisma/client"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
-import type { ChatTool } from "./types"
+import type { ChatTool, ChatToolContext } from "./types"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { unitWord } from "@/lib/counter/bill-units"
+import { recipeUnitWords } from "@/lib/counter/shown-unit"
+import { itemNames } from "./item-words"
 
 /**
  * THE LOOK-IT-UP-ANYWAY TOOL.
@@ -299,8 +304,8 @@ export const DATASETS = {
       store: STORE,
       ...dayCols(`(ad."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
       ingredient: { sql: `ci."name"`, type: "text", about: "ingredient" },
-      quantity: { sql: `ad."qty"`, type: "number", about: "in the recipe unit" },
-      unit: { sql: `ci."recipeUnit"`, type: "text", about: "recipe unit" },
+      quantity: { sql: `ad."qty"`, type: "number", about: "in `unit`" },
+      unit: { sql: `ci."recipeUnit"`, type: "text", about: "what quantity is counted in" },
       reason: { sql: `ad."reason"::text`, type: "text", about: "why" },
       note: { sql: `ad."note"`, type: "text", about: "note" },
     },
@@ -357,7 +362,7 @@ const params = z
 
 type QueryDataResult = {
   dataset: DatasetName
-  rows: Array<Record<string, string | number | boolean | null>>
+  rows: Array<Record<string, QueryValue>>
   /** True when more rows matched than were returned. */
   truncated: boolean
   note: string
@@ -459,6 +464,16 @@ const aliasOf = (fn: string, column?: string) => (column ? `${fn}_${column}` : f
 function filterSql(ds: Dataset, f: z.infer<typeof params>["filters"] extends (infer T)[] | undefined ? T : never): Prisma.Sql {
   const c = col(ds, f.column)
   const expr = Prisma.raw(c.sql)
+  // Rows come back with the short store name, so either spelling has to find the store.
+  if (c === STORE && f.value !== undefined && ["eq", "neq", "in", "contains"].includes(f.op)) {
+    const names = [f.value].flat()
+    if (names.length === 0) throw new Error(`filter on ${f.column} with in needs values`)
+    const any = Prisma.join(
+      names.map((v) => Prisma.sql`strpos(lower(${expr}::text), lower(${shortStoreName(String(v))})) > 0`),
+      " OR ",
+    )
+    return f.op === "neq" ? Prisma.sql`NOT (${any})` : Prisma.sql`(${any})`
+  }
   const need = () => {
     if (f.value === undefined || Array.isArray(f.value)) throw new Error(`filter on ${f.column} with ${f.op} needs one value`)
     return f.value
@@ -589,6 +604,53 @@ function plain(v: unknown): string | number | boolean | null {
   return String(v)
 }
 
+type QueryValue = string | number | boolean | null
+
+/**
+ * Item names, bill codes and logged amounts as the rest of the app says them.
+ * A name used in a filter still has to be the stored one, so it is kept beside
+ * the plain name as `invoiceName`.
+ */
+async function inAppWords(
+  rows: Array<Record<string, QueryValue>>,
+  dataset: DatasetName,
+  ctx: ChatToolContext,
+): Promise<Array<Record<string, QueryValue>>> {
+  const tidy = (r: Record<string, QueryValue>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))
+  if (dataset !== "waste_log" && dataset !== "invoice_lines") return rows.map(tidy)
+  const names = [...new Set(rows.flatMap((r) => (typeof r.ingredient === "string" ? [r.ingredient] : [])))]
+  const measured = dataset === "waste_log" && names.length > 0 && rows.some((r) => typeof r.unit === "string")
+  const [items, unitOf] = measured
+    ? await Promise.all([
+        ctx.prisma.canonicalIngredient.findMany({
+          where: { accountId: ctx.accountId, name: { in: names } },
+          select: { id: true, name: true, recipeUnit: true },
+        }),
+        loadShownUnits(ctx.accountId, ctx.prisma),
+      ])
+    : [[], null]
+  const byName = new Map(items.map((i) => [i.name, i]))
+  return rows.map((r) => {
+    const out = { ...r }
+    if (dataset === "invoice_lines" && typeof r.unit === "string") out.unit = unitWord(r.unit)
+    if (typeof r.ingredient !== "string") return tidy(out)
+    const { name, invoiceName } = itemNames(r.ingredient)
+    out.ingredient = name
+    if (invoiceName) out.invoiceName = invoiceName
+    const item = byName.get(r.ingredient)
+    if (item?.recipeUnit && unitOf && r.unit === item.recipeUnit) {
+      const shown = unitOf({ id: item.id, name: item.name, recipeUnit: item.recipeUnit })
+      const amounts = Object.keys(r).filter((k) => k === "quantity" || /^(sum|avg|min|max)_quantity$/.test(k))
+      // One unit for the row: the small one only when every amount on it is small.
+      const small = amounts.length > 0 && amounts.every((k) => Math.abs(Number(r[k]) / shown.per) < 0.1)
+      const unit = small ? recipeUnitWords({ name: item.name, recipeUnit: item.recipeUnit }) : shown
+      for (const k of amounts) if (r[k] !== null) out[k] = Number(r[k]) / unit.per
+      out.unit = unit.noun
+    }
+    return tidy(out)
+  })
+}
+
 /** One line per dataset for the tool's own description, so no turn has to look the columns up first. */
 function catalogLine(): string {
   const everyday = new Set(["store", "day", "week", "month", "weekday"])
@@ -642,9 +704,10 @@ export const queryData: ChatTool<typeof params, QueryDataResult> = {
     })
 
     const limit = Math.min(args.limit ?? 50, MAX_ROWS)
+    const rows = raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "store" && typeof v === "string" ? shortStoreName(v) : k.includes("quantity") ? (v as QueryValue) : plain(v)])))
     return {
       dataset: args.dataset,
-      rows: raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))),
+      rows: await inAppWords(rows, args.dataset, ctx),
       truncated: raw.length > limit,
       note:
         notes.map((n) => `${n} `).join("") +

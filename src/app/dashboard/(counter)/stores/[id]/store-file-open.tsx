@@ -31,7 +31,7 @@ export function StoreFileTop({ data }: { data: StoreFileHead }) {
         <BigNumber
           label="Uber Eats delivery fee"
           value={commission.value === "—" ? "Not set" : commission.value}
-          vs={{ change: "", tone: "flat", against: (commission.delta ?? "").replace("platform default", "standard rate") }}
+          vs={{ change: "", tone: "flat", against: commission.delta ?? "" }}
         />
       </BigNumbers>
       <p className="st-facts">

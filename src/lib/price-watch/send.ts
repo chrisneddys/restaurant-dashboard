@@ -9,6 +9,7 @@ import { dashboardBaseUrl } from "@/lib/inventory/weekly-email-send"
 import {
   FULL_CARDS, PRICE_WATCH_JOB, pickPriceWatch, priceWatchEmail, type PriceWatchEmail, type WatchItem, type WatchSource,
 } from "@/lib/price-watch/email"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { researchListings } from "@/lib/price-watch/research"
 
 /**
@@ -24,7 +25,7 @@ import { researchListings } from "@/lib/price-watch/research"
  *    vendor uses. Bounded by those ids and the price-move history window.
  *  - then one web look-up per full card, together (`researchListings`).
  *  - `loadShownUnits`: ONE read of the count list, for the unit each price is
- *    said in ("$1.79 per bottle"), the same one the Prices page uses.
+ *    said in ("$1.79 a bottle"), the same one the Prices page uses.
  * No per-item query. Tenancy: every read takes `accountId`.
  */
 
@@ -45,7 +46,7 @@ export async function loadSources(accountId: string, ids: string[], asOf: Date):
   for (const l of lines) {
     const id = l.canonicalIngredientId
     if (id === null || out.has(id)) continue
-    out.set(id, { vendor: l.invoice.vendorName, product: l.productName })
+    out.set(id, { vendor: normalizeVendorName(l.invoice.vendorName), product: l.productName })
   }
   return out
 }

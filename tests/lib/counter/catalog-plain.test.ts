@@ -46,13 +46,13 @@ const proposals: CatalogProposals = {
 describe("buildCatalogPlain", () => {
   it("leads with what to link, most sold first, one tap where a match exists", () => {
     const p = buildCatalogPlain(list, proposals)
-    expect(p.sentence).toBe("3 register items aren't linked to a recipe, so what they sell isn't costed. There is a likely match for 2 of them. 1 modifier has no cost yet.")
+    expect(p.sentence).toBe("3 dishes have no recipe, so their food cost isn't counted. There is a likely match for 2 of them. 1 add-on has no recipe.")
     expect(p.toLink.map((l) => [l.item, l.match?.recipe ?? null])).toEqual([
       ["Lemonade LG", "Lemonade"],
       ["Slider Sgl", "Signature Slider"],
       ["Holiday Box", null],
     ])
-    expect(p.big).toEqual({ label: "Linked to a recipe", value: "1 of 4", sub: "10 modifiers · 9 linked" })
+    expect(p.big).toEqual({ label: "Dishes with a recipe", value: "1 of 4", sub: "9 of 10 add-ons too" })
   })
 
   it("never offers one-tap on a proposal that would create a recipe", () => {

@@ -7,6 +7,7 @@
 // 60s TTL — short enough that new sales / anomalies show up within a minute,
 // long enough that repeat turns don't pile DB load.
 
+import { shortStoreName } from "@/lib/checks/names"
 import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
 import { businessQueryDate } from "@/lib/counter/business-date"
@@ -39,7 +40,7 @@ export async function buildSituationSnapshot(accountId: string, now: Date = new 
     return empty
   }
   const storeIds = stores.map((s) => s.id)
-  const storeNameById = new Map(stores.map((s) => [s.id, s.name]))
+  const storeNameById = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
 
   // Business days, not UTC days. `date` / `occurredOn` are `@db.Date` LA
   // business days; flooring `now` at UTC midnight made "today" tomorrow from

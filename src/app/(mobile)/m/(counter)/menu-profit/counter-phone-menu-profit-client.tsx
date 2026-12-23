@@ -81,7 +81,7 @@ export function CounterPhoneMenuProfitClient({
                 </Section>
 
                 <Section
-                  title="Profit by item"
+                  title="Kept in all, by dish"
                   meta={() => windowLabel}
                   data={sections.ledger}
                   pending={pending}

@@ -29,8 +29,8 @@ import { StoreColumns, StoresAnswer } from "./stores-open"
  */
 const ASK_SUGGESTIONS = [
   "Which stores have no rent on file?",
-  "What commission rates am I using?",
-  "What does each store carry in fixed cost?",
+  "What app fees am I using?",
+  "What does each store carry every month?",
 ]
 
 export function CounterStoresClient({
@@ -45,7 +45,7 @@ export function CounterStoresClient({
 
   return (
     <>
-      <PageHead title="Stores" sub="Rent, fixed costs, app commissions and targets, store by store">
+      <PageHead title="Stores" sub="Rent, monthly costs, app fees and targets, store by store">
         <Link className="btn btn--primary" href="/dashboard/stores/new">
           New store
         </Link>
@@ -61,7 +61,7 @@ export function CounterStoresClient({
         title="Your stores"
         data={sections.table}
         pending={pending}
-        askAbout="what commission rates am I using"
+        askAbout="what app fees am I using"
       >
         {(t) => (
           <div className="st-list">

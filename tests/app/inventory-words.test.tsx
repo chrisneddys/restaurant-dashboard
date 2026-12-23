@@ -234,7 +234,6 @@ describe("every Inventory screen, rendered", () => {
     const said = [
       ...[hx.weekBoard(), hx.weekBoard("part entered"), hx.weekBoard("none started"), hx.weekBoard("sunday"), hx.weekBoard("all done")].flatMap((b) => [
         words.doFirst(b)?.text ?? "", words.doFirst(b)?.button ?? "", words.weekNote(b), words.closesSay(b),
-        ...b.stores.flatMap((s) => [words.statePill(b, s).words, words.tileSub(b, s), words.weekRowSub(b, s)]),
       ]),
       ...Object.values(words.finishText("https://example.test/x")), ...Object.values(words.finishText(null)), ...Object.values(words.WASTE_REMINDER),
       ...["all", "s_gl", "s_hw", "s_vn"].flatMap((scope) => [hx.orderBoard(), hx.orderBoard("nothing")].flatMap((b) => Object.values(words.orderLine(b, scope)))),
@@ -329,15 +328,41 @@ describe("past inventories, from the real adapter over a mocked database", () =>
     expect(phone.join(" ")).not.toMatch(/Sessions|Variance/)
   })
 
+  it("carries on an open inventory in the walk of its store, and one too old for the walk starts fresh", async () => {
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000)
+    for (const [days, act] of [[2, "Carry on the inventory"], [20, "Start a new inventory"]] as const) {
+      seed([{ ...session("sc_open", "IN_PROGRESS", []), startedAt: at(days), storeId: "s_hw" } as never])
+      const sections = await awaitSections(getStockCountsSectionPromises({ accountId: "acct", storeId: null, range }))
+      expect(sections.progress).toMatchObject({ data: { act, href: "/dashboard/count/walk?store=s_hw" } })
+    }
+  })
+
+  it("says each line in boxes, and prices it by the box it is bought in", async () => {
+    const line = {
+      id: "l_cheese", qtyInRecipeUnit: 963, nativeQty: 963, nativeUnit: "slice", estimatedQtyAtCount: null, createdAt: new Date("2026-11-28T06:00:00Z"),
+      canonicalIngredient: { id: "ci_cheese", name: "american cheese", recipeUnit: "slice", costPerRecipeUnit: 0.12 }, breakdown: { it_cheese: [1, 0, 3] },
+    }
+    seed([session("sc_done", "COMPLETED", [line as never])])
+    db.answers["countItem.findMany"] = [{
+      id: "it_cheese", area: "walk-in", canonicalIngredientId: "ci_cheese",
+      layers: [{ label: "Cases", per: 960 }, { label: "Sleeves", per: 160 }, { label: "Loose (slices)", per: 1 }],
+      canonicalIngredient: { name: "american cheese", recipeUnit: "slice", costPerRecipeUnit: 0.12, category: "Dairy", photoBlobPathname: null, yieldNote: null },
+    }]
+    db.answers["stockCount.findFirst"] = { id: "sc_done", status: "COMPLETED", storeId: "s_hw", startedAt: null, countedAt: null, store: { name: "Hollywood" } }
+    const sections = await awaitSections(getCountSessionSectionPromises({ countId: "sc_done", accountId: "acct" }))
+    db.answers["countItem.findMany"] = []
+    expect(sections.lines).toMatchObject({ data: { rows: [{ cells: { native: "1 case + 3 loose slices", cost: "$19.20 a sleeve", value: "$115.56" } }] } })
+  })
+
   it.each(["sc_done", "sc_open", "sc_gone", "sc_first"])("one of them · %s", async (id) => {
     const rows = histories["one finished, one open, one abandoned"]
     seed(rows)
     const row = rows.find((r) => r.id === id)!
     db.answers["stockCount.findFirst"] = { id, status: row.status, storeId: "s_hw", startedAt: row.startedAt, countedAt: row.countedAt, store: { name: row.store.name } }
     const sections = await awaitSections(getCountSessionSectionPromises({ countId: id, accountId: "acct" }))
-    const desk = onDesk(`/dashboard/operations/inventory/counts/${id}`, "", <CounterCountSessionClient title="Sat 28 Nov · Hollywood" sections={sections} />)
+    const desk = onDesk(`/dashboard/operations/inventory/counts/${id}`, "", <CounterCountSessionClient title="Sat Nov 28 · Hollywood" sections={sections} />)
     cleanup()
-    const phone = onPhone(`/m/operations/inventory/counts/${id}`, "", <CounterPhoneCountSessionClient title="Sat 28 Nov · Hollywood" sections={sections} />)
+    const phone = onPhone(`/m/operations/inventory/counts/${id}`, "", <CounterPhoneCountSessionClient title="Sat Nov 28 · Hollywood" sections={sections} />)
     expect(desk.join(" ").length).toBeGreaterThan(600)
     expect(hits([...desk, ...phone])).toEqual([])
   })

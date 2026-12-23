@@ -9,8 +9,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
 import type { ShownMove } from "@/lib/counter/shown-unit"
 import {
-  DROP_LINES, FULL_CARDS, SHORT_LINES, headlineWords, netWords, onePage, pctWords, pickPriceWatch, priceWatchEmail,
-  priceWatchRecipients, subjectFor, unitPrice, whatToSay,
+  DROP_LINES, FULL_CARDS, SHORT_LINES, headlineWords, netWords, onePage, pickPriceWatch, priceWatchEmail,
+  priceWatchRecipients, subjectFor, whatToSay,
 } from "@/lib/price-watch/email"
 import { citedUrls, parseResearch } from "@/lib/price-watch/research"
 
@@ -67,17 +67,21 @@ describe("one page", () => {
 })
 
 describe("the words", () => {
-  it("formats prices and percents", () => {
-    expect(unitPrice(0.3456)).toBe("$0.346")
-    expect(unitPrice(3.555)).toBe("$3.56")
-    expect(pctWords(0.03)).toBe("+3.0%")
-    expect(pctWords(-0.22)).toBe("−22%")
+  it("prints a price, a percent and a name as the Prices page does", () => {
+    const e = priceWatchEmail({
+      watch: { up: [move("a", 0.3456, 0.358, 100_000, { name: "lamb potato fry ss 1/4 stealth", recipeUnit: "bag" })], down: [move("d", 5, 3.9, 100)] },
+      dateLabel: "Mon, Dec 21",
+      baseUrl: "",
+    })
+    expect(e.text).toContain("FRIES ▲ 4%")
+    expect(e.text).toContain("$0.35 to $0.36 a bag · about $1,240 more a month")
+    expect(e.text).toContain("- Item d: ▼ 22%, $110 less a month")
   })
 
   it("says the headline, the net and the subject", () => {
     const w = pickPriceWatch([move("a", 3, 3.3, 1000), move("d1", 5, 4, 100), move("d2", 5, 4, 200)])
     expect(headlineWords(w)).toBe("One price went up. Two came down.")
-    expect(netWords(w)).toContain("Net, it comes out even.")
+    expect(netWords(w)).toContain("Together, it comes out even.")
     expect(subjectFor(w)).toBe("Price watch: 1 price went up, $300 more a month")
     const none = pickPriceWatch([])
     expect(headlineWords(none)).toBe("No price moved much this week.")
@@ -88,7 +92,7 @@ describe("the words", () => {
   it("writes what to say from the item's own figures", () => {
     const m = { ...move("a", 3, 3.3, 1000), source: { vendor: "Sysco", product: "ROLL POTATO 3.5" } }
     expect(whatToSay(m)).toBe(
-      `"We bought 1,000 lb of Item a in the last 30 days. It went from $3.00 to $3.30 per lb, about $300 more a month. Can you hold us at $3.00?"`,
+      `"We bought 1,000 lb of Item a in the last 30 days. The price went from $3.00 to $3.30 a lb, about $300 more a month. Can you hold us at $3.00?"`,
     )
   })
 

@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma"
+import { shortStoreName } from "@/lib/checks/names"
 import { count, money } from "@/lib/counter/format"
+import { missingCostWords, OTHER_COSTS, storeCostWords } from "@/lib/counter/store-costs-plain"
+import { STORE_COST } from "@/lib/counter/words"
 import { rangeLabel } from "@/lib/counter/date-range"
 import {
   classify,
@@ -59,10 +62,10 @@ import type { MListRow, MoneyLine, Row } from "@/components/counter"
 
 /** The four fixed-cost columns, in the order an owner reads them. */
 const FIXED_FIELDS = [
-  { key: "rent", label: "Rent", lands: "Occupancy" },
-  { key: "labor", label: "Labor budget", lands: "Labor" },
-  { key: "cleaning", label: "Cleaning", lands: "Other operating" },
-  { key: "towels", label: "Towels", lands: "Other operating" },
+  { key: "rent", label: STORE_COST.rent, lands: STORE_COST.rent },
+  { key: "fixedPay", label: STORE_COST.fixedPay, lands: "Labor" },
+  { key: "cleaning", label: STORE_COST.cleaning, lands: OTHER_COSTS },
+  { key: "linen", label: STORE_COST.linen, lands: OTHER_COSTS },
 ] as const
 
 export interface StoreFixed {
@@ -100,9 +103,9 @@ interface StoreRow {
   name: string
   stage: string | null
   rent: number | null
-  labor: number | null
+  fixedPay: number | null
   cleaning: number | null
-  towels: number | null
+  linen: number | null
   customExpenses: number
 }
 
@@ -135,9 +138,9 @@ async function loadStoreFixed(input: PnlStoreInput): Promise<Loaded | null> {
     name: s.name,
     stage: s.lifecycleStage ?? null,
     rent: s.fixedMonthlyRent,
-    labor: s.fixedMonthlyLabor,
+    fixedPay: s.fixedMonthlyLabor,
     cleaning: s.fixedMonthlyCleaning,
-    towels: s.fixedMonthlyTowels,
+    linen: s.fixedMonthlyTowels,
     customExpenses: s._count.fixedExpenses,
   })
 
@@ -157,33 +160,14 @@ async function loadStoreFixed(input: PnlStoreInput): Promise<Loaded | null> {
 /* -- helpers ---------------------------------------------------------- */
 
 const valueOf = (s: StoreRow, key: (typeof FIXED_FIELDS)[number]["key"]): number | null =>
-  key === "rent" ? s.rent : key === "labor" ? s.labor : key === "cleaning" ? s.cleaning : s.towels
-
-/** First letter up. These notes start with a field name, which is lower case. */
-const sentenceCase = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+  s[key]
 
 const monthlyTotal = (s: StoreRow): number =>
   FIXED_FIELDS.reduce((t, f) => t + (valueOf(s, f.key) ?? 0), 0)
 
 /* -- sections --------------------------------------------------------- */
 
-/**
- * What this store carries, and the flag that cannot tell "on file" from
- * "trustworthy".
- *
- * `getAllStoresPnL` sets `fixedCostsConfigured` to
- * `fixedMonthlyLabor != null && fixedMonthlyRent != null`. Hollywood's labour
- * budget is **0**, not null — zero is not null, so the flag reads TRUE for a
- * store that pays real wages every week against a budget of nothing.
- *
- * The check tests PRESENCE; the name promises CONFIGURED. A $0 budget answers
- * the first and fails the second, and anything reading that flag to decide
- * whether a store's costs can be trusted is being told yes.
- *
- * This page does not quietly redefine the flag — it is shared, other surfaces
- * read it, and changing its meaning has a blast radius. It shows the four
- * inputs, marks the one that is zero, and lets a reader see the difference.
- */
+/** What this store costs a month, and what is missing from it. */
 function fixedOf(d: Loaded): StoreFixed {
   const s = d.store
   const monthly = monthlyTotal(s)
@@ -192,7 +176,6 @@ function fixedOf(d: Loaded): StoreFixed {
   // $30,722 — two figures for one thing, twenty-one dollars apart, on one
   // page. The statement is built from this helper; so is this.
   const inRange = (v: number | null) => monthlyCostForDays(v, d.days) ?? 0
-  const zeroed = FIXED_FIELDS.filter((f) => valueOf(s, f.key) === 0)
   const missing = FIXED_FIELDS.filter((f) => valueOf(s, f.key) === null)
 
   return {
@@ -223,39 +206,27 @@ function fixedOf(d: Loaded): StoreFixed {
         // shown as a dash: the desk marks each with `cls: "hot"` and the phone
         // says which it is in words, since `MList` has no cell tone to carry.
         value: v === null ? "not on file" : money(v),
-        note: v === null ? "nothing to prorate" : `${money(inRange(v))} this range`,
+        note: v === null ? "counts as nothing" : `${money(inRange(v))} in these days`,
       }
     }),
     money: [
       { label: `A month`, value: money(monthly) },
       {
-        label: `Prorated to ${count(d.days)} ${d.days === 1 ? "day" : "days"}`,
+        label: `For ${d.days === 1 ? "this day" : `these ${count(d.days)} days`}`,
         value: money(monthlyCostForDays(monthly, d.days) ?? 0),
         total: true,
       },
     ],
     meta: `${d.rangeLabel} · ${count(d.days)} ${d.days === 1 ? "day" : "days"}`,
-    lead:
-      `${s.name} carries ${money(monthly)} a month of fixed cost, prorated into this range on ` +
-      `calendar days. These are four columns on the store's own row — ` +
-      `${count(s.customExpenses)} custom fixed ${s.customExpenses === 1 ? "expense is" : "expenses are"} ` +
-      `on file${s.customExpenses === 0 ? ", and the table built to hold them has never been used" : ""}.`,
+    lead: storeCostWords({
+      name: shortStoreName(s.name),
+      monthly,
+      inRange: monthlyCostForDays(monthly, d.days) ?? 0,
+      days: d.days,
+      others: s.customExpenses,
+    }),
     note:
-      zeroed.length === 0 && missing.length === 0
-        ? `Every fixed cost this store carries has a figure against it.`
-        : (zeroed.length > 0
-            ? `${sentenceCase(zeroed.map((f) => f.label.toLowerCase()).join(" and "))} ` +
-              `${zeroed.length === 1 ? "is" : "are"} ZERO rather than absent, and the difference ` +
-              `matters: the flag the rest of the product reads to decide whether a store's costs ` +
-              `are on file tests for null, so a $0 budget passes it. This store pays wages every ` +
-              `week. `
-            : "") +
-          (missing.length > 0
-            ? `${zeroed.length > 0 ? missing.map((f) => f.label.toLowerCase()).join(", ") : sentenceCase(missing.map((f) => f.label.toLowerCase()).join(", "))} ` +
-              `${missing.length === 1 ? "has" : "have"} no figure at all, so ` +
-              `${missing.length === 1 ? "it contributes" : "they contribute"} nothing to the ` +
-              `statement below rather than contributing an unknown.`
-            : ""),
+      missingCostWords(missing.map((f) => f.key), s.fixedPay === 0) || "Every monthly cost is on file.",
   }
 }
 

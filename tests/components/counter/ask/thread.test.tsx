@@ -44,8 +44,8 @@ function answered(over: Partial<AskAnswer> = {}): AskState {
       },
       body: "The rest is in the paragraph.",
       read: [
-        { tool: "getPnl", params: null, asOf: null },
-        { tool: "getLaborSummary", params: null, asOf: null },
+        { tool: "getPnlSummary", params: null, asOf: null },
+        { tool: "getLaborActuals", params: null, asOf: null },
       ],
       shown: [],
       scope: null,
@@ -113,7 +113,7 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
   it("thinking shows the real steps, the clock, and a place held for the answer", () => {
     const { container } = render(
       <ThreadAnswer
-        state={{ status: "asking", question: "q", steps: [{ tool: "getPnl", state: "read" }, { tool: "getLaborSummary", state: "reading" }] }}
+        state={{ status: "asking", question: "q", steps: [{ tool: "getPnlSummary", state: "read" }, { tool: "getLaborActuals", state: "reading" }] }}
         liveSince={Date.now() - 1200}
         onAsk={() => {}}
       />,
@@ -132,7 +132,7 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
     const asking = (text: string): AskState => ({
       status: "asking",
       question: a.question,
-      steps: [{ tool: "getPnl", state: "read" }],
+      steps: [{ tool: "getPnlSummary", state: "read" }],
       text,
       filed: a.filed,
       read: a.read,
@@ -183,7 +183,7 @@ describe("ThreadAnswer — the design mapped onto the answer parts", () => {
     // Everything is still there, inside it.
     expect(more[0].querySelector('[aria-label="Good answer"]')).toBeTruthy()
     expect(within(more[0] as HTMLElement).getByRole("button", { name: "Copy" })).toBeTruthy()
-    expect(more[0].textContent).toContain("getPnl")
+    expect(more[0].textContent).toContain("P&L")
     expect(more[0].textContent).toContain("Read 2 sources")
     // No other footer rows under the answer.
     expect(container.querySelector(".ath-foot")).toBeNull()
@@ -274,7 +274,7 @@ describe("AskThread — older answers fold to one line", () => {
     const { container, rerender } = render(<AskThread turns={t1} liveSince={Date.now()} onAsk={() => {}} onContinue={() => {}} />)
     fireEvent.click(container.querySelector(".ath-fold")!)
     const hero = container.querySelector(".ath-hero__v")
-    const t2: ThreadTurn[] = [t1[0], { id: "b", question: "Live?", state: { status: "asking", question: "Live?", steps: [{ tool: "getPnl", state: "reading" }] } }]
+    const t2: ThreadTurn[] = [t1[0], { id: "b", question: "Live?", state: { status: "asking", question: "Live?", steps: [{ tool: "getPnlSummary", state: "reading" }] } }]
     rerender(<AskThread turns={t2} liveSince={Date.now()} onAsk={() => {}} onContinue={() => {}} />)
     // Same DOM node: React kept the memoised subtree.
     expect(container.querySelector(".ath-hero__v")).toBe(hero)

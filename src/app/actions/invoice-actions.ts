@@ -5,6 +5,7 @@ import "server-only"
 import { getSession } from "@/lib/auth-scope"
 import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
@@ -57,12 +58,12 @@ export async function getInvoiceSummary(options?: {
     // so the "days: 30" home KPI matches the invoices page's "month" preset
     // which spans the last 29 days + today (also 30 calendar days inclusive).
     // Also bounds-above now() so future-dated rows don't silently inflate the total.
-    const end = new Date()
-    end.setHours(23, 59, 59, 999)
-    const start = new Date(end)
-    start.setHours(0, 0, 0, 0)
-    start.setDate(start.getDate() - (days - 1))
-    where.invoiceDate = { gte: start, lte: end }
+    // "Today" is the stores' day, not the server's.
+    const today = businessQueryDate(new Date())
+    where.invoiceDate = {
+      gte: new Date(today.getTime() - (days - 1) * 86_400_000),
+      lte: new Date(today.getTime() + 86_400_000 - 1),
+    }
   }
 
   // One groupBy across vendors avoids pulling every matching invoice row

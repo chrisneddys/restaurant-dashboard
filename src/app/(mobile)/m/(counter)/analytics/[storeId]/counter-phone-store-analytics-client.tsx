@@ -1,5 +1,6 @@
 "use client"
 
+import { SALES } from "@/lib/counter/words"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
@@ -163,7 +164,7 @@ export function CounterPhoneStoreAnalyticsClient({
                 </Section>
 
                 {/* Shorter, no axis — `s.phoneChart`, the adapter's own. */}
-                <Section title="Net sales" data={sections.sales} pending={pending}>
+                <Section title={SALES} data={sections.sales} pending={pending}>
                   {(s) => <Chart {...s.phoneChart} />}
                 </Section>
 
@@ -174,10 +175,10 @@ export function CounterPhoneStoreAnalyticsClient({
           },
           {
             key: "daybook",
-            label: "Day book",
+            label: "Day by day",
             content: (
               <>
-                <Section title="The day book" meta="newest first" data={sections.dayBook} pending={pending}>
+                <Section title="Day by day" meta="newest first" data={sections.dayBook} pending={pending}>
                   {(b) => <MList rows={b.phoneRows.map(toDayRow)} />}
                 </Section>
               </>

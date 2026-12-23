@@ -1,10 +1,11 @@
+import { keepsCell, per100 } from "@/lib/counter/menu-plain"
 import { menuItemHref } from "@/lib/counter/links"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedWindows } from "@/lib/counter/window-batch"
 import { getScopedStores } from "@/lib/account-stores"
 import { isOperational } from "@/lib/store-lifecycle"
-import { count, pct } from "@/lib/counter/format"
+import { count, pct, money } from "@/lib/counter/format"
 import { blendedMargin } from "@/lib/counter/blended-margin"
 import { getItemEconomics, menuMargin, type MenuMargin } from "@/lib/counter/item-economics"
 import { comparisonRange, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
@@ -329,7 +330,7 @@ function bridgeMargin(
   return blendedMargin(cost, revenue)
 }
 
-const pts = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)} pts`
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`
 
 function headlineOf(d: MixData): MixHeadline {
   const { now, prior } = d
@@ -350,20 +351,15 @@ function headlineOf(d: MixData): MixHeadline {
     value: perOrder === null ? "—" : perOrder.toFixed(2),
     delta:
       perOrder !== null && priorPerOrder !== null
-        ? `${pts(perOrder - priorPerOrder).replace(" pts", "")} on the prior window`
-        : "no prior window",
+        ? `${signed(perOrder - priorPerOrder)} against the days before`
+        : "nothing to compare with",
     deltaTone:
       perOrder !== null && priorPerOrder !== null && perOrder < priorPerOrder
         ? "is-down"
         : "is-flat",
   }
   const marginCell: FigureProps = {
-    label: "Blended margin",
-    value: margin === null ? "—" : pct(margin, { scaled: true }),
-    delta:
-      margin !== null && priorMargin !== null
-        ? pts(margin - priorMargin)
-        : "of menu revenue, after discounts",
+    ...keepsCell(margin, margin !== null && priorMargin !== null ? per100(margin - priorMargin) : "after food and deals"),
     deltaTone:
       margin !== null && priorMargin !== null && margin < priorMargin ? "is-down" : "is-flat",
   }
@@ -378,9 +374,9 @@ function headlineOf(d: MixData): MixHeadline {
       },
       perOrderCell,
       {
-        label: "Top item share",
+        label: "Best seller",
         value: topShare === null ? "—" : pct(topShare, { scaled: true }),
-        delta: top ? top[0] : "nothing sold",
+        delta: top ? `of items sold: ${top[0]}` : "nothing sold",
         deltaTone: "is-flat",
       },
       marginCell,
@@ -399,15 +395,15 @@ function unitsOf(d: MixData): MixUnits {
       zero: true,
       labels: shortLabels(top.map(([name]) => name), budget),
       fullLabels: top.map(([name]) => name),
-      series: [{ name: "Units", color: "var(--ink)", data: top.map(([, u]) => u.qty) }],
-      alt: "Units by item",
+      series: [{ name: "Sold", color: "var(--ink)", data: top.map(([, u]) => u.qty) }],
+      alt: "Sold, by item",
     }
   }
 
   return {
     chart: build(DESK_BARS, DESK_LABEL_CHARS),
     phoneChart: build(PHONE_BARS, LABEL_CHARS - 1),
-    meta: `${count(d.now.totalQty)} units · hover a bar`,
+    meta: `${count(d.now.totalQty)} sold`,
   }
 }
 
@@ -448,21 +444,21 @@ function tableOf(d: MixData): MixTable {
           r.change === null
             ? "—"
             : Math.abs(r.change) >= 1
-              ? { v: pts(r.change).replace(" pts", ""), cls: "hot" }
-              : pts(r.change).replace(" pts", ""),
+              ? { v: signed(r.change), cls: "hot" }
+              : signed(r.change),
         margin: r.margin === null ? "—" : pct(r.margin, { scaled: true }),
       },
     })),
     phoneRows: built.slice(0, PHONE_ROWS).map((r) => ({
       key: r.name,
       title: r.name,
-      detail: r.was === null ? "no prior window" : `was ${pct(r.was, { scaled: true })}`,
+      detail: r.was === null ? "nothing to compare with" : `was ${pct(r.was, { scaled: true })}`,
       value: pct(r.share, { scaled: true }),
       // KEEPS ITS UNIT, unlike the desk's column. A phone row has no header
       // above it to carry the word, so a bare "+1.20" beside a value reading
       // "34.3%" is a number with no stated kind — and points of share against
       // per-cent of share is exactly the confusion `points()` exists to stop.
-      note: r.change === null ? undefined : pts(r.change),
+      note: r.change === null ? undefined : `${signed(r.change)}%`,
       noteTone: r.change !== null && r.change < 0 ? "down" : "up",
     })),
     /*
@@ -479,7 +475,7 @@ function tableOf(d: MixData): MixTable {
      * already looks to be told the section is share of units. `/dashboard/pnl`
      * states the identical rule under its cascade for the identical reason.
      */
-    meta: `${count(shown.length)} of ${count(ranked.length)} · share of units · change in pts`,
+    meta: `${count(shown.length)} of ${count(ranked.length)} · share of everything sold`,
   }
 }
 
@@ -523,6 +519,12 @@ function bridgePoints(d: MixData): { m0: number; mMix: number; mCost: number; m1
   return { m0, mMix, mCost, m1 }
 }
 
+const MOVED = {
+  mix: "People bought different things",
+  cost: (v: number) => (Math.abs(v) < 0.005 ? "Ingredient prices" : v < 0 ? "Ingredients cost more" : "Ingredients cost less"),
+  price: (v: number) => (Math.abs(v) < 0.005 ? "Menu prices" : v < 0 ? "Menu prices went down" : "Menu prices went up"),
+}
+
 /** Items below this many units in either window are too few to call a move. */
 const MOVE_MIN_UNITS = 20
 
@@ -544,7 +546,7 @@ export function plainOf(d: MixData): MixPlain {
   const parts: string[] = []
   parts.push(
     `${count(now.totalQty)} items sold` +
-      (change === null ? "." : `, ${Math.abs(change) < 0.05 ? "the same as" : `${change > 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)}% on`} the window before.`),
+      (change === null ? "." : `, ${Math.abs(change) < 0.05 ? "the same as" : `${change > 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)}% on`} the days before.`),
   )
   if (ups[0] && downs[0]) parts.push(`People bought more ${ups[0].n} and less ${downs[0].n}.`)
   else if (ups[0]) parts.push(`${ups[0].n} grew the most.`)
@@ -556,13 +558,13 @@ export function plainOf(d: MixData): MixPlain {
     const mix = b.mMix - b.m0
     const cost = b.mCost - b.mMix
     const price = b.m1 - b.mCost
-    const say = (v: number) => (Math.abs(v) < 0.05 ? "did not move it" : `${v > 0 ? "added" : "took off"} ${Math.abs(v).toFixed(1)} points`)
-    parts.push(`Of what the menu kept, the mix ${say(mix)}, ingredient costs ${say(cost)} and menu prices ${say(price)}.`)
+    const say = (v: number) => (Math.abs(v) < 0.05 ? "no change" : per100(v))
+    parts.push(`What changed in what you keep: people bought different things, ${say(mix)}. Ingredient prices, ${say(cost)}. Menu prices, ${say(price)}.`)
     bridge.push(
-      { key: "mix", label: "Mix shift", value: pts(mix) },
-      { key: "cost", label: "Ingredient costs", value: pts(cost) },
-      { key: "price", label: "Menu prices", value: pts(price) },
-      { key: "total", label: "Change in what you kept", value: pts(b.m1 - b.m0), total: true },
+      { key: "mix", label: MOVED.mix, value: per100(mix) },
+      { key: "cost", label: MOVED.cost(cost), value: per100(cost) },
+      { key: "price", label: MOVED.price(price), value: per100(price) },
+      { key: "total", label: "In all, what you keep", value: per100(b.m1 - b.m0), total: true },
     )
   }
 
@@ -579,7 +581,7 @@ export function plainOf(d: MixData): MixPlain {
         : {
             change: Math.abs(change) < 0.05 ? "flat" : `${change > 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}%`,
             tone: Math.abs(change) < 0.05 ? "flat" : change > 0 ? "up" : "down",
-            against: "vs the window before",
+            against: "vs the days before",
           },
     bridge,
     moved: [...ups.slice(0, 2), ...downs.slice(0, 2)].map((m) => ({
@@ -596,8 +598,8 @@ function bridgeOf(d: MixData): MixBridge {
   if (!prior) {
     return {
       rows: [],
-      meta: "no prior window",
-      note: "A bridge needs two windows. This range has no window before it in the data.",
+      meta: "nothing to compare with",
+      note: "There are no sales before these days to compare with.",
     }
   }
 
@@ -607,34 +609,29 @@ function bridgeOf(d: MixData): MixBridge {
   if (b === null) {
     return {
       rows: [],
-      meta: "not computable",
-      note: "One of the two windows has no costed revenue, so there is no margin to bridge.",
+      meta: "can't compare yet",
+      note: "No dish sold in one of the two periods has a food cost, so we can't compare them.",
     }
   }
 
   const { m0, mMix, mCost, m1 } = b
   return {
     rows: [
-      { key: "prior", label: "Blended margin, prior window", value: pct(m0, { scaled: true }) },
-      { key: "mix", label: "Mix shift", op: true, value: pts(mMix - m0) },
-      { key: "cost", label: "Ingredient costs", op: true, value: pts(mCost - mMix) },
-      { key: "price", label: "Menu prices", op: true, value: pts(m1 - mCost) },
+      { key: "prior", label: "You kept before, of every $100", value: money(m0, { cents: true }) },
+      { key: "mix", label: MOVED.mix, op: true, value: per100(mMix - m0) },
+      { key: "cost", label: MOVED.cost(mCost - mMix), op: true, value: per100(mCost - mMix) },
+      { key: "price", label: MOVED.price(m1 - mCost), op: true, value: per100(m1 - mCost) },
       {
         key: "now",
-        label: "Now",
-        value: pct(m1, { scaled: true }),
+        label: "You keep now",
+        value: money(m1, { cents: true }),
         strong: true,
         rule: true,
         noBorder: true,
       },
     ],
-    meta: `${pts(m1 - m0)} in all`,
-    note:
-      `Each line moves ONE factor and re-measures: quantities first, then cost per ` +
-      `unit, then price per unit. The three add to the total exactly because the last ` +
-      `one is defined as what is left — but a chained bridge depends on its ORDER, and ` +
-      `attributing mix first hands the interaction between mix and price to the price ` +
-      `line. A different order would split the same change differently.`,
+    meta: `${per100(m1 - m0)} in all`,
+    note: "",
   }
 }
 

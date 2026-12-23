@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { getAccountStores } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { seenAt } from "@/lib/screens/tv-cache"
@@ -168,7 +169,7 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
   const apps = rows.map((r) => r.app).filter((a): a is string => a !== null)
 
   return {
-    stores: stores.map((s) => ({ id: s.id, name: s.name })),
+    stores: stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
     // Left, Middle, Right, the way they hang; anything else after, oldest first.
     screens: rows.sort((a, b) => spotOrder(a.name) - spotOrder(b.name)),
     latest: { player: PLAYER_VERSION, app: apps.length ? apps.reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b)) : null },

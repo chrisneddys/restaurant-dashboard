@@ -7,6 +7,7 @@ import {
   INGREDIENT_TABS,
   VENDOR_TABS,
   MONITORING_TABS,
+  navById,
   type NavId,
   type SubNavItem,
 } from "@/lib/counter/nav"
@@ -24,7 +25,7 @@ export const RAIL_PAGES: Partial<Record<NavId, readonly SubNavItem[]>> = {
   checks: CHECKS_TABS,
   shop: SHOP_TABS,
   cogs: [
-    { label: "Food cost", href: "/dashboard/cogs" },
+    { label: navById("cogs").label, href: "/dashboard/cogs" },
     { label: "Planned vs used", href: "/dashboard/operations/product-usage" },
   ],
   labor: [
@@ -63,7 +64,7 @@ export function isCurrentPage(page: SubNavItem, pages: readonly SubNavItem[], pa
 const PER_STORE: Partial<Record<NavId, { base: string; all: string }>> = {
   analytics: { base: "/dashboard/analytics", all: "All stores" },
   labor: { base: "/dashboard/labor", all: "All stores" },
-  cogs: { base: "/dashboard/cogs", all: "Food cost" },
+  cogs: { base: "/dashboard/cogs", all: navById("cogs").label },
 }
 
 /** Pages under those sections that are not a store's: their first word is not a store id. */

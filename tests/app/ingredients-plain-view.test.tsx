@@ -89,7 +89,7 @@ describe("Ingredients made plain", () => {
   it("opens Prices on the ingredient the address names, and switches sides", () => {
     render(<IngredientsPricesTab p={p} />)
     expect(screen.getByRole("heading", { name: "Tomatoes" })).toBeTruthy()
-    expect(screen.getByRole("img", { name: /Tomatoes, price per lb each week/ })).toBeTruthy()
+    expect(screen.getByRole("img", { name: /Tomatoes, price a lb each week/ })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Coming down · 1" }))
     expect(screen.getByRole("button", { name: /Ground beef: \$3\.56 a lb/ })).toBeTruthy()
   })

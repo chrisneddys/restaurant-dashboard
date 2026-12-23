@@ -62,10 +62,10 @@ describe("buildMenuPlain", () => {
   it("says the kept share and its move, the top earner, the thinnest plate and what is not costed", () => {
     const p = buildMenuPlain(input())
     expect(p.sentence).toBe(
-      "The menu kept $71.20 of every $100 after food, up 1.1 points. Combo #1 earned the most. Loaded Fries keeps the least per plate, because of a deal. 1 item sold with no cost behind it, so its food isn't counted.",
+      "You keep $71.20 of every $100 after food, up $1.10. Combo #1 earned the most. Loaded Fries keeps the least per plate, because of a deal. 1 item sold with no food cost, so its food isn't counted.",
     )
     expect(p.big.value).toBe("$71.20")
-    expect(p.vs).toEqual({ change: "▲ 1.1 pts", tone: "up", against: "vs Nov 9 – 15" })
+    expect(p.vs).toEqual({ change: "▲ $1.10", tone: "up", against: "vs Nov 9 – 15" })
     expect(p.earners.map((e) => e.name)).toEqual(["Combo #1", "Signature Slider", "Fries"])
   })
 
@@ -79,14 +79,14 @@ describe("buildMenuPlain", () => {
   it("labels what is missing instead of counting it as $0, with one fix per group", () => {
     const p = buildMenuPlain(input())
     expect(p.statuses).toEqual([
-      { tone: "warn", text: "5 of 6 items costed" },
-      { tone: "warn", text: "1 sold, not costed" },
-      { tone: "warn", text: "6 modifiers not costed" },
+      { tone: "warn", text: "5 of 6 dishes have a food cost" },
+      { tone: "warn", text: "1 sold with no food cost" },
+      { tone: "warn", text: "6 add-ons have no recipe" },
     ])
-    expect(p.big.missing).toBe("1 not costed")
+    expect(p.big.missing).toBe("1 with no food cost")
     expect(p.needs.map((n) => [n.act, n.href])).toEqual([
       ["Link them", "/dashboard/menu/catalog"],
-      ["Cost them", "/dashboard/menu/catalog"],
+      ["Add recipes", "/dashboard/menu/catalog"],
     ])
   })
 
@@ -94,6 +94,6 @@ describe("buildMenuPlain", () => {
     const p = buildMenuPlain(input({ menu: margin(null), before: null, items: [item("Halal Slider", 41, null)] }))
     expect(p.big.value).toBeNull()
     expect(p.vs).toBeNull()
-    expect(p.sentence).toMatch(/^Nothing on the menu is costed/)
+    expect(p.sentence).toMatch(/^No dish sold in this range has a food cost yet/)
   })
 })

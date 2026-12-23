@@ -1,5 +1,7 @@
 import { shortStoreName } from "@/lib/checks/names"
-import { money } from "@/lib/counter/format"
+import { money, perDollar } from "@/lib/counter/format"
+import { shortDay, weekdayDay } from "@/lib/counter/when"
+import { APP_FEES, KEPT, STORE_COST } from "@/lib/counter/words"
 import type { Statement, StatementLines } from "@/lib/counter/statement"
 import { serializeWeekWindow, type SerializedWeekWindow, type WeekWindow } from "@/lib/counter/date-range"
 import type { ElapsedCompare } from "@/lib/counter/elapsed-compare"
@@ -30,7 +32,7 @@ import { foodGapParts, pctWords, uncostedShare } from "@/lib/counter/food-covera
  * - a store-day that sold with no Harri labor (`laborMissingDays`);
  * - a store-day that sold with no recipe-cost rows (`cogsMissingDays`);
  * - sales on items with no recipe or unpriced ingredients (`uncostedSales`);
- * - a fixed cost not on the store file (rent, cleaning, towels);
+ * - a fixed cost not on the store file (rent, cleaning, linen);
  * - app orders with no recorded fee and no rate on file (`unknownOrders`).
  *
  * What the rollup ESTIMATED rather than read — labor days filled from the
@@ -71,7 +73,7 @@ export interface PlainTodo {
 
 export interface PlainWeek {
   window: SerializedWeekWindow
-  /** "10/26" */
+  /** "Oct 26" */
   label: string
   sales: number
   kept: number
@@ -93,7 +95,7 @@ export interface PlainDayStore {
 export interface PlainDay {
   /** `YYYY-MM-DD` */
   date: string
-  /** "Mon 10/26" */
+  /** "Mon Oct 26" */
   label: string
   /** "Mon" */
   short: string
@@ -142,7 +144,7 @@ export interface PnlPlain {
   atMost: string | null
   /**
    * The line printed beside the figure: `atMost`, plus what in it is an
-   * estimate ("… · 3 days of labor estimated from your labor budget"), or
+   * estimate ("… · 3 days of labor estimated from your fixed pay"), or
    * "estimated · …" when nothing is missing but something is estimated. Null
    * when every input is a reading.
    */
@@ -228,11 +230,11 @@ interface PlainInput {
 export const PLAIN_MAX_DAYS = 31
 
 const LABEL: Record<PlainKey, string> = {
-  fees: "App fees",
+  fees: APP_FEES,
   food: "Food",
   labor: "Labor",
   fixed: "Rent & fixed",
-  kept: "Kept",
+  kept: KEPT,
 }
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -259,19 +261,14 @@ function list(xs: string[]): string {
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
 }
 
-/** "12¢" */
-function cents(v: number | null): string {
-  return v === null ? "—" : `${Math.round(v * 100)}¢`
-}
-
 /** Missing fixed lines on the files in scope, as "Van Nuys cleaning". */
 export function fixedNotOnFile(files: PlainStoreFile[]): { storeId: string; store: string; what: string }[] {
   const out: { storeId: string; store: string; what: string }[] = []
   for (const f of files) {
     const store = shortStoreName(f.name)
-    if (f.fixedMonthlyRent == null) out.push({ storeId: f.id, store, what: "rent" })
-    if (f.fixedMonthlyCleaning == null) out.push({ storeId: f.id, store, what: "cleaning" })
-    if (f.fixedMonthlyTowels == null) out.push({ storeId: f.id, store, what: "towels" })
+    if (f.fixedMonthlyRent == null) out.push({ storeId: f.id, store, what: STORE_COST.rent.toLowerCase() })
+    if (f.fixedMonthlyCleaning == null) out.push({ storeId: f.id, store, what: STORE_COST.cleaning.toLowerCase() })
+    if (f.fixedMonthlyTowels == null) out.push({ storeId: f.id, store, what: STORE_COST.linen.toLowerCase() })
   }
   return out
 }
@@ -314,7 +311,7 @@ export function upperBoundCauses(
 /** What in a kept figure is an estimate rather than a reading, in words. */
 function estimateParts(l: StatementLines): string[] {
   const out: string[] = []
-  if (l.laborEstimatedDays > 0) out.push(`${plural(l.laborEstimatedDays, "day")} of labor estimated from your labor budget`)
+  if (l.laborEstimatedDays > 0) out.push(`${plural(l.laborEstimatedDays, "day")} of labor estimated from your fixed pay`)
   const r = rateShare(l)
   if (r !== null && r > FEES_ESTIMATED_WARN) out.push(`${pctWords(r)} of app fees estimated from your rates`)
   return out
@@ -432,7 +429,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
   const parts: string[] = []
   if (sales > 0) {
     parts.push(
-      `You ${s.bottomLine >= 0 ? "kept" : "lost"} ${cents(Math.abs(keptPct ?? 0))} of every dollar on ${money(sales)} in sales.`,
+      `You ${s.bottomLine >= 0 ? "kept" : "lost"} ${perDollar(Math.abs(keptPct ?? 0))} of every dollar on ${money(sales)} in sales.`,
     )
     if (priorOk) {
       const now = slices(s)
@@ -442,7 +439,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
         .sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0]
       if (moved && Math.abs(moved.a - moved.b) >= 0.005) {
         parts.push(
-          `The biggest change from the period before was ${LABEL[moved.k].toLowerCase()}, ${cents(moved.b)} → ${cents(moved.a)} per dollar.`,
+          `The biggest change from the period before was ${LABEL[moved.k].toLowerCase()}, ${perDollar(moved.b)} → ${perDollar(moved.a)} per dollar.`,
         )
       }
     }
@@ -451,19 +448,19 @@ export function buildPlain(input: PlainInput): PnlPlain {
       if (trading.length > 1) {
         const low = [...trading].sort((a, b) => a.bottomLine / a.grossSales - b.bottomLine / b.grossSales)[0]
         parts.push(
-          `${names.get(low.storeId) ?? shortStoreName(low.storeName)} kept the least, ${cents(low.bottomLine / low.grossSales)}.`,
+          `${names.get(low.storeId) ?? shortStoreName(low.storeName)} kept the least, ${perDollar(low.bottomLine / low.grossSales)}.`,
         )
       }
     }
-    if (missing.length > 0) parts.push("Some labor is missing, so the true number is lower.")
-    else if (atMost !== null) parts.push("Some costs are not on file, so the true number is lower.")
+    if (missing.length > 0) parts.push("Some labor is missing, so you really kept less.")
+    else if (atMost !== null) parts.push("Some costs are not on file, so you really kept less.")
     if (keptNote !== null && atMost === null) parts.push("Part of it is estimated.")
   }
 
   /* ── statuses, in words ── */
   const missDays = missing.reduce((a, m) => a + m.days, 0)
   const uncostedText = uncosted !== null && uncosted > 0 ? `Food: ${pctWords(uncosted)} of sales not fully costed` : null
-  const estText = estDays > 0 ? `Labor: ${plural(estDays, "day")} estimated from your labor budget` : null
+  const estText = estDays > 0 ? `Labor: ${plural(estDays, "day")} estimated from your fixed pay` : null
   const statuses: PlainStatus[] = [
     { tone: "ok", text: "Sales: from Otter" },
     s.cogsMissingDays > 0
@@ -505,7 +502,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
       title: "Labor is missing",
       items: missing.map(
         (m) =>
-          `${m.store}: no Harri labor on ${plural(m.days, "day")} with sales. Those days count no labor, so profit reads high.`,
+          `${m.store}: no Harri labor on ${plural(m.days, "day")} with sales. Those days count no labor, so Kept reads high.`,
       ),
       action: { label: "Open Labor", href: "/dashboard/labor" },
     })
@@ -520,7 +517,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
           : []),
         ...(uncosted !== null && uncosted > 0
           ? [
-              `${pctWords(uncosted)} of sales are items with no recipe or with ingredients that have no price. Their cost counts as nothing or only in part, so profit reads high.`,
+              `${pctWords(uncosted)} of sales are items with no recipe or with ingredients that have no price. Their cost counts as nothing or only in part, so Kept reads high.`,
             ]
           : []),
       ],
@@ -553,18 +550,18 @@ export function buildPlain(input: PlainInput): PnlPlain {
       items: [
         ...(unknown > 0
           ? [
-              `${plural(unknown, "app order")} came with no fee and no commission rate on file, so they count no fee and profit reads high.`,
+              `${plural(unknown, "app order")} came with no fee and no fee rate on file, so they count no fee and profit reads high.`,
             ]
           : []),
         ...(feesEstimated
-          ? [`${pctWords(est)} of app orders came without their real fee, so it is estimated from each store's commission rates.`]
+          ? [`${pctWords(est)} of app orders came without their real fee, so it is estimated from the fee rates on each store's page.`]
           : []),
         ...(perStore.length > 1 && feesEstimated
           ? [perStore.map((p) => `${p.name} ${pctWords(p.e)}`).join(" · ")]
           : []),
       ],
       action: {
-        label: "Check commission rates",
+        label: "Check fee rates",
         href: storeId ? `/dashboard/stores/${storeId}` : "/dashboard/stores",
       },
     })
@@ -578,7 +575,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
       missDays > 0
         ? `${plural(missDays, "day")} missing`
         : estDays > 0
-          ? `${plural(estDays, "day")} estimated from your labor budget`
+          ? `${plural(estDays, "day")} estimated from your fixed pay`
           : "from Harri",
       missDays > 0 ? "bad" : estDays > 0 ? "warn" : "ok",
     ],
@@ -596,7 +593,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
           const st = input.weeks![i]
           return {
             window: serializeWeekWindow(w),
-            label: `${w.start.getUTCMonth() + 1}/${w.start.getUTCDate()}`,
+            label: shortDay(w.start.toISOString()),
             sales: st?.grossSales ?? 0,
             kept: st?.bottomLine ?? 0,
             keptPct: st ? share(st.bottomLine, st.grossSales) : null,
@@ -631,7 +628,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
       })
       return {
         date,
-        label: `${WEEKDAY[p.startDate.getUTCDay()]} ${p.startDate.getUTCMonth() + 1}/${p.startDate.getUTCDate()}`,
+        label: weekdayDay(date),
         short: WEEKDAY[p.startDate.getUTCDay()],
         sales: l.grossSales,
         kept: l.bottomLine,
@@ -658,7 +655,7 @@ export function buildPlain(input: PlainInput): PnlPlain {
             laborMissing.length > 0
               ? `no Harri labor for ${list(laborMissing)}`
               : l.laborEstimatedDays > 0
-                ? "estimated from your labor budget"
+                ? "estimated from your fixed pay"
                 : "from Harri",
             laborMissing.length > 0 ? "bad" : l.laborEstimatedDays > 0 ? "warn" : "ok",
           ],

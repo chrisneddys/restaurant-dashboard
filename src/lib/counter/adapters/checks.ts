@@ -579,7 +579,7 @@ export function getChecksHistorySectionPromises(opts: {
             const cells = days.map((d) => cellView(s, s.cells.find((x) => x.day === d.day && x.kind === t.kind)!, now))
             rows.push({
               storeId: s.id,
-              store: s.name,
+              store: shortStoreName(s.name),
               first: i === 0,
               kind: t.kind,
               label: CHECK_LABEL[t.kind].en,
@@ -606,7 +606,7 @@ function topFlagsOf(grid: GridStore[], days: string[]): Array<{ store: string; i
       if (!inRange.has(c.day) || !kinds.has(c.kind)) continue
       for (const f of c.submission?.flags ?? []) {
         const k = `${s.id}:${f.item}`
-        const cur = count.get(k) ?? { store: s.name, item: f.item, count: 0 }
+        const cur = count.get(k) ?? { store: shortStoreName(s.name), item: f.item, count: 0 }
         cur.count += 1
         count.set(k, cur)
       }

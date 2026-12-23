@@ -11,8 +11,8 @@ export function PhoneCountClient({ sections }: { sections: SectionSources<WalkSe
   const { pending } = useCounterTransition()
   return (
     <>
-      <CountHead title="Count" sub="One item at a time, in cases, bags and trays. Each item saves as you go." />
-      <Section bare title="Count" data={sections.walk} pending={pending}>
+      <CountHead title="Inventory" sub="One item at a time, in cases, bags and trays. Each item saves as you go." />
+      <Section bare title="Inventory" data={sections.walk} pending={pending}>
         {(d) =>
           d ? <OwnerCount key={d.store.id} data={d} base="/m/count" /> : null
         }

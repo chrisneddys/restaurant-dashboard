@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { ymdUTC as ymd } from "@/lib/date-utils"
 import { businessDay } from "@/lib/counter/business-date"
@@ -526,7 +527,7 @@ function computeFromData(data: WindowData, stores: StoreFixed[], periods: Period
 
     const totalCovered = harriLaborByPeriod.reduce((a, h) => a + h.coveredDays, 0)
     laborCoverage.push({
-      storeName: store.name,
+      storeName: shortStoreName(store.name),
       totalDays,
       coveredDays: totalCovered,
       hasFixedMonthlyLabor: hasFixedLabor(store.fixedMonthlyLabor),
@@ -551,11 +552,11 @@ function computeFromData(data: WindowData, stores: StoreFixed[], periods: Period
     // Refill-gap detection: any period with sales but no cogs rows.
     for (let i = 0; i < periods.length; i++) {
       if (rowCountPerPeriod[i] === 0 && computed.totalSales[i] > 0) {
-        refillCaveats.add(`${store.name}: ${ymd(periods[i].startDate)} → ${ymd(periods[i].endDate)}`)
+        refillCaveats.add(`${shortStoreName(store.name)}: ${ymd(periods[i].startDate)} → ${ymd(periods[i].endDate)}`)
       }
     }
 
-    if (!hasFixedLabor(store.fixedMonthlyLabor)) laborMissing.push(store.name)
+    if (!hasFixedLabor(store.fixedMonthlyLabor)) laborMissing.push(shortStoreName(store.name))
 
     const fixedCostsTotal =
       sum(computed.laborValues) +
@@ -589,7 +590,7 @@ function computeFromData(data: WindowData, stores: StoreFixed[], periods: Period
 
     perStore.push({
       storeId: store.id,
-      storeName: store.name,
+      storeName: shortStoreName(store.name),
       rows: computed.rows,
       totals,
       channelMix: storeChannelMix,
@@ -784,7 +785,7 @@ export async function getPnlWindows(
     daily: {
       scope: {
         storeCount: stores.length,
-        storeNames: stores.map((s) => s.name),
+        storeNames: stores.map((s) => shortStoreName(s.name)),
         dateFrom: ymd(from),
         dateTo: ymd(to),
         granularity: "daily",
@@ -892,7 +893,7 @@ export const getPnlSummary: ChatTool<typeof params, PnlSummaryResult> = {
     return {
       scope: {
         storeCount: stores.length,
-        storeNames: stores.map((s) => s.name),
+        storeNames: stores.map((s) => shortStoreName(s.name)),
         dateFrom: ymd(from),
         dateTo: ymd(to),
         granularity,

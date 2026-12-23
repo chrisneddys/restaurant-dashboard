@@ -8,10 +8,9 @@ import { loadElapsedCompare } from "@/lib/counter/adapters/elapsed-compare"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
 import { parseIsoDay } from "@/lib/counter/date-range"
 import { discountsOf, hoursOf, isDiscounted, salesOf, type HourCount } from "@/lib/counter/day-orders"
-import { count, money, pct, plural } from "@/lib/counter/format"
+import { count, hours, money, pct, plural } from "@/lib/counter/format"
 import { checkDayHref, invoiceHref, ordersHref } from "@/lib/counter/links"
 import { loadAccountCrew } from "@/lib/counter/adapters/person-read"
-import { hoursText } from "@/lib/counter/person-plain"
 import { fixedNotOnFile, upperBoundCauses } from "@/lib/counter/pnl-plain"
 import type { SectionData } from "@/lib/counter/section-data"
 import { loadStatement } from "@/lib/counter/statement"
@@ -152,7 +151,7 @@ export function getStoreDaySectionPromises(input: { accountId: string; storeId: 
             : {
                 value: sold && !noLabor ? pct(sold.laborPct) : null,
                 sub: s?.target != null && sold && !noLabor ? `target ${pct(s.target, { scaled: true })}` : undefined,
-                missing: noLabor ? "No labor from Harri" : sold?.laborEstimatedDays ? "Estimated from the labor budget" : sold ? undefined : "No sales to compare with",
+                missing: noLabor ? "No labor from Harri" : sold?.laborEstimatedDays ? "Estimated from your fixed pay" : sold ? undefined : "No sales to compare with",
               },
           pnlHref: `/dashboard/pnl?${new URLSearchParams({ range: "custom", from: day, to: day, store: storeId })}`,
         }
@@ -233,7 +232,7 @@ export function getStoreDaySectionPromises(input: { accountId: string; storeId: 
         }
         one.push({
           key: "labor",
-          lead: shifts.length > 0 ? hoursText(minutes) : "—",
+          lead: shifts.length > 0 ? hours(minutes / 60) : "—",
           title: "Scheduled",
           sub: shifts.length > 0 ? `${plural(people, "person", "people")} on the schedule` : "No schedule in Harri for this day",
           end: labor ? `${labor} of labor` : null,

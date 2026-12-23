@@ -110,7 +110,7 @@ const list = (over: Partial<OrdersList> = {}): OrdersList => ({
   search: "",
   count: "2 of 187",
   // Every fixture row carries a recorded fee, so the column heading stays
-  // the plain "Fees" and the per-row marker is the thing under test.
+  // the plain "App fees" and the per-row marker is the thing under test.
   feesUnrecorded: false,
   nextCursor: null,
   rows: ROWS,
@@ -137,10 +137,10 @@ const sections = (over: Partial<OrdersSections> = {}): OrdersSections => ({
   plain: ready(ORDERS_PLAIN),
   strip: ready([
     { label: "Orders", value: "187", delta: "▲ 5.1%" },
-    { label: "Net sales", value: "$4,912", delta: "▲ 8.4%" },
-    { label: "Avg ticket", value: "$26.27", delta: "▼ 1.2%", deltaTone: "is-down" as const },
-    { label: "Marketplace fees", value: "$684", delta: "23.3% of 3P", deltaTone: "is-down" as const },
-    { label: "Details not drained", value: "0", delta: "all drained", deltaTone: "is-flat" as const },
+    { label: "Sales, before refunds", value: "$4,912 before refunds", delta: "▲ 8.4%" },
+    { label: "Average order", value: "$26.27", delta: "▼ 1.2%", deltaTone: "is-down" as const },
+    { label: "App fees", value: "$684", delta: "23.3% of 3P", deltaTone: "is-down" as const },
+    { label: "Missing their items", value: "0", delta: "all drained", deltaTone: "is-flat" as const },
   ]),
   list: ready(list()),
   byHour: ready(BY_HOUR),
@@ -221,10 +221,10 @@ describe("the orders desk composition", () => {
     expect(strip.getAttribute("data-n")).toBe("5")
     expect(Array.from(strip.querySelectorAll(".k")).map((e) => e.textContent)).toEqual([
       "Orders",
-      "Net sales",
-      "Avg ticket",
-      "Marketplace fees",
-      "Details not drained",
+      "Sales, before refunds",
+      "Average order",
+      "App fees",
+      "Missing their items",
     ])
   })
 
@@ -238,8 +238,8 @@ describe("the orders desk composition", () => {
       "Channel",
       "Items",
       "Ticket",
-      "Fees",
-      "Net",
+      "App fees",
+      "After app fees",
     ])
     expect(ths.map((th) => th.classList.contains("num"))).toEqual([
       false, false, false, true, true, true, true,

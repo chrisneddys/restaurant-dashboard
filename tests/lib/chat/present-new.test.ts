@@ -119,17 +119,19 @@ describe("presentFor — the 2026-09-19 builders", () => {
     expect(p.rows[1].cells).toMatchObject({ onHand: "2 cases", status: "Order today", order: "3 cases" })
   })
 
-  it("getWasteRootCauses prints the pattern label verbatim", () => {
-    // The label is a pattern, never an accusation, and the prose and the
-    // table must not diverge on the word.
-    const p = presentFor("getWasteRootCauses", {}, [
-      { ingredientName: "beef", label: "theft_or_unrecorded", annualizedDollarExposure: 4200 },
-      { ingredientName: "lettuce", label: "expiry_driven", annualizedDollarExposure: 900 },
-    ])
+  it("getWasteRootCauses says the pattern in words, from the shape the lookup returns", () => {
+    // The label is a pattern, never an accusation.
+    const p = presentFor("getWasteRootCauses", {}, {
+      summary: {},
+      rows: [
+        { ingredientName: "lettuce", label: "expiry_driven", annualizedDollarExposure: 900 },
+        { ingredientName: "beef", label: "theft_or_unrecorded", annualizedDollarExposure: 4200 },
+      ],
+    })
     if (p?.kind !== "table") throw new Error("expected a table")
-    expect(p.rows[0].cells.label).toBe("theft_or_unrecorded")
+    expect(p.rows[0].cells.label).toBe("Used but not recorded")
     // Biggest exposure first.
-    expect(p.rows[0].cells.ingredient).toBe("beef")
+    expect(p.rows[0].cells.ingredient).toBe("Beef")
   })
 
   it("getLostSales ranks by dollars lost, not by date", () => {
@@ -143,7 +145,7 @@ describe("presentFor — the 2026-09-19 builders", () => {
     expect(p.rows[0].cells.item).toBe("big")
   })
 
-  it("getMenuEngineering ranks by contribution and keeps the quadrant", () => {
+  it("getMenuEngineering ranks by what is left and says what to do", () => {
     const p = presentFor("getMenuEngineering", {}, {
       rows: [
         { itemName: "Puzzle", quadrant: "PUZZLE", soldQty: 10, totalContribution: 50 },
@@ -152,23 +154,29 @@ describe("presentFor — the 2026-09-19 builders", () => {
     })
     if (p?.kind !== "table") throw new Error("expected a table")
     expect(p.rows[0].cells.item).toBe("Star")
-    expect(p.rows[0].cells.quadrant).toBe("STAR")
+    expect(p.rows[0].cells.quadrant).toBe("Keep selling")
   })
 
   it("getMenuItemElasticity puts the most price-sensitive item first", () => {
     const p = presentFor("getMenuItemElasticity", {}, [
-      { itemSkuId: "mild", elasticity: -0.4, confidence: "high", sampleSize: 90 },
-      { itemSkuId: "sharp", elasticity: -2.1, confidence: "medium", sampleSize: 60 },
+      // 4 fewer a day per dollar on a $5 item selling 100: 10% up is 50 cents, 2 fewer, 2%.
+      { itemSkuId: "mild", elasticity: -4, meanPrice: 5, meanQty: 100, confidence: "high", sampleSize: 90 },
+      // 2 fewer a day per dollar on a $12 item selling 20: $1.20 up, 2.4 fewer, 12%.
+      { itemSkuId: "sharp", elasticity: -2, meanPrice: 12, meanQty: 20, confidence: "medium", sampleSize: 60 },
     ])
     if (p?.kind !== "table") throw new Error("expected a table")
     expect(p.rows[0].cells.item).toBe("sharp")
-    expect(p.rows[0].cells.elasticity).toBe("-2.10")
+    expect(p.rows[0].cells.elasticity).toBe("About 12% fewer")
+    expect(p.rows[1].cells.elasticity).toBe("About 2% fewer")
+    expect(p.rows[0].cells.confidence).toBe("Fairly sure")
   })
 
   it("getIngredientPriceHistory draws the series in the order the tool returned it", () => {
     const p = presentFor("getIngredientPriceHistory", {}, {
-      name: "ground beef",
+      name: "Ground beef",
+      unit: "lb",
       rows: [
+        { invoiceDate: "2026-08-25", unitPrice: null, billed: { price: 80, per: "case" } },
         { invoiceDate: "2026-09-01", unitPrice: 3.1 },
         { invoiceDate: "2026-09-08", unitPrice: 3.4 },
         { invoiceDate: "2026-09-15", unitPrice: 3.9 },
@@ -176,7 +184,7 @@ describe("presentFor — the 2026-09-19 builders", () => {
     })
     if (p?.kind !== "chart") throw new Error("expected a chart")
     expect(p.spec.series[0].data).toEqual([3.1, 3.4, 3.9])
-    expect(p.title).toContain("ground beef")
+    expect(p.title).toBe("Ground beef, price a lb")
   })
 
   it("getAlerts leads with severity", () => {
@@ -188,7 +196,7 @@ describe("presentFor — the 2026-09-19 builders", () => {
     })
     if (p?.kind !== "table") throw new Error("expected a table")
     expect(p.columns[0].key).toBe("severity")
-    expect(p.rows[0].cells.severity).toBe("CRITICAL")
+    expect(p.rows[0].cells.severity).toBe("Urgent")
   })
 
   it("never throws on a shape it did not expect", () => {

@@ -1,9 +1,8 @@
 "use client"
 
 import { Answer, BigNumber, BigNumbers, Card, Freshness } from "@/components/counter/ui"
-import { plainName } from "@/lib/counter/plain-names"
 import type { PriceHeadline, PriceMovers } from "@/lib/counter/adapters/prices"
-import { FoodRows, cellText, dollarsIn, type FoodRow } from "../food-rows"
+import { FoodRows, type FoodRow } from "../food-rows"
 
 /**
  * Ingredient prices made plain, shared by the desk and the phone: what the
@@ -12,81 +11,45 @@ import { FoodRows, cellText, dollarsIn, type FoodRow } from "../food-rows"
  * worked out here.
  */
 
-/** "8.7% · ground beef fine grnd" as its two halves, or null for "nothing rose". */
-function moverOf(delta: unknown): { pct: string; name: string } | null {
-  if (typeof delta !== "string") return null
-  const at = delta.indexOf(" · ")
-  return at < 0 ? null : { pct: delta.slice(0, at), name: plainName(delta.slice(at + 3)) }
-}
-
 export function PricesHead({ h }: { h: PriceHeadline }) {
-  const [net, worst, best, packs] = h.cells
-  const saving = String(net.label).endsWith("saving")
-  const up = moverOf(worst.delta)
-  const down = moverOf(best.delta)
+  const { worst, best } = h
   return (
     <Card label="Ingredient prices in a sentence">
       <Answer>
-        Price moves are {saving ? "saving" : "costing"} you <b>{String(net.value)}</b> over 30 days.
-        {up ? ` ${up.name} costs you the most, ${String(worst.value)} more.` : " Nothing went up."}
-        {down ? ` ${down.name} saves you the most, ${String(best.value)}.` : ""}
+        Price moves are {h.saving ? "saving" : "costing"} you <b>{h.net}</b> a month.
+        {worst ? ` ${worst.name} costs you the most, ${worst.amount} more.` : " Nothing went up."}
+        {best ? ` ${best.name} saves you the most, ${best.amount}.` : ""}
       </Answer>
       <Freshness />
       <BigNumbers>
-        <BigNumber label={String(net.label)} value={String(net.value)} vs={{ change: "", tone: "flat", against: String(net.delta) }} />
-        <BigNumber
-          label="Costs you most"
-          value={up ? String(worst.value) : null}
-          vs={{ change: up ? `▲ ${up.pct}` : "", tone: "down", against: up?.name ?? String(worst.delta) }}
-        />
-        <BigNumber
-          label="Saves you most"
-          value={down ? String(best.value) : null}
-          vs={{ change: down ? `▼ ${down.pct.replace("-", "")}` : "", tone: "up", against: down?.name ?? String(best.delta) }}
-        />
-        <BigNumber label="Pack size varies" value={String(packs.value)} vs={{ change: "", tone: "flat", against: String(packs.delta).replace("SKU", "product") }} />
+        <BigNumber label={h.saving ? "Saved" : "Extra cost"} value={h.net} vs={{ change: "", tone: "flat", against: "a month, at what you buy now" }} />
+        <BigNumber label="Costs you most" value={worst?.amount ?? null} vs={{ change: worst ? `▲ ${worst.pct}` : "", tone: "down", against: worst?.name ?? "Nothing went up" }} />
+        <BigNumber label="Saves you most" value={best?.amount ?? null} vs={{ change: best ? `▼ ${best.pct}` : "", tone: "up", against: best?.name ?? "Nothing went down" }} />
+        <BigNumber label="Case size changed" value={String(h.packs.n)} vs={{ change: "", tone: "flat", against: `of ${h.packs.of} items` }} />
       </BigNumbers>
     </Card>
   )
 }
 
 export function PriceRows({ m }: { m: PriceMovers }) {
-  const top = Math.max(1, ...m.allRows.map((r) => dollarsIn(cellText(r.cells.costs)) ?? 0))
-  const rows = m.allRows.map<FoodRow>((r) => {
-    const name = cellText(r.cells.ingredient)
-    const costs = cellText(r.cells.costs)
-    const move = cellText(r.cells.move)
-    const volume = cellText(r.cells.volume)
-    const recipes = cellText(r.cells.recipes)
-    // money() brackets a negative: this move saves.
-    const saves = costs.startsWith("(")
-    const packs = typeof r.cells.ingredient === "object"
-    const amount = costs.replace(/[()]/g, "")
-    return {
-      key: r.key,
-      href: r.href,
-      invoiceName: name,
-      name: plainName(name),
-      detail: [
-        `${volume} in 30 days`,
-        recipes === "none" ? "in no recipe" : `${recipes} ${recipes === "1" ? "recipe" : "recipes"}`,
-        ...(packs ? ["pack size varies"] : []),
-      ].join(" · "),
-      middle: (
-        <span className="pm">
-          <span className="pm__was">
-            {cellText(r.cells.median)} <span aria-hidden="true">→</span>
-            <span className="sr-only">to</span> <b>{cellText(r.cells.latest)}</b>
-          </span>
-          <span className="pm__trk" aria-hidden="true">
-            <i data-tone={saves ? "down" : "up"} style={{ width: `${(100 * (dollarsIn(costs) ?? 0)) / top}%` }} />
-          </span>
+  const top = Math.max(1, ...m.rows.map((r) => r.dollars))
+  const rows = m.rows.map<FoodRow>((r) => ({
+    key: r.key,
+    href: r.href,
+    invoiceName: r.invoiceName,
+    name: r.name,
+    detail: `${r.bought} in 30 days · ${r.recipes}${r.packVaries ? " · case size changed" : ""}`,
+    middle: (
+      <span className="pm">
+        <span className="pm__was">{`${r.change} · ${r.pct}`}</span>
+        <span className="pm__trk" aria-hidden="true">
+          <i data-tone={r.up ? "up" : "down"} style={{ width: `${(100 * r.dollars) / top}%` }} />
         </span>
-      ),
-      amount: amount === "$0" ? amount : `${saves ? "−" : "+"}${amount}`,
-      note: move.startsWith("-") ? `▼ ${move.slice(1)}` : `▲ ${move}`,
-      tone: saves ? "down" : "up",
-    }
-  })
+      </span>
+    ),
+    amount: r.amount,
+    note: r.amountNote,
+    tone: r.up ? "up" : "down",
+  }))
   return <FoodRows rows={rows} label="Price moves, by what they cost you" />
 }

@@ -20,7 +20,7 @@
  *    into a margin of `0/0`; the adapter returns an em dash and the table has
  *    to print it rather than "NaN%" or "0%".
  *  - **The not-costed cell.** It is a warning, not a figure, and the prototype
- *    paints it `var(--bad)` — a reader must not read "not costed" as money.
+ *    paints it `var(--bad)` — a reader must not read "no food cost" as money.
  *  - **Tax, which is stated and never subtracted.** Prototype line 6600
  *    records this bug being repaired once already. Every `.mathline` IS summed
  *    into the figure below it, so the tax figure must appear ONLY in the prose.
@@ -88,19 +88,19 @@ const HEAD = { title: "Order #4821", sub: "DoorDash · Aug 21, 9:32pm · 3 items
 const STRIP = [
   { label: "Ticket", value: "$36.65", delta: "DoorDash prices" },
   {
-    label: "Commission",
+    label: "App fee",
     value: "−$9.16",
     delta: "25% of ticket",
     deltaTone: "is-down" as const,
   },
-  { label: "You keep", value: "$27.49", delta: "75% of ticket" },
+  { label: "After app fees", value: "$27.49", delta: "75% of ticket" },
   {
     label: "Food cost",
     value: "−$8.10",
     delta: "1 line not costed",
     deltaTone: "is-down" as const,
   },
-  { label: "Contribution", value: "$19.39", delta: "71% of what you keep" },
+  { label: "Left after fees and food", value: "$19.39", delta: "71% of what you keep" },
 ]
 
 /**
@@ -140,7 +140,7 @@ const ITEMS: OrderItems = {
       qty: "1",
       price: "$0.00",
       keep: "$0.00",
-      cost: "not costed",
+      cost: "no food cost",
       margin: "—",
       uncosted: true,
     },
@@ -175,12 +175,12 @@ const ITEMS: OrderItems = {
 const KEEP: OrderKeep = {
   rows: [
     { key: "ticket", label: "Ticket, as charged on DoorDash", value: "$36.65" },
-    { key: "commission", label: "− commission 25%", op: true, value: "−$9.16" },
-    { key: "net", label: "Net to you", strong: true, rule: true, value: "$27.49" },
+    { key: "commission", label: "− app fee 25%", op: true, value: "−$9.16" },
+    { key: "net", label: "After app fees", strong: true, rule: true, value: "$27.49" },
     { key: "food", label: "− food cost", op: true, noBorder: true, value: "−$8.10" },
     {
       key: "contribution",
-      label: "Contribution",
+      label: "Left after fees and food",
       strong: true,
       noBorder: true,
       value: "$19.39",
@@ -335,11 +335,11 @@ describe("Counter one order — the desk", () => {
     ])
     expect(Array.from(split.querySelectorAll("h3")).map((h) => h.textContent)).toEqual([
       "Items",
-      "What you keep",
+      "What is left",
     ])
     expect(Array.from(tri.querySelectorAll("h3")).map((h) => h.textContent)).toEqual([
       "Timeline",
-      "Platform",
+      "Where it came from",
       "Needs you",
     ])
   })
@@ -375,9 +375,9 @@ describe("Counter one order — the desk", () => {
       "Item",
       "Qty",
       "DoorDash price",
-      "After commission",
+      "After app fees",
       "Food cost",
-      "Margin",
+      "Left after food",
     ])
   })
 
@@ -394,7 +394,7 @@ describe("Counter one order — the desk", () => {
     const { container } = renderDesk()
     const pickle = itemRows(main(container))[2]
     const cell = pickle.querySelectorAll("td")[4]
-    expect(cell.textContent).toBe("not costed")
+    expect(cell.textContent).toBe("no food cost")
     const marked = cell.querySelector("span")
     expect(marked).not.toBeNull()
     expect(marked?.getAttribute("style")).toContain("var(--bad)")
@@ -465,10 +465,10 @@ describe("Counter one order — the desk", () => {
     const lines = Array.from(container.querySelectorAll(".mathline")).map((l) => l.textContent)
     expect(lines).toEqual([
       "Ticket, as charged on DoorDash$36.65",
-      "− commission 25%−$9.16",
-      "Net to you$27.49",
+      "− app fee 25%−$9.16",
+      "After app fees$27.49",
       "− food cost−$8.10",
-      "Contribution$19.39",
+      "Left after fees and food$19.39",
     ])
     // Every `.mathline` IS summed into the figure below it, so a tax row would
     // be an operation drawn and then not applied — the exact bug prototype
@@ -481,11 +481,10 @@ describe("Counter one order — the desk", () => {
 
   /* ── The three small sections ──────────────────────────────────────── */
 
-  it("metas Timeline `from the POS`, Platform with the channel, Needs you with the count", () => {
+  it("metas the platform with the channel, Needs you with the count", () => {
     const { container } = renderDesk()
     const tri = container.querySelector(".tri") as HTMLElement
     expect(Array.from(tri.querySelectorAll(".sec__head .k")).map((k) => k.textContent)).toEqual([
-      "from the POS",
       "DoorDash",
       "1",
     ])
@@ -497,7 +496,7 @@ describe("Counter one order — the desk", () => {
     expect(tri.querySelector(".queue")).toBeNull()
     expect(Array.from(tri.querySelectorAll("h3")).map((h) => h.textContent)).toEqual([
       "Timeline",
-      "Platform",
+      "Where it came from",
       "Needs you",
     ])
     expect(tri.querySelector(".empty")).not.toBeNull()

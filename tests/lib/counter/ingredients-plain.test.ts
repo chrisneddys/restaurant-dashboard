@@ -84,7 +84,7 @@ describe("ingredients made plain", () => {
   it("compares the last 30 days with the 30 before", () => {
     const p = ingredientsPlainOf(input())
     expect(p.big.value).toBe("$1,100")
-    expect(p.big.vs).toEqual({ change: "▲ 10%", tone: "flat", against: "vs the 30 days before ($1,000)" })
+    expect(p.big.vs).toEqual({ change: "▲ 10%", tone: "flat", against: "against the 30 days before ($1,000)" })
   })
 
   it("labels a missing comparison rather than printing one against $0", () => {

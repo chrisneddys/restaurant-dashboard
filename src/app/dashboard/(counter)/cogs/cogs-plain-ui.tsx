@@ -23,7 +23,7 @@ import type { CogsPlain, CogsPlainMoveRow } from "@/lib/counter/cogs-plain"
  */
 const COLUMNS: RowsColumn<CogsPlainMoveRow>[] = [
   { key: "name", label: "Ingredient", slot: "title", render: (r) => r.name },
-  { key: "prices", label: "Price per recipe unit", slot: "detail", render: (r) => r.prices },
+  { key: "prices", label: "Price", slot: "detail", render: (r) => r.prices },
   { key: "change", label: "Change", slot: "amount", align: "end", render: (r) => r.change },
 ]
 

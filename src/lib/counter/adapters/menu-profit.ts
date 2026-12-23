@@ -10,6 +10,8 @@ import { startOfDayUTC } from "@/lib/date-utils"
 import { savedRangeRead, type SavedSpan } from "@/lib/counter/adapters/saved-range-read"
 import { buildProfitPlain, type ProfitPlain } from "@/lib/counter/menu-profit-plain"
 import { count, money, pct } from "@/lib/counter/format"
+import { keepsCell } from "@/lib/counter/menu-plain"
+import { MENU_GROUP, SALES } from "@/lib/counter/words"
 import { dayCount, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import { getScopedStores } from "@/lib/account-stores"
 import {
@@ -179,14 +181,6 @@ const GROUP_NAMES = 3
  */
 const LABEL_CHARS = 9
 
-/** The prototype's own quadrant words, in the order its legend writes them. */
-const QUADRANT_WORD: Record<MenuEngineeringRow["quadrant"], string> = {
-  STAR: "Star",
-  PLOWHORSE: "Plowhorse",
-  PUZZLE: "Puzzle",
-  DOG: "Dog",
-}
-
 /** The order `P.menu.phone()` lists the groups in. */
 const QUADRANT_ORDER: MenuEngineeringRow["quadrant"][] = [
   "STAR",
@@ -208,29 +202,24 @@ function headlineOf(
   const margin = data.menu.marginPct
 
   const marginCell: FigureProps = {
-    label: "Blended margin",
-    value: margin === null ? "—" : pct(margin, { scaled: true }),
-    // The denominator, in the cell. The COGS page divides the same cost by the
-    // statement's Total Sales and gets a different answer; both are right and
-    // neither may go unnamed.
-    delta: "of menu revenue, after discounts",
+    ...keepsCell(margin, "after food and deals"),
     deltaTone: "is-flat",
   }
   const coverageCell: FigureProps = {
-    label: "Costed coverage",
+    label: "Sales with a recipe",
     value: pct(data.coverage.coveragePct, { scaled: true }),
-    delta: "of revenue the classifier saw",
+    delta: "of menu sales have a recipe behind them",
     deltaTone: "is-flat",
   }
 
   return {
     cells: [
       {
-        label: "Revenue",
+        label: SALES,
         value: money(totalSales),
         // The statement's, not the menu's — the prototype asks for exactly
         // this and names the reason itself.
-        delta: "Net sales, as the P&L reads it",
+        delta: "after deals, before app fees",
         deltaTone: "is-flat",
       },
       {
@@ -238,7 +227,7 @@ function headlineOf(
         value: money(foodCost),
         delta:
           totalSales > 0
-            ? `${pct((foodCost / totalSales) * 100, { scaled: true })} of net sales`
+            ? `${pct((foodCost / totalSales) * 100, { scaled: true })} of sales`
             : "no sales in range",
         deltaTone: "is-flat",
       },
@@ -263,9 +252,9 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
       quadrant: r.quadrant,
       detail: [
         `${count(r.soldQty)} sold`,
-        `${pct(r.marginPct as number, { scaled: true })} margin`,
-        `${money(r.totalContribution)} contribution`,
-        QUADRANT_WORD[r.quadrant],
+        `${pct(r.marginPct as number, { scaled: true })} kept`,
+        `${money(r.totalContribution)} kept in all`,
+        MENU_GROUP[r.quadrant],
       ],
     }))
 
@@ -274,13 +263,11 @@ function matrixOf(data: MenuEngineeringData, days: number): MatrixSection {
     phoneRows: groupRowsOf(data),
     medianUnits: data.medianVelocity,
     medianMargin: data.medianUnitMargin,
-    axisLabel: `Units sold, ${count(days)} days →`,
-    meta: `${count(points.length)} items · hover a dot`,
+    axisLabel: `Sold in ${count(days)} days →`,
+    meta: `${count(points.length)} dishes`,
     note:
-      `The splits are the MEDIANS of what actually sold — ${count(Math.round(data.medianVelocity))} ` +
-      `units and ${pct(data.medianUnitMargin, { scaled: true })} margin — not a fixed middle, ` +
-      `because the medians are what define the four quadrants. Both axes scale to this menu's own ` +
-      `range, so one runaway seller cannot flatten every other dot against the left edge.`,
+      `The lines are the middle of your menu: ${count(Math.round(data.medianVelocity))} sold and ` +
+      `${pct(data.medianUnitMargin, { scaled: true })} kept. A dish above or below them lands in one of the four groups.`,
   }
 }
 
@@ -300,10 +287,10 @@ function groupRowsOf(data: MenuEngineeringData): MListRow[] {
     const rest = rows.length - named.length
     return {
       key: q,
-      title: `${QUADRANT_WORD[q]}s`,
+      title: MENU_GROUP[q],
       detail:
         rows.length === 0
-          ? "none in this window"
+          ? "none"
           : named.join(", ") + (rest > 0 ? ` +${count(rest)} more` : ""),
       value: count(rows.length),
     }
@@ -345,18 +332,17 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `dog-${worstDog.itemName}`,
       tone: "bad",
       lead: pct(worstDog.marginPct as number, { scaled: true }),
-      title: `${worstDog.itemName} sells and does not pay`,
+      title: `${worstDog.itemName} sells little and keeps little`,
       body:
-        `${count(worstDog.soldQty)} sold at ${pct(worstDog.marginPct as number, { scaled: true })}, ` +
-        `below the median margin on a menu where it is also below median volume. ` +
-        `It contributed ${money(worstDog.totalContribution)} across the window.`,
+        `${count(worstDog.soldQty)} sold, and it kept ${money(worstDog.totalContribution)} in all. ` +
+        `Most of the menu sells more and keeps more.`,
       act: "See the recipe",
       href: "/dashboard/recipes",
     })
     phoneRows.push({
       key: `dog-${worstDog.itemName}`,
       title: worstDog.itemName,
-      detail: `${count(worstDog.soldQty)} sold · does not pay`,
+      detail: `${count(worstDog.soldQty)} sold · keeps little`,
       value: pct(worstDog.marginPct as number, { scaled: true }),
       noteTone: "down",
     })
@@ -367,17 +353,16 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `puzzle-${bestPuzzle.itemName}`,
       tone: "good",
       lead: pct(bestPuzzle.marginPct as number, { scaled: true }),
-      title: `${bestPuzzle.itemName} earns well and nobody orders it`,
+      title: `${bestPuzzle.itemName} keeps a lot, but few people order it`,
       body:
-        `The highest margin among items selling below the median — ` +
-        `${count(bestPuzzle.soldQty)} sold. A puzzle is a menu placement problem, not a recipe one.`,
-      act: "Open the catalog",
+        `${count(bestPuzzle.soldQty)} sold. Try a better spot on the menu before you change the recipe.`,
+      act: "Open menu items",
       href: "/dashboard/menu/catalog",
     })
     phoneRows.push({
       key: `puzzle-${bestPuzzle.itemName}`,
       title: bestPuzzle.itemName,
-      detail: `${count(bestPuzzle.soldQty)} sold · earns well`,
+      detail: `${count(bestPuzzle.soldQty)} sold · keeps a lot`,
       value: pct(bestPuzzle.marginPct as number, { scaled: true }),
       noteTone: "up",
     })
@@ -388,18 +373,17 @@ function opportunitiesOf(data: MenuEngineeringData): OpportunitySection {
       key: `plow-${thinPlowhorse.itemName}`,
       tone: "warn",
       lead: count(thinPlowhorse.soldQty),
-      title: `${thinPlowhorse.itemName} is the thinnest of the volume sellers`,
+      title: `${thinPlowhorse.itemName} sells a lot but keeps the least`,
       body:
-        `${count(thinPlowhorse.soldQty)} sold at ` +
-        `${pct(thinPlowhorse.marginPct as number, { scaled: true })}, the lowest margin above ` +
-        `median volume. A point recovered here is worth more than a point anywhere else on the menu.`,
+        `${count(thinPlowhorse.soldQty)} sold, and you keep ` +
+        `${pct(thinPlowhorse.marginPct as number, { scaled: true })}. A small price rise here is worth more than anywhere else on the menu.`,
       act: "See the recipe",
       href: "/dashboard/recipes",
     })
     phoneRows.push({
       key: `plow-${thinPlowhorse.itemName}`,
       title: thinPlowhorse.itemName,
-      detail: `${count(thinPlowhorse.soldQty)} sold · thinnest seller`,
+      detail: `${count(thinPlowhorse.soldQty)} sold · keeps the least`,
       value: pct(thinPlowhorse.marginPct as number, { scaled: true }),
       noteTone: "down",
     })
@@ -425,9 +409,9 @@ function coverageOf(data: MenuEngineeringData): CoverageSection {
     // actually wants, and it is lower.
     headline: pct(share(firm), { scaled: true }),
     bars: [
-      { label: `Fully costed`, value: money(firm), share: share(firm), tone: "mx-2" },
+      { label: "Every price known", value: money(firm), share: share(firm), tone: "mx-2" },
       {
-        label: `Partly costed`,
+        label: "A price is missing",
         value: money(c.partialCostRevenue),
         share: share(c.partialCostRevenue),
         tone: "gp-2",
@@ -440,37 +424,26 @@ function coverageOf(data: MenuEngineeringData): CoverageSection {
         // directly beside a meta line reading "99.8% mapped" — the section
         // contradicting itself. What the two share is that neither carries any
         // cost, which is what the callout already calls them.
-        label: `Not costed at all`,
+        label: "No food cost",
         value: money(c.unmappedRevenue + c.missingCostRevenue),
         share: share(c.unmappedRevenue + c.missingCostRevenue),
         tone: "gp-1",
       },
     ],
     callout:
-      `${money(c.partialCostRevenue)} of revenue sits on recipes that walked but did not price ` +
-      `every line, so those margins are OPTIMISTIC by whatever the missing lines cost. That is ` +
-      `${pct(share(c.partialCostRevenue), { scaled: true })} of the menu, against ` +
-      `${money(c.unmappedRevenue + c.missingCostRevenue)} that carries no cost at all — ` +
-      `of which ${money(c.unmappedRevenue)} is genuinely unmapped, the gap the header ` +
-      `figure measures and the small one here.`,
-    // The prototype's two, aimed at this section's subject rather than its
-    // own: its primary is "Map the six", because unmapped items are its gap.
-    // Ours is the partial-cost one, and a recipe with an unpriced line is
-    // fixed in the same place — but the two buttons cannot name a count the
-    // way the prototype's does, because `MenuEngineeringCoverage` publishes
-    // four revenue figures and no item counts.
+      `${money(c.partialCostRevenue)} of sales, ${pct(share(c.partialCostRevenue), { scaled: true })} of the menu, has a recipe ` +
+      `but a price is missing, so you really keep less than it says. ` +
+      `${money(c.unmappedRevenue + c.missingCostRevenue)} has no food cost at all, and ${money(c.unmappedRevenue)} of that has no recipe.`,
     actions: [
-      { label: "Price the missing lines", href: "/dashboard/recipes", primary: true },
-      { label: "See which items", href: "/dashboard/menu/catalog" },
+      { label: "Add the missing prices", href: "/dashboard/recipes", primary: true },
+      { label: "See which dishes", href: "/dashboard/menu/catalog" },
     ],
-    meta: `${pct(c.coveragePct, { scaled: true })} mapped · the gap is elsewhere`,
+    meta: `${pct(c.coveragePct, { scaled: true })} of sales have a recipe`,
   }
 }
 
 const LEDGER_COLUMNS_NOTE =
-  "Each item's margin is its own cost over its own revenue, so these rows do not sum to the " +
-  "blended figure above and are not meant to. Contribution is what the item put in across the " +
-  "window, which is why a thin margin on a big seller can outrank a fat one nobody orders."
+  "Kept in all is what the dish left after food over these days, so a big seller that keeps little can still top the list."
 
 function ledgerOf(data: MenuEngineeringData): LedgerSection {
   const ranked = [...data.rows].sort((a, b) => b.totalContribution - a.totalContribution)
@@ -481,7 +454,7 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
       key: `${r.itemName}::${r.category}`,
       cells: {
         item: r.itemName,
-        quadrant: QUADRANT_WORD[r.quadrant],
+        quadrant: MENU_GROUP[r.quadrant],
         sold: count(r.soldQty),
         margin: r.marginPct === null ? "—" : pct(r.marginPct, { scaled: true }),
         contribution: money(r.totalContribution),
@@ -490,7 +463,7 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
     phoneRows: shown.slice(0, PHONE_ROWS).map((r) => ({
       key: `${r.itemName}::${r.category}`,
       title: r.itemName,
-      detail: `${count(r.soldQty)} sold · ${QUADRANT_WORD[r.quadrant]}`,
+      detail: `${count(r.soldQty)} sold · ${MENU_GROUP[r.quadrant]}`,
       value: money(r.totalContribution),
       note: r.marginPct === null ? undefined : pct(r.marginPct, { scaled: true }),
     })),
@@ -505,7 +478,7 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
         fullLabels: top.map((r) => r.itemName),
         series: [
           {
-            name: "Contribution",
+            name: "Kept in all",
             color: "var(--ink)",
             data: top.map((r) => r.totalContribution),
           },
@@ -513,10 +486,10 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
         // No `fmt`: `Chart`'s default IS money, and passing a function
         // through a section would put a non-serialisable value on a promise
         // that crosses the RSC boundary.
-        alt: "Contribution by item",
+        alt: "Kept in all, by dish",
       } satisfies ChartSpec
     })(),
-    meta: `${count(shown.length)} of ${count(data.rows.length)} · by contribution`,
+    meta: `${count(shown.length)} of ${count(data.rows.length)} · most kept first`,
     note: LEDGER_COLUMNS_NOTE,
   }
 }

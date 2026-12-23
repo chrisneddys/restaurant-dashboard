@@ -380,16 +380,16 @@ export function commissionIsEstimated(t: CommissionTotals): boolean {
  * of orders", plus what could not be priced. One phrasing for every page.
  */
 export function commissionBasis(t: CommissionTotals): string {
-  if (t.orders === 0) return "no marketplace orders"
+  if (t.orders === 0) return "no app orders"
   const parts: string[] = []
   const estShare = t.ordersEstimated / t.orders
-  if (t.ordersEstimated === 0) parts.push("as recorded by the marketplaces")
+  if (t.ordersEstimated === 0) parts.push("real fees from the apps")
   else parts.push(`estimated for ${Math.round(estShare * 100)}% of orders`)
   if ((t.ordersFromSales ?? 0) > 0) {
-    parts.push(`${t.ordersFromSales} from daily sales, order detail missing`)
+    parts.push(`${t.ordersFromSales} worked out from daily sales, order details missing`)
   }
   if (t.unknownOrders > 0) {
-    parts.push(`${t.unknownOrders} order${t.unknownOrders === 1 ? "" : "s"} with no rate on file`)
+    parts.push(`${t.unknownOrders} order${t.unknownOrders === 1 ? "" : "s"} with no fee rate on file`)
   }
   return parts.join(" · ")
 }

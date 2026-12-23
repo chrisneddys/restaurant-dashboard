@@ -388,7 +388,7 @@ describe("the Menu hub, saved", () => {
     expect(prisma.otterItemMapping.findMany).toHaveBeenCalled()
     expect(batchRecipeCosts).toHaveBeenCalled()
     if (after.headline.status !== "ready") throw new Error("headline")
-    expect(after.headline.data.cells.find((c) => c.label === "Unmapped")!.value).toBe("1")
+    expect(after.headline.data.cells.find((c) => c.label === "Dishes with no recipe")!.value).toBe("1")
   })
 
   it("a scoped sync's day inside the span (the comparison window's included) loads again; another day does not", async () => {

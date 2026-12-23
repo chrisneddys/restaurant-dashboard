@@ -192,7 +192,7 @@ describe("buildBusinessBrief", () => {
     invExecute.mockResolvedValue([])
     const brief = await buildBusinessBrief({ ctx, now: NOW, stamp: "t", asOf: null })
     expect(brief.text).toContain("Hollywood: no invoices on record.")
-    expect(brief.text).toContain("- Vitco #N-a, Wed Dec 16, $952.71; mostly HOUSE SAUCE")
+    expect(brief.text).toContain("- Vitco #N-a, Wed Dec 16, $952.71; mostly House sauce")
     expect(brief.text).toContain("2 invoices are dated Wed Dec 16, together $1,536.21.")
     const filed = {
       verdict: "Glendale's latest invoices are two from today.", department: "Costs", scope: "Glendale",
@@ -248,7 +248,7 @@ describe("buildBusinessBrief", () => {
     expect(brief.text).toContain("Glendale: not counted yet")
     expect(brief.unavailable).toEqual(["crew schedule"])
     expect(brief.text).toContain("NOT IN THIS BRIEF (failed to load, needMore for these): crew schedule.")
-    expect(brief.facts.priceMovers.map((m) => m.name)).toEqual(["ground beef"])
+    expect(brief.facts.priceMovers.map((m) => m.name)).toEqual(["Ground beef"])
     expect(brief.facts.today).toMatchObject({ netSalesSoFar: 2100, priorSameTime: 2000 })
   })
 

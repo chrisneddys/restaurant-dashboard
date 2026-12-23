@@ -185,7 +185,7 @@ describe("matcher · the 40% rule", () => {
   it("asks a question when the line cannot be priced per unit", () => {
     const v = classifyCandidate({ readings: [], usual: 3.4, unit: "lb" })
     expect(v).toMatchObject({ status: "question", price: null })
-    expect(v.problem).toMatch(/a pound/)
+    expect(v.problem).toMatch(/a lb/)
   })
 })
 

@@ -1,6 +1,8 @@
 import { EMAIL } from "@/lib/email-colors"
 import { escapeEmailHtml as esc } from "@/lib/checks/email"
-import type { ShownMove } from "@/lib/counter/shown-unit"
+import { count, money, roughPct, unitCost } from "@/lib/counter/format"
+import { plainName } from "@/lib/counter/plain-names"
+import { priceChangeWords, type ShownMove } from "@/lib/counter/shown-unit"
 
 /**
  * The weekly price email ("Price watch", owner 2026-12-19): every Monday,
@@ -83,18 +85,12 @@ export function pickPriceWatch(moves: Iterable<ShownMove>): PriceWatch {
 // The words
 // ---------------------------------------------------------------------------
 
-const count = (n: number) => Math.round(n).toLocaleString("en-US")
-/** "$241", whole dollars. */
-export const dollars = (n: number) => `$${count(Math.abs(n))}`
-/** A price for one: cents need a third digit ("$0.346"), dollars do not ("$3.56"). */
-export function unitPrice(n: number): string {
-  return `$${n.toFixed(Math.abs(n) < 1 ? 3 : 2)}`
-}
-/** "+3.0%" / "−22%": one decimal under 10%, none above. */
-export function pctWords(move: number): string {
-  const p = Math.abs(move) * 100
-  return `${move < 0 ? "−" : "+"}${p < 10 ? p.toFixed(1) : p.toFixed(0)}%`
-}
+/** "$241", whole dollars, whichever way it went. */
+const dollars = (n: number) => money(Math.abs(n))
+/** "▲ 9%", as the Prices page prints it. */
+const moved = (m: WatchItem) => `${m.move < 0 ? "▼" : "▲"} ${roughPct(m.move)}`
+/** "$36 more a month" / "$412 less a month". */
+const monthly = (m: WatchItem) => `${dollars(m.impact30)} ${m.impact30 < 0 ? "less" : "more"} a month`
 const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
 const numberWord = (n: number) => NUMBER_WORDS[n] ?? count(n)
 
@@ -110,17 +106,17 @@ export function headlineWords(w: PriceWatch): string {
 /** The sentence under the headline: the net dollars a month across every price that moved. */
 export function netWords(w: PriceWatch): string {
   const net = [...w.up, ...w.down].reduce((sum, m) => sum + m.impact30, 0)
-  const lead = "This is your latest invoice price for each item against what you usually pay for it."
+  const lead = "This is the latest price on your invoices for each item, against what you usually pay."
   if (w.up.length === 0 && w.down.length === 0) return `${lead} Nothing moved ${count(MIN_MOVE * 100)}% or more.`
-  if (Math.abs(net) < 1) return `${lead} Net, it comes out even.`
-  return `${lead} Net, you are paying about ${dollars(net)} ${net > 0 ? "more" : "less"} a month.`
+  if (Math.abs(net) < 1) return `${lead} Together, it comes out even.`
+  return `${lead} Together, you are paying about ${dollars(net)} ${net > 0 ? "more" : "less"} a month.`
 }
 
-const moveLine = (m: WatchItem) => `${unitPrice(m.baseline)} → ${unitPrice(m.latest)} per ${m.recipeUnit}`
+const moveLine = (m: WatchItem) => priceChangeWords(m.baseline, m.latest, m.recipeUnit)
 
 /** What to say on the call, from the item's own figures. */
 export function whatToSay(m: WatchItem): string {
-  return `"We bought ${m.boughtText} of ${m.name} in the last 30 days. It went from ${unitPrice(m.baseline)} to ${unitPrice(m.latest)} per ${m.recipeUnit}, about ${dollars(m.impact30)} more a month. Can you hold us at ${unitPrice(m.baseline)}?"`
+  return `"We bought ${m.boughtText} of ${plainName(m.name)} in the last 30 days. The price went from ${moveLine(m)}, about ${dollars(m.impact30)} more a month. Can you hold us at ${unitCost(m.baseline)}?"`
 }
 
 /** "Sysco · ROLL POTATO 3.5": who it comes from and what they call it, when the newest invoice line is known. */
@@ -168,13 +164,13 @@ function boxHtml(title: string, inner: string): string {
 function cardHtml(m: WatchItem): string {
   const from = sourceWords(m) ? `<div style="font-size:12px;color:${EMAIL.ink2};margin-top:2px">${esc(sourceWords(m))}</div>` : ""
   const found = m.research
-    ? boxHtml("Listed elsewhere", `${esc(m.research.seller)} lists it at ${esc(m.research.price)}. <a href="${esc(m.research.url)}" style="color:${EMAIL.ink};font-weight:bold">See the listing</a> and check the pack matches before you call.`)
+    ? boxHtml("Listed elsewhere", `${esc(m.research.seller)} lists it at ${esc(m.research.price)}. <a href="${esc(m.research.url)}" style="color:${EMAIL.ink};font-weight:bold">See the listing</a> and check the case size matches before you call.`)
     : ""
   return `<tr><td style="padding:0 20px 12px;background:${WHITE}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;border:1px solid ${EMAIL.line};border-left:5px solid ${EMAIL.bad};border-radius:10px;background:${WHITE}"><tr><td style="padding:12px 14px;background:${WHITE};font-family:${FONT};color:${EMAIL.ink}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="font-family:${FONT};font-size:17px;font-weight:bold;color:${EMAIL.ink}">${esc(m.name)}</td>
-<td align="right" style="font-family:${FONT};font-size:17px;font-weight:bold;color:${EMAIL.bad};white-space:nowrap">${esc(pctWords(m.move))}</td>
+<td style="font-family:${FONT};font-size:17px;font-weight:bold;color:${EMAIL.ink}">${esc(plainName(m.name))}</td>
+<td align="right" style="font-family:${FONT};font-size:17px;font-weight:bold;color:${EMAIL.bad};white-space:nowrap">${esc(moved(m))}</td>
 </tr></table>
 ${from}<div style="font-size:13px;color:${EMAIL.ink2};margin-top:2px">${esc(moveLine(m))} · about <b style="color:${EMAIL.ink}">${esc(dollars(m.impact30))} more a month</b></div>
 ${boxHtml("What to say", esc(whatToSay(m)))}
@@ -186,9 +182,9 @@ ${found}
 function lineHtml(m: WatchItem, color: string): string {
   const cell = `padding:8px 0;border-bottom:1px solid ${EMAIL.line};font-family:${FONT};font-size:14px;background:${WHITE}`
   return `<tr>
-<td style="${cell};color:${EMAIL.ink}">${esc(m.name)}</td>
-<td align="right" style="${cell};color:${color};white-space:nowrap;padding-left:10px">${esc(pctWords(m.move))}</td>
-<td align="right" style="${cell};color:${EMAIL.ink};white-space:nowrap;padding-left:10px">${m.impact30 < 0 ? "−" : "+"}${esc(dollars(m.impact30))}/mo</td>
+<td style="${cell};color:${EMAIL.ink}">${esc(plainName(m.name))}</td>
+<td align="right" style="${cell};color:${color};white-space:nowrap;padding-left:10px">${esc(moved(m))}</td>
+<td align="right" style="${cell};color:${EMAIL.ink};white-space:nowrap;padding-left:10px">${esc(monthly(m))}</td>
 </tr>`
 }
 
@@ -197,7 +193,7 @@ function listHtml(items: WatchItem[], color: string, more: string | null): strin
   return `<tr><td style="padding:0 20px;background:${WHITE}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">${items.map((m) => lineHtml(m, color)).join("\n")}</table>${tail}</td></tr>`
 }
 
-const lineText = (m: WatchItem) => `- ${m.name}: ${pctWords(m.move)}, ${m.impact30 < 0 ? "−" : "+"}${dollars(m.impact30)}/mo`
+const lineText = (m: WatchItem) => `- ${plainName(m.name)}: ${moved(m)}, ${monthly(m)}`
 
 /** The weekly price email: subject, HTML and the plain-text alternative. Pure. */
 export function priceWatchEmail(input: PriceWatchEmailInput): PriceWatchEmail {
@@ -248,7 +244,7 @@ ${pricesUrl ? `<tr><td style="padding:18px 20px 4px;background:${WHITE}"><table 
     net,
     "",
     ...page.cards.flatMap((m) => [
-      `${m.name.toUpperCase()} ${pctWords(m.move)}`,
+      `${plainName(m.name).toUpperCase()} ${moved(m)}`,
       ...(sourceWords(m) ? [sourceWords(m)] : []),
       `${moveLine(m)} · about ${dollars(m.impact30)} more a month`,
       `What to say: ${whatToSay(m)}`,
@@ -267,6 +263,6 @@ ${pricesUrl ? `<tr><td style="padding:18px 20px 4px;background:${WHITE}"><table 
 }
 
 export const FOOTER =
-  `Every price is from your own invoices: the latest against the item's usual price over the last 120 days, at the last 30 days' volume. ` +
+  `Every price is from your own invoices: the latest one against what you usually paid over the last 120 days. The money is for a month, at what you bought in the last 30 days. ` +
   `A price shows here when it moved ${Math.round(MIN_MOVE * 100)}% or more and that is worth $${MIN_DOLLARS} a month or more. ` +
-  `"Listed elsewhere" is looked up on the web each week and left out when nothing comparable is found.`
+  `"Listed elsewhere" is looked up on the web each week, and left out when we find nothing to compare.`

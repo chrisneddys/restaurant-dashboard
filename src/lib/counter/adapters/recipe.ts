@@ -9,7 +9,10 @@ import {
 } from "@/lib/counter/adapters/recipe-reads"
 import { count, money, pct, titleCase, unitCost } from "@/lib/counter/format"
 import type { DisplayUnit } from "@/lib/counter/inventory-plain"
-import { priceSlash } from "@/lib/counter/shown-unit"
+import { priceWords, recipeUnitWords } from "@/lib/counter/shown-unit"
+import { plainName } from "@/lib/counter/plain-names"
+import { shortDay } from "@/lib/counter/when"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -149,7 +152,9 @@ export interface BuilderLine {
   kind: "ingredient" | "component"
   refId: string
   name: string
-  /** "Sysco · 3589484 · $0.33 / each · 6 days ago" — already written. */
+  /** The name on the bill. Photos are looked up by it. */
+  rawName: string
+  /** "Sysco · part 3589484 · $19.20 a sleeve · 6 days ago", already written. */
   sub: string
   quantity: number
   unit: string
@@ -161,6 +166,8 @@ export interface BuilderLine {
    * silently costs $0.00 forever.
    */
   unitOptions: string[]
+  /** `unitOptions` in words: "slices" for an item sold by the each. */
+  unitWords: Record<string, string>
   /** "$0.33", or "—" when the line could not be priced. */
   ext: string
   missing: boolean
@@ -173,12 +180,17 @@ export interface BuilderLine {
 export interface PantryOption {
   id: string
   name: string
-  /** "$4.39 / lb", or "no price". */
+  /** The name on the bill. Photos are looked up by it. */
+  rawName: string
+  /** The name on the bill, shown when another item reads the same. */
+  billName: string | null
+  /** "$4.39 a lb", or "no price". */
   price: string
   unit: string
   kind: "ingredient" | "component"
   /** The units a line drawing on this option may use. */
   unitOptions: string[]
+  unitWords: Record<string, string>
 }
 
 export interface RecipeCost {
@@ -234,7 +246,7 @@ export interface RecipePlain {
   big: { label: string; value: string; sub: string }
   vs: { change: string; tone: "up" | "down" | "flat"; against: string } | null
   /** Costliest line first. */
-  lines: Array<{ key: string; label: string; value: string; missing: boolean }>
+  lines: Array<{ key: string; photo: string; label: string; value: string; missing: boolean }>
   /** Lines past the ones shown, folded into one row. */
   rest: { n: number; value: string } | null
   total: string
@@ -312,7 +324,7 @@ export interface Loaded {
 }
 
 /**
- * A line's price in the unit the owner buys: "$1.64 / bottle". The amount
+ * A line's price in the unit the owner buys: "$1.64 a bottle". The amount
  * beside it stays in the recipe's own measure. A line costed in some other
  * unit than the ingredient's own is printed as costed.
  */
@@ -320,8 +332,16 @@ function linePrice(l: RecipeCostLine, d: Pick<Loaded, "costUnitOf" | "shownOf">)
   const cost = l.unitCost ?? 0
   const unit = (l.costUnit ?? "unit").toLowerCase()
   const shown = d.shownOf.get(l.refId)
-  return shown && unit === d.costUnitOf.get(l.refId)?.toLowerCase() ? priceSlash(cost, shown) : `${unitCost(cost)} / ${unit}`
+  return shown && unit === d.costUnitOf.get(l.refId)?.toLowerCase() ? priceWords(cost, shown) : per(cost, unit)
 }
+
+const per = (cost: number, unit: string) => `${unitCost(cost)} ${/^each$/i.test(unit) ? "each" : `a ${unit.toLowerCase()}`}`
+
+const nameOf = (l: Pick<RecipeCostLine, "kind" | "name">): string => (l.kind === "component" ? titleCase(l.name) : plainName(l.name))
+
+/** How the unit boxes say each unit: "slices", not "each". */
+const wordsFor = (name: string, units: string[]): Record<string, string> =>
+  Object.fromEntries(units.map((u) => [u, u === "dz" ? "dozen" : recipeUnitWords({ name, recipeUnit: u }).noun]))
 
 /**
  * Every read in one wave, each saved under the version it may be keyed on —
@@ -353,6 +373,8 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
   const { walked, canonicals, allRecipes, posItems, posSubItems, usedIn } = fold
   const reachable = new Set(fold.reachable)
   const componentCost = new Map(fold.componentCost)
+  const sameName = new Map<string, number>()
+  for (const c of canonicals) sameName.set(plainName(c.name), (sameName.get(plainName(c.name)) ?? 0) + 1)
 
   return {
     id: recipe.id,
@@ -398,30 +420,36 @@ async function loadRecipe(input: RecipeInput): Promise<Loaded | null> {
       const unit = c.recipeUnit ?? "each"
       return {
         id: c.id,
-        name: titleCase(c.name),
+        name: plainName(c.name),
+        rawName: c.name,
+        billName: (sameName.get(plainName(c.name)) ?? 0) > 1 ? c.name : null,
         price:
           c.costPerRecipeUnit === null
             ? "no price"
             : c.recipeUnit
-              ? priceSlash(c.costPerRecipeUnit, unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit }))
-              : `${unitCost(c.costPerRecipeUnit)} / unit`,
+              ? priceWords(c.costPerRecipeUnit, unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit }))
+              : `${unitCost(c.costPerRecipeUnit)} each`,
         unit,
         kind: "ingredient" as const,
         unitOptions: unitChoices(unit),
+        unitWords: wordsFor(c.name, unitChoices(unit)),
       }
     }),
     components: allRecipes
       .filter((r) => !reachable.has(r.id))
       .map((r) => {
         const subCost = componentCost.get(r.id)
-        const per = r.yieldUnit ?? PORTION_UNIT_LABEL
+        const unit = r.yieldUnit ?? PORTION_UNIT_LABEL
         return {
           id: r.id,
           name: r.itemName,
-          price: subCost !== undefined ? `${unitCost(subCost)} / ${per}` : "no cost",
-          unit: per,
+          rawName: r.itemName,
+          billName: null,
+          price: subCost !== undefined ? per(subCost, unit) : "no price",
+          unit,
           kind: "component" as const,
           unitOptions: r.yieldUnit ? unitChoices(r.yieldUnit) : [PORTION_UNIT_LABEL],
+          unitWords: {},
         }
       }),
     posNames: [
@@ -466,7 +494,7 @@ export function headOf(d: Loaded): RecipeHead {
     // The prototype's delta is "▲ $0.19 in 3 weeks". What matters more here is
     // whether the number was computed at all.
     delta: zero
-      ? "nothing was costed"
+      ? "no price to work it out from"
       : d.overrideApplied
         ? // `overrideApplied` covers two shapes: a recipe whose lines could
           // not all be priced, and a recipe with no lines at all — the ~19
@@ -474,20 +502,20 @@ export function headOf(d: Loaded): RecipeHead {
           // about the second contradicts `gapOf`'s "no lines" four inches
           // below it on the same screen. `hasLines` separates them.
           d.hasLines
-          ? "fallback used — a line is unpriced"
-          : "fallback used — no lines to cost"
+          ? "the cost you typed in, because an ingredient has no price"
+          : "the cost you typed in, because it has no ingredients"
         : d.partial
-          ? "at least — one line unpriced"
-          : `${count(d.lines.length)} ${d.lines.length === 1 ? "line" : "lines"}, all priced`,
+          ? "at least. An ingredient has no price"
+          : `${count(d.lines.length)} ${d.lines.length === 1 ? "ingredient" : "ingredients"}, all priced`,
     deltaTone: zero || d.partial ? "is-down" : "is-flat",
   }
   const marginCell: FigureProps = {
-    label: "Margin",
+    label: "Kept after food",
     value: margin === null ? "—" : pct(margin, { scaled: true }),
     delta:
       margin === null
-        ? `no costed sale in ${d.rangeLabel}`
-        : `on ${unitCost(d.price)} collected · ${unitCost(d.bookedPlate)} booked plate`,
+        ? `not sold with a cost in ${d.rangeLabel}`
+        : `sold for ${unitCost(d.price)}, cost ${unitCost(d.bookedPlate)} to make`,
     deltaTone: zero ? "is-down" : "is-flat",
   }
 
@@ -498,7 +526,7 @@ export function headOf(d: Loaded): RecipeHead {
     // answer and it is the difference between a sub-recipe line costing
     // cents and costing sixty dollars.
     sub:
-      `${d.category} · yields ${count(d.servingSize)} ` +
+      `${d.category} · makes ${count(d.servingSize)} ` +
       `${d.yieldUnit ?? (d.servingSize === 1 ? "portion" : "portions")} · ` +
       (d.isConfirmed ? "confirmed" : "not confirmed"),
     cells: [
@@ -506,14 +534,14 @@ export function headOf(d: Loaded): RecipeHead {
       {
         label: "Sells at",
         value: d.price === null ? "—" : unitCost(d.price),
-        delta: d.price === null ? "no observed price" : `collected per plate, ${d.rangeLabel}`,
+        delta: d.price === null ? "not sold" : `after discounts, ${d.rangeLabel}`,
         deltaTone: "is-flat",
       },
       marginCell,
       {
-        label: "Sold in range",
+        label: "Sold",
         value: count(d.soldQty),
-        delta: d.soldQty === 0 ? d.rangeLabel : `${money(d.revenue)} collected`,
+        delta: d.soldQty === 0 ? d.rangeLabel : `for ${money(d.revenue)}`,
         deltaTone: "is-flat",
       },
     ],
@@ -537,13 +565,13 @@ function whyMissing(l: RecipeCostLine): string | null {
     case "no-price":
       return "no price"
     case "unit-mismatch":
-      return `cannot measure ${l.unit} against ${l.costUnit ?? "its price"}`
+      return `priced by the ${l.costUnit ?? "unit"}, so ${l.unit} can't be worked out`
     case "yield-mismatch":
       return l.costUnit
         ? `this batch is measured in ${l.costUnit}`
         : "this recipe is counted in servings"
     case "unresolved":
-      return "nothing to cost"
+      return "nothing to price"
     default:
       return l.missingCost ? "no price" : null
   }
@@ -615,7 +643,7 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
       },
       {
         key: "foodCostOverride",
-        label: "Fallback batch cost",
+        label: "Cost to use when a price is missing",
         kind: "money",
         value: d.override === null ? "" : String(d.override),
         placeholder: "None",
@@ -627,9 +655,8 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
         // down before the first batch recipe is entered.
         hint:
           d.servingSize > 1 || d.yieldUnit
-            ? `Used when any line below cannot be priced. It is the cost of the ` +
-              `whole batch, so it is divided by the yield above.`
-            : "Used when any line below cannot be priced; complete recipes use their line total.",
+            ? `For the whole batch. Leave it empty to use only the prices we have.`
+            : "Leave it empty to use only the prices we have.",
       },
       {
         key: "notes",
@@ -645,10 +672,11 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
         key: `${l.kind}:${l.refId}:${i}`,
         kind: l.kind,
         refId: l.refId,
-        name: titleCase(l.name),
+        name: nameOf(l),
+        rawName: l.name,
         sub:
           l.kind === "component"
-            ? `sub-recipe · ${unitCost(l.unitCost)} / ${(l.costUnit ?? PORTION_UNIT_LABEL).toLowerCase()}` +
+            ? `sub-recipe · ${per(l.unitCost ?? 0, l.costUnit ?? PORTION_UNIT_LABEL)}` +
               // The unit on the line is not the unit it was costed in. The
               // sub-recipe yields portions, so `2 oz` was counted as two
               // servings — which is what this line has always cost, and is
@@ -667,7 +695,7 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
                 // ago" over a figure somebody entered by hand that has no
                 // invoice behind it at all. So a manual cost says so and
                 // drops the provenance it does not have.
-                l.costSource === "manual" ? "entered by hand" : (l.sourceVendor ?? null),
+                l.costSource === "manual" ? "typed in by hand" : l.sourceVendor ? normalizeVendorName(l.sourceVendor) : null,
                 l.costSource === "manual" ? null : l.sourceSku ? `part ${l.sourceSku}` : null,
                 l.unitCost === null
                   ? "no price"
@@ -685,6 +713,7 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
         quantity: l.quantity,
         unit: l.unit,
         unitOptions: unitFor(l),
+        unitWords: l.kind === "component" ? {} : wordsFor(l.name, unitFor(l)),
         ext: l.missingCost ? "—" : unitCost(l.lineCost),
         missing: l.missingCost,
         missingWhy: whyMissing(l),
@@ -694,10 +723,10 @@ export function builderOf(d: Loaded, today: Date): RecipeBuilder {
     notes: d.notes,
     meta:
       d.lines.length === 0
-        ? "no lines"
-        : `${count(d.lines.length)} ${d.lines.length === 1 ? "line" : "lines"}` +
+        ? "no ingredients yet"
+        : `${count(d.lines.length)} ${d.lines.length === 1 ? "ingredient" : "ingredients"}` +
           (d.lines.some((l) => l.kind === "component")
-            ? ` · ${count(d.lines.filter((l) => l.kind === "component").length)} sub-recipe`
+            ? `, ${count(d.lines.filter((l) => l.kind === "component").length)} of them another recipe`
             : ""),
     pantry: d.pantry,
     components: d.components,
@@ -742,7 +771,7 @@ export function costOf(d: Loaded): RecipeCost {
   const byCategory = new Map<string, number>()
   for (const l of priced) {
     const cat =
-      l.kind === "component" ? "Sub-recipes" : (d.categoryOf.get(l.refId) ?? "Uncategorised")
+      l.kind === "component" ? "Sub-recipes" : (d.categoryOf.get(l.refId) ?? "Other")
     byCategory.set(cat, (byCategory.get(cat) ?? 0) + l.lineCost / perServing)
   }
   const ordered = [...byCategory].sort((a, b) => b[1] - a[1])
@@ -777,11 +806,11 @@ export function costOf(d: Loaded): RecipeCost {
   const lines: MoneyLine[] = [
     { label: "Sells at", value: d.price === null ? "—" : unitCost(d.price) },
     {
-      label: plate.booked ? "Plate cost, booked" : "Plate cost, at today's prices",
+      label: plate.booked ? "What it cost when sold" : "What it costs at today's prices",
       value: `−${unitCost(plate.cost)}`,
     },
     {
-      label: "Gross margin",
+      label: "What you keep",
       value: d.price === null || !plate.booked ? "—" : unitCost(d.price - plate.cost),
       total: true,
     },
@@ -802,26 +831,18 @@ export function costOf(d: Loaded): RecipeCost {
     money: lines,
     foot:
       (margin === null
-        ? `No costed sale in ${d.rangeLabel}, so there is no margin to state.`
-        : `${pct(margin, { scaled: true })} margin · ${pct(100 - margin, { scaled: true })} food cost`) +
-      // A MANUAL PRICE HAS NO HISTORY, and the product does not say so
-      // anywhere. `getCanonicalIngredientCost` documents it — "we do not store
-      // manual price history" — and then every as-of recosting of a closed
-      // month reaches for the same hand-typed figure that is in force today.
-      // An invoiced line recosts to what the month actually paid; a typed one
-      // recosts to now, silently, and the month moves.
+        ? `It did not sell with a cost in ${d.rangeLabel}, so we can't say what it keeps.`
+        : `You keep ${pct(margin, { scaled: true })}, and ${pct(100 - margin, { scaled: true })} goes to food.`) +
+      // A typed price has no history, so an old month recosts at today's.
       (handTyped > 0
-        ? ` · ${count(handTyped)} of these ${handTyped === 1 ? "prices was" : "prices were"} ` +
-          `typed in rather than invoiced, and a typed price has no history — recosting a closed ` +
-          `month uses today's figure for ${handTyped === 1 ? "it" : "them"}.`
+        ? ` ${count(handTyped)} ${handTyped === 1 ? "price was" : "prices were"} typed in by hand, so past ` +
+          `months use today's figure for ${handTyped === 1 ? "it" : "them"}.`
         : ""),
     gap: gapOf(d, missing),
     // Stated on every recipe, priced or not — see the function's own comment.
     note:
-      `Packaging is not in this cost. Across the account ${money(d.packaging.spend)} of ` +
-      `containers, liners and gloves is bought and appears in no recipe. Whether that is a ` +
-      `deliberate exclusion or ${count(d.packaging.n)} missing lines is a decision nobody has ` +
-      `written down, and the Ingredients page reports the same figure as a gap.`,
+      `Packaging is not in this cost. You bought ${money(d.packaging.spend)} of containers, liners and ` +
+      `gloves that are in no recipe.`,
   }
 }
 
@@ -838,26 +859,19 @@ export function costOf(d: Loaded): RecipeCost {
 function gapOf(d: Loaded, missing: RecipeCostLine[]): RecipeCost["gap"] {
   if (d.emptyWalk && !d.hasLines) {
     return {
-      lead: "no lines",
-      body:
-        `Nothing was costed. This recipe has no ingredient lines at all, so the ` +
-        `${unitCost(d.totalCost)} above is its recipe-level override standing in for a cost ` +
-        `nobody computed — not a plate cost that happens to be low.`,
+      lead: "no ingredients",
+      body: `No ingredients yet, so we can't say what it keeps.` +
+        (d.totalCost > 0 ? ` We are using the ${unitCost(d.totalCost)} you typed in.` : ""),
     }
   }
 
   if (d.overrideApplied) {
-    const pricedCount = d.lines.length - missing.length
     return {
-      lead: "fallback in use",
+      lead: "using the cost you typed in",
       href: missing[0] ? `/dashboard/ingredients/${missing[0].refId}` : undefined,
       body:
-        `${count(pricedCount)} of ${count(d.lines.length)} lines produced a known minimum of ` +
-        `${unitCost(d.computedCost)} per serving. Because the recipe is incomplete, the higher ` +
-        `${unitCost(d.totalCost)} fallback is what goes into COGS — a fallback BELOW that ` +
-        `minimum would understate the plate, so the lines win when they are the larger. ` +
-        `Price the missing ${missing.length === 1 ? "line" : "lines"} and the complete line ` +
-        `total takes over.`,
+        `${count(missing.length)} of ${count(d.lines.length)} ingredients ${missing.length === 1 ? "has" : "have"} no price. ` +
+        `We are using the ${unitCost(d.totalCost)} you typed in. The others alone cost ${unitCost(d.computedCost)}.`,
     }
   }
 
@@ -868,9 +882,8 @@ function gapOf(d: Loaded, missing: RecipeCostLine[]): RecipeCost["gap"] {
     lead: `${count(missing.length)} of ${count(d.lines.length)}`,
     href: `/dashboard/ingredients/${missing[0].refId}`,
     body:
-      `${missing.map((l) => titleCase(l.name)).join(", ")} could not be priced — ` +
-      `${reasons.join("; ")}. So this plate costs AT LEAST ${unitCost(d.totalCost)} rather than ` +
-      `exactly, and the difference is understated food cost on every one of them.`,
+      `${missing.map(nameOf).join(", ")}: ${reasons.join(", ")}. ` +
+      `So one costs at least ${unitCost(d.totalCost)}, and the real cost is higher.`,
   }
 }
 
@@ -885,16 +898,13 @@ function sellsAsOf(d: Loaded): RecipeSellsAs {
     meta:
       d.posNames.length === 0
         ? "nothing linked"
-        : `${count(d.posNames.length)} POS ${d.posNames.length === 1 ? "name" : "names"}`,
+        : `${count(d.posNames.length)} ${d.posNames.length === 1 ? "name" : "names"} on the register`,
     note:
       d.posNames.length === 0
-        ? `No POS item maps to this recipe, so nothing it sells is costed against it — it ` +
-          `contributes to no food-cost line and shows no margin anywhere in the product.`
+        ? `Nothing on the register uses this recipe, so its food cost is not counted anywhere.`
         : d.posNames.length === 1
-          ? `One POS name maps here, so this recipe's lines are the only thing costing it.`
-          : `One recipe, ${count(d.posNames.length)} spellings on the menu. Every one of them ` +
-            `costs against these lines, so an error here is an error on all ` +
-            `${count(d.posNames.length)}.`,
+          ? `This is its name on the register.`
+          : `The register has ${count(d.posNames.length)} names for it. They all use this one recipe.`,
   }
 }
 
@@ -931,23 +941,16 @@ function trendOf(d: Loaded): RecipeTrend {
     },
     meta:
       usable.length === 0
-        ? "no costed day in the window"
+        ? "no full day yet"
         : `${count(usable.length)} of ${count(points.length)} days`,
     note:
       dropped === 0
-        ? `Every day in the window costed in full.`
-        : `${count(dropped)} ${dropped === 1 ? "day is" : "days are"} left as a gap rather than a ` +
-          `point: the cost walk flagged ${dropped === 1 ? "it" : "them"} as incomplete, and an ` +
-          `incomplete walk plots as a price spike that never happened.`,
+        ? `Every day had all its prices.`
+        : `${count(dropped)} ${dropped === 1 ? "day is" : "days are"} left blank because a price was missing.`,
   }
 }
 
-const D = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  })
+const D = shortDay
 
 /**
  * The recipe's name and category, and nothing else.
@@ -982,6 +985,12 @@ const PLAIN_LINES = 4
 
 const qty = (n: number) => `${Number(n.toFixed(2))}`
 
+/** "1 slice", "0.13 lb": two decimals, because a plate takes a little of most things. */
+function useWords(l: Pick<RecipeCostLine, "name" | "quantity" | "unit">): string {
+  const u = recipeUnitWords({ name: l.name, recipeUnit: l.unit })
+  return `${qty(l.quantity)} ${l.quantity === 1 ? u.one : u.noun}`
+}
+
 export function plainOf(d: Loaded): RecipePlain {
   const zero = d.emptyWalk && Math.abs(d.totalCost) < 0.005
   const margin = marginOf(d)
@@ -998,21 +1007,21 @@ export function plainOf(d: Loaded): RecipePlain {
   if (zero) {
     parts.push(
       d.hasLines
-        ? "One costs $0 today because no line on it has a price, so its food cost isn't counted."
-        : "One costs $0 today because it has no ingredient lines, so its food cost isn't counted.",
+        ? "One costs $0 today because none of its ingredients has a price, so its food cost isn't counted."
+        : "One costs $0 today because it has no ingredients yet, so its food cost isn't counted.",
     )
   } else {
     let s = `One costs ${missing.length > 0 && !d.overrideApplied ? "at least " : ""}${unitCost(d.totalCost)} today`
     if (d.price !== null && margin !== null) {
-      s += `. Over ${d.rangeLabel} it sold for ${unitCost(d.price)} and kept ${pct(margin, { scaled: true })} after the food cost booked then` +
-        (d.bookedPlate != null ? ` (${unitCost(d.bookedPlate)} a plate).` : ".")
+      s += `. Over ${d.rangeLabel} it sold for ${unitCost(d.price)} and you kept ${pct(margin, { scaled: true })} after food` +
+        (d.bookedPlate != null ? ` (it cost ${unitCost(d.bookedPlate)} to make then).` : ".")
     } else {
       s += d.soldQty === 0 ? `. It did not sell over ${d.rangeLabel}.` : "."
     }
     parts.push(s)
-    if (top && d.lines.length > 1) parts.push(`${titleCase(top.name)} is ${unitCost(top.lineCost)} of it.`)
+    if (top && d.lines.length > 1) parts.push(`${nameOf(top)} is ${unitCost(top.lineCost)} of it.`)
     if (missing.length > 0 && d.hasLines) {
-      parts.push(`${count(missing.length)} ${missing.length === 1 ? "line has" : "lines have"} no price yet.`)
+      parts.push(`${count(missing.length)} ${missing.length === 1 ? "ingredient has" : "ingredients have"} no price yet.`)
     }
   }
 
@@ -1027,7 +1036,7 @@ export function plainOf(d: Loaded): RecipePlain {
       change: flat ? "flat" : `${change > 0 ? "▲" : "▼"} ${unitCost(Math.abs(change))}`,
       // Cost going up is the bad direction.
       tone: flat ? "flat" : change > 0 ? "down" : "up",
-      against: `booked plate vs ${D(first.date)}`,
+      against: `since ${D(first.date)}`,
     }
   }
 
@@ -1035,8 +1044,8 @@ export function plainOf(d: Loaded): RecipePlain {
   const rest = ranked.slice(PLAIN_LINES)
   const statuses: RecipePlain["statuses"] = []
   if (zero) statuses.push({ tone: "bad", text: "Costs $0" })
-  else if (missing.length > 0) statuses.push({ tone: "bad", text: `${count(missing.length)} unpriced` })
-  else if (d.lines.length > 0) statuses.push({ tone: "good", text: "Every line priced" })
+  else if (missing.length > 0) statuses.push({ tone: "bad", text: `${count(missing.length)} without a price` })
+  else if (d.lines.length > 0) statuses.push({ tone: "good", text: "Every ingredient has a price" })
   statuses.push(d.isConfirmed ? { tone: "good", text: "Confirmed" } : { tone: "warn", text: "Not confirmed" })
 
   return {
@@ -1046,12 +1055,13 @@ export function plainOf(d: Loaded): RecipePlain {
     big: {
       label: "Cost per serving, today",
       value: zero ? "$0.00" : unitCost(d.totalCost),
-      sub: d.overrideApplied ? "a set figure stands in for unpriced lines" : `${count(d.lines.length)} ${d.lines.length === 1 ? "line" : "lines"}`,
+      sub: d.overrideApplied ? "the cost you typed in, because a price is missing" : `${count(d.lines.length)} ${d.lines.length === 1 ? "ingredient" : "ingredients"}`,
     },
     vs,
     lines: shown.map((l, i) => ({
       key: `${l.refId}-${i}`,
-      label: `${titleCase(l.name)} · ${qty(l.quantity)} ${l.unit}`,
+      photo: l.name,
+      label: `${nameOf(l)} · ${l.kind === "component" ? `${qty(l.quantity)} ${l.unit}` : useWords(l)}`,
       value: l.missingCost ? "no price" : unitCost(l.lineCost),
       missing: l.missingCost,
     })),

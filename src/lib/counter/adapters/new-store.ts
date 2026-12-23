@@ -1,6 +1,8 @@
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
-import { count, money, pct } from "@/lib/counter/format"
+import { shortStoreName } from "@/lib/checks/names"
+import { KEPT, STORE_COST, stageWord } from "@/lib/counter/words"
+import { count, money, pct, plural, pluralWord } from "@/lib/counter/format"
 import {
   classify,
   guardSection,
@@ -93,7 +95,7 @@ async function loadNewStore(input: NewStoreInput): Promise<NewStoreData> {
   return {
     stores: stores.map((s) => ({
       id: s.id,
-      name: s.name.replace(/^Chris N Eddys?\s*[-–]\s*/i, ""),
+      name: shortStoreName(s.name),
       stage: s.lifecycleStage,
       rent: s.fixedMonthlyRent,
       labor: s.fixedMonthlyLabor,
@@ -121,13 +123,13 @@ function formOf(d: NewStoreData): NewStoreForm {
   const preOpen = d.stores.filter((s) => s.stage === "pre_open").length
 
   return {
-    meta: "three fields, all the action reads",
+    meta: "three fields",
     lifecycleNote:
       // The create action reads no lifecycle field: every store starts pre-open and
       // the nightly model skips it until the stage is moved on.
-      `New stores start as "Pre-open", so forecasts skip them until you change the ` +
-      `stage in the store's settings. ${count(preOpen)} of ${count(d.stores.length)} ` +
-      `stores are pre-open now.`,
+      `A new store starts as "${stageWord("pre_open")}" and gets no forecast until you change the ` +
+      `stage in its file. ${count(preOpen)} of ${count(d.stores.length)} ` +
+      `stores ${pluralWord(preOpen, "is", "are")} not open yet.`,
   }
 }
 
@@ -141,46 +143,38 @@ function switchesOf(d: NewStoreData): NewStoreSwitches {
   const noRent = d.stores.filter((s) => s.rent === null)
 
   return {
-    meta: "so nothing is optional by accident",
+    meta: "what each one is for",
     items: [
       {
         key: "address",
         tone: "warn",
         lead: "A",
-        title: "The address turns on weather, once somebody geocodes it",
+        title: "The address turns on weather, once the store is on the map",
         body:
-          `Coordinates are what let the nightly model use temperature, and ` +
-          `${count(geocoded)} of ${count(d.stores.length)} stores have them — ` +
-          `${count(d.weatherRows)} weather rows are written against those. Creating a store ` +
-          `does NOT geocode it: that is scripts/geocode-stores.ts, run by hand, on no ` +
-          `schedule. So a new store's address sits inert until someone runs it. The events ` +
-          `half of the signal is dead for a separate reason — the provider has failed every ` +
-          `run since 10 August — which the model health page reports.`,
+          `${count(geocoded)} of ${plural(d.stores.length, "store")} ${pluralWord(geocoded, "is", "are")} on the map, ` +
+          `so the forecast knows ${pluralWord(geocoded, "its", "their")} weather. A new address is not placed ` +
+          `by itself: ask for it to be done after you create the store.`,
       },
       {
         key: "lifecycle",
         tone: "warn",
         lead: "B",
-        title: "The stage decides what the model does",
+        title: "The stage decides if there is a forecast",
         body:
-          `Pre-open skips training entirely, warming up borrows a trading store's shape, and ` +
-          `trading runs a native model. It is a stored column and every surface reads it ` +
-          `through one helper, so a store that has never served a customer cannot render as ` +
-          `healthy. It cannot be set here; it is set on the store file once the store opens.`,
+          `A store that is not open yet gets no forecast. One that just opened starts from your other ` +
+          `stores' pattern. An open store gets its own. Change it in the store's file when it opens.`,
       },
       {
         key: "money",
         tone: "bad",
         lead: "C",
-        title: "Rent and commissions decide whether the P&L is true",
+        title: `Rent and app fees decide if ${KEPT} is right`,
         body:
           noRent.length === 0
-            ? `Every store carries a rent, so no P&L on this account is flattered by a missing ` +
-              `fixed cost.`
+            ? `Every store has a rent on file.`
             : `${noRent.map((s) => s.name).join(" and ")} ` +
-              `${noRent.length === 1 ? "has" : "have"} no rent recorded. While they are not ` +
-              `trading that is correct; the day one opens it reads more profitable than it is, ` +
-              `and the error compounds every day after. Both live on the store file.`,
+              `${noRent.length === 1 ? "has" : "have"} no rent on file. From the day one opens, ${KEPT} ` +
+              `reads high until the rent is in. Rent and app fees are in the store's file.`,
       },
     ],
   }
@@ -201,17 +195,17 @@ function checklistOf(d: NewStoreData): NewStoreChecklist {
     ariaLabel: `Open ${s.name}'s store file`,
     cells: {
       store: s.name,
-      stage: s.stage === "ready" ? "Trading" : { v: "Pre-open", cls: "hot" },
+      stage: s.stage === "ready" ? stageWord(s.stage) : { v: stageWord(s.stage), cls: "hot" },
       rent: s.rent === null ? { v: "not set", cls: "hot" } : money(s.rent),
       labor:
         s.labor === null
           ? { v: "not set", cls: "hot" }
           : s.labor === 0
-            ? { v: "zero", cls: "hot" }
+            ? { v: "$0", cls: "hot" }
             : money(s.labor),
       cogs:
         s.cogsTarget === null ? { v: "not set", cls: "hot" } : pct(s.cogsTarget, { scaled: true }),
-      rates: s.ratesConfirmed ? "confirmed" : { v: "defaults", cls: "hot" },
+      rates: s.ratesConfirmed ? "confirmed" : { v: "standard", cls: "hot" },
       otter: s.otterLinked ? "linked" : { v: "none", cls: "hot" },
       harri: s.harriLinked ? "linked" : { v: "none", cls: "hot" },
     },
@@ -222,9 +216,9 @@ function checklistOf(d: NewStoreData): NewStoreChecklist {
   const unsetOf = (s: NewStoreData["stores"][number]) =>
     [
       s.rent === null ? "rent" : null,
-      s.labor === null ? "fixed labor" : null,
-      s.cogsTarget === null ? "COGS target" : null,
-      s.ratesConfirmed ? null : "commission rates",
+      s.labor === null ? STORE_COST.fixedPay.toLowerCase() : null,
+      s.cogsTarget === null ? "food cost target" : null,
+      s.ratesConfirmed ? null : "app fees",
       s.otterLinked ? null : "Otter",
       s.harriLinked ? null : "Harri",
     ].filter((x): x is string => x !== null)
@@ -240,20 +234,19 @@ function checklistOf(d: NewStoreData): NewStoreChecklist {
         detail: unset.length === 0 ? "everything on file" : unset.join(", "),
         value: unset.length === 0 ? "ready" : `${count(unset.length)} to set`,
         noteTone: (unset.length === 0 ? "up" : "down") as "up" | "down",
-        note: s.stage === "ready" ? "trading" : "pre-open",
+        note: stageWord(s.stage),
       }
     }),
-    meta: `${count(d.stores.length)} stores · measured, not a template`,
+    meta: `${count(d.stores.length)} stores`,
     note:
       // The zero-labor warning LEADS when it applies: a long note folds after
       // its first sentence, and this is the one line here that changes a P&L.
       (zeroLabor.length > 0
-        ? `${zeroLabor.map((s) => s.name).join(" and ")} has fixed labor saved as $0, and ` +
-          `the P&L uses that zero. `
+        ? `${zeroLabor.map((s) => s.name).join(" and ")} ${pluralWord(zeroLabor.length, "has", "have")} fixed pay set to $0. ` +
+          `If someone there is on salary, enter it. `
         : `Your stores, and what each one still needs. `) +
       // Nothing tells a default rate from one read off a contract, so they are marked, not flagged.
-      `Commission rates still at the default are marked so you can check them ` +
-      `against your contracts.`,
+      `App fees still at the standard rate are marked. Check them against your contracts.`,
   }
 }
 

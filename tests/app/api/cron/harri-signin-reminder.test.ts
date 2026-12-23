@@ -35,7 +35,7 @@ describe("POST /api/cron/harri/signin-reminder", () => {
     expect(body).toMatchObject({ sent: true, words: "Harri sign-in: 5 days left" })
     const mail = vi.mocked(sendEmail).mock.calls[0][0]
     expect(mail.to).toEqual(["owner@example.com"])
-    expect(mail.subject).toBe("Your Harri sign-in runs out in 5 days")
+    expect(mail.subject).toBe("Labor numbers stop updating in 5 days")
   })
 
   it("sends each account its own email", async () => {

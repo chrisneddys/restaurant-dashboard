@@ -7,7 +7,10 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import type { KvRow, Row } from "@/components/counter"
+import { shortStoreName } from "@/lib/checks/names"
+import { zoneWords } from "@/lib/counter/settings-words"
+import { roleWords, type PersonRole } from "@/lib/people/invites"
+import type { Row } from "@/components/counter"
 
 /**
  * Settings — `P.settings` (`docs/counter/counter-prototype.html`).
@@ -61,7 +64,7 @@ interface SettingsInput {
 interface Person {
   email: string
   name: string
-  role: string
+  role: PersonRole
   timezone: string
   ownedStores: string[]
   isYou: boolean
@@ -163,7 +166,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
     name: u.name,
     role: u.role,
     timezone: u.timezone,
-    ownedStores: stores.filter((s) => s.ownerId === u.id).map((s) => s.name),
+    ownedStores: stores.filter((s) => s.ownerId === u.id).map((s) => shortStoreName(s.name)),
     isYou: u.id === input.userId,
   }))
 
@@ -184,7 +187,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
   return {
     you: people.find((p) => p.isYou) ?? null,
     people,
-    storeNames: stores.filter((s) => s.isActive).map((s) => s.name),
+    storeNames: stores.filter((s) => s.isActive).map((s) => shortStoreName(s.name)),
     storeTimezoneHint: "America/Los_Angeles",
     now: new Date(now),
     notify: {
@@ -219,7 +222,7 @@ async function loadSettings(input: SettingsInput): Promise<SettingsData> {
 function ago(at: Date): string {
   const hours = Math.round((Date.now() - at.getTime()) / 3_600_000)
   if (hours < 1) return "just now"
-  if (hours < 48) return `${count(hours)}h ago`
+  if (hours < 48) return `${count(hours)} ${hours === 1 ? "hour" : "hours"} ago`
   return `${count(Math.round(hours / 24))} days ago`
 }
 
@@ -335,12 +338,9 @@ const HOUR_WORDS: Record<number, string> = {
 function clockWarningFor(userZone: string, storeZone: string, at: Date): string {
   const gap = clockGap(userZone, storeZone, at)
   return (
-    `Your clock is set to ${userZone} and every store is in ${storeZone}. ` +
-    `Nobody chose that store timezone; it was never changed from the starting setting` +
-    (gap === null
-      ? ", and the two zones keep the same offset today — but a date bucketed by " +
-        "your timezone is still being bucketed by the wrong one."
-      : `, and anything that buckets a date by your timezone puts you ${gap} your own restaurant.`)
+    `Your clock is set to ${zoneWords(userZone)} and every store is on ${zoneWords(storeZone)}` +
+    (gap === null ? ". " : `, so you are ${gap} your own stores. `) +
+    `Pick ${zoneWords(storeZone)} above to match them.`
   )
 }
 
@@ -357,7 +357,7 @@ function accountOf(d: SettingsData): SettingsAccount {
       {
         label: you?.name ?? "—",
         detail: you?.email ?? "no email on file",
-        value: you?.role ?? "—",
+        value: you ? roleWords(you.role) : "—",
       },
       {
         label: "Stores you can see",
@@ -399,29 +399,8 @@ function notificationsOf(d: SettingsData): SettingsNotifications {
     invoices: d.notify.invoices,
     weekly: d.notify.weekly,
     anomaly: d.notify.anomaly,
-    meta: "three that write",
-    /*
-     * WHAT THE OWNER NEEDS, not why the build went this way.
-     *
-     * This said: "The prototype offers a fourth — a daily digest at 7am — and
-     * nothing stores it. AlertPreference, the table built for per-store
-     * notification routing, holds 0 rows; what these three write is three
-     * booleans on your own user record. A toggle that saves nowhere is worse
-     * than one that is absent, so the digest is not drawn."
-     *
-     * Every clause of that is addressed to whoever built it. The reader has
-     * never seen the prototype, does not know what AlertPreference is, and is
-     * being handed a table name, a row count and a design principle — five
-     * lines of it, in mono, on a phone, under the standing rule that the
-     * mobile surface is a lean glance-and-do tool.
-     *
-     * Two facts survive that a reader can use: the scope of the three switches
-     * above, and that there is no digest. The rationale stays here, where the
-     * next person to wonder about the missing fourth toggle will look.
-     */
-    note:
-      `These three apply to the whole account rather than to one store. ` +
-      `There is no daily digest yet.`,
+    meta: "email",
+    note: "This is for you only. Everyone sets their own.",
   }
 }
 
@@ -474,14 +453,14 @@ function teamOf(d: SettingsData): SettingsTeam {
       cells: {
         person: p.name,
         email: p.email,
-        role: p.role,
+        role: roleWords(p.role),
         // Shown for everyone, not just the signed-in user: the owner's clock
         // is the one that is wrong, and it would otherwise be invisible to
         // the developer account that does the looking.
         timezone:
           p.timezone === d.storeTimezoneHint
-            ? p.timezone
-            : { v: p.timezone, cls: "hot" },
+            ? zoneWords(p.timezone)
+            : { v: zoneWords(p.timezone), cls: "hot" },
         stores:
           p.ownedStores.length === 0
             ? { v: "none", cls: "hot" }
@@ -489,89 +468,28 @@ function teamOf(d: SettingsData): SettingsTeam {
         you: p.isYou ? "you" : "—",
       },
     })),
-    meta: `${count(d.people.length)} accounts · ${count(d.invites.total)} invites on record`,
+    meta: `${count(d.people.length)} ${d.people.length === 1 ? "person" : "people"}`,
     note:
       (() => {
         const wrong = d.people.filter((p) => p.timezone !== d.storeTimezoneHint)
         return wrong.length === 0
           ? ""
           : `${wrong.map((p) => p.name).join(" and ")} ${wrong.length === 1 ? "is" : "are"} ` +
-            `set to ${wrong.map((p) => p.timezone).join(" and ")} while every store is in ` +
-            `${d.storeTimezoneHint}, the starting setting nobody changed. `
+            `set to ${wrong.map((p) => zoneWords(p.timezone)).join(" and ")} while every store is on ` +
+            `${zoneWords(d.storeTimezoneHint)}. `
       })() +
-      // The Role enum has no manager value and nothing issues invites.
-      `Only owner accounts exist for now, so there is no one to invite yet.`,
+      // `/dashboard/admin/people` is where invites are sent, developers only.
+      (d.you?.role === "DEVELOPER"
+        ? "Invite someone from People."
+        : "Your developer can invite someone from People."),
   }
-}
-
-export interface SettingsPreferences {
-  rows: KvRow[]
-  meta: string
-  note: string
-}
-
-function preferencesOf(d: SettingsData): SettingsPreferences {
-  return {
-    rows: [
-      { label: "Timezone", value: d.you?.timezone ?? "—" },
-      { label: "Week starts", value: "not stored" },
-      { label: "Currency", value: "not stored · USD throughout" },
-      { label: "Density", value: "not stored" },
-    ],
-    meta: "two of these are real",
-    note:
-      `Timezone is saved on your account and theme in this browser. Week start, ` +
-      `currency and density aren't saved settings yet.`,
-  }
-}
-
-/**
- * `P.settings`' "Brand" panel — the wordmark and the two identity colours.
- *
- * The prototype's copy claims the accent and signal are "taken from the
- * wordmark, so the interface and the sign over the door agree". NOTHING in
- * this project records that: `counter.css` documents what `--ct-accent` MEANS
- * (the proofmark — it marks state, not rest) and how its dark value was
- * solved, and says nowhere that it was sampled from a logo. So this says what
- * the two colours are FOR, which is checkable, rather than repeating a
- * provenance nobody wrote down.
- */
-export interface SettingsBrand {
-  swatches: Array<{ key: string; label: string; token: string; what: string }>
-  note: string
 }
 
 export interface SettingsSections {
-  brand: SectionData<SettingsBrand>
   account: SectionData<SettingsAccount>
   notifications: SectionData<SettingsNotifications>
   signins: SectionData<SettingsSignins>
-  preferences: SectionData<SettingsPreferences>
   team: SectionData<SettingsTeam>
-}
-
-/** Static: it describes the design system, not this account. */
-function brandOf(): SettingsBrand {
-  return {
-    swatches: [
-      {
-        key: "accent",
-        label: "Accent",
-        token: "accent",
-        what: "the proofmark — a hover, a selection, a flagged value",
-      },
-      {
-        key: "signal",
-        label: "Signal",
-        token: "signal",
-        what: "attention that is not an error",
-      },
-    ],
-    note:
-      "Both are `ct-` tokens in src/styles/counter.css and appear on the login " +
-      "screen and in the rail. The accent marks state rather than rest: if it is " +
-      "sitting on more than one element at rest on a screen, something is wrong.",
-  }
 }
 
 export function getSettingsSectionPromises(
@@ -585,11 +503,9 @@ export function getSettingsSectionPromises(
   const s = <T,>(f: (d: SettingsData) => T) =>
     guardSection(dataP.then((sd) => mapReady(sd, f)), "retrySettings")
   return {
-    brand: s(brandOf),
     account: s(accountOf),
     notifications: s(notificationsOf),
     signins: s(signinsOf),
-    preferences: s(preferencesOf),
     team: s(teamOf),
   }
 }

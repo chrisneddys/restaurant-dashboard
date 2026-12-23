@@ -1,7 +1,6 @@
 "use client"
 
 import { Answer, BigNumber, BigNumbers, Card, Freshness, Status, Statuses } from "@/components/counter/ui"
-import { plainName } from "@/lib/counter/plain-names"
 import type { UsageHeadline, UsageVariance } from "@/lib/counter/adapters/product-usage"
 import { FoodRows, cellText, dollarsIn, type FoodRow } from "../../ingredients/food-rows"
 
@@ -12,11 +11,6 @@ import { FoodRows, cellText, dollarsIn, type FoodRow } from "../../ingredients/f
  * formatted from the product-usage adapter; nothing is worked out here but
  * the length of a bar.
  */
-
-/** The adapter's ledger words, as an owner says them. */
-const plain = (s: string) => s.replace("theoretical to compare", "recipe cost to compare").replace(/theoretical/g, "what recipes say")
-
-const words = (delta: unknown) => (typeof delta === "string" ? plain(delta) : "")
 
 export function UsageHead({ h }: { h: UsageHeadline }) {
   const [recipes, bought, gap, waste] = h.cells
@@ -41,27 +35,20 @@ export function UsageHead({ h }: { h: UsageHeadline }) {
           <BigNumber
             label={over ? "Bought, not explained by recipes" : "Bought less than recipes say"}
             value={value}
-            vs={{ change: "", tone: "flat", against: words(gap.delta) }}
+            vs={{ change: "", tone: "flat", against: gap.delta ?? "" }}
           />
-          <BigNumber label="Recipes say you used" value={String(recipes.value)} vs={{ change: "", tone: "flat", against: "recipes × units sold" }} />
-          <BigNumber label="You bought" value={String(bought.value)} vs={{ change: "", tone: "flat", against: words(bought.delta) }} />
-          <BigNumber label={String(waste.label)} value={String(waste.value)} vs={{ change: "", tone: "flat", against: words(waste.delta) }} />
+          <BigNumber label="Recipes say you used" value={String(recipes.value)} vs={{ change: "", tone: "flat", against: "from your recipes and what you sold" }} />
+          <BigNumber label="You bought" value={String(bought.value)} vs={{ change: "", tone: "flat", against: bought.delta ?? "" }} />
+          <BigNumber label={String(waste.label)} value={String(waste.value)} vs={{ change: "", tone: "flat", against: waste.delta ?? "" }} />
         </BigNumbers>
       </Card>
       <Statuses>
         <Status tone={matched.deltaTone === "is-down" ? "warn" : "good"}>
-          {matched.value === "—" ? "Nothing costed yet" : `${matched.value} of recipe cost has an ingredient`}
+          {matched.delta}
         </Status>
-        {matched.value === "—" ? null : <Status tone="wait">{words(matched.delta)}</Status>}
       </Statuses>
     </div>
   )
-}
-
-const CAUSE: Record<string, string> = {
-  "Within tolerance": "Close to plan",
-  "In no recipe": "Not in any recipe",
-  "Nothing bought in range": "None bought in these dates",
 }
 
 /** Planned over bought, both against the longer of the two. */
@@ -99,13 +86,13 @@ export function UsageRows({ v }: { v: UsageVariance }) {
     return {
       key: r.key,
       href: r.href,
-      invoiceName: name,
-      name: plainName(name),
-      detail: CAUSE[cause] ?? cause,
+      invoiceName: cellText(r.cells.invoiceName),
+      name,
+      detail: cause,
       middle: <PlanBars planned={cellText(r.cells.theoretical)} bought={cellText(r.cells.purchased)} />,
       amount,
       note: pct === "—" ? "no plan to compare" : pct,
-      tone: cause === "Within tolerance" ? undefined : amount.startsWith("+") ? "up" : "down",
+      tone: cause === "Close to plan" ? undefined : amount.startsWith("+") ? "up" : "down",
     }
   })
   return <FoodRows rows={rows} label="Planned against bought, by ingredient" />

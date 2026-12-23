@@ -138,16 +138,16 @@ describe("MTop — the phone's top chrome", () => {
 
   it("calls a store's stage by the SAME words and tones the rail uses", async () => {
     // One map, two surfaces (`STAGE_TAG`, exported from store-switcher.tsx).
-    // A store that is "Warming up" in the rail must not be something else in a
+    // A store that is "Just opened" in the rail must not be something else in a
     // sheet, and note 58 is why the third stage exists at all.
     const { container } = renderTop()
     await openStores(container)
     const tags = [...document.querySelectorAll(".storeopt .mtag")]
     expect(tags.map((t) => `${t.className}|${t.textContent}`)).toEqual([
       "mtag|3",
-      "mtag good|Trading",
-      "mtag warn|Pre-open",
-      "mtag|Warming up",
+      "mtag good|Open",
+      "mtag warn|Not open yet",
+      "mtag|Just opened",
     ])
   })
 

@@ -1,3 +1,4 @@
+import { noRecipeWords } from "@/lib/counter/words"
 import { count, plural } from "@/lib/counter/format"
 import type { CatalogList, CatalogProposals } from "@/lib/counter/adapters/menu-catalog"
 
@@ -55,33 +56,33 @@ export function buildCatalogPlain(list: CatalogList, proposals: CatalogProposals
   const matches = toLink.filter((l) => l.match).length
 
   const parts: string[] = []
-  if (unlinked.length === 0) parts.push("Every register item that sold is linked to a recipe.")
+  if (unlinked.length === 0) parts.push("Every dish that sold has a recipe.")
   else {
     parts.push(
-      `${plural(unlinked.length, "register item")} ${unlinked.length === 1 ? "isn't" : "aren't"} linked to a recipe, so what ${unlinked.length === 1 ? "it sells isn't" : "they sell isn't"} costed.`,
+      `${noRecipeWords(unlinked.length, "dish")}, so ${unlinked.length === 1 ? "its" : "their"} food cost isn't counted.`,
     )
     if (matches > 0) parts.push(`There is a likely match for ${matches === unlinked.length && matches > 1 ? "all of them" : `${count(matches)} of them`}.`)
   }
   if (list.unmappedModifiers > 0) {
-    parts.push(`${plural(list.unmappedModifiers, "modifier")} ${list.unmappedModifiers === 1 ? "has" : "have"} no cost yet.`)
+    parts.push(`${noRecipeWords(list.unmappedModifiers, "add-on")}.`)
   }
 
   const statuses: CatalogPlain["statuses"] = [
-    { tone: unlinked.length === 0 ? "good" : "warn", text: `${count(linked)} of ${count(items.length)} items linked` },
+    { tone: unlinked.length === 0 ? "good" : "warn", text: `${count(linked)} of ${count(items.length)} dishes have a recipe` },
   ]
   if (list.totalModifiers > 0) {
     statuses.push({
       tone: list.unmappedModifiers === 0 ? "good" : "warn",
-      text: `${count(modsLinked)} of ${count(list.totalModifiers)} modifiers linked`,
+      text: `${count(modsLinked)} of ${count(list.totalModifiers)} add-ons have a recipe`,
     })
   }
 
   return {
     sentence: parts.join(" "),
     big: {
-      label: "Linked to a recipe",
+      label: "Dishes with a recipe",
       value: `${count(linked)} of ${count(items.length)}`,
-      sub: `${count(list.totalModifiers)} modifiers · ${count(modsLinked)} linked`,
+      sub: `${count(modsLinked)} of ${count(list.totalModifiers)} add-ons too`,
     },
     statuses,
     toLink: toLink.slice(0, TO_LINK_SHOWN),

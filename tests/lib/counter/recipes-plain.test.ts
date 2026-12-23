@@ -43,9 +43,9 @@ describe("recipes made plain", () => {
       ]),
     )
     expect(p.sentence).toBe(
-      "4 recipes. 2 are confirmed. 2 that sold aren't confirmed yet but are costing real plates, $3,200 of sales over Nov 9 – 15. 1 recipe costs $0 because no line on it has a price.",
+      "4 recipes. 2 are confirmed. 2 that sold aren't confirmed yet, $3,200 of sales over Nov 9 – 15. 1 recipe costs $0 because nothing in it has a price.",
     )
-    expect(p.big).toEqual({ label: "Confirmed", value: "2 of 4", sub: "2 unconfirmed · on $3,200 of sales" })
+    expect(p.big).toEqual({ label: "Confirmed", value: "2 of 4", sub: "2 not confirmed · on $3,200 of sales" })
     expect(p.needs.map((n) => [n.key, n.act, n.href])).toEqual([
       ["zero", "Fix", "/dashboard/recipes/Mystery Shake"],
       ["confirm", "Confirm", "/dashboard/recipes/Lemonade"],
@@ -89,12 +89,12 @@ describe("recipes toppings tab", () => {
       "Extra Crispy",
     ])
     expect(t.big.value).toBe("$470")
-    expect(t.rows[0]).toMatchObject({ each: "$0.16", total: "$320", detail: "2,000 rung" })
+    expect(t.rows[0]).toMatchObject({ each: "$0.16", total: "$320", detail: "2,000 sold" })
     expect(t.rows[2]).toMatchObject({ each: "Taken off the plate", total: "—" })
-    expect(t.rows[3]).toMatchObject({ each: "Missing a price", tone: "bad" })
-    expect(t.rows[4]).toMatchObject({ detail: "not rung in range", each: "Adds nothing" })
+    expect(t.rows[3]).toMatchObject({ each: "No price", tone: "bad" })
+    expect(t.rows[4]).toMatchObject({ detail: "none sold", each: "Adds nothing" })
     expect(t.unpriced).toBe(1)
-    expect(t.sentence).toContain("47.0% of the food cost booked")
+    expect(t.sentence).toContain("47.0% of all food cost")
   })
 
   it("labels a hand-set credit and says the total is a floor when add-ons have no recipe", () => {
@@ -102,12 +102,12 @@ describe("recipes toppings tab", () => {
       ...data([topping("Mod: Loaded Plain", { cost: -0.0701, uses: 10, lines: 0, emptyWalk: true })]),
       unmappedModifierUses: 130,
     })
-    expect(t.rows[0].each).toBe("$0.07 credit, set by hand")
-    expect(t.sentence).toContain("130 more were rung on add-ons with no recipe yet")
+    expect(t.rows[0].each).toBe("$0.07 off, typed in by hand")
+    expect(t.sentence).toContain("130 more were sold with no recipe, so the real cost is higher")
   })
 
   it("says so when nothing was rung", () => {
     const t = toppingsOf(data([topping("Mod: Add Lettuce", { cost: 0.15, uses: 0 })]))
-    expect(t.sentence).toBe("No topping or add-on was rung over Nov 9 – 15.")
+    expect(t.sentence).toBe("No add-on was sold over Nov 9 – 15.")
   })
 })

@@ -50,8 +50,8 @@ export function LaborFigures({ h }: { h: LaborHeadline }) {
     if (said.has(c.label)) return []
     const delta = typeof c.delta === "string" ? c.delta : undefined
     if (c.label === "Hourly labor") {
-      const m = delta ? /(\$[\d,]+) of (\$[\d,]+) net sales/.exec(delta) : null
-      return m ? [{ key: c.label, label: "Net sales on these days", note: `labor cost ${m[1]} of it`, value: m[2] }] : []
+      const m = delta ? /(\$[\d,]+) of (\$[\d,]+) sales/.exec(delta) : null
+      return m ? [{ key: c.label, label: "Sales on these days", note: `labor cost ${m[1]} of it`, value: m[2] }] : []
     }
     return [{ key: c.label, label: c.label, note: delta, value: String(c.value), bad: c.deltaTone === "is-down" }]
   })
@@ -76,10 +76,5 @@ export function LaborDecision({ d, phone }: { d: DecisionSection; phone: boolean
       </Link>
     )
   }
-  return (
-    <>
-      <Queue items={queueItems(d.items)} />
-      <Note>{d.note}</Note>
-    </>
-  )
+  return <Queue items={queueItems(d.items)} />
 }

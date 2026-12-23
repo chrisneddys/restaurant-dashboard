@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { resolveStoreIds } from "./_shared"
 import type { ChatTool } from "./types"
@@ -140,7 +141,7 @@ export const getCountAndWaste: ChatTool<typeof params, CountWasteResult> = {
         const w = waste.status === "ready" || waste.status === "stale" ? waste.data : null
         return {
           storeId: s.id,
-          storeName: s.name,
+          storeName: shortStoreName(s.name),
           errors,
           report:
             r && r.current && r.previous

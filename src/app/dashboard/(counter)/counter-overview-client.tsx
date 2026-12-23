@@ -36,7 +36,6 @@ import { PageTabs } from "@/components/counter/ui"
 import { OverviewHero, OverviewNeeds, OverviewStatuses, OverviewStores } from "./overview-plain-ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import {
-  bucketFor,
   COMPARISONS,
   dayCount,
   isoDay,
@@ -48,6 +47,7 @@ import {
 } from "@/lib/counter/date-range"
 import { reviewsHref } from "@/lib/counter/links"
 import { count, money, plural } from "@/lib/counter/format"
+import { SALES } from "@/lib/counter/words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   OverviewSections,
@@ -91,7 +91,7 @@ import type {
  *
  * - **A build-out meter on a pre-open store card.** No column, no milestone
  *   table, nothing — see `PreOpenStore`. The card carries the opening date and
- *   what its store file is still missing instead.
+ *   what its store page is still missing instead.
  * - **A floor under sales per labour hour.** `SPLH_FLOOR = 68.00` is the
  *   prototype's own invention and `SplhPoint.targetSplh` is the figure judging
  *   itself. `FloorMeter` mounts only when a floor is published, so today it
@@ -171,20 +171,20 @@ function dispatchItems(
 
   if (selected) {
     if (selected.stage === "pre_open") {
-      items.push({ tone: "hot", text: `${selected.name} is not trading yet — nothing below counts it` })
+      items.push({ tone: "hot", text: `${selected.name} is not open yet, so nothing below counts it` })
     } else if (selected.stage === "warming_up") {
-      items.push({ tone: "quiet", text: `${selected.name} is warming up — its figures are still settling` })
+      items.push({ tone: "quiet", text: `${selected.name} just opened, so its figures are still settling` })
     } else {
-      items.push({ tone: "quiet", text: `${selected.name} is trading` })
+      items.push({ tone: "quiet", text: `${selected.name} is open` })
     }
     return items
   }
 
   const trading = stores.filter((s) => s.stage === "trading").length
-  items.push({ tone: "quiet", text: `${trading} of ${stores.length} stores trading` })
+  items.push({ tone: "quiet", text: `${trading} of ${stores.length} stores open` })
   const rest = stores.length - trading
   if (rest > 0) {
-    items.push({ tone: "quiet", text: `${rest} not trading yet, and nothing below counts them` })
+    items.push({ tone: "quiet", text: `${rest} not open yet, and nothing below counts them` })
   }
   return items
 }
@@ -194,12 +194,10 @@ function comparisonLabel(id: ComparisonId): string {
   return (COMPARISONS.find((c) => c.id === id)?.label ?? "with no comparison").replace(/^vs /, "")
 }
 
-const BUCKET_WORD = { day: "daily", week: "weekly", month: "monthly" } as const
-
-/** "Net sales" on one day, "Net sales · 7 days" on more. The prototype's own two forms. */
-function netSalesLabel(range: DateRange): string {
+/** "Sales" on one day, "Sales · 7 days" on more. */
+function salesLabel(range: DateRange): string {
   const n = dayCount(range)
-  return n === 1 ? "Net sales" : `Net sales · ${n} days`
+  return n === 1 ? SALES : `${SALES} · ${n} days`
 }
 
 export function CounterOverviewClient({
@@ -272,7 +270,6 @@ export function CounterOverviewClient({
   const scope = `${counterParams.storeId ?? ""}|${presetId}|${comparisonId}`
   const storeName = selectedStore?.name ?? "all stores"
   const windowLabel = rangeLabel(range, "custom")
-  const buckets = BUCKET_WORD[bucketFor(range)]
   const comparing = comparisonId !== "none"
   const cmpName = comparisonLabel(comparisonId)
   // The bar at the foot of the page offers these when it opens.
@@ -299,16 +296,16 @@ export function CounterOverviewClient({
         // store is waiting for instead of where its money came from.
         panel: (
           <ChannelRows
-            caption={`${c.name} is not trading yet`}
+            caption={`${c.name} is not open yet`}
             rows={[]}
             footer={
               c.missingFromFile.length === 0
-                ? "Its store file is complete. Nothing here will be counted until it opens."
-                : `Its store file is still missing ${c.missingFromFile.join(", ").toLowerCase()}.`
+                ? "Its store page is complete. Nothing here will be counted until it opens."
+                : `Its store page is still missing ${c.missingFromFile.join(", ").toLowerCase()}.`
             }
             actions={
               <Link className="btn" href={`/dashboard/stores/${c.id}`}>
-                Open the store file
+                Open the store page
               </Link>
             }
           />
@@ -323,7 +320,7 @@ export function CounterOverviewClient({
           rows={c.channels}
           footer={
             c.channels.length === 0
-              ? "No channel readings for this range."
+              ? "No sales in these dates."
               : `${count(c.orders)} orders across ${c.channels.length} channels.`
           }
           actions={
@@ -332,7 +329,7 @@ export function CounterOverviewClient({
                 Open this store&rsquo;s P&amp;L
               </Link>
               <Link className="btn" href={`/dashboard/stores/${c.id}`}>
-                Open the store file
+                Open the store page
               </Link>
             </>
           }
@@ -403,7 +400,7 @@ export function CounterOverviewClient({
           the same defect as a button onto a missing one. */}
       <Dispatch
         items={dispatchItems(stores, selectedStore, sync, needsYou, today)}
-        action={needsYou > 0 ? { label: "Open the queue", href: "/dashboard/alerts" } : undefined}
+        action={needsYou > 0 ? { label: "Open alerts", href: "/dashboard/alerts" } : undefined}
         scope={scope}
       />
 
@@ -437,7 +434,7 @@ export function CounterOverviewClient({
                   <ChannelRows
                     caption={`Where ${storeName === "all stores" ? "the" : `${storeName}'s`} sales came from · ${windowLabel}`}
                     rows={mix.map((c) => ({ id: c.channel, net: c.net, orders: c.orders, commission: c.commission, ticket: c.ticket }))}
-                    footer={mix.length === 0 ? "No channel readings for this range." : undefined}
+                    footer={mix.length === 0 ? "No sales in these dates." : undefined}
                   />
                 )}
               </Section>
@@ -460,10 +457,10 @@ export function CounterOverviewClient({
                   holds whichever of them arrived. */}
               <HeadBlock
                 figures={[
-                  <Section bare key="net" title="Net sales" data={sections.sales} pending={pending}>
+                  <Section bare key="net" title={SALES} data={sections.sales} pending={pending}>
                     {(d) => (
                       <LeadFigure
-                        label={netSalesLabel(range)}
+                        label={salesLabel(range)}
                         // The figure arrives: it counts up to the rollup's number over
                         // 480ms, worded by the same `money` it would be worded by at
                         // rest. Data arriving is louder than a hover and quieter than
@@ -548,34 +545,20 @@ export function CounterOverviewClient({
                   six states rather than only the one somebody remembered. */}
               <div className="split">
                 <Section
-                  title={`Net sales · ${windowLabel}`}
+                  title={`${SALES} · ${windowLabel}`}
                   pending={pending}
-                  /*
-                   * WHAT IS ACTUALLY DRAWN, which at a one-bucket range is not a line.
-                   *
-                   * `Chart` has a documented single-reading branch: below two labels
-                   * it draws the reading and its comparison as two cells rather than
-                   * a bar and a dashed prior, because one bar is not a shape. This
-                   * caption did not know that, so the page's DEFAULT range — one day —
-                   * captioned two read-out boxes "dashed line: the prior period ·
-                   * 1 daily buckets", promising a line that was never coming and
-                   * getting the plural wrong on the way.
-                   *
-                   * A function of the data rather than of `range`, so the caption is
-                   * derived from the same array the chart is drawn from and the two
-                   * cannot disagree about how many buckets there turned out to be.
-                   */
+                  // Under two readings the chart draws boxes, not a line.
                   meta={(spec) =>
                     spec.labels.length < 2
                       ? comparing
-                        ? `one reading · ${cmpName} beside it`
-                        : "one reading · no line to draw"
+                        ? `${cmpName} beside it`
+                        : undefined
                       : comparing
-                        ? `dashed line: ${cmpName} · ${plural(spec.labels.length, `${buckets} bucket`)}`
-                        : `hover for the reading · ${plural(spec.labels.length, `${buckets} bucket`)}`
+                        ? `dashed line: ${cmpName}`
+                        : undefined
                   }
                   data={sections.salesChart}
-                  askAbout="net sales over this range"
+                  askAbout="sales over this range"
                 >
                   {(spec) => (
                     <>
@@ -593,7 +576,7 @@ export function CounterOverviewClient({
                   title="Sales per labor hour"
                   // Same as the panel beside it: at one bucket `Chart` draws a reading,
                   // not a series, and this said "daily readings" over it.
-                  meta={(spec) => plural(spec.labels.length, `${buckets} reading`)}
+                  meta={windowLabel}
                   data={sections.splhChart}
                   pending={pending}
                   askAbout="sales per labor hour"
@@ -601,19 +584,11 @@ export function CounterOverviewClient({
                   {(spec) => (
                     <>
                       <Chart {...spec} fmt={(v) => money(v, { cents: true })} />
-                      {/* The prototype draws a FLOOR rule here and writes a sentence
-                          about it. No store file publishes a floor, so there is no
-                          rule. The dashed line is a different claim and the sentence
-                          says which: the median of this store's own history for each
-                          weekday, which describes the past rather than setting a
-                          target for the future. Absent from the chart, and from this
-                          sentence, when too few days in the range have history behind
-                          them to draw one honestly. */}
                       <p className="mono">
-                        Every hour of labor posted in this range returned this much in sales.{" "}
+                        What each hour of labor brought in.{" "}
                         {spec.legend
-                          ? "The dashed line is what these same weekdays usually return — the store's own history, not a target."
-                          : `No floor is published for ${storeName}, and there is not enough weekday history yet to draw a usual.`}
+                          ? "The dashed line is what these weekdays usually bring in."
+                          : "There is not enough history yet to show what is usual."}
                       </p>
                     </>
                   )}
@@ -664,11 +639,11 @@ export function CounterOverviewClient({
                   store that has not opened belongs in something other than a row —
                   note 33, the element this whole effort was diagnosed on. */}
               <Section
-                title="Per-store ledger"
+                title="Store by store"
                 pending={pending}
                 meta={`${windowLabel} · open a store for where its money came from`}
                 data={sections.stores}
-                askAbout="the per-store ledger"
+                askAbout="how each store did"
               >
                 {(cards) => (
                   <StoreCards
@@ -683,7 +658,7 @@ export function CounterOverviewClient({
                     }
                     notes={[
                       `Every figure is ${windowLabel}.`,
-                      "Net sales across the store cards add up to the total at the top.",
+                      "The stores add up to the total at the top.",
                     ]}
                   />
                 )}
@@ -730,10 +705,6 @@ export function CounterOverviewClient({
                   {(rows) => (
                     <>
                       <MoneyLines rows={rows} />
-                      <p className="mono">
-                        Every figure above is a quotient of two of these. When one stops, the page goes
-                        quietly short of an answer rather than blank.
-                      </p>
                     </>
                   )}
                 </Section>

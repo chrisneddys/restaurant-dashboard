@@ -1,4 +1,5 @@
 import { money, pct } from "@/lib/counter/format"
+import { SALES } from "@/lib/counter/words"
 
 /**
  * Analytics "made plain" (owner's go on the mock, 2026-11-18:
@@ -43,7 +44,7 @@ export interface AnalyticsPlain {
 
 export function buildAnalyticsPlain(o: AnalyticsPlainInput): AnalyticsPlain {
   if (o.sales === 0 && o.channelTotal <= 0) {
-    return { sentence: "No sales in this range yet.", big: { label: "Sales", value: money(0) }, vs: null, channels: [] }
+    return { sentence: "No sales in this range yet.", big: { label: SALES, value: money(0) }, vs: null, channels: [] }
   }
 
   const parts: string[] = [`Sales were ${money(o.sales)}${o.vs ? ` (${o.vs.text})` : ""}.`]
@@ -56,10 +57,10 @@ export function buildAnalyticsPlain(o: AnalyticsPlainInput): AnalyticsPlain {
   }
   if (o.channelTotal > 0 && o.marketplaceShare > 0) {
     parts.push(
-      `Delivery apps brought ${pct(o.marketplaceShare, { scaled: true })} of channel sales${o.commission > 0 ? ` and took ${money(o.commission)} in commission` : ""}.`,
+      `Delivery apps brought ${pct(o.marketplaceShare, { scaled: true })} of sales${o.commission > 0 ? ` and took ${money(o.commission)} in fees` : ""}.`,
     )
   } else if (o.channelTotal > 0) {
-    parts.push("Every channel sale came in direct, with no app commission.")
+    parts.push("Every sale came in direct, with no app fees.")
   }
 
   const top = Math.max(0, ...o.channels.map((c) => c.total))
@@ -85,5 +86,5 @@ export function buildAnalyticsPlain(o: AnalyticsPlainInput): AnalyticsPlain {
       })()
     : null
 
-  return { sentence: parts.join(" "), big: { label: "Sales", value: money(o.sales) }, vs, channels }
+  return { sentence: parts.join(" "), big: { label: SALES, value: money(o.sales) }, vs, channels }
 }

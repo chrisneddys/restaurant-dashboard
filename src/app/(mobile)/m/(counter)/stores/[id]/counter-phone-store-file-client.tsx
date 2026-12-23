@@ -65,7 +65,7 @@ export function CounterPhoneStoreFileClient({
       </Section>
 
       <Section
-        title="Other fixed costs"
+        title="Other monthly costs"
         meta={(e) => e.meta}
         data={sections.expenses}
         pending={pending}

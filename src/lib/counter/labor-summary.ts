@@ -1,5 +1,4 @@
-import { money, pct, plural, points } from "@/lib/counter/format"
-import { hoursText } from "@/lib/counter/schedule-hold"
+import { hours, money, pct, plural, points } from "@/lib/counter/format"
 // TYPES ONLY from `labor-week`: that module reads the database, and this one
 // is also imported by the page's client view (`compareLaborWeeks`).
 import type { LaborDay, LaborRole, LaborStoreShare, LaborTrendWeek, LaborWeek } from "@/lib/counter/labor-week"
@@ -139,7 +138,7 @@ export function buildLaborSummary(input: {
       parts.push(`sold ${money(d.totalSales)}`, "no labor from Harri")
     } else {
       parts.push(d.totalSales === null ? money(d.cost) : `${money(d.cost)} on ${money(d.ratedSales ?? d.totalSales)}`)
-      if (d.actualHours > 0) parts.push(hoursText(d.actualHours, 0))
+      if (d.actualHours > 0) parts.push(hours(d.actualHours))
       if (d.costMissing) parts.push(`${plural(d.missingStoreDays, "store")} missing`)
     }
     const detail = parts.join(" · ")
@@ -224,7 +223,7 @@ export function buildLaborSummary(input: {
     label: r.position,
     fill: Math.max(0, Math.min(100, (r.cost / topCost) * 100)),
     cost: money(r.cost),
-    detail: `${hoursText(r.hours, 0)} · ${pct(r.share, { scaled: true })}`,
+    detail: `${hours(r.hours)} · ${pct(r.share, { scaled: true })}`,
   }))
   const roleNotes: string[] = []
   if (rest.length > 0) {
@@ -313,7 +312,7 @@ export function buildLaborWeeks(
         ? `labor ${money(w.cost)}`
         : `labor ${money(w.cost)}, ${share} of sales${missing ? " on the days with labor" : ""}`,
     ]
-    if (missing) bits.push(`labor missing on ${plural(w.missingStoreDays, "store-day")}`)
+    if (missing) bits.push(`labor missing for ${plural(w.missingStoreDays, "day")}`)
     const partWord = !w.isPartial ? "" : w.end >= todayKey ? "so far" : "part week"
     if (w.isPartial) bits.push(partWord === "so far" ? "week still running" : "not a whole week")
     return {
@@ -420,9 +419,9 @@ export function compareLaborWeeks(a: LaborWeekCell, b: LaborWeekCell): LaborComp
     {
       key: "hours",
       label: "Hours worked",
-      a: missing(a) ?? hoursText(a.hours, 0),
-      b: missing(b) ?? hoursText(b.hours, 0),
-      change: hoursMove === null ? "" : Math.round(hoursMove) === 0 ? "flat" : `${hoursMove > 0 ? "▲" : "▼"} ${hoursText(Math.abs(hoursMove), 0)}`,
+      a: missing(a) ?? hours(a.hours),
+      b: missing(b) ?? hours(b.hours),
+      change: hoursMove === null ? "" : Math.round(hoursMove) === 0 ? "flat" : `${hoursMove > 0 ? "▲" : "▼"} ${hours(Math.abs(hoursMove))}`,
       tone: "flat",
     },
     {

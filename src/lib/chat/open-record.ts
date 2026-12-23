@@ -1,3 +1,5 @@
+import { shortStoreName } from "@/lib/checks/names"
+import { plainName } from "@/lib/counter/plain-names"
 import type { PrismaClient } from "@/generated/prisma/client"
 import { resolvePerson } from "@/lib/counter/adapters/person-read"
 import { getVendorName } from "@/lib/counter/adapters/vendor"
@@ -71,7 +73,7 @@ async function name(ref: OpenRecordRef, { accountId, prisma, stores }: Look): Pr
     }
     case "item": {
       const r = await prisma.canonicalIngredient.findFirst({ where: { id: ref.id, accountId }, select: { name: true } })
-      return r ? `the ingredient ${plain(r.name)} (canonicalIngredientId ${ref.id})` : null
+      return r ? `the ingredient ${plain(plainName(r.name))} (canonicalIngredientId ${ref.id})` : null
     }
     case "recipe": {
       const r = await prisma.recipe.findFirst({ where: { id: ref.id, accountId }, select: { itemName: true } })
@@ -106,7 +108,7 @@ async function name(ref: OpenRecordRef, { accountId, prisma, stores }: Look): Pr
 
 /** One line naming the open record for the model, or null when the account has no such record. */
 export async function describeOpenRecord(ref: OpenRecordRef, look: Look): Promise<string | null> {
-  const said = await name(ref, look)
+  const said = await name(ref, { ...look, stores: look.stores.map((s) => ({ ...s, name: shortStoreName(s.name) })) })
   return said
     ? `Open on the owner's screen: ${said}. "This", "it" or "here" means that record, and its own store and date win over the line above.`
     : null

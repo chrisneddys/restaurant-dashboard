@@ -18,6 +18,7 @@ import {
 } from "@/lib/inventory/forecast-depletion"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { weekDayLabel } from "@/lib/counter/week-window"
+import { weekdayDay } from "@/lib/counter/when"
 import type { Tone } from "@/components/counter"
 
 /**
@@ -67,7 +68,7 @@ export interface RunOutRow {
   key: string
   /** The ingredient. */
   name: string
-  /** "EA · IFS · LEAD 2D" — unit, most recent vendor, measured lead time. */
+  /** "IFS, takes 2 days to arrive": most recent vendor, measured lead time. */
   meta: string
   /** Which store's shelf, when more than one is in view. Null otherwise. */
   store: string | null
@@ -84,7 +85,7 @@ export interface RunOutRow {
   /** leadDays + safetyDays. Where the marker sits on both bars. */
   reorderLineDays: number
   status: ReorderStatus
-  /** "Fri close" — the day it goes and how far into that day's trade. */
+  /** "Friday at close": the day it goes and how far into that day's trade. */
   outLabel: string
   /** "Order now" / "Order Fri" / "Fine". */
   tag: string
@@ -112,6 +113,7 @@ interface RunOutInput {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" })
 
 /**
  * The menu item forecast run-out works from: the stores' rows dated
@@ -275,10 +277,9 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
         // "CHRIS N EDDYS - HOLL…". The store is the least load-bearing of the
         // four and so it is the one that gets trimmed.
         meta: [
-          (ing.recipeUnit ?? "unit").toUpperCase(),
-          vendorRaw ? vendorRaw.toUpperCase() : "NO VENDOR",
-          `LEAD ${round1(leadDays)}D`,
-        ].join(" · "),
+          vendorRaw ?? "No vendor yet",
+          `takes ${round1(leadDays)} ${leadDays === 1 ? "day" : "days"} to arrive`,
+        ].join(", "),
         store: input.storeIds.length > 1 ? (storeNames.get(storeId) ?? null) : null,
         flatCoverDays: flatCover,
         forecastCoverDays: cover.coverDays,
@@ -331,14 +332,15 @@ function outLabel(asOf: Date, coverDays: number): string {
   const whole = Math.floor(coverDays)
   const fraction = coverDays - whole
   const day = new Date(asOf.getTime() + whole * MS_PER_DAY)
-  const label = weekDayLabel(day.toISOString().slice(0, 10))
+  // Six days out or more, the weekday alone could mean either week.
+  const label = whole < 6 ? weekdayName.format(day) : weekdayDay(day.toISOString().slice(0, 10))
   const when = fraction < 0.34 ? "open" : fraction < 0.7 ? "lunch" : "close"
-  return `${label} ${when}`
+  return `${label} at ${when}`
 }
 
 function tagFor(status: ReorderStatus, asOf: Date, reorderBy: Date | null): string {
   if (status === "urgent" || status === "reorder_now") return "Order now"
-  if (status === "no_signal") return "No read"
+  if (status === "no_signal") return "Not known"
   if (status === "reorder_soon" && reorderBy) {
     const days = Math.max(0, Math.round((reorderBy.getTime() - asOf.getTime()) / MS_PER_DAY))
     if (days <= 0) return "Order now"

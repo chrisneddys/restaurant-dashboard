@@ -4,7 +4,7 @@ import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Note, Section, useCounterTransition, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { VendorBasket, VendorHead, VendorInvoices, VendorSections, VendorSpend } from "@/lib/counter/adapters/vendor"
-import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
+import { Answer, BigNumber, BigNumbers, Freshness, Status, type StatusTone } from "@/components/counter/ui"
 import { useScoped } from "../../../invoices/invoices-ui"
 import { cellHot, cellText, Letter, OpenRows, WeekColumns } from "../../stock-ui"
 import { trendWords } from "../vendors-body"
@@ -45,7 +45,7 @@ function Head({ title, head }: { title: string; head: VendorHead }) {
       </Answer>
       <BigNumbers>
         <BigNumber label="Bought" value={String(spend.value)} vs={{ change: "", tone: "flat", against: `delivers ${invoices.delta ?? ""}`.replace("delivers one", "one") }} />
-        <BigNumber label="Their prices" value={price} vs={{ change: "", tone: "flat", against: (basket.delta ?? "").replace("median line, ", "over ") }} />
+        <BigNumber label="Their prices" value={price} vs={{ change: "", tone: "flat", against: basket.delta ?? "" }} />
         <BigNumber label="Items bought" value={String(items.value)} vs={{ change: "", tone: "flat", against: items.delta ?? "" }} />
       </BigNumbers>
       <Freshness />
@@ -82,20 +82,18 @@ function Invoices({ title, invoices }: { title: string; invoices: VendorInvoices
         rows={invoices.rows.map((r) => {
           const lines = cellText(r.cells.lines)
           const off = cellHot(r.cells.reconciles)
-          const review = cellHot(r.cells.status)
           return {
             key: r.key,
             href: r.href ? surface(r.href) : undefined,
             title: cellText(r.cells.date) === "—" ? "No date" : cellText(r.cells.date),
             sub: `#${cellText(r.cells.invoice)} · ${lines === "none" ? "no lines" : `${lines} ${lines === "1" ? "line" : "lines"}`}`,
-            status: off ? (
-              <Status plain tone="bad">{`Off by ${cellText(r.cells.reconciles)}`}</Status>
-            ) : (
-              <Status plain tone={review ? "warn" : cellText(r.cells.status) === "Rejected" ? "off" : "good"}>
-                {review ? "In review" : cellText(r.cells.status) === "Matched" ? "Checked" : cellText(r.cells.status)}
+            status: (
+              <Status plain tone={cellText(r.cells.tone) as StatusTone}>
+                {cellText(r.cells.status)}
               </Status>
             ),
             amount: cellText(r.cells.total),
+            amountSub: off ? `off by ${cellText(r.cells.reconciles).slice(1)}` : undefined,
           }
         })}
       />
@@ -125,10 +123,10 @@ function Basket({ basket }: { basket: VendorBasket }) {
               sub: `${cellText(r.cells.mine)} here · ${cellText(r.cells.best)} at ${cellText(r.cells.who)}`,
               status: (
                 <Status tone={cellHot(r.cells.gap) ? "warn" : "off"}>
-                  {cellHot(r.cells.gap) ? "Dearer here" : gap === "same" ? "Same price" : gap === "—" ? "Can't compare" : "Cheaper here"}
+                  {cellHot(r.cells.gap) ? "Costs more here" : gap === "same" ? "Same price" : gap === "—" ? "Can't compare" : "Cheaper here"}
                 </Status>
               ),
-              amount: gap,
+              amount: gap === "—" || gap === "same" ? undefined : gap,
             }
           })}
         />

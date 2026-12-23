@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { Layer } from "@/lib/counter/count-layers"
 import { resolveLayers } from "@/lib/counter/count-layers"
 import { followedFactor, packCopies } from "@/lib/counter/pack-copies"
-import { boughtWords, caseNote, caseOf, shownUnit, useUnit } from "@/lib/counter/shown-unit"
+import { boughtWords, caseNote, caseOf, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
 
 const layers = (unit: string, ...rows: Array<[string, number, string, boolean?]>): Layer[] => {
   const r = resolveLayers(rows.map(([label, qty, of, say]) => ({ label, qty, of, ...(say ? { say } : {}) })), unit)
@@ -49,7 +49,7 @@ describe("cheese said the way it comes", () => {
     expect(boughtWords(960 * 2 + 160 * 3, unit, box)).toBe("2 cases and 3 sleeves")
     expect(boughtWords(480, unit, box)).toBe("3 sleeves")
     expect(caseNote(unit, box)).toBe("1 case = 6 sleeves")
-    expect(useUnit(item)).toMatchObject({ one: "slice", per: 1 })
+    expect(recipeUnitWords(item)).toMatchObject({ one: "slice", per: 1 })
   })
   it("follows the box the owner picks, over the built-in word", () => {
     const picked = layers("each", ["Boxes", 6, "Sleeves", true], ["Sleeves", 160, "each"])

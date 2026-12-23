@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
 import { shortStoreName } from "@/lib/checks/names"
 import { layersFor, type Layer } from "@/lib/counter/count-layers"
+import { recipeUnitWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import {
   barShares, calendarWeekLabel, displayUnit, inUnit, isLate, minutesTaken, plainItem, qtyWords, storeAccent, tallyOf, typedWords,
@@ -91,6 +92,8 @@ type ListItem = {
   unsizedBox: string | null
   /** How its trim was measured, in the owner's words. Null when nobody wrote it down. */
   trimNote: string | null
+  /** What a loose one is called: "slices", for an item shown in sleeves. */
+  use: DisplayUnit
   /** CountItem id → its layers, for reading a line as it was typed. */
   layersBy: Map<string, Layer[]>
   /** The boxes a move between stores is entered in. Null when it has no sized box. */
@@ -259,6 +262,7 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
       hasPhoto: ing.photoBlobPathname != null,
       cost: ing.costPerRecipeUnit,
       pick: displayUnit({ name: ing.name, recipeUnit: ing.recipeUnit!, layers: all }),
+      use: recipeUnitWords({ name: ing.name, recipeUnit: ing.recipeUnit! }),
       trimNote: ing.yieldNote ?? null,
       unsizedBox: all.find((l) => l.unsized)?.label ?? null,
       layersBy,
@@ -692,7 +696,6 @@ function typedLineRow(accountId: string, storeId: string, countId: string, ingre
 }
 
 function asTyped(line: { breakdown: unknown; nativeQty: number | null; nativeUnit: string | null }, item: ListItem): string | null {
-  const unit = item.pick.ok ? item.pick.unit : null
   const b = line.breakdown
   if (b && typeof b === "object" && !Array.isArray(b)) {
     // The same box in two places is one box: "2 cases" in the walk-in and "1 case" up front is 3 cases.
@@ -705,7 +708,7 @@ function asTyped(line: { breakdown: unknown; nativeQty: number | null; nativeUni
         if (typeof v === "number" && Number.isFinite(v) && v > 0) parts.set(l.label, (parts.get(l.label) ?? 0) + v)
       })
     }
-    if (parts.size > 0) return typedWords([...parts].map(([label, qty]) => ({ label, qty })), unit)
+    if (parts.size > 0) return typedWords([...parts].map(([label, qty]) => ({ label, qty })), item.use)
   }
   return null
 }

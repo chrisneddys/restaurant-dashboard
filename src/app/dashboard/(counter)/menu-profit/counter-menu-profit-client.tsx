@@ -53,16 +53,16 @@ type CounterMenuProfitSections = SectionSources<MenuProfitSections>
 
 const LEDGER_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
-  { key: "quadrant", label: "Quadrant" },
+  { key: "quadrant", label: "What to do" },
   { key: "sold", label: "Sold", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
-  { key: "contribution", label: "Contribution", numeric: true },
+  { key: "margin", label: "You keep", numeric: true },
+  { key: "contribution", label: "Kept in all", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
   "Which menu items make me the least money per order?",
   "Which items sell well but earn badly?",
-  "How much of the menu is only partly costed?",
+  "How much of the menu is missing a price?",
 ]
 
 /** The lead figure beside the bars — the prototype's own two-column block. */
@@ -78,7 +78,7 @@ function CoverageBlock({ c }: { c: CoverageSection }) {
     >
       <div>
         <span className="k" style={{ display: "block" }}>
-          Fully costed
+          Every price known
         </span>
         <span
           style={{
@@ -187,7 +187,7 @@ export function CounterMenuProfitClient({
           },
           {
             key: "margins",
-            label: "Margins",
+            label: "What sells and keeps",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -196,7 +196,7 @@ export function CounterMenuProfitClient({
 
                 <div className="split">
                   <Section
-                    title="Volume against margin"
+                    title="What sells and what it keeps"
                     meta={(m) => m.meta}
                     data={sections.matrix}
                     pending={pending}
@@ -237,11 +237,11 @@ export function CounterMenuProfitClient({
             content: (
               <>
                 <Section
-                  title="What these figures did not see"
+                  title="What is not counted"
                   meta={(c) => c.meta}
                   data={sections.coverage}
                   pending={pending}
-                  askAbout="how much of the menu is only partly costed"
+                  askAbout="how much of the menu is missing a price"
                 >
                   {(c) => <CoverageBlock c={c} />}
                 </Section>
@@ -254,7 +254,7 @@ export function CounterMenuProfitClient({
             content: (
               <>
                 <Section
-                  title="Item ledger"
+                  title="Every dish"
                   meta={(l) => l.meta}
                   data={sections.ledger}
                   pending={pending}

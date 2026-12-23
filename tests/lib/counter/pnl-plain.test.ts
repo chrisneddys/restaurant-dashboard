@@ -133,7 +133,7 @@ describe("buildPlain", () => {
   it("calls the figure an upper bound when a store sold with no labor, and says whose", () => {
     expect(p.atMost).toBe("at most · 2 Glendale days of labor missing · 2 fixed costs not on file")
     expect(p.statuses.find((x) => x.text.startsWith("Labor"))).toEqual({ tone: "bad", text: "Labor: 2 store-days missing" })
-    expect(p.sentence).toContain("true number is lower")
+    expect(p.sentence).toContain("you really kept less")
   })
 
   it("compares against the prior period in dollars and points", () => {
@@ -142,9 +142,9 @@ describe("buildPlain", () => {
   })
 
   it("names fixed costs that are not on file instead of printing them as $0", () => {
-    expect(fixedNotOnFile(files).map((n) => `${n.store} ${n.what}`)).toEqual(["Glendale cleaning", "Glendale towels"])
+    expect(fixedNotOnFile(files).map((n) => `${n.store} ${n.what}`)).toEqual(["Glendale cleaning", "Glendale linen"])
     const todo = p.todos.find((t) => t.title === "Fill in store settings")
-    expect(todo?.items[0]).toBe("Not on file: Glendale cleaning and Glendale towels.")
+    expect(todo?.items[0]).toBe("Not on file: Glendale cleaning and Glendale linen.")
     expect(todo?.action.href).toBe("/dashboard/stores/g")
   })
 
@@ -174,7 +174,7 @@ describe("buildPlain", () => {
       [d1, d2],
     )
     const q = buildPlain({ statement: s, prior: null, priorLabel: null, weekWindows: [], weeks: null, daily, files, storeId: null })
-    expect(q.days?.map((d) => d.label)).toEqual(["Mon 10/26", "Tue 10/27"])
+    expect(q.days?.map((d) => d.label)).toEqual(["Mon Oct 26", "Tue Oct 27"])
     expect(q.days?.[1].laborMissing).toEqual(["Glendale"])
     expect(q.days?.[1].atMost).toBe(true)
     // The at-most day is higher, but only because its labor is missing.
@@ -209,7 +209,7 @@ describe("buildPlain: every input counted as $0 makes the figure an upper bound"
   it("a fixed cost not on file", () => {
     const q = run({}, commission(100, 0), [{ ...allOnFile[0], fixedMonthlyTowels: null }])
     expect(q.atMost).toBe("at most · 1 fixed cost not on file")
-    expect(q.sentence).toContain("Some costs are not on file, so the true number is lower.")
+    expect(q.sentence).toContain("Some costs are not on file, so you really kept less.")
     expect(q.stores[0].atMost).toBe(true)
   })
 
@@ -250,17 +250,17 @@ describe("buildPlain: every input counted as $0 makes the figure an upper bound"
   it("labor filled from the budget is an estimate, said as one, never 'from Harri'", () => {
     const q = run({ laborEstimatedDays: 3 })
     expect(q.atMost).toBeNull()
-    expect(q.keptNote).toBe("estimated · 3 days of labor estimated from your labor budget")
-    expect(q.statuses).toContainEqual({ tone: "warn", text: "Labor: 3 days estimated from your labor budget" })
+    expect(q.keptNote).toBe("estimated · 3 days of labor estimated from your fixed pay")
+    expect(q.statuses).toContainEqual({ tone: "warn", text: "Labor: 3 days estimated from your fixed pay" })
     expect(q.statuses.map((x) => x.text)).not.toContain("Labor: every day from Harri")
-    expect(q.lines.find((l) => l.key === "labor")).toMatchObject({ how: "3 days estimated from your labor budget", tone: "warn" })
+    expect(q.lines.find((l) => l.key === "labor")).toMatchObject({ how: "3 days estimated from your fixed pay", tone: "warn" })
     expect(q.lines.find((l) => l.key === "kept")?.how).toBe("estimated")
     expect(q.stores[0].flags).toContain("3 days of labor estimated")
   })
 
   it("adds what is estimated after what is missing on the line beside the figure", () => {
     const q = run({ laborEstimatedDays: 1, uncostedSales: 500 })
-    expect(q.keptNote).toBe("at most · 5% of sales not fully costed · 1 day of labor estimated from your labor budget")
+    expect(q.keptNote).toBe("at most · 5% of sales not fully costed · 1 day of labor estimated from your fixed pay")
   })
 
   it("calls app fees estimated past 10% at the store's rates, and fine at or under it", () => {
@@ -356,7 +356,7 @@ describe("buildPlain with an incomplete last day", () => {
     expect(o.sentence).toBe(
       "So far today, through 11 am, compared with the same time last Wednesday. " +
         "Your two stores sold $5,500, up $450 (11.1%) on the same time last Wednesday, and kept at most $5,075 after app fees, food, labor and rent. " +
-        "Glendale was the one store that sold less. Some costs are not on file, so the true kept figure is lower.",
+        "Glendale was the one store that sold less. Some costs are not on file, so you really kept less.",
     )
     expect(o.sentence).not.toContain("Every store sold less")
     expect(o.salesVs?.against).toBe("so far today (through 11 am), vs the same time last Wednesday")

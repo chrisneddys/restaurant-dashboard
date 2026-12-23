@@ -99,6 +99,8 @@ export interface PricedReading {
   key: string
   /** packSize × unitSize — more than one per SKU is a pack-shape change. */
   shape: number
+  /** Who billed it, as the bill prints it. */
+  vendor?: string
 }
 
 interface PriceMoveFigures {
@@ -222,7 +224,7 @@ export interface PriceLine {
   unitSizeUom: string | null
   unitPrice: number
   extendedPrice: number
-  invoice: { invoiceDate: Date | null }
+  invoice: { invoiceDate: Date | null; vendorName?: string }
 }
 
 /**
@@ -246,6 +248,7 @@ export function pricedReadingOf(
     qty: (Math.sign(line.quantity) * Math.abs(line.extendedPrice)) / cost,
     key: line.sku ?? line.productName.toLowerCase(),
     shape: (line.packSize ?? 1) * (line.unitSize ?? 1),
+    ...(line.invoice.vendorName === undefined ? {} : { vendor: line.invoice.vendorName }),
   }
 }
 
@@ -283,7 +286,7 @@ function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
 }
 
 /** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
-export const PRICE_MOVES_LOAD = "price-moves:v3"
+export const PRICE_MOVES_LOAD = "price-moves:v4"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 

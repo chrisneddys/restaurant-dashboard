@@ -97,12 +97,21 @@ function statement(over: {
   } as Statement
 }
 
+/** The four channels' daily sales as `loadChannelDays` returns them. */
+function days(over: { labels?: string[] } = {}) {
+  const labels = over.labels ?? LABELS
+  const lines = { house: HOUSE, ubereats: UBER, doordash: DOORDASH, grubhub: GRUBHUB } as const
+  return (Object.keys(lines) as Array<keyof typeof lines>).flatMap((channel) =>
+    labels.map((day, i) => ({ day, channel, net: lines[channel][i] ?? 0 })),
+  )
+}
+
 const band = (series: ChannelSeries, channel: string) =>
   series.bands.find((b) => b.channel === channel)!
 
 describe("channelSeries", () => {
   it("totals each band across the range (assertion 1)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     expect(band(series, "house").total).toBeCloseTo(15055.23, 2)
     expect(band(series, "ubereats").total).toBeCloseTo(31659.2, 2)
     expect(band(series, "doordash").total).toBeCloseTo(19828.93, 2)
@@ -111,19 +120,19 @@ describe("channelSeries", () => {
   })
 
   it("reads marketplaceShare as 77.6% (assertion 2)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     expect(series.marketplaceShare).toBeCloseTo(77.6, 1)
   })
 
   it("reads commission, commissionPct and blendedPct (assertion 3)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     expect(series.commission).toBeCloseTo(11605.66, 2)
     expect(series.commissionPct).toBeCloseTo(17.3, 1)
     expect(series.blendedPct).toBeCloseTo(22.3, 1)
   })
 
   it("reads commissionShares bucket by bucket against a hand-computed figure", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
 
     // Bucket 0, by hand, from the fixture's own dollars:
     //   Uber commission     4324.664592 × 0.21 =  908.179564
@@ -144,7 +153,7 @@ describe("channelSeries", () => {
   })
 
   it("reconciles commissionShares with the range totals it is a per-bucket reading of", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     const bucketTotals = LABELS.map((_, i) =>
       series.bands.reduce((acc, b) => acc + b.values[i], 0),
     )
@@ -159,7 +168,7 @@ describe("channelSeries", () => {
   })
 
   it("sums every bucket's four shares to 100 (assertion 4)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     for (let i = 0; i < LABELS.length; i++) {
       const bucketSum = series.bands.reduce((acc, b) => acc + b.shares[i], 0)
       expect(bucketSum).toBeCloseTo(100, 2)
@@ -168,33 +177,76 @@ describe("channelSeries", () => {
 
   it("returns bands in CHANNELS order even when the input rows are shuffled (assertion 5)", () => {
     const shuffled = [...rows()].reverse()
-    const series = channelSeries(statement({ rows: shuffled }))
+    const series = channelSeries(statement({ rows: shuffled }), days())
     expect(series.bands.map((b) => b.channel)).toEqual(CHANNELS.map((c) => c.id))
   })
 
   it("reports grubhub.commission as null, not 0 (assertion 6)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     const grubhub = band(series, "grubhub")
     expect(grubhub.commission).toBeNull()
     expect(grubhub.commission).not.toBe(0)
   })
 
   it("reports house.commission as 0 (assertion 7)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     expect(band(series, "house").commission).toBe(0)
   })
 
   it("never returns a negative commission — the stored GL rows are negative and the sign is flipped once", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     expect(band(series, "ubereats").commission).toBeGreaterThan(0)
     expect(band(series, "doordash").commission).toBeGreaterThan(0)
     expect(series.commission).toBeGreaterThan(0)
   })
 })
 
+describe("the bands are what each channel sold after discounts and refunds", () => {
+  it("adds up to Sales, not to the statement's before-discount lines", () => {
+    // DoorDash: $9,600 on the menu, $1,400 of discounts and refunds. The
+    // statement's own line is the $9,600; the band is the $8,200.
+    const s = statement({
+      labels: ["2026-08-20", "2026-08-21"],
+      rows: rows({
+        "4010": [1000, 1000],
+        "4012": [0, 0],
+        "4013": [4600, 5000],
+        "4014": [0, 0],
+        COM_UBER: [0, 0],
+        COM_DD: [-1000, -1050],
+      }),
+    })
+    const series = channelSeries(s, [
+      { day: "2026-08-20", channel: "house", net: 1000 },
+      { day: "2026-08-21", channel: "house", net: 1000 },
+      { day: "2026-08-20", channel: "doordash", net: 4000 },
+      { day: "2026-08-21", channel: "doordash", net: 4200 },
+    ])
+    expect(band(series, "doordash").total).toBe(8200)
+    expect(series.total).toBe(10_200)
+    expect(series.blendedPct).toBeCloseTo(25, 6)
+  })
+
+  it("puts each day in the bucket that holds it", () => {
+    const s = {
+      rows: [],
+      periods: [
+        { label: "w1", startDate: new Date("2026-08-17"), endDate: new Date("2026-08-23"), days: 7, isPartial: false },
+        { label: "w2", startDate: new Date("2026-08-24"), endDate: new Date("2026-08-26"), days: 3, isPartial: true },
+      ],
+    } as unknown as Statement
+    const series = channelSeries(s, [
+      { day: "2026-08-17", channel: "house", net: 10 },
+      { day: "2026-08-23", channel: "house", net: 20 },
+      { day: "2026-08-24", channel: "house", net: 5 },
+    ])
+    expect(band(series, "house").values).toEqual([30, 5])
+  })
+})
+
 describe("marketplaceDrift", () => {
   it("reads the seven-bucket window's thirds (assertion 8)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     const drift = marketplaceDrift(series)
     expect(drift.enough).toBe(true)
     expect(drift.was).toBeCloseTo(76.4, 1)
@@ -205,7 +257,7 @@ describe("marketplaceDrift", () => {
 
 describe("mixMove", () => {
   it("reads the blended-rate drift and its dollar cost (assertion 9)", () => {
-    const series = channelSeries(statement())
+    const series = channelSeries(statement(), days())
     const move = mixMove(series)
     expect(move.enough).toBe(true)
     expect(move.ratePoints).toBeCloseTo(0.52, 2)
@@ -224,7 +276,7 @@ describe("below three buckets (A-R10)", () => {
       COM_UBER: [UBER_COMMISSION[0], UBER_COMMISSION[1]],
       COM_DD: [DOORDASH_COMMISSION[0], DOORDASH_COMMISSION[1]],
     })
-    const series = channelSeries(statement({ rows: twoBucketRows, labels: LABELS.slice(0, 2) }))
+    const series = channelSeries(statement({ rows: twoBucketRows, labels: LABELS.slice(0, 2) }), days({ labels: LABELS.slice(0, 2) }))
 
     const marketplace = marketplaceDrift(series)
     const commission = commissionDrift(series)
@@ -253,7 +305,7 @@ describe("a bucket with zero sales on all four channels (assertion 11)", () => {
       COM_UBER: [...UBER_COMMISSION, 0],
       COM_DD: [...DOORDASH_COMMISSION, 0],
     })
-    const series = channelSeries(statement({ rows: zeroRows, labels: zeroLabels }))
+    const series = channelSeries(statement({ rows: zeroRows, labels: zeroLabels }), days({ labels: zeroLabels }))
 
     const lastBucket = zeroLabels.length - 1
     for (const b of series.bands) {

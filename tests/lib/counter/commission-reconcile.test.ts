@@ -48,7 +48,7 @@ describe("order rows checked against the daily summary", () => {
     expect(t.amount).toBe(450)
     expect(t.ordersFromSales).toBe(0)
     expect(commissionIsEstimated(t)).toBe(false)
-    expect(commissionBasis(t)).toBe("as recorded by the marketplaces")
+    expect(commissionBasis(t)).toBe("real fees from the apps")
   })
 
   it("prices the slice off its sales at the DELIVERY rate when rows cover less than 90%", () => {
@@ -59,7 +59,7 @@ describe("order rows checked against the daily summary", () => {
     expect(t.orders).toBe(100)
     expect(t.ordersFromSales).toBe(100)
     expect(commissionIsEstimated(t)).toBe(true)
-    expect(commissionBasis(t)).toContain("100 from daily sales, order detail missing")
+    expect(commissionBasis(t)).toContain("100 worked out from daily sales, order details missing")
   })
 
   it("prices a day with no order rows at all (before OtterOrder history began)", () => {

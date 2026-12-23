@@ -50,7 +50,7 @@ function PhoneCountEntry({ entry }: { entry: CountSessionEntry }) {
                 * is the only thing more urgent than where it lives.
                 */}
               <span>
-                {saved[r.ingredientId] === "failed" ? "not saved — try again" : r.category}
+                {saved[r.ingredientId] === "failed" ? "Not saved. Try again." : r.billName ? `${r.category} · ${r.billName}` : r.category}
               </span>
             </div>
             <label className="search mqty">
@@ -59,8 +59,8 @@ function PhoneCountEntry({ entry }: { entry: CountSessionEntry }) {
                 inputMode="decimal"
                 disabled={!entry.open || finishing}
                 value={values[r.ingredientId] ?? ""}
-                aria-label={`${r.name} entered, in ${r.unit}`}
-                placeholder={r.unit}
+                aria-label={`${r.name} entered, in ${r.unitWord}`}
+                placeholder={r.unitWord}
                 onChange={(e) => setValue(r.ingredientId, e.target.value)}
                 onBlur={() => commit(r)}
               />

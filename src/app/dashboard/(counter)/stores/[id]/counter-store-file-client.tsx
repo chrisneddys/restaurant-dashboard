@@ -1,5 +1,8 @@
 "use client"
 
+import { PLATFORM_LABEL } from "@/lib/counter/channels"
+import { STORE_COST, stageWord } from "@/lib/counter/words"
+
 import {
   Kv,
   MathLines,
@@ -74,24 +77,24 @@ const pct2Field = (v: number | null): string => (v === null ? "" : String(Math.r
  * "not known" rather than free.
  */
 const RATE_FIELDS = [
-  { key: "doordash" as const, label: "DoorDash delivery", required: true },
-  { key: "doordashPickup" as const, label: "DoorDash pickup", required: false },
-  { key: "uber" as const, label: "Uber Eats delivery", required: true },
-  { key: "uberPickup" as const, label: "Uber Eats pickup", required: false },
-  { key: "grubhub" as const, label: "Grubhub", required: false },
+  { key: "doordash" as const, label: `${PLATFORM_LABEL.doordash} delivery`, required: true },
+  { key: "doordashPickup" as const, label: `${PLATFORM_LABEL.doordash} pickup`, required: false },
+  { key: "uber" as const, label: `${PLATFORM_LABEL.ubereats} delivery`, required: true },
+  { key: "uberPickup" as const, label: `${PLATFORM_LABEL.ubereats} pickup`, required: false },
+  { key: "grubhub" as const, label: PLATFORM_LABEL.grubhub, required: false },
 ]
 
 const STAGES = [
-  { value: "pre_open" as const, label: "Pre-open" },
-  { value: "warming_up" as const, label: "Warming up" },
-  { value: "ready" as const, label: "Open" },
-]
+  "pre_open" as const,
+  "warming_up" as const,
+  "ready" as const,
+].map((value) => ({ value, label: stageWord(value) }))
 
 const MONEY_FIELDS = [
-  { key: "rent" as const, short: "Rent", label: "Monthly rent", hint: "Every month" },
-  { key: "labor" as const, short: "Fixed pay", label: "Fixed monthly labor", hint: "Salaried pay the schedule never sees" },
-  { key: "cleaning" as const, short: "Cleaning", label: "Monthly cleaning", hint: "Recurring deep-clean service" },
-  { key: "towels" as const, short: "Linen", label: "Monthly linen", hint: "Entered here as a month, billed weekly" },
+  { key: "rent" as const, label: STORE_COST.rent, hint: "Every month" },
+  { key: "labor" as const, label: STORE_COST.fixedPay, hint: "Every month, people on salary the schedule never sees" },
+  { key: "cleaning" as const, label: STORE_COST.cleaning, hint: "Every month, the deep-clean service" },
+  { key: "towels" as const, label: STORE_COST.linen, hint: "Every month, even if the bill comes weekly" },
 ]
 
 /**
@@ -289,7 +292,7 @@ function StoreFileForm({
       max="100"
       step="0.1"
       inputMode="decimal"
-      aria-label={`${label} commission percent`}
+      aria-label={`${label} fee percent`}
       placeholder={required ? undefined : "Not known"}
       value={form[key]}
       onChange={(e) => setForm((p) => ({ ...p, [key]: e.target.value }))}
@@ -311,7 +314,7 @@ function StoreFileForm({
                     <>
                       <CostBar
                         parts={[
-                          ...MONEY_FIELDS.map((f) => ({ key: f.key, label: f.short, value: numberOf(form[f.key]) })),
+                          ...MONEY_FIELDS.map((f) => ({ key: f.key, label: f.label, value: numberOf(form[f.key]) })),
                           {
                             key: "other",
                             label: "Other costs",
@@ -405,7 +408,7 @@ function StoreFileForm({
                       italic line over an unboxed number. */}
                   <div className="setrow">
                     <div className="tx">
-                      <b>Food-cost target</b>
+                      <b>Food cost target</b>
                       <span>The plan line on food-cost charts. Blank means no plan, not zero.</span>
                     </div>
                     <input
@@ -456,12 +459,12 @@ function StoreFileForm({
                   <div className="setrow">
                     <div className="tx">
                       <b>Stage</b>
-                      <span>Pre-open skips forecasts and syncs. Open is a trading store.</span>
+                      <span>A store that is not open yet gets no forecast.</span>
                     </div>
                     <select
                       className="fld"
                       value={form.stage}
-                      aria-label="Lifecycle stage"
+                      aria-label="Stage"
                       onChange={(e) =>
                         setForm((p) => ({ ...p, stage: e.target.value as StoreFileEditable["stage"] }))
                       }
@@ -656,7 +659,7 @@ function ExpenseEditor({
       return
     }
     if (value < 0) {
-      setSaid("An amount cannot be negative — this is a cost, and the P&L subtracts it.")
+      setSaid("An amount cannot be below zero.")
       return
     }
     setSaid(null)
@@ -728,7 +731,7 @@ function ExpenseEditor({
           <b>{selected ? "Change this cost" : "Add another monthly cost"}</b>
           <span>
             {selected
-              ? "Change it and save, or remove it. Past P&L periods recompute from what remains."
+              ? "Change it and save, or remove it. Past P&Ls change with it."
               : "Insurance, software, a loan payment. Each one becomes its own P&L line."}
           </span>
         </div>
@@ -813,8 +816,8 @@ export function CounterStoreFileClient({
     leaf: title,
     askSuggestions: [
       "What is missing from this store's file?",
-      "What commission rates does this store use?",
-      "How much fixed cost lands on this range?",
+      "What app fees does this store use?",
+      "How much of its monthly costs falls in these days?",
     ],
   })
 
@@ -861,7 +864,7 @@ export function CounterStoreFileClient({
                   )}
                 </Section>
                 <Section
-                  title="Where each input lands"
+                  title="Where each number goes"
                   meta="on the P&L"
                   data={sections.lands}
                   pending={pending}

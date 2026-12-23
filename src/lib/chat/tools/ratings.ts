@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { BUSINESS_TIME_ZONE } from "@/lib/counter/business-date"
 import { parseOrderItems } from "@/lib/ratings/order-items"
@@ -234,7 +235,7 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
             reviewText: r.reviewText,
             platform: r.platform,
             reviewedAt: laDateOf(r.reviewedAt),
-            storeName: r.storeName,
+            storeName: shortStoreName(r.storeName),
             orderItems: parseOrderItems(r.orderItemNames),
           })),
       }
@@ -281,7 +282,7 @@ export const getRatings: ChatTool<typeof params, RatingsResult> = {
         ).map(({ label, count, average }) => ({ platform: label, count, average })),
         byStore: averageBy(
           rows,
-          (r) => r.storeName,
+          (r) => shortStoreName(r.storeName),
           (r) => r.rating,
         ).map(({ label, count, average }) => ({ storeName: label, count, average })),
       },

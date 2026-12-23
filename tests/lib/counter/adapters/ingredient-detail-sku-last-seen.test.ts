@@ -21,7 +21,6 @@ vi.mock("@/lib/prisma", () => ({
     canonicalIngredient: { findFirst: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
     recipeIngredient: { findMany: vi.fn() },
-    stockCountLine: { count: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
@@ -107,7 +106,6 @@ describe("ingredient detail · matched SKUs, last seen", () => {
     })
     asMock(prisma.ingredientSkuMatch.findMany).mockResolvedValue([])
     asMock(prisma.recipeIngredient.findMany).mockResolvedValue([])
-    asMock(prisma.stockCountLine.count).mockResolvedValue(0)
     asMock(getScopedStores).mockResolvedValue([])
     asMock(batchRecipeCosts).mockResolvedValue(new Map())
     mockLines([line()])

@@ -103,7 +103,7 @@ describe("home", () => {
     expect([...hw.querySelectorAll(".cu-store__figs > span")].map((s) => s.textContent)).toEqual(["Adds up1 of 4", "Missing a lot1", "Over-ordered1"])
     expect(hw.querySelector(".cu-status")?.textContent).toBe("1 missing a lot")
     expect(hw.textContent).toContain("Week of Dec 7 to Dec 13")
-    expect(hw.textContent).toMatch(/Done .* by Maria · took 34 min/)
+    expect(hw.textContent).toMatch(/Finished .* by Maria · took 34 min/)
     expect([...hw.querySelectorAll(".ip-look__item > span:last-child")].map((i) => i.textContent)).toEqual(["Burger buns, Missing a lot", "Fries, Over-ordered"])
     // A store with no finished inventory says so and has no figures.
     const gl = document.querySelector("article.ip-store")!
@@ -152,7 +152,7 @@ describe("one store", () => {
     store()
     expect(document.querySelector(".ip-where__name")?.textContent).toBe("Hollywood")
     expect(text()).toContain("Week of Dec 7 to Dec 13")
-    expect(text()).toMatch(/Done .* by Maria · took 34 min/)
+    expect(text()).toMatch(/Finished .* by Maria · took 34 min/)
     expect(hrefOf("The week before")).toBe("/dashboard/count/store/s_hw?week=c_hw_1")
     expect(screen.queryByRole("link", { name: "The week after" })).toBeNull()
     const chips = within(screen.getByRole("navigation", { name: "Pick a store" })).getAllByRole("link")
@@ -455,9 +455,9 @@ describe("past weeks", () => {
     past()
     await waitFor(() => expect(document.querySelectorAll(".ip-past__row")).toHaveLength(3))
     const rows = [...document.querySelectorAll(".ip-past__row")]
-    expect(rows[0].textContent).toMatch(/Dec 7 to Dec 13Done .* by Maria · took 34 min1 missing a lot · about \$40/)
+    expect(rows[0].textContent).toMatch(/Dec 7 to Dec 13Finished .* by Maria · took 34 min1 missing a lot · about \$40/)
     expect(rows[1].textContent).toBe("Nov 30 to Dec 6No inventory that week")
-    expect(rows[2].textContent).toContain("done late, filed to this week")
+    expect(rows[2].textContent).toContain("finished late, filed to this week")
     expect(within(rows[0] as HTMLElement).getByRole("link", { name: "See this week" }).getAttribute("href")).toBe("/dashboard/count/store/s_hw?week=c_hw_2")
     // The slot for moving an inventory to another week is there, empty, per row.
     expect(rows[0].querySelector(".ip-past__actions")?.getAttribute("data-count")).toBe("c_hw_2")

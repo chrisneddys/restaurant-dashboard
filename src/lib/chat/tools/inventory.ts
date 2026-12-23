@@ -14,6 +14,9 @@ import { needsOrderNow, type ShelfState } from "@/lib/counter/shelf-state"
 import { itemWords } from "./invoices"
 import { getInventoryCoverageHealth } from "@/app/actions/inventory/coverage-health-actions"
 import { pageSize } from "@/lib/paging"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { shortStoreName } from "@/lib/checks/names"
+import { itemNames, loggedAmount } from "./item-words"
 
 // ---------------------------------------------------------------------------
 // getInventoryStatus
@@ -134,7 +137,7 @@ export async function loadInventoryStatus(
       )
     return {
       storeId: store.id,
-      storeName: store.name,
+      storeName: shortStoreName(store.name),
       lastCount: lastCount ? { day: lastCount.day, ago: lastCount.ago } : null,
       toOrderNow: toOrder,
       toOrderSoon: toOrder === null ? null : items.filter((l) => l.state === "order_soon").length,
@@ -196,7 +199,7 @@ export const getInventoryCoverage: ChatTool<
     const d = result.data
     return {
       storeId: d.storeId,
-      storeName: d.storeName,
+      storeName: shortStoreName(d.storeName),
       windowStart: ymd(d.windowStart),
       windowEnd: ymd(d.windowEnd),
       totalSalesRevenue: d.totalSalesRevenue,
@@ -293,7 +296,9 @@ const adjustmentsParams = z
 type InventoryAdjustmentChatRow = {
   storeId: string
   ingredientName: string
-  recipeUnit: string
+  invoiceName?: string
+  /** What `qty` is counted in: "sleeves", or "slices" for a few. */
+  unit: string
   occurredAt: string
   qty: number
   reason: string
@@ -327,19 +332,26 @@ export const getRecentInventoryAdjustments: ChatTool<
         qty: true,
         reason: true,
         note: true,
-        canonicalIngredient: { select: { name: true, recipeUnit: true } },
+        canonicalIngredient: { select: { id: true, name: true, recipeUnit: true } },
         createdByUser: { select: { name: true, email: true } },
       },
     })
-    return rows.map((r) => ({
-      storeId: r.storeId,
-      ingredientName: r.canonicalIngredient.name,
-      recipeUnit: r.canonicalIngredient.recipeUnit ?? "",
-      occurredAt: r.occurredAt.toISOString(),
-      qty: r.qty,
-      reason: r.reason,
-      note: r.note,
-      loggedBy: r.createdByUser.name ?? r.createdByUser.email ?? null,
-    }))
+    const unitOf = await loadShownUnits(ctx.accountId, ctx.prisma)
+    return rows.map((r) => {
+      const { id, name: raw, recipeUnit } = r.canonicalIngredient
+      const { name, invoiceName } = itemNames(raw)
+      return {
+        storeId: r.storeId,
+        ingredientName: name,
+        ...(invoiceName ? { invoiceName } : {}),
+        ...(recipeUnit
+          ? loggedAmount(r.qty, unitOf({ id, name: raw, recipeUnit }), { name: raw, recipeUnit })
+          : { qty: r.qty, unit: "" }),
+        occurredAt: r.occurredAt.toISOString(),
+        reason: r.reason,
+        note: r.note,
+        loggedBy: r.createdByUser.name ?? r.createdByUser.email ?? null,
+      }
+    })
   },
 }

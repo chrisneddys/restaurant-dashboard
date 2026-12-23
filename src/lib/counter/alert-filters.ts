@@ -1,4 +1,4 @@
-import type { AlertSeverity, AlertSource } from "@/generated/prisma/client"
+import type { AlertSeverity, AlertSource, AlertStatus } from "@/generated/prisma/client"
 
 /**
  * The alert inbox's two filter axes, declared once.
@@ -48,17 +48,17 @@ interface AlertFilterOption<Id extends string> {
  * The tints are the prototype's three: `--bad`, `--signal`, `--ink-3`.
  */
 export const ALERT_SEVERITIES: readonly AlertFilterOption<AlertSeverity>[] = [
-  { id: "CRITICAL", label: "Critical", tint: "--bad" },
-  { id: "WATCH", label: "Watch", tint: "--signal" },
-  { id: "INFO", label: "Info", tint: "--ink-3" },
+  { id: "CRITICAL", label: "Serious", tint: "--bad" },
+  { id: "WATCH", label: "Worth a look", tint: "--signal" },
+  { id: "INFO", label: "FYI", tint: "--ink-3" },
 ] as const
 
-/** The five sources, with the prototype's own labels (line 4790). */
+/** What each kind of alert is, in words. */
 export const ALERT_SOURCES: readonly AlertFilterOption<AlertSource>[] = [
-  { id: "ANOMALY_EVENT", label: "Anomalies" },
+  { id: "ANOMALY_EVENT", label: "Unusual day or item" },
   { id: "PRICE_DELTA", label: "Price moves" },
-  { id: "HARRI_VARIANCE", label: "Labor variance" },
-  { id: "QUANTITY_SPIKE", label: "Quantity spikes" },
+  { id: "HARRI_VARIANCE", label: "Labor off plan" },
+  { id: "QUANTITY_SPIKE", label: "Bigger orders than usual" },
   { id: "NEW_PRODUCT", label: "New products" },
   { id: "STORE_CHECK", label: "Store checks" },
 ] as const
@@ -85,6 +85,20 @@ export const isAlertSource = (v: string): v is AlertSource =>
 
 export const isAlertSegment = (v: string): v is AlertSegment =>
   ALERT_SEGMENTS.some((s) => s.id === v)
+
+export const alertSeverityLabel = (id: AlertSeverity): string =>
+  ALERT_SEVERITIES.find((s) => s.id === id)?.label ?? id
+
+export const alertSeverityTone = (id: AlertSeverity): "bad" | "warn" | undefined =>
+  id === "CRITICAL" ? "bad" : id === "WATCH" ? "warn" : undefined
+
+/** What the owner has done about it. */
+export const ALERT_STATUS_WORD: Record<AlertStatus, string> = {
+  OPEN: "Open",
+  ACKNOWLEDGED: "Got it",
+  EXPLAINED: "Explained",
+  DISMISSED: "Dismissed",
+}
 
 export const alertSourceLabel = (id: AlertSource): string =>
   ALERT_SOURCES.find((s) => s.id === id)?.label ?? id

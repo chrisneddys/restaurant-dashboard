@@ -18,11 +18,6 @@ export const POSTER_STEPS: ReadonlyArray<{ en: string; es: string }> = [
   { en: "Tap Submit before time runs out.", es: "Toca Enviar antes de que se acabe el tiempo." },
 ]
 
-/** "Chris N Eddy's Van Nuys" or "Chris N Eddys - Van Nuys" -> "Van Nuys": the logo above already says the rest. */
-function bandName(name: string): string {
-  return shortStoreName(name).replace(/^chris\s*n\s*edd(y|ie)'?s\s+/i, "").trim() || name
-}
-
 /**
  * One store's poster, drawn on a US Letter sheet (8.5 × 11 in). Everything
  * is sized in container units, so the on-screen preview and the printed
@@ -31,17 +26,17 @@ function bandName(name: string): string {
  */
 export function Poster({ store, className = "" }: { store: PosterStore; className?: string }) {
   return (
-    <article className={`ck-letter ${className}`} aria-label={`${store.name} store checks poster`}>
+    <article className={`ck-letter ${className}`} aria-label={`${shortStoreName(store.name)} store checks poster`}>
       <header className="ck-letter__logo">
         <img src="/checks-logo.png" alt="Chris N Eddy's" />
       </header>
       <div className="ck-letter__band">
-        <b>{bandName(store.name)}</b>
+        <b>{shortStoreName(store.name)}</b>
         <span>Store checks · Revisiones de la tienda</span>
       </div>
       <div className="ck-letter__body">
         <div className="ck-letter__scan">
-          <QrCode size={store.qr.size} cells={store.qr.cells} label={`QR code for ${store.name} store checks`} />
+          <QrCode size={store.qr.size} cells={store.qr.cells} label={`QR code for ${shortStoreName(store.name)} store checks`} />
           <b>Scan to start</b>
           <span>Escanea para empezar</span>
           {store.windows.length > 0 && (

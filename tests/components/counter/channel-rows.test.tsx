@@ -62,13 +62,13 @@ describe("ChannelRows", () => {
     expect(house.fee).toBeNull()
     // fee===0: full-width kept bar — the whole slice, not a share of it.
     expect(house.keep).toBe(`${((10_119 / 25_879) * 100).toFixed(1)}%`)
-    expect(house.meta).toMatch(/no commission · keeps \$10,119/)
+    expect(house.meta).toMatch(/no app fees · keeps \$10,119/)
   })
 
   it("a published rate draws the dollar fee, with no percent on the line", () => {
     const { container } = render(<ChannelRows caption="c" rows={ROWS} />)
     expect(rows(container)[1].meta).toBe(
-      "28.9% of net · 296 orders · $25.27 ticket · commission −$1,870 · keeps $5,609",
+      "28.9% of sales · 296 orders · $25.27 average order · app fees −$1,870 · keeps $5,609",
     )
     // The percent left the line entirely — multi-store aggregation has no
     // single rate to print, so only the trade-average constants used to
@@ -84,7 +84,7 @@ describe("ChannelRows", () => {
     // fee===null: full-width kept bar too — there is no known fee to carve
     // a hatch out of.
     expect(gh.keep).toBe(`${((3_286 / 25_879) * 100).toFixed(1)}%`)
-    expect(gh.meta).toBe("12.7% of net · 131 orders · $25.09 ticket · commission rate not on file · keeps —")
+    expect(gh.meta).toBe("12.7% of sales · 131 orders · $25.09 average order · fee rate not on file, so what is left is not known")
   })
 
   it("clamps geometry when a high rate on a discounted range pushes fee past net", () => {
@@ -116,14 +116,14 @@ describe("ChannelRows", () => {
     // The meta line stays honest — a parenthesized negative keep, never a
     // clamped-to-zero figure.
     expect(r.meta).toBe(
-      "100.0% of net · 4 orders · $25.00 ticket · commission −$150 · keeps ($50)",
+      "100.0% of sales · 4 orders · $25.00 average order · app fees −$150 · keeps ($50)",
     )
   })
 
   it("the keeps/commission legend is drawn once, in the cap", () => {
     const { container } = render(<ChannelRows caption="c" rows={ROWS} />)
     const key = container.querySelector(".chan__cap .chan__key")!
-    expect(key.textContent).toBe("keepscommission")
+    expect(key.textContent).toBe("keepsapp fees")
     expect(key.querySelectorAll("i.k1")).toHaveLength(1)
     expect(key.querySelectorAll("i.k2")).toHaveLength(1)
   })
@@ -156,7 +156,7 @@ describe("ChannelRows", () => {
     expect(r.keep).not.toMatch(/NaN|Infinity/)
     // a channel with no orders has no ticket — a missing measurement on a row
     // that still has every other figure
-    expect(r.meta).toMatch(/0 orders · — ticket/)
+    expect(r.meta).toMatch(/0 orders · — average order/)
   })
 
   it("renders the footer and the actions where the sheet puts them", () => {

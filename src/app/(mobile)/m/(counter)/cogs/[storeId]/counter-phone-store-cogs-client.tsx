@@ -13,7 +13,7 @@ import {
   type SwitchableStore,
   SubNav,
 } from "@/components/counter"
-import { storeViewTabs } from "@/lib/counter/nav"
+import { navById, storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
 import { pct } from "@/lib/counter/format"
@@ -87,7 +87,7 @@ export function CounterPhoneStoreCogsClient({
     <>
       {/* `VIEWS`'s group/store pair, first inside `.mscroll`. "One store"
           appears only once a store is picked — the design's own sequence. */}
-      <SubNav items={storeViewTabs("/m/cogs", storeId, paramsString, [{ label: "Theoretical vs actual", href: "/m/operations/product-usage" }], "Cost")} label="COGS" />
+      <SubNav items={storeViewTabs("/m/cogs", storeId, paramsString, [{ label: "Product usage", href: "/m/operations/product-usage" }], "Cost")} label={navById("cogs").label} />
 
       <div>
         <h2 className="mtitle">{storeName}</h2>
@@ -114,7 +114,7 @@ export function CounterPhoneStoreCogsClient({
           },
           {
             key: "plan",
-            label: "Plan",
+            label: "Target",
             content: (
               <>
 

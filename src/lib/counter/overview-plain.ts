@@ -1,5 +1,5 @@
 import type { PnlPlain, PlainWeek } from "@/lib/counter/pnl-plain"
-import { money, plural } from "@/lib/counter/format"
+import { money, pct, plural } from "@/lib/counter/format"
 import { alertGroupWords, countByTarget } from "@/lib/counter/alert-groups"
 import { timeRecordsGroup, type TimeRecordsNeed } from "@/lib/counter/time-records"
 
@@ -116,7 +116,6 @@ const MIN_PRIOR_FOR_PCT = 500
 
 /** A change as a fraction of the earlier figure, or null when the earlier figure is too small to divide by. */
 const changePct = (change: number, prior: number) => (prior >= MIN_PRIOR_FOR_PCT ? change / prior : null)
-const pctWords = (v: number) => `${(Math.abs(v) * 100).toFixed(1).replace(/\.0$/, "")}%`
 
 export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
   const { pnl: p } = input
@@ -166,7 +165,7 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
       (selling === 1 ? "Your store" : selling > 1 ? `Your ${inWords(selling)} stores` : "Your stores")
     const change = salesVs
       ? `, ${salesVs.amount >= 0 ? "up" : "down"} ${money(Math.abs(salesVs.amount))}${
-          salesVs.pct === null ? "" : ` (${pctWords(salesVs.pct)})`
+          salesVs.pct === null ? "" : ` (${pct(Math.abs(salesVs.pct))})`
         } on ${salesVs.label},`
       : ""
     const kept =
@@ -187,10 +186,10 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
     if (p.atMost) {
       parts.push(
         p.gaps.laborMissingDays > 0
-          ? "Some labor is missing, so the true kept figure is lower."
-          : "Some costs are not on file, so the true kept figure is lower.",
+          ? "Some labor is missing, so you really kept less."
+          : "Some costs are not on file, so you really kept less.",
       )
-    } else if (p.keptNote) parts.push("Part of the kept figure is estimated.")
+    } else if (p.keptNote) parts.push("Part of that is estimated.")
   }
 
   /* ── status in words ── */

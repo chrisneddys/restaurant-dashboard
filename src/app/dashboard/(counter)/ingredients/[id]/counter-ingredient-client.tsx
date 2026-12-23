@@ -22,6 +22,8 @@ import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { IngredientCost, IngredientSections } from "@/lib/counter/adapters/ingredient"
 import { saveIngredientCost } from "@/lib/counter/actions/ingredient"
+import { costFromTyped, priceAsTyped } from "@/lib/counter/ingredient-price-form"
+import { unitCost } from "@/lib/counter/format"
 import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 /**
@@ -46,9 +48,6 @@ import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
  */
 type CounterIngredientSections = SectionSources<IngredientSections>
 
-/** The stored price as a person would type it: 6.158500000000001 is 6.1585. */
-const asTyped = (v: number | null) => (v === null ? "" : String(Number(v.toPrecision(12))))
-
 /**
  * CORRECTING THE PRICE — the one figure on this page the owner can be right
  * about and we can be wrong.
@@ -68,11 +67,11 @@ const asTyped = (v: number | null) => (v === null ? "" : String(Number(v.toPreci
  * editorial ingredient sheet's form for doing it was dropped in the rebuild.
  * The person who knows what a case actually costs had no way to say so.
  *
- * The price and the unit are one control because they are one fact. Half of
- * all bad costs are a good number against the wrong unit — a case price stored
- * per ounce is the same disaster as a misread price — and a form that let the
- * owner fix one without seeing the other would keep producing the bug it
- * exists to remove.
+ * It asks for the price of what the page shows (one bottle, one sleeve) and
+ * stores it per recipe unit. The recipe unit sits behind its own button: half
+ * of all bad costs are a good number against the wrong unit, so it has to be
+ * fixable here, but changing it alone re-prices every recipe. While it is
+ * being changed the price box asks for the price of one NEW unit.
  *
  * The lock is here rather than in an admin screen because the owner who has
  * just typed the right number is exactly the person who needs to stop the next
@@ -81,37 +80,40 @@ const asTyped = (v: number | null) => (v === null ? "" : String(Number(v.toPreci
 function CostForm({ cost }: { cost: IngredientCost }) {
   const router = useRouter()
   const [saving, startSaving] = useTransition()
-  const [price, setPrice] = useState(asTyped(cost.costNow))
+  // What was typed, or null while the stored price stands.
+  const [typed, setTyped] = useState<string | null>(null)
   const [unit, setUnit] = useState(cost.recipeUnit ?? "")
+  const [unitOpen, setUnitOpen] = useState(cost.recipeUnit === null)
   const [locked, setLocked] = useState(cost.costLocked)
+  const newUnit = unit.trim() !== (cost.recipeUnit ?? "")
+  const per = newUnit ? 1 : (cost.priced?.per ?? 1)
+  const one = newUnit ? unit.trim() || "unit" : (cost.priced?.one ?? "unit")
+  const shownPrice = typed ?? priceAsTyped(cost.costNow, per)
+  // Not edited: the stored price goes back exactly, not as it was shown.
+  const next = typed === null || typed === priceAsTyped(cost.costNow, per) ? cost.costNow : costFromTyped(typed, per)
   // Ask before leaving with a typed price or unit not saved.
-  // Numbers compare as numbers: "2.50" saved comes back as 2.5.
-  const typedPrice = price.trim() === "" ? null : Number(price.trim())
-  const untouched = price === asTyped(cost.costNow)
-  useLeaveGuard((!untouched && typedPrice !== cost.costNow) || unit.trim() !== (cost.recipeUnit ?? ""))
+  useLeaveGuard(next !== cost.costNow || newUnit)
   const [error, setError] = useState<string | null>(null)
 
   const save = (nextLocked: boolean) => {
     setError(null)
-    const trimmed = price.trim()
-    // Not edited: the stored price goes back exactly, not as it was shown.
-    const parsed = untouched ? cost.costNow : trimmed === "" ? null : Number(trimmed)
-    if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) {
+    if (next !== null && Number.isNaN(next)) {
       setError("That is not a price.")
       return
     }
     startSaving(async () => {
       const result = await saveIngredientCost({
         ingredientId: cost.ingredientId,
-        costPerRecipeUnit: parsed,
+        costPerRecipeUnit: next,
         recipeUnit: unit.trim() === "" ? null : unit.trim(),
         costLocked: nextLocked,
       })
       if (!result.ok) {
-        setError(result.error)
+        setError("That didn't save. Try again.")
         return
       }
       setLocked(nextLocked)
+      setTyped(null)
       // Every recipe using this ingredient re-costs off the value just
       // written, and the strip at the top of this page prints it.
       router.refresh()
@@ -120,25 +122,20 @@ function CostForm({ cost }: { cost: IngredientCost }) {
 
   return (
     <div className="sec__body in-cost">
-      <label className="search" style={{ display: "block" }}>
-        <input
-          type="text"
-          inputMode="decimal"
-          value={price}
-          placeholder="Price per recipe unit"
-          aria-label="Price per recipe unit"
-          onChange={(e) => setPrice(e.target.value)}
-        />
+      <label style={{ display: "grid", gap: 6 }}>
+        <span className="ck-meta">{`What does one ${one} cost?`}</span>
+        <span className="search" style={{ display: "block" }}>
+          <input type="text" inputMode="decimal" value={shownPrice} placeholder="0.00" onChange={(e) => setTyped(e.target.value)} />
+        </span>
       </label>
-      <label className="search" style={{ display: "block" }}>
-        <input
-          type="text"
-          value={unit}
-          placeholder="Recipe unit — lb, oz, each"
-          aria-label="Recipe unit"
-          onChange={(e) => setUnit(e.target.value)}
-        />
-      </label>
+      {unitOpen ? (
+        <label style={{ display: "grid", gap: 6, marginTop: 11 }}>
+          <span className="ck-meta">Recipes measure it in (lb, oz, each). Changing this changes what every recipe with it costs.</span>
+          <span className="search" style={{ display: "block" }}>
+            <input type="text" value={unit} onChange={(e) => setUnit(e.target.value)} />
+          </span>
+        </label>
+      ) : null}
 
       <div className="btnrow" style={{ marginTop: 11 }}>
         <button aria-busy={saving || undefined}
@@ -157,8 +154,13 @@ function CostForm({ cost }: { cost: IngredientCost }) {
           disabled={saving}
           onClick={() => save(!locked)}
         >
-          {locked ? "Unlock — let invoices set it" : "Save and lock against invoices"}
+          {locked ? "Unlock and let bills set it" : "Save and lock"}
         </button>
+        {unitOpen ? null : (
+          <button className="btn btn--quiet" type="button" onClick={() => setUnitOpen(true)}>
+            Change how recipes measure it
+          </button>
+        )}
       </div>
 
       <Note>{error ?? cost.note}</Note>
@@ -168,46 +170,35 @@ function CostForm({ cost }: { cost: IngredientCost }) {
 
 
 /**
- * `Last seen` sits beside `Last price`, because the two are one fact read
+ * `Last bought` sits beside `Last price`, because the two are one fact read
  * together: a price is only a price while it is still being quoted, and this
  * column is what says whether it is. See `skusOf` in the adapter for why a
  * list of part numbers without a date is half a list.
  */
 const SKU_COLUMNS: Column[] = [
   { key: "vendor", label: "Vendor" },
-  { key: "product", label: "Billed as" },
-  { key: "pack", label: "Pack" },
-  { key: "conversion", label: "Conversion" },
+  { key: "product", label: "On the bill" },
+  { key: "pack", label: "Case size" },
+  { key: "conversion", label: "Counts as" },
   { key: "price", label: "Last price", numeric: true },
-  { key: "seen", label: "Last seen" },
-  { key: "lines", label: "Lines", numeric: true },
+  { key: "seen", label: "Last bought" },
+  { key: "lines", label: "Times bought", numeric: true },
 ]
 
-/**
- * The arrivals table. Its fourth column names the ingredient's own recipe unit
- * — `In lb`, `In each` — because that is the unit the figures under it are
- * actually in, and a header reading "In recipe unit" would make the reader
- * look up which one that is on every row.
- *
- * `unit` is null when the ingredient has no recipe unit at all, and then
- * NOTHING in the column converts. The header says so rather than naming a unit
- * the page does not have; the adapter's note under the table says the rest.
- */
-const deliveryColumns = (unit: string | null): Column[] => [
+const DELIVERY_COLUMNS: Column[] = [
   { key: "date", label: "Date" },
   { key: "vendor", label: "Vendor" },
-  // What the invoice said, in the invoice's own unit — usually cases.
-  { key: "qty", label: "Billed", numeric: true },
-  { key: "recipeQty", label: unit ? `In ${unit.toLowerCase()}` : "In recipe unit", numeric: true },
-  { key: "value", label: "Value", numeric: true },
+  { key: "qty", label: "On the bill", numeric: true },
+  { key: "recipeQty", label: "Came to", numeric: true },
+  { key: "value", label: "Total", numeric: true },
 ]
 
 const USED_COLUMNS: Column[] = [
   { key: "recipe", label: "Recipe" },
-  { key: "qty", label: "Qty", numeric: true },
-  { key: "cost", label: "Line cost", numeric: true },
+  { key: "qty", label: "Uses", numeric: true },
+  { key: "cost", label: "Costs", numeric: true },
   { key: "sold", label: "Sold", numeric: true },
-  { key: "move", label: "Cost of the move", numeric: true },
+  { key: "move", label: "From the price change", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
@@ -222,12 +213,15 @@ export function CounterIngredientClient({
   stores,
   today,
   title,
+  invoiceName,
   sections,
 }: {
   params: string
   stores: SwitchableStore[]
   today: Date
   title: string
+  /** The bill's own words: the photo is found by them. */
+  invoiceName: string
   sections: CounterIngredientSections
 }) {
   const router = useRouter()
@@ -268,7 +262,7 @@ export function CounterIngredientClient({
         />
       </PageHead>
 
-      <IngredientPhoto name={title} />
+      <IngredientPhoto name={invoiceName} alt={title} />
 
       <PageTabs
         label="Ingredient views"
@@ -288,7 +282,7 @@ export function CounterIngredientClient({
                         <BigNumber
                           label={h.cells[0].label}
                           value={String(h.cells[0].value)}
-                          sub={h.sub.replace("Canonical ingredient · ", "")}
+                          sub={h.sub}
                           vs={{ change: "", tone: "flat", against: String(h.cells[0].delta ?? "") }}
                         />
                       </BigNumbers>
@@ -306,7 +300,7 @@ export function CounterIngredientClient({
                 >
                   {(p) => (
                     <>
-                      <Chart {...p.chart} fmt={PRICE} />
+                      <Chart {...p.chart} fmt={unitCost} />
                       <Note>
                         {p.note}
                       </Note>
@@ -322,7 +316,7 @@ export function CounterIngredientClient({
                     was billed under — and because the split is where this page stops
                     being one column. */}
                 <Section
-                  title="What this costs"
+                  title="What it costs"
                   meta={(c) => c.meta}
                   data={sections.cost}
                   pending={pending}
@@ -348,7 +342,7 @@ export function CounterIngredientClient({
                 >
                   {(x) => (
                     <>
-                      <Table columns={deliveryColumns(x.unit)} rows={x.rows} />
+                      <Table columns={DELIVERY_COLUMNS} rows={x.rows} />
                       {/* No `.sec__body` on a table section, so the note carries the
                           body's own inset — same as the two tables below. */}
                       <Note flush>
@@ -367,7 +361,7 @@ export function CounterIngredientClient({
               <>
                 <div className="split">
                   <Section
-                    title="Matched SKUs"
+                    title="How vendors bill it"
                     meta={(s) => s.meta}
                     data={sections.skus}
                     pending={pending}
@@ -413,20 +407,17 @@ export function CounterIngredientClient({
   )
 }
 
-/** Dollars, to the cent — a unit price, not a total. */
-const PRICE = (v: number) => `$${v.toFixed(2)}`
-
 /**
  * The ingredient's picture under its name, so the page opens on the thing
  * itself rather than its vendor SKU text. Nothing at all when there is no
  * shot: a dashed "No photo" box at the top of a page is noise, not news.
  */
-function IngredientPhoto({ name }: { name: string }) {
+function IngredientPhoto({ name, alt }: { name: string; alt: string }) {
   const frame = ingredientPhoto(name)
   if (!frame) return null
   return (
     <div className="mi-hero">
-      <MenuPhoto frame={frame} alt={name} size="full" />
+      <MenuPhoto frame={frame} alt={alt} size="full" />
       <p className="ck-meta" style={{ margin: 0 }}>
         Illustrative photo, not your vendor&apos;s exact product
       </p>

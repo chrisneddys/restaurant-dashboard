@@ -1,5 +1,6 @@
 import { Tag } from "./tag"
 import type { Tone } from "./tone"
+import { coverSay } from "@/lib/counter/days-left"
 
 /**
  * `.ro` — the shelf against the week, two readings of it at once.
@@ -26,7 +27,6 @@ interface RunOutBarRow {
   name: string
   meta: string
   store: string | null
-  flatCoverDays: number | null
   forecastCoverDays: number | null
   extrapolated: boolean
   reorderLineDays: number
@@ -40,10 +40,6 @@ interface RunOutBarRow {
 function pct(days: number | null, scale: number): number {
   if (days === null) return 0
   return Math.max(0, Math.min(100, (days / scale) * 100))
-}
-
-function d1(v: number | null): string {
-  return v === null ? "—" : `${(Math.round(v * 10) / 10).toFixed(1)}d`
 }
 
 export function RunOut({
@@ -67,27 +63,19 @@ export function RunOut({
               <span>{r.store ? `${r.meta} · ${r.store}` : r.meta}</span>
             </div>
             <div className="cover">
-              <div className="cbar flat">
-                <i style={{ width: `${pct(r.flatCoverDays, scaleDays)}%` }} />
-                <span className="lead-marker" style={{ left: `${markerPct}%` }} />
-              </div>
               <div className={fill}>
                 <i style={{ width: `${pct(r.forecastCoverDays, scaleDays)}%` }} />
                 <span className="lead-marker" style={{ left: `${markerPct}%` }} />
               </div>
               <div className="cl">
                 <span>
-                  flat <b>{d1(r.flatCoverDays)}</b>
-                </span>
-                <span>
-                  forecast <b>{d1(r.forecastCoverDays)}</b>
-                  {r.extrapolated ? "+" : ""}
+                  <b>{r.forecastCoverDays === null ? "Not known" : coverSay(r.forecastCoverDays, r.extrapolated)}</b>
                 </span>
               </div>
             </div>
             <div className={r.tagTone === "good" ? "out" : `out ${r.tagTone === "bad" ? "urgent" : "soon"}`}>
               <b>{r.outLabel}</b>
-              {r.qty}
+              {r.qty ? `Bring in ${r.qty}` : null}
             </div>
             <div className="act">
               <Tag tone={r.tagTone}>{r.tag}</Tag>
@@ -95,23 +83,6 @@ export function RunOut({
           </div>
         )
       })}
-    </div>
-  )
-}
-
-/** The two bars named, once, above the rows. Without it the grey bar is a mystery. */
-export function RunOutKey() {
-  return (
-    <div className="rokey">
-      <span>
-        <i style={{ background: "var(--line-strong)" }} /> Flat 14-day
-      </span>
-      <span>
-        <i style={{ background: "var(--good)" }} /> Forecast-shaped
-      </span>
-      <span>
-        <i className="is-rule" /> Lead + safety
-      </span>
     </div>
   )
 }

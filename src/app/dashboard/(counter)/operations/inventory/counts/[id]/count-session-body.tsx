@@ -33,7 +33,7 @@ export function CountSessionBody({
       <Section title="Entering the inventory" meta={(e) => e.meta} data={sections.entry} pending={pending}>
         {(e) => (e.open ? entry(e) : <p className="stk-quiet">{e.note}</p>)}
       </Section>
-      <Section title="What was entered" meta={(l) => l.meta} data={sections.lines} pending={pending} askAbout="what was entered in this session">
+      <Section title="What was entered" meta={(l) => l.meta} data={sections.lines} pending={pending} askAbout="what was entered in this inventory">
         {(l) => <Lines lines={l} />}
       </Section>
       <Section title="What to do" data={sections.work} pending={pending}>
@@ -61,7 +61,7 @@ export function CountSessionBody({
 
 function Head({ head, canMove }: { head: CountSessionHead; canMove: boolean }) {
   const [lines, value, status, variance, duration] = head.cells
-  const closed = status.value === "Closed"
+  const finished = status.value === "Finished"
   return (
     <div className="stk-head">
       <Answer>
@@ -69,7 +69,7 @@ function Head({ head, canMove }: { head: CountSessionHead; canMove: boolean }) {
         <small>{head.sub}</small>
       </Answer>
       <Statuses>
-        <Status tone={closed ? "good" : "warn"}>{closed ? "Finished" : String(status.value)}{status.delta ? `, ${status.delta}` : ""}</Status>
+        <Status tone={finished ? "good" : "warn"}>{String(status.value)}{status.delta ? `, ${status.delta}` : ""}</Status>
       </Statuses>
       <BigNumbers>
         <BigNumber label={value.label} value={String(value.value)} vs={{ change: "", tone: "flat", against: value.delta ?? "" }} />
@@ -98,7 +98,7 @@ function Lines({ lines }: { lines: CountSessionLines }) {
             return {
               key: r.key,
               href: r.href ? surface(r.href) : undefined,
-              lead: <Photo rawName={name} name={name} />,
+              lead: <Photo rawName={cellText(r.cells.raw)} name={name} />,
               title: name,
               sub: `${native === "—" ? "" : `Entered as ${native} · `}${cellText(r.cells.qty)}${cellHot(r.cells.cost) ? "" : ` at ${cellText(r.cells.cost)}`}`,
               status: cellHot(r.cells.cost) ? <Status tone="wait">No price</Status> : undefined,

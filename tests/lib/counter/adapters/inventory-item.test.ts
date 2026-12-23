@@ -87,7 +87,7 @@ const emptyDraft = (over: Partial<StoreDraft> = {}): StoreDraft => ({
 })
 
 function stockRow(id: string, over: Partial<StockRow> = {}): StockRow {
-  return { id, name: id, onHand: "", perDay: "12 lb", daysLeft: 6, orderAt: 3, runsOut: "Runs out Sat, Nov 14", status: "ok", statusText: "", counted: "", stale: false, ...over }
+  return { id, name: id, onHand: "", perDay: "12 lb", daysLeft: 6, orderAt: 3, runsOut: "Runs out Sat Nov 14", status: "ok", statusText: "", counted: "", stale: false, ...over }
 }
 
 beforeEach(() => {
@@ -183,8 +183,8 @@ describe("one item at every store", () => {
     expect(d.one).toBeNull()
     expect(d.item).toMatchObject({ id: "fries", unit: "lb", fullName: "FRIES 3/8 STRAIGHT CUT", areas: "Frozen · Refrigeration" })
     expect(d.byStore.map((b) => [b.name, b.qty, b.amount, b.typed, b.day, b.why])).toEqual([
-      ["Glendale", 90, "90 lb", "2 Cases; 1 Cases", "Sun 8 Nov", null],
-      ["Hollywood", 60, "60 lb", "2 Cases; 0 Cases", "Sun 8 Nov", null],
+      ["Glendale", 90, "90 lb", "2 cases; 1 case", "Sun Nov 8", null],
+      ["Hollywood", 60, "60 lb", "2 cases; 0 cases", "Sun Nov 8", null],
       ["Van Nuys", null, null, null, null, "not_counted"],
     ])
   })
@@ -204,7 +204,7 @@ describe("one item at every store", () => {
     ])
     // Glendale's 30 lb is one case of a shelf that also holds two unsized trays: it is not in the total.
     expect(d.across).toEqual({ amount: "60 lb", stores: 1 })
-    expect(d.byStore[0]).toMatchObject({ amount: null, typed: "1 Cases + 2 Trays", day: "Sun 8 Nov" })
+    expect(d.byStore[0]).toMatchObject({ amount: null, typed: "1 case + 2 trays", day: "Sun Nov 8" })
   })
 
   it("has no total when no store has a whole count", async () => {
@@ -216,10 +216,10 @@ describe("one item at every store", () => {
 describe("one item at one store", () => {
   it("shows the Shelf tab's own lines, the saved amount and what it is worth", async () => {
     const d = await item("fries", "store_a")
-    expect(d.one).toMatchObject({ store: { id: "store_a", name: "Glendale" }, counted: "Sun 8 Nov", amount: "90 lb", worth: 135 })
+    expect(d.one).toMatchObject({ store: { id: "store_a", name: "Glendale" }, counted: "Sun Nov 8", amount: "90 lb", worth: 135 })
     expect(d.one?.lines.map((l) => l.last)).toEqual([
-      { day: "Tue, Nov 3", typed: "4 Cases" },
-      { day: "Tue, Nov 3", typed: "1 Cases" },
+      { day: "Tue Nov 3", typed: "4 cases" },
+      { day: "Tue Nov 3", typed: "1 case" },
     ])
   })
 
@@ -230,14 +230,14 @@ describe("one item at one store", () => {
   })
 
   it("names each box and what it holds, once", async () => {
-    expect((await item("fries", "store_a")).one?.sizes).toEqual(["Cases: 30 lb each"])
-    expect((await item("beef", "store_a")).one?.sizes).toEqual(["Cases: 30 lb each", "Trays: no size yet"])
+    expect((await item("fries", "store_a")).one?.sizes).toEqual(["Cases: 30 lb"])
+    expect((await item("beef", "store_a")).one?.sizes).toEqual(["Cases: 30 lb", "Trays: no size yet"])
   })
 
   it("shows Not accounted for's own row since the last count, and its verdict", async () => {
     const d = await item("fries", "store_a")
     expect(d.one?.gapWhy).toBeNull()
-    expect(d.one?.gap).toMatchObject({ from: "Tue 3 Nov", to: "Sun 8 Nov", verdict: "short" })
+    expect(d.one?.gap).toMatchObject({ from: "Tue Nov 3", to: "Sun Nov 8", verdict: "short" })
     // The flow between the store's last two counts, read once for this store.
     expect(h.loadItemFlows.mock.calls).toEqual([[{ accountId: "acct_ours", storeId: "store_a", from: { countId: "store_a_prev", at: OLDER }, to: { countId: "store_a_cur", at: LAST }, known: expect.any(Promise) }]])
     // 150 + 40 − 90 sold = 100 should be there, 90 found: 10 lb at $1.50.
@@ -265,7 +265,7 @@ describe("one item at one store", () => {
 
   it("is not valued, and has no days left, while a box has no size", async () => {
     const d = await item("beef", "store_a")
-    expect(d.one).toMatchObject({ amount: null, worth: null, perDay: null, counted: "Sun 8 Nov" })
+    expect(d.one).toMatchObject({ amount: null, worth: null, perDay: null, counted: "Sun Nov 8" })
     expect(d.one?.lines[0]).toMatchObject({ state: "cant_tell", dollars: null, notValuedWhy: "size" })
   })
 

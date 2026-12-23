@@ -109,7 +109,7 @@ const sections: OverviewSections = {
       actLabel: "Open in the queue",
     },
   ]),
-  salesChart: ready({ labels: ["Mon"], series: [{ name: "Net sales", color: "var(--ink)", data: [7468] }] }),
+  salesChart: ready({ labels: ["Mon"], series: [{ name: "Sales", color: "var(--ink)", data: [7468] }] }),
   splhChart: ready({ labels: ["Mon"], series: [{ name: "SPLH", color: "var(--ink)", data: [71.4] }] }),
   stores: ready([
     {
@@ -135,7 +135,7 @@ const sections: OverviewSections = {
     },
   ]),
   comparison: ready([
-    { key: "net", figure: "Net sales", now: "$7,468", then: "$7,170", change: "▲ 4.1%", bad: false },
+    { key: "net", figure: "Sales", now: "$7,468", then: "$7,170", change: "▲ 4.1%", bad: false },
     { key: "food", figure: "Food cost", now: "31.4%", then: "30.1%", change: "▲ 1.3 pts", bad: true },
   ]),
   channels: ready([{ channel: "house", net: 4000, orders: 160, commission: 0, ticket: 25 }]),
@@ -200,7 +200,7 @@ describe("Counter Overview", () => {
     expect(stack.querySelectorAll(".cu-weeks__bars button")).toHaveLength(2)
     expect(stack.querySelector(".cu-weeks__bars button[aria-pressed='true']")).toBeNull()
     expect(within(stack).getByText("Every cost on file")).toBeTruthy()
-    expect(Array.from(stack.querySelectorAll(".cu-big__label")).map((l) => l.textContent)).toEqual(["Sales", "Estimated profit"])
+    expect(Array.from(stack.querySelectorAll(".cu-big__label")).map((l) => l.textContent)).toEqual(["Sales", "Kept"])
     // Needs you is folded by default (owner, 2026-11-03).
     const needs = main.querySelector("details.cu-needs") as HTMLDetailsElement
     expect(needs.open).toBe(false)
@@ -342,7 +342,7 @@ describe("Counter Overview", () => {
     expect(container.querySelectorAll(".stores .chan")).toHaveLength(2)
     // Hollywood's panel has channel rows; Glendale's has none and says why.
     expect(container.querySelectorAll(".stores .chan__row")).toHaveLength(1)
-    expect(screen.getByText("Glendale is not trading yet")).toBeTruthy()
+    expect(screen.getByText("Glendale is not open yet")).toBeTruthy()
   })
 
   it("gives every panel somewhere to go, and every destination is a route this app serves", () => {
@@ -377,7 +377,7 @@ describe("Counter Overview", () => {
 
   it("says which stores are trading, because that is why a figure below may be empty", () => {
     render(<CounterOverviewClient {...base} sections={sections} />)
-    expect(screen.getByText("1 of 1 stores trading")).toBeTruthy()
+    expect(screen.getByText("1 of 1 stores open")).toBeTruthy()
   })
 
   it("says a pre-open store is not trading, rather than leaving an empty page unexplained", () => {
@@ -392,7 +392,7 @@ describe("Counter Overview", () => {
         sections={sections}
       />,
     )
-    expect(screen.getAllByText(/Glendale is not trading yet/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Glendale is not open yet/).length).toBeGreaterThan(0)
   })
 
   it("offers the queue link the prototype does, at the route this app actually serves", () => {
@@ -427,7 +427,7 @@ describe("Counter Overview", () => {
     const facts = [...line.querySelectorAll(".hot, .quiet")].map((n) => n.textContent)
     expect(facts[0]).toMatch(/^sales synced /)
     expect(facts[1]).toBe("3 things need you")
-    expect(facts[2]).toBe("1 of 1 stores trading")
+    expect(facts[2]).toBe("1 of 1 stores open")
   })
 
   it("names owed sections instead of showing a zero", () => {
@@ -451,7 +451,7 @@ describe("Counter Overview", () => {
     expect(screen.getByRole("alert", { hidden: true })).toBeTruthy()
     // The store cards still rendered. "Hollywood" also appears in the rail's
     // store popover, which is always in the DOM, so this is scoped.
-    expect(within(screen.getByText("Per-store ledger").closest(".sec")!).getByText("Hollywood"))
+    expect(within(screen.getByText("Store by store").closest(".sec")!).getByText("Hollywood"))
       .toBeTruthy()
   })
 

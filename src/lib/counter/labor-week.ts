@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { loadHarriPositionRows } from "@/lib/harri-position-rows"
 import { addDays } from "date-fns/addDays"
 import { prisma } from "@/lib/prisma"
@@ -671,7 +672,7 @@ export async function loadLaborWeek(input: {
   const roles = laborRole([...fold.roles].sort((a, b) => b.cost - a.cost))
 
   const storeShares = laborStoreShares(
-    stores.map((s) => ({ id: s.id, name: s.name })),
+    stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
     fold.costByStore,
     fold.missingByDay,
     salesByStoreDay,

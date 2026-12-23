@@ -4,14 +4,14 @@ import { prisma } from "@/lib/prisma"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import {
   areaLabel,
-  describeShelf,
   layersFor,
   shelfTotal,
-  showQty,
   unconverted,
   valuesFit,
 } from "@/lib/counter/count-layers"
 import { countedAgo } from "@/lib/counter/counted-ago"
+import { typedWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { shelfWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import {
   ALL_STORES,
@@ -24,6 +24,7 @@ import {
 import {
   countItems,
   dayLabel,
+  unitsOf,
   type ItemRow,
   type LatestGap,
 } from "./count"
@@ -165,9 +166,11 @@ function stopValues(line: CountLine, itemId: string): number[] | null {
   return Array.isArray(vals) ? vals.map((n) => (typeof n === "number" ? n : 0)) : null
 }
 
-/** The boxes of one stop in words. An empty shelf reads as its boxes at zero ("0 Cases + 0 Trays"), the way the sheet has it. */
-function typedOf(layers: ReturnType<typeof layersFor>, vals: number[]): string {
-  return shelfTotal(layers, vals) > 0 || unconverted(layers, vals) ? describeShelf(layers, vals) : layers.map((l) => `0 ${l.label}`).join(" + ")
+/** The boxes of one stop in words. An empty shelf reads as its boxes at zero ("0 cases + 0 trays"), the way the sheet has it. */
+function typedOf(layers: ReturnType<typeof layersFor>, vals: number[], use: DisplayUnit): string {
+  return shelfTotal(layers, vals) > 0 || unconverted(layers, vals)
+    ? typedWords(layers.map((l, i) => ({ label: l.label, qty: vals[i] ?? 0 })), use)
+    : layers.map((l) => `0 ${l.label.toLowerCase()}`).join(" + ")
 }
 
 /** One store's lines, in the sheet's order. Pure: everything it reads is passed in. */
@@ -188,6 +191,7 @@ export function buildShelfLines(input: {
   const items = input.items.filter((it) => it.canonicalIngredient.recipeUnit)
   const stockBy = new Map(draft.stock.map((r) => [r.id, r]))
   const draftBy = new Map(draft.vendors.flatMap((v) => v.rows.map((r) => [r.id, { row: r, vendor: v.vendor }] as const)))
+  const unitsFor = unitsOf(items)
   const layersOf = (it: ItemRow) => layersFor(it.layers, it.canonicalIngredient.recipeUnit ?? "")
 
   const firstStop = new Map<string, ItemRow>()
@@ -247,7 +251,8 @@ export function buildShelfLines(input: {
   return items.map((it): ShelfLine => {
     const ing = it.canonicalIngredient
     const ingId = it.canonicalIngredientId
-    const unit = ing.recipeUnit ?? ""
+    const { shown, use } = unitsFor(ingId)!
+    const said = (qty: number) => shelfWords(qty, shown, use)
     const layers = layersOf(it)
     const line = latest.get(ingId) ?? null
     const r = reading.get(ingId)
@@ -273,7 +278,7 @@ export function buildShelfLines(input: {
       const vals = r.fits.has(it.id) ? stopValues(line, it.id) ?? [] : null
       const today = vals ? shelfTotal(layers, vals) : 0
       const unsized = vals ? unconverted(layers, vals) : null
-      const typed = vals ? typedOf(layers, vals) : null
+      const typed = vals ? typedOf(layers, vals, use) : null
       if (addsUp(line, r)) {
         stop = { qty: today, typed, unsized }
         absent = !vals
@@ -306,7 +311,7 @@ export function buildShelfLines(input: {
     let notValued: string | null = null
     if (stop?.unsized) {
       notValuedWhy = "size"
-      notValued = `${stop.unsized}: no size set yet`
+      notValued = `${stop.unsized.toLowerCase()}: no size set yet`
     } else if (recount) {
       notValuedWhy = "boxes"
       notValued = "A size or a box was changed after this inventory"
@@ -362,9 +367,9 @@ export function buildShelfLines(input: {
       const whole = before.nativeUnit !== UNCONVERTED_UNIT
       // Today's box names are put on the saved numbers only while they are
       // still the boxes that count was typed in (see `beforeAddsUp`).
-      if (valuesFit(layers, vals) && (!whole || beforeAddsUp.get(ingId))) last = { day, typed: typedOf(layers, vals) }
+      if (valuesFit(layers, vals) && (!whole || beforeAddsUp.get(ingId))) last = { day, typed: typedOf(layers, vals, use) }
       else if (whole && (before.breakdown == null || beforeAddsUp.get(ingId) === false) && firstStop.get(ingId)?.id === it.id) {
-        last = { day, typed: showQty(before.qtyInRecipeUnit, unit).trim() }
+        last = { day, typed: said(before.qtyInRecipeUnit) }
       }
     }
 
@@ -385,7 +390,7 @@ export function buildShelfLines(input: {
       // Only where it says more than the boxes do: not for an empty shelf, nor
       // for one box that is already the unit ("3 Rolls" is 3 roll).
       // The saved total where that is what the line shows.
-      amount: stop && stop.qty > 0 && (carried === "first" || !(layers.length === 1 && layers[0].per === 1)) ? showQty(stop.qty, unit).trim() : null,
+      amount: stop && stop.qty > 0 && (carried === "first" || !(layers.length === 1 && layers[0].per === 1)) ? said(stop.qty) : null,
       dollars,
       notValued,
       notValuedWhy,

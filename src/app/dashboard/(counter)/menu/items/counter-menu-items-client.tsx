@@ -37,13 +37,13 @@ import { ItemsPlainView } from "./items-plain-ui"
 const ASK_SUGGESTIONS = [
   "Which menu items have the highest food cost?",
   "What does a Double Slider cost to make?",
-  "Which dishes are not fully costed?",
+  "Which dishes are missing a price?",
 ]
 
 const GLYPH: Record<ItemGlyph, { cls: string; mark: string; label: string }> = {
-  ok: { cls: "ck-gl--ok", mark: "✓", label: "Fully costed" },
+  ok: { cls: "ck-gl--ok", mark: "✓", label: "Every price known" },
   open: { cls: "ck-gl--open", mark: "◷", label: "Needs your eye" },
-  miss: { cls: "ck-gl--miss", mark: "✕", label: "Selling, not costed" },
+  miss: { cls: "ck-gl--miss", mark: "✕", label: "Selling, no recipe" },
   up: { cls: "ck-gl--up", mark: "·", label: "Not sold in this range" },
 }
 
@@ -139,19 +139,19 @@ function Body({ data }: { data: MenuItemsData }) {
     <div style={{ display: "grid", gap: 16 }}>
       <Tiles>
         <Tile
-          label="Selling, not costed"
+          label="Selling, no recipe"
           value={count(c.notCosted)}
           sub={c.notCosted > 0 ? `${count(c.notCostedSold)} sold with nothing counted for food` : "Every dish that sold has a recipe"}
           bad={c.notCosted > 0}
           href="#needs"
         />
         <Tile
-          label="Fully costed"
+          label="Every price known"
           value={`${count(c.fullyCosted)} of ${count(c.sellingDishes)}`}
           sub="Dishes that sold with every line priced"
           href="#all"
         />
-        <Tile label="Food cost" value={pct(foodCost)} sub="Of what costed items collected, after discounts" />
+        <Tile label="Food cost" value={pct(foodCost)} sub="Of what dishes with a recipe sold for, after deals" />
         <Tile
           label="Prices to check"
           value={count(c.staleIngredients)}
@@ -170,7 +170,7 @@ function Body({ data }: { data: MenuItemsData }) {
           </span>
         </div>
         {data.needs.length === 0 ? (
-          <p className="mi-empty">Every dish that sold is costed from its recipe and recent prices.</p>
+          <p className="mi-empty">Every dish that sold has a recipe and recent prices.</p>
         ) : (
           <div className="mi-needs">
             {data.needs.map((n) => (
@@ -256,11 +256,11 @@ function AllItems({ data }: { data: MenuItemsData }) {
               <th aria-label="Status" />
               <th>Dish</th>
               <th className="num">Avg price</th>
-              <th className="num">Plate cost</th>
+              <th className="num">Costs to make</th>
               <th>Food cost</th>
-              <th className="num">Keep per plate</th>
+              <th className="num">You keep</th>
               <th className="num">Sold</th>
-              <th className="num">POS names</th>
+              <th className="num">Names on the register</th>
             </tr>
           </thead>
           <tbody>
@@ -286,7 +286,7 @@ function AllItems({ data }: { data: MenuItemsData }) {
                     </Link>
                   </td>
                   <td className="num" data-label="Avg price">{r.avgPrice}</td>
-                  <td className="num" data-label="Plate cost">{r.plateCost}</td>
+                  <td className="num" data-label="Costs to make">{r.plateCost}</td>
                   <td data-label="Food cost">
                     <span className="mi-bar" aria-hidden="true">
                       <i
@@ -296,11 +296,11 @@ function AllItems({ data }: { data: MenuItemsData }) {
                     </span>
                     {r.foodCost}
                   </td>
-                  <td className="num" data-cell="keep" data-label="Keep per plate">
+                  <td className="num" data-cell="keep" data-label="You keep">
                     <b>{r.keep}</b>
                   </td>
                   <td className="num" data-label="Sold">{r.soldLabel}</td>
-                  <td className="num" data-label="POS names">{count(r.posNames)}</td>
+                  <td className="num" data-label="Names on the register">{count(r.posNames)}</td>
                 </tr>
               ))
             )}

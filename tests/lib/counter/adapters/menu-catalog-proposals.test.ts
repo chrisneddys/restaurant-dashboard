@@ -92,6 +92,6 @@ describe("a proposal that would create a recipe shows the recipe", () => {
   })
 
   it("tells the reviewer the lines are there to read", () => {
-    expect(proposalsOf([proposal()], 0).note).toContain("lines it would write")
+    expect(proposalsOf([proposal()], 0).note).toContain("what goes in a new recipe")
   })
 })

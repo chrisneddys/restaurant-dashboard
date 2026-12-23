@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import dynamic from "next/dynamic"
 import { useState } from "react"
 import type { ChecklistsData } from "@/lib/counter/adapters/checks"
@@ -89,7 +90,7 @@ export function Editor({ data, phone = false }: { data: ChecklistsData; phone?: 
         drafts={ed.drafts}
         kinds={kinds}
         kind={ed.kind}
-        storeName={data.store.name}
+        storeName={shortStoreName(data.store.name)}
         phone={phone}
         onPick={ed.pickKind}
         onToggle={(k) => ed.editKind(k, (d) => ({ ...d, enabled: !d.enabled }))}
@@ -98,12 +99,12 @@ export function Editor({ data, phone = false }: { data: ChecklistsData; phone?: 
         label={`${t.label} checklist`}
         tabs={[
           { key: "tasks", label: "Tasks", content: tasks },
-          { key: "hours", label: "Hours & days", content: <HoursTab t={t} storeName={data.store.name} onEdit={ed.edit} /> },
+          { key: "hours", label: "Hours & days", content: <HoursTab t={t} storeName={shortStoreName(data.store.name)} onEdit={ed.edit} /> },
         ]}
       />
       <CopyDialog
         open={copying}
-        storeName={data.store.name}
+        storeName={shortStoreName(data.store.name)}
         label={t.label}
         others={others}
         tasks={c.tasks}

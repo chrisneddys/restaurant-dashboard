@@ -10,39 +10,43 @@
         "data": {
           "name": "Double Slider",
           "confirmed": false,
-          "sentence": "One costs $0.70 today. Over Aug 1 – Aug 26 it sold for $8.05 and kept 91.1% after the food cost booked then ($0.71 a plate). Ground Beef is $0.55 of it. 2 lines have no price yet.",
+          "sentence": "One costs $0.70 today. Over Aug 1 – Aug 26 it sold for $8.05 and you kept 91.1% after food (it cost $0.71 to make then). Ground beef is $0.55 of it. 2 ingredients have no price yet.",
           "big": {
             "label": "Cost per serving, today",
             "value": "$0.70",
-            "sub": "a set figure stands in for unpriced lines"
+            "sub": "the cost you typed in, because a price is missing"
           },
           "vs": {
             "change": "▼ $0.07",
             "tone": "up",
-            "against": "booked plate vs Aug 10"
+            "against": "since Aug 10"
           },
           "lines": [
             {
               "key": "ci_beef-0",
-              "label": "Ground Beef · 0.13 lb",
+              "photo": "ground beef",
+              "label": "Ground beef · 0.13 lb",
               "value": "$0.55",
               "missing": false
             },
             {
               "key": "ci_cheese-1",
-              "label": "American Cheese · 1 slice",
+              "photo": "american cheese",
+              "label": "American cheese · 1 slice",
               "value": "$0.12",
               "missing": false
             },
             {
               "key": "r_sauce-2",
+              "photo": "House Sauce",
               "label": "House Sauce · 1 oz",
               "value": "$0.05",
               "missing": false
             },
             {
               "key": "ci_bun-3",
-              "label": "Potato Bun · 0.5 each",
+              "photo": "potato bun",
+              "label": "Potato bun · 0.5 buns",
               "value": "no price",
               "missing": true
             }
@@ -55,7 +59,7 @@
           "statuses": [
             {
               "tone": "bad",
-              "text": "2 unpriced"
+              "text": "2 without a price"
             },
             {
               "tone": "warn",
@@ -69,30 +73,30 @@
         "status": "ready",
         "data": {
           "title": "Double Slider",
-          "sub": "Slider · yields 2 portions · not confirmed",
+          "sub": "Slider · makes 2 portions · not confirmed",
           "cells": [
             {
               "label": "Cost per serving, today",
               "value": "$0.70",
-              "delta": "fallback used — a line is unpriced",
+              "delta": "the cost you typed in, because an ingredient has no price",
               "deltaTone": "is-down"
             },
             {
               "label": "Sells at",
               "value": "$8.05",
-              "delta": "collected per plate, Aug 1 – Aug 26",
+              "delta": "after discounts, Aug 1 – Aug 26",
               "deltaTone": "is-flat"
             },
             {
-              "label": "Margin",
+              "label": "Kept after food",
               "value": "91.1%",
-              "delta": "on $8.05 collected · $0.71 booked plate",
+              "delta": "sold for $8.05, cost $0.71 to make",
               "deltaTone": "is-flat"
             },
             {
-              "label": "Sold in range",
+              "label": "Sold",
               "value": "21",
-              "delta": "$169 collected",
+              "delta": "for $169",
               "deltaTone": "is-flat"
             }
           ],
@@ -100,13 +104,13 @@
             {
               "label": "Cost per serving, today",
               "value": "$0.70",
-              "delta": "fallback used — a line is unpriced",
+              "delta": "the cost you typed in, because an ingredient has no price",
               "deltaTone": "is-down"
             },
             {
-              "label": "Margin",
+              "label": "Kept after food",
               "value": "91.1%",
-              "delta": "on $8.05 collected · $0.71 booked plate",
+              "delta": "sold for $8.05, cost $0.71 to make",
               "deltaTone": "is-flat"
             }
           ]
@@ -215,11 +219,11 @@
             },
             {
               "key": "foodCostOverride",
-              "label": "Fallback batch cost",
+              "label": "Cost to use when a price is missing",
               "kind": "money",
               "value": "3.5",
               "placeholder": "None",
-              "hint": "Used when any line below cannot be priced. It is the cost of the whole batch, so it is divided by the yield above."
+              "hint": "For the whole batch. Leave it empty to use only the prices we have."
             },
             {
               "key": "notes",
@@ -234,8 +238,9 @@
               "key": "ingredient:ci_beef:0",
               "kind": "ingredient",
               "refId": "ci_beef",
-              "name": "Ground Beef",
-              "sub": "Premier Meats · part 0014046-01 · $4.39 / lb · 7 days ago",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "sub": "Premier Meats & Crystal Bay · part 0014046-01 · $4.39 a lb · 7 days ago",
               "quantity": 0.25,
               "unit": "lb",
               "unitOptions": [
@@ -244,6 +249,12 @@
                 "kg",
                 "g"
               ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g"
+              },
               "ext": "$1.10",
               "missing": false,
               "missingWhy": null,
@@ -253,13 +264,17 @@
               "key": "ingredient:ci_cheese:1",
               "kind": "ingredient",
               "refId": "ci_cheese",
-              "name": "American Cheese",
-              "sub": "$0.12 / slice · today",
+              "name": "American cheese",
+              "rawName": "american cheese",
+              "sub": "$0.12 a slice · today",
               "quantity": 2,
               "unit": "slice",
               "unitOptions": [
                 "slice"
               ],
+              "unitWords": {
+                "slice": "slice"
+              },
               "ext": "$0.24",
               "missing": false,
               "missingWhy": null,
@@ -269,7 +284,8 @@
               "key": "ingredient:ci_bun:2",
               "kind": "ingredient",
               "refId": "ci_bun",
-              "name": "Potato Bun",
+              "name": "Potato bun",
+              "rawName": "potato bun",
               "sub": "no price",
               "quantity": 1,
               "unit": "each",
@@ -277,6 +293,10 @@
                 "each",
                 "dz"
               ],
+              "unitWords": {
+                "each": "buns",
+                "dz": "dozen"
+              },
               "ext": "—",
               "missing": true,
               "missingWhy": "no price",
@@ -287,7 +307,8 @@
               "kind": "component",
               "refId": "r_sauce",
               "name": "House Sauce",
-              "sub": "sub-recipe · $0.05 / fl oz",
+              "rawName": "House Sauce",
+              "sub": "sub-recipe · $0.05 a fl oz",
               "quantity": 2,
               "unit": "oz",
               "unitOptions": [
@@ -300,6 +321,7 @@
                 "ml",
                 "oz"
               ],
+              "unitWords": {},
               "ext": "$0.10",
               "missing": false,
               "missingWhy": null,
@@ -309,8 +331,9 @@
               "key": "ingredient:ci_beef:4",
               "kind": "ingredient",
               "refId": "ci_beef",
-              "name": "Ground Beef",
-              "sub": "Premier Meats · part 0014046-01 · $4.39 / lb · 7 days ago",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "sub": "Premier Meats & Crystal Bay · part 0014046-01 · $4.39 a lb · 7 days ago",
               "quantity": 1,
               "unit": "head",
               "unitOptions": [
@@ -320,19 +343,28 @@
                 "g",
                 "head"
               ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g",
+                "head": "head"
+              },
               "ext": "—",
               "missing": true,
-              "missingWhy": "cannot measure head against lb",
+              "missingWhy": "priced by the lb, so head can't be worked out",
               "priceAgeDays": 7
             }
           ],
           "notes": "two patties",
-          "meta": "5 lines · 1 sub-recipe",
+          "meta": "5 ingredients, 1 of them another recipe",
           "pantry": [
             {
               "id": "ci_beef",
-              "name": "Ground Beef",
-              "price": "$4.39 / lb",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "billName": null,
+              "price": "$4.39 a lb",
               "unit": "lb",
               "kind": "ingredient",
               "unitOptions": [
@@ -340,60 +372,86 @@
                 "oz",
                 "kg",
                 "g"
-              ]
+              ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g"
+              }
             },
             {
               "id": "ci_bun",
-              "name": "Potato Bun",
+              "name": "Potato bun",
+              "rawName": "potato bun",
+              "billName": null,
               "price": "no price",
               "unit": "each",
               "kind": "ingredient",
               "unitOptions": [
                 "each",
                 "dz"
-              ]
+              ],
+              "unitWords": {
+                "each": "buns",
+                "dz": "dozen"
+              }
             },
             {
               "id": "ci_cheese",
-              "name": "American Cheese",
-              "price": "$0.12 / slice",
+              "name": "American cheese",
+              "rawName": "american cheese",
+              "billName": null,
+              "price": "$0.12 a slice",
               "unit": "slice",
               "kind": "ingredient",
               "unitOptions": [
                 "slice"
-              ]
+              ],
+              "unitWords": {
+                "slice": "slice"
+              }
             }
           ],
           "components": [
             {
               "id": "r_burger",
               "name": "Smash Burger",
-              "price": "$1.10 / serving",
+              "rawName": "Smash Burger",
+              "billName": null,
+              "price": "$1.10 a serving",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             },
             {
               "id": "r_combo",
               "name": "Slider Combo",
-              "price": "$2.10 / serving",
+              "rawName": "Slider Combo",
+              "billName": null,
+              "price": "$2.10 a serving",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             },
             {
               "id": "r_orphan",
               "name": "Uncosted",
-              "price": "no cost",
+              "rawName": "Uncosted",
+              "billName": null,
+              "price": "no price",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             }
           ],
           "recipeId": "r_slider",
@@ -435,22 +493,22 @@
               "value": "$8.05"
             },
             {
-              "label": "Plate cost, booked",
+              "label": "What it cost when sold",
               "value": "−$0.71"
             },
             {
-              "label": "Gross margin",
+              "label": "What you keep",
               "value": "$7.33",
               "total": true
             }
           ],
-          "foot": "91.1% margin · 8.9% food cost",
+          "foot": "You keep 91.1%, and 8.9% goes to food.",
           "gap": {
-            "lead": "fallback in use",
+            "lead": "using the cost you typed in",
             "href": "/dashboard/ingredients/ci_bun",
-            "body": "3 of 5 lines produced a known minimum of $0.72 per serving. Because the recipe is incomplete, the higher $0.70 fallback is what goes into COGS — a fallback BELOW that minimum would understate the plate, so the lines win when they are the larger. Price the missing lines and the complete line total takes over."
+            "body": "2 of 5 ingredients have no price. We are using the $0.70 you typed in. The others alone cost $0.72."
           },
-          "note": "Packaging is not in this cost. Across the account $401 of containers, liners and gloves is bought and appears in no recipe. Whether that is a deliberate exclusion or 1 missing lines is a decision nobody has written down, and the Ingredients page reports the same figure as a gap."
+          "note": "Packaging is not in this cost. You bought $401 of containers, liners and gloves that are in no recipe."
         }
       },
       "sellsAs": {
@@ -476,8 +534,8 @@
               "stores": 1
             }
           ],
-          "meta": "3 POS names",
-          "note": "One recipe, 3 spellings on the menu. Every one of them costs against these lines, so an error here is an error on all 3."
+          "meta": "3 names on the register",
+          "note": "The register has 3 names for it. They all use this one recipe."
         }
       },
       "trend": {
@@ -507,7 +565,7 @@
             "alt": "Cost per serving by day"
           },
           "meta": "2 of 3 days",
-          "note": "1 day is left as a gap rather than a point: the cost walk flagged it as incomplete, and an incomplete walk plots as a price spike that never happened."
+          "note": "1 day is left blank because a price was missing."
         }
       }
     }
@@ -523,35 +581,39 @@
         "data": {
           "name": "Double Slider",
           "confirmed": false,
-          "sentence": "One costs $0.70 today. Over Aug 1 – Aug 26 it sold for $8.00 and kept 91.3% after the food cost booked then ($0.70 a plate). Ground Beef is $0.55 of it. 2 lines have no price yet.",
+          "sentence": "One costs $0.70 today. Over Aug 1 – Aug 26 it sold for $8.00 and you kept 91.3% after food (it cost $0.70 to make then). Ground beef is $0.55 of it. 2 ingredients have no price yet.",
           "big": {
             "label": "Cost per serving, today",
             "value": "$0.70",
-            "sub": "a set figure stands in for unpriced lines"
+            "sub": "the cost you typed in, because a price is missing"
           },
           "vs": null,
           "lines": [
             {
               "key": "ci_beef-0",
-              "label": "Ground Beef · 0.13 lb",
+              "photo": "ground beef",
+              "label": "Ground beef · 0.13 lb",
               "value": "$0.55",
               "missing": false
             },
             {
               "key": "ci_cheese-1",
-              "label": "American Cheese · 1 slice",
+              "photo": "american cheese",
+              "label": "American cheese · 1 slice",
               "value": "$0.12",
               "missing": false
             },
             {
               "key": "r_sauce-2",
+              "photo": "House Sauce",
               "label": "House Sauce · 1 oz",
               "value": "$0.05",
               "missing": false
             },
             {
               "key": "ci_bun-3",
-              "label": "Potato Bun · 0.5 each",
+              "photo": "potato bun",
+              "label": "Potato bun · 0.5 buns",
               "value": "no price",
               "missing": true
             }
@@ -564,7 +626,7 @@
           "statuses": [
             {
               "tone": "bad",
-              "text": "2 unpriced"
+              "text": "2 without a price"
             },
             {
               "tone": "warn",
@@ -578,30 +640,30 @@
         "status": "ready",
         "data": {
           "title": "Double Slider",
-          "sub": "Slider · yields 2 portions · not confirmed",
+          "sub": "Slider · makes 2 portions · not confirmed",
           "cells": [
             {
               "label": "Cost per serving, today",
               "value": "$0.70",
-              "delta": "fallback used — a line is unpriced",
+              "delta": "the cost you typed in, because an ingredient has no price",
               "deltaTone": "is-down"
             },
             {
               "label": "Sells at",
               "value": "$8.00",
-              "delta": "collected per plate, Aug 1 – Aug 26",
+              "delta": "after discounts, Aug 1 – Aug 26",
               "deltaTone": "is-flat"
             },
             {
-              "label": "Margin",
+              "label": "Kept after food",
               "value": "91.3%",
-              "delta": "on $8.00 collected · $0.70 booked plate",
+              "delta": "sold for $8.00, cost $0.70 to make",
               "deltaTone": "is-flat"
             },
             {
-              "label": "Sold in range",
+              "label": "Sold",
               "value": "10",
-              "delta": "$80 collected",
+              "delta": "for $80",
               "deltaTone": "is-flat"
             }
           ],
@@ -609,13 +671,13 @@
             {
               "label": "Cost per serving, today",
               "value": "$0.70",
-              "delta": "fallback used — a line is unpriced",
+              "delta": "the cost you typed in, because an ingredient has no price",
               "deltaTone": "is-down"
             },
             {
-              "label": "Margin",
+              "label": "Kept after food",
               "value": "91.3%",
-              "delta": "on $8.00 collected · $0.70 booked plate",
+              "delta": "sold for $8.00, cost $0.70 to make",
               "deltaTone": "is-flat"
             }
           ]
@@ -724,11 +786,11 @@
             },
             {
               "key": "foodCostOverride",
-              "label": "Fallback batch cost",
+              "label": "Cost to use when a price is missing",
               "kind": "money",
               "value": "3.5",
               "placeholder": "None",
-              "hint": "Used when any line below cannot be priced. It is the cost of the whole batch, so it is divided by the yield above."
+              "hint": "For the whole batch. Leave it empty to use only the prices we have."
             },
             {
               "key": "notes",
@@ -743,8 +805,9 @@
               "key": "ingredient:ci_beef:0",
               "kind": "ingredient",
               "refId": "ci_beef",
-              "name": "Ground Beef",
-              "sub": "Premier Meats · part 0014046-01 · $4.39 / lb · 7 days ago",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "sub": "Premier Meats & Crystal Bay · part 0014046-01 · $4.39 a lb · 7 days ago",
               "quantity": 0.25,
               "unit": "lb",
               "unitOptions": [
@@ -753,6 +816,12 @@
                 "kg",
                 "g"
               ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g"
+              },
               "ext": "$1.10",
               "missing": false,
               "missingWhy": null,
@@ -762,13 +831,17 @@
               "key": "ingredient:ci_cheese:1",
               "kind": "ingredient",
               "refId": "ci_cheese",
-              "name": "American Cheese",
-              "sub": "$0.12 / slice · today",
+              "name": "American cheese",
+              "rawName": "american cheese",
+              "sub": "$0.12 a slice · today",
               "quantity": 2,
               "unit": "slice",
               "unitOptions": [
                 "slice"
               ],
+              "unitWords": {
+                "slice": "slice"
+              },
               "ext": "$0.24",
               "missing": false,
               "missingWhy": null,
@@ -778,7 +851,8 @@
               "key": "ingredient:ci_bun:2",
               "kind": "ingredient",
               "refId": "ci_bun",
-              "name": "Potato Bun",
+              "name": "Potato bun",
+              "rawName": "potato bun",
               "sub": "no price",
               "quantity": 1,
               "unit": "each",
@@ -786,6 +860,10 @@
                 "each",
                 "dz"
               ],
+              "unitWords": {
+                "each": "buns",
+                "dz": "dozen"
+              },
               "ext": "—",
               "missing": true,
               "missingWhy": "no price",
@@ -796,7 +874,8 @@
               "kind": "component",
               "refId": "r_sauce",
               "name": "House Sauce",
-              "sub": "sub-recipe · $0.05 / fl oz",
+              "rawName": "House Sauce",
+              "sub": "sub-recipe · $0.05 a fl oz",
               "quantity": 2,
               "unit": "oz",
               "unitOptions": [
@@ -809,6 +888,7 @@
                 "ml",
                 "oz"
               ],
+              "unitWords": {},
               "ext": "$0.10",
               "missing": false,
               "missingWhy": null,
@@ -818,8 +898,9 @@
               "key": "ingredient:ci_beef:4",
               "kind": "ingredient",
               "refId": "ci_beef",
-              "name": "Ground Beef",
-              "sub": "Premier Meats · part 0014046-01 · $4.39 / lb · 7 days ago",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "sub": "Premier Meats & Crystal Bay · part 0014046-01 · $4.39 a lb · 7 days ago",
               "quantity": 1,
               "unit": "head",
               "unitOptions": [
@@ -829,19 +910,28 @@
                 "g",
                 "head"
               ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g",
+                "head": "head"
+              },
               "ext": "—",
               "missing": true,
-              "missingWhy": "cannot measure head against lb",
+              "missingWhy": "priced by the lb, so head can't be worked out",
               "priceAgeDays": 7
             }
           ],
           "notes": "two patties",
-          "meta": "5 lines · 1 sub-recipe",
+          "meta": "5 ingredients, 1 of them another recipe",
           "pantry": [
             {
               "id": "ci_beef",
-              "name": "Ground Beef",
-              "price": "$4.39 / lb",
+              "name": "Ground beef",
+              "rawName": "ground beef",
+              "billName": null,
+              "price": "$4.39 a lb",
               "unit": "lb",
               "kind": "ingredient",
               "unitOptions": [
@@ -849,60 +939,86 @@
                 "oz",
                 "kg",
                 "g"
-              ]
+              ],
+              "unitWords": {
+                "lb": "lb",
+                "oz": "oz",
+                "kg": "kg",
+                "g": "g"
+              }
             },
             {
               "id": "ci_bun",
-              "name": "Potato Bun",
+              "name": "Potato bun",
+              "rawName": "potato bun",
+              "billName": null,
               "price": "no price",
               "unit": "each",
               "kind": "ingredient",
               "unitOptions": [
                 "each",
                 "dz"
-              ]
+              ],
+              "unitWords": {
+                "each": "buns",
+                "dz": "dozen"
+              }
             },
             {
               "id": "ci_cheese",
-              "name": "American Cheese",
-              "price": "$0.12 / slice",
+              "name": "American cheese",
+              "rawName": "american cheese",
+              "billName": null,
+              "price": "$0.12 a slice",
               "unit": "slice",
               "kind": "ingredient",
               "unitOptions": [
                 "slice"
-              ]
+              ],
+              "unitWords": {
+                "slice": "slice"
+              }
             }
           ],
           "components": [
             {
               "id": "r_burger",
               "name": "Smash Burger",
-              "price": "$1.10 / serving",
+              "rawName": "Smash Burger",
+              "billName": null,
+              "price": "$1.10 a serving",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             },
             {
               "id": "r_combo",
               "name": "Slider Combo",
-              "price": "$2.10 / serving",
+              "rawName": "Slider Combo",
+              "billName": null,
+              "price": "$2.10 a serving",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             },
             {
               "id": "r_orphan",
               "name": "Uncosted",
-              "price": "no cost",
+              "rawName": "Uncosted",
+              "billName": null,
+              "price": "no price",
               "unit": "serving",
               "kind": "component",
               "unitOptions": [
                 "serving"
-              ]
+              ],
+              "unitWords": {}
             }
           ],
           "recipeId": "r_slider",
@@ -944,22 +1060,22 @@
               "value": "$8.00"
             },
             {
-              "label": "Plate cost, booked",
+              "label": "What it cost when sold",
               "value": "−$0.70"
             },
             {
-              "label": "Gross margin",
+              "label": "What you keep",
               "value": "$7.30",
               "total": true
             }
           ],
-          "foot": "91.3% margin · 8.8% food cost",
+          "foot": "You keep 91.3%, and 8.8% goes to food.",
           "gap": {
-            "lead": "fallback in use",
+            "lead": "using the cost you typed in",
             "href": "/dashboard/ingredients/ci_bun",
-            "body": "3 of 5 lines produced a known minimum of $0.72 per serving. Because the recipe is incomplete, the higher $0.70 fallback is what goes into COGS — a fallback BELOW that minimum would understate the plate, so the lines win when they are the larger. Price the missing lines and the complete line total takes over."
+            "body": "2 of 5 ingredients have no price. We are using the $0.70 you typed in. The others alone cost $0.72."
           },
-          "note": "Packaging is not in this cost. Across the account $401 of containers, liners and gloves is bought and appears in no recipe. Whether that is a deliberate exclusion or 1 missing lines is a decision nobody has written down, and the Ingredients page reports the same figure as a gap."
+          "note": "Packaging is not in this cost. You bought $401 of containers, liners and gloves that are in no recipe."
         }
       },
       "sellsAs": {
@@ -985,8 +1101,8 @@
               "stores": 1
             }
           ],
-          "meta": "3 POS names",
-          "note": "One recipe, 3 spellings on the menu. Every one of them costs against these lines, so an error here is an error on all 3."
+          "meta": "3 names on the register",
+          "note": "The register has 3 names for it. They all use this one recipe."
         }
       },
       "trend": {
@@ -1014,7 +1130,7 @@
             "alt": "Cost per serving by day"
           },
           "meta": "1 of 2 days",
-          "note": "1 day is left as a gap rather than a point: the cost walk flagged it as incomplete, and an incomplete walk plots as a price spike that never happened."
+          "note": "1 day is left blank because a price was missing."
         }
       }
     }

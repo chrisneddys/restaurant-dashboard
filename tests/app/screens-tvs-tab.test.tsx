@@ -41,14 +41,14 @@ afterEach(cleanup)
 describe("the TVs tab", () => {
   it("says nothing needs you when every TV is on the newest player", () => {
     render(<TvsTab screens={[tv("Left"), tv("Right")]} latest={latest} fullName={named} />)
-    expect(screen.getByText(/Every TV is on the newest version/)).toBeTruthy()
+    expect(screen.getByText(/Every TV is up to date/)).toBeTruthy()
     expect(screen.getByText("2 of 2")).toBeTruthy()
   })
 
   it("names a TV that is behind, and Update now tells that TV", async () => {
     const right = tv("Right", { player: "5", device: "Tizen 7.0 · 1920x1080 · app 3.3.0 · player 5" })
     render(<TvsTab screens={[tv("Left"), right]} latest={latest} fullName={named} />)
-    expect(screen.getByText(/Main St, Right is on player 5/)).toBeTruthy()
+    expect(screen.getByText("Main St, Right needs an update. It updates by itself at its next check-in.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /Right/ }))
     const dlg = await screen.findByRole("dialog")
     fireEvent.click(within(dlg).getByRole("button", { name: "Update now" }))
@@ -94,7 +94,7 @@ describe("the TVs tab", () => {
     const browser = tv("Office", { app: null, player: "6", device: "Browser · 1920x1080 · player 6" })
     render(<TvsTab screens={[browser]} latest={latest} fullName={named} />)
     expect(screen.queryByText(/needs the new app/)).toBeNull()
-    expect(screen.getByText(/Every TV is on the newest version/)).toBeTruthy()
+    expect(screen.getByText(/Every TV is up to date/)).toBeTruthy()
   })
 
   it("a TV that undid an update says so, and offers no Update now", async () => {
@@ -102,7 +102,7 @@ describe("the TVs tab", () => {
     render(<TvsTab screens={[back]} latest={latest} fullName={named} />)
     fireEvent.click(screen.getByRole("button", { name: /Right/ }))
     const dlg = await screen.findByRole("dialog")
-    expect(within(dlg).getByText(/Player 6 didn't start on this TV/)).toBeTruthy()
+    expect(within(dlg).getByText(/last update didn't start on this TV/)).toBeTruthy()
     expect(within(dlg).queryByRole("button", { name: "Update now" })).toBeNull()
   })
 

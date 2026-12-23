@@ -1,3 +1,4 @@
+import { noRecipeWords } from "@/lib/counter/words"
 import { listMappingProposals } from "@/app/actions/mapping-proposal-actions"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
@@ -365,13 +366,13 @@ function headlineOf(data: CatalogData): CatalogHeadline {
   ).length
 
   const mappedCell: FigureProps = {
-    label: "Mapped to a recipe",
+    label: "Dishes with a recipe",
     value: count(mapped),
     delta: items > 0 ? pct((mapped / items) * 100, { scaled: true }) : "no items sold",
     deltaTone: "is-flat",
   }
   const unmappedCell: FigureProps = {
-    label: "Unmapped",
+    label: "Dishes with no recipe",
     value: count(unmapped.length),
     // The prototype's cell says "blocking COGS on $1,240". Ours says the
     // measured figure, which is sixty-two dollars — writing the prototype's
@@ -392,9 +393,9 @@ function headlineOf(data: CatalogData): CatalogHeadline {
       mappedCell,
       unmappedCell,
       {
-        label: "Modifiers",
+        label: "Add-ons",
         value: count(mods),
-        delta: `${count(costedMods)} costed`,
+        delta: `${count(costedMods)} with a recipe`,
         deltaTone: "is-flat",
       },
     ],
@@ -423,9 +424,9 @@ function listOf(data: CatalogData): CatalogList {
     phoneUnmapped: unmappedModifiers.slice(0, PHONE_ROWS).map((r) => ({
       key: r.key,
       title: r.item,
-      detail: r.price === "$0.00" ? "Modifier · free" : `Modifier · ${r.price}`,
+      detail: r.price === "$0.00" ? "Add-on · free" : `Add-on · ${r.price}`,
       value: r.sold,
-      note: "servings, no recipe",
+      note: "sold, no recipe",
       noteTone: "down",
       href: r.href,
     })),
@@ -437,7 +438,7 @@ function listOf(data: CatalogData): CatalogList {
         title: r.item,
         detail: `${r.category} · ${r.sold} sold`,
         value: r.price,
-        note: r.margin === "—" ? "not costed" : `${r.margin} margin`,
+        note: r.margin === "—" ? "no food cost" : `you keep ${r.margin}`,
         noteTone: r.margin === "—" ? "down" : "up",
         href: r.href,
       })),
@@ -474,20 +475,18 @@ function gapsOf(data: CatalogData): CatalogGaps {
       key: "modifiers",
       tone: "bad",
       lead: count(servings),
-      title: `${count(servings)} modifier servings left the kitchen with no cost`,
+      title: noRecipeWords(real.length, "add-on"),
       body:
-        `${count(real.length)} of ${count(data.modifiers.size)} modifiers carry no recipe. ` +
-        `${count(free.length)} of them are FREE, so they earn nothing and never appear in ` +
-        `anything ranked by revenue — but the food still went out. ` +
+        `They went out ${count(servings)} times and their food cost is not counted. ` +
+        `${count(free.length)} of them ${free.length === 1 ? "is" : "are"} free to the guest, but the food still costs you. ` +
         `${real
           .slice(0, 3)
           .map((r) => `${r.item} ${r.sold}`)
           .join(", ")}.` +
         (variants.length > 0
-          ? ` A further ${count(variants.length)} are the same name as a mapped modifier with ` +
-            `a stray space, which is a trim in the sync rather than a recipe.`
+          ? ` ${count(variants.length)} more ${variants.length === 1 ? "is" : "are"} the same as an add-on that has a recipe, with a stray space in the name.`
           : ""),
-      act: "Map the modifiers",
+      act: "Add recipes",
       href: "/dashboard/recipes",
     })
   }
@@ -497,12 +496,10 @@ function gapsOf(data: CatalogData): CatalogGaps {
       key: "items",
       tone: "warn",
       lead: count(unmappedItems.length),
-      title: `${count(unmappedItems.length)} items sell with no recipe behind them`,
+      title: noRecipeWords(unmappedItems.length, "dish"),
       body:
-        `${money(itemRevenue)} of sales, which is the whole of this gap. Most of these are ` +
-        `single open-item rows the POS emitted once — a mapping loop will not help them, and ` +
-        `merchandise has no recipe by nature.`,
-      act: "See which items",
+        `They sold ${money(itemRevenue)}, and their food cost is not counted. Merchandise needs no recipe.`,
+      act: "See which dishes",
       href: "/dashboard/menu/catalog?filter=unmapped",
     })
   }
@@ -513,13 +510,13 @@ function gapsOf(data: CatalogData): CatalogGaps {
       key: q.key,
       title: q.title,
       value: q.lead,
-      note: q.key === "modifiers" ? "servings" : "items",
+      note: q.key === "modifiers" ? "sold" : "dishes",
       noteTone: "down",
     })),
     meta:
       unmappedMods.length > 0
-        ? `${count(servings)} servings · ${money(itemRevenue)} of sales`
-        : "nothing unmapped",
+        ? `${count(unmappedMods.length)} add-ons, ${count(unmappedItems.length)} dishes`
+        : "every add-on has a recipe",
   }
 }
 
@@ -575,22 +572,21 @@ function categoriesOf(data: CatalogData): CatalogCategories {
     singletons.length === 0
       ? ""
       : singletons.length === 1
-        ? `${singletons[0]} is a single item. `
-        : `${singletons.slice(0, 2).join(" and ")} hold one item each. `
+        ? `${singletons[0]} has only one dish. `
+        : `${singletons.slice(0, 2).join(" and ")} have one dish each. `
 
   const note =
     biggest && flagship
-      ? `These are the POS's categories, and they do not describe the food. ` +
-        `${biggest[0]} is ${pct(share(biggest[1]), { scaled: true })} of sales and holds ` +
-        `${flagship.name} — ${count(flagship.qty)} sold, the biggest seller on this menu. ` +
-        singletonSentence +
-        `Read the ring as a picture of the filing, not of what the restaurant sells.`
-      : "No categorised sales in this range."
+      ? `These are the register's own categories. ` +
+        `${biggest[0]} is ${pct(share(biggest[1]), { scaled: true })} of sales. Its best seller is ` +
+        `${flagship.name}, with ${count(flagship.qty)} sold. ` +
+        singletonSentence.trim()
+      : "No sales with a category in this range."
 
   return {
     slices,
     centre: count(data.items.size),
-    meta: "sales share · POS categories",
+    meta: "share of sales",
     note,
   }
 }
@@ -706,19 +702,14 @@ export function proposalsOf(
     unmapped,
     meta:
       pending.length === 0
-        ? `none waiting · ${count(unmapped)} unmapped`
+        ? noRecipeWords(unmapped, "dish")
         : `${count(pending.length)} waiting`,
     note:
       pending.length === 0
-        ? `Nothing is waiting on a decision. That is not the same as nothing to do: ` +
-          `${count(unmapped)} sold item names still carry no recipe, and proposing matches for ` +
-          `them is what fills this queue. A normalised exact-name match costs nothing; the rest ` +
-          `go to the model, one billed call each, so this page never generates on its own.`
-        : `Each one names the item, the recipe it would map to and why. Select a row to see the ` +
-          `lines it would write — a proposal that maps to “a new recipe” CREATES one, and those ` +
-          `lines become a plate cost that reaches the P&L. Accepting writes the mapping for ` +
-          `every store; rejecting records the no, and the generator will not ask about that ` +
-          `item again.`,
+        ? `Nothing to check. ${noRecipeWords(unmapped, "dish")}. Press the button to find a match for ` +
+          `${unmapped === 1 ? "it" : "them"}.`
+        : `Pick one to see what goes in a new recipe. It is only made when you say yes. ` +
+          `Your answer counts for every store, and a no is not asked again.`,
   }
 }
 

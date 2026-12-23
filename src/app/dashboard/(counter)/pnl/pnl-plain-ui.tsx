@@ -19,7 +19,8 @@ import {
   WeekBars,
   type StatusTone,
 } from "@/components/counter/ui"
-import { money, pct } from "@/lib/counter/format"
+import { money, pct, perDollar } from "@/lib/counter/format"
+import { APP_FEES, KEPT, SALES } from "@/lib/counter/words"
 import { isoDay, readWeekWindow, type DateRange, type SerializedWeekWindow } from "@/lib/counter/date-range"
 import type { PlainDay, PlainLine, PlainTone, PnlPlain } from "@/lib/counter/pnl-plain"
 
@@ -37,13 +38,11 @@ const toneClass = (t: PlainTone) => (t === "ok" ? "" : `is-${t}`)
 
 const STATUS_TONE: Record<PlainTone, StatusTone> = { ok: "good", warn: "warn", bad: "bad" }
 
-/** "12¢" */
-const cents = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}¢`)
-const perDollar = (v: number | null) => (v === null ? "—" : `${cents(v)} of each dollar`)
+const ofDollar = (v: number | null) => (v === null ? "—" : `${perDollar(v)} of each dollar`)
 
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${money(Math.abs(v))}`
 
-const pts = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)} pts`
+const pts = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)} points`
 
 /** Week windows arrive as day keys; the range is local midnight. Compare day keys, never UTC slices. */
 function isSelected(w: SerializedWeekWindow, range: DateRange): boolean {
@@ -65,7 +64,7 @@ export function PlainHero({
     <div className="pl-hero">
       <Card>
         <BigNumber
-          label="Estimated profit"
+          label={KEPT}
           value={p.sales > 0 ? money(p.kept) : "No sales"}
           atMost={p.sales > 0 && Boolean(p.atMost)}
           sub={p.sales > 0 ? `${pct(p.keptPct)} of sales` : undefined}
@@ -136,7 +135,7 @@ export function PlainStatuses({ p }: { p: PnlPlain }) {
 export function PlainTodos({ p }: { p: PnlPlain }) {
   const href = useSurfaceHref()
   if (p.todos.length === 0) {
-    return <p className="pl-nodays">Every input behind this number is on file.</p>
+    return <p className="pl-nodays">Every cost behind this number is on file.</p>
   }
   return (
     <NeedsYouList>
@@ -168,7 +167,7 @@ export function PlainDollar({ p }: { p: PnlPlain }) {
       <div
         className="pl-dollar"
         role="img"
-        aria-label={p.lines.map((l) => `${l.label} ${cents(l.share)}`).join(", ")}
+        aria-label={p.lines.map((l) => `${l.label} ${perDollar(l.share)}`).join(", ")}
       >
         {p.lines.map((l) => (
           <div key={l.key} className={`pl-c-${l.key}`} style={{ flex: Math.max(0, l.amount) }} />
@@ -186,7 +185,7 @@ export function PlainDollar({ p }: { p: PnlPlain }) {
               {money(l.amount)}
             </span>
             <span className="pl-lg__s">
-              {cents(l.share)} per dollar
+              {perDollar(l.share)} per dollar
               {l.changePts !== null ? (
                 <>
                   {" · "}
@@ -305,7 +304,7 @@ function DayDetail({ d, showStores }: { d: PlainDay; showStores: boolean }) {
       <table>
         <tbody>
           <tr>
-            <td>Sales</td>
+            <td>{SALES}</td>
             <td className="r">{money(d.sales, { cents: true })}</td>
             <td className="r mono" />
           </tr>
@@ -322,7 +321,7 @@ function DayDetail({ d, showStores }: { d: PlainDay; showStores: boolean }) {
               </tr>
             ))}
           <tr className="is-sum">
-            <td>Kept{d.atMost ? " (at most)" : ""}</td>
+            <td>{KEPT}{d.atMost ? " (at most)" : ""}</td>
             <td className={`r${d.kept < 0 ? " pl-neg" : ""}`}>{money(d.kept, { cents: true })}</td>
             <td className="r">{of(d.kept)}</td>
           </tr>
@@ -369,23 +368,23 @@ export function PlainStores({ p, onStore }: { p: PnlPlain; onStore: (storeId: st
           onClick={() => onStore(s.storeId)}
           status={
             s.flags.length > 0
-              ? { tone: "warn", label: "Inputs missing" }
-              : { tone: "good", label: "Every input on file" }
+              ? { tone: "warn", label: "Costs missing" }
+              : { tone: "good", label: "Every cost on file" }
           }
           figures={
             s.sales > 0
               ? [
-                  { label: "Kept", value: `${s.atMost ? "≤ " : ""}${money(s.kept)}` },
-                  { label: "Of sales", value: pct(s.keptPct) },
+                  { label: KEPT, value: `${s.atMost ? "at most " : ""}${money(s.kept)}` },
+                  { label: "Kept per dollar", value: perDollar(s.keptPct) },
                 ]
               : []
           }
           more={
             s.sales > 0
               ? [
-                  { label: "Food", value: perDollar(s.food) },
-                  { label: "Labor", value: perDollar(s.labor) },
-                  { label: "App fees", value: perDollar(s.fees) },
+                  { label: "Food", value: ofDollar(s.food) },
+                  { label: "Labor", value: ofDollar(s.labor) },
+                  { label: APP_FEES, value: ofDollar(s.fees) },
                 ]
               : undefined
           }

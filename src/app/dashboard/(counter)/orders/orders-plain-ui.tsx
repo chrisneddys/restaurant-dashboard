@@ -57,7 +57,7 @@ export function OrdersPlainView({ p }: { p: OrdersPlain }) {
         <Card caption="Latest orders">
           <OpenRows label="Latest orders">
             {p.latest.map((r) => (
-              <OpenRow key={r.key} href={href(r.href)} lead={r.ticket} title={r.what} sub={itemsWord(r.sub)} end={`You keep ${r.net}`} />
+              <OpenRow key={r.key} href={href(r.href)} lead={r.ticket} title={r.what} sub={itemsWord(r.sub)} end={`${r.net} after app fees`} />
             ))}
           </OpenRows>
         </Card>

@@ -39,7 +39,7 @@ export function CounterPhonePricesClient({
         <Section bare title="Price monitor" data={sections.headline} pending={pending}>
           {(h) => (
             <p className="msub">
-              {h.cells[0].label} {h.cells[0].value}
+              Price moves are {h.saving ? "saving" : "costing"} you {h.net} a month
             </p>
           )}
         </Section>

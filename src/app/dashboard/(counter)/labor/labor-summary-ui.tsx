@@ -318,12 +318,12 @@ export function LaborDetail({
           </Section>
           {phone ? null : (
             <Section
-              title="Where the hours leaked"
+              title="Paid outside the schedule"
               meta={(l) => l.meta}
               data={sections.leaks}
               pending={pending}
               pad={store ? undefined : false}
-              askAbout={`where the hours leaked${here}`}
+              askAbout={`the hours paid outside the schedule${here}`}
             >
               {(l) => <LaborLeaks l={l} store={store} />}
             </Section>

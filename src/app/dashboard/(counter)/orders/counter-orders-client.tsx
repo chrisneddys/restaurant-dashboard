@@ -1,5 +1,7 @@
 "use client"
 
+import { AFTER_APP_FEES } from "@/lib/counter/orders-plain"
+import { APP_FEES } from "@/lib/counter/words"
 import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { Chip } from "@/app/dashboard/(counter)/record-ui"
 import { Button, ButtonRow, PageTabs } from "@/components/counter/ui"
@@ -140,8 +142,8 @@ function columnsFor(list: OrdersList): Column[] {
     { key: "channel", label: "Channel" },
     { key: "items", label: "Items", numeric: true },
     { key: "ticket", label: "Ticket", numeric: true },
-    { key: "fees", label: list.feesUnrecorded ? "Fees · none recorded" : "Fees", numeric: true },
-    { key: "net", label: "Net", numeric: true },
+    { key: "fees", label: list.feesUnrecorded ? `${APP_FEES} · none in yet` : APP_FEES, numeric: true },
+    { key: "net", label: AFTER_APP_FEES, numeric: true },
   ]
 }
 
@@ -211,7 +213,7 @@ function orderRows(rows: OrdersRow[], feesUnrecorded: boolean): Row[] {
  *  not republished on every render of this page. */
 const ASK_SUGGESTIONS = [
   "Which channel took the most orders in this range?",
-  "What did the marketplaces charge me?",
+  "What did the delivery apps charge me?",
   "Which hour is busiest, and is it normal?",
 ]
 

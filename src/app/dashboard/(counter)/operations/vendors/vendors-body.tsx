@@ -4,6 +4,7 @@ import { Note, Section, useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { VendorHeadline, VendorTable, VendorTrend, VendorsSections } from "@/lib/counter/adapters/vendors"
 import { Answer, BigNumber, BigNumbers, Freshness, Status, type StatusTone } from "@/components/counter/ui"
+import { roughPct } from "@/lib/counter/format"
 import { useScoped } from "../../invoices/invoices-ui"
 import { cellHot, cellNumber, cellText, Letter, OpenRows, ShareBar, ToDoRows } from "../stock-ui"
 
@@ -135,4 +136,4 @@ function PriceLines({ trend }: { trend: VendorTrend }) {
 }
 
 /** Percent change from the vendor's own first week. */
-const percent = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`
+const percent = (v: number) => (Math.abs(v) < 1 ? "About the same" : `${v > 0 ? "Up" : "Down"} ${roughPct(v / 100)}`)

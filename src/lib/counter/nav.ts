@@ -1,3 +1,4 @@
+import { FOOD_COST } from "@/lib/counter/words"
 import { phoneHref } from "@/lib/phone-routes"
 
 /**
@@ -43,7 +44,10 @@ export type NavId =
 
 export interface NavItem {
   id: NavId
+  /** The page's one name: the rail, the phone's More and the page titles read it here. */
   label: string
+  /** One plain line on what is there, as the phone's More prints it. */
+  detail: string
   href: string
   /** lucide icon name, resolved by the Rail so this module stays render-free. */
   icon: string
@@ -89,56 +93,56 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     caption: "Today",
     items: [
-      { id: "overview", label: "Overview", href: "/dashboard", icon: "LayoutDashboard", exact: true },
-      { id: "ask", label: "Ask", href: "/dashboard/ask", icon: "MessageSquare" },
-      { id: "needs-you", label: "Needs you", href: "/dashboard/alerts", icon: "Bell" },
-      { id: "checks", label: "Store checks", href: "/dashboard/checks", icon: "ClipboardCheck" },
-      { id: "shop", label: "Shop", href: "/dashboard/shop", icon: "ShoppingBag" },
-      { id: "decisions", label: "The week ahead", href: "/dashboard/decisions", icon: "CalendarCheck" },
-      { id: "orders", label: "Orders", href: "/dashboard/orders", icon: "Receipt" },
+      { id: "overview", label: "Overview", detail: "How every store is doing", href: "/dashboard", icon: "LayoutDashboard", exact: true },
+      { id: "ask", label: "Ask", detail: "Questions, answered from your records", href: "/dashboard/ask", icon: "MessageSquare" },
+      { id: "needs-you", label: "Needs you", detail: "What needs a look, and since when", href: "/dashboard/alerts", icon: "Bell" },
+      { id: "checks", label: "Store checks", detail: "Today, history, checklists, crew and PINs", href: "/dashboard/checks", icon: "ClipboardCheck" },
+      { id: "shop", label: "Shop", detail: "Merch orders, products, pickup", href: "/dashboard/shop", icon: "ShoppingBag" },
+      { id: "decisions", label: "The week ahead", detail: "What to decide for the next seven days", href: "/dashboard/decisions", icon: "CalendarCheck" },
+      { id: "orders", label: "Orders", detail: "Every order, by where it came from", href: "/dashboard/orders", icon: "Receipt" },
     ],
   },
   {
     caption: "Money",
     items: [
-      { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "ChartLine" },
-      { id: "pnl", label: "P&L", href: "/dashboard/pnl", icon: "Wallet" },
-      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
-      { id: "labor", label: "Labor", href: "/dashboard/labor", icon: "Users" },
+      { id: "analytics", label: "Analytics", detail: "Sales by app, hour and day", href: "/dashboard/analytics", icon: "ChartLine" },
+      { id: "pnl", label: "P&L", detail: "What came in, what went out, what was kept", href: "/dashboard/pnl", icon: "Wallet" },
+      { id: "cogs", label: FOOD_COST, detail: "What the food in sold dishes cost", href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
+      { id: "labor", label: "Labor", detail: "Hours, cost and share of sales", href: "/dashboard/labor", icon: "Users" },
     ],
   },
   {
     caption: "Menu",
     items: [
-      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen", also: ["/dashboard/menu-profit", "/dashboard/product-mix"] },
-      { id: "recipes", label: "Recipes", href: "/dashboard/recipes", icon: "ChefHat" },
-      { id: "screens", label: "Screens", href: "/dashboard/screens", icon: "Tv" },
+      { id: "menu", label: "Menu", detail: "Every dish and what it earns", href: "/dashboard/menu", icon: "BookOpen", also: ["/dashboard/menu-profit", "/dashboard/product-mix"] },
+      { id: "recipes", label: "Recipes", detail: "What each dish is made of", href: "/dashboard/recipes", icon: "ChefHat" },
+      { id: "screens", label: "Screens", detail: "TV menu boards, playlists, images", href: "/dashboard/screens", icon: "Tv" },
     ],
   },
   {
     caption: "Stock and suppliers",
     items: [
-      { id: "invoices", label: "Invoices", href: "/dashboard/invoices", icon: "FileText" },
+      { id: "invoices", label: "Invoices", detail: "What to check, and what prices did", href: "/dashboard/invoices", icon: "FileText" },
       // "Stock on hand" used to sit under this as a second rail item reading
       // the same inventories. It is gone: `/dashboard/operations/inventory`
       // now redirects to Inventory's Items tab (`src/proxy.ts`), and its
       // past-inventories pages are reached from Items and Missing.
-      { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
-      { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
-      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck", also: ["/dashboard/operations/packaging"] },
+      { id: "count", label: "Inventory", detail: "What you have, what to order, waste", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
+      { id: "ingredients", label: "Ingredients", detail: "What you buy and what it costs", href: "/dashboard/ingredients", icon: "Carrot" },
+      { id: "vendors", label: "Vendors", detail: "Who sells it, and for how much", href: "/dashboard/operations/vendors", icon: "Truck", also: ["/dashboard/operations/packaging"] },
     ],
   },
   {
     caption: "Admin",
     items: [
-      { id: "stores", label: "Stores", href: "/dashboard/stores", icon: "Store" },
-      { id: "settings", label: "Settings", href: "/dashboard/settings", icon: "Settings2" },
-      { id: "monitoring", label: "Monitoring", href: "/dashboard/admin/monitoring", icon: "Activity" },
+      { id: "stores", label: "Stores", detail: "Rent, app fees, food cost targets", href: "/dashboard/stores", icon: "Store" },
+      { id: "settings", label: "Settings", detail: "Your account, notifications, sign-ins", href: "/dashboard/settings", icon: "Settings2" },
+      { id: "monitoring", label: "Monitoring", detail: "Whether everything is running", href: "/dashboard/admin/monitoring", icon: "Activity" },
       // The developer portal: what the app is connected to and where its
       // keys are. Under `/dashboard/admin`, so `nav-access.ts` hides it from
       // an owner by the same rule that hides Monitoring.
-      { id: "developer", label: "Developer", href: "/dashboard/admin/developer", icon: "Network" },
-      { id: "people", label: "People", href: "/dashboard/admin/people", icon: "UserPlus" },
+      { id: "developer", label: "Developer", detail: "Connections, keys, new computer", href: "/dashboard/admin/developer", icon: "Network" },
+      { id: "people", label: "People", detail: "Who can sign in, and invites", href: "/dashboard/admin/people", icon: "UserPlus" },
     ],
   },
 ] as const

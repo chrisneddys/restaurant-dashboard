@@ -162,12 +162,28 @@ describe("operations — stock counts are tallied, not loaded", () => {
     if (areas.status !== "ready") throw new Error(`areas not ready: ${areas.status}`)
     const rows = JSON.stringify(areas.data)
     // 2 in progress, and the newest count's day is the "last touched" of both count rows.
-    expect(rows).toContain('"area":"Stock counts","open":{"v":"2","cls":"hot"},"what":"in progress","worth":"—","touched":"Aug 22"')
+    expect(rows).toContain('"area":"Stock counts","waiting":"2 to finish","open":{"v":"2","cls":"hot"},"what":"to finish","worth":"—","touched":"Aug 22"')
     expect(rows).toContain('"area":"Inventory"')
+    expect(rows).toContain('"waiting":"nothing to check"')
     expect(prisma.stockCount.groupBy).toHaveBeenCalledTimes(1)
     expect(vi.mocked(prisma.stockCount.groupBy).mock.calls[0][0]).toMatchObject({
       by: ["status"],
       where: { storeId: { in: ["holly"] }, store: { accountId: "acct_1" } },
     })
+  })
+})
+
+describe("operations — the sentence", () => {
+  it("names each thing to do instead of adding unlike counts together", async () => {
+    vi.mocked(prisma.invoice.count).mockResolvedValueOnce(12 as never)
+    vi.mocked(prisma.recipe.count).mockResolvedValueOnce(60 as never)
+    vi.mocked(prisma.stockCount.groupBy).mockResolvedValue([
+      { status: "IN_PROGRESS", _count: { _all: 1 }, _max: { createdAt: new Date("2026-08-20T10:00:00Z") } },
+    ] as never)
+    const s = getOperationsSectionPromises({ storeId: null, accountId: "acct_1", range, today: new Date(2026, 7, 24) })
+    const [head, work] = await Promise.all([s.headline, s.work])
+    if (head.status !== "ready" || work.status !== "ready") throw new Error("not ready")
+    expect(head.data.sentence).toBe("3 things to do: 12 invoices to check, 60 recipes to confirm and 1 stock count to finish.")
+    expect(work.data.meta).toBe("3 things to do")
   })
 })

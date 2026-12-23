@@ -1,3 +1,5 @@
+import { shortStoreName } from "@/lib/checks/names"
+import { plainName } from "@/lib/counter/plain-names"
 import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
 import { businessDay } from "@/lib/counter/business-date"
@@ -53,7 +55,7 @@ import type {
  * question about it to the tool loop instead of answering without it.
  */
 
-const BRIEF_VERSION = 4
+const BRIEF_VERSION = 5
 /** Newest invoices the brief lists for each store. */
 const STORE_INVOICES = 4
 /** Items to order now the brief names for each store. */
@@ -306,7 +308,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
         Promise.all(
           stores.map(async (s) => ({
             storeId: s.id,
-            storeName: s.name,
+            storeName: shortStoreName(s.name),
             invoices: (
               await loadNewestInvoices(prisma, accountId, { storeIds: [s.id], limit: STORE_INVOICES, withItems: true, now })
             ).invoices,
@@ -370,7 +372,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
         throughHour: elapsed.throughHour,
         perStore: stores.flatMap((s) => {
           const v = elapsed.perStore[s.id]
-          return v ? [{ storeId: s.id, storeName: s.name, netSalesSoFar: v.current, priorSameTime: v.prior }] : []
+          return v ? [{ storeId: s.id, storeName: shortStoreName(s.name), netSalesSoFar: v.current, priorSameTime: v.prior }] : []
         }),
       }
     : todayDaily !== null
@@ -385,7 +387,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
     .slice(0, 6)
     .map((m) => ({
       itemId: m.id,
-      name: m.name,
+      name: plainName(m.name),
       unit: m.unit,
       latest: m.latest,
       median: m.median,
@@ -407,7 +409,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
             date: i.date,
             total: i.totalAmount,
             isCredit: i.isCredit,
-            items: [...(i.items ?? [])].sort((a, b) => b.total - a.total).slice(0, 3).map((x) => x.product),
+            items: [...(i.items ?? [])].sort((a, b) => b.total - a.total).slice(0, 3).map((x) => plainName(x.product)),
           })),
         })),
       }
@@ -457,7 +459,7 @@ export async function buildBusinessBrief(input: BuildBriefInput): Promise<Busine
 
   const facts: BriefFacts = {
     businessDay: today,
-    stores: stores.map((s) => ({ id: s.id, name: s.name })),
+    stores: stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
     today: todayFacts,
     windows,
     weeks,
@@ -714,11 +716,11 @@ export function renderBriefText(
       : "No menu sales synced for the last 7 days.",
   )
 
-  L.push("", "## Ingredient price moves (latest delivered price vs its trailing median, all stores together)")
+  L.push("", "## Ingredient price moves (latest delivered price vs its usual price, all stores together)")
   L.push(
     facts.priceMovers.length > 0
       ? facts.priceMovers
-          .map((m) => `${m.name}: ${unitCost(m.latest)}/${m.unit} on ${m.at}, median ${unitCost(m.median)} (${m.change >= 0 ? "+" : "−"}${unitCost(Math.abs(m.change))}, ${signedPct(m.movePct)})`)
+          .map((m) => `${m.name}: ${unitCost(m.latest)} a ${m.unit} on ${m.at}, usually ${unitCost(m.median)} (${m.change >= 0 ? "+" : "−"}${unitCost(Math.abs(m.change))}, ${signedPct(m.movePct)})`)
           .join("\n")
       : "No price moves.",
   )

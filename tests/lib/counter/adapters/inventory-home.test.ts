@@ -96,7 +96,7 @@ describe("this week", () => {
       { storeId: GL, countedAt: new Date("2026-11-09T07:59:00Z"), countedByCrewMember: null, countedByUser: null, lines: lines("a") },
     ]
     const board = (await loadWeekBoard(ACCOUNT, NOW))!
-    expect(board).toMatchObject({ list: 3, today: "2026-12-07", todaySay: "Mon 7 Dec", weekday: 0 })
+    expect(board).toMatchObject({ list: 3, today: "2026-12-07", todaySay: "Mon Dec 7", weekday: 0 })
     expect(board.stores).toEqual([
       { id: GL, name: "Glendale", state: "open", entered: 3, at: "2026-12-07T10:43:00.000Z", by: null, last: { at: "2026-11-09T07:59:00.000Z", entered: 1 }, crewLink: "https://app.example.test/checks/gl-code/inventory" },
       { id: HW, name: "Hollywood", state: "finished", entered: 3, at: "2026-12-07T17:41:00.000Z", by: "Chris K", last: { at: "2026-11-27T22:39:00.000Z", entered: 2 }, crewLink: "https://app.example.test/checks/hw-code/inventory" },
@@ -315,7 +315,7 @@ describe("not accounted for", () => {
   })
 
   it("shows an item the recipes count in oz in lb, every amount", async () => {
-    listOf(item("sauce", "oz"))
+    listOf({ ...item("sauce", "oz"), layers: [{ label: "Loose (lb)", qty: 1, of: "lb", per: 16 }] })
     const trim = { factor: 0.8, measuredAt: MEASURED, spread: null, note: null }
     onHollywood({ sauce: flowOf({ start: 160, cameIn: 320, end: 96, sold: 256, trim, logged: [{ reason: "DROPPED", qty: 16 }, { reason: "SUPPLIER_RETURN", qty: 8 }], cost: 0.25 }, { dish: "Side of sauce", per: 2.5, n: 8 }) })
     const r = (await loadMissingBoard(ACCOUNT))!.stores.find((s) => s.id === HW)!.pair!.rows[0]

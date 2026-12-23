@@ -48,7 +48,7 @@ export function CounterPhoneMenuItemClient({
           },
           {
             key: "channels",
-            label: "Channels",
+            label: "Where it sold",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -56,7 +56,7 @@ export function CounterPhoneMenuItemClient({
                 </Section>
 
                 <Section
-                  title="By channel"
+                  title="Where it sold"
                   meta={(c) => c.meta}
                   data={sections.channels}
                   pending={pending}

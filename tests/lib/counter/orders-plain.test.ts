@@ -31,11 +31,11 @@ describe("buildOrdersPlain", () => {
   it("says the count, the comparison, the sales, the ticket and the app fees in one sentence", () => {
     const p = buildOrdersPlain(range())
     expect(p.sentence).toBe(
-      "187 orders (▲ 5.1% on last week) brought in $5,432, an average ticket of $29.05. Delivery apps took $412 in fees, 11.4% of their sales.",
+      "187 orders (▲ 5.1% on last week) brought in $5,432 before refunds, $29.05 an order on average. Delivery apps took $412 in fees, 11.4% of their sales.",
     )
     expect(p.vs).toEqual({ text: "▲ 5.1% on last week", tone: "up" })
     expect(p.statuses).toEqual([
-      { tone: "off", text: "More orders than the comparison" },
+      { tone: "off", text: "More orders than before" },
       { tone: "good", text: "Every order has its details" },
     ])
   })
@@ -52,9 +52,9 @@ describe("buildOrdersPlain", () => {
     expect(p.statuses[0].tone).toBe("off")
     expect(p.sentence).toContain("3 orders are still missing item details.")
     expect(p.statuses.map((s) => s.text)).toEqual([
-      "Fewer orders than the comparison",
+      "Fewer orders than before",
       "App fees estimated on 40% of app orders",
-      "2 app orders with no fee or rate",
+      "2 app orders with no fee on file",
       "3 orders missing item details",
     ])
   })
@@ -99,22 +99,22 @@ describe("buildOrderPlain", () => {
       ["Left after fees and food", "$17.60"],
     ])
     expect(p.big.value).toBe("$17.60")
-    expect(p.statuses).toEqual([{ tone: "good", text: "Every line costed" }])
+    expect(p.statuses).toEqual([{ tone: "good", text: "Every item has a food cost" }])
   })
 
   it("labels food not costed instead of treating it as $0", () => {
     const p = buildOrderPlain(one({ cost: null, uncosted: 3 }))
-    expect(p.sentence).toBe("The guest paid $38.40. DoorDash took $9.60. You keep $28.80 before food, which is not costed for this order.")
-    expect(p.lines.find((l) => l.key === "food")!.value).toBe("not costed")
-    expect(p.big).toMatchObject({ label: "You keep, before food", value: "$28.80", missing: "food not costed" })
-    expect(p.statuses).toEqual([{ tone: "warn", text: "Food not costed" }])
+    expect(p.sentence).toBe("The guest paid $38.40. DoorDash took $9.60. $28.80 is left before food. No food cost is on file for this order.")
+    expect(p.lines.find((l) => l.key === "food")!.value).toBe("not on file")
+    expect(p.big).toMatchObject({ label: "Left before food cost", value: "$28.80", missing: "no food cost on file" })
+    expect(p.statuses).toEqual([{ tone: "warn", text: "No food cost on file" }])
   })
 
   it("says when some lines are not costed, and when the order lost money", () => {
     const p = buildOrderPlain(one({ cost: 30, uncosted: 1 }))
     expect(p.sentence).toContain("the order lost $1.20")
-    expect(p.sentence).toContain("1 line not costed, so the true figure is lower.")
-    expect(p.statuses.map((s) => s.text)).toEqual(["1 line not costed", "Lost money on this order"])
+    expect(p.sentence).toContain("1 item with no food cost, so less is really left.")
+    expect(p.statuses.map((s) => s.text)).toEqual(["1 item with no food cost", "Lost money on this order"])
   })
 
   it("draws no fee line on a house order", () => {
@@ -127,6 +127,6 @@ describe("buildOrderPlain", () => {
     expect(buildOrderPlain(one({ estimated: true })).sentence).toContain("about $9.60")
     const unknown = buildOrderPlain(one({ commission: null, rate: null, keep: null }))
     expect(unknown.lines.map((l) => l.value).join(" ")).not.toContain("$0.00")
-    expect(unknown.big).toMatchObject({ label: "Paid", missing: "app fee not recorded" })
+    expect(unknown.big).toMatchObject({ label: "Paid", missing: "app fee not in yet" })
   })
 })

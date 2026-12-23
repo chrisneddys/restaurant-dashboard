@@ -1,3 +1,4 @@
+import { hours } from "@/lib/counter/format"
 import { checkTaskHref, storeDayHref } from "@/lib/counter/links"
 import { MISSED_CLOCK_IN_CODES, MISSED_CLOCK_OUT_CODES } from "@/lib/counter/time-records"
 import type { WriteUpAttachment } from "@/lib/counter/write-ups"
@@ -39,11 +40,6 @@ export type PersonCheck = {
 export function wallClock(iso: string): string {
   const d = new Date(iso)
   return minutesLabel(d.getUTCHours() * 60 + d.getUTCMinutes())
-}
-
-export const hoursText = (minutes: number): string => {
-  const h = Math.round((minutes / 60) * 10) / 10
-  return `${Number.isInteger(h) ? h : h.toFixed(1)} h`
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -92,7 +88,7 @@ export function shiftRows(shifts: readonly PersonShift[], punches: readonly Pers
         `Scheduled ${wallClock(s.start)} to ${wallClock(s.end)}${manyStores ? `, ${s.store}` : ""}`,
         ...flags.words.map(cap),
       ].join(". "),
-      end: flags.noClockOut ? "No clock-out" : hoursText(s.minutes),
+      end: flags.noClockOut ? "No clock-out" : hours(s.minutes / 60),
       bad: flags.noClockOut,
       href: storeDayHref(s.storeId, s.day),
     })

@@ -120,7 +120,7 @@ export function CounterUsageClient({
         <Section title="Day by day" meta={(t) => t.meta} data={sections.trend} pending={pending}>
           {(t) => (
             <>
-              <Chart {...t.chart} series={t.chart.series.map((x) => (x.name === "Theoretical" ? { ...x, name: "Recipes say" } : x))} fmt={USD} />
+              <Chart {...t.chart} fmt={USD} />
               <Note>{t.note}</Note>
             </>
           )}

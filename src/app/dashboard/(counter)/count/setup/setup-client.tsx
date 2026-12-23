@@ -13,6 +13,7 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { SetupData, SetupItem, SetupSections } from "@/lib/counter/adapters/count"
 import { COUNT_AREAS, fmtQty, resolveLayers, type LayerInput } from "@/lib/counter/count-layers"
+import { singular } from "@/lib/counter/inventory-plain"
 import { CountHead, money, OutcomeLine, type Outcome } from "../count-ui"
 import { Button, MoreText, useAct, type ActState } from "@/components/counter/ui"
 
@@ -51,11 +52,17 @@ function useAction() {
   return { busy, outcome, run, stateOf }
 }
 
+/** "Cases = 6 sleeves · Sleeves = 160 slices". */
 function summary(it: SetupItem): string {
   return it.layers
-    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? l.label : `${l.label} = ${fmtQty(l.qty)} ${l.of}`))
+    .map((l, i) => (l.unsized ? `${l.label} (size not set)` : i === it.layers.length - 1 && l.per === 1 && l.of === it.unit ? looseWord(l.label, it) : `${l.label} = ${fmtQty(l.qty)} ${ofWord(l.of, it)}`))
     .join(" · ")
 }
+
+/** A unit as the owner says it: "each" is "slices" for cheese. The value saved is never this word. */
+const ofWord = (of: string, it: SetupItem) => (of === it.unit ? it.unitWord : it.layers.some((l) => l.label === of) ? of.toLowerCase() : of)
+/** "Loose (each)" as "Loose slices". */
+const looseWord = (label: string, it: SetupItem) => label.replace(/\s*\((.+)\)$/, (_, u: string) => ` ${ofWord(u, it)}`)
 
 function Setup({ data }: { data: SetupData }) {
   const { busy, outcome, run, stateOf } = useAction()
@@ -71,7 +78,7 @@ function Setup({ data }: { data: SetupData }) {
             <option value="">Add an item…</option>
             {data.options.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.name} ({o.unit}){o.spend > 0 ? ` · ${money(o.spend)} in 60 days` : ""}
+                {o.name}{o.fullName.toLowerCase() === o.name.toLowerCase() ? "" : ` (${o.fullName})`}{o.spend > 0 ? ` · ${money(o.spend)} in 60 days` : ""}
               </option>
             ))}
           </select>
@@ -147,7 +154,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             ))}
           </select>
         </label>
-        <span className="cw__sub">Recipes use {item.unit}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: what is entered is kept as typed and left out of the total.</span>
+        <span className="cw__sub">Recipes use {item.unitWord}. Biggest first: how it comes in, then what&apos;s inside, then loose. Don&apos;t know a size yet? Leave it blank: what is entered is kept as typed and left out of the total.</span>
       </div>
       {rows.map((r, i) => {
         const lower = rows.slice(i + 1).map((x) => x.label.trim()).filter(Boolean)
@@ -161,7 +168,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
             <select className="cw__input" value={choices.includes(r.of) ? r.of : ""} aria-label="Of what" onChange={(e) => set(i, { of: e.target.value })}>
               {!choices.includes(r.of) && <option value="">Pick…</option>}
               {choices.map((c) => (
-                <option key={c} value={c}>{c}</option>
+                <option key={c} value={c}>{ofWord(c, item)}</option>
               ))}
             </select>
             <label>
@@ -182,7 +189,7 @@ function Editor({ item, busy, state, onSave }: { item: SetupItem; busy: boolean;
         )}
         <span className={`cw__msg ${check.ok ? "cw__msg--ok" : "cw__msg--bad"}`}>
           {check.ok
-            ? check.layers.map((l) => (l.unsized ? `${l.label}: no size yet, kept as typed` : `1 ${l.label} = ${fmtQty(l.per)} ${item.unit}`)).join(" · ")
+            ? check.layers.map((l) => (l.unsized ? `${l.label}: no size yet, kept as typed` : `1 ${singular(l.label.trim().toLowerCase())} = ${fmtQty(l.per)} ${item.unitWord}`)).join(" · ")
             : check.error}
         </span>
       </div>

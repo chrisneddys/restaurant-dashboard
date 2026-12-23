@@ -284,7 +284,7 @@ describe("what is not known", () => {
     const v = await load(null)
     const beef = rowOf(v.stores[1].rows, "beef")
     expect(beef.bought?.qty).toBe(486.94)
-    expect(beef.rejectedBills).toEqual(["Premier Meat Company, 19 Nov"])
+    expect(beef.rejectedBills).toEqual(["Premier Meats & Crystal Bay, Nov 19"])
     expect(v.stores[1].leftOut.rejected).toEqual({ bills: 1, spend: 100 })
     // The same rule that says which bills may price an ingredient says which are bought.
     expect(asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where.invoice.status).toBeUndefined()
@@ -309,7 +309,7 @@ describe("what is not known", () => {
     const beef = rowOf(v.stores[1].rows, "beef")
     expect(beef.bought).toBeNull()
     expect(beef.state).toBe("bill_unit")
-    expect(beef.why).toBe("A line on the Sysco, 2 Nov invoice can't be read as an amount, so bought is not known.")
+    expect(beef.why).toBe("A line on the Sysco, Nov 2 invoice can't be read as an amount, so bought is not known.")
     // A free line in a unit that will not convert is unknown too.
     bills = [bill(HW, "beef", "2026-11-10", 59.32, "LB"), { ...bill(HW, "beef", "2026-11-03", 2, "CS"), extendedPrice: 0 }]
     expect(rowOf((await load(null)).stores[1].rows, "beef").bought).toBeNull()
@@ -337,7 +337,7 @@ describe("what is not known", () => {
     const rolls = rowOf(v.stores[1].rows, "rolls")
     expect(rolls.bought).toBeNull()
     expect(rolls.basis).toBeNull()
-    expect(rolls.why).toBe("A line on the Sysco, 25 Nov invoice can't be read as an amount, so bought is not known.")
+    expect(rolls.why).toBe("A line on the Sysco, Nov 25 invoice can't be read as an amount, so bought is not known.")
   })
 
   it("keeps the halal add-ons rung per store, and takes nothing off regular beef for them", async () => {

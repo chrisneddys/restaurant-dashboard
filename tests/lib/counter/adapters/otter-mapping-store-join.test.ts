@@ -168,7 +168,7 @@ describe("OtterItemMapping joins match the order's own store", () => {
     const [head] = await Promise.all([sections.head, ...Object.values(sections)])
     expect(mappingJoins()).toHaveLength(0)
     if (head.status !== "ready") throw new Error(head.status)
-    const sold = head.data.cells.find((c) => c.label === "Sold in range")!
+    const sold = head.data.cells.find((c) => c.label === "Sold")!
     expect(sold.value).toBe("20")
   })
 

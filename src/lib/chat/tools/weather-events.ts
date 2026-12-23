@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
 import type { ChatTool } from "./types"
@@ -156,7 +157,7 @@ export const getWeatherAndEvents: ChatTool<typeof params, WeatherEventsResult> =
       eventsFeed: eventsFeedConnected() ? "connected" : EVENTS_NOT_CONNECTED,
       stores: stores.map((s) => ({
         storeId: s.id,
-        storeName: s.name,
+        storeName: shortStoreName(s.name),
         weatherSyncedThrough: maxOf(wMax, s.id),
         eventsSyncedThrough: maxOf(eMax, s.id),
         days: dayKeys.map((day) => {
