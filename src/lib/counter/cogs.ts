@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { PACKAGING_CATEGORY, PACKAGING_IN_FOOD_COST } from "@/lib/counter/food-cost-scope"
 import { getScopedStores } from "@/lib/account-stores"
+import { agreedTarget } from "@/lib/counter/targets"
 import { cached, monthTags, stableKey } from "@/lib/cache/cached"
 import { rangeTtl } from "@/lib/cache/range"
 import { rangeScopedTags } from "@/lib/cache/closed-range"
@@ -333,20 +334,6 @@ export function rankByLoss(items: CogsItem[], plan: number): CogsItem[] {
 }
 
 /**
- * The account-wide food-cost plan, when the selected stores agree on one —
- * the identical rule `targets.ts`'s (unexported) `agreedTarget` uses, and
- * for the identical reason: a plan drawn from two stores' average (28% and
- * 31% averaging to 29.5%) is a number no operator ever set. Not imported
- * from `targets.ts` because that helper is module-private; three lines
- * duplicated here is cheaper than exporting it across a module boundary for
- * a single caller.
- */
-function agreedPlan(values: Array<number | null>): number | null {
-  const set = new Set(values.filter((v): v is number => v != null))
-  return set.size === 1 ? [...set][0] : null
-}
-
-/**
  * The range's cost of goods, queried.
  *
  * Two grouped reads, run together: the category split and line counts
@@ -388,7 +375,7 @@ export async function loadCogs(input: {
     }
   }
   const storeIds = stores.map((s) => s.id)
-  const plan = agreedPlan(stores.map((s) => s.targetCogsPct))
+  const plan = agreedTarget(stores.map((s) => s.targetCogsPct))
 
   // The FOLD is what is cached, never the rows: a `DailyCogsItem.date` is a
   // `Date` and the fold reads it with `toISOString()`, which a string back

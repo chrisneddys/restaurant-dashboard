@@ -311,6 +311,9 @@ const PHONE_LINES = [
   "occupancy",
   "other",
   "bottom",
+  // Register money outside the statement; the label says so, since the phone drops `sub`.
+  "till-out",
+  "tips",
 ]
 
 function statementRows(s: PnlStatement): MoneyLine[] {
@@ -322,7 +325,7 @@ function statementRows(s: PnlStatement): MoneyLine[] {
     // empty: the statement's shape is the adapter's answer, not this list's.
     if (!line) continue
     out.push({
-      label: line.name,
+      label: key === "till-out" || key === "tips" ? `${line.name}, not counted above` : line.name,
       value: line.amount,
       // The prototype paints two rows: commissions ALWAYS, and food when it
       // beat the target on file. `over` is the adapter's judgement — this

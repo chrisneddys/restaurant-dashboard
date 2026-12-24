@@ -111,6 +111,10 @@ export interface StatementLines {
   refunds: number
   /** Sales tax collected. Not in any line above or below — printed for information. */
   taxCollected: number
+  /** Cash taken out of the tills, POSITIVE; cash put in; tips. In no line above or below. */
+  tillPaidOut?: number
+  tillPaidIn?: number
+  tips?: number
   /** Net-sales less net-after-commissions, as a POSITIVE cost. */
   commissions: number
   /** What `commissions` is made of: recorded vs estimated, and orders no rate covers. */
@@ -232,6 +236,9 @@ function linesFrom(k: RollupLines): StatementLines {
     discounts: -(k.discounts ?? 0),
     refunds: -(k.refunds ?? 0),
     taxCollected: k.taxCollected ?? 0,
+    tillPaidOut: Math.abs(k.tillPaidOut ?? 0),
+    tillPaidIn: k.tillPaidIn ?? 0,
+    tips: k.tips ?? 0,
     commissions: k.grossSales - k.netAfterCommissions,
     commission: k.commission ?? NO_COMMISSION,
     cogsValue: k.cogsValue,
@@ -552,6 +559,9 @@ export async function loadComparisonStatement(input: {
     discounts: total((p) => p.discounts),
     refunds: total((p) => p.refunds),
     taxCollected: total((p) => p.taxCollected),
+    tillPaidOut: total((p) => p.tillPaidOut ?? 0),
+    tillPaidIn: total((p) => p.tillPaidIn ?? 0),
+    tips: total((p) => p.tips ?? 0),
     commissions: total((p) => p.commissions),
     commission: addCommission(parts.map((p) => p.commission)),
     cogsValue,

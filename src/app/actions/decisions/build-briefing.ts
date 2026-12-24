@@ -4,6 +4,7 @@ import type { FoodCostForecastData } from "@/app/actions/forecasts/food-cost-for
 import type { OpenAnomaliesData } from "@/app/actions/forecasts/anomaly-actions"
 import type { LostSalesData } from "@/app/actions/forecasts/lost-sales-actions"
 import type { MenuEngineeringData } from "@/app/actions/forecasts/menu-engineering-actions"
+import { shortStoreName } from "@/lib/checks/names"
 
 export type BriefingKind =
   | "revenue"
@@ -118,7 +119,12 @@ function cashLine(cash: CashPositionData | null): BriefingLine | null {
       n(fmtUsd(lowDay.cumulativeNet)),
       t(" by "),
       n(dateLabel),
-      t("."),
+      // The account figure leaves out a store with no sales forecast; say which.
+      t(
+        cash.leftOutStores.length > 0
+          ? `, not counting ${cash.leftOutStores.map(shortStoreName).join(" and ")}, which has no sales forecast yet.`
+          : ".",
+      ),
     ],
   }
 }

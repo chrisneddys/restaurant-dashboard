@@ -8,6 +8,7 @@ import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { ymdUTC as ymd } from "@/lib/date-utils"
+import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 import type { OpportunityType } from "@/types/growth"
 import type { FrozenDay } from "@/lib/decisions/decision-outcome"
 
@@ -80,6 +81,10 @@ async function freezeForecast(storeId: string): Promise<FrozenDay[]> {
       predictedRevenue: true,
       p10: true,
       p90: true,
+      reconciledRevenue: true,
+      reconciledP10: true,
+      reconciledP90: true,
+      reconciledAt: true,
       generatedAt: true,
     },
   })
@@ -90,11 +95,14 @@ async function freezeForecast(storeId: string): Promise<FrozenDay[]> {
     const date = ymd(r.forecastDate)
     if (seen.has(date)) continue
     seen.add(date)
+    // What the page showed when the owner decided, so the later comparison is
+    // against the figure they read.
+    const figure = forecastRevenueOf(r)
     out.push({
       date,
-      predicted: r.predictedRevenue,
-      p10: r.p10,
-      p90: r.p90,
+      predicted: figure.revenue,
+      p10: figure.p10,
+      p90: figure.p90,
     })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))

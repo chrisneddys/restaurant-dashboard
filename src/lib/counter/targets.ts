@@ -61,15 +61,16 @@ export interface StripTargets {
  * The account-wide food-cost plan, when there is one to have.
  *
  * A single store answers for itself. Across stores there is only a published
- * plan if the stores that have one AGREE: two stores on 28% and 31% have two
+ * plan if EVERY store has one and they agree: Hollywood's 30% alone used to
+ * grade Glendale and Van Nuys too, which nobody had set. And two stores on 28% and 31% have two
  * plans, and a meter drawn against their average (or against a
  * sales-weighted blend, which is what `src/lib/chat/tools/pnl.ts` computes for
  * a different purpose) would be judging the account against a number no
  * operator ever set. That is the same fabrication as the prototype's
  * constants, arrived at by arithmetic instead of by typing.
  */
-function agreedTarget(values: Array<number | null>): number | null {
-  const set = new Set(values.filter((v): v is number => v != null))
+export function agreedTarget(values: Array<number | null | undefined>): number | null {
+  const set = new Set(values.map((v) => v ?? null))
   return set.size === 1 ? [...set][0] : null
 }
 
@@ -93,7 +94,7 @@ export async function loadStripTargets(
 
   const foodPlan = agreedTarget(stores.map((s) => s.targetCogsPct))
   // Same rule as the food plan: one store answers for itself, and across
-  // stores there is a target only when the stores that have one agree.
+  // stores there is a target only when every store has the same one.
   const laborPlan = agreedTarget(stores.map((s) => s.targetLaborPct))
 
   return {

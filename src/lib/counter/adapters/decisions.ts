@@ -17,7 +17,7 @@ import { resolveStoreContext } from "@/app/actions/forecasts/_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
 import {
   defaultForecastPreference,
-  isReconciledStale,
+  forecastRevenueOf,
 } from "@/lib/forecasts/reconciliation-prefs"
 import {
   parseDayKey,
@@ -879,23 +879,19 @@ async function readClosedDays(
    * that loader: if Monday printed the raw prediction while Thursday printed
    * the reconciled one, the picker would be stating "forecast" two different
    * ways in seven adjacent cells and nothing on the page would say so.
-   * `defaultForecastPreference` and `isReconciledStale` are the shared module
-   * both read (`src/lib/forecasts/reconciliation-prefs.ts`), so the `raw`
+   * `forecastRevenueOf` is the one function both read (`src/lib/forecasts/reconciliation-prefs.ts`), so the `raw`
    * rollback switch flips both halves of the week together.
    */
   const prefer = defaultForecastPreference()
   for (const row of newestGenerationPerDay(rows)) {
-    const useReconciled =
-      prefer === "reconciled" &&
-      row.reconciledRevenue != null &&
-      !isReconciledStale(row.reconciledAt)
+    const figure = forecastRevenueOf(row, prefer)
     const list = out.get(row.storeId) ?? []
     list.push({
       date: row.forecastDate.toISOString().slice(0, 10),
-      forecast: useReconciled ? row.reconciledRevenue! : row.predictedRevenue,
+      forecast: figure.revenue,
       actual: row.actualRevenue,
-      p10: useReconciled ? row.reconciledP10 : row.p10,
-      p90: useReconciled ? row.reconciledP90 : row.p90,
+      p10: figure.p10,
+      p90: figure.p90,
       attribution: parseAttribution(row.attribution),
     })
     out.set(row.storeId, list)

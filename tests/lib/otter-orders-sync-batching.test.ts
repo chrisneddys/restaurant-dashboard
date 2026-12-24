@@ -260,3 +260,16 @@ describe("runOrdersSync — Phase 1 fetches one day per request", () => {
     expect(prisma.$executeRaw).not.toHaveBeenCalled()
   })
 })
+
+describe("late delivery-app fees", () => {
+  it("never lets a read with no fee wipe one already recorded", async () => {
+    vi.mocked(queryMetrics).mockResolvedValue([orderRow("o1")] as never)
+    vi.mocked(prisma.otterOrder.findMany).mockResolvedValue([] as never)
+    await runOrdersSync(1)
+    const sql = (vi.mocked(prisma.$executeRaw).mock.calls[0][0] as unknown as { sql: string }).sql
+    const kept = `CASE WHEN EXCLUDED."commission" = 0 THEN "OtterOrder"."commission" ELSE EXCLUDED."commission" END`
+    // Once in SET, once in the "did it change" comparison: otherwise a zero
+    // would keep rewriting rows that did not change.
+    expect(sql.split(kept)).toHaveLength(3)
+  })
+})

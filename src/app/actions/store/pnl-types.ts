@@ -17,6 +17,10 @@ export type PnLPeriodLines = {
   refunds: number
   /** Sales tax collected. Informational; in no total. */
   taxCollected: number
+  /** Register memos, in no total: cash taken out of the tills (signed negative), put in, and tips. */
+  tillPaidOut?: number
+  tillPaidIn?: number
+  tips?: number
   /** The commission behind `grossSales − netAfterCommissions`, with its coverage. */
   commission: CommissionTotals
   netAfterCommissions: number
