@@ -12,7 +12,8 @@ const db = vi.hoisted(() => ({
     findUnique: vi.fn(),
     findMany: vi.fn(),
     createMany: vi.fn(),
-    update: vi.fn((args: unknown) => ({ op: "update", args })),
+    update: vi.fn((args: { where: { id: string }; data: Record<string, unknown> }) => ({ op: "update", args })),
+    updateMany: vi.fn(async (_args: { where: Record<string, unknown>; data: Record<string, unknown> }) => ({ count: 1 })),
   },
   $transaction: vi.fn(async (ops: unknown[]) => ops),
 }))
@@ -24,7 +25,7 @@ vi.mock("@/lib/checks/data", () => ({ loadCheckGrid }))
 const setChecksQuietUntil = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock("@/lib/checks/quiet", () => ({ setChecksQuietUntil }))
 
-import { checkAlertAccountsDue, recordCheckAlerts, windowMovedSince } from "@/lib/checks/missed-alerts"
+import { CLOSED_DAY_NOTE, SORTED_NOTE, checkAlertAccountsDue, recordCheckAlerts, windowMovedSince } from "@/lib/checks/missed-alerts"
 import type { CheckWindow } from "@/lib/checks/time"
 
 // Morning: submit by 5:30 pm, 30 min grace. Night: due 2:00 am, 30 min grace.
@@ -162,7 +163,7 @@ describe("recordCheckAlerts — one read, bulk writes", () => {
     expect(loadCheckGrid).toHaveBeenCalledTimes(1)
     expect(db.alert.findUnique).not.toHaveBeenCalled()
     expect(db.alert.findMany).toHaveBeenCalledTimes(1)
-    expect(db.alert.findMany.mock.calls[0][0].where.dedupeKey.in.sort()).toEqual([
+    expect(db.alert.findMany.mock.calls[0][0].where.OR[0].dedupeKey.in.sort()).toEqual([
       "STORE_CHECK:s1:2026-11-19",
       "STORE_CHECK:s1:2026-11-20",
       "STORE_CHECK:s2:2026-11-20",
@@ -219,7 +220,7 @@ describe("recordCheckAlerts — one read, bulk writes", () => {
     ]
     const out = await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z"), days: 2, grid } as unknown as Parameters<typeof recordCheckAlerts>[0])
     expect(loadCheckGrid).not.toHaveBeenCalled()
-    expect(db.alert.findMany.mock.calls[0][0].where.dedupeKey.in.sort()).toEqual([
+    expect(db.alert.findMany.mock.calls[0][0].where.OR[0].dedupeKey.in.sort()).toEqual([
       "STORE_CHECK:s1:2026-11-19",
       "STORE_CHECK:s1:2026-11-20",
     ])
@@ -229,8 +230,37 @@ describe("recordCheckAlerts — one read, bulk writes", () => {
   it("writes nothing when nothing went wrong", async () => {
     loadCheckGrid.mockResolvedValue([store("s1", [cell("2026-11-20", "MORNING", "on_time")])])
     await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })
-    expect(db.alert.findMany).not.toHaveBeenCalled()
     expect(db.alert.createMany).not.toHaveBeenCalled()
+    expect(db.alert.updateMany).not.toHaveBeenCalled()
+    expect(db.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("clears an open alert once its day has nothing wrong any more, and leaves the others (#461)", async () => {
+    loadCheckGrid.mockResolvedValue([
+      store("s1", [cell("2026-11-19", "MORNING", "closed"), cell("2026-11-20", "MORNING", "missed")]),
+    ])
+    db.alert.findMany.mockResolvedValue([
+      { id: "gone", dedupeKey: "STORE_CHECK:s1:2026-11-19", status: "OPEN", title: "t", metadata: { checks: [{}] }, explanation: null },
+      { id: "still", dedupeKey: "STORE_CHECK:s1:2026-11-20", status: "OPEN", title: "old", metadata: { checks: [{}] }, explanation: null },
+    ])
+    await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })
+    expect(db.alert.updateMany).toHaveBeenCalledTimes(1)
+    const call = db.alert.updateMany.mock.calls[0][0]
+    expect(call.where.id).toEqual({ in: ["gone"] })
+    expect(call.data).toMatchObject({ status: "DISMISSED", explanation: SORTED_NOTE })
+  })
+
+  it("reopens an alert the app cleared itself, never one the owner dismissed", async () => {
+    loadCheckGrid.mockResolvedValue([
+      store("s1", [cell("2026-11-19", "MORNING", "missed"), cell("2026-11-20", "MORNING", "missed")]),
+    ])
+    db.alert.findMany.mockResolvedValue([
+      { id: "app", dedupeKey: "STORE_CHECK:s1:2026-11-19", status: "DISMISSED", title: "t", metadata: { checks: [{}] }, explanation: CLOSED_DAY_NOTE },
+      { id: "owner", dedupeKey: "STORE_CHECK:s1:2026-11-20", status: "DISMISSED", title: "t", metadata: { checks: [{}] }, explanation: null },
+    ])
+    await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })
+    expect(db.alert.update).toHaveBeenCalledTimes(1)
+    expect(db.alert.update.mock.calls[0][0]).toMatchObject({ where: { id: "app" }, data: { status: "OPEN", explanation: null } })
   })
 })
 

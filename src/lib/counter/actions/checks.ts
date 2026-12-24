@@ -16,7 +16,8 @@ import {
   pickPin,
   syncCrewFromHarri,
 } from "@/lib/checks/setup"
-import { dayToDb, WINDOW_SELECT } from "@/lib/checks/time"
+import { addDays, dayToDb, todayLA, WINDOW_SELECT } from "@/lib/checks/time"
+import { CLOSED_DAY_NOTE } from "@/lib/checks/missed-alerts"
 import { setChecksQuietUntil } from "@/lib/checks/quiet"
 import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
@@ -365,26 +366,48 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
   }
 }
 
+/** How far ahead a day can be marked closed. */
+const MAX_DAYS_AHEAD = 366
+
+/** Mark one store closed (or open again) for one day, today or ahead. */
 export async function setStoreClosed(input: { storeId: string; day: string; closed: boolean }): Promise<ActionResult> {
+  return setStoresClosed({ storeIds: [input.storeId], day: input.day, closed: input.closed })
+}
+
+/**
+ * Mark stores closed for a day, or open again. The day can be ahead (Christmas,
+ * set the week before): its checks then never open, never count as missed and
+ * never raise an alert.
+ */
+export async function setStoresClosed(input: { storeIds: string[]; day: string; closed: boolean }): Promise<ActionResult> {
   try {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day) || Number.isNaN(dayToDb(input.day).getTime())) {
       return { ok: false, error: "Bad date" }
     }
-    await requireOwnerStore(input.storeId)
+    if (input.day > addDays(todayLA(new Date()), MAX_DAYS_AHEAD)) return { ok: false, error: "Pick a day within the next year" }
+    const storeIds = [...new Set(input.storeIds)]
+    if (storeIds.length === 0 || storeIds.length > 50) return { ok: false, error: "Pick a store" }
+    await Promise.all(storeIds.map((id) => requireOwnerStore(id)))
     const businessDate = dayToDb(input.day)
     if (input.closed) {
-      await prisma.checkClosure.upsert({
-        where: { storeId_businessDate: { storeId: input.storeId, businessDate } },
-        create: { storeId: input.storeId, businessDate },
-        update: {},
+      await prisma.checkClosure.createMany({
+        data: storeIds.map((storeId) => ({ storeId, businessDate })),
+        skipDuplicates: true,
       })
       // A missed alert raised before the owner said "closed" no longer applies.
       await prisma.alert.updateMany({
-        where: { storeId: input.storeId, source: "STORE_CHECK", occurredOn: businessDate, status: "OPEN" },
-        data: { status: "DISMISSED", explanation: "Store closed that day" },
+        where: {
+          storeId: { in: storeIds },
+          source: "STORE_CHECK",
+          // Not the crew PIN alerts, which share the source.
+          dedupeKey: { startsWith: "STORE_CHECK:" },
+          occurredOn: businessDate,
+          status: "OPEN",
+        },
+        data: { status: "DISMISSED", explanation: CLOSED_DAY_NOTE },
       })
     } else {
-      await prisma.checkClosure.deleteMany({ where: { storeId: input.storeId, businessDate } })
+      await prisma.checkClosure.deleteMany({ where: { storeId: { in: storeIds }, businessDate } })
     }
     await revalidateChecks()
     return { ok: true }

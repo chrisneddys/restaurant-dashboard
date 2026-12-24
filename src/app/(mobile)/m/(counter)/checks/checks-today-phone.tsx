@@ -7,6 +7,7 @@ import type { CellView, TodayData, TodaySections } from "@/lib/counter/adapters/
 import { CheckDetail, PhoneView, PlainHead } from "@/app/dashboard/(counter)/checks/checks-plain-ui"
 import { ChecksHead, Glyph, Legend } from "@/app/dashboard/(counter)/checks/checks-ui"
 import { ClosedToggle, Missed, PauseLink, PausedNote, Tile, tileLabel } from "@/app/dashboard/(counter)/checks/checks-today-client"
+import { ClosedDayOffers, ClosedDaysAhead } from "@/app/dashboard/(counter)/checks/closed-days-ui"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 
 /**
@@ -38,6 +39,9 @@ export function ChecksTodayPhone({ sections }: { sections: SectionSources<TodayS
       </Section>
       <Section bare title="Missed checks" data={sections.today} pending={pending}>
         {(d) => <Missed data={d} />}
+      </Section>
+      <Section bare title="Days the store looks closed" data={sections.today} pending={pending}>
+        {(d) => <ClosedDayOffers days={d.closedDays} />}
       </Section>
       <Section title="Today" meta={(d) => d.dayLabel} data={sections.today} pending={pending} pad={false}>
         {(d) => <Stores data={d} />}
@@ -129,6 +133,7 @@ function Stores({ data }: { data: TodayData }) {
           )}
         </div>
       ))}
+      <ClosedDaysAhead days={data.closedDays} />
       <div style={{ padding: "4px 2px" }}>
         <Legend />
       </div>
