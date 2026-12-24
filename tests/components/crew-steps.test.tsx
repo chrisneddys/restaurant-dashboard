@@ -171,6 +171,32 @@ describe("a tick the server could not take (#460)", () => {
     })
   }
 
+  it("never sends another person's waiting tick, and says whose it is", async () => {
+    answers()
+    const key = "checks.queue.glendale-abc123.EVENING.2026-12-02.Ana Ruiz"
+    localStorage.setItem(key, JSON.stringify([{ itemId: "b", done: true }]))
+    await openList()
+    expect(screen.getByText(/1 tick from Ana Ruiz not sent yet/)).toBeTruthy()
+    await tapDoor()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000)
+    })
+    expect(marks()).toEqual(["a"])
+    expect(localStorage.getItem(key)).toContain('"b"')
+  })
+
+  it("keeps the tick for its own person when the PIN has timed out", async () => {
+    answers(...Array.from({ length: 5 }, () => ({ status: 401, error: "Enter your PIN again" })))
+    await openList()
+    await tapDoor()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000)
+    })
+    // Signed out, with the tick still on the phone under their name.
+    expect(screen.queryByRole("button", { name: /Lock the front door/ })).toBeNull()
+    expect(localStorage.getItem("checks.queue.glendale-abc123.EVENING.2026-12-02.Mia Lopez")).toContain('"a"')
+  })
+
   it("still drops a tick the app says no to", async () => {
     answers({ status: 409, error: "This check is closed" })
     await openList()

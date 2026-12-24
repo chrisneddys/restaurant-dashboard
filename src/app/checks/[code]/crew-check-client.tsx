@@ -116,6 +116,7 @@ export const T = {
     stepsPhoto: "Every step done. Take the photo to finish.",
     close: "Close",
     closingSoon: (left: string) => `${left} left. Anything not ticked when it closes counts as missed.`,
+    leftBy: (n: number, name: string) => `${n} tick${n === 1 ? "" : "s"} from ${name} not sent yet. ${name} needs to enter their PIN on this phone.`,
     queued: (n: number) => `No signal. ${n} tick${n === 1 ? "" : "s"} kept on this phone, sending when it's back.`,
     redo: (note: string) => `Sent back · ${note.replace(/^Redo:?\s*/i, "")}`,
     sectionLeft: (n: number) => (n === 0 ? "Done" : `${n} left`),
@@ -239,6 +240,7 @@ export const T = {
     stepsPhoto: "Todos los pasos hechos. Toma la foto para terminar.",
     close: "Cerrar",
     closingSoon: (left: string) => `Quedan ${left}. Lo que no esté marcado al cerrar cuenta como no hecho.`,
+    leftBy: (n: number, name: string) => `${n} marca${n === 1 ? "" : "s"} de ${name} sin enviar. ${name} tiene que poner su PIN en este teléfono.`,
     queued: (n: number) => `Sin señal. ${n} marca${n === 1 ? "" : "s"} guardada${n === 1 ? "" : "s"} en este teléfono; se envían al volver la señal.`,
     redo: (note: string) => `Devuelta · ${note.replace(/^Redo:?\s*/i, "")}`,
     sectionLeft: (n: number) => (n === 0 ? "Hecha" : `Faltan ${n}`),
@@ -897,19 +899,35 @@ function ForgotPin({ code, t, onBack }: { code: string; t: Tx; onBack: () => voi
  * `hasPhoto` marks a tick whose photo is kept in IndexedDB (`offline-photos`)
  * rather than in localStorage; after a reload `photo` is filled back in from there.
  */
-type Queued = { itemId: string; done: boolean; note?: string; seen?: string; photo?: Blob; hasPhoto?: boolean; tries?: number }
+type Queued = { itemId: string; done: boolean; note?: string; seen?: string; photo?: Blob; hasPhoto?: boolean; failingSince?: number }
 /**
- * How many times the server may fail one tick (a 5xx answer, not a lost
- * signal) before it is given up, about five minutes of retries. Without a
- * limit, one tick that can never be saved would hold up Submit for good.
+ * How long the server may keep failing one tick (a 5xx answer, not a lost
+ * signal) before it is given up. Without a limit, one tick that can never be
+ * saved would hold up Submit for good. Only counted while it is the one tick
+ * failing: when others fail too, the server is down and all of them wait.
  */
-const MAX_TRIES = 60
+const GIVE_UP_MS = 15 * 60_000
 /** In the last 15 minutes before a check closes itself, the header turns yellow and the phone buzzes once. */
 const CLOSING_SOON_MS = 15 * 60_000
 const FLUSH_MS = 5_000
 
-function queueKey(code: string, a: ActiveCheck) {
-  return `checks.queue.${code}.${a.kind}.${a.day}`
+/**
+ * One queue per person: a tick kept on a shared phone is only ever sent with
+ * the PIN of whoever tapped it, never under the next person's name.
+ */
+function queueKey(code: string, a: ActiveCheck, name: string) {
+  return `checks.queue.${code}.${a.kind}.${a.day}.${name}`
+}
+/** Ticks other people left waiting on this phone for this check. */
+function othersWaiting(code: string, a: ActiveCheck, name: string): Array<{ name: string; items: string[] }> {
+  const prefix = queueKey(code, a, "")
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(prefix) && k !== prefix + name)
+      .map((k) => ({ name: k.slice(prefix.length), items: readQueue(k).filter((q) => q.done).map((q) => q.itemId) }))
+  } catch {
+    return []
+  }
 }
 function readQueue(key: string): Queued[] {
   try {
@@ -951,7 +969,8 @@ function Checklist({
   onDone: (r: Receipt) => void
   onSignedOut: () => void
 }) {
-  const qKey = queueKey(code, active)
+  const qKey = queueKey(code, active, who.name)
+  const [left] = useState(() => othersWaiting(code, active, who.name))
   /** Ticks kept on the phone while there is no signal, oldest first. */
   const queue = useRef<Queued[]>(readQueue(qKey))
   /** Taps sent but not answered yet, or waiting for signal, shown as if they had landed. */
@@ -1048,6 +1067,14 @@ function Checklist({
       return rest
     })
 
+  /** Signs out once the message has been read; never the next person, who may be in by then. */
+  const signOutTimer = useRef<number | undefined>(undefined)
+  const signOutSoon = () => {
+    window.clearTimeout(signOutTimer.current)
+    signOutTimer.current = window.setTimeout(onSignedOut, 2500)
+  }
+  useEffect(() => () => window.clearTimeout(signOutTimer.current), [])
+
   /**
    * One request. Only "refused" is the app saying no. "offline" never reached
    * the server or found it turning everyone away; "busy" is the server failing
@@ -1073,16 +1100,13 @@ function Checklist({
       if (res.status >= 500) {
         // A gateway error with no answer from the app is the network's.
         if (res.status >= 502 && !body.error) return "offline"
-        q.tries = (q.tries ?? 0) + 1
-        if (q.tries < MAX_TRIES) return "busy"
-        setError(body.error ?? t.offline)
-        return "refused"
+        return "busy"
       }
       if (body.view) setView(body.view)
       if (!res.ok) {
         setError(body.error ?? t.offline)
         if (res.status === 401) {
-          window.setTimeout(onSignedOut, 2500)
+          signOutSoon()
           return "signedout"
         }
         return "refused"
@@ -1128,10 +1152,18 @@ function Checklist({
           if (r === "offline" || r === "signedout") break
           if (r === "busy") {
             failed.add(q)
-            persist()
-            // Two in a row is the server, not one bad tick: wait for the next round.
-            if (failed.size > 1) break
-            continue
+            // Two in one round is the server, not one bad tick: wait for the next round.
+            if (failed.size > 1) {
+              for (const f of failed) f.failingSince = undefined
+              persist()
+              break
+            }
+            q.failingSince ??= Date.now()
+            if (Date.now() - q.failingSince < GIVE_UP_MS || queue.current.some((x) => !failed.has(x))) {
+              persist()
+              continue
+            }
+            setError(t.offline)
           }
           // By identity: a tap while this was in flight may have reordered the queue.
           queue.current = queue.current.filter((x) => x !== q)
@@ -1258,7 +1290,7 @@ function Checklist({
       if (!res.ok || !body.receipt) {
         if (body.view) setView(body.view)
         setError(body.error ?? t.offline)
-        if (res.status === 401) window.setTimeout(onSignedOut, 2500)
+        if (res.status === 401) signOutSoon()
         return
       }
       onDone(body.receipt)
@@ -1355,6 +1387,14 @@ function Checklist({
       </div>
 
       {active.practice && <PracticeBanner t={t} />}
+      {left.map((o) => {
+        const n = o.items.filter((id) => !stateOf(id).done).length
+        return n === 0 ? null : (
+          <div key={o.name} className="ckb__queued" role="status">
+            {t.leftBy(n, o.name)}
+          </div>
+        )
+      })}
       {queued > 0 && (
         <div className="ckb__queued" role="status">
           {t.queued(queued)}
