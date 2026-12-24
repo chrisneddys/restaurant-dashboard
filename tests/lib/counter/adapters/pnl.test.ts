@@ -644,6 +644,17 @@ describe("the statement table", () => {
     expect(lineOf(s, "food")?.worth).toBe("+$1,524")
   })
 
+  it("prints till cash and tips after what was kept, and changes nothing above", async () => {
+    const bare = await load()
+    expect(lineOf(bare, "till-out")).toBeUndefined()
+    vi.mocked(getAllStoresPnL).mockImplementation((async (arg: { periods?: unknown[] }) =>
+      rollupFor(arg, { combined: { ...kpis(), tillPaidOut: -3368, tillPaidIn: 476, tips: 5304 } })) as never)
+    const s = await load()
+    expect(lineOf(s, "till-out")).toMatchObject({ amount: "$3,368", sub: "$476 put in, not counted above" })
+    expect(lineOf(s, "tips")?.amount).toBe("$5,304")
+    expect(must(s.statement, "statement").lines.slice(0, -2)).toEqual(must(bare.statement, "statement").lines)
+  })
+
   it("compares gross sales in dollars and every other line in points", async () => {
     const s = await load({ comparisonId: "prev" })
     expect(lineOf(s, "gross")?.comparison).toBe("$152,400")

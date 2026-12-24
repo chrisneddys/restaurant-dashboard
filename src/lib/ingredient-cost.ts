@@ -4,6 +4,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
+import { typedPriceDay } from "@/lib/typed-price"
 import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import {
   COST_HISTORY_WINDOW,
@@ -19,7 +20,7 @@ export {
 
 type RecomputeResult =
   | { status: "updated"; before: number | null; after: number; unit: string }
-  | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" | "same-value" }
+  | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" | "typed" | "same-value" }
 
 type DeriveResult =
   | {
@@ -30,7 +31,7 @@ type DeriveResult =
       /** A newer reading was refused as more than 5x off the trusted price. */
       rejectedSpike: boolean
     }
-  | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" }
+  | { status: "unchanged"; reason: "locked" | "no-recipe-unit" | "no-match" | "no-derive" | "typed" }
 
 /**
  * What `recomputeCanonicalCost` would store, without storing it — so the
@@ -49,6 +50,7 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
       costPerRecipeUnit: true,
       costLocked: true,
       costSource: true,
+      costUpdatedAt: true,
       _count: { select: { recipeIngredients: true } },
     },
   })
@@ -78,10 +80,19 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
       unitSizeUom: true,
       unitPrice: true,
       extendedPrice: true,
-      invoice: { select: { vendorName: true, status: true, reviewReasons: true } },
+      invoice: { select: { invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
     },
   })
-  const lines = fetched.filter((l) => isLinePriceable(l.invoice, l.lineNumber))
+  // Set only while a typed price is actually on file ("manual" also marks a row
+  // whose unit was set and price left blank: any bill may price that one).
+  const typedDay =
+    canonical.costSource === "manual" && canonical.costPerRecipeUnit != null
+      ? typedPriceDay(canonical.costUpdatedAt)
+      : null
+  // An undated bill sorts first and can't be said to come after a typed price.
+  const lines = fetched.filter(
+    (l) => isLinePriceable(l.invoice, l.lineNumber) && (!typedDay || l.invoice.invoiceDate != null),
+  )
   if (lines.length === 0) return { status: "unchanged", reason: "no-match" }
 
   // The conversions taught on each vendor's link; every line takes its own
@@ -125,6 +136,12 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
     resolved.map((r) => r.cost)
   )
   const derived = resolved[index].cost
+  // The owner's typed price gives way to the NEXT bill, never to one they
+  // already had when they typed it (relinking an old line used to undo it).
+  const billDate = resolved[index].line.invoice.invoiceDate
+  if (typedDay && (!billDate || billDate.toISOString().slice(0, 10) <= typedDay)) {
+    return { status: "unchanged", reason: "typed" }
+  }
   if (rejectedSpike) {
     logger.warn(
       `[cost-guard] canonical ${canonicalId}: rejected spiked invoice cost ` +

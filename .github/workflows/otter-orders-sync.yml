@@ -5,6 +5,10 @@ on:
     # every-4-hours backup fired hours late and doubled the runs, so since
     # 2026-11-23 the backup is once a day, after close (2 AM LA).
     - cron: '15 10 * * *'
+    # Mondays, 45 days back. The delivery apps post an order's real fee weeks
+    # after the order, long after the 3-day runs stop looking at it. This run
+    # skips the gate below and always runs.
+    - cron: '45 10 * * 1'
   workflow_dispatch:
     inputs:
       # Blank is the normal 3-day run, and is skipped when a run succeeded in
@@ -12,7 +16,7 @@ on:
       # often land on the same window). Any number is an explicit backfill
       # and always runs.
       days:
-        description: 'Lookback window (1-14). Blank = normal 3-day run.'
+        description: 'Lookback window (1-60). Blank = normal 3-day run.'
         required: false
         default: ''
 
@@ -29,7 +33,7 @@ jobs:
   # the ticker's run already started in the last 180 minutes, so a late
   # GitHub schedule doesn't wake the database again for work already done.
   gate:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && github.event.schedule != '45 10 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -74,8 +78,8 @@ jobs:
           OTTER_JWT: ${{ secrets.OTTER_JWT }}
           OTTER_EMAIL: ${{ secrets.OTTER_EMAIL }}
           OTTER_PASSWORD: ${{ secrets.OTTER_PASSWORD }}
-          DAYS: ${{ github.event.inputs.days || '3' }}
-          DAYS_INPUT: ${{ github.event.inputs.days || '' }}
+          DAYS: ${{ github.event.inputs.days || (github.event.schedule == '45 10 * * 1' && '45') || '3' }}
+          DAYS_INPUT: ${{ github.event.inputs.days || (github.event.schedule == '45 10 * * 1' && '45') || '' }}
           LOG_FILE: logs/otter-orders-sync.log
           CRON_RETRIES: "2"
         run: |

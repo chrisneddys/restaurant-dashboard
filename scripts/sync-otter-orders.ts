@@ -27,11 +27,14 @@ function parseArg(name: string): string | null {
   return arg ? arg.slice(prefix.length) : null
 }
 
+/** Long enough for the weekly late-fee run (45 days). The sync asks Otter one day at a time. */
+const MAX_DAYS = 60
+
 async function main() {
   const rawDays = parseArg("days") ?? process.argv[2] ?? "3"
   const days = Number(rawDays)
-  if (!Number.isFinite(days) || days < 1 || days > 14) {
-    console.error("Usage: npx tsx scripts/sync-otter-orders.ts --days=<1-14>")
+  if (!Number.isFinite(days) || days < 1 || days > MAX_DAYS) {
+    console.error(`Usage: npx tsx scripts/sync-otter-orders.ts --days=<1-${MAX_DAYS}>`)
     process.exit(1)
   }
 

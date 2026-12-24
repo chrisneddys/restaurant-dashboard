@@ -61,9 +61,11 @@ describe("loadStripTargets", () => {
       )
     withLabor(28)
     expect((await loadStripTargets("s1", accountId)).labor).toEqual({ kind: "target", value: 28, better: "low" })
-    // Stores that agree publish one; a store with none does not break the agreement.
-    withLabor(28, 28, null)
+    // Stores that all agree publish one; one store with none and there is no shared target.
+    withLabor(28, 28, 28)
     expect((await loadStripTargets(null, accountId)).labor).toEqual({ kind: "target", value: 28, better: "low" })
+    withLabor(28, 28, null)
+    expect((await loadStripTargets(null, accountId)).labor).toBeNull()
     // Two different targets are two targets, never their average.
     withLabor(28, 31)
     expect((await loadStripTargets(null, accountId)).labor).toBeNull()
@@ -78,8 +80,15 @@ describe("loadStripTargets", () => {
     expect((await loadStripTargets("s1", accountId)).foodCost).toBeNull()
   })
 
-  it("keeps the account-wide plan only when the stores agree on one", async () => {
-    withTargets(28.5, 28.5, null)
+  it("never grades every store by the one store that set a target", async () => {
+    // Hollywood's 30% used to grade Glendale and Van Nuys.
+    withTargets(30, null, null)
+    expect((await loadStripTargets(null, accountId)).foodCost).toBeNull()
+    expect((await loadStripTargets("s1", accountId)).foodCost).toEqual({ kind: "target", value: 30, better: "low" })
+  })
+
+  it("keeps the account-wide plan only when every store agrees on one", async () => {
+    withTargets(28.5, 28.5, 28.5)
     expect((await loadStripTargets(null, accountId)).foodCost).toEqual({
       kind: "target",
       value: 28.5,

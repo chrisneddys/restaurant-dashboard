@@ -23,6 +23,8 @@ import {
   OTHER_COMMISSION_CODE,
   REFUNDS_CODE,
   TAX_MEMO_CODE,
+  TILL_OUT_MEMO_CODE,
+  TIPS_MEMO_CODE,
   TOTAL_SALES_CODE,
   UBER_COMMISSION_CODE,
   DOORDASH_COMMISSION_CODE,
@@ -99,6 +101,15 @@ describe("one sales definition", () => {
     const tax = rowOf(c.rows, TAX_MEMO_CODE)
     expect(tax?.values[0]).toBeCloseTo(12_699)
     expect(tax?.isMemo).toBe(true)
+  })
+
+  it("shows till cash and tips as memos that move no total", () => {
+    const plain = computeStorePnL({ bucketed: [[house]], periods, store: STORE })
+    const c = computeStorePnL({ bucketed: [[{ ...house, tillPaidOut: -120, tillPaidIn: 20, fpTips: 55 }]], periods, store: STORE })
+    expect(rowOf(c.rows, TILL_OUT_MEMO_CODE)).toMatchObject({ values: [-120], isMemo: true })
+    expect(rowOf(c.rows, TIPS_MEMO_CODE)).toMatchObject({ values: [55], isMemo: true })
+    expect(c.totalSales).toEqual(plain.totalSales)
+    expect(c.bottomLine).toEqual(plain.bottomLine)
   })
 
   it("subtracts refunds and discounts on their own lines, under gross", () => {

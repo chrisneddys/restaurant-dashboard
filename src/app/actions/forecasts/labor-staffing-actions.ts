@@ -22,6 +22,7 @@ import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { daysFromTo, readRevenueForecastDays, readWeatherDays } from "@/lib/counter/adapters/decisions-forecast-reads"
+import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 import { getCachedSession, resolveStoreContext } from "./_shared"
 
 import {
@@ -257,8 +258,9 @@ export async function getLaborStaffingForecast(input: {
   for (const r of latestPerStoreDate.values()) {
     const k = ymd(r.forecastDate as Date)
     const cur = latestRevenue.get(k)
-    if (!cur) latestRevenue.set(k, { predictedRevenue: r.predictedRevenue ?? 0 })
-    else cur.predictedRevenue += r.predictedRevenue ?? 0
+    const revenue = forecastRevenueOf(r).revenue ?? 0
+    if (!cur) latestRevenue.set(k, { predictedRevenue: revenue })
+    else cur.predictedRevenue += revenue
   }
 
   // Mean avg ticket over the history window

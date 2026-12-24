@@ -124,7 +124,7 @@ export interface PnlTotals {
   fixedCostsTotal: number
   bottomLine: number
   netMarginPct: number
-  /** Sales-weighted target across stores; null when no store has a target. */
+  /** Sales-weighted target across stores; null unless every store that sold has a target. */
   targetCogsPct: number | null
   /** cogsPct − targetCogsPct (negative = under target = good). */
   vsTargetPp: number | null
@@ -230,14 +230,14 @@ function bucketOrderCount(rows: SummaryRow[], periods: Period[]): number[] {
   return counts
 }
 
-/** Window-level sales-weighted target across stores. Null when none has one. */
+/** Window-level sales-weighted target. Null unless every store that sold has one: one store's target never grades the others. */
 function weightedTarget(stores: StoreFixed[], salesByStore: Map<string, number>): number | null {
   let weightedNum = 0
   let weightDen = 0
   for (const s of stores) {
-    if (s.targetCogsPct == null) continue
     const w = salesByStore.get(s.id) ?? 0
     if (w <= 0) continue
+    if (s.targetCogsPct == null) return null
     weightedNum += s.targetCogsPct * w
     weightDen += w
   }
@@ -431,6 +431,9 @@ async function loadWindowData(
         fpServiceCharges: true,
         tpServiceCharges: true,
         tpRefundsAdjustments: true,
+        tillPaidIn: true,
+        tillPaidOut: true,
+        fpTips: true,
         fpOrderCount: true,
         tpOrderCount: true,
       },
