@@ -2575,6 +2575,10 @@ model CheckTemplate {
   /// Thanksgiving hours: the check closes itself here. Null means the usual
   /// hours apply on Thanksgiving.
   thanksgivingDueMin   Int?
+  /// Christmas Day: the same three choices as Thanksgiving.
+  christmasOff         Boolean   @default(false)
+  christmasOpensMin    Int?
+  christmasDueMin      Int?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -2804,6 +2808,10 @@ model CheckMark {
   reviewNote    String?
   reviewedBy    String?
   reviewedAt    DateTime?
+  /// The owner marked what the note says as fixed (History > Problems >
+  /// Still to fix). Null while it is still to fix.
+  fixedAt       DateTime?
+  fixedBy       String?
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
