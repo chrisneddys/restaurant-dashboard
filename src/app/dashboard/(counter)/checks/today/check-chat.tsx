@@ -7,13 +7,16 @@ import { Lightbox } from "../checks-ui"
 import { Icon } from "./icons"
 import { MenuWords, RoundMenu } from "./menu"
 import type { ChatLine, Chats, LiveChat } from "./use-chats"
-import { clock, dayIn, dayWord, taskSections, type Picked } from "./view"
+import { clock, dayIn, dayWord, taskSections, type Picked, type Store } from "./view"
 
 /**
  * The conversation of one store's check, the way Messages on a phone reads:
  * ours on the right, crew on the left, the task a message is about as a card
  * inside its bubble. Loaded on its own, after the page is up.
  */
+/** All the conversation reads of the picked check, so History can show it for a day that is not on Today. */
+type ChatOf = Omit<Picked, "cell" | "store"> & { store: Pick<Store, "id" | "week" | "writesTo"> }
+
 export function CheckChat({
   picked,
   today,
@@ -22,7 +25,7 @@ export function CheckChat({
   onFind,
   onTasks,
 }: {
-  picked: Picked
+  picked: ChatOf
   today: string
   chats: Chats
   /** On a phone the composer's menu comes up from the foot of the screen. */
@@ -64,7 +67,7 @@ const drafts = new Map<string, string>()
 /** Minutes of quiet after which the time is said again. */
 const GAP_MS = 60 * 60_000
 
-function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: string; chat: LiveChat; chats: Chats; onFind: (itemId: string, day: string) => void }) {
+function Log({ picked, today, chat, chats, onFind }: { picked: ChatOf; today: string; chat: LiveChat; chats: Chats; onFind: (itemId: string, day: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   // The ones here when it opened are simply there; only a new one rises.
@@ -194,7 +197,7 @@ function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: st
 const toneOf = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 3
 
 /** Under our last message: who has read it, else when they will. */
-function sentWords(m: ChatLine, chat: LiveChat, picked: Picked): string {
+function sentWords(m: ChatLine, chat: LiveChat, picked: ChatOf): string {
   if (m.state === "sending") return "Sending"
   const read = chat.reads.filter((r) => !r.owner && r.seenTo >= m.at)
   if (read.length > 0) return `Read by ${read.map((r) => `${r.by} ${clock(r.readAt)}`).join(", ")}`
@@ -321,7 +324,7 @@ function Composer({
   sheet,
   onTasks,
 }: {
-  picked: Picked
+  picked: ChatOf
   chats: Chats
   sheet: boolean
   onTasks: () => void

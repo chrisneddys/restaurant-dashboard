@@ -13,7 +13,7 @@
 .ct-phone .pagehead .phactions:has(nav.seg) { justify-content: flex-start; min-width: 100% }
 
 /* ---- Pills that hold a store or a range ---- */
-.ck-spread > .seg > *, .ckl-bar .seg > * { flex: none; white-space: nowrap }
+.ck-spread > .seg > * { flex: none; white-space: nowrap }
 .ck-spread > .cu-tabs { flex: 1 1 200px; width: auto; min-width: 0 }
 .ck-spread > * { min-width: 0 }
 .ck-spread > .btn { flex: none }
@@ -165,12 +165,9 @@
 .crw-act > .btn { white-space: nowrap }
 .crw-said { grid-column: 2 / -1 }
 .crw-menuwrap { position: relative }
-.pp-menu, .crw-menu { padding: 6px; border-radius: 18px }
-.crw-menu a { display: block; padding: 9px 12px; border-radius: 12px; color: var(--ink); font-size: var(--t-body); text-decoration: none }
+.pp-menu { padding: 6px; border-radius: 18px }
 .pp-menu :is(a, button) { border-radius: 12px; padding-inline: 12px }
-@media (hover:hover){ .crw-menu a:hover { background: var(--sunk) } }
 .pp-kebab { border-radius: 50%; width: 40px; height: 40px }
-.ck-crewform { padding: 18px 0; background: none }
 @media (max-width: 900px) {
   .crw-row { grid-template-columns: 42px minmax(0, 1fr) auto; gap: 4px 14px }
   .crw-facts { grid-column: 2 / -1; grid-row: 2 }
@@ -181,7 +178,7 @@
 
 /* ---- Store checks ---- */
 .ck-plain { padding: 0; gap: 14px }
-.ckp-hist, .ck-hist { padding: 0 }
+.ck-hist { padding: 0 }
 .ck-history { display: grid; gap: 28px }
 .ck-history__key { display: grid; gap: 8px; margin-top: 18px }
 .ck-hgrid { gap: 7px }
@@ -193,7 +190,7 @@
 .ck-store { gap: 14px; padding: 2px 28px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
 .ck-store h3 { font-size: var(--t-lg); letter-spacing: -.02em }
 .ck-tile { gap: 4px; padding: 13px 15px; border: 0; border-radius: 16px; background: var(--sunk); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
-.ck-tile:active, .ckp-row:active, .ck-hgrid button.ck-gl:active { transform: scale(var(--ct-press)) }
+.ck-tile:active, .ck-hgrid button.ck-gl:active { transform: scale(var(--ct-press)) }
 .ck-tile[aria-pressed="true"] { outline-color: var(--ink) }
 .ck-pause { border: 0; border-radius: 16px; padding: 13px 15px }
 .ck-link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px }
@@ -218,15 +215,6 @@
 .ck-wide__col:first-child { padding-left: 0 }
 .ck-wide__col:last-child { padding-right: 0 }
 @media (max-width: 1100px) { .ck-wide__col { padding: 20px 0 } }
-@media (max-width: 760px) {
-  .ckp-hist { gap: 26px }
-}
-.ckp-day { border: 0; border-radius: 0; background: none; overflow: visible }
-.ckp-day__head { padding: 0 0 8px; background: none; border-bottom: 1px solid var(--line) }
-.ckp-day__head > :first-child { font-size: var(--t-mid); font-weight: 700 }
-.ckp-row { min-height: 62px; padding: 12px 0; gap: 14px; transition: transform var(--ct-dur-quick) var(--ct-ease) }
-.ckp-row:active { background: none; transform: scale(var(--ct-press-row)) }
-.ckp-row .ck-gl { width: 34px; height: 34px; border-radius: 12px }
 
 /* Report: bars you can read from across the room. */
 .ck-rep { grid-template-columns: minmax(0, 1fr); gap: 30px; padding: 0 }
@@ -262,31 +250,6 @@
 .ck-rep__phead { padding: 0 0 8px }
 .ct-phone .ck-rep__wkrow { gap: 6px }
 
-/* Checklists */
-.ckl { gap: 26px }
-.ckl-cards { gap: 0 }
-.ckl-card { padding: 4px 28px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-card:first-child { padding-left: 0; border-left: 0 }
-.ckl-card[data-picked] { border-color: var(--line); box-shadow: none }
-.ckl-card__name { font-size: var(--t-lg); letter-spacing: -.02em; color: var(--ink-3) }
-.ckl-card[data-picked] .ckl-card__name::after { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 0 3px 9px; border-radius: 50%; background: var(--ct-ai) }
-.ckl-list { gap: 30px }
-.ckl-sec { border: 0; border-radius: 0; background: none }
-.ckl-sec__head { padding: 0 0 8px }
-.ckl-quiet.ckl-sec__en { margin-left: -6px }
-.ckl-sec__note { padding: 8px 0 }
-.ckl-row { min-height: 54px; padding: 0 }
-.ckl-chip { border: 0; border-radius: 999px; background: var(--sunk); padding: 4px 10px }
-.ckl-chip--lang, .ckl-chip--nolang { background: none }
-.ckl-side { padding: 0 0 0 30px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-addsec { border: 0; border-radius: 999px; background: var(--sunk); color: var(--ink) }
-.ckl-box { padding: 0 0 26px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-hours { gap: 28px }
-.ckl-mark { border-radius: 12px; box-shadow: none; background: var(--sunk) }
-@media (max-width: 1100px) { .ckl-side { padding: 0; border-left: 0 } }
-.ckl[data-phone] .ckl-card { padding: 4px 14px }
-.ckl[data-phone] .ckl-card:first-child { padding-left: 0 }
-.ckl[data-phone] .ckl-card:last-child { padding-right: 0 }
 
 /* ---- People ---- */
 .pp { grid-template-columns: minmax(0, 1fr); gap: 28px }

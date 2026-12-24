@@ -27,6 +27,9 @@ export type HoursData = {
   thanksgivingOff?: boolean
   thanksgivingOpensMin?: number | null
   thanksgivingDueMin?: number | null
+  christmasOff?: boolean
+  christmasOpensMin?: number | null
+  christmasDueMin?: number | null
 }
 
 /** Every hours field the save can change, for the one read before it. */
@@ -40,6 +43,9 @@ export const TEMPLATE_HOURS_SELECT = {
   thanksgivingOff: true,
   thanksgivingOpensMin: true,
   thanksgivingDueMin: true,
+  christmasOff: true,
+  christmasOpensMin: true,
+  christmasDueMin: true,
 } as const
 
 type SavedItem = {
@@ -95,6 +101,11 @@ export type PlannedItem = {
   id?: string
   /** Set: write these fields (all of them, for a create). Unset: nothing to write. */
   data?: ItemData
+  /**
+   * Create only: the id this task had before it was removed. An Undo puts the
+   * task back under its own id, so the ticks crew already made stay on it.
+   */
+  was?: string
   /** The task now sits in another section (or a new one): write its section id too. */
   moved?: boolean
 }
@@ -160,7 +171,8 @@ export function planChecklistWrites(saved: SavedTemplate, hours: HoursData, sect
       const old = i.id && keptItems.has(i.id) ? ownItems.get(i.id) : undefined
       if (!old) {
         writeCount++
-        return { data: itemData }
+        // Only an id this editor was shown can be asked for again.
+        return i.id && known?.has(i.id) && !ownItems.has(i.id) ? { data: itemData, was: i.id } : { data: itemData }
       }
       const moved = !was || old.sectionId !== was.id
       if (!moved && matches(old, itemData)) return { id: old.id }

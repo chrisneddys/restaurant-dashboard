@@ -45,6 +45,9 @@ type Row = {
     thanksgivingOff: boolean
     thanksgivingOpensMin: number | null
     thanksgivingDueMin: number | null
+    christmasOff: boolean
+    christmasOpensMin: number | null
+    christmasDueMin: number | null
     enabled: boolean
   }>
   db: string
@@ -65,7 +68,8 @@ async function fingerprintRow(storeWhere: Prisma.Sql, fromDay: string, toDay: st
           'kind', t.kind, 'opensAtMin', t."opensAtMin", 'submitFromMin', t."submitFromMin",
           'dueAtMin', t."dueAtMin", 'dueByWeekday', t."dueByWeekday", 'graceMin', t."graceMin",
           'thanksgivingOff', t."thanksgivingOff", 'thanksgivingOpensMin', t."thanksgivingOpensMin",
-          'thanksgivingDueMin', t."thanksgivingDueMin", 'enabled', t.enabled) ORDER BY t.kind), '[]'::json)
+          'thanksgivingDueMin', t."thanksgivingDueMin", 'christmasOff', t."christmasOff",
+          'christmasOpensMin', t."christmasOpensMin", 'christmasDueMin', t."christmasDueMin", 'enabled', t.enabled) ORDER BY t.kind), '[]'::json)
         FROM "CheckTemplate" t WHERE t."storeId" = st.id) AS templates,
       md5(concat_ws('#',
         concat('t:', (SELECT string_agg(t::text, '|' ORDER BY t.id) FROM "CheckTemplate" t WHERE t."storeId" = st.id)),
