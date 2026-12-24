@@ -3,6 +3,7 @@ import { currentMarks, loadCheckGrid, type GridCell, type GridMark } from "./dat
 import { ensureCheckSetup } from "./setup"
 import { loadSections } from "./sections"
 import type { CrewHelp } from "./help"
+import { loadChatPulse, type ChatPulse } from "./messages"
 import { checkStateVersion } from "./version"
 import {
   addDays,
@@ -105,6 +106,8 @@ export type ActiveCheck = {
    * whatever the time, Submit is always on, and submitting saves nothing.
    */
   practice: boolean
+  /** The conversation on this check: only a count and a change mark, because this view is public. */
+  chat: ChatPulse
 }
 
 export type CrewView = {
@@ -231,6 +234,7 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
     }]
   })
 
+  const pulse = openNow.length > 0 ? await loadChatPulse(store, now) : null
   const open: ActiveCheck[] = await Promise.all(
     openNow.map(async (active) => {
       const t = templates.find((x) => x.kind === active.kind)!
@@ -246,10 +250,11 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
         canSubmit: practice || phase === "open" || phase === "late",
         submitFromLabel: minutesLabel(submitFromOn(active.day, t)),
         dueLabel: minutesLabel(dueAtFor(active.day, t)),
-        sections: await loadSections(store.id, active.kind),
+        sections: await loadSections(store.id, active.kind, active.day),
         marks: markStates([...active.cell.marks, ...active.cell.stepMarks]),
         people: active.cell.people,
         practice,
+        chat: pulse![active.kind],
       }
     }),
   )

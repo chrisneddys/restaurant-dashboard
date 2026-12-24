@@ -25,7 +25,7 @@ const check = (kind: "MORNING" | "EVENING", en: string, task: string): ActiveChe
   sections: [{ id: `${kind}-s`, en: `${en} section`, es: null, items: [item(`${kind}-i`, task)] }],
   marks: [],
   people: [],
-  practice: false,
+  practice: false, chat: { fresh: 0, mark: "" },
 })
 const row = (kind: string, en: string) => ({
   kind, label: { en, es: en }, opensLabel: "9:00 am", submitLabel: "", status: "open",

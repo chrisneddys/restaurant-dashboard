@@ -14,6 +14,7 @@ vi.mock("@/lib/checks/email", () => ({ sendPinEmail: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(),
+    checkMessage: { findMany: vi.fn(async () => []) },
     checkTemplate: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkSection: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkItem: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
@@ -86,7 +87,7 @@ describe("saveChecklist with a section off", () => {
 describe("crew's list", () => {
   it("asks only for sections that are on", async () => {
     asMock(prisma.checkTemplate.findUnique).mockResolvedValue({ sections: [] })
-    await loadSections("st_1", "EVENING")
+    await loadSections("st_1", "EVENING", "2026-12-24")
     const q = asMock(prisma.checkTemplate.findUnique).mock.calls[0][0]
     expect(q.select.sections.where).toEqual({ enabled: true })
   })

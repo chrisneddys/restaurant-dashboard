@@ -36,7 +36,7 @@ const view = (): CrewView => {
     ],
     marks: [{ itemId: "a", done: true, note: null, by: "Ana", at: "10:00 pm", hasPhoto: false, markId: "m1" }],
     people: ["Ana"],
-    practice: false,
+    practice: false, chat: { fresh: 0, mark: "" },
   },
   next: null,
   closedToday: false,

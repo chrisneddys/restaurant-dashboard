@@ -6,6 +6,9 @@ import { loadCheckGrid, shortName, type GridCell, type GridStore } from "@/lib/c
 import { recordCheckAlerts } from "@/lib/checks/missed-alerts"
 import { checkLink } from "@/lib/checks/crew"
 import { shortStoreName } from "@/lib/checks/names"
+import { checkDayFor, loadOwnerChats } from "@/lib/checks/messages"
+import type { OwnerCheckChat } from "@/lib/checks/message-types"
+import { extraSectionName } from "@/lib/checks/sections"
 import { emailConfigured } from "@/lib/checks/email"
 import { DEFAULT_TEMPLATES } from "@/lib/checks/defaults"
 import { ensureCheckSetup } from "@/lib/checks/setup"
@@ -25,6 +28,7 @@ import {
   windowRange,
   windowSummary,
   tileDay,
+  visibleDay,
   todayLA,
   weekdayOf,
   windowBounds,
@@ -54,6 +58,19 @@ async function accountStores(accountId: string): Promise<StoreOption[]> {
 function pickStore(stores: StoreOption[], requested: string | undefined): StoreOption | null {
   return stores.find((s) => s.id === requested) ?? stores[0] ?? null
 }
+
+export type TaskLine = {
+  /** The checklist task, or for an extra task its message. Null on records from before 2026-11-11. */
+  itemId: string | null
+  item: string
+  done: boolean
+  by: string | null
+  at: string | null
+  late: boolean
+  note: string | null
+  photo: boolean
+}
+type TaskSection = { section: string; items: TaskLine[] }
 
 export type CellView = {
   kind: CheckKindName
@@ -90,7 +107,9 @@ export type CellView = {
   /** When the ticks happened, against the due time. */
   timeline: Timeline | null
   /** The record, task by task, by section. Empty while a check is still open. */
-  tasks: Array<{ section: string; items: Array<{ item: string; done: boolean; by: string | null; at: string | null; late: boolean; note: string | null; photo: boolean }> }>
+  tasks: TaskSection[]
+  /** The list as crew see it now, in list order, for the check on Today's page that has no record yet. Null otherwise. */
+  plan: TaskSection[] | null
   /** Each task's standing photo, with the owner's look at it. */
   markPhotos: Array<{ id: string; task: string; by: string; at: string; review: "ok" | "redo" | null; reviewNote: string | null }>
   /**
@@ -119,7 +138,7 @@ export type CellView = {
   }>
 }
 
-function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
+function cellView(store: GridStore, cell: GridCell, now: Date, plan: TaskSection[] | null = null): CellView {
   const tpl = store.templates.find((t) => t.kind === cell.kind)!
   const b = windowBounds(cell.day, tpl)
   const sub = cell.submission
@@ -242,6 +261,7 @@ function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
     burst: burstLine(cell),
     timeline: tickTimeline(cell.day, tpl, cell.marks),
     tasks: recordBySection(cell, b.due.getTime()),
+    plan: sub ? null : plan,
     markPhotos: [...currentMarksOf(cell)]
       .filter((m) => m.done && m.hasPhoto && !m.photoGoneAt)
       .map((m) => ({ id: m.id, task: m.itemText, by: m.crewName, at: clockLabel(m.at), review: m.review, reviewNote: m.reviewNote })),
@@ -294,6 +314,7 @@ function recordBySection(cell: GridCell, due: number): CellView["tasks"] {
       out.push(sec)
     }
     sec.items.push({
+      itemId: t.itemId ?? null,
       item: t.item,
       done: t.done,
       by: t.by,
@@ -343,6 +364,10 @@ export type TodayData = {
     rate7: number | null
     closedToday: boolean
     cells: Array<CellView | null>
+    /** One conversation per check, in the same order as `cells`. */
+    chats: OwnerCheckChat[]
+    /** Per check: the day a message sent now is for, and how to say it ("tonight's Night check"). */
+    writesTo: Array<{ day: string; label: string }>
     /** The last seven days, oldest first, one cell per check. */
     week: Array<{ day: string; top: string; cells: Array<CellView | null> }>
   }>
@@ -379,16 +404,19 @@ export type TodayData = {
 
 export type TodaySections = { today: SectionData<TodayData> }
 
-export function getChecksTodaySectionPromises(opts: { accountId: string; now?: Date }): StreamedSections<TodaySections> {
+export function getChecksTodaySectionPromises(opts: { accountId: string; userId: string; now?: Date }): StreamedSections<TodaySections> {
   const now = opts.now ?? new Date()
   return {
     today: guardSection(
       classify(async () => {
         const today = todayLA(now)
         // Eight days back: yesterday is compared with the same night a week before.
-        const [grid, ahead] = await Promise.all([
+        const storeIds = (await getAccountStores(opts.accountId)).map((s) => s.id)
+        const [grid, ahead, chats, lists] = await Promise.all([
           loadCheckGrid({ accountId: opts.accountId, fromDay: addDays(today, -8), toDay: today, now }),
           loadDaysAhead(opts.accountId, today),
+          loadOwnerChats({ accountId: opts.accountId, userId: opts.userId, storeIds, now }),
+          loadLists(opts.accountId, storeIds),
         ])
         // Keep Needs you in step with what this page is about to show.
         await recordCheckAlerts({ accountId: opts.accountId, now, days: 2, grid }).catch(() => undefined)
@@ -434,6 +462,8 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
                 ),
               })),
             }
+        const planFor = (storeId: string, cell: GridCell) =>
+          openPlan(cell, lists.filter((l) => l.storeId === storeId && l.kind === cell.kind), chats.find((c) => c.storeId === storeId && c.kind === cell.kind))
         const weekDays: string[] = []
         for (let d = addDays(today, -6); d <= today; d = addDays(d, 1)) weekDays.push(d)
         return {
@@ -451,12 +481,25 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
               ? `Paused since ${dayLabel(todayLA(s.pausedSince))} ${clockLabel(s.pausedSince)}`
               : null,
             closedToday: s.closedDays.includes(today),
+            chats: CHECK_KINDS.map(
+              (kind) => chats.find((c) => c.storeId === s.id && c.kind === kind) ?? { storeId: s.id, kind, messages: [], reads: [], unread: 0 },
+            ),
+            writesTo: CHECK_KINDS.map((kind) => {
+              const tpl = s.templates.find((t) => t.kind === kind)
+              const gone = new Set([
+                ...s.cells.filter((c) => c.kind === kind && c.submission).map((c) => c.day),
+                ...s.closedDays,
+                ...ahead.closed.filter((c) => c.storeId === s.id).map((c) => c.day),
+              ])
+              const day = tpl ? checkDayFor(tpl, gone, now) : today
+              return { day, label: writesToLabel(kind, day, today, tpl ? visibleDay(tpl, now) === day : false) }
+            }),
             week: weekDays.map((day) => ({
               day,
               top: new Date(`${day}T12:00:00.000Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" }),
               cells: CHECK_KINDS.map((kind) => {
                 const c = s.cells.find((x) => x.day === day && x.kind === kind)
-                return c ? cellView(s, c, now) : null
+                return c ? cellView(s, c, now, day === today ? planFor(s.id, c) : null) : null
               }),
             })),
             rate7: onTimeRate(s.cells.filter((c) => c.day !== today || c.status !== "open").map((c) => c.status)),
@@ -466,7 +509,7 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
               const tpl = s.templates.find((t) => t.kind === kind)
               const day = tpl ? tileDay(tpl, now) : today
               const c = s.cells.find((x) => x.day === day && x.kind === kind)
-              return c ? cellView(s, c, now) : null
+              return c ? cellView(s, c, now, planFor(s.id, c)) : null
             }),
           })),
         }
@@ -474,6 +517,58 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
       "checks.today",
     ),
   }
+}
+
+/** Every check's list as it stands now, one read for all stores. */
+async function loadLists(accountId: string, storeIds: string[]) {
+  const rows = await prisma.checkSection.findMany({
+    where: { enabled: true, template: { storeId: { in: storeIds }, store: { accountId } } },
+    orderBy: { position: "asc" },
+    select: {
+      nameEn: true,
+      template: { select: { storeId: true, kind: true } },
+      items: { orderBy: { position: "asc" }, select: { id: true, textEn: true } },
+    },
+  })
+  return rows.map((r) => ({ storeId: r.template.storeId, kind: r.template.kind as CheckKindName, section: r.nameEn, items: r.items.map((i) => ({ id: i.id, text: i.textEn })) }))
+}
+
+/** A check still to be sent, task by task as crew see it: that day's extra tasks first, then the list. */
+function openPlan(
+  cell: GridCell,
+  lists: Array<{ section: string; items: Array<{ id: string; text: string }> }>,
+  chat: OwnerCheckChat | undefined,
+): TaskSection[] {
+  const marks = new Map(cell.marks.map((m) => [m.itemId, m]))
+  const line = (id: string, text: string): TaskLine => {
+    const m = marks.get(id)
+    const done = Boolean(m?.done)
+    return {
+      itemId: id,
+      item: text,
+      done,
+      by: done ? m!.crewName : null,
+      at: done ? clockLabel(m!.at) : null,
+      late: false,
+      note: m?.note ?? null,
+      photo: Boolean(done && m!.hasPhoto),
+    }
+  }
+  const extras = (chat?.messages ?? []).filter((m) => m.extra && m.day === cell.day)
+  return [
+    ...(extras.length > 0
+      ? [{ section: extraSectionName(cell.kind).en, items: extras.map((m) => line(m.id, m.lang === "es" ? (m.translation ?? m.text) : m.text)) }]
+      : []),
+    ...lists.filter((l) => l.items.length > 0).map((l) => ({ section: l.section, items: l.items.map((i) => line(i.id, i.text)) })),
+  ]
+}
+
+/** "tonight's Night check", "tomorrow's Morning check", "Saturday's Night check". */
+function writesToLabel(kind: CheckKindName, day: string, today: string, open: boolean): string {
+  const night = kind === "EVENING"
+  const when =
+    open || day === today ? (night ? "tonight's" : "today's") : day === addDays(today, 1) ? "tomorrow's" : `${WEEKDAY_LONG[weekdayOf(day)]}'s`
+  return `${when} ${CHECK_LABEL[kind].en} check`
 }
 
 /** Closures from today on, and which store-days have anyone on the posted schedule. */

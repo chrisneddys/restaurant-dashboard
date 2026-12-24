@@ -183,7 +183,7 @@ export async function loadCheckGrid(opts: {
 
   const storeIds = stores.map((s) => s.id)
   const range = { gte: dayToDb(opts.fromDay), lte: dayToDb(opts.toDay) }
-  let [templates, submissions, closures, starts, marks, pauses] = await Promise.all([
+  let [templates, submissions, closures, starts, marks, pauses, extras] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
       select: {
@@ -229,6 +229,11 @@ export async function loadCheckGrid(opts: {
       },
       select: { storeId: true, pausedAt: true, resumedAt: true },
       orderBy: { pausedAt: "asc" },
+    }),
+    // Tasks the owner added for one day (messages.ts): they are on that day's list too.
+    prisma.checkMessage.findMany({
+      where: { storeId: { in: storeIds }, businessDate: range, extra: true, deletedAt: null, store: { accountId: opts.accountId } },
+      select: { storeId: true, kind: true, businessDate: true },
     }),
   ])
 
@@ -317,7 +322,9 @@ export async function loadCheckGrid(opts: {
           marks: log,
           stepMarks,
           done: rec ? rec.done : done,
-          total: rec ? rec.total : t.itemCount,
+          total: rec
+            ? rec.total
+            : t.itemCount + extras.filter((x) => x.storeId === store.id && x.kind === t.kind && dbToDay(x.businessDate) === day).length,
           people,
           status: cellStatus({
             day,

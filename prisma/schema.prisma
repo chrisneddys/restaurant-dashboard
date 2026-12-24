@@ -281,15 +281,17 @@ model Store {
   /// The store's half of its public check-in link: `/checks/<checkCode>`, the
   /// URL printed on its QR poster. Rotatable from the posters page, which
   /// kills every poster printed before.
-  checkCode        String?           @unique
-  checkTemplates   CheckTemplate[]
-  crewMembers      CrewMember[]
-  checkSubmissions CheckSubmission[]
-  checkStarts      CheckStart[]
-  checkClosures    CheckClosure[]
-  checkPauses      CheckPause[]
-  checkMarks       CheckMark[]
-  writeUps         WriteUp[]
+  checkCode         String?            @unique
+  checkTemplates    CheckTemplate[]
+  crewMembers       CrewMember[]
+  checkSubmissions  CheckSubmission[]
+  checkStarts       CheckStart[]
+  checkClosures     CheckClosure[]
+  checkPauses       CheckPause[]
+  checkMarks        CheckMark[]
+  checkMessages     CheckMessage[]
+  checkMessageReads CheckMessageRead[]
+  writeUps          WriteUp[]
 
   // Screens (2026-11-23): TVs in the store and what they play.
   screens         Screen[]
@@ -2808,6 +2810,68 @@ model CheckMark {
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, businessDate, kind, at])
+}
+
+/// One message in the conversation of one store's check (2026-12-24). Each
+/// store + check (Morning, Night) has one conversation that carries on day to
+/// day, written by owners and crew. A message can point at a task (a comment),
+/// or be an extra task for one day: crew then see it on the list and tick it
+/// like any other, its CheckMark rows using this row's id as `itemId`.
+model CheckMessage {
+  /// Made on the sender's phone, so a message resent after no signal is one row.
+  id            String    @id @default(cuid())
+  storeId       String
+  kind          CheckKind
+  /// The check day it was written for: a comment or extra task shows on that day's list.
+  businessDate  DateTime  @db.Date
+  fromOwner     Boolean
+  /// The owner's user id. Not a foreign key: the message outlives the login.
+  userId        String?
+  crewMemberId  String?
+  /// Name as it was when sent.
+  authorName    String
+  text          String
+  /// "en" or "es" once read; null until then.
+  lang          String?
+  /// The text in the other language. Null when it could not be translated.
+  translation   String?
+  /// The task it is about (CheckItem id, not a foreign key), with its wording.
+  itemId        String?
+  itemText      String?
+  itemTextEs    String?
+  /// A task to do on `businessDate` only.
+  extra         Boolean   @default(false)
+  /// The extra task needs a photo to tick.
+  photoRequired Boolean   @default(false)
+  photoKey      String?
+  photoType     String?
+  photoPurgedAt DateTime?
+  /// Taken back by the owner who sent it.
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([storeId, businessDate, kind])
+}
+
+/// How far one person has read one conversation.
+model CheckMessageRead {
+  id         String    @id @default(cuid())
+  storeId    String
+  kind       CheckKind
+  /// "u:<user id>" for an owner, "c:<crew member id>" for crew.
+  reader     String
+  readerName String
+  /// `createdAt` of the newest message they have seen.
+  seenTo     DateTime
+  /// When they saw it.
+  readAt     DateTime  @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, kind, reader])
 }
 
 /// The store is closed for a business day: none of its checks count as missed.
