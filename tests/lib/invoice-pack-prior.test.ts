@@ -283,3 +283,19 @@ describe("vendor aliases", () => {
     expect(corrections[0].to).toEqual({ packSize: 20, unitSize: 125, unitSizeUom: "CT" })
   })
 })
+
+describe("derivePackShapePrior · a pack and size run together", () => {
+  const row = (packSize: number, unitSize: number, approved = false): PriorShapeRow => ({
+    vendorName: "Sysco", sku: "7064586", productName: "ERTHPLS CUP PLAS RPET CLR 20 OZ", category: null, unit: "CS", packSize, unitSize, unitSizeUom: "CT", approved,
+  })
+  it("counts 1 x 1260 as the 12 x 60 it was printed as, even when most bills read it that way", () => {
+    expect(derivePackShapePrior([row(1, 1260), row(1, 1260), row(1, 1260), row(12, 60), row(12, 60)])).toMatchObject({ packSize: 12, unitSize: 60, support: 5 })
+  })
+  it("does not let one stray split rewrite good bills", () => {
+    expect(derivePackShapePrior([...Array.from({ length: 9 }, () => row(1, 250)), row(2, 50)])).toMatchObject({ packSize: 1, unitSize: 250 })
+  })
+  it("leaves it alone with no split reading, or when the owner approved the one number", () => {
+    expect(derivePackShapePrior([row(1, 1260), row(1, 1260), row(1, 1260)])).toMatchObject({ packSize: 1, unitSize: 1260 })
+    expect(derivePackShapePrior([row(1, 1260, true), row(1, 1260), row(12, 60), row(12, 60)])).toMatchObject({ packSize: 1, unitSize: 1260 })
+  })
+})

@@ -50,7 +50,7 @@ async function persistSuggestions(
       // leave two.
       await prisma.$transaction([
         prisma.ingredientMatchDecision.deleteMany({
-          where: { accountId, groupKey: s.group.groupKey, status: "SUGGESTED" },
+          where: { accountId, groupKey: s.group.groupKey, sku: s.group.sku, status: "SUGGESTED" },
         }),
         prisma.ingredientMatchDecision.create({
           data: {
@@ -133,7 +133,9 @@ export async function persistResolvedGroups(input: {
         // Learn the match forward, mirroring confirmSkuMatch: sku when the
         // sample line has one, else an alias scoped to the sample line's
         // store.
-        if (r.group.sku) {
+        if (r.learn === false) {
+          // Linked as they are; see `ResolvedGroup.learn`.
+        } else if (r.group.sku) {
           const taught = await tx.ingredientSkuMatch.findMany({
             where: { canonicalIngredientId: r.canonicalIngredientId, accountId },
             orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],

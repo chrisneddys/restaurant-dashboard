@@ -3,7 +3,7 @@
 // by a person and must never be vetoed; the second was wrong and must be.
 
 import { describe, it, expect } from "vitest"
-import { namesConflict } from "@/lib/product-name-conflict"
+import { namesConflict, sizesAgree } from "@/lib/product-name-conflict"
 
 const SAME: Array<[string, string]> = [
   ["BEV COCA COLA MEXICAN 24/500ML GLASS", "soda coke mexican glass"],
@@ -30,6 +30,12 @@ const SAME: Array<[string, string]> = [
   ["EarthPlus Lid Plastic Clear Flat with Slot Size 12-20oz", "lid flat clear 16 oz"],
 ]
 
+const LIDS_THE_SAME: Array<[string, string]> = [
+  ["SOLEX 98MM FLAT STRAW SLOT LID FOR 12-24 OZ CLEAR CUPS", "flat straw-slot lids"],
+  ["CONTAINER FOAM HINGED LID WHITE", "container foam hinged white 9x6.5x2.5"],
+  ["CUP WITH LID CLEAR", "cup clear"],
+]
+
 const DIFFERENT: Array<[string, string]> = [
   ["GROUND BEEF 73/27 HALAL CREEKSTONE", "ground beef fine grnd 73/27 creekstone"],
   ["Container Bagasse PF 9X6 1 Comp Hinged White HO", "container bagasse pf 9x9x3 1-comp"],
@@ -46,15 +52,25 @@ const DIFFERENT: Array<[string, string]> = [
   ["CAN LINER 22X14X58 1.5 MIL CLR 55GAL", "can liner 40 x 46 1.5 mil black roll"],
   ["GLOVE VINYL LARGE", "glove nitrile large black"],
   ["GLOVE NITRILE SMALL", "glove nitrile large"],
+  // 16 oz cups were linked to the burrito bowl's lid on 2026-12-23.
+  ["Erthpls Cup RPET 16 OZ", "erthpls lid plastic clear dome for burrito"],
 ]
 
 describe("namesConflict", () => {
-  it.each(SAME)("lets %s link to %s", (a, b) => {
+  it.each([...SAME, ...LIDS_THE_SAME])("lets %s link to %s", (a, b) => {
     expect(namesConflict(a, b)).toBe(false)
     expect(namesConflict(b, a)).toBe(false)
   })
   it.each(DIFFERENT)("vetoes %s against %s", (a, b) => {
     expect(namesConflict(a, b)).toBe(true)
     expect(namesConflict(b, a)).toBe(true)
+  })
+})
+
+describe("sizesAgree", () => {
+  it("needs a size on both names, and the same one", () => {
+    expect(sizesAgree('6x6x3" WHITE SUGARCANE FIBER HINGED CONTAINER', "bagasse boxes 6x6")).toBe(true)
+    expect(sizesAgree('9x6x3" WHITE SUGARCANE FIBER HINGED CONTAINER', "bagasse boxes 6x6")).toBe(false)
+    expect(sizesAgree("WHITE SUGARCANE FIBER HINGED CONTAINER", "bagasse boxes 6x6")).toBe(false)
   })
 })

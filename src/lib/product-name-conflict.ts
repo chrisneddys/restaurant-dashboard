@@ -141,7 +141,32 @@ const EXCLUSIVE: RegExp[][] = [
 /** Qualifiers that make a different product when only one name carries them. */
 const QUALIFIERS: RegExp[] = [/\bhalal\b/i, /\bdiet\b/i, /\bzero\b/i, /\borganic\b/i, /\bdecaf\b/i]
 
+/** A box "with hinged lid" is a box; anything else that says "lid" is a lid. */
+const LID_FEATURE = /\bhinged\s+lids?\b|\b(?:with|w\/|w)\s*lids?\b/gi
+const LID = /\blids?\b/i
+/** What a lid goes on. */
+const VESSEL = /\b(?:cups?|bowls?|containers?|trays?)\b/i
+
+/** One is a lid and the other is the cup, bowl, container or tray it goes on. */
+function lidAgainstVessel(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((n) => n.replace(LID_FEATURE, " "))
+  if (LID.test(x) === LID.test(y)) return false
+  return VESSEL.test(LID.test(x) ? y : x)
+}
+
+/**
+ * Both names state an "A x B" size and share one. On its own this says
+ * nothing (a 6x6 box and a 6x6 napkin share one too): it is a second signal
+ * for a pair whose words already agree.
+ */
+export function sizesAgree(a: string, b: string): boolean {
+  const db = dimensions(b)
+  return dimensions(a).some((x) => db.some((y) => sameDimensions(x, y)))
+}
+
 export function namesConflict(a: string, b: string): boolean {
+  if (lidAgainstVessel(a, b)) return true
+
   const ra = ratio(a)
   const rb = ratio(b)
   if (ra && rb && ra !== rb) return true
