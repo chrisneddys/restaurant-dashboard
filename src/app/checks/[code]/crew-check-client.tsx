@@ -897,7 +897,13 @@ function ForgotPin({ code, t, onBack }: { code: string; t: Tx; onBack: () => voi
  * `hasPhoto` marks a tick whose photo is kept in IndexedDB (`offline-photos`)
  * rather than in localStorage; after a reload `photo` is filled back in from there.
  */
-type Queued = { itemId: string; done: boolean; note?: string; seen?: string; photo?: Blob; hasPhoto?: boolean }
+type Queued = { itemId: string; done: boolean; note?: string; seen?: string; photo?: Blob; hasPhoto?: boolean; tries?: number }
+/**
+ * How many times the server may fail one tick (a 5xx answer, not a lost
+ * signal) before it is given up, about five minutes of retries. Without a
+ * limit, one tick that can never be saved would hold up Submit for good.
+ */
+const MAX_TRIES = 60
 /** In the last 15 minutes before a check closes itself, the header turns yellow and the phone buzzes once. */
 const CLOSING_SOON_MS = 15 * 60_000
 const FLUSH_MS = 5_000
@@ -1042,8 +1048,12 @@ function Checklist({
       return rest
     })
 
-  /** One request. "offline" means it never reached the server and can be tried again. */
-  const post = async (q: Queued): Promise<"ok" | "refused" | "offline"> => {
+  /**
+   * One request. Only "refused" is the app saying no. "offline" never reached
+   * the server or found it turning everyone away; "busy" is the server failing
+   * on this one; "signedout" is a PIN that timed out. Those three keep the tick.
+   */
+  const post = async (q: Queued): Promise<"ok" | "refused" | "offline" | "busy" | "signedout"> => {
     try {
       const form = new FormData()
       form.set("pass", who.pass)
@@ -1058,12 +1068,23 @@ function Checklist({
       }
       const res = await fetch(`/api/checks/${encodeURIComponent(code)}/mark`, { method: "POST", body: form })
       const body = (await res.json().catch(() => ({}))) as { error?: string; view?: CrewView }
-      // A gateway error with no answer from the app is the network's, not the app saying no.
-      if (res.status >= 502 && !body.error) return "offline"
+      // Too many ticks at once from one store's Wi-Fi: the next try gets through.
+      if (res.status === 429) return "offline"
+      if (res.status >= 500) {
+        // A gateway error with no answer from the app is the network's.
+        if (res.status >= 502 && !body.error) return "offline"
+        q.tries = (q.tries ?? 0) + 1
+        if (q.tries < MAX_TRIES) return "busy"
+        setError(body.error ?? t.offline)
+        return "refused"
+      }
       if (body.view) setView(body.view)
       if (!res.ok) {
         setError(body.error ?? t.offline)
-        if (res.status === 401) window.setTimeout(onSignedOut, 2500)
+        if (res.status === 401) {
+          window.setTimeout(onSignedOut, 2500)
+          return "signedout"
+        }
         return "refused"
       }
       return "ok"
@@ -1098,10 +1119,20 @@ function Checklist({
     if (queue.current.length === 0 || !photosBack.current) return Promise.resolve()
     const run = (async () => {
       try {
-        while (queue.current.length > 0) {
-          const q = queue.current[0]
+        /** Ticks the server failed on in this round: the others still get their turn. */
+        const failed = new Set<Queued>()
+        for (;;) {
+          const q = queue.current.find((x) => !failed.has(x))
+          if (!q) break
           const r = await post(q)
-          if (r === "offline") break
+          if (r === "offline" || r === "signedout") break
+          if (r === "busy") {
+            failed.add(q)
+            persist()
+            // Two in a row is the server, not one bad tick: wait for the next round.
+            if (failed.size > 1) break
+            continue
+          }
           // By identity: a tap while this was in flight may have reordered the queue.
           queue.current = queue.current.filter((x) => x !== q)
           persist()
@@ -1167,7 +1198,7 @@ function Checklist({
       return true
     }
     const r = await post(q)
-    if (r === "offline") {
+    if (r === "offline" || r === "busy" || r === "signedout") {
       keep(q)
       return true
     }

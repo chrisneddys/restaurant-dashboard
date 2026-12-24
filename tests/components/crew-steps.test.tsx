@@ -128,3 +128,57 @@ describe("tickable steps inside a task", () => {
     expect(sent).toEqual(["c#0", "c"])
   })
 })
+
+describe("a tick the server could not take (#460)", () => {
+  /** `/mark` answers these in turn, then says yes. */
+  const answers = (...list: Array<{ status: number; error?: string }>) =>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).endsWith("/pin")) {
+        return new Response(JSON.stringify({ pass: "p1", name: "Mia Lopez", firstName: "Mia", startedAt: now }), { status: 200 })
+      }
+      if (String(url).endsWith("/mark")) {
+        const a = list.shift() ?? { status: 200 }
+        return new Response(JSON.stringify(a.error ? { error: a.error } : { ok: true, view: view() }), { status: a.status })
+      }
+      return new Response(JSON.stringify({ unchanged: true }), { status: 200 })
+    })
+  const marks = () =>
+    fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/mark")).map((c) => ((c[1] as RequestInit).body as FormData).get("itemId"))
+  const tapDoor = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Lock the front door/ }))
+    })
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  for (const a of [{ status: 429, error: "Too many tries" }, { status: 500, error: "Could not save" }]) {
+    it(`keeps the tick after a ${a.status} and sends it again by itself`, async () => {
+      answers(a, a)
+      await openList()
+      await tapDoor()
+      expect(screen.getByRole("button", { name: /^✓Lock the front door/ }).getAttribute("aria-pressed")).toBe("true")
+      expect(screen.queryByText(a.error)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(12_000)
+      })
+      // Two answers of no, then the third try is saved and nothing more is sent.
+      expect(marks()).toEqual(["a", "a", "a"])
+    })
+  }
+
+  it("still drops a tick the app says no to", async () => {
+    answers({ status: 409, error: "This check is closed" })
+    await openList()
+    await tapDoor()
+    expect(screen.getByText("This check is closed")).toBeTruthy()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000)
+    })
+    expect(marks()).toEqual(["a"])
+  })
+})
