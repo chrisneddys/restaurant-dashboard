@@ -45,7 +45,7 @@ test("a wrong PIN is refused and the right one opens the list", async ({ page })
   await signIn(page, "9137")
   await expect(page.getByRole("alert").filter({ hasText: "isn't set up" })).toBeVisible()
   await expect(page.getByText(`Hi ${CREW_NAME}`)).toHaveCount(0)
-  // The keypad clears itself after a wrong PIN (the dots stay red, beside the reason, until the next key); the real one opens the list.
+  // The keypad clears itself after a wrong PIN; the real one opens the list.
   await expect(page.getByRole("status", { name: /digits entered/ })).toHaveAttribute("aria-label", "0 of 4 digits entered")
   for (const d of CREW_PIN) await page.getByRole("button", { name: d, exact: true }).click()
   // The greeting lives in the sheet behind the avatars.
