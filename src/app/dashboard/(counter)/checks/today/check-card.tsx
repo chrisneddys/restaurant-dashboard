@@ -6,15 +6,19 @@ import { LoadingBlock } from "@/components/counter"
 import { Count, Tabs } from "@/components/counter/ui"
 import type { TodayData } from "@/lib/counter/adapters/checks"
 import { Ring } from "./check-list"
-import { CheckActivity, CheckPhotos } from "./check-record"
 import { CheckTasks, type Jump } from "./check-tasks"
 import { Icon } from "./icons"
 import { StoreMenu } from "./store-tools"
 import type { Chats } from "./use-chats"
 import { countOf, headWords, slideIn, taskSections, type Picked, type Tab } from "./view"
 
-export const loadChat = () => import("./check-chat")
+const loadChat = () => import("./check-chat")
+const loadRecord = () => import("./check-record")
+/** The tabs that are not in the first load, fetched ahead so the first tap on one is instant. */
+export const loadTabs = () => Promise.all([loadChat(), loadRecord()])
 const CheckChat = dynamic(() => loadChat().then((m) => m.CheckChat), { loading: () => <LoadingBlock /> })
+const CheckPhotos = dynamic(() => loadRecord().then((m) => m.CheckPhotos), { loading: () => <LoadingBlock /> })
+const CheckActivity = dynamic(() => loadRecord().then((m) => m.CheckActivity), { loading: () => <LoadingBlock /> })
 
 const TAB_LABELS: Array<[Tab, string]> = [
   ["tasks", "Tasks"],

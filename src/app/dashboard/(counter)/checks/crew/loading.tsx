@@ -2,7 +2,7 @@
 
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 
 /** Store checks' loading boundary: the tabs stay put while the panel loads. */
 export default function Loading() {

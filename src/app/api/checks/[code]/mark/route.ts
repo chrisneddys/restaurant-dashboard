@@ -83,8 +83,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const latest = await prisma.checkMark.findFirst({
     where: { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), itemId: item.id, store: { accountId: store.accountId } },
     orderBy: [{ at: "desc" }, { id: "desc" }],
-    select: { id: true, done: true, note: true, crewName: true, photoKey: true },
+    select: { id: true, done: true, note: true, crewName: true, crewMemberId: true, photoKey: true },
   })
+  // The same tick again: saved, but the answer never reached the phone.
+  if (note && latest?.done && latest.note === note && latest.crewMemberId === crew.id && !(hasFile && !latest.photoKey)) {
+    return NextResponse.json({ ok: true, view })
+  }
   const seenRaw = form.get("seen")
   const seen = typeof seenRaw === "string" && seenRaw ? seenRaw : null
   const decision = markDecision(latest, { done, note, photo: hasFile, seen })

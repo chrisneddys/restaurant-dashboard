@@ -14,6 +14,9 @@ import { localText, readTasks, stepsOf } from "./crew-bits"
 import { NO_CONNECTION, othersWaiting, TickQueue } from "./tick-queue"
 
 /** Loaded on the first tap of a How button, so the drawer and carousel are not in the page's first load. */
+/** How long Submit waits for a message still on its way. */
+const MESSAGE_WAIT_MS = 2_500
+
 const loadHow = () => import("./how-sheet")
 const HowSheet = dynamic(loadHow, { ssr: false })
 /** The small sheets: also drawers, loaded the same way and fetched once the page is up. */
@@ -126,7 +129,7 @@ export function CrewWork({
     queue.setError(t.pinTimedOut)
     queue.signOutSoon()
   })
-  useEffect(() => chat.connect(() => timedOut()), [chat, queue])
+  useEffect(() => chat.whenSignedOut(() => timedOut()), [chat, queue])
   const { mark } = active.chat
   useEffect(() => void chat.sync(mark), [chat, mark])
 
@@ -238,6 +241,8 @@ export function CrewWork({
     // Twice: the first may be a flush already running that started before the last tap.
     await queue.flush()
     await queue.flush()
+    // A message gets a moment to go first, but never holds the check back: it carries on from the next screen.
+    await Promise.race([chat.flush(), new Promise((r) => window.setTimeout(r, MESSAGE_WAIT_MS))])
     if (queue.read().queued === 0) {
       try {
         const res = await fetch(`/api/checks/${encodeURIComponent(code)}/submit`, {

@@ -203,7 +203,7 @@ export default function CrewChat(props: Props) {
               {t.goToList}
             </button>
           )}
-          <Composer {...{ t, lang, about, photo, onAbout, onCamera, onDropPhoto }} onSend={send} />
+          <Composer {...{ t, lang, chat, about, photo, onAbout, onCamera, onDropPhoto }} onSend={send} />
         </div>
       </div>
       {zoom && (
@@ -450,14 +450,19 @@ function Photo({ id, t, chat, local, onZoom }: { id: string; t: Tx; chat: ChatSt
 function Composer({
   t,
   lang,
+  chat,
   about,
   photo,
   onAbout,
   onCamera,
   onDropPhoto,
   onSend,
-}: Pick<Props, "t" | "lang" | "about" | "photo" | "onAbout" | "onCamera" | "onDropPhoto"> & { onSend: (text: string) => void }) {
-  const [text, setText] = useState("")
+}: Pick<Props, "t" | "lang" | "chat" | "about" | "photo" | "onAbout" | "onCamera" | "onDropPhoto"> & { onSend: (text: string) => void }) {
+  const [text, setTyped] = useState(() => chat.draft)
+  const setText = (s: string) => {
+    setTyped(s)
+    chat.keepDraft(s)
+  }
   const box = useRef<HTMLTextAreaElement>(null)
   const ready = text.trim() !== "" || photo !== null
 

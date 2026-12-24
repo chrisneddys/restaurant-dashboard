@@ -23,9 +23,10 @@ import { translateCheckMessage } from "./translate-message"
  * The conversation inside a store check: one per store and check, carried on
  * day to day. Owners write from Store checks, crew from the check itself.
  *
- * Nothing here is public. The crew page's own view (`crew.ts`, readable by
- * anyone with the poster link) carries only a count; the words need a crew
- * pass or an owner's session.
+ * The conversation is not public. The crew page's own view (`crew.ts`,
+ * readable by anyone with the poster link) carries only a count; the words need
+ * a crew pass or an owner's session. The one exception is an extra task: it is
+ * a line on the list, so it is as readable as every other task.
  */
 
 /** How far back a conversation is loaded. */
@@ -241,8 +242,11 @@ export type NewMessage = {
 }
 
 /**
- * The one place a message is written. Saves it, marks the sender as caught up
- * and tells every phone and the sidebar count. `translate` is the slow part:
+ * The one place a message is written. Saves it and tells every phone and the
+ * sidebar count. Sending is not reading: only a conversation on screen moves
+ * how far someone has read (`markChatRead`). Sent again with the same id, it is
+ * saved once, but announced and translated again in case the first try stopped
+ * half way. `translate` is the slow part:
  * the caller runs it after the reply has gone out.
  */
 export async function saveCheckMessage(m: NewMessage): Promise<{ message: CheckChatMessage; translate: () => Promise<void> }> {
@@ -281,14 +285,13 @@ export async function saveCheckMessage(m: NewMessage): Promise<{ message: CheckC
     })
   } catch (err) {
     if (!isUniqueViolation(err)) throw err
-    return { message: messageView(await again(), reader), translate: async () => {} }
+    row = await again()
   }
-  await markChatRead({ store: m.store, kind: m.kind, reader, name: m.from.name, seenTo: row.createdAt }, false)
   await chatChanged(m.store.accountId)
   return {
     message: messageView(row, reader),
     translate: async () => {
-      if (!m.text) return
+      if (!m.text || row.lang) return
       try {
         const r = await translateCheckMessage(m.text, m.from.owner ? m.from.userId : null)
         if (!r) return
@@ -304,7 +307,6 @@ export async function saveCheckMessage(m: NewMessage): Promise<{ message: CheckC
 /** Marks a conversation read up to `seenTo`. Only ever moves forward. */
 export async function markChatRead(
   r: { store: Store; kind: CheckKindName; reader: string; name: string; seenTo: Date },
-  announce = true,
 ): Promise<void> {
   const key = { storeId: r.store.id, kind: r.kind, reader: r.reader }
   const seen = { seenTo: r.seenTo, readAt: new Date(), readerName: r.name }
@@ -314,7 +316,7 @@ export async function markChatRead(
     data: seen,
   })
   const moved = ahead || (await prisma.checkMessageRead.createMany({ data: [{ ...key, ...seen }], skipDuplicates: true })).count
-  if (announce && moved > 0) await chatChanged(r.store.accountId)
+  if (moved > 0) await chatChanged(r.store.accountId)
 }
 
 const unreadTag = (accountId: string) => `check-messages:${accountId}`

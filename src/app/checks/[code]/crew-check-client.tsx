@@ -207,6 +207,9 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
     setScreen("work")
   }
 
+  const chat = who?.chat
+  useEffect(() => chat?.connect(), [chat])
+
   // The check closed or was submitted under someone's feet.
   const gone = (screen === "work" || screen === "pin") && !active
   const at = gone ? "home" : screen
@@ -259,7 +262,7 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
             onSignedOut={signOut}
           />
         )}
-        {at === "done" && receipt && <Done t={t} lang={lang} receipt={receipt} firstName={who?.firstName ?? ""} onHome={signOut} />}
+        {at === "done" && receipt && <Done t={t} lang={lang} receipt={receipt} chat={who?.chat ?? null} firstName={who?.firstName ?? ""} onHome={signOut} />}
       </div>
     </main>
   )

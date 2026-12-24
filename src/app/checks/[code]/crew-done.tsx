@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react"
 import type { CrewView } from "@/lib/checks/crew"
 import type { Lang, Tx } from "./crew-strings"
+import type { ChatStore } from "./chat-store"
 import { Icon, Ring } from "./crew-bits"
 
 export type Receipt = {
@@ -21,16 +22,23 @@ export type Receipt = {
 }
 
 const SIGN_OUT_S = 10
+/** The longest the phone stays signed in for a message still on its way. */
+const HOLD_S = 60
+const never = () => () => {}
+const nothing = () => null
 
 /** Sent: the ring closes, the tick draws itself, and the phone signs out for the next person. */
-export function Done({ t, lang, receipt, firstName, onHome }: { t: Tx; lang: Lang; receipt: Receipt; firstName: string; onHome: () => void }) {
-  const [left, setLeft] = useState(SIGN_OUT_S)
+export function Done({ t, lang, receipt, chat, firstName, onHome }: { t: Tx; lang: Lang; receipt: Receipt; chat: ChatStore | null; firstName: string; onHome: () => void }) {
+  const talk = useSyncExternalStore(chat?.subscribe ?? never, chat?.read ?? nothing, chat?.read ?? nothing)
+  const [{ left, held }, setTime] = useState({ left: SIGN_OUT_S, held: 0 })
+  const sending = (talk?.waiting ?? []).some((m) => !m.refused) && held < HOLD_S
   // Empty for the first frame, so the ring has somewhere to close from.
   const [full, setFull] = useState(false)
   const home = useEffectEvent(onHome)
+  const second = useEffectEvent(() => setTime((s) => (sending ? { ...s, held: s.held + 1 } : { ...s, left: s.left - 1 })))
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setFull(true))
-    const id = window.setInterval(() => setLeft((s) => s - 1), 1000)
+    const id = window.setInterval(() => second(), 1000)
     return () => {
       window.cancelAnimationFrame(frame)
       window.clearInterval(id)
@@ -90,7 +98,7 @@ export function Done({ t, lang, receipt, firstName, onHome }: { t: Tx; lang: Lan
       <button type="button" className="crw__btn q" onClick={onHome}>
         {t.backHome}
       </button>
-      <p className="crw__mut crw__out">{t.signsOut(Math.max(0, left))}</p>
+      <p className="crw__mut crw__out">{sending ? t.sendingMessage : t.signsOut(Math.max(0, left))}</p>
     </div>
   )
 }

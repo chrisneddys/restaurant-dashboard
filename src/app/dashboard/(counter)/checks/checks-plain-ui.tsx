@@ -7,48 +7,14 @@ import { checkTaskHref } from "@/lib/counter/links"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { reviewCheckPhoto, reviewCheckPhotos } from "@/lib/counter/actions/checks"
 import type { CellView } from "@/lib/counter/adapters/checks"
-import { actMarks, Answer, BigNumber, useAct, type Vs } from "@/components/counter/ui"
+import { actMarks, useAct } from "@/components/counter/ui"
 import { Glyph, Lightbox, markPhotoSrc, OutcomeLine, photoSrc, type Outcome } from "./checks-ui"
 
 /**
  * The parts of Store checks "made plain", shared by the desk and the phone so
- * the two say the same thing in the same words: the sentence and big figure
- * a page opens with, when the ticks happened, the record task by task, and
+ * the two say the same thing in the same words: when the ticks happened, the record task by task, and
  * each photo with the owner's Looks good / Redo.
  */
-
-/**
- * One sentence, then the figure that answers it, then the change. Drawn with
- * the shared `Answer` and `BigNumber`, so it reads like P&L and Invoices.
- */
-export function PlainHead({
-  sentence,
-  figure,
-  figureLabel,
-  delta,
-  deltaLabel,
-}: {
-  sentence: string
-  figure: string | null
-  figureLabel: string
-  delta: number | null
-  deltaLabel: string
-}) {
-  const vs: Vs | undefined =
-    delta === null
-      ? undefined
-      : delta === 0
-        ? { change: "", tone: "flat", against: `Same as ${deltaLabel.replace(/^vs /, "")}` }
-        : { change: `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} pts`, tone: delta > 0 ? "up" : "down", against: deltaLabel }
-  return (
-    <div className="ck-plain">
-      <Answer>{sentence}</Answer>
-      {/* No figure, no figure row: a lone "—" under a sentence that already
-          says nothing was due repeats it as a glyph (design review 2026-11-11). */}
-      {figure === null ? null : <BigNumber label={figureLabel} value={figure} vs={vs} />}
-    </div>
-  )
-}
 
 /** When the ticks happened against the due time and the grace after it. */
 export function TickStrip({ cell }: { cell: CellView }) {

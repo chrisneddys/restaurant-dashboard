@@ -81,7 +81,10 @@ export class ChatStore {
   private wantMark = ""
   private haveMark = ""
   private loading: Promise<void> | null = null
-  private flushing = false
+  private flushing: Promise<void> | null = null
+  private connected = false
+  /** Typed and not sent, kept while crew are back on the list. */
+  draft = ""
   /** How far the server has been told. */
   private toldTo = 0
   private gone = false
@@ -110,10 +113,25 @@ export class ChatStore {
     this.listeners.forEach((fn) => fn())
   }
 
-  /** While someone is signed in: sends what waits, now and whenever the signal is back. */
-  connect(onSignedOut: () => void): () => void {
+  /** What to do when the PIN has timed out, while the list is on screen. */
+  whenSignedOut(fn: () => void): () => void {
+    this.onSignedOut = fn
+    return () => {
+      this.onSignedOut = null
+    }
+  }
+
+  keepDraft(text: string) {
+    this.draft = text
+  }
+
+  /**
+   * While someone is signed in, on whatever screen: sends what waits, now and
+   * whenever the signal is back. A check sent or closed does not strand a message.
+   */
+  connect(): () => void {
     this.gone = false
-    this.onSignedOut = onSignedOut
+    this.connected = true
     const onOnline = () => this.sync()
     window.addEventListener("online", onOnline)
     if (this.state.waiting.some((m) => m.hasPhoto && !m.photo)) void this.restorePhotos()
@@ -122,7 +140,7 @@ export class ChatStore {
       window.removeEventListener("online", onOnline)
       window.clearTimeout(this.timer)
       this.timer = undefined
-      this.onSignedOut = null
+      this.connected = false
       if (this.seenTimer !== undefined) {
         // Left within a moment of reading: still say so.
         window.clearTimeout(this.seenTimer)
@@ -263,26 +281,28 @@ export class ChatStore {
   }
 
   /** Sends what waits, oldest first. One the server keeps failing never holds up the rest. */
-  private async flush() {
-    if (this.flushing || !this.onSignedOut) return
-    this.flushing = true
+  flush(): Promise<void> {
+    if (!this.connected) return Promise.resolve()
+    this.flushing ??= this.sendAll().finally(() => {
+      this.flushing = null
+    })
+    return this.flushing
+  }
+
+  private async sendAll() {
     const tried = new Set<string>()
     let again = false
-    try {
-      for (;;) {
-        const m = this.state.waiting.find((x) => !x.refused && !tried.has(x.id) && (!x.hasPhoto || x.photo))
-        if (!m) break
-        tried.add(m.id)
-        const r = await this.post(m)
-        if (r === "sent" || r === "refused") continue
-        again = true
-        this.change(m.id, { tried: true })
-        if (r === "stop") break
-      }
-    } finally {
-      this.flushing = false
+    for (;;) {
+      const m = this.state.waiting.find((x) => !x.refused && !tried.has(x.id) && (!x.hasPhoto || x.photo))
+      if (!m) break
+      tried.add(m.id)
+      const r = await this.post(m)
+      if (r === "sent" || r === "refused") continue
+      again = true
+      this.change(m.id, { tried: true })
+      if (r === "stop") break
     }
-    if (again && this.timer === undefined && this.onSignedOut !== null) {
+    if (again && this.timer === undefined && this.connected) {
       this.timer = window.setTimeout(() => {
         this.timer = undefined
         void this.flush()
@@ -308,11 +328,8 @@ export class ChatStore {
         const chat = this.state.chat
         // Both at once, so the bubble never blinks out between the two lists.
         const waiting = this.state.waiting.filter((x) => x.id !== m.id)
-        // Sending counts as having read everything above it; the server says the same.
-        this.toldTo = Math.max(this.toldTo, said.at)
         this.set({
           waiting,
-          seenTo: Math.max(this.state.seenTo, said.at),
           chat: chat && !chat.messages.some((x) => x.id === said.id) ? { ...chat, messages: [...chat.messages, said] } : chat,
         })
         this.persist()

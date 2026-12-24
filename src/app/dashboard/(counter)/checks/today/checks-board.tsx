@@ -1,15 +1,19 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useSearchParams } from "next/navigation"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import type { TodayData } from "@/lib/counter/adapters/checks"
-import { CheckCard, loadChat } from "./check-card"
+import { CheckCard, loadTabs } from "./check-card"
 import { CheckList, DayStrip } from "./check-list"
 import type { Jump } from "./check-tasks"
-import { NoticeDialog, Notices, type NoticeKey } from "./store-tools"
+import { Notices, type NoticeKey } from "./store-tools"
 import { useChats, useCheckChanges } from "./use-chats"
 import { findCheck, firstPick, pickOf, useChecksView, type Pick, type Picked, type Tab } from "./view"
+
+const loadNotice = () => import("./notice-dialog")
+const NoticeDialog = dynamic(() => loadNotice().then((m) => m.NoticeDialog), { ssr: false })
 
 /** A desk window as narrow as a phone gets the phone's one-thing-at-a-time page. */
 const NARROW = "(max-width: 760px)"
@@ -50,9 +54,9 @@ export function ChecksBoard({ data, phone = false }: { data: TodayData; phone?: 
   const stores = only && data.stores.some((s) => s.id === only) ? data.stores.filter((s) => s.id === only || s.id === asked?.store.id) : data.stores
 
   useCheckChanges(() => void chats.refresh(), picked !== null && tab === "messages")
-  // The conversation's code, in a quiet moment, so the first tap on it is instant.
+  // The other tabs' code, in a quiet moment, so the first tap on one is instant.
   useEffect(() => {
-    const id = window.setTimeout(() => void loadChat(), 1200)
+    const id = window.setTimeout(() => void Promise.all([loadTabs(), loadNotice()]).catch(() => {}), 1200)
     return () => window.clearTimeout(id)
   }, [])
 

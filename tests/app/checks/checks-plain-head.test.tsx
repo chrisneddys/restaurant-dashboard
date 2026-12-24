@@ -9,7 +9,7 @@ import { render } from "@testing-library/react"
 vi.mock("@/lib/counter/actions/checks", () => ({ reviewCheckPhoto: vi.fn(), reviewCheckPhotos: vi.fn() }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-import { PlainHead } from "@/app/dashboard/(counter)/checks/checks-plain-ui"
+import { PlainHead } from "@/app/dashboard/(counter)/checks/plain-head"
 
 const base = { sentence: "Every check was done on time yesterday.", figure: "92%", figureLabel: "on time · 11 of 12", deltaLabel: "vs last week" }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { Section } from "@/components/counter"
-import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-head"
 import { BoardSkeleton } from "@/app/dashboard/(counter)/checks/today/skeleton"
 import { loading } from "@/lib/counter/section-data"
 

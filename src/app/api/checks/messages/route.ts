@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto"
 import { after, NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { getAccountStores } from "@/lib/account-stores"
 import { takeMessagePhoto } from "@/lib/checks/message-photo"
-import { isMessageId, MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, newMessageId } from "@/lib/checks/message-types"
+import { isMessageId, MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS } from "@/lib/checks/message-types"
 import { chatChanged, loadOwnerChats, markChatRead, nextCheckDay, ownerReader, saveCheckMessage } from "@/lib/checks/messages"
 import { loadSections } from "@/lib/checks/sections"
 import { shortName } from "@/lib/checks/data"
@@ -22,6 +23,9 @@ import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
 export const maxDuration = 30
 const NO_STORE = { "Cache-Control": "no-store" }
 const no = (error: string, status: number) => NextResponse.json({ error }, { status, headers: NO_STORE })
+
+/** The id of one store's copy, the same on every retry, so sending again never doubles it. */
+const copyId = (id: string, storeId: string) => `m${createHash("sha256").update(`${id}:${storeId}`).digest("hex").slice(0, 24)}`
 
 type User = { id: string; accountId: string; name?: string | null }
 
@@ -99,7 +103,7 @@ export async function POST(request: NextRequest) {
   if (everyStore) {
     // A store not open yet has nobody to read it.
     const others = stores.filter((s) => s.id !== store.id && s.lifecycleStage !== "pre_open")
-    const sent = await Promise.all(others.map((s) => send(s, newMessageId())))
+    const sent = await Promise.all(others.map((s) => send(s, copyId(id, s.id))))
     for (const m of sent) if (m) after(m.translate)
   }
   return NextResponse.json({ message: first.message }, { headers: NO_STORE })

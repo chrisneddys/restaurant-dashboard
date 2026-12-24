@@ -3,7 +3,7 @@
 import { Section, useCounterTransition, usePageChrome } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { TodaySections } from "@/lib/counter/adapters/checks"
-import { ChecksHead } from "./checks-ui"
+import { ChecksHead } from "./checks-head"
 import { ChecksBoard } from "./today/checks-board"
 import { BoardSkeleton } from "./today/skeleton"
 

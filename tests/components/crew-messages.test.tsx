@@ -184,6 +184,27 @@ describe("the crew conversation", () => {
     expect(Object.keys(localStorage).some((k) => k.startsWith("checks.messages."))).toBe(false)
   })
 
+  it("still sends what waits after the check closes under it", async () => {
+    await signIn(view(1))
+    await waitFor(() => screen.getByRole("textbox"))
+    signal = false
+    await write("Fryer 2 is leaking")
+    await waitFor(() => expect(screen.getByText(T.en.notSent)).toBeTruthy())
+    signal = true
+    const was = fetchMock.getMockImplementation()!
+    // The refresh that says it is closed also finds the signal back.
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.includes("/state") ? json({ view: { ...view(0), open: [], active: null, version: "v2" } }) : was(url, init),
+    )
+    const before = sentIds().length
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull())
+    await waitFor(() => expect(sentIds().length).toBeGreaterThan(before))
+    await waitFor(() => expect(Object.keys(localStorage).some((k) => k.startsWith("checks.messages."))).toBe(false))
+  })
+
   it("reads the conversation again only when its mark changes", async () => {
     await signIn(view(1))
     await waitFor(() => screen.getByRole("textbox"))

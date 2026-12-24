@@ -139,7 +139,8 @@ export function useChats(data: TodayData) {
   const unsend = async (id: string) => {
     setProblem(null)
     setGone((g) => new Set(g).add(id))
-    if (mine[id]?.line.state === "failed") return
+    // One the server turned down was never saved. One that lost its answer may have been.
+    if (mine[id]?.line.state === "failed" && mine[id].line.error) return
     let text = "That didn’t come off. Try again."
     try {
       const res = await fetch(`${URL_}?id=${id}`, { method: "DELETE" })

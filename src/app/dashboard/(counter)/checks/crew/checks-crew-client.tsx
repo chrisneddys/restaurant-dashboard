@@ -18,7 +18,8 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CrewData, CrewRow, CrewSections } from "@/lib/counter/adapters/checks"
 import { countTextBody, formatUsPhone, howToTextBody, pinTextBody, smsHref } from "@/lib/checks/text"
-import { ChecksHead, OutcomeLine, StorePicker, type Outcome } from "../checks-ui"
+import { ChecksHead, StorePicker } from "../checks-head"
+import { OutcomeLine, type Outcome } from "../checks-ui"
 import { actMarks, Answer, MoreText, menuKeys, menuTrigger, useAct } from "@/components/counter/ui"
 
 /**

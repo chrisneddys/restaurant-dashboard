@@ -33,17 +33,23 @@ export function CheckChat({
   const { store, kind } = picked
   const chat = chats.chatOf(store.id, kind)
   const last = chat.messages.findLast((m) => !m.fromOwner)?.at ?? 0
+  /** How far the server says this owner has read. `markRead` knows what it has said since. */
+  const told = chat.reads.find((r) => r.me)?.seenTo ?? 0
   const { markRead } = chats
   // Read means on screen: not while the window is hidden behind another.
   useEffect(() => {
     if (last === 0) return
     const read = () => {
-      if (!document.hidden && chat.unread > 0) void markRead(store.id, kind, last)
+      if (!document.hidden && told < last) void markRead(store.id, kind, last)
     }
     read()
     document.addEventListener("visibilitychange", read)
-    return () => document.removeEventListener("visibilitychange", read)
-  }, [store.id, kind, last, chat.unread, markRead])
+    window.addEventListener("online", read)
+    return () => {
+      document.removeEventListener("visibilitychange", read)
+      window.removeEventListener("online", read)
+    }
+  }, [store.id, kind, last, told, markRead])
   return (
     <div className="cks-chat">
       <Log picked={picked} today={today} chat={chat} chats={chats} onFind={onFind} />

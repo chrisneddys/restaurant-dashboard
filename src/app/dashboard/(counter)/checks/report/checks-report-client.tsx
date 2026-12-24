@@ -7,9 +7,9 @@ import { IntentLink } from "@/components/counter/shell/intent-link"
 import { checkTaskHref } from "@/lib/counter/links"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ReportData, ReportSections } from "@/lib/counter/adapters/checks"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 import { PageTabs, Tile, Tiles } from "@/components/counter/ui"
-import { PlainHead } from "../checks-plain-ui"
+import { PlainHead } from "../plain-head"
 
 /**
  * Store checks — Report. What the saved ticks say over 7, 14 or 30 days: the

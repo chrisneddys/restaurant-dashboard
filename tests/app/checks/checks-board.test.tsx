@@ -17,11 +17,11 @@ vi.mock("next/navigation", async () => {
   }
   return { useRouter: () => ({ refresh, push: vi.fn(), prefetch: vi.fn() }), usePathname: () => "/dashboard/checks", useSearchParams: () => useSyncExternalStore(sub, read, read) }
 })
-// The conversation loads on its own; here it is simply there.
+// The conversation loads on its own; here it is simply there. The other lazy parts stay out.
 const lazy = vi.hoisted(() => ({ chat: null as null | React.ComponentType<object> }))
 vi.mock("next/dynamic", async () => {
   const { createElement } = await import("react")
-  return { default: () => (props: object) => (lazy.chat ? createElement(lazy.chat, props) : null) }
+  return { default: () => (props: object) => (lazy.chat && "chats" in props ? createElement(lazy.chat, props) : null) }
 })
 vi.mock("@/lib/counter/actions/checks", () => ({ setChecksPaused: vi.fn(), setStoreClosed: vi.fn(), reviewCheckPhotos: vi.fn(), reviewCheckPhoto: vi.fn() }))
 

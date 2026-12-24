@@ -25,7 +25,7 @@ import { NextRequest } from "next/server"
 import { getServerSession } from "next-auth"
 import { getAccountStores } from "@/lib/account-stores"
 import { loadOwnerChats, markChatRead, saveCheckMessage } from "@/lib/checks/messages"
-import { newMessageId } from "@/lib/checks/message-types"
+import { isMessageId, newMessageId } from "@/lib/checks/message-types"
 import { prisma } from "@/lib/prisma"
 import { DELETE, GET, POST, PUT } from "@/app/api/checks/messages/route"
 
@@ -68,6 +68,16 @@ describe("the owner's messages route", () => {
   it("sends to every store that is open", async () => {
     await post({ id: newMessageId(), storeId: "st_1", kind: "EVENING", text: "Hi", everyStore: "1" })
     expect(m(saveCheckMessage).mock.calls.map((c) => c[0].store.id)).toEqual(["st_1", "st_2"])
+  })
+
+  it("sends the same ids again on a retry, so no store gets it twice", async () => {
+    const fields = { id: newMessageId(), storeId: "st_1", kind: "EVENING", text: "Hi", extra: "1", everyStore: "1" }
+    await post(fields)
+    await post(fields)
+    const ids = m(saveCheckMessage).mock.calls.map((c) => c[0].id as string)
+    expect(ids.slice(2)).toEqual(ids.slice(0, 2))
+    expect(ids[1]).not.toBe(ids[0])
+    expect(ids.every(isMessageId)).toBe(true)
   })
 
   it("takes back only the caller's own message in the caller's account", async () => {
