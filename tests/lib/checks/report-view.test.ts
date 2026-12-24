@@ -26,6 +26,7 @@ vi.mock("@/lib/prisma", () => ({
     checkStart: { findMany: find(() => db.starts) },
     checkClosure: { findMany: find(() => db.closures) },
     checkPause: { findMany: find(() => db.pauses) },
+    checkMessage: { findMany: async () => [] },
     crewMember: { findMany: find(() => db.crew) },
     $queryRaw: vi.fn(async (sql: TemplateStringsArray, ...args: unknown[]) => {
       db.where.push({ raw: args })

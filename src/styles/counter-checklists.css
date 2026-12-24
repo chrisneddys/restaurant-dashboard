@@ -5,7 +5,7 @@
  * crew page's own (--ct-brand-*). Only transform and opacity move, on the
  * --ct-dur-* tokens (0 under reduced motion). Everything fits 320px.
  */
-.cle{display:grid;gap:14px;min-width:0;color:var(--ct-ink)}
+.cle{--ckk-top:290px;display:grid;gap:14px;min-width:0;color:var(--ct-ink)}
 .cle>*{min-width:0}
 .cle p{margin:0}
 .cle .ckk-in{animation-delay:calc(var(--i,0) * var(--ct-dur-step))}

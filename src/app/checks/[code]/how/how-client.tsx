@@ -27,8 +27,8 @@ const STEPS: Array<{ id: StepId; say: Say }> = [
     en: ["Take the photo if it asks", "Use the camera right then. Old photos don’t work."],
     es: ["Toma la foto si la pide", "Usa la cámara en ese momento. No sirven fotos viejas."] } },
   { id: "note", say: {
-    en: ["Something wrong? Add a note", "Tap ⋯ next to the task and pick Done, with a note. Your manager sees it."],
-    es: ["¿Algo anda mal? Pon una nota", "Toca ⋯ junto a la tarea y elige Hecha, con una nota. Tu gerente la ve."] } },
+    en: ["Something wrong? Say so", "Tap ⋯ next to the task and pick Done, but something’s wrong. Or tap Messages and write to the owner."],
+    es: ["¿Algo anda mal? Dilo", "Toca ⋯ junto a la tarea y elige Hecha, pero hay un problema. O toca Mensajes y escríbele al dueño."] } },
   { id: "submit", say: {
     en: ["Tap Submit", "Do it before the time below. After that the list closes by itself."],
     es: ["Toca Enviar", "Hazlo antes de la hora de abajo. Después la lista se cierra sola."] } },

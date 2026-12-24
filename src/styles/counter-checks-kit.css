@@ -12,7 +12,7 @@
 .ckk-swap{animation:ckk-side var(--ct-dur-rise) var(--ct-ease) backwards}
 
 /* A list, and the picked thing beside it. Each scrolls on its own. */
-.ckk-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:22px;height:max(460px,calc(100dvh - 376px))}
+.ckk-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:22px;height:max(460px,calc(100dvh - var(--ckk-top,376px)))}
 .ckk-split--narrow{grid-template-columns:minmax(240px,330px) minmax(0,1fr);gap:18px}
 .ckk-split>*{min-width:0;min-height:0}
 .ckk-split__list{overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}

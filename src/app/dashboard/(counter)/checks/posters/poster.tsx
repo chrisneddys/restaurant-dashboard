@@ -7,7 +7,7 @@ export type PosterStore = LinksData["stores"][number]
  * The step-by-step the crew follow, English over Spanish. One wording for
  * every store, so all three posters say the same thing (owner 2026-11-25).
  * It follows the crew page's labels (Morning/Mañana, Submit/Enviar,
- * How/Cómo, Problem?/¿Problema?, Forgot?/¿Lo olvidaste?), so what the
+ * How/Cómo, ⋯, Forgot?/¿Lo olvidaste?), so what the
  * poster says is what the phone shows.
  */
 export const POSTER_STEPS: ReadonlyArray<{ en: string; es: string }> = [
@@ -89,8 +89,8 @@ export function Poster({ store, className = "" }: { store: PosterStore; classNam
               <span lang="es">¿Olvidaste tu PIN? Toca ¿Lo olvidaste? Te llega por correo.</span>
             </p>
             <p>
-              Can&apos;t do a task? Tap Problem?
-              <span lang="es">¿No se puede hacer? Toca ¿Problema?</span>
+              Can&apos;t do a task? Tap ⋯ next to it.
+              <span lang="es">¿No se puede hacer? Toca ⋯ junto a la tarea.</span>
             </p>
           </div>
         </div>

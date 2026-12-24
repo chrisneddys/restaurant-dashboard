@@ -57,7 +57,7 @@ describe("GET /api/checks/history/<part>", () => {
     const r = await get("month")
     expect(r.status).toBe(200)
     expect(r.headers.get("cache-control")).toBe("no-store")
-    expect(h.part).toHaveBeenCalledWith("month", expect.any(URLSearchParams), "acct")
+    expect(h.part).toHaveBeenCalledWith("month", expect.any(URLSearchParams), expect.objectContaining({ accountId: "acct" }))
   })
   it("answers plainly when there is nothing or it breaks", async () => {
     h.part.mockResolvedValue(null)

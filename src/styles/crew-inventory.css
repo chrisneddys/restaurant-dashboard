@@ -13,13 +13,12 @@
  * phone asks for less motion; what script runs asks the same (motion.ts).
  */
 .cki {
-  color-scheme: light dark;
+  color-scheme: light;
   --yel: var(--ct-brand-yellow); --onyel: var(--ct-brand-ink); --ring: var(--ct-line);
   --in: max(16px, env(safe-area-inset-left, 0px));
   --below: max(16px, env(safe-area-inset-bottom, 0px));
   position: fixed; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.4;
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent }
-@media (prefers-color-scheme: dark) { .cki { --sunk: var(--ct-line); --line: var(--ct-line-strong); --ring: var(--ct-line-strong) } }
 .cki, .cki * { box-sizing: border-box; min-width: 0 }
 .cki :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; list-style: none }
 .cki :is(button, input) { font: inherit; color: inherit }
