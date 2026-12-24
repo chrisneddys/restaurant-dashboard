@@ -417,6 +417,7 @@ async function runOrdersSyncInner(
   // round-trips each). The DO UPDATE set intentionally omits customerName /
   // detailsFetchedAt so we never clobber Phase-2 enrichment on a re-sync.
   const UPSERT_CHUNK = 500
+  const keptFee = Prisma.sql`CASE WHEN EXCLUDED."commission" = 0 THEN "OtterOrder"."commission" ELSE EXCLUDED."commission" END`
   for (let i = 0; i < parsed.length; i += UPSERT_CHUNK) {
     const chunk = parsed.slice(i, i + UPSERT_CHUNK)
     await prisma.$executeRaw(Prisma.sql`
@@ -439,7 +440,8 @@ async function runOrdersSyncInner(
         "subtotal" = EXCLUDED."subtotal",
         "tax" = EXCLUDED."tax",
         "tip" = EXCLUDED."tip",
-        "commission" = EXCLUDED."commission",
+        -- A fee, once recorded, is never wiped by a later read that has none.
+        "commission" = ${keptFee},
         "discount" = EXCLUDED."discount",
         "total" = EXCLUDED."total",
         "syncedAt" = EXCLUDED."syncedAt"
@@ -459,7 +461,7 @@ async function runOrdersSyncInner(
             (EXCLUDED."externalDisplayId", EXCLUDED."storeId", EXCLUDED."otterStoreId",
              EXCLUDED."platform", EXCLUDED."referenceTimeLocal", EXCLUDED."fulfillmentMode",
              EXCLUDED."orderStatus", EXCLUDED."acceptanceStatus", EXCLUDED."subtotal",
-             EXCLUDED."tax", EXCLUDED."tip", EXCLUDED."commission",
+             EXCLUDED."tax", EXCLUDED."tip", ${keptFee},
              EXCLUDED."discount", EXCLUDED."total")
     `)
   }

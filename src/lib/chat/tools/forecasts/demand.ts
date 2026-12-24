@@ -11,6 +11,7 @@ import { z } from "zod"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { resolveStoreIds, storeIdsSchema, ymd } from "../_shared"
 import type { ChatTool } from "../types"
+import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 
 const DAY_MS = 86_400_000
 
@@ -123,6 +124,10 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
         predictedRevenue: true,
         p10: true,
         p90: true,
+        reconciledRevenue: true,
+        reconciledP10: true,
+        reconciledP90: true,
+        reconciledAt: true,
         modelVersion: true,
         generatedAt: true,
         forecastSource: true,
@@ -143,12 +148,14 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
         if (a.storeId !== b.storeId) return a.storeId.localeCompare(b.storeId)
         return (a.forecastDate as Date).getTime() - (b.forecastDate as Date).getTime()
       })
-      .map((r) => ({
+      // The figure Week ahead shows for the same day, not the model's raw one.
+      .map((r) => ({ r, figure: forecastRevenueOf(r) }))
+      .map(({ r, figure }) => ({
         storeId: r.storeId,
         date: ymd(r.forecastDate as Date),
-        predictedRevenue: r.predictedRevenue,
-        p10: r.p10,
-        p90: r.p90,
+        predictedRevenue: figure.revenue,
+        p10: figure.p10,
+        p90: figure.p90,
         modelVersion: r.modelVersion,
         generatedAt: r.generatedAt.toISOString(),
         forecastSource: r.forecastSource,

@@ -1,6 +1,9 @@
 import { randomBytes, randomInt } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { DEFAULT_TEMPLATES } from "./defaults"
+import { isWeakPin } from "./pin-rules"
+
+export { isWeakPin }
 
 /**
  * First-use setup and the Harri crew sync. Both are idempotent: they run on
@@ -61,6 +64,9 @@ export async function ensureCheckSetup(storeId: string): Promise<void> {
             thanksgivingOff: t.thanksgivingOff,
             thanksgivingOpensMin: t.thanksgivingOpensMin,
             thanksgivingDueMin: t.thanksgivingDueMin,
+            christmasOff: t.christmasOff,
+            christmasOpensMin: t.christmasOpensMin,
+            christmasDueMin: t.christmasDueMin,
             sections: {
               create: t.sections.map((s, si) => ({
                 position: si,
@@ -99,14 +105,6 @@ export function pickPin(taken: Set<string>): string {
     return pin
   }
   throw new Error("This store has run out of PINs")
-}
-
-export function isWeakPin(pin: string): boolean {
-  if (/^(\d)\1{3}$/.test(pin)) return true
-  const d = pin.split("").map(Number)
-  const up = d.every((v, i) => i === 0 || v === d[i - 1] + 1)
-  const down = d.every((v, i) => i === 0 || v === d[i - 1] - 1)
-  return up || down
 }
 
 export function isValidPin(pin: string): boolean {

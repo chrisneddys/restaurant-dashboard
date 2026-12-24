@@ -9,7 +9,7 @@ import { EditorSkeleton } from "./skeleton"
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="What crew see, and when" />
+      <ChecksHead sub="" />
       <Section title="Checklists" bare data={loading()} placeholder={<EditorSkeleton />}>
         {() => null}
       </Section>

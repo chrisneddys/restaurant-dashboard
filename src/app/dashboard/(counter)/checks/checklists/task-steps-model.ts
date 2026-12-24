@@ -45,8 +45,6 @@ export type StepsState = {
   /** The patch to hand the parent; a new object per edit, null when none is due. */
   emit: Serialized | null
   focus: Focus
-  /** The row last moved, so it can settle into place. */
-  moved: string | null
 }
 
 export type StepsAction =
@@ -55,6 +53,8 @@ export type StepsAction =
   | { type: "enter"; id: string; field: Field; caret: number }
   | { type: "backspace"; id: string; field: Field }
   | { type: "remove"; id: string; field: Field }
+  /** Undo of a remove: the row back where it was. */
+  | { type: "restore"; row: StepRow; at: number }
   | { type: "move"; from: number; to: number }
   /** `group` undefined: at the very end; null: after the steps above the first group; an id: at the end of that group. */
   | { type: "addStep"; group?: string | null }
@@ -72,7 +72,7 @@ const focusOn = (id: string, field: Field, at: "end" | "start" = "end"): Focus =
 
 export function initSteps(item: { helpEn: string; helpEs: string }): StepsState {
   const p = parseSteps(item.helpEn, item.helpEs)
-  return { rows: p.rows, esRaw: p.esRaw, seen: key(item.helpEn, item.helpEs), sent: [], emit: null, focus: null, moved: null }
+  return { rows: p.rows, esRaw: p.esRaw, seen: key(item.helpEn, item.helpEs), sent: [], emit: null, focus: null }
 }
 
 /** The new rows, written out; a patch only when the stored text actually changed. */
@@ -112,7 +112,7 @@ export function stepsReducer(s: StepsState, a: StepsAction): StepsState {
       // Our own text coming back: nothing to read.
       if (s.sent.includes(k)) return { ...s, seen: k, sent: s.sent.slice(s.sent.indexOf(k)) }
       const p = parseSteps(a.en, a.es, s.rows)
-      return { ...s, rows: p.rows, esRaw: p.esRaw, seen: k, sent: [], emit: null, focus: null, moved: null }
+      return { ...s, rows: p.rows, esRaw: p.esRaw, seen: k, sent: [], emit: null, focus: null }
     }
     case "edit":
       return commit(s, updateRow(s.rows, a.id, { [a.field]: clean(a.value) }))
@@ -144,10 +144,13 @@ export function stepsReducer(s: StepsState, a: StepsAction): StepsState {
       const prev = s.rows[at - 1] ?? s.rows[at + 1]
       return commit(s, removeRow(s.rows, a.id), { focus: prev ? focusOn(prev.id, a.field) : null })
     }
-    case "move": {
-      const id = s.rows[a.from]?.id ?? null
-      return commit(s, moveRow(s.rows, a.from, a.to), { moved: id })
+    case "restore": {
+      if (s.rows.some((r) => r.id === a.row.id)) return s
+      const at = Math.min(a.at, s.rows.length)
+      return commit(s, [...s.rows.slice(0, at), a.row, ...s.rows.slice(at)], { focus: null })
     }
+    case "move":
+      return commit(s, moveRow(s.rows, a.from, a.to))
     case "addStep": {
       const n = emptyRow()
       const after = s.rows.length === 0 ? null : a.group === undefined ? s.rows.at(-1)!.id : endOfGroup(s.rows, a.group)

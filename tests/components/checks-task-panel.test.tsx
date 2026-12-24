@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { TaskPanel } from "@/app/dashboard/(counter)/checks/checklists/task-panel"
-import type { EditorItem } from "@/lib/counter/adapters/checks"
+import { CrewView } from "@/app/dashboard/(counter)/checks/checklists/crew-view"
+import type { EditorItem, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 import { crewHelp, tickLinesFor, tickSteps } from "@/lib/checks/help"
+
+vi.mock("@/styles/counter-checks-kit.css", () => ({}))
 
 /**
  * The task panel on the Checklists editor (2026-12-18): one task's name,
@@ -27,24 +30,26 @@ const base: EditorItem = {
 function setup(over: Partial<EditorItem> = {}) {
   const patches: Array<Partial<EditorItem>> = []
   const onRemove = vi.fn()
+  const say = vi.fn()
   let current: EditorItem = { ...base, ...over }
   function Harness() {
     const [item, setItem] = useState(current)
     return (
       <TaskPanel
         item={item}
-        sectionName="Kitchen"
         onChange={(p) => {
           patches.push(p)
           setItem((i) => (current = { ...i, ...p }))
         }}
         onRemove={onRemove}
         onClose={() => {}}
+        onTry={() => {}}
+        say={say}
       />
     )
   }
   render(<Harness />)
-  return { patches, onRemove, item: () => current }
+  return { patches, onRemove, say, item: () => current }
 }
 
 const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLTextAreaElement
@@ -63,7 +68,7 @@ describe("TaskPanel steps", () => {
     fireEvent.change(added, { target: { value: "Grill to 375°" } })
     expect(item().helpEn).toBe("Turn on the lights\nGrill to 375°\nTurn on the hood")
     // The temperature gets the tag crew see.
-    expect(screen.getByText("375°", { selector: ".ckt-temp" })).toBeTruthy()
+    expect(screen.getByText("375°", { selector: ".cle-temp" })).toBeTruthy()
   })
 
   it("Enter in the middle of a step splits it at the caret", () => {
@@ -92,7 +97,7 @@ describe("TaskPanel steps", () => {
 
   it("adds a group as a heading line", () => {
     const { item } = setup({ helpEn: "a", helpTicks: true })
-    fireEvent.click(screen.getByRole("button", { name: "+ Add a group" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add a group" }))
     const g = field("Group 1")
     expect(document.activeElement).toBe(g)
     fireEvent.change(g, { target: { value: "Main grill" } })
@@ -101,9 +106,13 @@ describe("TaskPanel steps", () => {
   })
 
   it("removes a step with its button", () => {
-    const { item } = setup({ helpEn: "a\nb", helpTicks: true })
+    const { item, say } = setup({ helpEn: "a\nb", helpTicks: true })
     fireEvent.click(screen.getByRole("button", { name: "Remove step 1" }))
     expect(item().helpEn).toBe("b")
+    // Said with an Undo that puts it back where it was.
+    expect(say).toHaveBeenCalledWith("Step removed", expect.any(Function))
+    act(() => say.mock.calls[0][1]())
+    expect(item().helpEn).toBe("a\nb")
   })
 
   it("moves a step with the arrow keys on its grip", () => {
@@ -114,7 +123,7 @@ describe("TaskPanel steps", () => {
 
   it("the stored text reads back on the crew page as the same steps", () => {
     const { item } = setup({ helpEn: "# Grill\nHeat to 375°\nScrape", helpEs: "# Plancha\nCalienta a 375°\nRaspa", helpTicks: true })
-    fireEvent.click(screen.getByRole("button", { name: "ES" }))
+    fireEvent.click(screen.getByRole("button", { name: /^Spanish/ }))
     fireEvent.change(field("Step 2 in Spanish"), { target: { value: "Ráspala" } })
     const help = crewHelp(item())!
     expect(help.ticks).toBe(true)
@@ -130,24 +139,24 @@ describe("TaskPanel steps", () => {
 describe("Break into steps", () => {
   it("turning it off keeps the steps as how-to steps", () => {
     const { patches, item } = setup({ helpEn: "a\nb", helpTicks: true })
-    fireEvent.click(screen.getByRole("switch", { name: "Break into steps" }))
+    fireEvent.click(screen.getByRole("switch", { name: /^Break into steps/ }))
     expect(patches.at(-1)).toEqual({ helpTicks: false })
     expect(item().helpEn).toBe("a\nb")
-    expect(screen.getByText("How-to steps")).toBeTruthy()
+    expect(screen.getByText("2 how-to steps")).toBeTruthy()
     expect(field("Step 1").value).toBe("a")
   })
 
   it("an existing how-to list with ticks off shows the same rows, the switch off", () => {
     setup({ helpEn: "# Close\nLock the door", helpTicks: false })
-    expect(screen.getByRole("switch", { name: "Break into steps" }).getAttribute("aria-checked")).toBe("false")
+    expect(screen.getByRole("switch", { name: /^Break into steps/ }).getAttribute("aria-checked")).toBe("false")
     expect(field("Group 1").value).toBe("Close")
-    expect(screen.getByText(/crew read these steps but don't tick them/)).toBeTruthy()
+    expect(screen.getByText(/no ticking/)).toBeTruthy()
   })
 
   it("turning it on with no steps starts the first one, focused", () => {
     const { patches } = setup()
     expect(screen.queryByRole("textbox", { name: "Step 1" })).toBeNull()
-    fireEvent.click(screen.getByRole("switch", { name: "Break into steps" }))
+    fireEvent.click(screen.getByRole("switch", { name: /^Break into steps/ }))
     expect(patches).toContainEqual({ helpTicks: true })
     expect(document.activeElement).toBe(field("Step 1"))
   })
@@ -204,35 +213,63 @@ describe("Spanish that doesn't line up", () => {
 describe("the task itself", () => {
   it("writes the names and Photo required as patches", () => {
     const { patches } = setup()
-    fireEvent.change(field("Task name"), { target: { value: "Set up the kitchen" } })
-    fireEvent.click(screen.getByRole("switch", { name: "Photo required" }))
+    fireEvent.change(field("Name"), { target: { value: "Set up the kitchen" } })
+    fireEvent.click(screen.getByRole("switch", { name: /^Photo required/ }))
     expect(patches).toEqual([{ en: "Set up the kitchen" }, { photoRequired: true }])
   })
 
-  it("removes a plain task straight away, and asks first when it has steps", () => {
-    const plain = setup()
-    fireEvent.click(screen.getByRole("button", { name: "Remove task" }))
-    expect(plain.onRemove).toHaveBeenCalledTimes(1)
-  })
-
-  it("asks before removing a task with steps", () => {
+  it("Remove task goes straight through: the page says so with Undo", () => {
     const { onRemove } = setup({ helpEn: "a\nb", helpTicks: true })
     fireEvent.click(screen.getByRole("button", { name: "Remove task" }))
-    const dialog = screen.getByRole("dialog")
-    expect(dialog.textContent).toMatch(/Its 2 steps go with it/)
-    expect(onRemove).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove task" }))
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
+})
 
-  it("previews the task as crew see it, with ticks that only change the preview", async () => {
-    const { patches } = setup({ helpEn: "# Grill\nHeat to 375°", helpTicks: true })
-    const before = patches.length
-    fireEvent.click(screen.getByRole("button", { name: "Preview on a phone" }))
-    const preview = await screen.findByRole("group", { name: "Preview on a phone" })
-    expect(within(preview).getByText("1 step · 0 done")).toBeTruthy()
-    await act(async () => fireEvent.click(within(preview).getByRole("button", { name: /Heat to/ })))
-    expect(within(preview).getByRole("status").textContent).toMatch(/Set up kitchen is ticked/)
-    expect(patches.length).toBe(before)
+describe("Crew's view", () => {
+  const list = (items: EditorItem[]): EditorTemplate => ({
+    key: "st-night",
+    storeId: "st",
+    storeName: "Glendale",
+    kind: "EVENING",
+    label: "Night",
+    opensAtMin: 1050,
+    submitFromMin: 1470,
+    dueAtMin: 1560,
+    dueByWeekday: [],
+    graceMin: 0,
+    enabled: true,
+    thanksgivingOff: false,
+    thanksgivingOpensMin: null,
+    thanksgivingDueMin: null,
+    christmasOff: false,
+    christmasOpensMin: null,
+    christmasDueMin: null,
+    sections: [
+      { id: "s1", nameEn: "Kitchen", nameEs: "Cocina", enabled: true, items },
+      { id: "s2", nameEn: "Patio", nameEs: "", enabled: false, items: [{ ...base, id: "hid", en: "Hidden one" }] },
+    ],
+  })
+
+  it("shows the list as crew see it, ticks only here, and leaves hidden sections out", () => {
+    const onItemChange = vi.fn()
+    render(<CrewView template={list([{ ...base, helpEn: "# Grill\nHeat to 375°", helpTicks: true }])} first={null} phone={false} onItemChange={onItemChange} onOpen={() => {}} />)
+    expect(screen.queryByText("Hidden one")).toBeNull()
+    expect(screen.getByText("0/1")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /^Set up kitchen/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Heat to/ }))
+    expect(screen.getByText("1/1")).toBeTruthy()
+    expect(onItemChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Spanish" }))
+    expect(screen.getByText("Cocina")).toBeTruthy()
+    expect(screen.getByText(/cierra 2:00 am/)).toBeTruthy()
+  })
+
+  it("lists tasks with no Spanish, and Add it opens that task's wording", () => {
+    const onItemChange = vi.fn()
+    render(<CrewView template={list([base, { ...base, id: "i2", en: "Lock up", es: "" }])} first={null} phone={false} onItemChange={onItemChange} onOpen={() => {}} />)
+    expect(screen.getByText("1 task with no Spanish")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Add it/ }))
+    fireEvent.change(field("Spanish name"), { target: { value: "Cierra" } })
+    expect(onItemChange).toHaveBeenCalledWith("i2", { es: "Cierra" })
   })
 })

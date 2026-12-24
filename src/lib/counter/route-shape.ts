@@ -86,7 +86,7 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    * STORE CHECKS TODAY ON A PHONE. The page has its own seven days to tap, and
    * read no range, so the bar's date chip beside them changed nothing.
    */
-  /^\/m\/checks\/?$/,
+  /^\/m\/checks(\/(history|report|checklists|crew|posters))?\/?$/,
   /*
    * Menu items reads the last 30 days unless told otherwise, so its page draws
    * its own picker; the top bar's read "yesterday" beside it.

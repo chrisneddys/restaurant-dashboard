@@ -1,29 +1,18 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getChecksHistorySectionPromises } from "@/lib/counter/adapters/checks"
+import { getChecksHistoryPageSectionPromises, type HistoryPageQuery } from "@/lib/counter/adapters/checks-history"
 import { ChecksHistoryClient } from "./checks-history-client"
 
 export const dynamic = "force-dynamic"
 
-/** Store checks — History: store × check rows by day, with the detail of any square. */
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string; store?: string; day?: string }>
-}) {
+/** Store checks, History: the month, its problems and photos, with the picked check open beside them. */
+export default async function Page({ searchParams }: { searchParams: Promise<HistoryPageQuery> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
-  // Photos and PINs are for owners only.
+  // Photos and names are for owners only.
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
-  const sp = await searchParams
-
-  const sections = getChecksHistorySectionPromises({
-    accountId: session.user.accountId,
-    range: Number(sp.range) || 14,
-    storeId: sp.store,
-    day: typeof sp.day === "string" ? sp.day : undefined,
-  })
+  const sections = getChecksHistoryPageSectionPromises({ accountId: session.user.accountId, query: await searchParams })
 
   return (
     <>

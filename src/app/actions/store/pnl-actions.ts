@@ -112,6 +112,9 @@ function periodLines(
       discounts: at((c) => c.discounts),
       refunds: at((c) => c.refunds),
       taxCollected: at((c) => c.taxCollected),
+      tillPaidOut: at((c) => c.tillPaidOut),
+      tillPaidIn: at((c) => c.tillPaidIn),
+      tips: at((c) => c.tips),
       commission,
       netAfterCommissions: at((c) => c.netAfterCommissions),
       fixedCosts: fixed,
@@ -141,7 +144,7 @@ function gapAt(perComputed: number[][] | undefined, i: number): number {
 /** The sales cascade and commission over a whole range, summed from its periods. */
 function rangeSalesLines(per: PnLPeriodLines[]): Pick<
   PnLPeriodLines,
-  "salesBeforeDiscounts" | "discounts" | "refunds" | "taxCollected" | "commission"
+  "salesBeforeDiscounts" | "discounts" | "refunds" | "taxCollected" | "tillPaidOut" | "tillPaidIn" | "tips" | "commission"
 > {
   const total = (pick: (p: PnLPeriodLines) => number) => per.reduce((a, p) => a + pick(p), 0)
   return {
@@ -149,6 +152,9 @@ function rangeSalesLines(per: PnLPeriodLines[]): Pick<
     discounts: total((p) => p.discounts),
     refunds: total((p) => p.refunds),
     taxCollected: total((p) => p.taxCollected),
+    tillPaidOut: total((p) => p.tillPaidOut ?? 0),
+    tillPaidIn: total((p) => p.tillPaidIn ?? 0),
+    tips: total((p) => p.tips ?? 0),
     commission: addCommission(per.map((p) => p.commission)),
   }
 }
@@ -373,6 +379,9 @@ function loadSummaryRows(accountId: string, storeIds: string[], start: Date, end
         fpServiceCharges: true,
         tpServiceCharges: true,
         tpRefundsAdjustments: true,
+        tillPaidIn: true,
+        tillPaidOut: true,
+        fpTips: true,
         tpOrderCount: true,
       },
     })
@@ -757,7 +766,8 @@ export async function getAllStoresPnL(input: {
     // a pnl7 entry in its last bits; the two must not be mixed.
     // `pnl9:` since 2026-12-23: a failed load used to be saved as the answer for
     // up to six hours; the new key drops any error still stored.
-    `pnl9:account:${accountId}:${stableKey({
+    // `pnl10:` since 2026-12-24: periods carry the register memos (till cash, tips).
+    `pnl10:account:${accountId}:${stableKey({
       s: input.startDate.toISOString(),
       e: input.endDate.toISOString(),
       g: input.granularity,

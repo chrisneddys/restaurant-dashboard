@@ -53,7 +53,7 @@ export async function updateCanonicalCost(input: {
 
   const existing = await prisma.canonicalIngredient.findFirst({
     where: { id: input.canonicalIngredientId, accountId },
-    select: { id: true },
+    select: { id: true, recipeUnit: true, costPerRecipeUnit: true, costSource: true },
   })
   if (!existing) throw new Error("Canonical ingredient not found")
 
@@ -71,7 +71,16 @@ export async function updateCanonicalCost(input: {
   if (input.costPerRecipeUnit !== undefined) {
     data.costPerRecipeUnit = input.costPerRecipeUnit
   }
-  if (touchedCost) {
+  // `costUpdatedAt` is the day a typed price starts from, so saving the same
+  // typed price again (the lock and unlock buttons send it too) must not move it.
+  const now = input.costPerRecipeUnit === undefined ? existing.costPerRecipeUnit : input.costPerRecipeUnit
+  const was = existing.costPerRecipeUnit
+  const samePrice = now === was || (now != null && was != null && Math.abs(now - was) <= Math.abs(was) * 1e-6)
+  const sameTyped =
+    existing.costSource === "manual" &&
+    samePrice &&
+    (input.recipeUnit === undefined || input.recipeUnit === existing.recipeUnit)
+  if (touchedCost && !sameTyped) {
     data.costSource = "manual"
     data.costUpdatedAt = new Date()
   }

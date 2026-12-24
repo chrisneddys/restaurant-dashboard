@@ -74,7 +74,8 @@ async function handle(
   // where the same person (same name, same PIN) is also switched on. Only ever
   // sent after a PIN that opens this store, and each store still checks the
   // PIN itself when it is picked.
-  const elsewhere = await prisma.crewMember.findMany({
+  // Read beside the list, not before it: the person is waiting on both.
+  const elsewhereRead = prisma.crewMember.findMany({
     where: {
       pin,
       active: true,
@@ -87,13 +88,14 @@ async function handle(
     select: { store: { select: { name: true, checkCode: true } } },
     orderBy: { store: { name: "asc" } },
   })
+  const [elsewhere, view] = await Promise.all([elsewhereRead, loadCrewCount(store)])
 
   return NextResponse.json(
     {
       pass: issueCrewPass({ storeId: store.id, crewMemberId: crew.id, kind: COUNT_PASS_KIND, day: todayLA(now) }),
       firstName: crew.firstName,
       name: shortName(crew.firstName, crew.lastName),
-      view: await loadCrewCount(store),
+      view,
       otherStores: elsewhere.flatMap((c) => (c.store.checkCode ? [{ code: c.store.checkCode, name: shortStoreName(c.store.name) }] : [])),
     },
     { headers: { "Cache-Control": "no-store" } },

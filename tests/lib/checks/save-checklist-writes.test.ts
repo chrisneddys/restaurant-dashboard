@@ -20,7 +20,7 @@ vi.mock("@/lib/prisma", () => ({
     $transaction: vi.fn(),
     checkTemplate: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkSection: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
-    checkItem: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
+    checkItem: { findMany: vi.fn(), deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     store: { findMany: vi.fn() },
   },
 }))
@@ -42,6 +42,9 @@ const HOURS = {
   thanksgivingOff: false,
   thanksgivingOpensMin: null,
   thanksgivingDueMin: null,
+  christmasOff: false,
+  christmasOpensMin: null,
+  christmasDueMin: null,
 }
 
 /** A saved check: 3 sections of 15 tasks (45 in all), every field read. */
@@ -87,6 +90,9 @@ function sameInput() {
     thanksgivingOff: false,
     thanksgivingOpensMin: null,
     thanksgivingDueMin: null,
+    christmasOff: false,
+    christmasOpensMin: null,
+    christmasDueMin: null,
     sections: t.sections.map((s) => ({
       id: s.id,
       nameEn: s.nameEn,
@@ -240,6 +246,32 @@ describe("saveChecklist writes only what changed", () => {
     expect(rowWrites()).toBe(0)
   })
 
+  it("Undo after a save brings the task back under its own id, so crew's ticks stay on it", async () => {
+    const input = sameInput()
+    const knownIds = input.sections.flatMap((x) => [x.id, ...x.items.map((i) => i.id)])
+    const gone = savedCheck()
+    gone.sections[0].items.splice(0, 1)
+    asMock(prisma.checkTemplate.findUnique).mockResolvedValue(gone)
+    asMock(prisma.checkItem.findMany).mockResolvedValue([])
+    await saveChecklist({ ...input, knownIds })
+    expect(asMock(prisma.checkItem.create).mock.calls[0][0].data).toMatchObject({ id: "it_0_0", textEn: "Task 0.0" })
+  })
+
+  it("an id the check never showed is never written as asked", async () => {
+    const input = sameInput()
+    input.sections[0].items[0].id = "somebody_elses"
+    await saveChecklist({ ...input, knownIds: ["it_0_0"] })
+    expect(asMock(prisma.checkItem.create).mock.calls[0]?.[0].data.id).toBeUndefined()
+  })
+
+  it("Christmas hours are part of the hours: saved, and refused when they close before they open", async () => {
+    await saveChecklist({ ...sameInput(), christmasOpensMin: 540, christmasDueMin: 780 })
+    expect(asMock(prisma.checkTemplate.update).mock.calls[0][0].data).toMatchObject({ christmasOff: false, christmasOpensMin: 540, christmasDueMin: 780 })
+    const r = await saveChecklist({ ...sameInput(), christmasOpensMin: 780, christmasDueMin: 540 })
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.error).toContain("Christmas")
+  })
+
   it("still validates before reading anything", async () => {
     const input = sameInput()
     input.sections[0].items[0].en = ""
@@ -255,7 +287,7 @@ describe("copying to picked stores", () => {
     asMock(prisma.checkTemplate.findUnique).mockResolvedValue({ ...savedCheck(), store: { accountId: "acc" } })
     asMock(prisma.store.findMany).mockResolvedValue([])
     const r = await copyChecklistToOtherStores({ storeId: "st", kind: "MORNING", toStoreIds: ["st_2", "st"] })
-    expect(r).toEqual({ ok: true, message: "Copied to 0 other stores." })
+    expect(r).toMatchObject({ ok: true, copied: [] })
     expect(asMock(prisma.store.findMany).mock.calls[0][0].where).toEqual({ accountId: "acc", isActive: true, id: { in: ["st_2"] } })
   })
 

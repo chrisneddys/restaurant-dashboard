@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 /**
- * Store checks › Checklists, the redesigned editor: a tap on a task opens
- * it, "+ Type a new task" adds one, every change saves by itself once after
- * a quiet moment (one saveChecklist with the draft), a refused save keeps
- * the draft and offers Retry, and Hours & days edits reach the same save.
- *
- * The task editor (TaskPanel) is its own module and its own tests; here it
- * is a stand-in with a name box and Delete, enough to drive the page.
+ * Store checks › Checklists: every store's lists at once, a task opened in
+ * place, one save a moment after the last edit, Undo on every removal, and
+ * nothing lost when moving between lists. The open task is a stand-in here;
+ * tests/components/checks-task-panel.test.tsx covers the real one.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import type { ChecklistsData, EditorItem } from "@/lib/counter/adapters/checks"
+import { listKey } from "@/lib/checks/list-key"
+import type { ChecklistsData, EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 
+
+vi.mock("@/styles/counter-checks-kit.css", () => ({}))
+vi.mock("@/styles/counter-checklists.css", () => ({}))
 const saveChecklist = vi.fn()
 const removeChecklistSection = vi.fn()
 const copyChecklistToOtherStores = vi.fn()
@@ -50,54 +51,58 @@ const item = (id: string, en: string, extra: Partial<EditorItem> = {}): EditorIt
   ...extra,
 })
 
+const list = (storeId: string, storeName: string, kind: "MORNING" | "EVENING", sections: EditorSection[]): EditorTemplate => ({
+  key: listKey(storeId, kind),
+  storeId,
+  storeName,
+  kind,
+  label: kind === "MORNING" ? "Morning" : "Night",
+  opensAtMin: kind === "MORNING" ? 540 : 1050,
+  submitFromMin: kind === "MORNING" ? 990 : 1470,
+  dueAtMin: kind === "MORNING" ? 1110 : 1560,
+  dueByWeekday: [],
+  graceMin: 0,
+  enabled: true,
+  thanksgivingOff: false,
+  thanksgivingOpensMin: null,
+  thanksgivingDueMin: null,
+  christmasOff: false,
+  christmasOpensMin: null,
+  christmasDueMin: null,
+  sections,
+})
+const sec = (id: string, nameEn: string, items: EditorItem[]): EditorSection => ({ id, nameEn, nameEs: "", enabled: true, items })
+
 const data = (): ChecklistsData => ({
+  today: "2026-12-24",
   stores: [
-    { id: "st_g", name: "Glendale" },
-    { id: "st_h", name: "Hollywood" },
+    { id: "g", name: "Glendale" },
+    { id: "h", name: "Hollywood" },
   ],
-  store: { id: "st_g", name: "Glendale" },
-  templates: [
-    {
-      kind: "MORNING",
-      label: "Morning",
-      opensAtMin: 540,
-      submitFromMin: 990,
-      dueAtMin: 1110,
-      dueByWeekday: [],
-      graceMin: 0,
-      enabled: true,
-      thanksgivingOff: false,
-      thanksgivingOpensMin: null,
-      thanksgivingDueMin: null,
-      sections: [
-        {
-          id: "sec_k",
-          nameEn: "Kitchen",
-          nameEs: "Cocina",
-          enabled: true,
-          items: [
-            item("it_setup", "Set up kitchen", { es: "Preparar la cocina", helpTicks: true, helpEn: "# Walk in\nLights on\nHood on\nGrill on" }),
-            item("it_walkin", "Organize walk-in", { photoRequired: true }),
-          ],
-        },
-      ],
-    },
-    {
-      kind: "EVENING",
-      label: "Night",
-      opensAtMin: 960,
-      submitFromMin: 960,
-      dueAtMin: 1560,
-      dueByWeekday: [],
-      graceMin: 0,
-      enabled: true,
-      thanksgivingOff: false,
-      thanksgivingOpensMin: null,
-      thanksgivingDueMin: null,
-      sections: [{ id: "sec_n", nameEn: "Close", nameEs: "", enabled: true, items: [item("it_lock", "Lock the door")] }],
-    },
+  lists: [
+    list("g", "Glendale", "EVENING", [
+      sec("sec_k", "Kitchen", [item("it_setup", "Set up kitchen", { es: "Preparar la cocina", helpTicks: true, helpEn: "# Walk in\nLights on\nHood on\nGrill on" }), item("it_walkin", "Organize walk-in", { photoRequired: true })]),
+      sec("sec_f", "Front", [item("it_doors", "Wipe doors")]),
+    ]),
+    list("g", "Glendale", "MORNING", [sec("sec_m", "Open", [item("it_lights", "Lights on")])]),
+    list("h", "Hollywood", "EVENING", [sec("sec_h", "Close", [item("it_lock", "Lock the door")])]),
+    list("h", "Hollywood", "MORNING", [sec("sec_hm", "Open", [item("it_hm", "Unlock")])]),
   ],
 })
+/** The task list and the ⋯ menu are files of their own: drawn once they are in. */
+const show = async () => {
+  render(<Editor data={data()} phone={false} />)
+  await act(() => vi.dynamicImportSettled())
+}
+const row = (name: RegExp) => screen.getByRole("button", { name })
+const said = () => document.querySelector(".ckk-say")?.textContent ?? ""
+const saveWord = () => document.querySelector(".cle-save")?.textContent
+const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+const more = async (name: string, what: string | RegExp) => {
+  fireEvent.click(screen.getByRole("button", { name }))
+  await act(() => vi.dynamicImportSettled())
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: what }))
+}
 
 /** Past the editor's quiet moment (800 ms), with React's updates flushed. */
 const quiet = () => act(() => vi.advanceTimersByTimeAsync(850))
@@ -112,106 +117,160 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe("Checklists editor", () => {
-  it("draws each task as one line with its chips", () => {
-    render(<Editor data={data()} />)
-    const setup = screen.getByRole("button", { name: /^Set up kitchen/ })
-    expect(within(setup).getByText("3 steps")).toBeTruthy()
-    expect(within(setup).getByText("EN · ES")).toBeTruthy()
-    const walkin = screen.getByRole("button", { name: /^Organize walk-in/ })
-    expect(within(walkin).getByText("Photo")).toBeTruthy()
+  it("lists every store's checks, each task on one line with its marks", async () => {
+    await show()
+    expect(screen.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual(["Glendale Night", "Glendale Morning", "Hollywood Night", "Hollywood Morning"])
+    expect(within(row(/^Set up kitchen/)).getByText("3 steps")).toBeTruthy()
+    const walkin = row(/^Organize walk-in/)
+    expect(within(walkin).getByLabelText("Photo required")).toBeTruthy()
     expect(within(walkin).getByText("No Spanish")).toBeTruthy()
-    // The check cards say the hours and counts.
-    expect(screen.getByRole("button", { name: /Morning.*Opens 9:00 am · submit 4:30 pm – 6:30 pm · 2 tasks · 1 photo/ })).toBeTruthy()
+    expect(screen.getByText("All 4 checks are on.")).toBeTruthy()
   })
 
-  it("opens the picked task beside the list", async () => {
-    render(<Editor data={data()} />)
-    expect(screen.queryByTestId("task-panel")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: /^Organize walk-in/ }))
+  it("opens a task in place, and only one", async () => {
+    await show()
+    fireEvent.click(row(/^Organize walk-in/))
     const panel = await screen.findByTestId("task-panel")
     expect((within(panel).getByLabelText("Task name") as HTMLInputElement).value).toBe("Organize walk-in")
-    expect(screen.getByRole("button", { name: /^Organize walk-in/ }).getAttribute("aria-pressed")).toBe("true")
+    expect(row(/^Organize walk-in/).getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(row(/^Set up kitchen/))
+    expect(screen.getAllByTestId("task-panel")).toHaveLength(1)
   })
 
   it("adds a task typed into the section and saves it", async () => {
-    render(<Editor data={data()} />)
-    const box = screen.getByLabelText("New task in Kitchen")
+    await show()
+    const box = screen.getByLabelText("Add a task to Kitchen")
     fireEvent.change(box, { target: { value: "Sweep floors" } })
     fireEvent.keyDown(box, { key: "Enter" })
-    expect(screen.getByRole("button", { name: /^Sweep floors/ })).toBeTruthy()
+    expect(row(/^Sweep floors/)).toBeTruthy()
     expect((box as HTMLInputElement).value).toBe("")
     await quiet()
     expect(saveChecklist).toHaveBeenCalledTimes(1)
-    const sent = saveChecklist.mock.calls[0][0]
-    expect(sent.sections[0].items.map((i: { en: string; id?: string }) => [i.en, i.id])).toEqual([
+    expect(saveChecklist.mock.calls[0][0].sections[0].items.map((i: { en: string; id?: string }) => [i.en, i.id])).toEqual([
       ["Set up kitchen", "it_setup"],
       ["Organize walk-in", "it_walkin"],
       ["Sweep floors", undefined],
     ])
   })
 
-  it("saves by itself once, a moment after the last keystroke, with the whole draft", async () => {
-    render(<Editor data={data()} />)
-    fireEvent.click(screen.getByRole("button", { name: /^Organize walk-in/ }))
+  it("a refused save keeps the draft, says why, and tries again", async () => {
+    saveChecklist.mockResolvedValue({ ok: false, error: "A task is too long." })
+    await show()
+    fireEvent.click(row(/^Organize walk-in/))
     const name = within(await screen.findByTestId("task-panel")).getByLabelText("Task name")
-    fireEvent.change(name, { target: { value: "Organize the" } })
-    fireEvent.change(name, { target: { value: "Organize the walk-in" } })
-    expect(saveChecklist).not.toHaveBeenCalled()
-    expect(screen.getByRole("status").textContent).toBe("Saving…")
+    fireEvent.change(name, { target: { value: "Organize the store" } })
+    expect(saveWord()).toBe("Saving")
     await quiet()
-    await quiet()
-    expect(saveChecklist).toHaveBeenCalledTimes(1)
-    const sent = saveChecklist.mock.calls[0][0]
-    expect(sent).toMatchObject({ storeId: "st_g", kind: "MORNING", opensAtMin: 540, dueAtMin: 1110, graceMin: 0 })
-    expect(sent.sections[0].items[1].en).toBe("Organize the walk-in")
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^Saved/))
+    expect(screen.getByRole("alert").textContent).toContain("A task is too long.")
+    expect(row(/^Organize the store/)).toBeTruthy()
+    saveChecklist.mockResolvedValue({ ok: true })
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(saveWord()).toBe("Saved"))
+    expect(saveChecklist.mock.calls[1][0].sections[0].items[1].en).toBe("Organize the store")
   })
 
-  it("a refused save keeps the draft and offers Retry", async () => {
-    saveChecklist.mockResolvedValue({ ok: false, error: "A task is too long. Keep it under 240 characters." })
-    render(<Editor data={data()} />)
-    fireEvent.click(screen.getByRole("button", { name: /^Organize walk-in/ }))
-    const name = within(await screen.findByTestId("task-panel")).getByLabelText("Task name")
-    fireEvent.change(name, { target: { value: "Organize walk-in and the dry store" } })
+  it("does not save a task left without a name, and says so", async () => {
+    await show()
+    fireEvent.click(row(/^Organize walk-in/))
+    fireEvent.change(within(await screen.findByTestId("task-panel")).getByLabelText("Task name"), { target: { value: "" } })
+    expect(row(/^Name this task/)).toBeTruthy()
     await quiet()
-    expect(screen.getByRole("status").textContent).toContain("Not saved: A task is too long.")
-    expect(screen.getByRole("button", { name: /^Organize walk-in and the dry store/ })).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toBe("A task has no name yet. Name it and it saves.")
+    expect(saveChecklist).not.toHaveBeenCalled()
+  })
+
+  it("going to another list saves the one left behind straight away", async () => {
     saveChecklist.mockResolvedValue({ ok: true })
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    await show()
+    fireEvent.click(row(/^Organize walk-in/))
+    fireEvent.change(within(await screen.findByTestId("task-panel")).getByLabelText("Task name"), { target: { value: "Tidy walk-in" } })
+    fireEvent.click(screen.getAllByRole("button", { name: /^Night/ })[1])
+    expect(row(/^Lock the door/)).toBeTruthy()
+    await act(async () => {})
+    expect(saveChecklist).toHaveBeenCalledTimes(1)
+    expect(saveChecklist.mock.calls[0][0]).toMatchObject({ storeId: "g", kind: "EVENING" })
+    fireEvent.click(screen.getAllByRole("button", { name: /^Night/ })[0])
+    expect(row(/^Tidy walk-in/)).toBeTruthy()
+    expect(window.location.search).toBe("?list=g-night")
+  })
+
+  it("Remove offers Undo, which puts the task back in its place", async () => {
+    await show()
+    await more("More for Set up kitchen", "Remove")
+    await act(() => vi.advanceTimersByTimeAsync(250))
+    expect(screen.queryByRole("button", { name: /^Set up kitchen/ })).toBeNull()
+    expect(said()).toContain("Removed Set up kitchen")
+    undo()
+    await quiet()
+    expect(saveChecklist.mock.calls.at(-1)![0].sections[0].items.map((i: { id: string }) => i.id)).toEqual(["it_setup", "it_walkin"])
+  })
+
+  it("the row menu moves a task to another section", async () => {
+    await show()
+    await more("More for Set up kitchen", "Move to Front")
+    await quiet()
+    expect(saveChecklist.mock.calls[0][0].sections.map((s: { items: { id: string }[] }) => s.items.map((i) => i.id))).toEqual([["it_walkin"], ["it_doors", "it_setup"]])
+  })
+
+  it("a switch in the list turns that check off at once, with Undo, whichever list is open", async () => {
+    saveChecklist.mockResolvedValue({ ok: true })
+    await show()
+    const sw = screen.getByRole("switch", { name: "Hollywood Morning" })
+    fireEvent.click(sw)
+    expect(sw.getAttribute("aria-checked")).toBe("false")
+    await waitFor(() => expect(saveChecklist).toHaveBeenCalledTimes(1))
+    expect(saveChecklist.mock.calls[0][0]).toMatchObject({ storeId: "h", kind: "MORNING", enabled: false })
+    expect(screen.getByText("3 of 4 checks are on.")).toBeTruthy()
+    undo()
     await waitFor(() => expect(saveChecklist).toHaveBeenCalledTimes(2))
-    expect(saveChecklist.mock.calls[1][0].sections[0].items[1].en).toBe("Organize walk-in and the dry store")
+    expect(saveChecklist.mock.calls[1][0]).toMatchObject({ storeId: "h", enabled: true })
   })
 
-  it("does not save a task left without a name, and says so by the row", async () => {
-    render(<Editor data={data()} />)
-    fireEvent.click(screen.getByRole("button", { name: /^Organize walk-in/ }))
-    const name = within(await screen.findByTestId("task-panel")).getByLabelText("Task name")
-    fireEvent.change(name, { target: { value: "" } })
-    expect(screen.getByRole("button", { name: /^Name this task/ })).toBeTruthy()
-    await quiet()
-    expect(screen.getByRole("status").textContent).toBe("A task has no name yet. Name it and it saves.")
-    expect(saveChecklist).not.toHaveBeenCalled()
+  it("a switch that can't be saved goes back and says why", async () => {
+    saveChecklist.mockResolvedValue({ ok: false, error: "Switch a section on first." })
+    await show()
+    const sw = screen.getByRole("switch", { name: "Hollywood Morning" })
+    fireEvent.click(sw)
+    await waitFor(() => expect(said()).toContain("Switch a section on first."))
+    expect(sw.getAttribute("aria-checked")).toBe("true")
   })
 
-  it("Hours & days edits go out in the same save", async () => {
-    render(<Editor data={data()} />)
+  it("Hours & days edits go out in the same save, Christmas included", async () => {
+    await show()
     fireEvent.click(screen.getByRole("button", { name: "Hours & days" }))
-    fireEvent.change(screen.getByLabelText("It closes itself at"), { target: { value: "19:00" } })
+    fireEvent.click(await screen.findByRole("button", { name: "Closes itself at, 15 minutes later" }))
+    expect(screen.getByText("Tomorrow, Dec 25")).toBeTruthy()
+    fireEvent.click(within(screen.getByRole("group", { name: "Christmas" })).getByRole("button", { name: "Off" }))
     await quiet()
     expect(saveChecklist).toHaveBeenCalledTimes(1)
-    expect(saveChecklist.mock.calls[0][0]).toMatchObject({ kind: "MORNING", dueAtMin: 1140, submitFromMin: 990, opensAtMin: 540 })
-    expect(screen.getByText(/submit 4:30 pm – 7:00 pm/)).toBeTruthy()
+    expect(saveChecklist.mock.calls[0][0]).toMatchObject({ kind: "EVENING", dueAtMin: 1575, christmasOff: true, christmasDueMin: null, thanksgivingOff: false })
   })
 
-  it("switching to Night shows Night's tasks and saves Night on its own", async () => {
-    saveChecklist.mockResolvedValue({ ok: true })
-    render(<Editor data={data()} />)
-    fireEvent.click(screen.getByRole("button", { name: /^Night/ }))
-    expect(screen.getByRole("button", { name: /^Lock the door/ })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^Organize walk-in/ })).toBeNull()
-    fireEvent.click(screen.getByRole("switch", { name: "Night at Glendale: on" }))
-    await quiet()
-    expect(saveChecklist).toHaveBeenCalledTimes(1)
-    expect(saveChecklist.mock.calls[0][0]).toMatchObject({ kind: "EVENING", enabled: false })
+  it("Copy says what is lost, shows the other store its new list, and Undo saves the old one back", async () => {
+    copyChecklistToOtherStores.mockResolvedValue({
+      ok: true,
+      copied: [{ storeId: "h", saved: [{ id: "n1", items: ["n2", "n3"] }, { id: "n4", items: ["n5"] }] }],
+      sections: data().lists[0].sections,
+    })
+    await show()
+    await more("More for this check", "Copy to other stores")
+    const sheet = await screen.findByRole("dialog", { name: "Copy Glendale’s Night list" })
+    expect(sheet.textContent).toContain("Its 1 task will be replaced")
+    expect(sheet.textContent).toContain("Hollywood loses its own Night tasks, steps, how-to photos and hours, and gets Glendale’s 3 tasks instead.")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Copy to Hollywood" }))
+    await waitFor(() => expect(said()).toContain("Copied to Hollywood"))
+    expect(copyChecklistToOtherStores).toHaveBeenCalledWith({ storeId: "g", kind: "EVENING", toStoreIds: ["h"] })
+    undo()
+    await waitFor(() => expect(saveChecklist).toHaveBeenCalledTimes(1))
+    const back = saveChecklist.mock.calls[0][0]
+    expect(back.storeId).toBe("h")
+    expect(back.sections[0].items[0].en).toBe("Lock the door")
+    expect(back.knownIds).toContain("n2")
+  })
+
+  it("a link with a store, a check and a task opens straight to it", async () => {
+    window.history.replaceState(null, "", "/dashboard/checks/checklists?store=h&kind=EVENING&item=it_lock")
+    await show()
+    expect((within(await screen.findByTestId("task-panel")).getByLabelText("Task name") as HTMLInputElement).value).toBe("Lock the door")
   })
 })

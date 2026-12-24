@@ -1,9 +1,10 @@
 "use client"
 
-import { useId, useState } from "react"
-import { ModalDialog } from "@/components/counter/modal-dialog"
+import { useState } from "react"
 import { Button, ButtonRow } from "@/components/counter/ui/button"
 import { applyPaste, endOfGroup, parsePastedList, serializeSteps, tooLongMessage, type PasteMode, type StepRow } from "@/lib/checks/step-editor"
+import { useOnPhone } from "@/components/counter/shell/use-surface"
+import { Sheet } from "./row-menu"
 import { StepWords } from "./task-ui"
 
 /**
@@ -22,7 +23,7 @@ export function PasteDialog({
   onApply: (pasted: StepRow[], mode: PasteMode, after: string | null | undefined) => void
   onClose: () => void
 }) {
-  const titleId = useId()
+  const phone = useOnPhone()
   const [text, setText] = useState("")
   const [to, setTo] = useState("")
   const pasted = parsePastedList(text)
@@ -42,18 +43,15 @@ export function PasteDialog({
   const what = `${steps} ${steps === 1 ? "step" : "steps"}${heads ? ` and ${heads} ${heads === 1 ? "group" : "groups"}` : ""}`
 
   return (
-    <ModalDialog className="ckt-dialog" aria-labelledby={titleId} onClose={onClose}>
-      <h2 id={titleId} className="ckt-dialog__title">
-        Paste a list
-      </h2>
-      <p className="ckt-meta">
+    <Sheet label="Paste a list" phone={phone} onClose={onClose}>
+      <p className="cle-meta">
         Paste from Notes, a text or an email. Each line becomes one step; bullets and numbers come off. A line ending in a colon, or
         starting with #, becomes a group. You can fix the wording after.
       </p>
-      <label className="ckt-label">
+      <label>
         <span className="sr-only">The list</span>
         <textarea
-          className="ckt-field ckt-paste__box"
+          className="cle-field cle-paste"
           rows={6}
           value={text}
           autoFocus
@@ -63,12 +61,12 @@ export function PasteDialog({
       </label>
       {pasted.length > 0 && (
         <>
-          <div className="ckt-paste__sum">
+          <div className="cle-paste__sum">
             <b>This adds {what}</b>
             {groups.length > 0 && (
-              <label className="ckt-paste__to">
+              <label className="cle-paste__to">
                 <span>to</span>
-                <select className="ckt-field" value={to} onChange={(e) => setTo(e.target.value)}>
+                <select className="cle-field" value={to} onChange={(e) => setTo(e.target.value)}>
                   <option value="">the end</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -79,27 +77,26 @@ export function PasteDialog({
               </label>
             )}
           </div>
-          <ol className="ckt-paste__list" aria-label="How it will split">
+          <ol className="cle-paste__list" aria-label="How it will split">
             {pasted.slice(0, 40).map((r) =>
               r.kind === "group" ? (
-                <li key={r.id} className="ckt-paste__head">
+                <li key={r.id} className="cle-paste__head">
                   {r.en}
                 </li>
               ) : (
                 <li key={r.id}>
-                  <span aria-hidden className="ckt-row__box" />
                   <span>
                     <StepWords text={r.en} />
                   </span>
                 </li>
               ),
             )}
-            {pasted.length > 40 && <li className="ckt-meta">and {pasted.length - 40} more</li>}
+            {pasted.length > 40 && <li className="cle-meta">and {pasted.length - 40} more</li>}
           </ol>
         </>
       )}
       {tooLong && (
-        <p className="ckt-err" role="alert">
+        <p className="cle-bad" role="alert">
           {tooLong}
         </p>
       )}
@@ -116,6 +113,6 @@ export function PasteDialog({
           {pasted.length === 0 ? "Add steps" : `Add ${what}`}
         </Button>
       </ButtonRow>
-    </ModalDialog>
+    </Sheet>
   )
 }

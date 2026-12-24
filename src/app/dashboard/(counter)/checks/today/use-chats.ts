@@ -59,7 +59,10 @@ async function post(id: string, d: Draft): Promise<CheckChatMessage> {
   return body.message
 }
 
-export function useChats(data: TodayData) {
+/** All it reads of what the server sent, so History can hold the conversations too. */
+type ChatSource = { stores: Array<Pick<TodayData["stores"][number], "chats">> }
+
+export function useChats(data: ChatSource, /** False while `data` is an older copy: its count of unread is not told to the menu. */ fresh = true) {
   const [server, setServer] = useState(() => ({ from: data, chats: data.stores.flatMap((s) => s.chats) }))
   // Fresh figures from the page replace what the light read fetched.
   if (server.from !== data) setServer({ from: data, chats: data.stores.flatMap((s) => s.chats) })
@@ -167,7 +170,9 @@ export function useChats(data: TodayData) {
   }, [])
 
   const unread = [...chats.values()].reduce((n, c) => n + c.unread, 0)
-  useEffect(() => publishUnread(unread), [unread, server])
+  useEffect(() => {
+    if (fresh) publishUnread(unread)
+  }, [unread, server, fresh])
 
   const chatOf = (storeId: string, kind: Kind): LiveChat => chats.get(keyOf(storeId, kind)) ?? { storeId, kind, messages: [], reads: [], unread: 0 }
   return { chatOf, send, retry, unsend, markRead, refresh, problem, sentHere: (id: string) => id in mine }

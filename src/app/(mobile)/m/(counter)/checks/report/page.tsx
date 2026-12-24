@@ -1,27 +1,18 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getChecksReportSectionPromises } from "@/lib/counter/adapters/checks"
+import { getChecksReportSectionPromises } from "@/lib/counter/adapters/checks-report"
 import { ChecksReportClient } from "@/app/dashboard/(counter)/checks/report/checks-report-client"
 
 export const dynamic = "force-dynamic"
 
-/** Store checks on a phone — Report. Same adapter and client as the desk; the layout stacks in counter-checks.css. */
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string; store?: string }>
-}) {
+/** Store checks, Checks report. Range, store, tab and pick live in the URL and are read by the client; the server loads once. */
+export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/m/forbidden")
-  const sp = await searchParams
 
-  const sections = getChecksReportSectionPromises({
-    accountId: session.user.accountId,
-    range: Number(sp.range) || 14,
-    storeId: sp.store,
-  })
+  const sections = getChecksReportSectionPromises({ accountId: session.user.accountId })
 
   return (
     <>

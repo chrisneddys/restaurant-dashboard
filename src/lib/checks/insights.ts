@@ -20,6 +20,7 @@ const BURST_WINDOW_MS = 3 * 60_000
 /** ...when there are at least this many of them. */
 export const BURST_MIN = 6
 
+type BurstMark = Pick<GridMark, "itemId" | "done" | "at" | "crewName">
 type Burst = { count: number; from: Date; to: Date; by: string }
 
 /**
@@ -27,10 +28,10 @@ type Burst = { count: number; from: Date; to: Date; by: string }
  * ticks that stand (a task later unticked does not count). Null under
  * `BURST_MIN`.
  */
-export function tickBurst(marks: GridMark[]): Burst | null {
+export function tickBurst(marks: BurstMark[]): Burst | null {
   const standing = [...currentMarks(marks).values()].filter((m) => m.done).sort((a, b) => a.at.getTime() - b.at.getTime())
   let best: Burst | null = null
-  const byPerson = new Map<string, GridMark[]>()
+  const byPerson = new Map<string, BurstMark[]>()
   for (const m of standing) byPerson.set(m.crewName, [...(byPerson.get(m.crewName) ?? []), m])
   for (const [by, list] of byPerson) {
     let lo = 0

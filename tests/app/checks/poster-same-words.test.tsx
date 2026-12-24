@@ -26,12 +26,12 @@ describe("store checks poster", () => {
     expect(words(store("Chris N Eddys - Glendale", "https://x/g"))).toBe(words(store("Chris N Eddys - Hollywood", "https://x/h")))
   })
 
-  it("has the five steps and the How, Forgot? and Problem? tips", () => {
+  it("has the five steps and the How, Forgot? and ⋯ tips", () => {
     const html = renderToStaticMarkup(<Poster store={store("Chris N Eddys - Van Nuys", "https://x/v")} />)
     for (const s of POSTER_STEPS) expect(html).toContain(s.en)
     expect(html).toContain("Tap How")
     expect(html).toContain("Tap Forgot?")
-    expect(html).toContain("Tap Problem?")
+    expect(html).toContain("Tap ⋯ next to it.")
     expect(html).toContain("Morning")
     expect(html).toContain("Night")
   })

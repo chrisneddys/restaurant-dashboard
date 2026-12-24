@@ -55,11 +55,11 @@ def food_cost_risk_impact(
 
 def profit_risk_impact(
     *, forecast_revenue: float, forecast_labor: float,
-    forecast_food_cost: float, fixed_overhead: float,
+    forecast_food_cost: float, fixed_overhead: float, app_fees: float = 0.0,
 ) -> float:
-    """Spec §3.2: forecast_revenue − (labor + food_cost + overhead).
+    """Spec §3.2: forecast_revenue − (labor + food_cost + overhead + app fees).
 
     Caller flags this as `profit_risk` opportunity only when the result is
     below a threshold (e.g. negative) — the threshold is a generator-level
     decision, not a tunable in this pure formula."""
-    return forecast_revenue - (forecast_labor + forecast_food_cost + fixed_overhead)
+    return forecast_revenue - (forecast_labor + forecast_food_cost + fixed_overhead + app_fees)

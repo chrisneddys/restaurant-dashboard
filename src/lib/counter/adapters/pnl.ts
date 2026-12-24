@@ -878,7 +878,7 @@ function buildCascade(
         sub:
           foodPlan?.kind === "target"
             ? `against a ${pct(foodPlan.value, { scaled: true })} target`
-            : "no target on file",
+            : "no target to compare with",
         amount: p.cogsValue,
         // The ONE thing that is red, and only when a number was published to
         // be over. `over` on a cut with no target would be colour with no claim.
@@ -1070,6 +1070,17 @@ function buildStatement(
       sub: causes.length > 0 ? causes.join(" · ") : undefined,
     }),
   ]
+  // Register money that is in no line above: printed so it can be seen, with
+  // the words saying so. Nothing recorded prints nothing.
+  const paidOut = p.tillPaidOut ?? 0
+  const paidIn = p.tillPaidIn ?? 0
+  const tips = p.tips ?? 0
+  if (paidOut > 0 || paidIn > 0) {
+    lines.push(
+      salesLine("till-out", "Cash taken out of the tills", paidOut, false, `${paidIn > 0 ? `${money(paidIn)} put in, ` : ""}not counted above`),
+    )
+  }
+  if (tips > 0) lines.push(salesLine("tips", "Tips", tips, false, "on the register and website, not counted above"))
 
   return {
     lines,

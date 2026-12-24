@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import {
   defaultForecastPreference,
-  isReconciledStale,
+  forecastRevenueOf,
   type ForecastSourcePreference,
 } from "@/lib/forecasts/reconciliation-prefs"
 import {
@@ -146,15 +146,10 @@ export async function getRevenueForecast(input: {
     const cur = aggByDate.get(key)
     // W6-8: branch per-row to reconciled values when the flag opts in AND the
     // row has a fresh reconciledRevenue. Otherwise, raw values stand.
-    const useReconciled =
-      prefer === "reconciled"
-      && r.reconciledRevenue != null
-      && !isReconciledStale(r.reconciledAt)
-    const pr = useReconciled ? r.reconciledRevenue! : r.predictedRevenue
-    const rawP10 = useReconciled ? r.reconciledP10 : r.p10
-    const rawP90 = useReconciled ? r.reconciledP90 : r.p90
-    const p10 = rawP10 ?? pr
-    const p90 = rawP90 ?? pr
+    const figure = forecastRevenueOf(r, prefer)
+    const pr = figure.revenue
+    const p10 = figure.p10 ?? pr
+    const p90 = figure.p90 ?? pr
     // Reconciliation rewrites the point forecast but not the SHAP payload, so
     // a merged attribution no longer sums to `predictedRevenue` on reconciled
     // days. The band renders the mismatch honestly rather than hiding it; see

@@ -31,15 +31,24 @@ type CashPositionChatDay = {
   estimatedNetInflow: number | null
   scheduledPayables: number
   proRatedFixedCosts: number
+  /** Hourly pay with payroll tax, projected from the last four weeks. */
+  expectedPay: number
   netCashFlow: number | null
   /** Null once any earlier day in the horizon was unforecast. */
   cumulativeNet: number | null
 }
 
 type CashPositionChatResult = {
+  /** What the figures leave out, in words the answer must carry. */
+  note: string
   horizonDays: number
   blendedCommissionRate: number
   proRatedFixedDaily: number
+  /** Stores with no sales forecast: nothing of theirs is counted. */
+  leftOutStores: string[]
+  /** Stores counted with no pay on file. */
+  payMissingStores: string[]
+  totalExpectedPay: number
   unforecastDays: number
   totalScheduledPayables: number
   totalEstimatedInflow: number
@@ -70,9 +79,23 @@ export const getCashPositionForecastTool: ChatTool<
       (day) => day.cumulativeNet !== null && day.cumulativeNet < 0,
     )
     return {
+      note: [
+        "Outflow also includes expected hourly pay with payroll tax (expectedPay).",
+        d.leftOutStores.length > 0
+          ? `Say this: ${d.leftOutStores.join(", ")} has no sales forecast, so none of its sales, bills, rent or pay is counted.`
+          : null,
+        d.payMissingStores.length > 0
+          ? `Say this: no hourly pay is on file for ${d.payMissingStores.join(", ")}, so its pay is missing here.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
       horizonDays: d.horizonDays,
       blendedCommissionRate: d.blendedCommissionRate,
       proRatedFixedDaily: d.proRatedFixedDaily,
+      leftOutStores: d.leftOutStores,
+      payMissingStores: d.payMissingStores,
+      totalExpectedPay: d.totalExpectedPay,
       unforecastDays: d.unforecastDays,
       totalScheduledPayables: d.totalScheduledPayables,
       totalEstimatedInflow: d.totalEstimatedInflow,
@@ -86,6 +109,7 @@ export const getCashPositionForecastTool: ChatTool<
         estimatedNetInflow: day.estimatedNetInflow,
         scheduledPayables: day.scheduledPayables,
         proRatedFixedCosts: day.proRatedFixedCosts,
+        expectedPay: day.expectedPay,
         netCashFlow: day.netCashFlow,
         cumulativeNet: day.cumulativeNet,
       })),

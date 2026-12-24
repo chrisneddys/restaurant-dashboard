@@ -4,11 +4,14 @@
 // and a draft with a nameless task is not sent.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import type { EditorTemplate } from "@/lib/counter/adapters/checks"
+import type { EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 import { createAutosave, type SaveAnswer } from "@/app/dashboard/(counter)/checks/checklists/autosave"
 import { addItem, blankItem, missing, patchItem } from "@/app/dashboard/(counter)/checks/checklists/draft"
 
 const tpl = (kind: "MORNING" | "EVENING" = "MORNING"): EditorTemplate => ({
+  key: kind,
+  storeId: "st",
+  storeName: "Glendale",
   kind,
   label: kind === "MORNING" ? "Morning" : "Night",
   opensAtMin: 540,
@@ -20,6 +23,9 @@ const tpl = (kind: "MORNING" | "EVENING" = "MORNING"): EditorTemplate => ({
   thanksgivingOff: false,
   thanksgivingOpensMin: null,
   thanksgivingDueMin: null,
+  christmasOff: false,
+  christmasOpensMin: null,
+  christmasDueMin: null,
   sections: [{ id: "sec_1", nameEn: "Kitchen", nameEs: "", enabled: true, items: [{ id: "it_1", en: "Sweep", es: "", photoRequired: false, helpEn: "", helpEs: "", helpPhotos: [], helpTicks: false }] }],
 })
 
@@ -145,5 +151,43 @@ describe("ids the editor has been shown", () => {
     await vi.advanceTimersByTimeAsync(900)
     expect(sent[0].sort()).toEqual(["it_1", "sec_1"])
     expect(sent[1].sort()).toEqual(["it_1", "it_9", "sec_1"])
+  })
+})
+
+describe("several lists open at once", () => {
+  it("leaving one list saves it at once, and an edit to another list is its own save", async () => {
+    const send = vi.fn(async (_d: EditorTemplate, _known: string[]) => ({ ok: true }) as SaveAnswer)
+    const { saver } = setup(send)
+    saver.edit("MORNING", patchItem(saver.draft("MORNING"), "it_1", { en: "Sweep twice" }))
+    saver.flush("MORNING")
+    saver.edit("EVENING", patchItem(saver.draft("EVENING"), "it_1", { en: "Lock up" }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls.map((c) => [c[0].key, c[0].sections[0].items[0].en])).toEqual([["MORNING", "Sweep twice"]])
+    await vi.advanceTimersByTimeAsync(800)
+    expect(send.mock.calls.map((c) => c[0].key)).toEqual(["MORNING", "EVENING"])
+    expect(saver.dirty()).toBe(false)
+  })
+
+  it("a refusal on one list never holds the other back", async () => {
+    const send = vi.fn(async (d: EditorTemplate) => (d.key === "MORNING" ? { ok: false, error: "No" } : { ok: true }) as SaveAnswer)
+    const { saver } = setup(send)
+    saver.edit("MORNING", patchItem(saver.draft("MORNING"), "it_1", { en: "A" }))
+    saver.edit("EVENING", patchItem(saver.draft("EVENING"), "it_1", { en: "B" }))
+    await vi.advanceTimersByTimeAsync(800)
+    expect(saver.status("MORNING").kind).toBe("error")
+    expect(saver.status("EVENING").kind).toBe("saved")
+    expect(saver.draft("MORNING").sections[0].items[0].en).toBe("A")
+  })
+
+  it("a list replaced by a copy is not sent back, and its new rows count as shown", async () => {
+    const send = vi.fn(async (_d: EditorTemplate, _known: string[]) => ({ ok: true }) as SaveAnswer)
+    const { saver } = setup(send)
+    const copied = { ...tpl("EVENING"), sections: [{ ...tpl().sections[0], id: "sec_9", items: [{ ...tpl().sections[0].items[0], id: "it_9" }] }] }
+    saver.load("EVENING", copied)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(send).not.toHaveBeenCalled()
+    saver.edit("EVENING", patchItem(saver.draft("EVENING"), "it_9", { en: "Z" }))
+    await vi.advanceTimersByTimeAsync(800)
+    expect(send.mock.calls[0][1]).toEqual(expect.arrayContaining(["sec_9", "it_9"]))
   })
 })

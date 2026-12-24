@@ -48,6 +48,10 @@ export type CheckWindow = {
    */
   thanksgivingOpensMin: number | null
   thanksgivingDueMin: number | null
+  /** Christmas Day: the same three choices. Missing means the usual hours. */
+  christmasOff?: boolean
+  christmasOpensMin?: number | null
+  christmasDueMin?: number | null
 }
 
 /** The window columns every check-template read must select. */
@@ -60,6 +64,9 @@ export const WINDOW_SELECT = {
   thanksgivingOff: true,
   thanksgivingOpensMin: true,
   thanksgivingDueMin: true,
+  christmasOff: true,
+  christmasOpensMin: true,
+  christmasDueMin: true,
 } as const
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
@@ -77,15 +84,27 @@ export function isThanksgiving(day: string): boolean {
   return m === 11 && weekdayOf(day) === 4 && d >= 22 && d <= 28
 }
 
-/** The check is switched off for `day` (Thanksgiving, when the owner set it so). */
-export function offOn(day: string, w: CheckWindow): boolean {
-  return w.thanksgivingOff === true && isThanksgiving(day)
+/** Christmas Day, for a business day "YYYY-MM-DD". */
+export function isChristmas(day: string): boolean {
+  return day.endsWith("-12-25")
 }
 
-/** Thanksgiving hours for `day`, or null when the usual hours apply. */
+/** The holiday settings that apply on `day`, or null on an ordinary day. */
+function holidayOn(day: string, w: CheckWindow): { off: boolean; opens: number | null; due: number | null } | null {
+  if (isThanksgiving(day)) return { off: w.thanksgivingOff === true, opens: w.thanksgivingOpensMin ?? null, due: w.thanksgivingDueMin ?? null }
+  if (isChristmas(day)) return { off: w.christmasOff === true, opens: w.christmasOpensMin ?? null, due: w.christmasDueMin ?? null }
+  return null
+}
+
+/** The check is switched off for `day` (a holiday the owner set it off for). */
+export function offOn(day: string, w: CheckWindow): boolean {
+  return holidayOn(day, w)?.off ?? false
+}
+
+/** Holiday hours for `day`, or null when the usual hours apply. */
 function holidayHours(day: string, w: CheckWindow): { opens: number; due: number } | null {
-  if (w.thanksgivingDueMin == null || !isThanksgiving(day)) return null
-  return { opens: w.thanksgivingOpensMin ?? w.opensAtMin, due: w.thanksgivingDueMin }
+  const h = holidayOn(day, w)
+  return h?.due == null ? null : { opens: h.opens ?? w.opensAtMin, due: h.due }
 }
 
 /** When crew can see the list on `day`. */

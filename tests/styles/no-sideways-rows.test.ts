@@ -22,6 +22,7 @@ const ALLOWED = new Set([
   ".tblscroll", // desk table; the phone draws cards
   ".rail", // desk sidebar on a narrow window
   ".dv-cmd code", // developer command line
+  ".ckg-car", // the crew how-to's step cards: arrows and dots reach every one without a swipe
 ])
 
 function sidewaysScrollers(): string[] {
