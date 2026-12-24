@@ -1,8 +1,8 @@
 name: ML Nightly (revenue forecast)
 
-# Phase 5 ML pipeline. Trains XGBoost revenue models per store, generates
-# 14-day forecasts, writes predictions + run metadata to Postgres. The
-# Next.js dashboard ONLY reads those tables — never train inside Vercel.
+# Phase 5 ML pipeline. Forecasts sales, orders per hour and items per store,
+# writes predictions + run metadata to Postgres. The Next.js dashboard ONLY
+# reads those tables — never train inside Vercel.
 #
 # Schedule: 06:00 UTC = 02:00 America/New_York. Runs after the otter-sync
 # workflow which lands the previous day's revenue around 01:00 ET.

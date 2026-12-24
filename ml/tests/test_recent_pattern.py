@@ -1,0 +1,236 @@
+"""The recent-pattern forecast: level x weekday x holiday, on made-up sales."""
+from __future__ import annotations
+
+import datetime as dt
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from ml.models import recent_pattern as rp
+
+FLAT = np.ones(7)
+#: Monday first; averages 1.0.
+WEEK = np.array([0.8, 0.8, 0.9, 0.9, 1.2, 1.3, 1.1])
+
+
+def _history(start: str, days: int, level: float = 1000.0, noise: float = 0.0, seed: int = 1):
+    dates = pd.date_range(start, periods=days, freq="D")
+    wobble = np.random.default_rng(seed).normal(0.0, noise, days)
+    return pd.DataFrame({
+        "date": dates,
+        "revenue": level * WEEK[dates.weekday] * (1 + wobble),
+    })
+
+
+def _store(history, *, prior=WEEK, effects=None, closed=()):
+    store = rp.fit_store(history, prior=prior, effects=effects or {}, closed=closed)
+    assert store is not None
+    return store
+
+
+# 2026-04-13 .. 2026-08-02 holds Memorial Day and other holidays; the plain
+# cases below use a stretch that ends clear of any.
+HISTORY = _history("2026-07-06", 42)
+LAST = dt.date(2026, 8, 16)
+TODAY = dt.date(2026, 8, 17)
+
+
+def test_four_weeks_are_enough_and_fewer_are_not():
+    assert rp.fit_store(_history("2026-07-06", 27), prior=FLAT, effects={}) is None
+    assert rp.fit_store(_history("2026-07-06", 28), prior=FLAT, effects={}) is not None
+
+
+def test_empty_history_is_waiting_not_a_crash():
+    empty = pd.DataFrame({"date": pd.to_datetime([]), "revenue": []})
+    assert rp.fit_store(empty, prior=FLAT, effects={}) is None
+
+
+def test_a_steady_store_is_predicted_exactly():
+    rows = _store(HISTORY).revenue_rows(TODAY, 14)
+    for row in rows:
+        assert row.predicted_revenue == pytest.approx(1000 * WEEK[row.forecast_date.weekday()])
+        assert row.p10 <= row.predicted_revenue <= row.p90
+
+
+def test_a_new_store_leans_on_the_borrowed_week():
+    """Four weeks of a flat store under a peaked prior land in between."""
+    dates = pd.date_range("2026-07-06", periods=28, freq="D")
+    flat = pd.DataFrame({"date": dates, "revenue": 1000.0})
+    shape = _store(flat).pattern.weekday
+    assert 1.0 < shape[5] < WEEK[5]
+
+
+def test_the_level_follows_the_last_weeks():
+    history = HISTORY.copy()
+    history.loc[history.index[-14:], "revenue"] *= 1.5
+    level = _store(history).pattern.level
+    assert 1300 < level < 1500
+
+
+def test_fourteen_days_from_today_even_when_the_newest_days_are_missing():
+    rows = _store(HISTORY).revenue_rows(TODAY + dt.timedelta(days=2), 14)
+    assert [r.forecast_date for r in rows] == [
+        TODAY + dt.timedelta(days=2 + i) for i in range(14)
+    ]
+    assert rows[0].horizon == 3  # days since the last day anyone has seen
+
+
+def test_never_predicts_a_day_that_is_already_known():
+    rows = _store(HISTORY).revenue_rows(LAST, 14)
+    assert rows[0].forecast_date == TODAY
+
+
+def test_a_closed_day_is_zero_everywhere():
+    closed = dt.date(2026, 8, 19)
+    store = _store(HISTORY, closed={closed})
+    row = next(r for r in store.revenue_rows(TODAY, 14) if r.forecast_date == closed)
+    assert (row.predicted_revenue, row.p10, row.p90) == (0.0, 0.0, 0.0)
+    assert row.attribution["groups"][-1]["label"] == "Store closed"
+
+    sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"]))
+    _, items = rp.forecast_item(store, sold, today=TODAY, horizon_days=7)
+    assert [r.predicted_qty == 0 for r in items] == [r.forecast_date == closed for r in items]
+
+    _, hours = rp.forecast_hours(store, _hourly(HISTORY), today=TODAY, horizon_days=14)
+    assert sum(r.predicted_orders for r in hours if r.forecast_date == closed) == 0
+
+
+@pytest.mark.parametrize("closed", [(), (dt.date(2026, 9, 7),)])
+def test_the_reasons_add_up_to_the_prediction(closed):
+    history = _history("2026-07-20", 42)
+    store = _store(history, effects={"labor_day": 1.2}, closed=closed)
+    for row in store.revenue_rows(dt.date(2026, 8, 31), 14):
+        total = row.attribution["base"] + sum(g["value"] for g in row.attribution["groups"])
+        assert total == pytest.approx(row.predicted_revenue, abs=0.02)
+
+
+def test_holidays_and_closures_do_not_move_the_ordinary_day():
+    """Labor Day at triple, one unseen day and one shut day change nothing."""
+    history = _history("2026-08-03", 42)
+    plain = _store(history).pattern
+    odd = history.copy()
+    odd.loc[odd["date"] == "2026-09-07", "revenue"] *= 3
+    odd.loc[odd["date"] == "2026-08-20", "revenue"] = 0.0
+    odd.loc[odd["date"] == "2026-08-21", "revenue"] = np.nan
+    assert _store(odd).pattern.level == pytest.approx(plain.level, rel=0.01)
+
+
+def test_a_holiday_seen_once_keeps_half_its_effect():
+    history = _history("2026-07-20", 56)
+    history.loc[history["date"] == "2026-09-07", "revenue"] *= 1.4
+    assert rp.holiday_effects({"a": history}, WEEK) == {"labor_day": pytest.approx(1.2, abs=0.01)}
+    # Two stores agreeing keep two thirds.
+    pooled = rp.holiday_effects({"a": history, "b": history}, WEEK)
+    assert pooled["labor_day"] == pytest.approx(1 + 0.4 * 2 / 3, abs=0.01)
+
+
+def test_a_small_or_shut_holiday_has_no_effect():
+    history = _history("2026-07-20", 56)
+    history.loc[history["date"] == "2026-09-07", "revenue"] *= 1.05
+    assert rp.holiday_effects({"a": history}, WEEK) == {}
+    history.loc[history["date"] == "2026-09-07", "revenue"] = 0.0
+    assert rp.holiday_effects({"a": history}, WEEK) == {}
+
+
+def test_the_borrowed_week_is_the_longest_running_stores():
+    old = _history("2026-01-05", 200)
+    young = _history("2026-06-01", 30)
+    young["revenue"] = 500.0
+    shape = rp.longest_history_shape({"young": young, "old": old})
+    assert shape == pytest.approx(WEEK, rel=0.02)
+    assert rp.longest_history_shape({"young": young}) == pytest.approx(FLAT)
+
+
+def test_ranges_hold_about_eight_days_in_ten():
+    # A year of nightly forecasts on noisy sales, each judged on its own future.
+    history = _history("2025-01-06", 460, noise=0.12)
+    actual = history.set_index("date")["revenue"]
+    ordinary = set(rp.ordinary_days(actual).index)
+    inside = []
+    for end in range(90, 440, 5):
+        known = history.iloc[:end]
+        today = known["date"].iloc[-1].date() + dt.timedelta(days=1)
+        for r in _store(known).revenue_rows(today, 14):
+            if pd.Timestamp(r.forecast_date) in ordinary:
+                inside.append(r.p10 <= actual[pd.Timestamp(r.forecast_date)] <= r.p90)
+    assert 0.75 <= np.mean(inside) <= 0.90
+
+
+def test_ranges_never_narrow_with_distance():
+    widths = list(_store(_history("2026-06-22", 56, noise=0.1)).accuracy.widths.values())
+    assert widths == sorted(widths)
+    assert widths[0] > 0
+
+
+def test_an_item_counts_open_days_it_did_not_sell_as_zero():
+    store = _store(HISTORY)
+    days = pd.DatetimeIndex(HISTORY["date"])
+    every_other = pd.Series(10.0, index=days[::2])
+    accuracy, rows = rp.forecast_item(store, every_other, today=TODAY, horizon_days=7)
+    assert accuracy is not None
+    assert np.mean([r.predicted_qty for r in rows]) == pytest.approx(5.0, rel=0.25)
+    assert all(0 <= r.p10 <= r.predicted_qty <= r.p90 for r in rows)
+
+
+def test_an_item_new_on_the_menu_waits_two_weeks():
+    store = _store(HISTORY)
+    days = pd.DatetimeIndex(HISTORY["date"])
+    assert rp.forecast_item(
+        store, pd.Series(10.0, index=days[-13:]), today=TODAY, horizon_days=7
+    ) == (None, [])
+    accuracy, rows = rp.forecast_item(
+        store, pd.Series(10.0, index=days[-14:]), today=TODAY, horizon_days=7
+    )
+    assert accuracy is not None and len(rows) == 7
+    assert rp.forecast_item(
+        store, pd.Series(dtype=float), today=TODAY, horizon_days=7
+    ) == (None, [])
+
+
+def _hourly(history: pd.DataFrame, orders: float = 100.0) -> pd.DataFrame:
+    """Lunch and dinner, dinner twice as big, 30 orders in an evening hour."""
+    share = np.zeros(24)
+    share[12], share[18], share[19] = 0.25, 0.45, 0.30
+    return pd.DataFrame([
+        {"date": day, "hour": h, "orders": orders * WEEK[day.weekday()] * share[h]}
+        for day in history["date"] for h in range(24)
+    ])
+
+
+def test_hours_follow_the_day_and_its_shape():
+    store = _store(HISTORY)
+    accuracy, rows = rp.forecast_hours(store, _hourly(HISTORY), today=TODAY, horizon_days=14)
+    assert len(rows) == 14 * 24
+    assert accuracy.wape == pytest.approx(0.0, abs=0.01)
+    by_key = {(r.forecast_date, r.hour_bucket): r for r in rows}
+    saturday = dt.date(2026, 8, 22)
+    assert by_key[(saturday, 18)].predicted_orders == pytest.approx(100 * 1.3 * 0.45, rel=0.02)
+    assert by_key[(saturday, 4)].predicted_orders == 0
+    assert all(0 <= r.p10 <= r.predicted_orders <= r.p90 for r in rows)
+
+
+def test_hours_without_enough_days_wait():
+    store = _store(HISTORY)
+    assert rp.forecast_hours(
+        store, _hourly(HISTORY.tail(27)), today=TODAY, horizon_days=14
+    ) == (None, [])
+
+
+def test_the_contest_scores_both_on_the_same_unseen_days():
+    history = _history("2026-06-01", 84)
+    seen = []
+
+    def predict(known):
+        last = known["date"].max()
+        seen.append(last)
+        return {(last + pd.Timedelta(days=i)).date(): 1000.0 for i in range(1, 15)}
+
+    cutoffs = [pd.Timestamp("2026-07-19"), pd.Timestamp("2026-07-26")]
+    ours, theirs = rp.challenger_wapes(history, prior=WEEK, predict=predict, cutoffs=cutoffs)
+    assert seen == cutoffs  # the challenger never sees past the cutoff
+    assert ours == pytest.approx(0.0, abs=0.01)
+    assert theirs > 0.1
+    assert rp.challenger_wapes(
+        history, prior=WEEK, predict=lambda known: None, cutoffs=cutoffs
+    ) is None

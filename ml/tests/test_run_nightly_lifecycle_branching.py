@@ -114,7 +114,6 @@ _READY_PIPELINE_PATCHES = (
     patch("ml.run_nightly.run_anomaly_detection_for_store", return_value={"ok": True}),
     patch("ml.run_nightly.run_elasticity_for_store", return_value={"ok": True}),
     patch("ml.run_nightly.reconcile_past_forecasts", return_value={"ok": True}),
-    patch("ml.run_nightly.run_hierarchical_reconciliation_for_store", return_value={"ok": True}),
     patch("ml.run_nightly.run_growth_opportunities_for_store", return_value={"total_written": 0}),
     patch("ml.run_nightly.run_evaluation_pass", return_value=0),
     patch("ml.run_nightly.run_consistency_check"),
@@ -199,6 +198,16 @@ def test_store_that_trained_before_and_now_reads_short_still_fails(revenue, menu
     # One target at a time, so each target's guard is tested on its own.
     rc = _run_ready_store(revenue=revenue, menu=menu, never_trained=False)
     assert rc == 1
+
+
+@pytest.mark.parametrize("never_trained, rc", [(True, 0), (False, 1)])
+def test_busy_hours_waiting_for_history_fails_only_a_store_that_had_it(never_trained, rc):
+    assert _run_ready_store(
+        revenue={"ok": True},
+        menu={"ok": True},
+        busy={"ok": False, "reason": "insufficient_hourly_history"},
+        never_trained=never_trained,
+    ) == rc
 
 
 def test_never_trained_reads_succeeded_runs_for_that_store_and_target():

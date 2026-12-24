@@ -9,19 +9,26 @@ Architectural rules (Phase 5 plan):
 
 Workflow:
   1. Open an MlTrainingRun per (target, store) with status RUNNING.
-  2. Train + forecast.
-  3. Insert ForecastDailyRevenue rows for the next 14 days.
+  2. Fit the recent pattern (`ml.models.recent_pattern`). For revenue, score
+     XGBoost against it on past weeks and serve whichever has been closer.
+  3. Insert the forecast rows: sales per day and orders per hour for the next
+     14 days, the top items for the next 7.
   4. Close the run with mape/mae/sampleSize and SUCCEEDED status.
   5. On exception, close the run with FAILED + errorMessage and continue.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
+import functools
 import json
 import os
 import sys
 import time
 import traceback
+from zoneinfo import ZoneInfo
+
+import pandas as pd
 
 from ml.anomaly.interval import (
     interval_coverage_rate,
@@ -49,13 +56,15 @@ from ml.evaluation.promotion import (
 )
 from ml.evaluation.reconcile import reconcile_past_forecasts
 from ml.evaluation.horizon_calibration import load_horizon_widths
-from ml.features.menu_item import load_top_items
+from ml.features.closed_days import load_closed_days
+from ml.features.hourly_orders import load_hourly_orders
+from ml.features.menu_item import load_item_quantities, load_top_items
 from ml.features.revenue import (
     list_active_store_ids,
     list_stores_by_stage,
+    load_account_store_ids,
     load_daily_revenue,
 )
-from ml.features.hourly_orders import load_hourly_orders
 from ml.lifecycle import (
     READY_PROMOTION_MIN_SAMPLE,
     flip_to_ready,
@@ -64,14 +73,8 @@ from ml.lifecycle import (
 from ml.transfer.hollywood_prior import write_transfer_forecasts_for_store
 from ml.growth.generators import REGISTRY as GROWTH_REGISTRY
 from ml.growth.writer import write_opportunities
-from ml.reconciliation.avg_price import compute_item_avg_prices, AVG_PRICE_FALLBACK
-from ml.reconciliation.category_aggregator import aggregate_categories_for_store
-from ml.reconciliation.reconcile import reconcile_store_hierarchy
-from ml.reconciliation.snapshot import write_reconciliation_snapshot
-from ml.models.menu_item import forecast as forecast_menu_item
-from ml.models.menu_item import train as train_menu_item
-from ml.models.hourly_orders import forecast as forecast_hourly_orders
-from ml.models.hourly_orders import train as train_hourly_orders
+from ml.models import recent_pattern
+from ml.models.recent_pattern import StorePattern
 from ml.models.revenue import forecast as forecast_revenue
 from ml.models.revenue import train as train_revenue
 
@@ -81,6 +84,17 @@ MENU_ITEM_HORIZON_DAYS = 7
 BUSY_HOURS_HORIZON_DAYS = 14
 TOP_N_ITEMS_PER_STORE = 30
 MODEL_TYPE = "xgboost"
+PATTERN_MODEL_TYPE = "recent-pattern"
+#: The stores' own clock: "today" is the day they are about to open.
+STORE_TIMEZONE = ZoneInfo("America/Los_Angeles")
+
+#: The XGBoost revenue model is scored against the recent pattern on this many
+#: past weeks, and only at a store with enough history to train it on each.
+CHALLENGER_CUTOFFS = 8
+CHALLENGER_MIN_DAYS = 240
+#: It is served only when its average miss is at least this much smaller, so
+#: the forecast does not swap methods over a rounding difference.
+CHALLENGER_MARGIN = 0.05
 ENRICHED_FLAVOR = "weather-events"
 
 #: Interval method for REVENUE (F14). "cqr" fits the conditional 10th/90th
@@ -108,7 +122,52 @@ def _model_version() -> str:
     return f"{MODEL_TYPE}-{sha}-{stamp}"
 
 
-def _open_run(target: str, scope: str, model_version: str) -> str:
+def _pattern_version(model_version: str) -> str:
+    return model_version.replace(MODEL_TYPE, PATTERN_MODEL_TYPE, 1)
+
+
+def _store_today() -> dt.date:
+    return dt.datetime.now(STORE_TIMEZONE).date()
+
+
+@functools.lru_cache(maxsize=None)
+def _history(store_id: str) -> pd.DataFrame:
+    """One store's daily sales. Read once a night: every store leans on them."""
+    return load_daily_revenue(store_id)
+
+
+@functools.lru_cache(maxsize=None)
+def _shared_shape(store_ids: tuple[str, ...]) -> tuple:
+    """What an account's stores share: a week to lean on, and past holidays."""
+    histories = {s: _history(s) for s in store_ids}
+    prior = recent_pattern.longest_history_shape(histories)
+    return prior, recent_pattern.holiday_effects(histories, prior)
+
+
+@functools.lru_cache(maxsize=None)
+def _store_pattern(store_id: str) -> StorePattern | None:
+    """The fit behind all three of a store's forecasts, or None under 28 days."""
+    prior, effects = _shared_shape(load_account_store_ids(store_id))
+    return recent_pattern.fit_store(
+        _history(store_id),
+        prior=prior,
+        effects=effects,
+        closed=load_closed_days(store_id, _store_today()),
+    )
+
+
+def _pattern_note(accuracy: recent_pattern.Accuracy) -> str:
+    """How the forecast did on the last four weeks, against last week's figure."""
+    naive = accuracy.naive_wape
+    against = f"{naive:.4f}" if naive is not None else "unknown"
+    return _promotion_note(
+        PATTERN_MODEL_TYPE, f"WAPE {accuracy.wape:.4f} vs seasonal-naive {against}"
+    )
+
+
+def _open_run(
+    target: str, scope: str, model_version: str, model_type: str = PATTERN_MODEL_TYPE
+) -> str:
     run_id = cuid_like()
     sql = """
         INSERT INTO "MlTrainingRun" (id, "modelType", target, scope, "modelVersion", status)
@@ -116,7 +175,7 @@ def _open_run(target: str, scope: str, model_version: str) -> str:
     """
     with connect() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, (run_id, MODEL_TYPE, target, scope, model_version))
+            cur.execute(sql, (run_id, model_type, target, scope, model_version))
     return run_id
 
 
@@ -156,26 +215,50 @@ def _close_run(run_id: str, *, mape: float | None, mae: float | None,
             cur.execute(sql, (mape, mae, sample_size, status, error, run_id))
 
 
-def _set_run_model_version(run_id: str, model_version: str) -> None:
-    sql = 'UPDATE "MlTrainingRun" SET "modelVersion" = %s WHERE id = %s'
+def _set_run_model(run_id: str, model_version: str, model_type: str) -> None:
+    sql = 'UPDATE "MlTrainingRun" SET "modelVersion" = %s, "modelType" = %s WHERE id = %s'
     with connect() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, (model_version, run_id))
+            cur.execute(sql, (model_version, model_type, run_id))
 
 
-def _select_result(baseline, enriched, *, target: str, store_id: str):
-    """Thin wrapper around `select_with_gate`. Returns (chosen, label, reason).
+def _select_result(baseline, enriched, *, store_id: str):
+    """Thin wrapper around `select_with_gate`. Returns (chosen, label, reason)."""
+    history = _history(store_id)[["date", "revenue"]]
+    return select_with_gate(baseline, enriched, target="REVENUE", model_history=history)
 
-    For daily targets (REVENUE / MENU_ITEM) the model_history is the
-    daily-revenue series; for hourly (BUSY_HOURS) it's the hourly-orders
-    series. We load lazily here because the caller already issued a
-    training pass against the same window.
-    """
-    if target == "BUSY_HOURS":
-        history = load_hourly_orders(store_id)[["date", "hour", "orders"]]
-    else:
-        history = load_daily_revenue(store_id)[["date", "revenue"]]
-    return select_with_gate(baseline, enriched, target=target, model_history=history)
+
+def _challenger_wins(store_id: str) -> tuple[bool, str]:
+    """Whether XGBoost would have been closer than the recent pattern lately."""
+    history = _history(store_id)
+    if len(history) < CHALLENGER_MIN_DAYS:
+        return False, "xgboost not tried: history too short"
+    prior, _ = _shared_shape(load_account_store_ids(store_id))
+    last = pd.Timestamp(history["date"].max())
+
+    def predict(known: pd.DataFrame):
+        result = train_revenue(store_id, history=known)
+        if result is None:
+            return None
+        rows = forecast_revenue(
+            store_id, result, horizon_days=REVENUE_HORIZON_DAYS, history=known
+        )
+        return {r.forecast_date: r.predicted_revenue for r in rows}
+
+    wapes = recent_pattern.challenger_wapes(
+        history,
+        prior=prior,
+        predict=predict,
+        cutoffs=[last - pd.Timedelta(days=7 * (i + 1)) for i in range(CHALLENGER_CUTOFFS)],
+        horizon_days=REVENUE_HORIZON_DAYS,
+    )
+    if wapes is None:
+        return False, "xgboost could not be scored"
+    ours, theirs = wapes
+    return (
+        theirs <= ours * (1 - CHALLENGER_MARGIN),
+        f"last {CHALLENGER_CUTOFFS} weeks: recent-pattern {ours:.4f}, xgboost {theirs:.4f}",
+    )
 
 
 def _version_with_flavor(model_version: str, result) -> str:
@@ -234,79 +317,109 @@ def _promotion_note(gate: str, gate_reason: str) -> str:
 
 
 def run_revenue_for_store(store_id: str, model_version: str) -> dict:
-    run_id = _open_run("REVENUE", store_id, model_version)
+    """Forecast one store's sales per day for the next two weeks."""
+    pattern_version = _pattern_version(model_version)
+    run_id = _open_run("REVENUE", store_id, pattern_version)
     try:
-        baseline = train_revenue(
-            store_id, enriched=False, interval_method=REVENUE_INTERVAL_METHOD
-        )
-        if baseline is None:
+        store = _store_pattern(store_id)
+        if store is None:
             _close_run(
-                run_id,
-                mape=None,
-                mae=None,
-                sample_size=None,
-                status="FAILED",
-                error="insufficient_history",
+                run_id, mape=None, mae=None, sample_size=None,
+                status="FAILED", error="insufficient_history",
             )
             return {"store_id": store_id, "ok": False, "reason": "insufficient_history"}
 
-        enriched = train_revenue(
-            store_id, enriched=True, interval_method=REVENUE_INTERVAL_METHOD
-        )
-        result, gate, gate_reason = _select_result(
-            baseline, enriched, target="REVENUE", store_id=store_id
-        )
-        selected_version = _version_with_flavor(model_version, result)
-        _set_run_model_version(run_id, selected_version)
-        # Measured per-horizon interval widths, replacing the flat 5%/day
-        # widening constant. Empty until a store has enough reconciled rows,
-        # in which case forecast() keeps the old path.
-        horizon_widths = load_horizon_widths(store_id)
-        rows = forecast_revenue(
-            store_id,
-            result,
-            horizon_days=REVENUE_HORIZON_DAYS,
-            horizon_widths=horizon_widths,
-        )
-        written = _write_revenue_forecasts(store_id, selected_version, rows)
-        # Record the promotion decision whatever it was. This used to be
-        # written only when the gate REJECTED, which meant a run where the
-        # seasonal-naive gate was evaluated and passed left errorMessage NULL
-        # — indistinguishable from a run where the gate never ran. Gate 2 of
-        # the operator check counts runs whose errorMessage mentions the gate,
-        # so a clean sweep of promotions read as "the gate has stopped firing"
-        # and failed the check from 2026-09-14 on. `decide_promotion` returns a
-        # reason on both branches precisely so it can be persisted on both.
-        warning = _promotion_note(gate, gate_reason)
+        try:
+            challenger, contest = _challenger_wins(store_id)
+        except Exception as exc:  # pylint: disable=broad-except
+            # The contest is a bonus. Losing it must not cost the store its forecast.
+            challenger, contest = False, f"xgboost failed: {type(exc).__name__}: {exc}"
+        if challenger:
+            return _serve_xgboost_revenue(store_id, run_id, model_version, store, contest)
 
+        written = _write_revenue_forecasts(
+            store_id, pattern_version, store.revenue_rows(_store_today(), REVENUE_HORIZON_DAYS)
+        )
         _close_run(
             run_id,
-            mape=result.mape,
-            mae=result.mae,
-            sample_size=result.sample_size,
+            mape=store.accuracy.wape,
+            mae=store.accuracy.mae,
+            sample_size=store.open_days,
             status="SUCCEEDED",
-            error=warning,
+            error=f"{_pattern_note(store.accuracy)}; {contest}",
         )
         return {
             "store_id": store_id,
             "ok": True,
             "rows_written": written,
-            "mape": result.mape,
-            "mae": result.mae,
-            "model_flavor": result.flavor,
-            "selection": gate,
+            "mape": store.accuracy.wape,
+            "mae": store.accuracy.mae,
+            "sample_size": store.open_days,
+            "model_flavor": PATTERN_MODEL_TYPE,
+            "selection": contest,
         }
     except Exception as exc:  # pylint: disable=broad-except
         tb = traceback.format_exc()
         _close_run(
-            run_id,
-            mape=None,
-            mae=None,
-            sample_size=None,
-            status="FAILED",
+            run_id, mape=None, mae=None, sample_size=None, status="FAILED",
             error=f"{type(exc).__name__}: {exc}\n{tb[-500:]}",
         )
         return {"store_id": store_id, "ok": False, "reason": str(exc)}
+
+
+def _serve_xgboost_revenue(
+    store_id: str, run_id: str, model_version: str, store: StorePattern, contest: str
+) -> dict:
+    """The XGBoost revenue forecast, at a store where it has been closer."""
+    history = _history(store_id)
+    baseline = train_revenue(
+        store_id, enriched=False, history=history, interval_method=REVENUE_INTERVAL_METHOD
+    )
+    enriched = train_revenue(
+        store_id, enriched=True, history=history, interval_method=REVENUE_INTERVAL_METHOD
+    )
+    result, gate, gate_reason = _select_result(baseline, enriched, store_id=store_id)
+    version = _version_with_flavor(model_version, result)
+    _set_run_model(run_id, version, MODEL_TYPE)
+    rows = forecast_revenue(
+        store_id,
+        result,
+        horizon_days=REVENUE_HORIZON_DAYS,
+        # Measured per-horizon interval widths. Empty until a store has enough
+        # reconciled rows, in which case forecast() keeps its own.
+        horizon_widths=load_horizon_widths(store_id),
+        history=history,
+    )
+    written = _write_revenue_forecasts(store_id, version, _zero_closed(rows, store.closed))
+    # The decision is recorded whatever it was: Gate 2 of the operator check
+    # reads a run that says nothing as a gate that never ran.
+    _close_run(
+        run_id,
+        mape=result.mape,
+        mae=result.mae,
+        sample_size=result.sample_size,
+        status="SUCCEEDED",
+        error=f"{_promotion_note(gate, gate_reason)}; {contest}",
+    )
+    return {
+        "store_id": store_id,
+        "ok": True,
+        "rows_written": written,
+        "mape": result.mape,
+        "mae": result.mae,
+        "sample_size": result.sample_size,
+        "model_flavor": result.flavor,
+        "selection": gate,
+    }
+
+
+def _zero_closed(rows: list, closed) -> list:
+    """The same rows, taking nothing on days the store is marked closed."""
+    return [
+        dataclasses.replace(r, predicted_revenue=0.0, p10=0.0, p90=0.0, attribution=None)
+        if r.forecast_date in closed else r
+        for r in rows
+    ]
 
 
 def _write_menu_item_forecasts(
@@ -342,108 +455,83 @@ def _write_menu_item_forecasts(
 
 
 def run_menu_items_for_store(store_id: str, model_version: str) -> dict:
-    """Train + forecast top-N menu items at one store under a single
-    MlTrainingRun row keyed on target=MENU_ITEM.
-
-    Promotion-gate note (Phase 1): MENU_ITEM is INTENTIONALLY outside the
-    seasonal-naive promotion gate that `_select_result` applies to REVENUE
-    and BUSY_HOURS. The per-SKU `train_menu_item` only produces ONE flavor
-    (no baseline-vs-enriched pair), so there's nothing to gate between.
-    Each SKU's model is published as-is; promotion gating for menu items
-    is deferred to a future phase that introduces a comparable baseline.
-    See `decide_promotion` docstring in ml.evaluation.promotion for the
-    list of targets the gate currently applies to.
-    """
+    """Forecast the store's top items per day for the next week."""
+    model_version = _pattern_version(model_version)
     run_id = _open_run("MENU_ITEM", store_id, model_version)
-    items = load_top_items(store_id, top_n=TOP_N_ITEMS_PER_STORE)
-    if not items:
-        _close_run(
-            run_id,
-            mape=None,
-            mae=None,
-            sample_size=None,
-            status="FAILED",
-            error="no_items_in_lookback",
-        )
-        return {"store_id": store_id, "ok": False, "reason": "no_items_in_lookback"}
 
-    mapes: list[float] = []
-    sample_sizes: list[int] = []
-    written_total = 0
-    failed_items: list[str] = []
-    # Items `train_menu_item` declined because they have under 60 days of
-    # sales. Kept apart from items that raised: a store whose every item is
-    # still this short is waiting for history, not failing.
+    def fail(reason: str, error: str, **extra) -> dict:
+        _close_run(
+            run_id, mape=None, mae=None, sample_size=None, status="FAILED", error=error
+        )
+        return {"store_id": store_id, "ok": False, "reason": reason, **extra}
+
+    try:
+        store = _store_pattern(store_id)
+        items = load_top_items(
+            store_id, top_n=TOP_N_ITEMS_PER_STORE, lookback_days=recent_pattern.SCORE_DAYS
+        )
+        if not items:
+            return fail("no_items_in_lookback", "no_items_in_lookback")
+        if store is None:
+            # A store that opened recently. The error text is what
+            # operator_gate_check's Gate 1 reads as "not enough history yet".
+            return fail("insufficient_history", "insufficient_history")
+        sold = load_item_quantities(store_id, items)
+    except Exception as exc:  # pylint: disable=broad-except
+        return fail(str(exc), f"{type(exc).__name__}: {exc}")
+
+    written = 0
+    scored: list[tuple[float, recent_pattern.Accuracy]] = []
     short_history_items: list[str] = []
+    failed_items: list[str] = []
     for item_name in items:
         try:
-            result = train_menu_item(store_id, item_name)
-            if result is None:
-                failed_items.append(item_name)
+            quantity = sold.get(item_name, pd.Series(dtype=float))
+            accuracy, rows = recent_pattern.forecast_item(
+                store, quantity, today=_store_today(), horizon_days=MENU_ITEM_HORIZON_DAYS
+            )
+            if accuracy is None:
                 short_history_items.append(item_name)
                 continue
-            rows = forecast_menu_item(
-                store_id, item_name, result, horizon_days=MENU_ITEM_HORIZON_DAYS
-            )
-            written_total += _write_menu_item_forecasts(
-                store_id, item_name, model_version, rows
-            )
-            mapes.append(result.mape)
-            sample_sizes.append(result.sample_size)
+            written += _write_menu_item_forecasts(store_id, item_name, model_version, rows)
+            scored.append((float(quantity.tail(recent_pattern.SCORE_DAYS).sum()), accuracy))
         except Exception as exc:  # pylint: disable=broad-except
             failed_items.append(item_name)
             print(f"menu_item {store_id}/{item_name} failed: {exc}")
 
-    if not mapes:
-        if failed_items and len(short_history_items) == len(failed_items):
-            # Every item is under 60 days old: a store that opened recently.
-            # The error text is what operator_gate_check's Gate 1 reads as
-            # "not enough history yet", same as REVENUE's.
-            _close_run(
-                run_id,
-                mape=None,
-                mae=None,
-                sample_size=None,
-                status="FAILED",
-                error=f"insufficient_history ({len(failed_items)} items under 60 days)",
+    if not scored:
+        if not failed_items:
+            return fail(
+                "insufficient_history",
+                f"insufficient_history ({len(items)} items under "
+                f"{recent_pattern.MIN_ITEM_DAYS} days)",
+                failed_count=len(items),
             )
-            return {
-                "store_id": store_id,
-                "ok": False,
-                "reason": "insufficient_history",
-                "failed_count": len(failed_items),
-            }
-        _close_run(
-            run_id,
-            mape=None,
-            mae=None,
-            sample_size=None,
-            status="FAILED",
-            error=f"all_items_failed ({len(failed_items)})",
+        return fail(
+            "all_items_failed", f"all_items_failed ({len(failed_items)})",
+            failed_count=len(failed_items),
         )
-        return {
-            "store_id": store_id,
-            "ok": False,
-            "reason": "all_items_failed",
-            "failed_count": len(failed_items),
-        }
 
-    avg_mape = sum(mapes) / len(mapes)
-    total_samples = sum(sample_sizes)
+    # Weighted by how much each item sells, so a side that sells twice a day
+    # does not speak as loudly as the burger.
+    volume = sum(v for v, _ in scored)
+    wape = sum(v * a.wape for v, a in scored) / volume
     _close_run(
         run_id,
-        mape=avg_mape,
-        mae=None,
-        sample_size=total_samples,
+        mape=wape,
+        mae=sum(a.mae for _, a in scored) / len(scored),
+        sample_size=store.open_days,
         status="SUCCEEDED",
+        error=f"{len(failed_items)} items failed" if failed_items else None,
     )
     return {
         "store_id": store_id,
         "ok": True,
-        "items_trained": len(mapes),
+        "items_forecast": len(scored),
+        "items_too_new": len(short_history_items),
         "items_failed": len(failed_items),
-        "rows_written": written_total,
-        "avg_mape": avg_mape,
+        "rows_written": written,
+        "avg_mape": wape,
     }
 
 
@@ -478,82 +566,53 @@ def _write_hourly_order_forecasts(store_id: str, model_version: str, rows: list)
 
 
 def run_busy_hours_for_store(store_id: str, model_version: str) -> dict:
+    """Forecast orders per hour for the next two weeks."""
     start = time.perf_counter()
+    model_version = _pattern_version(model_version)
     run_id = _open_run("BUSY_HOURS", store_id, model_version)
+
+    def fail(reason: str, error: str) -> dict:
+        _close_run(
+            run_id, mape=None, mae=None, sample_size=None, status="FAILED", error=error
+        )
+        return {
+            "store_id": store_id,
+            "ok": False,
+            "reason": reason,
+            "duration_ms": round((time.perf_counter() - start) * 1000),
+        }
+
     try:
-        baseline = train_hourly_orders(store_id, enriched=False)
-        if baseline is None:
-            _close_run(
-                run_id,
-                mape=None,
-                mae=None,
-                sample_size=None,
-                status="FAILED",
-                error="insufficient_hourly_history",
-            )
-            return {
-                "store_id": store_id,
-                "ok": False,
-                "reason": "insufficient_hourly_history",
-                "duration_ms": round((time.perf_counter() - start) * 1000),
-            }
-
-        enriched = train_hourly_orders(store_id, enriched=True)
-        result, gate, gate_reason = _select_result(
-            baseline, enriched, target="BUSY_HOURS", store_id=store_id
+        store = _store_pattern(store_id)
+        accuracy, rows = (None, []) if store is None else recent_pattern.forecast_hours(
+            store,
+            load_hourly_orders(store_id),
+            today=_store_today(),
+            horizon_days=BUSY_HOURS_HORIZON_DAYS,
         )
-        selected_version = _version_with_flavor(model_version, result)
-        _set_run_model_version(run_id, selected_version)
-        rows = forecast_hourly_orders(
-            store_id, result, horizon_days=BUSY_HOURS_HORIZON_DAYS
-        )
-        written = _write_hourly_order_forecasts(store_id, selected_version, rows)
-        # As in run_revenue_for_store: the gate decision is recorded whether it
-        # promoted or rejected, so Gate 2 can tell "gate passed" from "gate
-        # never ran".
-        warning = None
-        if result.harri_coverage < 0.6:
-            warning = f"low_harri_coverage:{result.harri_coverage:.2f}"
-        gate_warning = _promotion_note(gate, gate_reason)
-        warning = f"{warning}; {gate_warning}" if warning else gate_warning
-
+        if accuracy is None:
+            return fail("insufficient_hourly_history", "insufficient_hourly_history")
+        written = _write_hourly_order_forecasts(store_id, model_version, rows)
         _close_run(
             run_id,
-            mape=result.mape,
-            mae=result.mae,
-            sample_size=result.sample_size,
+            mape=accuracy.wape,
+            mae=accuracy.mae,
+            sample_size=store.open_days,
             status="SUCCEEDED",
-            error=warning,
+            error=_pattern_note(accuracy),
         )
         return {
             "store_id": store_id,
             "ok": True,
             "rows_written": written,
-            "mape": result.mape,
-            "mae": result.mae,
-            "sample_size": result.sample_size,
-            "harri_coverage": result.harri_coverage,
-            "model_flavor": result.flavor,
-            "selection": gate,
-            "warning": warning,
+            "mape": accuracy.wape,
+            "mae": accuracy.mae,
+            "sample_size": store.open_days,
             "duration_ms": round((time.perf_counter() - start) * 1000),
         }
     except Exception as exc:  # pylint: disable=broad-except
         tb = traceback.format_exc()
-        _close_run(
-            run_id,
-            mape=None,
-            mae=None,
-            sample_size=None,
-            status="FAILED",
-            error=f"{type(exc).__name__}: {exc}\n{tb[-500:]}",
-        )
-        return {
-            "store_id": store_id,
-            "ok": False,
-            "reason": str(exc),
-            "duration_ms": round((time.perf_counter() - start) * 1000),
-        }
+        return fail(str(exc), f"{type(exc).__name__}: {exc}\n{tb[-500:]}")
 
 
 def run_anomaly_detection_for_store(store_id: str) -> dict:
@@ -709,346 +768,6 @@ def maybe_promote_to_ready(store_id: str, native_result: dict) -> dict:
     return {"store_id": store_id, "promoted": True, "native_wape": native_wape}
 
 
-HISTORICAL_Y_DF_DAYS = 28
-RECONCILIATION_HORIZON_DAYS = 14
-
-
-def _f(v):
-    """Cast Decimal/None to float/None for the forecast_frame tuples."""
-    return float(v) if v is not None else None
-
-
-def _build_forecast_frame(conn, store_id):
-    """Assemble the dict reconcile.reconcile_store_hierarchy consumes.
-
-    Pulls latest native ForecastDailyRevenue / ForecastDailyCategory /
-    ForecastMenuItem rows for the next 14 days. Returns None if any level
-    is empty (caller fails soft).
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT DISTINCT ON ("forecastDate")
-                   "forecastDate", "predictedRevenue", p10, p90
-            FROM "ForecastDailyRevenue"
-            WHERE "storeId" = %s
-              AND "hourBucket" = 0
-              AND "forecastSource" = 'native'
-              AND "forecastDate" >= CURRENT_DATE
-              AND "forecastDate" <  CURRENT_DATE + %s::INTEGER
-            ORDER BY "forecastDate", "generatedAt" DESC
-            ''',
-            (store_id, RECONCILIATION_HORIZON_DAYS),
-        )
-        revenue = [(d, float(p), _f(p10), _f(p90)) for d, p, p10, p90 in cur.fetchall()]
-    if not revenue:
-        return None
-
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT date, "categoryName", revenue
-            FROM "ForecastDailyCategory"
-            WHERE "storeId" = %s
-              AND date >= CURRENT_DATE
-              AND date <  CURRENT_DATE + %s::INTEGER
-            ORDER BY "categoryName", date
-            ''',
-            (store_id, RECONCILIATION_HORIZON_DAYS),
-        )
-        categories: dict[str, list] = {}
-        for d, cat, rev in cur.fetchall():
-            categories.setdefault(cat, []).append((d, float(rev), None, None))
-    if not categories:
-        return None
-
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT DISTINCT ON ("otterItemSkuId", "forecastDate")
-                   "otterItemSkuId", "forecastDate", "predictedQty", p10, p90
-            FROM "ForecastMenuItem"
-            WHERE "storeId" = %s
-              AND "forecastSource" = 'native'
-              AND "forecastDate" >= CURRENT_DATE
-              AND "forecastDate" <  CURRENT_DATE + %s::INTEGER
-            ORDER BY "otterItemSkuId", "forecastDate", "generatedAt" DESC
-            ''',
-            (store_id, RECONCILIATION_HORIZON_DAYS),
-        )
-        items: dict[str, list] = {}
-        for item, d, qty, p10, p90 in cur.fetchall():
-            items.setdefault(item, []).append((d, float(qty), _f(p10), _f(p90)))
-    if not items:
-        return None
-
-    prices = compute_item_avg_prices(conn, store_id=store_id, lookback_days=60)
-
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT DISTINCT ON ("itemName") "itemName", category
-            FROM "OtterMenuItem"
-            WHERE "storeId" = %s AND "isModifier" = false
-            ORDER BY "itemName", date DESC
-            ''',
-            (store_id,),
-        )
-        item_to_category = dict(cur.fetchall())
-
-    # Restrict to items we have a category for (hierarchy.py needs the mapping).
-    filtered_items = {k: v for k, v in items.items() if k in item_to_category}
-    if not filtered_items:
-        return None
-
-    # hierarchicalforecast requires every series to share the same date set.
-    # The revenue forecast horizon (14d) often exceeds the menu-item horizon
-    # (7d). Compute the intersection of dates that EVERY item AND the revenue
-    # series cover, and trim everything to that window. (Categories are
-    # derived from items so they share the item date set.)
-    revenue_dates = {d for d, _, _, _ in revenue}
-    item_date_sets = [{d for d, _, _, _ in series} for series in filtered_items.values()]
-    common_dates = revenue_dates.intersection(*item_date_sets) if item_date_sets else set()
-    if not common_dates:
-        return None
-
-    def _filter_series(series):
-        return [tup for tup in series if tup[0] in common_dates]
-
-    filtered_revenue = _filter_series(revenue)
-    filtered_categories = {
-        cat: _filter_series(series) for cat, series in categories.items()
-    }
-    # Drop categories that have no rows after filtering.
-    filtered_categories = {k: v for k, v in filtered_categories.items() if v}
-    filtered_items_trimmed = {
-        item: _filter_series(series) for item, series in filtered_items.items()
-    }
-    filtered_items_trimmed = {k: v for k, v in filtered_items_trimmed.items() if v}
-
-    if not filtered_revenue or not filtered_categories or not filtered_items_trimmed:
-        return None
-
-    return {
-        "revenue": filtered_revenue,
-        "categories": filtered_categories,
-        "items": filtered_items_trimmed,
-        "prices": prices,
-        "item_to_category": {
-            k: item_to_category[k] for k in filtered_items_trimmed
-        },
-    }
-
-
-def _load_historical_y_df(conn, store_id, forecast_frame, days: int):
-    """Long-format insample fitted values for mint_shrink (unique_id, ds, y)."""
-    import pandas as pd
-    prices = forecast_frame["prices"]
-    rows = []
-
-    with conn.cursor() as cur:
-        # Revenue actuals.
-        cur.execute(
-            '''
-            SELECT "forecastDate", "actualRevenue"
-            FROM "ForecastDailyRevenue"
-            WHERE "storeId" = %s
-              AND "hourBucket" = 0
-              AND "forecastSource" = 'native'
-              AND "actualRevenue" IS NOT NULL
-              AND "forecastDate" >= CURRENT_DATE - %s::INTEGER
-              AND "forecastDate" <  CURRENT_DATE
-            ORDER BY "forecastDate"
-            ''',
-            (store_id, days),
-        )
-        for d, actual in cur.fetchall():
-            rows.append({"unique_id": "revenue", "ds": pd.Timestamp(d), "y": float(actual)})
-
-        # Category historical actuals from OtterMenuItem (qty * avg_price).
-        cur.execute(
-            '''
-            SELECT date, category,
-                   SUM(("fpQuantitySold" + "tpQuantitySold")) AS qty,
-                   AVG(
-                     CASE WHEN ("fpQuantitySold" + "tpQuantitySold") > 0
-                          THEN ("fpTotalSales" + "tpTotalSales")
-                               / ("fpQuantitySold" + "tpQuantitySold")
-                     END
-                   ) AS avg_price
-            FROM "OtterMenuItem"
-            WHERE "storeId" = %s
-              AND "isModifier" = false
-              AND date >= CURRENT_DATE - %s::INTEGER
-              AND date <  CURRENT_DATE
-            GROUP BY date, category
-            ''',
-            (store_id, days),
-        )
-        for d, cat, qty, avg_price in cur.fetchall():
-            if avg_price is None or qty is None:
-                continue
-            rows.append({
-                "unique_id": cat, "ds": pd.Timestamp(d),
-                "y": float(qty) * float(avg_price),
-            })
-
-        # Item actuals (qty * known avg_price).
-        cur.execute(
-            '''
-            SELECT "otterItemSkuId", "forecastDate", "actualQty"
-            FROM "ForecastMenuItem"
-            WHERE "storeId" = %s
-              AND "forecastSource" = 'native'
-              AND "actualQty" IS NOT NULL
-              AND "forecastDate" >= CURRENT_DATE - %s::INTEGER
-              AND "forecastDate" <  CURRENT_DATE
-            ORDER BY "otterItemSkuId", "forecastDate"
-            ''',
-            (store_id, days),
-        )
-        for item, d, actual_qty in cur.fetchall():
-            price = prices.get(item)
-            if price is None:
-                continue  # No price -> can't put on the revenue scale; skip.
-            rows.append({
-                "unique_id": item, "ds": pd.Timestamp(d),
-                "y": float(actual_qty) * price,
-            })
-
-    if not rows:
-        return pd.DataFrame(columns=["unique_id", "ds", "y"])
-    df = pd.DataFrame(rows)
-    known_ids = (
-        {"revenue"}
-        | set(forecast_frame["categories"].keys())
-        | set(forecast_frame["items"].keys())
-    )
-    return df[df["unique_id"].isin(known_ids)].reset_index(drop=True)
-
-
-def _compute_pre_post_discrepancies(forecast_frame, use_reconciled: bool) -> list[float]:
-    """Per-day signed discrepancy: (revenue − Σ(item_qty × avg_price)) / revenue.
-
-    When `use_reconciled=True`, falls back to raw values if a row hasn't been
-    reconciled. For W6-8 this proxy gives the snapshot writer something to
-    percentile; the in-memory frame is the same one MinTrace was run against.
-    """
-    # forecast_frame items value tuples are (date, qty_or_revenue, p10, p90).
-    # For the pre snapshot, use the raw qty values directly. For post, the
-    # frame doesn't yet contain reconciled values (those land via UPDATEs
-    # after the reconciler runs), so the caller-provided indicator is moot
-    # here — both pre and post are computed from the same in-memory frame in
-    # this W6-8 implementation. The post snapshot is meaningful because by
-    # the time we compute it, _write_reconciled has updated the DB; this
-    # function reads from forecast_frame, not the DB. Concretely: post
-    # discrepancy is approximated as the residual after MinTrace has been
-    # run, but we don't re-read it here — instead, we treat the pre/post
-    # snapshot as equal in this implementation and rely on the operator to
-    # query MlReconciliationDaily once the post-write completes in a future
-    # iteration. The plan's exit gate observation will surface this.
-    revenue_by_date = {d: pt for d, pt, _, _ in forecast_frame["revenue"]}
-    prices = forecast_frame["prices"]
-    item_sum_by_date: dict = {}
-    for item, series in forecast_frame["items"].items():
-        price = prices.get(item, 1.0) or 1.0
-        for d, qty, _, _ in series:
-            item_sum_by_date[d] = item_sum_by_date.get(d, 0.0) + float(qty) * price
-    discrepancies = []
-    for d, rev in revenue_by_date.items():
-        if rev == 0:
-            continue
-        item_sum = item_sum_by_date.get(d, 0.0)
-        discrepancies.append((rev - item_sum) / rev)
-    return discrepancies
-
-
-def _compute_post_discrepancies_from_db(conn, store_id: str) -> list[float]:
-    """Post-snapshot: read reconciled values back from the DB (set by the
-    UPDATEs in reconcile._write_reconciled), recompute per-day discrepancy."""
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT DISTINCT ON ("forecastDate")
-                   "forecastDate",
-                   COALESCE("reconciledRevenue", "predictedRevenue") AS rev
-            FROM "ForecastDailyRevenue"
-            WHERE "storeId" = %s
-              AND "hourBucket" = 0
-              AND "forecastSource" = 'native'
-              AND "forecastDate" >= CURRENT_DATE
-              AND "forecastDate" <  CURRENT_DATE + %s::INTEGER
-            ORDER BY "forecastDate", "generatedAt" DESC
-            ''',
-            (store_id, RECONCILIATION_HORIZON_DAYS),
-        )
-        revenue_rows = cur.fetchall()
-    if not revenue_rows:
-        return []
-    revenue_by_date = {d: float(r) for d, r in revenue_rows}
-
-    with conn.cursor() as cur:
-        cur.execute(
-            '''
-            SELECT date, "reconciledRevenue", revenue
-            FROM "ForecastDailyCategory"
-            WHERE "storeId" = %s
-              AND date >= CURRENT_DATE
-              AND date <  CURRENT_DATE + %s::INTEGER
-            ''',
-            (store_id, RECONCILIATION_HORIZON_DAYS),
-        )
-        cat_by_date: dict = {}
-        for d, rec, raw in cur.fetchall():
-            cat_by_date[d] = cat_by_date.get(d, 0.0) + float(rec if rec is not None else raw)
-
-    discrepancies = []
-    for d, rev in revenue_by_date.items():
-        if rev == 0:
-            continue
-        cat_sum = cat_by_date.get(d, 0.0)
-        discrepancies.append((rev - cat_sum) / rev)
-    return discrepancies
-
-
-def run_hierarchical_reconciliation_for_store(store_id: str) -> dict:
-    """Run category aggregation + MinTrace + snapshot for one ready store.
-
-    Fails soft at every layer.
-    """
-    today = dt.date.today()
-    with connect() as conn:
-        agg = aggregate_categories_for_store(conn, store_id=store_id)
-        if not agg.ok:
-            return {"store_id": store_id, "ok": False, "phase": "category", "warning": agg.warning}
-
-        forecast_frame = _build_forecast_frame(conn, store_id)
-        if forecast_frame is None:
-            return {"store_id": store_id, "ok": False, "phase": "frame", "warning": "no_forecast_frame"}
-
-        y_df = _load_historical_y_df(conn, store_id, forecast_frame, HISTORICAL_Y_DF_DAYS)
-        pre = _compute_pre_post_discrepancies(forecast_frame, use_reconciled=False)
-
-        rec = reconcile_store_hierarchy(
-            conn, store_id=store_id, forecast_frame=forecast_frame,
-            y_df=y_df, method="mint_shrink",
-        )
-
-        if rec.ok:
-            post = _compute_post_discrepancies_from_db(conn, store_id)
-            try:
-                write_reconciliation_snapshot(
-                    conn, store_id=store_id, date=today,
-                    pre_discrepancies=pre, post_discrepancies=post,
-                    method_used=rec.method,
-                )
-            except Exception as exc:  # pylint: disable=broad-except
-                print({"phase": "RECONCILE_HIERARCHICAL", "store_id": store_id,
-                       "warning": f"snapshot_failed: {exc}"})
-    return {"store_id": store_id, "ok": rec.ok, "rows_written": rec.rows_written,
-            "method": rec.method, "warning": rec.warning or None}
-
-
 def run_growth_opportunities_for_store(store_id: str) -> dict:
     """Run all registered growth generators for one ready store and upsert
     the resulting GrowthOpportunity rows.
@@ -1090,7 +809,11 @@ def _run_full_pipeline_for_store(store_id: str, model_version: str) -> int:
 
     busy_hours_result = run_busy_hours_for_store(store_id, model_version)
     print({"target": "BUSY_HOURS", **busy_hours_result})
-    if not busy_hours_result.get("ok"):
+    if (busy_hours_result.get("reason") == "insufficient_hourly_history"
+            and _never_trained(store_id, "BUSY_HOURS")):
+        print({"phase": "LIFECYCLE", "store_id": store_id, "target": "BUSY_HOURS",
+               "action": "waiting_for_history"})
+    elif not busy_hours_result.get("ok"):
         failures += 1
 
     anomaly_result = run_anomaly_detection_for_store(store_id)
@@ -1109,11 +832,6 @@ def _run_full_pipeline_for_store(store_id: str, model_version: str) -> int:
     except Exception as exc:  # pylint: disable=broad-except
         print({"phase": "RECONCILE", "store_id": store_id, "ok": False, "reason": str(exc)})
         failures += 1
-
-    # W6-8: hierarchical reconciliation. Non-blocking — partial output is still
-    # useful and the read path falls back to raw values when reconciled is null.
-    rec_result = run_hierarchical_reconciliation_for_store(store_id)
-    print({"phase": "RECONCILE_HIERARCHICAL", **rec_result})
 
     try:
         with connect() as conn:

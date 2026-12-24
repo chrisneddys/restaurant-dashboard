@@ -115,7 +115,7 @@ def test_post_epoch_coverage_judges_native_forecasts_only():
     assert "\"forecastSource\" = 'native'" in sql
     assert out == {"Chris N Eddys - Hollywood": (120, 0.8, 21)}
     # Only ranges sized the way they are sized now, and days counted once.
-    assert cur.execute.call_args.args[1] == ("2026-12-20",)
+    assert cur.execute.call_args.args[1] == ("2026-12-25",)
     assert 'COUNT(DISTINCT f."forecastDate")' in sql
 
 
