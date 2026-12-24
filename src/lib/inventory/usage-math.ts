@@ -1,4 +1,5 @@
-import { canonicalizeUnit, convert } from "@/lib/unit-conversion"
+import { canonicalizeUnit, convert, unitsCompatible } from "@/lib/unit-conversion"
+import { lineMathFails } from "@/lib/invoice-sanity"
 
 /**
  * Pure arithmetic shared by the per-ingredient inventory readers
@@ -28,6 +29,26 @@ export function convertQty(
 export interface DeliveryLine {
   quantity: number
   unit: string | null
+  /** The bill's own arithmetic says `quantity` was misread: never added, and the sum says it is short. */
+  misread?: boolean
+}
+
+/**
+ * Was this delivered weight misread? The amount over the price says at least
+ * twice, or at most half, the weight written down (5 LB of cheese billed as
+ * 150, #432). Only a weight is judged: a case count with a price per pound
+ * fails the same arithmetic and is right. An unread price proves nothing, and
+ * a discount is far smaller than half. A bill the owner approved is their own
+ * check of it, as in `isLinePriceable`.
+ */
+export function deliveryMisread(
+  line: { quantity: number; unit: string | null; unitPrice: number; extendedPrice: number },
+  invoiceStatus: string,
+): boolean {
+  if (invoiceStatus === "APPROVED" || line.unitPrice === 0 || line.quantity === 0) return false
+  if (line.unit === null || !unitsCompatible(line.unit, "lb") || !lineMathFails(line)) return false
+  const billedOverWritten = line.extendedPrice / line.unitPrice / line.quantity
+  return billedOverWritten >= 2 || billedOverWritten <= 0.5
 }
 
 /**
@@ -116,7 +137,7 @@ export function sumDeliveries(
   let deliveriesQty = 0
   let partial = false
   for (const line of lines) {
-    const qty = convertDelivered(line.quantity, line.unit ?? recipeUnit, recipeUnit, pack)
+    const qty = line.misread ? null : convertDelivered(line.quantity, line.unit ?? recipeUnit, recipeUnit, pack)
     if (qty == null) {
       partial = true
       continue

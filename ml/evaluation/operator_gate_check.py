@@ -72,6 +72,14 @@ _WINDOW_DAYS = 7
 # warm-up noise as miscalibration. With N=14+ the CI tightens enough to catch
 # a real drop in coverage without false positives during bootstrap.
 _COVERAGE_MIN_SAMPLE = 14
+#: First nightly run whose ranges were narrowed as well as widened
+#: (`horizon_calibration.MAX_VALIDATED_COVERAGE`, #384, merged 2026-12-19).
+#:
+#: Gate 3 judges what the ranges being made NOW cover. Every range since August
+#: stayed in its average, over 900 of them made under the old widen-only rule,
+#: so it read 0.88 however good the new ones were and would have for months.
+#: Move this date whenever the way ranges are sized changes.
+_BAND_EPOCH = "2026-12-20"
 
 
 _VERDICT_GATE_NAMES = (
@@ -425,8 +433,8 @@ def classify_coverage_row(
     and N=8 the 95% Wilson CI is ~[0.55, 0.96], wider than the accept band
     itself, so a healthy model would be flagged routinely.
 
-    `post_epoch_obs` — how many of those observations were produced by the
-    CURRENT model generation. The evaluator pools a trailing 35-day window
+    `post_epoch_obs` — how many different sales days the CURRENT ranges have
+    been judged on. The evaluator pools a trailing 35-day window
     across every model that ran in it, so after a model changes, the number
     keeps describing the retired one for weeks. On 2026-08-19 two forecast
     bugs were fixed; the following days' coverage of 0.615-0.692 was measured
@@ -450,7 +458,7 @@ def classify_coverage_row(
         return CoverageVerdict(
             line=(
                 f"  {name:<24} {avg_cov:.3f} over {rows} rows (n={max_sample}, "
-                f"only {post_epoch_obs} from current model since {CALIBRATION_EPOCH}) "
+                f"only {post_epoch_obs} sales days judged since {_BAND_EPOCH}) "
                 f"— warming up"
             ),
             counted=False,
@@ -469,7 +477,7 @@ def classify_coverage_row(
     )
 
 
-def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None]]:
+def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None, int]]:
     """Measured 80% interval coverage per store, over reconciled REVENUE
     forecasts produced by the CURRENT model generation.
 
@@ -491,6 +499,11 @@ def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None]]:
     post-epoch rows carry a `horizonDay` at all. A per-horizon band on n=1..6
     would be noise. Revisit once the typed rows outnumber the untyped ones.
 
+    Only ranges made since `_BAND_EPOCH`. The third figure is how many
+    different DAYS those ranges are about: one sales day is judged by up to 14
+    ranges at once, and they are all right or all wrong together, so it is
+    days, not rows, that say whether there is enough to judge.
+
     Native rows only. Transfer rows are Hollywood's model scaled to a store
     that was warming up; they say nothing about the store's own model. Van
     Nuys went straight to `ready` from store settings with 67 reconciled
@@ -505,7 +518,8 @@ def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None]]:
             SELECT s.name,
                    COUNT(*),
                    AVG(CASE WHEN f."actualRevenue" BETWEEN f.p10 AND f.p90
-                            THEN 1.0 ELSE 0.0 END)
+                            THEN 1.0 ELSE 0.0 END),
+                   COUNT(DISTINCT f."forecastDate")
             FROM "ForecastDailyRevenue" f
             JOIN "Store" s ON s.id = f."storeId"
             WHERE f."hourBucket" = 0
@@ -516,11 +530,11 @@ def _post_epoch_coverage(conn) -> dict[str, tuple[int, float | None]]:
               AND f."generatedAt" >= %s::date
             GROUP BY 1
             ''',
-            (CALIBRATION_EPOCH,),
+            (max(CALIBRATION_EPOCH, _BAND_EPOCH),),
         )
         return {
-            name: (int(n), None if cov is None else float(cov))
-            for name, n, cov in cur.fetchall()
+            name: (int(n), None if cov is None else float(cov), int(days))
+            for name, n, cov, days in cur.fetchall()
         }
 
 
@@ -564,13 +578,13 @@ def gate3_revenue_coverage(conn, target_date: date) -> tuple[bool, str, bool]:
     warming_up_count = 0
     evaluated_count = 0
     for name, avg_cov, count, _pooled_sample in rows:
-        epoch_n, epoch_cov = post_epoch.get(name, (0, None))
+        epoch_n, epoch_cov, epoch_days = post_epoch.get(name, (0, None, 0))
         # The evaluator's pooled average still sets the line when the current
         # generation has nothing to say yet; once it does, its own measured
         # coverage is what gets band-checked.
         judged_cov = epoch_cov if epoch_cov is not None else float(avg_cov)
         verdict = classify_coverage_row(
-            name, judged_cov, int(count), epoch_n, epoch_n
+            name, judged_cov, int(count), epoch_n, epoch_days
         )
         lines.append(verdict.line)
         if not verdict.counted:

@@ -43,7 +43,8 @@ export function CostRing({ costed, total, size = 112 }: { costed: number; total:
         {costed}
       </text>
       <text className="ig-ring__sub" x="50%" y="67%" fontSize={size / 10.5}>
-        {`of ${total} costed`}
+        {`of ${total}`}
+        <tspan className="ig-ring__unit"> costed</tspan>
       </text>
     </svg>
   )
@@ -289,4 +290,4 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 const ariaOf = (flow: IngredientsPlain["flow"]) =>
   `Invoices from ${flow.vendors.map((x) => x.name).join(", ")} flow into ${flow.total} ingredients, ` +
-  `then ${flow.recipes} recipes, then food cost on the P and L.`
+  `then ${flow.recipes} recipes, then food cost on the P&L.`

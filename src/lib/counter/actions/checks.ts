@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { hasOwnerAccess } from "@/lib/auth"
@@ -16,12 +17,15 @@ import {
   pickPin,
   syncCrewFromHarri,
 } from "@/lib/checks/setup"
-import { dayToDb, WINDOW_SELECT } from "@/lib/checks/time"
+import { addDays, dayToDb, todayLA, WINDOW_SELECT } from "@/lib/checks/time"
+import { CLOSED_DAY_NOTE } from "@/lib/checks/missed-alerts"
 import { setChecksQuietUntil } from "@/lib/checks/quiet"
 import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
+import { newMessageId } from "@/lib/checks/message-types"
+import { nextCheckDay, saveCheckMessage } from "@/lib/checks/messages"
 import { isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
 import { planChecklistWrites, TEMPLATE_HOURS_SELECT } from "@/lib/checks/checklist-diff"
 
@@ -365,26 +369,48 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
   }
 }
 
+/** How far ahead a day can be marked closed. */
+const MAX_DAYS_AHEAD = 366
+
+/** Mark one store closed (or open again) for one day, today or ahead. */
 export async function setStoreClosed(input: { storeId: string; day: string; closed: boolean }): Promise<ActionResult> {
+  return setStoresClosed({ storeIds: [input.storeId], day: input.day, closed: input.closed })
+}
+
+/**
+ * Mark stores closed for a day, or open again. The day can be ahead (Christmas,
+ * set the week before): its checks then never open, never count as missed and
+ * never raise an alert.
+ */
+export async function setStoresClosed(input: { storeIds: string[]; day: string; closed: boolean }): Promise<ActionResult> {
   try {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day) || Number.isNaN(dayToDb(input.day).getTime())) {
       return { ok: false, error: "Bad date" }
     }
-    await requireOwnerStore(input.storeId)
+    if (input.day > addDays(todayLA(new Date()), MAX_DAYS_AHEAD)) return { ok: false, error: "Pick a day within the next year" }
+    const storeIds = [...new Set(input.storeIds)]
+    if (storeIds.length === 0 || storeIds.length > 50) return { ok: false, error: "Pick a store" }
+    await Promise.all(storeIds.map((id) => requireOwnerStore(id)))
     const businessDate = dayToDb(input.day)
     if (input.closed) {
-      await prisma.checkClosure.upsert({
-        where: { storeId_businessDate: { storeId: input.storeId, businessDate } },
-        create: { storeId: input.storeId, businessDate },
-        update: {},
+      await prisma.checkClosure.createMany({
+        data: storeIds.map((storeId) => ({ storeId, businessDate })),
+        skipDuplicates: true,
       })
       // A missed alert raised before the owner said "closed" no longer applies.
       await prisma.alert.updateMany({
-        where: { storeId: input.storeId, source: "STORE_CHECK", occurredOn: businessDate, status: "OPEN" },
-        data: { status: "DISMISSED", explanation: "Store closed that day" },
+        where: {
+          storeId: { in: storeIds },
+          source: "STORE_CHECK",
+          // Not the crew PIN alerts, which share the source.
+          dedupeKey: { startsWith: "STORE_CHECK:" },
+          occurredOn: businessDate,
+          status: "OPEN",
+        },
+        data: { status: "DISMISSED", explanation: CLOSED_DAY_NOTE },
       })
     } else {
-      await prisma.checkClosure.deleteMany({ where: { storeId: input.storeId, businessDate } })
+      await prisma.checkClosure.deleteMany({ where: { storeId: { in: storeIds }, businessDate } })
     }
     await revalidateChecks()
     return { ok: true }
@@ -736,6 +762,34 @@ function flaggedIn(content: SubmissionContent): number {
   return content.sections.reduce((n, s) => n + s.items.filter((i) => i.done && i.flag).length, 0)
 }
 
+/** A photo sent back is a comment on that task, so it is in the check's conversation as well. */
+async function sayRedo(r: {
+  mark: { storeId: string; kind: string; itemId: string; itemText: string }
+  accountId: string
+  userId: string
+  name: string
+  note: string
+  now: Date
+}) {
+  try {
+    const store = { id: r.mark.storeId, accountId: r.accountId }
+    const kind = KIND.parse(r.mark.kind)
+    const said = await saveCheckMessage({
+      id: newMessageId(),
+      store,
+      kind,
+      day: await nextCheckDay(store, kind, r.now),
+      from: { owner: true, userId: r.userId, name: r.name },
+      text: r.note ? `Please take this photo again. ${r.note}` : "Please take this photo again.",
+      item: { id: r.mark.itemId, en: r.mark.itemText, es: null },
+    })
+    after(said.translate)
+  } catch (err) {
+    // The photo is already sent back; only the copy in the conversation is not.
+    console.error("[checks.action] redo not added to the conversation", err)
+  }
+}
+
 export async function reviewCheckPhoto(raw: z.input<typeof ReviewInput>): Promise<ActionResult> {
   try {
     const input = ReviewInput.parse(raw)
@@ -820,6 +874,7 @@ export async function reviewCheckPhoto(raw: z.input<typeof ReviewInput>): Promis
       }
       return sub
     })
+    await sayRedo({ mark, accountId: session.user.accountId, userId: session.user.id, name: who, note: input.note?.trim() ?? "", now })
     await revalidateChecks()
     return { ok: true, message: sub ? "Sent back. The task now counts as missed." : "Sent back. Crew see it open again with your note." }
   } catch (err) {

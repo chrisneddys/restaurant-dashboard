@@ -2,7 +2,8 @@ import { getServerSession } from "next-auth"
 import { AppShell } from "@/components/counter"
 import { getOverviewStores } from "@/lib/counter/adapters/overview"
 import { getShellStatus } from "@/lib/counter/adapters/shell-status"
-import { authOptions } from "@/lib/auth"
+import { getUnreadCount } from "@/lib/counter/adapters/unread-chats"
+import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { counterToday } from "@/lib/counter/today"
 
 /** `OWNER` -> `Owner`. The rail prints a role, not an enum member. */
@@ -63,12 +64,16 @@ export default async function CounterLayout({
   // list (it filters on the store relation), so it starts the moment the
   // session resolves instead of after the stores have come back too.
   const sessionP = getServerSession(authOptions)
-  const [session, stores, status] = await Promise.all([
+  const [session, stores, status, unread] = await Promise.all([
     sessionP,
     getOverviewStores(),
     // Scoped to this account's trading stores, never the whole table.
     sessionP.then((s) =>
       s ? getShellStatus({ accountId: s.user.accountId }, now) : { sync: null, needsYou: 0 },
+    ),
+    // Crew messages not opened yet: owners only, like the page they are on.
+    sessionP.then((s) =>
+      s && hasOwnerAccess(s.user.role) ? getUnreadCount({ accountId: s.user.accountId, userId: s.user.id }) : undefined,
     ),
   ])
 
@@ -95,6 +100,7 @@ export default async function CounterLayout({
       // disagree about which calendar day "today" is.
       sync={status.sync ? { ...status.sync, now } : undefined}
       needsYou={status.needsYou}
+      unread={unread}
       today={counterToday()}
     >
       {children}

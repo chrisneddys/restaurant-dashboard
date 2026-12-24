@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import type { Metadata, Viewport } from "next"
 import { findStoreByCode } from "@/lib/checks/crew"
 import { CrewCountClient } from "./crew-count-client"
@@ -43,5 +44,5 @@ export default async function Page({ params }: { params: Promise<{ code: string 
       </main>
     )
   }
-  return <CrewCountClient code={code} storeName={store.name} />
+  return <CrewCountClient code={code} storeName={shortStoreName(store.name)} />
 }

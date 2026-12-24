@@ -1,5 +1,6 @@
 import type { Period } from "@/lib/pnl"
 import { FIRST_PARTY_PLATFORMS } from "@/lib/first-party-platforms"
+import { feeAmount, ticketOf } from "@/lib/counter/order-signs"
 
 /**
  * What the marketplaces kept — the pure half of the ONE commission function.
@@ -96,6 +97,37 @@ export function storeRateFor(
     }
   })()
   return v == null || !Number.isFinite(v) ? null : v
+}
+
+/** What one order paid its channel, and how we know. */
+export type OrderFee =
+  /** In-house: no marketplace to take a share. */
+  | { kind: "none"; amount: 0 }
+  | { kind: "recorded"; amount: number }
+  /** Otter sent no fee; the store's own rate × the after-discount ticket. */
+  | { kind: "estimated"; amount: number }
+  /** No fee and no rate on file. Never $0. */
+  | { kind: "unknown"; amount: null }
+
+/** The rule at the top of this file, for ONE order: what the order pages print. */
+export function orderFee(
+  order: {
+    platform: string
+    fulfillmentMode: string | null
+    orderStatus?: string | null
+    subtotal: number
+    discount: number
+    commission: number
+  },
+  store: StoreCommissionRates | null | undefined,
+): OrderFee {
+  if (COMMISSION_FREE_PLATFORMS.includes(order.platform)) return { kind: "none", amount: 0 }
+  if (order.commission !== 0) return { kind: "recorded", amount: feeAmount(order) }
+  // A cancelled order is not charged, and is left out of every fee total.
+  if (order.orderStatus === "OFO_STATUS_CANCELED") return { kind: "none", amount: 0 }
+  const rate = storeRateFor(store, order.platform, fulfillmentKind(order.fulfillmentMode))
+  if (rate === null) return { kind: "unknown", amount: null }
+  return { kind: "estimated", amount: rate * Math.max(0, ticketOf(order)) }
 }
 
 /** One row of the grouped OtterOrder read. Cancelled orders are already excluded. */
@@ -348,16 +380,16 @@ export function commissionIsEstimated(t: CommissionTotals): boolean {
  * of orders", plus what could not be priced. One phrasing for every page.
  */
 export function commissionBasis(t: CommissionTotals): string {
-  if (t.orders === 0) return "no marketplace orders"
+  if (t.orders === 0) return "no app orders"
   const parts: string[] = []
   const estShare = t.ordersEstimated / t.orders
-  if (t.ordersEstimated === 0) parts.push("as recorded by the marketplaces")
+  if (t.ordersEstimated === 0) parts.push("real fees from the apps")
   else parts.push(`estimated for ${Math.round(estShare * 100)}% of orders`)
   if ((t.ordersFromSales ?? 0) > 0) {
-    parts.push(`${t.ordersFromSales} from daily sales, order detail missing`)
+    parts.push(`${t.ordersFromSales} worked out from daily sales, order details missing`)
   }
   if (t.unknownOrders > 0) {
-    parts.push(`${t.unknownOrders} order${t.unknownOrders === 1 ? "" : "s"} with no rate on file`)
+    parts.push(`${t.unknownOrders} order${t.unknownOrders === 1 ? "" : "s"} with no fee rate on file`)
   }
   return parts.join(" · ")
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
 import { BarRows, Card } from "@/components/counter/ui"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
@@ -9,7 +9,7 @@ import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { PANTRY_CARDS, type IngredientsPlain } from "@/lib/counter/ingredients-plain"
 import { FlowMap } from "./ingredients-charts"
 
-/** Pantry (photo cards, cost per use, group chips) and Spend (the map, by store, by vendor). */
+/** Pantry (photo cards, what each costs, group chips) and Spend (the map, by store, by vendor). */
 export function IngredientsPantryTab({ p }: { p: IngredientsPlain }) {
   const [group, setGroup] = useState("All")
   const [all, setAll] = useState(false)
@@ -19,7 +19,7 @@ export function IngredientsPantryTab({ p }: { p: IngredientsPlain }) {
   const ordered = group === "All" ? p.pantry : [...p.pantry.filter((x) => x.group === group), ...p.pantry.filter((x) => x.group !== group)]
   const shown = all ? ordered : ordered.slice(0, PANTRY_CARDS)
   return (
-    <Card caption="What each ingredient costs per use · bars show how many recipes use it">
+    <Card caption="What each ingredient costs · bars show how many recipes use it">
       <div className="ig-chips" role="group" aria-label="Group">
         {["All", ...p.groups].map((g) => (
           <button key={g} type="button" aria-pressed={g === group} onClick={() => setGroup(g)}>

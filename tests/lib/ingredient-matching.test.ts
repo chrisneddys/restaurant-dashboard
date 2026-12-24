@@ -14,6 +14,7 @@ vi.mock("@/lib/ingredient-cost", () => ({
 
 import { Prisma } from "@/generated/prisma/client"
 import { matchNewLineItems, productNameKey } from "@/lib/ingredient-matching"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 
 /** The bound values of the n-th bulk UPDATE, flattened. */
 function rawValues(n = 0): unknown[] {
@@ -70,6 +71,19 @@ describe("matchNewLineItems name fallback", () => {
     )
     db.invoiceLineItem.groupBy.mockResolvedValue([
       { productName: "Ground Beef", canonicalIngredientId: "ci_beef", unit: "CS" },
+    ])
+    const res = await matchNewLineItems("acc_1", ["inv_1"])
+    expect(res).toMatchObject({ matchedByName: 0, unmatched: 1 })
+  })
+
+  it("leaves a line for review when this vendor bills the same words under another code", async () => {
+    // KEVIDKO prints one name on its 6x6 and 9x6 boxes; only the code tells them apart.
+    db.invoice.findMany.mockResolvedValue(invoiceWith([{ id: "li_1", sku: "03557", productName: "Sugarcane Container" }]))
+    db.ingredientSkuMatch.findMany.mockResolvedValue([
+      { vendorKey: vendorMatchKey("Brand New Vendor"), sku: "03555", canonicalIngredientId: "ci_6x6" },
+    ])
+    db.invoiceLineItem.groupBy.mockResolvedValue([
+      { productName: "Sugarcane Container", canonicalIngredientId: "ci_6x6", unit: "CS", sku: "03555" },
     ])
     const res = await matchNewLineItems("acc_1", ["inv_1"])
     expect(res).toMatchObject({ matchedByName: 0, unmatched: 1 })

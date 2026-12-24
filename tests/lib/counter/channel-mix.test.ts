@@ -15,7 +15,7 @@ vi.mock("@/lib/counter/commission", async (importOriginal) => ({
 
 import { prisma } from "@/lib/prisma"
 import { toQueryBounds } from "@/lib/counter/date-range"
-import { loadChannelMix } from "@/lib/counter/channel-mix"
+import { loadChannelDays, loadChannelMix } from "@/lib/counter/channel-mix"
 import { loadOrderFeeGroups, type OrderFeeGroup } from "@/lib/counter/commission"
 
 function group(g: Partial<OrderFeeGroup> & { platform: string; ticket: number }): OrderFeeGroup {
@@ -298,5 +298,24 @@ describe("loadChannelMix — days the order sync missed", () => {
     // orders → 25% × $2,000 = $500. Never $0 for the day that sold.
     expect(dd?.commission).toBeCloseTo(590)
     expect(dd?.commissionBasis?.ordersFromSales).toBe(80)
+  })
+})
+
+describe("loadChannelDays", () => {
+  it("splits the same after-discount sales by day, so the days add up to loadChannelMix", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { ...row({ platform: "doordash", tpGross: 4600, tpDisc: -500, tpRefunds: -100, tpOrders: 90 }), day: "2026-08-20" },
+      { ...row({ platform: "doordash", tpGross: 5000, tpDisc: -800, tpOrders: 95 }), day: "2026-08-21" },
+      { ...row({ platform: "css-pos", fpGross: 1000, fpOrders: 40 }), day: "2026-08-21" },
+      { ...row({ platform: "caviar", tpGross: 20, tpOrders: 1 }), day: "2026-08-21" },
+    ] as never)
+    const days = await loadChannelDays({ range, storeId: null, accountId })
+    expect(days).toEqual([
+      { day: "2026-08-20", channel: "doordash", net: 4000, orders: 90 },
+      { day: "2026-08-21", channel: "doordash", net: 4200, orders: 95 },
+      { day: "2026-08-21", channel: "house", net: 1000, orders: 40 },
+    ])
+    const mix = await loadChannelMix({ range, storeId: null, accountId })
+    expect(mix.find((c) => c.channel === "doordash")?.net).toBe(8200)
   })
 })

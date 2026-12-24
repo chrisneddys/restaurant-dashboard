@@ -1,4 +1,4 @@
-import { getChatOpenAIClient, CHAT_CLASSIFIER_MODEL } from "./openai-client"
+import { getChatOpenAIClient, CHAT_CLASSIFIER_MODEL, smallCallParams } from "./openai-client"
 import { TOOL_GROUPS, GROUP_HINTS, type ToolGroupName } from "./tool-groups"
 import { logger } from "@/lib/logger"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
@@ -58,8 +58,7 @@ export async function classifyToolGroups(
     const res = await client.chat.completions.create(
       {
         model: CHAT_CLASSIFIER_MODEL,
-        temperature: 0,
-        max_tokens: 40,
+        ...smallCallParams(CHAT_CLASSIFIER_MODEL, 40, 0),
         messages: [
           {
             role: "system",

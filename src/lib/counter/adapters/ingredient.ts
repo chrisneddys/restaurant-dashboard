@@ -1,10 +1,10 @@
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { getScopedStores } from "@/lib/account-stores"
-import { HISTORY_DAYS } from "@/lib/counter/price-move"
+import type { PricedReading } from "@/lib/counter/price-move"
+import { median } from "@/lib/counter/median"
 import {
   WEEKS,
   loadIngredientCatalog,
-  loadIngredientCounts,
   loadIngredientFigures,
   loadIngredientSold,
   prefetchIngredientCatalog,
@@ -17,6 +17,7 @@ import {
   convertDelivered,
   sumDeliveries,
   type IngredientPack,
+  convertQty,
 } from "@/lib/inventory/usage-math"
 import {
   count,
@@ -24,9 +25,16 @@ import {
   pct,
   plural,
   pluralWord,
-  titleCase,
   unitCost,
 } from "@/lib/counter/format"
+import { qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { amountWords, boughtWords, caseNote, priceSlash, priceWords, recipeUnitWords } from "@/lib/counter/shown-unit"
+import { loadPacks } from "@/lib/counter/adapters/shown-units"
+import { billPrice, billQty, packWords } from "@/lib/counter/bill-line"
+import { plainUnits, unitWord } from "@/lib/counter/bill-units"
+import { plainName } from "@/lib/counter/plain-names"
+import { canonicalizeUnit } from "@/lib/unit-conversion"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -78,6 +86,8 @@ const SKU_STALE_DAYS = 183
 
 export interface IngredientHead {
   title: string
+  /** The bill's own words for it: finds the photo. */
+  invoiceName: string
   sub: string
   cells: FigureProps[]
   phoneCells: FigureProps[]
@@ -103,18 +113,10 @@ export interface IngredientUsedIn {
   note: string
 }
 
-/**
- * When this ingredient last arrived, and how much of it did.
- *
- * `unit` is the recipe unit the converted column is expressed in, and it is
- * null when the ingredient has none — the case where NOTHING converts and the
- * section must claim no total at all. The desk client builds its column header
- * from it for that reason.
- */
+/** When this ingredient last arrived, and how much of it did. */
 export interface IngredientDeliveries {
   rows: Row[]
   phoneRows: MListRow[]
-  unit: string | null
   meta: string
   note: string
 }
@@ -131,6 +133,8 @@ export interface IngredientCost {
   costSource: string | null
   /** The unit `costNow` is per. Editable: half of all bad costs are a good number against the wrong unit. */
   recipeUnit: string | null
+  /** What the price box asks about: one bottle, one sleeve. Null with no recipe unit. */
+  priced: { one: string; per: number } | null
   /** When true, invoice sync stops overwriting this cost. */
   costLocked: boolean
   meta: string
@@ -169,6 +173,10 @@ interface Loaded {
   id: string
   name: string
   recipeUnit: string | null
+  /** The unit the page prints; null with no recipe unit. */
+  shown: DisplayUnit | null
+  /** The box it comes in, when its size is known. */
+  box: DisplayUnit | null
   category: string | null
   costNow: number | null
   costSource: string | null
@@ -176,7 +184,7 @@ interface Loaded {
   vendors: number
   spendRange: number
   spendShare: number | null
-  weekly: Array<{ week: string; vendor: string; price: number }>
+  readings: PricedReading[]
   /** Percent, latest vs trailing 120-day median — `@/lib/counter/price-move`. */
   move: number | null
   /** Latest − baseline, per recipe unit, from the same function. */
@@ -188,8 +196,6 @@ interface Loaded {
   pack: IngredientPack
   /** Today's business date, for "how long since" arithmetic against `@db.Date` values. */
   asOf: Date
-  onHandLines: number
-  accountCountLines: number
   rangeLabel: string
 }
 
@@ -206,7 +212,7 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
 
   const storeIdsP = getScopedStores(accountId, storeId ?? null).then((stores) => stores.map((s) => s.id))
 
-  const [ing, catalog, figures, sold, counts] = await Promise.all([
+  const [ing, catalog, figures, sold, packOf] = await Promise.all([
     readIngredientRow(accountId, ingredientId),
     loadIngredientCatalog(accountId, ingredientId, today),
     storeIdsP.then((storeIds) =>
@@ -221,17 +227,20 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
     ),
     // Sold volume per recipe, over the reader's range.
     storeIdsP.then((storeIds) => loadIngredientSold({ accountId, ingredientId, storeIds, startDate, endDate })),
-    loadIngredientCounts(accountId, ingredientId),
+    loadPacks(accountId),
   ])
   if (!ing) return null
 
   const soldById = new Map(sold.map((s) => [s.rid, s.qty]))
   const spend = figures.spend
+  const pack = ing.recipeUnit ? packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit }) : null
 
   return {
     id: ing.id,
     name: ing.name,
     recipeUnit: ing.recipeUnit,
+    shown: pack?.unit ?? null,
+    box: pack?.box ?? null,
     category: ing.category,
     costNow: ing.costPerRecipeUnit,
     costSource: ing.costSource,
@@ -239,7 +248,7 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
     vendors: catalog.vendors,
     spendRange: spend?.mine ?? 0,
     spendShare: (spend?.all ?? 0) > 0 ? ((spend?.mine ?? 0) / (spend?.all ?? 1)) * 100 : null,
-    weekly: catalog.weekly,
+    readings: figures.readings,
     move: figures.move,
     perUnitMove: figures.perUnitMove,
     skus: catalog.skus,
@@ -254,8 +263,6 @@ async function loadIngredient(input: IngredientInput): Promise<Loaded | null> {
       innerPacksPerCase: ing.innerPacksPerCase,
     },
     asOf: businessQueryDate(today),
-    onHandLines: counts.onHand,
-    accountCountLines: counts.all,
     rangeLabel: rangeLabel(range, "custom"),
   }
 }
@@ -296,9 +303,9 @@ const daysBetween = (from: Date, to: Date): number =>
 
 const moveText = (m: number | null) =>
   m === null
-    ? "no prior"
+    ? "no earlier price"
     : Math.abs(m) < FLAT_PCT
-      ? "flat"
+      ? "about the same"
       : `${m > 0 ? "▲" : "▼"} ${Math.abs(m).toFixed(0)}%`
 
 /**
@@ -354,21 +361,38 @@ const EXCLUSIVE: RegExp[][] = [
   [/\bfrozen\b|\bfrz\b/i, /\bfresh\b/i],
 ]
 
+/** "500 ml", "160 slices", "20 leaves": recipe units, said as a recipe says them. */
+const recipeWords = (qty: number, d: Pick<Loaded, "name" | "recipeUnit">): string => {
+  const u = recipeUnitWords({ name: d.name, recipeUnit: d.recipeUnit! })
+  return `${qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} ${qty === 1 ? u.one : u.noun}`
+}
+
+/** True when a unit is the ingredient's own recipe unit, however it is spelled. */
+const isRecipeUnit = (unit: string, recipeUnit: string | null): boolean => {
+  if (!recipeUnit) return false
+  const key = (u: string) => canonicalizeUnit(u) ?? u.trim().toLowerCase()
+  return key(unit) === key(recipeUnit)
+}
+
+/**
+ * A recipe line's amount. A line that uses whole shown units says so ("1
+ * bottle"); a smaller measure stays the recipe's own ("1 slice", "2.5 fl oz").
+ */
+function useWords(u: UseRow, d: Loaded): string {
+  const raw = isRecipeUnit(u.unit, d.recipeUnit) ? recipeWords(u.quantity, d) : plainUnits(`${u.quantity} ${u.unit.toLowerCase()}`)
+  if (!d.shown || d.shown.per === 1 || !d.recipeUnit) return raw
+  const inRecipeUnit = convertQty(u.quantity, u.unit, d.recipeUnit)
+  if (inRecipeUnit === null) return raw
+  const n = inRecipeUnit / d.shown.per
+  return n >= 1 && Math.abs(n - Math.round(n)) < 0.01 ? qtyWords(Math.round(n), d.shown) : raw
+}
+
 /* -- sections --------------------------------------------------------- */
 
 /**
- * The strip, and the cell the prototype gives to inventory.
- *
- * `P.ingredient` reads `Price now / Vendors / In recipes / On hand / Spend`.
- * **`On hand - 36 lb - below a 40 lb par` has no data.** The account holds 4
- * stock counts and 10 count lines in total, and this ingredient — the largest
- * in the account by spend — has none of them. So the cell says how many count
- * lines exist rather than inventing a level, which is the same answer
- * `2026-08-28-inventory.md` reached from the other end.
- *
- * `Vendors` counts NORMALIZED names. The lines carry `Premier Meats & Crystal
- * Bay`, `Premier Meats` and `Sysco Los Angeles, Inc.`; that is three strings
- * and two suppliers, and a `COUNT(DISTINCT vendorName)` would print 3.
+ * The strip. `Vendors` counts NORMALIZED names: the lines carry `Premier
+ * Meats & Crystal Bay`, `Premier Meats` and `Sysco Los Angeles, Inc.`, which
+ * is three strings and two suppliers.
  */
 function headOf(d: Loaded): IngredientHead {
   const priceCell: FigureProps = {
@@ -376,28 +400,37 @@ function headOf(d: Loaded): IngredientHead {
     value:
       d.costNow === null
         ? "—"
-        : `${unitCost(d.costNow)} / ${(d.recipeUnit ?? "unit").toLowerCase()}`,
-    delta: d.move === null ? "no prior" : `${moveText(d.move)} vs ${count(HISTORY_DAYS)}-day median`,
+        : d.shown
+          ? priceSlash(d.costNow, d.shown)
+          : `${unitCost(d.costNow)} / unit`,
+    delta: d.move === null ? "no earlier price" : `${moveText(d.move)} against your usual price`,
     // A price RISE is the bad one — this is what the restaurant pays.
     deltaTone: d.move === null ? "is-flat" : d.move > FLAT_PCT ? "is-down" : "is-flat",
   }
-  const onHandCell: FigureProps = {
-    label: "On hand",
-    value: d.onHandLines === 0 ? "—" : count(d.onHandLines),
-    delta:
-      d.onHandLines === 0
-        ? d.accountCountLines === 0
-          ? "nothing has been counted"
-          : `never counted · ${plural(d.accountCountLines, "line")} in the account`
-        : "count lines",
-    deltaTone: "is-down",
+  const spendCell: FigureProps = {
+    label: "Spend",
+    value: money(d.spendRange),
+    delta: d.rangeLabel,
+    deltaTone: "is-flat",
   }
+  const name = plainName(d.name)
+  const boxed = d.shown ? caseNote(d.shown, d.box) : null
 
   return {
-    title: titleCase(d.name),
-    sub:
-      `Canonical ingredient · recipe unit: ${(d.recipeUnit ?? "not set").toLowerCase()}` +
-      (d.category ? ` · ${d.category}` : ""),
+    title: name,
+    invoiceName: d.name,
+    sub: [
+      d.shown === null
+        ? "No unit set yet"
+        : d.shown.per === 1
+          ? `Priced by the ${d.shown.one}`
+          : `One ${d.shown.one} is ${recipeWords(d.shown.per, d)}`,
+      boxed && d.costNow !== null ? `${boxed}, ${priceWords(d.costNow, d.box!)}` : boxed,
+      d.category,
+      name.toLowerCase() === d.name.trim().toLowerCase() ? null : `On bills: ${d.name}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     cells: [
       priceCell,
       {
@@ -415,27 +448,38 @@ function headOf(d: Loaded): IngredientHead {
             : `${pct(d.spendShare, { scaled: true })} of food spend`,
         deltaTone: d.uses.length === 0 ? "is-down" : "is-flat",
       },
-      onHandCell,
-      {
-        label: "Spend",
-        value: money(d.spendRange),
-        delta: d.rangeLabel,
-        deltaTone: "is-flat",
-      },
+      spendCell,
     ],
-    phoneCells: [priceCell, onHandCell],
+    phoneCells: [priceCell, spendCell],
   }
 }
 
-/** Price history, one series per NORMALIZED vendor. */
+/** The Monday of a delivery's week. */
+const weekOf = (at: Date): string => {
+  const t = new Date(at)
+  t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7))
+  return t.toISOString().slice(0, 10)
+}
+
+/**
+ * Price history, one series per NORMALIZED vendor: weekly medians of the same
+ * priced deliveries the move is measured on, in the unit the headline prints.
+ * It used to draw the bill's raw price, so a case that changed size drew a
+ * price move that never happened.
+ */
 function pricesOf(d: Loaded): IngredientPrices {
-  const weeks = [...new Set(d.weekly.map((p) => p.week))].sort()
-  const byVendor = new Map<string, Map<string, number>>()
-  for (const p of d.weekly) {
-    const m = byVendor.get(p.vendor) ?? new Map<string, number>()
-    m.set(p.week, p.price)
-    byVendor.set(p.vendor, m)
+  const per = d.shown?.per ?? 1
+  const first = new Date(`${weekOf(d.asOf)}T00:00:00Z`).getTime() - (WEEKS - 1) * 7 * MS_PER_DAY
+  const readings = d.readings.filter((r) => r.at.getTime() >= first)
+  const weeks = [...new Set(readings.map((r) => weekOf(r.at)))].sort()
+  const costs = new Map<string, Map<string, number[]>>()
+  for (const r of readings) {
+    const vendor = normalizeVendorName(r.vendor ?? "")
+    const m = costs.get(vendor) ?? new Map<string, number[]>()
+    m.set(weekOf(r.at), [...(m.get(weekOf(r.at)) ?? []), r.cost * per])
+    costs.set(vendor, m)
   }
+  const byVendor = new Map([...costs].map(([v, m]) => [v, new Map([...m].map(([w, c]) => [w, median(c)!]))]))
   const ranked = [...byVendor.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, SERIES)
 
   const COLOURS = ["var(--bad)", "var(--ink-3)", "var(--signal)"]
@@ -454,7 +498,7 @@ function pricesOf(d: Loaded): IngredientPrices {
       data: weeks.map((w) => series.get(w) ?? null),
       fill: i === 0,
     })),
-    alt: "Unit price by week and vendor",
+    alt: `Price of one ${d.shown?.one ?? "unit"} by week and vendor`,
   })
 
   const thin = ranked.filter(([, s]) => s.size < 2).map(([v]) => v)
@@ -464,18 +508,14 @@ function pricesOf(d: Loaded): IngredientPrices {
     phoneChart: build(112, false),
     meta:
       weeks.length === 0
-        ? "no priced delivery in eight weeks"
-        : `${plural(weeks.length, "week")} · ${plural(ranked.length, "vendor")}`,
+        ? `nothing to draw in ${count(WEEKS)} weeks`
+        : `${d.shown ? `for one ${d.shown.one} · ` : ""}${plural(weeks.length, "week")} · ${plural(ranked.length, "vendor")}`,
     note:
       weeks.length === 0
-        ? `No priced delivery in the last ${count(WEEKS)} weeks, so there is no history to ` +
-          `draw. The price above, if there is one, is the newest invoice line older than that.`
+        ? `A line needs at least three priced deliveries, with one in the last ${count(WEEKS)} weeks.`
         : thin.length === 0
-        ? `Weekly medians, not single readings: one invoice priced against a different pack ` +
-          `size reads as a price move that never happened.`
-        : `${thin.join(", ")} ${thin.length === 1 ? "has" : "have"} a single delivery in the ` +
-          `window, so ${thin.length === 1 ? "it is" : "they are"} a point rather than a trend — ` +
-          `drawn as one, not joined into a line the data cannot support.`,
+          ? "Each point is the middle price that week."
+          : `Each point is the middle price that week. ${thin.join(", ")} ${thin.length === 1 ? "has" : "have"} only one, so there is no line to draw yet.`,
   }
 }
 
@@ -526,16 +566,18 @@ function skusOf(d: Loaded): IngredientSkus {
         vendor: s.vendor,
         product: disagrees(s.product, d.name) ? { v: s.product, cls: "hot" } : s.product,
         pack:
-          s.packSize === null && s.unitSize === null
-            ? "—"
-            : `${s.packSize ?? "?"} × ${s.unitSize === null ? "?" : s.unitSize.toFixed(2)} ${(s.unitSizeUom ?? "").toLowerCase()}`.trim(),
+          packWords(s.packSize, s.unitSize, s.unitSizeUom) ?? "—",
         conversion:
           s.conversion === null
-            ? { v: "not learned", cls: "hot" }
+            ? { v: "not known", cls: "hot" }
             : s.fromUnit === s.toUnit
-              ? `1 ${(s.fromUnit ?? "").toLowerCase()}`
-              : `${s.conversion} ${(s.fromUnit ?? "").toLowerCase()} to ${(s.toUnit ?? "").toLowerCase()}`,
-        price: s.lastPrice === null ? "—" : unitCost(s.lastPrice),
+              ? "as billed"
+              : `1 ${unitWord(s.fromUnit)} = ${
+                  s.toUnit && isRecipeUnit(s.toUnit, d.recipeUnit)
+                    ? recipeWords(s.conversion, d)
+                    : plainUnits(`${s.conversion} ${(s.toUnit ?? "").toLowerCase()}`)
+                }`,
+        price: s.lastPrice === null ? "—" : billPrice(s.lastPrice, s.lineUnit),
         seen:
           s.lastSeen === null
             ? "—"
@@ -545,24 +587,17 @@ function skusOf(d: Loaded): IngredientSkus {
         lines: count(s.lines),
       },
     })),
-    meta: `${count(d.skus.length)} · ${count(d.skus.filter((s) => s.confirmed).length)} learned`,
+    meta: plural(d.skus.length, "product"),
     note:
       (odd.length === 0
-        ? `Every SKU billing against this ingredient names the same product it does.`
-        : `${count(odd.length)} of these ${odd.length === 1 ? "bills" : "bill"} against this ` +
-          `ingredient under a different product — ${odd.map((s) => s.product).join(", ")} — so ` +
-          `${odd.length === 1 ? "its" : "their"} price is part of what this ingredient costs` +
-          (usedInCount > 0
-            ? `, and that cost feeds every recipe beside this table.`
-            : `, though nothing on the menu costs against it.`) +
-          ` That may be a deliberate substitution; nothing in the data says, and nothing else ` +
-          `in the product mentions it.`) +
+        ? `Every bill for this names the same product.`
+        : `${count(odd.length)} of these ${pluralWord(odd.length, "looks", "look")} like a different product: ` +
+          `${odd.map((s) => s.product).join(", ")}. ${pluralWord(odd.length, "Its price is", "Their prices are")} part of what this costs` +
+          `${usedInCount > 0 ? " in every recipe that uses it" : ""}. That may be on purpose.`) +
       (stale.length === 0
         ? ``
         : ` ${count(stale.length)} of these ${pluralWord(stale.length, "has", "have")} not been ` +
-          `billed in six months, so the pack, the conversion and the last price beside ` +
-          `${pluralWord(stale.length, "it", "them")} are the last ones seen rather than ` +
-          `${pluralWord(stale.length, "a current quote", "current quotes")}.`),
+          `billed in six months, so ${pluralWord(stale.length, "its price is", "their prices are")} old.`),
   }
 }
 
@@ -607,7 +642,7 @@ function usedInOf(d: Loaded): IngredientUsedIn {
       href: `/dashboard/recipes/${u.recipeId}`,
       cells: {
         recipe: u.recipe,
-        qty: `${u.quantity} ${u.unit.toLowerCase()}`,
+        qty: useWords(u, d),
         cost: u.lineCost === null ? { v: "—", cls: "hot" } : unitCost(u.lineCost),
         sold: u.sold === 0 ? { v: "none", cls: "hot" } : count(u.sold),
         move: moveCell(u),
@@ -617,7 +652,7 @@ function usedInOf(d: Loaded): IngredientUsedIn {
       key: u.recipeId,
       href: `/dashboard/recipes/${u.recipeId}`,
       title: u.recipe,
-      detail: `${u.quantity} ${u.unit.toLowerCase()} · ${u.sold === 0 ? "none sold" : `${count(u.sold)} sold`}`,
+      detail: `${useWords(u, d)} · ${u.sold === 0 ? "none sold" : `${count(u.sold)} sold`}`,
       value: u.lineCost === null ? "—" : unitCost(u.lineCost),
     })),
     meta:
@@ -626,16 +661,11 @@ function usedInOf(d: Loaded): IngredientUsedIn {
         : `${count(d.uses.length)} ${d.uses.length === 1 ? "recipe" : "recipes"}`,
     note:
       d.uses.length === 0
-        ? `This ingredient is bought and reaches no plate. Nothing on the menu costs against ` +
-          `it, so the ${money(d.spendRange)} above lands in no plate cost — it is one of the ` +
-          `items the Ingredients page counts as bought into no recipe.`
+        ? `No recipe uses this, so the ${money(d.spendRange)} spent on it is in no dish's cost.`
         : Math.abs(total) < 1
-          ? `The price has not moved enough against its ${count(HISTORY_DAYS)}-day median to ` +
-            `change what these recipes cost.`
-          : `${moveText(d.move)} against its ${count(HISTORY_DAYS)}-day median is about ` +
-            `${money(Math.abs(total))} ${total > 0 ? "more than" : "less than"} these recipes ` +
-            `would have cost at the median price, across what they sold in ${d.rangeLabel}. ` +
-            `${total > 0 ? "Spent." : "Saved, because the price fell."}`,
+          ? `The price is close to usual, so these recipes cost about the same.`
+          : `At the new price, what sold in ${d.rangeLabel} cost about ${money(Math.abs(total))} ` +
+            `${total > 0 ? "more" : "less"} than at your usual price (${moveText(d.move)}).`,
   }
 }
 
@@ -679,14 +709,14 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
   const unit = d.recipeUnit
   const lines = d.deliveries
   const converted = lines.map((l) =>
-    unit === null ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, d.pack),
+    unit === null || l.misread ? null : convertDelivered(l.quantity, l.unit ?? unit, unit, d.pack),
   )
   const dropped = converted.filter((q) => q === null).length
   const total =
     unit === null
       ? null
       : sumDeliveries(
-          lines.map((l) => ({ quantity: l.quantity, unit: l.unit })),
+          lines.map((l) => ({ quantity: l.quantity, unit: l.unit, misread: l.misread })),
           unit,
           d.pack,
         ).deliveriesQty
@@ -700,8 +730,8 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
   const allDropped = lines.length > 0 && dropped === lines.length
 
   const qtyText = (i: number) =>
-    converted[i] === null ? null : `${count(converted[i])} ${(unit ?? "").toLowerCase()}`
-  const billed = (l: DeliveryLineRow) => `${count(l.quantity)} ${(l.unit ?? "").toLowerCase()}`.trim()
+    converted[i] === null || d.shown === null ? null : boughtWords(converted[i], d.shown, d.box)
+  const billed = (l: DeliveryLineRow) => billQty(l.quantity, l.unit)
 
   return {
     rows: lines.map((l, i) => ({
@@ -727,7 +757,6 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
       detail: `${l.vendor} · ${billed(l)}`,
       value: qtyText(i) ?? "—",
     })),
-    unit,
     meta:
       sinceLast === null
         ? `never delivered`
@@ -744,33 +773,20 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
           } · ${plural(lines.length, "delivery", "deliveries")}`,
     note:
       lines.length === 0
-        ? `No dated invoice line bills this ingredient, so there is no delivery history to ` +
-          `show. An arrival reaches this list when an invoice carrying it is matched to this ` +
-          `ingredient and carries a date.`
+        ? `No bill with a date on it has this yet.`
         : (unit === null
-            ? `This ingredient has no recipe unit set, so nothing on this list can be added ` +
-              `up: a case, a bag and a pound are three different quantities until the recipe ` +
-              `unit says which one counts.`
+            ? `This has no recipe unit yet, so these can't be added up. Set it under What it costs.`
             : allDropped
-              ? `${plural(lines.length, "delivery", "deliveries")}. ` +
-                `${pluralWord(lines.length, "It is not", "None of them is")} billed in a ` +
-                `unit that converts to ${unit.toLowerCase()}, so there is no total under this ` +
-                `list — ` +
-                `only the lines themselves.`
-              : `${plural(lines.length, "delivery", "deliveries")}, ${count(total)} ` +
-                `${unit.toLowerCase()} in total` +
+              ? `We can't tell how much ${pluralWord(lines.length, "this delivery", "these deliveries")} came to, because the case size is not known, so there is no total.`
+              : `${plural(lines.length, "delivery", "deliveries")}, ` +
+                `${boughtWords(total ?? 0, d.shown!, d.box)} in total.` +
                 (dropped === 0
-                  ? `. Every line on the list converted to ${unit.toLowerCase()}.`
-                  : `. ${count(dropped)} of these ${count(lines.length)} lines ` +
-                    `${pluralWord(dropped, "is", "are")} billed in a unit that will not ` +
-                    `convert to ${unit.toLowerCase()}, so ` +
-                    `${pluralWord(dropped, "it is", "they are")} left out of that figure — ` +
-                    `what actually arrived is understated by an unknown amount.`)) +
+                  ? ``
+                  : ` ${count(dropped)} of these ${count(lines.length)} ${pluralWord(dropped, "is", "are")} not in that total, ` +
+                    `because the case size is not known or the bill was misread. More came in than it says.`)) +
           (credits === 0
             ? ``
-            : ` ${count(credits)} of these rows ` +
-              `${pluralWord(credits, "carries", "carry")} a negative quantity: a credit, not ` +
-              `an arrival.`),
+            : ` ${count(credits)} of these ${pluralWord(credits, "is", "are")} a credit, not a delivery.`),
   }
 }
 
@@ -784,13 +800,13 @@ function deliveriesOf(d: Loaded): IngredientDeliveries {
 export async function getIngredientName(
   ingredientId: string,
   accountId: string,
-): Promise<{ name: string } | null> {
+): Promise<{ name: string; invoiceName: string } | null> {
   // The loader reads this same row (one read per request, `readIngredientRow`),
   // and the slow account-wide half of the page starts now rather than after
   // the page has its name.
   prefetchIngredientCatalog(accountId, ingredientId)
   const row = await readIngredientRow(accountId, ingredientId)
-  return row ? { name: titleCase(row.name) } : null
+  return row ? { name: plainName(row.name), invoiceName: row.name } : null
 }
 
 /* -- assembly --------------------------------------------------------- */
@@ -859,20 +875,19 @@ function costOf(d: Loaded): IngredientCost {
     costSource: d.costSource,
     recipeUnit: d.recipeUnit,
     costLocked: d.costLocked,
-    meta: d.costLocked ? "locked" : (d.costSource ?? "not set"),
+    priced: d.shown ? { one: d.shown.one, per: d.shown.per } : null,
+    meta: d.costLocked ? "Locked" : d.costSource === "manual" ? "Typed by you" : d.costNow === null ? "No price yet" : "From your bills",
     note:
-      d.costSource === "manual"
-        ? `This cost was typed, not derived. ${
-            d.costLocked
-              ? "It is locked, so invoice sync will not overwrite it."
-              : "It is not locked, so the next invoice that prices this ingredient will replace it."
-          }`
+      (d.shown && d.shown.per !== 1
+        ? `One ${d.shown.one} is ${recipeWords(d.shown.per, d)}` +
+          (d.costNow === null ? ". " : `, so recipes use ${priceWords(d.costNow, recipeUnitWords({ name: d.name, recipeUnit: d.recipeUnit! }))}. `)
+        : "") +
+      (d.costSource === "manual"
+        ? d.costLocked
+          ? "You typed this price and locked it, so new bills won't change it."
+          : "You typed this price. The next bill for it will replace it."
         : d.costNow === null
-          ? `No cost is stored, so every recipe using this ingredient is costed as incomplete. ` +
-            `A price here fixes all of them at once.`
-          : `Derived from invoice lines. Correct it here when the pack size was misread — ` +
-            `a case price stored as a unit price multiplies straight through into COGS. ` +
-            `Lock it to stop the next sync from putting the bad figure back.`,
+          ? "There is no price yet, so every recipe with this in it is missing part of its cost."
+          : "This comes from your bills. Fix it here if a bill was misread, and lock it so the next bill doesn't change it back."),
   }
 }
-

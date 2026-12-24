@@ -235,8 +235,43 @@ export async function loadChannelMixByStore(
   )
 }
 
+/** One channel's sales and orders on one day, all stores in scope together. */
+export interface ChannelDay {
+  /** `YYYY-MM-DD`. */
+  day: string
+  channel: ChannelId
+  /** The same after-discount, after-refund sales `ChannelReading.net` sums. */
+  net: number
+  orders: number
+}
+
 /**
- * The one summary read both loaders share.
+ * The same sales and orders as `loadChannelMix`, day by day, from the same
+ * saved rows: Analytics draws a mix through time and must add up to what
+ * Overview prints for the range.
+ */
+export async function loadChannelDays(input: ChannelMixInput): Promise<ChannelDay[]> {
+  const { range, storeId, accountId } = input
+  const { startDate, endDate } = toQueryBounds(range)
+  const stores = await getScopedStores(accountId, storeId ?? null)
+  if (stores.length === 0) return []
+  const rows = await queryChannelRows(accountId, stores.map((s) => s.id), startDate, endDate)
+
+  const out = new Map<string, ChannelDay>()
+  for (const r of rows) {
+    const channel = CHANNEL_FOR_PLATFORM[r.platform]
+    if (!channel) continue
+    const key = `${r.day}:${channel}`
+    const bucket = out.get(key) ?? { day: r.day, channel, net: 0, orders: 0 }
+    bucket.net += rowSales(r).net
+    bucket.orders += (FIRST_PARTY.has(channel) ? r.fpOrderCount : r.tpOrderCount) ?? 0
+    out.set(key, bucket)
+  }
+  return [...out.values()]
+}
+
+/**
+ * The one summary read the loaders share.
  *
  * ## Why the cache sits HERE and not on either loader
  *

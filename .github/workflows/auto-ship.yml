@@ -10,6 +10,8 @@ name: Auto ship (agent batches)
 #
 # Held, not shipped, when the PR carries `hold-ship` or `needs-owner-yes`
 # (the orchestrator's brake, and the owner-yes rule for crazy changes).
+# Also held while an EARLIER pull request on main that is not live yet carries
+# one of those labels, since a ship takes all of main (check-held-prs.sh).
 # workflow_dispatch ships main by hand from the Actions tab.
 on:
   pull_request:
@@ -19,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: auto-ship
@@ -39,5 +42,12 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Stop if an earlier change is held for the owner
+        id: held
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-held-prs.sh
       - name: Move release up to main
+        env:
+          SHIP_SHA: ${{ steps.held.outputs.sha }}
         run: bash scripts/ship.sh

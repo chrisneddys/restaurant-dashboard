@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react"
 import { channelById, markVarFor, type ChannelId } from "@/lib/counter/channels"
 import { money, count } from "@/lib/counter/format"
+import { APP_FEES } from "@/lib/counter/words"
 
 /**
  * Where a store's money came from, and what it cost to collect it.
@@ -121,7 +122,7 @@ export function ChannelRows({
             <i className="k1" />
             keeps
             <i className="k2" />
-            commission
+            {APP_FEES.toLowerCase()}
           </span>
         ) : null}
       </div>
@@ -167,23 +168,23 @@ export function ChannelRows({
             </span>
             <b>{money(r.net)}</b>
             <span className="cmeta">
-              {shareOf(r.net).toFixed(1)}% of net · {count(r.orders)} orders ·{" "}
+              {shareOf(r.net).toFixed(1)}% of sales · {count(r.orders)} orders ·{" "}
               {/* A channel with no orders has no ticket. `money` prints an
                   em-dash for a figure that does not exist, which is the right
                   answer HERE — it is a missing measurement on a row that has
                   every other figure, not a whole store reduced to dashes. */}
-              {money(r.ticket, { cents: true })} ticket ·{" "}
+              {money(r.ticket, { cents: true })} average order ·{" "}
               {fee === null ? (
                 <>
-                  commission rate not on file · keeps {money(null)}
+                  fee rate not on file, so what is left is not known
                 </>
               ) : fee > 0 ? (
                 <>
-                  commission −{money(fee)} · keeps <b>{money(keep!)}</b>
+                  {APP_FEES.toLowerCase()} −{money(fee)} · keeps <b>{money(keep!)}</b>
                 </>
               ) : (
                 <>
-                  no commission · keeps <b>{money(r.net)}</b>
+                  no app fees · keeps <b>{money(r.net)}</b>
                 </>
               )}
             </span>

@@ -168,7 +168,7 @@ describe("an item opened in place", () => {
       vi.clearAllMocks()
       seed()
       const now = await loadItemDetail("acct", "s1", "buns", weekId)
-      expect(now).toEqual(was)
+      expect(now).toEqual({ ...was, trimNote: null })
       expect(now!.weeks).toHaveLength(3)
       expect(now!.others.map((o) => o.figs === null)).toEqual([false, true])
       expect(now!.typed).toMatch(/loose buns/)

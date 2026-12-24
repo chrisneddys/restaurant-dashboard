@@ -60,6 +60,8 @@ type SkuMatch = {
   id: string
   accountId: string
   canonicalIngredientId: string
+  vendorKey: string
+  sku: string
   conversionFactor: number
   fromUnit: string
   toUnit: string
@@ -265,10 +267,10 @@ export function buildFixture(): FakeDb {
 
   const skuMatches: SkuMatch[] = [
     // ci_sauce's two matches: m_sauce_1 was confirmed last, so it converts.
-    { id: "m_sauce_1", accountId: A, canonicalIngredientId: "ci_sauce", conversionFactor: 4, fromUnit: "LB", toUnit: "each", confirmedAt: d("2026-08-20") },
-    { id: "m_beef", accountId: A, canonicalIngredientId: "ci_beef", conversionFactor: 1, fromUnit: "LB", toUnit: "lb", confirmedAt: d("2026-08-01") },
-    { id: "m_sauce_2", accountId: A, canonicalIngredientId: "ci_sauce", conversionFactor: 5, fromUnit: "LB", toUnit: "each", confirmedAt: d("2026-08-10") },
-    { id: "m_b", accountId: B, canonicalIngredientId: "ci_b_onion", conversionFactor: 2, fromUnit: "LB", toUnit: "lb", confirmedAt: d("2026-08-01") },
+    { id: "m_sauce_1", accountId: A, canonicalIngredientId: "ci_sauce", vendorKey: "taught elsewhere", sku: "m_sauce_1", conversionFactor: 4, fromUnit: "LB", toUnit: "each", confirmedAt: d("2026-08-20") },
+    { id: "m_beef", accountId: A, canonicalIngredientId: "ci_beef", vendorKey: "taught elsewhere", sku: "m_beef", conversionFactor: 1, fromUnit: "LB", toUnit: "lb", confirmedAt: d("2026-08-01") },
+    { id: "m_sauce_2", accountId: A, canonicalIngredientId: "ci_sauce", vendorKey: "taught elsewhere", sku: "m_sauce_2", conversionFactor: 5, fromUnit: "LB", toUnit: "each", confirmedAt: d("2026-08-10") },
+    { id: "m_b", accountId: B, canonicalIngredientId: "ci_b_onion", vendorKey: "taught elsewhere", sku: "m_b", conversionFactor: 2, fromUnit: "LB", toUnit: "lb", confirmedAt: d("2026-08-01") },
   ]
 
   const aliases: Alias[] = [

@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { getAccountStoreRows } from "@/lib/account-stores"
 
 /**
@@ -175,6 +176,6 @@ async function listOwnedStoreIds(accountId: string): Promise<string[]> {
 export function renderStoreListForPrompt(stores: OwnerStoreRow[]): string {
   if (stores.length === 0) return "(no active stores)"
   return stores
-    .map((s) => `- ${s.name}${s.address ? ` — ${s.address}` : ""} [id: ${s.id}]`)
+    .map((s) => `- ${shortStoreName(s.name)}${s.address ? ` — ${s.address}` : ""} [id: ${s.id}]`)
     .join("\n")
 }

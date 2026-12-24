@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findMany: vi.fn(), findFirst: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
@@ -145,6 +146,14 @@ const caseOf10lb = (iso: string, price: number): PriceLine => ({
   invoice: { invoiceDate: day(iso) },
 })
 
+/** The same line as the loader reads it: from a checked Sysco invoice. */
+const readLine = (iso: string, price: number, invoice: Record<string, unknown> = {}) => ({
+  ...caseOf10lb(iso, price),
+  canonicalIngredientId: "ci_beef",
+  lineNumber: 1,
+  invoice: { invoiceDate: day(iso), vendorName: "Sysco", status: "MATCHED", reviewReasons: null, ...invoice },
+})
+
 describe("$ impact is Δ per recipe unit × recipe units bought", () => {
   it("prices a 10 lb case per ounce and counts its volume in ounces, not pounds", () => {
     const r = pricedReadingOf(caseOf10lb("2026-09-10", 20), "oz")!
@@ -194,10 +203,10 @@ const CANONICAL = {
 
 // $20 → $20 → $20 → $27.40 a case: +37% against the trailing median.
 const LINES = [
-  { ...caseOf10lb("2026-06-10", 20), canonicalIngredientId: "ci_beef" },
-  { ...caseOf10lb("2026-07-10", 20), canonicalIngredientId: "ci_beef" },
-  { ...caseOf10lb("2026-08-10", 20), canonicalIngredientId: "ci_beef" },
-  { ...caseOf10lb("2026-09-15", 27.4), canonicalIngredientId: "ci_beef" },
+  readLine("2026-06-10", 20),
+  readLine("2026-07-10", 20),
+  readLine("2026-08-10", 20),
+  readLine("2026-09-15", 27.4),
 ]
 
 const CATALOGUE_ROW = {
@@ -238,6 +247,43 @@ beforeEach(() => {
 
 const text = (c: unknown) => (typeof c === "string" ? c : (c as CellObject).v)
 
+describe("which lines may set a price move", () => {
+  it("asks only for invoices that may price an ingredient", async () => {
+    await loadPriceMoves({ accountId: ACCOUNT, asOf: TODAY })
+    const where = asMock(prisma.invoiceLineItem.findMany).mock.calls[0][0].where
+    expect(where.invoice.status).toEqual({ in: ["MATCHED", "APPROVED"] })
+  })
+
+  it("leaves out a line its own invoice flags as unpriceable", async () => {
+    asMock(prisma.invoiceLineItem.findMany).mockResolvedValue([
+      ...LINES.slice(0, 3),
+      readLine("2026-09-15", 200, {
+        reviewReasons: [{ kind: "line_math_mismatch", lineNumber: 1, message: "x" }],
+      }),
+    ])
+    const set = await loadPriceMoves({ accountId: ACCOUNT, asOf: TODAY })
+    expect(set.moves.get("ci_beef")?.move ?? 0).toBeCloseTo(0)
+  })
+
+  it("converts each line with its own vendor's link", async () => {
+    // Two vendors, two conversions, one true price per slice: no move at all.
+    asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([
+      {
+        ...CANONICAL,
+        recipeUnit: "slice",
+        skuMatches: [
+          { vendorKey: "boars head", sku: "644", conversionFactor: 1, fromUnit: "LB", toUnit: "LB" },
+          { vendorKey: "sysco", sku: "BEEF10", conversionFactor: 32, fromUnit: "LB", toUnit: "slice" },
+        ],
+      },
+    ])
+    const lb = (iso: string, price: number) => ({ ...readLine(iso, price), unit: "LB", packSize: null, unitSize: null, unitSizeUom: null })
+    asMock(prisma.invoiceLineItem.findMany).mockResolvedValue([lb("2026-07-10", 6.4), lb("2026-08-10", 6.4), lb("2026-09-15", 6.4)])
+    const set = await loadPriceMoves({ accountId: ACCOUNT, asOf: TODAY })
+    expect(set.moves.get("ci_beef")!.readings.at(-1)!.cost).toBeCloseTo(0.2)
+  })
+})
+
 describe("the same ingredient gets the same move on every page", () => {
   it("is +37% in the shared function", async () => {
     const set = await loadPriceMoves({ accountId: ACCOUNT, asOf: TODAY })
@@ -249,11 +295,11 @@ describe("the same ingredient gets the same move on every page", () => {
     const beef = d.movers.find((m) => m.id === "ci_beef")!
     expect(beef.move).toBeCloseTo(0.37)
     // One case bought in the last 30 days = 160 oz, $0.04625/oz dearer.
-    expect(beef.volume).toBeCloseTo(160)
+    expect(beef.bought).toBe("160 oz")
     expect(beef.costs).toBeCloseTo(7.4)
     const s = await getPriceSections(ACCOUNT)
     if (!hasData(s.movers)) throw new Error("movers did not load")
-    expect(text(s.movers.data.rows[0].cells.move)).toContain("37")
+    expect(s.movers.data.rows[0].pct).toBe("▲ 37%")
   })
 
   it("is ▲ 37% in the Ingredients list's move column", async () => {
@@ -278,7 +324,7 @@ describe("the same ingredient gets the same move on every page", () => {
     })
     const head = await s.head
     if (!hasData(head)) throw new Error("head did not load")
-    expect(head.data.cells[0].delta).toBe("▲ 37% vs 120-day median")
+    expect(head.data.cells[0].delta).toBe("▲ 37% against your usual price")
   })
 
   it("is ▲ 37% in COGS' What moved, from the same baseline and latest", async () => {

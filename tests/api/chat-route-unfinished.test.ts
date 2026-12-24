@@ -24,13 +24,16 @@ vi.mock("@/lib/chat/prisma-chat", () => ({
   chatPrisma: { conversation: { findUnique: vi.fn(async () => ({ title: "t" })) } },
 }))
 vi.mock("@/lib/chat/tools", () => ({ chatTools: {} }))
-vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [] }))
+vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => [], toolsInGroups: () => [], groupsNamedIn: () => [] }))
 vi.mock("@/lib/chat/tool-group-classifier", () => ({ classifyToolGroups: vi.fn(async () => null) }))
 vi.mock("@/lib/chat/data-as-of", () => ({
   asOfForTool: vi.fn(async () => null),
   maxAsOfForTools: vi.fn(async () => null),
   everyToolStamped: () => true,
 }))
+// The fast lane needs a business brief; with none, every turn takes the tool
+// loop these tests are about (see chat-route-fast.test.ts for the lane).
+vi.mock("@/lib/chat/brief", () => ({ getBusinessBrief: vi.fn(async () => { throw new Error("no brief in this test") }) }))
 vi.mock("@/lib/chat/present", () => ({ presentFor: () => null }))
 vi.mock("@/lib/chat/answer-cache", () => ({
   answerCacheKey: () => "k",
@@ -101,7 +104,7 @@ describe("POST /api/chat — unfinished turns", () => {
     await settle()
 
     expect(body).not.toContain("An error occurred.")
-    expect(body).toContain("This answer failed before it finished")
+    expect(body).toContain("The answer didn't come back. Ask again.")
     expect(res.headers.get("x-chat-turn-id")).toBeTruthy()
 
     const turn = (chatTurnCreate.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter } from "next/navigation"
 import { RowLine, Tag, useSurfaceHref } from "@/components/counter"
 import type { InboxCluster } from "@/lib/counter/adapters/ingredients"
@@ -116,20 +116,21 @@ export function InboxRow({
        *
        * The caps are sized against what this section actually gets: it sits in
        * the right half of a `.split`, 476px on a 1440 screen. A fixed 96px for
-       * a tag reading "7 ways" and 200px for the select left the name 79px,
+       * a tag reading "7 spellings" and 200px for the select left the name 79px,
        * which is visible but not readable. `auto` on the tag takes what the
        * words need, and 160px is enough select to read the current choice —
        * the dropdown opens at its own width, so no option becomes harder to
        * read for it.
        */
-      columns="minmax(0,1fr) auto minmax(0,160px) auto"
+      columns="var(--ig-match-cols, minmax(0,1fr) auto minmax(0,160px) auto)"
+      className="ig-match"
       name={cluster.name}
       sub={said ?? cluster.sub}
     >
       <Tag tone={cluster.tone}>
-        {cluster.agreement} {cluster.agreement === 1 ? "way" : "ways"}
+        {cluster.agreement} {cluster.agreement === 1 ? "spelling" : "spellings"}
       </Tag>
-      <span style={{ display: "inline-flex", gap: 7, alignItems: "center" }}>
+      <span className="ig-match__do" style={{ display: "inline-flex", gap: 7, alignItems: "center" }}>
         <select
           className="fld"
           value={choice}

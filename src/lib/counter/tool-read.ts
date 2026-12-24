@@ -1,3 +1,5 @@
+import { linksFromOutput } from "@/lib/chat/return"
+
 /**
  * One source an answer read, and the two pure helpers that build it.
  *
@@ -22,30 +24,48 @@ export interface ToolRead {
   params: string | null
   /** ISO stamp from the tool's own result, or null when it reports none. */
   asOf: string | null
+  /** The page that shows the same figures at the same store and dates. Desk address. */
+  page?: { label: string; href: string }
 }
 
+/** The page link the server put on a look-up's result, if it has one. */
+export function pageFromOutput(output: unknown): Pick<ToolRead, "page"> {
+  const page = linksFromOutput(output).find((l) => l.kind === "page")
+  return page ? { page: { label: page.label, href: page.href } } : {}
+}
+
+const dayWords = (iso: string): string => {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
+  return Number.isFinite(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : iso
+}
+
+/** The arguments an owner would recognise, in the order they read best. */
+const SAID = ["item", "itemQuery", "query", "vendor", "invoiceNumber", "orderId", "ingredient", "category", "platform"]
+
 /**
- * The tool's arguments as one short line.
- *
- * Deliberately lossy. This sits under an answer, not in a debugger: long
- * values are cut, objects and arrays are summarised rather than dumped, and
- * the whole line is capped. A Read row that wraps to four lines stops being
- * read at all.
+ * What the look-up was asked for, in words: "ground beef, Dec 1 to Dec 22,
+ * one store". Argument names, ids and switches are left out: an owner checks
+ * WHAT was read and for WHEN.
  */
 export function formatToolParams(args: unknown): string | null {
   if (!args || typeof args !== "object" || Array.isArray(args)) return null
+  const a = args as Record<string, unknown>
   const parts: string[] = []
-  for (const [k, v] of Object.entries(args as Record<string, unknown>)) {
-    if (v === null || v === undefined || v === "") continue
-    let shown: string
-    if (Array.isArray(v)) shown = `${v.length} item${v.length === 1 ? "" : "s"}`
-    else if (typeof v === "object") shown = "…"
-    else shown = String(v)
-    if (shown.length > 24) shown = `${shown.slice(0, 23)}…`
-    parts.push(`${k}=${shown}`)
-    if (parts.length === 4) break
+  for (const k of SAID) {
+    const v = a[k]
+    if (typeof v === "string" && v.trim()) parts.push(v.trim().length > 40 ? `${v.trim().slice(0, 39)}…` : v.trim())
   }
-  return parts.length > 0 ? parts.join(" · ") : null
+  const r = a.dateRange
+  if (r && typeof r === "object") {
+    const { from, to } = r as { from?: unknown; to?: unknown }
+    if (typeof from === "string" && typeof to === "string") {
+      parts.push(from === to ? dayWords(from) : `${dayWords(from)} to ${dayWords(to)}`)
+    }
+  }
+  if (Array.isArray(a.storeIds) && a.storeIds.length > 0) {
+    parts.push(a.storeIds.length === 1 ? "one store" : `${a.storeIds.length} stores`)
+  }
+  return parts.length > 0 ? parts.join(", ") : null
 }
 
 /** The `asOf` a tool attached to its own result, if it reported one. */

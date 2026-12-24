@@ -2,11 +2,14 @@ import { prisma } from "@/lib/prisma"
 import { sendEmail } from "@/lib/checks/email"
 import { withJobRun } from "@/lib/monitoring/job-run"
 import { loadPriceMoves, priceMoveWindows } from "@/lib/counter/price-move"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { moveInShownUnit } from "@/lib/counter/shown-unit"
 import type { EmailRun } from "@/lib/inventory/weekly-email"
 import { dashboardBaseUrl } from "@/lib/inventory/weekly-email-send"
 import {
   FULL_CARDS, PRICE_WATCH_JOB, pickPriceWatch, priceWatchEmail, type PriceWatchEmail, type WatchItem, type WatchSource,
 } from "@/lib/price-watch/email"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { researchListings } from "@/lib/price-watch/research"
 
 /**
@@ -21,6 +24,8 @@ import { researchListings } from "@/lib/price-watch/research"
  *    shown in full (at most `FULL_CARDS`), for the vendor and the name the
  *    vendor uses. Bounded by those ids and the price-move history window.
  *  - then one web look-up per full card, together (`researchListings`).
+ *  - `loadShownUnits`: ONE read of the count list, for the unit each price is
+ *    said in ("$1.79 a bottle"), the same one the Prices page uses.
  * No per-item query. Tenancy: every read takes `accountId`.
  */
 
@@ -41,7 +46,7 @@ export async function loadSources(accountId: string, ids: string[], asOf: Date):
   for (const l of lines) {
     const id = l.canonicalIngredientId
     if (id === null || out.has(id)) continue
-    out.set(id, { vendor: l.invoice.vendorName, product: l.productName })
+    out.set(id, { vendor: normalizeVendorName(l.invoice.vendorName), product: l.productName })
   }
   return out
 }
@@ -57,9 +62,9 @@ export function dateLabelOf(now: Date): string {
  * look-ups (a dry run that should cost nothing).
  */
 export async function buildPriceWatchEmail(accountId: string, now: Date, opts: { research?: boolean } = {}): Promise<PriceWatchEmail | null> {
-  const set = await loadPriceMoves({ accountId, asOf: now })
+  const [set, unitOf] = await Promise.all([loadPriceMoves({ accountId, asOf: now }), loadShownUnits(accountId)])
   if (set.moves.size === 0) return null
-  const watch = pickPriceWatch(set.moves.values())
+  const watch = pickPriceWatch([...set.moves.values()].map((m) => moveInShownUnit(m, unitOf(m))))
   const top = watch.up.slice(0, FULL_CARDS)
   const sources = await loadSources(accountId, top.map((m) => m.id), now)
   const withSource: WatchItem[] = top.map((m) => ({ ...m, source: sources.get(m.id) ?? null }))

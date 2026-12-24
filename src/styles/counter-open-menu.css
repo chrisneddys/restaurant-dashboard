@@ -1,0 +1,292 @@
+/* The open look, menu pages. See counter-open.css for the rules.
+ *
+ * First the area's own blocks (fr-, pu-, pm-, mi-, mn-, ig-, sc-), then, in
+ * one scoped group, the shared blocks as these pages need them. The scope is
+ * the page's own `data-perf-ready` mark, so no other page is touched. */
+
+/* ---- Pictures at the left of a row ---- */
+.fr-pic.mi-photo, .fr-pic--none { flex: none; width: 60px; aspect-ratio: 3 / 2; border-radius: 10px }
+.fr-pic--none { display: grid; place-items: center; background-color: var(--sunk); color: var(--ink-2); font-size: var(--t-mid); font-weight: 650 }
+.fr-name { display: flex; align-items: center; gap: 14px; min-width: 0 }
+.fr-name > :last-child { min-width: 0 }
+.fr-name a { color: inherit; text-decoration: none }
+.tbl .fr-pic { width: 45px; border-radius: 8px }
+.tbl .fr-name { font-weight: 600 }
+
+/* A row whose name is a link is pressed anywhere. */
+.cu-rows__t tr:has(.fr-name a) { position: relative; transition: transform var(--ct-dur-quick) var(--ct-ease) }
+.cu-rows__t tr:has(.fr-name a):active { transform: scale(var(--ct-press-row)) }
+.fr-name a::after { content: ""; position: absolute; inset: 0 }
+@media (hover:hover){ .cu-rows__t tr:has(.fr-name a):hover .fr-name a { text-decoration: underline; text-underline-offset: 3px } }
+
+/* ---- Photo rows: usage and prices ---- */
+.fr { container: fr / inline-size; display: grid; gap: 16px; justify-items: start }
+.fr__list { width: 100%; margin: 0; padding: 0; list-style: none; display: grid }
+.fr__list > li { border-bottom: 1px solid var(--line); animation: ct-entry var(--ct-dur-rise) var(--ct-ease) both; animation-delay: calc(var(--i, 0) * var(--ct-dur-step)) }
+.fr__list > li:last-child { border-bottom: 0 }
+.fr__row { display: grid; grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1.3fr) 128px; gap: 4px 20px; align-items: center; padding: 14px 0; color: inherit; text-decoration: none; transition: transform var(--ct-dur-quick) var(--ct-ease) }
+.fr__row .fr-pic { width: 78px; border-radius: 12px }
+a.fr__row:active { transform: scale(var(--ct-press-row)) }
+@media (hover:hover){ a.fr__row:hover .fr__nm b { text-decoration: underline; text-underline-offset: 3px } }
+.fr__nm, .fr__amt { display: grid; gap: 2px; min-width: 0 }
+.fr__nm b { font-size: 16px; font-weight: 650; line-height: 1.25 }
+.fr__nm small, .fr__amt small { font-size: var(--t-cap); color: var(--ink-2) }
+.fr__amt { text-align: right; font-variant-numeric: tabular-nums lining-nums }
+.fr__amt b { font-size: 19px; font-weight: 700; letter-spacing: -.02em }
+.fr__amt[data-tone="up"] b { color: var(--bad) }
+.fr__amt[data-tone="down"] b { color: var(--good) }
+@container fr (max-width: 620px) {
+  .fr__row { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 10px 14px }
+  .fr__row .fr-pic { width: 60px }
+  .fr__mid { grid-column: 1 / -1; grid-row: 2 }
+}
+/* Planned over bought, each pair to its own scale. */
+.pu-bars { display: grid; gap: 6px }
+.pu-bar { display: grid; grid-template-columns: 54px minmax(0, 1fr) 62px; gap: 10px; align-items: center; font-size: var(--t-cap); color: var(--ink-2) }
+.pu-bar__trk, .pm__trk { display: block; height: 10px; border-radius: 999px; background: var(--sunk); overflow: hidden }
+.pu-bar__trk i, .pm__trk i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--line-strong); transform-origin: left; animation: cu-grow-x calc(var(--ct-dur-rise) * 2) var(--ct-ease) both; animation-delay: calc(var(--i, 0) * var(--ct-dur-step)) }
+.pu-bar[data-kind="real"] .pu-bar__trk i { background: var(--ink) }
+.pu-bar__v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums lining-nums }
+.pu-bar[data-kind="real"] .pu-bar__v { color: var(--ink) }
+.pu-also { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; color: var(--ink-3) }
+.pu-also a { color: var(--ink); font-weight: 600; text-underline-offset: 3px }
+.ct-phone .pu-also { display: none }
+.pm { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 14px; align-items: center; font-variant-numeric: tabular-nums lining-nums }
+.pm__was small { display: block; color: var(--ink-3); font-size: inherit }
+.pm__was { color: var(--ink-2); white-space: nowrap }
+.pm__was b { color: var(--ink); font-weight: 650 }
+.pm__trk { background: none }
+.pm__trk i { background: var(--bad) }
+.pm__trk i[data-tone="down"] { background: var(--good) }
+
+/* ---- Filters: the tab look, not black buttons ---- */
+.mi-chips, .ig-chips, .qlegend { display: flex; flex-wrap: wrap; gap: 2px; width: fit-content; max-width: 100%; padding: 4px; border-radius: 24px; background: var(--sunk) }
+.mi-chip, .ig-chips button, .qlegend .qbtn { flex: none; min-height: 34px; padding: 6px 14px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: inherit; font-size: var(--t-cap); font-weight: 600; cursor: pointer; transition: background-color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
+:is(.mi-chip, .ig-chips button, .qlegend .qbtn)[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px var(--scrim) }
+:is(.mi-chip, .ig-chips button, .qlegend .qbtn):active { transform: scale(var(--ct-press)) }
+.ct-phone :is(.mi-chip, .ig-chips button, .qlegend .qbtn) { min-height: 40px }
+.ig-seg { padding: 4px; border: 0; border-radius: 999px; background: var(--sunk) }
+.ig-seg button { padding: 7px 15px; border-radius: 999px }
+.ig-seg__knob { top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border: 0; border-radius: 999px; box-shadow: 0 1px 3px var(--scrim) }
+
+/* ---- Photo tiles: the picture keeps its corners, the box goes ---- */
+.mn-tile__a, .ig-mv, .ig-pi__a, .mi-card { background: none; border: 0; border-radius: 0; overflow: visible; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+:is(.mn-tile__a, .ig-pi__a) .mi-photo, .ig-mv__ph .mi-photo, .mi-card .mi-photo { border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line) }
+.mn-tile__b, .ig-mv__b, .ig-pi__b { padding: 10px 2px 4px }
+:is(.mn-tile__a, .ig-mv, .ig-pi__a, .mi-card):active { transform: scale(var(--ct-press)) }
+.mn-board, .ig-pantry, .ig-movers { gap: 22px 18px }
+.ct-phone .mn-tile--wide .mn-tile__a { column-gap: 14px }
+.mn-tile__bar i, .ig-pi__u i[data-on="true"] { animation-name: cu-grow-x }
+.ig-chip { border-radius: 999px; padding: 3px 9px }
+.ig-pi__r { font-size: 12px }
+.mi-cards { gap: 20px 18px; padding: 18px 0 0 }
+.mi-card { padding: 0 }
+.mi-card b { font-size: var(--t-body); white-space: normal }
+.mi-card[aria-checked="true"] { box-shadow: none }
+.mi-card[aria-checked="true"] .mi-photo { outline: 3px solid var(--accent); outline-offset: 2px }
+.mi-hero { gap: 20px; margin: 0 }
+.mi-hero .mi-photo--full { border-radius: 20px }
+.ig-photo { border-radius: 16px }
+
+.mp-names { margin: 0; padding: 0; list-style: none; display: grid; font-weight: 600 }
+.mp-names > li { padding: 10px 0; border-bottom: 1px solid var(--line) }
+.mp-names > li:last-child { border-bottom: 0; font-weight: 400; color: var(--ink-2) }
+.mp-names > li:last-child:has(.fr-name) { font-weight: 600; color: var(--ink) }
+
+/* ---- Ingredients ---- */
+/* The sentence starts where the title does; the ring stands at the right. */
+.cu-card.ig-head { grid-template-columns: minmax(0, 1fr) auto; gap: 24px }
+.ig-head > .ig-ring { order: 2 }
+.ct-phone .cu-card.ig-head { grid-template-columns: minmax(0, 1fr); position: relative }
+.ct-phone .ig-head > .ig-ring { position: absolute; right: 0; bottom: 0; width: 72px; height: 72px }
+.ct-phone .ig-head .cu-statuses { padding-right: 84px }
+.ct-phone .cu-card.ig-detail { grid-template-columns: minmax(0, 1fr) }
+.ig-pair { gap: 40px 56px }
+.ig-facts > div { padding: 0; background: none }
+.ig-pr { padding: 13px 0; transition: transform var(--ct-dur-quick) var(--ct-ease) }
+.ig-pr:active { transform: scale(var(--ct-press-row)) }
+.ig-pr[aria-pressed="true"] { background: none }
+.ig-pr[aria-pressed="true"] .ig-pr__ph { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (hover:hover){ .ig-pr:hover { background: none } }
+.ig-pr .mi-photo { border-radius: 10px }
+.ct-phone .ig-pr__sp .ig-spark { max-width: 150px }
+.ig-pr__nm { font-size: 16px }
+.ig-more { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+.in-title .fr-pic { width: 132px; margin-bottom: 14px; border-radius: 16px }
+.in-cost { display: grid; gap: 12px; max-width: 460px }
+.in-cost .search { padding: 11px 14px; border-radius: var(--r-sm) }
+
+/* ---- New menu item ---- */
+.mi-tools { padding: 0 0 12px }
+.mi-need { padding: 14px 0 }
+.mi-empty { padding: 16px 0 }
+
+/* ---- Screens ---- */
+.sc { gap: 24px }
+.sc-pictures, .sc-tvs-tab { gap: 22px }
+.sc-board { gap: 44px }
+.sc-stores { gap: 30px }
+.sc-store__h { border-radius: 14px }
+.sc-store__h b, .sc-tray__h h2 { font-size: var(--t-lg); font-weight: 700; letter-spacing: -.02em }
+.sc-set { border-radius: 14px }
+.sc-sub, .sc-pic__n, .sc-slide__n { font-size: var(--t-cap) }
+.sc-tray { padding: 4px 0 0; background: none; border: 0; border-radius: 0 }
+.sc-add { border-radius: 16px }
+.sc-pic .sc-face, .sc-slide .sc-face { border-radius: 10px }
+.sc-pic { transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.sc-pic:active { transform: scale(var(--ct-press)) }
+.sc-tvrows { border: 0; border-radius: 0; background: none; overflow: visible }
+.sc-tvrow { padding: 14px 0; transition: transform var(--ct-dur-quick) var(--ct-ease) }
+.sc-tvrow:active { transform: scale(var(--ct-press-row)) }
+.sc-tvrow__name b { font-size: 16px }
+@media (hover:hover){ .sc-tvrow:hover { background: none } .sc-tvrow:hover b { text-decoration: underline; text-underline-offset: 3px } }
+.sc-dlg { border-radius: 26px }
+.sc-kv dt { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none }
+.sc-chip[aria-pressed="true"], .sc-spot[aria-pressed="true"] { background: var(--sunk); border-color: var(--ink); color: var(--ink); font-weight: 650 }
+.sc-spot, .sc-time, .sc-slide { border-radius: 14px }
+
+/* ---- The shared blocks, on these pages only ---- */
+:is(.screen, .mscroll):has([data-perf-ready*="/menu"], [data-perf-ready*="/product-mix"], [data-perf-ready*="/product-usage"], [data-perf-ready*="/recipes"], [data-perf-ready*="/ingredients"], [data-perf-ready*="/screens"]) {
+  /* Small figures: open columns parted by a hairline. */
+  & .strip { overflow: visible; gap: 18px 0 }
+  & .strip > div { padding: 2px 22px; background: none; box-shadow: none; border-right: 1px solid var(--line) }
+  & .strip > div:first-child { padding-left: 0 }
+  & .strip > div:last-child { border-right: 0 }
+  & :is(.strip, .mstrip) .v { font-size: 28px; font-weight: 700; letter-spacing: -.03em }
+
+  /* Everything starts on the title's x. */
+  & .cu-needs > summary, & .cu-needs__g { padding-inline: 0 }
+  & .ct-note--flush { padding: 14px 0 0 }
+  & .newrec { padding: 16px 0 0; border-bottom: 0 }
+  & .filters { padding: 0 0 12px; background: none; border-bottom: 0 }
+  & .sh-form { padding: 14px 0; background: none; border: 0 }
+  & .askmini { padding-right: 0 }
+  & .sec__head .k { margin-left: auto }
+  & .split { gap: 40px 56px }
+  & .pickersheet { background: none; border: 0; border-radius: 0 }
+  & .pickersheet .hd { padding: 0 0 12px; background: none }
+  & .pickrow { padding-inline: 0 }
+  & .cu-quad__in { gap: 30px 56px }
+  & .cu-quad .cu-status { justify-self: start }
+
+  /* A worklist row: the figure over its own words, then the way in. */
+  & .qitem { grid-template-columns: minmax(64px, auto) minmax(0, 1fr); gap: 18px; padding: 16px 0 }
+  & .qitem .lead { text-align: left; font-size: 22px }
+  & .qitem .lead em { display: block; font-size: var(--t-cap); font-weight: 500; letter-spacing: 0 }
+  & .qitem b { font-size: 16px; font-weight: 650 }
+  & .qitem p { font-size: var(--t-body); max-width: 62ch }
+
+  & .cu-fold > summary, & .cu-needs > summary { min-height: 44px; align-items: center }
+}
+/* Phone cards of a table: one tight block, and the words after a big figure on their own line. */
+.mscroll:has([data-perf-ready*="/menu"], [data-perf-ready*="/product-mix"], [data-perf-ready*="/product-usage"], [data-perf-ready*="/recipes"], [data-perf-ready*="/ingredients"], [data-perf-ready*="/screens"]) {
+  & .cu-rows__t td { padding: 0 }
+  & .cu-rows__t tr:last-child { border-bottom: 0 }
+  /* The photo stands beside both lines, whatever the name's length. */
+  & .cu-rows__t tr:has(.fr-name) { position: relative; min-height: 68px; padding-left: 74px; gap: 2px 12px; align-content: center }
+  & .cu-rows__t tr:has(.fr-name):not(:has(td[data-slot="detail"], td[data-slot="amount"])) { grid-template-areas: "title status" }
+  & .cu-rows__t .fr-name { display: block }
+  & .cu-rows__t .fr-pic { position: absolute; left: 0; top: 50%; margin-top: -20px }
+  & .pagehead > .phactions { justify-content: flex-start }
+  & .dr__step:not(:first-child) { border-radius: 0 999px 999px 0; border-right: 1px solid var(--line) }
+  & .strip > div:nth-child(odd) { padding-left: 0 }
+  & .strip > div:nth-child(even) { border-right: 0 }
+  & .cu-big__value > .cu-big__sub { display: block; margin: 8px 0 0; line-height: 1.35 }
+  & .sec__body { padding-top: 4px }
+}
+
+/* ==== Phone polish (owner, 2026-12-22) ====
+ * Fields are 16px so an iPhone does not zoom in, anything pressed is 44px,
+ * and every row fits the screen without a sideways scroll. */
+.mi-more { display: none }
+.ct-phone {
+  /* Filters wrap: a row cut off at the edge hid the last groups. */
+  & :is(.mi-chips, .ig-chips) { flex-wrap: wrap; border-radius: 24px; overflow: visible }
+  & .mi-search { flex: 1 1 100%; min-height: 44px; font-size: 16px; padding-inline: 14px; border-radius: var(--r-sm) }
+  & .ck-legend .ck-gl { justify-content: center }
+  & .mi-photo--thumb.mi-photo--none { font-size: 11px; text-align: center }
+  & :is(.mi-photo--line, .ig-pr__ph).mi-photo--none { font-size: 0 }
+  & .sh-form .btn { justify-content: center }
+  & .mi-need .who b { white-space: normal }
+
+  /* New menu item: the first few dishes to copy, the rest one press away. */
+  & .mi-cards[data-short="true"] > :nth-child(n + 9) { display: none }
+  & .mi-more { display: inline-flex; margin-top: 18px; min-height: 44px }
+
+  /* Every dish as a table: one short block a dish, the figures under it. */
+  & .mi-wrap { overflow: visible }
+  & .mi-tbl { display: block; min-width: 0 }
+  & .mi-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  & .mi-tbl tbody { display: grid }
+  & .mi-tbl tr { position: relative; display: grid; grid-template-columns: minmax(0, 56fr) minmax(0, 60fr) minmax(0, 61fr) minmax(0, 43fr) auto; gap: 10px 4px; padding: 14px 0; border-bottom: 1px solid var(--line) }
+  & .mi-tbl tr:last-child { border-bottom: 0 }
+  & .mi-tbl td { display: grid; align-content: start; padding: 0; border: 0; text-align: left; white-space: nowrap }
+  & .mi-tbl td[data-label]::before { content: attr(data-label); color: var(--ink-3); font-size: 12px }
+  & .mi-tbl td[data-cell="glyph"] { position: absolute; left: -5px; top: 8px; z-index: 1 }
+  & .mi-tbl td[data-cell="dish"] { grid-column: 1 / span 4; grid-row: 1; white-space: normal }
+  & .mi-tbl td[data-cell="keep"] { grid-column: 5; grid-row: 1; justify-items: end; align-content: center }
+  & .mi-tbl td.mi-empty { grid-column: 1 / -1; white-space: normal }
+  & .mi-tbl .mi-bar { display: none }
+
+  /* ---- Edit a recipe ---- */
+  & .rfields { grid-template-columns: minmax(0, 1fr); gap: 14px }
+  & .rfields .field2--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start }
+  & .rfields .inp { position: relative; padding: 0 }
+  & .rfields .inp :is(input, select, textarea) { min-height: 46px; padding: 11px 14px; border-radius: inherit; font-size: 16px }
+  & .rfields .inp--select select { padding-right: 34px }
+  & .rfields .inp--select::after { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none }
+
+  & .rowline--builder { --builder-cols: 96px minmax(0, 1fr) minmax(54px, auto) 44px; gap: 10px; padding: 14px 0 }
+  & .rowline--builder .nm { font-size: var(--t-body); font-weight: 600; line-height: 1.3 }
+  & .rowline--builder .nm > span:not(.mi-photo) { font-size: var(--t-cap); font-weight: 400; white-space: normal; line-height: 1.35 }
+  & .rowline--builder > .inp { min-width: 0; min-height: 46px; padding: 10px 12px; font-size: 16px; font-variant-numeric: tabular-nums }
+  & .rowline--builder select.unit { min-height: 46px; padding: 10px 28px 10px 14px; border-radius: var(--r-sm); font-size: 16px; color: var(--ink);
+    background: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%) right 17px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink-3) 50%) right 12px center / 5px 5px no-repeat, var(--surface) }
+  & .rowline--builder .ext { font-size: var(--t-body) }
+  & .rowline--builder .del { width: 44px; height: 44px; margin-right: -12px; font-size: 22px }
+
+  & .pickersheet .hd { padding: 4px 0 }
+  & .pickersheet .hd input { min-height: 46px; font-size: 16px }
+  & .pickrow { min-height: 64px }
+  & .pickrow .pickrow__nm { font-size: var(--t-body); font-weight: 600; color: var(--ink) }
+
+  /* ---- Match invoice lines: the name and what agrees, then the choice ---- */
+  & .ig-match { --ig-match-cols: minmax(0, 1fr) auto auto; gap: 10px; padding: 14px 0 }
+  & .ig-match > .nm { grid-column: 1 / span 2; font-size: var(--t-body); font-weight: 600; line-height: 1.3; overflow: visible }
+  & .ig-match > .nm > span { font-size: var(--t-cap); font-weight: 400; white-space: normal; line-height: 1.35 }
+  & .ig-match > .mtag { justify-self: end }
+  & .ig-match__do { display: contents !important }
+  & .ig-match .fld { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px }
+  & .ig-match select.fld:has(+ input) { grid-column: 1 / -1 }
+  & .ig-match .btn { min-height: 44px }
+
+  /* ---- Ingredients ---- */
+  /* The photo cards slide off the edge of the glass, not 16px short of it. */
+  /* The ring's own words were 7px at this size; "costed" is in the line beside it. */
+  & .ig-ring .ig-ring__sub { font-size: 17px; transform: translateY(4px) }
+  & .ig-ring__unit { display: none }
+  & .ig-line__axis { font-size: 20px }
+  & .ig-pr[aria-pressed="true"] .ig-pr__ph { outline-offset: -2px }
+  & .ig-seg button { min-height: 44px }
+  & .ig-more { display: inline-flex; align-items: center; min-height: 44px }
+  & .ig-detail__sub a { display: inline-block; padding: 12px 14px; margin: -12px -14px }
+  /* The bar takes its own line, so every bar starts and ends in the same place. */
+  & .ig-pair .cu-bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title value" "bar bar" "det det"; padding: 8px 0 }
+
+  & .qitem .do, & .sec__head .askmini, & .mn-plain a { position: relative }
+  & .qitem .do::after, & .sec__head .askmini::after, & .mn-plain a::after { content: ""; position: absolute; inset: -11px -8px }
+}
+/* A small line sits beside the money instead of on a third row. */
+@container ig-prices (max-width: 520px) {
+  .ct-phone .ig-pr__mo { grid-column: 2 }
+  .ct-phone .ig-pr__sp { grid-column: 3; grid-row: 2; width: 92px }
+}
+.mscroll:has([data-perf-ready*="/menu"], [data-perf-ready*="/product-mix"], [data-perf-ready*="/recipes"], [data-perf-ready*="/ingredients"], [data-perf-ready*="/screens"]) {
+  /* Two or three statuses: a second line, not one cut off at the edge. */
+  & .cu-statuses { flex-wrap: wrap; overflow: visible }
+  /* Figures side by side share a line, however long the words under them. */
+  & .mstrip > div, & .strip > div { align-content: start }
+  /* Two tiles a row: the left one starts on the title's x. */
+  & .cu-tile:nth-child(odd) { padding-left: 0; border-left: 0 }
+  & .ct-note__more > summary { min-height: 44px }
+}

@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { phoneHref } from "@/lib/phone-routes"
 import { MList, MStrip, Section, useCounterTransition } from "@/components/counter"
 import type { RecipesSections } from "@/lib/counter/adapters/recipes"
@@ -80,9 +80,9 @@ export function CounterPhoneRecipesClient({
           },
           {
             key: "toppings",
-            label: "Toppings",
+            label: "Add-ons",
             content: (
-              <Section bare title="Toppings and add-ons" data={sections.toppings} pending={pending}>
+              <Section bare title="Add-ons" data={sections.toppings} pending={pending}>
                 {(t) => <RecipesToppingsView t={t} />}
               </Section>
             ),
@@ -95,7 +95,7 @@ export function CounterPhoneRecipesClient({
                 <Section bare title="Needs confirming" data={sections.work} pending={pending}>
                   {(w) => (
                     <Link className="mbtn mbtn--primary" href={phoneHref(w.items[0]?.href ?? "/dashboard/recipes")}>
-                      {w.items[0] ? w.items[0].title : "The catalogue"}
+                      {w.items[0] ? w.items[0].title : "All recipes"}
                     </Link>
                   )}
                 </Section>

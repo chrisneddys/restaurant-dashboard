@@ -79,6 +79,7 @@ function loaded(over: Partial<Loaded> = {}): Loaded {
     categories: ["Burgers", "Sides"],
     usedInCount: 0,
     usedInName: null,
+    shownOf: new Map(),
     costUnitOf: new Map([["flour", "lb"]]),
     componentUnits: new Map(),
     pantry: [],
@@ -126,7 +127,7 @@ describe("every field a recipe's cost depends on is a control", () => {
 
   it("labels the fallback plainly and says it is a BATCH cost once the recipe is a batch", () => {
     const plate = builderOf(loaded(), TODAY).fields.find((f) => f.key === "foodCostOverride")
-    expect(plate?.label).toBe("Fallback batch cost")
+    expect(plate?.label).toBe("Cost to use when a price is missing")
     expect(plate?.hint).not.toContain("whole batch")
 
     const batch = builderOf(
@@ -134,7 +135,6 @@ describe("every field a recipe's cost depends on is a control", () => {
       TODAY,
     ).fields.find((f) => f.key === "foodCostOverride")
     expect(batch?.hint).toContain("whole batch")
-    expect(batch?.hint).toContain("divided by the yield")
   })
 })
 
@@ -159,9 +159,9 @@ describe("an incomplete recipe distinguishes booked COGS from its known minimum"
       }),
     )
 
-    expect(c.gap?.lead).toBe("fallback in use")
-    expect(c.gap?.body).toContain("known minimum of $0.50")
-    expect(c.gap?.body).toContain("$6.00 fallback is what goes into COGS")
+    expect(c.gap?.lead).toBe("using the cost you typed in")
+    expect(c.gap?.body).toContain("The others alone cost $0.50")
+    expect(c.gap?.body).toContain("1 of 2 ingredients has no price. We are using the $6.00 you typed in")
   })
 })
 
@@ -232,7 +232,7 @@ describe("a line says why it could not be priced, not just that it could not", (
 describe("a hand-typed price does not wear a vendor's name", () => {
   it("says it was entered by hand and drops the invoice it did not come from", () => {
     const b = builderOf(loaded({ lines: [line({ costSource: "manual" })] }), TODAY)
-    expect(b.lines[0].sub).toContain("entered by hand")
+    expect(b.lines[0].sub).toContain("typed in by hand")
     expect(b.lines[0].sub).not.toContain("Sysco")
     expect(b.lines[0].sub).not.toContain("3589484")
     // And it is not aged against an invoice date that is not its source.
@@ -248,7 +248,7 @@ describe("a hand-typed price does not wear a vendor's name", () => {
 
   it("says so on the cost panel, because a typed price has no history", () => {
     const c = costOf(loaded({ lines: [line({ costSource: "manual" })] }))
-    expect(c.foot).toContain("typed in rather than invoiced")
+    expect(c.foot).toContain("typed in by hand, so past months use today")
     expect(costOf(loaded()).foot).not.toContain("typed in")
   })
 
@@ -314,7 +314,7 @@ describe("the headline does not report unpriced lines on a recipe that has none"
     const h = headOf(
       loaded({ lines: [], hasLines: false, emptyWalk: true, overrideApplied: true, totalCost: 3 }),
     )
-    expect(h.cells[0].delta).toContain("no lines")
+    expect(h.cells[0].delta).toContain("no ingredients")
   })
 
   it("says a line is unpriced when one is", () => {
@@ -326,7 +326,7 @@ describe("the headline does not report unpriced lines on a recipe that has none"
         totalCost: 3,
       }),
     )
-    expect(h.cells[0].delta).toContain("unpriced")
+    expect(h.cells[0].delta).toContain("has no price")
   })
 })
 

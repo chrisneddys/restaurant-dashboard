@@ -55,7 +55,7 @@
           "vs": {
             "change": "▲ 760%",
             "tone": "flat",
-            "against": "vs the 30 days before ($62)"
+            "against": "against the 30 days before ($62)"
           }
         },
         "ring": {
@@ -307,15 +307,15 @@
         "mixTotal": "$529",
         "stores": [
           {
-            "key": "Chris N Eddy's Hollywood",
-            "title": "Chris N Eddy's Hollywood",
+            "key": "Hollywood",
+            "title": "Hollywood",
             "value": "$353",
             "amount": 352.8,
             "fill": 100
           },
           {
-            "key": "Chris N Eddy's Glendale",
-            "title": "Chris N Eddy's Glendale",
+            "key": "Glendale",
+            "title": "Glendale",
             "value": "$176",
             "amount": 176.4,
             "fill": 50
@@ -391,7 +391,7 @@
             "key": "odd",
             "tone": "bad",
             "what": "1 price looks wrong",
-            "why": "Fries: the same product came in under more than one pack size, so check its move before trusting it."
+            "why": "Fries: the same product came in more than one case size, so check it before trusting the change."
           }
         ]
       }
@@ -404,9 +404,10 @@
             "key": "ci_beef",
             "href": "/dashboard/ingredients/ci_beef",
             "cells": {
-              "item": "Ground Beef",
+              "item": "Ground beef",
+              "invoiceName": "ground beef",
               "vendors": "2",
-              "price": "$4.39 / lb",
+              "price": "$4.39 a lb",
               "move": {
                 "v": "▼ 5%",
                 "cls": "hot"
@@ -419,8 +420,9 @@
             "href": "/dashboard/ingredients/ci_fries",
             "cells": {
               "item": "Fries",
+              "invoiceName": "fries",
               "vendors": "1",
-              "price": "$42.00 / cs",
+              "price": "$1.40 a lb",
               "move": {
                 "v": "▲ 17%",
                 "cls": "hot"
@@ -432,10 +434,11 @@
             "key": "ci_cups",
             "href": "/dashboard/ingredients/ci_cups",
             "cells": {
-              "item": "16Oz Cup",
+              "item": "16oz cup",
+              "invoiceName": "16oz cup",
               "vendors": "1",
-              "price": "$0.08 / ea",
-              "move": "no prior",
+              "price": "$0.08 each",
+              "move": "no earlier price",
               "recipes": {
                 "v": "—",
                 "cls": "hot"
@@ -447,9 +450,10 @@
             "href": "/dashboard/ingredients/ci_lemon",
             "cells": {
               "item": "Lemon",
+              "invoiceName": "lemon",
               "vendors": "1",
-              "price": "$0.30 / ea",
-              "move": "no prior",
+              "price": "$0.30 each",
+              "move": "no earlier price",
               "recipes": {
                 "v": "—",
                 "cls": "hot"
@@ -457,7 +461,7 @@
             }
           }
         ],
-        "meta": "9 items · 4 by spend over Aug 1 – Aug 26"
+        "meta": "9 items · the 4 you spent most on over Aug 1 – Aug 26"
       }
     },
     "inbox": {
@@ -471,7 +475,7 @@
               "li_b"
             ],
             "name": "Can Liner 40X46 1.5Mil Blk Coreless",
-            "sub": "$210.00 · part 30819 · 2 spellings · 7 lines · Individual FoodService",
+            "sub": "$210.00 · item 30819 · 7 lines · Individual FoodService",
             "agreement": 2,
             "tone": "good"
           },
@@ -481,7 +485,7 @@
               "li_d"
             ],
             "name": "Fuel Surcharge",
-            "sub": "$45.00 · 1 spelling · 9 lines · Sysco",
+            "sub": "$45.00 · 9 lines · Sysco",
             "agreement": 1,
             "tone": "bad"
           },
@@ -491,7 +495,7 @@
               "li_c"
             ],
             "name": "Can Liner Clr",
-            "sub": "$40.00 · part 213232 · 1 spelling · 2 lines · Individual FoodService",
+            "sub": "$40.00 · item 213232 · 2 lines · Individual FoodService",
             "agreement": 1,
             "tone": "good"
           },
@@ -501,7 +505,7 @@
               "li_e"
             ],
             "name": "Pickle Chips",
-            "sub": "$12.50 · 1 spelling · 1 line · Restaurant Depot",
+            "sub": "$12.50 · 1 line · Restaurant Depot",
             "agreement": 1,
             "tone": "bad"
           }
@@ -509,7 +513,7 @@
         "candidates": [
           {
             "id": "ci_cups",
-            "name": "16Oz Cup"
+            "name": "16oz cup"
           },
           {
             "id": "ci_fries",
@@ -517,7 +521,7 @@
           },
           {
             "id": "ci_beef",
-            "name": "Ground Beef"
+            "name": "Ground beef"
           },
           {
             "id": "ci_lemon",
@@ -525,7 +529,7 @@
           }
         ],
         "meta": "4 products · 19 lines",
-        "note": "Grouped by the vendor's own part number where the line carries one, and by the first two words where it does not. Seven spellings of \"can liner\" are IFS part 30819 and collapse to one row; the eighth is part 213232, a clear liner rather than a black one, and stays its own row. Nothing here has been written: the auto-matcher runs in shadow mode and every proposal it has ever made — all ten — has already been decided by hand."
+        "note": "Pick what each one is. Nothing changes until you press Accept."
       }
     },
     "modifiers": {
@@ -539,7 +543,7 @@
               "sold": "120",
               "price": "$1.00",
               "maps": "Cheese Slice",
-              "state": "costed"
+              "state": "has a cost"
             }
           },
           {
@@ -549,7 +553,7 @@
               "sold": "80",
               "price": "$2.00",
               "maps": {
-                "v": "unmapped",
+                "v": "nothing yet",
                 "cls": "hot"
               },
               "state": {
@@ -565,7 +569,7 @@
               "sold": "60",
               "price": "free",
               "maps": {
-                "v": "unmapped",
+                "v": "nothing yet",
                 "cls": "hot"
               },
               "state": {
@@ -575,7 +579,7 @@
             }
           }
         ],
-        "meta": "3 modifiers over Aug 1 – Aug 26 · 1 mapped"
+        "meta": "3 add-ons sold over Aug 1 – Aug 26 · 1 with a recipe"
       }
     },
     "work": {
@@ -588,7 +592,7 @@
             "lead": "1",
             "unit": "items",
             "title": "Food bought, and in no recipe",
-            "body": "$30 of food sits against ingredients that appear in no recipe — Lemon lead it. Every plate cost shown is too low by some part of that. A further $401 across 1 items is packaging and cleaning, which belongs outside plate cost.",
+            "body": "You bought $30 of food that no recipe uses, most of it Lemon. So the cost of your dishes reads too low. Another $401 on 1 item is packaging and cleaning, which does not belong in a recipe.",
             "act": "See what it cost",
             "href": "/dashboard/cogs"
           },
@@ -597,8 +601,8 @@
             "tone": "warn",
             "lead": "4",
             "unit": "products",
-            "title": "Unmatched invoice lines",
-            "body": "19 lines worth $308 match nothing in the catalogue, and they are 4 products, not 5. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
+            "title": "Invoice lines not matched yet",
+            "body": "19 lines worth $308 match none of your ingredients. They are 4 products. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
             "act": "Where they came from",
             "href": "/dashboard/invoices"
           }
@@ -956,8 +960,8 @@
         "mixTotal": "$353",
         "stores": [
           {
-            "key": "Chris N Eddy's Hollywood",
-            "title": "Chris N Eddy's Hollywood",
+            "key": "Hollywood",
+            "title": "Hollywood",
             "value": "$353",
             "amount": 352.8,
             "fill": 100
@@ -1022,7 +1026,7 @@
             "key": "odd",
             "tone": "bad",
             "what": "1 price looks wrong",
-            "why": "Fries: the same product came in under more than one pack size, so check its move before trusting it."
+            "why": "Fries: the same product came in more than one case size, so check it before trusting the change."
           }
         ]
       }
@@ -1035,9 +1039,10 @@
             "key": "ci_beef",
             "href": "/dashboard/ingredients/ci_beef",
             "cells": {
-              "item": "Ground Beef",
+              "item": "Ground beef",
+              "invoiceName": "ground beef",
               "vendors": "2",
-              "price": "$4.39 / lb",
+              "price": "$4.50 a lb",
               "move": {
                 "v": "▼ 2%",
                 "cls": "hot"
@@ -1050,8 +1055,9 @@
             "href": "/dashboard/ingredients/ci_fries",
             "cells": {
               "item": "Fries",
+              "invoiceName": "fries",
               "vendors": "1",
-              "price": "$42.00 / cs",
+              "price": "$1.40 a lb",
               "move": {
                 "v": "▲ 17%",
                 "cls": "hot"
@@ -1063,10 +1069,11 @@
             "key": "ci_cups",
             "href": "/dashboard/ingredients/ci_cups",
             "cells": {
-              "item": "16Oz Cup",
+              "item": "16oz cup",
+              "invoiceName": "16oz cup",
               "vendors": "1",
-              "price": "$0.08 / ea",
-              "move": "no prior",
+              "price": "$0.08 each",
+              "move": "no earlier price",
               "recipes": {
                 "v": "—",
                 "cls": "hot"
@@ -1078,9 +1085,10 @@
             "href": "/dashboard/ingredients/ci_lemon",
             "cells": {
               "item": "Lemon",
+              "invoiceName": "lemon",
               "vendors": "1",
-              "price": "$0.30 / ea",
-              "move": "no prior",
+              "price": "$0.30 each",
+              "move": "no earlier price",
               "recipes": {
                 "v": "—",
                 "cls": "hot"
@@ -1088,7 +1096,7 @@
             }
           }
         ],
-        "meta": "9 items · 4 by spend over Aug 1 – Aug 26"
+        "meta": "9 items · the 4 you spent most on over Aug 1 – Aug 26"
       }
     },
     "inbox": {
@@ -1102,7 +1110,7 @@
               "li_b"
             ],
             "name": "Can Liner 40X46 1.5Mil Blk Coreless",
-            "sub": "$210.00 · part 30819 · 2 spellings · 7 lines · Individual FoodService",
+            "sub": "$210.00 · item 30819 · 7 lines · Individual FoodService",
             "agreement": 2,
             "tone": "good"
           },
@@ -1112,7 +1120,7 @@
               "li_d"
             ],
             "name": "Fuel Surcharge",
-            "sub": "$45.00 · 1 spelling · 9 lines · Sysco",
+            "sub": "$45.00 · 9 lines · Sysco",
             "agreement": 1,
             "tone": "bad"
           },
@@ -1122,7 +1130,7 @@
               "li_c"
             ],
             "name": "Can Liner Clr",
-            "sub": "$40.00 · part 213232 · 1 spelling · 2 lines · Individual FoodService",
+            "sub": "$40.00 · item 213232 · 2 lines · Individual FoodService",
             "agreement": 1,
             "tone": "good"
           },
@@ -1132,7 +1140,7 @@
               "li_e"
             ],
             "name": "Pickle Chips",
-            "sub": "$12.50 · 1 spelling · 1 line · Restaurant Depot",
+            "sub": "$12.50 · 1 line · Restaurant Depot",
             "agreement": 1,
             "tone": "bad"
           }
@@ -1140,7 +1148,7 @@
         "candidates": [
           {
             "id": "ci_cups",
-            "name": "16Oz Cup"
+            "name": "16oz cup"
           },
           {
             "id": "ci_fries",
@@ -1148,7 +1156,7 @@
           },
           {
             "id": "ci_beef",
-            "name": "Ground Beef"
+            "name": "Ground beef"
           },
           {
             "id": "ci_lemon",
@@ -1156,7 +1164,7 @@
           }
         ],
         "meta": "4 products · 19 lines",
-        "note": "Grouped by the vendor's own part number where the line carries one, and by the first two words where it does not. Seven spellings of \"can liner\" are IFS part 30819 and collapse to one row; the eighth is part 213232, a clear liner rather than a black one, and stays its own row. Nothing here has been written: the auto-matcher runs in shadow mode and every proposal it has ever made — all ten — has already been decided by hand."
+        "note": "Pick what each one is. Nothing changes until you press Accept."
       }
     },
     "modifiers": {
@@ -1170,7 +1178,7 @@
               "sold": "120",
               "price": "$1.00",
               "maps": "Cheese Slice",
-              "state": "costed"
+              "state": "has a cost"
             }
           },
           {
@@ -1180,7 +1188,7 @@
               "sold": "80",
               "price": "$2.00",
               "maps": {
-                "v": "unmapped",
+                "v": "nothing yet",
                 "cls": "hot"
               },
               "state": {
@@ -1196,7 +1204,7 @@
               "sold": "60",
               "price": "free",
               "maps": {
-                "v": "unmapped",
+                "v": "nothing yet",
                 "cls": "hot"
               },
               "state": {
@@ -1206,7 +1214,7 @@
             }
           }
         ],
-        "meta": "3 modifiers over Aug 1 – Aug 26 · 1 mapped"
+        "meta": "3 add-ons sold over Aug 1 – Aug 26 · 1 with a recipe"
       }
     },
     "work": {
@@ -1219,7 +1227,7 @@
             "lead": "1",
             "unit": "items",
             "title": "Food bought, and in no recipe",
-            "body": "$30 of food sits against ingredients that appear in no recipe — Lemon lead it. Every plate cost shown is too low by some part of that. A further $401 across 1 items is packaging and cleaning, which belongs outside plate cost.",
+            "body": "You bought $30 of food that no recipe uses, most of it Lemon. So the cost of your dishes reads too low. Another $401 on 1 item is packaging and cleaning, which does not belong in a recipe.",
             "act": "See what it cost",
             "href": "/dashboard/cogs"
           },
@@ -1228,8 +1236,8 @@
             "tone": "warn",
             "lead": "4",
             "unit": "products",
-            "title": "Unmatched invoice lines",
-            "body": "19 lines worth $308 match nothing in the catalogue, and they are 4 products, not 5. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
+            "title": "Invoice lines not matched yet",
+            "body": "19 lines worth $308 match none of your ingredients. They are 4 products. The largest is \"CAN LINER 40X46 1.5MIL BLK CORELESS\".",
             "act": "Where they came from",
             "href": "/dashboard/invoices"
           }

@@ -29,6 +29,12 @@
 const RECORD_ROUTES: readonly { readonly match: RegExp; readonly list: string }[] = [
   { match: /^\/dashboard\/orders\/[^/]+\/?$/, list: "/dashboard/orders" },
   { match: /^\/m\/orders\/[^/]+\/?$/, list: "/m/orders" },
+  { match: /^\/dashboard\/labor\/(write-ups|people)\/[^/]+\/?$/, list: "/dashboard/labor" },
+  { match: /^\/m\/labor\/(write-ups|people)\/[^/]+\/?$/, list: "/m/labor" },
+  { match: /^\/dashboard\/checks\/task\/?$/, list: "/dashboard/checks/history" },
+  { match: /^\/m\/checks\/task\/?$/, list: "/m/checks/history" },
+  { match: /^\/dashboard\/stores\/[^/]+\/day\/?$/, list: "/dashboard/stores" },
+  { match: /^\/m\/stores\/[^/]+\/day\/?$/, list: "/m/stores" },
 ]
 
 function recordRoute(pathname: string) {
@@ -76,6 +82,17 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/dashboard\/count(\/.*)?$/,
   /^\/m\/count(\/.*)?$/,
+  /*
+   * STORE CHECKS TODAY ON A PHONE. The page has its own seven days to tap, and
+   * read no range, so the bar's date chip beside them changed nothing.
+   */
+  /^\/m\/checks\/?$/,
+  /*
+   * Menu items reads the last 30 days unless told otherwise, so its page draws
+   * its own picker; the top bar's read "yesterday" beside it.
+   * Its New screen always looks back 30 days and reads no range.
+   */
+  /^\/m\/menu\/items(\/new)?\/?$/,
   /^\/m\/more\/?$/,
   /^\/m\/settings\/?$/,
   /*
@@ -92,6 +109,10 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
    */
   /^\/m\/stores(\/new)?\/?$/,
   /^\/m\/invoices\/[^/]+\/?$/,
+  // Write-ups look back 90 days, reviews and add-ons 30, whatever `?range=` says.
+  /^\/m\/labor\/write-ups\/?$/,
+  /^\/m\/analytics\/reviews\/?$/,
+  /^\/m\/menu\/add-ons\/?$/,
   // The list of past inventories is every one ever done: it reads no range either.
   /^\/m\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
   /^\/dashboard\/operations\/inventory\/counts(\/[^/]+)?\/?$/,
@@ -132,6 +153,22 @@ const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|item\/[^/]+|store\/[^/]+))?\/?$/
 
 export function hasStoreBar(pathname: string): boolean {
   return STORE_BAR_ROUTES.test(pathname)
+}
+
+/**
+ * Ask on the phone draws its own head (`AskHead`: the CNE AI mark, search
+ * past answers, new question — the approved "A · Thread" mock-ups, owner
+ * 2026-12-20), so the shell's top bar would be a second head above it. The
+ * question carries its scope in the URL, as it always has.
+ */
+const OWN_HEAD_ROUTES = /^\/m\/ask\/?$/
+
+/**
+ * Does this phone route draw its own head, so the shell leaves `.mtop` off?
+ * True wherever the store bar replaces it, and on Ask.
+ */
+export function ownsPhoneHead(pathname: string): boolean {
+  return hasStoreBar(pathname) || OWN_HEAD_ROUTES.test(pathname)
 }
 
 /**
@@ -212,6 +249,12 @@ const PHONE_TRAILS: readonly {
   { match: /^\/m\/invoices\/[^/]+\/?$/, href: "/m/invoices", label: "Invoices" },
   { match: /^\/m\/recipes\/[^/]+\/?$/, href: "/m/recipes", label: "Recipes" },
   { match: /^\/m\/ingredients\/(?!prices\/?$)[^/]+\/?$/, href: "/m/ingredients", label: "Ingredients" },
+  { match: /^\/m\/labor\/write-ups\/[^/]+\/?$/, href: "/m/labor/write-ups", label: "Write-ups" },
+  { match: /^\/m\/labor\/(write-ups|people\/[^/]+)\/?$/, href: "/m/labor", label: "Labor" },
+  { match: /^\/m\/checks\/task\/?$/, href: "/m/checks/history", label: "Check history" },
+  { match: /^\/m\/analytics\/reviews\/?$/, href: "/m/analytics", label: "Analytics" },
+  { match: /^\/m\/menu\/add-ons\/?$/, href: "/m/menu", label: "Menu" },
+  { match: /^\/m\/stores\/[^/]+\/day\/?$/, href: "/m/stores", label: "Stores" },
   { match: /^\/m\/menu\/catalog\/[^/]+\/?$/, href: "/m/menu/catalog", label: "Menu catalog" },
   {
     match: /^\/m\/operations\/inventory\/counts\/[^/]+\/?$/,

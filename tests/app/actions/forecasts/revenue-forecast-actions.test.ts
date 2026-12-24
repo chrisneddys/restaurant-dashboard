@@ -58,6 +58,7 @@ describe("getRevenueForecast", () => {
         generatedAt: null,
         openedAt: null,
         recentMape: null,
+        forecastStoreIds: [],
         days: [],
       },
     })

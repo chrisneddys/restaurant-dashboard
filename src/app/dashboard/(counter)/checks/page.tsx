@@ -13,7 +13,7 @@ export default async function Page() {
   // Photos and PINs are for owners only.
   if (!hasOwnerAccess(session.user.role)) redirect("/dashboard/forbidden")
 
-  const sections = getChecksTodaySectionPromises({ accountId: session.user.accountId })
+  const sections = getChecksTodaySectionPromises({ accountId: session.user.accountId, userId: session.user.id })
 
   return (
     <>

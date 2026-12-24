@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { MenuPhoto, PageHead, Section, SubNav, usePageChrome, useSurfaceHref } from "@/components/counter"
@@ -26,6 +26,9 @@ import type {
  */
 
 const ASK_SUGGESTIONS = ["Which items are selling with no recipe?", "What does a Double Slider cost to make?"]
+
+/** Dishes the phone shows beside "Blank" before "Show all"; the CSS hides from the 9th card. */
+const PHONE_CARDS = 7
 
 export function CounterMenuItemStartClient({
   sections,
@@ -100,7 +103,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
           </b>
           <span className="ck-meta">
             {selling.length === 0
-              ? "Every POS item that sold in the last 30 days has a recipe"
+              ? "Every dish that sold in the last 30 days has a recipe"
               : `${count(selling.length)} · last 30 days, all stores · biggest first`}
           </span>
         </div>
@@ -139,7 +142,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
           <div className="mi-needs">
             {data.empty.map((r) => (
               <div className="mi-need" key={r.id}>
-                <span className="ck-gl ck-gl--miss" role="img" aria-label="Not costed">
+                <span className="ck-gl ck-gl--miss" role="img" aria-label="No food cost">
                   ✕
                 </span>
                 <MenuPhoto frame={r.photo} alt={r.name} />
@@ -147,7 +150,7 @@ function Body({ data, focusPos }: { data: MenuItemStartData; focusPos: string | 
                   <b>{r.name}</b>
                   <span className="ck-mono">{r.category}</span>
                 </Link>
-                <span className="what">No lines and no typed-in cost</span>
+                <span className="what">Nothing in it and no cost typed in</span>
                 <span className="amt">{r.sold > 0 ? `${count(r.sold)} sold` : "—"}</span>
                 <Link className="btn btn--primary" href={surface(`/dashboard/recipes/${r.id}`)}>
                   Add lines
@@ -181,7 +184,7 @@ function SellingItem({
   const [linkTo, setLinkTo] = useState("")
   return (
     <div className="mi-need mi-need--start" aria-current={focused || undefined}>
-      <span className="ck-gl ck-gl--miss" role="img" aria-label="Selling, not costed">
+      <span className="ck-gl ck-gl--miss" role="img" aria-label="Selling, no recipe">
         ✕
       </span>
       <MenuPhoto frame={row.photo} alt={row.name} />
@@ -229,6 +232,7 @@ function NewDish({
   const [name, setName] = useState("")
   const [category, setCategory] = useState("")
   const [copyFrom, setCopyFrom] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
   const source = data.copy.find((d) => d.id === copyFrom) ?? null
 
   // The category a pick filled in, so arrowing past a dish does not leave its
@@ -295,11 +299,11 @@ function NewDish({
         </p>
       </form>
 
-      <div className="mi-cards" role="radiogroup" aria-label="Start from" onKeyDown={radioKeys}>
+      <div className="mi-cards" data-short={!showAll} role="radiogroup" aria-label="Start from" onKeyDown={radioKeys}>
         <button type="button" role="radio" aria-checked={copyFrom === null} tabIndex={copyFrom === null ? 0 : -1} className="mi-card" onClick={() => pick(null)}>
           <MenuPhoto frame={null} alt="Blank" className="mi-photo--fill" />
           <b>Blank</b>
-          <span className="ck-meta">No lines yet</span>
+          <span className="ck-meta">Nothing in it yet</span>
         </button>
         {data.copy.map((d) => (
           <button
@@ -320,6 +324,12 @@ function NewDish({
           </button>
         ))}
       </div>
+      {/* Phone only (counter-open-menu.css): the desk shows every dish. */}
+      {data.copy.length > PHONE_CARDS ? (
+        <button type="button" className="btn mi-more" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? "Show fewer" : `Show all ${data.copy.length}`}
+        </button>
+      ) : null}
     </section>
   )
 }

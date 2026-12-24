@@ -23,21 +23,21 @@ describe("buildItemPlain", () => {
   it("says what a plate keeps and where a deal and the commission eat it", () => {
     const p = buildItemPlain(input())
     expect(p.sentence).toBe(
-      "Sold 1,302. Each one keeps $3.69 after food, deals and app commission. It keeps $5.62 on In-house but only $0.78 on Uber Eats, because of the deal and the commission.",
+      "Sold 1,302. You keep $3.69 on each one after food, deals and app fees. It keeps $5.62 on In-house but only $0.78 on Uber Eats, because of the deal and the app fee.",
     )
     expect(p.bars.map((b) => [b.channel, b.value])).toEqual([
       ["In-house", "$5.62"],
       ["Uber Eats", "$0.78"],
-      ["Grubhub", "no rate on file"],
+      ["Grubhub", "app fee not known"],
     ])
-    expect(p.big.missing).toBe("1 channel not counted")
+    expect(p.big.missing).toBe("Grubhub not counted")
   })
 
   it("reads not costed, never $0, when no recipe costs it", () => {
     const p = buildItemPlain(input({ plateCost: null, mapped: false, recipeHref: null }))
     expect(p.big.value).toBeNull()
-    expect(p.bars.every((b) => b.value === "not costed" && b.share === 0)).toBe(true)
-    expect(p.statuses[0]).toEqual({ tone: "bad", text: "No recipe linked" })
+    expect(p.bars.every((b) => b.value === "no food cost" && b.share === 0)).toBe(true)
+    expect(p.statuses[0]).toEqual({ tone: "bad", text: "No recipe" })
     expect(p.recipe).toBeNull()
   })
 })

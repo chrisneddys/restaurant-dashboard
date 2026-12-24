@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { shortStoreName } from "@/lib/checks/names"
+import { stageWord } from "@/lib/counter/words"
 
 /**
  * The store switcher, where the design puts it: in the RAIL, directly under
@@ -42,8 +44,8 @@ import { useEffect, useRef } from "react"
  *      inside the relatively-positioned wrapper above, so it is pinned to the
  *      rail's own width and cannot leave the viewport. The prototype's `place()`
  *      is likewise only ever called on `.drpop`.
- *   4. The stage words are the prototype's — "Trading", "Warming up",
- *      "Pre-open" — and they ride in a `.mtag`, whose `good`/`warn` modifiers
+ *   4. The stage words are `stageWord`'s ("Open", "Just opened", "Not open
+ *      yet") and they ride in a `.mtag`, whose `good`/`warn` modifiers
  *      are the sheet's own. Note 58 still holds: the model has three stages and
  *      the pre-Counter interface could express two, so a reader looking at an
  *      empty Glendale could not tell "not trading yet" from "the sync failed".
@@ -59,16 +61,13 @@ export interface SwitchableStore {
  * `.mtag` has three tones in the ported sheet; a store uses two of them.
  *
  * EXPORTED because the phone has the same control in different chrome —
- * `MTop`'s store sheet — and a store that is "Warming up" in the rail must not
- * be something else in a sheet. One map, two surfaces. (`stageLabel` in
- * `store-cards.tsx` is the same vocabulary for the store CARDS, which take a
- * `StoreCard` rather than a `SwitchableStore`; the two shapes are different
- * and the words are deliberately identical.)
+ * `MTop`'s store sheet — and a store that is "Just opened" in the rail must not
+ * be something else in a sheet. One map, two surfaces.
  */
 export const STAGE_TAG: Record<SwitchableStore["stage"], { className: string; label: string }> = {
-  trading: { className: "mtag good", label: "Trading" },
-  warming_up: { className: "mtag", label: "Warming up" },
-  pre_open: { className: "mtag warn", label: "Pre-open" },
+  trading: { className: "mtag good", label: stageWord("ready") },
+  warming_up: { className: "mtag", label: stageWord("warming_up") },
+  pre_open: { className: "mtag warn", label: stageWord("pre_open") },
 }
 
 function Chevron() {
@@ -158,7 +157,7 @@ export function StoreSwitcher({
           {/* Keyed on the store: a change remounts the name, and the entry
               fade in counter-components.css (repairs) is the cross-fade (R4). */}
           <span className="nm" key={selected ? selected.id : "all"}>
-            {selected ? selected.name : "All stores"}
+            {selected ? shortStoreName(selected.name) : "All stores"}
           </span>
           <span className="mt">{meta}</span>
         </span>
@@ -188,7 +187,7 @@ export function StoreSwitcher({
               onClick={() => choose(store.id)}
             >
               <span>
-                <b>{store.name}</b>
+                <b>{shortStoreName(store.name)}</b>
               </span>
               <span className={tag.className}>{tag.label}</span>
             </button>

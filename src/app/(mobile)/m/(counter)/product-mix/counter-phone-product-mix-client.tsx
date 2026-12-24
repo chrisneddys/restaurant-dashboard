@@ -6,14 +6,16 @@ import { PHONE_MENU_TABS } from "@/lib/counter/nav"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { ProductMixSections } from "@/lib/counter/adapters/product-mix"
+import type { MixChannelSections } from "@/lib/counter/adapters/product-mix-channels"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import { PageTabs } from "@/components/counter/ui"
 import { MixPlainView } from "@/app/dashboard/(counter)/product-mix/mix-plain-ui"
+import { MixChannelsView } from "@/app/dashboard/(counter)/product-mix/mix-channels-ui"
 
 /**
  * Product mix, on a phone — `P.productmix.phone()`
  * (`docs/counter/counter-prototype.html:6295`): the title, a two-cell strip,
- * and units by item. That is the whole of it.
+ * units by item, and what each channel sold.
  *
  * The mix table and the margin bridge are both desk-only, which is where the
  * prototype stops. The bridge in particular should not come here: five lines
@@ -34,7 +36,7 @@ export function CounterPhoneProductMixClient({
   /** The query string as PLAIN TEXT — a `URLSearchParams` loses its prototype crossing the RSC boundary. */
   params: string
   today: Date
-  sections: SectionSources<ProductMixSections>
+  sections: SectionSources<ProductMixSections & MixChannelSections>
 }) {
   const params = useMemo(() => new URLSearchParams(paramsString), [paramsString])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
@@ -70,7 +72,7 @@ export function CounterPhoneProductMixClient({
           },
           {
             key: "units",
-            label: "Units",
+            label: "Sold",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -78,7 +80,7 @@ export function CounterPhoneProductMixClient({
                 </Section>
 
                 <Section
-                  title="Units by item"
+                  title="Sold, by item"
                   meta={() => windowLabel}
                   data={sections.units}
                   pending={pending}
@@ -86,6 +88,15 @@ export function CounterPhoneProductMixClient({
                   {(u) => <Chart {...u.phoneChart} />}
                 </Section>
               </>
+            ),
+          },
+          {
+            key: "channels",
+            label: "By channel",
+            content: (
+              <Section bare title="By channel" data={sections.channels} pending={pending}>
+                {(c) => <MixChannelsView c={c} />}
+              </Section>
             ),
           },
         ]}

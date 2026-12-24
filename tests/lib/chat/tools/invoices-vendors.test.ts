@@ -14,6 +14,9 @@
  */
 import { describe, it, expect, vi } from "vitest"
 
+// Only the pure functions are tested; the client would ask for a database.
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
 vi.mock("@/lib/chat/owner-scope", () => ({
   assertOwnerOwnsStores: vi.fn(async () => ["s1"]),
 }))

@@ -3,24 +3,22 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** The vendor detail's loading boundary — the four entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function VendorLoading() {
   return (
     <>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Spend" data={loading()}>
+      <Section bare title="Spend" data={loading()}>
         {() => null}
       </Section>
-      <div className="split">
-        <Section title="Invoices" data={loading()} pad={false}>
-          {() => null}
-        </Section>
-        <Section title="The basket" data={loading()} pad={false}>
-          {() => null}
-        </Section>
-      </div>
+      <Section title="Their invoices" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="Also sold by someone else" data={loading()}>
+        {() => null}
+      </Section>
     </>
   )
 }

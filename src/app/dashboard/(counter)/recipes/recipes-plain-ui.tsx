@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSurfaceHref } from "@/components/counter"
 import {
   Answer,
@@ -17,6 +17,7 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { RecipesPlain } from "@/lib/counter/adapters/recipes"
+import { FoodName } from "../ingredients/food-rows"
 
 /**
  * Recipes made plain, shared by the desk and the phone (mock
@@ -29,7 +30,16 @@ type Row = RecipesPlain["rows"][number]
 export function RecipesPlainView({ p, add }: { p: RecipesPlain; add?: ReactNode }) {
   const href = useSurfaceHref()
   const columns: RowsColumn<Row>[] = [
-    { key: "name", label: "Recipe", slot: "title", render: (r) => <Link href={href(r.href)}>{r.name}</Link> },
+    {
+      key: "name",
+      label: "Recipe",
+      slot: "title",
+      render: (r) => (
+        <FoodName name={r.name}>
+          <Link href={href(r.href)}>{r.name}</Link>
+        </FoodName>
+      ),
+    },
     { key: "detail", label: "Category", slot: "detail", render: (r) => r.detail },
     {
       key: "cost",
@@ -50,7 +60,7 @@ export function RecipesPlainView({ p, add }: { p: RecipesPlain; add?: ReactNode 
       </Card>
       {p.components > 0 ? (
         <Statuses>
-          <Status tone="good">{`${p.components} component ${p.components === 1 ? "recipe" : "recipes"}, used inside others`}</Status>
+          <Status tone="good">{`${p.components} ${p.components === 1 ? "recipe" : "recipes"} used inside others`}</Status>
         </Statuses>
       ) : null}
       <NeedsYou

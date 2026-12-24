@@ -6,7 +6,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Rail, type RailUser } from "./rail"
 import { PAGE_TITLE_ID } from "./page-head"
 import { Topbar } from "./topbar"
+import { AskPill } from "./ask-pill"
 import { MTabs } from "./m-tabs"
+import { useUnreadChats, type UnreadCount } from "@/lib/counter/unread-chats"
 import { PageChromeContext, type PageChrome } from "./page-chrome"
 import { CounterTransitionContext, type CounterTransition } from "./counter-transition"
 import { useKeepPlace } from "./use-keep-place"
@@ -117,6 +119,7 @@ export function AppShell({
   user,
   sync,
   needsYou,
+  unread,
   today,
   children,
 }: {
@@ -125,10 +128,13 @@ export function AppShell({
   sync?: { state: SyncState; at?: Date; now: Date }
   /** Open alerts, for the count on "Needs you" (R3). */
   needsYou?: number
+  /** Crew messages this owner has not opened, for the count on Store checks. */
+  unread?: UnreadCount
   today?: Date
   children: ReactNode
 }) {
   const pathname = usePathname()
+  const unreadChats = useUnreadChats(unread)
   useKeepPlace(false)
   const searchParams = useSearchParams()
   const revealKey = revealKeyFor(pathname, searchParams)
@@ -250,7 +256,7 @@ export function AppShell({
     // applied and half did not: measured at 390, the rail stayed a 212px
     // sidebar holding a row-flex nav whose store switcher had been hidden by
     // the sheet. Two breakpoints, one number, and the number is the sheet's.
-    <div className="ct-root grid h-dvh grid-cols-[212px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="ct-root grid h-dvh grid-cols-[256px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
       <a
         href="#ct-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-ct-sm focus:bg-ct-ink focus:px-3 focus:py-2 focus:text-ct-mid focus:text-ct-paper"
@@ -266,6 +272,7 @@ export function AppShell({
         onSelectStore={onSelectStore}
         user={user}
         needsYou={needsYou}
+        unreadChats={unread && unreadChats}
       />
 
       <div className="app">
@@ -307,6 +314,8 @@ export function AppShell({
           </div>
         </div>
 
+        {pathname === "/dashboard/ask" ? null : <AskPill />}
+
         {/*
          * Mounted here, but it PORTALS to `document.body` — see its own doc
          * comment for the measurements. Its position in this tree decides
@@ -323,7 +332,8 @@ export function AppShell({
           storeName={storeName}
           today={resolvedToday}
           stores={stores}
-          selectedStoreId={selectedStoreId}
+          leaf={page.leaf}
+          windowed={windowed}
           onSelectStore={onSelectStore}
           presetId={windowed ? presetId : undefined}
           onSelectPreset={windowed ? onSelectPreset : undefined}
@@ -343,7 +353,7 @@ export function AppShell({
        * width only (counter-components.css (repairs)), where it replaces the rail strip.
        */}
       <div className="ct-deskbar">
-        <MTabs />
+        <MTabs unread={unread} />
       </div>
     </div>
   )

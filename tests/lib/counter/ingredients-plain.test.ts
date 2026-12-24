@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { ingredientsPlainOf, weeklySeries, type IngredientsPlainInput, type SpendCell } from "@/lib/counter/ingredients-plain"
-import type { PriceMove, PricedReading } from "@/lib/counter/price-move"
+import type { PricedReading } from "@/lib/counter/price-move"
+import type { ShownMove } from "@/lib/counter/shown-unit"
 
 const DAY = new Date("2026-11-28T00:00:00.000Z")
 const ago = (n: number) => new Date(DAY.getTime() - n * 86_400_000)
 
 const reading = (daysAgo: number, cost: number): PricedReading => ({ at: ago(daysAgo), cost, qty: 10, key: "sku", shape: 1 })
 
-function move(over: Partial<PriceMove> & { id: string; name: string }): PriceMove {
+function move(over: Partial<ShownMove> & { id: string; name: string }): ShownMove {
   return {
     recipeUnit: "lb",
     recipes: 2,
@@ -17,6 +18,7 @@ function move(over: Partial<PriceMove> & { id: string; name: string }): PriceMov
     baseline: 1,
     move: 0,
     volume30: 100,
+    boughtText: "100 lb",
     impact30: 0,
     held: false,
     readings: [reading(70, 1), reading(30, 1), reading(0, 1)],
@@ -82,7 +84,7 @@ describe("ingredients made plain", () => {
   it("compares the last 30 days with the 30 before", () => {
     const p = ingredientsPlainOf(input())
     expect(p.big.value).toBe("$1,100")
-    expect(p.big.vs).toEqual({ change: "▲ 10%", tone: "flat", against: "vs the 30 days before ($1,000)" })
+    expect(p.big.vs).toEqual({ change: "▲ 10%", tone: "flat", against: "against the 30 days before ($1,000)" })
   })
 
   it("labels a missing comparison rather than printing one against $0", () => {

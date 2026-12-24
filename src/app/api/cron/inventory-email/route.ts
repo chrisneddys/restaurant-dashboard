@@ -8,6 +8,9 @@ import {
   buildWeeklyInventoryEmail, emailAccounts, loadEmailRuns, sendWeeklyInventoryEmail,
 } from "@/lib/inventory/weekly-email-send"
 
+/** Long enough for every store's week to be read and mailed. In the file, not `vercel.json`: a one-route entry there lost to the general 10 s one, and Monday's emails were cut off (#433). */
+export const maxDuration = 60
+
 /**
  * The weekly inventory email (owner, 2026-12-16/17): every Monday morning,
  * one email per account with each store's week that just ended.

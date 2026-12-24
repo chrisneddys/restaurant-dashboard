@@ -1,9 +1,12 @@
 import { Prisma } from "@/generated/prisma/client"
+import { loadShownUnits, type UnitOf } from "@/lib/counter/adapters/shown-units"
 import { z } from "zod"
 import { embed, toVectorLiteral } from "@/lib/chat/embeddings"
 import { resolveStoreIds, storeIdsSchema, ymd } from "./_shared"
 import type { ChatTool } from "./types"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
+import { idsCalled, itemNames, linePrice, PRICE_LINE_SELECT, PRICED_ITEM_SELECT, unitFor } from "./item-words"
+import { unitWord } from "@/lib/counter/bill-units"
 
 /**
  * Canonical-ingredient tools.
@@ -37,11 +40,23 @@ const pricesParams = z
   })
   .strict()
 
+/** Price and unit as the Ingredients page prints them: "$1.64 a bottle", never "$0.0033 a ml". */
+function shownCost(
+  c: { id: string; name: string; recipeUnit: string | null; defaultUnit: string; costPerRecipeUnit: number | null },
+  unitOf: UnitOf,
+): { unit: string; currentCost: number | null } {
+  if (!c.recipeUnit) return { unit: c.defaultUnit, currentCost: c.costPerRecipeUnit ?? null }
+  const shown = unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit })
+  return { unit: shown.one, currentCost: c.costPerRecipeUnit === null ? null : c.costPerRecipeUnit * shown.per }
+}
+
 type IngredientPriceRow = {
   ingredient: string
-  /** Recipe unit when set, else the ingredient's default unit. */
+  /** The vendor's own wording, when it differs. */
+  invoiceName?: string
+  /** The unit the app shows it in ("bottle", "lb"), else the ingredient's default unit. */
   unit: string
-  /** Dollars per recipe unit. Null when no cost has been derived yet. */
+  /** Dollars per `unit`. Null when no cost has been derived yet. */
   currentCost: number | null
   costSource: "manual" | "invoice" | null
   /** Most recent linked invoice's invoice-date in `YYYY-MM-DD`, null if no invoice has linked. */
@@ -60,22 +75,27 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
     // the assert ensures the caller can't probe foreign-store scoping.
     await resolveStoreIds(ctx, args.storeIds)
 
-    const canonicals = await ctx.prisma.canonicalIngredient.findMany({
-      where: {
-        accountId: ctx.accountId,
-        name: { contains: args.query, mode: "insensitive" },
-      },
-      select: {
-        id: true,
-        name: true,
-        defaultUnit: true,
-        recipeUnit: true,
-        costPerRecipeUnit: true,
-        costSource: true,
-      },
-      orderBy: { name: "asc" },
-      take: args.limit ?? 10,
-    })
+    const unitsP = loadShownUnits(ctx.accountId, ctx.prisma)
+    const read = (where: Prisma.CanonicalIngredientWhereInput) =>
+      ctx.prisma.canonicalIngredient.findMany({
+        where: { accountId: ctx.accountId, ...where },
+        select: {
+          id: true,
+          name: true,
+          defaultUnit: true,
+          recipeUnit: true,
+          costPerRecipeUnit: true,
+          costSource: true,
+        },
+        orderBy: { name: "asc" },
+        take: args.limit ?? 10,
+      })
+    let canonicals = await read({ name: { contains: args.query, mode: "insensitive" } })
+    if (canonicals.length === 0) {
+      // "Fries" is what the app calls it; the bill calls it "lamb potato fry".
+      const called = await idsCalled(ctx, (n) => n.includes(args.query.trim().toLowerCase()))
+      if (called.length > 0) canonicals = await read({ id: { in: called } })
+    }
 
     if (canonicals.length === 0) return []
 
@@ -85,6 +105,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
     // the same row the per-ingredient `findFirst` picked (Postgres DESC puts
     // a null date first, as Prisma's `desc` did).
     const ids = canonicals.map((c) => c.id)
+    const unitOf = await unitsP
     const lastLines = await ctx.prisma.$queryRaw<
       Array<{ canonicalIngredientId: string; vendorName: string; invoiceDate: Date | null }>
     >(Prisma.sql`
@@ -94,6 +115,7 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
         JOIN "Invoice" i ON i.id = li."invoiceId"
        WHERE li."canonicalIngredientId" IN (${Prisma.join(ids)})
          AND i."accountId" = ${ctx.accountId}
+         AND i.status <> 'REJECTED'
        ORDER BY li."canonicalIngredientId", i."invoiceDate" DESC
     `)
     const lastById = new Map(lastLines.map((l) => [l.canonicalIngredientId, l]))
@@ -102,10 +124,11 @@ export const getIngredientPrices: ChatTool<typeof pricesParams, IngredientPriceR
     for (const c of canonicals) {
       const lastLine = lastById.get(c.id)
       const source = c.costSource as IngredientPriceRow["costSource"]
+      const { name, invoiceName } = itemNames(c.name)
       results.push({
-        ingredient: c.name,
-        unit: c.recipeUnit ?? c.defaultUnit,
-        currentCost: c.costPerRecipeUnit ?? null,
+        ingredient: name,
+        ...(invoiceName ? { invoiceName } : {}),
+        ...shownCost(c, unitOf),
         costSource: source === "manual" || source === "invoice" ? source : null,
         lastInvoiceDate: lastLine?.invoiceDate ? ymd(lastLine.invoiceDate) : null,
         vendor: lastLine?.vendorName ?? null,
@@ -128,6 +151,7 @@ const searchParams = z
 type CanonicalIngredientSearchRow = {
   canonicalIngredientId: string
   name: string
+  invoiceName?: string
   category: string | null
   /** Cosine similarity 0..1 — higher is more relevant. */
   score: number
@@ -165,7 +189,7 @@ export const searchCanonicalIngredients: ChatTool<typeof searchParams, Canonical
 
     return rows.map((r) => ({
       canonicalIngredientId: r.canonicalIngredientId,
-      name: r.name,
+      ...itemNames(r.name),
       category: r.category,
       score: Number(r.score),
     }))
@@ -183,19 +207,33 @@ const byIdParams = z
 
 type IngredientPriceCheckRow = {
   vendor: string
+  /** As printed on the bill. */
   productName: string
-  unit: string | null
-  unitPrice: number
+  /** Dollars per the item's `unit`; null when the bill gives no size to convert by. */
+  unitPrice: number | null
+  /** What the bill itself charged, and per what. Only when it could not be converted. */
+  billed?: { price: number; per: string }
   invoiceDate: string | null
+}
+
+/** A bill line's price in the shown unit, or what the bill said when it cannot be converted. */
+function priceOnLine(
+  l: Parameters<typeof linePrice>[0],
+  c: Parameters<typeof linePrice>[1],
+  unit: Parameters<typeof linePrice>[2],
+): Pick<IngredientPriceCheckRow, "unitPrice" | "billed"> {
+  const unitPrice = linePrice(l, c, unit)
+  return unitPrice === null ? { unitPrice, billed: { price: l.unitPrice, per: unitWord(l.unit) || "each" } } : { unitPrice }
 }
 
 type IngredientPriceResult = {
   canonicalIngredientId: string
   name: string
+  invoiceName?: string
   category: string | null
   unit: string
   defaultUnit: string
-  /** Dollars per recipe unit. */
+  /** Dollars per `unit`. */
   currentCost: number | null
   costSource: "manual" | "invoice" | null
   costLocked: boolean
@@ -213,11 +251,9 @@ export const getIngredientPrice: ChatTool<typeof byIdParams, IngredientPriceResu
     const c = await ctx.prisma.canonicalIngredient.findFirst({
       where: { id: args.canonicalIngredientId, accountId: ctx.accountId },
       select: {
-        id: true,
-        name: true,
+        ...PRICED_ITEM_SELECT,
         category: true,
         defaultUnit: true,
-        recipeUnit: true,
         costPerRecipeUnit: true,
         costSource: true,
         costLocked: true,
@@ -229,34 +265,29 @@ export const getIngredientPrice: ChatTool<typeof byIdParams, IngredientPriceResu
     const recent = await ctx.prisma.invoiceLineItem.findMany({
       where: {
         canonicalIngredientId: c.id,
-        invoice: { accountId: ctx.accountId },
+        invoice: { accountId: ctx.accountId, status: { not: "REJECTED" } },
       },
       orderBy: { invoice: { invoiceDate: "desc" } },
       take: 3,
-      select: {
-        productName: true,
-        unit: true,
-        unitPrice: true,
-        invoice: { select: { vendorName: true, invoiceDate: true } },
-      },
+      select: PRICE_LINE_SELECT,
     })
+    const unitOf = await loadShownUnits(ctx.accountId, ctx.prisma)
+    const unit = unitFor(c, unitOf)
 
     const source = c.costSource as IngredientPriceResult["costSource"]
     return {
       canonicalIngredientId: c.id,
-      name: c.name,
+      ...itemNames(c.name),
       category: c.category,
-      unit: c.recipeUnit ?? c.defaultUnit,
+      ...shownCost(c, unitOf),
       defaultUnit: c.defaultUnit,
-      currentCost: c.costPerRecipeUnit ?? null,
       costSource: source === "manual" || source === "invoice" ? source : null,
       costLocked: c.costLocked,
       costUpdatedAt: c.costUpdatedAt ? ymd(c.costUpdatedAt) : null,
       recentInvoiceLines: recent.map((l) => ({
         vendor: l.invoice.vendorName,
         productName: l.productName,
-        unit: l.unit,
-        unitPrice: l.unitPrice,
+        ...priceOnLine(l, c, unit),
         invoiceDate: l.invoice.invoiceDate ? ymd(l.invoice.invoiceDate) : null,
       })),
     }
@@ -280,20 +311,21 @@ const historyParams = z
   })
   .strict()
 
-type IngredientPriceHistoryRow = {
+type IngredientPriceHistoryRow = IngredientPriceCheckRow & {
   invoiceDate: string
-  vendor: string
-  productName: string
-  unit: string | null
-  unitPrice: number
   extendedPrice: number
 }
 
 type IngredientPriceHistoryResult = {
   canonicalIngredientId: string
   name: string
+  invoiceName?: string
+  /** What every `unitPrice` here is per: "sleeve", "bottle". Null when the item has no unit yet. */
+  unit: string | null
   windowDays: number
   pointCount: number
+  /** Bills whose price could not be put in `unit`. They are in no low, high or chart. */
+  notConverted: number
   minUnitPrice: number | null
   maxUnitPrice: number | null
   /** Most recent invoice line in window — null when nothing matched. */
@@ -310,9 +342,10 @@ export const getIngredientPriceHistory: ChatTool<typeof historyParams, Ingredien
   async execute(args, ctx) {
     const c = await ctx.prisma.canonicalIngredient.findFirst({
       where: { id: args.canonicalIngredientId, accountId: ctx.accountId },
-      select: { id: true, name: true },
+      select: PRICED_ITEM_SELECT,
     })
     if (!c) return null
+    const unit = unitFor(c, await loadShownUnits(ctx.accountId, ctx.prisma))
 
     const days = args.days ?? 180
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -321,17 +354,12 @@ export const getIngredientPriceHistory: ChatTool<typeof historyParams, Ingredien
         canonicalIngredientId: c.id,
         invoice: {
           accountId: ctx.accountId,
+          status: { not: "REJECTED" },
           invoiceDate: { gte: since },
         },
       },
       orderBy: { invoice: { invoiceDate: "asc" } },
-      select: {
-        productName: true,
-        unit: true,
-        unitPrice: true,
-        extendedPrice: true,
-        invoice: { select: { vendorName: true, invoiceDate: true } },
-      },
+      select: PRICE_LINE_SELECT,
     })
 
     const rows: IngredientPriceHistoryRow[] = lines
@@ -340,17 +368,18 @@ export const getIngredientPriceHistory: ChatTool<typeof historyParams, Ingredien
         invoiceDate: ymd(l.invoice.invoiceDate as Date),
         vendor: l.invoice.vendorName,
         productName: l.productName,
-        unit: l.unit,
-        unitPrice: l.unitPrice,
+        ...priceOnLine(l, c, unit),
         extendedPrice: l.extendedPrice,
       }))
 
-    const prices = rows.map((r) => r.unitPrice).filter((p) => p > 0)
+    const prices = rows.map((r) => r.unitPrice).filter((p): p is number => p !== null && p > 0)
     return {
       canonicalIngredientId: c.id,
-      name: c.name,
+      ...itemNames(c.name),
+      unit: unit?.one ?? null,
       windowDays: days,
       pointCount: rows.length,
+      notConverted: rows.filter((r) => r.unitPrice === null).length,
       minUnitPrice: prices.length > 0 ? Math.min(...prices) : null,
       maxUnitPrice: prices.length > 0 ? Math.max(...prices) : null,
       latest: rows[rows.length - 1] ?? null,
@@ -385,7 +414,12 @@ type VendorPriceRow = {
 type CompareVendorPricesResult = {
   canonicalIngredientId: string
   name: string
+  invoiceName?: string
+  /** What every price here is per. Null when the item has no unit yet, so nothing can be compared. */
+  unit: string | null
   windowDays: number
+  /** Bills left out because their price could not be put in `unit`. */
+  notConverted: number
   vendors: VendorPriceRow[]
   /** Vendor with the lowest latestUnitPrice. Null when no data. */
   cheapestVendor: string | null
@@ -399,9 +433,10 @@ export const compareVendorPrices: ChatTool<typeof compareParams, CompareVendorPr
   async execute(args, ctx) {
     const c = await ctx.prisma.canonicalIngredient.findFirst({
       where: { id: args.canonicalIngredientId, accountId: ctx.accountId },
-      select: { id: true, name: true },
+      select: PRICED_ITEM_SELECT,
     })
     if (!c) return null
+    const unit = unitFor(c, await loadShownUnits(ctx.accountId, ctx.prisma))
 
     const days = args.days ?? 180
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -428,16 +463,12 @@ export const compareVendorPrices: ChatTool<typeof compareParams, CompareVendorPr
         ],
         invoice: {
           accountId: ctx.accountId,
+          status: { not: "REJECTED" },
           invoiceDate: { gte: since },
         },
       },
       orderBy: { invoice: { invoiceDate: "asc" } },
-      select: {
-        unitPrice: true,
-        sku: true,
-        canonicalIngredientId: true,
-        invoice: { select: { vendorName: true, invoiceDate: true } },
-      },
+      select: { ...PRICE_LINE_SELECT, canonicalIngredientId: true },
     })
 
     const lines = rawLines.filter(
@@ -455,20 +486,26 @@ export const compareVendorPrices: ChatTool<typeof compareParams, CompareVendorPr
       lineCount: number
     }
     const buckets = new Map<string, Bucket>()
+    let notConverted = 0
     for (const l of lines) {
       if (!l.invoice.invoiceDate || l.unitPrice <= 0) continue
+      const price = linePrice(l, c, unit)
+      if (price === null) {
+        notConverted += 1
+        continue
+      }
       const v = normalizeVendorName(l.invoice.vendorName)
       const cur = buckets.get(v) ?? {
         vendor: v,
         prices: [],
-        latestUnitPrice: l.unitPrice,
+        latestUnitPrice: price,
         latestDate: l.invoice.invoiceDate,
         lineCount: 0,
       }
-      cur.prices.push(l.unitPrice)
+      cur.prices.push(price)
       cur.lineCount += 1
       if (l.invoice.invoiceDate >= cur.latestDate) {
-        cur.latestUnitPrice = l.unitPrice
+        cur.latestUnitPrice = price
         cur.latestDate = l.invoice.invoiceDate
       }
       buckets.set(v, cur)
@@ -488,8 +525,10 @@ export const compareVendorPrices: ChatTool<typeof compareParams, CompareVendorPr
 
     return {
       canonicalIngredientId: c.id,
-      name: c.name,
+      ...itemNames(c.name),
+      unit: unit?.one ?? null,
       windowDays: days,
+      notConverted,
       vendors,
       cheapestVendor: vendors[0]?.vendor ?? null,
     }
@@ -554,6 +593,7 @@ const gapsParams = z.object({}).strict()
 type IngredientGapRow = {
   canonicalIngredientId: string
   name: string
+  invoiceName?: string
   category: string | null
   /** True when no IngredientSkuMatch exists for this canonical. */
   noSkuMatch: boolean
@@ -605,7 +645,7 @@ export const listIngredientGaps: ChatTool<typeof gapsParams, IngredientGapRow[]>
     const rows: IngredientGapRow[] = canonicals
       .map((c) => ({
         canonicalIngredientId: c.id,
-        name: c.name,
+        ...itemNames(c.name),
         category: c.category,
         noSkuMatch: c.skuMatches.length === 0,
         noRecentInvoiceLink: !recentLinked.has(c.id),

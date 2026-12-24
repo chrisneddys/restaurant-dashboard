@@ -64,13 +64,13 @@ const base = {
 const CASCADE = {
   start: { name: "Gross sales", sub: "1,024 orders", amount: 25_879 },
   cuts: [
-    { name: "Marketplace commissions", sub: "3 marketplaces", amount: 4_632 },
+    { name: "App fees", sub: "3 marketplaces", amount: 4_632 },
     { name: "Food", sub: "against a 29.0% target", amount: 8_120, over: true },
     { name: "Labor", sub: "clock-ins where Harri covers, the store file where it does not", amount: 6_540 },
-    { name: "Occupancy", sub: "rent, prorated across 7 days", amount: 2_100 },
-    { name: "Other operating", sub: "towels, cleaning and custom fixed lines", amount: 1_240 },
+    { name: "Rent", sub: "rent, prorated across 7 days", amount: 2_100 },
+    { name: "Cleaning, linen and other", sub: "towels, cleaning and custom fixed lines", amount: 1_240 },
   ],
-  end: { name: "Bottom line", sub: "12.5% of sales" },
+  end: { name: "Kept", sub: "12.5% of sales" },
 }
 
 
@@ -79,8 +79,8 @@ const PLAIN = plainFixture(WEEKS)
 const sections: PnlSections = {
   headline: ready({
     cells: [
-      { label: "Bottom line", value: "$3,247", delta: "12.5% of sales" },
-      { label: "Prime cost", value: "56.2%", delta: "▲ 1.4 pts vs prior", caption: "Ceiling 60.0%" },
+      { label: "Kept", value: "$3,247", delta: "12.5% of sales" },
+      { label: "Food and labor", value: "56.2%", delta: "▲ 1.4 pts vs prior", caption: "Ceiling 60.0%" },
       { label: "Food", value: "31.4%", caption: "Target 29.0%" },
       { label: "Labor", value: "24.8%", caption: "$6,540" },
       { label: "Gross sales", value: "$25,879", delta: "▲ 4.1% vs the prior period" },
@@ -88,8 +88,8 @@ const sections: PnlSections = {
     // The phone's own two, from the same statement — `/m/pnl` renders these
     // and this page does not. Present here because `PnlHeadline` is one shape.
     phoneCells: [
-      { label: "Bottom line", value: "$3,247", delta: "12.5% of sales" },
-      { label: "Prime cost", value: "56.2%", delta: "3.8 pts of room" },
+      { label: "Kept", value: "$3,247", delta: "12.5% of sales" },
+      { label: "Food and labor", value: "56.2%", delta: "3.8 pts of room" },
     ],
     reading: [
       { text: "You kept $3,247", strong: true },
@@ -116,14 +116,14 @@ const sections: PnlSections = {
     fixedInRange: "$3,340",
     lines: [
       { key: "gross", name: "Gross sales", sub: "1,024 orders", strong: true, amount: "$25,879", share: "100.0%", comparison: "$24,860", change: "▲ 4.1%", loud: false, worth: "+$1,019" },
-      { key: "commissions", name: "Marketplace commissions", sub: "what the marketplaces kept", amount: "−$4,632", share: "17.9%", comparison: "17.4%", change: "▲ 0.5 pts", loud: false, worth: "+$129", href: "/dashboard/analytics" },
-      { key: "net", name: "Net revenue", strong: true, amount: "$21,247", share: "82.1%", comparison: "82.6%", change: "▼ 0.5 pts", loud: false, worth: "−$129" },
+      { key: "commissions", name: "App fees", sub: "what the marketplaces kept", amount: "−$4,632", share: "17.9%", comparison: "17.4%", change: "▲ 0.5 pts", loud: false, worth: "+$129", href: "/dashboard/analytics" },
+      { key: "net", name: "Sales after app fees", strong: true, amount: "$21,247", share: "82.1%", comparison: "82.6%", change: "▼ 0.5 pts", loud: false, worth: "−$129" },
       { key: "food", name: "Food", sub: "target 29.0%", amount: "−$8,120", share: "31.4%", comparison: "30.1%", change: "▲ 1.3 pts", loud: true, worth: "+$336", href: "/dashboard/cogs" },
       { key: "labor", name: "Labor", sub: "clock-ins plus the store file", amount: "−$6,540", share: "25.3%", comparison: "24.9%", change: "▲ 0.4 pts", loud: false, worth: "+$104", href: "/dashboard/labor" },
-      { key: "prime", name: "Prime cost", sub: "ceiling 60.0%", strong: true, amount: "$14,660", share: "56.7%", comparison: "55.0%", change: "▲ 1.7 pts", loud: false, worth: "+$440" },
-      { key: "occupancy", name: "Occupancy", sub: "rent, prorated", amount: "−$2,100", share: "8.1%", comparison: "8.4%", change: "▼ 0.3 pts", loud: false, worth: "−$78", href: "/dashboard/stores" },
-      { key: "other", name: "Other operating", sub: "towels, cleaning and custom fixed lines", amount: "−$1,240", share: "4.8%", comparison: "4.6%", change: "▲ 0.2 pts", loud: false, worth: "+$52", href: "/dashboard/stores" },
-      { key: "bottom", name: "Bottom line", strong: true, amount: "$3,247", share: "12.5%", comparison: "13.6%", change: "▼ 1.1 pts", loud: false, worth: "−$285" },
+      { key: "prime", name: "Food and labor", sub: "ceiling 60.0%", strong: true, amount: "$14,660", share: "56.7%", comparison: "55.0%", change: "▲ 1.7 pts", loud: false, worth: "+$440" },
+      { key: "occupancy", name: "Rent", sub: "rent, prorated", amount: "−$2,100", share: "8.1%", comparison: "8.4%", change: "▼ 0.3 pts", loud: false, worth: "−$78", href: "/dashboard/stores" },
+      { key: "other", name: "Cleaning, linen and other", sub: "towels, cleaning and custom fixed lines", amount: "−$1,240", share: "4.8%", comparison: "4.6%", change: "▲ 0.2 pts", loud: false, worth: "+$52", href: "/dashboard/stores" },
+      { key: "bottom", name: "Kept", strong: true, amount: "$3,247", share: "12.5%", comparison: "13.6%", change: "▼ 1.1 pts", loud: false, worth: "−$285" },
     ],
   }),
   byStore: ready([
@@ -156,9 +156,8 @@ describe("Counter P&L", () => {
     expect(container.querySelector(".pagehead .sub")?.textContent).toBe(
       "All stores · Aug 24 · 1 day · vs the prior period",
     )
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i }).textContent).toBe(
-      "All stores/P&L",
-    )
+    // The sidebar says which page this is; a top-level page has no trail.
+    expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull()
   })
 
   it("leads with what was kept, says it is an upper bound when labor is missing, and how it moved", () => {
@@ -166,7 +165,7 @@ describe("Counter P&L", () => {
     // The shared BigNumber block (`@/components/counter/ui`).
     const big = container.querySelector(".cu-big__value")?.textContent
     expect(big).toBe("≤ $23,916" + "28.4% of sales")
-    expect(container.querySelector(".cu-big__label")?.textContent).toBe("Estimated profit")
+    expect(container.querySelector(".cu-big__label")?.textContent).toBe("Kept")
     expect(container.querySelector(".cu-missing")?.textContent).toBe("at most · 2 Glendale days of labor missing")
     expect(container.querySelector(".cu-big__vs")?.textContent).toContain("▲ +$4,413 vs Oct 19 – 25")
     // The running week is said as "so far", not as a finished week.
@@ -264,7 +263,7 @@ describe("Counter P&L", () => {
     const { container } = render(<CounterPnlClient {...base} sections={sections} />)
     const table = container.querySelectorAll("table.tbl")[0] as HTMLElement
     expect(Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent)).toEqual([
-      "Line", "This range", "% of sales", "the prior period", "Change", "Worth",
+      "Line", "This range", "% of sales", "the prior period", "Change", "Change in dollars",
     ])
     expect(table.querySelectorAll("tbody tr")).toHaveLength(9)
     const hot = table.querySelectorAll("td.hot")

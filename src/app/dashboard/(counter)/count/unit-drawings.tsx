@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 import type { MissingRow } from "@/lib/counter/inventory-home"
+import type { PackBreakdown } from "@/lib/counter/pack-breakdown"
 
 /**
  * Drawings for a unit people cannot picture (DESIGN.md "Pictures and motion
@@ -141,6 +142,40 @@ function BagDrawing({ at = 0 }: { at?: number }) {
             <svg aria-hidden="true" width="32" height="42" viewBox="0 0 32 42">{c.icon}</svg>
             <b>{c.what}</b>
             <span className="ih-draw__quiet">{c.each}</span>
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- lettuce and tomatoes
+
+const CASE_ICON = <><rect className="ih-bag__body" x="3" y="14" width="26" height="22" rx="2" /><rect className="ih-bag__cap" x="1" y="9" width="30" height="7" rx="2" /></>
+const PACK_ICONS: Record<PackBreakdown["kind"], ReactNode[]> = {
+  lettuce: [
+    CASE_ICON,
+    <><circle className="ih-pack__leaf" cx="16" cy="24" r="13" /><path className="ih-pack__vein" d="M16 37V20M16 30l-7-7M16 27l7-7" /></>,
+    <><path className="ih-pack__leaf" d="M16 6c9 6 12 14 9 21-2 5-6 7-9 10-3-3-7-5-9-10C4 20 7 12 16 6z" /><path className="ih-pack__vein" d="M16 37V14M16 28l-5-5M16 24l5-5" /></>,
+  ],
+  tomato: [
+    CASE_ICON,
+    <><circle className="ih-bag__sauce" cx="16" cy="25" r="12" /><path className="ih-pack__stem" d="M10 13l6 3 6-3-3 5h-6z" /></>,
+    <><circle className="ih-bag__sauce" cx="16" cy="24" r="12" /><circle className="ih-pack__seed" cx="11" cy="21" r="3" /><circle className="ih-pack__seed" cx="21" cy="21" r="3" /><circle className="ih-pack__seed" cx="16" cy="30" r="3" /></>,
+  ],
+}
+
+/** One case down to leaves or slices, drawn like the sauce bag, inside an opened item. */
+export function PackDrawing({ pack }: { pack: PackBreakdown }) {
+  return (
+    <div className="ih-draw ih-bag" data-drawing="pack" role="img" aria-label={pack.steps.map((s) => `${s.what}, ${s.each}`).join("; ")}>
+      {pack.steps.map((s, j) => (
+        <span key={s.what} className="ih-bag__step">
+          {j > 0 ? <span className="ih-bag__eq" aria-hidden="true">=</span> : null}
+          <span className="ih-bag__cell">
+            <svg aria-hidden="true" width="32" height="42" viewBox="0 0 32 42">{PACK_ICONS[pack.kind][j]}</svg>
+            <b>{s.what}</b>
+            <span className="ih-draw__quiet">{s.each}</span>
           </span>
         </span>
       ))}

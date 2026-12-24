@@ -42,7 +42,13 @@ type CellInput = {
    * `total` count its tasks; a row without them (crew submits always had
    * every task done) counts as complete.
    */
-  submission: { lateMinutes: number; done?: number; total?: number } | null
+  submission: {
+    lateMinutes: number
+    done?: number
+    total?: number
+    /** The app wrote it when the window ended; nobody pressed Submit. */
+    autoClosed?: boolean
+  } | null
   now: Date
   /**
    * When this check was set up for the store. A window that had already
@@ -74,6 +80,9 @@ export function cellStatus(input: CellInput): CellStatus {
   // Off for the day (Thanksgiving): nothing to do, practice or not.
   if (!input.submission && offOn(input.day, input.window)) return "off"
   if (windowPaused(input.day, input.window, input.pauses)) return "paused"
+  // A record the app wrote by itself does not outrank the owner saying the
+  // store was closed that day (#461); one the crew sent still does.
+  if (input.closed && input.submission?.autoClosed) return "closed"
   if (input.submission) {
     const { done, total, lateMinutes } = input.submission
     if (total !== undefined && done !== undefined && done < total) return done === 0 ? "missed" : "partial"

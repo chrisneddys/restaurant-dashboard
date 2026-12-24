@@ -16,7 +16,7 @@
 .pp-figs b{font-size:32px;font-weight:600;line-height:1;color:var(--ink)}
 .pp-figs span{font-size:var(--t-cap);color:var(--ink-2)}
 .pp-note{margin:0;padding:10px 14px;border-radius:var(--r);background:var(--signal-wash);border:1px solid var(--signal-line);font-size:var(--t-body);color:var(--ink-2)}
-.pp-meta{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.06em;color:var(--ink-3)}
+.pp-meta{font-size:var(--t-cap);color:var(--ink-3)}
 
 .pp-needs{border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .pp-needs > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 16px;font-weight:600;font-size:var(--t-body)}
@@ -33,7 +33,7 @@
 .pp-panel .inp:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
 .pp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
 .pp-choice{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
-.pp-choice legend{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-bottom:5px;padding:0}
+.pp-choice legend{font-size:var(--t-cap);color:var(--ink-3);margin-bottom:5px;padding:0}
 .pp-choice label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--r);cursor:pointer;background:var(--surface)}
 .pp-choice label:has(input:checked){border-color:var(--accent);background:var(--accent-wash)}
 .pp-choice input{accent-color:var(--accent);margin:3px 0 0}
@@ -48,9 +48,9 @@
 .pp-flash__act{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--accent);cursor:pointer}
 .pp-flash__x{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:12px;padding:4px}
 .pp-linkbox{display:flex;gap:6px;flex:1 1 100%;min-width:0}
-.pp-linkbox input{flex:1;min-width:0;font-family:var(--mono);font-size:var(--t-cap);padding:7px 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
+.pp-linkbox input{flex:1;min-width:0;font-size:var(--t-cap);padding:7px 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
 
-.pp-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.pp-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .pp-tabs button{border:0;background:none;padding:8px 12px;font:inherit;font-size:var(--t-body);font-weight:500;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap;display:flex;gap:6px;align-items:baseline}
 .pp-tabs button span{color:var(--ink-3);font-size:var(--t-cap)}
 .pp-tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
@@ -115,17 +115,25 @@
 /* ── Sign-up (the login page's parts, plus these) ─────────────────────── */
 .su-locked{background:var(--sunk)}
 .su-locked input{color:var(--ink-2)}
-.su-lock{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.su-lock{font-size:var(--t-cap);color:var(--ink-3)}
 .su-meter{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
 .su-meter i{height:3px;border-radius:3px;background:var(--line);transition:background-color .2s var(--ease)}
 .su-meter[data-strength="1"] i:nth-child(-n+1){background:var(--warn)}
 .su-meter[data-strength="2"] i:nth-child(-n+2){background:var(--signal)}
 .su-meter[data-strength="3"] i:nth-child(-n+3){background:var(--good)}
 .su-meter[data-strength="4"] i{background:var(--good)}
-.su-meter__word{font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.su-meter__word{font-size:var(--t-cap);color:var(--ink-3)}
 .login--sign a.login__go{display:flex;text-decoration:none}
 .su-phead{display:grid;gap:4px}
 .su-phead h1{margin:0;font-family:var(--display);font-size:var(--t-xl);font-weight:700;letter-spacing:-.02em;line-height:1.15}
 .su-phead p{margin:0;font-size:var(--t-body);color:var(--ink-2);line-height:1.45}
 .plogin--sign a.mbtn{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.su-meter i,.pp-chev{transition:none}}
+
+/* ── Sign in on a phone: words you can read, room between the fields ──── */
+.plogin--sign .login__op{font-size:11px}
+.plogin--sign .login__fields{display:grid;gap:14px}
+.plogin--sign .login__fields .inp{min-height:48px}
+.plogin--sign .login__fields .inp input{min-height:44px}
+.plogin--sign .login__fields .reveal{min-width:52px;min-height:44px;font-family:inherit;font-size:var(--t-body);font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-2)}
+.plogin--sign .login__go{min-height:48px}

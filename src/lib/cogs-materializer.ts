@@ -7,6 +7,8 @@ import {
   computeRecipeCost,
   type RecipeCostLine,
   type RecipeCostResult,
+  RecipeCycleError,
+  RecipeNotFoundError,
 } from "@/lib/recipe-cost"
 import {
   CONTAINER_GROUP_CANONICALS,
@@ -348,7 +350,14 @@ async function recomputeDailyCogsForDay(input: {
     // Scope ingredient lookups to this store first so per-store COGS reflects
     // this store's actual vendor purchases. Falls back to cross-store latest
     // when this store hasn't bought the ingredient itself.
-    const p = computeRecipeCost(recipeId, date, { storeId }).catch(() => null)
+    //
+    // Only a recipe that cannot be costed (it contains itself, or is gone) is
+    // "no cost". Anything else is a failed read: it has to fail the day so the
+    // day is run again, not book the plate at $0 over a good row.
+    const p = computeRecipeCost(recipeId, date, { storeId }).catch((e: unknown) => {
+      if (e instanceof RecipeCycleError || e instanceof RecipeNotFoundError) return null
+      throw e
+    })
     recipeCostCache.set(recipeId, p)
     return p
   }

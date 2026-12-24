@@ -13,10 +13,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findFirst: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
     recipeIngredient: { findMany: vi.fn() },
-    stockCountLine: { count: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
@@ -41,7 +41,12 @@ vi.mock("@/lib/counter/price-move", async (orig) => {
           volume30: 120,
           impact30: -26.4,
           held: false,
-          readings: [],
+          readings: [
+            ["2026-07-06", "Premier Meats", 4.61],
+            ["2026-07-14", "Premier Meats & Crystal Bay", 4.55],
+            ["2026-07-15", "Sysco Los Angeles, Inc.", 4.3],
+            ["2026-08-20", "Premier Meats", 4.39],
+          ].map(([d, vendor, cost]) => ({ at: new Date(`${d}T00:00:00Z`), cost, qty: 40, key: "k", shape: 1, vendor })),
           packVaries: false,
         },
       ],
@@ -62,7 +67,7 @@ import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { getIngredientName, getIngredientSectionPromises } from "@/lib/counter/adapters/ingredient"
 import { awaitSections } from "@/lib/counter/adapters/types"
-import { bumpClosedGeneration, bumpDays, bumpInventoryGeneration } from "@/lib/cache/closed-range"
+import { bumpClosedGeneration, bumpDays } from "@/lib/cache/closed-range"
 import { jsonRedis } from "../../../helpers/ingredient-recipe-redis"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -90,12 +95,6 @@ const SKU_LINES = [
   { vendor: "Sysco Los Angeles, Inc.", sku: "9921847", product: "BEEF GROUND 75/25", n: 5, pack: 1, unit_size: 40, uom: "LB", last_px: 4.2, line_unit: "CS", last_seen: new Date("2025-06-02T00:00:00Z") },
   { vendor: "Premier Meats", sku: "0014046-01", product: "GROUND BEEF 73/27", n: 4, pack: 6, unit_size: 10, uom: "LB", last_px: 4.6, line_unit: "CS", last_seen: new Date("2026-08-24T00:00:00Z") },
   { vendor: "Restaurant Depot", sku: null, product: "HALAL GROUND BEEF", n: 2, pack: null, unit_size: null, uom: null, last_px: null, line_unit: "LB", last_seen: null },
-]
-const WEEKLY = [
-  { wk: new Date("2026-07-06T00:00:00Z"), vendor: "Premier Meats", px: 4.61 },
-  { wk: new Date("2026-07-13T00:00:00Z"), vendor: "Premier Meats & Crystal Bay", px: 4.55 },
-  { wk: new Date("2026-07-13T00:00:00Z"), vendor: "Sysco Los Angeles, Inc.", px: 4.3 },
-  { wk: new Date("2026-08-17T00:00:00Z"), vendor: "Premier Meats", px: 4.39 },
 ]
 const DELIVERIES = [
   { id: "li_3", d: new Date("2026-08-24T00:00:00Z"), vendor: "Premier Meats", qty: 2, unit: "CS", ext: 352.8 },
@@ -134,7 +133,6 @@ const sqlOf = (c: unknown[]) => (c[0] as TemplateStringsArray).join("?")
 
 function answerRaw(strings: TemplateStringsArray) {
   const sql = strings.join("?")
-  if (sql.includes("PERCENTILE_CONT")) return Promise.resolve(WEEKLY)
   if (sql.includes("AS mine")) return Promise.resolve([{ mine: 1234.56, all: 50321.1 }])
   if (sql.includes("AS ext")) return Promise.resolve(DELIVERIES)
   if (sql.includes('"OtterItemMapping"')) return Promise.resolve(SOLD)
@@ -149,9 +147,6 @@ function arrange() {
   )
   asMock(prisma.ingredientSkuMatch.findMany).mockResolvedValue(MATCHES)
   asMock(prisma.recipeIngredient.findMany).mockResolvedValue(USES)
-  asMock(prisma.stockCountLine.count).mockImplementation(async (args: { where: { canonicalIngredientId?: string } }) =>
-    args.where.canonicalIngredientId ? 2 : 11,
-  )
   asMock(getScopedStores).mockImplementation(async (_a: string, storeId: string | null) =>
     storeId === null ? [{ id: "store_b" }, { id: "store_a" }] : [{ id: storeId }],
   )
@@ -178,7 +173,6 @@ const queriesRun = () =>
   asMock(prisma.canonicalIngredient.findFirst).mock.calls.length +
   asMock(prisma.ingredientSkuMatch.findMany).mock.calls.length +
   asMock(prisma.recipeIngredient.findMany).mock.calls.length +
-  asMock(prisma.stockCountLine.count).mock.calls.length +
   asMock(batchRecipeCosts).mock.calls.length
 
 beforeEach(() => {
@@ -232,29 +226,28 @@ describe("ingredient detail · saved reads", () => {
     redisState.client = redis
     await render(null)
     const keys = redis.saved()
-    // row, catalog, figures, sold, count lines
+    // row, catalog, figures, sold, count layers (the unit shown)
     expect(keys).toHaveLength(5)
     for (const k of keys) expect(k).toContain("acct_ours")
-    const figures = keys.find((k) => k.includes("ingredient-figures:v1"))!
+    const figures = keys.find((k) => k.includes("ingredient-figures:v3"))!
     expect(figures).toContain("s=all")
     expect(figures).toContain(new Date(Date.UTC(2026, 7, 1)).toISOString())
     const sold = keys.find((k) => k.includes("ingredient-sold:v1"))!
     expect(sold).toContain("s=[store_a,store_b]")
 
     await render("store_a")
-    // A store's figures and sold volume are their own; the row, catalog and
-    // count lines are account-wide and shared.
+    // A store's figures and sold volume are their own; the row and catalog
+    // are account-wide and shared.
     expect(redis.saved()).toHaveLength(7)
     expect(redis.saved().filter((k) => k.includes("ingredient-sold:v1") && k.includes("s=[store_a]"))).toHaveLength(1)
   })
 
-  it("a write the hook sees (the cost panel's update) loads everything but the count lines again", async () => {
+  it("a write the hook sees (the cost panel's update) loads everything again", async () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
     const findFirst = asMock(prisma.canonicalIngredient.findFirst).mock.calls.length
     const batch = asMock(batchRecipeCosts).mock.calls.length
-    const counts = asMock(prisma.stockCountLine.count).mock.calls.length
 
     // The owner corrects the cost: `canonicalIngredient.update` bumps the generation.
     asMock(prisma.canonicalIngredient.findFirst).mockResolvedValue({ ...INGREDIENT, costPerRecipeUnit: 4.1, costSource: "manual", costLocked: true })
@@ -264,12 +257,10 @@ describe("ingredient detail · saved reads", () => {
     expect(asMock(batchRecipeCosts).mock.calls.length).toBe(batch + 1)
     // The edit is on the page at once.
     expect(after.sections.cost.data.costNow).toBe(4.1)
-    expect(after.sections.cost.data.meta).toBe("locked")
-    // The inventory version reads the generation too, so the count lines reload as well.
-    expect(asMock(prisma.stockCountLine.count).mock.calls.length).toBe(counts + 2)
+    expect(after.sections.cost.data.meta).toBe("Locked")
   })
 
-  it("a sync's day inside the range reloads the sold volume (and the count lines, whose version reads recent days); nothing else", async () => {
+  it("a sync's day inside the range reloads the sold volume and nothing else", async () => {
     const redis = jsonRedis()
     redisState.client = redis
     await render(null)
@@ -279,22 +270,11 @@ describe("ingredient detail · saved reads", () => {
     await bumpDays(["2026-08-10"])
     await render(null)
     expect(soldReads()).toBe(2)
-    expect(queriesRun()).toBe(total + 3)
+    expect(queriesRun()).toBe(total + 1)
     // A day outside the range and the inventory's six weeks moves nothing.
     await bumpDays(["2026-07-10"])
     await render(null)
-    expect(queriesRun()).toBe(total + 3)
-  })
-
-  it("a count walk's write reloads only the count lines", async () => {
-    const redis = jsonRedis()
-    redisState.client = redis
-    await render(null)
-    const total = queriesRun()
-    await bumpInventoryGeneration()
-    await render(null)
-    expect(queriesRun()).toBe(total + 2)
-    expect(asMock(prisma.stockCountLine.count).mock.calls.length).toBe(4)
+    expect(queriesRun()).toBe(total + 1)
   })
 
   it("the sold volume does not wait for the recipe lines", async () => {

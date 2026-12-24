@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { getItemEconomics, menuMargin, type ItemEconomics, type MenuMargin } from "@/lib/counter/item-economics"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
-import { loadAddOnUses } from "@/lib/counter/adapters/add-on-uses"
+import { loadAddOnUses, type AddOnUses } from "@/lib/counter/adapters/add-on-uses"
 import type { AddOnRecipe } from "@/lib/counter/add-ons"
 import {
   SAVED_OPEN_TTL,
@@ -208,14 +208,16 @@ export async function loadAddOnRecipes(
   storeIds: string[],
   startDate: Date,
   endDate: Date,
+  /** The uses, when the caller already has them on the way. */
+  counted?: Promise<AddOnUses>,
 ): Promise<{ recipes: AddOnRecipe[]; unmappedUses: number }> {
   const [recipes, costs, uses] = await Promise.all([
     prisma.recipe.findMany({
       where: { accountId },
-      select: { id: true, itemName: true, category: true, _count: { select: { ingredients: true } } },
+      select: { id: true, itemName: true, category: true, foodCostOverride: true, _count: { select: { ingredients: true } } },
     }),
     batchRecipeCosts(accountId),
-    loadAddOnUses(storeIds, startDate, endDate),
+    counted ?? loadAddOnUses(storeIds, startDate, endDate),
   ])
   return {
     recipes: recipes.map((r) => {
@@ -228,6 +230,7 @@ export async function loadAddOnRecipes(
         cost: c ? c.totalCost : null,
         partial: c?.partial ?? false,
         emptyWalk: c?.emptyWalk ?? false,
+        blank: r._count.ingredients === 0 && r.foodCostOverride === null,
         uses: uses.byRecipe.get(r.id) ?? 0,
       }
     }),

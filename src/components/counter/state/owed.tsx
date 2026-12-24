@@ -31,7 +31,7 @@
 export function Owed({ owed }: { owed: string }) {
   return (
     <div>
-      <p className="font-ct-mono text-ct-micro uppercase tracking-wider text-ct-ink-3">
+      <p className="text-ct-cap font-semibold text-ct-ink-2">
         Not available yet
       </p>
       <p className="mt-1.5 max-w-[52ch] text-ct-body text-ct-ink-2">{owed}</p>

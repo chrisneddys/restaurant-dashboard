@@ -15,7 +15,7 @@
 
 .ckt{display:flex;flex-direction:column;gap:16px;min-width:0;color:var(--ct-ink);font-family:var(--sans)}
 .ckt--compact{gap:12px}
-.ckt-mono{font-family:var(--mono);font-size:var(--ct-t-cap);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ct-ink-2)}
+.ckt-mono{font-size:var(--ct-t-cap);font-weight:600;color:var(--ct-ink-2)}
 .ckt-meta{margin:0;font-size:13px;line-height:1.45;color:var(--ct-ink-2)}
 .ckt-err{margin:0;font-size:13px;color:var(--ct-bad)}
 .ckt-label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ct-ink-2)}
@@ -57,7 +57,7 @@
 
 /* ── switches ─────────────────────────────────────────────────────────── */
 .ckt-switches{display:flex;flex-direction:column;border:1px solid var(--ct-line);border-radius:var(--ct-r)}
-.ckt-switchrow{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.ckt-switchrow{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px;cursor:pointer}
 .ckt-switchrow+.ckt-switchrow{border-top:1px solid var(--ct-line)}
 .ckt-switchrow__words{display:flex;flex-direction:column;gap:2px;min-width:0}
 .ckt-switchrow__words b{font-size:15px}
@@ -92,13 +92,13 @@
 .ckt-row .ckt-field:focus{background:var(--ct-surface)}
 .ckt-row__en{padding:6px 8px 0;font-size:12px;color:var(--ct-ink-3);overflow-wrap:anywhere}
 .ckt-row__temps{display:flex;gap:4px;padding:0 8px 4px}
-.ckt-temp{padding:1px 6px;border-radius:3px;background:var(--ct-signal-wash);border:1px solid var(--ct-signal-line);color:var(--ct-signal-ink-strong);font-family:var(--mono);font-size:12px;font-weight:600}
+.ckt-temp{padding:1px 6px;border-radius:3px;background:var(--ct-signal-wash);border:1px solid var(--ct-signal-line);color:var(--ct-signal-ink-strong);font-size:12px;font-weight:600}
 .ckt-row__add{flex:none;min-height:32px;margin-top:2px;padding:0 8px;border:0;border-radius:var(--ct-r-sm);background:none;color:var(--ct-accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .ckt-row .ckt-x{margin-top:2px}
 .ckt-row--group{margin-top:8px}
 .ckt-row--group:first-child{margin-top:0}
-.ckt-row--group .ckt-field{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ct-ink-2)}
-.ckt-row--group .ckt-grow::after{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.ckt-row--group .ckt-field{font-size:12px;font-weight:700;color:var(--ct-ink-2)}
+.ckt-row--group .ckt-grow::after{font-size:12px;font-weight:700;}
 .ckt-row.is-new{animation:ckt-rise var(--ct-dur-rise) var(--ct-ease) both}
 .ckt-row.is-settled{animation:ckt-settle var(--ct-dur-rise) var(--ct-ease)}
 .ckt-row.is-leaving{opacity:0;transform:translateX(12px);pointer-events:none;
@@ -115,7 +115,7 @@
 .ckt-photo{position:relative;margin:0;width:84px;height:84px;border-radius:var(--ct-r);overflow:hidden;background:var(--ct-sunk)}
 .ckt-photo.is-new{animation:ckt-rise var(--ct-dur-rise) var(--ct-ease) both}
 .ckt-photo img{width:100%;height:100%;object-fit:cover;display:block}
-.ckt-photo__n{position:absolute;top:4px;left:4px;min-width:18px;padding:0 4px;border-radius:4px;background:var(--ct-ink);color:var(--ct-surface);font-family:var(--mono);font-size:11px;text-align:center}
+.ckt-photo__n{position:absolute;top:4px;left:4px;min-width:18px;padding:0 4px;border-radius:4px;background:var(--ct-ink);color:var(--ct-surface);font-size:var(--t-cap);text-align:center}
 .ckt-photo__tools{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;background:var(--ct-scrim)}
 .ckt-photo__tools button{flex:1;min-height:26px;border:0;background:none;color:var(--ct-surface);font-size:15px;cursor:pointer}
 .ckt-photo__tools button:disabled{opacity:.35;cursor:default}
@@ -142,7 +142,7 @@
   border:1px solid var(--ct-line);border-radius:var(--ct-r);background:var(--ct-paper);font-size:14px}
 .ckt-paste__list li{display:flex;align-items:flex-start;gap:6px}
 .ckt-paste__list .ckt-row__box{margin:3px 4px 0 0}
-.ckt-paste__head{padding-top:4px;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ct-ink-2)}
+.ckt-paste__head{padding-top:4px;font-size:12px;font-weight:700;color:var(--ct-ink-2)}
 
 /* ── preview on a phone, in the crew page's own colours ───────────────── */
 .ckt-prev{align-self:center;width:min(100%,340px);display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--ct-brand-line);
@@ -195,3 +195,6 @@
   .ckt-btn{min-height:44px}
   .ckt-seg button{min-height:36px}
 }
+
+/* phone polish 2026-12-22: 16px, or the iPhone zooms the sheet in on a tap. */
+.ct-phone .ckt :is(.ckt-field, .ckt-row .ckt-field, .ckt-grow--raw > .ckt-field) { font-size: 16px }

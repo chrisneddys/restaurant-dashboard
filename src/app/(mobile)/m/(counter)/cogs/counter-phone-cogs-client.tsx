@@ -1,10 +1,11 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { CogsPlainView } from "@/app/dashboard/(counter)/cogs/cogs-plain-ui"
 import { useMemo } from "react"
 import { Chart, MList, MStrip, Section, useCounterTransition, SubNav } from "@/components/counter"
-import { storeViewTabs } from "@/lib/counter/nav"
+import { navById, storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
 import { pct } from "@/lib/counter/format"
@@ -113,16 +114,17 @@ export function CounterPhoneCogsClient({
     <>
       {/* `VIEWS`'s group/store pair, first inside `.mscroll`. "One store"
           appears only once a store is picked — the design's own sequence. */}
-      <SubNav items={storeViewTabs("/m/cogs", counterParams.storeId, paramsString, [{ label: "Theoretical vs actual", href: "/m/operations/product-usage" }], "Cost")} label="COGS" />
+      <SubNav items={storeViewTabs("/m/cogs", counterParams.storeId, paramsString, [{ label: "Product usage", href: "/m/operations/product-usage" }], "Cost")} label={navById("cogs").label} />
 
       <div>
-        <h2 className="mtitle">Cost of goods</h2>
+        <h2 className="mtitle">{navById("cogs").label}</h2>
         <p className="msub">{windowLabel}</p>
       </div>
 
       {/* Food cost made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Food cost views"
         tabs={[
@@ -139,7 +141,7 @@ export function CounterPhoneCogsClient({
           },
           {
             key: "plan",
-            label: "Plan",
+            label: "Target",
             content: (
               <>
 
@@ -153,7 +155,7 @@ export function CounterPhoneCogsClient({
                     chart — not a reshaping done here. No sentence, no note: at 340px
                     there is no room left for the desk's prose beside its own chart, and
                     the prototype's phone composition stops at the chart too. */}
-                <Section title="Against plan" meta={(p) => p.meta} data={sections.plan} pending={pending}>
+                <Section title="Against your target" meta={(p) => p.meta} data={sections.plan} pending={pending}>
                   {(p) => <Chart {...p.phoneChart} fmt={PCT} />}
                 </Section>
 
@@ -177,6 +179,7 @@ export function CounterPhoneCogsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

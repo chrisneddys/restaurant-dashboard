@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useMemo } from "react"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   Chart,
@@ -9,59 +10,29 @@ import {
   PageHead,
   Queue,
   Section,
-  Strip,
   SubNav,
-  Table,
   useCounterTransition,
   usePageChrome,
-  type Column,
   type SwitchableStore,
 } from "@/components/counter"
 import { USAGE_TABS } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductUsageSections } from "@/lib/counter/adapters/product-usage"
+import { UsageHead, UsageRows } from "./usage-plain-ui"
 
 /**
- * Product usage, composed from `P.usage.desk()`:
+ * Product usage: the answer and its one big figure, the biggest gaps as rows
+ * (planned against bought), then what to do and the day-by-day lines.
  *
- *   strip -> where the variance sits -> a split of the trend and the worklist.
- *
- * The adapter's docblock argues the arithmetic. Two things about the PAGE are
- * decisions of their own:
- *
- * **No waste cell.** No table in this schema matches `%waste%`; the fourth
- * strip figure is attribution coverage instead, which is what this page owes a
- * reader who is about to read a variance table.
- *
- * **No `Menu item costs` and no `Vendor prices` sections**, though `P.usage`
- * advertises both as tabs. Menu item costs is `/dashboard/menu-profit` and the
- * menu catalog; vendor prices — "the same item, every vendor that sells it" —
- * is the ingredient page's matched-SKU table and the vendor page's basket.
- * All four are built. Rebuilding either here would be one figure computed
- * twice, which is the thing the shared-figure rule exists to stop.
- *
- * The prototype's own objection to that is right, though: "a tab label with
- * nothing behind it is the same broken promise as a shortcut that opens
- * nothing." Its `seg` navigates nowhere, which is why it had to stack all
- * three views onto one page to keep the promise. `USAGE_TABS` keeps it the
- * other way — the labels are links, and they go to the pages that already
- * hold those figures. Declining a section is only honest if the reader can
- * still get to what it would have said.
+ * The adapter's docblock argues the arithmetic. Menu item costs and vendor
+ * prices are links to the pages that hold those figures, not sections here:
+ * one figure computed twice is what the shared-figure rule exists to stop.
  */
 type CounterUsageSections = SectionSources<ProductUsageSections>
 
-const VARIANCE_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
-  { key: "theoretical", label: "Theoretical", numeric: true },
-  { key: "purchased", label: "Purchased", numeric: true },
-  { key: "gap", label: "Variance", numeric: true },
-  { key: "dollars", label: "$ variance", numeric: true },
-  { key: "cause", label: "Reads as" },
-]
-
 const ASK_SUGGESTIONS = [
-  "Where is the biggest gap between theoretical and purchased?",
+  "Where is the biggest gap between what recipes say and what we bought?",
   "Which ingredients are bought faster than they are used?",
   "How much cost has no ingredient behind it?",
 ]
@@ -105,8 +76,6 @@ export function CounterUsageClient({
         title="Product usage"
         sub={`${storeName} · what the recipes say you used against what you bought`}
       >
-        {/* `P.usage.seg`. The two views this page declines to rebuild are
-            links, not headings — see the docblock. */}
         <SubNav items={USAGE_TABS} label="Product usage" />
         <DateControl
           presetId={presetId}
@@ -119,46 +88,25 @@ export function CounterUsageClient({
       </PageHead>
 
       <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <Strip cells={h.cells} />}
+        {(h) => <UsageHead h={h} />}
       </Section>
 
       <Section
-        title="Where the variance sits"
+        title="Biggest gaps"
         meta={(v) => v.meta}
         data={sections.variance}
         pending={pending}
-        pad={false}
-        askAbout="where is the biggest gap between theoretical and purchased"
+        askAbout="where is the biggest gap between what recipes say we used and what we bought"
       >
         {(v) => (
           <>
-            <Table columns={VARIANCE_COLUMNS} rows={v.rows} />
-            {/* No `.sec__body` — a table section emits the table alone, so the
-                note carries the body's own inset via `<Note flush>`. */}
-            <Note flush>
-              {v.note}
-            </Note>
+            <UsageRows v={v} />
+            <Note>{v.note}</Note>
           </>
         )}
       </Section>
 
       <div className="split">
-        <Section
-          title="Theoretical against purchased"
-          meta={(t) => t.meta}
-          data={sections.trend}
-          pending={pending}
-        >
-          {(t) => (
-            <>
-              <Chart {...t.chart} fmt={USD} />
-              <Note>
-                {t.note}
-              </Note>
-            </>
-          )}
-        </Section>
-
         <Section
           title="What to do"
           meta={(w) => w.meta}
@@ -168,7 +116,26 @@ export function CounterUsageClient({
         >
           {(w) => <Queue items={w.items} />}
         </Section>
+
+        <Section title="Day by day" meta={(t) => t.meta} data={sections.trend} pending={pending}>
+          {(t) => (
+            <>
+              <Chart {...t.chart} fmt={USD} />
+              <Note>{t.note}</Note>
+            </>
+          )}
+        </Section>
       </div>
+
+      {/* The section's other two pages; the phone draws them as the word row above. */}
+      <p className="pu-also">
+        See also{" "}
+        {USAGE_TABS.slice(1).map((t) => (
+          <Link key={t.href} href={t.href}>
+            {t.label}
+          </Link>
+        ))}
+      </p>
     </>
   )
 }

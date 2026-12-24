@@ -1,7 +1,10 @@
 "use client"
 
+import { CrewWroteLine } from "@/app/dashboard/(counter)/overview-crew-line"
+import type { CrewWrote } from "@/lib/counter/adapters/unread-chats"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import type { PhoneOverviewSections } from "@/lib/counter/adapters/overview"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -30,8 +33,9 @@ import {
   OverviewStores,
 } from "@/app/dashboard/(counter)/overview-plain-ui"
 import { ASK_PHONE_ROUTE, askHref } from "@/lib/counter/ask-context"
-import { dayCount, rangeLabel, rangeSubtitle, rangeTitle } from "@/lib/counter/date-range"
+import { dayCount, isoDay, rangeLabel, rangeSubtitle, rangeTitle } from "@/lib/counter/date-range"
 import { count, money } from "@/lib/counter/format"
+import { SALES } from "@/lib/counter/words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   OverviewStoreCard,
@@ -105,12 +109,15 @@ import type { SwitchableStore } from "@/components/counter"
 export function CounterPhoneOverviewClient({
   params: paramsString,
   stores,
+  crew,
   today,
   sections,
 }: {
   /** The query string as PLAIN TEXT — a `URLSearchParams` loses its prototype crossing the RSC boundary. */
   params: string
   stores: SwitchableStore[]
+  /** Crew messages not opened yet. */
+  crew: CrewWrote
   today: Date
   sections: SectionSources<PhoneOverviewSections>
 }) {
@@ -181,7 +188,7 @@ export function CounterPhoneOverviewClient({
    * nowhere else for it to go". The phone Stores LIST was moved over then;
    * these two buttons on the Overview were missed.
    *
-   * A bare `.btn` to a desk path gave a reader tapping "Open the store file"
+   * A bare `.btn` to a desk path gave a reader tapping "Open the store page"
    * on a phone a desk page with no warning. Every desk page now has a phone
    * page (see `src/lib/phone-routes.ts`), so a phone link stays on `/m`.
    */
@@ -191,16 +198,16 @@ export function CounterPhoneOverviewClient({
         ...c,
         panel: (
           <ChannelRows
-            caption={`${c.name} is not trading yet`}
+            caption={`${c.name} is not open yet`}
             rows={[]}
             footer={
               c.missingFromFile.length === 0
-                ? "Its store file is complete. Nothing here will be counted until it opens."
-                : `Its store file is still missing ${c.missingFromFile.join(", ").toLowerCase()}.`
+                ? "Its store page is complete. Nothing here will be counted until it opens."
+                : `Its store page is still missing ${c.missingFromFile.join(", ").toLowerCase()}.`
             }
             actions={
               <Link className="btn" href={`/m/stores/${c.id}`}>
-                Open the store file
+                Open the store page
               </Link>
             }
           />
@@ -215,7 +222,7 @@ export function CounterPhoneOverviewClient({
           rows={c.channels}
           footer={
             c.channels.length === 0
-              ? "No channel readings for this range."
+              ? "No sales in these dates."
               : `${count(c.orders)} orders across ${c.channels.length} channels.`
           }
           actions={
@@ -224,7 +231,7 @@ export function CounterPhoneOverviewClient({
               Open this store&rsquo;s P&amp;L
             </Link>
             <Link className="btn" href={`/m/stores/${c.id}`}>
-              Open the store file
+              Open the store page
             </Link>
           </>
         }
@@ -263,6 +270,8 @@ return (
       {/* The Overview made plain, stacked: the same blocks the desk renders,
           in the same order (mock https://claude.ai/artifact/8ZrnRsGAYWc2WV6tg6wb5D).
           What the phone said before sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
+      <CrewWroteLine crew={crew} />
       <PageTabs
         label="Overview views"
         tabs={[
@@ -276,7 +285,7 @@ return (
                     <div className="cu-stack">
                       <OverviewHero o={o} range={range} onWeek={(r) => push({ range: r })} />
                       <OverviewStatuses o={o} />
-                      <OverviewStores o={o} onStore={(id) => push({ storeId: id })} />
+                      <OverviewStores o={o} day={isoDay(range.end < today ? range.end : today)} onStore={(id) => push({ storeId: id })} />
                     </div>
                   )}
                 </Section>
@@ -286,7 +295,7 @@ return (
                     <ChannelRows
                       caption={`Where sales came from · ${windowLabel}`}
                       rows={mix.map((c) => ({ id: c.channel, net: c.net, orders: c.orders, commission: c.commission, ticket: c.ticket }))}
-                      footer={mix.length === 0 ? "No channel readings for this range." : undefined}
+                      footer={mix.length === 0 ? "No sales in these dates." : undefined}
                     />
                   )}
                 </Section>
@@ -305,10 +314,10 @@ return (
                 {/* The whole head block, as one figure and one sentence. Two sections
                     that fail independently: the figure is the sales rollup, the sentence
                     is the verdict derived across every figure on the page. */}
-                <Section bare title="Net sales" data={sections.sales} pending={pending}>
+                <Section bare title={SALES} data={sections.sales} pending={pending}>
                   {(d) => (
                     <MHead
-                      label={days === 1 ? "Net sales" : `Net sales · ${count(days)} days`}
+                      label={days === 1 ? SALES : `${SALES} · ${count(days)} days`}
                       // Counts up to the rollup's number, as the desk's head figure does
                       // — one system at two sizes.
                       value={<CountUp value={d.grossSales} format={(v) => money(v)} />}
@@ -346,7 +355,7 @@ return (
                 {/* `h` and `ticks` are the prototype's own phone values (108 and 104,
                     both tickless): the axis row is what a 316px chart cannot afford, and
                     the reading is on the tooltip either way. */}
-                <Section title="Net sales" meta={windowLabel} data={sections.salesChart} pending={pending} askAbout="net sales over this range">
+                <Section title={SALES} meta={windowLabel} data={sections.salesChart} pending={pending} askAbout="sales over this range">
                   {(spec) => <Chart {...spec} h={108} ticks={false} fmt={(v) => money(v)} />}
                 </Section>
 
@@ -410,6 +419,7 @@ return (
         href={askHref({ question: "", params, origin: "/m", route: ASK_PHONE_ROUTE })}
         suggestions={askSuggestions}
       />
+      </MoneyPage>
 
     </>
   )

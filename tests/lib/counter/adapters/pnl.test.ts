@@ -294,7 +294,7 @@ describe("percentages are points, not fractions", () => {
     const s = await load()
     expect(cellOf(s, "Food")?.value).toBe("31.4%")
     expect(cellOf(s, "Labor")?.value).toBe("24.8%")
-    expect(cellOf(s, "Prime cost")?.value).toBe("56.2%")
+    expect(cellOf(s, "Food and labor")?.value).toBe("56.2%")
   })
 
   it("prints the statement's shares at the same scale", async () => {
@@ -317,9 +317,9 @@ describe("percentages are points, not fractions", () => {
 describe("prime cost", () => {
   it("is judged against the ceiling `prime-cost.ts` owns, and nothing restates it", async () => {
     const s = await load()
-    const cell = cellOf(s, "Prime cost")
+    const cell = cellOf(s, "Food and labor")
     expect(cell?.reference?.target).toBe(PRIME_CEILING_PCT)
-    expect(cell?.caption).toBe(`Ceiling ${PRIME_CEILING_PCT.toFixed(1)}%`)
+    expect(cell?.caption).toBe(`of sales · keep under ${PRIME_CEILING_PCT.toFixed(1)}%`)
   })
 
   it("is withheld — cell, week and store alike — when no labour is posted against sales", async () => {
@@ -332,12 +332,12 @@ describe("prime cost", () => {
         perStore: [{ ...store("holly", "Hollywood"), ...noLabor }],
       })) as never)
     const s = await load()
-    expect(cellOf(s, "Prime cost")).toBeUndefined()
+    expect(cellOf(s, "Food and labor")).toBeUndefined()
     expect(cellOf(s, "Labor")).toBeUndefined()
     expect(must(s.weeks, "weeks").rows[0].primePct).toBeNull()
     expect(must(s.byStore, "byStore").find((x) => x.id === "holly")?.primePct).toBeNull()
     // And the reading says so rather than quietly dropping the sentence.
-    expect(reads(s)).toContain("no labor is posted")
+    expect(reads(s)).toContain("no labor has come in")
   })
 })
 
@@ -377,8 +377,8 @@ describe("absences", () => {
     expect(labor?.hi).toBeUndefined()
     // These two carry no reference at all — no band and no spark, exactly as
     // the prototype leaves them.
-    expect(cellOf(s, "Bottom line")?.reference).toBeUndefined()
-    expect(cellOf(s, "Net sales")?.reference).toBeUndefined()
+    expect(cellOf(s, "Kept")?.reference).toBeUndefined()
+    expect(cellOf(s, "Sales")?.reference).toBeUndefined()
   })
 
   it("draws no meter on food either when the store has set no target", async () => {
@@ -391,7 +391,7 @@ describe("absences", () => {
     expect(must(s.weeks, "weeks").foodTargetPct).toBeNull()
     // And it does not claim either half is inside anything.
     expect(reads(s)).toContain(
-      "Neither half of it is judged: food and labor have no target to judge against",
+      "Food and labor have no target set",
     )
   })
 
@@ -404,15 +404,15 @@ describe("absences", () => {
     // query, and the same `prime` the cell above prints, so the line and the
     // figure cannot be in different units.
     const s = await load()
-    expect(cellOf(s, "Prime cost")?.reference?.series).toHaveLength(8)
+    expect(cellOf(s, "Food and labor")?.reference?.series).toHaveLength(8)
     expect(cellOf(s, "Food")?.reference?.series).toHaveLength(8)
     expect(cellOf(s, "Labor")?.reference?.series).toHaveLength(8)
-    expect(cellOf(s, "Bottom line")?.reference).toBeUndefined()
-    expect(cellOf(s, "Net sales")?.reference).toBeUndefined()
+    expect(cellOf(s, "Kept")?.reference).toBeUndefined()
+    expect(cellOf(s, "Sales")?.reference).toBeUndefined()
     // Points, not fractions — the scale the cell prints and the scale the
     // sparkline is drawn at have to be one scale.
     expect(cellOf(s, "Food")?.reference?.series?.[0]).toBeCloseTo(31.4, 1)
-    expect(cellOf(s, "Prime cost")?.reference?.series?.[0]).toBeCloseTo(56.2, 1)
+    expect(cellOf(s, "Food and labor")?.reference?.series?.[0]).toBeCloseTo(56.2, 1)
   })
 
   it("keeps the strip when the WEEKS fail, and drops only the sparklines", async () => {
@@ -429,14 +429,14 @@ describe("absences", () => {
     expect(s.weeks.status).toBe("failed")
     // Every figure still there, in full.
     expect(must(s.headline, "headline").cells.map((c) => c.label)).toEqual([
-      "Bottom line", "Prime cost", "Food", "Labor", "Net sales",
+      "Kept", "Food and labor", "Food", "Labor", "Sales",
     ])
-    expect(cellOf(s, "Prime cost")?.value).toBe("56.2%")
+    expect(cellOf(s, "Food and labor")?.value).toBe("56.2%")
     // And the judgement survives too — it comes from the targets, not the weeks.
-    expect(cellOf(s, "Prime cost")?.reference?.target).toBe(PRIME_CEILING_PCT)
+    expect(cellOf(s, "Food and labor")?.reference?.target).toBe(PRIME_CEILING_PCT)
     expect(cellOf(s, "Food")?.reference?.target).toBe(29)
     // Only the trajectory is gone.
-    expect(cellOf(s, "Prime cost")?.reference?.series).toBeUndefined()
+    expect(cellOf(s, "Food and labor")?.reference?.series).toBeUndefined()
     expect(cellOf(s, "Food")?.reference?.series).toBeUndefined()
     // Labour had nothing BUT the trajectory, so its reference goes entirely
     // rather than becoming an empty object that would open a band.
@@ -484,10 +484,10 @@ describe("the reading paragraph", () => {
   it("names the half that is over, prices it, and bolds the figure that carries it", async () => {
     const s = await load()
     const text = reads(s)
-    expect(text).toContain("Prime cost is 56.2%")
+    expect(text).toContain("Food and labor together are 56.2%")
     expect(text).toContain("3.8 points under")
     expect(text).toContain("food is 2.4 points over its 29.0% target")
-    expect(text).toContain("of this range's margin")
+    expect(text).toContain("in these days")
     const bold = must(s.headline, "headline").reading.filter((r) => r.strong)
     expect(bold.some((r) => r.text.includes("56.2%"))).toBe(true)
     expect(bold.some((r) => r.text.includes("points over"))).toBe(true)
@@ -499,7 +499,7 @@ describe("the reading paragraph", () => {
       rollup({ combined: heavy, perStore: [{ ...store("holly", "Hollywood"), ...heavy }] }) as never,
     )
     const s = await load()
-    expect(reads(s)).toContain("points over the 60% ceiling")
+    expect(reads(s)).toContain("points over the 60% limit")
   })
 
   it("says what was lost rather than what was kept when the range lost money", async () => {
@@ -531,11 +531,11 @@ describe("the cascade", () => {
   it("is the statement's six lines, in the statement's order", async () => {
     const s = await load()
     expect(must(s.cascade, "cascade").cuts.map((c) => c.name)).toEqual([
-      "Marketplace commissions",
+      "App fees",
       "Food",
       "Labor",
-      "Occupancy",
-      "Other operating",
+      "Rent",
+      "Cleaning, linen and other",
     ])
   })
 
@@ -587,15 +587,15 @@ describe("the statement table", () => {
     vi.mocked(getAllStoresPnL).mockImplementation((async (arg: { periods?: unknown[] }) =>
       rollupFor(arg, { combined: { ...kpis(), commission } })) as never)
     const s = await load()
-    expect(cellOf(s, "Bottom line")?.caption).toBe(
-      "Commission estimated for 100% of orders · 400 from daily sales, order detail missing",
+    expect(cellOf(s, "Kept")?.caption).toBe(
+      "App fees estimated for 100% of orders · 400 worked out from daily sales, order details missing",
     )
     expect(lineOf(s, "commissions")?.sub).toContain("from daily sales")
   })
 
   it("leaves the bottom line bare when every fee was recorded", async () => {
     const s = await load()
-    expect(cellOf(s, "Bottom line")?.caption).toBeUndefined()
+    expect(cellOf(s, "Kept")?.caption).toBeUndefined()
   })
 
   it("prints an em-dash in every comparison cell when there is no comparison", async () => {
@@ -839,20 +839,20 @@ describe("the phone's strip", () => {
 
   it("is the prototype's two cells, in its order", async () => {
     const s = await load()
-    expect(phone(s).map((c) => c.label)).toEqual(["Bottom line", "Prime cost"])
+    expect(phone(s).map((c) => c.label)).toEqual(["Kept", "Food and labor"])
   })
 
   it("prints the same two figures the desk's own strip prints", async () => {
     // One page, one number: the phone is not a second reading of the range.
     const s = await load()
-    expect(phone(s)[0].value).toBe(cellOf(s, "Bottom line")?.value)
-    expect(phone(s)[1].value).toBe(cellOf(s, "Prime cost")?.value)
+    expect(phone(s)[0].value).toBe(cellOf(s, "Kept")?.value)
+    expect(phone(s)[1].value).toBe(cellOf(s, "Food and labor")?.value)
   })
 
   it("names the room left under the ceiling, not the move against the comparison", async () => {
     const s = await load({ comparisonId: "prev" })
     // 60.0 − 56.2 = 3.8, and `PrimeCost.roomPp` is what owns that subtraction.
-    expect(phone(s)[1].delta).toBe("3.8 pts of room")
+    expect(phone(s)[1].delta).toBe("3.8 points under the limit")
     expect(phone(s)[1].deltaTone).toBeUndefined()
   })
 
@@ -874,7 +874,7 @@ describe("the phone's strip", () => {
       }) as never,
     )
     const s = await load()
-    expect(phone(s)[1].delta).toBe("10.0 pts over the ceiling")
+    expect(phone(s)[1].delta).toBe("10.0 points over the limit")
     expect(phone(s)[1].deltaTone).toBe("is-down")
   })
 
@@ -893,7 +893,7 @@ describe("the phone's strip", () => {
     // DOES carry the eight weeks, which is what makes this assertion mean
     // something.
     const s = await load()
-    expect((cellOf(s, "Prime cost")?.reference as Reference).series).toBeDefined()
+    expect((cellOf(s, "Food and labor")?.reference as Reference).series).toBeDefined()
     for (const c of phone(s)) expect(c.reference?.series).toBeUndefined()
   })
 
@@ -910,7 +910,7 @@ describe("the phone's strip", () => {
       }) as never,
     )
     const s = await load()
-    expect(phone(s).map((c) => c.label)).toEqual(["Bottom line"])
+    expect(phone(s).map((c) => c.label)).toEqual(["Kept"])
   })
 })
 
@@ -970,7 +970,7 @@ describe("a range whose COGS has not been posted", () => {
 
   it("leaves prime cost out, because half of it is missing", async () => {
     noCogs()
-    expect(cellOf(await load(), "Prime cost")).toBeUndefined()
+    expect(cellOf(await load(), "Food and labor")).toBeUndefined()
   })
 
   it("still prints the labour percentage, which is not missing at all", async () => {
@@ -983,7 +983,7 @@ describe("a range whose COGS has not been posted", () => {
   it("prints both again the moment COGS lands", async () => {
     const s = await load()
     expect(cellOf(s, "Food")).toBeDefined()
-    expect(cellOf(s, "Prime cost")).toBeDefined()
+    expect(cellOf(s, "Food and labor")).toBeDefined()
   })
 
   it("gives the statement's Food and Prime lines a dash and a reason, never 0.0%", async () => {
@@ -1025,11 +1025,11 @@ describe("a range whose food cost is partly missing", () => {
     partial({ cogsMissingDays: 3 })
     const s = await load()
     expect(cellOf(s, "Food")?.caption).toBe("Target 29.0% · partial · 3 days with no food cost")
-    expect(cellOf(s, "Prime cost")?.caption).toBe(
-      `Ceiling ${PRIME_CEILING_PCT.toFixed(1)}% · partial · 3 days with no food cost`,
+    expect(cellOf(s, "Food and labor")?.caption).toBe(
+      `of sales · keep under ${PRIME_CEILING_PCT.toFixed(1)}% · partial · 3 days with no food cost`,
     )
     expect(lineOf(s, "food")?.sub).toBe("target 29.0% · partial · 3 days with no food cost")
-    expect(must(s.headline, "headline").phoneCells.find((c) => c.label === "Prime cost")?.caption).toBe(
+    expect(must(s.headline, "headline").phoneCells.find((c) => c.label === "Food and labor")?.caption).toBe(
       "partial · 3 days with no food cost",
     )
   })
@@ -1043,6 +1043,6 @@ describe("a range whose food cost is partly missing", () => {
   it("leaves a whole food cost's captions exactly as they were", async () => {
     const s = await load()
     expect(cellOf(s, "Food")?.caption).toBe("Target 29.0%")
-    expect(cellOf(s, "Prime cost")?.caption).toBe(`Ceiling ${PRIME_CEILING_PCT.toFixed(1)}%`)
+    expect(cellOf(s, "Food and labor")?.caption).toBe(`of sales · keep under ${PRIME_CEILING_PCT.toFixed(1)}%`)
   })
 })

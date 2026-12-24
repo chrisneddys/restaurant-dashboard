@@ -1,9 +1,8 @@
 "use client"
 
-import { useEffect, useState, useTransition, type CSSProperties } from "react"
-import { signOut } from "next-auth/react"
+import { useEffect, useState, useTransition } from "react"
+import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import {
-  Kv,
   Note,
   PageHead,
   Section,
@@ -11,7 +10,6 @@ import {
   toneStyle,
   useCounterTransition,
   usePageChrome,
-  Logo,
   ThemeRow,
   type Column,
 } from "@/components/counter"
@@ -21,6 +19,7 @@ import {
   saveNotificationPreferences,
   saveTimezone,
 } from "@/lib/counter/actions/settings"
+import { NOTIFICATION_SWITCHES, zoneWords } from "@/lib/counter/settings-words"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   SettingsAccount,
@@ -31,10 +30,8 @@ import type {
 /**
  * Settings — `P.settings`.
  *
- * The prototype's six panels, minus the two that cannot exist: a device list
- * (JWT, no session table, zero sign-outs ever) and the invite buttons
- * (nothing issues an invite). Both are replaced by a statement of what the
- * data does say rather than a control that would do nothing. See the adapter.
+ * No device list: JWT, no session table, so nothing could be ended. Invites are
+ * sent from People. See the adapter.
  */
 const TEAM_COLUMNS: Column[] = [
   { key: "person", label: "Person" },
@@ -43,25 +40,6 @@ const TEAM_COLUMNS: Column[] = [
   { key: "timezone", label: "Timezone" },
   { key: "stores", label: "Stores owned", numeric: true },
   { key: "you", label: "", srLabel: "You" },
-]
-
-/** The three that write. Labels are the prototype's, minus the daily digest. */
-const TOGGLES = [
-  {
-    key: "anomaly" as const,
-    label: "Critical alerts",
-    detail: "Reconciliation breaks and sync failures",
-  },
-  {
-    key: "invoices" as const,
-    label: "Invoice review",
-    detail: "When something needs approving",
-  },
-  {
-    key: "weekly" as const,
-    label: "Weekly report",
-    detail: "Sunday evening, the week behind",
-  },
 ]
 
 /**
@@ -125,7 +103,7 @@ function AccountControls({ data }: { data: SettingsAccount }) {
       <div className="setrow">
         <div className="tx">
           <b>Timezone</b>
-          <span>Used wherever a figure is bucketed by day</span>
+          <span>Decides when your day starts and ends</span>
         </div>
         <select
           className="inp"
@@ -139,7 +117,7 @@ function AccountControls({ data }: { data: SettingsAccount }) {
             : [zone, ...data.timezoneChoices]
           ).map((tz) => (
             <option key={tz} value={tz}>
-              {tz}
+              {zoneWords(tz)}
             </option>
           ))}
         </select>
@@ -233,7 +211,7 @@ function Notifications({ data }: { data: SettingsNotifications }) {
 
   return (
     <>
-      {TOGGLES.map((t) => (
+      {NOTIFICATION_SWITCHES.map((t) => (
         <div className="setrow" key={t.key}>
           <div className="tx">
             <b>{t.label}</b>
@@ -391,7 +369,7 @@ export function CounterSettingsClient({
                         <button
                           className="btn"
                           type="button"
-                          onClick={() => signOut({ callbackUrl: "/login" })}
+                          onClick={() => void signOutToLogin()}
                         >
                           Sign out
                         </button>
@@ -411,55 +389,12 @@ export function CounterSettingsClient({
             content: (
               <>
                 <Section
-                  title="Preferences"
-                  meta={(p) => p.meta}
-                  data={sections.preferences}
+                  title="Appearance"
+                  meta={() => "kept in this browser"}
+                  data={sections.account}
                   pending={pending}
                 >
-                  {(p) => (
-                    <>
-                      <Kv rows={p.rows} />
-                      {/* The one preference that is a control, not a reading. Kept out of
-                          the adapter's rows because a row is a string and this one is not. */}
-                      <ThemeRow />
-                      <Note>
-                        {p.note}
-                      </Note>
-                    </>
-                  )}
-                </Section>
-
-                {/* `P.settings`' "Brand". Static — it describes the design system, not
-                    this account. The prototype's own copy claims the accent is sampled
-                    from the wordmark; nothing here records that, so the panel says what
-                    the colours are FOR instead. */}
-                <Section title="Brand" meta={() => "used on login and in the rail"} data={sections.brand} pending={pending}>
-                  {(b) => (
-                    <div style={{ display: "grid", gap: 12, justifyItems: "start" }}>
-                      {/* The mark, not the name set in type. This panel's own meta line
-                          says "used on login and in the rail", and login draws
-                          `Logo` now — but the better reason is note 15's: "the wordmark
-                          is the palette's alibi". Beside an Accent and a Signal swatch,
-                          the artwork that IS that red and that yellow demonstrates the
-                          claim; a line of Bricolage only asserts it. The rail still
-                          draws the type, which is why the meta line still says both. */}
-                      <Logo width={180} />
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {b.swatches.map((sw) => (
-                          <span
-                            className="qbtn"
-                            key={sw.key}
-                            style={{ "--qc": `var(--${sw.token})` } as CSSProperties}
-                          >
-                            <i />
-                            {sw.label}
-                            <span className="n">{sw.what}</span>
-                          </span>
-                        ))}
-                      </div>
-                      <Note bare measure>{b.note}</Note>
-                    </div>
-                  )}
+                  {() => <ThemeRow />}
                 </Section>
               </>
             ),

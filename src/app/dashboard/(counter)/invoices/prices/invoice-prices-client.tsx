@@ -1,33 +1,18 @@
 "use client"
 
-import {
-  Chart,
-  Note,
-  Section,
-  Table,
-  useCounterTransition,
-  usePageChrome,
-  type Column,
-} from "@/components/counter"
+import { Chart, Note, Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { PriceSections } from "@/lib/counter/adapters/prices"
-import { InvoicesHead, Tiles } from "../invoices-ui"
+import type { PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/adapters/prices"
+import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
+import { InvoicesHead } from "../invoices-ui"
+import { Photo } from "../../count/photo"
+import { OpenRows } from "../../operations/stock-ui"
 
 /**
  * Every price that moved, ranked by what the move costs at the volume you
  * actually buy. A row opens the ingredient: every delivery, every vendor's
  * price and every recipe the move reaches.
  */
-const MOVER_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
-  { key: "median", label: "Usual", numeric: true },
-  { key: "latest", label: "Now", numeric: true },
-  { key: "move", label: "Move", numeric: true },
-  { key: "volume", label: "You buy, 30d", numeric: true },
-  { key: "costs", label: "Costs you, 30d", numeric: true },
-  { key: "recipes", label: "Recipes", numeric: true },
-]
-
 export function InvoicePricesClient({ sections }: { sections: SectionSources<PriceSections> }) {
   usePageChrome({
     leaf: "Prices",
@@ -37,30 +22,21 @@ export function InvoicePricesClient({ sections }: { sections: SectionSources<Pri
 
   return (
     <>
-      <InvoicesHead sub="All stores · each price against its usual, priced from every invoice line" />
-
+      <InvoicesHead title="Price changes" sub="All stores · each price against what you usually pay" />
       <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <Tiles cells={h.cells} />}
+        {(h) => <Head head={h} />}
       </Section>
-
       <Section
-        title="Ranked by what it costs you"
-        meta={(m) => `${m.allRows.length} moved · 30-day volume`}
+        title="What moved, by what it costs you"
+        meta={(m) => `${m.rows.length} moved · last 30 days`}
         data={sections.movers}
         pending={pending}
-        pad={false}
         askAbout="what is costing me more this month"
       >
-        {(m) => (
-          <>
-            <Table columns={MOVER_COLUMNS} rows={m.allRows} />
-            <Note flush>{m.note}</Note>
-          </>
-        )}
+        {(m) => <Movers movers={m} />}
       </Section>
-
       <Section
-        title="The three biggest moves in dollars, by week"
+        title="The three biggest moves, by week"
         meta={(c) => c.meta}
         data={sections.chart}
         pending={pending}
@@ -73,6 +49,48 @@ export function InvoicePricesClient({ sections }: { sections: SectionSources<Pri
           </>
         )}
       </Section>
+    </>
+  )
+}
+
+function Head({ head }: { head: PriceHeadline }) {
+  const { worst, best } = head
+  return (
+    <div className="stk-head">
+      <Answer>
+        Price changes are {head.saving ? "saving" : "costing"} you <b>{head.net}</b> a month.{" "}
+        {worst ? <><b>{worst.name}</b> costs you the most.</> : null}
+      </Answer>
+      <BigNumbers>
+        <BigNumber label={head.saving ? "Saved" : "Extra cost"} value={head.net} vs={{ change: "", tone: "flat", against: "a month, at what you buy now" }} />
+        <BigNumber label="Costs you most" value={worst?.amount ?? null} vs={{ change: "", tone: "flat", against: worst ? `${worst.name}, up ${worst.pct}` : "Nothing went up" }} />
+        <BigNumber label="Saves you most" value={best?.amount ?? null} vs={{ change: "", tone: "flat", against: best ? `${best.name}, down ${best.pct}` : "Nothing went down" }} />
+        <BigNumber label="Case size changed" value={String(head.packs.n)} vs={{ change: "", tone: "flat", against: `of ${head.packs.of} items` }} />
+      </BigNumbers>
+      <Freshness />
+    </div>
+  )
+}
+
+function Movers({ movers }: { movers: PriceMovers }) {
+  const surface = useSurfaceHref()
+  return (
+    <>
+      <OpenRows
+        label="Prices that moved, biggest money first"
+        rows={movers.rows.map((r) => ({
+          key: r.key,
+          href: surface(r.href),
+          lead: <Photo rawName={r.invoiceName} name={r.name} />,
+          title: r.name,
+          sub: `${r.bought} in 30 days · ${r.recipes}${r.packVaries ? " · case size changed" : ""}`,
+          mid: <span className="stk-was">{r.change}</span>,
+          status: <Status plain tone={r.up ? "warn" : "good"}>{r.pct}</Status>,
+          amount: r.amount,
+          amountSub: r.amountNote,
+        }))}
+      />
+      <Note>{movers.note}</Note>
     </>
   )
 }

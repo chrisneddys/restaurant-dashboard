@@ -3,17 +3,17 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** Packaging's loading boundary — the three entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function PackagingLoading() {
   return (
     <>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Container ledger" data={loading()} pad={false}>
+      <Section title="Needed and bought" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Invoice validation" data={loading()}>
+      <Section title="What to check" data={loading()}>
         {() => null}
       </Section>
     </>

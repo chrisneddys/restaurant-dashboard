@@ -7,6 +7,13 @@ import { buildLaborSummary, buildLaborWeeks } from "@/lib/counter/labor-summary"
 import { buildLaborClock, buildLaborHours, buildLaborPeople, type LaborCrew } from "@/lib/counter/labor-crew"
 import type { LaborDay, LaborTrendWeek, LaborWeek } from "@/lib/counter/labor-week"
 
+// The Time clock tab now also draws the leak ledger, whose "Ask about" link reads the router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/dashboard/labor",
+  useSearchParams: () => new URLSearchParams(),
+}))
+
 const DAYS: Array<[string, string, number, number, number]> = [
   ["2026-11-09", "Mon Nov 9", 6400, 2050, 112],
   ["2026-11-10", "Tue Nov 10", 6100, 2010, 110],
@@ -201,15 +208,20 @@ describe("Labor detail views", () => {
     fireEvent.click(screen.getByRole("button", { name: "People" }))
     expect(await screen.findByText("Sample O.")).toBeTruthy()
     expect(container.querySelectorAll(".cu-rows tbody tr")).toHaveLength(5)
-    expect(screen.getByText("45 h the week of Nov 9")).toBeTruthy()
+    expect(screen.getByText("5 hours over 40 the week of Nov 9")).toBeTruthy()
     expect(screen.queryByText("Sample One")).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Time clock" }))
     expect(await screen.findByText("Clocked out late")).toBeTruthy()
     expect(container.querySelectorAll(".cu-bar")).toHaveLength(3)
     // Late in is not a cost and a missed punch has no duration: neither is in the paid-for table.
-    expect(screen.queryByText("Clocked in late")).toBeNull()
-    expect(screen.queryByText("Missed clock-out")).toBeNull()
-    expect(screen.getByText(/Paid for outside the schedule: 8.3 h, \$153/)).toBeTruthy()
+    const minutes = container.querySelector('[aria-label="Early and late minutes"]') as HTMLElement
+    expect(minutes.textContent).not.toContain("Clocked in late")
+    expect(minutes.textContent).not.toContain("Missed clock-out")
+    // The full leak ledger, once in the old "Every figure" fold, is on this tab now (#420), every row of it.
+    expect(screen.getByText("Paid outside the schedule")).toBeTruthy()
+    expect(await screen.findByText("Clocked in late")).toBeTruthy()
+    expect(screen.getByText("Missed clock-out")).toBeTruthy()
+    expect(screen.getByText(/Paid outside the schedule: 8.3 h, about \$153/)).toBeTruthy()
   })
 })

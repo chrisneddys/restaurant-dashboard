@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { invoice: { findFirst: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findFirst: vi.fn() } },
 }))
 
 import { prisma } from "@/lib/prisma"
@@ -84,12 +84,12 @@ describe("invoice adapter · what we checked", () => {
     )
     expect(checks[0]).toMatchObject({ key: "ties", tone: "bad", title: "The lines are $212.40 short" })
     expect(checks.filter((c) => c.key.startsWith("total_reconciliation"))).toHaveLength(0)
-    expect(checks.at(-1)).toMatchObject({ tone: "warn", title: "A pack shape looks wrong (line 1)" })
+    expect(checks.at(-1)).toMatchObject({ tone: "warn", title: "The case size on line 1 looks misread" })
   })
 
   it("warns about goods lines that reach no ingredient, and names them", async () => {
     const checks = await checksOf(row([stored(1, "Beef", 100), stored(2, "GLOVE NITRILE LG", 50, null)], 150))
-    expect(checks[1]).toMatchObject({ key: "matched", tone: "warn", title: "1 line matches no ingredient" })
-    expect(checks[1].body).toMatch(/glove nitrile lg/i)
+    expect(checks[1]).toMatchObject({ key: "matched", tone: "warn", title: "1 line is not linked to an ingredient" })
+    expect(checks[1].body).toMatch(/Gloves/)
   })
 })

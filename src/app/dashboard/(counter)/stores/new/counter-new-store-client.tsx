@@ -1,5 +1,8 @@
 "use client"
 
+import { APP_FEES } from "@/lib/counter/words"
+import { STORE_COST } from "@/lib/counter/page-words"
+
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import {
@@ -33,9 +36,9 @@ const CHECK_COLUMNS: Column[] = [
   { key: "store", label: "Store" },
   { key: "stage", label: "Stage" },
   { key: "rent", label: "Rent", numeric: true },
-  { key: "labor", label: "Fixed labor", numeric: true },
-  { key: "cogs", label: "COGS target", numeric: true },
-  { key: "rates", label: "Commissions" },
+  { key: "labor", label: STORE_COST.fixedPay, numeric: true },
+  { key: "cogs", label: "Food cost target", numeric: true },
+  { key: "rates", label: APP_FEES },
   { key: "otter", label: "Otter" },
   { key: "harri", label: "Harri" },
 ]
@@ -104,7 +107,7 @@ export function CounterNewStoreClient({
             <div className="setrow">
               <div className="tx">
                 <b>Address</b>
-                <span>Recorded now, geocoded later — see below</span>
+                <span>Weather and local events start once it is placed on the map</span>
               </div>
               <input
                 className="inp"
@@ -119,7 +122,7 @@ export function CounterNewStoreClient({
             <div className="setrow">
               <div className="tx">
                 <b>Phone</b>
-                <span>Optional — no store on this account has one</span>
+                <span>Optional</span>
               </div>
               <input
                 className="inp"
@@ -163,6 +166,7 @@ export function CounterNewStoreClient({
       </Section>
 
       <Section
+        fold="closed"
         title="What each field switches on"
         meta={(s) => s.meta}
         data={sections.switches}

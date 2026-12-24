@@ -1,3 +1,4 @@
+import type { AnswerLink } from "./links-for"
 import type { Presentation } from "./present"
 
 /**
@@ -183,6 +184,37 @@ function isPresentation(v: unknown): v is Presentation {
   return false
 }
 
+function isLink(v: unknown): v is AnswerLink {
+  return (
+    isRecord(v) &&
+    typeof v.kind === "string" &&
+    typeof v.label === "string" &&
+    // Our own pages only, whatever a stored row says.
+    typeof v.href === "string" &&
+    v.href.startsWith("/dashboard") &&
+    Array.isArray(v.words) &&
+    v.words.every((w) => typeof w === "string")
+  )
+}
+
+/** The addresses the server attached to one look-up's result. */
+export function linksFromOutput(output: unknown): AnswerLink[] {
+  return isRecord(output) && Array.isArray(output.links) ? output.links.filter(isLink) : []
+}
+
+/** Every address behind a turn, one per page. The look-ups' own order. */
+export function selectLinks(parts: readonly ReturnPart[]): AnswerLink[] {
+  const byHref = new Map<string, AnswerLink>()
+  for (const p of parts) {
+    if (p?.state !== "output-available") continue
+    for (const l of linksFromOutput(p.output)) {
+      const was = byHref.get(l.href)
+      byHref.set(l.href, was ? { ...was, words: [...new Set([...was.words, ...l.words])] } : l)
+    }
+  }
+  return [...byHref.values()]
+}
+
 /** The `present` a tool attached to its own result, if it drew one. */
 function presentFromOutput(output: unknown): Presentation | null {
   if (!isRecord(output)) return null
@@ -260,4 +292,32 @@ export function splitProvenance(text: string): { body: string; footer: string | 
     body: text.slice(0, match.index).trimEnd(),
     footer: match[0].replace(/^[\s>]+/, "").trim(),
   }
+}
+
+/**
+ * One answer as plain text: the verdict, the filed figures, then the
+ * paragraph — what the reader saw, in the order they saw it. Used to replay
+ * an answer to the model and to store a fast answer's `ChatTurn` text. A
+ * paragraph that already opens with the verdict does not repeat it.
+ */
+export function answerAsText(filed: unknown, prose: string): string {
+  const f = (filed && typeof filed === "object" ? filed : {}) as {
+    verdict?: unknown
+    figures?: unknown
+  }
+  const verdict = typeof f.verdict === "string" ? f.verdict.trim() : ""
+  const figures = (Array.isArray(f.figures) ? f.figures : [])
+    .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
+    .filter((x) => typeof x.value === "string" && x.value.trim())
+    .map((x) => {
+      const label = typeof x.label === "string" && x.label.trim() ? `${x.label.trim()}: ` : ""
+      const delta = typeof x.delta === "string" && x.delta.trim() ? ` (${x.delta.trim()})` : ""
+      return `${label}${String(x.value).trim()}${delta}`
+    })
+  const body = prose.trim()
+  const lines: string[] = []
+  if (verdict && !body.startsWith(verdict)) lines.push(verdict)
+  if (figures.length > 0) lines.push(figures.join("; "))
+  if (body) lines.push(body)
+  return lines.join("\n")
 }

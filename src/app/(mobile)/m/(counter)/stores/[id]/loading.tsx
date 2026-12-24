@@ -7,16 +7,13 @@ import { loading } from "@/lib/counter/section-data"
 export default function Loading() {
   return (
     <>
-      <Section bare title="Store file" data={loading()}>
-        {() => null}
-      </Section>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="The four inputs" data={loading()}>
+      <Section title="Monthly costs" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Fixed expenses" data={loading()}>
+      <Section title="Other fixed costs" data={loading()}>
         {() => null}
       </Section>
       <Section bare title="Edit" data={loading()}>

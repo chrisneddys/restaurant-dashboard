@@ -20,8 +20,11 @@ import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductMixSections } from "@/lib/counter/adapters/product-mix"
+import type { MixChannelSections } from "@/lib/counter/adapters/product-mix-channels"
 import { PageTabs } from "@/components/counter/ui"
 import { MixPlainView } from "./mix-plain-ui"
+import { MixChannelsView } from "./mix-channels-ui"
+import { withPhotos } from "../ingredients/food-rows"
 
 /**
  * Product mix, composed from `P.productmix.desk()`
@@ -32,19 +35,19 @@ import { MixPlainView } from "./mix-plain-ui"
  * margin change was the mix" — see the adapter, which also says why the order
  * of its lines is a choice rather than an identity.
  */
-type CounterProductMixSections = SectionSources<ProductMixSections>
+type CounterProductMixSections = SectionSources<ProductMixSections & MixChannelSections>
 
 const MIX_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
-  { key: "share", label: "Share", numeric: true },
-  { key: "prior", label: "Prior", numeric: true },
+  { key: "share", label: "Share of sold", numeric: true },
+  { key: "prior", label: "Before", numeric: true },
   { key: "change", label: "Change", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
+  { key: "margin", label: "You keep", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
-  "Which items gained share this period?",
-  "How much of the margin change was the mix?",
+  "Which items sold more this time?",
+  "Why did what we keep change?",
   "How many items are in an average order?",
 ]
 
@@ -130,7 +133,7 @@ export function CounterProductMixClient({
           },
           {
             key: "units",
-            label: "Units",
+            label: "Sold",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -140,7 +143,7 @@ export function CounterProductMixClient({
                 {/* `sec(..., chart({...}), true)` — the fourth argument is ASK, and a
                     chart body keeps its `.sec__body`. */}
                 <Section
-                  title="Units by item"
+                  title="Sold, by item"
                   meta={(u) => u.meta}
                   data={sections.units}
                   pending={pending}
@@ -158,34 +161,41 @@ export function CounterProductMixClient({
               <>
                 <div className="split">
                   <Section
-                    title="Mix against last period"
+                    title="What people bought, now and before"
                     meta={(t) => t.meta}
                     data={sections.table}
                     pending={pending}
                     // `tbl()` returns `raw()`, so a table section has no `.sec__body`.
                     pad={false}
                   >
-                    {(t) => <Table columns={MIX_COLUMNS} rows={t.rows} />}
+                    {(t) => <Table columns={MIX_COLUMNS} rows={withPhotos(t.rows, "item")} />}
                   </Section>
 
                   <Section
-                    title="What the mix cost you"
+                    title="Why what you keep changed"
                     meta={(b) => b.meta}
                     data={sections.bridge}
                     pending={pending}
-                    askAbout="how much of the margin change was the mix"
+                    askAbout="why did what we keep change"
                   >
                     {(b) => (
                       <>
                         <MathLines rows={b.rows} />
-                        <Note>
-                          {b.note}
-                        </Note>
+                        {b.note ? <Note>{b.note}</Note> : null}
                       </>
                     )}
                   </Section>
                 </div>
               </>
+            ),
+          },
+          {
+            key: "channels",
+            label: "By channel",
+            content: (
+              <Section bare title="By channel" data={sections.channels} pending={pending}>
+                {(c) => <MixChannelsView c={c} />}
+              </Section>
             ),
           },
         ]}

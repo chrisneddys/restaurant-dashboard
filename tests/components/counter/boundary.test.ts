@@ -77,7 +77,20 @@ describe("the Counter public surface", () => {
       // the chart geometry back into every consumer of this barrel — the two
       // overview clients included — which is the whole of what deferring it
       // was for. The wrapper IS exported; only the body it loads is not.
-      if (name === "ask-mount" || name === "thread-actions" || name === "ask-show-body") {
+      //
+      // `past-answers-body` and `ask-voice-body` are the same kind as
+      // `ask-show-body`: the halves `past-answers` and `ask-voice` load through
+      // `next/dynamic` (the history list, and the voice engine), kept out of
+      // the Ask routes' first JavaScript.
+      if (
+        name === "ask-mount" ||
+        // Reached only by ask-mount; brings the rating action with it.
+        name === "ask-surface" ||
+        name === "thread-actions" ||
+        name === "ask-show-body" ||
+        name === "past-answers-body" ||
+        name === "ask-voice-body"
+      ) {
         continue
       }
       expect(askBarrel).toMatch(new RegExp(`from "\\./${name}"`))

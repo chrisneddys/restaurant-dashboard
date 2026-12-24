@@ -7,10 +7,10 @@ import { loading } from "@/lib/counter/section-data"
 export default function MobileStoresLoading() {
   return (
     <>
-      <Section bare title="Stores" data={loading()}>
+      <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Locations" data={loading()}>
+      <Section title="Your stores" data={loading()}>
         {() => null}
       </Section>
       <Section bare title="Open a store file" data={loading()}>

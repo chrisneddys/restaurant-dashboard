@@ -10,6 +10,7 @@ import {
   type ComparisonId, type DateRange, type PresetId, type RangeId,
 } from "@/lib/counter/date-range"
 import dynamic from "next/dynamic"
+import { useWarmRange } from "./use-warm-range"
 import { RangeWeeks } from "./range-weeks"
 import { PhoneSheet } from "./phone-sheet"
 
@@ -152,6 +153,7 @@ export function MDateSheet({
   const today = businessCalendarDate(new Date())
   const prev = stepRange(range, -1, today)
   const next = stepRange(range, 1, today)
+  const warm = useWarmRange(prev)
   const forward = canStepForward(range, today)
   const name = describeRange(range, presetId, today)
   const activePreset = presetId !== "custom"
@@ -190,6 +192,7 @@ export function MDateSheet({
         className="mstep"
         type="button"
         aria-label={`Earlier (${rangeLabel(prev, "custom")})`}
+        onPointerEnter={() => warm(prev)}
         onClick={() => replaceRange(() => onRange(prev))}
       >
         <Chevron dir={-1} />
@@ -210,6 +213,7 @@ export function MDateSheet({
         type="button"
         aria-label={forward ? `Later (${rangeLabel(next, "custom")})` : "Later (already up to today)"}
         disabled={!forward}
+        onPointerEnter={() => warm(next)}
         onClick={() => replaceRange(() => onRange(next))}
       >
         <Chevron dir={1} />

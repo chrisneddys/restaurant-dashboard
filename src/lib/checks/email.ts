@@ -60,7 +60,7 @@ export function pinEmailContent(e: PinEmail): { subject: string; text: string; h
   const text = [
     `Hi ${e.firstName},`,
     "",
-    `Your PIN for store checks at ${e.storeName}: ${e.pin}`,
+    `Your PIN for store checks at ${place}: ${e.pin}`,
     "Only for you. Your name goes on every check you send.",
     ...(e.link ? ["", `Open store checks: ${e.link}`] : []),
     "",
@@ -161,6 +161,8 @@ export async function sendEmail(m: { to: string[]; subject: string; text: string
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ from, to: m.to, subject: m.subject, text: m.text, html: m.html }),
+      // A sync waits on this. A hung email service must not take the run down with it.
+      signal: AbortSignal.timeout(8000),
     })
     if (!res.ok) {
       const body = await res.text().catch(() => "")

@@ -21,7 +21,7 @@ describe("buildAlertsPlain", () => {
     )
     expect(p.statuses).toEqual([
       { tone: "bad", text: "1 serious" },
-      { tone: "warn", text: "7 to glance at" },
+      { tone: "warn", text: "7 less serious" },
       { tone: "good", text: "3 closed recently" },
     ])
   })

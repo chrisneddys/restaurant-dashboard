@@ -3,17 +3,18 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 
-/** The phone's packaging loading boundary — the three entries the client renders. */
+/** Mirrors the real page: the same sections in the same order. */
 export default function MobilePackagingLoading() {
   return (
     <>
-      <Section bare title="Packaging" data={loading()}>
-        {() => null}
-      </Section>
+      <h2 className="mtitle">Packaging</h2>
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Containers" data={loading()}>
+      <Section title="Needed and bought" data={loading()}>
+        {() => null}
+      </Section>
+      <Section title="What to check" data={loading()}>
         {() => null}
       </Section>
     </>

@@ -2,11 +2,10 @@
 
 import { useCallback, useMemo, type ReactNode } from "react"
 import { useSearchParams } from "next/navigation"
-import { PageHead, SubNav, useSurfaceHref, type FigureProps } from "@/components/counter"
+import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
 import { INVOICES_TABS } from "@/lib/counter/nav"
 import { scopeQuery } from "@/lib/counter/url-state"
 import type { InvoiceListRow } from "@/lib/counter/adapters/invoices"
-import { Tile as UiTile, Tiles as UiTiles } from "@/components/counter/ui"
 
 /**
  * Pieces shared by the three Invoices tabs and the invoice page: the head with
@@ -32,25 +31,28 @@ export function useScoped(): (href: string) => string {
   )
 }
 
-export function InvoicesHead({ sub, children }: { sub: string; children?: ReactNode }) {
+export function InvoicesHead({ title = "Invoices", sub, children }: { title?: string; sub: string; children?: ReactNode }) {
   const scoped = useScoped()
   const tabs = useMemo(() => INVOICES_TABS.map((t) => ({ ...t, href: scoped(t.href) })), [scoped])
   return (
-    <PageHead title="Invoices" sub={sub}>
+    <>
+      <PageHead title={title} sub={sub}>
+        {children}
+      </PageHead>
+      {/* Beside the head, not in it: on a phone it is the row of words under the title. */}
       <SubNav items={tabs} label="Invoices" />
-      {children}
-    </PageHead>
+    </>
   )
 }
 
 export type InvoiceGlyphKind = InvoiceListRow["glyph"]
 
 const GLYPH: Record<InvoiceGlyphKind, { cls: string; mark: ReactNode; label: string }> = {
-  miss: { cls: "ck-gl--miss", mark: "✕", label: "Does not add up" },
+  miss: { cls: "ck-gl--miss", mark: "✕", label: "Doesn't add up" },
   open: { cls: "ck-gl--open", mark: "◷", label: "Needs a look" },
-  ok: { cls: "ck-gl--ok", mark: "✓", label: "Ties out" },
-  up: { cls: "ck-gl--up", mark: "·", label: "Credit memo" },
-  off: { cls: "ck-gl--closed", mark: "–", label: "Rejected" },
+  ok: { cls: "ck-gl--ok", mark: "✓", label: "Checked" },
+  up: { cls: "ck-gl--up", mark: "·", label: "Credit" },
+  off: { cls: "ck-gl--closed", mark: "–", label: "Set aside" },
 }
 
 export function InvoiceGlyph({ kind, title, small }: { kind: InvoiceGlyphKind; title?: string; small?: boolean }) {
@@ -59,44 +61,5 @@ export function InvoiceGlyph({ kind, title, small }: { kind: InvoiceGlyphKind; t
     <span className={`ck-gl ${g.cls}${small ? " ck-gl--sm" : ""}`} role="img" aria-label={title ?? g.label} title={title ?? g.label}>
       {g.mark}
     </span>
-  )
-}
-
-export function InvoiceLegend() {
-  return (
-    <div className="ck-legend">
-      {(["miss", "open", "ok", "up", "off"] as const).map((g) => (
-        <span key={g}>
-          <InvoiceGlyph kind={g} small />
-          {GLYPH[g].label}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-/**
- * An adapter's strip, drawn as Shop's count tiles. The figures are the
- * adapter's own `FigureProps` — this only changes how they look. A cell whose
- * delta the adapter marks as bad news is the one tile drawn in red.
- */
-export function Tiles({ cells, hrefs }: { cells: FigureProps[]; hrefs?: Array<string | null> }) {
-  const scoped = useScoped()
-  return (
-    <UiTiles>
-      {cells.map((c, i) => {
-        const href = hrefs?.[i]
-        return (
-          <UiTile
-            key={c.label}
-            label={c.label}
-            value={c.value}
-            sub={c.delta || undefined}
-            bad={c.deltaTone === "is-down"}
-            href={href ? scoped(href) : undefined}
-          />
-        )
-      })}
-    </UiTiles>
   )
 }

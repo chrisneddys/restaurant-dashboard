@@ -3,6 +3,7 @@ import { withCronAuth } from "@/lib/cron-auth"
 import { runHourlySync } from "@/lib/hourly-sync"
 import { bustTags, monthTagsForDates } from "@/lib/cache/cached"
 import { withScopedWrites } from "@/lib/cache/closed-range"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 export const maxDuration = 60
 
@@ -52,6 +53,9 @@ export const POST = withCronAuth(
           "dash",
           ...monthTagsForDates(result.datesCovered),
         ])
+        // Today's sales moved: rebuild Ask's brief after the response, for
+        // the caller's account (manual) or every synced account (cron).
+        refreshBriefsAfterSync({ accountId })
       }
       return NextResponse.json(result)
     } catch (error) {

@@ -13,15 +13,6 @@ export default function StoreFileLoading() {
       <Section bare title="Your inputs" data={loading()}>
         {() => null}
       </Section>
-      <Section title="How this is worked out" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Where each input lands" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Location" data={loading()}>
-        {() => null}
-      </Section>
     </>
   )
 }

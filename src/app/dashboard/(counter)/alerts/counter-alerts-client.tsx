@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AlertsPlainView } from "./alerts-plain-ui"
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useLayoutEffect } from "react"
@@ -10,7 +11,6 @@ import {
   Note,
   PageHead,
   Section,
-  StatusPill,
   Strip,
   Table,
   Tag,
@@ -23,7 +23,7 @@ import {
   SubNav,
 } from "@/components/counter"
 import { ALERT_TABS } from "@/lib/counter/nav"
-import { ALERT_SEGMENTS, type AlertSegment } from "@/lib/counter/alert-filters"
+import { alertSeverityLabel, alertSeverityTone, ALERT_SEGMENTS, type AlertSegment } from "@/lib/counter/alert-filters"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import type {
   AlertsFilters,
@@ -106,9 +106,9 @@ type CounterAlertsSections = SectionSources<AlertsSections>
 const SEARCH_SETTLE_MS = 300
 
 const COLUMNS: Column[] = [
-  { key: "severity", label: "Severity" },
+  { key: "severity", label: "How serious" },
   { key: "alert", label: "Alert" },
-  { key: "source", label: "Source" },
+  { key: "source", label: "Kind" },
   { key: "opened", label: "Opened" },
   { key: "status", label: "Status" },
 ]
@@ -233,7 +233,7 @@ function AlertDecision({
             <input
               type="text"
               value={why}
-              placeholder="What was it? (optional — recorded with the acknowledgement)"
+              placeholder="What was it? Optional, saved with the alert"
               aria-label="What was it"
               onChange={(e) => setWhy(e.target.value)}
             />
@@ -249,7 +249,7 @@ function AlertDecision({
               {/* The COUNT is on the button, so nobody presses Dismiss on a
                   row reading "14 times since Aug 17" without being told that
                   is fourteen alerts. */}
-              {`${why.trim() ? "Acknowledge with this reason" : "Acknowledge"}${
+              {`${why.trim() ? "Got it, save this reason" : "Got it"}${
                     alert.ids.length > 1 ? ` (${alert.ids.length})` : ""
                   }`}
             </button>
@@ -265,12 +265,11 @@ function AlertDecision({
         </>
       ) : (
         <Note bare>
-          This alert is already closed. Its status is what the median-time-to-close
-          figure above was computed from.
+          This alert is already closed.
         </Note>
       )}
 
-      {failed ? <Note tight>The decision did not save.</Note> : null}
+      {failed ? <Note tight>That did not save.</Note> : null}
     </div>
   )
 }
@@ -294,9 +293,7 @@ function alertRows(
     // lists (it does list them) never wears the class a second time.
     className: r.id === leavingId && r.closable ? "is-leaving" : undefined,
     cells: {
-      // The class map (CRITICAL wears `REJECTED`, WATCH wears `REVIEW`) lives
-      // in `StatusPill` and nowhere else.
-      severity: <StatusPill severity={r.severity} />,
+      severity: <Tag tone={alertSeverityTone(r.severity)}>{alertSeverityLabel(r.severity)}</Tag>,
       // `body` is null on every live row, and an absent second line is the
       // honest rendering of that — never an empty `<span>`.
       /*
@@ -325,7 +322,7 @@ function alertRows(
 
 const ASK_SUGGESTIONS = [
   "What is open right now that I have not looked at?",
-  "How long does it take me to close an alert?",
+  "How long do I take to clear an alert?",
   "Which store is raising the most alerts?",
 ]
 
@@ -517,6 +514,7 @@ export function CounterAlertsClient({
       {/* The page made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). The list it opens
           sits in the Alerts and History tabs; picking an alert opens Alerts. */}
+      <MoneyPage>
       <PageTabs
         label="Alert views"
         initial={selectedAlert !== null ? "alerts" : undefined}
@@ -627,6 +625,7 @@ export function CounterAlertsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }
@@ -728,9 +727,7 @@ function AlertFilterRows({
        * rule matches hex/oklch/rgb/hsl literals only.
        */}
       <div className="filters" style={{ borderTop: 0 }}>
-        <span className="mono" style={{ letterSpacing: ".14em", textTransform: "uppercase" }}>
-          Source
-        </span>
+        <span className="k">Kind</span>
         <Toggles toggles={filters.sources} onToggle={onSource} />
       </div>
     </>

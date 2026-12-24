@@ -1,5 +1,7 @@
+import { PAST_SHOWN } from "@/lib/counter/ask-past"
 import {
   asOfFromOutput,
+  pageFromOutput,
   formatToolParams,
   type ToolRead,
 } from "@/lib/counter/tool-read"
@@ -9,14 +11,16 @@ import { getConversation, searchConversations } from "@/lib/chat/conversation"
 import { scopeFromSentence, type AskTurnScope } from "@/lib/counter/ask-context"
 import {
   selectFiledReturn,
+  selectLinks,
   selectPresentations,
   splitProvenance,
   type FiledReturn,
   type ShownPresentation,
 } from "@/lib/chat/return"
+import type { AnswerLink } from "@/lib/chat/links-for"
 import { checkAnswerNumbers } from "@/lib/chat/verify-numbers"
 import { classify, guardSection, type StreamedSections } from "@/lib/counter/adapters/types"
-import { readFailedReasons, type AskTurnMeta } from "@/lib/counter/ask-meta"
+import { openFailures, readFailedReasons, type AskTurnMeta } from "@/lib/counter/ask-meta"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -104,6 +108,8 @@ export interface AskTurn {
    * not text. Empty on a user turn and on any turn that drew nothing.
    */
   shown: ShownPresentation[]
+  /** The page of every record this answer read, off the same rows. */
+  links: AnswerLink[]
   /**
    * The store and window this turn was answered under, recovered from the
    * sentence stored at the head of its question.
@@ -166,7 +172,7 @@ const loadConversations = cache(
      * auto-generated titles. A blank query still degrades to the plain listing
      * — one code path, searched or not.
      */
-    const rows = await searchConversations(chatPrisma, accountId, query, 40)
+    const rows = await searchConversations(chatPrisma, accountId, query, PAST_SHOWN)
     return (
       rows
         /*
@@ -271,6 +277,9 @@ function shownFromCalls(
   )
 }
 
+const linksFromCalls = (calls: ReadonlyArray<{ toolName: string; result: unknown }>): AnswerLink[] =>
+  selectLinks(calls.map((c) => ({ type: `tool-${c.toolName}`, toolName: c.toolName, state: "output-available", output: c.result })))
+
 /**
  * The answer check, over the stored rows — the same `checkAnswerNumbers` a
  * live turn runs on its stream, so a thread reopened tomorrow flags exactly
@@ -329,6 +338,7 @@ const loadThread = cache(
         // `{ toolName: message }` for every tool that errored — the sources a
         // reopened partial answer still has to name.
         toolErrors: true,
+        toolsUsed: true,
         aiUsageEvent: { select: { estimatedCostUsd: true, durationMs: true } },
       },
     })
@@ -338,6 +348,8 @@ const loadThread = cache(
       const row = turnRows.find((r) => !claimed.has(r.id) && r.userMessage === key)
       if (!row) return null
       claimed.add(row.id)
+      // Rows from before 2026-12-22 also kept misses the turn recovered from.
+      const failures = openFailures(readFailedReasons(row.toolErrors), { ever: row.toolsUsed ?? [] })
       return {
         chatTurnId: row.id,
         costUsd: row.aiUsageEvent ? Number(row.aiUsageEvent.estimatedCostUsd) : null,
@@ -347,13 +359,10 @@ const loadThread = cache(
         // `ChatTurn` keeps no stamp for the run a cached turn replayed; the
         // live footer had it from the stream, a reopened one says "earlier".
         cachedAt: null,
-        failed:
-          row.toolErrors && typeof row.toolErrors === "object" && !Array.isArray(row.toolErrors)
-            ? Object.keys(row.toolErrors)
-            : [],
+        failed: Object.keys(failures),
         // The same row carries WHY each one failed, and the reopened answer
         // should say it for the same reason the live one does.
-        failedReasons: readFailedReasons(row.toolErrors),
+        failedReasons: failures,
       }
     }
 
@@ -393,6 +402,7 @@ const loadThread = cache(
             question,
             filed,
             shown: isUser ? [] : shownFromCalls(m.toolCalls, filed),
+            links: isUser ? [] : linksFromCalls(m.toolCalls),
             scope,
             read: m.toolCalls
               // `fileReturn` reads nothing — the same exclusion the live "Read"
@@ -407,6 +417,7 @@ const loadThread = cache(
                 tool: t.toolName,
                 params: formatToolParams(t.args),
                 asOf: asOfFromOutput(t.result),
+                ...pageFromOutput(t.result),
               })),
             at: m.createdAt,
             meta: isUser ? null : metaFor(stored),
@@ -456,13 +467,11 @@ export function getAskSectionPromises(input: {
     conversations: guardSection(
       classify(() => loadConversations(input.accountId, (input.query ?? "").trim()), {
         retryAction: "retryConversations",
-        isEmpty: (rows) => rows.length === 0,
-        // `no_match` rather than `pre_open` or `all_clear`: an account with no
-        // history has asked nothing, which is the same shape as a search that
-        // matched nothing — not a store that has not opened, and certainly not
-        // "all clear", which would read as reassurance about a question nobody
-        // asked. With `?cq=` live it is now literally the second of those, too.
-        emptyReason: "no_match",
+        // No `isEmpty`: an empty list is drawn by the rail itself, which says
+        // "Nothing asked yet." (or "Nothing you asked matches that." for a
+        // search). The shared `no_match` copy told the reader to widen a date
+        // range and filters that Ask does not have (#425). "Pick up where you
+        // left off" draws nothing for an empty list on its own.
       }),
       "retryConversations",
     ),

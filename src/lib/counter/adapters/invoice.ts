@@ -1,14 +1,20 @@
 import { prisma } from "@/lib/prisma"
 import { isFeeRow, tieOut } from "@/lib/invoice-charges"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { bytes, count, money, pct, plural, pluralWord, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money, plural, pluralWord } from "@/lib/counter/format"
 import {
   classify,
   guardSection,
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { reasonLabel } from "@/lib/counter/invoice-reasons"
+import { reasonWords } from "@/lib/counter/invoice-reasons"
+import { BILL_ITEM_SELECT, billLineWords, billReading } from "@/lib/counter/bill-line"
+import { loadPacks } from "@/lib/counter/adapters/shown-units"
+import { plainName } from "@/lib/counter/plain-names"
+import { invoiceStanding } from "@/lib/counter/page-words"
+import { clock, weekdayDay } from "@/lib/counter/when"
+import { shortStoreName } from "@/lib/checks/names"
 import type { FigureProps, KvRow, MListRow, MoneyLine, Row } from "@/components/counter"
 
 /**
@@ -112,7 +118,6 @@ export interface InvoiceCheck {
 }
 
 export interface InvoiceReasons {
-  rows: Array<{ key: string; kind: string; message: string; lines: string | null }>
   /**
    * The checklist the invoice page draws: whether the lines tie to what the
    * document prints, whether every goods line reaches an ingredient, then each
@@ -155,7 +160,6 @@ export interface InvoiceLines {
 
 export interface InvoicePanels {
   arrival: { rows: KvRow[]; meta: string }
-  storage: { rows: KvRow[]; meta: string }
   matching: { rows: KvRow[]; meta: string; note: string }
 }
 
@@ -182,9 +186,8 @@ interface LineRow {
   unit: string | null
   unitPrice: number
   extendedPrice: number
-  packSize: number | null
-  unitSize: number | null
-  unitSizeUom: string | null
+  /** Said as a person would, with what the bill prints when that differs. */
+  words: ReturnType<typeof billLineWords>
   matchedTo: string | null
   matchSource: string | null
   isCharge: boolean
@@ -219,9 +222,6 @@ interface Loaded {
   storeName: string | null
   email: { from: string | null; subject: string | null; at: Date | null; attachment: string | null }
   pdfPath: string | null
-  /** `Invoice.pdfSize` — the stored object's byte count. Null when none is held. */
-  pdfBytes: number | null
-  model: string | null
   /** The stored extraction's rows against the stored line items. */
   custody: InvoiceCustody
   /** Lines the VENDOR states in the email subject, when it states one. */
@@ -358,7 +358,7 @@ function custodyOf(
 async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   const { invoiceId, accountId } = input
 
-  const inv = await prisma.invoice.findFirst({
+  const [inv, packOf] = await Promise.all([prisma.invoice.findFirst({
     where: { id: invoiceId, accountId },
     select: {
       id: true,
@@ -377,8 +377,6 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
       emailReceivedAt: true,
       attachmentName: true,
       pdfBlobPathname: true,
-      pdfSize: true,
-      extractionModel: true,
       rawExtractionJson: true,
       store: { select: { name: true } },
       lineItems: {
@@ -394,12 +392,12 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
           unitSize: true,
           unitSizeUom: true,
           matchSource: true,
-          canonicalIngredient: { select: { name: true } },
+          canonicalIngredient: { select: BILL_ITEM_SELECT },
         },
         orderBy: { lineNumber: "asc" },
       },
     },
-  })
+  }), loadPacks(accountId)])
   if (!inv) return null
 
   // The same `tieOut` as Needs you, the sync and the vendor pages, so an
@@ -415,6 +413,9 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   const custody = custodyOf(inv.rawExtractionJson, inv.lineItems)
 
   const reasons = Array.isArray(inv.reviewReasons) ? (inv.reviewReasons as unknown as Reason[]) : []
+  // A line the sync could not trust keeps the bill's own words: converting a
+  // misread size would print a case price nobody was charged.
+  const doubted = new Set(reasons.flatMap((r) => r.lineNumbers ?? []))
 
   return {
     id: inv.id,
@@ -428,29 +429,34 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
     subtotal: inv.subtotal,
     tax: inv.taxAmount,
     isReturn: inv.isReturn,
-    lines: inv.lineItems.map((l) => ({
-      lineNumber: l.lineNumber,
-      sku: l.sku,
-      productName: l.productName,
-      quantity: l.quantity,
-      unit: l.unit,
-      unitPrice: l.unitPrice,
-      extendedPrice: l.extendedPrice,
-      packSize: l.packSize,
-      unitSize: l.unitSize,
-      unitSizeUom: l.unitSizeUom,
-      matchedTo: l.canonicalIngredient?.name ?? null,
-      matchSource: l.matchSource,
-      // A fee is never an ingredient, whichever side of the subtotal it sits.
-      isCharge: isFeeRow(l),
-    })),
+    lines: inv.lineItems.map((l) => {
+      const item = l.canonicalIngredient
+      return {
+        lineNumber: l.lineNumber,
+        sku: l.sku,
+        productName: l.productName,
+        quantity: l.quantity,
+        unit: l.unit,
+        unitPrice: l.unitPrice,
+        extendedPrice: l.extendedPrice,
+        words: billLineWords(
+          l,
+          doubted.has(l.lineNumber) ? null : billReading(l, inv.vendorName, item),
+          item?.recipeUnit ? packOf({ id: item.id, name: item.name, recipeUnit: item.recipeUnit }) : null,
+        ),
+        matchedTo: item ? plainName(item.name) : null,
+        matchSource: l.matchSource,
+        // A fee is never an ingredient, whichever side of the subtotal it sits.
+        isCharge: isFeeRow(l),
+      }
+    }),
     goods: tie.goods,
     reference: tie.reference,
-    referenceLabel: tie.referenceKind === "subtotal" ? "subtotal" : "total, less tax",
+    referenceLabel: tie.referenceKind === "subtotal" ? "subtotal" : "total before tax",
     gap: tie.reconciles ? null : tie.gap,
     reasons,
     matchConfidence: inv.matchConfidence,
-    storeName: inv.store?.name ?? null,
+    storeName: inv.store?.name ? shortStoreName(inv.store.name) : null,
     email: {
       from: null,
       subject: inv.emailSubject,
@@ -458,8 +464,6 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
       attachment: inv.attachmentName,
     },
     pdfPath: inv.pdfBlobPathname,
-    pdfBytes: inv.pdfSize,
-    model: inv.extractionModel,
     custody,
     subjectLines: subjectLineCount(inv.emailSubject),
   }
@@ -494,29 +498,7 @@ const D = (d: Date | null) =>
         timeZone: "UTC",
       })
 
-const DT = (d: Date | null) =>
-  d === null
-    ? "—"
-    : d.toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone: "UTC",
-      })
-
-/**
- * The readable tail of an R2 object key.
- *
- * Keys are `invoices/{outlook message id}_-{uuid}.pdf`. The message id is over
- * 150 characters of base64 and identifies the MAIL, which this page already
- * names by subject and arrival time; the uuid identifies the object.
- */
-function shortKey(path: string | null): string {
-  if (!path) return "—"
-  const tail = path.split("_-").pop()
-  return tail && tail !== path ? `invoices/…_-${tail}` : path
-}
+const DT = (d: Date | null) => (d === null ? "—" : `${weekdayDay(d)}, ${clock(d)}`)
 
 /* -- sections --------------------------------------------------------- */
 
@@ -554,13 +536,12 @@ function headOf(d: Loaded): InvoiceHead {
   const chargeLines = d.lines.length - goodsLines
 
   const extractedCell: FigureProps = {
-    label: "Extracted",
+    label: "Our lines",
     value: money(d.goods, { cents: true }),
     delta:
       d.lines.length === 0
         ? "no lines at all"
-        : `${count(goodsLines)} goods ${goodsLines === 1 ? "line" : "lines"}` +
-          (chargeLines > 0 ? ` · ${count(chargeLines)} charge` : ""),
+        : plural(goodsLines, "line") + (chargeLines > 0 ? `, plus ${plural(chargeLines, "delivery or fee line")}` : ""),
     deltaTone: d.lines.length === 0 ? "is-down" : "is-flat",
   }
   const gapCell: FigureProps = {
@@ -568,10 +549,10 @@ function headOf(d: Loaded): InvoiceHead {
     value: d.gap === null ? "—" : money(Math.abs(d.gap), { cents: true }),
     delta:
       d.gap === null
-        ? "ties to the printed subtotal"
+        ? "the lines match the bill"
         : d.gap > 0
-          ? "more than the document prints"
-          : "less than the document prints",
+          ? "more than the bill says"
+          : "less than the bill says",
     deltaTone: d.gap === null ? "is-flat" : "is-down",
   }
 
@@ -585,29 +566,34 @@ function headOf(d: Loaded): InvoiceHead {
     // the reader's today — is where the date is judged against it.
     sub:
       `${d.vendor} · ${D(d.date)} · ` +
-      `${d.dueDate ? `due ${D(d.dueDate)}` : "no due date printed"} · ` +
+      `${d.dueDate ? `due ${D(d.dueDate)}` : "no due date"} · ` +
       `${count(d.lines.length)} ` +
-      `${d.lines.length === 1 ? "line" : "lines"} extracted` +
+      `${d.lines.length === 1 ? "line" : "lines"}` +
       (d.storeName ? ` · ${d.storeName}` : ""),
     cells: [
       {
-        label: `Printed ${d.referenceLabel}`,
+        label: `Bill ${d.referenceLabel}`,
         value: money(d.reference, { cents: true }),
-        delta: d.subtotal === null ? "no subtotal printed" : `${money(d.total, { cents: true })} with tax`,
+        delta: d.subtotal === null ? "the bill has no subtotal" : `${money(d.total, { cents: true })} with tax`,
         deltaTone: "is-flat",
       },
       extractedCell,
       gapCell,
       {
-        label: "Flagged",
+        label: "To check",
         value: count(d.reasons.length),
-        delta: d.reasons.length === 0 ? "no rule flagged it" : "read, but not trusted",
+        delta: d.reasons.length === 0 ? "nothing looked wrong" : "see What we checked",
         deltaTone: d.reasons.length > 0 ? "is-down" : "is-flat",
       },
       {
         label: "Status",
-        value: titleCase(d.status.toLowerCase()),
-        delta: d.status === "APPROVED" ? "posted to COGS" : "not posted yet",
+        value: invoiceStanding({ status: d.status, gap: d.gap !== null, isReturn: d.isReturn }).word,
+        delta:
+          d.status === "APPROVED" || d.status === "MATCHED"
+            ? "Counted in food cost"
+            : d.status === "REJECTED"
+              ? "Not counted"
+              : "Its prices wait until it is approved",
         deltaTone: d.status === "REVIEW" ? "is-down" : "is-flat",
       },
     ],
@@ -616,16 +602,15 @@ function headOf(d: Loaded): InvoiceHead {
       d.gap === null
         ? null
         : {
-            label: d.lines.length === 0 ? "Nothing was extracted" : "The lines do not add up",
+            label: d.lines.length === 0 ? "No lines were read" : "The lines don't add up",
             value: money(Math.abs(d.gap), { cents: true }),
             body:
               d.lines.length === 0
-                ? `The document prints ${money(d.reference, { cents: true })} of goods ` +
-                  `and we hold none of it. Every ingredient and price on this delivery is absent.`
-                : `The ${plural(d.lines.filter((l) => !l.isCharge).length, "goods line")} ` +
+                ? `The bill is for ${money(d.reference, { cents: true })} and we read none of its lines, so ` +
+                  `nothing on this delivery reaches an ingredient.`
+                : `The ${plural(d.lines.filter((l) => !l.isCharge).length, "line")} ` +
                   `${pluralWord(d.lines.filter((l) => !l.isCharge).length, "comes", "come")} to ` +
-                  `${money(d.goods, { cents: true })} against a printed ` +
-                  `${money(d.reference, { cents: true })}.`,
+                  `${money(d.goods, { cents: true })}. The bill says ${money(d.reference, { cents: true })}.`,
           },
   }
 }
@@ -661,7 +646,7 @@ function documentOf(d: Loaded): InvoiceDocument {
   // can read the figures rather than the sentence.
   return {
     href: d.pdfPath ? `/api/invoices/${d.id}/pdf` : null,
-    meta: d.pdfPath ? "held, private" : "no file",
+    meta: d.pdfPath ? "the PDF we were sent" : "no PDF",
     custody: d.custody,
     note: countsNote(d),
   }
@@ -708,87 +693,46 @@ function countsNote(d: Loaded): string {
   const parts: string[] = []
 
   if (c.rawRows === null) {
-    parts.push(
-      `No raw extraction is stored for this invoice, so there is nothing to check the ` +
-        `${plural(stored, "stored line")} against — whether the extractor read more rows than ` +
-        `these cannot be answered from here.`,
-    )
+    parts.push(`We didn't keep our first reading of this bill, so a line dropped after it was read would not show here.`)
   } else {
-    // The two directions are stated INDEPENDENTLY, not as a chain: an invoice
-    // can drop one row and store another twice, and an `else if` would print
-    // the first and silently swallow the second.
-    const kept = c.rawRows - c.missing
+    // Both directions are said on their own: a bill can lose one line and
+    // hold another twice.
     if (c.missing > 0) {
-      // A floor of exactly zero is not a figure, it is the absence of one —
-      // every row that went missing carried no extended price, so "at least
-      // $0.00" would be a number standing in for "we cannot say".
       const unpriced = c.missingValueIsFloor && c.missingValue === 0
-      const worth = unpriced
-        ? `, worth an amount the stored extraction does not state,`
-        : ` worth ${c.missingValueIsFloor ? "at least " : ""}${money(c.missingValue, { cents: true })}`
+      const worth = unpriced ? "" : `, worth ${c.missingValueIsFloor ? "at least " : ""}${money(c.missingValue, { cents: true })},`
       parts.push(
-        `The extraction holds ${plural(c.rawRows, "row")} and ${count(kept)} of them ` +
-          `${pluralWord(kept, "is", "are")} in the table: ` +
-          `${plural(c.missing, "row")}${worth} ` +
-          `${pluralWord(c.missing, "was", "were")} read and never stored.` +
-          (c.missingValueIsFloor && !unpriced
-            ? ` "At least", because one of the rows that went missing carries no extended ` +
-              `price of its own, so that figure is a floor and not the amount.`
-            : ``) +
-          ` The extraction worked and persisting it did not, so those rows are still in the ` +
-          `stored raw output and can be replayed without reading the PDF again.`,
+        `We read ${plural(c.rawRows, "line")} but ${count(c.missing)} of them${worth} ` +
+          `${pluralWord(c.missing, "is", "are")} missing from the list.` +
+          (unpriced ? ` We don't know what ${pluralWord(c.missing, "it is", "they are")} worth.` : ""),
       )
     }
     if (c.surplus > 0) {
       parts.push(
-        `${plural(c.surplus, "line")} in the table ${pluralWord(c.surplus, "is", "are")} at a ` +
-          `line number the extraction's ${plural(c.rawRows, "row")} does not account for, worth ` +
-          `${money(c.surplusValue, { cents: true })} — a row stored twice, or stored after the ` +
-          `raw output was last written. Anything reading lines rather than the printed total ` +
-          `counts it twice.`,
+        `${plural(c.surplus, "line")} worth ${money(c.surplusValue, { cents: true })} ` +
+          `${pluralWord(c.surplus, "was", "were")} not in our first reading, so ` +
+          `${pluralWord(c.surplus, "it", "they")} may be counted twice.`,
       )
     }
     if (c.missing === 0 && c.surplus === 0) {
-      parts.push(
-        c.rawRows === 1
-          ? `The extraction's one row is in the table.`
-          : `Every one of the extraction's ${plural(c.rawRows, "row")} is in the table, row for ` +
-            `row.`,
-      )
+      parts.push(c.rawRows === 1 ? `The one line we read is on the list.` : `All ${plural(c.rawRows, "line")} we read are on the list.`)
     }
   }
 
-  if (d.subjectLines !== null && d.subjectLines !== stored) {
-    const short = d.subjectLines > stored
+  if (d.subjectLines === null) {
+    parts.push(`This vendor doesn't say how many lines it sent.`)
+  } else if (d.subjectLines > stored) {
     parts.push(
-      `The vendor's own subject line says ${count(d.subjectLines)}, ` +
-        (short
-          ? (stored === 0
-              ? `and we hold none of them. `
-              : `${count(d.subjectLines - stored)} more than we hold. `) +
-            `That is the only outside witness to what the document contained, and it says ` +
-            `something is missing.`
-          : `${count(stored - d.subjectLines)} fewer than we hold — we count the delivery ` +
-            `surcharge rows as lines and the vendor does not, which is a definition rather than ` +
-            `a defect.`),
+      `The vendor's email says ${plural(d.subjectLines, "line")}, ${count(d.subjectLines - stored)} more than we have, so something is missing.`,
     )
-  } else if (d.subjectLines !== null) {
-    parts.push(`The vendor's own subject line says ${count(d.subjectLines)} too.`)
+  } else if (d.subjectLines < stored) {
+    parts.push(`The vendor's email says ${plural(d.subjectLines, "line")}. We count delivery and fee lines too.`)
   } else {
-    parts.push(
-      `This vendor does not state a line count, so nothing outside this system says how many ` +
-        `rows the page had.`,
-    )
+    parts.push(`The vendor's email says ${plural(d.subjectLines, "line")} too.`)
   }
 
-  if (!d.pdfPath) {
-    return `No file is held for this invoice, so nothing here can be checked against the ` +
-      `document it came from. ${parts.join(" ")}`
-  }
-  return (
-    `${parts.join(" ")} The PDF is the only copy that proves what a line said, and it opens ` +
-    `through a route that checks your session first — the object itself is private.`
-  )
+  return d.pdfPath
+    ? parts.join(" ")
+    : `There is no PDF for this invoice, so nothing here can be checked against the bill. ${parts.join(" ")}`
 }
 
 /**
@@ -816,8 +760,8 @@ function checksOf(d: Loaded): InvoiceCheck[] {
       ? {
           key: "ties",
           tone: "good",
-          title: `The lines tie to the printed ${printedWord}`,
-          body: `${plural(goodsLines.length, "goods line")} ${pluralWord(goodsLines.length, "comes", "come")} to ${money(d.goods, { cents: true })}, within a dollar of what the document prints.`,
+          title: `The lines add up to the bill's ${printedWord}`,
+          body: `${plural(goodsLines.length, "line")} ${pluralWord(goodsLines.length, "comes", "come")} to ${money(d.goods, { cents: true })}, within a dollar of what the bill says.`,
         }
       : {
           key: "ties",
@@ -827,27 +771,27 @@ function checksOf(d: Loaded): InvoiceCheck[] {
               ? "Nothing was read from the PDF"
               : `The lines are ${money(Math.abs(d.gap), { cents: true })} ${d.gap < 0 ? "short" : "over"}`,
           body:
-            `${plural(goodsLines.length, "goods line")} ${pluralWord(goodsLines.length, "comes", "come")} to ` +
-            `${money(d.goods, { cents: true })} against a printed ` +
-            `${printedWord} of ${money(printed, { cents: true })}. Approve stays locked until the gap is under a dollar.`,
+            `${plural(goodsLines.length, "line")} ${pluralWord(goodsLines.length, "comes", "come")} to ` +
+            `${money(d.goods, { cents: true })}. The bill's ${printedWord} is ${money(printed, { cents: true })}. ` +
+            `You can't approve it until the difference is under a dollar.`,
         },
     unmatched.length === 0
       ? {
           key: "matched",
           tone: "good",
-          title: "Every goods line reaches an ingredient",
+          title: "Every line is linked to an ingredient",
           body:
             goodsLines.length === 0
-              ? "There are no goods lines to match."
-              : `All ${count(goodsLines.length)} are matched, so their cost reaches the recipes that use them.`,
+              ? "There are no lines to link."
+              : goodsLines.length === 1 ? "Its cost reaches the recipes that use it." : `All ${count(goodsLines.length)} reach the recipes that use them.`,
         }
       : {
           key: "matched",
           tone: "warn",
-          title: `${plural(unmatched.length, "line")} ${pluralWord(unmatched.length, "matches", "match")} no ingredient`,
-          body: `Their cost stays out of recipe costing until each is matched: ${unmatched
+          title: `${plural(unmatched.length, "line")} ${pluralWord(unmatched.length, "is", "are")} not linked to an ingredient`,
+          body: `Food cost is missing ${pluralWord(unmatched.length, "it", "them")} until linked: ${unmatched
             .slice(0, 3)
-            .map((l) => titleCase(l.productName))
+            .map((l) => plainName(l.productName))
             .join(", ")}${unmatched.length > 3 ? ", and more" : ""}.`,
         },
   ]
@@ -858,10 +802,7 @@ function checksOf(d: Loaded): InvoiceCheck[] {
     checks.push({
       key: `${r.kind}:${i}`,
       tone: MONEY_REASONS.has(r.kind) ? "bad" : "warn",
-      title:
-        reasonLabel(r.kind) +
-        (r.lineNumbers && r.lineNumbers.length > 0 ? ` (line ${r.lineNumbers.join(", ")})` : ""),
-      body: r.message,
+      ...reasonWords({ kind: r.kind, message: r.message ?? "", lines: r.lineNumbers ?? [] }, d.storeName),
     })
   })
 
@@ -871,29 +812,13 @@ function checksOf(d: Loaded): InvoiceCheck[] {
 function reasonsOf(d: Loaded): InvoiceReasons {
   return {
     checks: checksOf(d),
-    rows: d.reasons.map((r, i) => ({
-      key: `${r.kind}:${i}`,
-      kind: reasonLabel(r.kind),
-      message: r.message,
-      lines:
-        r.lineNumbers && r.lineNumbers.length > 0
-          ? `line ${r.lineNumbers.join(", ")}`
-          : null,
-    })),
-    meta:
-      d.reasons.length === 0
-        ? "nothing flagged"
-        : `${count(d.reasons.length)} ${d.reasons.length === 1 ? "reason" : "reasons"}`,
+    meta: d.reasons.length === 0 ? "nothing to check" : `${count(d.reasons.length)} to check`,
     note:
       d.reasons.length > 0
-        ? `Written when the invoice synced, or by the backfill that replayed the rules over rows ` +
-          `that synced before those rules existed.`
+        ? "These are the things we were not sure of when we read the bill."
         : d.gap !== null
-          ? `No rule flagged this invoice, and its lines still do not tie to the printed ` +
-            `subtotal — so it synced before the check that would have caught it and nothing has ` +
-            `replayed the rules over it since.`
-          : `No rule flagged this invoice. That is not the same as verified: a rule can only ` +
-            `have looked at it if the rule existed when it synced.`,
+          ? "Nothing else looked wrong, but the lines still don't match the bill."
+          : "Nothing looked wrong. An older bill may have come in before some of these checks existed.",
   }
 }
 
@@ -904,9 +829,9 @@ function linesOf(d: Loaded): InvoiceLines {
   const unmatched = d.lines.filter((l) => !l.isCharge && l.matchedTo === null)
 
   const rows: MoneyLine[] = [
-    { label: "Goods extracted", value: money(d.goods, { cents: true }) },
+    { label: "Our lines come to", value: money(d.goods, { cents: true }) },
     {
-      label: `Printed ${d.referenceLabel}`,
+      label: `Bill ${d.referenceLabel}`,
       value: money(d.reference, { cents: true }),
     },
     {
@@ -926,14 +851,17 @@ function linesOf(d: Loaded): InvoiceLines {
           : l.isCharge
             ? { v: l.productName, cls: "" }
             : l.productName,
-        qty: `${l.quantity} ${(l.unit ?? "").toLowerCase()}`.trim(),
-        price: unitCost(l.unitPrice),
+        qty: l.words.qty,
+        price: l.words.price,
+        // The bill's own figures, drawn small under those two.
+        qtyNote: l.words.printed ? `${l.words.printed.qty} on the bill` : "",
+        priceNote: l.words.printed?.price ?? "",
         ext: money(l.extendedPrice, { cents: true }),
         matched: l.isCharge
-          ? "not goods"
+          ? "Delivery or fee"
           : l.matchedTo === null
-            ? { v: "unmatched", cls: "hot" }
-            : titleCase(l.matchedTo),
+            ? { v: "Not linked", cls: "hot" }
+            : l.matchedTo,
       },
     })),
     phoneRows: d.lines
@@ -942,9 +870,9 @@ function linesOf(d: Loaded): InvoiceLines {
       .map((l) => ({
         key: `${l.lineNumber}`,
         title: l.productName,
-        detail: flagged.has(l.lineNumber) ? "flagged by a rule" : "matches nothing in the catalogue",
+        detail: flagged.has(l.lineNumber) ? "looks misread" : "not linked to an ingredient",
         value: money(l.extendedPrice, { cents: true }),
-        note: flagged.has(l.lineNumber) ? "check" : "unmatched",
+        note: flagged.has(l.lineNumber) ? "check" : "not linked",
         noteTone: "down" as const,
       })),
     money: rows,
@@ -954,32 +882,34 @@ function linesOf(d: Loaded): InvoiceLines {
     // subtotal — which points at no line in particular.
     phoneEmpty:
       d.reasons.length > 0
-        ? `No single line is flagged. What is flagged is the document: ` +
-          `${d.reasons[0].kind === "no_lines" ? "nothing was extracted from it" : "its lines do not sum to what it prints"}.`
-        : `Every line matched and no rule flagged one.`,
-    meta: `${count(d.lines.length)} · ${count(shown.length)} shown`,
-    phoneMeta: `${count(d.lines.length)} extracted`,
+        ? `No single line looks wrong. ${d.reasons[0].kind === "no_lines" ? "No lines were read from the PDF" : "The bill as a whole needs a look"}.`
+        : "Every line is linked and none looks wrong.",
+    meta: shown.length < d.lines.length ? `${count(shown.length)} of ${count(d.lines.length)} lines` : plural(d.lines.length, "line"),
+    phoneMeta: plural(d.lines.length, "line"),
     reconciles: d.gap === null,
     invoiceId: d.id,
     status: d.status,
     isReturn: d.isReturn,
     note:
       (d.gap === null
-        ? `The goods lines tie to the printed subtotal, so nothing on this document is missing ` +
-          `from the table. `
-        : `The goods lines do not tie to the printed subtotal. The subtotal is the document's ` +
-          `own claim about its goods, and it is the ONLY evidence a line went missing — nothing ` +
-          `records how many lines the page had, so "N of M extracted" is a fraction nobody can ` +
-          `compute. `) +
+        ? "The lines add up to the bill, so nothing is missing. "
+        : "The lines don't add up to the bill, so a line may be missing, read twice or misread. ") +
       (unmatched.length > 0
-        ? `${count(unmatched.length)} ${unmatched.length === 1 ? "line matches" : "lines match"} ` +
-          `nothing in the ingredient catalogue, so ${unmatched.length === 1 ? "it costs" : "they cost"} ` +
-          `nothing until matched.`
-        : `Every goods line is matched to an ingredient.`),
+        ? `${plural(unmatched.length, "line")} ${pluralWord(unmatched.length, "is", "are")} not linked to an ingredient, so food cost is missing ${pluralWord(unmatched.length, "it", "them")}.`
+        : "Every line is linked to an ingredient."),
   }
 }
 
-/** The three provenance panels. Everything here is stored; nothing is derived. */
+/** How a line found its ingredient (`InvoiceLineItem.matchSource`). */
+const LINKED_BY: Record<string, string> = {
+  sku: "By the vendor's item number",
+  alias: "By the name on the bill",
+  manual: "By hand",
+}
+/** At or above this the store was matched for sure (`invoice-verify.ts`). */
+const SURE_OF_STORE = 0.85
+
+/** Where it came from and how it was filed. Everything here is stored; nothing is derived. */
 function panelsOf(d: Loaded): InvoicePanels {
   const goodsLines = d.lines.filter((l) => !l.isCharge)
   const matched = goodsLines.filter((l) => l.matchedTo !== null)
@@ -988,69 +918,35 @@ function panelsOf(d: Loaded): InvoicePanels {
 
   return {
     arrival: {
-      meta: "nobody uploaded it",
+      meta: "It came by email",
       rows: [
-        { label: "Subject", value: d.email.subject ?? "—" },
+        { label: "Email subject", value: d.email.subject ?? "—" },
         { label: "Received", value: DT(d.email.at) },
         { label: "Attachment", value: d.email.attachment ?? "—" },
-        { label: "Read by", value: d.model ?? "—" },
         // The name on the document, kept beside the name we file it under —
         // this vendor has ten spellings across six suppliers and the fold is
         // invisible unless the raw string is shown somewhere.
         { label: "Billed as", value: d.rawVendor },
       ],
     },
-    storage: {
-      meta: d.pdfPath ? "private object, signed on request" : "nothing stored",
-      rows: [
-        // The stored key is `invoices/{outlook message id}_-{uuid}.pdf` and the
-        // message id runs past 150 characters, which stretches this panel wider
-        // than its column and pushes every value beside it off the page. The
-        // message id is provenance already shown as Subject and Received, so
-        // the row prints the part that identifies the OBJECT.
-        { label: "Object", value: shortKey(d.pdfPath) },
-        { label: "Served by", value: d.pdfPath ? `/api/invoices/${d.id}/pdf` : "—" },
-        // SIZE IS STORED, and this row said "not recorded" about it.
-        // `Invoice.pdfSize` is written by the sync
-        // (`src/app/api/invoices/sync/route.ts`) and by both PDF backfill
-        // scripts; the loader simply never selected the column. Where it is
-        // null — nothing uploaded, or a row written before the column carried
-        // anything — `bytes()` returns the em-dash, which is the system's own
-        // "no value" and not a claim that nothing is recorded.
-        //
-        // PAGE COUNT genuinely is not stored — no column holds one and nothing
-        // writes one — and a blank there would read as "we have not looked"
-        // rather than "we never kept it", so that row keeps its words.
-        { label: "Size", value: bytes(d.pdfBytes) },
-        { label: "Pages", value: "not recorded" },
-      ],
-    },
     matching: {
-      meta: "to the catalogue",
+      meta: "to your ingredients",
       rows: [
-        {
-          label: "Lines matched",
-          value: `${count(matched.length)} of ${count(goodsLines.length)}`,
-        },
+        { label: "Lines linked", value: `${count(matched.length)} of ${count(goodsLines.length)}` },
         ...[...bySource.entries()].map(([source, n]) => ({
-          label: source === "sku" ? "By vendor part number" : `By ${source}`,
+          label: LINKED_BY[source] ?? "Linked another way",
           value: count(n),
         })),
-        {
-          label: "Store match",
-          value:
-            d.matchConfidence === null
-              ? "not scored"
-              : pct(d.matchConfidence * 100, { scaled: true }),
-        },
-        { label: "Store", value: d.storeName ?? "none assigned" },
+        { label: "Store", value: d.storeName ?? "None picked" },
+        ...(d.matchConfidence !== null && d.matchConfidence < SURE_OF_STORE
+          ? [{ label: "Store check", value: "The address only partly matched" }]
+          : []),
       ],
       note:
         matched.length === goodsLines.length
-          ? `Every goods line reached the catalogue.`
-          : `${count(goodsLines.length - matched.length)} ${goodsLines.length - matched.length === 1 ? "line" : "lines"} ` +
-            `reached no ingredient, so ${goodsLines.length - matched.length === 1 ? "its" : "their"} ` +
-            `spend sits in the invoice total and in no plate cost.`,
+          ? "Every line is linked to an ingredient."
+          : `${plural(goodsLines.length - matched.length, "line")} ${pluralWord(goodsLines.length - matched.length, "is", "are")} not linked, ` +
+            `so food cost is missing ${pluralWord(goodsLines.length - matched.length, "it", "them")}.`,
     },
   }
 }

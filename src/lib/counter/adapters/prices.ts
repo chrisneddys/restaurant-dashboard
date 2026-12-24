@@ -1,6 +1,8 @@
-import { count, money, pct, unitCost } from "@/lib/counter/format"
-import { COST_SPIKE_THRESHOLD } from "@/lib/invoice-line-shape"
+import { count, money, plural, pluralWord, roughPct, unitCost } from "@/lib/counter/format"
 import { loadPriceMoves, VOLUME_DAYS } from "@/lib/counter/price-move"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { monthlyWords, moveInShownUnit, priceChangeWords } from "@/lib/counter/shown-unit"
+import { plainName } from "@/lib/counter/plain-names"
 import { counterToday } from "@/lib/counter/today"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -10,7 +12,6 @@ import {
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { median } from "@/lib/counter/median"
-import type { FigureProps, MListRow, Row } from "@/components/counter"
 
 /**
  * Price monitor — `P.prices` (`docs/counter/counter-prototype.html`).
@@ -61,8 +62,6 @@ import type { FigureProps, MListRow, Row } from "@/components/counter"
  * which put an ingredient costed per ounce and billed by the pound 16× low.
  */
 
-/** Rows the movers table prints. */
-const TABLE_ROWS = 12
 /** Ingredients drawn on the chart. */
 const CHART_LINES = 3
 /** Weeks the chart spans. */
@@ -77,6 +76,7 @@ interface Delivery {
 interface Mover {
   id: string
   name: string
+  /** What one is: "bottle", "lb". */
   unit: string
   recipes: number
   /** The trailing median — `PriceMove.baseline`. */
@@ -86,8 +86,8 @@ interface Mover {
   latestAt: Date
   /** A fraction. */
   move: number
-  /** Recipe units bought in the last 30 days. */
-  volume: number
+  /** Bought in the last 30 days, worded: "240 bottles". */
+  bought: string
   costs: number
   deliveries: number
   packVaries: boolean
@@ -117,13 +117,12 @@ export async function loadPrices(
   accountId: string,
   opts: { asOf?: Date; storeIds?: string[] | null } = {},
 ): Promise<PriceData> {
-  const set = await loadPriceMoves({
-    accountId,
-    storeIds: opts.storeIds,
-    asOf: opts.asOf ?? counterToday(),
-  })
+  const [set, unitOf] = await Promise.all([
+    loadPriceMoves({ accountId, storeIds: opts.storeIds, asOf: opts.asOf ?? counterToday() }),
+    loadShownUnits(accountId),
+  ])
 
-  const movers: Mover[] = [...set.moves.values()].map((m) => ({
+  const movers: Mover[] = [...set.moves.values()].map((raw) => moveInShownUnit(raw, unitOf(raw))).map((m) => ({
     id: m.id,
     name: m.name,
     unit: m.recipeUnit,
@@ -132,7 +131,7 @@ export async function loadPrices(
     latest: m.latest,
     latestAt: m.latestAt,
     move: m.move,
-    volume: m.volume30,
+    bought: m.boughtText,
     costs: m.impact30,
     deliveries: m.readings.length,
     packVaries: m.packVaries,
@@ -153,50 +152,35 @@ export async function loadPrices(
 
 /* ── Shaping ──────────────────────────────────────────────────────────── */
 
+/** The item behind a headline figure, by the name an owner says. */
+export interface TopMove {
+  name: string
+  amount: string
+  pct: string
+}
+
 export interface PriceHeadline {
-  cells: FigureProps[]
-  phoneCells: FigureProps[]
+  /** The moves add up to money saved, not spent. */
+  saving: boolean
+  net: string
+  worst: TopMove | null
+  best: TopMove | null
+  /** Items whose case came in more than one size. */
+  packs: { n: number; of: number }
 }
 
 function headlineOf(d: PriceData): PriceHeadline {
   const net = d.movers.reduce((s, m) => s + m.costs, 0)
-  const risen = d.movers.filter((m) => m.costs > 0)
-  const fallen = d.movers.filter((m) => m.costs < 0)
-  const worst = risen[0] ?? null
-  const best = fallen[0] ?? null
-  const packVaries = d.movers.filter((m) => m.packVaries).length
+  const top = (m: Mover | undefined): TopMove | null =>
+    m ? { name: plainName(m.name), amount: money(Math.abs(m.costs)), pct: roughPct(m.move) } : null
 
-  const cells: FigureProps[] = [
-    {
-      label: net < 0 ? "The moves are saving" : "The moves are costing",
-      value: money(Math.abs(net)),
-      delta: `over ${count(VOLUME_DAYS)} days, at current volume`,
-      deltaTone: net > 0 ? "is-down" : undefined,
-    },
-    {
-      // The ingredient's NAME is the delta, not a `caption`. A caption opens
-      // `.band`, and `P.prices`' own worst-mover cell is a four-tuple that
-      // puts the name exactly here: `['Worst mover', '▲ 31%', 'chicken
-      // thigh', 'is-down']`.
-      label: "Costs you most",
-      value: worst ? money(worst.costs) : "—",
-      delta: worst ? `${pct(worst.move)} · ${worst.name}` : "nothing rose",
-      deltaTone: "is-down",
-    },
-    {
-      label: "Saves you most",
-      value: best ? money(-best.costs) : "—",
-      delta: best ? `${pct(best.move)} · ${best.name}` : "nothing fell",
-    },
-    {
-      label: "Pack shape varies",
-      value: count(packVaries),
-      delta: `of ${count(d.movers.length)} · one SKU, two pack sizes`,
-      deltaTone: "is-flat",
-    },
-  ]
-
-  return { cells, phoneCells: cells.slice(0, 2) }
+  return {
+    saving: net < 0,
+    net: money(Math.abs(net)),
+    worst: top(d.movers.find((m) => m.costs > 0)),
+    best: top(d.movers.find((m) => m.costs < 0)),
+    packs: { n: d.movers.filter((m) => m.packVaries).length, of: d.movers.length },
+  }
 }
 
 export interface PriceChart {
@@ -233,7 +217,7 @@ function chartOf(d: PriceData): PriceChart {
       h: 158,
       labels: weeks.map((w) => w.slice(5)),
       legend: true,
-      alt: "Price per recipe unit by week, for the three ingredients whose moves cost the most",
+      alt: "Price by week, for the three ingredients whose moves cost the most",
       series: drawn.map((m, i) => {
         const byWeek = new Map<string, number[]>()
         for (const h of m.history) {
@@ -243,13 +227,13 @@ function chartOf(d: PriceData): PriceChart {
         // `null` is a gap: a week with no delivery is not a price of zero.
         const raw = weeks.map((w) => median(byWeek.get(w) ?? []) ?? null)
         // Indexed to the first week that has a price. Three ingredients priced
-        // in $/lb, $/each and $/ml share no axis — plotted raw, the one in
-        // millilitres is a flat line on the floor and the step this chart
+        // in $/lb, $/bun and $/bottle share no axis — plotted raw, the
+        // cheapest is a flat line on the floor and the step this chart
         // exists to show is invisible. An index compares shape, which is the
         // only thing comparable across units.
         const first = raw.find((v) => v !== null) ?? null
         return {
-          name: m.name.slice(0, 26),
+          name: plainName(m.name),
           color: colors[i] ?? "var(--ct-ink-3)",
           data:
             first === null || first === 0
@@ -259,103 +243,78 @@ function chartOf(d: PriceData): PriceChart {
         }
       }),
     },
-    meta: `${count(CHART_WEEKS)} weeks · each indexed to 100 at its first delivery`,
+    meta: `last ${count(CHART_WEEKS)} weeks, each starting at 100`,
     note:
-      `Indexed to 100, because these are priced per pound, per each and per millilitre and ` +
-      `share no axis. A week with no delivery is a gap, not a zero. The step in the fry line ` +
-      `is the ` +
-      `reason this page compares the latest price against a trailing median rather than ` +
-      `one month against the last: the price moved up, sat there for three weeks and came ` +
-      `back down, and a month-against-month reading taken mid-step reports a 67% rise that ` +
-      `nobody is paying.`,
+      "Each line starts at 100, so 110 means the price is up 10% since then. A week with no delivery is a gap.",
   }
 }
 
+export interface MoverRow {
+  key: string
+  href: string
+  name: string
+  /** The bill's own words: finds the photo. */
+  invoiceName: string
+  was: string
+  now: string
+  /** "$1.64 to $1.79 a bottle". */
+  change: string
+  up: boolean
+  /** "▲ 9%". */
+  pct: string
+  /** "240 bottles". */
+  bought: string
+  /** "Costs you $36 more a month"; "Under $1 a month" when it is too small to say. */
+  monthly: string
+  /** The same as a figure and the words under it: "$36", "more a month". */
+  amount: string
+  amountNote: string
+  /** The size of it in dollars, for a bar's length. */
+  dollars: number
+  /** "in 5 recipes", "in no recipe". */
+  recipes: string
+  packVaries: boolean
+}
+
 export interface PriceMovers {
-  rows: Row[]
-  /** Every mover, not cut to the table's twelve. */
-  allRows: Row[]
-  phoneRows: MListRow[]
-  meta: string
+  /** Every item whose price moved, biggest money first. */
+  rows: MoverRow[]
   note: string
 }
 
 function moversOf(d: PriceData): PriceMovers {
-  const shown = d.movers.slice(0, TABLE_ROWS)
-  const rowOf = (m: (typeof d.movers)[number]): Row => ({
+  const guarded = d.movers.filter((m) => m.setAside !== null)
+  const names = (list: string[]) => list.slice(0, 3).join(", ") + (list.length > 3 ? " and more" : "")
+
+  return {
+    rows: d.movers.map((m) => ({
       key: m.id,
       // The ingredient page is the deep dive: every delivery, every vendor,
       // every recipe the move reaches.
       href: `/dashboard/ingredients/${m.id}`,
-      cells: {
-        ingredient: m.packVaries ? { v: m.name, cls: "hot" } : m.name,
-        median: unitCost(m.median),
-        latest: unitCost(m.latest),
-        move: pct(m.move),
-        volume: `${count(Math.round(m.volume))} ${m.unit}`,
-        costs: m.costs > 0 ? { v: money(m.costs), cls: "hot" } : money(m.costs),
-        recipes: m.recipes === 0 ? "none" : count(m.recipes),
-      },
-    })
-
-  return {
-    rows: shown.map(rowOf),
-    // Every mover, uncut, for Invoices → Prices: it is the page the Needs you
-    // box's "Every price that moved" link promises, so it cannot stop at 12.
-    allRows: d.movers.map(rowOf),
-    phoneRows: shown.slice(0, 6).map((m) => ({
-      key: m.id,
-      title: m.name,
-      detail: `${unitCost(m.median)} → ${unitCost(m.latest)} · ${count(Math.round(m.volume))} ${m.unit}`,
-      value: money(m.costs),
-      note: pct(m.move),
-      tone: m.costs > 0 ? "down" : "up",
+      name: plainName(m.name),
+      invoiceName: m.name,
+      was: unitCost(m.median),
+      now: unitCost(m.latest),
+      change: priceChangeWords(m.median, m.latest, m.unit),
+      up: m.move > 0,
+      pct: m.move === 0 ? "Same" : `${m.move > 0 ? "▲" : "▼"} ${roughPct(m.move)}`,
+      bought: m.bought,
+      monthly: monthlyWords(m.costs) ?? "Under $1 a month",
+      amount: Math.abs(m.costs) < 0.5 ? "Under $1" : money(Math.abs(m.costs)),
+      amountNote: Math.abs(m.costs) < 0.5 ? "a month" : m.costs > 0 ? "more a month" : "saved a month",
+      dollars: Math.round(Math.abs(m.costs)),
+      recipes: m.recipes === 0 ? "in no recipe" : `in ${plural(m.recipes, "recipe")}`,
+      packVaries: m.packVaries,
     })),
-    meta: `${count(shown.length)} of ${count(d.movers.length)} · ${count(VOLUME_DAYS)}-day volume`,
     note:
-      `Ranked by money, which reorders it: the patty paper moved ` +
-      `${(() => {
-        const paper = d.movers.find((m) => m.name.includes("paper patty"))
-        return paper ? `${pct(paper.move)} and costs ${money(paper.costs)}` : "more"
-      })()}, while the ground beef moved ` +
-      `${(() => {
-        const beef = d.movers.find((m) => m.name.includes("ground beef"))
-        return beef
-          ? `${pct(beef.move)} and costs ${money(beef.costs)}, because it is ` +
-              `${count(Math.round(beef.volume))} ${beef.unit}`
-          : "less but on far more volume"
-      })()}. A percentage ranking puts those the other way round and buries the one that ` +
-      `matters. A name in red carries more than one pack shape for a single SKU, which is ` +
-      `where a fictional move comes from.` +
-      /*
-       * The held-out rows were a SECOND TABLE until this page was measured
-       * against `P.prices`, which has exactly one. They are a sentence now,
-       * and nothing is lost: the table had one row on this account and its
-       * whole content was the reason it was held out, which is prose.
-       */
-      (() => {
-        const guarded = d.movers.filter((m) => m.setAside !== null)
-        return guarded.length === 0
-          ? ``
-          : ` ${count(guarded.length)} latest price${guarded.length === 1 ? " is" : "s are"} ` +
-              `the one recipes are booked at rather than the newest reading: the cost guard set ` +
-              `aside ${guarded
-                .slice(0, 3)
-                .map((m) => `${m.name}'s ${unitCost(m.setAside!)}`)
-                .join(", ")} as a pack read wrong.`
-      })() +
+      `Biggest money first, at what you bought in the last ${count(VOLUME_DAYS)} days. The first price is what you usually pay.` +
+      (guarded.length === 0
+        ? ""
+        : ` We skipped a newer price that looked misread on ${names(guarded.map((m) => `${plainName(m.name)} (${unitCost(m.setAside!)} a ${m.unit})`))}.`) +
       (d.held.length === 0
-        ? ` Nothing moved by more than ${count(COST_SPIKE_THRESHOLD)}× its trailing median, ` +
-          `so nothing is being kept off this table.`
-        : ` ${count(d.held.length)} ingredient${d.held.length === 1 ? " is" : "s are"} held ` +
-          `off it entirely: ${d.held
-            .slice(0, 3)
-            .map((m) => `${m.name} at ${pct(m.move)}`)
-            .join(", ")}. A move above ${count(COST_SPIKE_THRESHOLD)}× the trailing median is ` +
-          `a pack read wrong rather than a price — the sanitizer's case cost $96.69 on one ` +
-          `delivery and $101.75 on the next, but its pack was recorded once as 21 gallons and ` +
-          `once as 2, so the derived cost per gallon went from $4.60 to $50.88. The row that ` +
-          `needs fixing is the invoice line.`),
+        ? ""
+        : ` ${names(d.held.map((m) => plainName(m.name)))} ${pluralWord(d.held.length, "is", "are")} left out: the price moved too far to be real. Check the case size on the bill.`),
   }
 }
 

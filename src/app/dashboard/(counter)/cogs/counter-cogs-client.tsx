@@ -1,5 +1,7 @@
 "use client"
 
+import { FOOD_COST } from "@/lib/counter/words"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { CogsPlainView } from "@/app/dashboard/(counter)/cogs/cogs-plain-ui"
 import { useCallback, useMemo } from "react"
@@ -21,7 +23,7 @@ import {
   type SwitchableStore,
   SubNav,
 } from "@/components/counter"
-import { storeViewTabs } from "@/lib/counter/nav"
+import { navById, storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { pct } from "@/lib/counter/format"
 import { rangeLabel } from "@/lib/counter/date-range"
@@ -119,7 +121,7 @@ const PCT = (v: number) => pct(v, { scaled: true })
 
 const MOVED_COLUMNS: Column[] = [
   { key: "ingredient", label: "Ingredient" },
-  { key: "then", label: "Then", numeric: true },
+  { key: "then", label: "Usual price", numeric: true },
   { key: "now", label: "Now", numeric: true },
   { key: "change", label: "Change", numeric: true },
   { key: "recipes", label: "Recipes", numeric: true },
@@ -129,7 +131,7 @@ const ITEM_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
   { key: "foodPct", label: "Food %", numeric: true },
   { key: "sold", label: "Sold", numeric: true },
-  { key: "againstPlan", label: "Against plan", numeric: true },
+  { key: "againstPlan", label: "Against target", numeric: true },
   { key: "lost", label: "Lost", numeric: true },
 ]
 
@@ -164,9 +166,9 @@ function itemRows(i: ItemsSection): Row[] {
 /** The ⌘K palette's "Ask about COGS" group. Module-level, so the shell is not
  *  republished on every render of this page. */
 const ASK_SUGGESTIONS = [
-  "Are we inside our food-cost plan?",
+  "Are we under our food cost target?",
   "Which ingredient prices moved this month?",
-  "Which items lose the most against plan?",
+  "Which items are the most over target?",
 ]
 
 export function CounterCogsClient({
@@ -221,7 +223,7 @@ export function CounterCogsClient({
     /* A FRAGMENT: the rail, the topbar, the store switcher and the ⌘K surface
        belong to `(counter)/layout.tsx`. */
     <>
-      <PageHead title="Cost of goods" sub={`${storeName} · ${windowLabel}`}>
+      <PageHead title={FOOD_COST} sub={`${storeName} · ${windowLabel}`}>
         <DateControl
           presetId={presetId}
           comparisonId={comparisonId}
@@ -234,11 +236,12 @@ export function CounterCogsClient({
 
       {/* `VIEWS`'s group/store pair — see `storeViewTabs`. "One store" appears
           only once a store is picked, which is the design's own sequence. */}
-      <SubNav items={storeViewTabs("/dashboard/cogs", counterParams.storeId, paramsString, [{ label: "Theoretical vs actual", href: "/dashboard/operations/product-usage" }], "Cost")} label="COGS" />
+      <SubNav items={storeViewTabs("/dashboard/cogs", counterParams.storeId, paramsString, [{ label: "Product usage", href: "/dashboard/operations/product-usage" }], "Cost")} label={navById("cogs").label} />
 
       {/* Food cost made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Food cost views"
         tabs={[
@@ -255,7 +258,7 @@ export function CounterCogsClient({
           },
           {
             key: "plan",
-            label: "Plan",
+            label: "Target",
             content: (
               <>
 
@@ -266,7 +269,7 @@ export function CounterCogsClient({
                 </Section>
 
                 <Section
-                  title="Food cost against plan"
+                  title="Food cost against your target"
                   pending={pending}
                   // The adapter's: the range, the bucket grain, and the denominator that
                   // decides the page. NOT the prototype's "the red is the overshoot, not
@@ -382,6 +385,7 @@ export function CounterCogsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

@@ -7,11 +7,12 @@ import { countEmailPdfAttachments, fetchInvoiceEmails, getEmailAttachments, type
 import { extractInvoiceData } from "@/lib/gemini-invoice"
 import { matchInvoiceToStore } from "@/lib/address-matcher"
 import { checkVendorAccount, learnAccountStores, parseVendorAccount, type AccountStores } from "@/lib/invoice-vendor-account"
+import { emailInvoicesToCheck } from "@/lib/invoice-check-send"
 import { PRICED_INVOICE_STATUSES, verifyInvoice } from "@/lib/invoice-verify"
 import { loadPackShapePriors } from "@/lib/invoice-pack-prior-load"
 import type { InvoiceSyncProgressEvent } from "@/types/invoice"
 import { isCronRequest, rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
-import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, findTotalReconciliationMismatch, findEmptyExtraction, isAccountPaper, describeMoneyProblems, moneyProblemScore, type ReviewReason } from "@/lib/invoice-sanity"
+import { sanitizeInvoiceDate, findLineMathMismatches, findPackShapeAnomalies, findTotalReconciliationMismatch, findEmptyExtraction, findUnsettledPaper, isAccountPaper, describeMoneyProblems, moneyProblemScore, type ReviewReason } from "@/lib/invoice-sanity"
 import {
   applyPackShapePriors,
   lineMatchesPrior,
@@ -21,7 +22,7 @@ import { putInvoicePdf, type InvoicePdfUpload } from "@/lib/blob"
 import { sendGraphMail } from "@/lib/graph-mail"
 import { buildPriceAlertEmail, type PriceHike } from "@/lib/price-alert-email"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
-import { invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
+import { anyVendorIdentityKey, invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
 import { runMatcherAgent } from "@/lib/matcher-run"
@@ -40,6 +41,7 @@ import {
   serializeSyncState,
   type SyncState,
 } from "@/lib/invoice-sync-state"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 const PRICE_ALERT_PCT_THRESHOLD = 5
 const PRICE_ALERT_MIN_UNIT_PRICE = 0.5
@@ -360,8 +362,8 @@ async function detectAndAlertPriceHikes(invoiceIds: string[], userId: string, ac
 
 /**
  * Store a PDF that failed to read `tries` times as an invoice held for review:
- * no lines, $0, the PDF attached, the email's sender as the vendor. Returns
- * false if even that row cannot be written (the next run tries again).
+ * no lines, $0, the PDF attached, the email's sender as the vendor. Says
+ * `held: false` if even that row cannot be written (the next run tries again).
  */
 async function holdUnreadablePdf(
   unit: {
@@ -372,7 +374,7 @@ async function holdUnreadablePdf(
   tries: number,
   userId: string,
   accountId: string,
-): Promise<boolean> {
+): Promise<{ held: boolean; id: string | null }> {
   const { msg, pdf, index } = unit
   let upload: InvoicePdfUpload | null = null
   try {
@@ -382,7 +384,8 @@ async function holdUnreadablePdf(
   }
   const sender = msg.from?.emailAddress?.name?.trim() || msg.from?.emailAddress?.address?.trim() || "Unknown sender"
   try {
-    await prisma.invoice.create({
+    const row = await prisma.invoice.create({
+      select: { id: true },
       data: {
         ownerId: userId,
         accountId,
@@ -410,11 +413,11 @@ async function holdUnreadablePdf(
       },
     })
     logger.warn(`[invoice-sync] held "${pdf.name}" from "${msg.subject}" for review after ${tries} failed reads`)
-    return true
+    return { held: true, id: row.id }
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return true
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { held: true, id: null }
     logger.error(`[invoice-sync] could not hold unreadable PDF "${pdf.name}":`, err)
-    return false
+    return { held: false, id: null }
   }
 }
 
@@ -619,7 +622,10 @@ async function runSync(
       phase: "complete", status: "done", totalProgress: 100,
       detail: "No emails with attachments found", counts,
     })
-    if (retried > 0) await bustTags(["invoices", `account:${accountId}`])
+    if (retried > 0) {
+      await bustTags(["invoices", `account:${accountId}`])
+      refreshBriefsAfterSync({ accountId })
+    }
     return { message: `Sync complete`, ...counts, lookbackDays, state: emptySyncState() }
   }
 
@@ -706,7 +712,10 @@ async function runSync(
       phase: "complete", status: "done", totalProgress: 100,
       detail: `All ${counts.skipped} emails already synced`, counts,
     })
-    if (retried > 0) await bustTags(["invoices", `account:${accountId}`])
+    if (retried > 0) {
+      await bustTags(["invoices", `account:${accountId}`])
+      refreshBriefsAfterSync({ accountId })
+    }
     return { message: `Sync complete`, ...counts, lookbackDays, state: nextState }
   }
 
@@ -1207,7 +1216,9 @@ async function runSync(
       pdfBlobUrl: inv.pdfUpload?.url ?? null,
       pdfSize: inv.pdfUpload?.size ?? null,
       pdfUploadedAt: inv.pdfUpload?.uploadedAt ?? null,
-      lineItems: inv.extraction.lineItems,
+      // Goods on a paper that charges $0 are held with it, not counted as a
+      // second delivery (#431). What was read stays in `rawExtractionJson`.
+      lineItems: findUnsettledPaper(inv.extraction)?.chargesNothing ? [] : inv.extraction.lineItems,
     }
   })
 
@@ -1219,6 +1230,7 @@ async function runSync(
 
   // ─── Phase 4: Write to database ───
   const createdInvoiceIds: string[] = []
+  const heldIds: string[] = []
   // The same bill arriving in a second email (a forward, a reminder, a
   // receipt) has a new message id, so the message dedup above lets it
   // through. Before this check four bills were stored twice, $3,353 of spend
@@ -1236,7 +1248,11 @@ async function runSync(
       inv.dateFromEmail ? { ...inv, invoiceDate: null } : inv
     )
     const unitKey = pdfKey(inv.emailMessageId, inv.emailAttachmentIndex)
-    const duplicate = Boolean(identity && seenIdentities.has(identity))
+    // Only a date printed on the bill can prove it is the same one.
+    const anyVendor = inv.dateFromEmail || inv.status === "REJECTED" ? null : anyVendorIdentityKey(inv)
+    const duplicate = Boolean(
+      (identity && seenIdentities.has(identity)) || (anyVendor && seenIdentities.has(anyVendor))
+    )
     if (duplicate) {
       logger.warn(
         `[invoice-sync] setting aside ${inv.vendorName} #${inv.invoiceNumber} ` +
@@ -1321,6 +1337,7 @@ async function runSync(
         // lines must not reach ingredient matching, costs or price alerts.
         if (inv.status !== "REJECTED") createdInvoiceIds.push(created.id)
         if (identity) seenIdentities.add(identity)
+        if (anyVendor) seenIdentities.add(anyVendor)
         const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })
         if (dateless) seenIdentities.add(dateless)
         counts.created++
@@ -1359,8 +1376,10 @@ async function runSync(
       nextState.readFailures.set(key, tries)
       continue
     }
-    if (await holdUnreadablePdf(unit, tries, userId, accountId)) {
+    const hold = await holdUnreadablePdf(unit, tries, userId, accountId)
+    if (hold.held) {
       doneKeys.add(key)
+      if (hold.id !== null) heldIds.push(hold.id)
     } else {
       nextState.readFailures.set(key, tries)
     }
@@ -1405,6 +1424,18 @@ async function runSync(
   // burning a Redis round-trip every minute.
   if (counts.created > 0 || retried > 0) {
     await bustTags(["invoices", `account:${accountId}`])
+    // The chat answers "latest invoice" from its brief: rebuild it now.
+    refreshBriefsAfterSync({ accountId })
+  }
+
+  // ─── Phase 7: tell the owner about invoices filed for review ───
+  // Last, so a slow email service holds up nothing the run has already done.
+  try {
+    const mail = await emailInvoicesToCheck(accountId, [...createdInvoiceIds, ...heldIds])
+    if (mail.sent > 0) logger.info(`Invoice-check email sent about ${mail.sent} invoice(s)`)
+    else if (mail.reason) logger.warn(`Invoice-check email not sent: ${mail.reason}`)
+  } catch (err) {
+    logger.error("Invoice-check email failed:", err)
   }
 
   return { message, ...counts, lookbackDays, state: nextState }

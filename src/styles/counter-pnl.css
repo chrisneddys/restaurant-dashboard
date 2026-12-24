@@ -9,7 +9,7 @@
 
 .pl-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:stretch}
 .pl-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
-.pl-cap{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);letter-spacing:.06em;text-transform:uppercase}
+.pl-cap{font-size:var(--t-cap);color:var(--ink-3);}
 .pl-up{color:var(--good)}
 .pl-down{color:var(--bad)}
 
@@ -30,16 +30,18 @@
 .pl-lg__k i{width:10px;height:10px;border-radius:2px;flex:none}
 .pl-lg__v{font-size:var(--t-lg);font-weight:700;font-variant-numeric:tabular-nums}
 .pl-lg__s{font-size:var(--t-cap);color:var(--ink-3)}
-.pl-how{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3)}
+.pl-how{font-size:var(--t-cap);color:var(--ink-3)}
 .pl-how.is-warn{color:var(--warn)}
 .pl-how.is-bad{color:var(--bad)}
 
 .pl-dchart{display:grid;grid-template-columns:repeat(var(--pl-n,7),minmax(0,1fr));gap:8px;align-items:end;height:130px;padding:12px 16px 0}
 .pl-dchart > div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:4px;min-width:0}
-.pl-dchart .pl-bar{opacity:1}
+.pl-dchart > div::before{content:"";flex:calc(100 - var(--h,0)) 0 0}
+.pl-dchart > div > :not(.pl-bar){flex:none}
+.pl-dchart .pl-bar{flex:var(--h,0) 0 0;opacity:1}
 .pl-dchart .pl-bar.is-best{outline:2px solid var(--ink);outline-offset:1px}
 .pl-dchart__v{font-size:var(--t-cap);font-weight:600;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pl-dchart__l{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);text-align:center;border-top:1px solid var(--line);padding-top:4px}
+.pl-dchart__l{font-size:var(--t-cap);color:var(--ink-3);text-align:center;border-top:1px solid var(--line);padding-top:4px}
 .pl-dlist{border-top:1px solid var(--line);margin-top:8px}
 .pl-day{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,.8fr)) 20px;gap:10px;align-items:center;padding:10px 16px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;font-variant-numeric:tabular-nums}
 .pl-day[aria-expanded="true"]{background:var(--paper)}
@@ -51,7 +53,7 @@
 .pl-day__d small{display:block;font-size:var(--t-cap);color:var(--bad)}
 .pl-day__chev{color:var(--ink-3);text-align:right;transition:transform .15s var(--ease)}
 .pl-day[aria-expanded="true"] .pl-day__chev{transform:rotate(90deg)}
-.pl-dhead{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em;cursor:default;padding-block:6px}
+.pl-dhead{font-size:var(--t-cap);color:var(--ink-3);cursor:default;padding-block:6px}
 @media (hover:hover){.pl-dhead:hover{background:none}}
 .pl-neg{color:var(--bad)}
 .pl-detail{background:var(--paper);border-bottom:1px solid var(--line);padding:4px 16px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
@@ -78,6 +80,16 @@
   .pl-day__n.is-kept{grid-area:k;font-weight:700}
   .pl-day__n.is-pct{grid-area:p;color:var(--ink-2);font-size:var(--t-cap)}
   .pl-day__chev{grid-area:c}
-  .pl-day__n small{display:inline}
+  .pl-day__n small{display:inline;font-size:var(--t-cap)}
+  /* No chart above the list (over 14 days): one line under the title, not two. */
+  .sec__head+.pl-dlist{border-top:0;margin-top:0}
+  /* A week of bars: "at most" stands over its figure, so neighbours don't touch. */
+  .pl-dchart:has(> :nth-child(5)) .pl-dchart__le{display:block;line-height:1}
+  /* Two weeks of bars are narrower than their words: the list has the amounts,
+     and every other day is named. */
+  .pl-dchart:has(> :nth-child(8)) .pl-dchart__v{visibility:hidden}
+  .pl-dchart:has(> :nth-child(8)) .pl-dchart__l{display:flex;justify-content:center;white-space:nowrap}
+  .pl-dchart:has(> :nth-child(8)) > :first-child .pl-dchart__l{justify-content:flex-start}
+  .pl-dchart:has(> :nth-child(8)) > :nth-child(even) .pl-dchart__l{color:transparent}
 }
 @media (prefers-reduced-motion:reduce){.pl-day__chev{transition:none}}

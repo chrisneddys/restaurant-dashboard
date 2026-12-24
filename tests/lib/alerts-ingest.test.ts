@@ -47,7 +47,7 @@ describe("alert severity", () => {
       ctx,
     )
     expect(a.severity).toBe("WATCH")
-    expect(a.body).toContain("dollar size is not known")
+    expect(a.body).toContain("dollar amount is not known")
     expect(a.body).not.toContain("$0")
   })
 
@@ -71,11 +71,11 @@ describe("alert severity", () => {
 
 describe("alert words", () => {
   it("z-score alerts compare to usual, not forecast, and revenue carries a $", () => {
-    expect(titleFor(ev({ method: "ZSCORE", residual: -1200 }))).toBe("Revenue -$1,200 vs usual")
-    expect(titleFor(ev({ method: "PREDICTION_INTERVAL", residual: -1480 }))).toBe("Revenue -$1,480 below forecast")
+    expect(titleFor(ev({ method: "ZSCORE", residual: -1200 }))).toBe("Sales were $1,200 under the usual")
+    expect(titleFor(ev({ method: "PREDICTION_INTERVAL", residual: -1480 }))).toBe("Sales were $1,480 under forecast")
     expect(
       titleFor(ev({ method: "ZSCORE", target: "MENU_ITEM", targetId: "Soda", residual: -56 })),
-    ).toBe("Soda — -56 units vs usual")
+    ).toBe("Soda sold 56 fewer than usual")
   })
 
   it("keeps the interval detector's own explanation as the body, with store and next step", () => {

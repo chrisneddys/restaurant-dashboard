@@ -4,46 +4,23 @@ import { useCallback, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
   DateControl,
-  Note,
   PageHead,
-  Queue,
-  Section,
-  Strip,
-  Table,
   useCounterTransition,
   usePageChrome,
-  type Column,
   type SwitchableStore,
 } from "@/components/counter"
+import { OperationsBody } from "./operations-body"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { OperationsSections } from "@/lib/counter/adapters/operations"
 
-/**
- * Operations, composed from `P.operations.desk()`:
- *
- *   strip -> a split of the cross-area worklist and the areas table.
- *
- * The adapter's docblock argues the departures. Two of the four strip cells
- * need a stock count that finished, and this account has four counts of which
- * none was ever completed — so `On-hand value` and `Theoretical vs actual`
- * have no source, and what replaces them is the reason: how many areas are
- * still being touched, and how many counts were started and left.
- */
+/** Operations on the desk: the head and date control. The page itself is `OperationsBody`, shared with the phone. */
 type CounterOperationsSections = SectionSources<OperationsSections>
 
-const AREA_COLUMNS: Column[] = [
-  { key: "area", label: "Area" },
-  { key: "open", label: "Open", numeric: true },
-  { key: "what", label: "What" },
-  { key: "worth", label: "Worth", numeric: true },
-  { key: "touched", label: "Last touched" },
-]
-
 const ASK_SUGGESTIONS = [
-  "What is open across operations?",
-  "Which areas have stopped being used?",
-  "Why is there no on-hand value?",
+  "What needs doing in operations?",
+  "Which areas are not being used?",
+  "Why can't I see what is on hand?",
 ]
 
 export function CounterOperationsClient({
@@ -67,7 +44,7 @@ export function CounterOperationsClient({
   // it. A hub names itself.
   usePageChrome({ leaf: "Operations", askSuggestions: ASK_SUGGESTIONS })
 
-  const { pending, startTransition } = useCounterTransition()
+  const { startTransition } = useCounterTransition()
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
@@ -84,7 +61,7 @@ export function CounterOperationsClient({
 
   return (
     <>
-      <PageHead title="Operations" sub={`${storeName} · what is open and what each area is worth`}>
+      <PageHead title="Operations" sub={`${storeName} · what needs doing in each area`}>
         <DateControl
           presetId={presetId}
           comparisonId={comparisonId}
@@ -95,42 +72,7 @@ export function CounterOperationsClient({
         />
       </PageHead>
 
-      <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <Strip cells={h.cells} />}
-      </Section>
-
-      <div className="split">
-        <Section
-          fold="closed"
-          title="Needs you across operations"
-          meta={(w) => w.meta}
-          data={sections.work}
-          pending={pending}
-          askAbout="what is open across operations"
-        >
-          {(w) => <Queue items={w.items} />}
-        </Section>
-
-        <Section
-          title="The areas"
-          meta={(a) => a.meta}
-          data={sections.areas}
-          pending={pending}
-          pad={false}
-          askAbout="which areas have stopped being used"
-        >
-          {(a) => (
-            <>
-              <Table columns={AREA_COLUMNS} rows={a.rows} />
-              {/* No `.sec__body` — a table section emits the table alone, so
-                  the note carries the body's own inset via `<Note flush>`. */}
-              <Note flush>
-                {a.note}
-              </Note>
-            </>
-          )}
-        </Section>
-      </div>
+      <OperationsBody sections={sections} />
     </>
   )
 }

@@ -126,7 +126,7 @@ export async function autoCloseChecks(opts: {
   let written = 0
   for (const c of opts.candidates) {
     const closes = windowBounds(c.day, c.window).closes
-    const sections = await loadSections(opts.store.id, c.kind)
+    const sections = await loadSections(opts.store.id, c.kind, c.day)
     const rows = await prisma.checkMark.findMany({
       where: { storeId: opts.store.id, kind: c.kind, businessDate: dayToDb(c.day), store: { accountId: opts.store.accountId } },
       select: { itemId: true, done: true, note: true, crewName: true, at: true, photoKey: true, photoType: true, photoSize: true, photoPurgedAt: true },

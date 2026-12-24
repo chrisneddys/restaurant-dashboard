@@ -7,6 +7,7 @@ import { inventoryVersion } from "@/lib/cache/closed-range"
 import { savedRangeTtl } from "@/lib/counter/adapters/saved-range-read"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, pct, plural } from "@/lib/counter/format"
+import { shortDay } from "@/lib/counter/when"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
   awaitSections,
@@ -52,6 +53,8 @@ const STALE_DAYS = 30
 const PHONE_ROWS = 6
 
 export interface OperationsHeadline {
+  /** "3 things to do: 12 invoices to check, 60 recipes to confirm and 1 stock count to finish." */
+  sentence: string
   cells: FigureProps[]
   phoneCells: FigureProps[]
 }
@@ -89,7 +92,7 @@ interface Area {
   href: string
   /** What is open in it, already counted. */
   open: number
-  /** The word for what `open` counts — "in review", "unconfirmed". */
+  /** The word for what `open` counts — "to check", "to confirm". */
   openUnit: string
   /** Money the area is responsible for over the range, or null when none. */
   worth: number | null
@@ -131,8 +134,9 @@ interface SavedOperations {
  * holds or means, so a deploy never hands new code a payload old code saved.
  *
  * 1: the first saved hub.
+ * 2: the last invoice date no longer counts a rejected invoice.
  */
-export const OPERATIONS_HUB_SHAPE = 1
+export const OPERATIONS_HUB_SHAPE = 3
 
 /** The saved hub's Redis key (before the environment namespace `cached` adds). */
 export const operationsHubKey = (scope: string, version: string) =>
@@ -270,11 +274,12 @@ async function readOperations(
     // Invoices page's own filter.
     prisma.invoice.count({ where: { accountId, ...invoiceScope, status: "REVIEW" } }),
     prisma.invoice.aggregate({
-      where: { accountId, ...invoiceScope, invoiceDate: { gte: startDate, lte: endDate } },
+      where: { accountId, ...invoiceScope, status: { not: "REJECTED" }, invoiceDate: { gte: startDate, lte: endDate } },
       _sum: { totalAmount: true },
     }),
     prisma.invoice.findFirst({
-      where: { accountId, ...invoiceScope },
+      // A refused or duplicate copy is not the newest bill.
+      where: { accountId, ...invoiceScope, status: { not: "REJECTED" } },
       select: { invoiceDate: true },
       orderBy: { invoiceDate: "desc" },
     }),
@@ -288,6 +293,7 @@ async function readOperations(
       SELECT COALESCE(SUM(li."extendedPrice"), 0)::float AS spend
       FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
       WHERE i."accountId" = ${accountId} ${invoiceScopeSql}
+        AND i."status" <> 'REJECTED'
         AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
     prisma.canonicalIngredient.findFirst({
       where: { accountId },
@@ -325,6 +331,7 @@ async function readOperations(
       JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
       WHERE i."accountId" = ${accountId} ${invoiceScopeSql}
         AND ci.category IN ('Paper/Supplies', 'Cleaning')
+        AND i."status" <> 'REJECTED'
         AND i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}`,
     // The distinct spellings, deduplicated in the database. Prisma's
     // `distinct` fetched every invoice row of the account and deduplicated
@@ -357,7 +364,7 @@ async function readOperations(
       name: "Invoices",
       href: "/dashboard/invoices",
       open: invoicesInReview,
-      openUnit: "in review",
+      openUnit: "to check",
       worth: invoiceSpend._sum.totalAmount ?? 0,
       lastTouched: iso(lastInvoice?.invoiceDate),
     },
@@ -366,7 +373,7 @@ async function readOperations(
       name: "Ingredients",
       href: "/dashboard/ingredients",
       open: unmatchedLines[0]?.n ?? 0,
-      openUnit: "lines unmatched",
+      openUnit: "invoice lines with no ingredient",
       worth: ingredientSpend[0]?.spend ?? 0,
       lastTouched: iso(lastIngredient?.updatedAt),
     },
@@ -375,7 +382,7 @@ async function readOperations(
       name: "Recipes",
       href: "/dashboard/recipes",
       open: recipesUnconfirmed,
-      openUnit: "unconfirmed",
+      openUnit: "to confirm",
       // A recipe is not worth money; it decides what money buys. An invented
       // figure here would be the only made-up number on the page.
       worth: null,
@@ -386,7 +393,7 @@ async function readOperations(
       name: "Stock counts",
       href: "/dashboard/operations/inventory/counts",
       open: countsOpen,
-      openUnit: "in progress",
+      openUnit: "to finish",
       worth: null,
       lastTouched: iso(newestCountAt),
     },
@@ -395,7 +402,7 @@ async function readOperations(
       name: "Inventory",
       href: "/dashboard/count",
       open: countLines,
-      openUnit: "lines counted, ever",
+      openUnit: "lines counted so far",
       worth: null,
       lastTouched: iso(newestCountAt),
     },
@@ -404,7 +411,7 @@ async function readOperations(
       name: "Vendors",
       href: "/dashboard/operations/vendors",
       open: 0,
-      openUnit: `${vendorCount} suppliers`,
+      openUnit: plural(vendorCount, "supplier"),
       // NOT the invoice spend again. Vendors and Invoices are the same money
       // seen from two ends — one row per supplier, one row per document — and
       // printing $181,417 twice in a column headed "Worth" invites a reader to
@@ -431,7 +438,7 @@ async function readOperations(
 const D = (d: Date | null) =>
   d === null
     ? "never"
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+    : shortDay(d.toISOString().slice(0, 10))
 
 const daysSince = (d: Date | null, today: Date): number | null =>
   d === null ? null : Math.floor((today.getTime() - d.getTime()) / 86_400_000)
@@ -480,6 +487,24 @@ function staleWords(names: string[]): string {
   return `${names[0]}, ${names[1]} and ${names.length - 2} more`
 }
 
+const listWords = (xs: string[]) =>
+  xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`
+
+/** "12 to check", "nothing to check", "no lines counted so far", "5 suppliers". */
+const openWords = (open: string, unit: string): string =>
+  /^\d/.test(unit) ? unit : open !== "0" ? `${open} ${unit}` : unit.startsWith("to ") ? `nothing ${unit}` : `no ${unit}`
+
+/** One phrase per item in `workOf`, so the sentence and the list count the same things. */
+function todoWords(d: OperationsData): string[] {
+  const open = (key: string) => d.areas.find((a) => a.key === key)?.open ?? 0
+  const out: string[] = []
+  if (open("invoices") > 0) out.push(`${plural(open("invoices"), "invoice")} to check`)
+  if (open("recipes") > 0) out.push(`${plural(open("recipes"), "recipe")} to confirm`)
+  if (open("ingredients") > 0) out.push(`${plural(open("ingredients"), "invoice line")} with no ingredient`)
+  if (d.countsTotal > 0 && d.countsCompleted === 0) out.push(`${d.countsOpen > 0 ? plural(d.countsOpen, "stock count") : "a stock count"} to finish`)
+  return out
+}
+
 /**
  * The strip, and the two cells the prototype cannot fill here.
  *
@@ -497,15 +522,15 @@ function staleWords(names: string[]): string {
  * reports that spend and says what it is drawn from.
  */
 function headlineOf(d: OperationsData): OperationsHeadline {
-  const open = d.areas.reduce((t, a) => t + a.open, 0)
+  const todo = todoWords(d)
   const stale = d.areas.filter((a) => isStale(a, d.today))
   const live = d.areas.length - stale.length
 
   const openCell: FigureProps = {
-    label: "Open across operations",
-    value: count(open),
-    delta: `across ${count(d.areas.filter((a) => a.open > 0).length)} of ${count(d.areas.length)} areas`,
-    deltaTone: open > 0 ? "is-down" : "is-flat",
+    label: "To do",
+    value: plural(todo.length, "thing"),
+    delta: todo.length === 0 ? "nothing waiting" : "listed below",
+    deltaTone: todo.length > 0 ? "is-down" : "is-flat",
   }
   // The verb has to match what actually happened. "Stopped" is a claim that
   // something once ran; on an area with no history at all it is false, and it
@@ -514,20 +539,22 @@ function headlineOf(d: OperationsData): OperationsHeadline {
   const never = stale.filter(neverTouched)
   const staleNames = staleWords(stale.map((a) => a.name.toLowerCase()))
   const staleCell: FigureProps = {
-    label: "Areas still moving",
+    label: "Areas in use",
     value: `${count(live)} of ${count(d.areas.length)}`,
     delta:
       stale.length === 0
-        ? `every area touched in ${count(STALE_DAYS)} days`
+        ? `all used in the last ${count(STALE_DAYS)} days`
         : never.length === stale.length
           ? `${staleNames} never started`
           : never.length === 0
-            ? `${staleNames} stopped`
-            : `${staleNames} not moving`,
+            ? `${staleNames} not used in ${count(STALE_DAYS)} days`
+            : `${staleNames} not used in ${count(STALE_DAYS)} days`,
     deltaTone: stale.length > 0 ? "is-down" : "is-flat",
   }
 
   return {
+    sentence:
+      todo.length === 0 ? "Nothing is waiting on you." : `${plural(todo.length, "thing")} to do: ${listWords(todo)}.`,
     cells: [
       openCell,
       staleCell,
@@ -538,10 +565,10 @@ function headlineOf(d: OperationsData): OperationsHeadline {
         // "none finished", which is a different and worse thing.
         delta:
           d.countsTotal === 0
-            ? "none ever started"
+            ? "none started yet"
             : d.countsCompleted === 0
-              ? `none ever completed · ${count(d.countLines)} lines in all`
-              : `${count(d.countsCompleted)} completed`,
+              ? `none finished yet, ${count(d.countLines)} lines counted`
+              : `${count(d.countsCompleted)} finished`,
         deltaTone: d.countsCompleted === 0 ? "is-down" : "is-flat",
       },
       {
@@ -549,7 +576,7 @@ function headlineOf(d: OperationsData): OperationsHeadline {
         value: money(d.packagingSpend),
         delta:
           d.invoiceSpend > 0
-            ? `${pct((d.packagingSpend / d.invoiceSpend) * 100, { scaled: true })} of ${d.rangeLabel} spend`
+            ? `${pct((d.packagingSpend / d.invoiceSpend) * 100, { scaled: true })} of invoices, ${d.rangeLabel}`
             : d.rangeLabel,
         deltaTone: "is-flat",
       },
@@ -578,11 +605,8 @@ function workOf(d: OperationsData): OperationsWork {
       tone: "bad",
       lead: count(invoices.open),
       unit: "invoices",
-      title: "Invoices waiting on review",
-      body:
-        `${count(invoices.open)} are in review and none of them has posted. Until they do, the ` +
-        `food line is short by whatever they carry — and the reasons are on the invoices ` +
-        `themselves rather than in a status.`,
+      title: "Invoices to check",
+      body: "Until these are checked, food cost can be missing what they billed. Each invoice says what is wrong.",
       act: "Open invoices",
       href: "/dashboard/invoices",
     })
@@ -595,11 +619,8 @@ function workOf(d: OperationsData): OperationsWork {
       tone: "warn",
       lead: count(recipes.open),
       unit: "recipes",
-      title: "Recipes nobody has confirmed",
-      body:
-        `${count(recipes.open)} recipes cost real plates and no one has checked the quantities. ` +
-        `They feed COGS, the menu margins and the P&L food line, so confirming is whether those ` +
-        `three are reading a number somebody stands behind.`,
+      title: "Recipes to confirm",
+      body: "Nobody has checked these amounts yet. Food cost, menu profit and the P&L all use them.",
       act: "Open recipes",
       href: "/dashboard/recipes",
     })
@@ -612,11 +633,8 @@ function workOf(d: OperationsData): OperationsWork {
       tone: "warn",
       lead: count(ingredients.open),
       unit: "lines",
-      title: "Invoice lines matching nothing",
-      body:
-        `${count(ingredients.open)} lines reach no ingredient, so their spend sits in an invoice ` +
-        `total and in no plate cost. They are fewer products than lines — the catalogue page ` +
-        `groups them by the vendor's own part number.`,
+      title: "Invoice lines with no ingredient",
+      body: "We don't know which ingredient these lines are, so no dish's cost includes them. Many are the same product.",
       act: "Open ingredients",
       href: "/dashboard/ingredients",
     })
@@ -648,18 +666,16 @@ function areasOf(d: OperationsData): OperationsAreas {
 
   return {
     rows: d.areas.map((a) => {
-      const days = daysSince(a.lastTouched, d.today)
       return {
         key: a.key,
         href: a.href,
         cells: {
           area: a.name,
+          waiting: openWords(count(a.open), a.openUnit),
           open: a.open === 0 ? "—" : { v: count(a.open), cls: "hot" },
           what: a.openUnit,
           worth: a.worth === null ? "—" : money(a.worth),
-          touched: isStale(a, d.today)
-            ? { v: `${D(a.lastTouched)}${days === null ? "" : ` · ${count(days)}d`}`, cls: "hot" }
-            : D(a.lastTouched),
+          touched: isStale(a, d.today) ? { v: D(a.lastTouched), cls: "hot" } : D(a.lastTouched),
         },
       }
     }),
@@ -667,11 +683,11 @@ function areasOf(d: OperationsData): OperationsAreas {
       key: a.key,
       href: a.href,
       title: a.name,
-      detail: a.open === 0 ? a.openUnit : `${count(a.open)} ${a.openUnit}`,
+      detail: openWords(count(a.open), a.openUnit),
       value: a.worth === null ? "—" : money(a.worth),
       // `D(null)` is "never", and "last never" is not English. An area with no
       // history says so; one that stopped says when.
-      note: neverTouched(a) ? "never" : isStale(a, d.today) ? `last ${D(a.lastTouched)}` : "current",
+      note: neverTouched(a) ? "never used" : `last used ${D(a.lastTouched)}`,
       noteTone: isStale(a, d.today) ? "down" : "up",
     })),
     meta: `${count(d.areas.length)} areas · ${d.rangeLabel}`,
@@ -679,47 +695,14 @@ function areasOf(d: OperationsData): OperationsAreas {
   }
 }
 
-/**
- * What the table says about itself, in the tense the data supports.
- *
- * Three states, because there are three: nothing has ever happened here, some
- * of it stopped, or all of it is current. The middle sentence used to be the
- * only one for the last two, and it carried "a backlog from spring" — a season
- * read off the account this page was built against and then printed for
- * everyone. An account with no invoice, no recipe and no count on record was
- * told its zeroes were a backlog, which is both false and the opposite of
- * reassuring: a queue you never joined is not work you are behind on.
- *
- * The closing clause about `Worth` is unconditional because it explains a
- * COLUMN, which is on the table in every one of the three states.
- */
+/** What the dollars are, and which areas nobody has used lately. */
 function areasNote(d: OperationsData, stale: Area[]): string {
-  const worth =
-    `Worth is what the area is responsible for over ${d.rangeLabel}; a recipe and a count ` +
-    `are not worth money and say so rather than showing a zero.`
-
-  if (stale.length === 0) {
-    return `Every area has been touched in the last ${count(STALE_DAYS)} days. ${worth}`
-  }
-
-  const names = stale.map((a) => a.name.toLowerCase()).join(", ")
-
-  // Nothing to be behind on. The open counts are zero because there is nothing
-  // to open, and saying so is the difference between a page that reads as a
-  // backlog and one that reads as a beginning.
+  const worth = `The dollars are what you were billed, ${d.rangeLabel}.`
+  if (stale.length === 0) return worth
   if (stale.every(neverTouched)) {
-    return (
-      `Nothing has been recorded in ${stale.length === d.areas.length ? "any of these areas" : names} ` +
-      `yet, so the counts beside them are zero rather than done. ${worth}`
-    )
+    return `Nothing has been entered in ${stale.length === d.areas.length ? "any of these" : listWords(stale.map((a) => a.name.toLowerCase()))} yet. ${worth}`
   }
-
-  return (
-    `${count(stale.length)} of ${count(d.areas.length)} areas have not been touched in ` +
-    `${count(STALE_DAYS)} days — ${names}. That is not a tidy-up: the open counts beside them ` +
-    `stopped changing when the areas did, so what is open there is old work rather than this ` +
-    `week's. ${worth}`
-  )
+  return `Not used in the last ${count(STALE_DAYS)} days: ${listWords(stale.map((a) => a.name.toLowerCase()))}. What is waiting there is old. ${worth}`
 }
 
 /* -- assembly --------------------------------------------------------- */

@@ -1,0 +1,274 @@
+/*
+ * Store checks Today (`.cks`): the week as seven days, every store's checks in
+ * a list, and the picked check in a card with its own tabs. On a desk it fits
+ * the window and only the list and the card scroll; on a phone the list is the
+ * page and a check opens over it. Moves with transform and opacity only.
+ */
+
+/* A count of something new. Red, the same on the rail, the tabs and the list. */
+.ct-count { flex: none; display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 99px; background: var(--ct-accent); color: var(--ct-surface); font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; animation: cks-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+@keyframes cks-pop { from { opacity: 0; transform: scale(.5) } }
+
+.cks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; color: var(--ct-ink) }
+:where(.cks, .cks-view, .cks-dialog) :is(button, input, textarea) { font-family: inherit; color: inherit }
+.cks :is(button, a, textarea, input):focus-visible, .cks-view :is(button, a, textarea, input):focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px }
+.cks-i { width: 20px; height: 20px; flex: none }
+
+/* ---- the line and the week ---- */
+.cks-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 28px; min-width: 0 }
+.cks-top > div:first-child { min-width: 0; flex: 1 1 0 }
+.cks-lead { margin: 0; max-width: 46ch; font-size: 18px; line-height: 1.4; text-wrap: pretty; animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+@keyframes cks-in { from { opacity: 0 } }
+.cks-notes { display: flex; flex-wrap: wrap; gap: 0 18px }
+.cks-notes button { position: relative; min-height: 32px; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-color: var(--ct-line-strong); text-underline-offset: 4px }
+.cks-notes button::after { content: ""; position: absolute; inset: -6px 0 }
+.cks-notes [data-tone="bad"] { color: var(--ct-bad) }
+
+.cks-days { flex: none; display: flex; gap: 2px }
+.cks-days button { display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 54px; min-height: 62px; padding: 4px 6px; border: 0; border-radius: 16px; background: none; cursor: pointer; transition: background-color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cks-days button:active { transform: scale(var(--ct-press)) }
+.cks-days button > span:first-child { font-size: 13px; color: var(--ct-ink-2) }
+.cks-days b { font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums }
+.cks-days i { width: 7px; height: 7px; margin-top: 3px; border-radius: 9px }
+.cks-days i[data-tone="now"] { background: var(--ct-signal) }
+.cks-days i[data-tone="bad"] { background: var(--ct-bad) }
+.cks-days i[data-tone="late"] { background: var(--ct-warn) }
+.cks-days i[data-tone="ok"] { background: var(--ct-good) }
+.cks-days [aria-pressed="true"] { background: var(--ct-sunk) }
+
+/* ---- the list ---- */
+.cks-two { display: grid; grid-template-columns: clamp(240px, 32%, 330px) minmax(0, 1fr); gap: 18px; min-height: 0; min-width: 0 }
+.cks-list { min-width: 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none }
+.cks-list section + section { margin-top: 10px }
+.cks-list h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 12px 2px; font-size: 15px; font-weight: 700 }
+.cks-list h3 small { font-size: 13px; font-weight: 400; color: var(--ct-ink-2) }
+.cks-off { margin: 4px 12px 10px; font-size: 14px; line-height: 1.4; color: var(--ct-ink-2) }
+.cks-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 7px 12px; border: 0; border-radius: 16px; background: none; text-align: left; cursor: pointer; transition: background-color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cks-row:active { transform: scale(var(--ct-press)) }
+.cks-row[aria-current] { background: var(--ct-sunk) }
+.cks-row:focus-visible { outline-offset: -2px !important }
+.cks-row__x { flex: 1; min-width: 0; line-height: 1.3 }
+.cks-row__t { display: block }
+.cks-row__t b { margin-right: 6px; font-size: 16px }
+.cks-row__t span { font-size: 13.5px; color: var(--ct-ink-2) }
+.cks-row__t .bad { font-weight: 600; color: var(--ct-bad) }
+.cks-row__p { display: block; overflow: hidden; font-size: 14px; color: var(--ct-ink-2); text-overflow: ellipsis; white-space: nowrap }
+.cks-row[data-new] .cks-row__p { font-weight: 600; color: var(--ct-ink) }
+
+.cks-ring { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px }
+.cks-ring > svg { position: absolute; inset: 0; transform: rotate(-90deg) }
+.cks-ring circle { fill: none; stroke: var(--ct-line); stroke-width: 4 }
+.cks-ring .v { stroke: var(--ct-signal); stroke-linecap: round; transition: stroke-dashoffset var(--ct-dur-grow) var(--ct-ease), stroke var(--ct-dur-quick) var(--ct-ease) }
+.cks-ring .v[data-zero] { stroke: transparent }
+.cks-ring[data-tone="ok"] .v { stroke: var(--ct-good) }
+.cks-ring[data-tone="late"] .v { stroke: var(--ct-warn) }
+.cks-ring[data-tone="bad"] circle { stroke: var(--ct-bad) }
+.cks-ring[data-tone="bad"] circle:not(.v) { opacity: .28 }
+.cks-ring b { position: relative; display: grid; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums }
+.cks-ring[data-tone="ok"] b { color: var(--ct-good) }
+.cks-ring[data-tone="late"] b { color: var(--ct-warn) }
+.cks-ring b .cks-i { width: 16px; height: 16px; animation: cks-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+
+/* ---- the picked check ---- */
+.cks-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--ct-line); border-radius: 20px; background: var(--ct-surface) }
+.cks-head { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 13px; min-height: 66px; padding: 12px 14px 10px 18px }
+.cks-head__t { flex: 1; min-width: 0; line-height: 1.3 }
+.cks-head__t h3 { margin: 0; overflow: hidden; font-size: 18px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap }
+.cks-head__t p { margin: 0; overflow: hidden; font-size: 14px; color: var(--ct-ink-2); text-overflow: ellipsis; white-space: nowrap }
+.cks-head__n { font-size: 17px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.cks-back { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-left: -6px; padding: 0 6px 0 0; border: 0; background: none; font-size: 16px; font-weight: 600; cursor: pointer }
+:is(.cks-card, .cks-view__in) > .cu-tabs { flex: none; width: auto; margin: 0 16px 10px }
+:is(.cks-card, .cks-view__in) .cu-tabs__in { display: flex; flex-wrap: nowrap }
+:is(.cks-card, .cks-view__in) .cu-tab { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 44px; padding: 0 6px; font-size: 15px }
+.cks-card .cu-tab { flex: 1 1 0 }
+.cks-pane { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column }
+.cks-pane > * { flex: 1; min-height: 0; min-width: 0 }
+.cks-empty { max-width: 34ch; margin: 56px auto; font-size: 16px; line-height: 1.45; text-align: center; color: var(--ct-ink-2) }
+
+/* round buttons and the menus they open */
+.cks-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--ct-sunk); cursor: pointer; transition: transform var(--ct-dur-spring) var(--ct-ease-spring), background-color var(--ct-dur-quick) var(--ct-ease), opacity var(--ct-dur-quick) var(--ct-ease) }
+.cks-ic:active { transform: scale(.92) }
+.cks-ic[data-plain] { background: none }
+.cks-ic[data-go] { background: var(--ct-accent); color: var(--ct-surface) }
+.cks-menu { position: relative; flex: none }
+.cks-menu__box { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 280px; max-width: calc(100vw - 32px); padding: 8px; border: 1px solid var(--ct-line); border-radius: 20px; background: var(--ct-surface); box-shadow: 0 18px 40px -18px var(--ct-scrim); transform-origin: top right; animation: cks-menu var(--ct-dur-rise) var(--ct-ease) }
+.cks-menu[data-up] .cks-menu__box { top: auto; right: auto; bottom: calc(100% + 10px); left: 0; width: 320px; transform-origin: bottom left }
+@keyframes cks-menu { from { opacity: 0; transform: scale(.94) } }
+.cks-menu__box > :is(button, a) { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 48px; padding: 7px 12px; border: 0; border-radius: 14px; background: none; font-size: 15.5px; font-weight: 600; line-height: 1.3; text-align: left; text-decoration: none; color: var(--ct-ink); cursor: pointer }
+.cks-menu__box small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ct-ink-2) }
+.cks-menu__box > :focus-visible { outline-offset: -2px !important; background: var(--ct-sunk) }
+.cks-menu__dim { position: fixed; inset: 0; z-index: 29; background: var(--ct-scrim); animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+.cks-menu[data-sheet] .cks-menu__box { position: fixed; inset: auto 0 0; z-index: 30; width: auto; max-width: none; padding: 14px 12px calc(20px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 24px 24px 0 0; animation: cks-up var(--ct-dur-sheet) var(--ct-ease) }
+.cks-menu[data-sheet] .cks-menu__box > button { min-height: 58px }
+@keyframes cks-up { from { transform: translateY(100%) } }
+
+/* ---- tasks ---- */
+.cks-tasks, .cks-record { overflow: hidden auto; overscroll-behavior: contain; padding: 0 20px 24px; scrollbar-width: none }
+.cks-tasks h4 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: 12px; margin: 0 -8px; padding: 12px 8px 6px; background: var(--ct-surface); font-size: 15px; font-weight: 700 }
+.cks-tasks h4 span { font-size: 14px; font-weight: 500; color: var(--ct-ink-2); font-variant-numeric: tabular-nums }
+.cks-tasks ul, .cks-log { margin: 0; padding: 0; list-style: none }
+.cks-tasks li { display: flex; align-items: center; gap: 12px; min-height: 50px; border-bottom: 1px solid var(--ct-line); scroll-margin: 60px; font-size: 15.5px }
+.cks-tasks section:last-child li:last-child { border-bottom: 0 }
+.cks-tasks li[data-said] { margin: 4px -12px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--ct-signal-wash) }
+.cks-tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ct-line-strong); border-radius: 50%; color: var(--ct-surface) }
+.cks-tick .cks-i { width: 13px; height: 13px; animation: cks-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+[data-done] > .cks-tick { border-color: var(--ct-good); background: var(--ct-good) }
+[data-missed] > .cks-tick { border-color: var(--ct-bad); color: var(--ct-bad) }
+.cks-task { flex: 1; min-width: 0; padding: 8px 0; line-height: 1.35; overflow-wrap: anywhere }
+.cks-task small { display: block; margin-top: 1px; font-size: 13.5px; color: var(--ct-ink-2) }
+.cks-task__miss { color: inherit; text-decoration: none }
+[data-missed] .cks-task__miss + small { font-weight: 600; color: var(--ct-bad) }
+.cks-task__said b { color: var(--ct-ink) }
+.cks-task__said button { display: block; min-height: 32px; padding: 0; border: 0; background: none; font-size: 13.5px; font-weight: 600; color: var(--ct-bad); cursor: pointer }
+.cks-say { flex: none; min-height: 44px; padding: 0 6px; border: 0; background: none; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cks-say:active { transform: scale(var(--ct-press)) }
+.cks-thumb { flex: none; width: 44px; height: 44px; padding: 0; overflow: hidden; border: 0; border-radius: 10px; background: var(--ct-sunk); cursor: zoom-in }
+.cks-thumb img { display: block; width: 100%; height: 100%; object-fit: cover }
+.cks-tasks li.is-found { margin: 4px -12px; padding: 0 12px; border-color: transparent; border-radius: 14px; animation: cks-found var(--ct-dur-pulse) var(--ct-ease) }
+@keyframes cks-found { 0%, 60% { box-shadow: 0 0 0 3px var(--ct-signal) } }
+.cks-field { flex: 1; min-width: 0; min-height: 46px; padding: 11px 18px; border: 1px solid var(--ct-line-strong); border-radius: 23px; background: var(--ct-surface); font-size: 16px; line-height: 1.4 }
+.cks .cks-field:focus-visible, .cks-view .cks-field:focus-visible { outline: 0; border-color: var(--ct-ink); box-shadow: inset 0 0 0 1px var(--ct-ink) }
+.cks-field::placeholder { color: var(--ct-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cks-inline { display: flex; gap: 8px; margin: 8px 0 6px; animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+
+/* ---- photos and activity ---- */
+.cks-record { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 10px }
+.cks-log li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--ct-line); font-size: 15.5px; line-height: 1.35 }
+.cks-log time, .cks-log small { font-size: 14px; color: var(--ct-ink-2) }
+.cks-log span { min-width: 0; overflow-wrap: anywhere }
+.cks-log span small { display: block }
+.cks-log li > small { grid-column: 4 }
+.cks-log [data-action="undone"] > span { color: var(--ct-ink-2) }
+
+/* ---- messages ---- */
+.cks-chat { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--ct-line) }
+.cks-log2 { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden auto; overscroll-behavior: contain; padding: 12px 16px 14px; scrollbar-width: none }
+.cks-log2 > :first-child { margin-top: auto }
+.cks-log2 > .cks-empty { margin: auto }
+.cks-log2:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -3px }
+.cks-m { display: flex; flex-direction: column; align-items: flex-start; min-width: 0 }
+.cks-m[data-me] { align-items: flex-end }
+.cks-m[data-new] { transform-origin: 0 100%; animation: cks-rise var(--ct-dur-spring) var(--ct-ease-spring) }
+.cks-m[data-me][data-new] { transform-origin: 100% 100% }
+@keyframes cks-rise { from { opacity: 0; transform: translateY(26px) scale(.86) } }
+.cks-m__day { align-self: center; margin: 12px 0 6px; font-size: 13px; color: var(--ct-ink-2) }
+.cks-m__day b { color: var(--ct-ink) }
+.cks-m__by { margin: 6px 0 2px 50px; font-size: 13px; color: var(--ct-ink-2) }
+.cks-m[data-me] .cks-m__by { margin: 6px 13px 2px }
+.cks-m__row { display: flex; align-items: flex-start; gap: 8px; max-width: min(84%, 560px); min-width: 0 }
+.cks-av { flex: none; align-self: flex-end; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ct-on-store); font-size: 12px; font-weight: 700 }
+.cks-av[data-tone="0"] { background: var(--ct-store-1) }
+.cks-av[data-tone="1"] { background: var(--ct-ink-2) }
+.cks-av[data-tone="2"] { background: var(--ct-store-3) }
+.cks-b { position: relative; min-width: 0 }
+.cks-b__in { width: fit-content; max-width: 100%; padding: 9px 14px; border-radius: 20px; background: var(--ct-sunk); font-size: 16px; line-height: 1.36; overflow-wrap: anywhere }
+.cks-m[data-tail] .cks-b__in { border-bottom-left-radius: 6px }
+.cks-m[data-me] .cks-b__in { margin-left: auto; background: var(--ct-ink); color: var(--ct-surface) }
+.cks-m[data-me][data-tail] .cks-b__in { border-radius: 20px 20px 6px 20px }
+.cks-b__t { display: block; white-space: pre-line }
+.cks-b__gone { display: block; font-size: 13px; opacity: .75 }
+.cks-ref { display: flex; align-items: center; gap: 10px; width: calc(100% + 12px); margin: 1px -6px 6px; padding: 8px 14px 8px 10px; border: 0; border-radius: 14px; background: var(--ct-surface); color: var(--ct-ink); font-size: 14.5px; font-weight: 600; line-height: 1.25; text-align: left }
+button.cks-ref { cursor: pointer; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+button.cks-ref:active { transform: scale(var(--ct-press)) }
+.cks-ref:last-child { margin-bottom: 1px }
+.cks-ref small { display: block; font-size: 13px; font-weight: 500; color: var(--ct-ink-2) }
+.cks-pic { display: block; width: 210px; max-width: calc(100% + 12px); aspect-ratio: 3/2; margin: 2px -6px 7px; padding: 0; overflow: hidden; border: 0; border-radius: 14px; background: var(--ct-line); cursor: zoom-in }
+.cks-pic:last-child { margin-bottom: 1px }
+.cks-pic img { display: block; width: 100%; height: 100%; object-fit: cover }
+.cks-b__es { position: relative; display: block; min-height: 24px; margin: 2px 0 0 13px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--ct-ink-2); cursor: pointer }
+.cks-m[data-me] .cks-b__es { margin: 2px 13px 0 auto }
+.cks-b__es::after { content: ""; position: absolute; inset: -4px -8px -12px }
+.cks-b__more { position: absolute; top: 50%; right: calc(100% + 2px); display: grid; place-items: center; width: 40px; height: 40px; margin-top: -20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ct-ink-2); opacity: 0; cursor: pointer; transition: opacity var(--ct-dur-quick) var(--ct-ease) }
+.cks-b__more:focus-visible { opacity: 1 }
+.cks-m__st, .cks-m__undo { max-width: 100%; margin: 3px 4px 4px; font-size: 13px; line-height: 1.35; color: var(--ct-ink-2); text-align: right }
+.cks-m__st[data-bad] { color: var(--ct-bad) }
+.cks-m__undo { animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+:is(.cks-m__st, .cks-m__undo) button { min-height: 44px; margin-left: 4px; padding: 0 8px; border: 0; background: none; font-size: 14px; font-weight: 700; color: var(--ct-ink); cursor: pointer }
+.cks-m__undo button:first-of-type { color: var(--ct-bad) }
+
+.cks-cmp { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 6px 12px 14px }
+.cks-cmp form { display: flex; align-items: flex-end; gap: 8px; margin: 0 }
+.cks-cmp__when { margin: 0 8px; font-size: 13.5px; text-align: center; color: var(--ct-ink-2) }
+.cks-cmp .cks-field { field-sizing: content; max-height: 132px; margin: 0; overflow-y: auto; background: var(--ct-paper); resize: none; scrollbar-width: none }
+.cks-cmp .cks-ic[data-go]:not([data-ready]) { opacity: .45 }
+.cks-att { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 16px; border-radius: 16px; background: var(--ct-signal-wash); font-size: 15px; font-weight: 600; line-height: 1.3; animation: cks-menu var(--ct-dur-rise) var(--ct-ease) }
+.cks-att img { width: 44px; height: 44px; margin-left: -8px; border-radius: 10px; object-fit: cover }
+.cks-att span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.cks-att small { display: block; font-size: 13px; font-weight: 500; color: var(--ct-ink-2) }
+.cks-att button { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; border: 0; background: none; font-size: 14px; font-weight: 600; cursor: pointer }
+
+/* ---- a check over the whole phone ---- */
+.cks-view { position: fixed; inset: 0; overflow: hidden !important; color: var(--ct-ink); font-family: var(--sans) }
+.cks-view__in { position: absolute; top: 0; left: 0; right: 0; height: var(--cks-h, 100dvh); display: flex; flex-direction: column; translate: 0 var(--cks-y, 0); padding-top: env(safe-area-inset-top, 0px); background: var(--ct-paper); animation: cks-slide var(--ct-dur-sheet) var(--ct-ease) }
+.cks-view__in[data-leaving] { opacity: 0; transform: translateX(36%); pointer-events: none; transition: transform var(--ct-dur-rise) var(--ct-ease), opacity var(--ct-dur-rise) var(--ct-ease) }
+@keyframes cks-slide { from { opacity: 0; transform: translateX(36%) } }
+.cks-view .cks-head { gap: 8px; min-height: 60px; padding: 8px 8px 8px 14px }
+.cks-view .cks-head__t h3 { font-size: 16.5px }
+.cks-view .cks-head__n { display: none }
+.cks-view .cu-tab { gap: 5px; padding: 0 3px; font-size: 14.5px }
+.cks-view .cks-tasks h4 { background: var(--ct-paper) }
+.cks-view .cks-chat { background: var(--ct-surface) }
+.cks-view .cks-cmp { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) }
+@media (max-width: 350px) { .cks .cks-days button > span:first-child { font-size: 12px } .cks-view .cu-tab { font-size: 13px } .cks-view .cu-tabs { margin-inline: 8px } }
+
+/* ---- the notices ---- */
+.cks-dialog { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: var(--ct-scrim); color: var(--ct-ink); font-family: var(--sans); animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+.cks-dialog__in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: hidden auto; padding: 16px 20px 22px; border-radius: 24px; background: var(--ct-surface); animation: cks-menu var(--ct-dur-rise) var(--ct-ease) }
+.cks-dialog header { display: flex; align-items: center; justify-content: space-between }
+.cks-dialog h2 { margin: 0; font-size: 20px; font-weight: 700 }
+.cks-dialog p { margin: 0 }
+.cks-mid { text-align: center; justify-self: center }
+.cks-start { justify-self: start }
+
+/* ---- the page as a phone's ---- */
+.cks[data-single] { gap: 16px }
+.cks[data-single] .cks-top { flex-direction: column; align-items: stretch }
+.cks[data-single] .cks-top > div:first-child { flex: none }
+.cks[data-single] .cks-days { margin: 0 -6px }
+.cks[data-single] .cks-days button { flex: 1; min-width: 0; padding: 4px 0 }
+.cks[data-single] .cks-two { display: block }
+.cks[data-single] .cks-list { overflow: visible }
+.cks[data-single] .cks-list section + section { margin-top: 18px }
+.cks[data-single] .cks-list h3 { margin: 0; font-size: 18px }
+.cks[data-single] .cks-off { margin-inline: 0 }
+.cks[data-single] .cks-row { min-height: 64px; padding: 8px 0; border-radius: 0; border-bottom: 1px solid var(--ct-line) }
+
+/* ---- the desk page fits its window ---- */
+@media (min-width: 761px) and (min-height: 600px) {
+  .screenwrap:has(.cks) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 96px }
+  .screen:has(.cks) { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; gap: 24px }
+  .cks { min-height: 0; grid-template-rows: auto minmax(0, 1fr) }
+}
+/* A short window scrolls the page, with the card still a fair size. */
+@media (min-width: 761px) and (max-height: 599.98px) { .cks:not([data-single]) .cks-two { height: 440px } }
+@media (max-width: 1180px) { .cks-top { flex-direction: column; align-items: stretch } .cks-top > div:first-child { flex: none } .cks-days button { flex: 1 } }
+
+/* ---- while it loads: the same shape, quiet ---- */
+.cks-bone { display: block; border-radius: 10px; background: var(--ct-sunk); animation: cks-bone var(--ct-dur-pulse) ease-in-out infinite alternate }
+@keyframes cks-bone { to { opacity: .5 } }
+.cks-bone--disc { flex: none; width: 38px; height: 38px; border-radius: 50% }
+
+@media (hover:hover){
+  .cks-days button:not([aria-pressed="true"]):hover, .cks-row:not([aria-current]):hover { background: var(--ct-chrome) }
+  .cks[data-single] .cks-row:hover { background: none }
+  .cks-menu__box > :is(button, a):hover, .cks-ic[data-plain]:hover { background: var(--ct-sunk) }
+  .cks-say:hover, .cks-task__miss:hover { text-decoration: underline; text-underline-offset: 3px }
+  .cks-m:hover .cks-b__more { opacity: 1 }
+}
+/* A long press on our own message offers to take it back, so it must not select the words. */
+@media (hover: none) { .cks-b__more:not(:focus-visible) { display: none } .cks-m[data-me] .cks-b__in { -webkit-touch-callout: none; user-select: none } }
+
+/* ---- the count on the rail and the phone's bar, and Overview's one line ---- */
+.navbtn .badge.ct-count { padding: 0 6px; border-radius: 99px; background: var(--ct-accent); color: var(--ct-surface); font-size: 12.5px; font-weight: 700 }
+.mtabs .mtab { position: relative }
+.mtab .mtab__count { position: absolute; top: 2px; left: calc(50% + 5px); min-width: 18px; height: 18px; padding: 0 5px; color: var(--ct-surface); font-size: 11.5px }
+.cks-line { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 760px; min-height: 60px; padding: 8px 0; border-block: 1px solid var(--ct-line); color: var(--ct-ink); font-size: 16px; line-height: 1.35; text-decoration: none; animation: cks-in var(--ct-dur-rise) var(--ct-ease) }
+.cks-line > span:not(.ct-count) { flex: 1; min-width: 0 }
+.cks-line span b { font-weight: 500 }
+.cks-line small { display: block; overflow: hidden; font-size: 14px; color: var(--ct-ink-2); text-overflow: ellipsis; white-space: nowrap }
+.cks-line > b { flex: none; font-weight: 600 }
+.cks-line:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 3px }
+.ct-phone .mli .rt .ct-count { display: inline-grid; margin: 0; color: var(--ct-surface); font-size: 12.5px; line-height: 1 }
+.cks-photos .ck-prv__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 18px }
+.cks-view .cks-photos .ck-prv__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr)); gap: 16px 12px }
+.cks-photos .ck-prv > .ck-mono { display: none }

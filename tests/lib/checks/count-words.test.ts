@@ -22,7 +22,7 @@ describe("item names", () => {
       "Fries", "Potato rolls", "Halal ground beef", "Ground beef", "Lettuce", "Tomatoes", "Onions", "American cheese", "House sauce",
       "House sauce cups", "Yellow peppers", "Pickle chips", "Butter", "Soft serve mix", "Fry oil", "Mexican Coke", "Mexican Fanta",
       "Mexican Sprite", "Coke syrup", "Diet Coke syrup", "Coke Zero syrup", "Sprite syrup", "Fanta syrup", "Pibb syrup",
-      "Hi-C fruit punch syrup", "Lemonade syrup", "Foam box, 9 x 6", "Patty paper", "20 oz cups",
+      "Hi-C syrup", "Lemonade syrup", "Foam boxes 9 x 6", "Patty paper", "20 oz cups",
     ]
     expect(names).toHaveLength(29)
     for (const n of names) expect(countNameEs(n), n).toBeTruthy()

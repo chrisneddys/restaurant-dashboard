@@ -12,9 +12,10 @@ import { countDay, countWeekStart } from "@/lib/inventory/count-week"
 import { rowSales } from "@/lib/pnl"
 import { plainName } from "@/lib/counter/plain-names"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
-import { daySay, orderDoubt, pairTotals, rowScale, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import { daySay, orderDoubt, pairTotals, trimApplies, type MissingBoard, type MissingRow, type OrderBoard, type WasteBoard, type WeekBoard, type WeekStore } from "@/lib/counter/inventory-home"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
 import { gapCantTell } from "@/lib/counter/gap-picture"
-import { countItems, latestTwoCounts, loadStoreWaste, wasteItemsOf } from "./count"
+import { countItems, latestTwoCounts, loadStoreWaste, unitsOf, wasteItemsOf } from "./count"
 import { loadItemFlows, type LoadedItemFlow } from "./item-flow"
 import { loadStoreDraft, type DraftVendor, type StoreDraft } from "./draft-orders"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
@@ -327,11 +328,12 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
   })
   const [flows, items] = await Promise.all([flowsRead, itemsRead])
   const ingredient = new Map(items.map((i) => [i.canonicalIngredientId, i.canonicalIngredient]))
+  const unitsFor = unitsOf(items)
   const rows: MissingRow[] = []
   let wasteEntries = 0
   for (const [id, f] of flows) {
     const ing = ingredient.get(id)
-    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, ing.recipeUnit, ing.category ?? null, f, ing.photoBlobPathname != null) : null
+    const row = ing?.recipeUnit ? missingRowOf(id, ing.name, unitsFor(id)!.shown, ing.category ?? null, f, ing.photoBlobPathname != null) : null
     if (!row) continue
     rows.push(row)
     wasteEntries += f.thrownEntries
@@ -342,12 +344,12 @@ export const loadLatestFlows = cache(async (accountId: string, storeId: string):
 
 /**
  * One item's flow as a row. Only an item on both inventories whole (no box
- * without a size) has a start and an end to compare. An item the recipes
- * count in oz is shown in lb, every amount; dollars are worked out first.
+ * without a size) has a start and an end to compare. Every amount is in the
+ * unit the item is shown in; dollars are worked out first.
  */
-function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string, category: string | null, f: LoadedItemFlow, hasPhoto: boolean): MissingRow | null {
+function missingRowOf(ingredientId: string, rawName: string, unit: DisplayUnit, category: string | null, f: LoadedItemFlow, hasPhoto: boolean): MissingRow | null {
   if (f.start === null || f.end === null) return null
-  const k = rowScale(recipeUnit)
+  const k = unit.per
   const shown = (n: number | null) => (n === null ? null : n / k)
   // Short is what should be there less what was found, so what should be there is found plus short.
   const expected = f.short === null ? null : f.end + f.short
@@ -356,7 +358,7 @@ function missingRowOf(ingredientId: string, rawName: string, recipeUnit: string,
     name: plainName(rawName),
     rawName,
     hasPhoto,
-    unit: k === 16 ? "lb" : recipeUnit,
+    unit: unit.noun,
     expected: shown(expected),
     found: f.end / k,
     dollars: f.shortDollars,

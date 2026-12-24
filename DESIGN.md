@@ -30,6 +30,27 @@ desktop, four mobile), the `m/[...notFound]` catch-all and `m/login` — see
 Don't mistake any of that for the old design still being live: none of those
 pages render it.
 
+
+## The open look (owner, 2026-12-21)
+
+The phone Ask page's style is the style of every page, desk and phone. It lives
+in `src/styles/counter-open*.css`, loaded after the older sheets.
+
+- **No boxes.** Blocks sit on the paper, parted by space and hairlines. Only
+  things that float (the sidebar, the bottom bars, menus, sheets) get a
+  surface, round corners and a soft shadow.
+- **Order on a page:** a 40px title, one plain sentence, one or two very big
+  figures, then open rows (photo or coloured figure, bold label over a grey
+  line, amount at the right). Everything starts on the same left edge.
+- **Desk sidebar** is the phone's floating bar stood on its side. A section's
+  own pages open under it (`RAIL_PAGES` in `nav.ts`); the phone shows them as a
+  word row with a yellow dot. Pill tabs are only for parts of one page.
+- **Ask** is the pill at the foot of every desk page (`AskPill`). The panel
+  grows up out of it.
+- **No typewriter captions and no capitals.** Mono is for codes only, and for
+  the Ask page's own list captions.
+- Where this section and an older one below differ, this one wins.
+
 ## Type
 
 Two tiers, three faces on Counter pages — four are loaded overall. This is
@@ -479,9 +500,9 @@ own motion, so a page built from them gets it with no page code:
   + `Grip` drag a row to a new place: the others step aside with transforms
   and the list is reordered once, on the drop; arrow keys on the grip move
   it one place. On a phone-width container a tab is 44px tall in body-size
-  words; a row with more tabs than fit scrolls with no scrollbar, fades at
-  the side that has more, and brings the picked tab to the middle; under
-  `.ct-phone` a `PageTabs` row is sticky, and a pick made while it is stuck
+  words; a row with more tabs than fit goes onto a second line and never
+  scrolls sideways (owner, 2026-12-23); under
+  `.ct-phone` a one-line `PageTabs` row is sticky, and a pick made while it is stuck
   starts the new panel at its top. Do not install registry components for these: they bring
   `motion` and their own colours (rule 5 below, and `npm run tokens`).
 
@@ -857,7 +878,10 @@ review it.)
 
 **6. Phone is the same page, stacked.** Same tabs, same order as desk. All
 tabs visible at 360 px without sideways scrolling (that's why the limit is
-five short labels). Rows are stacked cards, never a wide table. A phone tab
+five short labels). Nothing else on a phone scrolls sideways either: tab,
+chip and card rows wrap or stack, and a grid that holds names or amounts
+uses `minmax(0, 1fr)` so a long one breaks instead of widening the page
+(`tests/styles/no-sideways-rows.test.ts`). Rows are stacked cards, never a wide table. A phone tab
 should fit in about two screens (≈1,700 px at 390 px wide); if it doesn't,
 it needs a cap (rule 5) or another tab.
 
@@ -1070,6 +1094,6 @@ What the same pass found and deliberately did NOT change, so it is not
 re-litigated: layout shift is ~0 product-wide (worst 0.034); total blocking
 time is 0 on every route at 4× CPU throttling except `/m/ask`, whose 32ms is
 the AI SDK it exists to run; the ~350kB desk bundle is react-dom, the App
-Router runtime, 68kB of Counter components and sonner, with recharts and the AI
+Router runtime, 68kB of Counter components, with recharts and the AI
 SDK correctly absent from Counter routes; and the 112kB core-js chunk in the
 HTML is served `noModule`, so no modern browser fetches it.

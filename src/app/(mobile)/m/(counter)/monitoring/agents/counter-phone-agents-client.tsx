@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { MStrip, Note, Section, useCounterTransition } from "@/components/counter"
 import { PageTabs, Tabs } from "@/components/counter/ui"
 import { monitoringBarItems } from "@/lib/counter/monitoring-words"

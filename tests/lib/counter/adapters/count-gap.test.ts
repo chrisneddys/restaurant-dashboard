@@ -120,7 +120,7 @@ describe("the gap between two counts", () => {
 
 describe("Went missing on the Inventory overview", () => {
   it("is the Report tab's figure and says what it covers", async () => {
-    expect(await loadLatestGap("acct_ours", "store_a")).toEqual({ from: "Tue, Oct 20", to: "Tue, Oct 27", items: 1, missingDollars: 5, unpriced: 0 })
+    expect(await loadLatestGap("acct_ours", "store_a")).toEqual({ from: "Tue Oct 20", to: "Tue Oct 27", items: 1, missingDollars: 5, unpriced: 0 })
   })
 
   it("is an unknown, not $0, when no compared item has a price", async () => {

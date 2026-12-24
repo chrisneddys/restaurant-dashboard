@@ -91,7 +91,7 @@
 .us-hours__col[data-ahead="true"]{opacity:.22}
 .us-hours__col[data-ahead="true"]::before{content:"";display:block;height:2px;background:var(--line-strong)}
 .us-hours__col[data-now="true"] i:last-child{border-top:2px solid var(--ink)}
-.us-hours__axis{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);white-space:nowrap}
+.us-hours__axis{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;font-size:var(--t-cap);color:var(--ink-3);white-space:nowrap}
 .us-hours__axis span{display:flex;min-width:0;overflow:visible}
 /* The last label ("11 pm") is wider than its column: end-aligned in a flex
    box it overflows to the left, inside the chart, not off its right edge. */
@@ -100,7 +100,7 @@
 /* ---- Days: the month as a calendar ---- */
 .us-month{display:grid;gap:8px;min-width:0}
 .us-month__head,.us-month__grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.us-month__head{font-family:var(--mono);font-size:var(--t-cap);color:var(--ink-3);text-transform:uppercase;letter-spacing:.02em}
+.us-month__head{font-size:var(--t-cap);color:var(--ink-3);}
 .us-day{aspect-ratio:1.4;min-height:36px;display:flex;align-items:flex-start;justify-content:flex-start;padding:5px 7px;border:1px solid transparent;border-radius:var(--r-sm);background:var(--sunk);color:var(--ink);font:inherit;font-size:var(--t-body);font-variant-numeric:tabular-nums lining-nums;cursor:pointer;transition:background-color var(--ct-dur-quick) var(--ease)}
 /* --ct-heat-1..4: darker is busier in light; in dark busier is brighter. The
    key under the grid shows the ramp in whichever theme is on, so the page
@@ -127,13 +127,13 @@
 .us-rows__trk{position:relative;height:10px;border-radius:var(--r-sm);background:var(--sunk);overflow:hidden}
 .us-rows__trk i{position:absolute;inset:0;background:var(--us-c);border-radius:var(--r-sm);transform-origin:left;transition:transform var(--ct-dur-rise) var(--ease)}
 .us-rows__v{font-weight:600;font-variant-numeric:tabular-nums lining-nums;text-align:right;white-space:nowrap}
-.us-rows__v small{margin-left:6px;font-family:var(--mono);font-weight:400;font-size:var(--t-micro);color:var(--ink-3)}
+.us-rows__v small{margin-left:6px;font-weight:400;font-size:var(--t-cap);color:var(--ink-3)}
 
 /* ---- Services: Vercel's own figure, key end dates ---- */
 .us-cpu,.us-keys{display:grid;gap:12px;min-width:0}
 .us-cpu__pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:0}
 .us-cpu__pair div{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
-.us-cpu__pair dt{font-family:var(--mono);font-size:var(--t-cap);color:var(--ink-3);text-transform:uppercase;letter-spacing:.02em}
+.us-cpu__pair dt{font-size:var(--t-cap);color:var(--ink-3);}
 .us-cpu__pair dd{margin:0;font-size:var(--t-mid);font-weight:600;font-variant-numeric:tabular-nums lining-nums}
 .us-keys__list{display:grid;margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .us-keys__list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -158,3 +158,14 @@
 
 @keyframes us-grow-x{from{transform:scaleX(0)}}
 @keyframes us-grow-y{from{transform:scaleY(0)}}
+
+/* phone polish 2026-12-22: a limit's name and figure on one line with the bar
+   under them, so every bar starts and ends at the same place, on the page's own
+   edge; the source pills are a full tap. */
+.ct-phone .us-chip{min-height:40px}
+.mscroll:has([data-perf-ready^="/m/monitoring"]){
+  & .cu-bar{padding-inline:0}
+  & .cu-bars:not(.cu-bars--cells) .cu-bar:has(.cu-bar__detail){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title value" "bar bar" "det det"}
+  /* Tiles two to a row: the one that starts a row sits on the page's edge, with no line before it. */
+  & .cu-tiles > .cu-tile:nth-child(odd){padding-left:0;border-left:0}
+}

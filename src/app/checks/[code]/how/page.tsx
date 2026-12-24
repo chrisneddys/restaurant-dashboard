@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import type { Metadata, Viewport } from "next"
 import { checkLink, findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { PrintButton } from "./print-button"
@@ -42,7 +43,7 @@ export default async function Page({ params }: { params: Promise<{ code: string 
       <div className="ckc__col ckb__how">
         <header className="ckb__band">
           <img src="/checks-logo.png" alt="Chris N Eddy's" />
-          <span className="ckb__store">{store.name}</span>
+          <span className="ckb__store">{shortStoreName(store.name)}</span>
         </header>
 
         <section>
@@ -51,7 +52,7 @@ export default async function Page({ params }: { params: Promise<{ code: string 
         </section>
 
         <a className="ckc__btn ckb__noprint" href={href}>
-          Open {store.name} checks
+          Open {shortStoreName(store.name)} checks
         </a>
 
         <section>

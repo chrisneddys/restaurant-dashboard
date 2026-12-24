@@ -72,9 +72,8 @@ export { Record, type RecordMark } from "./surface/record"
 export {
   Attribution,
   Sureness,
-  Provenance,
 } from "./surface/attribution"
-export { RunOut, RunOutKey } from "./surface/run-out"
+export { RunOut } from "./surface/run-out"
 /* The route-level failure, for an `error.tsx`. Reuses `Failed` so a route
    failure and a section failure cannot look like two different things. */
 export { RouteFailed } from "./surface/route-failed"
@@ -111,6 +110,7 @@ export { Logo } from "./shell/logo"
 export { StoreSwitcher, STAGE_TAG, type SwitchableStore } from "./shell/store-switcher"
 export { DateControl } from "./shell/date-control"
 export { Topbar } from "./shell/topbar"
+export { AskPill } from "./shell/ask-pill"
 
 /* The phone's own three. `.mhead`, `.mstrip` and `.mlist` had no emitter
    anywhere in this tree until Phase C task 4; the phone surface was 0 of 51

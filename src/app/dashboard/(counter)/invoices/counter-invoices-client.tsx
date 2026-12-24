@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useRouter } from "next/navigation";
 import {
   Section,
@@ -56,14 +56,13 @@ type InvoicePriceSections = SectionSources<
 const ASK_SUGGESTIONS = [
   "Which invoices need me, and why?",
   "What did I spend the most on this month?",
-  "Which ingredient prices moved against last period?",
+  "Which prices went up?",
 ];
 
 const PRICE_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Item" },
-  { key: "median", label: "Usual", numeric: true },
-  { key: "latest", label: "Now", numeric: true },
-  { key: "costs", label: "Costs you, 30d", numeric: true },
+  { key: "item", label: "Item" },
+  { key: "change", label: "Usual price to now" },
+  { key: "monthly", label: "What it means" },
 ];
 
 const PRICE_ROWS = 5;
@@ -118,7 +117,7 @@ export function CounterInvoicesClient({
         <div className="iv-stack">
           <Section
             title="Prices that changed"
-            meta={() => "ranked by dollars"}
+            meta={() => "biggest money first"}
             data={prices.movers}
             pending={pending}
             pad={false}
@@ -128,7 +127,11 @@ export function CounterInvoicesClient({
               <>
                 <Table
                   columns={PRICE_COLUMNS}
-                  rows={m.rows.slice(0, PRICE_ROWS)}
+                  rows={m.rows.slice(0, PRICE_ROWS).map((r) => ({
+                    key: r.key,
+                    href: r.href,
+                    cells: { item: r.name, change: r.change, monthly: r.monthly },
+                  }))}
                 />
                 <p className="sh-empty">
                   <Link href={surface("/dashboard/invoices/prices")}>
@@ -205,7 +208,7 @@ function openNeeds() {
 function Lede({ week }: { week: InvoiceWeek }) {
   const scoped = useScoped();
   return (
-    <Card as="section" label="This week in one sentence">
+    <Card as="section" className="stk-head" label="This week in one sentence">
       <Answer>
         {week.lede.map((part, i) =>
           part.strong ? (
@@ -290,14 +293,14 @@ function Needs({ week }: { week: InvoiceWeek }) {
           <NeedsYouItem
             what={
               <>
-                Link {plural(week.unlinked.lines, "supply line")} so{" "}
+                Link {plural(week.unlinked.lines, "line")} so{" "}
                 {week.unlinked.lines === 1 ? "it counts" : "they count"} in your
                 costs
               </>
             }
             why={
               <>
-                {week.unlinked.total} this week reached no ingredient. Biggest:{" "}
+                {week.unlinked.total} this week is not in your food cost. Biggest:{" "}
                 {week.unlinked.top}.
               </>
             }
@@ -362,10 +365,10 @@ function Task({
             act("undo", () => resolveInvoiceReview(item.key, "REVIEW"), {
               onDone: () => {
                 leaving.restore(item.key);
-                onNote({ tone: "good", text: `${label} is back in review.` });
+                onNote({ tone: "good", text: `${label} needs a look again.` });
                 // No router.refresh(): resolveInvoiceReview revalidates /dashboard/invoices and /m/invoices.
               },
-              onFailed: () => onNote({ tone: "bad", text: `${label} could not be put back in review. Open it to change it.` }),
+              onFailed: () => onNote({ tone: "bad", text: `${label} could not be changed back. Open it to change it.` }),
             }),
         });
         // No router.refresh(): confirmInvoiceStore revalidates /dashboard/invoices and /m/invoices.

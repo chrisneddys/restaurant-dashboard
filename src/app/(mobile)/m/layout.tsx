@@ -5,6 +5,8 @@ import { MTabs } from "@/components/counter"
 import { WelcomeMarquee } from "@/components/dashboard/welcome-marquee"
 import { consumePendingWelcome, extractFirstName } from "@/lib/welcome"
 import { readSessionToken } from "@/lib/session-token"
+import { hasOwnerAccess } from "@/lib/auth"
+import { getUnreadCount } from "@/lib/counter/adapters/unread-chats"
 import { PageViewTracker } from "@/components/telemetry/page-view-tracker"
 import "@/styles/phone-frame.css"
 import "@/styles/welcome-marquee.css"
@@ -79,6 +81,9 @@ export default async function MobileLayout({
       (process.env.TRACK_DEVELOPER_PAGE_VIEWS === "1" &&
         process.env.NODE_ENV !== "production"))
   const firstName = extractFirstName(token?.name)
+  // Not awaited: the bar draws first and the count drops in when it lands.
+  const unread =
+    token?.accountId && hasOwnerAccess(token.role) ? getUnreadCount({ accountId: token.accountId, userId: token.id }) : undefined
 
   return (
     <div>
@@ -109,7 +114,7 @@ export default async function MobileLayout({
             group alone — mounting it there would leave the handful of routes
             not yet rebuilt carrying the old bar, which is the split this
             replaces rather than a state to preserve. */}
-        {token ? <MTabs /> : null}
+        {token ? <MTabs unread={unread} /> : null}
       </div>
     </div>
   )

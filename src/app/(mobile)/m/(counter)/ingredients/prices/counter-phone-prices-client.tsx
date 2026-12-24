@@ -1,18 +1,17 @@
 "use client"
 
-import { MList, MStrip, Note, Section, SubNav, useCounterTransition } from "@/components/counter"
+import { Note, Section, SubNav, useCounterTransition } from "@/components/counter"
 import { PHONE_INGREDIENT_TABS } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PriceSections } from "@/lib/counter/adapters/prices"
+import { PriceRows, PricesHead } from "@/app/dashboard/(counter)/ingredients/prices/prices-plain-ui"
 
 /**
  * The price monitor, on a phone — `P.prices.phone()`.
  *
- * A strip and one list, ranked by money rather than by percentage, which is
- * the page's whole argument and survives being cut down. The "What moved"
- * chart is desk-only: three overlaid price series in a phone's width is a
- * picture rather than a reading, and the list already carries each
- * ingredient's was-and-now.
+ * The desk's answer and rows, stacked: every move ranked by money, not by
+ * percentage. The week-by-week lines are desk-only: three overlaid price
+ * series in a phone's width is a picture rather than a reading.
  */
 export function CounterPhonePricesClient({
   sections,
@@ -40,28 +39,21 @@ export function CounterPhonePricesClient({
         <Section bare title="Price monitor" data={sections.headline} pending={pending}>
           {(h) => (
             <p className="msub">
-              {h.cells[0].label} {h.cells[0].value}
+              Price moves are {h.saving ? "saving" : "costing"} you {h.net} a month
             </p>
           )}
         </Section>
       </div>
 
       <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <MStrip cells={h.phoneCells} />}
+        {(h) => <PricesHead h={h} />}
       </Section>
 
-      <Section
-        title="Ranked by cost"
-        meta={(m) => m.meta}
-        data={sections.movers}
-        pending={pending}
-      >
+      <Section title="What each move costs you" data={sections.movers} pending={pending}>
         {(m) => (
           <>
-            <MList rows={m.phoneRows} />
-            <Note>
-              {m.note}
-            </Note>
+            <PriceRows m={m} />
+            <Note>{m.note}</Note>
           </>
         )}
       </Section>

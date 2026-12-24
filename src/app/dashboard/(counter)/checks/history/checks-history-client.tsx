@@ -7,7 +7,8 @@ import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/
 import { Answer } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { HistoryData, HistorySections } from "@/lib/counter/adapters/checks"
-import { ChecksHead, Glyph, Legend, StorePicker } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
+import { Glyph, Legend } from "../checks-ui"
 
 /**
  * Store checks — History. One row per store and check, by day. Clicking a square
@@ -21,7 +22,7 @@ export function ChecksHistoryClient({ sections }: { sections: SectionSources<His
   return (
     <>
       <ChecksHead sub="Every check, by day" />
-      <Section title="History" meta={(d) => `Last ${d.range} days`} data={sections.history} pending={pending} pad={false}>
+      <Section bare title="History" data={sections.history} pending={pending}>
         {(d) => <History data={d} />}
       </Section>
     </>
@@ -38,7 +39,8 @@ function History({ data }: { data: HistoryData }) {
   const [onlyProblems, setOnlyProblems] = useState(false)
   const [sel, setSel] = useState<{ row: number; col: number } | null>(
     // A link from the check email names the day and check to open.
-    () => linked(data, params.get("day"), params.get("kind")) ?? firstInteresting(data),
+    // A day that isn't here opens nothing: another day's check would pass for it.
+    () => (params.get("day") ? linked(data, params.get("day"), params.get("kind")) : firstInteresting(data)),
   )
   const row = sel ? data.rows[sel.row] : null
   const cell = row && sel ? row.cells[sel.col] : null
@@ -76,17 +78,17 @@ function History({ data }: { data: HistoryData }) {
   }
 
   return (
-    <div style={{ display: "grid", gap: 14, padding: 14 }}>
+    <div className="ck-history">
       <Answer>{data.sentence}</Answer>
       <div className="ck-spread">
-        <StorePicker
-          stores={data.stores}
-          current={data.storeId}
-          path="/dashboard/checks/history"
-          allLabel="All stores"
-          extra={`range=${data.range}`}
-        />
         <span className="ck-row">
+          <div className="seg" role="group" aria-label="Range">
+            {RANGES.map((r) => (
+              <button key={r} type="button" aria-pressed={data.range === r} onClick={() => setRange(r)}>
+                {r} days
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className="btn btn--quiet"
@@ -96,13 +98,6 @@ function History({ data }: { data: HistoryData }) {
           >
             {onlyProblems ? "✓ Only problems" : "Only problems"}
           </button>
-          <div className="seg" role="group" aria-label="Range">
-            {RANGES.map((r) => (
-              <button key={r} type="button" aria-pressed={data.range === r} onClick={() => setRange(r)}>
-                {r} days
-              </button>
-            ))}
-          </div>
         </span>
       </div>
       <div className="sec">
@@ -143,7 +138,7 @@ function History({ data }: { data: HistoryData }) {
             ))}
           </div>
         </div>
-        <div style={{ padding: "12px 16px", borderTop: "1px solid var(--line)", display: "grid", gap: 6 }}>
+        <div className="ck-history__key">
           <Legend />
           <span className="ck-meta">A number in a square is how many tasks were missed.</span>
         </div>
@@ -153,6 +148,7 @@ function History({ data }: { data: HistoryData }) {
           <CheckDetail
             key={`${sel?.row}-${sel?.col}`}
             wide
+            storeId={row.storeId}
             store={row.store}
             label={row.label}
             cell={cell}
@@ -168,7 +164,7 @@ function History({ data }: { data: HistoryData }) {
             }
           />
         ) : (
-          <div className="ck-drawer">
+          <div className="ck-history__none">
             <span className="ck-meta">
               {problems.length === 0 ? "Nothing went wrong in these days. Pick any square to see that check." : "Pick a square to see that check."}
             </span>

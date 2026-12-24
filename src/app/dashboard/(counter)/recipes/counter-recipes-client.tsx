@@ -22,6 +22,7 @@ import type { RecipesSections } from "@/lib/counter/adapters/recipes"
 import { PageTabs } from "@/components/counter/ui"
 import { RecipesPlainView } from "./recipes-plain-ui"
 import { RecipesToppingsView } from "./recipes-toppings-ui"
+import { withPhotos } from "../ingredients/food-rows"
 
 /**
  * Recipes, composed from `P.recipes.desk()`
@@ -42,22 +43,22 @@ type CounterRecipesSections = SectionSources<RecipesSections>
 const CATALOGUE_COLUMNS: Column[] = [
   { key: "recipe", label: "Recipe" },
   { key: "category", label: "Category" },
-  { key: "cost", label: "Cost / serving", numeric: true },
+  { key: "cost", label: "Costs", numeric: true },
   { key: "price", label: "Sells at", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
-  { key: "state", label: "State" },
+  { key: "margin", label: "You keep", numeric: true },
+  { key: "state", label: "Checked" },
 ]
 
 const COMPONENT_COLUMNS: Column[] = [
-  { key: "component", label: "Component" },
+  { key: "component", label: "Recipe" },
   { key: "cost", label: "Cost", numeric: true },
   { key: "usedIn", label: "Used in", numeric: true },
   { key: "also", label: "Also" },
 ]
 
 const ASK_SUGGESTIONS = [
-  "Which plates have no recipe lines at all?",
-  "How much revenue sits on unconfirmed recipes?",
+  "Which recipes have no ingredients yet?",
+  "How much did we sell on recipes nobody checked?",
   "Which recipes are used inside other recipes?",
 ]
 
@@ -136,11 +137,11 @@ export function CounterRecipesClient({
                   data={sections.catalogue}
                   pending={pending}
                   pad={false}
-                  askAbout="which plates have no recipe lines at all"
+                  askAbout="which recipes have no ingredients yet"
                 >
                   {(c) => (
                     <>
-                      <Table columns={CATALOGUE_COLUMNS} rows={c.rows} />
+                      <Table columns={CATALOGUE_COLUMNS} rows={withPhotos(c.rows, "recipe")} />
                       {/* No `.sec__body` — a table section emits the table alone, so the
                           note carries the body's own inset via `<Note flush>`. */}
                       <Note flush>
@@ -154,9 +155,9 @@ export function CounterRecipesClient({
           },
           {
             key: "toppings",
-            label: "Toppings",
+            label: "Add-ons",
             content: (
-              <Section bare title="Toppings and add-ons" data={sections.toppings} pending={pending}>
+              <Section bare title="Add-ons" data={sections.toppings} pending={pending}>
                 {(t) => <RecipesToppingsView t={t} />}
               </Section>
             ),
@@ -171,7 +172,7 @@ export function CounterRecipesClient({
                   meta={(w) => w.meta}
                   data={sections.work}
                   pending={pending}
-                  askAbout="how much revenue sits on unconfirmed recipes"
+                  askAbout="how much did we sell on recipes nobody checked"
                 >
                   {(w) => <Queue items={w.items} />}
                 </Section>
@@ -180,11 +181,11 @@ export function CounterRecipesClient({
           },
           {
             key: "components",
-            label: "Components",
+            label: "Inside others",
             content: (
               <>
                 <Section
-                  title="Component recipes"
+                  title="Recipes used inside other recipes"
                   meta={(c) => c.meta}
                   data={sections.components}
                   pending={pending}
@@ -192,7 +193,7 @@ export function CounterRecipesClient({
                 >
                   {(c) => (
                     <>
-                      <Table columns={COMPONENT_COLUMNS} rows={c.rows} />
+                      <Table columns={COMPONENT_COLUMNS} rows={withPhotos(c.rows, "component")} />
                       <Note flush>
                         {c.note}
                       </Note>

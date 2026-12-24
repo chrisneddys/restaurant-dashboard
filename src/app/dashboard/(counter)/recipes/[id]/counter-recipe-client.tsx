@@ -1,11 +1,12 @@
 "use client"
 
+import { unitCost } from "@/lib/counter/format"
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import dynamic from "next/dynamic"
 // A block still downloading holds a skeleton's height, not nothing, so the
 // page under it does not jump when it lands (2026-11-23).
 import { LoadingBlock } from "@/components/counter/surface/loading-block"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { usePathname, useRouter } from "next/navigation"
 import {
   CostBar,
@@ -331,6 +332,229 @@ export function CounterRecipeClient({
   const { range, presetId, comparisonId } = counterParams
   const storeName = stores.find((s) => s.id === counterParams.storeId)?.name ?? "All stores"
 
+  /* The editor's blocks, in the order the desk draws them. The phone's edit
+     page splits the same blocks over two tabs: one scroll of all of them was
+     4.5 screens long. */
+  const head = (
+    <>
+      <DishPhoto name={title} justCreated={params.get("new") === "1"} warn={params.get("warn")} />
+
+      <Section bare title="The figures" data={sections.head} pending={pending}>
+        {(h) => (
+          <>
+            {/* Category, yield and confirmation state. These belong under the
+                title and cannot go there: the masthead renders before the
+                loader resolves, and a sentence that appears a beat late reads
+                as a layout shift rather than as information. */}
+            <Note lede>
+              {h.sub}
+            </Note>
+            <Strip cells={h.cells} />
+          </>
+        )}
+      </Section>
+    </>
+  )
+  const lines = (
+    <>
+      <Section
+        title="The recipe"
+        meta={(b) => b.meta}
+        data={sections.builder}
+        pending={pending}
+        askAbout="what is this plate's food cost"
+      >
+        {(b) => (
+          <Builder
+            builder={b}
+            draft={draftOf(b)}
+            live={live}
+            onLines={(fn) => editLines(b, fn)}
+            onField={(key, value) => editField(b, key, value)}
+            onSaved={clearDraft}
+          />
+        )}
+      </Section>
+
+      {/* `P.recipe`'s pantry sheet. `pad={false}` because the prototype
+          builds this one with `raw()` — a `.sec` and a `.sec__head` with the
+          sheet directly under them and no `.sec__body`, since the sheet
+          draws its own border and a body's padding would double it. */}
+      <Section
+        title="Add an ingredient"
+        meta={() => "search what you buy"}
+        data={sections.builder}
+        pending={pending}
+        pad={false}
+      >
+        {(b) => (
+          <Picker
+            builder={b}
+            first={editing ? PICK_ROWS_PHONE : PICK_ROWS}
+            lines={draftOf(b).lines}
+            onAdd={(o) =>
+              editLines(b, (prev) => [...prev, lineFromOption(o, prev.length)])
+            }
+          />
+        )}
+      </Section>
+    </>
+  )
+  const cost = (
+    <>
+      {/* `.rcost` is the design's cost rail, and the ONLY rule that sizes
+          the `.big` figure below is `.rcost .big` (counter-components.css).
+          Nothing in `src/` emitted `.rcost`, so that rule never matched and
+          the number this whole page exists to show inherited body size —
+          13px where the design specifies `--t-hero`, 30px. The fidelity
+          gate could not see it: its landmark set for this route is
+          `.btn .btnrow .ch .moneyline .sec .sec__body .sec__head .strip`,
+          and `.rcost` is not counted, so a green run said nothing about a
+          figure rendering at 43% of its size.
+
+          This wraps the one Section rather than rebuilding the prototype's
+          full `.rgrid` rail: moving the other two panels into it would
+          reorder landmarks, and reordering is what the fidelity comparison
+          actually checks. The wrapper is a grid item in the same `.split`
+          cell the Section already occupied, so nothing moves. */}
+      <div className="rcost">
+        <Section
+          title="What it costs"
+          meta={() => (live ? "not saved yet" : "")}
+          data={sections.cost}
+          pending={pending}
+        >
+          {(c) => (
+            <>
+              <span className="k">Cost per serving</span>
+              <div className="big" style={{ margin: "2px 0 10px" }}>
+                {/* The draft's figure when there is a draft, because a panel
+                    showing the SAVED cost next to an edited line is the one
+                    thing this screen must never do: it answers the question
+                    the owner is asking with the answer to the old one. */}
+                {live ? COST(live.perServing) : c.perServing}
+              </div>
+              {/* Where that figure came from, when it was divided. A batch
+                  recipe's per-serving cost is `batch ÷ yield`, and without
+                  this line the two numbers on this page look unrelated. */}
+              {live ? (
+                <Note bare>
+                  Unsaved. Batch {COST(live.batch)}
+                  {live.partial ? " so far. An ingredient has no price." : "."}
+                </Note>
+              ) : c.batch ? (
+                <Note bare>{c.batch}</Note>
+              ) : null}
+              {/* CostBar draws its own legend — this rendered it twice. */}
+              <CostBar bands={c.bands} />
+              <div
+                style={{
+                  marginTop: 12,
+                  paddingTop: 11,
+                  borderTop: "1px solid var(--line-strong)",
+                }}
+              >
+                <MoneyLines rows={c.money} />
+              </div>
+              <Note>
+                {c.foot}
+              </Note>
+              <Note>
+                {c.note}
+              </Note>
+            </>
+          )}
+        </Section>
+      </div>
+
+      {/* `P.recipe`'s "One line has no cost", which was a red paragraph at
+          the foot of "What it costs". The design gives it a panel, and it
+          deserves one: it is the reason the figure above is a floor rather
+          than a price.
+
+          `P.recipe` puts "Match it now" here. The button is real and the
+          WORDS are not the design's, because nothing in this product
+          matches a SKU to an ingredient by hand — the matcher is a nightly
+          ladder and the ingredient page is a read-only audit of what it
+          decided. So the button goes where the answer is and says that
+          instead of promising a fix it cannot perform. It appears only on
+          the branch that has an ingredient to point at; a recipe with no
+          lines at all gets the sentence and no button. */}
+      <Section
+        title="Ingredients with no price"
+        meta={(c) => c.gap?.lead ?? "none"}
+        data={sections.cost}
+        pending={pending}
+      >
+        {(c) =>
+          c.gap ? (
+            <>
+              <p
+                style={{
+                  margin: c.gap.href ? "0 0 10px" : 0,
+                  fontSize: "var(--ct-t-cap)",
+                  lineHeight: 1.5,
+                }}
+              >
+                {c.gap.body}
+              </p>
+              {c.gap.href ? (
+                <Link
+                  className="btn"
+                  href={surface(c.gap.href)}
+                  style={{ width: "100%", justifyContent: "center" }}
+                >
+                  See what it is matched to
+                </Link>
+              ) : null}
+            </>
+          ) : (
+            <p style={{ margin: 0, fontSize: "var(--ct-t-cap)", lineHeight: 1.5 }}>
+              Every ingredient has a price.
+            </p>
+          )
+        }
+      </Section>
+
+      {/* `.linkpop` chips, which is what `P.recipe` draws here — see
+          `RecipeSellsAs` for why this stopped being a table. */}
+      <Section title="Sells as" meta={(s) => s.meta} data={sections.sellsAs} pending={pending}>
+        {(s) => (
+          <>
+            {s.links.map((l, i) => (
+              <div className="linkpop" key={l.key} style={i > 0 ? { marginTop: 7 } : undefined}>
+                {l.name}
+                <Tag tone={l.kind === "item" ? "good" : "warn"}>
+                  {l.kind === "item" ? "Dish" : "Add-on"}
+                </Tag>
+              </div>
+            ))}
+            <Note>
+              {s.note}
+            </Note>
+          </>
+        )}
+      </Section>
+    </>
+  )
+  const trend = (
+    <Section
+      title="Cost per serving"
+      meta={(t) => t.meta}
+      data={sections.trend}
+      pending={pending}
+    >
+      {(t) => (
+        <>
+          <Chart {...t.chart} fmt={COST} />
+          <Note>
+            {t.note}
+          </Note>
+        </>
+      )}
+    </Section>
+  )
+
   return (
     <>
       {/* The sentence under the title — category, yield, confirmation — is in
@@ -352,8 +576,8 @@ export function CounterRecipeClient({
         label="Recipe views"
         initial={editing || params.get("new") === "1" ? "recipe" : undefined}
         tabs={[
-          // While editing there is no summary to read, so the tab row is the
-          // editor alone.
+          // While editing there is no summary to read: the tabs are the editor
+          // and what it costs.
           ...(editing
             ? []
             : [
@@ -369,232 +593,49 @@ export function CounterRecipeClient({
               ]),
           {
             key: "recipe",
-            label: "Edit recipe",
-            content: (
+            label: editing ? "Recipe" : "Edit recipe",
+            content: editing ? (
               <>
-                <DishPhoto name={title} justCreated={params.get("new") === "1"} warn={params.get("warn")} />
-
-                <Section bare title="The figures" data={sections.head} pending={pending}>
-                  {(h) => (
-                    <>
-                      {/* Category, yield and confirmation state. These belong under the
-                          title and cannot go there: the masthead renders before the
-                          loader resolves, and a sentence that appears a beat late reads
-                          as a layout shift rather than as information. */}
-                      <Note lede>
-                        {h.sub}
-                      </Note>
-                      <Strip cells={h.cells} />
-                    </>
-                  )}
-                </Section>
-
+                {head}
+                <div className="split">{lines}</div>
+              </>
+            ) : (
+              <>
+                {head}
                 <div className="split">
-                  <Section
-                    title="The recipe"
-                    meta={(b) => b.meta}
-                    data={sections.builder}
-                    pending={pending}
-                    askAbout="what is this plate's food cost"
-                  >
-                    {(b) => (
-                      <Builder
-                        builder={b}
-                        draft={draftOf(b)}
-                        live={live}
-                        onLines={(fn) => editLines(b, fn)}
-                        onField={(key, value) => editField(b, key, value)}
-                        onSaved={clearDraft}
-                      />
-                    )}
-                  </Section>
-
-                  {/* `P.recipe`'s pantry sheet. `pad={false}` because the prototype
-                      builds this one with `raw()` — a `.sec` and a `.sec__head` with the
-                      sheet directly under them and no `.sec__body`, since the sheet
-                      draws its own border and a body's padding would double it. */}
-                  <Section
-                    title="Add an ingredient"
-                    meta={() => "search the pantry"}
-                    data={sections.builder}
-                    pending={pending}
-                    pad={false}
-                  >
-                    {(b) => (
-                      <Picker
-                        builder={b}
-                        lines={draftOf(b).lines}
-                        onAdd={(o) =>
-                          editLines(b, (prev) => [...prev, lineFromOption(o, prev.length)])
-                        }
-                      />
-                    )}
-                  </Section>
-
-                  {/* `.rcost` is the design's cost rail, and the ONLY rule that sizes
-                      the `.big` figure below is `.rcost .big` (counter-components.css).
-                      Nothing in `src/` emitted `.rcost`, so that rule never matched and
-                      the number this whole page exists to show inherited body size —
-                      13px where the design specifies `--t-hero`, 30px. The fidelity
-                      gate could not see it: its landmark set for this route is
-                      `.btn .btnrow .ch .moneyline .sec .sec__body .sec__head .strip`,
-                      and `.rcost` is not counted, so a green run said nothing about a
-                      figure rendering at 43% of its size.
-
-                      This wraps the one Section rather than rebuilding the prototype's
-                      full `.rgrid` rail: moving the other two panels into it would
-                      reorder landmarks, and reordering is what the fidelity comparison
-                      actually checks. The wrapper is a grid item in the same `.split`
-                      cell the Section already occupied, so nothing moves. */}
-                  <div className="rcost">
-                    <Section
-                      title="What it costs"
-                      meta={() => (live ? "unsaved" : "live")}
-                      data={sections.cost}
-                      pending={pending}
-                    >
-                      {(c) => (
-                        <>
-                          <span className="k">Cost per serving</span>
-                          <div className="big" style={{ margin: "2px 0 10px" }}>
-                            {/* The draft's figure when there is a draft, because a panel
-                                showing the SAVED cost next to an edited line is the one
-                                thing this screen must never do: it answers the question
-                                the owner is asking with the answer to the old one. */}
-                            {live ? COST(live.perServing) : c.perServing}
-                          </div>
-                          {/* Where that figure came from, when it was divided. A batch
-                              recipe's per-serving cost is `batch ÷ yield`, and without
-                              this line the two numbers on this page look unrelated. */}
-                          {live ? (
-                            <Note bare>
-                              Unsaved. Batch {COST(live.batch)}
-                              {live.partial ? " so far — at least one line has no cost." : "."}
-                            </Note>
-                          ) : c.batch ? (
-                            <Note bare>{c.batch}</Note>
-                          ) : null}
-                          {/* CostBar draws its own legend — this rendered it twice. */}
-                          <CostBar bands={c.bands} />
-                          <div
-                            style={{
-                              marginTop: 12,
-                              paddingTop: 11,
-                              borderTop: "1px solid var(--line-strong)",
-                            }}
-                          >
-                            <MoneyLines rows={c.money} />
-                          </div>
-                          <Note>
-                            {c.foot}
-                          </Note>
-                          <Note>
-                            {c.note}
-                          </Note>
-                        </>
-                      )}
-                    </Section>
-                  </div>
-
-                  {/* `P.recipe`'s "One line has no cost", which was a red paragraph at
-                      the foot of "What it costs". The design gives it a panel, and it
-                      deserves one: it is the reason the figure above is a floor rather
-                      than a price.
-
-                      `P.recipe` puts "Match it now" here. The button is real and the
-                      WORDS are not the design's, because nothing in this product
-                      matches a SKU to an ingredient by hand — the matcher is a nightly
-                      ladder and the ingredient page is a read-only audit of what it
-                      decided. So the button goes where the answer is and says that
-                      instead of promising a fix it cannot perform. It appears only on
-                      the branch that has an ingredient to point at; a recipe with no
-                      lines at all gets the sentence and no button. */}
-                  <Section
-                    title="One line has no cost"
-                    meta={(c) => c.gap?.lead ?? "every line priced"}
-                    data={sections.cost}
-                    pending={pending}
-                  >
-                    {(c) =>
-                      c.gap ? (
-                        <>
-                          <p
-                            style={{
-                              margin: c.gap.href ? "0 0 10px" : 0,
-                              fontSize: "var(--ct-t-cap)",
-                              lineHeight: 1.5,
-                            }}
-                          >
-                            {c.gap.body}
-                          </p>
-                          {c.gap.href ? (
-                            <Link
-                              className="btn"
-                              href={surface(c.gap.href)}
-                              style={{ width: "100%", justifyContent: "center" }}
-                            >
-                              See what it is matched to
-                            </Link>
-                          ) : null}
-                        </>
-                      ) : (
-                        <p style={{ margin: 0, fontSize: "var(--ct-t-cap)", lineHeight: 1.5 }}>
-                          Every line on this recipe has a cost, so the plate cost above is exact rather
-                          than a floor.
-                        </p>
-                      )
-                    }
-                  </Section>
-
-                  {/* `.linkpop` chips, which is what `P.recipe` draws here — see
-                      `RecipeSellsAs` for why this stopped being a table. */}
-                  <Section title="Sells as" meta={(s) => s.meta} data={sections.sellsAs} pending={pending}>
-                    {(s) => (
-                      <>
-                        {s.links.map((l, i) => (
-                          <div className="linkpop" key={l.key} style={i > 0 ? { marginTop: 7 } : undefined}>
-                            {l.name}
-                            <Tag tone={l.kind === "item" ? "good" : "warn"}>
-                              {l.kind === "item" ? "Menu item" : "Modifier"}
-                            </Tag>
-                          </div>
-                        ))}
-                        <Note>
-                          {s.note}
-                        </Note>
-                      </>
-                    )}
-                  </Section>
+                  {lines}
+                  {cost}
                 </div>
-
-                <Section
-                  title="Cost per serving"
-                  meta={(t) => t.meta}
-                  data={sections.trend}
-                  pending={pending}
-                >
-                  {(t) => (
-                    <>
-                      <Chart {...t.chart} fmt={COST} />
-                      <Note>
-                        {t.note}
-                      </Note>
-                    </>
-                  )}
-                </Section>
+                {trend}
               </>
             ),
           },
+          ...(editing
+            ? [
+                {
+                  key: "cost",
+                  label: "Cost",
+                  content: (
+                    <>
+                      <div className="split">{cost}</div>
+                      {trend}
+                    </>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
     </>
   )
 }
 
-const COST = (v: number) => `$${v.toFixed(2)}`
+const COST = (v: number) => unitCost(v)
 
 /** How many pantry rows the sheet draws at once. `P.recipe` shows three. */
 const PICK_ROWS = 8
+/** The phone's edit page, before anything is typed. A search still shows eight. */
+const PICK_ROWS_PHONE = 4
 
 /** A pantry option turned into a draft line, before anything is saved. */
 function lineFromOption(o: PantryOption, at: number): BuilderLine {
@@ -603,6 +644,7 @@ function lineFromOption(o: PantryOption, at: number): BuilderLine {
     kind: o.kind,
     refId: o.id,
     name: o.name,
+    rawName: o.rawName,
     sub: o.price,
     quantity: 1,
     unit: o.unit,
@@ -610,12 +652,13 @@ function lineFromOption(o: PantryOption, at: number): BuilderLine {
     // the picker starts with the same choices an existing line has, so it
     // cannot be the one row on the plate whose unit is unfixable.
     unitOptions: o.unitOptions,
+    unitWords: o.unitWords,
     // Never a figure until it has been costed. A number here would be this
     // page inventing the extended cost of a quantity nobody has typed yet;
     // the live walk fills it in a beat later.
     ext: "—",
-    missing: o.price === "no price" || o.price === "no cost",
-    missingWhy: o.price === "no price" || o.price === "no cost" ? "no price" : null,
+    missing: o.price === "no price",
+    missingWhy: o.price === "no price" ? "no price" : null,
     priceAgeDays: null,
   }
 }
@@ -640,10 +683,13 @@ function lineFromOption(o: PantryOption, at: number): BuilderLine {
  */
 function Picker({
   builder,
+  first,
   lines,
   onAdd,
 }: {
   builder: RecipeBuilder
+  /** Rows drawn before a search. */
+  first: number
   lines: BuilderLine[]
   onAdd: (option: PantryOption) => void
 }) {
@@ -659,8 +705,8 @@ function Picker({
   // Unsearched, the sheet shows the head of the pantry rather than all four
   // hundred: a panel that is a page-long list before you have typed is not a
   // picker. The count in the head says what is behind it.
-  const matched = q ? all.filter((o) => o.name.toLowerCase().includes(q)) : all
-  const shown = matched.slice(0, PICK_ROWS)
+  const matched = q ? all.filter((o) => `${o.name} ${o.rawName}`.toLowerCase().includes(q)) : all
+  const shown = matched.slice(0, q ? PICK_ROWS : first)
 
   return (
     <div className="pickersheet">
@@ -670,8 +716,8 @@ function Picker({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search the pantry"
-          aria-label="Search the pantry"
+          placeholder="Search what you buy"
+          aria-label="Search what you buy"
         />
         {/* What is BEHIND the sheet, which is what the comment above promises.
             `shown` is `matched` sliced to PICK_ROWS, so a search matching
@@ -686,7 +732,7 @@ function Picker({
 
       {shown.length === 0 ? (
         <div className="pickrow">
-          <span>Nothing in the pantry matches “{query}”.</span>
+          <span>Nothing you buy matches “{query}”.</span>
           <span />
           <Tag>No match</Tag>
         </div>
@@ -701,17 +747,17 @@ function Picker({
             key={`${o.kind}:${o.id}`}
             onClick={() => onAdd(o)}
           >
-            <MenuPhoto frame={pictureOf(o.kind, o.name)} alt={o.name} className="mi-photo--line" />
-            <span className="pickrow__nm">{o.name}</span>
+            <MenuPhoto frame={pictureOf(o.kind, o.rawName)} alt={o.name} className="mi-photo--line" />
+            <span className="pickrow__nm">{o.billName ? `${o.name} (${o.billName})` : o.name}</span>
             <span>{o.price}</span>
             {here ? (
               <Tag tone="good">In this recipe</Tag>
-            ) : o.price === "no price" || o.price === "no cost" ? (
-              <Tag tone="bad">Uncosted</Tag>
+            ) : o.price === "no price" ? (
+              <Tag tone="bad">No price</Tag>
             ) : o.kind === "component" ? (
-              <Tag tone="warn">Sub-recipe</Tag>
+              <Tag tone="warn">Recipe</Tag>
             ) : (
-              <Tag>In the pantry</Tag>
+              <Tag>Ingredient</Tag>
             )}
           </button>
         )
@@ -957,8 +1003,7 @@ function Builder({
 
       {lines.length === 0 ? (
         <Note lede>
-          No lines. Nothing about this plate has been costed — add one below and its cost stops
-          being whatever the override says.
+          No ingredients yet. Add one below to see what it costs.
         </Note>
       ) : null}
 
@@ -978,7 +1023,7 @@ function Builder({
             className="rowline--builder"
             name={l.name}
             sub={l.sub}
-            photo={<MenuPhoto frame={pictureOf(l.kind, l.name)} alt={l.name} className="mi-photo--line" />}
+            photo={<MenuPhoto frame={pictureOf(l.kind, l.rawName)} alt={l.name} className="mi-photo--line" />}
           >
             <input
               className="inp"
@@ -1007,11 +1052,11 @@ function Builder({
               }}
             >
               {l.unitOptions.includes(l.unit) ? null : (
-                <option value={l.unit}>{l.unit}</option>
+                <option value={l.unit}>{l.unitWords[l.unit] ?? l.unit}</option>
               )}
               {l.unitOptions.map((u) => (
                 <option key={u} value={u}>
-                  {u}
+                  {l.unitWords[u] ?? u}
                 </option>
               ))}
             </select>
@@ -1023,7 +1068,7 @@ function Builder({
                   needs the box to its left changed. */}
               {missing && l.missingWhy ? <span className="why">{l.missingWhy}</span> : null}
               {!missing && stale ? (
-                <span className="why stale">price is {l.priceAgeDays} days old</span>
+                <span className="why stale">the price is {l.priceAgeDays} days old</span>
               ) : null}
             </span>
             <button

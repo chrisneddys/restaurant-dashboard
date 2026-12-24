@@ -8,8 +8,11 @@
 //   - returns plain rows the model can rewrite into prose
 
 import { z } from "zod"
+import { businessQueryDate } from "@/lib/counter/business-date"
 import { resolveStoreIds, storeIdsSchema, ymd } from "../_shared"
 import type { ChatTool } from "../types"
+
+const DAY_MS = 86_400_000
 
 // ---------------------------------------------------------------------------
 // getRevenueForecast (chat tool)
@@ -99,10 +102,9 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
     const horizon = args.horizonDays ?? 14
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const horizonEnd = new Date(today)
-    horizonEnd.setDate(horizonEnd.getDate() + horizon)
+    // The stores' own day: the server's clock is already on tomorrow in the evening.
+    const today = businessQueryDate(new Date())
+    const horizonEnd = new Date(today.getTime() + horizon * DAY_MS)
 
     const rows = await ctx.prisma.forecastDailyRevenue.findMany({
       where: {
@@ -197,10 +199,9 @@ export const getMenuItemForecast: ChatTool<typeof menuItemParams, MenuItemForeca
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
     const horizon = args.horizonDays ?? 7
     const topN = args.topN ?? 15
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const horizonEnd = new Date(today)
-    horizonEnd.setDate(horizonEnd.getDate() + horizon)
+    // The stores' own day: the server's clock is already on tomorrow in the evening.
+    const today = businessQueryDate(new Date())
+    const horizonEnd = new Date(today.getTime() + horizon * DAY_MS)
 
     const rows = await ctx.prisma.forecastMenuItem.findMany({
       where: {
@@ -321,9 +322,7 @@ export const getOpenAnomalies: ChatTool<typeof anomaliesParams, AnomalyChatRow[]
     const storeIds = await resolveStoreIds(ctx, args.storeIds)
     const limit = args.limit ?? 25
     const sinceDays = args.sinceDays ?? 14
-    const since = new Date()
-    since.setDate(since.getDate() - sinceDays)
-    since.setHours(0, 0, 0, 0)
+    const since = new Date(businessQueryDate(new Date()).getTime() - sinceDays * DAY_MS)
 
     const rows = await ctx.prisma.anomalyEvent.findMany({
       where: {

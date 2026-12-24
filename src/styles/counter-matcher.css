@@ -3,7 +3,7 @@
 .mt-head { display: flex; align-items: center; gap: 14px; }
 .mt-head > :last-child { flex: 1; min-inline-size: 0; }
 .mt-robot { flex: none; inline-size: 60px; block-size: auto; aspect-ratio: 360 / 560; object-fit: contain; }
-.mt-back { margin: 2px 0 10px; font-size: var(--ct-t-cap); font-family: var(--mono); }
+.mt-back { margin: 2px 0 10px; font-size: var(--ct-t-cap);  }
 .mt-back a { position: relative; display: inline-block; color: var(--ct-ink-2); text-decoration: none; }
 /* Drawn as a caption, touched as a 44px target (the same ::after overlay `.mstep` uses). */
 .mt-back a::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: 44px; transform: translateY(-50%); }
@@ -54,7 +54,7 @@
 .mt-tags { display: flex; flex-direction: column; align-items: center; gap: 3px; inline-size: 100%; }
 .mt-tag {
   max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--ct-t-micro); font-family: var(--mono); line-height: 1.5;
+  font-size: var(--ct-t-micro);  line-height: 1.5;
   padding: 0 7px; border-radius: 999px; border: 1px solid var(--ct-line-strong); color: var(--ct-ink-2);
 }
 .mt-tag[data-kind="link"] { background: var(--ct-good-wash); border-color: var(--ct-good); color: var(--ct-ink); }
@@ -110,3 +110,8 @@
 @media (prefers-reduced-motion: reduce) {
   .mt-pic { transition: none; }
 }
+
+/* phone polish 2026-12-22: the vendor and price in full under each picture, at a
+   readable size, and a search box the iPhone does not zoom into. */
+.ct-phone .mt-tag { max-inline-size: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; font-size: 11px; line-height: 1.35; padding-block: 3px; text-align: center; border-radius: 12px; }
+.ct-phone .mt-search input { font-size: 16px; min-height: 44px; }

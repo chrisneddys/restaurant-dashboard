@@ -17,6 +17,7 @@ import { chatTools } from "@/lib/chat/tools"
 import { TOOL_LABELS, labelFor } from "@/components/chat/tool-labels"
 import { TOOL_GROUPS } from "@/lib/chat/tool-groups"
 import { SHOWABLE_TOOLS } from "@/lib/chat/present"
+import { BRIEF_TOOL } from "@/lib/chat/verify-numbers"
 
 describe("tool labels", () => {
   it("every registered tool has a plain-English label", () => {
@@ -25,7 +26,9 @@ describe("tool labels", () => {
   })
 
   it("no label describes a tool that no longer exists", () => {
-    const registered = new Set(Object.keys(chatTools))
+    // The fast lane writes a `readBusinessBrief` part without a registered
+    // tool behind it; its label is what the Read row shows for a fast answer.
+    const registered = new Set([...Object.keys(chatTools), BRIEF_TOOL])
     const stale = Object.keys(TOOL_LABELS).filter((n) => !registered.has(n))
     expect(stale, `these labels name nothing: ${stale.join(", ")}`).toEqual([])
   })
@@ -39,7 +42,11 @@ describe("tool labels", () => {
   })
 
   it("falls back rather than rendering nothing for an unknown tool", () => {
-    expect(labelFor("somethingNew").short).toBe("somethingNew")
+    expect(labelFor("somethingNew").short).toBe("your records")
+  })
+
+  it("names the fast lane's brief part in plain words, not its identifier", () => {
+    expect(labelFor(BRIEF_TOOL).short).toBe("latest numbers")
   })
 })
 
@@ -59,7 +66,7 @@ describe("tool routing tables", () => {
   it("every registered tool is reachable from at least one page, or is always on", () => {
     // A tool in the registry and in no group can only ever be called on a turn
     // that established no department at all — which is a tool nobody routed to.
-    const ALWAYS = new Set(["fileReturn", "listStores", "describeSchema", "queryData"])
+    const ALWAYS = new Set(["fileReturn", "listStores", "describeSchema", "queryData", "findRecord"])
     const grouped = new Set(Object.values(TOOL_GROUPS).flat())
     const orphans = Object.keys(chatTools).filter(
       (n) => !grouped.has(n as never) && !ALWAYS.has(n),
@@ -109,6 +116,8 @@ describe("freshness stamps", () => {
       getWeatherAndEvents: "weather forecasts are rewritten for days ahead, so no one stamp holds",
       getShopOrders: "read live from the website's API, never cached",
       getStoreSettings: "owner-edited settings, no sync",
+      findRecord: "a search over records, no figures",
+      getPerson: "schedule, clock-ins and checks, each on its own sync; its page prints no one stamp either",
       queryData: "ad hoc rows across many tables, so no one sync stamps it",
     }
     const unstamped = Object.keys(chatTools).filter(

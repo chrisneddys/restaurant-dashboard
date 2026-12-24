@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { getAccountStores } from "@/lib/account-stores"
 import { UNCONVERTED_UNIT } from "@/lib/inventory/anchor-line"
 import { countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
-import { convertDelivered } from "@/lib/inventory/usage-math"
+import { convertDelivered, deliveryMisread } from "@/lib/inventory/usage-math"
 import { businessDay, businessWallClock } from "@/lib/counter/business-date"
 import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { layersFor } from "@/lib/counter/count-layers"
@@ -19,6 +19,8 @@ import { LAST_4_WEEKS } from "@/lib/counter/bought-vs-sold-words"
 import { classify, guardSection, type StreamedSections } from "./types"
 import { WINDOW_MS, batchedDayRows, dayStart, utcDay } from "@/lib/counter/day-batch"
 import type { SectionData } from "@/lib/counter/section-data"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { shortDay } from "@/lib/counter/when"
 
 /**
  * Inventory — Summary: bought versus sold for a count week, the company
@@ -95,7 +97,6 @@ export type BoughtVsSoldSections = { summary: SectionData<BvsView | null> }
 
 /** For a wall-clock reading stored as if UTC (an order's time): the day it says. */
 const wallDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
-const dayMonthUtc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })
 /**
  * Which bills count as bought: the same rule that decides which bills may
  * price an ingredient (`PRICED_INVOICE_STATUSES`), so a bill is never in one
@@ -461,14 +462,15 @@ export async function loadBills(opts: { accountId: string; items: ReadonlyArray<
     // count where the unit converts, and the row says so. One that reads as a
     // mistake (the quantity is the line's own unit price: the price per pound
     // taken as a quantity) is not believed: bought is unknown and the invoice
-    // is named, as for a line whose unit will not convert.
+    // is named, as for a line whose unit will not convert. So is a quantity
+    // the bill's own arithmetic disproves (`deliveryMisread`).
     const free = l.extendedPrice === 0
-    const misread = free && l.unitPrice > 0 && l.quantity === l.unitPrice
+    const misread = (free && l.unitPrice > 0 && l.quantity === l.unitPrice) || deliveryMisread(l, l.invoice.status)
     const unit = units.get(id)!
     bills.push({
       invoiceId: l.invoice.id,
       status: billStatus(l.invoice.status),
-      label: `${l.invoice.vendorName}, ${dayMonthUtc.format(l.invoice.invoiceDate)}`,
+      label: `${normalizeVendorName(l.invoice.vendorName)}, ${shortDay(l.invoice.invoiceDate.toISOString())}`,
       storeId: l.invoice.storeId,
       ingredientId: id,
       day: l.invoice.invoiceDate.toISOString().slice(0, 10),

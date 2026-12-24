@@ -8,8 +8,11 @@ import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { median } from "@/lib/counter/median"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { priceMoveOf, pricedReadingOf, type PricedReading } from "@/lib/counter/price-move"
-import { money, titleCase } from "@/lib/counter/format"
+import { money } from "@/lib/counter/format"
+import { plainName } from "@/lib/counter/plain-names"
 import { perUnitText } from "@/lib/counter/matcher-format"
+import { derivePackShapePrior, samePackShape, type PackShapePrior } from "@/lib/invoice-pack-prior"
+import { sizesAgree } from "@/lib/product-name-conflict"
 
 /**
  * THE MATCHER: which of the owner's items an unlinked invoice line looks like,
@@ -66,6 +69,8 @@ export const MATCH_MARGIN = 0.1
  * Not enough on its own: the words still have to agree at 0.4.
  */
 export const SUGGESTION_BONUS = 0.2
+/** Added when both names state the same "A x B" size, on the same terms as the suggestion's. */
+const SIZE_BONUS = 0.2
 /**
  * The ladder's model-read suggestions (layer `suggest-llm`) are trusted
  * further than its nearest-vector ones. Measured on this account's unlinked
@@ -117,6 +122,8 @@ export interface MatcherItem {
 /** The auto-match ladder's declined-but-plausible pick for one line group. */
 export interface MatcherSuggestion {
   groupKey: string
+  /** The vendor code it was made for; two codes can share one wording, and so one key. */
+  sku?: string | null
   canonicalIngredientId: string
   score: number
   /** The ladder layer that wrote it: `suggest-llm` or `suggest-vector`. */
@@ -127,10 +134,13 @@ export interface MatcherSuggestion {
 
 /** Words that say how something is packed, not what it is. */
 const PACK_WORDS = new Set([
-  "cs", "case", "cases", "ct", "count", "pk", "pack", "pkg", "bx", "box", "bg", "bag", "ea", "each",
+  "cs", "case", "cases", "ct", "count", "pk", "pack", "pkg", "bx", "box", "boxes", "bg", "bag", "ea", "each",
   "lb", "lbs", "oz", "fl", "gal", "gallon", "qt", "pt", "ml", "kg", "gr", "gm", "mil", "dz", "doz",
   "inch", "in", "x", "and", "with", "the", "of", "for", "per", "rtu", "bulk", "fresh", "premium",
 ])
+
+/** Two words for one material. `namesConflict` already treats them as one. */
+const SAME_WORD: Record<string, string> = { sugarcane: "bagasse" }
 
 function stem(word: string): string {
   if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`
@@ -144,7 +154,7 @@ export function nameTokens(name: string): Set<string> {
   const out = new Set<string>()
   for (const w of productNameKey(name).split(" ")) {
     if (w.length < 2 || /\d/.test(w) || PACK_WORDS.has(w)) continue
-    out.add(stem(w))
+    out.add(SAME_WORD[w] ?? stem(w))
   }
   return out
 }
@@ -203,13 +213,15 @@ export function itemUnit(item: MatcherItem, lines: MatcherLine[]): string | null
   return [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
 
+type LineReading = PricedReading & { vendor: string; lineId: string }
+
 /** Priced readings for these lines, oldest first, purchases only. */
-export function readingsOf(lines: MatcherLine[], unit: string | null, conversion?: IngredientConversion): Array<PricedReading & { vendor: string }> {
+export function readingsOf(lines: MatcherLine[], unit: string | null, conversion?: IngredientConversion): LineReading[] {
   if (!unit) return []
-  const out: Array<PricedReading & { vendor: string }> = []
+  const out: LineReading[] = []
   for (const l of lines) {
     const r = pricedReadingOf(l, unit, conversion)
-    if (r && r.qty > 0) out.push({ ...r, vendor: normalizeVendorName(l.invoice.vendorName) })
+    if (r && r.qty > 0) out.push({ ...r, vendor: normalizeVendorName(l.invoice.vendorName), lineId: l.id })
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime())
 }
@@ -224,12 +236,12 @@ export function usualPrice(readings: PricedReading[], volumeSince: Date): number
 /** "3.8¢", "52¢", "$4.60": a price per unit the way a buyer says it. */
 export { perUnitText }
 
-/** "a lb", "an each" reads badly; "a pound", "each". */
+/** "an each" reads badly; "each". "lb" stays "lb", as every other page says it. */
 export function unitWords(unit: string | null): string {
   if (!unit) return "a unit"
   const u = canonicalizeUnit(unit) ?? unit.toLowerCase()
   const words: Record<string, string> = {
-    lb: "a pound", oz: "an ounce", gal: "a gallon", "fl oz": "a fluid ounce", g: "a gram", kg: "a kilo",
+    lb: "a lb", oz: "an ounce", gal: "a gallon", "fl oz": "a fluid ounce", g: "a gram", kg: "a kilo",
     each: "each", ea: "each", ct: "each", dz: "a dozen", l: "a litre", ml: "a millilitre", qt: "a quart",
     pt: "a pint", cup: "a cup", cs: "a case", case: "a case",
   }
@@ -246,6 +258,12 @@ export interface LineGroup {
   sku: string | null
   /** The spelling with the most lines. */
   name: string
+  /**
+   * Every spelling, `name` first. A vendor code is one product however a bill
+   * words it: KEVIDKO 03555 prints "6X6X3" on one bill in seven, and that one
+   * bill says the size for all of them.
+   */
+  spellings: string[]
   lines: MatcherLine[]
   spend: number
   /** The ladder's key for this group's spelling, to find its suggestion. */
@@ -279,7 +297,7 @@ export function groupUnlinked(lines: MatcherLine[]): { groups: LineGroup[]; fees
     const key = sku ? `${vk}::sku::${sku.toUpperCase()}` : `${vk}::name::${productNameKey(l.productName)}`
     let g = byKey.get(key)
     if (!g) {
-      g = { key, vendor: normalizeVendorName(l.invoice.vendorName), sku, name: l.productName, lines: [], spend: 0, ladderKeys: [] }
+      g = { key, vendor: normalizeVendorName(l.invoice.vendorName), sku, name: l.productName, spellings: [], lines: [], spend: 0, ladderKeys: [] }
       byKey.set(key, g)
       names.set(key, new Map())
     }
@@ -291,7 +309,8 @@ export function groupUnlinked(lines: MatcherLine[]): { groups: LineGroup[]; fees
     if (!g.ladderKeys.includes(ladder)) g.ladderKeys.push(ladder)
   }
   for (const g of byKey.values()) {
-    g.name = [...names.get(g.key)!.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0]
+    g.spellings = [...names.get(g.key)!.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length).map(([n]) => n)
+    g.name = g.spellings[0]
   }
   return { groups: [...byKey.values()].sort((a, b) => b.spend - a.spend), fees }
 }
@@ -339,14 +358,23 @@ export interface Candidate {
   score: number
   /** The auto-match ladder's own suggestion named this item too. */
   suggested: boolean
+  /** Name agreement by words alone, before any bonus, 0..1. */
+  words: number
+  /** Both names state the same "A x B" size: a second signal, like `suggested`. */
+  sizeAgrees: boolean
   status: CandidateStatus
+  /**
+   * On a held or question look-alike: the lines that are safe to link by
+   * themselves. The rest stay for a person, so the status does too.
+   */
+  safeLineIds: string[]
   /** Newest price per unit, in the item's unit. Null for a question. */
   price: number | null
   /** price ÷ usual − 1, a fraction. Null when either is missing. */
   diff: number | null
   /** The problem in plain words, for held and question. */
   problem: string | null
-  readings: Array<PricedReading & { vendor: string }>
+  readings: LineReading[]
   lineIds: string[]
   storeless: number
   lastAt: Date | null
@@ -355,7 +383,7 @@ export interface Candidate {
 export interface ItemPrices {
   unit: string | null
   usual: number | null
-  readings: Array<PricedReading & { vendor: string }>
+  readings: LineReading[]
 }
 
 export interface Proposals {
@@ -410,6 +438,49 @@ export function classifyCandidate(input: {
   return { status: "link", price, diff, problem: null }
 }
 
+const packTotal = (l: { packSize: number | null; unitSize: number | null }): number | null =>
+  l.packSize && l.unitSize ? Math.round(l.packSize * l.unitSize * 1e6) / 1e6 : null
+
+/** False only when the line states a pack and it is not the usual one. */
+function packAgrees(l: MatcherLine, prior: PackShapePrior): boolean {
+  const total = packTotal(l)
+  return total === null || total === packTotal(prior)
+}
+
+/** The pack most of these lines state, by the rule that repairs new bills at sync. */
+function usualPack(lines: MatcherLine[]): PackShapePrior | null {
+  return derivePackShapePrior(lines.map((l) => ({ ...l, vendorName: l.invoice.vendorName, category: null })))
+}
+
+/**
+ * The lines of a held group that were read right. One bill in three saying a
+ * case of syrup is 15 gallons used to hold the other two. A line is right when
+ * its price is within the limit of the item's usual AND its pack is the one
+ * this vendor code usually comes in; both, because 720 cups at the price of
+ * 1,260 can still land inside the limit.
+ *
+ * None unless most priced lines are right: when most are off, the item's
+ * can't be checked, so it stays too. None either when the ones that look right
+ * still disagree with each other and no usual pack says which to believe.
+ * can't be checked, so it stays too.
+ */
+function rightlyReadLines(
+  lines: MatcherLine[],
+  readings: LineReading[],
+  usual: number | null,
+  prior: PackShapePrior | null,
+): string[] {
+  if (usual === null || usual <= 0) return []
+  const byId = new Map(lines.map((l) => [l.id, l]))
+  const right = readings.filter(
+    (r) => Math.abs(r.cost / usual - 1) <= HELD_PCT && (!prior || packAgrees(byId.get(r.lineId)!, prior)),
+  )
+  if (right.length * 2 <= readings.length) return []
+  const costs = right.map((r) => r.cost)
+  if (!prior && Math.max(...costs) > Math.min(...costs) * (1 + HELD_PCT)) return []
+  return right.map((r) => r.lineId)
+}
+
 /**
  * For every unlinked line group, the owner's item it looks like, if any one
  * clears the bar, and what linking it would do to the price.
@@ -459,11 +530,25 @@ export function proposeMatches(input: {
 
   const { groups, fees } = groupUnlinked(unlinked)
   const weights = wordWeights([...[...spellings.values()].flat(), ...groups.map((g) => nameTokens(g.name))])
-  const suggestionByKey = new Map<string, MatcherSuggestion>()
+  const suggestionsByKey = new Map<string, MatcherSuggestion[]>()
   for (const s of suggestions) {
-    if (s.score >= THRESHOLDS.FLOOR) suggestionByKey.set(s.groupKey, s)
+    if (s.score >= THRESHOLDS.FLOOR) suggestionsByKey.set(s.groupKey, [...(suggestionsByKey.get(s.groupKey) ?? []), s])
   }
+  const sameCode = (s: MatcherSuggestion, sku: string | null) =>
+    !s.sku?.trim() || !sku || s.sku.trim().toUpperCase() === sku.toUpperCase()
   const itemById = new Map(items.map((i) => [i.id, i]))
+
+  // Every line of a vendor code, linked or not: what its pack usually is.
+  const codeKey = (l: MatcherLine) => `${vendorMatchKey(l.invoice.vendorName)}::sku::${l.sku?.trim().toUpperCase()}`
+  const linesByCode = new Map<string, MatcherLine[]>()
+  for (const l of [...linked, ...unlinked]) {
+    if (!l.sku?.trim()) continue
+    const k = codeKey(l)
+    linesByCode.set(k, [...(linesByCode.get(k) ?? []), l])
+  }
+  // How much one case holds, for an item counted by the case: from what it was
+  // bought as before, or else from the first (biggest) code linked this run.
+  const caseHolds = new Map<string, PackShapePrior>()
 
   const vendorsByName = new Map<string, Set<string>>()
   for (const l of unlinked) {
@@ -475,22 +560,24 @@ export function proposeMatches(input: {
   const candidates: Candidate[] = []
   const newProducts: LineGroup[] = []
   for (const g of groups) {
-    const tokens = nameTokens(g.name)
-    const suggested = g.ladderKeys.map((k) => suggestionByKey.get(k)).find((s) => s !== undefined)
-    const scored: Array<{ id: string; score: number; suggested: boolean }> = []
+    const docsOfGroup = g.spellings.map(nameTokens)
+    const suggested = g.ladderKeys.flatMap((k) => suggestionsByKey.get(k) ?? []).find((s) => sameCode(s, g.sku))
+    const scored: Array<{ id: string; score: number; words: number; suggested: boolean; sizeAgrees: boolean }> = []
     // The closest any item comes by words alone, a vetoed one included: a
     // 5x5 tomato is still a near relative of the 5x6 one, not a new product.
     let nearest = 0
     for (const [id, docs] of spellings) {
       const item = itemById.get(id)!
-      const text = Math.max(0, ...docs.map((d) => nameScore(tokens, d, weights)))
+      const text = Math.max(0, ...docs.flatMap((d) => docsOfGroup.map((t) => nameScore(t, d, weights))))
       nearest = Math.max(nearest, text)
-      if (conflict(g.name, item.name)) continue
+      if (g.spellings.some((n) => conflict(n, item.name))) continue
       if (text === 0) continue
       const hit = suggested?.canonicalIngredientId === id
-      const boosted = Math.min(1, text + (hit && text >= MATCH_MIN - SUGGESTION_BONUS ? SUGGESTION_BONUS : 0))
+      const sizeAgrees = g.spellings.some((n) => sizesAgree(n, item.name))
+      const bonus = (hit && text >= MATCH_MIN - SUGGESTION_BONUS ? SUGGESTION_BONUS : 0) + (sizeAgrees && text >= MATCH_MIN - SIZE_BONUS ? SIZE_BONUS : 0)
+      const boosted = Math.min(1, text + bonus)
       const modelRead = hit && suggested?.layer === "suggest-llm" && text >= LLM_TEXT_MIN
-      scored.push({ id, score: modelRead ? Math.max(boosted, LLM_SCORE) : boosted, suggested: hit })
+      scored.push({ id, score: modelRead ? Math.max(boosted, LLM_SCORE) : boosted, words: text, suggested: hit, sizeAgrees })
     }
     scored.sort((a, b) => b.score - a.score)
     const best = scored[0]
@@ -520,6 +607,30 @@ export function proposeMatches(input: {
     if (!g.sku && verdict.status === "link" && g.lines.some((l) => (vendorsByName.get(l.productName)?.size ?? 0) > 1)) {
       verdict = { ...verdict, status: "question", problem: "Another vendor bills a product under this exact name. Linking by name would link that vendor's lines too." }
     }
+    const prior = g.sku ? usualPack(linesByCode.get(g.key) ?? []) : null
+    let safeLineIds: string[] = []
+    if (packUnit) {
+      // Counted by the case, so there is no price to check. The stated size
+      // stands in for it, and only for bills whose case holds what the item's
+      // case always has. A code with a settled pack sets that the first time.
+      if (g.sku && best.sizeAgrees) {
+        const own = linesByItem.get(item.id) ?? []
+        const holds = caseHolds.get(item.id) ?? (own.length > 0 ? usualPack(own) : prior)
+        // Its own past bills can say more than its name does ("9x9x3 1 comp").
+        const unlike = own.some((o) => g.spellings.some((n) => conflict(n, o.productName)))
+        if (holds && !unlike && (!prior || samePackShape(prior, holds))) {
+          caseHolds.set(item.id, holds)
+          safeLineIds = g.lines.filter((l) => samePackShape(l, holds)).map((l) => l.id)
+        }
+      }
+    } else if (g.sku) {
+      if (verdict.status === "link" && prior && g.lines.some((l) => !packAgrees(l, prior))) {
+        verdict = { ...verdict, status: "held", problem: "Some of its bills state a different pack than this vendor code usually comes in, so the pack was probably read more than one way." }
+      }
+      // The model's guess alone is not enough here: with the price in doubt
+      // too, the words have to agree on their own.
+      if (verdict.status === "held" && best.words >= MATCH_MIN) safeLineIds = rightlyReadLines(g.lines, readings, p.usual, prior)
+    }
     const targets = linkTargets(g)
     const dated = g.lines.map((l) => l.invoice.invoiceDate).filter((d): d is Date => d !== null)
     candidates.push({
@@ -527,7 +638,10 @@ export function proposeMatches(input: {
       itemId: item.id,
       score: best.score,
       suggested: best.suggested,
+      words: best.words,
+      sizeAgrees: best.sizeAgrees,
       ...verdict,
+      safeLineIds,
       readings,
       lineIds: targets.lineIds,
       storeless: targets.storeless,
@@ -645,7 +759,7 @@ export function buildShelf(items: MatcherItem[], p: Proposals, linked: MatcherLi
         })),
         ...cands.map((c) => ({ key: `c:${c.group.key}`, vendor: c.group.vendor, kind: c.status, text: candidateTagText(c, prices?.usual ?? null) })),
       ]
-      const name = titleCase(item.name.toLowerCase())
+      const name = plainName(item.name)
       const kind: ShelfItem["kind"] = cands.length > 0 ? "decide" : vendors.size >= 2 ? "compare" : "other"
       return {
         sortSpend: cands.length > 0 ? cands.reduce((t, c) => t + c.group.spend, 0) : (spend.get(item.id) ?? 0),
@@ -656,7 +770,7 @@ export function buildShelf(items: MatcherItem[], p: Proposals, linked: MatcherLi
           photo: matcherPhoto(item.name),
           kind,
           tags,
-          search: [name, ...vendors, ...cands.map((c) => c.group.vendor)].join(" ").toLowerCase(),
+          search: [name, item.name, ...vendors, ...cands.map((c) => c.group.vendor)].join(" ").toLowerCase(),
         } satisfies ShelfItem,
       }
     })
@@ -786,7 +900,7 @@ export function buildDive(input: {
   const { item, unit, usual, lines, candidates, day } = input
   const months = monthKeys(day)
   const readings = readingsOf(lines, unit, item.conversion)
-  const name = titleCase(item.name.toLowerCase())
+  const name = plainName(item.name)
 
   // One series per linked vendor, biggest first (at most three), then each look-alike.
   const byVendor = new Map<string, MatcherLine[]>()
@@ -910,7 +1024,7 @@ export function buildDive(input: {
  */
 export function insightOf(input: {
   unit: string | null
-  readings: Array<PricedReading & { vendor: string }>
+  readings: LineReading[]
   vendorOrder: string[]
   candidates: Candidate[]
   usual: number | null

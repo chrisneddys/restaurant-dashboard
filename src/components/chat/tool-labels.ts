@@ -35,9 +35,9 @@ export const TOOL_LABELS: Record<
     short: "menu margin",
   },
   getMenuEngineering: {
-    running: "Reading the menu matrix",
-    done: "Read menu engineering",
-    short: "menu matrix",
+    running: "Reading which items to push",
+    done: "Read which items to push",
+    short: "items to push",
   },
   rankRecipes: {
     running: "Ranking recipes",
@@ -55,34 +55,34 @@ export const TOOL_LABELS: Record<
     short: "recipes",
   },
   simulatePriceChange: {
-    running: "Modelling the price change",
-    done: "Modelled a price change",
+    running: "Working out the price change",
+    done: "Worked out a price change",
     short: "price change",
   },
   getMenuItemElasticity: {
-    running: "Reading price sensitivity",
-    done: "Read elasticity",
-    short: "elasticity",
+    running: "Reading how prices change sales",
+    done: "Read how prices change sales",
+    short: "price and sales",
   },
   getRevenueForecast: {
-    running: "Reading the revenue forecast",
-    done: "Read the revenue forecast",
-    short: "revenue forecast",
+    running: "Reading expected sales",
+    done: "Read expected sales",
+    short: "expected sales",
   },
   getMenuItemForecast: {
-    running: "Reading the item forecast",
-    done: "Read the item forecast",
-    short: "item forecast",
+    running: "Reading what should sell",
+    done: "Read what should sell",
+    short: "expected items",
   },
   getFoodCostForecast: {
-    running: "Reading the food-cost forecast",
-    done: "Read the food-cost forecast",
-    short: "food-cost forecast",
+    running: "Reading expected food cost",
+    done: "Read expected food cost",
+    short: "expected food cost",
   },
   getLaborActuals: {
-    running: "Reading labour hours and cost",
-    done: "Read labour hours and cost",
-    short: "labour actuals",
+    running: "Reading labor hours and cost",
+    done: "Read labor hours and cost",
+    short: "labor",
   },
   getCleaningChecks: {
     running: "Reading the store checks",
@@ -94,10 +94,20 @@ export const TOOL_LABELS: Record<
     done: "Read the crew and schedule",
     short: "crew schedule",
   },
+  getPerson: {
+    running: "Reading this person's shifts and checks",
+    done: "Read their shifts and checks",
+    short: "person",
+  },
+  findRecord: {
+    running: "Searching the dashboard",
+    done: "Searched the dashboard",
+    short: "search",
+  },
   getCountAndWaste: {
-    running: "Reading the count and waste report",
-    done: "Read the count and waste report",
-    short: "count & waste",
+    running: "Reading inventory and waste",
+    done: "Read inventory and waste",
+    short: "inventory and waste",
   },
   getWeatherAndEvents: {
     running: "Reading weather and nearby events",
@@ -110,9 +120,9 @@ export const TOOL_LABELS: Record<
     short: "shop",
   },
   queryData: {
-    running: "Looking up the rows",
-    done: "Looked up the rows",
-    short: "raw lookup",
+    running: "Searching your records",
+    done: "Searched your records",
+    short: "your records",
   },
   getStoreSettings: {
     running: "Reading store settings",
@@ -120,19 +130,19 @@ export const TOOL_LABELS: Record<
     short: "store settings",
   },
   getLaborStaffingForecast: {
-    running: "Reading the staffing forecast",
-    done: "Read the staffing forecast",
-    short: "staffing forecast",
+    running: "Reading how many people to schedule",
+    done: "Read how many people to schedule",
+    short: "staff needed",
   },
   getCashPositionForecast: {
-    running: "Projecting cash position",
-    done: "Read the cash forecast",
-    short: "cash forecast",
+    running: "Working out cash ahead",
+    done: "Worked out cash ahead",
+    short: "cash ahead",
   },
   getOpenAnomalies: {
-    running: "Checking open anomalies",
-    done: "Read open anomalies",
-    short: "anomalies",
+    running: "Looking for unusual days",
+    done: "Looked for unusual days",
+    short: "unusual days",
   },
   getLostSales: {
     running: "Reading lost sales",
@@ -140,19 +150,19 @@ export const TOOL_LABELS: Record<
     short: "lost sales",
   },
   getPromoRoi: {
-    running: "Reading promo returns",
-    done: "Read promo ROI",
-    short: "promo ROI",
+    running: "Reading what promos brought in",
+    done: "Read what promos brought in",
+    short: "promos",
   },
   getLaunchTrajectory: {
-    running: "Reading the launch curve",
-    done: "Read the launch trajectory",
-    short: "launch trajectory",
+    running: "Reading how the new item sells",
+    done: "Read how the new item sells",
+    short: "new items",
   },
   getChannelMix: {
-    running: "Splitting the channel mix",
-    done: "Read the channel mix",
-    short: "channel mix",
+    running: "Splitting sales by app",
+    done: "Read sales by app",
+    short: "sales by app",
   },
   getWasteRootCauses: {
     running: "Tracing waste causes",
@@ -170,9 +180,9 @@ export const TOOL_LABELS: Record<
     short: "vendor prices",
   },
   listVendorLeadTimes: {
-    running: "Reading vendor lead times",
-    done: "Read lead times",
-    short: "lead times",
+    running: "Reading delivery times",
+    done: "Read delivery times",
+    short: "delivery times",
   },
   getIngredientPrice: {
     running: "Reading the ingredient price",
@@ -191,8 +201,8 @@ export const TOOL_LABELS: Record<
   },
   listIngredientGaps: {
     running: "Finding unmatched ingredients",
-    done: "Read ingredient gaps",
-    short: "ingredient gaps",
+    done: "Found unmatched ingredients",
+    short: "unmatched ingredients",
   },
   getInventoryStatus: {
     running: "Reading inventory",
@@ -200,19 +210,19 @@ export const TOOL_LABELS: Record<
     short: "inventory",
   },
   getInventoryCoverage: {
-    running: "Working out days of cover",
-    done: "Read inventory coverage",
-    short: "inventory cover",
+    running: "Checking which items have recipes",
+    done: "Checked which items have recipes",
+    short: "items with recipes",
   },
   listStockCounts: {
-    running: "Listing stock counts",
-    done: "Read stock counts",
-    short: "stock counts",
+    running: "Listing past inventories",
+    done: "Read past inventories",
+    short: "past inventories",
   },
   getRecentInventoryAdjustments: {
-    running: "Reading stock adjustments",
-    done: "Read adjustments",
-    short: "adjustments",
+    running: "Reading what was thrown out or returned",
+    done: "Read what was thrown out or returned",
+    short: "waste and returns",
   },
   getOrderById: {
     running: "Opening the order",
@@ -225,23 +235,33 @@ export const TOOL_LABELS: Record<
     short: "orders",
   },
   getOrderItemFrequency: {
-    running: "Counting item frequency",
-    done: "Read item frequency",
-    short: "item frequency",
+    running: "Counting orders with this item",
+    done: "Counted orders with this item",
+    short: "orders with an item",
   },
   describeSchema: {
-    running: "Checking what is recorded",
-    done: "Checked the schema",
-    short: "the schema",
+    running: "Checking what data we have",
+    done: "Checked what data we have",
+    short: "our data",
+  },
+  /*
+   * Not a registered tool: the fast lane writes this part when it answers
+   * from the business brief (`src/lib/chat/fast-lane/run.ts`), so the Read
+   * row and the source chip name what it read in plain words.
+   */
+  readBusinessBrief: {
+    running: "Reading the latest numbers",
+    done: "Read the latest numbers",
+    short: "latest numbers",
   },
   fileReturn: {
-    running: "Filing the answer",
-    done: "Filed the answer",
+    running: "Writing the answer",
+    done: "Wrote the answer",
     short: "the answer",
   },
   listStores: {
-    running: "Reading store list",
-    done: "Resolved stores",
+    running: "Finding the stores",
+    done: "Found the stores",
     short: "stores",
   },
   getDailySales: {
@@ -250,19 +270,19 @@ export const TOOL_LABELS: Record<
     short: "sales",
   },
   getHourlyTrend: {
-    running: "Reading the hourly trend",
-    done: "Read hourly trend",
-    short: "hourly trend",
+    running: "Reading sales by hour",
+    done: "Read sales by hour",
+    short: "sales by hour",
   },
   getPlatformBreakdown: {
     running: "Splitting sales by platform",
-    done: "Read platform breakdown",
-    short: "platform split",
+    done: "Read sales by platform",
+    short: "sales by platform",
   },
   getCogsByItem: {
-    running: "Reading item-level COGS",
-    done: "Read item COGS",
-    short: "item COGS",
+    running: "Reading food cost by item",
+    done: "Read food cost by item",
+    short: "food cost by item",
   },
   getMenuPrices: {
     running: "Looking up menu prices",
@@ -289,6 +309,11 @@ export const TOOL_LABELS: Record<
     done: "Totalled invoice lines",
     short: "invoice lines",
   },
+  listInvoices: {
+    running: "Reading your newest invoices",
+    done: "Read your invoices",
+    short: "your invoices",
+  },
   getTopInvoices: {
     running: "Ranking invoices by amount",
     done: "Read top invoices",
@@ -298,6 +323,11 @@ export const TOOL_LABELS: Record<
     running: "Reading total invoice spend",
     done: "Read invoice spend",
     short: "invoice spend",
+  },
+  getItemSpend: {
+    running: "Adding up what you spent on it",
+    done: "Added up what you spent on it",
+    short: "invoice lines",
   },
   getInvoiceById: {
     running: "Pulling the invoice",
@@ -331,8 +361,8 @@ export const TOOL_LABELS: Record<
   },
   getStoreBreakdown: {
     running: "Splitting sales by store",
-    done: "Read per-store summary",
-    short: "per-store",
+    done: "Read sales by store",
+    short: "sales by store",
   },
   getOperationalCosts: {
     running: "Reading fixed costs",
@@ -350,14 +380,14 @@ export const TOOL_LABELS: Record<
     short: "guest reviews",
   },
   getAlerts: {
-    running: "Checking the alert inbox",
-    done: "Read the alert inbox",
+    running: "Checking alerts",
+    done: "Checked alerts",
     short: "alerts",
   },
   getForecastQuality: {
-    running: "Checking forecast accuracy",
-    done: "Read forecast accuracy",
-    short: "forecast accuracy",
+    running: "Checking how close our forecasts were",
+    done: "Checked how close our forecasts were",
+    short: "forecast check",
   },
   compareSales: {
     running: "Comparing periods",
@@ -371,9 +401,9 @@ export function labelFor(
 ): { running: string; done: string; short: string } {
   return (
     TOOL_LABELS[toolName] ?? {
-      running: `Running ${toolName}`,
-      done: `Used ${toolName}`,
-      short: toolName,
+      running: "Reading your records",
+      done: "Read your records",
+      short: "your records",
     }
   )
 }

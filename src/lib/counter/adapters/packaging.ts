@@ -1,7 +1,7 @@
 import { getPackagingCostData } from "@/lib/packaging-costs"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { savedRangeRead } from "@/lib/counter/adapters/saved-range-read"
-import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money, pct, plural, unitCost } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
   awaitSections,
@@ -11,6 +11,8 @@ import {
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter"
+import { CONTAINER_GROUP_CANONICALS } from "@/lib/container-packaging"
+import { plainName } from "@/lib/counter/plain-names"
 import type { PackagingCostData } from "@/types/packaging"
 
 /**
@@ -178,6 +180,17 @@ async function loadPackaging(input: PackagingInput): Promise<Data | null> {
 
 /* -- helpers ---------------------------------------------------------- */
 
+/**
+ * "Foam boxes 9 x 6": the name the same box has on every other page.
+ * `CONTAINER_GROUP_LABELS` is saved into the daily costs, so it stays as it is.
+ */
+const boxName = (group: PackagingFigures["containers"][number]["group"]): string =>
+  group === "one_compartment" ? "Foam boxes, one section" : plainName(CONTAINER_GROUP_CANONICALS[group][0])
+
+/** "Foam boxes 9 x 6: orders needed 5,800, you bought 4,200." */
+const neededWords = (v: PackagingFigures["validation"][number]): string =>
+  `${boxName(v.group)}: orders needed ${count(v.inferredUnits)}, you bought ${count(v.purchasedUnits)}.`
+
 /** How far off 100% a utilisation is, or null when there is none. */
 const offBy = (u: number | null): number | null => (u === null ? null : Math.abs(u - 100))
 
@@ -214,7 +227,7 @@ function headlineOf({ d, rangeLabel: label }: Data): PackagingHeadline {
   const perOrderCell: FigureProps = {
     label: "Per order",
     value: t.costPerEligibleOrder === null ? "—" : unitCost(t.costPerEligibleOrder),
-    delta: `${count(t.eligibleOrders)} orders carried packaging`,
+    delta: `${plural(t.eligibleOrders, "order")} packed to go`,
     deltaTone: "is-flat",
   }
   const agreeCell: FigureProps = {
@@ -224,8 +237,8 @@ function headlineOf({ d, rangeLabel: label }: Data): PackagingHeadline {
       measured.length === 0
         ? "nothing bought to check against"
         : off === 0
-          ? "usage matches what was bought"
-          : `${count(off)} ${off === 1 ? "container is" : "containers are"} out by more than ${count(UTILISATION_BAND)}%`,
+          ? "what orders needed matches what was bought"
+          : `${plural(off, "box", "boxes")} off by more than ${count(UTILISATION_BAND)}%`,
     deltaTone: off > 0 ? "is-down" : "is-flat",
   }
 
@@ -239,7 +252,7 @@ function headlineOf({ d, rangeLabel: label }: Data): PackagingHeadline {
       },
       perOrderCell,
       {
-        label: "Share of COGS",
+        label: "Share of food cost",
         value: pct(t.packagingShareOfCogs, { scaled: true }),
         delta: `of ${money(t.totalCogs)}`,
         deltaTone: "is-flat",
@@ -286,31 +299,20 @@ function containersNote(d: PackagingFigures): string {
 
   const verdict =
     measured.length === 0
-      ? `No container has been bought in this window, so there is nothing to check the model ` +
-        `against yet.`
+      ? `No boxes were bought in these dates, so there is nothing to check against yet.`
       : worst && disagrees(worst.utilizationPct)
-        ? `${titleCase(worst.label)} reads ${pct(worst.utilizationPct ?? 0, { scaled: true })} — ` +
-          `${count(worst.inferredUnits)} used against ${count(worst.purchasedUnits)} bought, which ` +
-          `is not a variance but an impossibility, and it is the model or the purchase record ` +
-          `rather than the kitchen.`
-        : `Every container with a purchase behind it is inside the band.`
+        ? neededWords(worst)
+        : `Every size you bought matches what orders needed.`
 
-  // What "Which orders carry it" was for. `P.packaging` has no such table — it
-  // draws a chart in that slot — and the table's whole payload is this
-  // sentence: which orders are in the per-order denominator and which are not.
-  // The per-mode order counts it also printed belong to Orders.
   const dineIn =
     d.totals.totalOrders === 0
-      ? `A dine-in order leaves no container behind and is excluded from the per-order figure; ` +
-        `no order at all fell in this range, so there is no figure to exclude it from.`
-      : `A dine-in order leaves no container behind, so it is excluded from the per-order ` +
-        `figure rather than diluting it — ${count(d.totals.excludedOrders)} of ` +
-        `${count(d.totals.totalOrders)} orders in this range, worth ` +
-        `${money(d.totals.avoidedDineInCost)} of packaging not bought.`
+      ? `There were no orders in these dates.`
+      : `Orders eaten in use no box, so the cost for each order leaves them out: ` +
+        `${count(d.totals.excludedOrders)} of ${plural(d.totals.totalOrders, "order")}. ` +
+        `Boxes for them would have cost ${money(d.totals.avoidedDineInCost)}.`
 
   return (
-    `Used is what the packing model says each order needed; bought is what the invoices ` +
-    `record. Utilisation is the first over the second, so 100% means the two agree. ` +
+    `Needed is our count of the boxes each order should take. Bought is what your invoices show. ` +
     `${verdict} ${dineIn}`
   )
 }
@@ -323,10 +325,10 @@ function ledgerOf({ d }: Data): PackagingLedger {
     return {
       key: c.group,
       cells: {
-        container: titleCase(c.label),
+        container: boxName(c.group),
         used: count(c.units),
         bought: v === undefined ? "—" : count(v.purchasedUnits),
-        unit: c.unitCost === null ? { v: "no cost", cls: "hot" } : unitCost(c.unitCost),
+        unit: c.unitCost === null ? { v: "no price", cls: "hot" } : unitCost(c.unitCost),
         spend: money(c.lineCost),
         utilisation:
           v?.utilizationPct == null
@@ -338,24 +340,20 @@ function ledgerOf({ d }: Data): PackagingLedger {
     }
   })
 
-  const worst = [...d.validation]
-    .filter((v) => v.utilizationPct !== null)
-    .sort((a, b) => (offBy(b.utilizationPct) ?? 0) - (offBy(a.utilizationPct) ?? 0))[0]
-
   return {
     rows,
     phoneRows: d.containers.slice(0, PHONE_ROWS).map((c) => {
       const v = byGroup.get(c.group)
       return {
         key: c.group,
-        title: titleCase(c.label),
-        detail: `${count(c.units)} used · ${v ? `${count(v.purchasedUnits)} bought` : "none bought"}`,
+        title: boxName(c.group),
+        detail: `${count(c.units)} needed · ${v ? `${count(v.purchasedUnits)} bought` : "none bought"}`,
         value: money(c.lineCost),
         note: v?.utilizationPct == null ? "—" : pct(v.utilizationPct, { scaled: true }),
         noteTone: v && disagrees(v.utilizationPct) ? "down" : "up",
       }
     }),
-    meta: `${count(d.containers.length)} containers · ${count(d.totals.packagingUnits)} units`,
+    meta: `${plural(d.containers.length, "size")} · ${count(d.totals.packagingUnits)} boxes`,
     note: containersNote(d),
   }
 }
@@ -375,23 +373,15 @@ function workOf({ d, rangeLabel: label }: Data): PackagingWork {
       key: "utilisation",
       tone: "bad",
       lead: count(off.length),
-      unit: off.length === 1 ? "container" : "containers",
-      title: "The model and the invoices disagree",
+      unit: off.length === 1 ? "box" : "boxes",
+      title: "What orders needed and what you bought don't match",
       body:
-        off
-          .map(
-            (v) =>
-              `${titleCase(v.label)} ${pct(v.utilizationPct ?? 0, { scaled: true })} ` +
-              `(${count(v.inferredUnits)} used, ${count(v.purchasedUnits)} bought)`,
-          )
-          .join("; ") +
-        `. ` +
+        `${off.map(neededWords).join(" ")} ` +
         (over.length > 0 && under.length > 0
-          ? `One runs over and another under, which is what a packing model assigning baskets to ` +
-            `the wrong container looks like — the units have to come from somewhere. The ` +
-            `alternative is that the purchase record is missing them, and only a stockroom ` +
-            `separates the two.`
-          : `Either the packer is choosing the wrong container or the invoices are incomplete.`),
+          ? `The kitchen may be using one size where we expect the other, or an invoice may be missing.`
+          : over.length > 0
+            ? `An invoice may be missing, or the kitchen is using another size.`
+            : `You may still have some on the shelf, or the kitchen is using another size.`),
       act: "Open the invoices",
       href: "/dashboard/invoices",
     })
@@ -404,12 +394,11 @@ function workOf({ d, rangeLabel: label }: Data): PackagingWork {
       tone: "warn",
       lead: pct((biggest.lineCost / d.totals.packagingCogs) * 100, { scaled: true }),
       unit: "of it",
-      title: `${titleCase(biggest.label)} is most of the packaging bill`,
+      title: `${boxName(biggest.group)} cost you the most`,
       body:
-        `${money(biggest.lineCost)} of ${money(d.totals.packagingCogs)} over ${label}, on ` +
-        `${count(biggest.units)} units at ${biggest.unitCost === null ? "an unknown price" : unitCost(biggest.unitCost)} each. ` +
-        `A cent off that unit is ${money(biggest.units * 0.01)} over the same range, which is the ` +
-        `only lever on this page big enough to be worth a call.`,
+        `${money(biggest.lineCost)} of ${money(d.totals.packagingCogs)} over ${label}: ` +
+        `${count(biggest.units)} boxes${biggest.unitCost === null ? " with no price on file" : ` at ${unitCost(biggest.unitCost)} each`}. ` +
+        `One cent less for each would save ${money(biggest.units * 0.01)}.`,
       act: "Compare vendors",
       href: "/dashboard/operations/vendors",
     })

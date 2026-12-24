@@ -321,6 +321,8 @@ export const config = {
     // function call per picture on every page view, and a cold one is most
     // of a second on a phone, so they skip it like `icons/` does. `agents/`
     // holds the four robot pictures on Monitoring › Agents, likewise stock.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|agents/|api/tv/|tv-app/|tv$|[^/]+\\.(?:png|svg)$).*)",
+    // `brand/` holds the logo mark's letter images (`CneMark`): stock art with
+    // nothing private in it, skipped for the same reason as `icons/`.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icons/|splash/|menu-photos/|ingredient-photos/|agents/|brand/|api/tv/|tv-app/|tv$|[^/]+\\.(?:png|svg)$).*)",
   ],
 }

@@ -20,13 +20,14 @@ import {
   type LaborTrendWeek,
   type LaborWeek,
 } from "@/lib/counter/labor-week"
-import { hoursText, readSchedule } from "@/lib/counter/schedule-hold"
+import { readSchedule } from "@/lib/counter/schedule-hold"
+import { weekdayDay } from "@/lib/counter/when"
 import { loadLeakLedger, type LeakLedger } from "@/lib/counter/labor-leaks"
 import { missedPunches, timeRecordsHeadline, type MissedPunches } from "@/lib/counter/time-records"
 import { salesByDayOf, salesByStoreDayOf, salesMapsOfNet } from "@/lib/counter/labor-figures"
 import { getNetSalesByPeriod } from "@/app/actions/store/pnl-actions"
 import { loadScheduleGap, loadStaffingCurve, type StaffingCurve } from "@/lib/counter/staffing-curve"
-import { count, money, pct, plural, points } from "@/lib/counter/format"
+import { count, hours as hoursText, money, pct, plural, points } from "@/lib/counter/format"
 import { buildLaborPlain, listDays, type LaborPlain } from "@/lib/counter/labor-plain"
 import {
   buildLaborClock,
@@ -328,7 +329,6 @@ export interface DecisionSection {
   /** Always at most ONE: the gap is one decision, published in one action (L-R8). */
   items: QueueEntry[]
   meta: string
-  note: string
 }
 
 export interface TrendSection {
@@ -575,7 +575,7 @@ interface LaborData {
 
 /**
  * What stops the labor share being a settled, plain figure: missed punches,
- * days Harri has not finalised, stores whose labor reads under 10% of sales.
+ * days Harri has not finished, stores whose labor reads under 10% of sales.
  * Worked out ONCE per request, and every builder below reads this.
  */
 interface LaborTrust {
@@ -630,7 +630,7 @@ const NO_HARRI_OWED =
  */
 function missingLaborText(storeDays: number, lead: string): string {
   return storeDays > 0
-    ? `${lead}labor missing for ${storeDays} ${storeDays === 1 ? "store-day" : "store-days"}`
+    ? `${lead}labor missing for ${plural(storeDays, "day")}`
     : ""
 }
 
@@ -652,21 +652,21 @@ function buildVerdict(week: LaborWeek, ledger: LeakLedger | null, trust: LaborTr
   // until a manager fixes them, so they are not buried below a calm headline.
   if (trust.fixHeadline !== null) {
     strong(trust.fixHeadline)
-    say(". Until they are fixed in Harri, those shifts carry the wrong hours, so the figures below are provisional. ")
+    say(". Until they are fixed in Harri, those shifts have the wrong hours, so the figures below are not final yet. ")
   }
 
   strong(hoursText(week.actualHours))
   say(" cost ")
   strong(money(week.cost))
   if (week.laborPct !== null && !trust.allIncomplete) {
-    say(" — ")
+    say(", ")
     strong(pct(week.laborPct, { scaled: true }))
-    say(trust.provisional ? " of net sales so far, provisional" : " of net sales")
+    say(trust.provisional ? " of sales so far, not final yet" : " of sales")
   }
   if (week.splh !== null) {
-    say(`${week.laborPct === null || trust.allIncomplete ? " — " : ", and "}`)
+    say(`${week.laborPct === null || trust.allIncomplete ? ", " : ", and "}`)
     strong(money(week.splh, { cents: true }))
-    say(" of net sales for every hour worked")
+    say(" of sales for every hour worked")
   }
   say(".")
   if (week.missingStoreDays > 0) say(missingLaborText(week.missingStoreDays, " ") + ".")
@@ -680,7 +680,7 @@ function buildVerdict(week: LaborWeek, ledger: LeakLedger | null, trust: LaborTr
   }
   if (week.provisionalDays.length > 0) {
     say(
-      ` Harri has not finalised ${listDays(week.provisionalDays)} yet (it settles a day about two days later), ` +
+      ` Harri has not finished ${listDays(week.provisionalDays)} yet (it settles a day about two days later), ` +
         "so those days can still change.",
     )
   }
@@ -694,19 +694,14 @@ function buildVerdict(week: LaborWeek, ledger: LeakLedger | null, trust: LaborTr
     tone = "warn"
     headline = "No published schedule"
     say(
-      // "this schema carries" was the database talking. The owner's fact is
-      // that the one plan hours are ever judged against is the store's own
-      // published schedule, and there wasn't one.
-      " No shift is published for this range, so the hours above are not read against a plan — " +
-        "the only plan there is to read them against is the schedule the store publishes for " +
-        "itself, and none was published here.",
+      " No schedule was published for these days, so there is nothing to compare the hours to.",
     )
   } else if (sched.kind === "waiting") {
     tone = "warn"
     headline = "Hours not in from Harri yet"
     say(
       ` ${hoursText(sched.published)} is published, and no day with a schedule has hours from Harri ` +
-        "yet, so the hours are not read against it.",
+        "yet, so there is nothing to compare yet.",
     )
   } else {
     // Over the days that HAVE hours only (`readSchedule`): a day still waiting
@@ -715,7 +710,7 @@ function buildVerdict(week: LaborWeek, ledger: LeakLedger | null, trust: LaborTr
       ? " on the days with hours"
       : ""
     if (sched.kind === "held") {
-      say(` That is ${hoursText(sched.published)} published and ${hoursText(sched.worked)} worked${on} — the schedule held.`)
+      say(` That is ${hoursText(sched.published)} published and ${hoursText(sched.worked)} worked${on}. The schedule held.`)
     } else {
       const over = sched.kind === "over"
       // Running under is not praise while the hours under it are unsettled.
@@ -736,7 +731,7 @@ function buildVerdict(week: LaborWeek, ledger: LeakLedger | null, trust: LaborTr
   }
 
   if (ledger !== null && ledger.leakedHours > 0) {
-    say(` ${hoursText(ledger.leakedHours)} went to clock-ins and clock-outs the schedule did not ask for — `)
+    say(` ${hoursText(ledger.leakedHours)} were paid outside the schedule, from clocking in early or out late: `)
     strong(money(ledger.leakedCost))
     say(".")
   }
@@ -799,24 +794,14 @@ function buildStrip(
       label: "Hourly labor",
       value: shareValue(week, trust),
       delta: trust.allIncomplete
-        ? `looks incomplete · ${money(week.cost)} of ${money(totalSales)} net sales`
-        : (trust.provisional ? "provisional · " : "") +
-          `${money(week.cost)} of ${money(totalSales)} net sales` +
+        ? `looks incomplete · ${money(week.cost)} of ${money(totalSales)} sales`
+        : (trust.provisional ? "not final yet · " : "") +
+          `${money(week.cost)} of ${money(totalSales)} sales` +
           missingLaborText(week.missingStoreDays, " · "),
       deltaTone: trust.allIncomplete ? "is-down" : "is-flat",
     },
     {
       label: "Hours",
-      /*
-       * ONE DECIMAL, like every other reading of this figure on the page.
-       *
-       * `hoursText` defaults to one and nineteen of its twenty-one call sites
-       * take the default; these two passed `0`. So the strip printed "50 h"
-       * while the sentence above it, the day-by-day cell and the
-       * scheduled-against-actual panel all printed "49.6 h" — four readings of
-       * one quantity within four hundred pixels, one of them disagreeing, and
-       * nothing to tell a reader they were the same hours.
-       */
       value: hoursText(week.actualHours),
       delta: publishedText(week),
       deltaTone: "is-flat",
@@ -825,7 +810,7 @@ function buildStrip(
       label: "Sales / labor hour",
       value: money(week.splh, { cents: true }),
       // Same net sales as the cell beside it. See the module comment.
-      delta: "net sales over hours worked",
+      delta: "sales over hours worked",
       deltaTone: "is-flat",
     },
     {
@@ -847,12 +832,12 @@ function buildStrip(
   // printing a zero — no alerts and no answer are different sentences.
   if (ledger !== null) {
     cells.push({
-      label: "Leaked hours",
+      label: "Paid outside the schedule",
       value: hoursText(ledger.leakedHours),
       delta:
         week.blendedRate === null
           ? money(ledger.leakedCost)
-          : `${money(ledger.leakedCost)} at ${rateText(week.blendedRate)}`,
+          : `about ${money(ledger.leakedCost)}`,
       deltaTone: ledger.leakedHours > 0 ? "is-down" : "is-flat",
     })
   }
@@ -871,9 +856,9 @@ function buildStoreStrip(
   const cells: StripCell[] = [group[0], group[1], group[2]]
   if (ledger !== null) {
     cells.push({
-      label: "Leak",
+      label: "Paid outside the schedule",
       value: hoursText(ledger.leakedHours),
-      delta: `${money(ledger.leakedCost)} · clock-in and clock-out`,
+      delta: `${money(ledger.leakedCost)} · clocked in early or out late`,
       deltaTone: ledger.leakedHours > 0 ? "is-down" : "is-flat",
     })
   }
@@ -896,13 +881,13 @@ function buildHeadline(input: {
   const laborCell: StripCell = {
     label: store ? "Labor" : "Hourly labor",
     value: shareValue(week, trust),
-    delta: trust.allIncomplete ? "looks incomplete" : trust.provisional ? "of net sales · provisional" : "of net sales",
+    delta: trust.allIncomplete ? "looks incomplete" : trust.provisional ? "of sales · not final yet" : "of sales",
     deltaTone: trust.allIncomplete ? "is-down" : "is-flat",
   }
   const phoneCells: StripCell[] = [laborCell]
   if (store && ledger !== null) {
     phoneCells.push({
-      label: "Leak",
+      label: "Paid outside the schedule",
       value: hoursText(ledger.leakedHours),
       delta: money(ledger.leakedCost),
       deltaTone: ledger.leakedHours > 0 ? "is-down" : "is-flat",
@@ -911,33 +896,31 @@ function buildHeadline(input: {
     phoneCells.push({
       label: "Sales per labor hour",
       value: money(week.splh, { cents: true }),
-      delta: "net sales ÷ hours worked",
+      delta: "sales ÷ hours worked",
       deltaTone: "is-flat",
     })
   }
 
   return {
     figure: {
-      label: trust.provisional ? "Hourly labor · provisional" : "Hourly labor",
+      label: trust.provisional ? "Hourly labor · not final yet" : "Hourly labor",
       value: shareValue(week, trust),
       detail: trust.allIncomplete
         ? `Labor looks incomplete for ${storeNames(trust.incomplete)}`
         : trust.fixHeadline !== null
-          ? `provisional until the time records are fixed · of net sales`
+          ? "of sales · not final until the time records are fixed"
           : trust.provisional
             ? week.provisionalDays.length > 0
-              ? `provisional: Harri has not finalised ${listDays(week.provisionalDays)} · of net sales`
-              : "provisional · of net sales"
-            : "of net sales · the P&L's own denominator",
+              ? `of sales · not final yet: Harri has not finished ${listDays(week.provisionalDays)}`
+              : "of sales · not final yet"
+            : "of sales",
       detailTone: trust.allIncomplete ? "is-down" : "is-flat",
     },
     verdict: buildVerdict(week, ledger, trust),
     cells,
     phoneCells,
     note: store
-      ? "The group page answers for every store at once. This one answers for the store " +
-        "whose schedule you are about to change — the week day by day, the role split and " +
-        "the leak ledger for this floor and no other."
+      ? "These are this store's own days, roles and time records. For every store together, open Labor."
       : null,
   }
 }
@@ -989,12 +972,11 @@ function buildWeekStrip(days: LaborDay[], range: DateRange, today: Date): LaborW
 
   const sentence =
     top === null || bottom === null
-      ? "No day in this range has both hours worked and net sales, so no day has a rate to read."
+      ? "No day in this range has both hours worked and sales yet."
       : top.key === bottom.key
-        ? `Only ${top.label} carries both hours and sales in this range, at ${rateText(top.splh)}.`
-        : `${top.label} bought the most for its hours at ${rateText(top.splh)}; ` +
-          `${bottom.label} the least at ${rateText(bottom.splh)} — a spread of ` +
-          `${money((top.splh as number) - (bottom.splh as number), { cents: true })} an hour.`
+        ? `Only ${top.label} has both hours and sales, at ${rateText(top.splh)}.`
+        : `${top.label} sold the most for each hour worked, ${rateText(top.splh)}; ` +
+          `${bottom.label} the least, ${rateText(bottom.splh)}.`
 
   return {
     days: cells,
@@ -1004,7 +986,7 @@ function buildWeekStrip(days: LaborDay[], range: DateRange, today: Date): LaborW
     meta:
       `${plural(cells.length, "day")} · ` +
       (days.length > cells.length ? `the last ${count(cells.length)} of ${rangeLabel(range, "custom")} · ` : "") +
-      "each bar is that day's sales an hour against the range's own best, not against a floor",
+      "the longest bar is the best day here",
   }
 }
 
@@ -1061,12 +1043,8 @@ function buildWeekTable(
     rows,
     meta: `${plural(rows.length, "day")} · newest first`,
     note:
-      "The verdict reads each day against the shifts this store published for it — its own " +
-      "plan, priced at the range's blended rate. Nothing here is measured against a " +
-      "sales-per-labor-hour floor: nobody has set one, and a floor invented for the " +
-      "page would be the page judging itself. Sales, Labor % and SPLH all " +
-      "use the statement's Net Sales, so SPLH times hours equals the Sales column. A day (or store-day) that sold " +
-      "with no labor reading shows — for Labor % and is left out of both ratios.",
+      "Each day is compared to the schedule this store published, priced at the average hourly pay " +
+      "for these days. A day that sold and has no labor on file shows — for Labor % and is left out of it.",
   }
 }
 
@@ -1181,8 +1159,8 @@ function buildSchedule(
       "with the next Harri sync."
   } else if (scheduled === null) {
     sentence =
-      `${hoursText(week.actualHours)} were worked in this range and no shift was published ` +
-      "against them, so there is nothing to read the hours against."
+      `${hoursText(week.actualHours)} were worked and no schedule was published, ` +
+      "so there is nothing to compare them to."
   } else {
     // The SAME reading the head block's verdict takes (`readSchedule`), over
     // the store-days that have hours, so the two sentences cannot reach
@@ -1190,8 +1168,8 @@ function buildSchedule(
     const sched = readSchedule(week.compare, scheduled)
     if (sched.kind === "waiting" || sched.kind === "none") {
       sentence =
-        `${hoursText(scheduled)} published. No day with a schedule has hours from Harri yet, so ` +
-        "the hours are not read against it."
+        `${hoursText(scheduled)} published. No day with a schedule has hours from Harri yet, ` +
+        "so there is nothing to compare yet."
     } else {
       const lead =
         Math.abs(sched.published - scheduled) >= 0.05
@@ -1199,8 +1177,8 @@ function buildSchedule(
           : `${hoursText(sched.published)} published, ${hoursText(sched.worked)} worked`
       sentence =
         sched.kind === "held"
-          ? `${lead} — the schedule held.`
-          : `${lead} — ${hoursText(Math.abs(sched.gap))} ${sched.kind}` +
+          ? `${lead}. The schedule held.`
+          : `${lead}: ${hoursText(Math.abs(sched.gap))} ${sched.kind}` +
             (rate === null ? "." : `, about ${money(Math.abs(sched.gap) * rate)} of labor.`)
     }
     if (week.awaitingDays.length > 0) {
@@ -1215,7 +1193,7 @@ function buildSchedule(
   const missing = days.reduce((n, d) => n + d.missingStoreDays, 0)
   if (missing > 0 && week.actualHours > 0) {
     sentence +=
-      ` ${missing === 1 ? "One store-day has" : `${missing} store-days have`} no hours ` +
+      ` ${missing === 1 ? "One day has" : `${missing} days have`} no hours ` +
       "from Harri yet, so hours worked read low."
   }
 
@@ -1295,8 +1273,8 @@ function buildCurve(curve: StaffingCurve, label: string): CurveSection {
     chart,
     sentence: curve.sentence,
     meta:
-      `the schedule for ${label} · each series against its own peak — people and orders ` +
-      "share no unit, and the counts are in each hour's own tooltip",
+      `the schedule for ${label} · each line is drawn against its own busiest hour; ` +
+      "touch an hour for the counts",
   }
 }
 
@@ -1342,12 +1320,11 @@ function buildRoles(roles: LaborRole[], week: LaborWeek): RolesSection {
       empties.length === 0
         ? null
         : `${empties.map((r) => r.position).join(", ")} ${empties.length === 1 ? "is" : "are"} ` +
-          "salaried and post no hours and no cost against this range. The row is kept because " +
-          "an empty salaried line is an answer; dropping it would say nothing at all.",
+          "salaried. Harri sends no hours or pay for salaried people, so the line shows none.",
   }
 }
 
-/* ── Where the hours leaked ───────────────────────────────────────────── */
+/* ── Paid outside the schedule ───────────────────────────────────────────── */
 
 /** Leaks first, then short shifts, then the codes nobody can cost. */
 const LEAK_ORDER: Record<"leak" | "short" | "uncostable", number> = {
@@ -1421,13 +1398,13 @@ function buildLeaks(ledger: LeakLedger, week: LaborWeek): LeaksSection {
     .map((r) => ({
       key: r.code,
       tone: "warn" as Tone,
-      lead: (r.hours as number).toFixed(1),
-      unit: "h",
+      lead: hoursText(r.hours).split(" ")[0],
+      unit: hoursText(r.hours).split(" ")[1],
       title: r.label,
       body:
-        `${count(r.alerts)} alert${r.alerts === 1 ? "" : "s"} across ${count(r.people)} ` +
-        `${r.people === 1 ? "person" : "people"}, ${money(r.cost)} at the range's blended rate ` +
-        `of ${rateText(week.blendedRate)}. It is time the store paid for and the schedule did not ask for.`,
+        `${plural(r.alerts, "time")} for ${count(r.people)} ` +
+        `${r.people === 1 ? "person" : "people"}, about ${money(r.cost)} at the average hourly pay ` +
+        `of ${rateText(week.blendedRate)}. The store paid for this time and it was not on the schedule.`,
     }))
 
   const shorts = ledger.rows.filter((r) => r.kind === "short")
@@ -1438,17 +1415,18 @@ function buildLeaks(ledger: LeakLedger, week: LaborWeek): LeaksSection {
     total: { hours: hoursText(ledger.leakedHours), cost: money(ledger.leakedCost) },
     items: [...fixItems, ...leakItems],
     fixes: fixItems,
-    meta: `${hoursText(ledger.leakedHours)} · ${money(ledger.leakedCost)} at ${rateText(week.blendedRate)}`,
+    meta: `${hoursText(ledger.leakedHours)} · about ${money(ledger.leakedCost)}`,
     note:
-      `The total is the two LEAK codes only — time paid for that the schedule did not ask for. ` +
+      "The total is only clocking in early and clocking out late, priced at the average hourly pay. " +
       (shorts.length > 0
-        ? `Clocking in late and leaving early ran the other way, ${hoursText(shortHours)} of it. ` +
-          "That is not a saving (the floor ran short of what was planned), and it is not added in. "
+        ? `Clocking in late and leaving early come to ${hoursText(shortHours)}. ` +
+          "That is not a saving, because the store ran short, and it is not added in. "
         : "") +
       (ledger.uncostableAlerts > 0
-        ? `${count(ledger.uncostableAlerts)} further alerts — the missed and unscheduled clock-ins — ` +
-          "carry no duration at all in Harri, so they are counted and named and never given a dollar figure."
-        : "Every alert in this range carries a duration."),
+        ? `${plural(ledger.uncostableAlerts, "more record is a", "more records are")} missed or unscheduled ` +
+          `${ledger.uncostableAlerts === 1 ? "punch" : "punches"}. Harri does not say how long ` +
+          `${ledger.uncostableAlerts === 1 ? "it" : "they"} lasted, so no cost is shown.`
+        : ""),
   }
 }
 
@@ -1465,14 +1443,13 @@ function buildLeaks(ledger: LeakLedger, week: LaborWeek): LeaksSection {
  * It is ONE item and not one per day, deliberately. Publishing a schedule for
  * an uncovered stretch is a single action a manager takes once; a queue of ten
  * near-identical cards is the same decision printed ten times, and `.qitem` is
- * a fidelity landmark the prototype writes exactly one of. The whole stretch —
- * how many days, the nearest, the furthest, and what the nearest carries — is
- * in the body.
+ * a fidelity landmark the prototype writes exactly one of.
+ *
+ * `gap` counts the newest forecast only: `ForecastHourlyOrders` keeps every
+ * model's run, and summing it raw reads thirteen times the real figure.
  */
 function buildDecision(gap: Array<{ date: string; forecastOrders: number }>): DecisionSection {
   const first = gap[0]
-  const last = gap[gap.length - 1]
-  const orders = gap.reduce((t, g) => t + g.forecastOrders, 0)
 
   return {
     items: [
@@ -1481,20 +1458,13 @@ function buildDecision(gap: Array<{ date: string; forecastOrders: number }>): De
         tone: "warn",
         lead: count(gap.length),
         unit: gap.length === 1 ? "day" : "days",
-        title: "The schedule runs out before the forecast does",
+        title: `No schedule posted for ${plural(gap.length, "day")}`,
         body:
-          `The demand forecast covers ${count(gap.length)} day${gap.length === 1 ? "" : "s"} ` +
-          `that carry no published shift at all. The nearest is ${isoDayLabel(first.date)}, with ` +
-          `${count(Math.round(first.forecastOrders))} forecast orders; the furthest is ` +
-          `${isoDayLabel(last.date)}. ` +
-          `Together they are ${count(Math.round(orders))} orders with nobody rostered against them.`,
+          `The next is ${weekdayDay(first.date)}, when we expect about ` +
+          `${plural(Math.round(first.forecastOrders), "order")}.`,
       },
     ],
     meta: `${count(gap.length)} open`,
-    note:
-      "Counted against the newest generation of the forecast only. ForecastHourlyOrders keeps " +
-      "every model generation, and summing it raw over one week is thirteen times the real " +
-      "figure.",
   }
 }
 
@@ -1520,19 +1490,19 @@ function buildTrend(weeks: LaborTrendWeek[]): TrendSection {
     labels: weeks.map((w) => w.label),
     series: [
       {
-        name: "Labor % of net sales",
+        name: "Labor, share of sales",
         color: "var(--ink)",
         data: weeks.map((w) => w.laborPct),
       },
     ],
     notes: weeks.map(
       (w) =>
-        `${money(w.cost)} · ${hoursText(w.hours, 0)}${w.isPartial ? " · part week" : ""}` +
+        `${money(w.cost)} · ${hoursText(w.hours)}${w.isPartial ? " · part week" : ""}` +
         (w.missingStoreDays > 0
           ? ` · ${w.missingStoreDays} ${w.missingStoreDays === 1 ? "day" : "days"} no labor`
           : ""),
     ),
-    alt: "Labor as a share of net sales, twelve weeks",
+    alt: "Labor as a share of sales, twelve weeks",
   }
 
   const full = weeks.filter((w) => !w.isPartial && w.laborPct !== null)
@@ -1541,17 +1511,16 @@ function buildTrend(weeks: LaborTrendWeek[]): TrendSection {
 
   let sentence: string
   if (newest === null || oldest === null) {
-    sentence = "No full week in this window carries both labor and sales, so there is no trend to read."
+    sentence = "No full week here has both labor and sales yet."
   } else if (newest.key === oldest.key) {
     sentence =
-      `One full week in this window has a reading: ${newest.label}, at ` +
-      `${pct(newest.laborPct, { scaled: true })} of net sales. Twelve of them is what makes a trend.`
+      `One full week has both labor and sales: ${newest.label}, at ` +
+      `${pct(newest.laborPct, { scaled: true })} of sales.`
   } else {
     sentence =
-      `Labor ran ${pct(newest.laborPct, { scaled: true })} of net sales in the week of ` +
+      `Labor ran ${pct(newest.laborPct, { scaled: true })} of sales in the week of ` +
       `${newest.label}, against ${pct(oldest.laborPct, { scaled: true })} in the week of ` +
-      `${oldest.label} — ${points((newest.laborPct as number) - (oldest.laborPct as number))} ` +
-      "across the window."
+      `${oldest.label} (${points((newest.laborPct as number) - (oldest.laborPct as number))}).`
   }
 
   // L-R11: a part week is labelled, never averaged in silently and never
@@ -1560,20 +1529,20 @@ function buildTrend(weeks: LaborTrendWeek[]): TrendSection {
   if (partial !== null && full.length > 0) {
     const norm = full.reduce((t, w) => t + w.hours, 0) / full.length
     sentence +=
-      ` The last column is a part week — ${hoursText(partial.hours, 0)} against a ` +
-      `${hoursText(norm, 0)} norm — drawn short rather than scaled up.`
+      ` The last bar is a part week: ${hoursText(partial.hours)} so far, against ` +
+      `${hoursText(norm)} in a usual week.`
   }
 
   return {
     chart,
     phoneChart: { ...chart, h: 116, ticks: false },
     sentence,
-    meta: `${count(weeks.length)} weeks · Monday to Sunday · share of net sales`,
+    meta: `${count(weeks.length)} weeks · Monday to Sunday · share of sales`,
     // The denominator disclaimer this note used to carry described a defect
     // that no longer exists (task 4b) and nothing else was in it worth
     // keeping, so it now states the fact that replaced the disclaimer: this
     // chart and the headline above it read the same denominator.
-    note: "Same denominator as the headline above — net sales, off the same statement.",
+    note: "Sales here are the same as on the P&L.",
   }
 }
 

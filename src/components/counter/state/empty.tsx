@@ -126,6 +126,11 @@ const COPY: Record<EmptyReason, { head: string; body: string }> = {
       "This needs one finished stock count to know what's on the shelf. Finish a count " +
       "and it fills in.",
   },
+  /* A record page (one write-up, one person, one task) whose record is not there. */
+  gone: {
+    head: "Not here any more",
+    body: "It may have been deleted, or the link is old. Go back to the list to find it.",
+  },
   all_clear: {
     head: "Nothing needs you",
     body: "Every line here is accounted for. This section fills up when something needs a decision.",

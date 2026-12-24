@@ -1,0 +1,356 @@
+/*
+ * The open look (owner, 2026-12-21): the phone Ask page's style on every
+ * desk and phone page. Loaded last, so it restyles the older sheets in one
+ * place.
+ *
+ * - One warm ground. No boxes: blocks sit on the paper, parted by space and
+ *   hairlines. Only things that float (the sidebar, the bars, menus, sheets)
+ *   have a surface, a round shape and a soft shadow.
+ * - Big plain title, big figures, 15px rows with room to press.
+ * - One tab style, one button shape, one round corner family.
+ * - The desk sidebar is the phone's floating bar stood on its side, and the
+ *   ask pill sits where the phone's does.
+ *
+ * Colours come from tokens only. Motion: transform and opacity, the
+ * --ct-dur-* tokens, nothing under reduced motion.
+ */
+
+.ct-root {
+  --t-micro: 11px;
+  --t-cap: 13px;
+  --t-body: 14.5px;
+  --t-mid: 17px;
+  --t-lg: 21px;
+  --t-xl: 40px;
+  --t-hero: 38px;
+  --r: 20px;
+  --r-sm: 12px;
+  --float: 0 10px 24px -12px var(--scrim);
+  --gap-block: 38px;
+}
+.ct-phone {
+  --t-body: 15px;
+  --t-xl: 33px;
+  --t-hero: 34px;
+  --gap-block: 32px;
+}
+
+/* ---- The frame ---- */
+@media (min-width: 901px) {
+  .ct-root > .rail {
+    margin: 14px 0 14px 14px;
+    padding: 18px 12px 10px;
+    gap: 12px;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--surface);
+    box-shadow: var(--float);
+    overflow: hidden;
+  }
+  .rail > nav {
+    flex: 1; min-height: 0; margin-inline: -4px; padding: 0 4px 14px; overflow-y: auto; scrollbar-width: none;
+    mask-image: linear-gradient(to top, transparent, var(--ink) 26px);
+  }
+  .rail.is-picking { overflow: visible }
+  .screenwrap { padding: 6px 44px 132px }
+  .screen { width: 100%; max-width: 1180px; margin-inline: auto }
+}
+.ct-root { background: var(--paper) }
+.topbar { min-height: 50px; padding: 14px 44px 6px; border: 0; background: none; font-size: var(--t-cap) }
+.app { position: relative }
+.crumb { font-family: var(--sans, inherit); font-size: var(--t-body); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-2); text-decoration: none }
+.screen, .mscroll { gap: var(--gap-block) }
+
+/* ---- Sidebar ---- */
+.rail__logo { padding: 2px 10px 4px }
+.rail__store { padding: 9px 14px; border-radius: 999px; border-color: var(--line); background: var(--paper) }
+.rail__store .mt { display: none }
+.rail__store .nm { font-size: var(--t-body) }
+.rail__cap { padding: 10px 12px 3px; font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3) }
+.navbtn { min-height: 31px; padding: 4px 12px; gap: 11px; border-radius: 999px; font-size: var(--t-body); font-weight: 500; color: var(--ink-2) }
+.navbtn svg { width: 17px; height: 17px; opacity: .8 }
+.navbtn[aria-current="page"], nav.has-marker .navbtn[aria-current="page"] { padding-left: 12px; background: none; color: var(--ink); font-weight: 700 }
+.navbtn[aria-current="page"]::before, .rail__marker::before, .rail__marker::after { display: none }
+.rail__marker { border-radius: 999px; background: var(--sunk); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.navbtn .badge { min-width: 20px; padding: 2px 6px; font-family: inherit; font-size: 11.5px; font-weight: 700; text-align: center }
+.navbtn .kb { border: 0; background: none; font-family: inherit; font-size: 12px }
+.navbtn__cne { display: inline-flex; width: 40px; margin-left: -1px }
+.navbtn[data-nav="ask"] { gap: 8px }
+.rail__pages { display: grid; margin: 2px 0 6px 39px; animation: open-pages var(--ct-dur-rise) var(--ct-ease) both }
+@keyframes open-pages { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+.rail__page { position: relative; padding: 5px 10px; border-radius: 999px; font-size: 13.5px; color: var(--ink-2); text-decoration: none; transition: color var(--ct-dur-quick) var(--ct-ease), transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.rail__page[aria-current] { color: var(--ink); font-weight: 650 }
+.rail__page[aria-current]::before { content: ""; position: absolute; left: -5px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ct-ai) }
+.rail__page:active, .navbtn:active { transform: scale(var(--ct-press)) }
+@media (hover:hover){ .rail__page:hover { color: var(--ink) } }
+.rail__foot { padding: 10px 10px 2px; border-top: 1px solid var(--line) }
+.rail__foot .nm { font-size: var(--t-body) }
+.rail__foot .rl { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none }
+
+/* A section's pages are in the sidebar on the desk. */
+@media (min-width: 901px) { .ct-root:not(.ct-phone) .screen nav.seg { display: none } }
+
+/* ---- Page head ---- */
+.pagehead { align-items: center; margin-bottom: -10px }
+.pagehead h2 { font-size: var(--t-xl); font-weight: 700; letter-spacing: -.035em; line-height: 1.04; text-wrap: balance }
+.pagehead .sub { margin-top: 8px; font-family: inherit; font-size: var(--t-body); letter-spacing: 0; text-transform: none; color: var(--ink-2) }
+
+/* ---- No boxes ---- */
+.sec, .cu-card, .cu-tile, .mhead, .mstrip, .card, .tile, .cu-rows__t, .cu-needs, .mlist, .cu-bar, .strip, .fig {
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.cu-card { padding: 0; gap: 16px }
+.sec__head { padding: 0 0 12px; border-bottom: 1px solid var(--line) }
+.sec__head h3 { font-size: var(--t-lg); font-weight: 700; letter-spacing: -.02em }
+.sec__head .k { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none }
+.sec__body { padding: 16px 0 0 }
+.cu-card__cap, .cu-weeks__title { font-family: inherit; font-size: var(--t-mid); font-weight: 650; letter-spacing: -.01em; text-transform: none; color: var(--ink) }
+.cu-stack { gap: 28px }
+
+/* ---- Words and figures ---- */
+.cu-answer { max-width: 46ch; font-size: 23px; font-weight: 500; line-height: 1.34; letter-spacing: -.012em }
+.ct-phone .cu-answer { font-size: 18px; line-height: 1.36 }
+/* A long answer opens with its first sentence or two on a phone; "More" shows the rest in place (ui/answer.tsx). */
+.cu-answer__more { display: none }
+.ct-phone .cu-answer__rest:not([data-open]) { display: none }
+.ct-phone .cu-answer__rest[data-open] { animation: ct-entry var(--ct-dur-rise) var(--ct-ease) backwards }
+.ct-phone .cu-answer__more { display: inline; position: relative; margin: 0 0 0 .35em; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: var(--t-body); font-weight: 600; letter-spacing: 0; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; cursor: pointer }
+.ct-phone .cu-answer__more::before { content: attr(data-word) }
+/* A 44px target around a word that sits in the line. */
+.ct-phone .cu-answer__more::after { content: ""; position: absolute; inset: -12px -14px }
+.ct-phone .cu-answer__more:active { opacity: .6 }
+.cu-answer small { font-size: var(--t-body); letter-spacing: 0 }
+.cu-big { gap: 6px }
+.cu-big__label, .cu-tile__label, .cu-store__k { font-family: inherit; font-size: var(--t-cap); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-2) }
+.cu-big__value { font-size: 64px; letter-spacing: -.045em }
+.cu-big__sub { letter-spacing: 0 }
+.cu-bigs__in > .cu-big:not(:first-child) .cu-big__value { font-size: 40px }
+.cu-bigs__in { align-items: end; gap: 40px }
+@container (max-width:520px) {
+  .cu-bigs__in { align-items: stretch; gap: 16px }
+  .cu-bigs__in > .cu-big:first-child .cu-big__value { font-size: 54px }
+  .cu-bigs__in > .cu-big:not(:first-child) .cu-big__value { font-size: 24px }
+}
+.cu-missing { border: 0; padding: 0; font-size: var(--t-cap) }
+
+.cu-weeks__top-n { overflow: visible; line-height: 1.3 }
+.cu-weeks__bar { border-radius: 10px 10px 3px 3px }
+.cu-weeks__bars { height: 190px; gap: 10px }
+.ct-phone .cu-weeks__bars { height: 170px; gap: 4px }
+
+/* ---- Rows: the chat's "right now" list ---- */
+.cu-rows__t { font-size: var(--t-body) }
+.cu-rows__t th, .tbl th { padding: 8px 14px; font-family: inherit; font-size: var(--t-cap); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); background: none; border-bottom-color: var(--line) }
+.cu-rows__t td, .tbl td { padding: 14px }
+:is(.cu-rows__t, .tbl) :is(th, td):first-child { padding-left: 0 }
+:is(.cu-rows__t, .tbl) :is(th, td):last-child { padding-right: 0 }
+.cu-rows__t td[data-slot="title"] { font-size: 16px }
+.cu-rows__t td[data-slot="amount"] { font-size: 17px; font-weight: 650 }
+@container (max-width:520px) {
+  .cu-rows__t, .cu-rows__t tbody { gap: 0 }
+  .cu-rows__t td { padding: 0 }
+  .cu-rows__t tr { padding: 14px 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0 }
+}
+
+/* ---- Side by side: columns parted by a hairline ---- */
+.cu-stores__in { gap: 0; row-gap: 28px }
+.cu-stores__in > .cu-store { padding-inline: 26px; border-left: 1px solid var(--line) }
+.cu-stores__in > .cu-store:first-child { padding-left: 0; border-left: 0 }
+.cu-store__name { font-size: var(--t-lg); letter-spacing: -.02em }
+@container (max-width:520px) {
+  .cu-stores__in > .cu-store { padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--line) }
+  .cu-stores__in > .cu-store:first-child { padding-top: 0; border-top: 0 }
+}
+.cu-tiles { gap: 20px 0 }
+.cu-tile { padding: 2px 22px; border-left: 1px solid var(--line) }
+.cu-tiles > .cu-tile:first-child { padding-left: 0; border-left: 0 }
+.cu-tile__value { font-size: 34px; letter-spacing: -.03em }
+
+/* ---- One tab style ---- */
+.cu-tabs__in, .ct-root .seg { gap: 2px; padding: 4px; border: 0; border-radius: 26px; background: var(--sunk) }
+.cu-tabs__pill { box-shadow: 0 1px 3px var(--scrim); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cu-tab { padding: 9px 17px; font-size: var(--t-body) }
+/* Tighter on a phone, so fewer rows of tabs need a second line. */
+.ct-phone .cu-tab { padding-inline: 11px }
+.ct-root .seg > :is(a, button) { padding: 8px 15px; border-radius: 999px; font-family: inherit; font-size: var(--t-cap); font-weight: 600; letter-spacing: 0; text-transform: none }
+.ct-root .seg { flex-wrap: wrap; width: fit-content; max-width: 100%; overflow-x: visible }
+
+/* ---- Buttons and small things ---- */
+.btn, .cu-btn, .mbtn { border-radius: 999px; min-height: 40px; padding-inline: 20px }
+.cu-btn--quiet, .btn--quiet { padding-inline: 8px }
+.dr__step:first-child { border-radius: 999px 0 0 999px }
+.dr__today { border-radius: 0 999px 999px 0; font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none; padding-inline: 14px 16px }
+.dr__step, .dr__main, .dr__today { border-color: var(--line) }
+.dr__step { width: 34px }
+.dr__main { border-inline: 0 }
+.dr__main .cmp { font-family: inherit; font-size: 11.5px; letter-spacing: 0; text-transform: none }
+.storepop { border-radius: 20px; overflow: hidden }
+
+/* ---- The ask bar: at rest, and the panel it opens into ---- */
+.askpill {
+  position: absolute; left: 0; right: 0; bottom: 20px; z-index: 30;
+  display: flex; align-items: center; width: min(760px, calc(100% - 32px)); height: 60px; margin-inline: auto; padding-right: 8px;
+  border: 1px solid var(--line-strong); border-radius: 30px; background: var(--surface); box-shadow: 0 16px 36px -16px var(--scrim), 0 2px 6px -3px var(--scrim);
+  color: var(--ink-2);
+  transition: transform var(--ct-dur-spring) var(--ct-ease-spring), border-color var(--ct-dur-quick) var(--ct-ease);
+}
+.askpill__main { flex: 1; display: flex; align-items: center; gap: 26px; height: 100%; min-width: 0; padding: 0 12px 0 20px; border: 0; border-radius: 30px; background: none; color: inherit; font: inherit; font-size: 17px; text-align: left; cursor: text }
+.askpill__ph { flex: 1 }
+.askpill kbd { font-family: inherit; font-size: 12.5px; color: var(--ink-2) }
+@media (hover:hover){ .askpill:hover { border-color: var(--ct-ai); transform: translateY(-2px) } }
+body:has(.askp[open]) .askpill { visibility: hidden }
+@media (max-width: 900px) { .askpill { display: none } }
+
+/* One panel, grown up out of the bar. The page under it is not dimmed: the
+   question is about it (`ask-surface.tsx` says why this is not a modal). */
+.askp:not([open]) { display: none }
+.askp {
+  position: fixed; inset: auto 0 20px 256px; z-index: 35;
+  display: flex; flex-direction: column; width: min(760px, calc(100vw - 288px)); max-height: min(660px, calc(100dvh - 40px)); margin-inline: auto; padding: 0 20px 8px; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 30px; background: var(--surface); box-shadow: 0 34px 80px -34px var(--scrim), 0 2px 8px -4px var(--scrim);
+  transform-origin: 50% 100%; animation: askp-open var(--ct-dur-spring) var(--ct-ease-spring) both;
+}
+@media (max-width: 900px) { .askp { left: 0; width: calc(100vw - 16px) } }
+@keyframes askp-open { from { opacity: .3; clip-path: inset(calc(100% - 60px) 0 0 round 30px) } to { opacity: 1; clip-path: inset(0 round 30px) } }
+.askp__head { flex: none; display: flex; align-items: center; margin-right: -12px; padding-top: 6px }
+.askp__head p { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 13.5px; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap }
+.askp__head p b { font-weight: 600; color: var(--ink) }
+.askp__mid { flex: 0 1 auto; min-height: 0; margin-inline: -20px; padding: 4px 20px 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+.askp__open { display: grid; gap: 20px; padding-bottom: 8px }
+.askp .ath-tail { height: 0 }
+.askp__dock { position: relative; flex: none; margin: 0 -12px; padding: 8px 0 0; background: none }
+.askp :is(.ath-k) { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none }
+.askp .ath-chip { background: none }
+
+/* What the typed words could open, between the answer and the box. */
+.askm { flex: none; max-height: 336px; margin-inline: -12px; padding-top: 6px; overflow-y: auto; border-top: 1px solid var(--line) }
+.askm__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: var(--t-mid); text-align: left; cursor: pointer }
+.askm__row > svg { width: 16px; height: 16px; flex: none; color: var(--ink-2) }
+.askm__row > .cne-mark { margin-right: 12px }
+.askm__row b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap }
+.askm__row > span:last-child { flex: none; margin-left: auto; font-size: 13px; color: var(--ink-2) }
+.askm__row.is-on { background: var(--sunk) }
+@media (hover:hover){ .askm__row:hover { background: var(--sunk) } }
+.askm__note { margin: 0; padding: 8px 14px; font-size: 13px; color: var(--ink-2) }
+
+/* A table in a phone answer: two lines a row. */
+.ath-rows { display: grid; min-width: 0 }
+.ath-rows__h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding-bottom: 8px }
+.ath-rows__h b { font-size: 18px; font-weight: 650 }
+.ath-rows__h span, .ath-rows__t > span { font-size: 13px; color: var(--ink-2) }
+.ath-rows__r { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
+.ath-rows__t { display: grid; gap: 2px; min-width: 0 }
+.ath-rows__t b { font-weight: 600; overflow-wrap: anywhere }
+.ath-rows__v { flex: none; font-weight: 600; font-variant-numeric: tabular-nums }
+.ath-rows__r.is-link .ath-rows__v::after { content: "›"; margin-left: 8px; color: var(--ink-2); font-weight: 400 }
+.ath-rows .ath-chip { justify-self: start; margin-top: 8px }
+.ath-pnote { margin: 12px 0 0; font-size: 13px; color: var(--ink-2) }
+
+/* Every ask box: the bar's and the Ask page's. */
+.ct-root:not(.ct-phone) .composer { align-items: center; padding: 7px 7px 7px 20px; border: 1.5px solid var(--ct-ai); border-radius: 30px; box-shadow: 0 0 0 5px var(--ct-ai-ring) }
+.ct-root:not(.ct-phone) .composer .csr { align-items: center; gap: 26px }
+.ct-root:not(.ct-phone) .composer :is(textarea, .ph) { font-size: 17px }
+.ct-root:not(.ct-phone) .composer .ath-mic { width: 44px; height: 44px }
+.ct-root:not(.ct-phone) .composer .ath-mic svg { width: 18px; height: 18px }
+.ct-root:not(.ct-phone) .sendbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--ct-ai); color: var(--ct-on-ai) }
+
+
+/* ---- Phone ---- */
+.ct-phone .pagehead > .phactions { min-width: 0; max-width: 100%; margin-left: 0 }
+/* Section pages: plain words with the sidebar's yellow dot, under the title,
+   so they never look like the page's own tabs. */
+.mscroll > :is(.pagehead, .mtitle, :has(> .mtitle)) { order: -3 }
+.mscroll > .msub { order: -2; margin-top: calc(8px - var(--gap-block)) }
+.ct-phone nav.seg, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) { order: -1; display: flex; grid-template-columns: none; flex-wrap: wrap; width: auto; gap: 0 16px; margin: -18px 0 -14px; padding: 0; border-radius: 0; background: none }
+.ct-phone nav.seg > a, .ct-phone .pagehead nav.seg:has(> :nth-child(5)) > a { flex: none; width: auto; position: relative; min-height: 44px; display: grid; place-items: center; padding: 0; background: none; box-shadow: none; font-size: var(--t-body); font-weight: 500; color: var(--ink-2); text-wrap: nowrap }
+.ct-phone nav.seg > a[aria-current="page"] { font-weight: 700; color: var(--ink) }
+.ct-phone nav.seg > a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ct-ai) }
+.ct-phone nav.seg:has(> :only-child) { display: none }
+/* Solid: it stays put while the page scrolls under it, and the words showed through. */
+.mtop { padding: 14px 16px 4px; border: 0; background: var(--paper) }
+.mscroll { padding: 12px 16px 24px }
+.mhead { padding: 0 }
+.mhead .v { font-size: 54px; letter-spacing: -.045em }
+.mstrip > div { padding: 12px 0; border-right: 0 }
+:is(.mhead, .mstrip) .k { font-family: inherit; font-size: var(--t-cap); letter-spacing: 0; text-transform: none; color: var(--ink-2) }
+
+@media (prefers-reduced-motion: reduce) {
+  .rail__pages { animation: none }
+}
+
+/* ---- Left edges: padding the old boxes needed ---- */
+.cu-needs > summary, .cu-needs__g, .cu-needs__list--n > .cu-needs__g { padding-inline: 0 }
+.askmini { padding-inline: 0 }
+.strip > div { background: none }
+.cu-bigs__in { grid-auto-columns: minmax(max-content, 1fr); min-width: 0 }
+.cu-needs__n { color: var(--ct-on-ai) }
+.ct-phone .dr__next { border-radius: 0 999px 999px 0 }
+.ct-phone .tbl tr[data-goto] { position: relative }
+.askpill:focus-visible { outline: 2px solid var(--ct-ai); outline-offset: 4px }
+
+/* ==== Phone: the first screen (owner, 2026-12-22) ====
+ * Title, tabs, the short answer and the main figure sit in the top half, so
+ * the list or chart starts on the first screen. Phone only. */
+.ct-phone {
+  --gap-block: 24px;
+
+  /* The head: subtitle, words, tabs, answer, "Updated", figure. */
+  & .mscroll { padding-top: 6px }
+  & .mny .cu-pagetabs, & .cu-pagetabs { gap: 18px }
+  & .cu-card { gap: 12px }
+  & .stk-head { gap: 14px }
+  & .stk-list { gap: 12px }
+  & .stk-todo > li { padding-block: 14px }
+  & .cu-fresh { margin-top: -2px }
+  & .crw { gap: 16px }
+
+  /* Figures: the first one big, the others one short row each. One column no
+     wider than the page: it took the longest line's width, which cut long
+     words off and pushed the amounts off the right edge. */
+  & .cu-bigs__in { grid-template-columns: minmax(0, 1fr); gap: 10px }
+  & .cu-bigs__in > .cu-big:not(:first-child) { padding-top: 9px; row-gap: 0 }
+  & .cu-big__vs { line-height: 1.35 }
+
+  /* Statuses: all of them in view. The one line that scrolled sideways hid
+     the last ones (owner, 2026-12-22: every page ready for the phone). */
+  & .cu-statuses { flex-wrap: wrap; min-width: 0; max-width: 100%; overflow: visible }
+  & .cu-statuses > * { flex: 0 1 auto; min-width: 0; white-space: normal }
+  & :is(a, button).cu-status { position: relative }
+  & :is(a, button).cu-status::after { content: ""; position: absolute; inset: -8px 0 }
+
+  /* Small text buttons: a full finger's height. */
+  & .askmini { min-height: 44px; margin-block: -8px }
+  & .ct-note__more > summary, & .cu-fold > summary { min-height: 44px }
+  & .cu-fold > summary { display: flex; align-items: center; gap: .3em; padding-block: 0 }
+
+  /* Figures in a row start level when one label takes two lines. */
+  & :is(.mstrip, .strip) > div { align-content: start }
+
+  /* With the dates in the top bar, the back arrow says enough. */
+  & .mtop:has(.mdatebar) .mback__lb { display: none }
+
+  /* Menu items: the date and the button on one line. Its store and dates are
+     in the pickers, so the line under the title does not say them again. */
+  & .mscroll:has([data-perf-ready="/m/menu/items"]) {
+    & .pagehead .sub { display: none }
+    & .phactions { flex-wrap: nowrap; width: 100%; justify-content: space-between }
+    & .pagehead { margin-bottom: 0 }
+    & .dr { flex: 0 1 auto; min-width: 0 }
+    & .dr__main { gap: 5px; padding-inline: 7px }
+    & .phactions > .btn { flex: none; min-height: 44px; padding-inline: 15px }
+  }
+  /* New menu item: "Items" in the row under the title is the same way back. */
+  & .mscroll:has([data-perf-ready="/m/menu/items/new"]) .phactions { display: none }
+  & .mi-need--start > .btn { grid-column: 1 / 3; padding-inline: 14px }
+  & .mi-need--start > .btn--primary { grid-column: 3 }
+
+  /* Edit a recipe: the top bar already holds the store and the dates, and
+     the form matters more than the photo. */
+  & .mscroll:has([data-perf-ready="/m/recipes/[id]/edit"]) .pagehead :is(.sub, .phactions) { display: none }
+  & .mi-hero { flex-direction: row; align-items: center; gap: 14px }
+  & .mi-hero .mi-photo--full { width: 130px }
+
+  /* Checks report: three short counts on one line. */
+  & .ck-rep .cu-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
+  & .ck-rep .cu-tile__value { font-size: 28px }
+}

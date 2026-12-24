@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limit"
 import { isProductPhotoContentType, putCheckPhoto, putCheckPhotoThumb } from "@/lib/blob"
@@ -6,6 +6,9 @@ import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { crewFromPass, markDecision } from "@/lib/checks/marks"
 import { dayToDb } from "@/lib/checks/time"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
+import { newMessageId } from "@/lib/checks/message-types"
+import { saveCheckMessage } from "@/lib/checks/messages"
+import { logger } from "@/lib/logger"
 import { looksLikeImage, MAX_PHOTO_BYTES, MAX_THUMB_BYTES } from "@/lib/checks/photo"
 import { readStepMarkId, stepMarkId, tickSteps } from "@/lib/checks/help"
 
@@ -80,8 +83,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const latest = await prisma.checkMark.findFirst({
     where: { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), itemId: item.id, store: { accountId: store.accountId } },
     orderBy: [{ at: "desc" }, { id: "desc" }],
-    select: { id: true, done: true, note: true, crewName: true, photoKey: true },
+    select: { id: true, done: true, note: true, crewName: true, crewMemberId: true, photoKey: true },
   })
+  // The same tick again: saved, but the answer never reached the phone.
+  if (note && latest?.done && latest.note === note && latest.crewMemberId === crew.id && !(hasFile && !latest.photoKey)) {
+    return NextResponse.json({ ok: true, view })
+  }
   const seenRaw = form.get("seen")
   const seen = typeof seenRaw === "string" && seenRaw ? seenRaw : null
   const decision = markDecision(latest, { done, note, photo: hasFile, seen })
@@ -143,6 +150,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       photoSize: photo?.size ?? null,
     },
   })
+  // "Done, but something is wrong" is something said to the owner, so it goes
+  // into the check's conversation too, on its task. Practice says nothing.
+  if (note && !active.practice) {
+    try {
+      const said = await saveCheckMessage({
+        id: newMessageId(),
+        store,
+        kind: active.kind,
+        day: active.day,
+        from: { owner: false, crewMemberId: crew.id, name: crew.name },
+        text: note,
+        item: { id: item.id, en: item.en, es: item.es },
+      })
+      after(said.translate)
+    } catch (err) {
+      // The tick and its note are saved; only the copy in the conversation is not.
+      logger.error("[checks.mark] note not added to the conversation", err)
+    }
+  }
   await bumpChecksGen()
 
   // The form after this tick, with its version, so this phone's next refresh

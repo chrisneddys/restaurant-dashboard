@@ -35,7 +35,8 @@ const line = (iso: string, price: number, extra: Record<string, unknown> = {}) =
   unitSizeUom: "LB",
   unitPrice: price,
   extendedPrice: price,
-  invoice: { invoiceDate: day(iso) },
+  lineNumber: 1,
+  invoice: { invoiceDate: day(iso), vendorName: "Sysco", status: "MATCHED", reviewReasons: null },
   ...extra,
 })
 

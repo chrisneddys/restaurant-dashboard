@@ -3,6 +3,10 @@ import { redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { getOrdersSectionPromises } from "@/lib/counter/adapters/orders"
+import { NarrowedOrdersClient } from "@/app/dashboard/(counter)/orders/narrowed-orders-client"
+import { getNarrowedOrdersSectionPromises } from "@/lib/counter/adapters/narrowed-orders"
+import { getOverviewStores } from "@/lib/counter/adapters/overview"
+import { isoDay } from "@/lib/counter/date-range"
 import { CounterPhoneOrdersClient } from "./counter-phone-orders-client"
 import { counterToday } from "@/lib/counter/today"
 
@@ -59,6 +63,24 @@ export default async function MobileOrdersPage({
   // which calendar day "today" is.
   const today = counterToday()
   const counterParams = readCounterParams(params, today)
+
+  // Narrowed to an hour, an item or the discounted orders: one read of that day
+  // answers the whole page, so the list, comparison and hourly loads are not made.
+  if (counterParams.narrow) {
+    const narrowed = getNarrowedOrdersSectionPromises({
+      accountId: session.user.accountId,
+      storeId: counterParams.storeId,
+      day: isoDay(counterParams.range.start),
+      narrow: counterParams.narrow,
+      channels: counterParams.channels,
+    })
+    return (
+      <>
+        <NarrowedOrdersClient params={params.toString()} stores={await getOverviewStores()} today={today} sections={narrowed} />
+        <span hidden data-perf-ready="/m/orders" />
+      </>
+    )
+  }
 
   // NOT AWAITED — one promise per section, each unwrapped inside its own
   // Suspense boundary by `Section`. See the desk page's note.

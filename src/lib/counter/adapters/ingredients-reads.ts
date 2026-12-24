@@ -128,7 +128,7 @@ export async function loadIngredientsMain(input: {
                i."invoiceDate" AS d, li."unitPrice" AS px, li.unit AS u,
                li."extendedPrice" AS ep
         FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-        WHERE i."accountId" = ${accountId} AND li."canonicalIngredientId" IS NOT NULL
+        WHERE i."accountId" = ${accountId} AND i.status <> 'REJECTED' AND li."canonicalIngredientId" IS NOT NULL
           AND li."unitPrice" > 0
       ), newest AS (
         SELECT DISTINCT ON (cid) cid, px, u FROM l ORDER BY cid, d DESC
@@ -180,7 +180,7 @@ export async function loadIngredientsMain(input: {
       JOIN "Invoice" i ON i.id = li."invoiceId"
       LEFT JOIN "Store" s ON s.id = i."storeId"
       LEFT JOIN "CanonicalIngredient" ci ON ci.id = li."canonicalIngredientId"
-      WHERE i."accountId" = ${accountId}
+      WHERE i."accountId" = ${accountId} AND i.status <> 'REJECTED'
         AND i."invoiceDate" > ${day}::date - ${PLAIN_WEEKS * 7}::int AND i."invoiceDate" <= ${day}::date
         AND (${storeId === null}::boolean OR i."storeId" = ANY(${storeIds}))
       GROUP BY 1, 2, 3, 4, 5`,
@@ -203,14 +203,15 @@ export async function loadIngredientsMain(input: {
              -- newest is the one whose wording the alias should learn.
              (ARRAY_AGG(li.id ORDER BY i."invoiceDate" DESC NULLS LAST))[1] AS sample
       FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
-      WHERE i."accountId" = ${accountId} AND li."canonicalIngredientId" IS NULL
+      WHERE i."accountId" = ${accountId} AND i.status <> 'REJECTED' AND li."canonicalIngredientId" IS NULL
       GROUP BY 1, 2, 3 ORDER BY 5 DESC`,
     prisma.$queryRaw<
       Array<{ id: string; name: string; category: string | null; spend: number }>
     >`
-      SELECT ci.id, ci.name, ci.category, COALESCE(SUM(li."extendedPrice"), 0)::float AS spend
+      SELECT ci.id, ci.name, ci.category, COALESCE(SUM(li."extendedPrice") FILTER (WHERE i.status <> 'REJECTED'), 0)::float AS spend
       FROM "CanonicalIngredient" ci
       LEFT JOIN "InvoiceLineItem" li ON li."canonicalIngredientId" = ci.id
+      LEFT JOIN "Invoice" i ON i.id = li."invoiceId"
       WHERE ci."accountId" = ${accountId}
         AND NOT EXISTS (
           SELECT 1 FROM "RecipeIngredient" ri WHERE ri."canonicalIngredientId" = ci.id
@@ -223,7 +224,7 @@ export async function loadIngredientsMain(input: {
              COUNT(DISTINCT ci.id)::int AS items,
              COUNT(DISTINCT ci.id) FILTER (WHERE ci."costPerRecipeUnit" IS NOT NULL)::int AS costed,
              COALESCE(SUM(li."extendedPrice") FILTER (
-               WHERE i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate}
+               WHERE i."invoiceDate" >= ${startDate} AND i."invoiceDate" <= ${endDate} AND i.status <> 'REJECTED'
              ), 0)::float AS spend30
       FROM "CanonicalIngredient" ci
       LEFT JOIN "InvoiceLineItem" li ON li."canonicalIngredientId" = ci.id

@@ -37,6 +37,7 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   "/dashboard/labor": "/m/labor",
   "/dashboard/menu": "/m/menu",
   "/dashboard/menu/catalog": "/m/menu/catalog",
+  "/dashboard/menu/add-ons": "/m/menu/add-ons",
   // Menu items and the new-item start, the desk clients in the phone shell.
   "/dashboard/menu/items": "/m/menu/items",
   "/dashboard/menu/items/new": "/m/menu/items/new",
@@ -125,6 +126,7 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   // the phone (stacked cards, a full-screen check), inside the phone shell.
   "/dashboard/checks": "/m/checks",
   "/dashboard/checks/history": "/m/checks/history",
+  "/dashboard/checks/task": "/m/checks/task",
   "/dashboard/checks/report": "/m/checks/report",
   "/dashboard/checks/checklists": "/m/checks/checklists",
   "/dashboard/checks/crew": "/m/checks/crew",

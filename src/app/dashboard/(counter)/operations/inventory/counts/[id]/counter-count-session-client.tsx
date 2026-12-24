@@ -1,14 +1,9 @@
 "use client"
 
 import {
-  Kv,
   Note,
   PageHead,
-  Queue,
-  Section,
-  Strip,
   Table,
-  useCounterTransition,
   usePageChrome,
   type Column,
   type Row,
@@ -18,30 +13,12 @@ import type {
   CountSessionEntry,
   CountSessionSections,
 } from "@/lib/counter/adapters/stock-counts"
+import { CountSessionBody } from "./count-session-body"
 import { useCountEntry } from "@/lib/counter/use-count-entry"
-import { MoveCountButton } from "@/components/counter/move-count-button"
-import { ButtonRow } from "@/components/counter/ui"
-
-/**
- * One count session — `P.countsession`.
- *
- * No `DateControl`: a count happened at a time, and a range cannot narrow one.
- * The `Variance` section is the list page's own, unchanged — the reason a
- * variance cannot be stated is a property of the account rather than of this
- * session, and telling it differently in two places would be two explanations
- * of one absence.
- */
-const LINE_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
-  { key: "native", label: "Entered as", numeric: true },
-  { key: "qty", label: "In recipe units", numeric: true },
-  { key: "cost", label: "Unit cost", numeric: true },
-  { key: "value", label: "Value", numeric: true },
-]
 
 
 const ENTRY_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
+  { key: "ingredient", label: "Item" },
   { key: "category", label: "Where" },
   // STILL no "Expected" column — but no longer for the reason this comment
   // used to give. The 180-second measurement was of the PER-INGREDIENT walk;
@@ -115,7 +92,7 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
   const rows: Row[] = entry.rows.map((r) => ({
     key: r.ingredientId,
     cells: {
-      ingredient: r.name,
+      ingredient: r.billName ? { v: r.name, sub: r.billName } : r.name,
       category: r.category,
       counted: (
         <label className="search">
@@ -124,8 +101,8 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
             inputMode="decimal"
             disabled={!entry.open || finishing}
             value={values[r.ingredientId] ?? ""}
-            aria-label={`${r.name} entered, in ${r.unit}`}
-            placeholder={r.unit}
+            aria-label={`${r.name} entered, in ${r.unitWord}`}
+            placeholder={r.unitWord}
             onChange={(e) => setValue(r.ingredientId, e.target.value)}
             onBlur={() => commit(r)}
           />
@@ -157,8 +134,8 @@ function CountEntry({ entry }: { entry: CountSessionEntry }) {
 }
 
 const ASK_SUGGESTIONS = [
-  "What was entered in this session?",
-  "Why does this inventory have no variance?",
+  "What was entered in this inventory?",
+  "Why is there no short or over for this inventory?",
 ]
 
 export function CounterCountSessionClient({
@@ -173,85 +150,11 @@ export function CounterCountSessionClient({
 }) {
   usePageChrome({ leaf: title, askSuggestions: ASK_SUGGESTIONS })
 
-  const { pending } = useCounterTransition()
-
   return (
     <>
-      <PageHead title={title} sub="Inventory" />
+      <PageHead title={title} />
 
-      <Section bare title="The figures" data={sections.head} pending={pending}>
-        {(h) => (
-          <>
-            <Note lede>
-              {h.sub}
-            </Note>
-            <Strip cells={h.cells} />
-            {canMove && h.move ? (
-              <ButtonRow>
-                <MoveCountButton countId={h.move.countId} storeId={h.move.storeId} weekLabel={h.move.weekLabel} />
-              </ButtonRow>
-            ) : null}
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="What was entered"
-        meta={(l) => l.meta}
-        data={sections.lines}
-        pending={pending}
-        pad={false}
-        askAbout="what was entered in this session"
-      >
-        {(l) => (
-          <>
-            <Table columns={LINE_COLUMNS} rows={l.rows} />
-            {/* No `.sec__body` — `P.countsession`'s Lines section is a table
-                and nothing else, and the counted-stock total this used to
-                repeat here is the strip's second cell. */}
-            <Note flush>
-              {l.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      {/* `P.countsession`'s "What it taught the model" — same shape, a
-          paragraph and a `.kv`, and the same subject: this one lists what a
-          calibration would need instead of what it learned. */}
-      <Section title="Variance" meta={(v) => v.meta} data={sections.variance} pending={pending}>
-        {(v) => (
-          <>
-            <p className="ans__lead" style={{ margin: "0 0 14px" }}>
-              {v.lead}
-            </p>
-            <Kv rows={v.rows} />
-            <Note>
-              {v.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      {/* `P.countsession`'s "What to do". Its own item is a variance pattern
-          across counts, which needs an expected quantity; ours is about the
-          session itself. See `CountSessionWork`. */}
-      <Section title="What to do" meta={(w) => w.meta} data={sections.work} pending={pending}>
-        {(w) => <Queue items={w.items} />}
-      </Section>
-
-      {/* The clipboard. `P.countsession` has no such section — it draws a
-          count that has already happened — and the manifest carries the
-          allowance arguing why this one does. See `CountEntry`. */}
-      <Section
-        title="Entering the inventory"
-        meta={(e) => e.meta}
-        data={sections.entry}
-        pending={pending}
-        pad={false}
-      >
-        {(e) => <CountEntry entry={e} />}
-      </Section>
+      <CountSessionBody sections={sections} canMove={canMove} entry={(e) => <CountEntry entry={e} />} />
     </>
   )
 }

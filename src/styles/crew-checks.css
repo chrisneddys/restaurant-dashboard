@@ -1,9 +1,11 @@
 /* src/styles/crew-checks.css
  *
- * The crew check page at /checks/<code>, in the restaurant's own brand
- * rather than the dashboard's Counter look: crew reach it from a poster or a
- * texted link, so it should look like Chris N Eddy's. The colours are the
- * site's (chrisneddys-site DESIGN.md): counter red, marquee yellow, butcher
+ * Two looks. The check itself at /checks/<code> (.crwpg, second half of this
+ * file) wears the dashboard's warm paper. The how-to guide and the inventory
+ * count beside it (.ckb, first half) wear the restaurant's own brand: crew
+ * reach them from a texted link, so they look like Chris N Eddy's.
+ *
+ * Those brand colours are the site's (chrisneddys-site DESIGN.md): counter red, marquee yellow, butcher
  * paper, griddle ink, ticket green. They are re-pointed here onto the same
  * aliases counter-checks.css reads, so the crew rules there keep working and
  * only the palette, type and corners change. Light only, like the poster.
@@ -39,14 +41,10 @@
 .ckb .ckc__col > .ckc__btn { width: auto }
 .ckb h1, .ckb h2 { font-weight: 400; letter-spacing: .01em; line-height: 1 }
 /* Square corners, like the site. */
-.ckb .ckc__btn, .ckb .ckc__row, .ckb .ckc__row .ck, .ckb .ckc__hero, .ckb .ckc__pad button, .ckb .ckc__dots i,
-.ckb .ckc__photo, .ckb .ckc__sheet > div, .ckb .ckc__receipt, .ckb .ckc__chips button, .ckb .ckc__big,
-.ckb .ckc__bar, .ckb .ckc__lang, .ckb .ckc__lang button, .ckb .ckc__sheet textarea { border-radius: 0 }
+.ckb .ckc__btn, .ckb .ckc__pad button, .ckb .ckc__dots i, .ckb .ckc__sheet > div, .ckb .ckc__lang, .ckb .ckc__lang button { border-radius: 0 }
 .ckb .ckc__btn { color: var(--ink); font-family: var(--display); font-weight: 400; letter-spacing: .04em; font-size: 17px }
 .ckb .ckc__btn[disabled] { background: var(--sunk); color: var(--ink-2); font-family: var(--sans); font-weight: 700; letter-spacing: 0; font-size: 15px }
 .ckb .ckc__btn--ghost { background: var(--surface); border-color: var(--line-strong) }
-.ckb .ckc__row.done .ck { color: var(--surface) }
-.ckb .ckc__big { color: var(--surface) }
 
 /* The red band: logo and store name, on every screen. */
 .ckb__band { background: var(--brand-red); color: var(--brand-cream); display: grid; justify-items: center; gap: 4px;
@@ -57,138 +55,9 @@
 .ckb__band .ckc__lang button { color: var(--brand-cream); min-height: 32px; padding: 5px 8px; font-size: 11px }
 .ckb__band .ckc__lang button[aria-pressed="true"] { background: var(--brand-cream); color: var(--ink) }
 
-/* Home: one card per check. */
-.ckb__card { display: grid; gap: 6px; padding: 16px; background: var(--surface); border: 1.5px solid var(--line-strong);
-  text-align: left; font: inherit; color: var(--ink); width: auto; cursor: pointer }
-.ckb__card[data-live="true"] { border: 2px solid var(--ink) }
-.ckb__card:disabled { cursor: default; background: var(--chrome); border-color: var(--line) }
-.ckb__card h2 { font-size: 24px }
-.ckb__card .ckb__line { font-size: 15px; font-weight: 700 }
-.ckb__tone-good { color: var(--good) }
-.ckb__tone-bad { color: var(--bad) }
-.ckb__tone-dim { color: var(--ink-2) }
-
-/* Checklist: who else is on it, the countdown, folding sections, photo tasks. */
-.ckb__who { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2) }
-.ckb__who i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none }
+/* The inventory count's "everything is in" line. */
 .ckb__alldone { background: var(--good-wash); border: 1px solid var(--good); color: var(--good); padding: 14px 16px; font-weight: 700 }
-.ckb .ckc__row.cam .ck { border-radius: 0; border-color: var(--accent-hi); background: var(--accent-wash); color: var(--warn) }
-.ckb__need { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--warn); font-weight: 600; margin-top: 2px }
-.ckb__stamp { display: block; font-family: var(--mono); font-size: 11px; color: var(--good); margin-top: 2px }
-.ckb__thumb { width: 44px; height: 44px; object-fit: cover; background: var(--sunk); flex: none }
-.ckb .ckc__row.has-thumb { grid-template-columns: 34px 1fr 44px }
-.ckb__preview { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--ink) }
-/* The live camera shows the whole frame the shutter will keep, not a crop. */
-.ckb__preview--live { object-fit: contain }
-.ckb__toast { position: fixed; left: 16px; right: 16px; bottom: max(96px, calc(env(safe-area-inset-bottom, 0px) + 96px)); z-index: 30;
-  background: var(--ink); color: var(--surface); padding: 12px 14px; font-size: 14px; font-weight: 600; max-width: 448px; margin: 0 auto }
 .ckb__alldone--warn { background: var(--warn-wash); border-color: var(--accent-hi); color: var(--warn) }
-
-/* Practice mode: the owner has paused this store's checks to train crew. */
-.ckb__practice { display: grid; gap: 4px; padding: 12px 14px; background: var(--accent-wash);
-  border: 1.5px dashed var(--accent-hi); border-left: 6px solid var(--accent) }
-.ckb__practice b { font-family: var(--display); font-weight: 400; font-size: 17px; letter-spacing: .04em; text-transform: uppercase; line-height: 1.1 }
-.ckb__practice span { font-size: 14px; line-height: 1.45; color: var(--ink-2) }
-
-/* Small text roles the page used to set inline, one size each. */
-.ckb__date { margin-block: 4px 0; font-size: 14px }
-.ckb__help { font-size: 13.5px; line-height: 1.5; margin-top: auto }
-.ckb__progress { font-size: 13.5px }
-.ckb__back { width: auto; justify-self: start; min-height: 44px; font-family: var(--sans); font-size: 14px; font-weight: 600; letter-spacing: 0 }
-.ckb .ckc__btn.ckb__back { font-family: var(--sans); font-size: 14px; font-weight: 600; letter-spacing: 0 }
-
-/* The sticky header's last 15 minutes, in yellow. */
-.ckb .ckc__head.ckb__head--soon { background: var(--accent-wash); border-bottom: 3px solid var(--accent) }
-.ckb__soon { background: var(--accent); color: var(--ink); padding: 8px 10px; font-size: 14px; font-weight: 700; line-height: 1.3 }
-/* The list's top bar: one line (name, progress, time left, menu) so the tasks
-   get the screen. The red band above it scrolls away; this stays. */
-.ckb .ckc__head.ckb__head { margin-top: 0; padding: 0; gap: 0; top: 0; padding-top: env(safe-area-inset-top, 0px) }
-.ckb__bar { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 6px 6px 16px }
-.ckb__barname { font-family: var(--display); font-weight: 400; font-size: 19px; line-height: 1; flex: none }
-.ckb__prog { flex: 1; min-width: 0; display: grid; gap: 4px }
-.ckb__prog > i { display: block; height: 6px; background: var(--line); overflow: hidden }
-.ckb__prog > i > s { display: block; height: 100%; background: var(--good); text-decoration: none; transition: width .3s }
-.ckb__prog > span { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); white-space: nowrap }
-.ckb__menubtn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1.5px solid var(--line-strong); background: var(--surface);
-  color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; touch-action: manipulation }
-.ckb__menubtn span { transition: transform .15s }
-.ckb__menubtn[aria-expanded="true"] { background: var(--sunk) }
-.ckb__menubtn[aria-expanded="true"] span { transform: rotate(180deg) }
-.ckb .ckc__head .ckb__soon { margin: 0 16px 8px }
-/* The bar's dropdown: opens over the list, never pushes it down. */
-.ckb__menu { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; display: grid; padding: 4px 16px 12px; background: var(--surface);
-  border-bottom: 1px solid var(--line-strong); box-shadow: 0 18px 28px -16px var(--scrim); max-height: calc(100dvh - 140px); overflow-y: auto }
-.ckb__menurow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); font-size: 14.5px }
-.ckb__menu .ckb__who { padding: 10px 0; border-bottom: 1px solid var(--line) }
-.ckb__menulabel { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); padding: 12px 0 2px }
-.ckb__jump { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 0; border: 0;
-  border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer }
-.ckb__jump:last-child { border-bottom: 0 }
-.ckb__jump .ck-mono { font-weight: 500; color: var(--ink-2); white-space: nowrap }
-.ckb__jump.done, .ckb__jump.done .ck-mono { color: var(--good) }
-.ckb__sec { scroll-margin-top: 72px }
-@media (prefers-reduced-motion: reduce) { .ckb__prog > i > s, .ckb__menubtn span { transition: none } }
-/* Ticks kept on the phone while there is no signal. */
-.ckb__queued { background: var(--ink); color: var(--surface); padding: 10px 14px; font-size: 14px; font-weight: 600 }
-/* A section folds once it is done; tap the bar to open it again. */
-.ckb__sec { display: grid; gap: 8px }
-.ckb__sechead { display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; gap: 10px; min-height: 52px;
-  padding: 8px 12px; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer }
-.ckb__sechead b { font-family: var(--display); font-weight: 400; font-size: 18px; letter-spacing: .02em }
-.ckb__sechead.done { background: var(--good-wash); border-color: var(--good) }
-.ckb__sechead.done .ck-mono { color: var(--good) }
-.ckb__caret { font-size: 22px; line-height: 1; color: var(--ink-2); transition: transform .15s; justify-self: end }
-.ckb__sechead[aria-expanded="true"] .ckb__caret { transform: rotate(90deg) }
-@media (prefers-reduced-motion: reduce) { .ckb__caret { transition: none } }
-/* One row per task: the big tap target ticks it, ⋯ holds the note and the photo. */
-.ckb__task { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: 6px; align-items: stretch }
-.ckb__task > .ckc__row:only-child { grid-column: 1 / -1 }
-.ckb__more { border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; min-height: 60px }
-.ckb__more:active { background: var(--chrome) }
-/* How-to: a cream button between the task and ⋯, and the sheet it opens. The
-   owner's reference photos carry a yellow tag and a cream frame, so nobody
-   mistakes them for the proof photos crew take with the camera. */
-.ckb__task.has-help { grid-template-columns: minmax(0, 1fr) 52px 52px }
-.ckb__task.has-help.is-done { grid-template-columns: minmax(0, 1fr) 52px }
-.ckb__how { display: grid; place-items: center; align-content: center; gap: 3px; border: 1.5px solid var(--accent-hi); background: var(--accent-wash);
-  color: var(--ink); cursor: pointer; min-height: 60px; padding: 4px 0 }
-.ckb__how small { font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase }
-.ckb__how:active { background: var(--chrome) }
-/* The how-to is a ui-sdk Drawer: it owns translate and the backdrop's opacity,
-   this owns size, surface and colour. */
-/* Solid ink: the drawer sets its opacity from how far the sheet is open. */
-.ckb__howdim { position: fixed; inset: 0; background: var(--ink) }
-.ckb__howsheet { box-sizing: border-box; width: 100%; max-width: 480px; margin-inline: auto; max-height: 92dvh;
-  display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border-top: 4px solid var(--accent);
-  padding: 0 16px max(16px, env(safe-area-inset-bottom, 0px)); outline: none }
-/* Covers the gap under the sheet when it is pulled up past its edge. */
-.ckb__howsheet::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100dvh; background: var(--surface) }
-.ckb__grip { align-self: center; flex: none; width: 64px; height: 22px; display: grid; align-items: center }
-.ckb__grip::before { content: ""; display: block; width: 44px; height: 5px; margin: 0 auto; background: var(--line-strong) }
-.ckb__howbody { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding-bottom: 10px }
-.ckb__howsheet h2 { margin: 0; font-size: 21px; line-height: 1.1 }
-.ckb__howacts { flex: none; display: grid; gap: 10px }
-.ckb__ref { position: relative; margin: 0; border: 3px solid var(--accent-wash); outline: 1.5px solid var(--accent-hi); background: var(--chrome) }
-.ckb__refview { scrollbar-width: none }
-.ckb__refrow { display: flex }
-.ckb__refslide { flex: 0 0 100% }
-.ckb__ref img { display: block; width: 100%; height: min(52dvh, 75vw); object-fit: contain }
-.ckb__reftag { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: var(--ink);
-  font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; padding: 4px 7px }
-.ckb__refn { position: absolute; right: 0; top: 0; background: var(--ink); color: var(--surface); font-family: var(--mono); font-size: 11px; padding: 4px 7px }
-.ckb__refnav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border: 0; background: var(--surface); color: var(--ink);
-  font-size: 24px; font-weight: 800; cursor: pointer; opacity: .95 }
-.ckb__refnav.l { left: 0 }
-.ckb__refnav.r { right: 0 }
-.ckb__refnav[data-disabled] { display: none }
-.ckb__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: step }
-.ckb__steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; font-size: 16px; line-height: 1.4; counter-increment: step }
-.ckb__steps li::before { content: counter(step); width: 24px; height: 24px; display: grid; place-items: center; background: var(--ink); color: var(--surface);
-  font-family: var(--mono); font-size: 12px; font-weight: 600 }
-.ckb__steps.one li { grid-template-columns: 1fr }
-.ckb__steps.one li::before { display: none }
-.ckb .ckc__row.is-redo { border-color: var(--bad); background: var(--bad-wash) }
-.ckb__redo { color: var(--bad) !important; font-weight: 700 !important }
 
 /* How-to guide at /checks/<code>/how: texted to new crew, saved as a PDF from the print sheet. */
 .ckb__how section { display: grid; gap: 8px }
@@ -207,35 +76,330 @@
   .ckb, .ckb .ckc__col { min-height: 0 }
   .ckb__band { print-color-adjust: exact; -webkit-print-color-adjust: exact }
 }
-/* The ⋯ menu, photo, done and note sheets share the how-to drawer's shell. */
-.ckb__sheetbody { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px }
-.ckb__sheetbody textarea { width: 100%; min-height: 84px; border: 1px solid var(--line-strong); padding: 10px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink) }
+/* phone polish 2026-12-22 */
+.ckb__band .ckc__lang button { min-height: 40px; min-width: 40px; }
+/* A short phone (iPhone SE in Safari): the whole PIN pad fits, "Forgot?" and 0 included. */
+@media (max-height: 660px) {
+  .ckb .ckc__col:has(> .ckc__pad) { gap: 8px; padding-bottom: 10px }
+  .ckb .ckc__pad { gap: 8px }
+  .ckb .ckc__pad button { height: 50px }
+  .ckb .ckc__dots i { height: 46px }
+}
 
-/* "Forgot my PIN?": phone number in, PIN goes to the crew member's own email. */
-.ckb__forgot { display: grid; gap: 12px; text-align: center; margin-top: 8px }
-.ckb__forgot p { margin: 0; font-size: 14px; line-height: 1.4 }
-.ckb__phone { display: grid; gap: 6px; text-align: left }
-.ckb__phone span { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) }
-.ckb__phone input { font: inherit; font-size: 20px; font-variant-numeric: tabular-nums; min-height: 56px; padding: 0 14px;
-  background: var(--surface); color: var(--ink); border: 1.5px solid var(--line-strong); border-radius: 0 }
-.ckb__phone input:focus-visible { outline: none; border: 2px solid var(--ink) }
-.ckb__phone input[aria-invalid="true"] { border-color: var(--bad) }
-.ckb__forgot .ckc__btn { width: 100% }
+/* ═══ The check itself ═══════════════════════════════════════════════════
+   Warm paper, like the dashboard. Crew tap with wet or gloved hands: rows are
+   at least 60px, keys 76, everything else 44. Nothing here is wider than the
+   screen from 320px up; long words wrap, and tabs go to a second line.
 
-/* A task with tickable steps (the opening list inside "Set up kitchen"): the
-   count and a bar on the task, then the steps under it, grouped by station. */
-.ckb__steps-line { display: block; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--warn); margin-top: 4px }
-.ckb__steps-bar { display: flex; gap: 3px; margin-top: 6px }
-.ckb__steps-bar i { flex: 1; height: 6px; background: var(--line) }
-.ckb__steps-bar i.on { background: var(--good) }
-.ckb__steps-open { display: inline-block; margin-top: 8px; padding: 9px 14px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 14px }
-.ckb__steps { display: grid; gap: 6px; padding: 10px; background: var(--accent-wash); border: 1.5px solid var(--accent-hi) }
-.ckb__steps > p { margin: 0; font-size: 13px }
-.ckb__stephead { display: block; padding: 8px 2px 0; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) }
-.ckb__step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: center; min-height: 52px; padding: 8px 12px;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: pointer }
-.ckb__step .ck { width: 26px; height: 26px; border: 2px solid var(--line-strong); display: grid; place-items: center; font-weight: 800; color: var(--surface) }
-.ckb__step.done { background: var(--good-wash); border-color: var(--good) }
-.ckb__step.done .ck { background: var(--good); border-color: var(--good) }
-.ckb__step:active { background: var(--chrome) }
-.ckb__temp { display: inline-block; margin-left: 4px; padding: 0 6px; background: var(--accent); font-family: var(--mono); font-size: 13px; font-weight: 600 }
+   Motion moves only transform and opacity (the rings slide their length).
+   The spring is for panels and presses; anything showing data uses the quiet
+   curve. Every duration is a --ct-dur-* token, so reduced motion turns it all
+   off in one place. */
+.ct-root.crwpg {
+  /* Not a container: that would pin the conversation and the bottom bar to this box instead of the screen. */
+  container-type: normal;
+  min-height: 100dvh; font-size: 16px; line-height: 1.4; background: var(--paper); color: var(--ink);
+  overflow-x: clip; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+}
+.crw__col { width: 100%; max-width: 480px; min-height: 100dvh; margin-inline: auto; display: flex; flex-direction: column; min-width: 0 }
+.crwpg *, .crw__sheet * { box-sizing: border-box; min-width: 0 }
+.crwpg :is(h1, h2, p, ul, ol, dl, dd), .crw__sheet :is(h2, p, ul, ol) { margin: 0; padding: 0 }
+.crwpg ul { list-style: none }
+.crwpg button, .crw__sheet button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation;
+  transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.crwpg button:active:not([disabled]), .crw__sheet button:active:not([disabled]) { transform: scale(.96); transition-duration: var(--ct-dur-tap) }
+.crwpg button[disabled], .crw__sheet button[disabled] { cursor: default }
+:is(.crwpg, .crw__sheet) :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+.crw__chat:focus-visible, .crw__sheet:focus-visible { outline: none }
+.crw__ic { flex: none; display: block }
+
+/* type */
+.crw__disp { font-family: var(--display); font-weight: 700; font-size: 33px; line-height: 1.04; letter-spacing: -.035em; overflow-wrap: anywhere; text-wrap: balance }
+.crw__mut { color: var(--ink-2) }
+.crw__lead { font-size: 17px }
+.crwpg small, .crw__sheet small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink-2) }
+.crw__date { margin-top: 14px !important }
+.crw__err { color: var(--bad); font-weight: 600; text-align: center; min-height: 24px }
+
+/* small pieces */
+.crw__pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 14px; font-size: 13px; font-weight: 600; background: var(--sunk); color: var(--ink-2) }
+.crw__pill::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+.crw__pill.good { background: var(--good-wash); color: var(--good) }
+.crw__pill.warn { background: var(--warn-wash); color: var(--warn) }
+.crw__pill.bad { background: var(--bad-wash); color: var(--bad) }
+.crw__badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--surface);
+  font-size: 13px; font-weight: 700; animation: crw-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+.crw__lang { flex: none; display: flex; border-radius: 22px; background: var(--sunk); padding: 3px }
+.crwpg .crw__lang button, .crw__sheet .crw__lang button { min-width: 44px; min-height: 44px; border-radius: 20px; font-size: 14px; font-weight: 600; color: var(--ink-2) }
+.crwpg .crw__lang [aria-pressed="true"], .crw__sheet .crw__lang [aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px var(--ct-raise) }
+.crw__ring { position: relative; flex: none; display: grid; place-items: center }
+.crw__ring > svg { position: absolute; inset: 0; transform: rotate(-90deg) }
+.crw__ring circle { fill: none; stroke: var(--line); stroke-width: 5 }
+.crw__ring circle.v { stroke: var(--good); stroke-linecap: round; transition: stroke-dashoffset var(--ct-dur-grow) var(--ct-ease) }
+.crw__ring b { font-size: 14px; font-weight: 700 }
+.crw__ring .crw__ic { color: var(--good) }
+.crw__of { font-weight: 500; color: var(--ink-2) }
+.crw__av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; background: var(--ink); color: var(--paper) }
+.crw__av.owner { background: var(--ct-ai); color: var(--ct-on-ai) }
+.crw__av.crew { background: var(--ct-store-1); color: var(--ct-on-store) }
+.crw__av.blank { background: none }
+.crw__avs { display: flex; align-items: center }
+.crw__avs .crw__av { box-shadow: 0 0 0 2px var(--paper) }
+.crw__avs .crw__av + .crw__av { margin-left: -6px }
+:is(.crwpg, .crw__sheet) .crw__btn { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 56px; padding: 6px 20px; border-radius: 28px;
+  font-weight: 700; font-size: 17px; line-height: 1.2; background: var(--ct-ai); color: var(--ct-on-ai) }
+:is(.crwpg, .crw__sheet) .crw__btn.q { background: none; border: 1px solid var(--line-strong); color: var(--ink); font-weight: 600 }
+:is(.crwpg, .crw__sheet) .crw__btn[disabled] { background: var(--sunk); color: var(--ink-2) }
+:is(.crwpg, .crw__sheet) .crw__field { width: 100%; min-height: 56px; border-radius: 18px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); padding: 14px 18px; font: inherit; font-size: 18px; resize: none }
+.crw__field[aria-invalid="true"] { border-color: var(--bad) }
+.crw__field::placeholder, .crw__cmp textarea::placeholder { color: var(--ink-3) }
+.crw__ban { display: flex; gap: 10px; align-items: center; padding: 11px 14px; border-radius: 18px; font-weight: 600; font-size: 14.5px; line-height: 1.35; background: var(--sunk);
+  animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+.crw__ban > span:last-child { overflow-wrap: anywhere }
+.crw__ban.warn { background: var(--warn-wash); color: var(--warn) }
+.crw__ban.good { background: var(--good-wash); color: var(--good) }
+
+/* the store page, the PIN, sent */
+.crw__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 66px; padding: max(14px, env(safe-area-inset-top, 0px)) 16px 4px }
+.crw__top img { height: 32px; width: auto }
+.crwpg .crw__back { min-height: 44px; min-width: 44px; padding-right: 10px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; margin-left: -4px }
+.crw__pad { flex: 1; padding: 0 16px max(24px, env(safe-area-inset-bottom, 0px)) }
+.crw__pad > .crw__ban { margin-top: 16px }
+.crw__pad > .crw__lead { margin-top: 22px; font-weight: 600 }
+.crw__checks { margin-top: 22px; display: grid }
+.crwpg .crw__check { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; padding: 18px 0; border-top: 1px solid var(--line) }
+.crw__check .c { flex: 1; display: grid; gap: 5px; justify-items: start }
+.crw__check .crw__disp { font-size: 27px }
+.crw__check .go { transform: scaleX(-1); color: var(--ink-2) }
+.crwpg .crw__check:active:not([disabled]) { transform: scale(.985) }
+.crw__newm { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-top: 4px }
+.crw__pin { text-align: center; padding-top: 16px }
+.crw__pin > .crw__mut { margin-top: 8px }
+.crw__dots { display: flex; gap: 16px; justify-content: center; margin: 24px 0 10px }
+.crw__dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); transition: background-color var(--ct-dur-quick) var(--ct-ease), border-color var(--ct-dur-quick) var(--ct-ease) }
+.crw__dots i.f { background: var(--ink); border-color: var(--ink); animation: crw-pop var(--ct-dur-rise) var(--ct-ease) }
+.crw__dots.ok i { background: var(--good); border-color: var(--good) }
+.crw__dots.err { animation: crw-shake var(--ct-dur-spring) var(--ct-ease) }
+.crw__keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 22px; justify-content: center; margin-top: 18px }
+.crwpg .crw__keys button { width: 76px; height: 76px; border-radius: 50%; background: var(--sunk); font-size: 29px; font-weight: 500; user-select: none; -webkit-user-select: none }
+.crwpg .crw__keys button:active { background: var(--ct-ai); color: var(--ct-on-ai) }
+.crwpg .crw__keys button.x { background: none; font-size: 15px; line-height: 1.2; font-weight: 600; width: calc(100% + 16px); margin-inline: -8px; border-radius: 20px }
+.crwpg .crw__keys button.x:active { background: var(--sunk); color: var(--ink) }
+/* A short phone (iPhone SE in Safari): the whole pad fits, "Forgot?" and 0 included. */
+@media (max-height: 700px) {
+  .crw__pin { padding-top: 0 }
+  .crw__dots { margin: 14px 0 4px }
+  .crw__keys { gap: 8px 26px; margin-top: 6px; grid-template-columns: repeat(3, 68px) }
+  .crwpg .crw__keys button { width: 68px; height: 68px }
+}
+.crw__forgot { display: flex; flex-direction: column; gap: 14px; padding-top: 16px }
+.crw__forgot label { display: grid; gap: 6px; font-weight: 600 }
+.crw__forgot .crw__lead { margin-top: 10px }
+.crw__sent { display: flex; flex-direction: column; gap: 10px }
+.crw__sent .mid { flex: 1; display: grid; align-content: center; justify-items: center; text-align: center; gap: 12px; padding-block: 24px }
+.crw__sent dl { width: 100%; margin-top: 10px; text-align: left }
+.crw__sent dl div { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 12px 0 }
+.crw__sent dt { flex: none; color: var(--ink-2) }
+.crw__sent dd { font-weight: 600; text-align: right; overflow-wrap: anywhere }
+.crw__out { text-align: center; font-size: 13.5px }
+.crw__cheer { position: relative; display: grid; place-items: center }
+.crw__cheer .crw__ring path { stroke-dasharray: 24; animation: crw-draw var(--ct-dur-spring) calc(var(--ct-dur-grow) * .9) var(--ct-ease) backwards }
+.crw__cheer > i { position: absolute; left: 50%; top: 50%; width: 0; height: 0 }
+.crw__cheer s { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ct-ai); opacity: 0;
+  animation: crw-burst var(--ct-dur-pulse) calc(var(--ct-dur-grow) * .9) var(--ct-ease) }
+.crw__cheer > i:nth-of-type(3n) s { background: var(--good) }
+.crw__cheer > i:nth-of-type(3n + 1) s { background: var(--accent) }
+
+/* the list: head */
+.crw__list { flex: 1; display: flex; flex-direction: column }
+.crw__lh { position: sticky; top: 0; z-index: 3; display: grid; gap: 10px; padding: max(14px, env(safe-area-inset-top, 0px)) 16px 8px; background: var(--paper) }
+.crw__lhrow { display: flex; align-items: center; gap: 12px }
+.crw__lhrow .grow { flex: 1 }
+.crw__pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px }
+.crw__pills [role="timer"] { white-space: nowrap }
+@media (max-width: 350px) { .crw__lhrow .crw__av:nth-child(3) { display: none } }
+.crwpg .crw__lhrow .crw__avs { min-height: 44px; min-width: 44px; justify-content: center }
+.crw__tabs { position: relative; display: flex; flex-wrap: wrap; padding: 4px; border-radius: 26px; background: var(--sunk) }
+.crwpg .crw__tabs button { position: relative; flex: 1 1 auto; max-width: 100%; min-height: 44px; padding: 4px 10px; border-radius: 22px; font-size: 15px; font-weight: 600; line-height: 1.2; color: var(--ink-2); overflow-wrap: anywhere }
+.crwpg .crw__tabs [aria-pressed="true"] { color: var(--ink) }
+.crw__tabs em { font-style: normal; font-weight: 500; margin-left: 2px }
+.crw__tabs em .crw__ic { display: inline-block; vertical-align: -2px; color: var(--good) }
+.crw__tabs .th { position: absolute; top: 0; left: 0; border-radius: 22px; background: var(--surface); box-shadow: 0 1px 3px var(--ct-raise);
+  transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+
+/* the list: tasks */
+.crw__body { flex: 1; padding: 0 16px calc(110px + env(safe-area-inset-bottom, 0px)) }
+.crw__body > .crw__ban { margin-bottom: 8px }
+.crw__list:not([data-under]) > .crw__body { animation: crw-from-left var(--ct-dur-rise) var(--ct-ease) }
+.crw__sec { animation: crw-from-right var(--ct-dur-rise) var(--ct-ease) }
+.crw__sec.back { animation-name: crw-from-left }
+.crw__shead { font-size: 15px; font-weight: 700; padding: 18px 0 4px !important }
+.crw__secdone { padding: 20px 0 !important; text-align: center }
+.crw__row { position: relative; border-bottom: 1px solid var(--line) }
+.crw__row > .r { display: flex; align-items: stretch }
+.crwpg .crw__row .m { flex: 1; display: flex; align-items: center; gap: 13px; min-height: 64px; padding: 10px 0; text-align: left }
+.crwpg .crw__row .m:active { transform: scale(.985) }
+.crw__row .tx { flex: 1; overflow-wrap: anywhere }
+.crw__row .h { font-size: 17px; font-weight: 600; line-height: 1.28 }
+.crw__row small { font-size: 14.5px; margin-top: 3px; line-height: 1.35 }
+.crw__row .s, .crw__steps .s { display: block; font-size: 13.5px; font-weight: 500; line-height: 1.35; color: var(--ink-2); margin-top: 2px }
+.crwpg :is(.crw__row, .crw__steps) .s.good { color: var(--good) }
+.crwpg .crw__row .s.warn { color: var(--warn); font-weight: 600 }
+.crwpg .crw__row .s.bad { color: var(--bad); font-weight: 600 }
+.crwpg .box { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; color: var(--ink-2); background: var(--surface) }
+.crwpg :is(.crw__row.dn > .r .box, .crw__steps .dn .box, .crw__ref.dn .box) { background: var(--good); border-color: var(--good); color: var(--surface) }
+.crwpg .crw__row.dn .h { color: var(--ink-2); font-weight: 500 }
+.crwpg .crw__row.dn.fl > .r .box { background: var(--warn); border-color: var(--warn) }
+.crw__row.popped > .r .box { animation: crw-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+.crw__row.popped > .r .box path { stroke-dasharray: 24; animation: crw-draw var(--ct-dur-rise) var(--ct-dur-tap) var(--ct-ease) backwards }
+.crwpg .crw__row .side { flex: none; width: 46px; display: grid; place-items: center; align-content: center; gap: 1px; font-size: 12.5px; font-weight: 600; color: var(--ink-2) }
+.crw__thumb { flex: none; margin-left: 10px; align-self: center; width: 46px; height: 46px; border-radius: 12px; object-fit: cover; animation: crw-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+/* The owner wrote about this task: it stands out until it is done. */
+.crw__row.nt { padding-bottom: 10px }
+.crw__row.nt:not(.dn) { background: var(--signal-wash); border: 0; border-radius: 20px; margin: 8px -8px; padding: 2px 8px 10px }
+.crwpg .crw__row.nt:not(.dn) > .r .box { border-color: var(--ink) }
+.crwpg .crw__note { display: flex; align-items: flex-end; gap: 8px; width: 100%; text-align: left; margin-top: 2px; min-height: 44px }
+.crw__note > span:last-child { background: var(--surface); border-radius: 18px 18px 18px 5px; padding: 9px 13px; font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere }
+.crw__row.dn .crw__note > span:last-child { color: var(--ink-2); font-size: 15px }
+.crw__pulse { position: absolute; inset: -2px -9px; border-radius: 20px; border: 3px solid var(--ct-ai); opacity: 0; pointer-events: none; animation: crw-pulse var(--ct-dur-pulse) var(--ct-ease) }
+.crw__row.nt:not(.dn) .crw__pulse { inset: -2px }
+.crw__steps { display: grid; gap: 4px; padding: 0 0 12px 49px; animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+.crw__steps > p { font-size: 13.5px }
+.crw__steps > b { padding-top: 8px; font-size: 14px }
+.crwpg .crw__steps button { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 4px 0; text-align: left; font-weight: 500; line-height: 1.35 }
+.crwpg .crw__steps .box { width: 28px; height: 28px; border-radius: 9px }
+.crw__steps .tx { flex: 1; overflow-wrap: anywhere }
+.crw__temp { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--ct-ai); color: var(--ct-on-ai) }
+
+/* the list: the bar at the thumb */
+.crw__foot { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; max-width: 480px; margin-inline: auto; padding: 30px 12px max(14px, env(safe-area-inset-bottom, 0px)); pointer-events: none;
+  background: linear-gradient(transparent, var(--paper) 45%) }
+.crw__foot > * { pointer-events: auto }
+.crw__bar { display: flex; gap: 8px; min-height: 66px; padding: 7px; border-radius: 33px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 24px -12px var(--scrim) }
+.crwpg .crw__bar .n { flex: 1; min-height: 52px; border-radius: 26px; background: var(--ct-ai); color: var(--ct-on-ai); font-weight: 700; font-size: 16.5px; line-height: 1.15; padding: 4px 14px }
+.crw__bar .n small { color: inherit; font-size: 13px; font-weight: 500; line-height: 1.25; margin-top: 1px }
+.crwpg .crw__bar .n[disabled] { background: var(--sunk); color: var(--ink-2) }
+.crw__bar .n.ready { animation: crw-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+.crwpg .crw__bar .ms { position: relative; flex: none; min-width: 66px; border-radius: 26px; display: grid; place-items: center; align-content: center; font-size: 12px; font-weight: 600 }
+.crw__bar .crw__badge { position: absolute; top: 0; right: 6px }
+.crwpg .crw__toast { display: block; width: 100%; min-height: 48px; margin-bottom: 8px; padding: 12px 16px; border-radius: 18px; background: var(--ink); color: var(--surface); font-weight: 600; font-size: 15px; text-align: left;
+  animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+
+/* the conversation */
+.crw__chat { position: fixed; z-index: 10; left: 0; right: 0; top: 0; height: 100dvh; background: var(--surface); overflow: clip }
+.crw__chatin { height: 100%; max-width: 480px; margin-inline: auto; display: flex; flex-direction: column; background: var(--surface); animation: crw-up var(--ct-dur-spring) var(--ct-ease-spring) }
+.crw__chh { flex: none; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; justify-items: center; gap: 2px 6px; padding: max(8px, env(safe-area-inset-top, 0px)) 10px 8px; border-bottom: 1px solid var(--line) }
+.crw__chh .crw__back { justify-self: start }
+.crw__chh .crw__lang { justify-self: end }
+.crw__chh .who { min-width: 28px }
+.crw__chh .crw__av { width: 38px; height: 38px; font-size: 15px; box-shadow: 0 0 0 2px var(--surface) }
+.crw__chh > b, .crw__chh > .crw__mut { grid-column: 1 / -1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25 }
+.crw__chh > .crw__mut { font-size: 13.5px }
+.crw__log { position: relative; flex: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 10px 12px 14px }
+.crw__empty { max-width: 26ch; margin: 22vh auto 0 !important; text-align: center; color: var(--ink-2) }
+.crw__mg { display: flex; flex-direction: column }
+.crw__day { align-self: center; font-size: 13px; color: var(--ink-2); margin: 12px 0 6px !important }
+.crw__day b { color: var(--ink) }
+.crw__newline { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 13px; font-weight: 700; margin: 8px 0 !important }
+.crw__newline::before, .crw__newline::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .4 }
+.crw__bw { display: flex; gap: 7px; align-items: flex-end; max-width: 86%; align-self: flex-start; margin-top: 4px }
+.crw__bw .nm { display: block; font-size: 13px; color: var(--ink-2); margin: 5px 0 2px 13px }
+.crw__bw.me { align-self: flex-end }
+.crw__bub { width: fit-content; max-width: 100%; padding: 9px 14px; border-radius: 20px 20px 20px 6px; background: var(--sunk); font-size: 17px; line-height: 1.33; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; transform-origin: 0 100% }
+.crw__bub .w { white-space: pre-wrap }
+.me .crw__bub { margin-left: auto; border-radius: 20px 20px 6px 20px; background: var(--ct-ai); color: var(--ct-on-ai); transform-origin: 100% 100% }
+/* The last bubbles arrive; the ones already there when it opens slide up with the page. */
+.crw__mg:last-child .crw__bub { animation: crw-bub var(--ct-dur-spring) var(--ct-ease-spring) }
+.crw__bw.unsent .crw__bub { opacity: .75 }
+.crwpg .crw__tr { margin-top: 3px; font-size: 12.5px }
+.me .crw__bub > small { color: inherit }
+.crwpg .crw__ref { display: flex; align-items: center; gap: 10px; width: calc(100% + 10px); min-height: 50px; margin: 1px -5px 7px; padding: 8px 11px; border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.25; text-align: left }
+.crw__ref:last-child { margin-bottom: 1px }
+.crw__ref small { font-size: 13px }
+.crwpg .crw__ref .box { width: 30px; height: 30px }
+.crwpg .crw__pic { display: grid; place-items: center; width: 210px; max-width: calc(100% + 10px); height: 158px; margin: 1px -5px 6px; border-radius: 14px; overflow: hidden; background: var(--line); color: var(--ink-2); font-size: 14px }
+.crw__pic:last-child { margin-bottom: 1px }
+.crw__pic img { width: 100%; height: 100%; object-fit: cover; animation: crw-fade var(--ct-dur-rise) var(--ct-ease) }
+.crw__pic span { padding: 10px }
+.crw__st { align-self: flex-end; margin: 3px 5px 4px !important; font-size: 13px; font-weight: 500; color: var(--ink-2); text-align: right }
+.crw__st.unsent { color: var(--warn) }
+.crwpg .crw__st button { min-height: 44px; padding: 0 0 0 12px; font-weight: 700; text-decoration: underline }
+.crw__cmp { position: relative; flex: none; display: grid; gap: 8px; padding: 6px 10px max(12px, env(safe-area-inset-bottom, 0px)); background: var(--surface) }
+.crw__chat[data-keys] .crw__cmp { padding-bottom: 8px }
+.crw__quick { display: flex; flex-wrap: wrap; gap: 6px }
+:is(.crwpg, .crw__sheet) .crw__quick button { min-height: 44px; padding: 4px 14px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--paper); font-size: 15px; font-weight: 600 }
+.crw__sheet .crw__quick button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink) }
+.crw__cmp form { display: flex; gap: 8px; align-items: flex-end }
+.crw__cmp textarea { flex: 1; min-height: 46px; max-height: 132px; resize: none; border-radius: 23px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); padding: 11px 17px; font: inherit; font-size: 16px; line-height: 22px; scrollbar-width: none }
+.crwpg .crw__cmp .ic { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--sunk) }
+.crwpg .crw__cmp .ic.go { background: var(--ct-ai); color: var(--ct-on-ai) }
+.crwpg .crw__cmp .ic.go[disabled] { background: var(--sunk); color: var(--ink-3) }
+.crw__att { display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 14px; border-radius: 16px; background: var(--signal-wash); font-weight: 600; line-height: 1.25; animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+.crw__att > span { flex: 1; overflow-wrap: anywhere }
+.crw__att img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover }
+.crwpg .crw__att button { flex: none; width: 44px; height: 44px; display: grid; place-items: center }
+.crwpg .crw__below { position: absolute; left: 50%; bottom: calc(100% + 8px); translate: -50% 0; min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--ink); color: var(--surface); font-weight: 600; font-size: 15px; white-space: nowrap; animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+.crwpg .crw__zoom { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: var(--ink); animation: crw-fade var(--ct-dur-rise) var(--ct-ease) }
+.crwpg .crw__zoom:active { transform: none }
+.crw__zoom img { width: 100%; height: 100%; object-fit: contain }
+
+/* The sheets are ui-sdk Drawers: it owns translate and the backdrop's opacity,
+   this owns size, surface and colour. */
+.crw__dim { position: fixed; inset: 0; background: var(--ct-scrim) }
+.crw__sheet { box-sizing: border-box; width: 100%; max-width: 480px; margin-inline: auto; max-height: 92dvh; display: flex; flex-direction: column; background: var(--surface); color: var(--ink);
+  border-radius: 26px 26px 0 0; padding: 0 18px max(20px, env(safe-area-inset-bottom, 0px)); font-size: 16px; line-height: 1.4; outline: none }
+/* Covers the gap under the sheet when it is pulled up past its edge. */
+.crw__sheet::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 100dvh; background: inherit }
+.crw__grip { flex: none; height: 26px; display: grid; place-items: center }
+.crw__grip::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--line-strong) }
+.crw__sheet h2 { font-family: var(--sans); font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere }
+.crw__sheetbody { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; align-content: start; gap: 11px; padding: 2px }
+.crw__sheetacts { flex: none; display: grid; gap: 10px; padding: 12px 2px 0 }
+.crw__menu { display: grid }
+.crw__sheet .crw__menu > * { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 16.5px; font-weight: 600; color: var(--ink); text-decoration: none }
+.crw__menu > div { justify-content: space-between }
+.crw__did { display: flex; align-items: center; gap: 12px }
+.crw__shot { width: 100%; height: 220px; object-fit: cover; border-radius: 18px }
+.crw__howto { list-style: none; counter-reset: step; display: grid; gap: 12px }
+.crw__howto li { counter-increment: step; display: flex; gap: 12px; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere }
+.crw__howto li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-size: 14px; font-weight: 700 }
+.crw__howto.one li::before { display: none }
+.crw__sheet .crw__refbox { position: relative; border-radius: 18px; overflow: hidden; background: var(--sunk) }
+.crw__refview { scrollbar-width: none }
+.crw__refrow { display: flex }
+.crw__refslide { flex: 0 0 100% }
+.crw__refslide img { display: block; width: 100%; height: min(48dvh, 75vw); object-fit: contain }
+.crw__reftag, .crw__refn { position: absolute; top: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 14px; font-size: 13px; font-weight: 600 }
+.crw__reftag { left: 10px; background: var(--ct-ai); color: var(--ct-on-ai) }
+.crw__refn { right: 10px; background: var(--ink); color: var(--surface) }
+.crw__sheet .crw__refnav { position: absolute; top: calc(50% - 24px); width: 48px; height: 48px; border-radius: 50%; background: var(--surface); font-size: 24px; font-weight: 700 }
+.crw__refnav.l { left: 8px }
+.crw__refnav.r { right: 8px }
+.crw__refnav[data-disabled] { display: none }
+
+/* The camera fills the screen on the dark half of the same tokens. */
+.crw__sheet.cam { color-scheme: dark; height: 100dvh; max-height: 100dvh; border-radius: 0; background: var(--ct-sunk); color: var(--ct-ink); padding: max(16px, env(safe-area-inset-top, 0px)) 0 max(22px, env(safe-area-inset-bottom, 0px)) }
+.crw__sheet.cam .crw__sheetbody { display: flex; flex-direction: column; gap: 14px; padding: 0; overflow: hidden }
+.crw__sheet.cam h2 { padding: 0 20px; font-size: 19px }
+/* The whole frame the shutter keeps, not a crop. */
+.crw__view { flex: 1; min-height: 0; width: 100%; position: relative; object-fit: contain }
+.crw__view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+.crw__view p { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 30px; text-align: center; font-size: 18px }
+.crw__camacts { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 20px; min-height: 92px }
+.crw__sheet .crw__camacts .b { flex: none; min-width: 76px; min-height: 48px; font-weight: 600 }
+.crw__sheet .crw__camacts .crw__btn { flex: 1; width: auto }
+.crw__sheet .crw__camacts .shut { flex: none; width: 76px; height: 76px; border-radius: 50%; background: var(--ct-ink); box-shadow: 0 0 0 4px var(--ct-sunk), 0 0 0 8px var(--ct-ink) }
+.crw__sheet .crw__camacts .shut[disabled] { opacity: .35 }
+
+.crw__in { animation: crw-rise var(--ct-dur-rise) var(--ct-ease) }
+@keyframes crw-rise { from { opacity: 0; transform: translateY(10px) } }
+@keyframes crw-fade { from { opacity: 0 } }
+@keyframes crw-up { from { transform: translateY(100%) } }
+@keyframes crw-from-right { from { opacity: 0; transform: translateX(36px) } }
+@keyframes crw-from-left { from { opacity: 0; transform: translateX(-36px) } }
+@keyframes crw-pop { from { transform: scale(.6) } }
+@keyframes crw-bub { from { opacity: 0; transform: translateY(14px) scale(.82) } }
+@keyframes crw-draw { from { stroke-dashoffset: 24 } }
+@keyframes crw-shake { 20%, 60% { transform: translateX(-9px) } 40%, 80% { transform: translateX(9px) } }
+@keyframes crw-pulse { 0% { opacity: 0; transform: scale(1.03) } 25%, 60% { opacity: 1; transform: none } 100% { opacity: 0 } }
+@keyframes crw-burst { from { opacity: 1; transform: translateY(-58px) scale(.5) } to { opacity: 0; transform: translateY(-128px) scale(1) } }

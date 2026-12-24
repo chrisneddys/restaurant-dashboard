@@ -1,3 +1,5 @@
+import { INVOICE_LINE_ORDER } from "@/lib/invoice-line-order"
+import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
@@ -344,28 +346,12 @@ export function preferRecipeUnitReadings<T extends { cost: { unit: string } }>(
   return inRecipeUnit.length > 0 ? inRecipeUnit : resolved
 }
 
-/**
- * The orders every costing read sorts by, shared with `batchCanonicalCosts`
- * so the detail page and the lists pick the same row. Each ends on a unique
- * column, so a choice between rows never depends on the order Postgres
- * happens to return them in (until 2026-12 none of these reads said).
- *
- * Invoice lines: newest invoice date first. Lines dated the same day (the
- * column is a date) come from the invoice that reached us last first
- * (`createdAt`), then by invoice id, then in line order on the invoice.
- */
-export const INVOICE_LINE_ORDER = [
-  { invoice: { invoiceDate: "desc" } },
-  { invoice: { createdAt: "desc" } },
-  { invoice: { id: "desc" } },
-  { lineNumber: "asc" },
-  { id: "asc" },
-] satisfies Prisma.InvoiceLineItemOrderByWithRelationInput[]
+export { INVOICE_LINE_ORDER }
 
 /**
- * A canonical with several vendor SKU matches converts with the most recently
- * confirmed one. (Several matches with different conversions is a data error;
- * this only makes the outcome the same every time.)
+ * The order `conversionForLine` expects a canonical's vendor SKU matches in:
+ * a line converts with its own vendor's match, and only when that one does not
+ * reach the recipe unit with the most recently confirmed one that does.
  */
 export const SKU_MATCH_ORDER = [
   { confirmedAt: "desc" },
@@ -546,19 +532,23 @@ export async function getCanonicalIngredientCost(
   const dated = recentLines.filter((c) => c.invoice.invoiceDate)
 
   if (dated.length > 0) {
-    const vendorMatch = canonical?.recipeUnit
-      ? await prisma.ingredientSkuMatch.findFirst({
+    const vendorMatches = canonical?.recipeUnit
+      ? await prisma.ingredientSkuMatch.findMany({
           where: { canonicalIngredientId },
           orderBy: SKU_MATCH_ORDER,
-          select: { conversionFactor: true, fromUnit: true, toUnit: true },
+          select: SKU_CONVERSION_SELECT,
         })
-      : null
+      : []
 
     const resolved = preferRecipeUnitReadings(
       dated
         .map((line) => ({
           line,
-          cost: resolveLineUnitCost(line, canonical?.recipeUnit, vendorMatch),
+          cost: resolveLineUnitCost(
+            line,
+            canonical?.recipeUnit,
+            conversionForLine(line, line.invoice.vendorName, canonical?.recipeUnit, vendorMatches) ?? null,
+          ),
         }))
         .filter(
           (r): r is { line: (typeof dated)[number]; cost: { unitCost: number; unit: string } } =>

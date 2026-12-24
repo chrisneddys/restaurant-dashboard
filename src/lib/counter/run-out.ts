@@ -17,7 +17,13 @@ import {
   readForecastRows,
 } from "@/lib/inventory/forecast-depletion"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { loadPacks } from "@/lib/counter/adapters/shown-units"
+import { shortStoreName } from "@/lib/checks/names"
+import { plainName } from "@/lib/counter/plain-names"
+import { amountWords } from "@/lib/counter/shown-unit"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
 import { weekDayLabel } from "@/lib/counter/week-window"
+import { weekdayDay } from "@/lib/counter/when"
 import type { Tone } from "@/components/counter"
 
 /**
@@ -67,7 +73,7 @@ export interface RunOutRow {
   key: string
   /** The ingredient. */
   name: string
-  /** "EA · IFS · LEAD 2D" — unit, most recent vendor, measured lead time. */
+  /** "IFS, takes 2 days to arrive": most recent vendor, measured lead time. */
   meta: string
   /** Which store's shelf, when more than one is in view. Null otherwise. */
   store: string | null
@@ -84,12 +90,12 @@ export interface RunOutRow {
   /** leadDays + safetyDays. Where the marker sits on both bars. */
   reorderLineDays: number
   status: ReorderStatus
-  /** "Fri close" — the day it goes and how far into that day's trade. */
+  /** "Friday at close": the day it goes and how far into that day's trade. */
   outLabel: string
   /** "Order now" / "Order Fri" / "Fine". */
   tag: string
   tagTone: Tone
-  /** How much to bring in, in recipe units. Empty when nothing is owed. */
+  /** How much to bring in, by the box or the unit it is shown in. Empty when nothing is owed. */
   qty: string
   href: string
 }
@@ -112,6 +118,7 @@ interface RunOutInput {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+const weekdayName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" })
 
 /**
  * The menu item forecast run-out works from: the stores' rows dated
@@ -146,7 +153,8 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   // instead of after them, and the forecast is worked out from what they
   // read (`known`), so its own ingredient and link reads are not made again.
   const forecastRows = readRunOutForecastRows(input.accountId, input.storeIds, input.asOf)
-  const [ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
+  const [packOf, ingredients, leadTimeRows, storeRows, mappingsByStore, perStore] = await Promise.all([
+    loadPacks(input.accountId),
     prisma.canonicalIngredient.findMany({
       where: { accountId: input.accountId },
       orderBy: [{ name: "asc" }],
@@ -194,7 +202,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   ])
   if (ingredients.length === 0) return empty
 
-  const storeNames = new Map(storeRows.map((r) => [r.id, r.name]))
+  const storeNames = new Map(storeRows.map((r) => [r.id, shortStoreName(r.name)]))
   const leadByVendor = new Map(
     leadTimeRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]),
   )
@@ -268,17 +276,16 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
       rows.push({
         key: `${storeId}:${ing.id}`,
-        name: ing.name,
+        name: plainName(ing.name),
         // Unit, vendor and lead time FIRST. The caption is one line and
         // ellipsises; with more than one store in view the store name led it
         // and ate the whole row, leaving four captions that all read
         // "CHRIS N EDDYS - HOLL…". The store is the least load-bearing of the
         // four and so it is the one that gets trimmed.
         meta: [
-          (ing.recipeUnit ?? "unit").toUpperCase(),
-          vendorRaw ? vendorRaw.toUpperCase() : "NO VENDOR",
-          `LEAD ${round1(leadDays)}D`,
-        ].join(" · "),
+          vendorRaw ?? "No vendor yet",
+          `takes ${round1(leadDays)} ${leadDays === 1 ? "day" : "days"} to arrive`,
+        ].join(", "),
         store: input.storeIds.length > 1 ? (storeNames.get(storeId) ?? null) : null,
         flatCoverDays: flatCover,
         forecastCoverDays: cover.coverDays,
@@ -290,7 +297,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
         outLabel: outLabel(input.asOf, cover.coverDays),
         tag: tagFor(reco.status, input.asOf, reco.reorderBy),
         tagTone: toneFor(reco.status),
-        qty: owedQty(shaped.days.map((d) => d.qty), onHand, leadDays, reco.safetyDays, ing.recipeUnit ?? ""),
+        qty: owedQty(shaped.days.map((d) => d.qty), onHand, leadDays, reco.safetyDays, packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })),
         href: `/dashboard/count/item/${encodeURIComponent(ing.id)}?store=${encodeURIComponent(storeId)}`,
       })
     }
@@ -331,14 +338,15 @@ function outLabel(asOf: Date, coverDays: number): string {
   const whole = Math.floor(coverDays)
   const fraction = coverDays - whole
   const day = new Date(asOf.getTime() + whole * MS_PER_DAY)
-  const label = weekDayLabel(day.toISOString().slice(0, 10))
+  // Six days out or more, the weekday alone could mean either week.
+  const label = whole < 6 ? weekdayName.format(day) : weekdayDay(day.toISOString().slice(0, 10))
   const when = fraction < 0.34 ? "open" : fraction < 0.7 ? "lunch" : "close"
-  return `${label} ${when}`
+  return `${label} at ${when}`
 }
 
 function tagFor(status: ReorderStatus, asOf: Date, reorderBy: Date | null): string {
   if (status === "urgent" || status === "reorder_now") return "Order now"
-  if (status === "no_signal") return "No read"
+  if (status === "no_signal") return "Not known"
   if (status === "reorder_soon" && reorderBy) {
     const days = Math.max(0, Math.round((reorderBy.getTime() - asOf.getTime()) / MS_PER_DAY))
     if (days <= 0) return "Order now"
@@ -366,13 +374,15 @@ function owedQty(
   onHand: number,
   leadDays: number,
   safetyDays: number,
-  unit: string,
+  pack: { unit: DisplayUnit; box: DisplayUnit | null },
 ): string {
   const through = Math.ceil(leadDays + safetyDays)
   let need = 0
   for (let i = 0; i < Math.min(through, series.length); i++) need += series[i]
   const owed = need - onHand
   if (owed <= 0) return ""
-  const rounded = owed >= 20 ? Math.ceil(owed / 5) * 5 : Math.ceil(owed)
-  return `${rounded.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`
+  // Bought by the box, so said by the whole box; else by the whole unit.
+  const by = pack.box ?? pack.unit
+  const count = Math.ceil(owed / by.per)
+  return amountWords((by.per === pack.unit.per && count >= 20 ? Math.ceil(count / 5) * 5 : count) * by.per, by)
 }

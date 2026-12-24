@@ -123,6 +123,9 @@ describe("cellStatus", () => {
   })
   it("prefers a submission over everything", () => {
     expect(cellStatus({ ...base, closed: true, submission: { lateMinutes: 0 }, now: noon })).toBe("on_time")
+    // A record the app wrote by itself gives way to the owner's "closed" (#461).
+    expect(cellStatus({ ...base, closed: true, submission: { lateMinutes: 0, done: 0, total: 40, autoClosed: true }, now: noon })).toBe("closed")
+    expect(cellStatus({ ...base, submission: { lateMinutes: 0, done: 0, total: 40, autoClosed: true }, now: noon })).toBe("missed")
     expect(cellStatus({ ...base, submission: { lateMinutes: 5 }, now: noon })).toBe("late")
   })
   it("lets a closed store and a switched-off check excuse a miss", () => {

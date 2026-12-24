@@ -1,5 +1,6 @@
 "use client"
 
+import { Capped, MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
 import { useCallback, useMemo } from "react"
@@ -23,6 +24,7 @@ import {
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { money, pct } from "@/lib/counter/format"
+import { FOOD_AND_LABOR, SALES } from "@/lib/counter/words"
 import { rangeSubtitle, rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
@@ -106,12 +108,12 @@ const orders = (v: number) => `${Math.round(v)} order${Math.round(v) === 1 ? "" 
  */
 const DAY_BOOK_COLUMNS: Column[] = [
   { key: "date", label: "Date" },
-  { key: "net", label: "Net", numeric: true },
+  { key: "net", label: SALES, numeric: true },
   { key: "orders", label: "Orders", numeric: true },
-  { key: "ticket", label: "Ticket", numeric: true },
+  { key: "ticket", label: "Average order", numeric: true },
   { key: "food", label: "Food", numeric: true },
   { key: "labor", label: "Labor", numeric: true },
-  { key: "prime", label: "Prime", numeric: true },
+  { key: "prime", label: FOOD_AND_LABOR, numeric: true },
 ]
 
 function dayBookRows(book: DayBook): Row[] {
@@ -131,9 +133,9 @@ function dayBookRows(book: DayBook): Row[] {
 
 const ITEM_COLUMNS: Column[] = [
   { key: "name", label: "Item" },
-  { key: "qty", label: "Units", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
-  { key: "contribution", label: "Contribution", numeric: true },
+  { key: "qty", label: "Sold", numeric: true },
+  { key: "margin", label: "Left after food", numeric: true },
+  { key: "contribution", label: "Dollars left", numeric: true },
 ]
 
 function itemRows(items: TopItems): Row[] {
@@ -150,7 +152,7 @@ function itemRows(items: TopItems): Row[] {
 
 const CATEGORY_COLUMNS: Column[] = [
   { key: "name", label: "Category" },
-  { key: "net", label: "Net", numeric: true },
+  { key: "net", label: SALES, numeric: true },
   { key: "share", label: "Share", numeric: true },
   { key: "food", label: "Food", numeric: true },
 ]
@@ -169,7 +171,7 @@ function categoryRows(categories: CategoryTable): Row[] {
 
 /** The ⌘K palette's "Ask about Analytics" group — this page's own three questions. */
 const ASK_SUGGESTIONS = [
-  "Which day in this range ran the highest prime cost?",
+  "Which day in this range spent the most on food and labor?",
   "What is this store keeping after food, labor and fees?",
   "Which categories carry this store?",
 ]
@@ -273,6 +275,7 @@ export function CounterStoreAnalyticsClient({
       {/* Analytics made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Analytics views"
         tabs={[
@@ -310,7 +313,7 @@ export function CounterStoreAnalyticsClient({
 
                 <div className="split">
                   <Section
-                    title="Net sales"
+                    title={SALES}
                     pending={pending}
                     meta={windowLabel}
                     data={sections.sales}
@@ -380,18 +383,22 @@ export function CounterStoreAnalyticsClient({
           },
           {
             key: "daybook",
-            label: "Day book",
+            label: "Day by day",
             content: (
               <>
                 <Section
-                  title="The day book"
+                  title="Day by day"
                   pending={pending}
                   meta={(b) => b.meta}
                   data={sections.dayBook}
                   pad={false}
                   askAbout="how the days in this range compare"
                 >
-                  {(b) => <Table columns={DAY_BOOK_COLUMNS} rows={dayBookRows(b)} />}
+                  {(b) => (
+                    <Capped rows={dayBookRows(b)} noun="days">
+                      {(rows) => <Table columns={DAY_BOOK_COLUMNS} rows={rows} />}
+                    </Capped>
+                  )}
                 </Section>
               </>
             ),
@@ -428,6 +435,7 @@ export function CounterStoreAnalyticsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

@@ -54,6 +54,8 @@ export interface AddOnRecipe {
   partial: boolean
   /** The walk produced nothing and fell back to the hand-set figure. */
   emptyWalk: boolean
+  /** No ingredients and no cost set by hand: started and never finished, so its $0 is not a cost. */
+  blank?: boolean
   /** Uses over the range. */
   uses: number
 }
@@ -63,7 +65,7 @@ export type AddOnKind = "adds" | "hand" | "nothing" | "removes" | "missing"
 export interface AddOnRow {
   key: string
   name: string
-  /** "3,344 rung" or "not rung in range". */
+  /** "3,344 sold" or "none sold". */
   detail: string
   /** What one costs, in words when it is not a plain price. */
   each: string
@@ -142,7 +144,7 @@ export function addOnsOf(input: {
   // Crispy" adds nothing; "Loaded Plain" is a credit). That is a real number,
   // but it is not an ingredient price, so it is labelled as what it is.
   const handSet = (r: AddOnRecipe) => r.emptyWalk && r.lines === 0
-  const priced = (r: AddOnRecipe) => !removal(r) && r.cost !== null && !r.partial
+  const priced = (r: AddOnRecipe) => !removal(r) && r.cost !== null && !r.partial && !r.blank
   const spendOf = (r: AddOnRecipe) => (priced(r) ? r.uses * (r.cost as number) : 0)
   const spend = toppings.reduce((t, r) => t + spendOf(r), 0)
   const rung = toppings.filter((r) => r.uses > 0)
@@ -160,22 +162,22 @@ export function addOnsOf(input: {
   return {
     sentence:
       rung.length === 0
-        ? `No topping or add-on was rung over ${rangeLabel}.`
-        : `Toppings and add-ons rung on plates came to ${money(spend)} over ${rangeLabel} at ` +
+        ? `No add-on was sold over ${rangeLabel}.`
+        : `The add-ons people picked cost you ${money(spend)} over ${rangeLabel} at ` +
           `today's prices` +
-          (share !== null ? `, ${pct(share)} of the food cost booked` : "") +
+          (share !== null ? `, ${pct(share)} of all food cost` : "") +
           "." +
           (biggest ? ` ${displayName(biggest.name)} costs the most, at ${money(spendOf(biggest))}.` : "") +
-          ` Lettuce, tomato and onion are costed here, because they only reach a plate when ` +
-          `someone adds them.` +
+          ` Lettuce, tomato and onion are here because they only go on a plate when ` +
+          `someone asks for them.` +
           (unmapped > 0
-            ? ` ${count(unmapped)} more ${unmapped === 1 ? "was" : "were"} rung on add-ons with no ` +
-              `recipe yet, costed at nothing, so this is the least it came to.`
+            ? ` ${count(unmapped)} more ${unmapped === 1 ? "was" : "were"} sold with no recipe, so the real ` +
+              `cost is higher.`
             : ""),
     big: {
-      label: "Toppings and add-ons",
+      label: "Cost of add-ons",
       value: money(spend),
-      sub: `${count(rung.length)} rung over ${rangeLabel}`,
+      sub: `${count(rung.length)} different ones sold over ${rangeLabel}`,
     },
     rows: ordered.map((r) => {
       const missing = !removal(r) && !priced(r)
@@ -193,19 +195,19 @@ export function addOnsOf(input: {
         kind === "removes"
           ? "Taken off the plate"
           : kind === "missing"
-            ? "Missing a price"
+            ? "No price"
             : kind === "nothing"
               ? "Adds nothing"
               : kind === "hand"
                 ? cost < 0
-                  ? `${unitCost(-cost)} credit, set by hand`
-                  : `${unitCost(cost)} set by hand`
+                  ? `${unitCost(-cost)} off, typed in by hand`
+                  : `${unitCost(cost)} typed in by hand`
                 : unitCost(cost)
       const s = spendOf(r)
       return {
         key: r.id,
         name: displayName(r.name),
-        detail: r.uses > 0 ? `${count(Math.round(r.uses))} rung` : "not rung in range",
+        detail: r.uses > 0 ? `${count(Math.round(r.uses))} sold` : "none sold",
         each,
         total: kind === "removes" || kind === "missing" ? "—" : money(s),
         spend: s,

@@ -1,5 +1,7 @@
 "use client"
 
+import { FOOD_COST } from "@/lib/counter/words"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { CogsPlainView } from "@/app/dashboard/(counter)/cogs/cogs-plain-ui"
 import { useCallback, useMemo } from "react"
@@ -20,7 +22,7 @@ import {
   type SwitchableStore,
   SubNav,
 } from "@/components/counter"
-import { storeViewTabs } from "@/lib/counter/nav"
+import { navById, storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import { pct } from "@/lib/counter/format"
 import { rangeLabel } from "@/lib/counter/date-range"
@@ -60,7 +62,7 @@ type CounterStoreCogsSections = SectionSources<StoreCogsSections>
 /** Same five columns the group page's table uses, so one movement reads one way. */
 const MOVED_COLUMNS: Column[] = [
   { key: "ingredient", label: "Ingredient" },
-  { key: "then", label: "Then", numeric: true },
+  { key: "then", label: "Usual price", numeric: true },
   { key: "now", label: "Now", numeric: true },
   { key: "change", label: "Change", numeric: true },
   { key: "recipes", label: "Recipes", numeric: true },
@@ -69,8 +71,8 @@ const MOVED_COLUMNS: Column[] = [
 const WORST_COLUMNS: Column[] = [
   { key: "item", label: "Item" },
   { key: "foodPct", label: "Food %", numeric: true },
-  { key: "units", label: "Units", numeric: true },
-  { key: "lost", label: "Lost vs plan", numeric: true },
+  { key: "units", label: "Sold", numeric: true },
+  { key: "lost", label: "Lost", numeric: true },
 ]
 
 function movedRows(m: MovedSection): Row[] {
@@ -103,9 +105,9 @@ function worstRows(w: WorstSection): Row[] {
 const PCT = (v: number) => pct(v, { scaled: true })
 
 const ASK_SUGGESTIONS = [
-  "Is this store inside its own food-cost target?",
+  "Is this store under its food cost target?",
   "Which ingredient prices moved this month?",
-  "Which items lose the most against plan here?",
+  "Which items are the most over target here?",
 ]
 
 export function CounterStoreCogsClient({
@@ -170,7 +172,7 @@ export function CounterStoreCogsClient({
 
   return (
     <>
-      <PageHead title="Cost of goods" sub={`${storeName} · ${windowLabel}`}>
+      <PageHead title={FOOD_COST} sub={`${storeName} · ${windowLabel}`}>
         <DateControl
           presetId={presetId}
           comparisonId={comparisonId}
@@ -184,11 +186,12 @@ export function CounterStoreCogsClient({
       {/* The same `VIEWS` pair as the group page, so the bar works in both
           directions. The store here is the PATH's, which is the one this page
           is about. */}
-      <SubNav items={storeViewTabs("/dashboard/cogs", storeId, paramsString, [{ label: "Theoretical vs actual", href: "/dashboard/operations/product-usage" }], "Cost")} label="COGS" />
+      <SubNav items={storeViewTabs("/dashboard/cogs", storeId, paramsString, [{ label: "Product usage", href: "/dashboard/operations/product-usage" }], "Cost")} label={navById("cogs").label} />
 
       {/* Food cost made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Food cost views"
         tabs={[
@@ -205,7 +208,7 @@ export function CounterStoreCogsClient({
           },
           {
             key: "plan",
-            label: "Plan",
+            label: "Target",
             content: (
               <>
 
@@ -283,7 +286,7 @@ export function CounterStoreCogsClient({
             content: (
               <>
                   <Section
-                    title="Worst margin items"
+                    title="Dishes with the highest food cost"
                     pending={pending}
                     meta={(w) => w.meta}
                     data={sections.worst}
@@ -304,6 +307,7 @@ export function CounterStoreCogsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

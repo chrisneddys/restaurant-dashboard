@@ -19,7 +19,7 @@
  * ## What belongs here
  *
  * Anything under `ask/`. Three pages render one of these directly (the two
- * Ask pages and the two overview clients); everything else reaches the ⌘K
+ * Ask pages and the phone overview); everything else reaches the ⌘K
  * palette through `AppShell`, which loads it on demand rather than importing
  * it eagerly — see the `next/dynamic` call there.
  *
@@ -28,24 +28,11 @@
  * from exactly one of the two barrels, so a new file cannot end up reachable
  * only by a deep path.
  */
-export { AskSurface } from "./ask-surface"
-export { AskBar } from "./ask-bar"
+export { AskOpening } from "./ask-opening"
+export { AskMatches } from "./ask-matches"
 export { AskSheet } from "./ask-sheet"
-export { AskAnswerPane, AskAnswerBody } from "./ask-answer"
 export { AskComposer } from "./ask-composer"
-export { Stopped } from "./stopped"
 export { TurnFoot } from "./turn-foot"
-/*
- * The reading log an answer shows while it is worked out.
- *
- * HERE RATHER THAN IN `surface/`, and that placement is load-bearing: it
- * imports `TOOL_LABELS`, ~300 lines of label data, and the main barrel is
- * imported by ~100 files. Exported from there it put that map into all 42
- * Counter routes and pushed two phone routes back over budget — the same
- * defect, one size down, that splitting this entry point out fixed in the
- * first place. It belongs with the Ask code, which already loads the labels.
- */
-export { Thinking } from "./thinking"
 /*
  * The chart-and-table half of an answer.
  *
@@ -58,13 +45,25 @@ export { Thinking } from "./thinking"
  * exempts it by name with this reason.
  */
 export { AskShow } from "./ask-show"
-/* The second pass (2026-09-07): the Read row and its drawer, the cache tag,
-   and the morning brief an empty Ask opens on. */
-export { ReadRow, HowIGotHere, CacheTag } from "./read-row"
-export { MorningBrief, StarterChips } from "./morning-brief"
-/* The `.convs` rail of past conversations — the prototype's Ask page is a
-   two-column `.askpage` and this is its left column. */
-export { Conversations, ConversationsRail } from "./conversations"
+export { CacheTag } from "./read-row"
+/*
+ * ChrisnEddys AI, "A · Thread" (owner-approved 2026-12-20): the screens both
+ * Ask pages draw. The morning brief and the `.convs` rail they replace are
+ * gone — "Right now" (`AskStart`, from GET /api/chat/brief) and Past answers
+ * (`PastAnswers`) are what an empty Ask and the history are now.
+ *
+ * `PastAnswers` and `AskVoice` are lazy WRAPPERS: their bodies
+ * (`past-answers-body`, `ask-voice-body`) load through `next/dynamic` and are
+ * deliberately not exported, for `ask-show-body`'s reason below.
+ */
+export { AskHead } from "./ask-head"
+export { AskStart, AskStartRows, PickUp, RightNowHold, RightNowRows } from "./ask-start"
+export { AnswerText, OpenRecords, SourceChips } from "./answer-text"
+export { AskThread, ThreadHold } from "./thread"
+export { ThreadAnswer, ThreadThinking } from "./thread-answer"
+export { PastAnswers, preloadPastAnswers } from "./past-answers"
+export { AskVoice } from "./ask-voice"
+export { PhoneComposer } from "./phone-composer"
 /*
  * The rail's five glyphs. Pure inline SVG, no data and no imports, and here
  * only because the completeness rule above is the point of the rule: a file
@@ -87,8 +86,8 @@ export {
  * It calls `renameAskThread`/`deleteAskThread` in
  * `@/lib/counter/actions/conversation`, a `"use server"` module whose graph
  * runs through `@/lib/auth` to `@/lib/prisma`. This barrel is imported by the
- * two OVERVIEW clients as well as the two Ask ones — they take `AskBar` and
- * `AskSheet` from it — and an overview page has no business carrying a
+ * phone OVERVIEW client as well as the two Ask ones — it takes `AskSheet`
+ * from it — and an overview page has no business carrying a
  * reference to Prisma-backed actions it never calls. It is not theoretical:
  * exporting it here failed `tests/app/counter-overview.test.tsx` and its phone
  * twin outright, both with "DATABASE_URL is required", raised while merely

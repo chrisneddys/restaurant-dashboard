@@ -10,10 +10,10 @@ export default function Loading() {
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
-      <Section title="What moved" data={loading()}>
+      <Section title="What each move costs you" data={loading()}>
         {() => null}
       </Section>
-      <Section title="Ranked by what it costs you" data={loading()} pad={false}>
+      <Section title="The three biggest, week by week" data={loading()}>
         {() => null}
       </Section>
     </>

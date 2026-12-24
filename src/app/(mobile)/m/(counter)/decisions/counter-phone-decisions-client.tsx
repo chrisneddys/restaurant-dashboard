@@ -1,9 +1,10 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { useAct } from "@/components/counter/ui"
 import type { PhoneDecisionsSections } from "@/lib/counter/adapters/decisions"
 import { PageTabs } from "@/components/counter/ui"
-import { WeekPlanView } from "@/app/dashboard/(counter)/decisions/week-plan-ui"
+import { WeekPlanView, WeekStockView } from "@/app/dashboard/(counter)/decisions/week-plan-ui"
 import { weekParam } from "@/lib/counter/week-plan"
 
 import { useMemo, useState } from "react"
@@ -206,6 +207,7 @@ export function CounterPhoneDecisionsClient({
           next, each day, each store's hours, the to-dos. Desk and phone draw
           the same block. Everything the page said before sits in named tabs
           (DESIGN.md "Page layout"): Forecast, Stock, and the track record. */}
+      <MoneyPage>
       <PageTabs
         label="Week ahead views"
         tabs={[
@@ -232,7 +234,7 @@ export function CounterPhoneDecisionsClient({
                   {(h) => <MStrip cells={h.phoneCells} />}
                 </Section>
 
-                <Section title="The call this week" meta="forecast" data={sections.week} pending={pending}>
+                <Section title="Forecast, day by day" data={sections.week} pending={pending}>
                   {(days) => (
                     <Chart
                       type="bars"
@@ -242,7 +244,7 @@ export function CounterPhoneDecisionsClient({
                       // `var(--ink)` is the prototype's own, and a token reference is
                       // the only colour a Counter file may name.
                       series={[{ name: "Forecast", color: "var(--ink)", data: days.map((d) => d.forecast) }]}
-                      alt="Forecast revenue for each day of the week"
+                      alt="Forecast sales for each day of the week"
                     />
                   )}
                 </Section>
@@ -274,6 +276,9 @@ export function CounterPhoneDecisionsClient({
                 {/* `mlist` of three — the adapter's `phoneQueue`, which is the desk's
                     own three items in `.mli` shape. The meta is that section's own
                     "3 of 5" claim, said the same way the desk says it. */}
+                <Section bare title="The shelf and what will sell" data={sections.plan} pending={pending}>
+                  {(p) => <WeekStockView plan={p} />}
+                </Section>
               </>
             ),
           },
@@ -296,6 +301,7 @@ export function CounterPhoneDecisionsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

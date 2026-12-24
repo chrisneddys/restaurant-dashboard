@@ -7,7 +7,7 @@
 .sc { container: sc / inline-size; display: grid; gap: 16px; min-width: 0; }
 .sc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .sc-head > .cu-btnrow { width: min(100%, 320px); margin: 0; }
-.sc-ws, .sc-when, .sc-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-when, .sc-days { display: flex; gap: 6px; flex-wrap: wrap; }
 .sc-chip {
   border: 1px solid var(--ct-line); background: var(--ct-surface); color: var(--ct-ink-2);
   border-radius: 999px; padding: 6px 12px; font: inherit; font-size: var(--ct-t-body); cursor: pointer; min-height: 34px;
@@ -221,3 +221,8 @@ body:has(dialog.sc-dlg[open]) .sc-note:not(.sc-note--dlg) { display: none; }
 .sc-hold { touch-action: none; user-select: none; -webkit-user-select: none; }
 .sc-hold[data-holding] { background: var(--ct-accent-hi); border-color: var(--ct-accent-hi); }
 @container scd (max-width: 420px) { .sc-kv { grid-template-columns: minmax(0, 1fr); } .sc-hist li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+/* The two clocks of a time stand side by side in a narrow panel. */
+@container scd (max-width: 460px) {
+  .sc-dlg__row > .sc-clock { flex: 1 1 100%; flex-wrap: nowrap; }
+  .sc-clock input { flex: 1 1 0; padding-inline: 8px; }
+}

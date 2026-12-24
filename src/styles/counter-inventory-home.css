@@ -46,7 +46,7 @@
 .ih-lg{font-size:var(--t-lg);font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .ih-mid{font-size:var(--t-mid);font-weight:600}
 .ih-body{font-size:var(--t-body);color:var(--ink-2)}
-.ih-cap{font-family:var(--mono);font-size:var(--t-micro);font-weight:500;line-height:1.3;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.ih-cap{font-size:var(--t-cap);font-weight:500;line-height:1.3;color:var(--ink-3)}
 .ih-ink{color:var(--ink)}
 @container ih (max-width:40rem){.ih-title{font-size:var(--t-xl)}}
 
@@ -62,7 +62,7 @@
 /* The store picks: beside the title on the desk, on their own line under it on a phone. */
 .ih-top__aside{margin-left:auto;min-width:0;max-width:100%}
 .ih-top__aside:empty{display:none}
-@container ih (max-width:40rem){.ih-top__aside{margin-left:0;flex-basis:100%}}
+@container ih (max-width:40rem){.ih-top__aside{margin-left:0;flex-basis:100%}.ih-top--sub .ih-top__aside{margin-left:12px;flex-basis:calc(100% - 12px);max-width:calc(100% - 12px)}}
 .ih-lede{font-size:var(--t-body);color:var(--ink-2);text-wrap:pretty}
 .ih-headrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ih-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -86,7 +86,7 @@ img.ih-img{object-fit:cover}
 .ih-status{min-height:18px;font-size:var(--t-cap);color:var(--ink-2)}
 .ih-status[data-tone="bad"]{color:var(--bad)}
 .ih-status[data-tone="good"]{color:var(--good)}
-.ih-dock{margin-top:auto;display:grid;gap:8px}
+.ih-dock{margin-top:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .ih-dock__row{display:flex;gap:8px}
 .ih-dock__go{flex:1;min-width:0;min-height:44px}
 .ih-dock__icon{flex:none;width:44px;min-height:44px;padding:0}
@@ -125,7 +125,9 @@ img.ih-img{object-fit:cover}
 .ih-empty .ih-lg{text-wrap:balance}
 .ih-empty--doubt{flex:none;min-height:0;padding:16px 0 0;justify-items:start;text-align:left}
 .ih-orders{display:contents}
-.ih-orders__more{display:grid;gap:8px}
+.ih-orders__more{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+/* A long vendor name takes a second line instead of widening the page. */
+.ih-orders__more .cu-btn{white-space:normal;line-height:1.2;padding-block:8px}
 
 /* ---------- the sheet ---------- */
 .ih-sheet{display:grid;gap:12px;min-width:0}
@@ -171,6 +173,10 @@ img.ih-img{object-fit:cover}
 .ih-bag__body{fill:var(--ink-3)}
 .ih-bag__cap{fill:var(--ink-2)}
 .ih-bag__sauce{fill:var(--accent);opacity:.85}
+.ih-pack__leaf,.ih-pack__stem{fill:var(--good)}
+.ih-draw[data-drawing="pack"]{max-width:28rem}
+.ih-pack__vein{fill:none;stroke:var(--paper);stroke-width:1.5;stroke-linecap:round}
+.ih-pack__seed{fill:var(--paper);opacity:.7}
 
 /* ---------- the store bar (the item page) ---------- */
 /* A name never breaks inside a word: each column is at least its longest

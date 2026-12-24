@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 const txMocks = vi.hoisted(() => ({
   invoiceLineItem: { updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-  ingredientSkuMatch: { upsert: vi.fn(), deleteMany: vi.fn() },
+  ingredientSkuMatch: { upsert: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(async () => []) },
   ingredientAlias: { upsert: vi.fn(), deleteMany: vi.fn() },
   ingredientMatchDecision: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
   recipeIngredient: { count: vi.fn() },
@@ -655,6 +655,7 @@ describe("sub-threshold suggestions (Task 13 pre-fill source)", () => {
       where: {
         accountId: SCOPE.accountId,
         groupKey: buildGroupKey("Sysco", "CONT FOAM HNGD WHT"),
+        sku: null,
         status: "SUGGESTED",
       },
     })

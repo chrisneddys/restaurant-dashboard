@@ -1,6 +1,8 @@
 import type { PriceMove } from "@/lib/counter/price-move"
-import { count, money, plural, unitCost } from "@/lib/counter/format"
+import { count, money, plural, roughPct, unitCost } from "@/lib/counter/format"
 import { plainName } from "@/lib/counter/plain-names"
+import { priceWords, type ShownMove } from "@/lib/counter/shown-unit"
+import type { DisplayUnit } from "@/lib/counter/inventory-plain"
 import type { Vs } from "@/components/counter/ui"
 
 /**
@@ -62,7 +64,8 @@ export interface PantryInput {
   recipes: number
   /** Booked cost per recipe unit. */
   cost: number | null
-  recipeUnit: string | null
+  /** The unit it is shown in (`shown-unit.ts`); null when it has no recipe unit. */
+  shown: DisplayUnit | null
 }
 
 export interface UnmatchedInput {
@@ -79,7 +82,8 @@ export interface IngredientsPlainInput {
   total: number
   costed: number
   recipes: number
-  moves: PriceMove[]
+  /** In the shown unit already (`moveInShownUnit`). */
+  moves: ShownMove[]
   spend: SpendCell[]
   pantry: PantryInput[]
   unmatched: UnmatchedInput
@@ -95,14 +99,14 @@ export interface PlainMover {
   pctText: string
   impact: number
   impactText: string
-  /** Cost per recipe unit now, and the usual (median) one. */
+  /** Cost of one shown unit (a bottle, a bag) now, and the usual (median) one. */
   now: number
   usual: number
   nowText: string
   usualText: string
   unit: string
   recipes: number
-  /** Cost per recipe unit, one per week, oldest first. */
+  /** Cost of one shown unit, one per week, oldest first. */
   series: number[]
   /** Volume over the last 30 days, worded. */
   bought: string
@@ -175,8 +179,6 @@ export interface IngredientsPlain {
 const shortDate = (d: Date) =>
   d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
-const pctWord = (fraction: number) => `${Math.abs(fraction * 100).toFixed(0)}%`
-
 const perUnit = (v: number, unit: string) => `${unitCost(v)} a ${unit}`
 
 /** "−$6,574" / "+$345": a signed figure for a change, never brackets. */
@@ -210,7 +212,7 @@ export function weeklySeries(move: Pick<PriceMove, "readings">, day: Date): numb
   })
 }
 
-function moverOf(m: PriceMove, day: Date): PlainMover {
+function moverOf(m: ShownMove, day: Date): PlainMover {
   const name = plainName(m.name)
   const up = m.latest > m.baseline
   const unit = m.recipeUnit
@@ -220,7 +222,7 @@ function moverOf(m: PriceMove, day: Date): PlainMover {
     invoiceName: m.name,
     up,
     move: m.move,
-    pctText: `${up ? "▲" : "▼"} ${pctWord(m.move)}`,
+    pctText: `${up ? "▲" : "▼"} ${roughPct(m.move)}`,
     impact: m.impact30,
     impactText: signedMoney(m.impact30),
     now: m.latest,
@@ -230,9 +232,9 @@ function moverOf(m: PriceMove, day: Date): PlainMover {
     unit,
     recipes: m.recipes,
     series: weeklySeries(m, day),
-    bought: `${count(Math.round(m.volume30))} ${unit} in 30 days`,
+    bought: `${m.boughtText} in 30 days`,
     ariaLabel:
-      `${name}: ${perUnit(m.latest, unit)}, ${pctWord(m.move)} ${up ? "more" : "less"} than usual, ` +
+      `${name}: ${perUnit(m.latest, unit)}, ${roughPct(m.move)} ${up ? "more" : "less"} than usual, ` +
       `${up ? "costing" : "saving"} about ${money(Math.abs(m.impact30))} a month`,
   }
 }
@@ -280,12 +282,12 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const many = (n: string) => /s$/i.test(n)
   if (fall)
     parts.push(
-      `${fall.name} ${many(fall.name) ? "are" : "is"} ${pctWord(fall.move)} cheaper than usual, ` +
+      `${fall.name} ${many(fall.name) ? "are" : "is"} ${roughPct(fall.move)} cheaper than usual, ` +
         `saving about ${money(Math.abs(fall.impact))} a month.`,
     )
   if (rise)
     parts.push(
-      `${rise.name} ${many(rise.name) ? "cost" : "costs"} ${pctWord(rise.move)} more than usual, ` +
+      `${rise.name} ${many(rise.name) ? "cost" : "costs"} ${roughPct(rise.move)} more than usual, ` +
         `about ${money(rise.impact)} a month.`,
     )
   const sentence =
@@ -298,10 +300,10 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const vs: Vs | undefined =
     hasPrior && spendPrior > 0
       ? {
-          change: `${spend30 >= spendPrior ? "▲" : "▼"} ${pctWord((spend30 - spendPrior) / spendPrior)}`,
+          change: `${spend30 >= spendPrior ? "▲" : "▼"} ${roughPct((spend30 - spendPrior) / spendPrior)}`,
           // Neutral: more supplies is mostly more sales, not a price problem.
           tone: "flat",
-          against: `vs the 30 days before (${money(spendPrior)})`,
+          against: `against the 30 days before (${money(spendPrior)})`,
         }
       : undefined
 
@@ -345,19 +347,19 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
   const groups = [
     ...new Set(
       d.pantry
-        .filter((p) => p.cost !== null && p.recipeUnit)
+        .filter((p) => p.cost !== null && p.shown)
         .map((p) => p.category ?? "No group yet"),
     ),
   ].sort()
   const pantry = d.pantry
-    .filter((p) => p.cost !== null && p.recipeUnit)
+    .filter((p) => p.cost !== null && p.shown)
     .sort((a, b) => b.recipes - a.recipes || a.name.localeCompare(b.name))
     .map((p) => ({
       id: p.id,
       name: plainName(p.name),
       invoiceName: p.name,
       group: p.category ?? "No group yet",
-      costText: perUnit(p.cost!, p.recipeUnit!),
+      costText: priceWords(p.cost!, p.shown!),
       recipes: p.recipes,
     }))
 
@@ -390,10 +392,10 @@ export function ingredientsPlainOf(d: IngredientsPlainInput): IngredientsPlain {
       what: `${plural(odd.length, "price")} ${odd.length === 1 ? "looks" : "look"} wrong`,
       why: [
         held.length > 0
-          ? `${names(held)}: a price far from usual, so its move is left out.`
+          ? `${names(held)}: a price far from usual, so its change is left out.`
           : null,
         packs.length > 0
-          ? `${names(packs)}: the same product came in under more than one pack size, so check its move before trusting it.`
+          ? `${names(packs)}: the same product came in more than one case size, so check it before trusting the change.`
           : null,
       ]
         .filter(Boolean)

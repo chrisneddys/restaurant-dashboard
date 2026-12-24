@@ -1,3 +1,4 @@
+import { hourWord } from "@/lib/counter/when"
 import { count, money, moneyCompact } from "@/lib/counter/format"
 import { parseDayKey, weekDayKeys, weekLabel } from "@/lib/counter/week-window"
 
@@ -265,13 +266,6 @@ function fullDate(key: string): string {
   return d === null ? key : `${WEEKDAY[d.getUTCDay()]}, ${MONTH[d.getUTCMonth()]} ${d.getUTCDate()}`
 }
 
-/** "2pm", "11am", "12am". */
-function clockWord(hour: number): string {
-  const h = ((hour % 24) + 24) % 24
-  const twelve = h % 12 === 0 ? 12 : h % 12
-  return `${twelve}${h < 12 ? "am" : "pm"}`
-}
-
 /** "Clear, 71°" — the loader's phrase with the day's high in Fahrenheit. */
 export function weatherWords(phrase: string | null, highC: number | null): string | null {
   if (phrase === null && highC === null) return null
@@ -279,6 +273,13 @@ export function weatherWords(phrase: string | null, highC: number | null): strin
   const temp = highC === null ? null : `${Math.round((highC * 9) / 5 + 32)}°`
   return [head, temp].filter(Boolean).join(", ")
 }
+
+/** "Likely between $7,800 and $10,300" */
+export const likelyRangeWords = (low: number, high: number) => `Likely between ${money(low)} and ${money(high)}`
+
+/** "Forecast in its likely range on 24 of the last 30 days" */
+export const accuracyWords = (inside: number, sample: number) =>
+  `Forecast in its likely range on ${count(inside)} of the last ${count(sample)} days`
 
 /** Which week the page opens on: this week Monday to Wednesday, next week from Thursday. */
 export function defaultWeekFor(asOf: string): PlanWeekKey {
@@ -471,7 +472,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
           kind: "Schedule",
           what: `Add ${hoursWord(short)} ${weekdayOf(k)} · ${s.name}`,
           why: d.worst
-            ? `Short between ${clockWord(d.worst.startHour)} and ${clockWord(d.worst.endHour)}. ${hrs(d.scheduled)} h posted, the forecast needs about ${hrs(d.needed ?? 0)} h`
+            ? `Short between ${hourWord(d.worst.startHour)} and ${hourWord(d.worst.endHour)}. ${hrs(d.scheduled)} h posted, the forecast needs about ${hrs(d.needed ?? 0)} h`
             : `${hrs(d.scheduled)} h posted, the forecast needs about ${hrs(d.needed ?? 0)} h`,
           due: k,
           action: { label: "See labor", href: "/dashboard/labor" },
@@ -556,21 +557,21 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
           whyNote =
             input.storeId === null
               ? "The forecast wrote its reasons for only part of this day. Pick one store to see them."
-              : "The forecast was adjusted after the model wrote its reasons, so they no longer add up to it and are not shown."
+              : "The forecast changed after its reasons were written, so they no longer add up to it and are not shown."
         } else {
           if (Math.abs(rest) >= 1) {
             rows.push({ label: "Other adjustments", value: `${rest >= 0 ? "+" : "−"}${money(Math.abs(rest))}` })
           }
           rows.push({ label: "Forecast", value: money(s.forecast) })
           why = rows
-          whyNote = "What moved the forecast for this day, as the model wrote it."
+          whyNote = "What moved the forecast for this day."
         }
       } else {
         whyNote = "The forecast has not written its reasons for this day yet."
       }
       const range =
         !sold && s?.forecast != null && s.p10 !== null && s.p90 !== null
-          ? `Likely between ${money(s.p10)} and ${money(s.p90)}`
+          ? likelyRangeWords(s.p10, s.p90)
           : null
 
       // People by hour, for the scoped stores that posted a schedule.
@@ -598,7 +599,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
           }
           hours = [...byHour.entries()].sort((x, y) => clockOrder(x[0]) - clockOrder(y[0])).map(([hour, v]) => ({
             hour,
-            label: clockWord(hour),
+            label: hourWord(hour),
             staffed: Math.round(v.staffed * 10) / 10,
             short: Math.round(v.short * 10) / 10,
           }))
@@ -616,7 +617,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
             hoursNotes.push({
               tone: "bad",
               text: `${st.name} is ${hoursWord(shortOf(d))} short${
-                d.worst ? `, mostly ${clockWord(d.worst.startHour)} to ${clockWord(d.worst.endHour)}` : ""
+                d.worst ? `, mostly ${hourWord(d.worst.startHour)} to ${hourWord(d.worst.endHour)}` : ""
               }.`,
             })
           } else {
@@ -917,9 +918,9 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     inside !== null && sample > 0
       ? {
           tone: inside / sample >= 0.7 ? "good" : "warn",
-          text: `Forecast in its likely range on ${count(inside)} of the last ${count(sample)} days`,
+          text: accuracyWords(inside, sample),
         }
-      : { tone: "wait", text: "Forecast accuracy not measured yet" }
+      : { tone: "wait", text: "The forecast has not been checked against real sales yet" }
 
   return {
     defaultWeek: defaultWeekFor(input.asOf),

@@ -1,5 +1,7 @@
 "use client"
 
+import { AVERAGE_ORDER, SALES_BEFORE_REFUNDS } from "@/lib/counter/orders-plain"
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { OrdersPlainView } from "@/app/dashboard/(counter)/orders/orders-plain-ui"
 import { Suspense, use, type ReactNode } from "react"
@@ -107,6 +109,7 @@ export function CounterPhoneOrdersClient({
       </div>
 
       {/* The page made plain, the same view the desk shows. */}
+      <MoneyPage>
       <PageTabs
         label="Order views"
         tabs={[
@@ -153,6 +156,7 @@ export function CounterPhoneOrdersClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }
@@ -170,9 +174,9 @@ export function CounterPhoneOrdersClient({
 function OrdersSub({ strip }: { strip: SectionSource<StripCell[]> }) {
   const figures = dataOf(isPendingSource(strip) ? use(strip) : strip)
   const orders = cellValue(figures, "Orders")
-  const netSales = cellValue(figures, "Net sales")
+  const netSales = cellValue(figures, SALES_BEFORE_REFUNDS)
   if (!orders || !netSales) return <OrdersSubLine />
-  return <OrdersSubLine>{orders} orders &middot; {netSales}</OrdersSubLine>
+  return <OrdersSubLine>{orders} orders &middot; {netSales} before refunds</OrdersSubLine>
 }
 
 /** One `.msub` line; empty, it still holds the line's height. */
@@ -209,7 +213,7 @@ const NO_FIGURE = "—"
  * than rendering a hole — and `.mstrip` is a two-track grid, so the layout
  * survives one cell as well as two.
  */
-const PHONE_LABELS = ["Orders", "Avg ticket"] as const
+const PHONE_LABELS = ["Orders", AVERAGE_ORDER]
 
 function phoneCells(cells: StripCell[]): StripCell[] {
   return PHONE_LABELS.map((label) => cells.find((c) => c.label === label)).filter(
@@ -256,10 +260,10 @@ function toListRow(r: OrdersRow): MListRow {
     // the same em dash and means something else entirely. See
     // `OrdersRow.feesRecorded`.
     note: !r.feesRecorded
-      ? "fees not recorded"
+      ? "app fee not in yet"
       : r.fees === NO_FIGURE
-        ? "no fees"
-        : `${r.fees} fees`,
+        ? "no app fee"
+        : `after ${r.fees} app fee`,
     href: phoneHref(r.href),
   }
 }

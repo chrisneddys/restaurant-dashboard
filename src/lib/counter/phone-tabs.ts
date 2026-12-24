@@ -1,20 +1,17 @@
 /**
- * The phone's five tabs, and which one is lit on every route.
+ * The phone's four tabs, the CNE AI key beside them, and which one is lit on
+ * every route.
  *
- * `TABS` (prototype line 8204) is five entries and one of them is not a
- * destination like the others:
+ * ## Four words and a key (owner, 2026-12-20)
  *
- *     { k: 'today',    label: 'Today',    icon: 'grid', go: 'overview'  },
- *     { k: 'count',    label: 'Count',    icon: 'clip', go: 'inventory' },
- *     { k: 'ask',      label: 'Ask',      icon: 'ask',  go: 'ask', mid: true },
- *     { k: 'invoices', label: 'Invoices', icon: 'doc',  go: 'invoices'  },
- *     { k: 'more',     label: 'More',     icon: 'more', go: 'more'      }
- *
- * `mid: true` is the raised circle — `.mtab--ask .bub`, a 46px accent disc
- * pulled 22px up out of the bar. It is the phone's whole answer to the desk's
- * ⌘K palette (note: "A palette is the wrong answer at 316px"), and the app
- * shipped a five-item bar without it, so the one control the design puts in
- * the reader's thumb was the one control the product did not have.
+ * The approved bar is a floating pill: Today, Inventory, Invoices and More,
+ * each an icon over its word, and at the right the "CNE AI" key. Ask is no
+ * longer a word tab — the key is how a reader reaches it, and on the Ask page
+ * the same key closes it again. So `PHONE_TABS` holds four destinations and
+ * Ask lives beside them as `PHONE_ASK_HREF`; `activePhoneTab` still answers
+ * `"ask"` for an Ask route, so no tab is lit there. `MTabs` decides ask
+ * mode with `isPhoneAskPath`, which is the narrower question: `/m/chat` (a
+ * redirect shim) belongs to Ask but does not fold the bar.
  *
  * ## Why a table and not a prefix rule
  *
@@ -32,25 +29,41 @@
  * design's own table, transcribed, with the deepest prefix winning.
  */
 
-export type PhoneTabId = "today" | "count" | "ask" | "invoices" | "more"
+/** The four word tabs. Ask is not one of them; see `PhoneDestination`. */
+export type PhoneTabId = "today" | "count" | "invoices" | "more"
+
+/** Where a route belongs: one of the tabs, or Ask (the key). */
+export type PhoneDestination = PhoneTabId | "ask"
 
 export interface PhoneTab {
   id: PhoneTabId
   label: string
   href: string
-  /** Key into `PHONE_TAB_ICONS` — the prototype's own 16-box glyphs. */
-  icon: "grid" | "clip" | "ask" | "doc" | "more"
-  /** The raised circle. Exactly one tab carries it. */
-  mid?: boolean
+  /** Which of the bar's four glyphs `MTabs` draws over the word. */
+  icon: "grid" | "box" | "doc" | "more"
 }
 
 export const PHONE_TABS: readonly PhoneTab[] = [
   { id: "today", label: "Today", href: "/m", icon: "grid" },
-  { id: "count", label: "Inventory", href: "/m/count", icon: "clip" },
-  { id: "ask", label: "Ask", href: "/m/ask", icon: "ask", mid: true },
+  { id: "count", label: "Inventory", href: "/m/count", icon: "box" },
   { id: "invoices", label: "Invoices", href: "/m/invoices", icon: "doc" },
   { id: "more", label: "More", href: "/m/more", icon: "more" },
 ] as const
+
+/** The phone Ask page: where the CNE AI key goes from every other page. */
+export const PHONE_ASK_HREF = "/m/ask"
+
+/** Where the key returns to when Ask was opened with no page behind it. */
+export const PHONE_HOME_HREF = "/m"
+
+/**
+ * Whether the bar is in ask mode: the phone Ask page and everything under it
+ * (a thread is `/m/ask/<id>`). Only the phone route — a desk path never is,
+ * so the desk's narrow-width bar (`.ct-deskbar`) always shows its tabs.
+ */
+export function isPhoneAskPath(pathname: string): boolean {
+  return pathname === PHONE_ASK_HREF || pathname.startsWith(`${PHONE_ASK_HREF}/`)
+}
 
 /**
  * Every route this phone has, against the tab the prototype lights on it.
@@ -60,7 +73,7 @@ export const PHONE_TABS: readonly PhoneTab[] = [
  * A route absent from here falls to `today`, which is what the prototype does
  * for its two doors (`forbidden` and `notfound` both declare `tab: 'today'`).
  */
-const TAB_OF: readonly (readonly [string, PhoneTabId])[] = [
+const TAB_OF: readonly (readonly [string, PhoneDestination])[] = [
   // today — the overview and everything that reads the business
   ["/m", "today"],
   ["/m/alerts", "today"],
@@ -73,7 +86,7 @@ const TAB_OF: readonly (readonly [string, PhoneTabId])[] = [
   ["/m/menu-profit", "today"],
   ["/m/product-mix", "today"],
 
-  // ask
+  // ask — not a tab any more, but still a destination: the CNE AI key's
   ["/m/ask", "ask"],
   // The editorial chat is the same job on an older surface, and until it is
   // rebuilt a reader who lands there should see which tab they are on.
@@ -109,8 +122,8 @@ const TAB_OF: readonly (readonly [string, PhoneTabId])[] = [
  * what lets `/m/operations/inventory` be Count while `/m/operations` above it
  * is More.
  */
-export function activePhoneTab(pathname: string): PhoneTabId {
-  let best: PhoneTabId = "today"
+export function activePhoneTab(pathname: string): PhoneDestination {
+  let best: PhoneDestination = "today"
   let bestLength = -1
   for (const [prefix, tab] of TAB_OF) {
     if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) continue

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const tx = vi.hoisted(() => ({
   invoiceLineItem: { updateMany: vi.fn() },
-  ingredientSkuMatch: { upsert: vi.fn() },
+  ingredientSkuMatch: { upsert: vi.fn(), findMany: vi.fn(async () => [] as unknown[]) },
   ingredientAlias: { upsert: vi.fn() },
   ingredientMatchDecision: { create: vi.fn() },
 }))
@@ -51,6 +51,21 @@ describe("persistResolvedGroups", () => {
         where: { accountId_vendorKey_sku: { accountId: "acct-A", vendorKey: "sysco", sku: "123" } },
       })
     )
+  })
+
+  it("starts a new link with the conversion already taught per pound", async () => {
+    tx.ingredientSkuMatch.findMany.mockResolvedValueOnce([
+      { conversionFactor: 1, fromUnit: "LB", toUnit: "LB" },
+      { conversionFactor: 32, fromUnit: "LB", toUnit: "slice" },
+    ])
+    await persistResolvedGroups({
+      accountId: "acct-A",
+      ownerId: "owner-2",
+      shadow: false,
+      resolved: [{ group: { ...group, unit: "LB" }, canonicalIngredientId: "ci_bun", layer: "auto-exact", confidence: 1, topScore: null, margin: null, candidates: null, model: null, reasoning: null }],
+    })
+    const calls = tx.ingredientSkuMatch.upsert.mock.calls as unknown as Array<[{ create: Record<string, unknown> }]>
+    expect(calls.at(-1)![0].create).toMatchObject({ conversionFactor: 32, fromUnit: "LB", toUnit: "slice" })
   })
 
   it("replaces a SUGGESTED decision in one transaction: delete then create", async () => {

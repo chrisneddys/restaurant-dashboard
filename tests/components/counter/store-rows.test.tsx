@@ -59,7 +59,7 @@ describe("StoreRows — the stores, as the phone lists them", () => {
     const prow = container.querySelector(".prow")!
     expect([...prow.children].map((c) => c.getAttribute("class"))).toEqual(["car", "pn", "pv"])
     expect(prow.querySelector(".pn b")!.textContent).toBe("Hollywood")
-    expect(prow.querySelector(".pn em")!.textContent).toBe("Trading")
+    expect(prow.querySelector(".pn em")!.textContent).toBe("Open")
   })
 
   it("reads a trading store's net sales over its order count", () => {
@@ -93,9 +93,9 @@ describe("StoreRows — the stores, as the phone lists them", () => {
       <StoreRows stores={[HOLLYWOOD, { ...HOLLYWOOD, id: "warm", stage: "warming_up" }, GLENDALE]} />,
     )
     expect([...container.querySelectorAll(".pn em")].map((e) => e.textContent)).toEqual([
-      "Trading",
-      "Warming up",
-      "Pre-open",
+      "Open",
+      "Just opened",
+      "Not open yet",
     ])
   })
 

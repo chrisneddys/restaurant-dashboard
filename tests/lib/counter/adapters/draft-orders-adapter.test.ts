@@ -113,6 +113,79 @@ describe("loadStoreDraft · the account boundary", () => {
   })
 })
 
+describe("loadStoreDraft · said in the owner's units", () => {
+  it("orders a drink kept in ml by the case of bottles, and by the bottle with no case size", async () => {
+    const coke = (recipeUnitsPerCase: number | null) =>
+      h.answers.set("canonicalIngredient.findMany", () => [
+        { id: "ci_coke", name: "Coke Mexican", recipeUnit: "ml", costPerRecipeUnit: 0.003, caseUnit: "CS", recipeUnitsPerCase, innerPackUnit: null, innerPacksPerCase: null },
+      ])
+    h.loadContext.mockResolvedValue({ sales: [], lastCountByIngredient: new Map([["ci_coke", { qtyInRecipeUnit: 1000, countedAt: NEWEST }]]) as Base })
+    h.rate.mockImplementation(() => ({ ratePerDay: 5000 }))
+    coke(12000)
+    const byCase = (await loadStoreDraft("acct_ours", "store_a", 4)).vendors[0].rows[0]
+    expect(byCase).toMatchObject({ onHand: "2 bottles", perDay: "10 bottles", caseNote: "1 case = 24 bottles", unit: "bottles", eachDollars: 36 })
+    expect(byCase.orderQty).toBe(byCase.cases! * 24)
+    coke(null)
+    const loose = (await loadStoreDraft("acct_ours", "store_a", 7)).vendors[0].rows[0]
+    expect(loose.eachDollars).toBeCloseTo(1.5)
+    expect(loose.order).toBe(`${loose.orderQty} bottles`)
+    expect(Number.isInteger(loose.orderQty)).toBe(true)
+    expect(loose.dollars).toBeCloseTo(loose.orderQty * 1.5)
+  })
+})
+
+describe("loadStoreDraft · the case comes from Sizes & list", () => {
+  type Ing = { name: string; unit: string; cost: number; caseUnit: string | null; stored: number | null; layers: unknown[] | null; aDay: number }
+  const only = async (i: Ing) => {
+    h.answers.set("canonicalIngredient.findMany", () => [
+      { id: "ci_x", name: i.name, recipeUnit: i.unit, costPerRecipeUnit: i.cost, caseUnit: i.caseUnit, recipeUnitsPerCase: i.stored, innerPackUnit: null, innerPacksPerCase: null },
+    ])
+    h.answers.set("countItem.findMany", () => (i.layers ? [{ canonicalIngredientId: "ci_x", layers: i.layers, active: true }] : []))
+    h.loadContext.mockResolvedValue({ sales: [], lastCountByIngredient: new Map([["ci_x", { qtyInRecipeUnit: 0, countedAt: NEWEST }]]) as Base })
+    h.rate.mockImplementation(() => ({ ratePerDay: i.aDay }))
+    // 3 days to arrive, 4 to last, 1.5 buffer: 8.5 days of use, from an empty shelf.
+    return (await loadStoreDraft("acct_ours", "store_a", 4)).vendors[0].rows[0]
+  }
+
+  it("cheese: cases of 960 slices, not the stored 32 to a pound", async () => {
+    const r = await only({
+      name: "american cheese yellow 160", unit: "each", cost: 0.12, caseUnit: "LB", stored: 32, aDay: 200,
+      layers: [{ label: "Cases", qty: 6, of: "Sleeves", per: 960 }, { label: "Sleeves", qty: 160, of: "each", per: 160 }],
+    })
+    // 1,700 slices is 2 cases of 960; it was 54 lb.
+    expect(r).toMatchObject({ cases: 2, order: "2 cases", buy: { one: "case", noun: "cases" }, orderQty: 12, unit: "sleeves", caseNote: "1 case = 6 sleeves" })
+    expect(r.eachDollars).toBeCloseTo(115.2)
+    expect(r.dollars).toBeCloseTo(230.4)
+  })
+
+  it("beef: cases of 80.4 lb, not the stored 70.98", async () => {
+    const r = await only({
+      name: "ground beef fine grnd 73/27 creekstone", unit: "lb", cost: 4, caseUnit: "CS", stored: 70.98, aDay: 50,
+      layers: [{ label: "Cases", qty: 80.4, of: "lb", per: 80.4 }, { label: "Loose (lb)", qty: 1, of: "lb", per: 1 }],
+    })
+    // 425 lb: 6 cases of 80.4 (5.3), 6 of 70.98 too (5.99), and each case brings 80.4 lb.
+    expect(r).toMatchObject({ cases: 6, order: "6 cases", unit: "lb", caseNote: "1 case = 80.4 lb" })
+    expect(r.orderQty).toBeCloseTo(482.4)
+    expect(r.eachDollars).toBeCloseTo(321.6)
+    expect(r.dollars).toBeCloseTo(6 * 321.6)
+  })
+
+  it("pickles, billed EA: by the bucket", async () => {
+    const r = await only({
+      name: "pickle chips sandwich", unit: "oz", cost: 0.1, caseUnit: "EA", stored: 400, aDay: 60,
+      layers: [{ label: "Buckets", qty: 400, of: "oz", per: 400 }],
+    })
+    expect(r).toMatchObject({ cases: 2, order: "2 buckets", buy: { one: "bucket", noun: "buckets" }, unit: "buckets", orderQty: 2, caseNote: null })
+    expect(r.eachDollars).toBeCloseTo(40)
+  })
+
+  it("an item with no box on the list keeps the stored size, its code said as a word", async () => {
+    const boxed = { name: "napkins", unit: "each", cost: 0.01, stored: 500, aDay: 160, layers: null }
+    expect(await only({ ...boxed, caseUnit: "BX" })).toMatchObject({ cases: 3, order: "3 boxes", buy: { one: "box", noun: "boxes" }, caseNote: "1 box = 500 napkins" })
+    expect(await only({ ...boxed, caseUnit: "PK" })).toMatchObject({ order: "3 packs", eachDollars: 5 })
+  })
+})
+
 describe("loadStoreDraft · what the shelf views read", () => {
   it("says which count each item starts from, whether or not anything uses it", async () => {
     const d = await loadStoreDraft("acct_ours", "store_a", 4)

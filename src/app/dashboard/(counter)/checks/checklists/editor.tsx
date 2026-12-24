@@ -1,12 +1,12 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import dynamic from "next/dynamic"
 import { useState } from "react"
 import type { ChecklistsData } from "@/lib/counter/adapters/checks"
 import { PageTabs } from "@/components/counter/ui"
-import { StorePicker } from "../checks-ui"
+import { StorePicker } from "../checks-head"
 import { CheckCards } from "./check-cards"
-import { CopyDialog, loadCopyBody } from "./copy-dialog"
 import { counts } from "./draft"
 import { SaveStatusLine } from "./save-status"
 import { TaskList } from "./task-list"
@@ -16,6 +16,10 @@ import { LoadingBlock } from "@/components/counter/surface/loading-block"
 
 // Hours & days is the second tab: its code stays out of the first load.
 const HoursTab = dynamic(() => import("./hours-tab").then((m) => m.HoursTab), { loading: () => <LoadingBlock /> })
+
+// So does Copy to other stores, fetched when the button is pointed at.
+const loadCopyDialog = () => import("./copy-dialog")
+const CopyDialog = dynamic(() => loadCopyDialog().then((m) => m.CopyDialog))
 
 /**
  * One store's checklists: pick Morning or Night, then its Tasks (sections of
@@ -89,7 +93,7 @@ export function Editor({ data, phone = false }: { data: ChecklistsData; phone?: 
         drafts={ed.drafts}
         kinds={kinds}
         kind={ed.kind}
-        storeName={data.store.name}
+        storeName={shortStoreName(data.store.name)}
         phone={phone}
         onPick={ed.pickKind}
         onToggle={(k) => ed.editKind(k, (d) => ({ ...d, enabled: !d.enabled }))}
@@ -98,22 +102,23 @@ export function Editor({ data, phone = false }: { data: ChecklistsData; phone?: 
         label={`${t.label} checklist`}
         tabs={[
           { key: "tasks", label: "Tasks", content: tasks },
-          { key: "hours", label: "Hours & days", content: <HoursTab t={t} storeName={data.store.name} onEdit={ed.edit} /> },
+          { key: "hours", label: "Hours & days", content: <HoursTab t={t} storeName={shortStoreName(data.store.name)} onEdit={ed.edit} /> },
         ]}
       />
-      <CopyDialog
-        open={copying}
-        storeName={data.store.name}
-        label={t.label}
-        others={others}
-        tasks={c.tasks}
-        steps={c.steps}
-        onCopy={ed.copyTo}
-        onClose={() => setCopying(false)}
-      />
+      {copying ? (
+        <CopyDialog
+          storeName={shortStoreName(data.store.name)}
+          label={t.label}
+          others={others}
+          tasks={c.tasks}
+          steps={c.steps}
+          onCopy={ed.copyTo}
+          onClose={() => setCopying(false)}
+        />
+      ) : null}
     </div>
   )
 }
 
 const warmPanel = () => void loadTaskPanel()
-const warmCopy = () => void loadCopyBody()
+const warmCopy = () => void loadCopyDialog()

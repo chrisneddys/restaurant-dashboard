@@ -10,6 +10,9 @@ import {
 import type { ChatTool, ChatToolContext } from "./types"
 import { computeRecipeCost, type RecipeCostResult } from "@/lib/recipe-cost"
 import { batchRecipeCosts } from "@/lib/recipe-cost-batch"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { recipeUnitWords } from "@/lib/counter/shown-unit"
+import { itemNames } from "./item-words"
 import { getItemEconomics, rollUpByRecipe } from "@/lib/counter/item-economics"
 
 /**
@@ -58,15 +61,17 @@ type RecipeIngredientRow = {
   /** What the recipe shows: canonical name, component-recipe name, or the
    *  free-text fallback. */
   name: string
+  /** The vendor's own wording, when it differs. */
+  invoiceName?: string
   /** "canonical" | "component" | "free-text". */
   source: "canonical" | "component" | "free-text"
   quantity: number
   unit: string
-  /** Cost per recipe unit when known, in dollars. */
+  /** Dollars per `costUnit` when known. */
   unitCost: number | null
-  /** Unit the unit cost is priced in. May differ from `unit` after conversion. */
+  /** What the price is per, as the Ingredients page says it: a sleeve, though the recipe uses one slice. */
   costUnit: string | null
-  /** quantity * unitCost when both are available. */
+  /** What this much of it costs, when known. */
   lineCost: number | null
   notes: string | null
 }
@@ -138,7 +143,10 @@ async function shapeRecipe(
   ctx: ChatToolContext,
   r: RecipePayload,
 ): Promise<RecipeResult> {
-  const cost = await computeRecipeCost(r.id).catch(() => null)
+  const [cost, unitOf] = await Promise.all([
+    computeRecipeCost(r.id).catch(() => null),
+    loadShownUnits(ctx.accountId, ctx.prisma),
+  ])
   let total = 0
   let allKnown = true
   const rows: RecipeIngredientRow[] = r.ingredients.map((ri, idx) => {
@@ -148,11 +156,20 @@ async function shapeRecipe(
     let source: RecipeIngredientRow["source"]
     let unitCost: number | null = null
     let costUnit: string | null = null
+    let invoiceName: string | undefined
+    let unit = ri.unit
     if (ri.canonicalIngredient) {
-      name = ri.canonicalIngredient.name
+      const { id, name: raw, recipeUnit } = ri.canonicalIngredient
+      ;({ name, invoiceName } = itemNames(raw))
       source = "canonical"
       unitCost = costLine?.unitCost ?? null
-      costUnit = costLine?.costUnit ?? ri.canonicalIngredient.recipeUnit ?? null
+      costUnit = costLine?.costUnit ?? recipeUnit ?? null
+      unit = recipeUnitWords({ name: raw, recipeUnit: ri.unit }).one
+      if (recipeUnit && costUnit === recipeUnit) {
+        const shown = unitOf({ id, name: raw, recipeUnit })
+        costUnit = shown.one
+        if (unitCost !== null) unitCost *= shown.per
+      }
     } else if (ri.componentRecipe) {
       name = ri.componentRecipe.itemName
       source = "component"
@@ -171,9 +188,10 @@ async function shapeRecipe(
     return {
       ingredientId: ri.canonicalIngredient?.id ?? null,
       name,
+      ...(invoiceName ? { invoiceName } : {}),
       source,
       quantity: ri.quantity,
-      unit: ri.unit,
+      unit,
       unitCost,
       costUnit,
       lineCost,

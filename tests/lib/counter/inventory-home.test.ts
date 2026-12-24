@@ -52,12 +52,12 @@ describe("an item's finding", () => {
 
   it("gives what the inventory found in the sheet's own box, so every number has its unit", () => {
     const row = { expected: 2886, found: 2160, untold: false }
-    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", row, { label: "cases", per: 180 })).toBe("Hollywood's inventory on Mon 7 Dec found 12 cases, 4 cases fewer than expected.")
+    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", row, { label: "cases", per: 180 })).toBe("Hollywood's inventory on Mon Dec 7 found 12 cases, 4 cases fewer than expected.")
     expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", { expected: -5, found: 3, untold: true }, { label: "cases", per: 1 })).toBeNull()
   })
 
   it("says one box as one box, never \"1 boxes\"", () => {
-    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", { expected: 0, found: 12, untold: false }, { label: "boxes", per: 12 })).toBe("Hollywood's inventory on Mon 7 Dec found 1 box, 1 box more than expected.")
+    expect(foundSay("Hollywood", "2026-12-07T17:41:00Z", { expected: 0, found: 12, untold: false }, { label: "boxes", per: 12 })).toBe("Hollywood's inventory on Mon Dec 7 found 1 box, 1 box more than expected.")
     expect(itemVerdict(5, 4, "boxes")).toBe("1 box more came in")
     expect(itemVerdict(4, 5, "cases")).toBe("1 case more was used")
     expect(itemVerdict(6, 4, "boxes")).toBe("2 boxes more came in")
@@ -99,7 +99,7 @@ describe("not accounted for", () => {
     expect(pairTotals(rows)).toEqual({ shortDollars: 701.25, shortItems: 2, extraDollars: 60, compared: 4, leftOut: 2 })
     const board: MissingBoard = { list: 29, stores: [{ id: "hw", name: "Hollywood", open: false, pair: { fromAt: "2026-11-27T22:39:00Z", toAt: "2026-12-07T17:41:00Z", wasteEntries: 0, rows, ...pairTotals(rows) } }] }
     expect(missingNote(board, board.stores[0])).toContain("6 of 29 items on both inventories (2 can't be worked out).")
-    expect(missingLine(board, "hw")).toMatchObject({ answer: "$701 short", sub: "27 Nov – 7 Dec · $60 more than expected", sure: "rough" })
+    expect(missingLine(board, "hw")).toMatchObject({ answer: "$701 short", sub: "Nov 27 to Dec 7 · $60 more than expected", sure: "rough" })
   })
 
   it("never shows a negative expected amount: the row says why there is no sum", () => {
@@ -168,7 +168,7 @@ describe("whether a store's order list can be trusted", () => {
   it("does not trust one ordering from an old inventory with part of the list, with lines or without", () => {
     const vanNuys = store({ name: "Van Nuys", lines: 2, from: { at: "2026-11-09T07:59:00Z", entered: 9 }, neverEntered: ["Fries", "Potato rolls"] })
     expect(orderDoubt(board, vanNuys)).toBe(true)
-    expect(orderDoubtSay(board, vanNuys)).toBe("Its last finished inventory is Sun 8 Nov, 9 of 29 items. 2 of the 29 items have never been on a finished inventory there.")
+    expect(orderDoubtSay(board, vanNuys)).toBe("Its last finished inventory is Sun Nov 8, 9 of 29 items. 2 of the 29 items have never been on a finished inventory there.")
     expect(orderDoubt(board, store({ from: null }))).toBe(true)
     expect(orderDoubt(board, store({ from: { at: "2026-11-27T22:39:00Z", entered: 29 } }))).toBe(true)
     expect(orderDoubt(board, store({ from: { at: "2026-12-02T22:39:00Z", entered: 29 } }))).toBe(false)
@@ -182,7 +182,7 @@ describe("whether a store's order list can be trusted", () => {
     expect(orderLine({ ...board, stores }, "all")).toEqual({ answer: "5 items · $1,028", sub: "Glendale can't tell until it's finished", sure: "sure" })
     expect(orderLine({ ...board, stores }, "hw")).toMatchObject({ sub: "From its latest inventory", sure: "sure" })
     // One statement, not "Nothing to order" beside a "can't tell" tag.
-    expect(orderLine({ ...board, stores }, "gl")).toEqual({ answer: "Can't tell until it's finished", sub: "Its last finished inventory is Sun 8 Nov, 7 of 29 items", sure: "sure" })
+    expect(orderLine({ ...board, stores }, "gl")).toEqual({ answer: "Can't tell until it's finished", sub: "Its last finished inventory is Sun Nov 8, 7 of 29 items", sure: "sure" })
   })
 
   it("gives a vendor no day to order by: today, or how long its first line lasts", () => {

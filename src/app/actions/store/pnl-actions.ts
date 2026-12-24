@@ -740,7 +740,9 @@ export async function getAllStoresPnL(input: {
   if (!hasOwnerAccess(session.user.role)) return { error: "P&L is restricted to owners" }
   const accountId = session.user.accountId
 
-  const result = await cached(
+  let result: AllStoresPnLResult
+  try {
+  result = await cached(
     // `pnl5:` since 2026-11-03 (each period carries `laborMissingDays`; skips `pnl4:`,
     // which the payroll-tax change took the same day). `pnl3:` since
     // 2026-10-28 (`pnl2:` before it grew the sales cascade; pnl3 moved labor
@@ -753,7 +755,9 @@ export async function getAllStoresPnL(input: {
     // `pnl8:` since 2026-12-11: the food line is summed in the database
     // (`loadDailyFoodCost`), exact and order-independent, so it can differ from
     // a pnl7 entry in its last bits; the two must not be mixed.
-    `pnl8:account:${accountId}:${stableKey({
+    // `pnl9:` since 2026-12-23: a failed load used to be saved as the answer for
+    // up to six hours; the new key drops any error still stored.
+    `pnl9:account:${accountId}:${stableKey({
       s: input.startDate.toISOString(),
       e: input.endDate.toISOString(),
       g: input.granularity,
@@ -777,7 +781,6 @@ export async function getAllStoresPnL(input: {
       ...monthTags(input.startDate, input.endDate),
     ]),
     async () => {
-  try {
     const stores = await pnlStoresCached(session.user.accountId)
 
     const periods =
@@ -1034,13 +1037,16 @@ export async function getAllStoresPnL(input: {
       perPeriod,
       periods,
     }
+    },
+  )
   } catch (error) {
+    // Outside `cached`, which saves whatever its loader returns: a failed load
+    // must throw through it, or the error is served until the entry expires
+    // and Retry reads the same saved error.
     console.error("getAllStoresPnL error:", error)
     const msg = error instanceof Error ? error.message : String(error)
     return { error: `Failed to load P&L: ${msg.slice(0, 300)}` }
   }
-    },
-  )
   return reviveAllStoresPnL(result)
 }
 

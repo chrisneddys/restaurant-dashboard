@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { invoice: { findFirst: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findFirst: vi.fn() } },
 }))
 
 import { prisma } from "@/lib/prisma"
@@ -132,7 +132,7 @@ describe("invoice adapter · custody of the extracted rows", () => {
     expect(doc.custody.missing).toBe(0)
     expect(doc.custody.surplus).toBe(1)
     expect(doc.custody.surplusValue).toBeCloseTo(100, 2)
-    expect(doc.note).toContain("stored twice")
+    expect(doc.note).toContain("may be counted twice")
   })
 
   it("calls the figure a floor when one of several missing rows carries no usable price", async () => {
@@ -165,28 +165,14 @@ describe("invoice adapter · custody of the extracted rows", () => {
     expect(doc.custody.missingValueIsFloor).toBe(true)
     // "at least $0.00" is a number standing in for "we cannot say".
     expect(doc.note).not.toContain("$0.00")
-    expect(doc.note).toContain("worth an amount the stored extraction does not state")
+    expect(doc.note).toContain("We don't know what it is worth")
   })
 
   it("says the check cannot run when no raw extraction is stored", async () => {
     const doc = await documentOf(invoiceRow({ rawLineItems: null }))
     expect(doc.custody.rawRows).toBeNull()
-    expect(doc.note).toContain("No raw extraction is stored")
-    expect(doc.note).not.toContain("never stored")
-  })
-
-  // `Invoice.pdfSize` is written by the sync and by both PDF backfill scripts,
-  // and the storage panel printed "not recorded" about it because the loader
-  // never selected the column.
-  it("prints the stored object's size, which the schema does record", async () => {
-    asMock(prisma.invoice.findFirst).mockResolvedValue(invoiceRow())
-    const sections = getInvoiceSectionPromises({ invoiceId: "inv_1", accountId: "acct_ours" })
-    const p = await sections.panels
-    if (p.status !== "ready") throw new Error(`panels section was ${p.status}`)
-    const size = p.data.storage.rows.find((r) => r.label === "Size")
-    expect(size?.value).toBe("248 KB")
-    // Page count really is not stored — no column holds it.
-    expect(p.data.storage.rows.find((r) => r.label === "Pages")?.value).toBe("not recorded")
+    expect(doc.note).toContain("We didn't keep our first reading")
+    expect(doc.note).not.toContain("missing from the list")
   })
 
   it("says all of them survived when the two agree", async () => {

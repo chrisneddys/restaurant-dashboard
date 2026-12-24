@@ -207,6 +207,7 @@ export async function getCashPositionForecast(input: {
         ...(input.storeId ? { storeId: input.storeId } : {}),
         dueDate: { gte: today, lt: horizonEnd },
         isReturn: false,
+        status: { not: "REJECTED" },
       },
       _sum: { totalAmount: true },
     }),

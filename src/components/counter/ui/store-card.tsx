@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { ReactNode } from "react"
 import { Status, type StatusTone } from "./status"
 
@@ -18,6 +18,8 @@ type StoreCardProps = {
   more?: { label: string; value: string }[]
   /** Words for that button, e.g. "Show only Hollywood". */
   moreAction?: string
+  /** A second way on, beside that button, e.g. the store's own day. Only on a card that opens. */
+  also?: { label: string; href: string }
 }
 
 /**
@@ -31,7 +33,7 @@ type StoreCardProps = {
  * With `more`, the card is a native `<details>`: it opens with the keyboard,
  * needs no script, and slides open the way a `Fold` does.
  */
-export function StoreCard({ name, status, figures, note, href, onClick, more, moreAction }: StoreCardProps) {
+export function StoreCard({ name, status, figures, note, href, onClick, more, moreAction, also }: StoreCardProps) {
   const body = (
     <>
       <span className="cu-store__top">
@@ -73,8 +75,13 @@ export function StoreCard({ name, status, figures, note, href, onClick, more, mo
               {action}
             </button>
           ) : href ? (
-            <Link className="cu-btn cu-store__go" href={href}>
+            <Link warm className="cu-btn cu-store__go" href={href}>
               {action}
+            </Link>
+          ) : null}
+          {also ? (
+            <Link className="cu-btn cu-store__go" href={also.href}>
+              {also.label}
             </Link>
           ) : null}
         </div>
@@ -89,7 +96,7 @@ export function StoreCard({ name, status, figures, note, href, onClick, more, mo
     )
   }
   return href ? (
-    <Link className="cu-card cu-store" href={href}>
+    <Link warm className="cu-card cu-store" href={href}>
       {body}
     </Link>
   ) : (

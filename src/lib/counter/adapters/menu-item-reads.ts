@@ -1,3 +1,4 @@
+import { menuItemSlug } from "@/lib/counter/links"
 import { prisma } from "@/lib/prisma"
 import { unitsSold } from "@/lib/inventory/usage-math"
 import { HOUSE_PLATFORMS } from "@/lib/counter/channel-mix"
@@ -117,11 +118,7 @@ export interface ItemSalesInput {
  * The same slug the catalog table builds its links from. Not injective in
  * principle; in practice this menu's sixty-one names produce sixty-one slugs.
  */
-export const slugOf = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+export const slugOf = menuItemSlug
 
 export function loadItemSales(input: ItemSalesInput): Promise<ItemSalesFold> {
   const { accountId, storeIds, slug, startDate, endDate } = input

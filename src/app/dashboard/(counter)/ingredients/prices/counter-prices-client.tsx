@@ -5,42 +5,22 @@ import {
   Note,
   PageHead,
   Section,
-  Strip,
-  Table,
   useCounterTransition,
   usePageChrome,
-  type Column,
   SubNav,
 } from "@/components/counter"
 import { INGREDIENT_TABS } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PriceSections } from "@/lib/counter/adapters/prices"
+import { PriceRows, PricesHead } from "./prices-plain-ui"
 
 /**
- * Price monitor — `P.prices`.
- *
- * The prototype's table header is the whole design and is kept verbatim:
- * *"Ranked by what it costs you, not by percentage."* See the adapter for why
- * the move is measured against a trailing median rather than the previous
- * month, and for the ingredient whose 1,005% rise is a pack read wrong.
- *
- * Composed as `P.prices.desk()` composes it: strip -> "What moved" -> one
- * table. There was a verdict block above the strip, which this design has
- * none of, and a second "Held out" table, which had one row on this account
- * and whose whole content was the REASON that row was held out. Both are
- * prose now — the held-out sentence is the last thing the table's own note
- * says, where a reader is already asking what is not in it.
+ * Price monitor: the answer, then every price that moved ranked by what it
+ * costs you, not by percentage, then the three biggest as lines. See the
+ * adapter for why the move is measured against a trailing median rather than
+ * the previous month, and for the ingredient whose 1,005% rise is a pack read
+ * wrong.
  */
-const MOVER_COLUMNS: Column[] = [
-  { key: "ingredient", label: "Ingredient" },
-  { key: "median", label: "Was", numeric: true },
-  { key: "latest", label: "Now", numeric: true },
-  { key: "move", label: "Move", numeric: true },
-  { key: "volume", label: "Volume, 30d", numeric: true },
-  { key: "costs", label: "Costs you", numeric: true },
-  { key: "recipes", label: "Recipes", numeric: true },
-]
-
 export function CounterPricesClient({ sections }: { sections: SectionSources<PriceSections> }) {
   usePageChrome({
     leaf: "Price monitor",
@@ -61,11 +41,26 @@ export function CounterPricesClient({ sections }: { sections: SectionSources<Pri
       <SubNav items={INGREDIENT_TABS} label="Ingredients" />
 
       <Section bare title="The figures" data={sections.headline} pending={pending}>
-        {(h) => <Strip cells={h.cells} />}
+        {(h) => <PricesHead h={h} />}
       </Section>
 
       <Section
-        title="What moved"
+        title="What each move costs you"
+        meta={() => "30 days, at what you buy now"}
+        data={sections.movers}
+        pending={pending}
+        askAbout="what is costing me more this month"
+      >
+        {(m) => (
+          <>
+            <PriceRows m={m} />
+            <Note>{m.note}</Note>
+          </>
+        )}
+      </Section>
+
+      <Section
+        title="The three biggest, week by week"
         meta={(c) => c.meta}
         data={sections.chart}
         pending={pending}
@@ -73,32 +68,21 @@ export function CounterPricesClient({ sections }: { sections: SectionSources<Pri
       >
         {(c) => (
           <>
-            <Chart {...c.chart} fmt={(v) => `${v.toFixed(0)}`} />
-            <Note>
-              {c.note}
-            </Note>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Ranked by what it costs you"
-        meta={(m) => m.meta}
-        data={sections.movers}
-        pending={pending}
-        pad={false}
-        askAbout="what is costing me more this month"
-      >
-        {(m) => (
-          <>
-            <Table columns={MOVER_COLUMNS} rows={m.rows} />
-            {/* No `.sec__body` — a table section emits the table alone. */}
-            <Note flush>
-              {m.note}
-            </Note>
+            <Chart
+              {...c.chart}
+              labels={c.chart.labels.map(dayName)}
+              fmt={(v) => `${v.toFixed(0)}`}
+            />
+            <Note>{c.note}</Note>
           </>
         )}
       </Section>
     </>
   )
+}
+
+/** "10-05" as "Oct 5". */
+function dayName(mmdd: string): string {
+  const [m, d] = mmdd.split("-").map(Number)
+  return new Date(Date.UTC(2000, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 }

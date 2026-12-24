@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
 import type { ChatTool } from "./types"
@@ -99,7 +100,7 @@ export const getCleaningChecks: ChatTool<typeof params, CleaningChecksResult> = 
         const newestFirst = [...store.cells].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
         return {
           storeId: store.id,
-          storeName: store.name,
+          storeName: shortStoreName(store.name),
           onTimePct: onTimeRate(statuses),
           counts,
           problems: newestFirst

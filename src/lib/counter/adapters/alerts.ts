@@ -1,3 +1,4 @@
+import { navById } from "@/lib/counter/nav"
 import {
   getAlertInbox,
   type AlertInboxData,
@@ -9,11 +10,15 @@ import {
   ALERT_SEVERITIES,
   ALERT_SOURCES,
   DEFAULT_ALERT_SEGMENT,
+  ALERT_STATUS_WORD,
+  alertSeverityLabel,
+  alertSeverityTone,
   alertSourceLabel,
   type AlertSegment,
 } from "@/lib/counter/alert-filters"
 import { isoDay, monthDay, rangeTitle } from "@/lib/counter/date-range"
 import { plural } from "@/lib/counter/format"
+import { shortDay } from "@/lib/counter/when"
 import { median } from "@/lib/counter/median"
 import { classify } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
@@ -342,28 +347,29 @@ function timeToClose(alerts: InboxAlert[]): {
   return {
     hours,
     population: allDismissed
-      ? { one: "dismissal", many: "dismissals" }
+      ? { one: "dismissed alert", many: "dismissed alerts" }
       : { one: "closed alert", many: "closed alerts" },
   }
 }
 
-/** `1.8 h` under two days, `2.1 d` beyond it, an em dash for nothing at all. */
+/** "under an hour", "about 5 hours", "about 2 days"; an em dash for nothing at all. */
 function durationWords(hours: number | null): string {
   if (hours === null || !Number.isFinite(hours)) return "—"
-  if (hours < 48) return `${hours.toFixed(1)} h`
-  return `${(hours / 24).toFixed(1)} d`
+  if (hours < 1) return "under an hour"
+  if (hours < 18) return `about ${plural(Math.round(hours), "hour")}`
+  return `about ${plural(Math.max(1, Math.round(hours / 24)), "day")}`
 }
 
-/** The prototype's Opened column: `2h ago`, `1d ago`, `now`. */
+/** "2 hours ago", "1 day ago", "now". */
 function agoWords(from: Date, now: Date): string {
   const ms = now.getTime() - from.getTime()
   if (ms < 0) return "now"
   if (ms < HOUR_MS) {
     const m = Math.floor(ms / 60_000)
-    return m <= 0 ? "now" : `${m}m ago`
+    return m <= 0 ? "now" : `${m} min ago`
   }
-  if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)}h ago`
-  return `${Math.floor(ms / DAY_MS)}d ago`
+  if (ms < DAY_MS) return `${plural(Math.floor(ms / HOUR_MS), "hour")} ago`
+  return `${plural(Math.floor(ms / DAY_MS), "day")} ago`
 }
 
 /**
@@ -401,7 +407,7 @@ function openedPerDay(
   const data: number[] = []
   for (let d = new Date(earliest); d.getTime() <= end.getTime(); d = nextDay(d)) {
     const key = isoDay(d)
-    labels.push(key.slice(5)) // MM-DD — the axis has no room for the year
+    labels.push(shortDay(key))
     data.push(opened.get(key) ?? 0)
   }
   return { labels, data, start: earliest, end }
@@ -424,13 +430,6 @@ function nextDay(d: Date): Date {
  * ------------------------------------------------------------------ */
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { CRITICAL: 0, WATCH: 1, INFO: 2 }
-
-const STATUS_WORDS: Record<AlertStatus, { label: string; tone?: TagTone }> = {
-  OPEN: { label: "Open", tone: "bad" },
-  ACKNOWLEDGED: { label: "Acknowledged" },
-  EXPLAINED: { label: "Explained" },
-  DISMISSED: { label: "Dismissed" },
-}
 
 /**
  * Which alerts a mute rule suppresses.
@@ -482,12 +481,12 @@ function buildStrip(data: AlertInboxData): AlertStripCell[] {
       deltaTone: counts.critical > 0 ? "is-down" : "is-flat",
       note:
         counts.critical > 0
-          ? `${counts.critical} need a decision`
-          : "none critical",
+          ? `${counts.critical} serious`
+          : "none serious",
     },
     {
       // N-R2. `counts.acknowledged` is `status = ACKNOWLEDGED` and reads 0.
-      label: "Acknowledged",
+      label: ALERT_STATUS_WORD.ACKNOWLEDGED,
       value: String(counts.acknowledged),
       delta: null,
       deltaTone: "is-flat",
@@ -498,18 +497,18 @@ function buildStrip(data: AlertInboxData): AlertStripCell[] {
       value: String(muted.length),
       delta: null,
       deltaTone: "is-flat",
-      note: data.muteRules.length === 0 ? "no rules set" : "by rule",
+      note: data.muteRules.length === 0 ? "nothing is muted" : "by your mute rules",
     },
     {
       // N-R3. The prototype's "▼ 0.6 on last month" has nothing behind it:
       // this table holds nine days.
-      label: "Median time to close",
+      label: "You usually clear one in",
       value: durationWords(median(hours)),
       delta: null,
       note:
         hours.length === 0
           ? "nothing closed yet"
-          : `over ${hours.length} ${hours.length === 1 ? population.one : population.many}`,
+          : `from ${hours.length} ${hours.length === 1 ? population.one : population.many}`,
     },
   ]
 }
@@ -557,7 +556,7 @@ function buildFilters(
      */
     count:
       conditions !== null && conditions < shown
-        ? `${plural(conditions, "condition")} · ${shown} of ${total} alerts`
+        ? `${plural(conditions, "problem")} · ${shown} of ${total} alerts`
         : `${shown} of ${total}`,
     filtering:
       query.severities.length > 0 || query.sources.length > 0 || query.search !== "",
@@ -658,7 +657,6 @@ function buildRows(alerts: InboxAlert[], today: Date): AlertsRow[] {
         b.newest.detectedAt.getTime() - a.newest.detectedAt.getTime(),
     )
     .map(({ sorted, newest, severity, oldest }) => {
-      const words = STATUS_WORDS[newest.status]
       return {
         key: newest.id,
         id: newest.id,
@@ -677,8 +675,8 @@ function buildRows(alerts: InboxAlert[], today: Date): AlertsRow[] {
             : null,
         status: newest.status,
         closable: newest.status === "OPEN",
-        statusLabel: words.label,
-        statusTone: words.tone,
+        statusLabel: ALERT_STATUS_WORD[newest.status],
+        statusTone: newest.status === "OPEN" ? "bad" : undefined,
       }
     })
 }
@@ -760,10 +758,8 @@ function buildPhoneRows(alerts: InboxAlert[], today: Date): PhoneAlertRow[] {
         ? `${r.sourceLabel} · ${r.opened} · ${r.run}`
         : `${r.sourceLabel} · ${r.opened}`,
       severity: r.severity,
-      severityLabel:
-        r.severity === "CRITICAL" ? "Critical" : r.severity === "WATCH" ? "Warning" : "Info",
-      severityTone:
-        r.severity === "CRITICAL" ? "bad" : r.severity === "WATCH" ? "warn" : undefined,
+      severityLabel: alertSeverityLabel(r.severity),
+      severityTone: alertSeverityTone(r.severity),
     }))
 }
 
@@ -880,11 +876,11 @@ export async function getAlertsSections(input: AlertsQuery = {}): Promise<Alerts
     table: mapReady(view, (v) => buildRows(v.rows, today)),
     chart: mapReady(view, (v) => buildChart(v.inbox, today)),
     phoneHead: mapReady(view, ({ inbox: d }) => ({
-      title: "Alerts",
+      title: navById("needs-you").label,
       // The phone's own N-R2. The prototype says "3 open · 12 acknowledged";
       // live this reads "77 open · 0 acknowledged", and the second figure is
       // the STATUS count, not the ten dismissals carrying a timestamp.
-      sub: `${d.counts.open} open · ${d.counts.acknowledged} acknowledged`,
+      sub: `${d.counts.open} open · ${d.counts.acknowledged} marked “${ALERT_STATUS_WORD.ACKNOWLEDGED}”`,
     })),
     phoneOpen: mapReady(view, ({ inbox: d }) => {
       const open = d.alerts.filter((a) => a.status === "OPEN")

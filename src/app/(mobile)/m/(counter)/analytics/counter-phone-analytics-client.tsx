@@ -1,5 +1,6 @@
 "use client"
 
+import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AnalyticsPlainView } from "@/app/dashboard/(counter)/analytics/analytics-plain-ui"
 import { useMemo } from "react"
@@ -107,7 +108,7 @@ export function CounterPhoneAnalyticsClient({
     <>
       {/* `VIEWS`'s group/store pair, first inside `.mscroll`. "One store"
           appears only once a store is picked — the design's own sequence. */}
-      <SubNav items={storeViewTabs("/m/analytics", counterParams.storeId, paramsString)} label="Analytics" />
+      <SubNav items={storeViewTabs("/m/analytics", counterParams.storeId, paramsString, [{ label: "Reviews", href: "/m/analytics/reviews" }])} label="Analytics" />
 
       {/*
         The page's NAME, and the window beneath it — `P.analytics.phone()`
@@ -123,6 +124,7 @@ export function CounterPhoneAnalyticsClient({
       {/* Analytics made plain (owner's go, 2026-11-18; mock
           https://claude.ai/artifact/Sr98ngzuijqUUhPbJNJAv4). Every figure
           below sits in named tabs beside it (DESIGN.md "Page layout"). */}
+      <MoneyPage>
       <PageTabs
         label="Analytics views"
         tabs={[
@@ -153,7 +155,7 @@ export function CounterPhoneAnalyticsClient({
                 {/* The legend is ON and direct labels are OFF: at 340px a label written
                     on a 20px band is a label nobody can read. That is the prototype's
                     own choice (`m.phoneChart`), not a reshaping done here. */}
-                <Section title="Channel mix" meta={(m) => m.subtitle} data={sections.mix} pending={pending}>
+                <Section title="Share of sales by channel" meta={(m) => m.subtitle} data={sections.mix} pending={pending}>
                   {(m) => (
                     <>
                       <Chart {...m.phoneChart} fmt={share} />
@@ -186,6 +188,7 @@ export function CounterPhoneAnalyticsClient({
           },
         ]}
       />
+      </MoneyPage>
     </>
   )
 }

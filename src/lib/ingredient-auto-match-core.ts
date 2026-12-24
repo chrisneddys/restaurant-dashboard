@@ -33,15 +33,16 @@ export type LineGroup = {
   sku: string | null
   storeId: string | null
   lineItemIds: string[]
+  /** Other wordings this vendor code has been billed under. A pick has to agree with all of them. */
+  otherNames?: string[]
 }
 
 /**
  * The same key the offline evaluation measured — NOT the review inbox's
  * sku-based key (`listUnmatchedLineItems`'s `key`). Groups purely by
  * normalized vendor + lowercased product name, so it deliberately ignores
- * sku: two different skus for what is textually the same product name
- * collapse into one group, and the sample line (first seen) decides which
- * sku (if any) gets learned into `IngredientSkuMatch`.
+ * sku: `groupUnmatchedLines` keeps two skus with the same product name
+ * apart, as two groups that share this key.
  *
  * `normalizeVendorName` only canonicalizes six hardcoded vendors and returns
  * `raw.trim()` for everything else (a known, separately-tracked defect) — so
@@ -52,16 +53,26 @@ export function buildGroupKey(normalizedVendor: string, productName: string): st
   return `${normalizedVendor}::name::${productName.trim().toLowerCase()}`
 }
 
+/** One id per group: the key alone is shared by two codes under one wording. */
+export function groupId(g: Pick<LineGroup, "groupKey" | "sku">): string {
+  return g.sku?.trim() ? `${g.groupKey} #${g.sku.trim()}` : g.groupKey
+}
+
 /** Group unmatched line items across one batch of invoices by
  * `buildGroupKey`. Order of `lineItemIds` follows input order; order of
- * returned groups follows first-appearance order. */
+ * returned groups follows first-appearance order.
+ *
+ * Two vendor codes under one wording are two groups with the same key:
+ * KEVIDKO bills its 6x6, 9x6 and 9x9 boxes as "WHITE SUGARCANE FIBER HINGED
+ * CONTAINER", and one link learns one code. */
 export function groupUnmatchedLines(invoices: InvoiceForGrouping[]): LineGroup[] {
   const byKey = new Map<string, LineGroup>()
   for (const inv of invoices) {
     const vendor = normalizeVendorName(inv.vendorName)
     for (const li of inv.lineItems) {
       const groupKey = buildGroupKey(vendor, li.productName)
-      let group = byKey.get(groupKey)
+      const key = `${groupKey}\u0000${li.sku?.trim() ?? ""}`
+      let group = byKey.get(key)
       if (!group) {
         group = {
           groupKey,
@@ -72,7 +83,7 @@ export function groupUnmatchedLines(invoices: InvoiceForGrouping[]): LineGroup[]
           storeId: inv.storeId,
           lineItemIds: [],
         }
-        byKey.set(groupKey, group)
+        byKey.set(key, group)
       }
       group.lineItemIds.push(li.id)
     }
@@ -123,6 +134,8 @@ export type Layer =
  * consumes them). */
 export type ResolvedGroup = {
   group: LineGroup
+  /** False links these lines only, without teaching the vendor code or name for later bills. */
+  learn?: boolean
   canonicalIngredientId: string
   layer: Layer
   confidence: number

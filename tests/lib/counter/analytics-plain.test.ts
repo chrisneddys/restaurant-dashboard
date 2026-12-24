@@ -21,7 +21,7 @@ describe("buildAnalyticsPlain", () => {
   it("says sales against the comparison, the best day and the apps' share in one sentence", () => {
     const p = buildAnalyticsPlain(range())
     expect(p.sentence).toBe(
-      "Sales were $109,607 (▲ 9.9% vs last week). Friday is the best day, averaging $20,800. Delivery apps brought 68.0% of channel sales and took $17,900 in commission.",
+      "Sales were $109,607 (▲ 9.9% vs last week). Friday is the best day, averaging $20,800. Delivery apps brought 68.0% of sales and took $17,900 in fees.",
     )
     expect(p.vs).toEqual({ change: "▲ 9.9%", tone: "up", against: "vs last week" })
   })
@@ -38,7 +38,7 @@ describe("buildAnalyticsPlain", () => {
   it("does not call a single day an average, and drops a missing comparison", () => {
     const p = buildAnalyticsPlain(range({ vs: null, best: { name: "Friday", average: 3_100, averaged: false } }))
     expect(p.sentence).toBe(
-      "Sales were $109,607. Friday sold the most, $3,100. Delivery apps brought 68.0% of channel sales and took $17,900 in commission.",
+      "Sales were $109,607. Friday sold the most, $3,100. Delivery apps brought 68.0% of sales and took $17,900 in fees.",
     )
     expect(p.vs).toBeNull()
   })

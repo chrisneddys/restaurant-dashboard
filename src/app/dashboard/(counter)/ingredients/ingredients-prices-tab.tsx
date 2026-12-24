@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type CSSProperties } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useSearchParams } from "next/navigation"
 import { MenuPhoto, useSurfaceHref } from "@/components/counter"
 import { Answer, Card } from "@/components/counter/ui"
@@ -47,7 +47,7 @@ function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null })
           <div>
             <h3 className="ig-detail__nm">{chosen.name}</h3>
             <p className="ig-detail__sub">
-              {chosen.invoiceName} · in {chosen.recipes} {chosen.recipes === 1 ? "recipe" : "recipes"} ·{" "}
+              On bills: {chosen.invoiceName} · in {chosen.recipes} {chosen.recipes === 1 ? "recipe" : "recipes"} ·{" "}
               <Link href={href(`/dashboard/ingredients/${chosen.id}`)}>Open</Link>
             </p>
           </div>
@@ -58,7 +58,7 @@ function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null })
             </div>
             <div>
               <b className={chosen.up ? "is-up" : "is-down"}>{chosen.pctText}</b>
-              <small>vs usual {unitCost(chosen.usual)}</small>
+              <small>against the usual {unitCost(chosen.usual)}</small>
             </div>
             <div>
               <b className={chosen.up ? "is-up" : "is-down"}>{chosen.impactText}</b>
@@ -71,7 +71,7 @@ function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null })
             up={chosen.up}
             labels={labels}
             money={(v) => unitCost(v)}
-            label={`${chosen.name}, price per ${chosen.unit} each week for 12 weeks. Now ${chosen.nowText}, usual ${chosen.usualText}.`}
+            label={`${chosen.name}, price a ${chosen.unit} each week for 12 weeks. Now ${chosen.nowText}, usual ${chosen.usualText}.`}
           />
         </div>
       </Card>
@@ -86,7 +86,7 @@ function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null })
               Coming down · {p.down.length}
             </button>
           </div>
-          <span className="ig-note">12 weeks · money is a month at what you bought in the last 30 days</span>
+          <span className="ig-note">12 weeks · the money is for a month, at what you bought in the last 30 days</span>
         </div>
         <ul className="ig-prices" key={dir}>
           {shown.map((m, i) => (
@@ -102,7 +102,7 @@ function PricesBody({ p, asked }: { p: IngredientsPlain; asked: string | null })
                 <MenuPhoto frame={ingredientPhoto(m.invoiceName)} alt="" className="ig-photo ig-pr__ph" />
                 <span className="ig-pr__nm">
                   {m.name}
-                  <small>{m.pctText} vs usual</small>
+                  <small>{m.pctText} against usual</small>
                 </span>
                 <span className="ig-pr__sp">
                   <PriceSpark series={m.series} up={m.up} width={120} height={30} />

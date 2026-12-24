@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(SEARCH),
 }))
 
-import { pastSummary, tabPanel, tabPanels } from "./page-tabs-support"
+import { pageBlocks, pastSummary, tabPanel, tabPanels } from "./page-tabs-support"
 import { AppShell } from "@/components/counter"
 import { CounterOverviewClient as OverviewIsland } from "@/app/dashboard/(counter)/counter-overview-client"
 
@@ -68,6 +68,7 @@ const base = {
    */
   sync: { state: "synced" as const, at: "2026-08-25T06:45:00.000Z" },
   needsYou: 3,
+  crew: { count: 0, at: 1, latest: null },
 }
 
 const sections: OverviewSections = {
@@ -109,7 +110,7 @@ const sections: OverviewSections = {
       actLabel: "Open in the queue",
     },
   ]),
-  salesChart: ready({ labels: ["Mon"], series: [{ name: "Net sales", color: "var(--ink)", data: [7468] }] }),
+  salesChart: ready({ labels: ["Mon"], series: [{ name: "Sales", color: "var(--ink)", data: [7468] }] }),
   splhChart: ready({ labels: ["Mon"], series: [{ name: "SPLH", color: "var(--ink)", data: [71.4] }] }),
   stores: ready([
     {
@@ -135,7 +136,7 @@ const sections: OverviewSections = {
     },
   ]),
   comparison: ready([
-    { key: "net", figure: "Net sales", now: "$7,468", then: "$7,170", change: "▲ 4.1%", bad: false },
+    { key: "net", figure: "Sales", now: "$7,468", then: "$7,170", change: "▲ 4.1%", bad: false },
     { key: "food", figure: "Food cost", now: "31.4%", then: "30.1%", change: "▲ 1.3 pts", bad: true },
   ]),
   channels: ready([{ channel: "house", net: 4000, orders: 160, commission: 0, ticket: 25 }]),
@@ -155,7 +156,7 @@ const sections: OverviewSections = {
 function landmarks(container: HTMLElement): string[] {
   const CLASSES = [
     "dispatch", "headline", "fig", "say", "hfloor", "strip", "sec", "moving",
-    "askbar", "sugs", "sug", "queue", "qitem", "stores", "stcard", "chan",
+    "sugs", "sug", "queue", "qitem", "stores", "stcard", "chan",
     "chan__row", "cbar", "ch", "drill", "tbl", "blt", "sp", "band",
     "sec__head", "sec__body", "btnrow", "btn", "empty", "moneyline",
   ]
@@ -172,11 +173,8 @@ describe("Counter Overview", () => {
     // "yesterday" — one day, Monday 24 Aug 2026.
     render(<CounterOverviewClient {...base} sections={sections} />)
     expect(screen.getByRole("heading", { level: 2, name: "Monday's numbers" })).toBeTruthy()
-    // `crumbs()` always opens with a store; with no `store` param that is the
-    // aggregate, which the prototype carries as an "All stores" pseudo-store.
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i }).textContent).toBe(
-      "All stores/Overview",
-    )
+    // The sidebar says which page this is; a top-level page has no trail.
+    expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull()
   })
 
   it("subtitles it with the store, the window and what it is measured against", () => {
@@ -188,12 +186,12 @@ describe("Counter Overview", () => {
 
   it("answers first, made plain, and puts the old page in tabs after it", () => {
     // The Overview made plain (owner's go, 2026-11-18): the sentence and the
-    // figures, where sales came from, Needs you, the ask bar, then everything
+    // figures, where sales came from, Needs you, then everything
     // the page said before in named tabs (DESIGN.md "Page layout").
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
-    const kids = [...main.children].map((c) => c.className.split(" ")[0])
-    expect(kids).toEqual(["pagehead", "dispatch", "cu-pagetabs", "askbar"])
+    const kids = pageBlocks(main).map((c) => c.className.split(" ")[0])
+    expect(kids).toEqual(["pagehead", "dispatch", "cu-pagetabs"])
     expect(tabPanels(main).map((p) => p.dataset.tab)).toEqual(["summary", "trends", "stores", "checks"])
     expect(tabPanels(main).map((p) => p.hidden)).toEqual([false, true, true, true])
     const summary = tabPanel(main, "summary")
@@ -203,7 +201,7 @@ describe("Counter Overview", () => {
     expect(stack.querySelectorAll(".cu-weeks__bars button")).toHaveLength(2)
     expect(stack.querySelector(".cu-weeks__bars button[aria-pressed='true']")).toBeNull()
     expect(within(stack).getByText("Every cost on file")).toBeTruthy()
-    expect(Array.from(stack.querySelectorAll(".cu-big__label")).map((l) => l.textContent)).toEqual(["Sales", "Estimated profit"])
+    expect(Array.from(stack.querySelectorAll(".cu-big__label")).map((l) => l.textContent)).toEqual(["Sales", "Kept"])
     // Needs you is folded by default (owner, 2026-11-03).
     const needs = main.querySelector("details.cu-needs") as HTMLDetailsElement
     expect(needs.open).toBe(false)
@@ -240,7 +238,7 @@ describe("Counter Overview", () => {
     const { container } = render(<CounterOverviewClient {...base} sections={sections} />)
     const main = container.querySelector("main#ct-main") as HTMLElement
     const dispatch = main.querySelector(".dispatch") as HTMLElement
-    expect(dispatch.parentElement).toBe(main)
+    expect(pageBlocks(main)).toContain(dispatch)
     expect(dispatch.closest(".sec")).toBeNull()
   })
 
@@ -345,7 +343,7 @@ describe("Counter Overview", () => {
     expect(container.querySelectorAll(".stores .chan")).toHaveLength(2)
     // Hollywood's panel has channel rows; Glendale's has none and says why.
     expect(container.querySelectorAll(".stores .chan__row")).toHaveLength(1)
-    expect(screen.getByText("Glendale is not trading yet")).toBeTruthy()
+    expect(screen.getByText("Glendale is not open yet")).toBeTruthy()
   })
 
   it("gives every panel somewhere to go, and every destination is a route this app serves", () => {
@@ -380,7 +378,7 @@ describe("Counter Overview", () => {
 
   it("says which stores are trading, because that is why a figure below may be empty", () => {
     render(<CounterOverviewClient {...base} sections={sections} />)
-    expect(screen.getByText("1 of 1 stores trading")).toBeTruthy()
+    expect(screen.getByText("1 of 1 stores open")).toBeTruthy()
   })
 
   it("says a pre-open store is not trading, rather than leaving an empty page unexplained", () => {
@@ -395,7 +393,7 @@ describe("Counter Overview", () => {
         sections={sections}
       />,
     )
-    expect(screen.getAllByText(/Glendale is not trading yet/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Glendale is not open yet/).length).toBeGreaterThan(0)
   })
 
   it("offers the queue link the prototype does, at the route this app actually serves", () => {
@@ -430,7 +428,7 @@ describe("Counter Overview", () => {
     const facts = [...line.querySelectorAll(".hot, .quiet")].map((n) => n.textContent)
     expect(facts[0]).toMatch(/^sales synced /)
     expect(facts[1]).toBe("3 things need you")
-    expect(facts[2]).toBe("1 of 1 stores trading")
+    expect(facts[2]).toBe("1 of 1 stores open")
   })
 
   it("names owed sections instead of showing a zero", () => {
@@ -454,7 +452,7 @@ describe("Counter Overview", () => {
     expect(screen.getByRole("alert", { hidden: true })).toBeTruthy()
     // The store cards still rendered. "Hollywood" also appears in the rail's
     // store popover, which is always in the DOM, so this is scoped.
-    expect(within(screen.getByText("Per-store ledger").closest(".sec")!).getByText("Hollywood"))
+    expect(within(screen.getByText("Store by store").closest(".sec")!).getByText("Hollywood"))
       .toBeTruthy()
   })
 

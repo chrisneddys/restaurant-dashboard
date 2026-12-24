@@ -156,3 +156,25 @@ describe("verifyInvoice: missing printed total", () => {
     expect(r.reviewReasons[0].message).toContain("printed total could not be read")
   })
 })
+
+describe("a paper that charges nothing, or a return that reads as bought (#431)", () => {
+  const beef = line(1, { productName: "GROUND BEEF", quantity: 559.73, unit: "LB", packSize: null, unitSize: null, unitSizeUom: null, unitPrice: 3.35, extendedPrice: 1875.1 })
+  const verify = (over: Partial<InvoiceExtraction>, l: Line = beef) =>
+    verifyInvoice({ extraction: invoice([l], over), dateSuspect: false, match: verifiedStore })
+
+  it("holds Premier's $0 return paper, though its lines tie to its subtotal", () => {
+    const r = verify({ totalAmount: 0, isReturn: true })
+    expect(r.status).toBe("REVIEW")
+    expect(r.reviewReasons).toHaveLength(1)
+    expect(r.reviewReasons[0].message).toContain("$1,875.10 of goods but charges $0 and is marked as a return")
+  })
+
+  it("holds a return whose goods read as bought", () => {
+    expect(verify({ isReturn: true }).status).toBe("REVIEW")
+  })
+
+  it("lets a proper credit and the bill itself through", () => {
+    expect(verify({ isReturn: true }, { ...beef, quantity: -559.73, extendedPrice: -1875.1 }).status).toBe("MATCHED")
+    expect(verify({}).status).toBe("MATCHED")
+  })
+})

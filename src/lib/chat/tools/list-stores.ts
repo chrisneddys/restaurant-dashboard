@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { listOwnerStores, type OwnerStoreRow } from "@/lib/chat/owner-scope"
 import type { ChatTool } from "./types"
@@ -16,7 +17,7 @@ export const listStores: ChatTool<typeof parameters, OwnerStoreRow[]> = {
     // commission rates and the geocoding columns.
     return stores.map((s) => ({
       id: s.id,
-      name: s.name,
+      name: shortStoreName(s.name),
       address: s.address,
       lifecycleStage: s.lifecycleStage,
       openedAt: s.openedAt,

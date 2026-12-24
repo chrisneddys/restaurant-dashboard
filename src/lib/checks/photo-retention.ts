@@ -24,7 +24,7 @@ type PhotoPurgeOutcome = {
  * says "removed" instead of showing a broken image. The check records, ticks
  * and notes stay. An account with no keep set (null) is left alone.
  *
- * A photo lives on a task mark (`CheckMark.photoKey`) and, once the check
+ * A photo lives in a message (`CheckMessage.photoKey`), or on a task mark (`CheckMark.photoKey`) and, once the check
  * closes, on a `CheckPhoto` row with the same key, so each key is deleted once
  * and every row holding it is stamped together. A row is stamped only after
  * storage confirms its file is gone.
@@ -47,7 +47,7 @@ export async function purgeOldCheckPhotos(opts: { now: Date; accountId: string |
     const failed: string[] = []
     try {
       for (let b = 0; b < MAX_BATCHES; b++) {
-        const [marks, sections] = await Promise.all([
+        const [marks, sections, messages] = await Promise.all([
           prisma.checkMark.findMany({
             where: {
               store: { accountId: a.id },
@@ -65,8 +65,14 @@ export async function purgeOldCheckPhotos(opts: { now: Date; accountId: string |
             orderBy: { createdAt: "asc" },
             take: BATCH,
           }),
+          prisma.checkMessage.findMany({
+            where: { store: { accountId: a.id }, photoKey: { not: null, notIn: failed }, photoPurgedAt: null, createdAt: { lt: cutoff } },
+            select: { photoKey: true },
+            orderBy: { createdAt: "asc" },
+            take: BATCH,
+          }),
         ])
-        const keys = [...new Set([...marks.map((m) => m.photoKey!), ...sections.map((s) => s.storageKey)])]
+        const keys = [...new Set([...marks.map((m) => m.photoKey!), ...sections.map((s) => s.storageKey), ...messages.map((m) => m.photoKey!)])]
         if (keys.length === 0) {
           outcome.capped = false
           break
@@ -85,10 +91,14 @@ export async function purgeOldCheckPhotos(opts: { now: Date; accountId: string |
               where: { submission: { store: { accountId: a.id } }, storageKey: { in: done }, purgedAt: null },
               data: { purgedAt: opts.now },
             }),
+            prisma.checkMessage.updateMany({
+              where: { store: { accountId: a.id }, photoKey: { in: done }, photoPurgedAt: null },
+              data: { photoPurgedAt: opts.now },
+            }),
           ])
         }
         outcome.photos += done.length
-        if (marks.length < BATCH && sections.length < BATCH) {
+        if (marks.length < BATCH && sections.length < BATCH && messages.length < BATCH) {
           outcome.capped = false
           break
         }

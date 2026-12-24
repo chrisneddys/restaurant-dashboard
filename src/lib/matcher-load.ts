@@ -46,8 +46,8 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
         name: true,
         category: true,
         recipeUnit: true,
-        // The conversion booked costs apply: the first learned match, as in `loadPriceMovesUncached`.
-        skuMatches: { take: 1, select: { conversionFactor: true, fromUnit: true, toUnit: true } },
+        // The conversion booked costs apply: the newest link that converts anything.
+        skuMatches: { orderBy: [{ confirmedAt: "desc" }, { id: "desc" }], select: { conversionFactor: true, fromUnit: true, toUnit: true } },
       },
     }),
     // ONE read of the window's lines, split on `canonicalIngredientId` below:
@@ -56,13 +56,14 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
     prisma.invoiceLineItem.findMany({
       where: {
         quantity: { not: 0 },
-        invoice: { accountId, invoiceDate: { gte: since, lte: day } },
+        // A refused or duplicate copy never teaches a link or a price.
+        invoice: { accountId, status: { not: "REJECTED" }, invoiceDate: { gte: since, lte: day } },
       },
       select: LINE_SELECT,
     }),
     prisma.ingredientMatchDecision.findMany({
       where: { accountId, status: "SUGGESTED", canonicalIngredient: { accountId } },
-      select: { groupKey: true, canonicalIngredientId: true, confidence: true, layer: true },
+      select: { groupKey: true, sku: true, canonicalIngredientId: true, confidence: true, layer: true },
     }),
   ])
 
@@ -70,7 +71,7 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
   const unlinked = windowLines.filter((l) => l.canonicalIngredientId === null)
 
   const items: MatcherItem[] = canonicals.map((c) => {
-    const m = c.skuMatches?.[0]
+    const m = c.skuMatches?.find((x) => x.conversionFactor !== 1) ?? c.skuMatches?.[0]
     return {
       id: c.id,
       name: c.name,
@@ -83,7 +84,7 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
     items,
     linked,
     unlinked,
-    suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
+    suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, sku: s.sku, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
     volumeSince,
     conflict: namesConflict,
   })

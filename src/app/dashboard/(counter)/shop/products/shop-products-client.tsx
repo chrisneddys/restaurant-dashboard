@@ -7,12 +7,14 @@ import { createShopProduct, saveShopProduct, setShopProductStatus, setShopProduc
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductEdit, ProductLine, ProductsData, ProductsSections, StockView } from "@/lib/counter/adapters/shop"
 import { OutcomeLine, ShopHead, useShopAction } from "../shop-ui"
+import { Status, Tabs, type StatusTone } from "@/components/counter/ui"
 import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 /**
- * Shop — Products. The rack as a table: photo, name, price, stock and
- * status, with stock editable in the row. One product opens beside it for
- * its words, price and status. Photos, numbered-edition runs and SEO stay on
+ * Shop — Products. One open row per product: a big photo, the name and
+ * price, and a bar of the run (sold, held, set aside, left). A counted
+ * product's stock is set in the row. One product opens beside the list (above
+ * it on a phone) for its words, price and status. Photos, numbered-edition runs and SEO stay on
  * the site's own editor for now, linked from the drawer.
  */
 export function ShopProductsClient({ sections }: { sections: SectionSources<ProductsSections> }) {
@@ -47,83 +49,84 @@ function Products({ data }: { data: ProductsData }) {
   const go = useGo()
   const [adding, setAdding] = useState(false)
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="sh-page">
       <div className="ck-spread">
-        <div className="seg" role="group" aria-label="Show">
-          <button type="button" aria-pressed={!data.archived} onClick={() => go({ archived: null, product: null })}>
-            On the rack
-          </button>
-          <button type="button" aria-pressed={data.archived} onClick={() => go({ archived: "1", product: null })}>
-            Archived
-          </button>
-        </div>
-        <button type="button" className="btn btn--primary" onClick={() => setAdding((v) => !v)}>
+        <Tabs
+          label="Show"
+          items={[
+            { key: "rack", label: "On the rack" },
+            { key: "archived", label: "Archived" },
+          ]}
+          active={data.archived ? "archived" : "rack"}
+          onSelect={(k) => go({ archived: k === "archived" ? "1" : null, product: null })}
+        />
+        <button type="button" className={adding ? "btn" : "btn btn--primary"} onClick={() => setAdding((v) => !v)}>
           {adding ? "Cancel" : "New product"}
         </button>
       </div>
       {adding && <NewProduct onCreated={(id) => { setAdding(false); go({ archived: null, product: id }) }} />}
-      <div className="ck-split">
-        <div className="sec">
-          <div className="ck-tablewrap">
-            <table className="ck-table sh-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Price</th>
-                  <th>Stock</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="ck-meta">
-                      {data.archived ? "Nothing archived." : "No products yet."}
-                    </td>
-                  </tr>
-                )}
-                {data.rows.map((p) => (
-                  <Row key={p.id} p={p} selected={data.selected?.id === p.id} onOpen={() => go({ product: p.id })} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+      <div className={data.selected ? "ck-split sh-split" : "sh-one"}>
+        <div className="sh-rack">
+          {data.rows.length === 0 && <p className="sh-empty">{data.archived ? "Nothing archived." : "No products yet."}</p>}
+          {data.rows.map((p) => (
+            <Row key={p.id} p={p} selected={data.selected?.id === p.id} onOpen={() => go({ product: p.id })} />
+          ))}
         </div>
-        <div className="sec">
-          {data.selected ? (
-            <Editor key={`${data.selected.id}-${data.selected.stage}-${data.selected.priceCents}`} p={data.selected} onClose={() => go({ product: null })} />
-          ) : (
-            <p className="sh-empty">Pick a product to edit its name, price, words or status.</p>
-          )}
-        </div>
+        {data.selected && (
+          <Editor key={`${data.selected.id}-${data.selected.stage}-${data.selected.priceCents}`} p={data.selected} onClose={() => go({ product: null })} />
+        )}
       </div>
     </div>
   )
 }
 
+const STAGE_TONE: Record<string, StatusTone> = { Live: "good", Draft: "wait", Archived: "off" }
+
 function Row({ p, selected, onOpen }: { p: ProductLine; selected: boolean; onOpen: () => void }) {
   return (
-    <tr className={selected ? "sh-sel" : ""}>
-      <td>
-        <span className="sh-pname">
-          {p.thumb ? (
-            <img className="sh-thumb" src={p.thumb} alt="" loading="lazy" />
-          ) : (
-            <span className="sh-thumb sh-thumb--none" aria-hidden />
-          )}
-          <button type="button" className="ck-link" onClick={onOpen} aria-pressed={selected}>
-            <b>{p.name}</b>
+    <article className={`sh-prod${selected ? " sh-prod--sel" : ""}`}>
+      {p.thumb ? <img className="sh-prod__pic" src={p.thumb} alt="" loading="lazy" /> : <span className="sh-prod__pic sh-prod__pic--none" aria-hidden>{p.name.charAt(0)}</span>}
+      <div className="sh-prod__in">
+        <div className="sh-prod__top">
+          {/* The name's button covers the row; the stock box sits above it. */}
+          <button type="button" className="sh-prod__open" onClick={onOpen} aria-pressed={selected}>
+            {p.name}
           </button>
-        </span>
-      </td>
-      <td style={{ fontVariantNumeric: "tabular-nums" }}>{p.price}</td>
-      <td>
+          <span className="sh-prod__price">{p.price}</span>
+        </div>
+        <Status tone={STAGE_TONE[p.stage] ?? "off"} plain>
+          {p.stage}
+        </Status>
         <Stock productId={p.id} stock={p.stock} />
-      </td>
-      <td>
-        <span className="ck-mono">{p.stage}</span>
-      </td>
-    </tr>
+      </div>
+    </article>
+  )
+}
+
+/** A numbered run drawn to scale: every piece is sold, in a cart, set aside or left. */
+function RunBar({ s }: { s: Extract<StockView, { mode: "edition" }> }) {
+  const parts = [
+    { key: "sold", n: s.sold, label: "sold" },
+    { key: "reserved", n: s.reserved, label: "being bought" },
+    { key: "aside", n: s.setAside, label: "set aside" },
+    { key: "left", n: s.available, label: "left" },
+  ].filter((x) => x.n > 0)
+  return (
+    <div className="sh-run">
+      <b className={s.low ? "sh-low" : undefined}>{s.label}</b>
+      <div className="sh-run__bar" aria-hidden>
+        {parts.map((x) => (
+          <i key={x.key} data-part={x.key} style={{ flexGrow: x.n }} />
+        ))}
+      </div>
+      <ul>
+        {parts.map((x) => (
+          <li key={x.key} data-part={x.key}>
+            {x.n} {x.label}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -131,9 +134,8 @@ function Row({ p, selected, onOpen }: { p: ProductLine; selected: boolean; onOpe
 function Stock({ productId, stock }: { productId: string; stock: StockView }) {
   const [value, setValue] = useState(stock.mode === "quantity" ? String(stock.count) : "")
   const { busy, outcome, run } = useShopAction()
-  if (stock.mode !== "quantity") {
-    return <span className={stock.mode === "edition" && stock.low ? "sh-low" : "ck-meta"}>{stock.label}</span>
-  }
+  if (stock.mode === "edition") return <RunBar s={stock} />
+  if (stock.mode === "untracked") return <span className="ck-meta">{stock.label}</span>
   const n = Number(value)
   const changed = value !== "" && Number.isInteger(n) && n >= 0 && n !== stock.count
   return (
@@ -156,6 +158,7 @@ function Stock({ productId, stock }: { productId: string; stock: StockView }) {
           Save
         </button>
       )}
+      <span className={stock.low ? "sh-low" : "ck-meta"}>{stock.label}</span>
       <OutcomeLine outcome={outcome} />
     </form>
   )
@@ -166,7 +169,7 @@ function NewProduct({ onCreated }: { onCreated: (id: string) => void }) {
   const { busy, outcome, run } = useShopAction()
   return (
     <form
-      className="sh-form sec"
+      className="sh-form"
       onSubmit={(e) => {
         e.preventDefault()
         run(() => createShopProduct({ name }), (r) => {

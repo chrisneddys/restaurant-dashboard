@@ -1,8 +1,14 @@
 "use client"
 
-import { signOut } from "next-auth/react"
+import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
+import { Count } from "@/components/counter/ui"
+import { useUnreadChats } from "@/lib/counter/unread-chats"
+import { PhoneFind } from "./phone-find"
+import { navById, type NavId } from "@/lib/counter/nav"
+import { NAV_DETAIL } from "@/lib/counter/nav-details"
+import { NOTIFICATION_SWITCHES } from "@/lib/counter/settings-words"
 import { phoneHref } from "@/lib/phone-routes"
 import { saveNotificationPreferences } from "@/lib/counter/actions/settings"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -17,7 +23,7 @@ import type { SettingsNotifications, SettingsSections } from "@/lib/counter/adap
  * brand, because it is the only one that is not a reading.
  *
  * Four things, in the design's order: the wordmark, who is signed in, the
- * notification switches, and where else to go. The desk's Sessions table, its
+ * notification switch, and where else to go. The desk's Sessions table, its
  * Team table, its Brand panel and its Preferences list are all desk-only —
  * they are things you configure sitting down, and `P.settings.phone()` leaves
  * every one of them out.
@@ -27,13 +33,6 @@ import type { SettingsNotifications, SettingsSections } from "@/lib/counter/adap
  * desktop. Mobile shows the active values only" — which was true and is the
  * thing worth fixing rather than explaining.
  */
-
-/** The three standing orders, in `P.settings.phone()`'s own order. */
-const TOGGLES: Array<{ key: keyof State; label: string; detail: string }> = [
-  { key: "invoices", label: "Invoice review", detail: "When something needs approving" },
-  { key: "anomaly", label: "Critical alerts", detail: "Breaks and sync failures" },
-  { key: "weekly", label: "Weekly decisions", detail: "Sunday evening" },
-]
 
 interface State {
   invoices: boolean
@@ -71,7 +70,7 @@ function Switches({ data }: { data: SettingsNotifications }) {
 
   return (
     <>
-      {TOGGLES.map((t) => (
+      {NOTIFICATION_SWITCHES.map((t) => (
         <div className="setrow" key={t.key}>
           <div className="tx">
             <b>{t.label}</b>
@@ -108,6 +107,12 @@ export function CounterPhoneMoreClient({
   sections: SectionSources<SettingsSections>
 }) {
   const { pending } = useCounterTransition()
+  // The bar's own count, said again on the row it leads to.
+  const unread = useUnreadChats(undefined)
+  const shown = (rows: MListRow[]) =>
+    rows
+      .filter((row) => role === "DEVELOPER" || !DEVELOPER_ONLY_KEYS.has(row.key))
+      .map((row) => (row.key === "checks" && unread > 0 ? { ...row, value: <Count n={unread} /> } : row))
 
   return (
     <>
@@ -140,11 +145,13 @@ export function CounterPhoneMoreClient({
           so each group resolves with the shell. */}
       {/* Developer-only rows (desk pages under /dashboard/admin) are left off
           for an owner, the same rule the rail follows (nav-access.ts). */}
-      {MORE_GROUPS.map((g) => (
-        <Section key={g.title} title={g.title} data={sections.account} pending={pending}>
-          {() => <MList rows={role === "DEVELOPER" ? g.rows : g.rows.filter((row) => !DEVELOPER_ONLY_KEYS.has(row.key))} />}
-        </Section>
-      ))}
+      <PhoneFind>
+        {MORE_GROUPS.map((g) => (
+          <Section key={g.title} title={g.title} data={sections.account} pending={pending}>
+            {() => <MList rows={shown(g.rows)} />}
+          </Section>
+        ))}
+      </PhoneFind>
 
       <MHead
         label="Signed in as"
@@ -173,7 +180,7 @@ export function CounterPhoneMoreClient({
 
 
       {/* `P.settings.phone()`'s closing `.mbtn`, outside every section. */}
-      <button className="mbtn" type="button" onClick={() => signOut({ callbackUrl: "/login" })}>
+      <button className="mbtn" type="button" onClick={() => void signOutToLogin()}>
         Sign out
       </button>
     </>
@@ -194,72 +201,64 @@ export function CounterPhoneMoreClient({
 /** More rows whose desk page sits under /dashboard/admin, which only a developer can open. */
 const DEVELOPER_ONLY_KEYS = new Set(["monitoring", "developer", "people"])
 
+/** The rows opened most; each warmed page is a server render, so not every row. */
+const WARM = new Set(["needs-you", "orders", "pnl", "cogs", "labor", "items", "menu"])
+
 const r = (key: string, deskHref: string, title: string, detail: string): MListRow => ({
   key,
   href: phoneHref(deskHref),
   title,
   detail,
   value: "",
+  warm: WARM.has(key),
 })
+
+/** A rail page, named and described as `nav.ts` has it. */
+const page = (id: NavId): MListRow => {
+  const { href, label } = navById(id)
+  return r(id, href, label, NAV_DETAIL[id])
+}
 
 /**
  * The desk rail's own groups, in its order, so a reader who knows where a page
  * lives on the desk finds it under the same heading here. Hrefs go through
  * `phoneHref`: a page with a phone twin opens it, a desk-only page opens on
- * the desk shell, which keeps the bottom bar at phone width.
+ * the desk shell, which keeps the bottom bar at phone width. Only pages the
+ * rail does not list are named here.
  */
 const MORE_GROUPS: ReadonlyArray<{ title: string; rows: MListRow[] }> = [
-  {
-    title: "Stores",
-    rows: [
-      r("checks", "/dashboard/checks", "Store checks", "Today, history, checklists, crew & PINs"),
-      r("shop", "/dashboard/shop", "Shop", "Merch orders, products, pickup"),
-      r("screens", "/dashboard/screens", "Screens", "TV menu boards, playlists, images"),
-    ],
-  },
-  {
-    title: "Today",
-    rows: [
-      r("alerts", "/dashboard/alerts", "Needs you", "What tripped, and when"),
-      r("decisions", "/dashboard/decisions", "The week ahead", "Waiting on a decision"),
-      r("orders", "/dashboard/orders", "Orders", "Every ticket, by channel"),
-    ],
-  },
+  { title: "Stores", rows: [page("checks"), page("shop"), page("screens")] },
+  { title: "Today", rows: [page("needs-you"), page("decisions"), page("orders")] },
   {
     title: "Money",
     rows: [
-      r("pnl", "/dashboard/pnl", "P&L", "The statement, line by line"),
-      r("cogs", "/dashboard/cogs", "COGS", "What the food actually cost"),
-      r("labor", "/dashboard/labor", "Labor", "Hours and cost against the budget"),
-      r("analytics", "/dashboard/analytics", "Analytics", "Channels, hours, days"),
+      page("pnl"),
+      page("cogs"),
+      page("labor"),
+      r("writeups", "/dashboard/labor/write-ups", "Write-ups", "Who was written up, when and for what"),
+      page("analytics"),
+      r("reviews", "/dashboard/analytics/reviews", "Reviews", "What guests wrote, low ones first"),
     ],
   },
   {
     title: "Menu",
     rows: [
       r("items", "/dashboard/menu/items", "Menu items", "Photos, food cost, new item"),
-      r("menu", "/dashboard/menu", "Menu", "The catalogue and what it earns"),
-      r("recipes", "/dashboard/recipes", "Recipes", "What each plate is made of"),
-      r("menuprofit", "/dashboard/menu-profit", "Menu profit", "Margin per item"),
+      page("menu"),
+      page("recipes"),
+      r("menuprofit", "/dashboard/menu-profit", "Menu profit", "What each dish keeps"),
+      r("addons", "/dashboard/menu/add-ons", "Add-ons without a cost", "Sold, but food cost counts nothing"),
       r("productmix", "/dashboard/product-mix", "Product mix", "What sells with what"),
     ],
   },
   {
     title: "Stock and suppliers",
     rows: [
-      r("count", "/dashboard/count", "Inventory", "What to order, the shelf, the count, waste, past counts"),
-      r("ingredients", "/dashboard/ingredients", "Ingredients", "The catalogue and its prices"),
-      r("vendors", "/dashboard/operations/vendors", "Vendors", "Who sells it, and for how much"),
+      page("count"),
+      page("ingredients"),
+      page("vendors"),
       r("operations", "/dashboard/operations", "Operations", "Packaging and product usage"),
     ],
   },
-  {
-    title: "Admin",
-    rows: [
-      r("stores", "/dashboard/stores", "Stores", "Rent, commissions, COGS targets"),
-      r("monitoring", "/dashboard/admin/monitoring", "Monitoring", "Developer-facing"),
-      r("developer", "/dashboard/admin/developer", "Developer portal", "Connections, keys, new computer"),
-      r("people", "/dashboard/admin/people", "People", "Who can sign in · invites"),
-    ],
-  },
+  { title: "Admin", rows: [page("stores"), page("monitoring"), page("developer"), page("people")] },
 ]

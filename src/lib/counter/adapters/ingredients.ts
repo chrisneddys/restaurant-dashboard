@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import { splitReach, type ReachSplit } from "@/lib/counter/ingredient-reach"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { count, money, pct, plural, titleCase, unitCost } from "@/lib/counter/format"
+import { count, money, pct, plural, titleCase } from "@/lib/counter/format"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import {
   classify,
@@ -16,6 +16,11 @@ import {
   loadIngredientsModifiers,
   loadIngredientsMoves,
 } from "@/lib/counter/adapters/ingredients-reads"
+import { loadShownUnits, type UnitOf } from "@/lib/counter/adapters/shown-units"
+import { moveInShownUnit, priceWords } from "@/lib/counter/shown-unit"
+import { billPrice } from "@/lib/counter/bill-line"
+import { plainName } from "@/lib/counter/plain-names"
+import { shortStoreName } from "@/lib/checks/names"
 import { ingredientsPlainOf, type IngredientsPlain, type SpendCell } from "@/lib/counter/ingredients-plain"
 import type { FigureProps, QueueItem, Row } from "@/components/counter"
 
@@ -253,6 +258,8 @@ interface IngredientData {
   moves: PriceMove[]
   /** Invoice-line money by day, store, vendor and group, the last 12 weeks. */
   spend: SpendCell[]
+  /** Picks the unit an ingredient is shown in. */
+  unitOf: UnitOf
   recipeCount: number
   /** The business day the price-move windows are anchored on. */
   day: Date
@@ -289,7 +296,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
   const d30 = new Date(today)
   d30.setDate(d30.getDate() - 30)
 
-  const [catalogueCounts, main, modifiers, moves] = await Promise.all([
+  const [catalogueCounts, main, modifiers, moves, unitOf] = await Promise.all([
     /*
      * THREE COUNTS OVER ONE TABLE, asked once.
      *
@@ -314,6 +321,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
     // The move column — the one definition every page that prints a price
     // move reads. Store-scoped when the page is.
     loadIngredientsMoves({ accountId, storeIds: storeId ? storeIds : null, today }),
+    loadShownUnits(accountId),
   ])
   const { lineCounts, catalogue, spendRows, unmatched, orphanRows, categories } = main
   const priceMoves = { moves }
@@ -350,12 +358,13 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
     moves: [...priceMoves.moves.values()],
     spend: spendRows.map((r) => ({
       ago: r.ago,
-      storeName: r.store ? shortStore(r.store) : null,
+      storeName: r.store ? shortStoreName(r.store) : null,
       vendor: normalizeVendorName(r.vendor),
       group: r.matched ? r.grp : null,
       matched: r.matched,
       spend: r.spend,
     })),
+    unitOf,
     recipeCount: catalogueCounts[0]?.recipes ?? 0,
     day,
     unmatched: unmatched.map((u) => ({
@@ -391,7 +400,7 @@ async function loadIngredients(input: IngredientsInput): Promise<IngredientData>
 /* -- helpers ---------------------------------------------------------- */
 
 const moveText = (m: number | null) =>
-  m === null ? "no prior" : Math.abs(m) < FLAT_PCT ? "flat" : `${m > 0 ? "▲" : "▼"} ${Math.abs(m).toFixed(0)}%`
+  m === null ? "no earlier price" : Math.abs(m) < FLAT_PCT ? "flat" : `${m > 0 ? "▲" : "▼"} ${Math.abs(m).toFixed(0)}%`
 
 /**
  * A key that collapses spellings of the same product.
@@ -500,6 +509,16 @@ function headlineOf(d: IngredientData): IngredientHeadline {
   }
 }
 
+/**
+ * The newest price in the item's own unit, as its card and its own page say
+ * it. An item with no priced history falls back to what the bill printed.
+ */
+function priceOf(c: CatRow, d: IngredientData): string {
+  const move = d.moves.find((m) => m.id === c.id)
+  if (move) return priceWords(move.latest, d.unitOf(move))
+  return c.lastPrice === null ? "—" : billPrice(c.lastPrice, c.lastUnit)
+}
+
 function catalogueOf(d: IngredientData): IngredientCatalogue {
   const shown = d.catalogue.slice(0, CATALOGUE_ROWS)
 
@@ -508,12 +527,11 @@ function catalogueOf(d: IngredientData): IngredientCatalogue {
       key: c.id,
       href: `/dashboard/ingredients/${c.id}`,
       cells: {
-        item: titleCase(c.name),
+        item: plainName(c.name),
+        // Not a column: the photo is found by the bill's own name.
+        invoiceName: c.name,
         vendors: count(c.vendors),
-        price:
-          c.lastPrice === null
-            ? "—"
-            : `${unitCost(c.lastPrice)}${c.lastUnit ? ` / ${c.lastUnit.toLowerCase()}` : ""}`,
+        price: priceOf(c, d),
         move:
           c.move !== null && Math.abs(c.move) >= FLAT_PCT
             ? { v: moveText(c.move), cls: "hot" }
@@ -529,9 +547,21 @@ function catalogueOf(d: IngredientData): IngredientCatalogue {
     // that each spent nothing on Sep 19 would be false, so the meta says which
     // of the two it actually ranked on.
     meta:
-      `${count(d.total)} items · ${count(shown.length)} by spend over ` +
+      `${count(d.total)} items · the ${count(shown.length)} you spent most on over ` +
       (shown.some((c) => c.spend30 > 0) ? d.rangeLabel : `the last 8 weeks`),
   }
+}
+
+/** Plain names for the picker, with the bill's own wording where two items share one. */
+function candidatesOf(items: CatRow[]): Array<{ id: string; name: string }> {
+  const uses = new Map<string, number>()
+  for (const c of items) uses.set(plainName(c.name), (uses.get(plainName(c.name)) ?? 0) + 1)
+  return items
+    .map((c) => {
+      const plain = plainName(c.name)
+      return { id: c.id, name: uses.get(plain)! > 1 ? `${plain} (${c.name})` : plain }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 function inboxOf(d: IngredientData): IngredientInbox {
@@ -568,9 +598,8 @@ function inboxOf(d: IngredientData): IngredientInbox {
         // pointless.
         sub:
           `${money(spend, { cents: true })} · ` +
-          (skus.size === 1 ? `part ${[...skus][0]} · ` : "") +
-          `${count(rows.length)} ${rows.length === 1 ? "spelling" : "spellings"} · ` +
-          `${count(lines)} ${lines === 1 ? "line" : "lines"} · ` +
+          (skus.size === 1 ? `item ${[...skus][0]} · ` : "") +
+          `${plural(lines, "line")} · ` +
           [...vendors].join(", "),
         agreement: rows.length,
         // A cluster keyed on the vendor's own part number is certain, however
@@ -594,22 +623,14 @@ function inboxOf(d: IngredientData): IngredientInbox {
     // The catalogue is already loaded for the pantry table; the picker reads
     // the same list rather than a second query, so a name here and a name
     // there cannot disagree.
-    candidates: d.catalogue
-      .map((c) => ({ id: c.id, name: titleCase(c.name.toLowerCase()) }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    candidates: candidatesOf(d.catalogue),
     meta: `${count(clusters.length)} products · ${count(d.unmatched.reduce((t, u) => t + u.n, 0))} lines`,
     // The prototype's inbox is a list of AI-proposed matches waiting on a
     // decision. Every one of this account's ten proposals is already decided,
     // so there is nothing pending to accept — what is actually waiting is
     // these, and they are clusters rather than lines because the work is one
     // alias per product, not one decision per row.
-    note:
-      `Grouped by the vendor's own part number where the line carries one, and by the first two ` +
-      `words where it does not. Seven spellings of "can liner" are IFS part 30819 and collapse to ` +
-      `one row; the eighth is part 213232, a clear liner rather than a black one, and stays its ` +
-      `own row. ` +
-      `Nothing here has been written: the auto-matcher runs in shadow mode and every proposal it ` +
-      `has ever made — all ten — has already been decided by hand.`,
+    note: "Pick what each one is. Nothing changes until you press Accept.",
   }
 }
 
@@ -623,17 +644,17 @@ function modifiersOf(d: IngredientData): IngredientModifiers {
       cells: {
         modifier: m.name.trim() === m.name ? m.name : `"${m.name}"`,
         sold: count(m.sold),
-        // A modifier with no price is FREE, not unpriced — every one of the
-        // top six here is. Printing an em-dash would read as missing data.
+        // A modifier with no price is FREE, not unpriced. A dash would read as
+        // missing data.
         price: m.price === null ? "free" : money(m.price, { cents: true }),
-        maps: m.mapsTo === null ? { v: "unmapped", cls: "hot" } : m.mapsTo,
-        state: m.mapsTo === null ? { v: "no recipe", cls: "hot" } : "costed",
+        maps: m.mapsTo === null ? { v: "nothing yet", cls: "hot" } : m.mapsTo,
+        state: m.mapsTo === null ? { v: "no recipe", cls: "hot" } : "has a cost",
       },
     })),
     // These are the modifiers SOLD inside the reader's window, not every
     // modifier that exists, so the count is a claim about the range and says
     // which range it is.
-    meta: `${count(d.modifiers.length)} modifiers over ${d.rangeLabel} · ${count(mapped)} mapped`,
+    meta: `${plural(d.modifiers.length, "add-on")} sold over ${d.rangeLabel} · ${count(mapped)} with a recipe`,
   }
 }
 
@@ -652,15 +673,16 @@ function workOf(d: IngredientData): IngredientWork {
       // genuinely not food" — true, and unactionable: it left the owner to
       // guess which share, and the honest answer turned out to be under half.
       body:
-        `${money(d.orphans.food.spend)} of food sits against ingredients that appear in no recipe — ` +
-        `${d.orphans.food.top.slice(0, 3).map((r) => titleCase(r.name)).join(", ")} lead it. ` +
-        `Every plate cost shown is too low by some part of that. ` +
-        `A further ${money(d.orphans.supplies.spend)} across ${count(d.orphans.supplies.n)} items ` +
-        `is packaging and cleaning, which belongs outside plate cost` +
+        `You bought ${money(d.orphans.food.spend)} of food that no recipe uses` +
+        (d.orphans.food.top.length > 0
+          ? `, most of it ${d.orphans.food.top.slice(0, 3).map((r) => plainName(r.name)).join(", ")}. `
+          : `. `) +
+        `So the cost of your dishes reads too low. ` +
+        `Another ${money(d.orphans.supplies.spend)} on ${plural(d.orphans.supplies.n, "item")} ` +
+        `is packaging and cleaning, which does not belong in a recipe.` +
         (d.orphans.artifacts.n > 0
-          ? `, and ${count(d.orphans.artifacts.n)} more are not ingredients at all — a delivery ` +
-            `surcharge and a credit memo the extractor filed into the catalogue.`
-          : "."),
+          ? ` ${count(d.orphans.artifacts.n)} more ${d.orphans.artifacts.n === 1 ? "is a fee or credit" : "are fees or credits"}, not food.`
+          : ""),
       act: "See what it cost",
       href: "/dashboard/cogs",
     },
@@ -669,11 +691,11 @@ function workOf(d: IngredientData): IngredientWork {
       tone: "warn",
       lead: count(clusters.size),
       unit: "products",
-      title: "Unmatched invoice lines",
+      title: "Invoice lines not matched yet",
       body:
-        `${count(d.unmatched.reduce((t, u) => t + u.n, 0))} lines worth ` +
-        `${money(d.unmatched.reduce((t, u) => t + u.spend, 0))} match nothing in the catalogue, ` +
-        `and they are ${count(clusters.size)} products, not ${count(d.unmatched.length)}. ` +
+        `${plural(d.unmatched.reduce((t, u) => t + u.n, 0), "line")} worth ` +
+        `${money(d.unmatched.reduce((t, u) => t + u.spend, 0))} match none of your ingredients. ` +
+        `They are ${plural(clusters.size, "product")}. ` +
         (biggest[0] ? `The largest is "${biggest[0].productName}".` : ""),
       act: "Where they came from",
       href: "/dashboard/invoices",
@@ -746,7 +768,7 @@ function plainOf(d: IngredientData): IngredientsPlain {
     total: d.total,
     costed: d.costedCount,
     recipes: d.recipeCount,
-    moves: d.moves,
+    moves: d.moves.map((m) => moveInShownUnit(m, d.unitOf(m))),
     spend: d.spend,
     pantry: d.catalogue.map((c) => ({
       id: c.id,
@@ -754,7 +776,7 @@ function plainOf(d: IngredientData): IngredientsPlain {
       category: c.category,
       recipes: c.recipes,
       cost: c.cost,
-      recipeUnit: c.recipeUnit,
+      shown: c.recipeUnit ? d.unitOf({ id: c.id, name: c.name, recipeUnit: c.recipeUnit }) : null,
     })),
     unmatched: {
       lines: d.unmatched.reduce((t, u) => t + u.n, 0),
@@ -764,9 +786,6 @@ function plainOf(d: IngredientData): IngredientsPlain {
     },
   })
 }
-
-/** "Chris N Eddys - Van Nuys" → "Van Nuys": the store's own part of the name. */
-const shortStore = (name: string) => name.replace(/^.*?\s[-–]\s/, "")
 
 /* -- assembly --------------------------------------------------------- */
 

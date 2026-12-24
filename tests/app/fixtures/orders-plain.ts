@@ -24,4 +24,5 @@ export const ORDER_PLAIN = buildOrderPlain({
   keep: 28.8,
   cost: 11.2,
   uncosted: 0,
+  estimated: false,
 })

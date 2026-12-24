@@ -39,14 +39,14 @@ describe("buildProfitPlain", () => {
     const p = buildProfitPlain(
       data([row("Combo #1", "STAR", 900), row("Slider", "STAR", 1300), row("Milkshake", "PLOWHORSE", 700), row("Double", "PUZZLE", 90), row("Triple", "DOG", 4)]),
     )
-    expect(p.sentence).toBe("Food cost was 28.8% of costed menu sales, after deals. Push Slider, which sells a lot and keeps a lot. Look at Milkshake, which sells a lot but keeps little.")
+    expect(p.sentence).toBe("Food cost was 28.8% of sales that have a recipe, after deals. Push Slider, which sells a lot and keeps a lot. Look at Milkshake, which sells a lot but keeps little.")
     expect(p.groups.map((g) => [g.title, g.names])).toEqual([
       ["Keep selling", ["Slider", "Combo #1"]],
       ["Look at price", ["Milkshake"]],
       ["Push more", ["Double"]],
       ["Think about", ["Triple"]],
     ])
-    expect(p.big.missing).toBe("6.0% of sales not costed")
+    expect(p.big.missing).toBe("6.0% of sales have no food cost")
   })
 
   it("never sorts an uncosted item into a group", () => {

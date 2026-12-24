@@ -1,7 +1,12 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { Prisma } from "@/generated/prisma/client"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
-import type { ChatTool } from "./types"
+import type { ChatTool, ChatToolContext } from "./types"
+import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
+import { unitWord } from "@/lib/counter/bill-units"
+import { recipeUnitWords } from "@/lib/counter/shown-unit"
+import { itemNames } from "./item-words"
 
 /**
  * THE LOOK-IT-UP-ANYWAY TOOL.
@@ -47,6 +52,8 @@ interface Dataset {
   from: string
   /** The account filter, compared with a bound `accountId`. */
   account: string
+  /** A condition on every read of the dataset, unless a filter names REJECTED itself. */
+  always?: string
   /** Store id expression for `storeIds`, when the dataset has stores. */
   store?: string
   /** Day expression for `dateRange`. */
@@ -63,6 +70,8 @@ interface Dataset {
   /** True for datasets too large to read without a date range. */
   needsRange?: boolean
   columns: Record<string, Column>
+  /** The column holding the row's own id. Always listed, so each row can open its page. */
+  record?: string
   /** Default columns for a plain listing. */
   list: string[]
 }
@@ -93,6 +102,7 @@ export const DATASETS = {
       ...dayCols(`o."referenceTimeLocal"`),
       hour: { sql: `extract(hour from o."referenceTimeLocal")::int`, type: "number", about: "hour of day, local" },
       orderNumber: { sql: `o."externalDisplayId"`, type: "text", about: "platform order number" },
+      orderId: { sql: `o."id"`, type: "text", about: "internal id" },
       platform: { sql: `o."platform"`, type: "text", about: "doordash, ubereats, grubhub, website…" },
       fulfillment: { sql: `o."fulfillmentMode"`, type: "text", about: "delivery or pickup" },
       status: { sql: `o."orderStatus"`, type: "text", about: "order status" },
@@ -101,6 +111,7 @@ export const DATASETS = {
       tip: { sql: `o."tip"`, type: "number", money: true, about: "$" },
       total: { sql: `o."total"`, type: "number", money: true, about: "$" },
     },
+    record: "orderId",
     list: ["store", "day", "hour", "orderNumber", "platform", "fulfillment", "total"],
   },
   order_items: {
@@ -116,11 +127,13 @@ export const DATASETS = {
       ...dayCols(`o."referenceTimeLocal"`),
       hour: { sql: `extract(hour from o."referenceTimeLocal")::int`, type: "number", about: "hour of day, local" },
       orderNumber: { sql: `o."externalDisplayId"`, type: "text", about: "platform order number" },
+      orderId: { sql: `o."id"`, type: "text", about: "internal id" },
       platform: { sql: `o."platform"`, type: "text", about: "platform" },
       item: { sql: `i."name"`, type: "text", about: "menu item as ordered" },
       quantity: { sql: `i."quantity"`, type: "number", about: "count" },
       price: { sql: `i."price"`, type: "number", money: true, about: "$ line price" },
     },
+    record: "orderId",
     list: ["store", "day", "orderNumber", "platform", "item", "quantity", "price"],
   },
   order_modifiers: {
@@ -142,6 +155,7 @@ export const DATASETS = {
       quantity: { sql: `m."quantity"`, type: "number", about: "count" },
       price: { sql: `m."price"`, type: "number", money: true, about: "$ charged for it" },
     },
+    record: "orderId",
     list: ["store", "day", "item", "modifier", "quantity", "price"],
   },
   menu_item_sales: {
@@ -166,30 +180,37 @@ export const DATASETS = {
     about: "One row per supplier invoice.",
     from: `"Invoice" v LEFT JOIN "Store" s ON s."id" = v."storeId"`,
     account: `v."accountId"`,
+    // Duplicate and refused copies are not bills.
+    always: `v."status" <> 'REJECTED'`,
     store: `v."storeId"`,
     date: `v."invoiceDate"::date`,
     columns: {
       store: STORE,
       ...dayCols(`v."invoiceDate"`),
       vendor: { sql: `v."vendorName"`, type: "text", about: "vendor" },
+      invoiceId: { sql: `v."id"`, type: "text", about: "internal id, for getInvoiceById" },
       invoiceNumber: { sql: `v."invoiceNumber"`, type: "text", about: "invoice number" },
       dueDate: { sql: `to_char(v."dueDate", 'YYYY-MM-DD')`, type: "date", about: "due date" },
       total: { sql: `v."totalAmount"`, type: "number", money: true, about: "$ invoice total" },
       status: { sql: `v."status"::text`, type: "text", about: "invoice status" },
       isReturn: { sql: `v."isReturn"`, type: "bool", about: "credit / return" },
     },
+    record: "invoiceId",
     list: ["store", "day", "vendor", "invoiceNumber", "total", "status"],
   },
   invoice_lines: {
     about: "One row per line on a supplier invoice.",
     from: `"InvoiceLineItem" l JOIN "Invoice" v ON v."id" = l."invoiceId" LEFT JOIN "Store" s ON s."id" = v."storeId" LEFT JOIN "CanonicalIngredient" ci ON ci."id" = l."canonicalIngredientId"`,
     account: `v."accountId"`,
+    // Duplicate and refused copies are not bills.
+    always: `v."status" <> 'REJECTED'`,
     store: `v."storeId"`,
     date: `v."invoiceDate"::date`,
     columns: {
       store: STORE,
       ...dayCols(`v."invoiceDate"`),
       vendor: { sql: `v."vendorName"`, type: "text", about: "vendor" },
+      invoiceId: { sql: `v."id"`, type: "text", about: "internal id" },
       invoiceNumber: { sql: `v."invoiceNumber"`, type: "text", about: "invoice number" },
       product: { sql: `l."productName"`, type: "text", about: "product as printed" },
       category: { sql: `l."category"`, type: "text", about: "line category" },
@@ -199,6 +220,7 @@ export const DATASETS = {
       unitPrice: { sql: `l."unitPrice"`, type: "number", money: true, about: "$ per unit" },
       lineTotal: { sql: `l."extendedPrice"`, type: "number", money: true, about: "$ line total" },
     },
+    record: "invoiceId",
     list: ["store", "day", "vendor", "product", "quantity", "unit", "unitPrice", "lineTotal"],
   },
   ratings: {
@@ -213,9 +235,11 @@ export const DATASETS = {
       ...dayCols(`(r."reviewedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
       platform: { sql: `r."platform"`, type: "text", about: "platform" },
       stars: { sql: `r."rating"`, type: "number", about: "1 to 5" },
+      reviewId: { sql: `r."id"`, type: "text", about: "internal id" },
       review: { sql: `r."reviewText"`, type: "text", about: "what the guest wrote" },
       items: { sql: `r."orderItemNames"`, type: "text", about: "items on the order" },
     },
+    record: "reviewId",
     list: ["store", "day", "platform", "stars", "review", "items"],
   },
   alerts: {
@@ -245,10 +269,12 @@ export const DATASETS = {
       store: STORE,
       ...dayCols(`t."date"`),
       person: { sql: shortName(`e."firstName"`, `e."lastName"`), type: "text", about: "first name, last initial" },
+      personId: { sql: `('harri-' || t."userId")`, type: "text", about: "internal id" },
       position: { sql: `coalesce(t."positionName", t."positionCode")`, type: "text", about: "position" },
       alert: { sql: `t."alertCode"`, type: "text", about: "Harri alert code" },
       minutesOff: { sql: `round(coalesce(t."timeDiffSec", 0) / 60.0)::int`, type: "number", about: "minutes early or late" },
     },
+    record: "personId",
     list: ["store", "day", "person", "position", "alert", "minutesOff"],
   },
   check_submissions: {
@@ -278,8 +304,8 @@ export const DATASETS = {
       store: STORE,
       ...dayCols(`(ad."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles')`),
       ingredient: { sql: `ci."name"`, type: "text", about: "ingredient" },
-      quantity: { sql: `ad."qty"`, type: "number", about: "in the recipe unit" },
-      unit: { sql: `ci."recipeUnit"`, type: "text", about: "recipe unit" },
+      quantity: { sql: `ad."qty"`, type: "number", about: "in `unit`" },
+      unit: { sql: `ci."recipeUnit"`, type: "text", about: "what quantity is counted in" },
       reason: { sql: `ad."reason"::text`, type: "text", about: "why" },
       note: { sql: `ad."note"`, type: "text", about: "note" },
     },
@@ -296,7 +322,7 @@ const MAX_RANGE_DAYS = 93
 const scalar = z.union([z.string(), z.number(), z.boolean()])
 const params = z
   .object({
-    dataset: z.enum(DATASET_NAMES).describe("Which dataset. describeSchema with domain 'explore' lists each one's columns."),
+    dataset: z.enum(DATASET_NAMES).describe("Which dataset. The tool description lists each one's columns."),
     columns: z.array(z.string()).max(12).optional().describe("Columns to list. Ignored when aggregates are given (use groupBy)."),
     groupBy: z.array(z.string()).max(4).optional().describe("Columns to group by, e.g. ['item'] or ['store','week']."),
     aggregates: z
@@ -336,16 +362,101 @@ const params = z
 
 type QueryDataResult = {
   dataset: DatasetName
-  rows: Array<Record<string, string | number | boolean | null>>
+  rows: Array<Record<string, QueryValue>>
   /** True when more rows matched than were returned. */
   truncated: boolean
   note: string
 }
 
 function col(ds: Dataset, name: string): Column {
-  const c = ds.columns[name]
+  const c = Object.hasOwn(ds.columns, name) ? ds.columns[name] : undefined
   if (!c) throw new Error(`unknown column "${name}" for this dataset; columns: ${Object.keys(ds.columns).join(", ")}`)
   return c
+}
+
+/** Words a model reaches for, and the column that holds them. Tried in order, on the dataset that has one. */
+const COLUMN_WORDS: Record<string, readonly string[]> = {
+  id: ["invoiceId", "orderId", "orderNumber", "invoiceNumber"],
+  number: ["invoiceNumber", "orderNumber"],
+  date: ["day"],
+  invoicedate: ["day"],
+  orderdate: ["day"],
+  createdat: ["day"],
+  occurredat: ["day"],
+  occurredon: ["day"],
+  reviewedat: ["day"],
+  storename: ["store"],
+  location: ["store"],
+  vendorname: ["vendor"],
+  supplier: ["vendor"],
+  amount: ["total", "lineTotal"],
+  totalamount: ["total"],
+  extendedprice: ["lineTotal"],
+  name: ["item", "product", "ingredient", "title", "modifier"],
+  itemname: ["item", "product"],
+  productname: ["product", "item"],
+  description: ["product", "detail"],
+  qty: ["quantity", "quantitySold"],
+  quantity: ["quantitySold"],
+  sold: ["quantitySold"],
+  rating: ["stars"],
+  reviewtext: ["review"],
+  text: ["review", "detail"],
+  body: ["detail"],
+}
+
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
+
+/** The dataset's own name for a column the model named its own way, or null. */
+function columnNamed(ds: Dataset, name: string): string | null {
+  if (Object.hasOwn(ds.columns, name)) return name
+  const want = flat(name)
+  if (!want) return null
+  const same = Object.keys(ds.columns).find((c) => flat(c) === want)
+  if (same) return same
+  return (Object.hasOwn(COLUMN_WORDS, want) ? COLUMN_WORDS[want] : []).find((c) => Object.hasOwn(ds.columns, c)) ?? null
+}
+
+/**
+ * A near miss is repaired here instead of thrown back: every refusal cost the
+ * owner another model step, and its text used to reach the screen.
+ *
+ * Only what cannot change the answer is repaired. A listed column that does
+ * not exist is left out and named in `notes`; a filter, group, aggregate or
+ * sort on one still fails in `buildQuery`, because leaving THAT out would
+ * answer a different question.
+ */
+export function repairArgs(args: z.infer<typeof params>): { args: z.infer<typeof params>; notes: string[] } {
+  const ds: Dataset = DATASETS[args.dataset]
+  const notes: string[] = []
+  const named = (c: string) => columnNamed(ds, c) ?? c
+  const out: z.infer<typeof params> = { ...args }
+  if (args.groupBy) out.groupBy = [...new Set(args.groupBy.map(named))]
+  if (args.aggregates) out.aggregates = args.aggregates.map((a) => (a.column ? { ...a, column: named(a.column) } : a))
+  if (out.groupBy?.length && !out.aggregates?.length) out.aggregates = [{ fn: "count" }]
+  if (args.filters) out.filters = args.filters.map((f) => ({ ...f, column: named(f.column) }))
+
+  const listing = !out.aggregates?.length
+  if (listing && args.columns?.length) {
+    const known = args.columns.map((c) => columnNamed(ds, c))
+    const missing = args.columns.filter((_, i) => known[i] === null)
+    out.columns = [...new Set(known.filter((c): c is string => c !== null))]
+    if (missing.length > 0) notes.push(`This dataset has no ${missing.join(", ")}.`)
+  }
+  if (args.orderBy) {
+    const aggregates = new Set((out.aggregates ?? []).map((a) => aliasOf(a.fn, a.column)))
+    out.orderBy = args.orderBy.map((o) => (aggregates.has(o.column) ? o : { ...o, column: named(o.column) }))
+    if (listing) {
+      // A list may be sorted by a column nobody asked to see; the statement
+      // sorts by selected names, so it is selected.
+      const selected = out.columns?.length ? out.columns : ds.list
+      const extra = out.orderBy.map((o) => o.column).filter((c) => Object.hasOwn(ds.columns, c) && !selected.includes(c))
+      if (extra.length > 0) out.columns = [...selected, ...new Set(extra)]
+    }
+  }
+  // A listed row carries its own id, asked for or not: it is what opens it.
+  if (listing && ds.record) out.columns = [...new Set([...(out.columns?.length ? out.columns : ds.list), ds.record])]
+  return { args: out, notes }
 }
 
 const aliasOf = (fn: string, column?: string) => (column ? `${fn}_${column}` : fn)
@@ -353,6 +464,16 @@ const aliasOf = (fn: string, column?: string) => (column ? `${fn}_${column}` : f
 function filterSql(ds: Dataset, f: z.infer<typeof params>["filters"] extends (infer T)[] | undefined ? T : never): Prisma.Sql {
   const c = col(ds, f.column)
   const expr = Prisma.raw(c.sql)
+  // Rows come back with the short store name, so either spelling has to find the store.
+  if (c === STORE && f.value !== undefined && ["eq", "neq", "in", "contains"].includes(f.op)) {
+    const names = [f.value].flat()
+    if (names.length === 0) throw new Error(`filter on ${f.column} with in needs values`)
+    const any = Prisma.join(
+      names.map((v) => Prisma.sql`strpos(lower(${expr}::text), lower(${shortStoreName(String(v))})) > 0`),
+      " OR ",
+    )
+    return f.op === "neq" ? Prisma.sql`NOT (${any})` : Prisma.sql`(${any})`
+  }
   const need = () => {
     if (f.value === undefined || Array.isArray(f.value)) throw new Error(`filter on ${f.column} with ${f.op} needs one value`)
     return f.value
@@ -374,6 +495,12 @@ function filterSql(ds: Dataset, f: z.infer<typeof params>["filters"] extends (in
       return Prisma.sql`${expr} ${Prisma.raw(op)} ${need()}`
     }
   }
+}
+
+/** Only a filter that names REJECTED is a question about the refused copies: "not PENDING" is not. */
+function asksForRejected(f: { column: string; op: string; value?: unknown }): boolean {
+  if (f.column !== "status" || (f.op !== "eq" && f.op !== "in")) return false
+  return [f.value].flat().some((v) => String(v).toUpperCase() === "REJECTED")
 }
 
 /** Build the statement. Exported for tests: every identifier in it comes from `DATASETS`. */
@@ -428,6 +555,8 @@ export function buildQuery(
   }
 
   const where: Prisma.Sql[] = [Prisma.sql`${Prisma.raw(ds.account)} = ${scope.accountId}`]
+  // A question about the refused copies themselves names the status.
+  if (ds.always && !(args.filters ?? []).some(asksForRejected)) where.push(Prisma.raw(ds.always))
   if (scope.storeIds && ds.store) where.push(Prisma.sql`${Prisma.raw(ds.store)} IN (${Prisma.join(scope.storeIds)})`)
   if (scope.from && scope.to && ds.date) {
     where.push(dateRangeSql(ds, scope.from, scope.to))
@@ -475,6 +604,64 @@ function plain(v: unknown): string | number | boolean | null {
   return String(v)
 }
 
+type QueryValue = string | number | boolean | null
+
+/**
+ * Item names, bill codes and logged amounts as the rest of the app says them.
+ * A name used in a filter still has to be the stored one, so it is kept beside
+ * the plain name as `invoiceName`.
+ */
+async function inAppWords(
+  rows: Array<Record<string, QueryValue>>,
+  dataset: DatasetName,
+  ctx: ChatToolContext,
+): Promise<Array<Record<string, QueryValue>>> {
+  const tidy = (r: Record<string, QueryValue>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))
+  if (dataset !== "waste_log" && dataset !== "invoice_lines") return rows.map(tidy)
+  const names = [...new Set(rows.flatMap((r) => (typeof r.ingredient === "string" ? [r.ingredient] : [])))]
+  const measured = dataset === "waste_log" && names.length > 0 && rows.some((r) => typeof r.unit === "string")
+  const [items, unitOf] = measured
+    ? await Promise.all([
+        ctx.prisma.canonicalIngredient.findMany({
+          where: { accountId: ctx.accountId, name: { in: names } },
+          select: { id: true, name: true, recipeUnit: true },
+        }),
+        loadShownUnits(ctx.accountId, ctx.prisma),
+      ])
+    : [[], null]
+  const byName = new Map(items.map((i) => [i.name, i]))
+  return rows.map((r) => {
+    const out = { ...r }
+    if (dataset === "invoice_lines" && typeof r.unit === "string") out.unit = unitWord(r.unit)
+    if (typeof r.ingredient !== "string") return tidy(out)
+    const { name, invoiceName } = itemNames(r.ingredient)
+    out.ingredient = name
+    if (invoiceName) out.invoiceName = invoiceName
+    const item = byName.get(r.ingredient)
+    if (item?.recipeUnit && unitOf && r.unit === item.recipeUnit) {
+      const shown = unitOf({ id: item.id, name: item.name, recipeUnit: item.recipeUnit })
+      const amounts = Object.keys(r).filter((k) => k === "quantity" || /^(sum|avg|min|max)_quantity$/.test(k))
+      // One unit for the row: the small one only when every amount on it is small.
+      const small = amounts.length > 0 && amounts.every((k) => Math.abs(Number(r[k]) / shown.per) < 0.1)
+      const unit = small ? recipeUnitWords({ name: item.name, recipeUnit: item.recipeUnit }) : shown
+      for (const k of amounts) if (r[k] !== null) out[k] = Number(r[k]) / unit.per
+      out.unit = unit.noun
+    }
+    return tidy(out)
+  })
+}
+
+/** One line per dataset for the tool's own description, so no turn has to look the columns up first. */
+function catalogLine(): string {
+  const everyday = new Set(["store", "day", "week", "month", "weekday"])
+  return (Object.entries(DATASETS) as Array<[string, Dataset]>)
+    .map(
+      ([name, ds]) =>
+        `${name}${ds.needsRange ? "*" : ""}(${Object.keys(ds.columns).filter((c) => !everyday.has(c)).join(", ")})`,
+    )
+    .join("; ")
+}
+
 /** The dataset catalogue describeSchema prints for domain "explore". */
 export function datasetCatalog(): Array<{ dataset: string; about: string; columns: string; needsDateRange: boolean }> {
   return (Object.entries(DATASETS) as Array<[string, Dataset]>).map(([name, ds]) => ({
@@ -490,16 +677,19 @@ export function datasetCatalog(): Array<{ dataset: string; about: string; column
 export const queryData: ChatTool<typeof params, QueryDataResult> = {
   name: "queryData",
   description:
-    "Fallback for questions no other lookup answers: count, list or group raw rows from a fixed dataset (orders, order_items, order_modifiers, menu_item_sales, invoices, invoice_lines, ratings, alerts, timekeeping, check_submissions, waste_log). Call describeSchema with domain 'explore' first for the columns. Good for 'how many orders asked for no onions', 'which vendor sent the most invoices', 'list the 1-star reviews that mention fries'. Refuses sum/avg of dollar columns: sales, food cost, labour, commission and P&L totals must come from their own lookups. Never the first choice when a dedicated lookup exists.",
+    "Fallback for questions no other lookup answers: count, list or group rows from a fixed dataset. Datasets and their columns (each also has store, day, week, month, weekday; * needs a dateRange): " +
+    catalogLine() +
+    ". Use these names exactly; there is no need to call describeSchema first. Good for 'how many orders asked for no onions', 'which vendor sent the most invoices', 'list the 1-star reviews that mention fries'. Refuses sum/avg of dollar columns: sales, food cost, labour, commission and P&L totals must come from their own lookups. Never the first choice when a dedicated lookup exists.",
   parameters: params,
-  async execute(args, ctx) {
+  async execute(asked, ctx) {
+    const { args, notes } = repairArgs(asked)
     const ds: Dataset = DATASETS[args.dataset]
     const storeIds = args.storeIds ? await resolveStoreIds(ctx, args.storeIds) : null
     let from: Date | null = null
     let to: Date | null = null
     if (args.dateRange) {
       ;({ from, to } = parseDateRange(args.dateRange))
-      if ((to.getTime() - from.getTime()) / 86_400_000 > MAX_RANGE_DAYS - 1) {
+      if (ds.needsRange && (to.getTime() - from.getTime()) / 86_400_000 > MAX_RANGE_DAYS - 1) {
         throw new Error(`dateRange is limited to ${MAX_RANGE_DAYS} days`)
       }
     } else if (ds.needsRange) {
@@ -514,12 +704,14 @@ export const queryData: ChatTool<typeof params, QueryDataResult> = {
     })
 
     const limit = Math.min(args.limit ?? 50, MAX_ROWS)
+    const rows = raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "store" && typeof v === "string" ? shortStoreName(v) : k.includes("quantity") ? (v as QueryValue) : plain(v)])))
     return {
       dataset: args.dataset,
-      rows: raw.slice(0, limit).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, plain(v)]))),
+      rows: await inAppWords(rows, args.dataset, ctx),
       truncated: raw.length > limit,
       note:
-        "Raw rows, not a dashboard figure. Quote counts and listed values as found; say the answer came from a raw lookup. " +
+        notes.map((n) => `${n} `).join("") +
+        "Rows as recorded, not a dashboard figure. Quote counts and listed values as found. " +
         "Dollar values are row values (an order's total, a line's price), never a reconciled sales or cost figure.",
     }
   },

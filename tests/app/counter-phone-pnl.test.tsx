@@ -52,13 +52,13 @@ const STORES = [
 const CASCADE = {
   start: { name: "Gross sales", sub: "1,024 orders", amount: 25_879 },
   cuts: [
-    { name: "Marketplace commissions", sub: "3 marketplaces", amount: 4_632 },
+    { name: "App fees", sub: "3 marketplaces", amount: 4_632 },
     { name: "Food", sub: "against a 29.0% target", amount: 8_120, over: true },
     { name: "Labor", sub: "clock-ins where Harri covers", amount: 6_540 },
-    { name: "Occupancy", sub: "rent, prorated across 7 days", amount: 2_100 },
-    { name: "Other operating", sub: "towels, cleaning and custom fixed lines", amount: 1_240 },
+    { name: "Rent", sub: "rent, prorated across 7 days", amount: 2_100 },
+    { name: "Cleaning, linen and other", sub: "towels, cleaning and custom fixed lines", amount: 1_240 },
   ],
-  end: { name: "Bottom line", sub: "12.5% of sales" },
+  end: { name: "Kept", sub: "12.5% of sales" },
 }
 
 /** The eight weeks the adapter loads. The seventh is over the ceiling. */
@@ -77,16 +77,16 @@ const sections: PnlSections = {
     // The DESK's five. Nothing on this page may read them — the phone's prime
     // cell says something different about the same figure.
     cells: [
-      { label: "Bottom line", value: "$3,247", delta: "12.5% of sales" },
-      { label: "Prime cost", value: "56.2%", delta: "▲ 1.4 pts vs prior", caption: "Ceiling 60.0%" },
+      { label: "Kept", value: "$3,247", delta: "12.5% of sales" },
+      { label: "Food and labor", value: "56.2%", delta: "▲ 1.4 pts vs prior", caption: "Ceiling 60.0%" },
       { label: "Food", value: "31.4%", caption: "Target 29.0%" },
       { label: "Labor", value: "24.8%", caption: "$6,540" },
       { label: "Gross sales", value: "$25,879", delta: "▲ 4.1% vs the prior period" },
     ],
     phoneCells: [
-      { label: "Bottom line", value: "$3,247", delta: "12.5% of sales" },
+      { label: "Kept", value: "$3,247", delta: "12.5% of sales" },
       {
-        label: "Prime cost",
+        label: "Food and labor",
         value: "56.2%",
         delta: "3.8 pts of room",
         reference: { v: 56.2, target: 60, better: "low", label: "Prime cost 56.2%" },
@@ -100,15 +100,15 @@ const sections: PnlSections = {
     comparisonLabel: "the prior period",
     fixedInRange: "$3,340",
     lines: [
-      { key: "gross", name: "Net sales", strong: true, amount: "$25,879", share: "100.0%", comparison: "$24,860", change: "▲ 4.1%", loud: false, worth: "+$1,019" },
-      { key: "commissions", name: "Marketplace commissions", amount: "−$4,632", share: "17.9%", comparison: "17.4%", change: "▲ 0.5 pts", loud: false, worth: "+$129" },
-      { key: "net", name: "Net revenue", strong: true, amount: "$21,247", share: "82.1%", comparison: "82.6%", change: "▼ 0.5 pts", loud: false, worth: "−$129" },
+      { key: "gross", name: "Sales", strong: true, amount: "$25,879", share: "100.0%", comparison: "$24,860", change: "▲ 4.1%", loud: false, worth: "+$1,019" },
+      { key: "commissions", name: "App fees", amount: "−$4,632", share: "17.9%", comparison: "17.4%", change: "▲ 0.5 pts", loud: false, worth: "+$129" },
+      { key: "net", name: "Sales after app fees", strong: true, amount: "$21,247", share: "82.1%", comparison: "82.6%", change: "▼ 0.5 pts", loud: false, worth: "−$129" },
       { key: "food", name: "Food", sub: "target 29.0%", amount: "−$8,120", share: "31.4%", comparison: "30.1%", change: "▲ 1.3 pts", loud: true, over: true, worth: "+$336" },
       { key: "labor", name: "Labor", amount: "−$6,540", share: "25.3%", comparison: "24.9%", change: "▲ 0.4 pts", loud: false, worth: "+$104" },
-      { key: "prime", name: "Prime cost", strong: true, amount: "$14,660", share: "56.7%", comparison: "55.0%", change: "▲ 1.7 pts", loud: false, worth: "+$440" },
-      { key: "occupancy", name: "Occupancy", amount: "−$2,100", share: "8.1%", comparison: "8.4%", change: "▼ 0.3 pts", loud: false, worth: "−$78" },
-      { key: "other", name: "Other operating", amount: "−$1,240", share: "4.8%", comparison: "4.6%", change: "▲ 0.2 pts", loud: false, worth: "+$52" },
-      { key: "bottom", name: "Bottom line", strong: true, amount: "$3,247", share: "12.5%", comparison: "13.6%", change: "▼ 1.1 pts", loud: false, worth: "−$285" },
+      { key: "prime", name: "Food and labor", strong: true, amount: "$14,660", share: "56.7%", comparison: "55.0%", change: "▲ 1.7 pts", loud: false, worth: "+$440" },
+      { key: "occupancy", name: "Rent", amount: "−$2,100", share: "8.1%", comparison: "8.4%", change: "▼ 0.3 pts", loud: false, worth: "−$78" },
+      { key: "other", name: "Cleaning, linen and other", amount: "−$1,240", share: "4.8%", comparison: "4.6%", change: "▲ 0.2 pts", loud: false, worth: "+$52" },
+      { key: "bottom", name: "Kept", strong: true, amount: "$3,247", share: "12.5%", comparison: "13.6%", change: "▼ 1.1 pts", loud: false, worth: "−$285" },
     ],
   }),
   byStore: ready([
@@ -213,7 +213,7 @@ describe("Counter P&L — the phone", () => {
     const { container } = renderPhone()
     expect(container.querySelector(".cu-big__value")?.textContent).toBe("≤ $23,916" + "28.4% of sales")
     expect(container.querySelector(".cu-missing")?.textContent).toContain("2 Glendale days of labor missing")
-    expect(container.querySelector(".cu-big__label")?.textContent).toBe("Estimated profit")
+    expect(container.querySelector(".cu-big__label")?.textContent).toBe("Kept")
     expect(Array.from(container.querySelectorAll(".cu-weeks__lbl")).at(-1)?.textContent).toBe("so far")
   })
 
@@ -250,17 +250,17 @@ describe("Counter P&L — the phone", () => {
     // refunds) since 2026-10-28; this fixture carries no gross/discount/refund
     // lines above it, so none are printed.
     expect(Array.from(lines).map((l) => l.querySelector("span")?.textContent)).toEqual([
-      "Net sales",
-      "Commissions",
+      "Sales",
+      "App fees",
       "Food",
       "Labor",
-      "Occupancy",
-      "Other operating",
-      "Bottom line",
+      "Rent",
+      "Cleaning, linen and other",
+      "Kept",
     ])
-    // "Net revenue" and "Prime cost" only mean something beside a change
+    // "Sales after app fees" and "Food and labor" only mean something beside a change
     // column, and the phone has none.
-    expect(container.textContent).not.toContain("Net revenue")
+    expect(container.textContent).not.toContain("Sales after app fees")
   })
 
   it("prints the amounts the ADAPTER formatted, minus signs and all", () => {
@@ -315,7 +315,7 @@ describe("Counter P&L — the phone", () => {
   it("says what the fixed lines were charged for THIS range, not a whole month", () => {
     const { container } = renderPhone("?from=2026-08-17&to=2026-08-23")
     expect(container.querySelector("p.mono")?.textContent).toBe(
-      "Rent and the other monthly lines are charged at $3,340 for these 7 days, not a whole month.",
+      "Rent and the other monthly costs are $3,340 for these 7 days, not a whole month.",
     )
   })
 

@@ -3,12 +3,14 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link, { useLinkStatus } from "next/link"
 import { IntentLink } from "./intent-link"
-import { signOut } from "next-auth/react"
+import { signOutToLogin } from "./sign-out"
 import { LogOut } from "lucide-react"
 import { NAV_GROUPS, isActive, type NavItem } from "@/lib/counter/nav"
+import { railPages, isCurrentPage } from "./rail-pages"
 import { visibleNavGroups } from "@/lib/counter/nav-access"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
 import { NAV_ICONS } from "./nav-icons"
+import { CneMark } from "../brand/cne-mark"
 import { Logo } from "./logo"
 import { StoreSwitcher, type SwitchableStore } from "./store-switcher"
 
@@ -85,10 +87,19 @@ function RailLinkPending({ onSettle }: { onSettle: () => void }) {
   return pending ? <span className="navbtn__pending" aria-hidden="true" /> : null
 }
 
+/**
+ * The sections opened most, fetched in a quiet moment so they open at once.
+ * Not all of them: each is a real page render, and warming the whole rail came
+ * to 48 fetches and 2 s of server time per visit. The rest are fetched when the
+ * pointer rests on them.
+ */
+const WARM: ReadonlySet<NavItem["id"]> = new Set(["overview", "pnl", "invoices", "count", "labor"])
+
 function RailLink({
   item,
   active,
   badge,
+  badgeLabel,
   scope,
   onChoose,
   onSettle,
@@ -96,6 +107,8 @@ function RailLink({
   item: NavItem
   active: boolean
   badge?: number
+  /** The count in words, for a screen reader. */
+  badgeLabel?: (n: number) => string
   /** `scopeQuery(...)` of the current URL — see `Rail`'s `scope`. */
   scope: string
   onChoose: (id: NavItem["id"]) => void
@@ -109,28 +122,72 @@ function RailLink({
       aria-current={active ? "page" : undefined}
       className="navbtn"
       data-nav={item.id}
+      warm={!active && WARM.has(item.id)}
       onClick={() => onChoose(item.id)}
     >
       {/* The label beside it is the accessible name — an icon announced
           twice (once by name, once by the label) is noise, not help. */}
-      {Icon ? <Icon aria-hidden="true" /> : null}
+      {item.id === "ask" ? (
+        <span className="navbtn__cne" aria-hidden="true">
+          <CneMark height={17} />
+        </span>
+      ) : Icon ? (
+        <Icon aria-hidden="true" />
+      ) : null}
       {item.label}
       {/* The prototype prints the shortcut on Ask alone, and ours is real:
           AskSurface listens for ⌘K from anywhere (note 46). */}
       {item.id === "ask" ? <span className="kb">⌘K</span> : null}
-      {badge !== undefined ? <NeedsYouBadge count={badge} /> : null}
+      {badge !== undefined ? <NeedsYouBadge count={badge} label={badgeLabel} fresh={item.id === "checks"} /> : null}
       <RailLinkPending onSettle={settleThis} />
     </IntentLink>
   )
 }
 
 /**
- * The count on "Needs you". Renders only above zero. A rise after first
+ * The pages inside the open section, listed under it. This is where a
+ * section's own pages live on the desk (they were a bar across the top of
+ * each page, in four different styles), so there is one place to look for
+ * "where can I go from here". Opens the moment the section is tapped.
+ */
+function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: string; scope: string }) {
+  const pages = railPages(id, pathname, scope)
+  if (pages.length === 0) return null
+  return (
+    <div className="rail__pages">
+      {pages.map((page) => (
+        <IntentLink
+          key={page.href}
+          href={page.to}
+          className="rail__page"
+          warm={page.href !== pathname}
+          aria-current={isCurrentPage(page, pages, pathname) ? "true" : undefined}
+        >
+          {page.label}
+        </IntentLink>
+      ))}
+    </div>
+  )
+}
+
+const newMessages = (n: number) => `${n} new ${n === 1 ? "message" : "messages"} from crew`
+
+/**
+ * The count on "Needs you", and of new crew messages on Store checks. Renders only above zero. A rise after first
  * paint lands the number and rings the bell (`is-rising` on the badge; the
  * sheet reaches the icon through the link); a fall just re-renders, and a
  * fall to zero fades out before the element goes.
  */
-function NeedsYouBadge({ count }: { count: number }) {
+function NeedsYouBadge({
+  count,
+  label: labelFor = (n) => `${n} open across all stores`,
+  fresh = false,
+}: {
+  count: number
+  label?: (n: number) => string
+  /** Crew messages: drawn in the red the count has on the page it opens. */
+  fresh?: boolean
+}) {
   const reduced = useReducedMotion()
   const prev = useRef<number | null>(null)
   const [rising, setRising] = useState(false)
@@ -168,14 +225,14 @@ function NeedsYouBadge({ count }: { count: number }) {
   }, [count, reduced])
 
   if (shown <= 0) return null
-  const cls = ["badge", rising ? "is-rising" : null, leaving ? "is-leaving" : null]
+  const cls = ["badge", fresh ? "ct-count" : null, rising ? "is-rising" : null, leaving ? "is-leaving" : null]
     .filter(Boolean)
     .join(" ")
   // The count is every open alert across ALL of the account's stores
   // (`getShellStatus`), whichever store the page is filtered to — so a
   // one-store queue can read empty beside a "22". Say so, rather than let the
   // number pass for this store's.
-  const label = `${shown} open across all stores`
+  const label = labelFor(shown)
   return (
     <span className={cls} aria-label={label} title={label}>
       {shown}
@@ -190,6 +247,7 @@ export function Rail({
   onSelectStore,
   user,
   needsYou,
+  unreadChats,
   scope = "",
 }: {
   pathname: string
@@ -199,6 +257,8 @@ export function Rail({
   user?: RailUser
   /** Open alerts, from the layout. Undefined renders no badge at all. */
   needsYou?: number
+  /** Crew messages this owner has not opened, on Store checks. */
+  unreadChats?: number
   /**
    * The reader's current window and store as a query string
    * (`scopeQuery(params)` in `url-state.ts`), appended to every destination so
@@ -247,11 +307,13 @@ export function Rail({
       setMarker({ y: b.top - a.top + nav.scrollTop, h: b.height })
     }
     place()
+    // The list scrolls inside the panel: bring the open section into view.
+    nav.querySelector(`[data-nav="${markedId}"]`)?.scrollIntoView?.({ block: "nearest" })
     // Fonts landing or the window resizing move every link; follow them.
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null
     ro?.observe(nav)
     return () => ro?.disconnect()
-  }, [markedId, groups.length])
+  }, [markedId, groups.length, pathname])
 
   return (
     <aside className={picking ? "rail is-picking" : "rail"}>
@@ -305,15 +367,18 @@ export function Rail({
             <div className="rail__cap">{group.caption}</div>
             <div className="rail__group" role="group" aria-label={group.caption}>
               {group.items.map((item) => (
-                <RailLink
-                  key={item.id}
-                  scope={scope}
-                  item={item}
-                  active={item.id === currentId}
-                  badge={item.id === "needs-you" ? needsYou : undefined}
-                  onChoose={setChosen}
-                  onSettle={settle}
-                />
+                <Fragment key={item.id}>
+                  <RailLink
+                    scope={scope}
+                    item={item}
+                    active={item.id === currentId}
+                    badge={item.id === "needs-you" ? needsYou : item.id === "checks" ? unreadChats : undefined}
+                    badgeLabel={item.id === "checks" ? newMessages : undefined}
+                    onChoose={setChosen}
+                    onSettle={settle}
+                  />
+                  {item.id === markedId ? <RailPages id={item.id} pathname={pathname} scope={scope} /> : null}
+                </Fragment>
               ))}
             </div>
           </Fragment>
@@ -334,7 +399,7 @@ export function Rail({
           <button
             className="navbtn rail__signout"
             type="button"
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={() => void signOutToLogin()}
           >
             <LogOut aria-hidden="true" />
             Sign out

@@ -1,4 +1,5 @@
 import { count, pct } from "@/lib/counter/format"
+import { MENU_GROUP } from "@/lib/counter/page-words"
 import type { MenuEngineeringData, MenuEngineeringRow, MenuQuadrant } from "@/app/actions/forecasts/menu-engineering-actions"
 
 /**
@@ -33,10 +34,10 @@ export interface ProfitPlain {
 }
 
 const GROUPS: Array<{ key: MenuQuadrant; title: string; hint: string; tone: ProfitPlainGroup["tone"] }> = [
-  { key: "STAR", title: "Keep selling", hint: "sells a lot, keeps a lot", tone: "good" },
-  { key: "PLOWHORSE", title: "Look at price", hint: "sells a lot, keeps little", tone: "warn" },
-  { key: "PUZZLE", title: "Push more", hint: "keeps a lot, sells less", tone: "wait" },
-  { key: "DOG", title: "Think about", hint: "sells little, keeps little", tone: "bad" },
+  { key: "STAR", title: MENU_GROUP.STAR, hint: "sells a lot, keeps a lot", tone: "good" },
+  { key: "PLOWHORSE", title: MENU_GROUP.PLOWHORSE, hint: "sells a lot, keeps little", tone: "warn" },
+  { key: "PUZZLE", title: MENU_GROUP.PUZZLE, hint: "keeps a lot, sells less", tone: "wait" },
+  { key: "DOG", title: MENU_GROUP.DOG, hint: "sells little, keeps little", tone: "bad" },
 ]
 
 const byUnits = (a: MenuEngineeringRow, b: MenuEngineeringRow) => b.soldQty - a.soldQty || a.itemName.localeCompare(b.itemName)
@@ -56,8 +57,8 @@ export function buildProfitPlain(d: MenuEngineeringData): ProfitPlain {
   const parts: string[] = []
   parts.push(
     food === null
-      ? "Nothing on the menu is costed in this range, so there is no food cost to read."
-      : `Food cost was ${pct(food, { scaled: true })} of costed menu sales, after deals.`,
+      ? "No dish sold in this range has a food cost yet."
+      : `Food cost was ${pct(food, { scaled: true })} of sales that have a recipe, after deals.`,
   )
   const star = groups[0].names[0]
   const plow = groups[1].names[0]
@@ -68,7 +69,7 @@ export function buildProfitPlain(d: MenuEngineeringData): ProfitPlain {
   const statuses: ProfitPlain["statuses"] = [
     {
       tone: notCosted < 0.05 ? "good" : "warn",
-      text: `${pct(d.coverage.coveragePct, { scaled: true })} of sales costed`,
+      text: `${pct(d.coverage.coveragePct, { scaled: true })} of sales have a recipe behind them`,
     },
   ]
   if (costedRows.length > 0) statuses.push({ tone: "good", text: `${count(costedRows.length)} items sorted into four groups` })
@@ -78,8 +79,8 @@ export function buildProfitPlain(d: MenuEngineeringData): ProfitPlain {
     big: {
       label: "Food cost, share of menu sales",
       value: food === null ? null : pct(food, { scaled: true }),
-      sub: "of what costed items collected, after deals",
-      missing: notCosted >= 0.05 ? `${pct(notCosted, { scaled: true })} of sales not costed` : undefined,
+      sub: "of what dishes with a recipe sold for, after deals",
+      missing: notCosted >= 0.05 ? `${pct(notCosted, { scaled: true })} of sales have no food cost` : undefined,
     },
     statuses,
     groups,

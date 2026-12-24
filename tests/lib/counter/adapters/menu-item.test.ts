@@ -170,8 +170,8 @@ describe("menu item — the marketplace's cut", () => {
     setup([{ storeId: "holly", platform: "grubhub", qty: 10, revenue: 300 }])
     const { channels } = await load()
     // Grubhub has no rate column. A fee we cannot price is not a fee of zero.
-    expect(row(channels, "grubhub")?.commission).toBe("no rate on file")
-    expect(row(channels, "grubhub")?.netEach).toBe("no rate on file")
+    expect(row(channels, "grubhub")?.commission).toBe("fee not known")
+    expect(row(channels, "grubhub")?.netEach).toBe("fee not known")
   })
 
   it("uses each store's own contract when two stores sell the same item", async () => {
@@ -201,8 +201,8 @@ describe("menu item — Kept", () => {
     const { headline } = await load()
     expect(cell(headline, "Charged")?.value).toBe("$1,000")
     // $1,000 less 21% of the $600 that came through Uber.
-    expect(cell(headline, "Kept")?.value).toBe("$874")
-    expect(cell(headline, "Kept")?.delta).toBe("after commission")
+    expect(cell(headline, "Left after app fees")?.value).toBe("$874")
+    expect(cell(headline, "Left after app fees")?.delta).toBe("after app fees")
   })
 
   it("takes a buy-one-get-one off before the margin, on its own platform only", async () => {
@@ -227,12 +227,12 @@ describe("menu item — Kept", () => {
       ]),
     )
     const { headline, channels } = await load()
-    expect(cell(headline, "Charged")?.delta).toBe("before $300 of discounts")
+    expect(cell(headline, "Charged")?.delta).toBe("before $300 of deals")
     // $700 collected less 21% of what Uber's customers PAID ($300 after the
     // BOGO) — commission is charged on the discounted ticket. It was 21% of
     // the $600 rung up, $574, which overstated the fee by $63.
-    expect(cell(headline, "Kept")?.value).toBe("$637")
-    expect(cell(headline, "Counter margin")?.delta).toMatch(/^deal running · 30\.0% off/)
+    expect(cell(headline, "Left after app fees")?.value).toBe("$637")
+    expect(cell(headline, "Kept after food")?.delta).toMatch(/^a deal is running, 30\.0% off/)
     // Uber's unit brought in $5, not $10, and the 21% is on that $5.
     expect(row(channels, "ubereats")?.netEach).toBe("$3.95")
   })
@@ -245,15 +245,15 @@ describe("menu item — Kept", () => {
     const { headline } = await load()
     // Subtracting only Uber's cut would read as a bigger figure kept, which is
     // wrong in the flattering direction — the one a menu gets priced off.
-    expect(cell(headline, "Kept")?.value).toBe("—")
-    expect(cell(headline, "Kept")?.delta).toBe("no rate on file")
+    expect(cell(headline, "Left after app fees")?.value).toBe("—")
+    expect(cell(headline, "Left after app fees")?.delta).toBe("fee not known")
   })
 
   it("never equals Charged while a marketplace is in the mix", async () => {
     setup([{ storeId: "holly", platform: "doordash", qty: 40, revenue: 1000 }])
     const { headline } = await load()
     const charged = cell(headline, "Charged")?.value
-    const kept = cell(headline, "Kept")?.value
+    const kept = cell(headline, "Left after app fees")?.value
     expect(kept).not.toBe(charged)
     expect(kept).toBe("$750")
   })
@@ -268,9 +268,9 @@ describe("menu item — Kept", () => {
     setup([])
     const { headline } = await load()
     expect(cell(headline, "Charged")?.value).not.toBe("—")
-    expect(cell(headline, "Kept")?.value).toBe("—")
-    expect(cell(headline, "Kept")?.delta).toBe("no channel data")
-    expect(cell(headline, "Kept")?.delta).not.toBe("after commission")
+    expect(cell(headline, "Left after app fees")?.value).toBe("—")
+    expect(cell(headline, "Left after app fees")?.delta).toBe("we don't know where it sold")
+    expect(cell(headline, "Left after app fees")?.delta).not.toBe("after app fees")
   })
 })
 

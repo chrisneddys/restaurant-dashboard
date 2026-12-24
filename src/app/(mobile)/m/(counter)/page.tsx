@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { getCrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { getOverviewSectionPromises, PHONE_OVERVIEW_SECTIONS, getOverviewStores } from "@/lib/counter/adapters/overview"
 import { CounterPhoneOverviewClient } from "./counter-phone-overview-client"
@@ -80,13 +81,17 @@ export default async function MobileHomePage({
     PHONE_OVERVIEW_SECTIONS,
   )
 
-  const stores = await getOverviewStores()
+  const [stores, crew] = await Promise.all([
+    getOverviewStores(),
+    getCrewWrote({ accountId: session.user.accountId, userId: session.user.id }),
+  ])
 
   return (
     <>
       <CounterPhoneOverviewClient
         params={params.toString()}
         stores={stores}
+        crew={crew}
         today={today}
         sections={sections}
       />

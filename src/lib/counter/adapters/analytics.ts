@@ -2,8 +2,6 @@ import { getStores } from "@/app/actions/store/crud-actions"
 import { buildAnalyticsPlain, type AnalyticsPlain } from "@/lib/counter/analytics-plain"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
 import type { MenuEngineeringData } from "@/app/actions/forecasts/menu-engineering-actions"
-import { prisma } from "@/lib/prisma"
-import { getScopedStores } from "@/lib/account-stores"
 import { isOperational } from "@/lib/store-lifecycle"
 import {
   buildPeriods,
@@ -13,7 +11,7 @@ import {
   TOTAL_SALES_CODE,
   type PnLRow,
 } from "@/lib/pnl"
-import { CHANNEL_FOR_PLATFORM } from "@/lib/counter/channel-mix"
+import { loadChannelDays, type ChannelDay } from "@/lib/counter/channel-mix"
 import { bandVarFor } from "@/lib/counter/channels"
 import {
   channelSeries,
@@ -39,6 +37,8 @@ import {
   type Statement,
   type StoreStatement,
 } from "@/lib/counter/statement"
+import { commissionIsEstimated } from "@/lib/counter/commission-core"
+import { upperBoundCauses } from "@/lib/counter/pnl-plain"
 import { primeCost } from "@/lib/counter/prime-cost"
 import {
   comparisonContext,
@@ -46,6 +46,8 @@ import {
   type ComparisonContext,
 } from "@/lib/counter/comparison"
 import { count, delta, money, pct, plural, points } from "@/lib/counter/format"
+import { hourWord } from "@/lib/counter/when"
+import { APP_FEES, FOOD_COST, KEPT, SALES } from "@/lib/counter/words"
 import { foodGapNote, foodKnown, NO_FOOD_COST } from "@/lib/counter/food-coverage"
 import {
   COUNTER_WEEK_STARTS_ON,
@@ -84,23 +86,14 @@ import type { FigureProps, MoneyLine } from "@/components/counter"
  * same window because there is one function that decides what a marketplace
  * share is, not because two pages were written carefully.
  *
- * ## A-R1 — one net, and it is the statement's
+ * ## A-R1 — one sales figure
  *
- * ONE `loadStatement` call feeds every money section here. The strip's "Net
- * sales", the mix bands, the marketplace share, the commission and the
- * drill's cost sentence are all read off that one rollup, through
- * `channel-series.ts`, which takes the statement and nothing else.
- *
- * **This adapter does not call `loadChannelMix` for money.** That module
- * answers in Otter's NET and `Statement.grossSales` is a GROSS-based GL
- * construct: measured on 2026-08-20…26 the same window is $51,542 one way and
- * $48,425 the other. A page whose headline came from one and whose bands came
- * from the other would print two different "net sales" on one screen. It IS
- * used for one thing the rollup does not publish — an order count — and that
- * read is a per-day query in this file (`loadDailyOrders`) against the same
- * `OtterDailySummary` rows, filtered through the same `CHANNEL_FOR_PLATFORM`
- * map, so the store headline's orders and the day book's orders sum to each
- * other and agree with the P&L cascade's count for the same range.
+ * Sales, fees and costs come off ONE `loadStatement` call. What each channel
+ * sold comes from `loadChannelDays` in `channel-mix.ts`: the after-discount,
+ * after-refund sales Overview prints per channel, from the same saved rows,
+ * so the channels add up to Sales and the two pages agree. The order counts
+ * come off those same rows, so the headline's orders and the day book's sum
+ * to each other and to the P&L's.
  *
  * ## A-R13 — the statement is loaded DAILY and folded here
  *
@@ -261,7 +254,7 @@ interface AnalyticsSectionsInput {
   /** `null` = every store on the account. */
   storeId: string | null
   /**
-   * The account the reader is on. `loadServiceProfile` and `loadDailyOrders`
+   * The account the reader is on. `loadServiceProfile` and `loadChannelDays`
    * scope their own queries by it and cannot fetch a session themselves —
    * importing `@/lib/auth` pulls `@/lib/prisma` in at MODULE LOAD, which
    * throws without a `DATABASE_URL` and takes the page's whole import graph
@@ -402,17 +395,6 @@ const PHONE_DAYS = 4
 /** How many items the "Top items" table holds before it stops being a top. */
 const TOP_ITEMS = 8
 
-/**
- * The grain a caption names. `Granularity` is the rollup's word for it and
- * reads badly in a sentence ("7 days · daily buckets" is fine; "7 days ·
- * monthly buckets" for a year is what we want to say).
- */
-const GRAIN_WORD: Record<Granularity, string> = {
-  daily: "daily",
-  weekly: "weekly",
-  monthly: "monthly",
-}
-
 /* ── A-R13: the fold ──────────────────────────────────────────────────── */
 
 /**
@@ -516,57 +498,10 @@ function foldStatement(
 
 /* ── Orders, per calendar day ─────────────────────────────────────────── */
 
-/**
- * Orders per calendar day, keyed `YYYY-MM-DD`.
- *
- * The rollup publishes no order count at all — `getAllStoresPnL` returns
- * money — and the store page needs one three times: the headline's Orders
- * cell, its average ticket, and every row of the day book. One query answers
- * all three, so the ticket in a row is the net in that row over the orders in
- * that row rather than three numbers that were never true together.
- *
- * Filtered through `CHANNEL_FOR_PLATFORM`, exactly as `loadChannelMix` filters
- * it, so this count and the P&L cascade's count for the same range are the
- * same number. Caviar and chownow are excluded here for the same reason they
- * are excluded from the mix (A-R2): they are not one of the four channels, and
- * the four channels are what every figure on this page is a share of.
- *
- * Resolves stores through `accountId` FIRST, the same reason
- * `loadServiceProfile` does: without it, `storeId: null` would mean "every
- * store in the database", and a `storeId` not on the account would silently
- * fall back to the whole account rather than returning nothing.
- */
-async function loadDailyOrders(input: {
-  range: DateRange
-  storeId: string | null
-  accountId: string
-}): Promise<Map<string, number>> {
-  const { range, storeId, accountId } = input
-  const { startDate, endDate } = toQueryBounds(range)
-
-  const stores = await getScopedStores(accountId, storeId ?? null)
-  if (stores.length === 0) return new Map()
-
-  const rows = await prisma.otterDailySummary.groupBy({
-    by: ["date"],
-    where: {
-      storeId: { in: stores.map((s) => s.id) },
-      date: { gte: startDate, lte: endDate },
-      platform: { in: Object.keys(CHANNEL_FOR_PLATFORM) },
-    },
-    _sum: { fpOrderCount: true, tpOrderCount: true },
-  })
-
+/** Orders per calendar day, keyed `YYYY-MM-DD`, over the four channels. */
+function ordersByDay(days: ChannelDay[]): Map<string, number> {
   const out = new Map<string, number>()
-  for (const r of rows) {
-    // `@db.Date`, so the Date carries no time-of-day to be shifted and UTC
-    // fields read the business date back unchanged — the same key
-    // `service-profile.ts` uses for the same column type.
-    out.set(
-      r.date.toISOString().slice(0, 10),
-      (r._sum.fpOrderCount ?? 0) + (r._sum.tpOrderCount ?? 0),
-    )
-  }
+  for (const d of days) out.set(d.day, (out.get(d.day) ?? 0) + d.orders)
   return out
 }
 
@@ -618,21 +553,20 @@ function marginPoints(s: Statement): number | null {
 
 /* ── The group strip ──────────────────────────────────────────────────── */
 
-/**
- * Three cells, and every one of them a reading of the SAME series.
- *
- * Cell 3's caption says "of channel sales", not the prototype's "of net",
- * because A-R1 makes the denominator the four-channel total while cell 1
- * prints `Statement.grossSales` — a different figure — under the word "Net".
- * One page, one name for one number.
- */
+/** "24.1% of app sales (part estimated)", or null with no app sales. */
+function appFeeShare(series: ChannelSeries, p: Statement): string | null {
+  if (series.blendedPct === null) return null
+  const estimated = p.commission ? commissionIsEstimated(p.commission) : false
+  return `${pct(series.blendedPct, { scaled: true })} of app sales${estimated ? " (part estimated)" : ""}`
+}
+
+/** Three cells, and every one of them a reading of the SAME series. */
 function buildStrip(
   p: Statement,
   series: ChannelSeries,
   market: Drift,
   commission: Drift,
   cmp: ComparisonContext,
-  granularity: Granularity,
 ): StripCell[] {
   const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   // The prototype's `R.mktPct()` (line 3491): the marketplace share bucket by
@@ -644,14 +578,14 @@ function buildStrip(
 
   const cells: StripCell[] = [
     {
-      label: "Net sales",
+      label: SALES,
       value: money(p.grossSales),
       delta: sales.text,
       deltaTone: sales.tone,
-      caption: `${plural(p.days, "day")} · ${GRAIN_WORD[granularity]} buckets`,
+      caption: `${plural(p.days, "day")}`,
     },
     {
-      label: "Through marketplaces",
+      label: "Through delivery apps",
       value: pct(series.marketplaceShare, { scaled: true }),
       // A RISING marketplace share is the expensive direction, so a positive
       // drift is the down tone. The arrow and the judgement disagree on
@@ -663,7 +597,7 @@ function buildStrip(
        * side of this one says what it is in that state and this one said
        * nothing at all, which reads on a one-day range as a figure whose
        * caption failed to load rather than a range too short to hold a
-       * comparison. "of channel sales" is the denominator, which is true at
+       * comparison. "of sales" is the denominator, which is true at
        * every range, and it is the same words the phone's cell already falls
        * back to.
        *
@@ -674,7 +608,7 @@ function buildStrip(
        */
       delta: market.enough
         ? `${points(market.points)} across the range`
-        : "of channel sales",
+        : "of sales",
       deltaTone: market.enough && market.points > 0 ? "is-down" : undefined,
       caption: market.enough
         ? `started at ${pct(market.was, { scaled: true })}`
@@ -691,22 +625,19 @@ function buildStrip(
             quiet: true,
             series: marketplaceSeries,
             label:
-              `Marketplace share ${pct(series.marketplaceShare, { scaled: true })}, ` +
+              `Delivery apps' share of sales ${pct(series.marketplaceShare, { scaled: true })}, ` +
               `from ${pct(market.was, { scaled: true })} at the start of the range`,
           }
         : undefined,
     },
     {
-      label: "Commission",
-      value: pct(series.commissionPct, { scaled: true }),
+      label: APP_FEES,
+      value: money(series.commission),
       delta: commission.enough
-        ? `${points(commission.points)} on mix alone`
+        ? `${points(commission.points)} from which app sold`
         : undefined,
       deltaTone: commission.enough && commission.points > 0 ? "is-down" : undefined,
-      caption:
-        series.blendedPct === null
-          ? "of channel sales"
-          : `of channel sales · ${pct(series.blendedPct, { scaled: true })} off marketplace sales`,
+      caption: appFeeShare(series, p) ?? "no app sales",
       // The same quiet meter the cell above carries, for the same reason: the
       // range's own opening rate is the only line this schema publishes to
       // judge commission against, so the meter draws where it started and
@@ -723,7 +654,7 @@ function buildStrip(
             quiet: true,
             series: series.commissionShares,
             label:
-              `Commission ${pct(series.commissionPct, { scaled: true })} of channel sales, ` +
+              `App fees ${pct(series.commissionPct, { scaled: true })} of all sales, ` +
               `from ${pct(commission.was, { scaled: true })} at the start of the range`,
           }
         : {
@@ -761,20 +692,20 @@ function buildPhoneStrip(
 
   const cells: StripCell[] = [
     {
-      label: "Net sales",
+      label: SALES,
       value: money(p.grossSales),
       delta: sales.text,
       deltaTone: sales.tone,
     },
     {
-      label: "Marketplaces",
+      label: "Delivery apps",
       value: pct(series.marketplaceShare, { scaled: true }),
       // The DRIFT when the range is wide enough to hold one, the qualifier
       // when it is not. Never a caption: `MCell` opens its band inside
       // `reference ? … : ''`, transcribed from `mstrip()`, so a caption with
       // no reference draws NOTHING. The prototype puts this text in the delta
       // slot for exactly that reason and so does this.
-      delta: market.enough ? points(market.points) : "of channel sales",
+      delta: market.enough ? points(market.points) : "of sales",
       deltaTone: market.enough && market.points > 0 ? "is-down" : undefined,
       // The desk's quiet meter, on the phone too (`P.analytics.phone()`, line
       // 4991). `MCell` opens its band inside `reference ? … : ''`, so the
@@ -791,15 +722,15 @@ function buildPhoneStrip(
             better: "low",
             quiet: true,
             label:
-              `Marketplace share ${pct(series.marketplaceShare, { scaled: true })}, ` +
+              `Delivery apps' share of sales ${pct(series.marketplaceShare, { scaled: true })}, ` +
               `from ${pct(market.was, { scaled: true })} at the start of the range`,
           }
         : undefined,
     },
     {
-      label: "Commission",
+      label: APP_FEES,
       value: money(series.commission),
-      delta: `${pct(series.commissionPct, { scaled: true })} of channel sales`,
+      delta: appFeeShare(series, p) ?? "no app sales",
       // NO tone. The prototype hardcodes `is-down` here, which paints a
       // permanent red flag on a figure that is not a movement at all — it is
       // what commission always costs. A warning that is always on is not a
@@ -866,14 +797,14 @@ function buildMix(
   }))
 
   const note = move.enough
-    ? `Marketplace share went ${pct(market.was, { scaled: true })} → ` +
-      `${pct(market.now, { scaled: true })}, ${points(market.points)}. The blended rate ` +
-      `off the top moved ${pct(commission.was, { scaled: true })} → ` +
-      `${pct(commission.now, { scaled: true })}, which on ${money(series.total)} of ` +
-      `channel sales is ${money(Math.abs(move.cost))} ` +
-      `${move.cost >= 0 ? "of extra commission" : "less commission"} on the mix alone.`
-    : // A-R10, and the prototype's own words for it.
-      "A range this short has no first and last third to compare. Widen it to read the drift."
+    ? `Delivery apps went from ${pct(market.was, { scaled: true })} of sales to ` +
+      `${pct(market.now, { scaled: true })}. App fees went from ` +
+      `${pct(commission.was, { scaled: true })} of sales to ` +
+      `${pct(commission.now, { scaled: true })}. On ${money(series.total)} of sales that is ` +
+      `${money(Math.abs(move.cost))} ${move.cost >= 0 ? "more" : "less"} in app fees, ` +
+      "only from which app people used."
+    : // A-R10: under three buckets there is nothing to compare.
+      "These dates are too short to show a change. Pick a longer range."
 
   return {
     chart,
@@ -884,19 +815,12 @@ function buildMix(
       direct: false,
       legend: true,
     },
-    // A-R2 names the denominator out loud: caviar and chownow are 0.08% of
-    // this window and have no CVD-safe band, so they are outside both the
-    // bands and the total they are a share of.
-    subtitle: `${rangeLabel(range, "custom")} · share of the four channels, not dollars`,
+    subtitle: `${rangeLabel(range, "custom")} · share of sales`,
     drill: { enough: move.enough, rows: move.enough ? rows : [], note },
-    // "of X of channel sales" said "of" twice about two different things and
-    // read as a typo. The share and the base are one clause now, and the
-    // commission is the sentence's point rather than a trailing fragment.
     sentence:
-      `Marketplaces carried ${pct(series.marketplaceShare, { scaled: true })} of ` +
-      `${money(series.total)} in channel sales, and kept ` +
-      `${money(series.commission)} of it — ` +
-      `${pct(series.commissionPct, { scaled: true })}.`,
+      `Delivery apps brought ${money(series.total - series.house)}, ` +
+      `${pct(series.marketplaceShare, { scaled: true })} of sales, and took ` +
+      `${money(series.commission)} of it in fees.`,
   }
 }
 
@@ -924,8 +848,8 @@ function buildWeekday(week: DayOfWeekProfile, days: number): WeekdaySection {
     // Named for what it holds — see `averaged` above. Calling seven single
     // readings "Average net" in the legend is the same claim the sentence
     // stopped making.
-    series: [{ name: averaged ? "Average net" : "Net sales", color: "var(--ink)", data }],
-    alt: "Net sales by day of week",
+    series: [{ name: averaged ? "Average sales" : SALES, color: "var(--ink)", data }],
+    alt: "Sales by day of week",
   }
 
   /*
@@ -954,7 +878,7 @@ function buildWeekday(week: DayOfWeekProfile, days: number): WeekdaySection {
       : `${best.name} is the best day at ${money(best.average)}` +
         `${averaged ? " on average" : ""}, ` +
         `${delta((best.average - week.mean) / (week.mean || 1))} against the ` +
-        `${money(week.mean)} mean across the range.`
+        `average day, ${money(week.mean)}.`
 
   // The prototype prints this caveat and so do we, rather than quietly
   // presenting one reading as a trend.
@@ -963,8 +887,8 @@ function buildWeekday(week: DayOfWeekProfile, days: number): WeekdaySection {
     : // An ATTRIBUTIVE "7-day range", which is already invariant — the noun in
       // front of "range" does not take a plural, so `plural` would be wrong
       // here in the opposite direction ("this 7 days range").
-      `Each weekday in this ${count(days)}-day range is a single day's reading, ` +
-      "not an average. Widen the range to read a shape."
+      `Each weekday in this ${count(days)}-day range is one day, ` +
+      "not an average. Pick a longer range to see a pattern."
 
   return {
     chart,
@@ -1016,12 +940,11 @@ function buildService(profile: ServiceProfile): ServiceSection {
       alt: "Orders by hour of the service day",
     },
     sentence:
-      `The busiest hour is ${hourLabel(profile.busiest)}, and the best five run ` +
-      `${profile.peak.label} — ${pct(profile.peak.share, { scaled: true })} of the ` +
-      "day's orders. Staff to that block, not to the clock.",
+      `The busiest hour starts at ${hourWord(profile.busiest)}. The best five hours run ` +
+      `${profile.peak.label} and bring ${pct(profile.peak.share, { scaled: true })} of the ` +
+      "day's orders, so put the crew there.",
     meta:
-      `${count(Math.round(profile.perDay))} orders a day over ${count(profile.coveredDays)} ` +
-      "days, counted in the hourly table",
+      `about ${count(Math.round(profile.perDay))} orders a day over ${count(profile.coveredDays)} days`,
   }
 }
 
@@ -1049,7 +972,7 @@ export function buildStoreStrip(
 ): Pick<StoreHeadline, "cells" | "phoneCells"> {
   const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   const netCell: StripCell = {
-    label: "Net sales",
+    label: SALES,
     value: money(p.grossSales),
     delta: sales.text,
     deltaTone: sales.tone,
@@ -1060,7 +983,7 @@ export function buildStoreStrip(
   const food = foodKnown(p)
   const gap = foodGapNote(p)
   const foodCell: StripCell = {
-    label: "Food cost",
+    label: FOOD_COST,
     value: food ? pct(p.prime.cogsPct, { scaled: true }) : DASH,
     delta: !food
       ? NO_FOOD_COST
@@ -1118,8 +1041,8 @@ function buildSales(p: Statement, range: DateRange): SalesSection {
     h: 150,
     zero: short,
     labels: p.periods.map((x) => x.label),
-    series: [{ name: "Net sales", color: "var(--ink)", data: values, fill: true, w: 1.9 }],
-    alt: "Net sales",
+    series: [{ name: SALES, color: "var(--ink)", data: values, fill: true, w: 1.9 }],
+    alt: SALES,
   }
 
   return { chart, phoneChart: { ...chart, h: 116, ticks: false } }
@@ -1214,15 +1137,16 @@ function buildDayBook(
  */
 function buildStoreStatement(p: Statement): StoreStatementLines {
   const margin = marginPoints(p)
+  const causes = upperBoundCauses(p)
 
   const rows: MoneyLine[] = [
-    { label: "Net sales", value: money(p.grossSales) },
+    { label: SALES, value: money(p.grossSales) },
     { label: "Food", value: `−${money(p.cogsValue)}` },
     { label: "Labor", value: `−${money(p.laborValue)}` },
-    { label: "Marketplace fees", value: `−${money(p.commissions)}` },
-    { label: "Fixed, prorated", value: `−${money(p.occupancy + p.otherOperating)}` },
+    { label: APP_FEES, value: `−${money(p.commissions)}` },
+    { label: "Rent & fixed", value: `−${money(p.occupancy + p.otherOperating)}` },
     {
-      label: "EBITDA",
+      label: KEPT,
       value: money(p.bottomLine),
       total: true,
     },
@@ -1232,8 +1156,9 @@ function buildStoreStatement(p: Statement): StoreStatementLines {
     rows,
     meta:
       margin === null
-        ? `${count(p.days)} days`
-        : `${plural(p.days, "day")} · ${pct(margin, { scaled: true })} margin`,
+        ? plural(p.days, "day")
+        : `${plural(p.days, "day")} · kept ${causes.length > 0 ? "at most " : ""}${pct(margin, { scaled: true })} of sales` +
+          (causes.length > 0 ? ` · ${causes.join(" · ")}` : ""),
   }
 }
 
@@ -1272,7 +1197,7 @@ function buildItems(data: MenuEngineeringData): TopItems {
     meta: `${count(rows.length)} of ${count(data.rows.length)} · ${pct(
       data.coverage.coveragePct,
       { scaled: true },
-    )} of menu revenue costed`,
+    )} of menu sales have a food cost`,
   }
 }
 
@@ -1307,7 +1232,7 @@ function buildCategories(data: MenuEngineeringData): CategoryTable {
 
   return {
     rows,
-    meta: `${count(rows.length)} categories · ${money(total)} costed`,
+    meta: `${count(rows.length)} categories · ${money(total)} of sales with a food cost`,
   }
 }
 
@@ -1354,6 +1279,10 @@ export function getAnalyticsSectionPromises(
     retryAction: "retryService",
   })
 
+  const channelDaysP = classify(() => loadChannelDays({ range, storeId, accountId }), {
+    retryAction: "retryStatement",
+  })
+
   /* ── The derivations. ── */
 
   // ONE decision about what this page is looking at, applied to every section
@@ -1369,10 +1298,10 @@ export function getAnalyticsSectionPromises(
 
   // The folded statement and everything `channel-series.ts` reads off it, once
   // — three sections read this and it is derived a single time.
-  const seriesP = scopeP.then((scopeSd) =>
-    mapReady(scopeSd, (daily) => {
+  const seriesP = Promise.all([scopeP, channelDaysP]).then(([scopeSd, channelSd]) =>
+    mapBoth(scopeSd, channelSd, (daily, channelDays) => {
       const folded = foldStatement(daily, range, granularity)
-      const series = channelSeries(folded)
+      const series = channelSeries(folded, channelDays)
       return {
         daily,
         series,
@@ -1402,7 +1331,7 @@ export function getAnalyticsSectionPromises(
     headline: guardSection(
       Promise.all([seriesP, cmpCtxP]).then(([seriesSd, cmp]) =>
         mapReady(seriesSd, (s) => ({
-          cells: buildStrip(s.daily, s.series, s.market, s.commission, cmp, granularity),
+          cells: buildStrip(s.daily, s.series, s.market, s.commission, cmp),
           // The phone's Best day cell and the weekday panel below it are the
           // same `dayOfWeekProfile` over the same days — one function, two
           // callers, so a phone and a desk cannot name two different best days.
@@ -1471,9 +1400,10 @@ export function getStoreAnalyticsSectionPromises(
     retryAction: "retryService",
   })
 
-  const ordersP = classify(() => loadDailyOrders({ range, storeId, accountId }), {
+  const channelDaysP = classify(() => loadChannelDays({ range, storeId, accountId }), {
     retryAction: "retryOrders",
   })
+  const ordersP = channelDaysP.then((sd) => mapReady(sd, ordersByDay))
 
   /*
    * The menu-profit path, once, for `items` AND `categories`.
@@ -1563,12 +1493,11 @@ export function getStoreAnalyticsSectionPromises(
 
   return {
     plain: guardSection(
-      Promise.all([scopeP, foldedP, cmpCtxP]).then(([scopeSd, foldedSd, cmp]) => {
-        const folded = dataOf(foldedSd)
-        return mapReady(scopeSd, (daily) =>
-          plainOf(daily, channelSeries(folded ?? daily), cmp, range),
-        )
-      }),
+      Promise.all([scopeP, channelDaysP, cmpCtxP]).then(([scopeSd, channelSd, cmp]) =>
+        mapBoth(scopeSd, channelSd, (daily, channelDays) =>
+          plainOf(daily, channelSeries(daily, channelDays), cmp, range),
+        ),
+      ),
       "retryStatement",
     ),
 
@@ -1582,10 +1511,7 @@ export function getStoreAnalyticsSectionPromises(
               : Array.from(byDay.values()).reduce((t, n) => t + n, 0)
           return {
             ...buildStoreStrip(p, orders, cmp, range),
-            note:
-              "Everything above is the group page filtered to this store. The day " +
-              "book, the statement and the category table below it are this page's " +
-              "own — the group page does not draw them.",
+            note: "Every figure here is this store only.",
           }
         }),
       ),
@@ -1600,9 +1526,8 @@ export function getStoreAnalyticsSectionPromises(
     service: guardSection(serviceP.then(serviceSection), "retryService"),
 
     mix: guardSection(
-      foldedP.then((foldedSd) =>
-        mapReadyTo(foldedSd, (p) => {
-          const series = channelSeries(p)
+      Promise.all([foldedP, channelDaysP]).then(([foldedSd, channelSd]) =>
+        mapReadyTo(mapBoth(foldedSd, channelSd, channelSeries), (series) => {
           if (series.total <= 0) return empty<MixSection>("no_match")
           return ready(
             buildMix(
@@ -1643,6 +1568,15 @@ export function getStoreAnalyticsSectionPromises(
 }
 
 /* ── Shared plumbing ──────────────────────────────────────────────────── */
+
+/** Two loads one section needs: ready only when both are, else the first that is not. */
+function mapBoth<A, B, C>(
+  a: SectionData<A>,
+  b: SectionData<B>,
+  f: (a: A, b: B) => C,
+): SectionData<C> {
+  return mapReadyTo(a, (av) => mapReady(b, (bv) => f(av, bv)))
+}
 
 /**
  * The daily statement as one reading per calendar day, keyed by the RANGE's own
@@ -1706,7 +1640,7 @@ function serviceSection(sd: SectionData<ServiceProfile | null>): SectionData<Ser
     profile === null
       ? notComputed<ServiceSection>(
           // OtterHourlySummary starts on 2026-02-25; an average hour needs three covered days.
-          "Hourly sales need at least three days of hourly data. Pick a longer range " +
+          "This needs at least three days of hourly sales. Pick a longer range " +
             "to see when the orders come.",
         )
       : ready(buildService(profile)),

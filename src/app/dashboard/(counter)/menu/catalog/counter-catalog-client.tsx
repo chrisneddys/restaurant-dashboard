@@ -32,6 +32,7 @@ import { decideProposal, proposeMatches } from "@/lib/counter/actions/proposal"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type {
   CatalogProposals, CatalogList, MenuCatalogSections } from "@/lib/counter/adapters/menu-catalog"
+import { withPhotos } from "../../ingredients/food-rows"
 
 /**
  * The menu catalog, composed from `P.catalog.desk()`
@@ -65,25 +66,28 @@ const COLUMNS: Column[] = [
   { key: "price", label: "Paid", numeric: true },
   { key: "sold", label: "Sold", numeric: true },
   { key: "recipe", label: "Recipe" },
-  { key: "plate", label: "Plate cost", numeric: true },
-  { key: "margin", label: "Margin", numeric: true },
+  { key: "plate", label: "Costs", numeric: true },
+  { key: "margin", label: "You keep", numeric: true },
 ]
 
 const ASK_SUGGESTIONS = [
   "Which items sell with no recipe behind them?",
-  "How many modifier servings go out uncosted?",
-  "Which category holds the most revenue?",
+  "Which add-ons have no recipe?",
+  "Which category sells the most?",
 ]
 
 /** Rows drawn before the table stops. The count line says what was left out. */
 const MAX_ROWS = 40
 
 
+/** At or above this the match reads "Likely". */
+const LIKELY = 0.8
+
 const PROPOSAL_COLUMNS: Column[] = [
   { key: "item", label: "Sold as" },
-  { key: "proposed", label: "Would map to" },
+  { key: "proposed", label: "Recipe" },
   { key: "why", label: "Why" },
-  { key: "conf", label: "Confidence", numeric: true },
+  { key: "conf", label: "How sure" },
 ]
 
 /**
@@ -152,8 +156,8 @@ function Proposals({ data }: { data: CatalogProposals }) {
         ok: true,
         text:
           result.created === 0
-            ? `Nothing new to propose${result.skipped > 0 ? ` — ${result.skipped} already pending or previously rejected` : ""}.`
-            : `${result.created} proposed${result.skipped > 0 ? `, ${result.skipped} skipped as already seen` : ""}.`,
+            ? `No new match found${result.skipped > 0 ? `. ${result.skipped} already waiting or answered` : ""}.`
+            : `${result.created} found${result.skipped > 0 ? `, ${result.skipped} seen before` : ""}.`,
       })
       // No router.refresh(): proposeMatches revalidates the catalogue when it adds any.
     })
@@ -171,13 +175,15 @@ function Proposals({ data }: { data: CatalogProposals }) {
       // name here. The accent is the only thing on the row that separates
       // them, and the lines below are what the accent is asking you to read.
       proposed: p.creates
-        ? { v: `${p.proposed ?? "a new recipe"} — new`, cls: "hot" }
+        ? { v: `${p.proposed ?? "A new recipe"} (new)`, cls: "hot" }
         : (p.proposed ?? "—"),
       why: p.reasoning,
       conf:
         p.confidence === null
-          ? { v: "exact name", cls: "hot" }
-          : `${Math.round(p.confidence * 100)}%`,
+          ? "Same name"
+          : p.confidence >= LIKELY
+            ? "Likely"
+            : { v: "Check this one", cls: "hot" },
     },
   }))
 
@@ -195,7 +201,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
           the reviewer had never seen. */}
       {chosen && chosen.lines.length > 0 ? (
         <div className="sec__body">
-          <span className="k">The recipe it would create</span>
+          <span className="k">The new recipe</span>
           {chosen.lines.map((l, i) => (
             <RowLine
               key={`${l.name}:${i}`}
@@ -212,9 +218,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
       ) : null}
       {chosen && chosen.creates && chosen.lines.length === 0 ? (
         <Note flush tone="bad">
-          This proposal would create a recipe with no lines at all, so the plate would cost
-          nothing and every sale of it would show pure margin. Reject it and build the recipe by
-          hand.
+          This would make a recipe with nothing in it. Say no and build the recipe yourself.
         </Note>
       ) : null}
       <div className="sec__body">
@@ -225,7 +229,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
             disabled={busy || picked === null}
             onClick={() => decide("accept")}
           >
-            Accept this mapping
+            Yes, link it
           </button>
           <button
             className="btn"
@@ -233,7 +237,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
             disabled={busy || picked === null}
             onClick={() => decide("reject")}
           >
-            Reject
+            No
           </button>
           <button
             className="btn btn--quiet"
@@ -241,7 +245,7 @@ function Proposals({ data }: { data: CatalogProposals }) {
             disabled={busy}
             onClick={propose}
           >
-            Propose matches for the unmapped
+            Find recipes for the ones with none
           </button>
         </div>
         <Note tone={said && !said.ok ? "bad" : said?.ok ? "good" : undefined}>
@@ -381,15 +385,15 @@ export function CounterCatalogClient({
           },
           {
             key: "unmapped",
-            label: "Unmapped",
+            label: "No recipe",
             content: (
               <>
                 <Section
-                  title="Unmapped items"
+                  title="Sold with no recipe"
                   meta={(g) => g.meta}
                   data={sections.gaps}
                   pending={pending}
-                  askAbout="how many modifier servings go out uncosted"
+                  askAbout="which add-ons have no recipe"
                 >
                   {(g) => <Queue items={g.items} />}
                 </Section>
@@ -424,11 +428,11 @@ export function CounterCatalogClient({
           },
           {
             key: "proposals",
-            label: "Proposals",
+            label: "Matches",
             content: (
               <>
                 <Section
-                  title="Mapping proposals"
+                  title="Matches to check"
                   meta={(p) => p.meta}
                   data={sections.proposals}
                   pending={pending}
@@ -479,7 +483,7 @@ function CatalogTable({
   const toggles: FilterToggle[] = [
     {
       id: "unmapped",
-      label: "Unmapped",
+      label: "No recipe",
       tint: "--bad",
       pressed: unmappedOnly,
       // Ruling N-R1: a toggle that filters to nothing without saying so is
@@ -489,7 +493,7 @@ function CatalogTable({
         ? list.unmappedItems + list.unmappedModifiers
         : list.unmappedItems,
     },
-    { id: "modifiers", label: "Modifiers", pressed: withModifiers, count: list.totalModifiers },
+    { id: "modifiers", label: "Add-ons", pressed: withModifiers, count: list.totalModifiers },
   ]
 
   const rows: Row[] = shown.map((r) => ({
@@ -500,7 +504,7 @@ function CatalogTable({
       category: r.category,
       price: r.price,
       sold: r.sold,
-      recipe: r.mapped ? <Tag tone="good">Mapped</Tag> : <Tag tone="bad">Unmapped</Tag>,
+      recipe: r.mapped ? <Tag tone="good">Yes</Tag> : <Tag tone="bad">No recipe</Tag>,
       plate: r.plateCost,
       margin: r.margin,
     },
@@ -529,7 +533,7 @@ function CatalogTable({
             : `${shown.length} of ${matching.length} shown`
         }
       />
-      <Table columns={COLUMNS} rows={rows} />
+      <Table columns={COLUMNS} rows={withPhotos(rows, "item")} />
     </>
   )
 }

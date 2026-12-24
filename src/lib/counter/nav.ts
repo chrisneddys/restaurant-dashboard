@@ -1,3 +1,4 @@
+import { FOOD_COST } from "@/lib/counter/words"
 import { phoneHref } from "@/lib/phone-routes"
 
 /**
@@ -43,6 +44,7 @@ export type NavId =
 
 export interface NavItem {
   id: NavId
+  /** The page's one name: the rail, the phone's More and the page titles read it here. */
   label: string
   href: string
   /** lucide icon name, resolved by the Rail so this module stays render-free. */
@@ -103,14 +105,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "analytics", label: "Analytics", href: "/dashboard/analytics", icon: "ChartLine" },
       { id: "pnl", label: "P&L", href: "/dashboard/pnl", icon: "Wallet" },
-      { id: "cogs", label: "COGS", href: "/dashboard/cogs", icon: "Coins" },
+      { id: "cogs", label: FOOD_COST, href: "/dashboard/cogs", icon: "Coins", also: ["/dashboard/operations/product-usage"] },
       { id: "labor", label: "Labor", href: "/dashboard/labor", icon: "Users" },
     ],
   },
   {
     caption: "Menu",
     items: [
-      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen" },
+      { id: "menu", label: "Menu", href: "/dashboard/menu", icon: "BookOpen", also: ["/dashboard/menu-profit", "/dashboard/product-mix"] },
       { id: "recipes", label: "Recipes", href: "/dashboard/recipes", icon: "ChefHat" },
       { id: "screens", label: "Screens", href: "/dashboard/screens", icon: "Tv" },
     ],
@@ -125,7 +127,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // past-inventories pages are reached from Items and Missing.
       { id: "count", label: "Inventory", href: "/dashboard/count", icon: "ClipboardList", also: ["/dashboard/operations/inventory"] },
       { id: "ingredients", label: "Ingredients", href: "/dashboard/ingredients", icon: "Carrot" },
-      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck" },
+      { id: "vendors", label: "Vendors", href: "/dashboard/operations/vendors", icon: "Truck", also: ["/dashboard/operations/packaging"] },
     ],
   },
   {
@@ -219,7 +221,7 @@ export const USAGE_TABS: readonly SubNavItem[] = [
 /** Store checks — five tabs over one feature. See `src/lib/checks/`. */
 export const CHECKS_TABS: readonly SubNavItem[] = [
   { label: "Today", href: "/dashboard/checks" },
-  { label: "History", href: "/dashboard/checks/history" },
+  { label: "History", href: "/dashboard/checks/history", also: ["/dashboard/checks/task"] },
   { label: "Checks report", href: "/dashboard/checks/report" },
   { label: "Checklists", href: "/dashboard/checks/checklists" },
   { label: "Crew & PINs", href: "/dashboard/checks/crew" },
@@ -353,6 +355,7 @@ export const MENU_TABS: readonly SubNavItem[] = [
   { label: "Overview", href: "/dashboard/menu" },
   { label: "Items", href: "/dashboard/menu/items" },
   { label: "Catalog", href: "/dashboard/menu/catalog" },
+  { label: "Add-ons", href: "/dashboard/menu/add-ons" },
   { label: "Profit", href: "/dashboard/menu-profit" },
   { label: "Mix", href: "/dashboard/product-mix" },
 ] as const

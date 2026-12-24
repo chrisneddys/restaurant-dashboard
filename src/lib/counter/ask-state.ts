@@ -28,7 +28,8 @@ import {
   type ShownPresentation,
 } from "@/lib/chat/return"
 import type { AskTurnScope } from "./ask-context"
-import type { AskTurnMeta } from "./ask-meta"
+import type { AnswerLink } from "@/lib/chat/links-for"
+import { FAILED_SENTENCE, unfinishedFrom, type AskTurnMeta } from "./ask-meta"
 
 /**
  * ONE question's lifecycle, for the ⌘K palette.
@@ -85,6 +86,8 @@ export interface AskAnswer {
    * nothing to draw, and that is the common case rather than a degraded one.
    */
   shown: ShownPresentation[]
+  /** The page of every record the look-ups returned (`links-for.ts`). Absent on turns stored before 2026-12-23. */
+  links?: AnswerLink[]
   /**
    * The store and window THIS turn was answered under — not the ones the
    * surface is set to now.
@@ -119,6 +122,8 @@ export interface AskAnswer {
    * as "Not checked". Absent or empty when everything matched.
    */
   unchecked?: string[]
+  /** The answer ended early: the stream dropped, or the model hit its length limit. */
+  cut?: boolean
 }
 
 /**
@@ -175,6 +180,22 @@ export type AskState =
        * for that rather than an empty box.
        */
       steps: AskStep[]
+      /**
+       * THE ANSWER AS IT ARRIVES — optional, so a turn with nothing streamed
+       * yet (and every constructor that predates streaming) is still valid.
+       *
+       * `filed` is set the moment the `tool-fileReturn` part lands, which the
+       * fast lane writes before its prose; the screens draw the big number
+       * and the verdict from it at once. `text` is the prose so far, through
+       * the same `proseFrom` the settled answer uses, so the paragraph does
+       * not change when the turn settles. `read` and `shown` are built by the
+       * same functions as the settled answer's, for the same reason.
+       */
+      text?: string
+      filed?: FiledReturn | null
+      read?: ToolRead[]
+      shown?: ShownPresentation[]
+      links?: AnswerLink[]
     }
   | { status: "answered"; answer: AskAnswer }
   | { status: "failed"; question: string; message: string }
@@ -208,7 +229,7 @@ const FILE_RETURN_TOOL = "fileReturn"
 export {
   type ToolRead,
 } from "./tool-read"
-import { formatToolParams, asOfFromOutput, type ToolRead } from "./tool-read"
+import { formatToolParams, asOfFromOutput, pageFromOutput, type ToolRead } from "./tool-read"
 
 /**
  * The Read row for a finished turn.
@@ -233,6 +254,7 @@ export function toolReadsFrom(parts: readonly ReturnPart[]): ToolRead[] {
       tool: name,
       params: formatToolParams(p.input),
       asOf: asOfFromOutput(p.output),
+      ...pageFromOutput(p.output),
     })
   }
   return out
@@ -323,6 +345,40 @@ export function askReading(state: AskState): AskStep[] {
 }
 
 /**
+ * The answer so far, for a turn still in flight: null until the filed
+ * return has landed (before that there is no verdict or figure to lead with,
+ * and the screens keep their thinking state), and null once the turn is no
+ * longer in flight (read `askAnswer` then).
+ *
+ * Shaped as an `AskAnswer` so the screen draws a streaming answer through the
+ * very layout it draws a settled one with — the hero, the verdict and the
+ * paragraph sit where they will stay, and settling only ADDS the rows that
+ * need the finished turn (the number check, the follow-ups, the footer).
+ */
+/** The prose streamed so far for a turn in flight; "" otherwise. */
+export function askStreamingText(state: AskState): string {
+  return state.status === "asking" ? (state.text ?? "") : ""
+}
+
+export function askDraft(state: AskState): AskAnswer | null {
+  if (state.status !== "asking" || !state.filed) return null
+  const filed = state.filed
+  return {
+    question: state.question,
+    filed,
+    body: state.text ?? "",
+    read: state.read ?? [],
+    shown: state.shown ?? [],
+    links: state.links ?? [],
+    scope: null,
+    form: returnForm(filed),
+    meta: null,
+    messageId: null,
+    unchecked: [],
+  }
+}
+
+/**
  * The reading log for a turn in flight.
  *
  * `toolNamesFrom` answers a different question — what a FINISHED turn read,
@@ -408,6 +464,7 @@ export function restoredAskState(turn: {
   read: ToolRead[]
   /** Rebuilt from the same `ToolCall.result` rows the Read row came from. */
   shown: ShownPresentation[]
+  links?: AnswerLink[]
   /** Recovered from the scope sentence stored at the head of the question. */
   scope: AskTurnScope | null
   filed: FiledReturn | null
@@ -415,14 +472,23 @@ export function restoredAskState(turn: {
   /** Amounts the answer check could not match, worked out by the adapter from the stored tool rows. */
   unchecked?: string[]
 }): AskState {
+  const { text, ended } = unfinishedFrom(turn.text)
+  // Nothing was written before it ended: say how it ended, never "answered".
+  if (ended && !turn.filed && !text) {
+    return ended === "stopped"
+      ? { status: "stopped", question: turn.question, steps: [], durationMs: 0 }
+      : { status: "failed", question: turn.question, message: FAILED_SENTENCE }
+  }
   return {
     status: "answered",
     answer: {
       question: turn.question,
       filed: turn.filed,
-      body: splitProvenance(turn.text).body.trim(),
+      body: splitProvenance(text).body.trim(),
+      ...(ended ? { cut: true } : {}),
       read: turn.read,
       shown: turn.shown,
+      links: turn.links ?? [],
       scope: turn.scope,
       form: turn.filed ? returnForm(turn.filed) : "empty",
       meta: turn.meta,

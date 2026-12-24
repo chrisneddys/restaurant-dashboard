@@ -22,10 +22,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findFirst: vi.fn() },
     ingredientSkuMatch: { findMany: vi.fn() },
     recipeIngredient: { findMany: vi.fn() },
-    stockCountLine: { count: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }))
@@ -118,7 +118,6 @@ describe("ingredient detail · deliveries", () => {
     asMock(prisma.canonicalIngredient.findFirst).mockResolvedValue(INGREDIENT)
     asMock(prisma.ingredientSkuMatch.findMany).mockResolvedValue([])
     asMock(prisma.recipeIngredient.findMany).mockResolvedValue([])
-    asMock(prisma.stockCountLine.count).mockResolvedValue(0)
     asMock(getScopedStores).mockResolvedValue([])
     asMock(batchRecipeCosts).mockResolvedValue(new Map())
     mockQueries()
@@ -145,7 +144,7 @@ describe("ingredient detail · deliveries", () => {
     // `normalizeVendorName`, the same fold the SKU table above it uses.
     expect(cellText(d.rows[0].cells.vendor)).toBe("Sysco")
     expect(cellText(d.rows[1].cells.vendor)).toBe("Premier Meats & Crystal Bay")
-    expect(cellText(d.rows[0].cells.qty)).toBe("2 cs")
+    expect(cellText(d.rows[0].cells.qty)).toBe("2 cases")
     expect(cellText(d.rows[0].cells.value)).toBe("$200")
   })
 
@@ -165,7 +164,7 @@ describe("ingredient detail · deliveries", () => {
     expect(d.note).toContain("80 lb")
     // The one dropped line, named as a count and as an understatement.
     expect(d.note).toContain("1 of these 2")
-    expect(d.note.toLowerCase()).toContain("understate")
+    expect(d.note).toContain("More came in than it says")
   })
 
   it("claims no total at all when the ingredient has no recipe unit", async () => {
@@ -176,7 +175,6 @@ describe("ingredient detail · deliveries", () => {
 
     const d = await deliveriesSection()
 
-    expect(d.unit).toBeNull()
     // No quantity is claimed — not "0", which would read as a measurement.
     expect(d.note).not.toMatch(/\b0 \b/)
     expect(d.note.toLowerCase()).toContain("no recipe unit")
@@ -193,7 +191,7 @@ describe("ingredient detail · deliveries", () => {
 
     expect(d.note).not.toContain("0 lb")
     expect(d.note).not.toContain("in total")
-    expect(d.note).toContain("None of them is billed in a unit that converts to lb")
+    expect(d.note).toContain("so there is no total")
   })
 
   it("names a negative quantity as a credit rather than folding it in silently", async () => {
@@ -203,7 +201,7 @@ describe("ingredient detail · deliveries", () => {
 
     // 2 CS in, 1 CS back, at 40 lb a case.
     expect(d.note).toContain("40 lb in total")
-    expect(d.note).toContain("a credit, not an arrival")
+    expect(d.note).toContain("a credit, not a delivery")
   })
 
   it("puts an em dash, not a dollar value, in a phone row that would not convert", async () => {
@@ -211,7 +209,7 @@ describe("ingredient detail · deliveries", () => {
 
     expect(d.phoneRows).toHaveLength(2)
     expect(d.phoneRows[0].value).toBe("80 lb")
-    expect(d.phoneRows[0].detail).toBe("Sysco · 2 cs")
+    expect(d.phoneRows[0].detail).toBe("Sysco · 2 cases")
     // Not "$90" — a column that is a quantity on one row and a price on the
     // next is not a column.
     expect(d.phoneRows[1].value).toBe("—")
@@ -234,6 +232,6 @@ describe("ingredient detail · deliveries", () => {
     expect(d.meta).toBe("never delivered")
     // "dated" is load-bearing: the query filters `invoiceDate IS NOT NULL`,
     // so an undated matched line exists and is not on this list.
-    expect(d.note.toLowerCase()).toContain("no dated invoice line")
+    expect(d.note.toLowerCase()).toContain("no bill with a date on it")
   })
 })

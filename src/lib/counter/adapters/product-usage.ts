@@ -7,7 +7,9 @@ import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
 import { purchaseLineFilterSql, type PurchaseScope } from "@/lib/counter/purchases"
-import { count, money, pct, plural, titleCase } from "@/lib/counter/format"
+import { count, money, pct, plural } from "@/lib/counter/format"
+import { plainName } from "@/lib/counter/plain-names"
+import { shortDay } from "@/lib/counter/when"
 import { rangeLabel, toQueryBounds, type DateRange } from "@/lib/counter/date-range"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
 import {
@@ -442,12 +444,9 @@ async function readUsageFigures(
 
 /* -- helpers ---------------------------------------------------------- */
 
-const D = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  })
+/** "$4,120 of food cost comes from recipes with no ingredients listed". */
+const noIngredientWords = (d: UsageData): string =>
+  `${money(d.theoretical - d.attributed)} of food cost comes from recipes with no ingredients listed`
 
 /* -- sections --------------------------------------------------------- */
 
@@ -475,12 +474,12 @@ function headlineOf(d: UsageData): UsageHeadline {
   const coverage = d.theoretical > 0 ? (d.attributed / d.theoretical) * 100 : null
 
   const varianceCell: FigureProps = {
-    label: "Variance",
+    label: "Difference",
     value: money(Math.abs(variance)),
     delta:
       d.theoretical > 0
-        ? `${pct(Math.abs(variance / d.theoretical) * 100, { scaled: true })} ${variance > 0 ? "over" : "under"} theoretical`
-        : "no theoretical to compare",
+        ? `${pct(Math.abs(variance / d.theoretical) * 100, { scaled: true })} ${variance > 0 ? "over" : "under"} what recipes say`
+        : "no recipe cost to compare",
     deltaTone: variance > 0 ? "is-down" : "is-flat",
   }
   const { dollars } = d.logged
@@ -489,7 +488,7 @@ function headlineOf(d: UsageData): UsageHeadline {
     value: money(dollars.waste),
     delta:
       d.theoretical > 0 && dollars.waste > 0
-        ? `${pct((dollars.waste / d.theoretical) * 100, { scaled: true })} of theoretical` +
+        ? `${pct((dollars.waste / d.theoretical) * 100, { scaled: true })} of what recipes say` +
           (dollars.shrink + dollars.return > 0
             ? ` · theft ${money(dollars.shrink)} · sent back ${money(dollars.return)}`
             : "")
@@ -499,12 +498,14 @@ function headlineOf(d: UsageData): UsageHeadline {
     deltaTone: "is-flat",
   }
   const coverageCell: FigureProps = {
-    label: "Attributed",
+    label: "Tied to an ingredient",
     value: coverage === null ? "—" : pct(coverage, { scaled: true }),
     delta:
       coverage === null
-        ? "nothing costed"
-        : `${money(d.theoretical - d.attributed)} has no ingredient`,
+        ? "No recipe has a cost yet"
+        : coverage >= 99.95
+          ? "Every recipe lists its ingredients"
+          : noIngredientWords(d),
     deltaTone: coverage !== null && coverage < 95 ? "is-down" : "is-flat",
   }
 
@@ -514,18 +515,18 @@ function headlineOf(d: UsageData): UsageHeadline {
         // The desk strip is the prototype's four cells, so "Attributed" rides
         // on this cell's delta here rather than taking a fifth; the phone
         // keeps it as a cell.
-        label: "Theoretical",
+        label: "Recipes say you used",
         value: money(d.theoretical),
         delta:
           coverage === null || coverage >= 99.95
-            ? "from recipes × units sold"
-            : `${pct(coverage, { scaled: true })} attributed · ${money(d.theoretical - d.attributed)} has no ingredient`,
+            ? "from your recipes and what you sold"
+            : noIngredientWords(d),
         deltaTone: coverage !== null && coverage < 95 ? "is-down" : "is-flat",
       },
       {
-        label: "Purchased",
+        label: "You bought",
         value: money(d.purchased),
-        delta: `invoiced over ${d.rangeLabel}`,
+        delta: `on invoices, ${d.rangeLabel}`,
         deltaTone: "is-flat",
       },
       varianceCell,
@@ -546,9 +547,9 @@ function varianceOf(d: UsageData): UsageVariance {
   const boughtNotUsed = d.rows.filter((r) => r.theoretical === 0 && r.purchased > 0).length
 
   const cause = (r: VarianceRow): string => {
-    if (r.theoretical === 0) return "In no recipe"
-    if (r.purchased === 0) return "Nothing bought in range"
-    if (r.gapPct !== null && Math.abs(r.gapPct) < TOLERANCE_PCT) return "Within tolerance"
+    if (r.theoretical === 0) return "Not in any recipe"
+    if (r.purchased === 0) return "None bought in these dates"
+    if (r.gapPct !== null && Math.abs(r.gapPct) < TOLERANCE_PCT) return "Close to plan"
     return r.gap > 0 ? "Bought more than used" : "Used more than bought"
   }
 
@@ -557,7 +558,9 @@ function varianceOf(d: UsageData): UsageVariance {
       key: r.id,
       href: `/dashboard/ingredients/${r.id}`,
       cells: {
-        ingredient: titleCase(r.name),
+        ingredient: plainName(r.name),
+        // Not a column: the photo is found by the bill's own name.
+        invoiceName: r.name,
         theoretical: r.theoretical === 0 ? { v: "—", cls: "hot" } : money(r.theoretical),
         purchased: r.purchased === 0 ? { v: "—", cls: "hot" } : money(r.purchased),
         gap:
@@ -579,7 +582,7 @@ function varianceOf(d: UsageData): UsageVariance {
     phoneRows: shown.slice(0, PHONE_ROWS).map((r) => ({
       key: r.id,
       href: `/dashboard/ingredients/${r.id}`,
-      title: titleCase(r.name),
+      title: plainName(r.name),
       detail: `${money(r.theoretical)} used · ${money(r.purchased)} bought`,
       value: `${r.gap > 0 ? "+" : "−"}${money(Math.abs(r.gap))}`,
       note: cause(r),
@@ -587,10 +590,7 @@ function varianceOf(d: UsageData): UsageVariance {
     })),
     meta: `${count(shown.length)} of ${count(d.rows.length)} · ${d.rangeLabel}`,
     note:
-      `In dollars, not pounds and cases. The purchased side is in PACK units and the recipe side ` +
-      `in RECIPE units, and reconciling those needs the pack conversion — the number this ` +
-      `product already guards its cost paths against, because a mis-parsed pack moves a $/unit ` +
-      `by 10 to 200 times. Both sides are money already, and money needs no conversion. ` +
+      `These are dollars, so a case size read wrong can't change them. ` +
       /*
        * NOT the Ingredients page's figure, which is what this used to claim.
        *
@@ -606,10 +606,8 @@ function varianceOf(d: UsageData): UsageVariance {
        * be it. A reader who wants the food-only figure is told where it lives.
        */
       (boughtNotUsed > 0
-        ? `${count(boughtNotUsed)} ${boughtNotUsed === 1 ? "line was" : "lines were"} ` +
-          `bought over this range and used in no recipe — food, packaging and cleaning ` +
-          `together. The Ingredients page splits those three, because only the food half ` +
-          `understates plate cost.`
+        ? `${count(boughtNotUsed)} ${boughtNotUsed === 1 ? "item was" : "items were"} ` +
+          `bought here that no recipe uses: food, packaging and cleaning together.`
         : ""),
   }
 }
@@ -633,10 +631,10 @@ function trendOf(d: UsageData): UsageTrend {
       h: 148,
       ticks: true,
       legend: true,
-      labels: days.map(D),
+      labels: days.map((x) => shortDay(x)),
       series: [
         {
-          name: "Purchased",
+          name: "You bought",
           color: "var(--bad)",
           // A day with no delivery is a zero, not a gap — nothing was bought,
           // which is a reading rather than missing data.
@@ -644,22 +642,20 @@ function trendOf(d: UsageData): UsageTrend {
           fill: true,
         },
         {
-          name: "Theoretical",
+          name: "Recipes say",
           color: "var(--ink-3)",
           data: d.series.map((s) => s.theoretical),
         },
       ],
-      alt: "Theoretical and purchased cost by day",
+      alt: "What recipes say you used and what you bought, by day",
     },
     meta:
       days.length === 0
-        ? "no day in range"
-        : `${count(days.length)} days · ${count(deliveries)} with a delivery`,
+        ? "no days"
+        : `${plural(days.length, "day")} · ${count(deliveries)} with a delivery`,
     note:
-      `These two do not track each other day by day and are not meant to. Theoretical accrues on ` +
-      `the day a plate sold; purchased lands on the day a truck arrived, and trucks came on ` +
-      `${count(deliveries)} of ${count(days.length)} days. The comparison is the area under the ` +
-      `two lines over the range, not the distance between them on any one day.`,
+      `Food is used every day and bought only on delivery days, ` +
+      `${count(deliveries)} of ${count(days.length)} here. So compare the totals, not one day against another.`,
   }
 }
 
@@ -682,12 +678,11 @@ function workOf(d: UsageData): UsageWork {
       tone: "warn",
       lead: `${(r.gapPct ?? 0).toFixed(0)}%`,
       unit: "over",
-      title: `${titleCase(r.name)} is bought faster than it is used`,
+      title: `You bought more ${plainName(r.name)} than recipes used`,
       body:
-        `${money(r.purchased)} bought against ${money(r.theoretical)} the recipes account for ` +
-        `over ${d.rangeLabel} — ${money(r.gap)} of it. That is portioning, waste, or a recipe ` +
-        `quantity that is lower than the kitchen actually uses; the three look identical from ` +
-        `here and a scale on the line separates them.`,
+        `You bought ${money(r.purchased)} and your recipes used ${money(r.theoretical)} ` +
+        `over ${d.rangeLabel}. That is ${money(r.gap)} more. Some may still be on the shelf. If not, ` +
+        `portions are too big, food is wasted, or the recipe amount is too low.`,
       act: "Open the ingredient",
       href: `/dashboard/ingredients/${r.id}`,
     })
@@ -702,13 +697,11 @@ function workOf(d: UsageData): UsageWork {
         d.theoretical > 0 ? (unattributed / d.theoretical) * 100 : 0,
         { scaled: true },
       ),
-      unit: "unattributed",
-      title: "Cost with no ingredient behind it",
+      unit: "of it",
+      title: "Recipes with no ingredients listed",
       body:
-        `${money(unattributed)} of theoretical cost cannot be attributed to a named ingredient. ` +
-        `It is recipes priced by a recipe-level override — there are no ingredient lines under ` +
-        `them to divide — plus drift between the price a day was costed at and today's. Giving ` +
-        `those recipes lines is what closes it.`,
+        `${noIngredientWords(d)}. A small part can be prices that changed since. ` +
+        `Add their ingredients to see where that money goes.`,
       act: "Open recipes",
       href: "/dashboard/recipes",
     })

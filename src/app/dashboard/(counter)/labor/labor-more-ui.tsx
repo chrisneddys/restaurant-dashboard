@@ -1,5 +1,9 @@
 "use client"
 
+import { useSurfaceHref } from "@/components/counter"
+import { IntentLink } from "@/components/counter/shell/intent-link"
+import { harriPersonHref } from "@/lib/counter/links"
+import { Capped } from "@/app/dashboard/(counter)/money-ui"
 import { Answer, BarRows, Card, ChartKey, Rows, Status, type RowsColumn } from "@/components/counter/ui"
 import type { LeakRowView, LeaksSection } from "@/lib/counter/adapters/labor"
 import type { LaborClockView, LaborHoursView, LaborPeopleView, LaborPersonRow } from "@/lib/counter/labor-crew"
@@ -34,7 +38,7 @@ export function LaborHoursBlock({ h }: { h: LaborHoursView }) {
 }
 
 const PERSON_COLUMNS: RowsColumn<LaborPersonRow>[] = [
-  { key: "name", label: "Person", slot: "title", render: (r) => r.name },
+  { key: "name", label: "Person", slot: "title", render: (r) => <PersonLink r={r} /> },
   { key: "shifts", label: "Shifts", slot: "detail", render: (r) => (r.store ? `${r.shifts} · ${r.store}` : r.shifts) },
   { key: "hours", label: "Scheduled", slot: "amount", align: "end", render: (r) => r.hours },
   {
@@ -50,13 +54,25 @@ const PERSON_COLUMNS: RowsColumn<LaborPersonRow>[] = [
   },
 ]
 
+/** A person's name, which opens their page. The row's key is their Harri id. */
+function PersonLink({ r }: { r: LaborPersonRow }) {
+  const href = useSurfaceHref()
+  return (
+    <IntentLink className="lk-name" href={href(harriPersonHref(Number(r.key)))}>
+      {r.name}
+    </IntentLink>
+  )
+}
+
 /** Each person's published hours, and who is past 40 hours or has a punch flagged. */
 export function LaborPeopleBlock({ p }: { p: LaborPeopleView }) {
   return (
     <div className="cu-stack">
       <Card as="section" label="People" caption="People · published schedule">
         <Answer>{p.sentence}</Answer>
-        <Rows columns={PERSON_COLUMNS} rows={p.rows} rowKey={(r) => r.key} />
+        <Capped rows={p.rows} noun="people">
+          {(rows) => <Rows columns={PERSON_COLUMNS} rows={rows} rowKey={(r) => r.key} />}
+        </Capped>
         <p className="cu-note">{p.note}</p>
       </Card>
     </div>
@@ -97,7 +113,7 @@ export function LaborMinutesBlock({ l }: { l: LeaksSection }) {
       <Card as="section" label="Early and late minutes" caption="Early and late minutes">
         {rows.length > 0 ? <Rows columns={LEAK_COLUMNS} rows={rows} rowKey={(r) => r.key} /> : null}
         <p className="cu-note">
-          Paid for outside the schedule: {l.total.hours}, {l.total.cost}. {l.note}
+          Paid outside the schedule: {l.total.hours}, about {l.total.cost}. {l.note}
         </p>
       </Card>
     </div>

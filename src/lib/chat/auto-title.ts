@@ -1,4 +1,4 @@
-import { CHAT_TITLE_MODEL, getChatOpenAIClient } from "./openai-client"
+import { CHAT_TITLE_MODEL, getChatOpenAIClient, smallCallParams } from "./openai-client"
 import { recordAiUsage } from "@/lib/monitoring/ai-usage"
 
 /**
@@ -23,8 +23,7 @@ export async function generateConversationTitle(
     const client = getChatOpenAIClient()
     const completion = await client.chat.completions.create({
       model: CHAT_TITLE_MODEL,
-      temperature: 0.2,
-      max_tokens: 24,
+      ...smallCallParams(CHAT_TITLE_MODEL, 24, 0.2),
       messages: [
         {
           role: "system",

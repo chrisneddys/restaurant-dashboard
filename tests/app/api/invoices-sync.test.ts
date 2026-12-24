@@ -43,6 +43,7 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/invoice-pack-prior-load", () => ({ loadPackShapePriors: vi.fn(async () => new Map()) }))
 vi.mock("@/lib/invoice-identity", () => ({
   invoiceIdentityKey: (inv: { invoiceNumber: string }) => inv.invoiceNumber || null,
+  anyVendorIdentityKey: (inv: { invoiceNumber: string }) => (inv.invoiceNumber ? `any:${inv.invoiceNumber}` : null),
   loadInvoiceIdentities: vi.fn(async () => new Set(identities.seen)),
 }))
 vi.mock("@/lib/blob", () => ({ putInvoicePdf: vi.fn(async () => ({ pathname: "p", url: "u", size: 1, uploadedAt: new Date() })) }))
@@ -133,6 +134,17 @@ describe("POST /api/invoices/sync — every PDF", () => {
     const byIndex = Object.fromEntries(rows.map((r) => [r.emailAttachmentIndex, r.status]))
     expect(byIndex[0]).toBe("REJECTED")
     expect(byIndex[1]).not.toBe("REJECTED")
+  })
+
+  it("holds a $0 return paper and keeps its goods from counting as a second delivery (#431)", async () => {
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: { ...bill("2384579"), totalAmount: 0, isReturn: true }, model: "gpt" })
+    await post()
+    const row = db.invoice.create.mock.calls[0][0].data
+    expect(row.status).toBe("REVIEW")
+    expect(row.lineItems.create).toEqual([])
+    expect(row.reviewReasons[0].message).toContain("charges $0")
   })
 
   it("reads only the PDF not stored yet in an email it has seen", async () => {
@@ -275,6 +287,16 @@ describe("POST /api/invoices/sync — every PDF gets an outcome", () => {
     expect(db.invoice.create).not.toHaveBeenCalled()
     expect(metadataWritten().readFailures).toEqual({ "m1#0": 1 })
     expect(JSON.stringify(metadataWritten().incomplete)).toContain("m1")
+  })
+
+  it("sets aside a bill already stored under another vendor name (#516)", async () => {
+    identities.seen = new Set(["any:A-1"])
+    graph.fetchInvoiceEmails.mockResolvedValue([msg("m1")])
+    graph.getEmailAttachments.mockResolvedValue([pdf("a.pdf")])
+    extract.mockResolvedValue({ extraction: bill("A-1"), model: "gpt" })
+    const body = await (await post()).json()
+    expect(body.created).toBe(0)
+    expect(db.invoice.create.mock.calls[0][0].data.status).toBe("REJECTED")
   })
 
   it("stores the invoice once a later run's re-read fixes the money", async () => {

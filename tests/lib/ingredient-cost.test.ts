@@ -43,6 +43,23 @@ describe("getLineItemBaseQty", () => {
     expect(result).toEqual({ totalBaseQty: 426.5, baseUom: "LB" })
   })
 
+  it("reads one EA holding many pieces as a pack of that many", () => {
+    // Patty paper, "1 EA, 1 x 1000 CT": a pack of 1,000 sheets, not one sheet.
+    const paper = line({ quantity: 2, unit: "EA", packSize: 1, unitSize: 1000, unitSizeUom: "CT", unitPrice: 8, extendedPrice: 16 })
+    expect(getLineItemBaseQty(paper)?.totalBaseQty).toBe(2000)
+    expect(deriveCostFromLineItem(paper, "each")).toBeCloseTo(0.008)
+    expect(getLineItemBaseQty({ ...paper, packSize: 24 })?.totalBaseQty).toBe(48000)
+  })
+
+  it("does not divide by the pack twice when a link already says what one EA holds", () => {
+    const pack = line({ quantity: 1, unit: "EA", packSize: 1, unitSize: 120, unitSizeUom: "CT", unitPrice: 12, extendedPrice: 12 })
+    expect(deriveCostFromLineItem(pack, "slice", { conversionFactor: 120, fromUnit: "EA", toUnit: "slice" })).toBeCloseTo(0.1)
+  })
+
+  it("leaves a count line alone when its size is one", () => {
+    expect(getLineItemBaseQty(line({ quantity: 3, unit: "EA", packSize: 24, unitSize: 1, unitSizeUom: "CT" }))?.totalBaseQty).toBe(3)
+  })
+
   it("handles bare loose-weight lines with no pack/size info", () => {
     const result = getLineItemBaseQty(
       line({

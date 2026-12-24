@@ -1,3 +1,4 @@
+import { shortStoreName } from "@/lib/checks/names"
 import { z } from "zod"
 import { dateRangeSchema, parseDateRange, resolveStoreIds, ymd } from "./_shared"
 import type { ChatTool } from "./types"
@@ -8,7 +9,9 @@ import type { ChatTool } from "./types"
  * worked (`getLaborActuals`) but not by whom, nor who is on tomorrow.
  *
  * Names are the only personal field returned: first name and last initial.
- * Emails, phone numbers, Harri ids and check-in PINs never leave this file.
+ * Emails, phone numbers and check-in PINs never leave this file. `personId`
+ * is for the link to their page: the route takes it out before the model
+ * reads the result (`forModel` in the chat route).
  *
  * Scheduled hours leave out `isVirtual` shifts (an unfilled slot the manager
  * left on the grid), the same rule `labor-week.ts` uses for the Labor page's
@@ -34,18 +37,18 @@ const params = z
   })
   .strict()
 
-const LA = "America/Los_Angeles"
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-function shortName(first: string | null | undefined, last: string | null | undefined): string {
+export function shortName(first: string | null | undefined, last: string | null | undefined): string {
   const f = (first ?? "").trim()
   const l = (last ?? "").trim()
   if (!f && !l) return "Unknown"
   return l ? `${f} ${l[0].toUpperCase()}.`.trim() : f
 }
 
-function clock(d: Date): string {
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: LA })
+/** Harri's shift times are the store's own clock written as if it were UTC (see `staffing-curve.ts`): read back as they are. */
+export function shiftClock(d: Date): string {
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })
 }
 
 type CrewScheduleResult = {
@@ -54,14 +57,14 @@ type CrewScheduleResult = {
   stores: Array<{
     storeId: string
     storeName: string
-    crew: Array<{ name: string; active: boolean; source: string }>
+    crew: Array<{ personId: string; name: string; active: boolean; source: string }>
     /** Last day this store has any published shift for, or null if Harri never sent one. */
     scheduleSyncedThrough: string | null
     days: Array<{
       date: string
       /** Hours on filled shifts only. Null when no schedule is synced for the day. */
       scheduledHours: number | null
-      shifts: Array<{ name: string; position: string; start: string; end: string; hours: number }>
+      shifts: Array<{ personId: string; name: string; position: string; start: string; end: string; hours: number }>
       /** Unfilled slots left on the schedule. */
       openSlots: Array<{ position: string; start: string; end: string; hours: number }>
     }>
@@ -94,7 +97,7 @@ export const getCrewAndSchedule: ChatTool<typeof params, CrewScheduleResult> = {
       }),
       ctx.prisma.crewMember.findMany({
         where: scope,
-        select: { storeId: true, firstName: true, lastName: true, active: true, source: true },
+        select: { id: true, storeId: true, firstName: true, lastName: true, active: true, source: true },
         orderBy: [{ active: "desc" }, { firstName: "asc" }],
       }),
       from
@@ -131,10 +134,10 @@ export const getCrewAndSchedule: ChatTool<typeof params, CrewScheduleResult> = {
         const mine = shifts.filter((sh) => sh.storeId === s.id)
         return {
           storeId: s.id,
-          storeName: s.name,
+          storeName: shortStoreName(s.name),
           crew: crew
             .filter((c) => c.storeId === s.id)
-            .map((c) => ({ name: shortName(c.firstName, c.lastName), active: c.active, source: String(c.source) })),
+            .map((c) => ({ personId: c.id, name: shortName(c.firstName, c.lastName), active: c.active, source: String(c.source) })),
           scheduleSyncedThrough: syncedThrough.get(s.id) ?? null,
           days: dayKeys.map((day) => {
             const rows = mine.filter((sh) => ymd(sh.date) === day)
@@ -144,16 +147,17 @@ export const getCrewAndSchedule: ChatTool<typeof params, CrewScheduleResult> = {
               date: day,
               scheduledHours: rows.length === 0 ? null : round1(filled.reduce((t, sh) => t + sh.minutes, 0) / 60),
               shifts: filled.map((sh) => ({
+                personId: `harri-${sh.userId}`,
                 name: nameOf.get(`${s.id}:${sh.userId}`) ?? "Unknown",
                 position: sh.positionName ?? sh.positionCode,
-                start: clock(sh.startTime),
-                end: clock(sh.endTime),
+                start: shiftClock(sh.startTime),
+                end: shiftClock(sh.endTime),
                 hours: round1(sh.minutes / 60),
               })),
               openSlots: open.map((sh) => ({
                 position: sh.positionName ?? sh.positionCode,
-                start: clock(sh.startTime),
-                end: clock(sh.endTime),
+                start: shiftClock(sh.startTime),
+                end: shiftClock(sh.endTime),
                 hours: round1(sh.minutes / 60),
               })),
             }

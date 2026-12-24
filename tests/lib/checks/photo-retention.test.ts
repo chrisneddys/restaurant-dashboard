@@ -43,6 +43,7 @@ vi.mock("@/lib/prisma", () => {
           return Promise.resolve()
         },
       },
+      checkMessage: { findMany: async () => [], updateMany: async () => undefined },
       checkPhoto: {
         findMany: async ({ where, take }: { where: { createdAt: { lt: Date } } & Parameters<typeof acct>[0]; take: number }) =>
           db.photos

@@ -94,7 +94,11 @@ export function classifyTokenAge(updatedAt: string | Date, now: Date = new Date(
 
 /** From this many days after a renewal the owner is emailed, once a day. */
 export const REMIND_AGE_DAYS = 22
-/** The one command the owner runs, in the dashboard folder on their computer. */
+/**
+ * Renews the sign-in: run in the dashboard folder on a computer. It opens
+ * Harri, someone signs in once, and the dashboard picks up the new sign-in by
+ * itself. Monitoring (developers only) prints it; the owner's email does not.
+ */
 export const RENEW_COMMAND = "npx tsx scripts/refresh-harri-jwt.ts"
 /** JobRun name the daily heartbeat records the renewal date under. */
 export const SIGNIN_AGE_JOB = "harri.signin-age"
@@ -125,24 +129,18 @@ export function signinCountdown(renewedAt: string | Date, now: Date = new Date()
   }
 }
 
-/** The owner's reminder, in plain words. */
+/** The owner's reminder, in plain words: what stops, when, and who to ask. */
 export function signinReminderEmail(c: SigninCountdown): { subject: string; text: string; html: string } {
-  const when = c.daysLeft === 0 ? "has run out" : `runs out in ${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"}`
-  const subject = c.daysLeft === 0 ? "Your Harri sign-in has run out" : `Your Harri sign-in runs out in ${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"}`
+  const days = `${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"}`
+  const subject = c.daysLeft === 0 ? "Labor numbers have stopped updating" : `Labor numbers stop updating in ${days}`
   const lines = [
-    `Your Harri sign-in ${when}. Labor numbers will stop until it is renewed.`,
-    "",
-    "On your computer, in the dashboard folder, run:",
-    RENEW_COMMAND,
-    "",
-    "It opens Harri, you sign in once, and the dashboard picks up the new sign-in by itself. This email stops once it is renewed.",
+    c.daysLeft === 0
+      ? "Labor numbers have stopped updating because the Harri sign-in ran out. They start again once it is renewed."
+      : `Labor numbers stop updating in ${days} unless the Harri sign-in is renewed.`,
+    "To renew it, ask Claude in the dashboard project, or your developer. Someone has to sign in to Harri once.",
+    "This email stops by itself once it is renewed.",
   ]
-  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  const html =
-    `<p>Your Harri sign-in <strong>${esc(when)}</strong>. Labor numbers will stop until it is renewed.</p>` +
-    `<p>On your computer, in the dashboard folder, run:</p><p><code>${esc(RENEW_COMMAND)}</code></p>` +
-    "<p>It opens Harri, you sign in once, and the dashboard picks up the new sign-in by itself. This email stops once it is renewed.</p>"
-  return { subject, text: lines.join("\n"), html }
+  return { subject, text: lines.join("\n\n"), html: lines.map((l) => `<p>${l}</p>`).join("") }
 }
 
 // --- rotation leg accounting -------------------------------------------------

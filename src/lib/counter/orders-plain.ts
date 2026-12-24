@@ -10,6 +10,20 @@ import { money, pct, plural } from "@/lib/counter/format"
  * the same ones its strip prints.
  */
 
+/** What the Orders list adds up to: after discounts, before refunds, which order rows do not carry. */
+export const SALES_BEFORE_REFUNDS = "Sales, before refunds"
+export const AVERAGE_ORDER = "Average order"
+/** What is left of one order once the app has taken its fee. Food is not off yet. */
+export const AFTER_APP_FEES = "After app fees"
+export const LEFT_AFTER = "Left after fees and food"
+
+/** Otter's own code as a word: "OFO_STATUS_CANCELED" is "Canceled", "FULFILLMENT_MODE_DINE_IN" is "Dine in". */
+export function otterWord(code: string | null): string {
+  if (!code) return "—"
+  const word = code.replace(/^(OFO_STATUS|ORDER_STATUS|FULFILLMENT_MODE)_/i, "").replace(/_/g, " ").toLowerCase()
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
 /** "off" states a direction without judging it: fewer orders is not by itself bad (ruling O-R2). */
 export type PlainTone = "good" | "warn" | "bad" | "off"
 
@@ -72,7 +86,7 @@ export function buildOrdersPlain(input: OrdersPlainInput): OrdersPlain {
   } else {
     const change = input.vs ? ` (${input.vs.text})` : ""
     parts.push(
-      `${plural(input.orders, "order")}${change} brought in ${money(input.netSales)}, an average ticket of ${money(input.ticket, { cents: true })}.`,
+      `${plural(input.orders, "order")}${change} brought in ${money(input.netSales)} before refunds, ${money(input.ticket, { cents: true })} an order on average.`,
     )
     if (input.thirdPartyCount > 0) {
       if (input.fees === null) {
@@ -94,11 +108,11 @@ export function buildOrdersPlain(input: OrdersPlainInput): OrdersPlain {
     const t = toneOf(input.vs.tone)
     statuses.push({
       tone: "off",
-      text: t === "down" ? "Fewer orders than the comparison" : t === "flat" ? "Orders level" : "More orders than the comparison",
+      text: t === "down" ? "Fewer orders than before" : t === "flat" ? "About the same orders as before" : "More orders than before",
     })
   }
   if (input.estimatedPct > 0) statuses.push({ tone: "warn", text: `App fees estimated on ${input.estimatedPct}% of app orders` })
-  if (input.unpriced > 0) statuses.push({ tone: "warn", text: `${plural(input.unpriced, "app order")} with no fee or rate` })
+  if (input.unpriced > 0) statuses.push({ tone: "warn", text: `${plural(input.unpriced, "app order")} with no fee on file` })
   if (input.undrained > 0) statuses.push({ tone: "warn", text: `${plural(input.undrained, "order")} missing item details` })
   if (input.orders > 0 && statuses.every((s) => s.tone === "good" || s.tone === "off")) statuses.push({ tone: "good", text: "Every order has its details" })
 
@@ -106,7 +120,7 @@ export function buildOrdersPlain(input: OrdersPlainInput): OrdersPlain {
     sentence: parts.join(" "),
     orders: input.orders,
     vs: input.vs ? { text: input.vs.text, tone: toneOf(input.vs.tone) } : null,
-    sub: input.orders > 0 ? `${money(input.netSales)} in sales` : "",
+    sub: input.orders > 0 ? `${money(input.netSales)} in sales, before refunds` : "",
     statuses,
     latest: input.latest.slice(0, LATEST_SHOWN).map((r) => ({
       key: r.key,
@@ -140,11 +154,14 @@ export interface OrderPlainInput {
   platform: string
   house: boolean
   ticket: number
-  commission: number
+  /** The marketplace's share, or null when it is neither recorded nor priceable. */
+  commission: number | null
+  /** The share is the store's own rate, not a fee the marketplace sent. */
+  estimated: boolean
   /** Commission as a fraction of the ticket. */
-  rate: number
+  rate: number | null
   /** Ticket less the marketplace's share: the strip's "You keep". */
-  keep: number
+  keep: number | null
   /** Recipe cost of the costed lines, or null when none is costed. */
   cost: number | null
   uncosted: number
@@ -152,42 +169,50 @@ export interface OrderPlainInput {
 
 export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
   const c = (v: number) => money(v, { cents: true })
+  if (o.commission === null || o.keep === null || o.rate === null) return feeUnknownPlain(o)
   const left = o.cost === null ? null : o.keep - o.cost
 
   const parts: string[] = [`The guest paid ${c(o.ticket)}.`]
-  if (o.commission > 0) parts.push(`${o.platform} took ${c(o.commission)}.`)
+  if (o.commission > 0) {
+    parts.push(
+      o.estimated
+        ? `${o.platform} takes about ${c(o.commission)}, estimated at your store's rate because the real fee has not arrived.`
+        : `${o.platform} took ${c(o.commission)}.`,
+    )
+  }
   if (left !== null) {
     parts.push(`Food cost ${c(o.cost!)}, so ${left >= 0 ? `${c(left)} is left` : `the order lost ${c(-left)}`}.`)
   } else {
-    parts.push(`You keep ${c(o.keep)} before food, which is not costed for this order.`)
+    parts.push(`${c(o.keep)} is left before food. No food cost is on file for this order.`)
   }
-  if (left !== null && o.uncosted > 0) parts.push(`${plural(o.uncosted, "line")} not costed, so the true figure is lower.`)
+  if (left !== null && o.uncosted > 0) parts.push(`${plural(o.uncosted, "item")} with no food cost, so less is really left.`)
 
   const lines: OrderPlainLine[] = [{ key: "paid", label: "Paid", value: c(o.ticket) }]
   if (o.commission > 0) {
-    lines.push({ key: "fee", label: `${o.platform} fee (${pct(o.rate * 100, { scaled: true })})`, value: `−${c(o.commission)}` })
+    lines.push({ key: "fee", label: `${o.platform} fee (${o.estimated ? "est. " : ""}${pct(o.rate * 100, { scaled: true })})`, value: `−${c(o.commission)}` })
   }
   lines.push(
     o.cost === null
-      ? { key: "food", label: "Food (recipe cost)", value: "not costed" }
-      : { key: "food", label: o.uncosted > 0 ? "Food (costed lines)" : "Food (recipe cost)", value: `−${c(o.cost)}` },
+      ? { key: "food", label: "Food (recipe cost)", value: "not on file" }
+      : { key: "food", label: o.uncosted > 0 ? "Food (items with a recipe)" : "Food (recipe cost)", value: `−${c(o.cost)}` },
   )
-  lines.push({ key: "left", label: left === null ? "You keep, before food" : "Left after fees and food", value: c(left ?? o.keep), total: true })
+  lines.push({ key: "left", label: left === null ? "Left before food cost" : LEFT_AFTER, value: c(left ?? o.keep), total: true })
 
   const statuses: OrderPlain["statuses"] = []
-  if (o.cost === null) statuses.push({ tone: "warn", text: "Food not costed" })
-  else if (o.uncosted > 0) statuses.push({ tone: "warn", text: `${plural(o.uncosted, "line")} not costed` })
-  else statuses.push({ tone: "good", text: "Every line costed" })
+  if (o.cost === null) statuses.push({ tone: "warn", text: "No food cost on file" })
+  else if (o.uncosted > 0) statuses.push({ tone: "warn", text: `${plural(o.uncosted, "item")} with no food cost` })
+  else statuses.push({ tone: "good", text: "Every item has a food cost" })
   if (left !== null && left < 0) statuses.push({ tone: "bad", text: "Lost money on this order" })
   if (o.house) statuses.push({ tone: "good", text: "No app fee" })
+  if (o.estimated) statuses.push({ tone: "warn", text: "App fee estimated" })
 
   return {
     sentence: parts.join(" "),
     big:
       left === null
-        ? { label: "You keep, before food", value: c(o.keep), sub: `${pct((1 - o.rate) * 100, { scaled: true })} of the ticket`, missing: "food not costed" }
+        ? { label: "Left before food cost", value: c(o.keep), sub: `${pct((1 - o.rate) * 100, { scaled: true })} of the ticket`, missing: "no food cost on file" }
         : {
-            label: "Left after fees and food",
+            label: LEFT_AFTER,
             value: c(left),
             sub: o.ticket > 0 ? `${pct((left / o.ticket) * 100, { scaled: true })} of the ticket` : "",
           },
@@ -196,3 +221,22 @@ export function buildOrderPlain(o: OrderPlainInput): OrderPlain {
   }
 }
 
+/** A marketplace order with no fee sent and no rate on file: what is kept cannot be stated. */
+function feeUnknownPlain(o: OrderPlainInput): OrderPlain {
+  const c = (v: number) => money(v, { cents: true })
+  const statuses: OrderPlain["statuses"] = [{ tone: "warn", text: "App fee not in yet" }]
+  if (o.cost === null) statuses.push({ tone: "warn", text: "No food cost on file" })
+  else if (o.uncosted > 0) statuses.push({ tone: "warn", text: `${plural(o.uncosted, "item")} with no food cost` })
+  return {
+    sentence: `The guest paid ${c(o.ticket)}. ${o.platform}'s fee has not arrived and this store has no rate on file for it, so what you keep is not known yet.`,
+    big: { label: "Paid", value: c(o.ticket), sub: "before the app's fee", missing: "app fee not in yet" },
+    lines: [
+      { key: "paid", label: "Paid", value: c(o.ticket) },
+      { key: "fee", label: `${o.platform} fee`, value: "not in yet" },
+      o.cost === null
+        ? { key: "food", label: "Food (recipe cost)", value: "not on file" }
+        : { key: "food", label: o.uncosted > 0 ? "Food (items with a recipe)" : "Food (recipe cost)", value: `−${c(o.cost)}` },
+    ],
+    statuses,
+  }
+}

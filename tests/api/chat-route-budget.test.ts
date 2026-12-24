@@ -20,13 +20,16 @@ vi.mock("@/lib/chat/prisma-chat", () => ({
   },
 }))
 vi.mock("@/lib/chat/tools", () => ({ chatTools: {} }))
-vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => ["getDailySales"], toolsInGroups: () => [] }))
+vi.mock("@/lib/chat/tool-groups", () => ({ activeToolsForPage: () => ["getDailySales"], toolsInGroups: () => [], groupsNamedIn: () => [] }))
 vi.mock("@/lib/chat/tool-group-classifier", () => ({ classifyToolGroups: vi.fn(async () => null) }))
 vi.mock("@/lib/chat/data-as-of", () => ({
   asOfForTool: vi.fn(async () => null),
   maxAsOfForTools: vi.fn(async () => "2026-11-20T00:00:00.000Z"),
   everyToolStamped: () => true,
 }))
+// The fast lane needs a business brief; with none, every turn takes the tool
+// loop these tests are about (see chat-route-fast.test.ts for the lane).
+vi.mock("@/lib/chat/brief", () => ({ getBusinessBrief: vi.fn(async () => { throw new Error("no brief in this test") }) }))
 vi.mock("@/lib/chat/present", () => ({ presentFor: () => null }))
 vi.mock("@/lib/chat/answer-cache", () => ({
   answerCacheKey: () => "k",
@@ -101,6 +104,6 @@ describe("ownerErrorMessage", () => {
       expect(m).not.toBe("An error occurred.")
       expect(m.length).toBeGreaterThan(30)
     }
-    expect(ownerErrorMessage(new Error("429 Rate limit reached"))).toMatch(/rate-limiting/)
+    expect(ownerErrorMessage(new Error("429 Rate limit reached"))).toMatch(/busy right now/)
   })
 })

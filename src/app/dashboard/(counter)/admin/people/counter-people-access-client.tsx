@@ -16,7 +16,7 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { PeopleAccessData, PeopleAccessSections, PersonRow, PersonState } from "@/lib/counter/adapters/people-access"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
-import { menuKeys, menuTrigger, Status, tabKeys, type StatusTone } from "@/components/counter/ui"
+import { menuKeys, menuTrigger, MoreText, Status, tabKeys, type StatusTone } from "@/components/counter/ui"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 
 /**
@@ -69,7 +69,7 @@ function sentence(c: PeopleAccessData["counts"]): React.ReactNode {
       {c.waiting > 0 ? ` ${c.waiting} ${c.waiting === 1 ? "is invited and hasn't" : "are invited and haven't"} signed up yet.` : null}
       {c.ran_out > 0 ? (
         <>
-           
+          {" "}
           <b>
             {c.ran_out} sign-up {c.ran_out === 1 ? "link" : "links"} ran out
           </b>
@@ -158,8 +158,10 @@ function People({ data }: { data: PeopleAccessData }) {
 
       {!data.emailReady ? (
         <p className="pp-note">
-          The dashboard can&rsquo;t send email yet, so every invite comes back as a link to copy and text. Add RESEND_API_KEY and
-          CHECKS_EMAIL_FROM in Vercel to send them by email.
+          <MoreText>
+            The dashboard can&rsquo;t send email yet, so every invite comes back as a link to copy and text. Add RESEND_API_KEY and
+            CHECKS_EMAIL_FROM in Vercel to send them by email.
+          </MoreText>
         </p>
       ) : null}
 

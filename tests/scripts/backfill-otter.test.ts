@@ -83,6 +83,19 @@ describe("summarizeBackfill", () => {
     ).toBe(false)
   })
 
+  it("fails a store whose sync could not fetch or save something, though nothing threw", () => {
+    const verdict = summarizeBackfill([
+      { name: "Hollywood", daily: 20, chunkFailures: 0, problems: ["items: 400 rows failed to write"] },
+    ])
+    expect(verdict).toEqual({ ok: false, problems: ["Hollywood: items: 400 rows failed to write"] })
+  })
+
+  it("does not fail a sync for ratings alone", () => {
+    expect(
+      summarizeBackfill([{ name: "Hollywood", daily: 20, chunkFailures: 0, problems: ["ratings: fetch failed (503)"] }]).ok,
+    ).toBe(true)
+  })
+
   it("is ok with no stores at all — nothing was asked of it", () => {
     expect(summarizeBackfill([]).ok).toBe(true)
   })

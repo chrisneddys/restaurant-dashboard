@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useMemo } from "react"
 import { MList, MStrip, Section, useCounterTransition, SubNav } from "@/components/counter"
 import { PHONE_MENU_TABS } from "@/lib/counter/nav"
@@ -72,7 +72,7 @@ export function CounterPhoneCatalogClient({
           },
           {
             key: "unmapped",
-            label: "Unmapped",
+            label: "No recipe",
             content: (
               <>
                 <Section bare title="The figures" data={sections.headline} pending={pending}>
@@ -80,8 +80,8 @@ export function CounterPhoneCatalogClient({
                 </Section>
 
                 <Section
-                  title="Unmapped"
-                  meta={(l) => `${l.unmappedModifiers} modifiers`}
+                  title="Add-ons with no recipe"
+                  meta={(l) => `${l.unmappedModifiers}`}
                   data={sections.list}
                   pending={pending}
                 >
@@ -107,7 +107,7 @@ export function CounterPhoneCatalogClient({
                 {/* `.mbtn` is class-keyed and styles an `<a>` unchanged — a destination
                     is a link, not a button, the same trade the decisions phone page made. */}
                 <Link className="mbtn mbtn--primary" href="/m/recipes">
-                  Map the modifiers
+                  Add recipes
                 </Link>
               </>
             ),

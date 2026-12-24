@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Lede, Note, PageHead, Section, Strip, useCounterTransition, usePageChrome } from "@/components/counter"
 import { PageTabs, Tabs } from "@/components/counter/ui"
 import { AgentBuildingBlock, AgentFeed, AgentTeamList, AgentTimeline } from "@/components/counter/agents/agent-team-ui"

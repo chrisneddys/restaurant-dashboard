@@ -1,7 +1,7 @@
 "use client"
 
 import { useDraft } from "@/components/counter/keep/use-draft"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { AskGlyph } from "@/components/counter/surface/ask-glyph"
 import { applySlashCommand, matchSlashCommands } from "@/lib/chat/composer"
 import { ASK_EFFORTS, type AskEffort } from "@/lib/counter/ask-context"
@@ -49,8 +49,14 @@ export function AskComposer({
   effort = null,
   onEffort,
   prefill = null,
-  mic = false,
+  voice = null,
   draftKey,
+  lead,
+  hints = true,
+  focusKey = 0,
+  onType,
+  onKeys,
+  listbox,
 }: {
   placeholder: string
   onSubmit: (question: string) => void
@@ -68,89 +74,35 @@ export function AskComposer({
   /** Text to place in the field (not send) — a chip that wants editing first. */
   prefill?: string | null
   /**
-   * Hold-to-speak. Records with `MediaRecorder`, posts to
-   * `/api/ask/transcribe`, and puts the words in the field — never sends
-   * them. Off by default; the surfaces that show it opt in.
+   * The mic — `AskVoice`, which owns listening, the live transcript and
+   * reading the answer aloud. Absent: no mic.
    */
-  mic?: boolean
+  voice?: ReactNode
   /**
    * Keep an unsent question in this browser under this key, so leaving the
    * page (or the app) and coming back finds it still in the field.
    */
   draftKey?: string
+  /** What stands at the front of the field in place of the ask glyph. */
+  lead?: ReactNode
+  /** The keys row under the field. The bar draws none. */
+  hints?: boolean
+  /** Changes to this put the cursor in the field. 0 leaves focus alone. */
+  focusKey?: number
+  /** Every change to the text, for a caller that searches as it is typed. */
+  onType?: (value: string) => void
+  /** First look at a key press; true means the caller has dealt with it. */
+  onKeys?: (e: KeyboardEvent<HTMLTextAreaElement>, value: string) => boolean
+  /** The caller's own list under these keys, for a screen reader. */
+  listbox?: { id: string; active: string | null } | null
 }) {
   const [value, setValue, clearValueDraft] = useDraft(draftKey ?? null, "", { isEmpty: (v) => v.trim() === "" })
   const [cursor, setCursor] = useState(0)
   const ta = useRef<HTMLTextAreaElement>(null)
 
-  /*
-   * THE MIC. Pointer down starts a recording and lights the ring; pointer up
-   * stops it and sends the blob to be transcribed. Under 400ms is a tap, not
-   * a hold, and gets the hint instead of a request. The transcript lands in
-   * the field for the reader to check — a mis-heard word should not become a
-   * question. Nothing here runs unless `mic` is on and the browser has a
-   * recorder; where it does not, the button is not drawn.
-   */
-  const [listening, setListening] = useState(false)
-  const [micSaid, setMicSaid] = useState<string | null>(null)
-  const rec = useRef<{ recorder: MediaRecorder; chunks: Blob[]; started: number } | null>(null)
-  // Decided after mount, not during render: the server has no recorder and
-  // must not draw a different composer from the one the browser hydrates.
-  const [canRecord, setCanRecord] = useState(false)
-  useEffect(() => {
-    setCanRecord(mic && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices)
-  }, [mic])
-  const micDown = async () => {
-    if (rec.current || busy) return
-    setMicSaid(null)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
-      const chunks: Blob[] = []
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data)
-      }
-      rec.current = { recorder, chunks, started: Date.now() }
-      recorder.start()
-      setListening(true)
-    } catch {
-      setMicSaid("Microphone is off in this browser")
-    }
-  }
-  const micUp = () => {
-    const r = rec.current
-    if (!r) return
-    rec.current = null
-    setListening(false)
-    const seconds = (Date.now() - r.started) / 1000
-    r.recorder.onstop = () => {
-      r.recorder.stream.getTracks().forEach((t) => t.stop())
-      if (seconds < 0.4) {
-        setMicSaid("Hold to speak")
-        return
-      }
-      const blob = new Blob(r.chunks, { type: r.recorder.mimeType || "audio/webm" })
-      const form = new FormData()
-      form.append("audio", blob, "question.webm")
-      form.append("seconds", seconds.toFixed(1))
-      setMicSaid("Transcribing…")
-      void fetch("/api/ask/transcribe", { method: "POST", body: form })
-        .then(async (res) => {
-          const data = (await res.json()) as { text?: string; error?: string }
-          if (!res.ok || !data.text) {
-            setMicSaid(data.error ?? "The recording could not be transcribed")
-            return
-          }
-          setValue((v) => (v.trim() ? `${v.trim()} ${data.text}` : data.text!))
-          setMicSaid("Transcribed · ↵ to send")
-          ta.current?.focus()
-        })
-        .catch(() => setMicSaid("The recording could not be transcribed"))
-    }
-    r.recorder.stop()
-  }
-
   const commands = matchSlashCommands(value)
+  // Send turns into Stop only while there is nothing typed to send.
+  const stopping = busy && value.trim() === ""
   const menuOpen = commands.length > 0
   const listId = useId()
   const optionId = (i: number) => `${listId}-${i}`
@@ -170,9 +122,22 @@ export function AskComposer({
     ta.current?.focus()
   }, [prefill])
 
+  const type = useEffectEvent((v: string) => onType?.(v))
+  useEffect(() => type(value), [value])
+
+  useEffect(() => {
+    if (focusKey === 0) return
+    const el = ta.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [focusKey])
+
   const send = () => {
     const q = value.trim()
-    if (!q || busy) return
+    // NOT blocked while an answer streams: the page queues it and answers
+    // in order.
+    if (!q) return
     setValue("")
     clearValueDraft()
     onSubmit(q)
@@ -227,7 +192,7 @@ export function AskComposer({
           ) : null}
         </div>
         <label className="csr">
-          <AskGlyph />
+          {lead ?? <AskGlyph />}
           <textarea
             ref={ta}
             rows={1}
@@ -237,6 +202,10 @@ export function AskComposer({
               setCursor(0)
             }}
             onKeyDown={(e) => {
+              // Enter that confirms a composed character is not a send. Safari
+              // reports 229 on the key that ends the composition.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (!menuOpen && onKeys?.(e, value)) return
               if (menuOpen && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Tab")) {
                 e.preventDefault()
                 const d = e.key === "ArrowUp" ? -1 : 1
@@ -253,7 +222,7 @@ export function AskComposer({
                 if (menuOpen) {
                   e.preventDefault()
                   setValue(value + " ")
-                } else if (busy && onStop) {
+                } else if (stopping && onStop) {
                   e.preventDefault()
                   onStop()
                 }
@@ -262,8 +231,8 @@ export function AskComposer({
             placeholder={placeholder}
             aria-label="Ask a question"
             aria-autocomplete="list"
-            aria-controls={menuOpen ? listId : undefined}
-            aria-activedescendant={menuOpen ? optionId(Math.min(cursor, commands.length - 1)) : undefined}
+            aria-controls={menuOpen ? listId : listbox?.id}
+            aria-activedescendant={menuOpen ? optionId(Math.min(cursor, commands.length - 1)) : (listbox?.active ?? undefined)}
           />
         </label>
         <div className="tools">
@@ -281,31 +250,12 @@ export function AskComposer({
               ))}
             </div>
           ) : null}
-          {canRecord ? (
-            <button
-              type="button"
-              className={`ibtn mic${listening ? " on" : ""}`}
-              aria-label={listening ? "Listening — release to send" : "Hold to speak"}
-              aria-pressed={listening}
-              onPointerDown={(e) => {
-                e.preventDefault()
-                void micDown()
-              }}
-              onPointerUp={micUp}
-              onPointerLeave={micUp}
-              onPointerCancel={micUp}
-            >
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
-                <path d="M3 7.5a5 5 0 0010 0M8 12.5v2" />
-              </svg>
-            </button>
-          ) : null}
+          {voice}
           <button
-            className={`sendbtn${busy ? " busy" : ""}`}
-            type={busy ? "button" : "submit"}
-            aria-label={busy ? "Stop" : "Send"}
-            onClick={busy ? onStop : undefined}
+            className={`sendbtn${stopping ? " busy" : ""}`}
+            type={stopping ? "button" : "submit"}
+            aria-label={stopping ? "Stop" : "Send"}
+            onClick={stopping ? onStop : undefined}
           >
             <span className="ic send">
               {/* `svg('up')`, prototype line 2949, emitted as `svg()` writes it. */}
@@ -337,7 +287,7 @@ export function AskComposer({
         * what it costs in seconds, in place of the model tag it used to print
         * ("gpt-5-mini · low" meant nothing to an owner).
         */}
-      <div className={`hints${micSaid || busy ? " on" : ""}`} aria-live="polite">
+      {hints ? <div className={`hints${busy ? " on" : ""}`} aria-live="polite">
         <span>
           <kbd>↵</kbd> send
         </span>
@@ -351,10 +301,9 @@ export function AskComposer({
           <kbd>esc</kbd> stop
         </span>
         <span>
-          {micSaid ??
-            (busy ? "reading… esc to stop" : (ASK_EFFORTS.find((e) => e.id === effort)?.hint ?? ""))}
+          {busy ? "reading… esc to stop" : (ASK_EFFORTS.find((e) => e.id === effort)?.hint ?? "")}
         </span>
-      </div>
+      </div> : null}
     </div>
   )
 }

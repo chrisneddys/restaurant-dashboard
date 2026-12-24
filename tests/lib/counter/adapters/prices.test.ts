@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: {
+  prisma: { countItem: { findMany: vi.fn(async () => []) },
     canonicalIngredient: { findMany: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
   },
@@ -74,7 +74,8 @@ function line(
     unitSizeUom: "lb",
     unitPrice: extendedPrice / quantity,
     extendedPrice,
-    invoice: { invoiceDate: at },
+    lineNumber: 1,
+    invoice: { invoiceDate: at, vendorName: "Sysco", status: "MATCHED", reviewReasons: null },
   }
 }
 
@@ -120,8 +121,8 @@ describe("prices adapter · account scoping", () => {
     const s = await getPriceSections(OURS)
     if (!hasData(s.headline)) throw new Error("headline did not load")
 
-    const worst = s.headline.data.cells.find((c) => c.label === "Costs you most")
-    expect(worst?.delta).toContain("house tomato")
+    // $1.00 to $1.20 a lb on 10 lb: $2 a month.
+    expect(s.headline.data.worst).toEqual({ name: "Tomatoes", amount: "$2", pct: "20%" })
   })
 
   it("never renders another account's ingredient anywhere on the page", async () => {
@@ -133,8 +134,21 @@ describe("prices adapter · account scoping", () => {
     const s = await getPriceSections(OURS)
     if (!hasData(s.headline)) throw new Error("headline did not load")
 
-    const packVaries = s.headline.data.cells.find((c) => c.label === "Pack shape varies")
-    expect(packVaries?.delta).toContain("of 1")
+    expect(s.headline.data.packs.of).toBe(1)
+  })
+
+  it("says every price as a price of something, and the money as more or less a month", async () => {
+    const s = await getPriceSections(OURS)
+    if (!hasData(s.movers)) throw new Error("movers did not load")
+    expect(s.movers.data.rows[0]).toMatchObject({
+      name: "Tomatoes",
+      invoiceName: "house tomato",
+      change: "$1.00 to $1.20 a lb",
+      pct: "▲ 20%",
+      monthly: "Costs you $2 more a month",
+      amount: "$2",
+      amountNote: "more a month",
+    })
   })
 
   it("scopes the other account's page to that account", async () => {

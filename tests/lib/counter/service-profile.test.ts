@@ -66,7 +66,7 @@ describe("serviceProfile", () => {
     expect(p.peak.startHour).toBe(20)
     expect(p.peak.endHour).toBe(0)
     expect(p.peak.share).toBeCloseTo(48.0, 1)
-    expect(p.peak.label).toBe("8p to 1a")
+    expect(p.peak.label).toBe("8 pm to 1 am")
   })
 
   it("orders hours by the SERVICE DAY, first trading hour first — not clock order", () => {

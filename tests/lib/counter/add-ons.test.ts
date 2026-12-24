@@ -57,7 +57,7 @@ describe("addOnsOf", () => {
     const by = new Map(a.rows.map((x) => [x.name, x]))
     expect(by.get("Remove Cheese")).toMatchObject({ kind: "removes", each: "Taken off the plate", total: "—", spend: 0 })
     expect(by.get("Extra Crispy")).toMatchObject({ kind: "nothing", each: "Adds nothing" })
-    expect(by.get("Broken")).toMatchObject({ kind: "missing", each: "Missing a price", total: "—", tone: "bad" })
+    expect(by.get("Broken")).toMatchObject({ kind: "missing", each: "No price", total: "—", tone: "bad" })
     expect(a.unpriced).toBe(1)
   })
 
@@ -66,9 +66,9 @@ describe("addOnsOf", () => {
   })
 
   it("says the total is a floor when some add-ons have no recipe", () => {
-    expect(a.sentence).toContain("14.3% of the food cost booked")
+    expect(a.sentence).toContain("14.3% of all food cost")
     expect(a.sentence).toContain("Loaded costs the most, at $113.")
-    expect(a.sentence).toContain("7 more were rung on add-ons with no recipe yet")
+    expect(a.sentence).toContain("7 more were sold with no recipe, so the real cost is higher")
   })
 })
 

@@ -3,7 +3,6 @@ import { APPLE_STARTUP_IMAGES } from "@/lib/apple-startup-images"
 import { Bricolage_Grotesque, DM_Sans, JetBrains_Mono } from "next/font/google"
 import { CounterThemeProvider, themeNoFlashScript } from "@/components/counter/theme-provider"
 import { instantRevealScript } from "@/lib/streaming/instant-reveal"
-import { Toaster } from "sonner"
 import { ClientErrorListener } from "@/components/telemetry/client-error-listener"
 import "./globals.css"
 
@@ -67,13 +66,13 @@ export default function RootLayout({
           *
           * `CounterThemeProvider` stays: its no-flash script has to run before
           * first paint, which is the whole reason it is inline in <head>.
-          * `Toaster` stays because `toast()` is called across the app.
+          * sonner's `Toaster` went on 2026-12-22: nothing calls `toast()` any
+          * more, and it was 36 KB on every page (Counter has its own `Toast`).
           * `ClientErrorListener` sends browser errors no boundary caught to
           * the error log on Monitoring (a few hundred bytes, no render).
           */}
         <CounterThemeProvider>
           {children}
-          <Toaster richColors position="top-right" />
           <ClientErrorListener />
         </CounterThemeProvider>
         {/* Real load and tap timings from the owner's own phone (LCP, INP, TTFB

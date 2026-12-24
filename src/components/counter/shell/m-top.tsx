@@ -1,5 +1,6 @@
 "use client"
 
+import { shortStoreName } from "@/lib/checks/names"
 import { useId, useState, type CSSProperties, type ReactNode } from "react"
 import { PhoneSheet } from "./phone-sheet"
 import { STAGE_TAG, type SwitchableStore } from "./store-switcher"
@@ -52,7 +53,7 @@ import { STAGE_TAG, type SwitchableStore } from "./store-switcher"
  * standalone (counter-components.css:748–754) — the only thing `.storepop`
  * contributes is the popover box, which is exactly what a phone replaces with
  * a sheet. The stage words and their `.mtag` tones are `StoreSwitcher`'s, so
- * one store cannot be "Trading" here and something else in the rail.
+ * one store cannot be "Open" here and something else in the rail.
  *
  * `.mback` is not emitted: `trailOf('overview')` is empty in the prototype
  * because Overview is a root tab, and a back button to nowhere is the same
@@ -127,7 +128,7 @@ export function MTop({ stores, selectedStoreId, onSelectStore, date, back, store
         onClick={() => setOpen(true)}
       >
         <span className="st__nm">
-          {selected ? selected.name : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
+          {selected ? shortStoreName(selected.name) : storesPending && selectedStoreId !== null ? "Store" : "All stores"}
         </span>
         <StoreChevron />
       </button>
@@ -155,7 +156,7 @@ export function MTop({ stores, selectedStoreId, onSelectStore, date, back, store
               onClick={() => choose(store.id)}
             >
               <span>
-                <b>{store.name}</b>
+                <b>{shortStoreName(store.name)}</b>
               </span>
               <span className={tag.className}>{tag.label}</span>
             </button>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { Section } from "@/components/counter"
 import { Answer, Button, ButtonLink, Card, Fold, NeedsYou, Status, Statuses, Tabs } from "@/components/counter/ui"
 import { CountUp } from "@/components/counter/motion/count-up"
@@ -259,7 +259,7 @@ export function MonitoringView({
               ) : (
                 <ul className="mo-rows">
                   {p.rows.map((r) => (
-                    <li key={r.key} className="mo-row">
+                    <li key={r.key} className="mo-row mo-row--said">
                       <IconBox name={r.icon} tone={r.tone === "good" ? "off" : r.tone} />
                       <span className="mo-row__name">{r.title}</span>
                       <Status tone={r.tone}>{r.word}</Status>

@@ -89,21 +89,3 @@ export function readSchedule(
   const kind = scheduleHeld(gap, compare.scheduledHours) ? "held" : gap > 0 ? "over" : "under"
   return { kind, gap, published: compare.scheduledHours, worked: compare.actualHours }
 }
-
-/**
- * "432.1 h", or an em-dash.
- *
- * Hours are a measurement, and absence is not zero hours — a range with no
- * labour posted has not been measured, which is a different fact from a range
- * in which nobody worked. The same em-dash `@/lib/counter/format` writes, so
- * one page cannot spell absence differently from another.
- *
- * ONE DECIMAL by default, and nineteen of twenty-one call sites take it. The
- * two that once passed `0` put "50 h" in a strip cell directly above a
- * sentence reading "49.6 h" — four readings of one quantity inside four
- * hundred pixels, one of them disagreeing.
- */
-export function hoursText(v: number | null, digits = 1): string {
-  if (v === null || !Number.isFinite(v)) return "—"
-  return `${v.toFixed(digits)} h`
-}

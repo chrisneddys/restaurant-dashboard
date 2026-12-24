@@ -17,8 +17,10 @@ import {
   WeekBars,
   type StatusTone,
 } from "@/components/counter/ui"
-import { count, money, pct, plural } from "@/lib/counter/format"
+import { count, money, moneyCompact, pct, perDollar, plural } from "@/lib/counter/format"
+import { APP_FEES, KEPT, SALES } from "@/lib/counter/words"
 import { isoDay, readWeekWindow, type DateRange } from "@/lib/counter/date-range"
+import { storeDayHref } from "@/lib/counter/links"
 import type { OverviewPlain, OverviewTone } from "@/lib/counter/overview-plain"
 
 /**
@@ -53,7 +55,7 @@ export function OverviewHero({
         <Freshness />
         <BigNumbers>
           <BigNumber
-            label="Sales"
+            label={SALES}
             value={money(o.sales)}
             vs={
               v
@@ -66,7 +68,7 @@ export function OverviewHero({
             }
           />
           <BigNumber
-            label="Estimated profit"
+            label={KEPT}
             value={o.sales > 0 ? money(o.kept) : null}
             atMost={o.sales > 0 && o.keptAtMost !== null}
             sub={o.sales > 0 ? `${pct(o.keptPct)} of sales` : undefined}
@@ -83,7 +85,7 @@ export function OverviewHero({
           key: w.window.start,
           label: w.running ? "so far" : w.label,
           value: w.sales,
-          top: w.sales > 0 ? compact(w.sales) : "—",
+          top: w.sales > 0 ? moneyCompact(w.sales) : "—",
           selected: w.window.start === isoDay(range.start) && w.window.end === isoDay(range.end),
           ariaLabel: `Week of ${w.label}${w.running ? ", so far" : ""}: sales ${money(w.sales)}`,
         }))}
@@ -96,12 +98,6 @@ export function OverviewHero({
       />
     </>
   )
-}
-
-/** "$63.4k": a bar label has room for four characters. */
-function compact(v: number): string {
-  if (Math.abs(v) >= 1000) return `$${(v / 1000).toFixed(1)}k`
-  return money(v)
 }
 
 export function OverviewStatuses({ o }: { o: OverviewPlain }) {
@@ -117,14 +113,15 @@ export function OverviewStatuses({ o }: { o: OverviewPlain }) {
   )
 }
 
-const perDollar = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}¢ of each dollar`)
+const ofDollar = (v: number | null) => (v === null ? "—" : `${perDollar(v)} of each dollar`)
 
 /**
  * One card per store: sales, the change, orders and labor. A store that sold
  * opens in place for what it kept and where the rest went, so two stores can
  * be read side by side before the page is narrowed to one.
  */
-export function OverviewStores({ o, onStore }: { o: OverviewPlain; onStore: (storeId: string) => void }) {
+export function OverviewStores({ o, day, onStore }: { o: OverviewPlain; /** The last day on screen, which each store's day opens on. */ day: string; onStore: (storeId: string) => void }) {
+  const href = useSurfaceHref()
   if (o.stores.length === 0) return null
   return (
     <StoreCardGrid>
@@ -147,28 +144,29 @@ export function OverviewStores({ o, onStore }: { o: OverviewPlain; onStore: (sto
                     : { tone: "bad", label: `▼ ${pct(Math.abs(s.salesChangePct))}` }
           }
           figures={[
-            { label: "Sales", value: money(s.sales) },
+            { label: SALES, value: money(s.sales) },
             { label: "Orders", value: s.orders === null ? "—" : count(s.orders) },
             {
-              label: "Labor",
-              value: s.laborMissingDays > 0 ? `${plural(s.laborMissingDays, "day")} missing` : `${pct(s.laborPct)} of sales`,
+              label: "Labor per dollar",
+              value: s.laborMissingDays > 0 ? `${plural(s.laborMissingDays, "day")} missing` : perDollar(s.laborPct),
             },
           ]}
           more={
             s.sales > 0
               ? [
                   {
-                    label: "Kept",
+                    label: KEPT,
                     value:
-                      `${s.keptAtMost ? "≤ " : ""}${money(s.kept)}` +
-                      (s.keptPct === null ? "" : ` · ${pct(s.keptPct)} of sales`),
+                      `${s.keptAtMost ? "at most " : ""}${money(s.kept)}` +
+                      (s.keptPct === null ? "" : ` · ${ofDollar(s.keptPct)}`),
                   },
-                  { label: "Food", value: perDollar(s.foodShare) },
-                  { label: "App fees", value: perDollar(s.feesShare) },
+                  { label: "Food", value: ofDollar(s.foodShare) },
+                  { label: APP_FEES, value: ofDollar(s.feesShare) },
                 ]
               : undefined
           }
           moreAction={`Show only ${s.name}`}
+          also={{ label: `${s.name}’s day`, href: href(storeDayHref(s.storeId, day)) }}
         />
       ))}
     </StoreCardGrid>

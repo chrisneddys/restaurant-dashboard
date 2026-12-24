@@ -5,7 +5,7 @@ const { record, finish, refresh } = vi.hoisted(() => ({ record: vi.fn(), finish:
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
 vi.mock("@/lib/counter/actions/stock-count", () => ({ recordCountLine: record, finishStockCount: finish }))
 import { useCountEntry } from "@/lib/counter/use-count-entry"
-const row = { ingredientId: "beef", name: "Beef", category: "Food", unit: "lb", estimate: null, entered: 5 }
+const row = { ingredientId: "beef", name: "Beef", category: "Food", unit: "lb", unitWord: "lb", billName: null, estimate: null, entered: 5 }
 const entry = { countId: "count", open: true, rows: [row], meta: "", note: "" }
 beforeEach(() => { vi.clearAllMocks(); record.mockResolvedValue({ ok: true }); finish.mockResolvedValue({ ok: true }) })
 

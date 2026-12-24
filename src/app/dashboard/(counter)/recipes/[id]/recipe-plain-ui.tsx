@@ -15,6 +15,7 @@ import {
   type RowsColumn,
 } from "@/components/counter/ui"
 import type { RecipePlain } from "@/lib/counter/adapters/recipe"
+import { FoodName } from "../../ingredients/food-rows"
 
 /**
  * One recipe made plain, shared by the desk and the phone (mock
@@ -23,10 +24,16 @@ import type { RecipePlain } from "@/lib/counter/adapters/recipe"
  * its own page (`editHref`); the desk opens its Recipe tab
  * (`editTab`).
  */
-type Line = { key: string; label: string; value: string; missing?: boolean; total?: boolean }
+type Line = { key: string; photo?: string; label: string; value: string; missing?: boolean; total?: boolean }
 
 const COLUMNS: RowsColumn<Line>[] = [
-  { key: "label", label: "Line", slot: "title", render: (r) => (r.total ? <strong>{r.label}</strong> : r.label) },
+  {
+    key: "label",
+    label: "Ingredient",
+    slot: "title",
+    render: (r) =>
+      r.total ? <strong>{r.label}</strong> : r.key === "rest" ? r.label : <FoodName name={r.photo ?? r.label}>{r.label}</FoodName>,
+  },
   {
     key: "value",
     label: "Cost",
@@ -48,7 +55,7 @@ export function RecipePlainView({
 }) {
   const rows: Line[] = [
     ...p.lines,
-    ...(p.rest ? [{ key: "rest", label: `${p.rest.n} more ${p.rest.n === 1 ? "line" : "lines"}`, value: p.rest.value }] : []),
+    ...(p.rest ? [{ key: "rest", label: `${p.rest.n} more ${p.rest.n === 1 ? "ingredient" : "ingredients"}`, value: p.rest.value }] : []),
     { key: "total", label: "Per serving", value: p.total, total: true },
   ]
   return (

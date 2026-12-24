@@ -28,8 +28,8 @@ const find = (lines: BriefingLine[], kind: BriefingLine["kind"]) =>
 
 // --- fixtures ---------------------------------------------------------------
 
-/** 14 days of forecast: `next7` each `a`, trailing 7 each `b`. */
-function revenue(a: number, b: number): RevenueForecastData {
+/** 14 days of forecast: the next 7 each `a`, the week after far off it (never what "last week" means). */
+function revenue(a: number): RevenueForecastData {
   const day = (i: number, predictedRevenue: number) => ({
     date: d(i),
     predictedRevenue,
@@ -48,7 +48,7 @@ function revenue(a: number, b: number): RevenueForecastData {
     openedAt: d(-400),
     days: [
       ...Array.from({ length: 7 }, (_, i) => day(i, a)),
-      ...Array.from({ length: 7 }, (_, i) => day(i + 7, b)),
+      ...Array.from({ length: 7 }, (_, i) => day(i + 7, a * 3)),
     ],
   }
 }
@@ -173,6 +173,7 @@ function menuEngineering(
 
 const NOTHING = {
   revenue: null,
+  lastWeekSales: null,
   cash: null,
   foodCost: null,
   targetCogsPct: null,
@@ -220,7 +221,7 @@ describe("cashLine", () => {
     const lines = buildBriefing({
       ...NOTHING,
       cash: cash(-500),
-      revenue: revenue(6000, 5000),
+      revenue: revenue(6000), lastWeekSales: 5000 * 7,
       anomalies: anomalies(3),
       lostSales: lostSales(900),
     })
@@ -331,7 +332,7 @@ describe("buildBriefing", () => {
 
   it("caps at five lines even when all six generators fire", () => {
     const lines = buildBriefing({
-      revenue: revenue(4000, 6000),
+      revenue: revenue(4000), lastWeekSales: 6000 * 7,
       cash: cash(-900),
       foodCost: foodCost(0.33),
       targetCogsPct: 0.29,
@@ -351,10 +352,21 @@ describe("buildBriefing", () => {
     ])
   })
 
+  it("compares the next 7 days with what last week sold, never with the week after", () => {
+    const line = find(buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: 5000 * 7 }), "revenue")
+    expect(text(line!)).toContain("+20.0%")
+    expect(text(line!)).toContain("vs the last 7")
+    expect(text(line!)).toContain("$42,000 projected")
+  })
+
+  it("says nothing about the trend when last week is not all on file", () => {
+    expect(find(buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: null }), "revenue")).toBeUndefined()
+  })
+
   it("qualifies the revenue line by name on the portfolio view", () => {
-    const solo = find(buildBriefing({ ...NOTHING, revenue: revenue(6000, 5000) }), "revenue")
+    const solo = find(buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: 5000 * 7 }), "revenue")
     const all = find(
-      buildBriefing({ ...NOTHING, revenue: revenue(6000, 5000), isAggregate: true }),
+      buildBriefing({ ...NOTHING, revenue: revenue(6000), lastWeekSales: 5000 * 7, isAggregate: true }),
       "revenue",
     )
     expect(text(solo!)).toContain("Revenue trends")

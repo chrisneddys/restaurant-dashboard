@@ -27,6 +27,10 @@ const orderByIdParams = z
       .describe(
         "Either the externalDisplayId (the customer-facing order number, e.g. '1234') or the internal otterOrderId. Internal ids are exact match; externalDisplayId is matched within the owner's stores.",
       ),
+    storeIds: storeIdsSchema,
+    dateRange: dateRangeSchema
+      .optional()
+      .describe("Only when the question says which day. Short order numbers repeat, so it picks the right one."),
   })
   .strict()
 
@@ -62,6 +66,10 @@ type OrderItemChatRow = {
  */
 type OrderDetailChatResult = {
   found: boolean
+  /** The internal id, for the order's own page. */
+  id?: string
+  /** Older orders that carry the same number: say there are others when this is not empty. */
+  otherMatches?: Array<{ id: string; storeId: string; referenceTimeLocal: string; ticket: number }>
   storeId?: string
   platform?: string
   externalDisplayId?: string | null
@@ -95,22 +103,43 @@ export const getOrderById: ChatTool<typeof orderByIdParams, OrderDetailChatResul
     "Returns full detail for one order: line items, modifiers, totals, fees. Accepts the public order number (externalDisplayId, like '1234') or the internal otterOrderId. Owner-scoped — orders from another account return found=false. Use for 'what was on order 1234?', 'why was order X so expensive?', 'show me the items in last night's biggest ticket'. Money is pre-derived and every deduction is a POSITIVE amount: ticket = what the customer was charged (subtotal less discountGiven), marketplaceFee = what the platform took, netToRestaurant = ticket - marketplaceFee. Use those directly; do NOT re-derive a ticket or a net from subtotal, and do not add or subtract tax or tip to reach them.",
   parameters: orderByIdParams,
   async execute(args, ctx) {
-    const ownerStoreIds = await resolveStoreIds(ctx, undefined)
-    const order = await ctx.prisma.otterOrder.findFirst({
+    const storeIds = await resolveStoreIds(ctx, args.storeIds)
+    const asked = args.orderId.trim().replace(/^#\s*/, "")
+    const range = args.dateRange ? parseDateRange(args.dateRange) : null
+    // Newest first: the public number is short and comes round again.
+    const matches = await ctx.prisma.otterOrder.findMany({
       where: {
         OR: [
-          { otterOrderId: args.orderId },
-          { externalDisplayId: args.orderId },
+          { id: asked },
+          { otterOrderId: asked },
+          { externalDisplayId: { equals: asked, mode: "insensitive" } },
         ],
-        storeId: { in: ownerStoreIds },
+        storeId: { in: storeIds },
+        ...(range
+          ? { referenceTimeLocal: { gte: range.from, lt: new Date(range.to.getTime() + 86_400_000) } }
+          : {}),
       },
+      orderBy: { referenceTimeLocal: "desc" },
+      take: 5,
       include: {
         items: { include: { subItems: true } },
       },
     })
+    const order = matches[0]
     if (!order) return { found: false }
     return {
       found: true,
+      id: order.id,
+      ...(matches.length > 1
+        ? {
+            otherMatches: matches.slice(1).map((o) => ({
+              id: o.id,
+              storeId: o.storeId,
+              referenceTimeLocal: o.referenceTimeLocal.toISOString(),
+              ticket: ticketOf(o),
+            })),
+          }
+        : {}),
       storeId: order.storeId,
       platform: order.platform,
       externalDisplayId: order.externalDisplayId,

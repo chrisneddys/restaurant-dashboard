@@ -316,7 +316,7 @@ describe("getOverviewSections", () => {
     expect(s.splh.data.reference?.target).toBeUndefined()
     expect(s.splh.data.series).toEqual([71.4, 69.4])
     // The caption always opens with the hours the quotient was taken on.
-    expect(s.splh.data.caption).toMatch(/^106\.0 h worked/)
+    expect(s.splh.data.caption).toMatch(/^106 hours worked/)
   })
 
   it("never marks needsYou owed — getAlertInbox has been in the tree since F21", async () => {
@@ -349,7 +349,7 @@ describe("getOverviewSections", () => {
     expect("series" in glendale).toBe(false)
     if (glendale.kind !== "pre_open") throw new Error("kind")
     // What it DOES have: real, from the store's own file.
-    expect(glendale.missingFromFile).toEqual(["Rent", "Food-cost target", "Opening date"])
+    expect(glendale.missingFromFile).toEqual(["Rent", "Food cost target", "Opening date"])
     expect(glendale.opensOn).toBeNull()
 
     const holly = s.stores.data.find((c) => c.id === "holly")
@@ -401,7 +401,7 @@ describe("getOverviewSections", () => {
     const s = await load()
     // Five of six publish nothing (Task 1 Step 4). A bullet asserts somebody
     // set this benchmark; nobody did.
-    for (const label of ["Orders", "Avg ticket", "Labor", "Kept after fees"]) {
+    for (const label of ["Orders", "Average order", "Labor", "App fees"]) {
       const c = cell(s, label)
       expect(c, label).toBeDefined()
       expect(c?.reference?.target, label).toBeUndefined()
@@ -420,7 +420,7 @@ describe("getOverviewSections", () => {
     expect(cell(withPlan, "Orders")?.reference?.target).toBeUndefined()
   })
 
-  it("prints a food-cost 'pts vs plan' delta the reader can derive from the rounded figure beside it", async () => {
+  it("prints a food-cost delta from plan the reader can derive from the rounded figure beside it", async () => {
     // cogsPct 0.2844 → unrounded 28.44 (28.439999999999998, floating-point
     // noise and all). Round once, at the figure: 28.4. The delta beside a
     // printed 28.4% must be 28.4 − 29.0 = −0.6, not a delta computed from the
@@ -435,10 +435,10 @@ describe("getOverviewSections", () => {
     const s = await load()
     const food = cell(s, "Food cost")
     expect(food?.value).toBe("28.4%")
-    expect(food?.delta).toBe("-0.6 pts vs plan")
+    expect(food?.delta).toBe("0.6 points under plan")
   })
 
-  it("never prints a '-0.0 pts vs plan' when the rounded figure ties the plan", async () => {
+  it("says 'on plan' when the rounded figure ties the plan", async () => {
     // cogsPct 0.2899 → unrounded 28.99, which rounds to the same 29.0% the
     // plan publishes. The unrounded delta (28.99 − 29.0 = −0.01) prints as
     // the nonsensical "-0.0" beside two figures that read identically;
@@ -453,12 +453,12 @@ describe("getOverviewSections", () => {
     const s = await load()
     const food = cell(s, "Food cost")
     expect(food?.value).toBe("29.0%")
-    expect(food?.delta).toBe("0.0 pts vs plan")
+    expect(food?.delta).toBe("on plan")
   })
 
   it("takes the prime cell's ceiling from primeCost, never from loadStripTargets", async () => {
     const s = await load()
-    const prime = cell(s, "Prime cost")
+    const prime = cell(s, "Food and labor")
     // `loadStripTargets` returned `prime: null` — and the cell is STILL judged,
     // because 60% is the trade's published benchmark and prime-cost.ts owns it.
     // If this ever reads `undefined`, somebody deleted PRIME_CEILING_PCT or
@@ -467,23 +467,19 @@ describe("getOverviewSections", () => {
     expect(vi.mocked(loadStripTargets).mock.results.length).toBeGreaterThan(0)
   })
 
-  it("names what the kept-after-fees figure excludes rather than counting it at zero", async () => {
+  it("names what the app-fees figure excludes rather than counting it at zero", async () => {
     const s = await load()
-    const fees = cell(s, "Kept after fees")
+    const fees = cell(s, "App fees")
     /*
-     * The share KEPT, over the channels that publish a rate and no others —
-     * $500 of commission on DoorDash's own net. Grubhub publishes no rate, so
+     * What the apps took, over the channels that publish a rate and no others:
+     * $500 on DoorDash's own $2,000. Grubhub publishes no rate, so
      * it is out of BOTH sides of the quotient rather than folded in at a
      * commission of zero, which would be the claim that it works for free.
-     *
-     * The dollars are still printed; they moved into the delta slot, where a
-     * ratio's denominator belongs.
      */
-    expect(fees?.delta).toBe("$500 to marketplaces")
-    expect(fees?.caption).toBe("excludes grubhub")
-    // MARKETPLACE sales only: (2000 − 500) / 2000. Counting in-house's $4,000
-    // at a commission of 0 diluted this to (6000 − 500) / 6000 = 91.7%.
-    expect(fees?.value).toBe("75.0%")
+    expect(fees?.delta).toBe("25.0% of app sales")
+    expect(fees?.caption).toBe("not counting Grubhub")
+    // App sales only: 500 / 2000, not 500 / 6000 with in-house folded in.
+    expect(fees?.value).toBe("$500")
     // `.strip .band` is a 9px mono line with `white-space:nowrap` and a
     // six-track strip cell holds about 31 characters. A caption that
     // overflows its own cell is not a caption.
@@ -564,10 +560,10 @@ describe("getOverviewSections", () => {
     const s = await load({ comparisonId: "prev" })
     if (!hasData(s.comparison)) throw new Error("comparison")
     expect(s.comparison.data.map((r) => r.figure)).toEqual([
-      "Net sales",
+      "Sales",
       "Food cost",
       "Labor",
-      "Prime cost",
+      "Food and labor",
     ])
     const net = s.comparison.data[0]
     expect([net.now, net.then, net.change]).toEqual(["$7,468", "$7,000", "\u25b2 6.7%"])
@@ -606,7 +602,7 @@ describe("getOverviewSections", () => {
       })
       const s = await load({ comparisonId: "prev" })
       if (!hasData(s.comparison)) throw new Error("comparison")
-      expect(s.comparison.data.map((r) => r.figure)).toEqual(["Net sales", "Labor"])
+      expect(s.comparison.data.map((r) => r.figure)).toEqual(["Sales", "Labor"])
     }
   })
 
@@ -616,7 +612,7 @@ describe("getOverviewSections", () => {
     )
     const s = await load()
     expect(cell(s, "Food cost")?.caption).toContain("partial · 1 day with no food cost · 5% of sales not fully costed")
-    expect(cell(s, "Prime cost")?.caption).toContain("partial · 1 day with no food cost")
+    expect(cell(s, "Food and labor")?.caption).toContain("partial · 1 day with no food cost")
   })
 
   it("divides the weekday comparison's four occurrences before reading them against one period", async () => {
@@ -668,7 +664,7 @@ describe("getOverviewSections", () => {
     expect(s.verdict.status).toBe("ready")
     if (!hasData(s.verdict)) throw new Error("verdict")
     /*
-     * "No published schedule", not "everything is inside its plan".
+     * "No schedule for these days", not "everything is inside its plan".
      *
      * `loadLaborWeek` is mocked to no days, so hours are posted (the SPLH
      * series has them) and no shift is published for the range. That is the
@@ -678,7 +674,7 @@ describe("getOverviewSections", () => {
      * Labor page gives, from the same `scheduleHeld` predicate.
      */
     expect(s.verdict.data.tone).toBe("warn")
-    expect(s.verdict.data.headline).toBe("No published schedule")
+    expect(s.verdict.data.headline).toBe("No schedule for these days")
 
     // Push food cost over a published plan and the sentence names THAT figure.
     vi.mocked(loadStripTargets).mockResolvedValue({
@@ -723,9 +719,9 @@ describe("getOverviewSections", () => {
     const owed = await load()
     expect(owed.verdict.status).toBe("ready")
     if (!hasData(owed.verdict)) throw new Error("owed")
-    expect(owed.verdict.data.body).toContain("labor one has not run")
+    expect(owed.verdict.data.body).toContain("No labor hours have come in")
     // No labour means no schedule to be over, so nothing claims a breach.
-    expect(owed.verdict.data.headline).not.toContain("published schedule")
+    expect(owed.verdict.data.headline).not.toContain("schedule")
   })
 
   it("writes invoices as money lines, and does not guess the line the schema cannot answer", async () => {
@@ -735,8 +731,8 @@ describe("getOverviewSections", () => {
     // what is still held up.
     expect(s.invoices.data.map((l) => l.label)).toEqual([
       "Received",
-      "Cleared",
-      "In review",
+      "Checked",
+      "Needs a look",
     ])
     expect(s.invoices.data[0].value).toBe("34 · $63,203")
     expect(s.invoices.data[2].tone).toBe("warn")
@@ -756,7 +752,7 @@ describe("getOverviewSections", () => {
     )
     const s = await load()
     expect(cell(s, "Labor")).toBeUndefined()
-    expect(cell(s, "Prime cost")).toBeUndefined()
+    expect(cell(s, "Food and labor")).toBeUndefined()
     // The figures that ARE known still render.
     expect(cell(s, "Food cost")).toBeDefined()
     expect(cell(s, "Orders")).toBeDefined()
@@ -775,7 +771,7 @@ describe("getOverviewSections", () => {
     )
     const s = await load()
     expect(cell(s, "Food cost")).toBeUndefined()
-    expect(cell(s, "Prime cost")).toBeUndefined()
+    expect(cell(s, "Food and labor")).toBeUndefined()
     // The figures that ARE known still render.
     expect(cell(s, "Labor")).toBeDefined()
     expect(cell(s, "Orders")).toBeDefined()
@@ -786,7 +782,7 @@ describe("getOverviewSections", () => {
       pnl({ combined: { ...pnl().combined, cogsValue: 0, cogsPct: 0, laborValue: 0, laborPct: 0 } }) as never,
     )
     const s = await load()
-    expect(cell(s, "Prime cost")).toBeUndefined()
+    expect(cell(s, "Food and labor")).toBeUndefined()
   })
 
   it("fails ONE section without taking the others down", async () => {

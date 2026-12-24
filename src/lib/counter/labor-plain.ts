@@ -1,5 +1,5 @@
-import { money, pct, plural, points } from "@/lib/counter/format"
-import { hoursText, readSchedule } from "@/lib/counter/schedule-hold"
+import { hours, money, pct, plural, points } from "@/lib/counter/format"
+import { readSchedule } from "@/lib/counter/schedule-hold"
 import { timeRecordsHeadline, type MissedPunches } from "@/lib/counter/time-records"
 
 /**
@@ -21,7 +21,7 @@ import { timeRecordsHeadline, type MissedPunches } from "@/lib/counter/time-reco
  *
  * - missed clock-ins / clock-outs Harri flagged: those shifts carry the wrong
  *   hours until a manager fixes them, so they LEAD the page;
- * - days Harri has not finalised (today and yesterday; Harri settles a day
+ * - days Harri has not finished (today and yesterday; Harri settles a day
  *   about two days later), named;
  * - a store whose labor reads under 10% of its sales: "Labor looks
  *   incomplete for <store>". A restaurant does not run on 2% labor.
@@ -44,7 +44,7 @@ export interface LaborPlainInput {
   compare?: { actualHours: number; scheduledHours: number } | null
   /** Labels of days with a schedule and no hours from Harri yet. */
   awaitingDays?: string[]
-  /** Labels of days Harri has not finalised yet. */
+  /** Labels of days Harri has not finished yet. */
   provisionalDays?: string[]
   /** Missed punches in the range, off the leak ledger; null when the ledger did not load. */
   missed?: MissedPunches | null
@@ -73,14 +73,6 @@ export interface LaborPlain {
   statuses: Array<{ tone: LaborPlainTone; text: string }>
   lines: Array<{ key: string; label: string; value: string }>
 }
-
-/** "1,200 hours", "6.5 hours", "1 hour": whole hours from ten up, as people say them. */
-function hrsNum(v: number): string {
-  const n = Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10
-  return n.toLocaleString("en-US", { maximumFractionDigits: 1 })
-}
-const h = (v: number) => `${hrsNum(v)} ${Math.abs(v) === 1 ? "hour" : "hours"}`
-const hShort = (v: number) => `${hrsNum(v)} h`
 
 /** "Mon Nov 17", "Mon Nov 17 and Tue Nov 18", "Mon Nov 17, Tue Nov 18 and 3 more". */
 export function listDays(labels: string[], shown = 3): string {
@@ -119,11 +111,11 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
   if (noReading) {
     parts.push("No labor is on file for the days that sold, so there is no labor share yet.")
   } else if (o.laborPct === null) {
-    parts.push(`Labor cost ${money(o.cost)} for ${h(o.hours)}, with no sales in this range to set it against.`)
+    parts.push(`Labor cost ${money(o.cost)} for ${hours(o.hours)}, with no sales in this range to set it against.`)
   } else if (allIncomplete) {
     parts.push(
       `Labor looks incomplete for ${listNames(incomplete.map((s) => s.name))}: only ` +
-        `${pct(o.laborPct, { scaled: true })} of sales is on file as labor (${money(o.cost)} for ${h(o.hours)}), ` +
+        `${pct(o.laborPct, { scaled: true })} of sales is on file as labor (${money(o.cost)} for ${hours(o.hours)}), ` +
         "which usually means hours or wages are missing from Harri.",
     )
   } else {
@@ -131,7 +123,7 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
     // sales), so a missing day shortens the cost, not the share.
     parts.push(
       `Labor was ${pct(o.laborPct, { scaled: true })} of sales${missing ? " on the days with hours" : ""}` +
-        `${provisional ? " so far" : ""}, ${money(o.cost)} for ${h(o.hours)}.`,
+        `${provisional ? " so far" : ""}, ${money(o.cost)} for ${hours(o.hours)}.`,
     )
   }
   for (const s of incomplete) {
@@ -151,22 +143,22 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
   if (noReading) {
     // Nothing worked to read against a schedule.
   } else if (sched.kind === "none") {
-    parts.push("No schedule was published, so the hours are not read against a plan.")
+    parts.push("No schedule was published, so there is nothing to compare the hours to.")
     statuses.push({ tone: "warn", text: "No schedule published" })
   } else if (sched.kind === "waiting") {
-    parts.push("No day with a published schedule has hours from Harri yet, so the hours are not read against it.")
+    parts.push("No day with a published schedule has hours from Harri yet, so there is nothing to compare yet.")
   } else if (sched.kind === "held") {
-    parts.push(`The schedule held${partial(sched.published) ? " on the days with hours" : ""}: ${h(sched.published)} published.`)
+    parts.push(`The schedule held${partial(sched.published) ? " on the days with hours" : ""}: ${hours(sched.published)} published.`)
     statuses.push({ tone: "good", text: "Schedule held" })
   } else {
     const word = sched.kind
     parts.push(
       `${partial(sched.published) ? "On the days with hours, that is" : "That is"} ` +
-        `${h(Math.abs(sched.gap))} ${word} the ${h(sched.published)} published.`,
+        `${hours(Math.abs(sched.gap))} ${word} the ${hours(sched.published)} published.`,
     )
     // Running under is not praise when the hours under it are not settled.
     const tone: LaborPlainTone = word === "over" || provisional ? "warn" : "good"
-    statuses.push({ tone, text: `${hShort(Math.abs(sched.gap))} ${word} schedule` })
+    statuses.push({ tone, text: `${hours(Math.abs(sched.gap))} ${word} schedule` })
   }
 
   if (awaitingDays.length > 0) {
@@ -180,20 +172,20 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
 
   if (provisionalDays.length > 0) {
     parts.push(
-      `Harri has not finalised ${listDays(provisionalDays)} yet; it settles a day about two days later, ` +
+      `Harri has not finished ${listDays(provisionalDays)} yet; it settles a day about two days later, ` +
         "so these figures can still change.",
     )
-    statuses.push({ tone: "warn", text: `Provisional: ${listDays(provisionalDays)}` })
+    statuses.push({ tone: "warn", text: `Not final yet: ${listDays(provisionalDays)}` })
   }
 
   if (missing) {
-    parts.push(`${plural(o.missingStoreDays, "store-day is", "store-days are")} missing labor, so the total cost is higher.`)
-    statuses.push({ tone: "warn", text: `Labor missing on ${plural(o.missingStoreDays, "store-day")}` })
+    parts.push(`Labor is missing for ${plural(o.missingStoreDays, "day")}, so the real cost is higher.`)
+    statuses.push({ tone: "warn", text: `Labor missing for ${plural(o.missingStoreDays, "day")}` })
   }
 
   if (o.leak !== null && o.leak.hours > 0) {
-    parts.push(`Clock-in and clock-out alerts add up to ${h(o.leak.hours)}, about ${money(o.leak.cost)}.`)
-    statuses.push({ tone: "warn", text: `${hShort(o.leak.hours)} leaked at the clock` })
+    parts.push(`People clocked in early or out late for ${hours(o.leak.hours)} the schedule did not ask for, about ${money(o.leak.cost)}.`)
+    statuses.push({ tone: "warn", text: `${hours(o.leak.hours)} paid outside the schedule` })
   }
 
   let vs: LaborPlain["vs"] = null
@@ -209,12 +201,12 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
       ? "no schedule"
       : sched.kind === "held" || sched.kind === "over" || sched.kind === "under"
         ? !partial(sched.published)
-          ? hoursText(o.scheduledHours)
-          : `${hoursText(sched.published)} on days with hours · ${hoursText(o.scheduledHours)} in all`
-        : `${hoursText(o.scheduledHours)} · no hours yet to compare`
+          ? hours(o.scheduledHours)
+          : `${hours(sched.published)} on days with hours · ${hours(o.scheduledHours)} in all`
+        : `${hours(o.scheduledHours)} · no hours yet to compare`
 
   const lines: LaborPlain["lines"] = [
-    { key: "hours", label: "Hours worked", value: noReading ? "not on file" : hoursText(o.hours) },
+    { key: "hours", label: "Hours worked", value: noReading ? "not on file" : hours(o.hours) },
     { key: "scheduled", label: "Hours published", value: published },
     { key: "cost", label: "Labor cost", value: noReading ? "not on file" : money(o.cost) },
     { key: "splh", label: "Sales per labor hour", value: o.splh === null ? "—" : money(o.splh, { cents: true }) },
@@ -223,13 +215,13 @@ export function buildLaborPlain(o: LaborPlainInput): LaborPlain {
   const bigMissing = allIncomplete
     ? `Labor looks incomplete for ${listNames(incomplete.map((s) => s.name))}`
     : missing
-      ? `labor missing on ${plural(o.missingStoreDays, "store-day")}`
+      ? `labor missing for ${plural(o.missingStoreDays, "day")}`
       : undefined
 
   return {
     sentence: parts.join(" "),
     big: {
-      label: provisional ? "Labor, share of sales · provisional" : "Labor, share of sales",
+      label: provisional ? "Labor, share of sales · not final yet" : "Labor, share of sales",
       // A share that looks incomplete is not printed as a plain figure.
       value: o.laborPct === null || allIncomplete ? null : pct(o.laborPct, { scaled: true }),
       sub: noReading ? "" : money(o.cost),

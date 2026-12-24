@@ -216,10 +216,10 @@ describe("buildOrdersStrip", () => {
     expect(cells).toHaveLength(5)
     expect(cells.map((c) => c.label)).toEqual([
       "Orders",
-      "Net sales",
-      "Avg ticket",
-      "Marketplace fees",
-      "Details not drained",
+      "Sales, before refunds",
+      "Average order",
+      "App fees",
+      "Missing their items",
     ])
     // Nothing in this schema publishes a per-order target, a fee ceiling or a
     // ticket floor. A reference here would be a meter built from a constant.
@@ -239,9 +239,9 @@ describe("buildOrdersStrip", () => {
     const cells = buildOrdersStrip(listResponse(), null, noComparison)
     expect(cells[3].value).toBe("$684")
     // 684 / 2935.60
-    expect(cells[3].delta).toBe("23.3% of 3P")
+    expect(cells[3].delta).toBe("23.3% of app sales")
     expect(cells[4].value).toBe("0")
-    expect(cells[4].delta).toBe("all drained")
+    expect(cells[4].delta).toBe("every order has its items")
 
     const pending = buildOrdersStrip(
       listResponse({ undrainedCount: 12 }),
@@ -249,7 +249,7 @@ describe("buildOrdersStrip", () => {
       noComparison,
     )
     expect(pending[4].value).toBe("12")
-    expect(pending[4].delta).toBe("12 pending")
+    expect(pending[4].delta).toBe("12 orders still loading")
   })
 
   it("compares against the comparison range when there is one", () => {
@@ -363,14 +363,14 @@ describe("buildOrdersByHour", () => {
 
   it("names the band from the range's own weekday and never hardcodes one", () => {
     expect(buildOrdersByHour(hours(), cmp, friday).meta).toBe(
-      "band = the last four Fridays",
+      "shaded: the last four Fridays",
     )
     expect(
       buildOrdersByHour(hours(), cmp, {
         start: new Date(2026, 7, 20),
         end: new Date(2026, 7, 20),
       }).meta,
-    ).toBe("band = the last four Thursdays")
+    ).toBe("shaded: the last four Thursdays")
 
     expect(buildOrdersByHour(hours(), cmp, friday).chart.type).toBe("bars")
     expect(buildOrdersByHour(hours(), cmp, friday).chart.series[0].data).toHaveLength(24)
@@ -410,7 +410,7 @@ describe("buildOrdersByHour", () => {
       friday,
     )
     expect(spec.chart.band).toBeUndefined()
-    expect(spec.meta).toBe("no baseline for this range")
+    expect(spec.meta).toBe("not enough history to show a usual")
   })
 
   it("draws nothing to compare against when there is no comparison at all", () => {
@@ -420,7 +420,7 @@ describe("buildOrdersByHour", () => {
     })
     expect(spec.chart.series).toHaveLength(1)
     expect(spec.chart.band).toBeUndefined()
-    expect(spec.meta).toBe("no baseline for this range")
+    expect(spec.meta).toBe("not enough history to show a usual")
   })
 })
 
@@ -582,7 +582,7 @@ describe("buildOrderItems", () => {
     const modifier = items.rows[1]
     expect(modifier.modifier).toBe(true)
     expect(modifier.uncosted).toBe(true)
-    expect(modifier.cost).toBe("not costed")
+    expect(modifier.cost).toBe("no food cost")
     expect(modifier.margin).toBe(DASH)
   })
 
@@ -590,7 +590,7 @@ describe("buildOrderItems", () => {
     const o = order({ items: [], detailsFetchedAt: null })
     const items = buildOrderItems(o, [])
     expect(items.rows).toHaveLength(0)
-    expect(items.meta).toBe("line detail not drained yet")
+    expect(items.meta).toBe("items not loaded yet")
   })
 })
 
@@ -604,7 +604,7 @@ describe("buildOrderKeep", () => {
       expect(row.key).not.toBe("tax")
     }
     expect(keep.note).toContain("$1.87")
-    expect(keep.note).toContain("never yours")
+    expect(keep.note).toContain("not in any figure above")
   })
 
   it("draws the chain the prototype draws, in its order", () => {
@@ -627,7 +627,7 @@ describe("buildOrderKeep", () => {
   it("warns that a contribution built on an uncosted line is generous", () => {
     const o = order()
     const keep = buildOrderKeep(o, costsFor(o))
-    expect(keep.note).toContain("generous")
+    expect(keep.note).toContain("less is really left")
   })
 
   it("draws no food or contribution row when nothing on the order is costed", () => {
@@ -650,10 +650,10 @@ describe("buildOrderStrip", () => {
     const cells = buildOrderStrip(o, costsFor(o))
     expect(cells.map((c) => c.label)).toEqual([
       "Ticket",
-      "Commission",
-      "You keep",
+      "App fee",
+      "After app fees",
       "Food cost",
-      "Contribution",
+      "Left after fees and food",
     ])
     for (const cell of cells) expect(cell.reference).toBeUndefined()
   })
@@ -667,7 +667,7 @@ describe("buildOrderStrip", () => {
   it("names how many lines are not costed", () => {
     const o = order()
     const cells = buildOrderStrip(o, costsFor(o))
-    expect(cells[3].delta).toBe("1 line not costed")
+    expect(cells[3].delta).toBe("1 item with no food cost")
   })
 })
 
@@ -682,15 +682,15 @@ describe("buildOrderHead / timeline / platform", () => {
     const rows = buildOrderTimeline(order())
     const byLabel = new Map(rows.map((r) => [r.label, r.value]))
     expect(byLabel.get("Placed")).toBe("Aug 21, 9:32pm")
-    expect(String(byLabel.get("Synced to us"))).toContain("UTC")
+    expect(String(byLabel.get("Came in here"))).toContain("UTC")
   })
 
   it("states the platform facts it has and em-dashes the ones it does not", () => {
     const rows = buildOrderPlatform(order({ externalDisplayId: null }))
     const byLabel = new Map(rows.map((r) => [r.label, r.value]))
     expect(byLabel.get("Channel")).toBe("DoorDash")
-    expect(byLabel.get("External id")).toBe(DASH)
-    expect(byLabel.get("Fulfilment")).toBe("DELIVERY")
+    expect(byLabel.get("Order number")).toBe(DASH)
+    expect(byLabel.get("How it went out")).toBe("Delivery")
   })
 })
 
@@ -741,7 +741,7 @@ describe("buildNeedsYou", () => {
     // is the arm `QueueItem` grew. Without it this page had no `.do` at all:
     // a worklist item telling a reader to fix something, with no way to go and
     // fix it.
-    expect(items[0].act).toBe("Map the modifier")
+    expect(items[0].act).toBe("Link the add-on")
     expect(items[0].href).toBe("/dashboard/ingredients")
     expect(items[0].onAct).toBeUndefined()
   })
@@ -873,7 +873,7 @@ describe("one order, one ticket", () => {
  * The strip printed `ticketOf` and the Items table printed `Σ line.price`, one
  * above the other, and nothing on the page said they were different
  * quantities. On the fidelity gate's own pinned order that was $35.19 over
- * $32.19, and "Net to you" $26.39 over an after-commission total of $24.14.
+ * $32.19, and "After app fees" $26.39 over an after-commission total of $24.14.
  *
  * Measured over the 500 most recently drained orders on 2026-08-26:
  * 264 reconcile exactly, 176 have lines summing ABOVE the ticket (an
@@ -929,11 +929,11 @@ describe("the items table and the ticket above it", () => {
     expect(strip(o, "Ticket")).toBe("$20.75")
     expect(items(o).total.price).toBe("$20.75")
     // …and the after-commission column reaches the same net the money panel does.
-    expect(items(o).total.keep).toBe(strip(o, "You keep"))
+    expect(items(o).total.keep).toBe(strip(o, "After app fees"))
   })
 
   it("says the discount was spread rather than leaving the lines unexplained", () => {
-    expect(items(order(HALF_OFF)).meta).toContain("$20.75 off, spread across the lines")
+    expect(items(order(HALF_OFF)).meta).toContain("$20.75 off, spread across the items")
     // And says nothing of the sort when there was no discount.
     expect(items(order()).meta).not.toContain("spread")
   })
@@ -941,11 +941,11 @@ describe("the items table and the ticket above it", () => {
   it("names the shortfall as a term and closes the chain on the ticket", () => {
     const o = order(PINNED)
     const chain = items(o).reconcile
-    expect(chain.map((r) => r.label)).toEqual(["Not on any line here", "Ticket"])
+    expect(chain.map((r) => r.label)).toEqual(["Items not listed here", "Ticket"])
     expect(chain[0].price).toBe("$3.00")
     expect(chain[1].price).toBe("$35.19")
     expect(chain[1].price).toBe(strip(o, "Ticket"))
-    expect(chain[1].keep).toBe(strip(o, "You keep"))
+    expect(chain[1].keep).toBe(strip(o, "After app fees"))
     expect(chain[1].strong).toBe(true)
   })
 
@@ -957,7 +957,7 @@ describe("the items table and the ticket above it", () => {
   })
 
   it("states the shortfall in the meta too, where a reader meets the section", () => {
-    expect(items(order(PINNED)).meta).toContain("$3.00 of the ticket is on no line here")
+    expect(items(order(PINNED)).meta).toContain("$3.00 of the ticket is for items not listed here")
   })
 
   it("never invents a shortfall out of a discount", () => {
@@ -1006,7 +1006,7 @@ describe("a margin the order actually earned", () => {
     })
     const t = buildOrderItems(o, costsFor(o))
     const cells = buildOrderStrip(o, costsFor(o))
-    const contribution = cash(cells.find((c) => c.label === "Contribution")?.value ?? "0")
+    const contribution = cash(cells.find((c) => c.label === "Left after fees and food")?.value ?? "0")
     // The table's own bottom line: after commission, less the costed food.
     expect(cash(t.total.keep) - cash(t.total.cost)).toBeCloseTo(contribution, 2)
   })
@@ -1056,7 +1056,7 @@ describe("money that moves the right way", () => {
   it("charges the marketplace's rate on the discounted ticket", () => {
     // 9.37 / 37.47 is DoorDash's own 25%. Against the undiscounted 74.94 it
     // would read 12.5%, and against `subtotal − discount` just 8.3%.
-    expect(commissionRateOf(order(REAL)) * 100).toBeCloseTo(25, 1)
+    expect(commissionRateOf(order(REAL))! * 100).toBeCloseTo(25, 1)
   })
 
   it("keeps the strip's marketplace fees positive", () => {
@@ -1078,7 +1078,7 @@ describe("money that moves the right way", () => {
       null,
       noComparison,
     )
-    const fees = cells.find((c) => c.label === "Marketplace fees")
+    const fees = cells.find((c) => c.label === "App fees")
     expect(fees?.value).toBe("$250")
   })
 })
@@ -1110,12 +1110,12 @@ describe("fees the marketplace did not record", () => {
       }),
       null,
       noComparison,
-    ).find((c) => c.label === "Marketplace fees")
+    ).find((c) => c.label === "App fees")
 
   it("prints a fully recorded figure as it is", () => {
     const cell = fees({ commission: 1250, commissionRecorded: 1250 })
     expect(cell?.value).toBe("$1,250")
-    expect(cell?.delta).toBe("25.0% of 3P")
+    expect(cell?.delta).toBe("25.0% of app sales")
     expect(cell?.deltaTone).toBe("is-down")
   })
 
@@ -1128,25 +1128,25 @@ describe("fees the marketplace did not record", () => {
       thirdPartyEstimatedCount: 56,
     })
     expect(cell?.value).toBe("$1,300")
-    expect(cell?.delta).toBe("26.0% of 3P · est. for 56% of orders")
+    expect(cell?.delta).toBe("26.0% of app sales · estimated for 56% of orders")
   })
 
   it("says how many orders it could not price at all", () => {
     const cell = fees({ commission: 1000, thirdPartyWithFees: 90, thirdPartyUnknownCount: 10 })
-    expect(cell?.delta).toBe("20.0% of 3P · 10 unpriced")
+    expect(cell?.delta).toBe("20.0% of app sales · 10 with no fee on file")
   })
 
   it("is an em-dash, never $0, when not one marketplace order could be priced", () => {
     const cell = fees({ commission: null, thirdPartyWithFees: 0, thirdPartyUnknownCount: 100 })
     expect(cell?.value).toBe(DASH)
-    expect(cell?.delta).toBe("no fee recorded and no rate on file")
+    expect(cell?.delta).toBe("no fees in and no rate on file")
     expect(cell?.deltaTone).toBe("is-flat")
   })
 
-  it("calls a range with no marketplace sales at all $0, because that one is true", () => {
+  it("calls a range with no app sales at all $0, because that one is true", () => {
     const cell = fees({ commission: 0, thirdPartyNetSales: 0, thirdPartyCount: 0, thirdPartyWithFees: 0 })
     expect(cell?.value).toBe("$0")
-    expect(cell?.delta).toBe("no marketplace sales")
+    expect(cell?.delta).toBe("no app sales")
   })
 })
 
@@ -1172,6 +1172,20 @@ describe("an em dash that means two different things", () => {
     expect(row.feesRecorded).toBe(false)
   })
 
+  it("estimates a missing fee at the store's own rate, and says it is an estimate", () => {
+    const feeRates = new Map([["st1", { uberCommissionRate: 0.21, doordashCommissionRate: 0.25, doordashPickupCommissionRate: 0.06 }]])
+    const row = (over: Parameters<typeof listRow>[0]) =>
+      buildOrdersList(listResponse({ feeRates, rows: [listRow({ subtotal: 40, discount: -10, commission: 0, ...over })] }), {
+        search: "", channels: [], range: ONE_DAY,
+      }).rows[0]
+    expect(row({})).toMatchObject({ fees: "est. $7.50", net: "$22.50", feesRecorded: true })
+    expect(row({ fulfillmentMode: "FULFILLMENT_MODE_PICKUP" })).toMatchObject({ fees: "est. $1.80", net: "$28.20" })
+    // A fee the marketplace sent always wins.
+    expect(row({ commission: -6 })).toMatchObject({ fees: "$6.00", net: "$24.00" })
+    // A cancelled order paid no fee.
+    expect(row({ orderStatus: "OFO_STATUS_CANCELED" })).toMatchObject({ fees: DASH, feesRecorded: true })
+  })
+
   it("marks an in-house order's em dash as recorded, because zero is the truth there", () => {
     const row = rowFor({ platform: "css-pos", commission: 0 })
     expect(row.fees).toBe(DASH)
@@ -1184,11 +1198,12 @@ describe("an em dash that means two different things", () => {
     expect(row.feesRecorded).toBe(true)
   })
 
-  it("does not call a slug with no Counter channel unrecorded", () => {
-    // `chownow` maps to no channel, so there is no marketplace rate to expect
-    // and nothing is known to be missing.
+  it("calls a platform with no rate on file not recorded, never free", () => {
+    // `commission-core.ts` rule 4: ChowNow has no rate setting, so its fee is
+    // unknown, and so is what the order left behind.
     const row = rowFor({ platform: "chownow", commission: 0 })
-    expect(row.feesRecorded).toBe(true)
+    expect(row.feesRecorded).toBe(false)
+    expect(row.net).toBe(DASH)
   })
 })
 
@@ -1219,9 +1234,9 @@ describe("where an unmapped line sends you", () => {
     const items = hasData(sd) ? sd.data : []
     const byKey = new Map(items.map((i) => [i.key, i]))
 
-    expect(byKey.get("SKU-UNKNOWN")?.act).toBe("Map the item")
+    expect(byKey.get("SKU-UNKNOWN")?.act).toBe("Give it a recipe")
     expect(byKey.get("SKU-UNKNOWN")?.href).toBe("/dashboard/menu/catalog")
-    expect(byKey.get("SKU-ONION")?.act).toBe("Map the modifier")
+    expect(byKey.get("SKU-ONION")?.act).toBe("Link the add-on")
     expect(byKey.get("SKU-ONION")?.href).toBe("/dashboard/ingredients")
   })
 })
@@ -1242,5 +1257,46 @@ describe("loadComparisonOrders — an unknown commission stays unknown", () => {
     const w = { start: new Date(2026, 9, 1), end: new Date(2026, 9, 7) }
     const out = await loadComparisonOrders({} as never, [w, w])
     expect(out.totals.commission).toBe(1_368)
+  })
+})
+
+describe("one order whose fee has not arrived", () => {
+  const RATES = { uberCommissionRate: 0.21, doordashCommissionRate: 0.25 }
+  const costsOf = (o: OrderDetail, store?: typeof RATES) =>
+    resolveLineCosts({
+      lines: flattenOrderLines(o),
+      recipeBySku: new Map(),
+      costByRecipe: new Map(),
+      commissionRate: commissionRateOf(o, store),
+      ticket: 20.75,
+    })
+
+  it("uses the store's own rate and says so", () => {
+    const o = order({ commission: 0 })
+    const cells = buildOrderStrip(o, costsOf(o, RATES), RATES)
+    const cell = (l: string) => cells.find((c) => c.label === l)!
+    expect(cell("App fee").value).toBe("−$5.19")
+    expect(cell("App fee").delta).toBe("estimated, 25.0% of ticket")
+    expect(cell("After app fees").value).toBe("$15.56")
+    expect(JSON.stringify(buildOrderKeep(o, costsOf(o, RATES), RATES))).toContain("worked out from the rate on the store's page")
+  })
+
+  it("claims nothing when there is no rate either", () => {
+    const o = order({ commission: 0 })
+    const costs = costsOf(o)
+    expect(costs.every((l) => l.keep === null)).toBe(true)
+    const cells = buildOrderStrip(o, costs, null)
+    const cell = (l: string) => cells.find((c) => c.label === l)!
+    expect(cell("After app fees").value).toBe(DASH)
+    expect(cell("App fee").delta).toBe("app fee not in yet")
+    expect(JSON.stringify(cells)).not.toContain("no app took a share")
+  })
+})
+
+describe("a line of three", () => {
+  it("is priced for all three, add-ons included", () => {
+    const o = order({ subtotal: 38.25 })
+    o.items = [{ ...o.items[0], quantity: 3, subItems: [{ ...o.items[0].subItems[0], quantity: 1 }] }]
+    expect(flattenOrderLines(o).map((l) => l.price)).toEqual([36, 2.25])
   })
 })

@@ -7,6 +7,7 @@ import { bustTags, monthTagsForRange } from "@/lib/cache/cached"
 import { laIsoWeeksSpanning, withScopedWrites } from "@/lib/cache/closed-range"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { prisma } from "@/lib/prisma"
+import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 // Raised from 60 when the schedule sync joined this route: it adds four
 // week-addressable gateway calls plus a transaction each, on top of the labor
@@ -115,6 +116,9 @@ export const POST = withCronAuth(
         const from = startDate < schedStart ? startDate : schedStart
         const to = endDate > schedEnd ? endDate : schedEnd
         await bustTags(["harri", "dash", ...monthTagsForRange(from, to)])
+        // Labor moved: rebuild Ask's brief after the response, for this
+        // store's account (cron has no session, so it is read off the store).
+        refreshBriefsAfterSync({ accountId: fromCron ? null : accountId, storeId })
       }
       return NextResponse.json({ storeId, days, ...result, schedule })
     } catch (error) {

@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic"
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; store?: string }>
+  searchParams: Promise<{ range?: string; store?: string; day?: string }>
 }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
@@ -22,6 +22,7 @@ export default async function Page({
     accountId: session.user.accountId,
     range: Number(sp.range) || 14,
     storeId: sp.store,
+    day: typeof sp.day === "string" ? sp.day : undefined,
   })
 
   return (

@@ -104,6 +104,7 @@ export function itemDetail(): ItemDetail {
       { store: VN, label: "Nov 30 to Dec 6", figs: figs({ tag: "ok", start: 50, bought: 200, had: 250, sold: 190, left: 58, missing: 2 }) },
     ],
     typed: "2 cases + 4 loose buns",
+    trimNote: null,
   }
 }
 

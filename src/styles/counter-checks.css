@@ -53,7 +53,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   display:block;cursor:zoom-in;padding:0}
 .ck-thumb img{width:100%;height:100%;object-fit:cover;border-radius:5px;display:block}
 .ck-flagtxt{color:var(--warn);font-size:var(--t-cap);font-weight:600}
-.ck-mono{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.ck-mono{font-size:var(--t-cap);color:var(--ink-3)}
 
 /* photo lightbox */
 .ck-lightbox{position:fixed;inset:0;z-index:80;background:var(--scrim);display:grid;place-items:center;padding:24px}
@@ -66,7 +66,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:1100px){.ck-split{grid-template-columns:1fr}}
 .ck-hist{overflow-x:auto;padding:14px 16px}
 .ck-hgrid{display:grid;gap:5px 5px;align-items:center;width:max-content}
-.ck-hgrid .ck-day{font-family:var(--mono);font-size:10px;color:var(--ink-3);text-align:center;line-height:1.2}
+.ck-hgrid .ck-day{font-size:var(--t-cap);color:var(--ink-3);text-align:center;line-height:1.2}
 .ck-hgrid .ck-day.we{color:var(--ink);font-weight:600}
 .ck-hgrid .ck-sname{font-family:var(--display);font-weight:600;font-size:var(--t-body);padding-right:8px}
 .ck-hgrid .ck-cname{color:var(--ink-2);font-size:var(--t-cap);padding-right:10px}
@@ -111,11 +111,11 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-timeline i{position:absolute;top:0;bottom:0;border-radius:var(--r-sm)}
 .ck-timeline .w{background:var(--good-wash);border:1px solid var(--good)}
 .ck-timeline .g{background:var(--warn-wash);border:1px solid var(--warn)}
-.ck-timeline span{position:absolute;top:32px;font-family:var(--mono);font-size:10px;color:var(--ink-3);transform:translateX(-50%);white-space:nowrap}
+.ck-timeline span{position:absolute;top:32px;font-size:var(--t-cap);color:var(--ink-3);transform:translateX(-50%);white-space:nowrap}
 .ck-timeline span.span-w{color:var(--good);font-weight:600}
 .ck-esect{padding:14px 16px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
 .ck-erow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center}
-.ck-erow--head{font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.ck-erow--head{font-size:var(--t-cap);color:var(--ink-3)}
 .ck-iconbtn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);width:28px;height:28px;display:inline-grid;place-items:center;color:var(--ink-2);cursor:pointer}
 @media (hover:hover){.ck-iconbtn:hover{color:var(--ink);border-color:var(--line-strong)}}
 .ck-iconbtn[disabled]{opacity:.35;cursor:default}
@@ -123,13 +123,13 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-check input{accent-color:var(--good);width:16px;height:16px}
 
 .ck-table{width:100%;border-collapse:collapse;font-size:var(--t-body)}
-.ck-table th{text-align:left;font-family:var(--mono);font-size:var(--t-micro);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);
+.ck-table th{text-align:left;font-size:var(--t-cap);color:var(--ink-3);
   font-weight:500;padding:10px 14px;border-bottom:1px solid var(--line)}
 .ck-table td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
 .ck-table tr:last-child td{border-bottom:0}
 .ck-table tr.off td{color:var(--ink-3)}
 .ck-tablewrap{overflow-x:auto}
-.ck-pin{font-family:var(--mono);font-size:var(--t-mid);letter-spacing:.2em}
+.ck-pin{font-size:var(--t-mid);}
 .ck-link{background:none;border:0;padding:0;color:var(--accent);font:inherit;font-weight:600;font-size:var(--t-cap);cursor:pointer}
 @media (hover:hover){.ck-link:hover{color:var(--accent-hi);text-decoration:underline}}
 .ck-link[disabled]{color:var(--ink-3);cursor:default;text-decoration:none}
@@ -156,7 +156,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__logo img{height:9cqw;width:auto;max-width:100%}
 .ck-letter__band{background:var(--ct-brand-red);color:var(--ct-brand-cream);display:grid;justify-items:center;gap:1.2cqw;padding:2.4cqw 6cqw 2.6cqw;text-align:center}
 .ck-letter__band b{font-family:var(--ck-letter-display);font-weight:400;font-size:8.4cqw;line-height:.95;letter-spacing:.03em;text-transform:uppercase}
-.ck-letter__band span{font-family:var(--mono);font-size:2.1cqw;letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+.ck-letter__band span{font-size:2.1cqw;font-weight:600}
 .ck-letter__body{display:grid;grid-template-columns:38cqw 1fr;gap:4.4cqw;padding:4cqw 6cqw 3cqw;align-items:start}
 .ck-letter__scan{display:grid;justify-items:center;gap:.8cqw;text-align:center}
 .ck-letter .ck-qr svg{color:var(--ct-brand-ink)}
@@ -174,7 +174,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__how li p{font-size:2.5cqw;font-weight:700;line-height:1.22}
 .ck-letter__how li p span{display:block;font-size:2.2cqw;font-weight:500;margin-top:.4cqw}
 .ck-letter__when{display:grid;gap:1.2cqw;width:100%;margin-top:2.6cqw;text-align:left}
-.ck-letter__when > small{font-family:var(--mono);font-size:1.7cqw;letter-spacing:.12em;text-transform:uppercase;color:var(--ct-brand-ink-2);font-weight:600}
+.ck-letter__when > small{font-size:1.7cqw;color:var(--ct-brand-ink-2);font-weight:600}
 .ck-letter__when > small span{color:inherit}
 .ck-letter__when > div{display:grid;gap:.4cqw;background:var(--ct-brand-surface);border:.35cqw solid var(--ct-brand-ink);padding:1.6cqw 2.2cqw}
 .ck-letter__when b{font-family:var(--ck-letter-display);font-weight:400;font-size:2.7cqw;line-height:1;text-transform:uppercase;letter-spacing:.02em;margin-bottom:.3cqw}
@@ -183,14 +183,14 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-letter__help{display:grid;gap:1.2cqw;margin-top:2.2cqw;padding-top:1.8cqw;border-top:.35cqw dashed var(--ct-brand-ink)}
 .ck-letter__help p{font-size:2.2cqw;font-weight:700;line-height:1.25}
 .ck-letter__help p span{display:block;font-weight:500;margin-top:.3cqw}
-.ck-letter__foot{background:var(--ct-brand-ink);color:var(--ct-brand-cream);padding:1.6cqw 6cqw;text-align:center;font-family:var(--mono);font-size:1.6cqw;letter-spacing:.02em;overflow-wrap:anywhere}
+.ck-letter__foot{background:var(--ct-brand-ink);color:var(--ct-brand-cream);padding:1.6cqw 6cqw;text-align:center;font-size:1.6cqw;overflow-wrap:anywhere}
 .ck-letter__foot span{font-weight:600}
 .ck-printsheets{display:none}
 .ck-qr{position:relative;aspect-ratio:1;max-width:100%}
 .ck-qr svg{width:100%;height:100%;display:block;color:var(--ink)}
 .ck-qr .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54%;height:auto;padding:3% 2%;background:var(--surface);border-radius:4px;display:flex}
 .ck-qr .logo img{width:100%;height:auto}
-.ck-url{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-3);word-break:break-all}
+.ck-url{font-size:var(--t-cap);color:var(--ink-3);word-break:break-all}
 
 /* ---- Phone width -------------------------------------------------------
    The phone routes (/m/checks/...) draw these same clients inside the phone
@@ -247,12 +247,13 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Printing posters: only the sheets put under <body> for printing show,
    one US Letter page each, edge to edge. */
 @media print{
-  html,body{background:none !important;margin:0 !important;padding:0 !important}
-  body > *:not(.ck-printsheets){display:none !important}
-  .ck-printsheets{display:block}
+  /* Only while the poster is up: this sheet loads on every page, and unscoped it printed all of them blank. */
+  html:has(.ck-printsheets),body:has(.ck-printsheets){background:none !important;margin:0 !important;padding:0 !important}
+  body:has(> .ck-printsheets) > *:not(.ck-printsheets){display:none !important}
+  .ck-printsheets{display:block;page:ck-poster}
   .ck-printsheets .ck-letter{width:8.5in;height:11in;aspect-ratio:auto;border:0;break-after:page;break-inside:avoid}
   .ck-printsheets .ck-letter:last-child{break-after:auto}
-  @page{size:letter portrait;margin:0}
+  @page ck-poster{size:letter portrait;margin:0}
 }
 
 /* ── Today: one summary, store cards, week strip, the timestamped log ── */
@@ -260,27 +261,22 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-sum h3{margin:0;font-family:var(--display);font-size:var(--t-lg)}
 .ck-sumgrid{display:grid;gap:6px;align-items:center;font-size:var(--t-cap)}
 .ck-sumgrid > span:first-child{font-weight:600}
-.ck-stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
+/* Days a store is shut, set ahead. */
+.ck-closed{display:grid;gap:12px}
+.ck-closed__form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.ck-closed__form label{display:grid;gap:4px;flex:1 1 150px;max-width:260px;min-width:0}
+.ct-phone .ck-closed__form label{max-width:none}
+.ct-phone .ck-closed :is(.btn,.ck-link,.ck-input),.ct-phone .ck-sum .btn{min-height:44px}
 .ck-store{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);align-content:start}
-.ck-store--off{background:var(--sunk)}
 .ck-pause{display:grid;gap:8px;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--warn);border-left-width:4px;background:var(--warn-wash)}
 .ck-pause b{font-size:var(--t-body)}
 .ck-store h3{margin:0;font-family:var(--display);font-size:var(--t-lg)}
-.ck-storehead{display:grid;gap:2px}
-.ck-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ck-tile{display:grid;gap:3px;padding:10px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--paper);text-align:left;font:inherit;color:var(--ink);cursor:pointer;min-height:44px}
 .ck-tile[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 .ck-tile b{font-size:var(--t-body)}
-.ck-tile--ok{background:var(--good-wash);border-color:var(--good)}
-.ck-tile--miss{background:var(--bad-wash);border-color:var(--bad)}
-.ck-tile--open{background:var(--signal-wash);border-color:var(--signal-line)}
-.ck-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.ck-week > div{display:grid;justify-items:center;gap:3px}
-.ck-week .ck-gl{width:20px;height:20px;font-size:10px}
-.ck-week .pair{display:flex;gap:2px}
 .ck-log{display:grid;font-size:var(--t-cap)}
 .ck-log > div{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
-.ck-log time{font-family:var(--mono);font-size:var(--t-micro);color:var(--ink-2)}
+.ck-log time{font-size:var(--t-cap);color:var(--ink-2)}
 .ck-log .who{color:var(--ink-2);white-space:nowrap}
 .ck-log .undone{color:var(--ink-3);text-decoration:line-through}
 .ck-log .sent{font-weight:700}
@@ -310,7 +306,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-howto__photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .ck-howto__photo{position:relative;margin:0;aspect-ratio:1;max-width:100%;border-radius:var(--r-sm);overflow:hidden;background:var(--sunk);border:1px solid var(--line-strong)}
 .ck-howto__photo img{width:100%;height:100%;object-fit:cover;display:block}
-.ck-howto__n{position:absolute;left:4px;top:4px;font-family:var(--mono);font-size:var(--t-micro);background:var(--ink);color:var(--surface);padding:1px 6px;border-radius:3px}
+.ck-howto__n{position:absolute;left:4px;top:4px;font-size:var(--t-cap);background:var(--ink);color:var(--surface);padding:1px 6px;border-radius:3px}
 .ck-howto__tools{position:absolute;left:4px;right:4px;bottom:4px;display:flex;justify-content:space-between;gap:4px}
 .ck-howto__add{aspect-ratio:1;max-width:100%;display:grid;place-items:center;border:1.5px dashed var(--line-strong);border-radius:var(--r-sm);background:var(--surface);
   color:var(--ink);font-weight:600;font-size:var(--t-cap);cursor:pointer;min-height:44px}
@@ -327,7 +323,7 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .ckc__col{width:100%;max-width:480px;display:flex;flex-direction:column;gap:14px;padding-block:14px 24px;min-height:100dvh}
 .ckc__top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.ckc__store{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.ckc__store{font-size:var(--t-cap);color:var(--ink-2)}
 .ckc__logo{height:30px;width:auto}
 .ckc h1,.ckc h2{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
 .ckc h1{font-size:28px;line-height:1.05}
@@ -492,10 +488,6 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 }
 
 /* ── Owner phone pages (/m/checks/...) ─────────────────────────────── */
-.ckp-stores{display:grid;gap:12px;padding:12px}
-.ckp-week .ck-gl{width:22px;height:22px;font-size:10px;border-radius:5px}
-.ckp-week .pair{gap:2px}
-.ckp-week > div{gap:4px}
 .ckp-more>summary{list-style:none;cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px;font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 .ckp-more>summary::-webkit-details-marker{display:none}
 .ckp-more>summary::before{content:"›";display:inline-block;transition:transform .15s;color:var(--ink-3)}
@@ -511,8 +503,6 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ckp-view__body{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:env(safe-area-inset-bottom,0px)}
 /* History by day. */
 .ckp-hist{display:grid;gap:12px;padding:12px}
-.ckp-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -12px;padding:0 12px}
-.ckp-scroll .seg{width:max-content}
 .ckp-check{display:flex;align-items:center;gap:8px;min-height:40px;font-size:var(--t-cap);font-weight:600}
 .ckp-check input{width:20px;height:20px;accent-color:var(--accent)}
 .ckp-day{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
@@ -532,19 +522,24 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .ck-link{min-height:36px}
   .ck-prv__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   /* Checklist editor: the two checks as chips, Save fixed above the tab bar. */
-  .ck-cklist{display:flex;gap:6px;overflow-x:auto;padding:6px}
-  .ck-cklist button{flex:none;min-width:150px;border:1px solid var(--line)}
+  .ck-cklist{display:flex;flex-wrap:wrap;gap:6px;padding:6px}
+  .ck-cklist button{flex:1 1 150px;min-width:0;border:1px solid var(--line)}
   .ck-cklist button[aria-pressed="true"]{box-shadow:inset 0 -3px 0 var(--accent)}
-  .ct-phone .ck-edbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:30;justify-content:flex-end;padding:10px 12px;background:var(--chrome);border-top:1px solid var(--line)}
+  .ct-phone .ck-edbar{position:fixed;left:0;right:0;bottom:calc(var(--m-bar-h) + env(safe-area-inset-bottom,0px));z-index:30;justify-content:flex-end;padding:10px 12px;background:var(--chrome);border-top:1px solid var(--line)}
   .ck-edbar .btn{min-height:44px}
   .ct-phone .ck-ed{padding-bottom:72px}
   .ck-win{grid-template-columns:1fr}
   .ck-erow .ck-phototag{width:auto}
+  /* 44 px taps on the phone Store checks screens (#423): store switch,
+     Crew & PINs buttons, History chips and "Only misses". */
+  .ct-phone .ck-spread .seg button,
+  .ct-phone .ck-spread .btn{min-height:44px}
+  .ct-phone .ckp-check{min-height:44px}
 }
 
 /* Desk History: the check opens full width under the grid (2026-11-12). */
 .ck-gl--dim{opacity:.2}
-.ck-hgrid .ck-gl{font-size:var(--t-cap);font-family:var(--mono)}
+.ck-hgrid .ck-gl{font-size:var(--t-cap);}
 .ck-wide{display:grid}
 .ck-wide__head{display:flex;gap:12px 20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:16px;border-bottom:1px solid var(--line)}
 .ck-wide__title{display:grid;gap:2px;min-width:0}
@@ -568,3 +563,20 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-pv__thumb.is-ok::after,.ck-pv__thumb.is-redo::after{position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--surface)}
 .ck-pv__thumb.is-ok::after{content:"✓";background:var(--good)}
 .ck-pv__thumb.is-redo::after{content:"↺";background:var(--bad)}
+
+/* phone polish 2026-12-22: Crew & PINs, one column no wider than the screen (the
+   store pills set the width, and the buttons and lines ran off the right edge). */
+.ct-phone .crw { grid-template-columns: minmax(0, 1fr) }
+.ct-phone .crw .pp-kebab { width: 44px; height: 44px }
+/* Today: a tile beside a taller one keeps its words at the top. */
+.ct-phone .ck-tile { align-content: start }
+/* Glyphs: centred in the key, 11px, and a taller tap area around each small square. */
+.ct-phone .ck-legend .ck-gl { display: inline-grid }
+.ct-phone .ck-gl { font-size: 11px }
+.ct-phone .ckp-row .ck-gl { font-size: 14px }
+.ct-phone .ck-gl--late span { font-size: 11px }
+.ct-phone button.ck-gl::before { content: ""; position: absolute; inset: -9px -1px }
+.ct-phone .crw-menu :is(a, button) { min-height: 44px }
+/* One check, full screen: the bar already says the store and the check. */
+.ct-phone .ckp-view .ck-drawer > div:first-child > .ck-mono { display: none }
+.ct-phone .ckp-view .ck-logfold > summary { display: flex; align-items: center; gap: 6px; min-height: 44px }

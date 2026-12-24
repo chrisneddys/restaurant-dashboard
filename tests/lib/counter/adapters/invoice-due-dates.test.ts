@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { invoice: { findMany: vi.fn() } },
+  prisma: { countItem: { findMany: vi.fn(async () => []) }, invoice: { findMany: vi.fn() } },
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 
@@ -105,8 +105,8 @@ describe("invoices adapter · the due date on the list", () => {
 
   it("says the date is the vendor's and that no payment is recorded", async () => {
     const list = await listSection()
-    expect(list.dueNote).toContain("Payments are not tracked")
-    expect(list.dueNote).toContain("1 is past the date it prints")
-    expect(list.dueNote).toContain("1 prints no due date")
+    expect(list.dueNote).toContain("Payments aren't tracked")
+    expect(list.dueNote).toContain("1 is past it")
+    expect(list.dueNote).toContain("1 has none")
   })
 })

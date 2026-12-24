@@ -9,6 +9,7 @@ import {
   comparisonWindows, dayCount, describeRange, rangeLabel, stepRange, weekOf,
   type ComparisonId, type DateRange, type PresetId, type RangeId,
 } from "@/lib/counter/date-range"
+import { useWarmRange } from "./use-warm-range"
 import { useFramePlacement } from "./frame-placement"
 import dynamic from "next/dynamic"
 import { RangeWeeks } from "./range-weeks"
@@ -181,6 +182,7 @@ export function DateControl({
 
   const prev = stepRange(range, -1, today)
   const next = stepRange(range, 1, today)
+  const warm = useWarmRange(prev)
   const forward = canStepForward(range, today)
 
   // A custom window that is exactly what a menu preset gives today presses
@@ -218,6 +220,7 @@ export function DateControl({
         className="dr__step"
         type="button"
         aria-label={`Earlier (${rangeLabel(prev, "custom")})`}
+        onPointerEnter={() => warm(prev)}
         onClick={() => choose(() => onRange(prev), false)}
       >
         <Chevron dir="left" />
@@ -245,6 +248,7 @@ export function DateControl({
         type="button"
         aria-label={forward ? `Later (${rangeLabel(next, "custom")})` : "Later (already up to today)"}
         disabled={!forward}
+        onPointerEnter={() => warm(next)}
         onClick={() => choose(() => onRange(next), false)}
       >
         <Chevron dir="right" />

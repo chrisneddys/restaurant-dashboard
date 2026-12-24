@@ -5,15 +5,13 @@ import { useSurfaceHref } from "@/components/counter"
 import {
   Answer,
   Freshness,
-  Button,
   ButtonLink,
   Card,
   NeedsYou,
-  NeedsYouItem,
-  NeedsYouList,
   Status,
   Statuses,
 } from "@/components/counter/ui"
+import { OpenRow, OpenRows } from "@/app/dashboard/(counter)/money-ui"
 import { plural } from "@/lib/counter/format"
 import type { AlertsPlain } from "@/lib/counter/alerts-plain"
 
@@ -47,15 +45,11 @@ export function AlertsPlainView({ p, onOpen }: { p: AlertsPlain; onOpen: (id: st
       ) : null}
       {p.serious.length > 0 ? (
         <Card caption="Serious">
-          <NeedsYouList>
+          <OpenRows label="Serious alerts">
             {p.serious.map((s) => (
-              <NeedsYouItem key={s.key} what={s.what} why={s.why ?? undefined} bad>
-                <Button variant="primary" onClick={() => onOpen(s.id)}>
-                  Open it
-                </Button>
-              </NeedsYouItem>
+              <OpenRow key={s.key} title={s.what} sub={s.why ?? undefined} end="Open it" bad onClick={() => onOpen(s.id)} />
             ))}
-          </NeedsYouList>
+          </OpenRows>
           {p.seriousMore > 0 ? (
             <p className="cu-card__cap">
               {plural(p.seriousMore, "more serious alert", "more serious alerts")} in the list below

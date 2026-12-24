@@ -10,6 +10,8 @@ import {
   deriveCostFromLineItem,
   selectNonSpikeCostIndex,
 } from "@/lib/invoice-line-shape"
+import { INVOICE_LINE_ORDER } from "@/lib/invoice-line-order"
+import { conversionForLine, SKU_CONVERSION_SELECT } from "@/lib/sku-conversion"
 
 export {
   deriveCostFromLineItem,
@@ -47,6 +49,7 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
       costPerRecipeUnit: true,
       costLocked: true,
       costSource: true,
+      _count: { select: { recipeIngredients: true } },
     },
   })
   if (!canonical) return { status: "unchanged", reason: "no-match" }
@@ -62,10 +65,11 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
       quantity: { not: 0 },
       invoice: { status: { in: [...PRICED_INVOICE_STATUSES] } },
     },
-    orderBy: { invoice: { invoiceDate: "desc" } },
+    orderBy: INVOICE_LINE_ORDER,
     take: COST_HISTORY_WINDOW,
     select: {
       id: true,
+      sku: true,
       lineNumber: true,
       quantity: true,
       unit: true,
@@ -80,31 +84,42 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
   const lines = fetched.filter((l) => isLinePriceable(l.invoice, l.lineNumber))
   if (lines.length === 0) return { status: "unchanged", reason: "no-match" }
 
-  // Per-ingredient conversion stored on the SKU match (future use for weird units).
-  const vendorMatch = await prisma.ingredientSkuMatch.findFirst({
+  // The conversions taught on each vendor's link; every line takes its own
+  // vendor's (`conversionForLine`), as on the read paths.
+  const matches = await prisma.ingredientSkuMatch.findMany({
     where: { canonicalIngredientId: canonicalId },
-    // The most recently confirmed match wins, as on the read paths. This is
     // `SKU_MATCH_ORDER` from `@/lib/canonical-ingredients`, written out because
-    // that module imports this one. Without an order, which match's conversion
-    // the stored cost used was whatever row Postgres returned first.
+    // that module imports this one.
     orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-    select: { conversionFactor: true, fromUnit: true, toUnit: true },
+    select: SKU_CONVERSION_SELECT,
   })
-  const conv = vendorMatch
-    ? {
-        conversionFactor: vendorMatch.conversionFactor,
-        fromUnit: vendorMatch.fromUnit,
-        toUnit: vendorMatch.toUnit,
-      }
-    : undefined
 
   const resolved = lines
     .map((line) => ({
       line,
-      cost: deriveCostFromLineItem(line, canonical.recipeUnit!, conv),
+      cost: deriveCostFromLineItem(
+        line,
+        canonical.recipeUnit!,
+        conversionForLine(line, line.invoice.vendorName, canonical.recipeUnit, matches),
+      ),
     }))
     .filter((r): r is { line: (typeof lines)[number]; cost: number } => r.cost != null)
-  if (resolved.length === 0) return { status: "unchanged", reason: "no-derive" }
+  if (resolved.length === 0) {
+    // It had an invoice price, recipes use it, and now not one line converts:
+    // the recipes keep the old price while per-day food cost books nothing.
+    // Say so; that is how cheese went a month at $0.
+    if (
+      canonical.costPerRecipeUnit != null &&
+      canonical.costSource === "invoice" &&
+      canonical._count?.recipeIngredients > 0
+    ) {
+      logger.error(
+        "[ingredient-cost] an ingredient with a price no longer converts to its recipe unit",
+        new Error(`canonical ${canonicalId}: ${lines.length} priced lines, none reaches ${canonical.recipeUnit}`),
+      )
+    }
+    return { status: "unchanged", reason: "no-derive" }
+  }
 
   const { index, rejectedSpike } = selectNonSpikeCostIndex(
     resolved.map((r) => r.cost)

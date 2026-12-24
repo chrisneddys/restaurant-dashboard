@@ -51,7 +51,7 @@ export default async function Page({
 
   return (
     <>
-      <CounterPhoneStoreFileClient sections={sections} storeId={id} />
+      <CounterPhoneStoreFileClient sections={sections} storeId={id} title={named.name} />
       <span hidden data-perf-ready="/m/stores/[id]" />
     </>
   )

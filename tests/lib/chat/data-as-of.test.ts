@@ -117,4 +117,16 @@ describe("asOfForTool from JobRun", () => {
     )
     expect(findFirst).toHaveBeenCalledTimes(2)
   })
+
+  it("fresh reads past the five-minute memo and replaces it (the brief's after-sync rebuild)", async () => {
+    findFirst.mockResolvedValue({ completedAt: new Date("2026-11-20T04:00:00Z") })
+    const { maxAsOfForTools } = await load()
+    expect(await maxAsOfForTools(["getDailySales"])).toBe("2026-11-20T04:00:00.000Z")
+    findFirst.mockResolvedValue({ completedAt: new Date("2026-11-20T08:00:00Z") })
+    // Memoised: the sync that just landed is not seen...
+    expect(await maxAsOfForTools(["getDailySales"])).toBe("2026-11-20T04:00:00.000Z")
+    // ...unless asked fresh, and the fresh reading is what the memo then holds.
+    expect(await maxAsOfForTools(["getDailySales"], { fresh: true })).toBe("2026-11-20T08:00:00.000Z")
+    expect(await maxAsOfForTools(["getDailySales"])).toBe("2026-11-20T08:00:00.000Z")
+  })
 })
