@@ -43,8 +43,11 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Stop if an earlier change is held for the owner
+        id: held
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/check-held-prs.sh
       - name: Move release up to main
+        env:
+          SHIP_SHA: ${{ steps.held.outputs.sha }}
         run: bash scripts/ship.sh

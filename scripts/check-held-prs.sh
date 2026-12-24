@@ -11,9 +11,10 @@
 set -euo pipefail
 
 git fetch --quiet origin main release
+checked=$(git rev-parse origin/main)
 
 held=""
-for sha in $(git rev-list origin/release..origin/main); do
+for sha in $(git rev-list "origin/release..$checked"); do
   found=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '
     .[] | select(.merged_at != null and .base.ref == "main")
     | select([.labels[].name] | any(. == "hold-ship" or . == "needs-owner-yes"))
@@ -30,3 +31,5 @@ if [ -n "$held" ]; then
   exit 1
 fi
 echo "No held change between release and main."
+# The ship step sends exactly this commit, not one merged since.
+if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "sha=$checked" >> "$GITHUB_OUTPUT"; fi

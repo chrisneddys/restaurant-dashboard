@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { execFileSync, spawnSync } from "node:child_process"
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -32,12 +32,14 @@ function run(out: string, exit = 0) {
   return spawnSync("bash", [SCRIPT], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_STEP_SUMMARY: "" },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_STEP_SUMMARY: "", GITHUB_OUTPUT: join(dir, "out") },
   })
 }
 
 it("lets a ship through when nothing between release and main is held", () => {
   expect(run("").status).toBe(0)
+  // The exact commit it checked, for the ship step.
+  expect(readFileSync(join(dir, "out"), "utf8")).toBe(`sha=${git("rev-parse", "main")}\n`)
 })
 it("stops the ship and names the held change", () => {
   const r = run("#12 New sign-in")
