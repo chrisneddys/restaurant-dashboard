@@ -41,6 +41,19 @@ export function invoiceIdentityKey(inv: {
   ].join("::")
 }
 
+/**
+ * The same bill under two readings of its vendor's name (#516: one paper read
+ * once as "Boar's Head" and once as "Premier Deli Services, Inc."), which the
+ * key above calls two bills. Leaves the vendor out, so it asks for more
+ * instead: a printed date, a store and a real total must all be there and
+ * agree. Null when any is missing.
+ */
+export function anyVendorIdentityKey(inv: Parameters<typeof invoiceIdentityKey>[0]): string | null {
+  if (!inv.invoiceDate || !inv.storeId || inv.totalAmount === 0) return null
+  const key = invoiceIdentityKey({ ...inv, vendorName: "" })
+  return key ? `any-vendor${key}` : null
+}
+
 /** Identity keys of the account's invoices that share one of these numbers. */
 export async function loadInvoiceIdentities(
   accountId: string,
@@ -57,6 +70,7 @@ export async function loadInvoiceIdentities(
       isReturn: true,
       storeId: true,
       invoiceDate: true,
+      status: true,
     },
   })
   const out = new Set<string>()
@@ -65,6 +79,9 @@ export async function loadInvoiceIdentities(
     if (key) out.add(key)
     const dateless = invoiceIdentityKey({ ...r, invoiceDate: null })
     if (dateless) out.add(dateless)
+    // A rejected bill with another vendor's name is no original to be a copy of.
+    const anyVendor = r.status === "REJECTED" ? null : anyVendorIdentityKey(r)
+    if (anyVendor) out.add(anyVendor)
   }
   return out
 }

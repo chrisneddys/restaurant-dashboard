@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 const findMany = vi.fn()
 vi.mock("@/lib/prisma", () => ({ prisma: { invoice: { findMany: (...a: unknown[]) => findMany(...a) } } }))
 
-import { invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
+import { anyVendorIdentityKey, invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
 
 describe("invoiceIdentityKey", () => {
   const bill = {
@@ -88,6 +88,44 @@ describe("loadInvoiceIdentities", () => {
     findMany.mockResolvedValue([stored])
     const keys = await loadInvoiceIdentities("acc_1", ["323469-0A"])
     expect(keys.has(invoiceIdentityKey({ ...stored, invoiceDate: null })!)).toBe(true)
+  })
+
+  // Cheese bill 903818 (2026-12-22) was stored twice, read under two vendors.
+  const cheese = {
+    vendorName: "Boar's Head",
+    invoiceNumber: "903818",
+    totalAmount: 812.5,
+    isReturn: false,
+    storeId: "store_hw",
+    invoiceDate: new Date("2026-12-22T00:00:00Z"),
+    status: "MATCHED",
+  }
+  const copy = { ...cheese, vendorName: "Premier Deli Services, Inc." }
+
+  it("knows one bill read under two vendor names", async () => {
+    findMany.mockResolvedValue([cheese])
+    const keys = await loadInvoiceIdentities("acc_1", ["903818"])
+    expect(keys.has(invoiceIdentityKey(copy)!)).toBe(false)
+    expect(keys.has(anyVendorIdentityKey(copy)!)).toBe(true)
+    for (const other of [
+      { ...copy, totalAmount: 812.51 },
+      { ...copy, storeId: "store_gl" },
+      { ...copy, isReturn: true },
+      { ...copy, invoiceDate: new Date("2026-12-23T00:00:00Z") },
+    ])
+      expect(keys.has(anyVendorIdentityKey(other)!)).toBe(false)
+  })
+
+  it("needs a printed date, a store and a total before it ignores the vendor", () => {
+    expect(anyVendorIdentityKey({ ...copy, invoiceDate: null })).toBeNull()
+    expect(anyVendorIdentityKey({ ...copy, storeId: null })).toBeNull()
+    expect(anyVendorIdentityKey({ ...copy, totalAmount: 0 })).toBeNull()
+  })
+
+  it("does not call a bill a copy of a rejected one under another vendor", async () => {
+    findMany.mockResolvedValue([{ ...cheese, status: "REJECTED" }])
+    const keys = await loadInvoiceIdentities("acc_1", ["903818"])
+    expect(keys.has(anyVendorIdentityKey(copy)!)).toBe(false)
   })
 
   it("skips the query when no invoice has a number", async () => {
