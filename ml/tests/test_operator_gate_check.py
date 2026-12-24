@@ -88,7 +88,7 @@ def test_thin_post_epoch_sample_is_warming_up_not_broken():
     assert "BROKEN" not in v.line
     # The number stays visible — this is a deferral, not a suppression.
     assert "0.648" in v.line
-    assert "2" in v.line and "current model" in v.line
+    assert "only 2 sales days" in v.line
 
 
 def test_post_epoch_gate_does_not_mask_a_fully_reconciled_regression():
@@ -107,13 +107,16 @@ def test_post_epoch_coverage_judges_native_forecasts_only():
 
     conn = MagicMock()
     cur = conn.cursor.return_value.__enter__.return_value
-    cur.fetchall.return_value = [("Chris N Eddys - Hollywood", 120, 0.8)]
+    cur.fetchall.return_value = [("Chris N Eddys - Hollywood", 120, 0.8, 21)]
 
     out = _post_epoch_coverage(conn)
 
     sql = cur.execute.call_args.args[0]
     assert "\"forecastSource\" = 'native'" in sql
-    assert out == {"Chris N Eddys - Hollywood": (120, 0.8)}
+    assert out == {"Chris N Eddys - Hollywood": (120, 0.8, 21)}
+    # Only ranges sized the way they are sized now, and days counted once.
+    assert cur.execute.call_args.args[1] == ("2026-12-20",)
+    assert 'COUNT(DISTINCT f."forecastDate")' in sql
 
 
 def test_store_with_no_native_rows_reads_warming_up():
