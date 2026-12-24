@@ -7,8 +7,8 @@ import { logger } from "@/lib/logger"
 import type { CrewStore } from "./crew"
 import { shortStoreName } from "./names"
 import { readSupplies, type SupplyFound } from "./supply-read"
-import { levelSeverity, levelWords, otherKey, otherName, readSupplyMeta, supplyTitle, type SupplyMeta } from "./supply-words"
-import { CHECK_LABEL, dayLabel, dayToDb, todayLA, type CheckKindName } from "./time"
+import { levelSeverity, otherKey, otherName, readSupplyMeta, supplyTitle, type SupplyMeta } from "./supply-words"
+import { CHECK_LABEL, dayLabel, dayToDb, type CheckKindName } from "./time"
 
 /** Messages remembered per alert. */
 const KEEP_SOURCES = 20
@@ -20,6 +20,8 @@ export type CrewWords = {
   /** The task the words are about, when they are about one. */
   task?: string | null
   kind: CheckKindName
+  /** The check's business day, "YYYY-MM-DD": a Night check past midnight is still the day it opened. */
+  day: string
   /** One message, read once: "mark:<id>". */
   sourceId: string
 }
@@ -70,7 +72,7 @@ export async function noteSupplyFromCrew(w: CrewWords, now = new Date()): Promis
     const found = await readSupplies({ text, task: w.task ?? null, items: things.map((t) => t.name), storeId: w.store.id })
     if (!found || found.length === 0) return
 
-    const day = todayLA(now)
+    const { day } = w
     let wrote = false
     for (const [key, { thing, f }] of byThing(found, things)) {
       const was = openBy.get(key)
@@ -133,14 +135,21 @@ async function save(o: {
     occurredOn: dayToDb(o.day),
     detectedAt: o.now,
   })
-  const again = (id: string, sources: string[]) =>
+  /** The day moves with it, so closing it today keeps it closed today however old it was. */
+  const again = (id: string, sources: string[], from: "OPEN" | "closed") =>
     prisma.alert.updateMany({
-      where: { id, store: { accountId: w.store.accountId } },
-      data: { ...data(sources), status: "OPEN", explanation: null, acknowledgedAt: null },
+      where: { id, store: { accountId: w.store.accountId }, status: from === "OPEN" ? "OPEN" : { not: "OPEN" } },
+      data: { ...data(sources), dedupeKey: o.key, ...(from === "OPEN" ? {} : { status: "OPEN" as const, explanation: null, acknowledgedAt: null }) },
     })
+  /** The owner closed it. They know, so the same news stays closed; "low" that has become "out" is new. */
+  const reopenIfWorse = async (id: string, before: SupplyMeta | null) => {
+    if (before?.level === "low" && f.level !== "low") await again(id, before.sources, "closed")
+  }
 
   if (o.was) {
-    await again(o.was.id, o.was.meta?.sources ?? [])
+    const { count } = await again(o.was.id, o.was.meta?.sources ?? [], "OPEN")
+    // Closed while the message was being read.
+    if (count === 0) await reopenIfWorse(o.was.id, o.was.meta)
     return
   }
   const made = await prisma.alert.createMany({
@@ -155,9 +164,7 @@ async function save(o: {
     skipDuplicates: true,
   })
   if (made.count > 0) return
-  // Already flagged today and closed by the owner. They know, so the same news
-  // stays closed; "low" that has become "out" is new.
+  // Already flagged today and closed since.
   const closed = await prisma.alert.findUnique({ where: { dedupeKey: o.key }, select: { id: true, metadata: true } })
-  const before = readSupplyMeta(closed?.metadata)
-  if (closed && before && before.level === "low" && levelWords(f.level) !== levelWords("low")) await again(closed.id, before.sources)
+  if (closed) await reopenIfWorse(closed.id, readSupplyMeta(closed.metadata))
 }

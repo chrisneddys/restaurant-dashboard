@@ -10,6 +10,9 @@ import { Photo, useInv } from "./inventory-ui"
 /** Rows before "Show all" (DESIGN.md "Page layout": a list stops at five to eight). */
 const SHOWN = 5
 
+/** A closed flag that crew raise again is the same alert with new words: it shows again. */
+const rowKey = (r: SupplyRow) => `${r.alertId}:${r.level}:${r.when}`
+
 /**
  * What crew wrote they are out of, missing or low on (owner's ask,
  * 2026-12-24), found in their store check messages. On the Inventory home for
@@ -22,7 +25,7 @@ export function CrewSaid({ rows, oneStore = false }: { rows: ReadonlyArray<Suppl
   const { mark, keep, isLeaving } = useLeaving()
   const [all, setAll] = useState(false)
   const to = useInv()
-  const open = rows.filter((r) => !isLeaving(r.alertId))
+  const open = rows.filter((r) => !isLeaving(rowKey(r)))
   if (open.length === 0 && !error) return null
   const shown = all ? open : open.slice(0, SHOWN)
 
@@ -30,7 +33,7 @@ export function CrewSaid({ rows, oneStore = false }: { rows: ReadonlyArray<Suppl
     act(
       `${how}:${r.alertId}`,
       () => (how === "ordered" ? closeAlertRow([r.alertId], "acknowledge", "Ordered") : closeAlertRow([r.alertId], "dismiss")),
-      { optimistic: () => mark(r.alertId), onDone: () => keep(r.alertId) },
+      { optimistic: () => mark(rowKey(r)), onDone: () => keep(rowKey(r)) },
     )
 
   return (

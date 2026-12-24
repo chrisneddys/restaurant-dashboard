@@ -148,7 +148,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   await bumpChecksGen()
   // "We're out of gloves" in a note goes on the dashboard. Never from practice, and after the response: crew never wait on it.
   if (note && !active.practice) {
-    after(() => noteSupplyFromCrew({ store, crewName: crew.name, text: note, task: item.en, kind: active.kind, sourceId: `mark:${mark.id}` }))
+    after(() => noteSupplyFromCrew({ store, crewName: crew.name, text: note, task: item.en, kind: active.kind, day: active.day, sourceId: `mark:${mark.id}` }))
   }
 
   // The form after this tick, with its version, so this phone's next refresh

@@ -119,8 +119,8 @@ export async function readSupplies(input: {
 }): Promise<SupplyFound[] | null> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) return null
-  // Runs after the crew's phone has its answer, inside the route's 30 seconds.
-  client ??= new OpenAI({ apiKey, timeout: 12_000, maxRetries: 1 })
+  // Runs after the crew's phone has its answer, inside the route's 30 seconds, retry and photo upload included.
+  client ??= new OpenAI({ apiKey, timeout: 8_000, maxRetries: 1 })
   const started = Date.now()
   const res = await client.chat.completions.create({
     model: SUPPLY_MODEL,

@@ -21,7 +21,7 @@ import { isSupplyAlert, supplyTitle } from "@/lib/checks/supply-words"
 const store = { id: "s_vn", name: "Chris N Eddys - Van Nuys", accountId: "acc" }
 const now = new Date("2026-12-25T03:00:00Z") // 7 pm Dec 24 at the stores
 const say = (text: string, sourceId = "mark:1") =>
-  noteSupplyFromCrew({ store, crewName: "Jose R.", text, task: "Restock line", kind: "EVENING", sourceId }, now)
+  noteSupplyFromCrew({ store, crewName: "Jose R.", text, task: "Restock line", kind: "EVENING", day: "2026-12-24", sourceId }, now)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -31,6 +31,7 @@ beforeEach(() => {
   ])
   db.alert.findMany.mockResolvedValue([])
   db.alert.createMany.mockResolvedValue({ count: 1 })
+  db.alert.updateMany.mockResolvedValue({ count: 1 })
 })
 
 describe("parseSupplies", () => {
@@ -81,7 +82,9 @@ describe("noteSupplyFromCrew", () => {
     await say("no gloves", "mark:2")
     expect(db.alert.createMany).not.toHaveBeenCalled()
     const call = db.alert.updateMany.mock.calls[0][0]
-    expect(call.where).toEqual({ id: "a1", store: { accountId: "acc" } })
+    expect(call.where).toEqual({ id: "a1", store: { accountId: "acc" }, status: "OPEN" })
+    expect(call.data.dedupeKey).toBe("CREW_SUPPLY:s_vn:ing_glv:2026-12-24")
+    expect(call.data).not.toHaveProperty("status")
     expect(call.data).toMatchObject({ title: "Gloves: out at Van Nuys", severity: "CRITICAL", metadata: { sources: ["mark:1", "mark:2"] } })
   })
   it("keeps something off the list as its own name, and offers it next time", async () => {
@@ -101,6 +104,20 @@ describe("noteSupplyFromCrew", () => {
     read.mockResolvedValue([{ index: 0, name: "Lettuce", level: "out", quote: "out" }])
     await say("out of it", "mark:4")
     expect(db.alert.updateMany.mock.calls[0][0].data.status).toBe("OPEN")
+  })
+  it("leaves alone a flag the owner closed while the message was being read", async () => {
+    db.alert.findMany.mockResolvedValue([{ id: "a1", dedupeKey: "CREW_SUPPLY:s_vn:ing_glv:2026-12-23", metadata: { kind: "crew-supply", name: "Gloves", level: "out", sources: [] } }])
+    db.alert.updateMany.mockResolvedValue({ count: 0 })
+    read.mockResolvedValue([{ index: 1, name: "Gloves", level: "out", quote: "no gloves" }])
+    await say("no gloves", "mark:5")
+    expect(db.alert.updateMany).toHaveBeenCalledTimes(1)
+    expect(db.alert.createMany).not.toHaveBeenCalled()
+  })
+  it("does not turn a tool into the food in its name", async () => {
+    db.countItem.findMany.mockResolvedValue([{ canonicalIngredientId: "ing_tom", canonicalIngredient: { name: "tomato 5x6" } }])
+    read.mockResolvedValue([{ index: null, name: "Tomato slicer", level: "missing", quote: "slicer is missing" }])
+    await say("slicer is missing")
+    expect(db.alert.createMany.mock.calls[0][0].data[0]).toMatchObject({ targetId: null, title: "Tomato slicer: missing at Van Nuys" })
   })
   it("never throws into the crew's request", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})

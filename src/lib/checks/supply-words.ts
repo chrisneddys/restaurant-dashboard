@@ -1,5 +1,3 @@
-import { plainName } from "@/lib/counter/plain-names"
-
 /**
  * What crew said a store is out of, low on or can't find, as an `Alert` row
  * (owner's ask, 2026-12-24). One open alert per store and thing.
@@ -32,8 +30,15 @@ export const supplyTitle = (name: string, level: SupplyLevel, store: string): st
 export const supplyCountSay = (n: number): string =>
   n === 1 ? "Crew say something is out, missing or running low" : `Crew say ${n} things are out, missing or running low`
 
-/** The name a thing off the inventory list is shown by and matched on. */
-export const otherName = (raw: string): string => plainName(raw.replace(/\s+/g, " ").trim().slice(0, 40))
+/**
+ * The name a thing off the inventory list is shown by and matched on. Not
+ * `plainName`: its rules read invoice lines, and would call a tomato slicer
+ * "Tomatoes".
+ */
+export const otherName = (raw: string): string => {
+  const t = raw.replace(/\s+/g, " ").trim().slice(0, 40)
+  return t ? t[0].toUpperCase() + t.slice(1) : t
+}
 
 export const otherKey = (name: string): string =>
   name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
