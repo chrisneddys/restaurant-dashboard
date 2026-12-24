@@ -1,6 +1,7 @@
 import type { PnlPlain, PlainWeek } from "@/lib/counter/pnl-plain"
 import { money, pct, plural } from "@/lib/counter/format"
 import { alertGroupWords, countByTarget } from "@/lib/counter/alert-groups"
+import { isSupplyAlert, SUPPLIES_HREF, supplyCountSay } from "@/lib/checks/supply-words"
 import { timeRecordsGroup, type TimeRecordsNeed } from "@/lib/counter/time-records"
 
 /**
@@ -89,6 +90,8 @@ export interface OverviewPlain {
 export interface OverviewAlert {
   target: string
   storeId: string
+  source?: string
+  title?: string
 }
 
 export interface OverviewPlainInput {
@@ -106,6 +109,9 @@ export interface OverviewPlainInput {
    */
   timeRecords?: TimeRecordsNeed | null
 }
+
+/** Things crew need that Overview names before "and N more". */
+const SUPPLIES_NAMED = 3
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
 const inWords = (n: number) => WORDS[n] ?? String(n)
@@ -240,7 +246,20 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
       action: { label: "Open alerts", href: "/dashboard/alerts" },
     })
   } else if (input.alerts.rows.length > 0) {
-    const groups = countByTarget(input.alerts.rows)
+    // What crew are out of is named, first: someone has to buy it today.
+    const supplies = input.alerts.rows.filter(isSupplyAlert)
+    if (supplies.length > 0) {
+      const names = supplies.flatMap((a) => (a.title ? [a.title] : []))
+      const more = names.length - SUPPLIES_NAMED
+      needs.unshift({
+        key: "crew-supplies",
+        tone: "warn",
+        what: supplyCountSay(supplies.length),
+        why: `${names.slice(0, SUPPLIES_NAMED).join(". ")}.${more > 0 ? ` And ${more} more.` : ""}`,
+        action: { label: "See what's needed", href: SUPPLIES_HREF },
+      })
+    }
+    const groups = countByTarget(input.alerts.rows.filter((a) => !isSupplyAlert(a)))
     const partial = input.alerts.open > input.alerts.rows.length
     groups.forEach(([target, n]) => {
       const g = alertGroupWords(target)

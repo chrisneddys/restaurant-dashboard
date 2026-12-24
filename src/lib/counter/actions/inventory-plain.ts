@@ -7,6 +7,8 @@ import {
   loadItemDetail, loadLatestBoard, loadPastWeeks, loadSheet,
   type ItemDetail, type PastWeek, type Sheet,
 } from "@/lib/counter/adapters/inventory-plain"
+import { loadCrewSupplies } from "@/lib/counter/adapters/crew-supplies"
+import type { SupplyRow } from "@/lib/checks/supply-words"
 import type { OrderBoard } from "@/lib/counter/inventory-home"
 
 /**
@@ -63,15 +65,16 @@ export async function openSheet(input: { storeId: string; countId: string }): Pr
   return run(input.storeId, (accountId) => loadSheet(accountId, input.storeId, input.countId))
 }
 
-/** To order: the store's draft, and the items left off it because they look over-ordered. */
-export async function openOrder(input: { storeId: string }): Promise<Loaded<{ board: OrderBoard; overIds: string[]; overNames: string[] }>> {
+/** To order: the store's draft, the items left off it because they look over-ordered, and what crew wrote they need. */
+export async function openOrder(input: { storeId: string }): Promise<Loaded<{ board: OrderBoard; overIds: string[]; overNames: string[]; supplies: SupplyRow[] }>> {
   return run(input.storeId, async (accountId) => {
-    const [board, latest] = await Promise.all([
+    const [board, latest, supplies] = await Promise.all([
       saved(`order:${input.storeId}`, accountId, () => loadStoreOrderBoard(accountId, input.storeId)),
       saved("plain-latest", accountId, () => loadLatestBoard(accountId)),
+      loadCrewSupplies(accountId, input.storeId),
     ])
     if (!board) return null
     const over = latest?.stores.find((s) => s.store.id === input.storeId)?.week?.rows.filter((r) => r.figs.tag === "over") ?? []
-    return { board, overIds: over.map((r) => r.id), overNames: over.map((r) => r.name) }
+    return { board, overIds: over.map((r) => r.id), overNames: over.map((r) => r.name), supplies }
   })
 }

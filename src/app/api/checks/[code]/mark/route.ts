@@ -10,6 +10,7 @@ import { newMessageId } from "@/lib/checks/message-types"
 import { saveCheckMessage } from "@/lib/checks/messages"
 import { logger } from "@/lib/logger"
 import { looksLikeImage, MAX_PHOTO_BYTES, MAX_THUMB_BYTES } from "@/lib/checks/photo"
+import { noteSupplyFromCrew } from "@/lib/checks/supply-note"
 import { readStepMarkId, stepMarkId, tickSteps } from "@/lib/checks/help"
 
 /**
@@ -131,7 +132,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
-  await prisma.checkMark.create({
+  const mark = await prisma.checkMark.create({
     data: {
       storeId: store.id,
       kind: active.kind,
@@ -149,6 +150,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       photoType: photo?.type ?? null,
       photoSize: photo?.size ?? null,
     },
+    select: { id: true },
   })
   // "Done, but something is wrong" is something said to the owner, so it goes
   // into the check's conversation too, on its task. Practice says nothing.
@@ -170,6 +172,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
   await bumpChecksGen()
+  // "We're out of gloves" in a note goes on the dashboard. Never from practice, and after the response: crew never wait on it.
+  if (note && !active.practice) {
+    after(() => noteSupplyFromCrew({ store, crewName: crew.name, text: note, task: item.en, kind: active.kind, day: active.day, sourceId: `mark:${mark.id}` }))
+  }
 
   // The form after this tick, with its version, so this phone's next refresh
   // finds nothing new. Setup already ran in the load above.
