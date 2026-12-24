@@ -40,7 +40,7 @@ function line(id: string, name: string, sku: string | null = null): MatcherLine 
 }
 
 function group(key: string, name: string, extra: Partial<LineGroup> = {}): LineGroup {
-  return { key, vendor: "KEVIDKO", sku: null, name, lines: [line(`l-${key}`, name)], spend: 50, ladderKeys: [`kevidko::name::${name.toLowerCase()}`], ...extra }
+  return { key, vendor: "KEVIDKO", sku: null, name, spellings: [name], lines: [line(`l-${key}`, name)], spend: 50, ladderKeys: [`kevidko::name::${name.toLowerCase()}`], ...extra }
 }
 
 function candidate(g: LineGroup, over: Partial<Candidate>): Candidate {
@@ -49,6 +49,9 @@ function candidate(g: LineGroup, over: Partial<Candidate>): Candidate {
     itemId: "item-1",
     score: 0.7,
     suggested: false,
+    words: 0.7,
+    sizeAgrees: false,
+    safeLineIds: [],
     status: "link",
     price: null,
     diff: null,
@@ -107,6 +110,23 @@ describe("runMatcherAgent", () => {
     expect(persisted().every((x) => x.layer === "auto-matcher" && x.canonicalIngredientId === "item-1")).toBe(true)
     expect(r.linkedProducts).toBe(2)
     expect(r.leftForYou).toBe(2)
+  })
+
+  it("links only the lines read right in a held group, and still leaves the rest for a person", async () => {
+    const lines = [line("ok-1", "Syrup Sprite", "409"), line("misread", "Syrup Sprite", "409"), line("ok-2", "Syrup Sprite", "409")]
+    const g = group("a", "Syrup Sprite", { sku: "409", lines })
+    inputs([candidate(g, { suggested: true, status: "held", safeLineIds: ["ok-1", "ok-2"] })], [])
+    const r = await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(persisted().flatMap((x) => x.group.lineItemIds)).toEqual(["ok-1", "ok-2"])
+    expect(r).toMatchObject({ linkedLines: 2, leftForYou: 1 })
+    // The code is not learned: that would link the misread bill unchecked next time.
+    expect(persisted().every((x) => x.learn === false)).toBe(true)
+  })
+
+  it("takes the same stated size as the second signal", async () => {
+    inputs([candidate(group("a", "6X6X3 SUGARCANE CONTAINER"), { score: 0.7, sizeAgrees: true })], [])
+    await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(persisted()).toHaveLength(1)
   })
 
   it("makes one new item for a product like nothing on the shelf, never for fees, numbers or near misses", async () => {

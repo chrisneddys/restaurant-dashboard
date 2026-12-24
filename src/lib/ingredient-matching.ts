@@ -106,7 +106,10 @@ export async function matchNewLineItems(
         const known = nameIndex.get(productNameKey(li.productName))
         // A different invoice unit (CS vs LB) would cost the line on another
         // basis than the ingredient's history; that one is for a person.
-        if (known && (!li.unit || known.units.size === 0 || known.units.has(li.unit.toUpperCase()))) {
+        const otherCode = known && li.sku && [...known.skus].some((s) => s !== li.sku && skuIndex.has(`${vendor}::${s}`))
+        // Nor when this vendor bills the same words under another code: KEVIDKO
+        // prints one name on its 6x6, 9x6 and 9x9 boxes.
+        if (known && !otherCode && (!li.unit || known.units.size === 0 || known.units.has(li.unit.toUpperCase()))) {
           canonicalId = known.canonicalId
           source = "name"
         }
@@ -180,12 +183,12 @@ export function productNameKey(name: string): string {
 async function loadUniqueProductNames(
   accountId: string,
   productNames: string[]
-): Promise<Map<string, { canonicalId: string; units: Set<string> }>> {
-  const out = new Map<string, { canonicalId: string; units: Set<string> }>()
+): Promise<Map<string, { canonicalId: string; units: Set<string>; skus: Set<string> }>> {
+  const out = new Map<string, { canonicalId: string; units: Set<string>; skus: Set<string> }>()
   const names = [...new Set(productNames.map((n) => n.trim()).filter(Boolean))]
   if (names.length === 0) return out
   const rows = await prisma.invoiceLineItem.groupBy({
-    by: ["productName", "canonicalIngredientId", "unit"],
+    by: ["productName", "canonicalIngredientId", "unit", "sku"],
     where: {
       canonicalIngredientId: { not: null },
       matchSource: { in: ["sku", "manual"] },
@@ -193,19 +196,20 @@ async function loadUniqueProductNames(
       invoice: { accountId },
     },
   })
-  const owners = new Map<string, { canonicals: Set<string>; units: Set<string> }>()
+  const owners = new Map<string, { canonicals: Set<string>; units: Set<string>; skus: Set<string> }>()
   for (const r of rows) {
     if (!r.canonicalIngredientId) continue
     const key = productNameKey(r.productName)
     if (!key) continue
-    const entry = owners.get(key) ?? { canonicals: new Set<string>(), units: new Set<string>() }
+    const entry = owners.get(key) ?? { canonicals: new Set<string>(), units: new Set<string>(), skus: new Set<string>() }
     entry.canonicals.add(r.canonicalIngredientId)
     if (r.unit) entry.units.add(r.unit.toUpperCase())
+    if (r.sku) entry.skus.add(r.sku)
     owners.set(key, entry)
   }
   for (const [key, entry] of owners) {
     if (entry.canonicals.size === 1) {
-      out.set(key, { canonicalId: [...entry.canonicals][0], units: entry.units })
+      out.set(key, { canonicalId: [...entry.canonicals][0], units: entry.units, skus: entry.skus })
     }
   }
   return out
