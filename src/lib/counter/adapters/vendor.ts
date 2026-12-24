@@ -1,3 +1,4 @@
+import { deliveryCadence } from "@/lib/counter/delivery-cadence"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import {
@@ -191,6 +192,7 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
     },
     select: {
       id: true,
+      storeId: true,
       invoiceNumber: true,
       vendorName: true,
       invoiceDate: true,
@@ -258,21 +260,7 @@ async function loadVendor(input: VendorInput): Promise<Loaded | null> {
     buckets.set(w, (buckets.get(w) ?? 0) + i.totalAmount)
   }
 
-  const dates = mine
-    .map((i) => i.invoiceDate)
-    .filter((d): d is Date => d !== null)
-    .sort((a, b) => a.getTime() - b.getTime())
-  const gaps: number[] = []
-  for (let i = 1; i < dates.length; i++) {
-    gaps.push((dates[i].getTime() - dates[i - 1].getTime()) / 86_400_000)
-  }
-  gaps.sort((a, b) => a - b)
-  const cadence =
-    gaps.length === 0
-      ? null
-      : gaps.length % 2 === 0
-        ? (gaps[gaps.length / 2 - 1] + gaps[gaps.length / 2]) / 2
-        : gaps[Math.floor(gaps.length / 2)]
+  const cadence = deliveryCadence(mine.map((i) => ({ storeId: i.storeId, date: i.invoiceDate })))
 
   // The basket: every canonical this vendor bills for, and the newest line
   // each vendor's spelling billed for it, with the pack that turns its price
