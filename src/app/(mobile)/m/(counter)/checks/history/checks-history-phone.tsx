@@ -6,7 +6,8 @@ import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { CellView, HistoryData, HistorySections } from "@/lib/counter/adapters/checks"
 import { CheckDetail, PhoneView } from "@/app/dashboard/(counter)/checks/checks-plain-ui"
-import { ChecksHead, Glyph } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-head"
+import { Glyph } from "@/app/dashboard/(counter)/checks/checks-ui"
 import { useUrlFlag } from "@/components/counter/keep/use-url-param"
 import { Answer } from "@/components/counter/ui"
 

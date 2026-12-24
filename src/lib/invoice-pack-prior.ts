@@ -92,6 +92,58 @@ function isNameLeakProneShape(row: PriorShapeRow): boolean {
   )
 }
 
+/**
+ * Undo a pack and a size run together. Sysco prints "12  60 CT" in two narrow
+ * columns, and most reads of cups 7064586 came back as 1 × 1260 instead of
+ * 12 × 60; lids 7473477 as 1 × 1285 instead of 12 × 85. There the misread is
+ * the majority, so a plain vote would "correct" the good bills to it.
+ *
+ * Only when the same code was also read split, digit for digit, on two bills
+ * or on one the owner approved, and never against a bill the owner approved as
+ * one number: a single stray 2 × 50 must not turn nine good 1 × 250s into 100.
+ */
+function splitRunTogether(rows: PriorShapeRow[]): PriorShapeRow[] {
+  const keyOf = (r: PriorShapeRow, digits: string) => `${r.unit?.trim().toUpperCase() ?? ""}|${uomClass(r.unitSizeUom)}|${digits}`
+  const splits = new Map<string, { packSize: number; unitSize: number; bills: number }>()
+  const whole = new Set<string>()
+  for (const row of rows) {
+    const { packSize, unitSize, approved } = row
+    if (packSize == null || unitSize == null) continue
+    if (packSize > 1 && unitSize > 1) {
+      const key = keyOf(row, `${packSize}${unitSize}`)
+      const seen = splits.get(key)
+      const bills = approved ? SPLIT_MIN_BILLS : 1
+      if (!seen) splits.set(key, { packSize, unitSize, bills })
+      else if (seen.packSize === packSize) seen.bills += bills
+    } else if (packSize === 1 && approved) whole.add(keyOf(row, String(unitSize)))
+  }
+  if (splits.size === 0) return rows
+  return rows.map((row) => {
+    if (row.packSize !== 1) return row
+    const key = keyOf(row, String(row.unitSize))
+    const split = splits.get(key)
+    if (!split || split.bills < SPLIT_MIN_BILLS || whole.has(key)) return row
+    return { ...row, packSize: split.packSize, unitSize: split.unitSize }
+  })
+}
+
+/** Bills that must state the split before it overrules the run-together number. */
+const SPLIT_MIN_BILLS = 2
+
+/** Same order unit, same kind of size, same amount in the case. */
+export function samePackShape(
+  row: Pick<PriorShapeRow, "unit" | "packSize" | "unitSize" | "unitSizeUom">,
+  pack: Pick<PackShapePrior, "unit" | "packSize" | "unitSize" | "unitSizeUom">,
+): boolean {
+  if (row.packSize == null || row.unitSize == null) return false
+  const total = (p: number, u: number) => Math.round(p * u * 1e6) / 1e6
+  return (
+    (row.unit?.trim().toUpperCase() ?? "") === pack.unit &&
+    uomClass(row.unitSizeUom) === uomClass(pack.unitSizeUom) &&
+    total(row.packSize, row.unitSize) === total(pack.packSize, pack.unitSize)
+  )
+}
+
 interface ShapeVote {
   count: number
   /** Exact (packSize, unitSize, rawUom) representations seen in this group. */
@@ -115,7 +167,7 @@ export function derivePackShapePrior(rows: PriorShapeRow[]): PackShapePrior | nu
   const votes = new Map<string, ShapeVote>()
   let eligible = 0
 
-  for (const row of rows) {
+  for (const row of splitRunTogether(rows)) {
     const unit = row.unit?.trim().toUpperCase() ?? ""
     const packSize = row.packSize
     const unitSize = row.unitSize

@@ -7,11 +7,11 @@ import {
   DrawerContent,
   DrawerTitle,
 } from "@ui-sdk/react/drawer"
+import { Icon } from "./crew-bits"
 import HowPhotos from "./how-photos"
 
 /** The crew strings this sheet needs; the page's EN/ES table fits it as is. */
 export type HowText = {
-  howTitle: string
   howFor: (task: string) => string
   refPhoto: string
   photoOf: (k: number, n: number) => string
@@ -57,11 +57,10 @@ export default function HowSheet({
 }) {
   return (
     <Drawer open={open} onOpenChange={(next) => onOpenChange(next)}>
-      <DrawerBackdrop className="ckb__howdim" />
-      <DrawerContent className="ckb__howsheet" aria-label={t.howFor(title)}>
-        <div className="ckb__grip" aria-hidden />
-        <div className="ckb__howbody">
-          <span className="ck-mono">{t.howTitle}</span>
+      <DrawerBackdrop className="crw__dim" />
+      <DrawerContent className="crw__sheet" aria-label={t.howFor(title)}>
+        <div className="crw__grip" aria-hidden />
+        <div className="crw__sheetbody">
           <DrawerTitle>{title}</DrawerTitle>
           {photos.length > 0 && (
             <HowPhotos
@@ -74,30 +73,20 @@ export default function HowSheet({
             />
           )}
           {steps.length > 0 && (
-            <ol className={`ckb__steps${steps.length === 1 ? " one" : ""}`}>
+            <ol className={`crw__howto${steps.length === 1 ? " one" : ""}`}>
               {steps.map((s, k) => (
                 <li key={k}>{s}</li>
               ))}
             </ol>
           )}
         </div>
-        <div className="ckb__howacts">
+        <div className="crw__sheetacts">
           {!done && (
-            <button type="button" className="ckc__btn" onClick={onAct}>
-              {photoTask ? (
-                <>
-                  <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                    <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
-                    <circle cx="12" cy="13" r="4" />
-                  </svg>{" "}
-                  {t.takePhoto}
-                </>
-              ) : (
-                t.howTick
-              )}
+            <button type="button" className="crw__btn" onClick={onAct}>
+              <Icon name={photoTask ? "camera" : "tick"} /> {photoTask ? t.takePhoto : t.howTick}
             </button>
           )}
-          <DrawerClose className="ckc__btn ckc__btn--ghost">{t.close}</DrawerClose>
+          <DrawerClose className="crw__btn q">{t.close}</DrawerClose>
         </div>
       </DrawerContent>
     </Drawer>

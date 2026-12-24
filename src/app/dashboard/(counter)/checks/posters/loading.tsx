@@ -1,7 +1,7 @@
 "use client"
 
 import { Section } from "@/components/counter"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 import { loading } from "@/lib/counter/section-data"
 
 /** Mirrors the top of the real page: same sections, order and bare flags. */

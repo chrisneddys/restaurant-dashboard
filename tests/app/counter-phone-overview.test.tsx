@@ -105,6 +105,7 @@ function renderPhone(params = "") {
       <CounterPhoneOverviewClient
         params={params}
         stores={STORES}
+        crew={{ count: 0, at: 1, latest: null }}
         today={new Date(2026, 7, 25)}
         sections={sections}
       />

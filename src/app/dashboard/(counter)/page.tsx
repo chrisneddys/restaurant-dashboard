@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { readCounterParams } from "@/lib/counter/url-state"
 import { getOverviewSectionPromises, getOverviewStores } from "@/lib/counter/adapters/overview"
+import { getCrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { getShellStatus } from "@/lib/counter/adapters/shell-status"
 import { CounterOverviewClient } from "./counter-overview-client"
 import { counterToday } from "@/lib/counter/today"
@@ -94,15 +95,18 @@ export default async function DashboardPage({
    * stores were trading, which is the one of the three the design does not
    * lead with.
    */
-  const [stores, status] = await Promise.all([
+  const [stores, status, crew] = await Promise.all([
     getOverviewStores(),
     getShellStatus({ accountId: session.user.accountId }),
+    // The layout's own read again (one cache key), with the newest message.
+    getCrewWrote({ accountId: session.user.accountId, userId: session.user.id }),
   ])
 
   return (
     <CounterOverviewClient
       params={params.toString()}
       stores={stores}
+      crew={crew}
       today={today}
       sections={sections}
       // Serialisable across the RSC boundary: a state, an ISO string and a

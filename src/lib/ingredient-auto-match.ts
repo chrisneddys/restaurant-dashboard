@@ -27,6 +27,7 @@
 // actually needs.
 
 import { prisma } from "@/lib/prisma"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { AUTO_CREATE_ENABLED } from "@/lib/ingredient-match-scoring"
 import { groupUnmatchedLines, type ResolvedGroup } from "@/lib/ingredient-auto-match-core"
 import { runLadder } from "@/lib/ingredient-auto-match-ladder"
@@ -98,6 +99,24 @@ export async function autoResolveUnmatchedLines(
   const groups = groupUnmatchedLines(invoices)
   result.scanned = groups.reduce((n, g) => n + g.lineItemIds.length, 0)
   if (groups.length === 0) return result
+
+  // A vendor code is one product however a bill words it, so a pick has to
+  // agree with every wording that code has been billed under, not just this one.
+  const skus = [...new Set(groups.flatMap((g) => (g.sku?.trim() ? [g.sku] : [])))]
+  if (skus.length > 0) {
+    const billed = await prisma.invoiceLineItem.findMany({
+      where: { sku: { in: skus }, invoice: { accountId } },
+      distinct: ["sku", "productName"],
+      select: { sku: true, productName: true, invoice: { select: { vendorName: true } } },
+    })
+    for (const g of groups) {
+      if (!g.sku?.trim()) continue
+      const vendorKey = vendorMatchKey(g.vendorName)
+      g.otherNames = billed
+        .filter((b) => b.sku === g.sku && b.productName !== g.productName && vendorMatchKey(b.invoice.vendorName) === vendorKey)
+        .map((b) => b.productName)
+    }
+  }
 
   const ladder = await runLadder({ accountId, ownerId, groups })
   result.llmCalls = ladder.llmCalls

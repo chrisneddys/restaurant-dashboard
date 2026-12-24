@@ -8,6 +8,7 @@ import {
   resolveLlmDraft,
   resolveExactMatch,
   resolveAutoMatchMode,
+  groupUnmatchedLines,
 } from "@/lib/ingredient-auto-match-core"
 import type { MatchCandidate } from "@/lib/ingredient-match-scoring"
 import type { AdjudicatorDraft } from "@/lib/ingredient-match-llm"
@@ -149,5 +150,13 @@ describe("resolveAutoMatchMode", () => {
     for (const raw of ["true", "1", "yes", "enabled", "live", "of", "shadowed"]) {
       expect(resolveAutoMatchMode(raw)).toBe("off")
     }
+  })
+})
+
+describe("groupUnmatchedLines · vendor codes", () => {
+  it("keeps two codes billed under the same words apart, so each is learned as itself", () => {
+    const li = (id: string, sku: string) => ({ id, sku, productName: "WHITE SUGARCANE FIBER HINGED CONTAINER", unit: "CS" })
+    const groups = groupUnmatchedLines([{ vendorName: "KEVIDKO", storeId: "s", lineItems: [li("a", "03555"), li("b", "03557"), li("c", "03555")] }])
+    expect(groups.map((g) => [g.sku, g.lineItemIds])).toEqual([["03555", ["a", "c"]], ["03557", ["b"]]])
   })
 })

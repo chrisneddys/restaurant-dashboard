@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { hasOwnerAccess } from "@/lib/auth"
@@ -23,6 +24,8 @@ import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
+import { newMessageId } from "@/lib/checks/message-types"
+import { nextCheckDay, saveCheckMessage } from "@/lib/checks/messages"
 import { isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
 import { planChecklistWrites, TEMPLATE_HOURS_SELECT } from "@/lib/checks/checklist-diff"
 
@@ -759,6 +762,34 @@ function flaggedIn(content: SubmissionContent): number {
   return content.sections.reduce((n, s) => n + s.items.filter((i) => i.done && i.flag).length, 0)
 }
 
+/** A photo sent back is a comment on that task, so it is in the check's conversation as well. */
+async function sayRedo(r: {
+  mark: { storeId: string; kind: string; itemId: string; itemText: string }
+  accountId: string
+  userId: string
+  name: string
+  note: string
+  now: Date
+}) {
+  try {
+    const store = { id: r.mark.storeId, accountId: r.accountId }
+    const kind = KIND.parse(r.mark.kind)
+    const said = await saveCheckMessage({
+      id: newMessageId(),
+      store,
+      kind,
+      day: await nextCheckDay(store, kind, r.now),
+      from: { owner: true, userId: r.userId, name: r.name },
+      text: r.note ? `Please take this photo again. ${r.note}` : "Please take this photo again.",
+      item: { id: r.mark.itemId, en: r.mark.itemText, es: null },
+    })
+    after(said.translate)
+  } catch (err) {
+    // The photo is already sent back; only the copy in the conversation is not.
+    console.error("[checks.action] redo not added to the conversation", err)
+  }
+}
+
 export async function reviewCheckPhoto(raw: z.input<typeof ReviewInput>): Promise<ActionResult> {
   try {
     const input = ReviewInput.parse(raw)
@@ -843,6 +874,7 @@ export async function reviewCheckPhoto(raw: z.input<typeof ReviewInput>): Promis
       }
       return sub
     })
+    await sayRedo({ mark, accountId: session.user.accountId, userId: session.user.id, name: who, note: input.note?.trim() ?? "", now })
     await revalidateChecks()
     return { ok: true, message: sub ? "Sent back. The task now counts as missed." : "Sent back. Crew see it open again with your note." }
   } catch (err) {

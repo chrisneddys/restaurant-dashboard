@@ -45,6 +45,7 @@ import {
   type MatchCandidate,
 } from "@/lib/ingredient-match-scoring"
 import {
+  groupId,
   suppressionKey,
   resolveLlmDraft,
   resolveExactMatch,
@@ -56,6 +57,11 @@ import {
 import { namesConflict } from "@/lib/product-name-conflict"
 
 const VECTOR_CANDIDATE_LIMIT = 10
+
+/** The names disagree, under any wording this vendor code has been billed. */
+function groupConflicts(g: LineGroup, itemName: string): boolean {
+  return [g.productName, ...(g.otherNames ?? [])].some((n) => namesConflict(n, itemName))
+}
 
 type LadderResult = {
   resolved: ResolvedGroup[]
@@ -158,7 +164,7 @@ export async function runLadder(input: {
   const noteSuggestion = (g: LineGroup, candidates: MatchCandidate[]) => {
     const top = [...candidates].sort((a, b) => b.score - a.score)[0]
     if (!top) return
-    suggestionByGroup.set(g.groupKey, {
+    suggestionByGroup.set(groupId(g), {
       group: g,
       canonicalIngredientId: top.canonicalIngredientId,
       layer: "suggest-vector",
@@ -221,7 +227,7 @@ export async function runLadder(input: {
           // score alone, however close the vectors are. It falls through to
           // the adjudicator, minus every contradicting candidate.
           const conflicted =
-            classification.kind === "auto" && namesConflict(g.productName, classification.candidate.name)
+            classification.kind === "auto" && groupConflicts(g, classification.candidate.name)
           if (classification.kind === "auto" && !conflicted) {
             resolved.push({
               group: g,
@@ -240,7 +246,7 @@ export async function runLadder(input: {
           // Declined. Whatever happens at L3, there is a best candidate worth
           // putting in front of the human — recorded now so the note survives
           // even if the adjudicator abstains or errors.
-          const plausible = candidates.filter((c) => !namesConflict(g.productName, c.name))
+          const plausible = candidates.filter((c) => !groupConflicts(g, c.name))
           noteSuggestion(g, plausible)
 
           // A group the automation has already been told "no" about (on any
@@ -269,7 +275,7 @@ export async function runLadder(input: {
   let llmCalls = 0
   if (llmQueue.length > 0) {
     const cases: AdjudicatorCase[] = llmQueue.map(({ group, shortlist }) => ({
-      caseId: group.groupKey,
+      caseId: groupId(group),
       productName: group.productName,
       vendorName: group.vendorName,
       unit: group.unit,
@@ -286,7 +292,7 @@ export async function runLadder(input: {
     for (const { group, shortlist } of llmQueue) {
       const accepted = resolveLlmDraft({
         shortlist,
-        draft: draftByCase.get(group.groupKey),
+        draft: draftByCase.get(groupId(group)),
         llmAccept: THRESHOLDS.LLM_ACCEPT,
       })
       if (!accepted) {
@@ -295,12 +301,12 @@ export async function runLadder(input: {
         // best note this group has. Upgrade the vector suggestion in place.
         // A hallucinated name is NOT allowed to become a suggestion — the
         // same shortlist-membership rule as the acceptance gate.
-        const draft = draftByCase.get(group.groupKey)
+        const draft = draftByCase.get(groupId(group))
         const named = draft?.matchName
           ? shortlist.find((c) => c.name === draft.matchName)
           : undefined
         if (named) {
-          suggestionByGroup.set(group.groupKey, {
+          suggestionByGroup.set(groupId(group), {
             group,
             canonicalIngredientId: named.canonicalIngredientId,
             layer: "suggest-llm",
@@ -314,9 +320,9 @@ export async function runLadder(input: {
       }
 
       // Accepted — it is a link now, not a suggestion.
-      suggestionByGroup.delete(group.groupKey)
+      suggestionByGroup.delete(groupId(group))
 
-      const draft = draftByCase.get(group.groupKey)!
+      const draft = draftByCase.get(groupId(group))!
       const shortlistTop = shortlist.length > 0 ? Math.max(...shortlist.map((c) => c.score)) : null
       resolved.push({
         group,

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, type MouseEvent } from "react"
+import { Suspense, use, useEffect, type MouseEvent } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { IntentLink } from "./intent-link"
 import { CneMark } from "../brand/cne-mark"
@@ -11,6 +11,7 @@ import {
   PHONE_TABS,
   type PhoneTab,
 } from "@/lib/counter/phone-tabs"
+import { useUnreadChats, type UnreadCount } from "@/lib/counter/unread-chats"
 import { scopeQuery } from "@/lib/counter/url-state"
 import { ASK_PHONE_ROUTE, askAddress, askHref } from "@/lib/counter/ask-context"
 
@@ -64,7 +65,12 @@ import { ASK_PHONE_ROUTE, askAddress, askHref } from "@/lib/counter/ask-context"
 /** `sessionStorage` key for the page Ask was opened from. */
 export const ASK_FROM_KEY = "ct.ask.from"
 
-export function MTabs() {
+/**
+ * `unread` is the crew messages not opened yet, counted on More, where Store
+ * checks is. The phone layout hands over a promise it did not wait for, so the
+ * bar is on screen first and the count drops in.
+ */
+export function MTabs({ unread }: { unread?: UnreadCount | Promise<UnreadCount> }) {
   const pathname = usePathname() ?? "/m"
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -121,7 +127,7 @@ export function MTabs() {
       <nav className="mtabs" aria-label="Primary" data-ask={asking ? "" : undefined}>
         <div className="mtabs__tabs" inert={asking}>
           {PHONE_TABS.map((tab) => (
-            <MTab key={tab.id} tab={tab} on={tab.id === active} href={withScope(tab.href)} />
+            <MTab key={tab.id} tab={tab} on={tab.id === active} href={withScope(tab.href)} unread={tab.id === "more" ? unread : undefined} />
           ))}
         </div>
         <IntentLink
@@ -146,7 +152,16 @@ export function MTabs() {
   )
 }
 
-function MTab({ tab, on, href }: { tab: PhoneTab; on: boolean; href: string }) {
+function UnreadOnTab({ unread }: { unread: UnreadCount | Promise<UnreadCount> }) {
+  const n = useUnreadChats("then" in unread ? use(unread) : unread)
+  return n > 0 ? (
+    <span className="ct-count mtab__count" aria-label={`${n} new from crew`}>
+      {n}
+    </span>
+  ) : null
+}
+
+function MTab({ tab, on, href, unread }: { tab: PhoneTab; on: boolean; href: string; unread?: UnreadCount | Promise<UnreadCount> }) {
   // `aria-current` is the only active marker: the ink label in
   // `counter-components.css` keys on it, so what a reader sees and what a
   // screen reader hears come from the same attribute.
@@ -154,6 +169,11 @@ function MTab({ tab, on, href }: { tab: PhoneTab; on: boolean; href: string }) {
     <IntentLink className="mtab" warm={!on} href={href} aria-current={on ? "page" : undefined}>
       <TabIcon icon={tab.icon} />
       <span>{tab.label}</span>
+      {unread && (
+        <Suspense fallback={null}>
+          <UnreadOnTab unread={unread} />
+        </Suspense>
+      )}
     </IntentLink>
   )
 }

@@ -7,51 +7,17 @@ import { checkTaskHref } from "@/lib/counter/links"
 import { ModalDialog } from "@/components/counter/modal-dialog"
 import { reviewCheckPhoto, reviewCheckPhotos } from "@/lib/counter/actions/checks"
 import type { CellView } from "@/lib/counter/adapters/checks"
-import { actMarks, Answer, BigNumber, useAct, type Vs } from "@/components/counter/ui"
+import { actMarks, useAct } from "@/components/counter/ui"
 import { Glyph, Lightbox, markPhotoSrc, OutcomeLine, photoSrc, type Outcome } from "./checks-ui"
 
 /**
  * The parts of Store checks "made plain", shared by the desk and the phone so
- * the two say the same thing in the same words: the sentence and big figure
- * a page opens with, when the ticks happened, the record task by task, and
+ * the two say the same thing in the same words: when the ticks happened, the record task by task, and
  * each photo with the owner's Looks good / Redo.
  */
 
-/**
- * One sentence, then the figure that answers it, then the change. Drawn with
- * the shared `Answer` and `BigNumber`, so it reads like P&L and Invoices.
- */
-export function PlainHead({
-  sentence,
-  figure,
-  figureLabel,
-  delta,
-  deltaLabel,
-}: {
-  sentence: string
-  figure: string | null
-  figureLabel: string
-  delta: number | null
-  deltaLabel: string
-}) {
-  const vs: Vs | undefined =
-    delta === null
-      ? undefined
-      : delta === 0
-        ? { change: "", tone: "flat", against: `Same as ${deltaLabel.replace(/^vs /, "")}` }
-        : { change: `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)} pts`, tone: delta > 0 ? "up" : "down", against: deltaLabel }
-  return (
-    <div className="ck-plain">
-      <Answer>{sentence}</Answer>
-      {/* No figure, no figure row: a lone "—" under a sentence that already
-          says nothing was due repeats it as a glyph (design review 2026-11-11). */}
-      {figure === null ? null : <BigNumber label={figureLabel} value={figure} vs={vs} />}
-    </div>
-  )
-}
-
 /** When the ticks happened against the due time and the grace after it. */
-function TickStrip({ cell }: { cell: CellView }) {
+export function TickStrip({ cell }: { cell: CellView }) {
   const t = cell.timeline
   if (!t) return null
   return (
@@ -74,7 +40,7 @@ function TickStrip({ cell }: { cell: CellView }) {
 }
 
 /** "9 tasks ticked 1:10–1:13 am by Jose M." */
-function BurstNote({ cell }: { cell: CellView }) {
+export function BurstNote({ cell }: { cell: CellView }) {
   if (!cell.burst) return null
   return (
     <div className="ck-burst" role="note">
@@ -138,7 +104,7 @@ function PhotosRemoved({ cell }: { cell: CellView }) {
 }
 
 /** Each task's photo, large enough to judge, with Looks good / Redo. */
-function PhotoReview({ cell, caption }: { cell: CellView; caption: string }) {
+export function PhotoReview({ cell, caption }: { cell: CellView; caption: string }) {
   const [open, setOpen] = useState<{ id: string; task: string } | null>(null)
   if (cell.markPhotos.length === 0) {
     if (!cell.photosRemoved) return null
@@ -228,6 +194,23 @@ function PhotoCard({ p, onOpen, onReviewed }: { p: CellView["markPhotos"][number
   )
 }
 
+/** Section photos from before per-task photos: only on a check with no log to carry them. */
+export function SectionPhotos({ cell, caption }: { cell: CellView; caption: string }) {
+  const [open, setOpen] = useState<CellView["photos"][number] | null>(null)
+  if (cell.log.length > 0 || cell.photos.length === 0) return null
+  return (
+    <div className="ck-big">
+      {cell.photos.map((p) => (
+        <button key={p.id} type="button" onClick={() => setOpen(p)} aria-label={`Open ${p.section} photo`}>
+          <img src={photoSrc(p.id, "thumb")} alt="" loading="lazy" />
+          <span className="ck-mono">{p.section}</span>
+        </button>
+      ))}
+      {open && <Lightbox photo={open} caption={caption} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
+
 const DAY_FMT: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }
 
 /**
@@ -253,7 +236,7 @@ export function CheckDetail({
   actions?: ReactNode
 }) {
   const href = useSurfaceHref()
-  const [open, setOpen] = useState<{ id: string; section: string; mark: boolean } | null>(null)
+  const [open, setOpen] = useState<{ id: string; section: string } | null>(null)
   const caption = `${store} · ${label} · ${cell.day}`
   const hasLog = cell.log.length > 0
   const hasRecord = cell.tasks.length > 0
@@ -290,7 +273,7 @@ export function CheckDetail({
               {l.by ? <span className="who"> · {l.by}</span> : null}
             </span>
             {l.photo ? (
-              <button type="button" style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in" }} onClick={() => setOpen({ id: l.id, section: l.text, mark: true })} aria-label={`Open ${l.text} photo`}>
+              <button type="button" style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in" }} onClick={() => setOpen({ id: l.id, section: l.text })} aria-label={`Open ${l.text} photo`}>
                 <img src={markPhotoSrc(l.id, "thumb")} alt="" loading="lazy" />
               </button>
             ) : l.photoGone ? (
@@ -305,17 +288,7 @@ export function CheckDetail({
       </div>
     </details>
   )
-  // Section photos from before per-task photos: only when there is no log to carry them.
-  const sectionPhotos = !hasLog && cell.photos.length > 0 && (
-    <div className="ck-big">
-      {cell.photos.map((p) => (
-        <button key={p.id} type="button" onClick={() => setOpen({ id: p.id, section: p.section, mark: false })} aria-label={`Open ${p.section} photo`}>
-          <img src={photoSrc(p.id, "thumb")} alt="" loading="lazy" />
-          <span className="ck-mono">{p.section}</span>
-        </button>
-      ))}
-    </div>
-  )
+  const sectionPhotos = !hasLog && cell.photos.length > 0 && <SectionPhotos cell={cell} caption={caption} />
   const flags = cell.flags.length > 0 && !hasLog && (
     <ul style={{ margin: 0, paddingLeft: 16, display: "grid", gap: 4 }}>
       {cell.flags.map((f) => (
@@ -329,7 +302,7 @@ export function CheckDetail({
   const lightbox = open && (
     <Lightbox
       photo={{ id: open.id, section: open.section }}
-      src={open.mark ? markPhotoSrc(open.id) : undefined}
+      src={markPhotoSrc(open.id)}
       caption={caption}
       onClose={() => setOpen(null)}
     />
@@ -537,7 +510,7 @@ function PhotoViewer({ cell, caption }: { cell: CellView; caption: string }) {
  * is one (a task sent back no longer counts), else from the ticks so far.
  * Someone with nothing standing, like an owner who sent a photo back, is left out.
  */
-function People({ cell }: { cell: CellView }) {
+export function People({ cell }: { cell: CellView }) {
   const counts = new Map<string, number>()
   if (cell.tasks.length > 0) {
     for (const s of cell.tasks) for (const i of s.items) if (i.done && i.by) counts.set(i.by, (counts.get(i.by) ?? 0) + 1)

@@ -45,6 +45,7 @@ import {
 } from "@/lib/counter/matcher"
 import { getMatcherSectionPromises } from "@/lib/counter/adapters/matcher"
 import { linkMatcherLines } from "@/lib/counter/actions/matcher"
+import { namesConflict } from "@/lib/product-name-conflict"
 import type { PricedReading } from "@/lib/counter/price-move"
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -186,6 +187,89 @@ describe("matcher · the 40% rule", () => {
     const v = classifyCandidate({ readings: [], usual: 3.4, unit: "lb" })
     expect(v).toMatchObject({ status: "question", price: null })
     expect(v.problem).toMatch(/a lb/)
+  })
+})
+
+describe("matcher · one vendor code, many bills", () => {
+  const item = (id: string, name: string, recipeUnit: string): MatcherItem => ({ id, name, category: null, recipeUnit })
+  const run = (items: MatcherItem[], linked: MatcherLine[], unlinked: MatcherLine[]) =>
+    proposeMatches({ items, linked, unlinked, suggestions: [], volumeSince: VOLUME_SINCE, conflict: namesConflict }).candidates
+
+  const boxes = [item("b66", "bagasse boxes 6x6", "case"), item("b96", "bagasse boxes 9x6", "case")]
+  const BOX = "WHITE SUGARCANE FIBER HINGED CONTAINER"
+  const box = (sku: string, date: string, packSize: number, unitSize: number, productName = BOX) =>
+    line({ vendor: "KEVIDKO", date, sku, productName, packSize, unitSize, unitSizeUom: "CT", extendedPrice: 64.17 })
+
+  it("reads the size off the one bill that prints it, for every bill of that code", () => {
+    const got = run(boxes, [], [
+      box("03555", "2026-12-01", 1, 500), box("03555", "2026-12-03", 5, 100), box("03555", "2026-12-08", 1, 500, `6x6x3" ${BOX}`),
+      box("03557", "2026-12-01", 2, 125), box("03557", "2026-12-03", 1, 250), box("03557", "2026-12-08", 2, 125, `9x6x3" ${BOX}`),
+    ])
+    expect(new Map(got.map((c) => [c.group.sku, [c.itemId, c.sizeAgrees, c.safeLineIds.length]]))).toEqual(
+      new Map([["03555", ["b66", true, 3]], ["03557", ["b96", true, 3]]]),
+    )
+  })
+
+  it("never adds another vendor's case to one that holds a different amount", () => {
+    const linked = ["2026-11-01", "2026-11-08", "2026-11-15"].map((d) => ({ ...box("03555", d, 1, 500), canonicalIngredientId: "b66" }))
+    const other = (sku: string, n: number) =>
+      line({ vendor: "IFS", date: "2026-12-01", sku, productName: "CONT BAGASSE PF 6X6X3 HNGD", packSize: 4, unitSize: n, unitSizeUom: "CT", extendedPrice: 68 })
+    const got = run(boxes, linked, [other("A", 125), other("B", 50)])
+    expect(got.map((c) => [c.group.sku, c.status, c.safeLineIds.length]).sort()).toEqual([["A", "question", 1], ["B", "question", 0]])
+  })
+
+  const syrup = [item("sprite", "syrup sprite", "gal")]
+  const bib = (date: string, packSize: number, canonicalIngredientId: string | null = null) =>
+    line({ vendor: "Sysco", date, sku: "409", productName: "SYRUP SPRITE BIB", packSize, unitSize: 1, unitSizeUom: "GAL", extendedPrice: 122.83, canonicalIngredientId })
+  const bought = ["2026-10-01", "2026-10-15", "2026-11-01"].map((d) =>
+    line({ vendor: "Coke", date: d, sku: "77", productName: "SYRUP SPRITE", packSize: 5, unitSize: 1, unitSizeUom: "GAL", extendedPrice: 125, canonicalIngredientId: "sprite" }))
+
+  it("holds the bill that was misread, not the ones beside it", () => {
+    const lines = [bib("2026-12-04", 5), bib("2026-12-10", 15), bib("2026-12-11", 5)]
+    const [c] = run(syrup, bought, lines)
+    expect(c.status).toBe("held")
+    expect(c.safeLineIds).toEqual([lines[0].id, lines[2].id])
+  })
+
+  it("keeps the misread bill held once the others are linked", () => {
+    const [c] = run(syrup, [...bought, bib("2026-12-04", 5, "sprite"), bib("2026-12-11", 5, "sprite")], [bib("2026-12-10", 15)])
+    expect(c.status).toBe("held")
+    expect(c.safeLineIds).toEqual([])
+  })
+
+  it("links none when the bills contradict each other and nothing says which is right", () => {
+    const at = (size: number, date: string, sku: string, price: number, to: string | null = null) =>
+      line({ vendor: "Sysco", date, sku, productName: "STRAW WRAPPED CLEAR", packSize: 1, unitSize: size, unitSizeUom: "CT", extendedPrice: price, canonicalIngredientId: to })
+    const usual = ["2026-10-01", "2026-10-15", "2026-11-01"].map((d) => at(1000, d, "old", 100, "s"))
+    const [c] = run([item("s", "straw wrapped clear", "each")], usual, [at(1000, "2026-12-01", "new", 75), at(600, "2026-12-02", "new", 75)])
+    expect(c.status).toBe("held")
+    expect(c.safeLineIds).toEqual([])
+  })
+
+  it("checks a case-counted item against how it was billed before, not just its name", () => {
+    const nines = [item("b99", "bagasse container hinged 9x9", "case")]
+    const nine = (vendor: string, date: string, productName: string, to: string | null = null, unitSizeUom = "CT") =>
+      line({ vendor, date, sku: vendor, productName, packSize: 2, unitSize: 100, unitSizeUom, extendedPrice: 40, canonicalIngredientId: to })
+    const own = ["2026-11-01", "2026-11-08", "2026-11-15"].map((d) => nine("KEVIDKO", d, "BAGASSE CONTAINER HINGED 9X9X3 1 COMP", "b99"))
+    const safe = (l: MatcherLine) => run(nines, own, [l])[0]?.safeLineIds.length
+    expect(safe(nine("IFS", "2026-12-01", "BAGASSE CONTAINER HINGED 9X9X3 1 COMP"))).toBe(1)
+    expect(safe(nine("IFS", "2026-12-01", "BAGASSE CONTAINER HINGED 9X9X3 3 COMP"))).toBe(0)
+    expect(safe(nine("IFS", "2026-12-01", "BAGASSE CONTAINER HINGED 9X9X3 1 COMP", null, "OZ"))).toBe(0)
+  })
+
+  it("links none when most bills were misread, even at a price that looks right", () => {
+    // 12 x 60 cups run together as 1,260: the wrong count lands inside the price limit.
+    const cups = [item("cup", "cup plas rpet clr 20 oz", "each")]
+    const cup = (vendor: string, sku: string, date: string, packSize: number, unitSize: number, price: number, to: string | null = null) =>
+      line({ vendor, date, sku, productName: "CUP PLAS RPET CLR 20 OZ", packSize, unitSize, unitSizeUom: "CT", extendedPrice: price, canonicalIngredientId: to })
+    const usual = ["2026-10-01", "2026-10-15", "2026-11-01"].map((d) => cup("IFS", "9", d, 10, 100, 79.5, "cup"))
+    const [c] = run(cups, usual, [
+      ...["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map((d) => cup("Sysco", "706", d, 1, 1260, 124.99)),
+      cup("Sysco", "706", "2026-12-05", 12, 60, 71.89),
+      cup("Sysco", "706", "2026-12-06", 12, 60, 71.89),
+    ])
+    expect(c.status).toBe("held")
+    expect(c.safeLineIds).toEqual([])
   })
 })
 
