@@ -18,6 +18,9 @@ export type CrewSpot = {
   canCount: boolean
   offReason: string | null
   emailedAt: string | null
+  /** What this store holds for them; two stores can hold different ones. */
+  phone: string
+  email: string
   /** The store's check link, "" until it has one. */
   link: string
 }

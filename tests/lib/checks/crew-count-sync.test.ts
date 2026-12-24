@@ -62,6 +62,38 @@ describe("the crew phone's outbox", () => {
     expect(p.state.saved.fries).toEqual([5, 0])
   })
 
+  it("keeps trying Send while the server has trouble, waiting longer each time", async () => {
+    const { p, sync } = phone()
+    sync.put("fries", [2, 3])
+    await settle()
+    const busy = async () => ({ ok: false as const, error: "Busy", again: true })
+    p.api.finish.mockImplementationOnce(busy as never).mockImplementationOnce(busy as never)
+    sync.finish()
+    await settle()
+    expect(sync.get()).toMatchObject({ finishing: true, finishError: "Busy", sentAt: null })
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(p.api.finish).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(p.api.finish).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(sync.get()).toMatchObject({ finishing: false, finishError: "" })
+    expect(sync.get().sentAt).not.toBeNull()
+  })
+
+  it("does not open a new week's inventory with numbers entered for the week before", async () => {
+    const p = pretend()
+    const at = (endDay: string) => ({ ...p.view(), week: { endDay } }) as never
+    p.api.refresh.mockImplementation(async () => at("2026-12-27"))
+    const sync = new CountSync("gl", at("2026-12-20"), p.api as unknown as CrewCountApi, box())
+    sync.start()
+    p.api.save.mockImplementationOnce(down)
+    sync.put("fries", [4, 0])
+    await settle()
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(p.api.save).toHaveBeenCalledTimes(1)
+    expect(sync.get()).toMatchObject({ pending: {}, oldWeek: "2026-12-20" })
+  })
+
   it("does not write twice when the save landed but its answer was lost", async () => {
     const { p, sync } = phone()
     const real = p.api.save.getMockImplementation()!

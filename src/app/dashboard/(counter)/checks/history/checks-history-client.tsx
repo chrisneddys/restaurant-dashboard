@@ -21,13 +21,15 @@ import { Icon, SearchBox, Split, useSay } from "../kit"
 import { Calendar, MonthHead } from "./calendar"
 import { checkExtra, checkKey, monthKey, notesKey, photosKey, reachCheck, searchKey } from "./keys"
 import { DayChecks, Found, Problems, Reach, TryAgain } from "./lists"
-import { CheckPanel } from "./panel"
 import type { BigPhoto } from "./photo-viewer"
 import { ensure, patchKept, seed, useRemote } from "./remote"
 import { HistorySkeleton, PanelSkeleton } from "./skeleton"
 import { useAsk, type Ask } from "./use-ask"
 import { useReview } from "./use-review"
 
+const loadPanel = () => import("./panel")
+// A phone opens on the month, so the check behind a day is its own file.
+const CheckPanel = dynamic(() => loadPanel().then((m) => m.CheckPanel), { loading: () => <PanelSkeleton /> })
 const PhotoWall = dynamic(() => import("./photo-wall").then((m) => m.PhotoWall), { loading: () => <LoadingBlock /> })
 const PhotoViewer = dynamic(() => import("./photo-viewer").then((m) => m.PhotoViewer), { loading: () => <LoadingBlock /> })
 
@@ -113,6 +115,7 @@ function History({ data }: { data: HistoryPageData }) {
     for (const c of [older, newer]) if (c) reachCheck(m, c)
   }, [m, ready, older, newer])
 
+  useEffect(() => void loadPanel(), [])
   // The big viewer is fetched once photos are on show, so a pressed one opens at once.
   const looking = ask.view === "pho" || ask.tab === "photos"
   useEffect(() => {

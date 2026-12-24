@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { kindName, type HistoryChats } from "@/lib/checks/history-view"
 import type { CheckKindName } from "@/lib/checks/time"
 import { CheckChat } from "../today/check-chat"
@@ -30,13 +30,15 @@ type Props = {
  */
 export function Messages(props: Props) {
   const got = useRemote<HistoryChats>(chatsKey(props.account, props.storeId, props.kind), undefined, { maxAge: 0 })
+  // The copy kept from an earlier look is shown, but only a new one counts as news.
+  const [kept] = useState(got.data?.asOf)
   if (got.failed) return <TryAgain onRetry={got.retry}>The messages did not load.</TryAgain>
-  return got.data ? <Chat {...props} got={got.data} /> : <PanelSkeleton />
+  return got.data ? <Chat {...props} got={got.data} fresh={got.data.asOf !== kept} /> : <PanelSkeleton />
 }
 
-function Chat({ got, today, storeId, store, kind, day, sheet, onFind, onTasks }: Props & { got: HistoryChats }) {
+function Chat({ got, fresh, today, storeId, store, kind, day, sheet, onFind, onTasks }: Props & { got: HistoryChats; fresh: boolean }) {
   const source = useMemo(() => ({ stores: [{ chats: got.chats }] }), [got])
-  const chats = useChats(source)
+  const chats = useChats(source, fresh)
   useCheckChanges(() => void chats.refresh(), true)
   return (
     <CheckChat

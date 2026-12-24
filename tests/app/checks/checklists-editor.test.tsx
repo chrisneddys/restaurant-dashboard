@@ -89,13 +89,18 @@ const data = (): ChecklistsData => ({
     list("h", "Hollywood", "MORNING", [sec("sec_hm", "Open", [item("it_hm", "Unlock")])]),
   ],
 })
-const show = () => render(<Editor data={data()} phone={false} />)
+/** The task list and the ⋯ menu are files of their own: drawn once they are in. */
+const show = async () => {
+  render(<Editor data={data()} phone={false} />)
+  await act(() => vi.dynamicImportSettled())
+}
 const row = (name: RegExp) => screen.getByRole("button", { name })
 const said = () => document.querySelector(".ckk-say")?.textContent ?? ""
 const saveWord = () => document.querySelector(".cle-save")?.textContent
 const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo" }))
-const more = (name: string, what: string | RegExp) => {
+const more = async (name: string, what: string | RegExp) => {
   fireEvent.click(screen.getByRole("button", { name }))
+  await act(() => vi.dynamicImportSettled())
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: what }))
 }
 
@@ -112,8 +117,8 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe("Checklists editor", () => {
-  it("lists every store's checks, each task on one line with its marks", () => {
-    show()
+  it("lists every store's checks, each task on one line with its marks", async () => {
+    await show()
     expect(screen.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual(["Glendale Night", "Glendale Morning", "Hollywood Night", "Hollywood Morning"])
     expect(within(row(/^Set up kitchen/)).getByText("3 steps")).toBeTruthy()
     const walkin = row(/^Organize walk-in/)
@@ -123,7 +128,7 @@ describe("Checklists editor", () => {
   })
 
   it("opens a task in place, and only one", async () => {
-    show()
+    await show()
     fireEvent.click(row(/^Organize walk-in/))
     const panel = await screen.findByTestId("task-panel")
     expect((within(panel).getByLabelText("Task name") as HTMLInputElement).value).toBe("Organize walk-in")
@@ -133,7 +138,7 @@ describe("Checklists editor", () => {
   })
 
   it("adds a task typed into the section and saves it", async () => {
-    show()
+    await show()
     const box = screen.getByLabelText("Add a task to Kitchen")
     fireEvent.change(box, { target: { value: "Sweep floors" } })
     fireEvent.keyDown(box, { key: "Enter" })
@@ -150,7 +155,7 @@ describe("Checklists editor", () => {
 
   it("a refused save keeps the draft, says why, and tries again", async () => {
     saveChecklist.mockResolvedValue({ ok: false, error: "A task is too long." })
-    show()
+    await show()
     fireEvent.click(row(/^Organize walk-in/))
     const name = within(await screen.findByTestId("task-panel")).getByLabelText("Task name")
     fireEvent.change(name, { target: { value: "Organize the store" } })
@@ -165,7 +170,7 @@ describe("Checklists editor", () => {
   })
 
   it("does not save a task left without a name, and says so", async () => {
-    show()
+    await show()
     fireEvent.click(row(/^Organize walk-in/))
     fireEvent.change(within(await screen.findByTestId("task-panel")).getByLabelText("Task name"), { target: { value: "" } })
     expect(row(/^Name this task/)).toBeTruthy()
@@ -176,7 +181,7 @@ describe("Checklists editor", () => {
 
   it("going to another list saves the one left behind straight away", async () => {
     saveChecklist.mockResolvedValue({ ok: true })
-    show()
+    await show()
     fireEvent.click(row(/^Organize walk-in/))
     fireEvent.change(within(await screen.findByTestId("task-panel")).getByLabelText("Task name"), { target: { value: "Tidy walk-in" } })
     fireEvent.click(screen.getAllByRole("button", { name: /^Night/ })[1])
@@ -190,8 +195,8 @@ describe("Checklists editor", () => {
   })
 
   it("Remove offers Undo, which puts the task back in its place", async () => {
-    show()
-    more("More for Set up kitchen", "Remove")
+    await show()
+    await more("More for Set up kitchen", "Remove")
     await act(() => vi.advanceTimersByTimeAsync(250))
     expect(screen.queryByRole("button", { name: /^Set up kitchen/ })).toBeNull()
     expect(said()).toContain("Removed Set up kitchen")
@@ -201,15 +206,15 @@ describe("Checklists editor", () => {
   })
 
   it("the row menu moves a task to another section", async () => {
-    show()
-    more("More for Set up kitchen", "Move to Front")
+    await show()
+    await more("More for Set up kitchen", "Move to Front")
     await quiet()
     expect(saveChecklist.mock.calls[0][0].sections.map((s: { items: { id: string }[] }) => s.items.map((i) => i.id))).toEqual([["it_walkin"], ["it_doors", "it_setup"]])
   })
 
   it("a switch in the list turns that check off at once, with Undo, whichever list is open", async () => {
     saveChecklist.mockResolvedValue({ ok: true })
-    show()
+    await show()
     const sw = screen.getByRole("switch", { name: "Hollywood Morning" })
     fireEvent.click(sw)
     expect(sw.getAttribute("aria-checked")).toBe("false")
@@ -223,7 +228,7 @@ describe("Checklists editor", () => {
 
   it("a switch that can't be saved goes back and says why", async () => {
     saveChecklist.mockResolvedValue({ ok: false, error: "Switch a section on first." })
-    show()
+    await show()
     const sw = screen.getByRole("switch", { name: "Hollywood Morning" })
     fireEvent.click(sw)
     await waitFor(() => expect(said()).toContain("Switch a section on first."))
@@ -231,7 +236,7 @@ describe("Checklists editor", () => {
   })
 
   it("Hours & days edits go out in the same save, Christmas included", async () => {
-    show()
+    await show()
     fireEvent.click(screen.getByRole("button", { name: "Hours & days" }))
     fireEvent.click(await screen.findByRole("button", { name: "Closes itself at, 15 minutes later" }))
     expect(screen.getByText("Tomorrow, Dec 25")).toBeTruthy()
@@ -247,8 +252,8 @@ describe("Checklists editor", () => {
       copied: [{ storeId: "h", saved: [{ id: "n1", items: ["n2", "n3"] }, { id: "n4", items: ["n5"] }] }],
       sections: data().lists[0].sections,
     })
-    show()
-    more("More for this check", "Copy to other stores")
+    await show()
+    await more("More for this check", "Copy to other stores")
     const sheet = await screen.findByRole("dialog", { name: "Copy Glendale’s Night list" })
     expect(sheet.textContent).toContain("Its 1 task will be replaced")
     expect(sheet.textContent).toContain("Hollywood loses its own Night tasks, steps, how-to photos and hours, and gets Glendale’s 3 tasks instead.")
@@ -265,7 +270,7 @@ describe("Checklists editor", () => {
 
   it("a link with a store, a check and a task opens straight to it", async () => {
     window.history.replaceState(null, "", "/dashboard/checks/checklists?store=h&kind=EVENING&item=it_lock")
-    show()
+    await show()
     expect((within(await screen.findByTestId("task-panel")).getByLabelText("Task name") as HTMLInputElement).value).toBe("Lock the door")
   })
 })

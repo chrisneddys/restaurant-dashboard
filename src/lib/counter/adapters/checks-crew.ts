@@ -95,6 +95,8 @@ async function loadCrew(accountId: string, now: Date): Promise<CrewPageData> {
           canCount: r.canCount,
           offReason: r.inactiveReason,
           emailedAt: r.pinEmailedAt ? r.pinEmailedAt.toISOString() : null,
+          phone: r.phone ?? "",
+          email: r.email ?? "",
           link: store.checkCode ? checkLink(store.checkCode) : "",
         }
       })

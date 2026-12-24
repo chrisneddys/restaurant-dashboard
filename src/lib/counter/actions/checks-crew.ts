@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
-import { requireOwnerStore } from "@/lib/auth-scope"
+import { hasOwnerAccess } from "@/lib/auth"
+import { getSession, requireOwnerStore } from "@/lib/auth-scope"
 import { shortStoreName } from "@/lib/checks/names"
 import { isUniqueViolation, isWeakPin, OWNER_OFF, pickPin } from "@/lib/checks/setup"
 import { setChecksQuietUntil } from "@/lib/checks/quiet"
@@ -22,6 +23,13 @@ import {
  * single-store action for each place, so its checks (owner, account, phone,
  * email, PIN) apply to every one. Owners only, like the rest.
  */
+
+/** The owner's account, asked for before anything is read. */
+function ownerAccount(session: Awaited<ReturnType<typeof getSession>>): string {
+  if (!session?.user) throw new Error("Unauthorized")
+  if (!hasOwnerAccess(session.user.role)) throw new Error("Forbidden")
+  return session.user.accountId
+}
 
 const Ids = z.array(z.string().min(1).max(40)).min(1).max(20)
 const FourDigits = z.string().regex(/^\d{4}$/, "A PIN is exactly 4 digits")
@@ -55,9 +63,14 @@ type Details = { firstName: string; lastName: string; email: string; phone: stri
  */
 export async function savePerson(input: { crewIds: string[]; changes: Partial<Details> }): Promise<ActionResult> {
   const { changes } = input
+  let accountId: string
+  try {
+    accountId = ownerAccount(await getSession())
+  } catch (err) {
+    return fail(err)
+  }
   return atEveryStore(input.crewIds, async (crewId) => {
-    // Nothing read here goes back to the browser; updateCrewMember checks the account before it writes.
-    const now = await prisma.crewMember.findUnique({ where: { id: crewId }, select: { firstName: true, lastName: true, email: true } })
+    const now = await prisma.crewMember.findFirst({ where: { id: crewId, store: { accountId } }, select: { firstName: true, lastName: true, email: true } })
     if (!now) return { ok: false, error: "Store not found" }
     return updateCrewMember({
       crewId,
@@ -103,10 +116,10 @@ const PinInput = z.object({
  */
 export async function changeCrewPin(raw: z.input<typeof PinInput>): Promise<ActionResult> {
   try {
+    const accountId = ownerAccount(await getSession())
     const input = PinInput.parse(raw)
-    const crew = await prisma.crewMember.findUnique({ where: { id: input.crewId }, select: ROW })
+    const crew = await prisma.crewMember.findFirst({ where: { id: input.crewId, store: { accountId } }, select: ROW })
     if (!crew) throw new Error("Store not found")
-    await requireOwnerStore(crew.storeId)
     if (!crew.active) return { ok: false, error: "Turn this person on before giving them a PIN" }
     if (crew.pin === input.pin) return { ok: true }
     // The store and PIN are unique together, so a PIN someone else has is refused by the write itself.
@@ -130,11 +143,11 @@ const UndoInput = z.array(z.object({ crewId: z.string().min(1).max(40), pin: Fou
  */
 export async function undoPersonOff(raw: z.input<typeof UndoInput>): Promise<ActionResult> {
   try {
+    const accountId = ownerAccount(await getSession())
     const was = new Map(UndoInput.parse(raw).map((r) => [r.crewId, r]))
-    const rows = await prisma.crewMember.findMany({ where: { id: { in: [...was.keys()] } }, select: ROW })
+    const rows = await prisma.crewMember.findMany({ where: { id: { in: [...was.keys()] }, store: { accountId } }, select: ROW })
     if (rows.length !== was.size) throw new Error("Store not found")
     const storeIds = [...new Set(rows.map((r) => r.storeId))]
-    await Promise.all(storeIds.map((id) => requireOwnerStore(id)))
     const off = rows.filter((r) => !r.active && r.inactiveReason === OWNER_OFF)
     const inUse = await prisma.crewMember.findMany({ where: { storeId: { in: storeIds }, pin: { not: null } }, select: { storeId: true, pin: true } })
     let fresh = false

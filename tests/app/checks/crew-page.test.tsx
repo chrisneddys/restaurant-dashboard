@@ -23,7 +23,7 @@ import type { CrewPerson, CrewSpot } from "@/lib/checks/crew-people"
 import { ready } from "@/lib/counter/section-data"
 
 const spot = (o: Partial<CrewSpot>): CrewSpot => ({
-  crewId: "a", storeId: "g", store: "Glendale", pin: "4829", active: true, canCount: true, offReason: null, emailedAt: null, link: "https://x/checks/g", ...o,
+  crewId: "a", storeId: "g", store: "Glendale", phone: "+18185550123", email: "", pin: "4829", active: true, canCount: true, offReason: null, emailedAt: null, link: "https://x/checks/g", ...o,
 })
 const person = (o: Partial<CrewPerson>): CrewPerson => ({
   id: "a", firstName: "Ana", lastName: "Ruiz", email: "", phone: "+18185550123", fromHarri: true, isNew: false,
@@ -40,9 +40,12 @@ const data: CrewPageData = {
   emailReady: true,
   days: Array.from({ length: 14 }, (_, i) => `2026-12-${11 + i}`),
 }
-const open = (query = "") => {
+const open = async (query = "") => {
   window.history.replaceState(null, "", `/dashboard/checks/crew${query}`)
-  return render(<ChecksCrewClient sections={{ crew: ready(data) }} />)
+  const page = render(<ChecksCrewClient sections={{ crew: ready(data) }} />)
+  // The person behind a row is a file of its own.
+  await act(() => vi.dynamicImportSettled())
+  return page
 }
 const click = (el: HTMLElement) => act(async () => void fireEvent.click(el))
 
@@ -52,7 +55,7 @@ beforeEach(() => {
 
 describe("Crew & PINs", () => {
   it("shows no PIN until it is asked for, and keeps people who are off behind Show all", async () => {
-    const { container } = open()
+    const { container } = await open()
     expect(container.textContent).not.toContain("4829")
     expect(screen.getByText("2 people can sign in.")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Omar Diaz/ })).toBeNull()
@@ -63,7 +66,7 @@ describe("Crew & PINs", () => {
   })
 
   it("switches a two-store person off at both stores in one save, and Undo gives the same PINs back", async () => {
-    open("?person=k2")
+    await open("?person=k2")
     await click(screen.getByRole("switch", { name: /Can sign in/ }))
     expect(saves.setPersonActive).toHaveBeenCalledExactlyOnceWith({ crewIds: ["k1", "k2"], active: false })
     expect(screen.getByText(/can’t sign in any more, at both stores/)).toBeTruthy()
@@ -76,14 +79,14 @@ describe("Crew & PINs", () => {
 
   it("puts the switch back and says why when the save is refused", async () => {
     saves.setPersonActive.mockResolvedValue({ ok: false, error: "Forbidden" })
-    open("?person=a")
+    await open("?person=a")
     await click(screen.getByRole("switch", { name: /Can sign in/ }))
     expect(screen.getByRole("switch", { name: /Can sign in/ }).getAttribute("aria-checked")).toBe("true")
     expect(screen.getByRole("alert").textContent).toContain("Forbidden")
   })
 
   it("offers to add whoever the search can't find", async () => {
-    open()
+    await open()
     fireEvent.change(screen.getByPlaceholderText("Find someone"), { target: { value: "carla" } })
     await click(screen.getByRole("button", { name: "Add carla" }))
     expect(screen.getByDisplayValue("Carla")).toBeTruthy()
@@ -93,7 +96,7 @@ describe("Crew & PINs", () => {
     saves.getLatestFromHarri
       .mockResolvedValueOnce({ ok: true, store: "Glendale", added: ["Dee"], gone: [], note: null })
       .mockResolvedValueOnce({ ok: true, store: "Hollywood", added: [], gone: ["Ben"], note: null })
-    open()
+    await open()
     expect(screen.getByText("Last checked 2 hours ago")).toBeTruthy()
     await click(screen.getByRole("button", { name: /Get the latest from Harri/ }))
     expect(saves.getLatestFromHarri.mock.calls).toEqual([[{ storeId: "g" }], [{ storeId: "h" }]])
@@ -105,7 +108,7 @@ describe("Crew & PINs", () => {
     saves.getLatestFromHarri
       .mockResolvedValueOnce({ ok: true, store: "Glendale", added: ["Dee"], gone: [], note: null })
       .mockRejectedValueOnce(new Error("offline"))
-    open()
+    await open()
     await click(screen.getByRole("button", { name: /Get the latest from Harri/ }))
     expect(screen.getByText("Dee is new at Glendale.")).toBeTruthy()
     expect(screen.queryByText("Harri is up to date")).toBeNull()

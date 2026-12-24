@@ -170,7 +170,7 @@ export function publicTag(tag: string): string {
  * their shape. `tests/lib/monitoring/live-errors.test.ts` walks `src/app` and
  * fails when a new route of this kind is missing here.
  */
-export const WORDY_PARENTS = new Set(["checks", "signup", "vendors", "catalog", "player", "media", "phone"])
+export const WORDY_PARENTS = new Set(["checks", "signup", "vendors", "catalog", "player", "media", "phone", "history"])
 
 /** A page address with every changing part removed. */
 export function publicRoute(path: string): string {

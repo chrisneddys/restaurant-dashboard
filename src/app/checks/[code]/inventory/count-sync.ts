@@ -138,6 +138,8 @@ export class CountSync {
   /** Ids that have been sent at least once: they may have landed even with no answer. */
   private tried = new Set<string>()
   private wasOffline = false
+  /** The week was read again since the signal went. */
+  private weekChecked = false
 
   constructor(
     private code: string,
@@ -275,10 +277,10 @@ export class CountSync {
 
   private lostSignal() {
     this.wasOffline = true
+    this.weekChecked = false
     if (!this.state.offline) this.set({ offline: true })
   }
   private gotAnswer() {
-    this.tries = 0
     if (this.state.offline) this.set({ offline: false })
   }
   private later() {
@@ -300,6 +302,8 @@ export class CountSync {
         const next = Object.entries(this.state.pending).find(([id]) => !trouble.has(id))
         if (next) {
           if (!(await this.send(next[0], next[1]))) trouble.add(next[0])
+          // Several in a row is the server, not the item: wait instead of knocking with every one.
+          if (trouble.size >= 3) return this.later()
         } else if (trouble.size) {
           return this.later()
         } else if (this.wantWeek) {
@@ -335,6 +339,19 @@ export class CountSync {
 
   /** Sends one item. False when the server had trouble and it should go again later. */
   private async send(item: string, p: Pending): Promise<boolean> {
+    // The first entry opens the count, in the week the server is in now. After
+    // time without signal that may no longer be the week it was entered for.
+    if (p.kind === "save" && !this.state.countId && this.wasOffline && !this.weekChecked) {
+      const week = this.state.view.week?.endDay
+      await this.read()
+      if (!this.live) return true
+      this.weekChecked = true
+      const now = this.state.view.week?.endDay
+      if (week && now && week !== now) {
+        this.set({ pending: {}, finishing: false, oldWeek: week })
+        return true
+      }
+    }
     const s = this.state
     this.tried.add(p.id)
     const base = { countItemId: item, was: p.was, requestId: p.id, ...(p.lost.length ? { unanswered: p.lost } : {}) }
@@ -352,6 +369,7 @@ export class CountSync {
     if (!this.live) return true
     this.gotAnswer()
     if (r.ok) {
+      this.tries = 0
       this.landed += 1
       this.saved(item, p, "countId" in r ? r.countId : null)
       return true
@@ -449,13 +467,19 @@ export class CountSync {
     this.gotAnswer()
     if (r.ok) {
       this.landedSend = true
-      this.set({ finishing: false, sentAt: this.sentNow() })
+      this.tries = 0
+      this.set({ finishing: false, finishError: "", sentAt: this.sentNow() })
       this.wantRefresh = true
       return true
     }
     if (r.signedOut) {
       this.signedOut()
       return true
+    }
+    // Busy or down: it stays on its way, and what went wrong is said until it lands.
+    if (r.again) {
+      this.set({ finishError: r.error })
+      return false
     }
     if (r.closed || r.weekDone) {
       await this.closed()

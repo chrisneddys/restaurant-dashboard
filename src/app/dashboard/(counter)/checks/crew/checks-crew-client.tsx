@@ -2,8 +2,9 @@
 
 import "@/styles/counter-checks-crew.css"
 
-import { useLayoutEffect, useOptimistic, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { Section, usePageChrome } from "@/components/counter"
+import dynamic from "next/dynamic"
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { LoadingBlock, Section, usePageChrome } from "@/components/counter"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
 import { useOnPhone } from "@/components/counter/shell/use-surface"
 import { Answer, Button, Tabs, useAct } from "@/components/counter/ui"
@@ -16,7 +17,10 @@ import { Face, Icon, PickRow, SearchBox, Split, useSay } from "../kit"
 import { AddPane } from "./add-pane"
 import { CrewIcon, type Save } from "./crew-bits"
 import { CrewSkeleton } from "./crew-skeleton"
-import { PersonPane } from "./person-pane"
+
+const loadPerson = () => import("./person-pane")
+// A phone opens on the list, so the person behind a row is their own file.
+const PersonPane = dynamic(() => loadPerson().then((m) => m.PersonPane), { loading: () => <LoadingBlock /> })
 
 /**
  * Store checks, Crew & PINs. Everyone at every store in one list, with the
@@ -71,6 +75,7 @@ function Crew({ data }: { data: CrewPageData }) {
   const [added, setAdded] = useState<{ storeId: string; pin: string } | null>(null)
   const { act, stateOf } = useAct()
   const { say, fail, bar } = useSay()
+  useEffect(() => void loadPerson(), [])
 
   const store = data.stores.find((s) => s.id === storeParam)
   const storeId = store?.id ?? ""

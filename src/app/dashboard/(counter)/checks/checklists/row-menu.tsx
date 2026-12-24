@@ -9,11 +9,6 @@ export type MenuItem = { key: string; icon: GlyphName | "right"; text: string; h
 /** Where the ⋯ that opened it sits, so the desk's menu can hang from it. */
 export type MenuAt = { top: number; bottom: number; right: number }
 
-export const menuAt = (el: Element): MenuAt => {
-  const r = el.getBoundingClientRect()
-  return { top: r.top, bottom: r.bottom, right: window.innerWidth - r.right }
-}
-
 /**
  * The menu behind a ⋯ button: hung from it on the desk (above it when there is
  * no room below), a sheet at the foot of a phone. A native modal dialog, so

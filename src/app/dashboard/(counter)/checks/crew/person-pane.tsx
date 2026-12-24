@@ -307,7 +307,11 @@ function Contact({ person: p, save, phoneBox }: { person: CrewPerson; save: Save
       said: "Saved",
       // What was typed goes back in the boxes, so nothing has to be typed twice.
       onFailed: () => setEdit(typed),
-      undo: () => save("contact", () => savePerson({ crewIds, changes: was }), { patch: { crewIds, person: was }, said: "Put back" }),
+      // Each store gets back what it held, not what the other one did.
+      undo: () => save("contact", async () => {
+        const done = await Promise.all(p.spots.map((s) => savePerson({ crewIds: [s.crewId], changes: { ...was, ...("phone" in was && { phone: s.phone }), ...("email" in was && { email: s.email }) } })))
+        return done.find((r) => !r.ok) ?? done[0]
+      }, { patch: { crewIds, person: was }, said: "Put back" }),
     })
   }
 

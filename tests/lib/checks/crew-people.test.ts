@@ -5,7 +5,7 @@ import {
 } from "@/lib/checks/crew-people"
 
 const spot = (o: Partial<CrewSpot>): CrewSpot => ({
-  crewId: "c", storeId: "g", store: "Glendale", pin: "4829", active: true, canCount: false, offReason: null, emailedAt: null, link: "", ...o,
+  crewId: "c", storeId: "g", store: "Glendale", phone: "+18185550123", email: "", pin: "4829", active: true, canCount: false, offReason: null, emailedAt: null, link: "", ...o,
 })
 const person = (o: Partial<CrewPerson>): CrewPerson => ({
   id: "c", firstName: "Ana", lastName: "Ruiz", email: "", phone: "+18185550123", fromHarri: true, isNew: false,

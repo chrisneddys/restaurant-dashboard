@@ -12,11 +12,14 @@ import { Icon, Split, useSay } from "../kit"
 import { CheckList } from "./check-list"
 import { counts, plural } from "./draft"
 import { label12 } from "./hours-model"
-import { menuAt, RowMenu, type MenuAt, type MenuItem } from "./row-menu"
+import type { MenuAt, MenuItem } from "./row-menu"
 import { SaveProblem, SaveStatusLine } from "./save-status"
-import { loadTaskPanel, TaskList } from "./task-list"
 import { useChecklistEditor } from "./use-editor"
 
+const loadTasks = () => import("./task-list")
+const loadMenu = () => import("./row-menu")
+const TaskList = dynamic(() => loadTasks().then((m) => m.TaskList), { loading: () => <LoadingBlock /> })
+const RowMenu = dynamic(() => loadMenu().then((m) => m.RowMenu), { ssr: false })
 const loadHours = () => import("./hours-tab")
 const loadCrew = () => import("./crew-view")
 const HoursTab = dynamic(() => loadHours().then((m) => m.HoursTab), { loading: () => <LoadingBlock /> })
@@ -29,6 +32,10 @@ const TABS = [
   { key: "hours", label: "Hours & days" },
   { key: "crew", label: "Crew’s view" },
 ]
+const menuAt = (el: Element): MenuAt => {
+  const r = el.getBoundingClientRect()
+  return { top: r.top, bottom: r.bottom, right: window.innerWidth - r.right }
+}
 const IDLE = { kind: "idle" } as const
 
 type Menu = { what: "head" | "task" | "section"; id: string; at: MenuAt }
@@ -133,10 +140,13 @@ export function Editor({ data, phone }: { data: ChecklistsData; phone: boolean }
   })
   useEffect(() => keepAddress(), [data, ed.status])
 
-  // The other two tabs and the open task are their own files: fetched once the page has settled.
+  // A phone shows the lists first, so the task list behind them is fetched at
+  // once; the ⋯ menu, the other two tabs and the open task once the page has settled.
   useEffect(() => {
+    void loadTasks()
     const w = setTimeout(() => {
-      void loadTaskPanel()
+      void loadTasks().then((m) => m.loadTaskPanel())
+      void loadMenu()
       void loadHours()
       void loadCrew()
     }, 1200)
