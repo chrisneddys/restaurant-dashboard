@@ -5,6 +5,7 @@ import { takeMessagePhoto } from "@/lib/checks/message-photo"
 import { CREW_PASS_HEADER, isMessageId, MAX_MESSAGE_CHARS } from "@/lib/checks/message-types"
 import { crewReader, loadCrewChat, markChatRead, saveCheckMessage } from "@/lib/checks/messages"
 import { loadSections } from "@/lib/checks/sections"
+import { noteSupplyFromCrew } from "@/lib/checks/supply-note"
 import { CHECK_KINDS, type CheckKindName } from "@/lib/checks/time"
 import { rateLimit } from "@/lib/rate-limit"
 
@@ -68,6 +69,11 @@ export async function POST(request: NextRequest, ctx: Ctx) {
     photo: photo.photo,
   })
   after(saved.translate)
+  // "We're out of gloves" goes on the dashboard, after the reply: crew never
+  // wait on it. A note on a tick is read by the tick's own route.
+  if (text) {
+    after(() => noteSupplyFromCrew({ store, crewName: crew.name, text, task: item?.en ?? null, kind: crew.kind, day: crew.day, sourceId: `message:${id}` }))
+  }
   return NextResponse.json({ message: saved.message })
 }
 

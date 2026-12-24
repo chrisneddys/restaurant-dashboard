@@ -18,6 +18,8 @@ import {
 import { dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
+import { loadCrewSupplies } from "./crew-supplies"
+import type { SupplyRow } from "@/lib/checks/supply-words"
 import { loadFlowRead, loadFlowWeeks, movesIn, type StoreMove, type WeekItemFlow } from "./item-flow"
 import { countedByNames, loadWeekBoard, saved } from "./inventory-home"
 import { classify, guardSection, type StreamedSections } from "./types"
@@ -787,7 +789,7 @@ export async function loadPastWeeks(accountId: string, storeId: string): Promise
 // Sections
 // ---------------------------------------------------------------------------
 
-export type PlainHomeSections = { cards: SectionData<HomeCards | null>; week: SectionData<WeekBoard | null> }
+export type PlainHomeSections = { cards: SectionData<HomeCards | null>; supplies: SectionData<SupplyRow[]>; week: SectionData<WeekBoard | null> }
 export type PlainStoreSections = { head: SectionData<StoreHead | null>; week: SectionData<PlainWeek | null> }
 
 /** A section. `nullIsEmpty`: a null is "no stores"; otherwise a null is handed to the page, which says what is missing. */
@@ -801,6 +803,11 @@ export function getInventoryPlainHomeSectionPromises({ accountId }: { accountId:
       const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))
       return board ? homeCardsOf(board) : null
     }),
+    // Not saved with the boards: a flag shows the moment crew write it.
+    supplies: guardSection(
+      classify(() => loadCrewSupplies(accountId), { retryAction: "inventory.supplies", isEmpty: (d) => d.length === 0, emptyReason: "all_clear" }),
+      "inventory.supplies",
+    ),
     week: section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId))),
   }
 }

@@ -134,4 +134,13 @@ describe("buildOverviewPlain", () => {
     expect(o.statuses).toContainEqual({ tone: "warn", text: "Labor: 3 days estimated from your fixed pay" })
     expect(o.statuses.some((s) => s.text === "Every cost on file")).toBe(false)
   })
+
+  it("names what crew are out of, first, and keeps it out of the other groups", () => {
+    const supply = { target: "INGREDIENT", source: "STORE_CHECK", storeId: "glendale", title: "Lettuce: out at Glendale" }
+    const price = { target: "PRICE", source: "PRICE_DELTA", storeId: "glendale", title: "Beef up" }
+    const o = buildOverviewPlain(input({ alerts: { rows: [price, supply], open: 2 } }))
+    expect(o.needs[0]).toMatchObject({ key: "crew-supplies", what: "Crew say something is out, missing or running low", why: "Lettuce: out at Glendale.", action: { href: "/dashboard/count" } })
+    expect(o.needs.some((n) => n.key === "alerts-INGREDIENT")).toBe(false)
+    expect(o.needs.some((n) => n.key === "alerts-PRICE")).toBe(true)
+  })
 })
