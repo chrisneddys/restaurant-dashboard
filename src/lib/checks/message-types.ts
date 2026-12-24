@@ -64,6 +64,37 @@ export function messageText(m: Pick<CheckChatMessage, "text" | "lang" | "transla
   return m.lang && m.lang !== lang && m.translation ? { text: m.translation, translated: true } : { text: m.text, translated: false }
 }
 
+/**
+ * A conversation as it opens: the check day on screen, not everything ever
+ * said. Messages stand under the day they are for, and `earlier` is how many of
+ * the first ones fold away. `keep` names one that must show whatever its day
+ * (not read yet, or it came in while the conversation was open): it and all
+ * after it stay, so an answer never loses its question.
+ */
+export function openOn<M extends Pick<CheckChatMessage, "day" | "at">>(messages: readonly M[], day: string, keep: (m: M) => boolean): { list: M[]; earlier: number } {
+  const list = messages.toSorted((a, b) => (a.day === b.day ? a.at - b.at : a.day < b.day ? -1 : 1))
+  const from = list.findIndex((m) => m.day >= day || keep(m))
+  return { list, earlier: from === -1 ? list.length : from }
+}
+
+const LA = "America/Los_Angeles"
+
+/** The time over a message, with the weekday when it was written on another day than the one it is for. */
+export function sentAt(m: Pick<CheckChatMessage, "at" | "day">, locale: "en-US" | "es-US" = "en-US"): string {
+  const time = new Date(m.at).toLocaleTimeString("en-US", { timeZone: LA, hour: "numeric", minute: "2-digit" }).toLowerCase()
+  // A night check runs past midnight: until 6 am it is still that night.
+  const on = new Date(m.at - 6 * 3_600_000).toLocaleDateString("en-CA", { timeZone: LA })
+  if (on === m.day || new Date(m.at).toLocaleDateString("en-CA", { timeZone: LA }) === m.day) return time
+  return `${new Date(m.at).toLocaleDateString(locale, { timeZone: LA, weekday: "short" })} ${time}`
+}
+
+/** "Thu Dec 24" for a check day. */
+export const dayDate = (day: string, locale: "en-US" | "es-US" = "en-US") =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).replace(",", "")
+
+/** Whole days from `day` to `today`; negative for a day still to come. */
+export const daysBack = (day: string, today: string) => Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
+
 /** The section the owner's extra tasks for one day are on, named here so a page can show one before the server answers. */
 export const extraSectionName = (kind: CheckKindName) =>
   kind === "EVENING" ? { en: "Tonight only", es: "Solo esta noche" } : { en: "Today only", es: "Solo hoy" }

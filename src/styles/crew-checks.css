@@ -298,8 +298,12 @@
 .crw__log { position: relative; flex: 1; overflow: hidden auto; overscroll-behavior: contain; padding: 10px 12px 14px }
 .crw__empty { max-width: 26ch; margin: 22vh auto 0 !important; text-align: center; color: var(--ink-2) }
 .crw__mg { display: flex; flex-direction: column }
+.crw__dayh { align-self: center; margin: 16px 0 0; font: inherit; font-size: 14px; font-weight: 700; text-align: center }
 .crw__day { align-self: center; font-size: 13px; color: var(--ink-2); margin: 12px 0 6px !important }
-.crw__day b { color: var(--ink) }
+.crw__dayh + .crw__day { margin-top: 1px !important }
+.crw__none { align-self: center; margin: 4px 0 10px !important; color: var(--ink-2) }
+.crwpg .crw__earlier { display: block; min-height: 44px; margin: 0 auto; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: 22px; font-size: 15px; font-weight: 600 }
+.crwpg .crw__earlier:active { scale: .97 }
 .crw__newline { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 13px; font-weight: 700; margin: 8px 0 !important }
 .crw__newline::before, .crw__newline::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .4 }
 .crw__bw { display: flex; gap: 7px; align-items: flex-end; max-width: 86%; align-self: flex-start; margin-top: 4px }

@@ -118,6 +118,22 @@ describe("Store checks Today", () => {
     expect(within(screen.getByRole("log")).getByText("Low on degreaser")).toBeTruthy()
   })
 
+  it("opens a conversation on today, with what was read on earlier days folded", () => {
+    window.history.replaceState(null, "", "/dashboard/checks?check=st_1~now~EVENING&tab=messages")
+    const old = said("m1", { day: "2026-12-22", at: NOW - 2 * 86_400_000, text: "Old words" })
+    const { unmount } = render(<ChecksBoard data={data([old])} />)
+    const log = () => screen.getByRole("log")
+    expect(log().textContent).toContain("Today, Thu Dec 24")
+    expect(log().textContent).toContain("No messages yet today.")
+    expect(log().textContent).not.toContain("Old words")
+    fireEvent.click(within(log()).getByRole("button", { name: "Earlier messages (1)" }))
+    expect(log().textContent).toContain("Old words")
+    unmount()
+    // Not read yet: it shows whatever its day.
+    render(<ChecksBoard data={data([old], 1)} />)
+    expect(log().textContent).toContain("Old words")
+  })
+
   it("shows a message at once, and sends a failed one again under the same id", async () => {
     window.history.replaceState(null, "", "/dashboard/checks?check=st_1~now~EVENING&tab=messages")
     render(<ChecksBoard data={data()} />)
