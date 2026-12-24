@@ -1,8 +1,10 @@
 "use client"
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { flushSync } from "react-dom"
 import type { ActiveCheck } from "@/lib/checks/crew"
-import { MAX_MESSAGE_CHARS, messageText, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
+import { dayDate, daysBack, MAX_MESSAGE_CHARS, messageText, openOn, sentAt, type CheckChat, type CheckChatMessage } from "@/lib/checks/message-types"
+import { unfold } from "@/lib/checks/unfold"
 import type { ChatState, ChatStore, MessageItem, WaitingMessage } from "./chat-store"
 import { saidIn, type Lang, type Tx } from "./crew-strings"
 import { Avatar, firstName, Icon, LangToggle, localText, type readTasks } from "./crew-bits"
@@ -15,18 +17,14 @@ import { Avatar, firstName, Icon, LangToggle, localText, type readTasks } from "
  * still opens in a back room with no signal.
  */
 
-const LA = "America/Los_Angeles"
 /** A pause this long gets the time written above what comes next. */
 const GAP_MS = 60 * 60_000
 
-const dayOf = (at: number) => new Date(at).toLocaleDateString("en-CA", { timeZone: LA })
-const timeOf = (at: number) => new Date(at).toLocaleTimeString("en-US", { timeZone: LA, hour: "numeric", minute: "2-digit" }).toLowerCase()
-
+/** "Today, Thu Dec 24". A message for a day still to come says so. */
 function dayName(day: string, today: string, t: Tx, lang: Lang): string {
-  if (day === today) return t.today
-  const noon = (d: string) => new Date(`${d}T12:00:00Z`).getTime()
-  if (noon(today) - noon(day) === 86_400_000) return t.yesterday
-  return new Date(noon(day)).toLocaleDateString(lang === "es" ? "es-US" : "en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })
+  const date = dayDate(day, lang === "es" ? "es-US" : "en-US")
+  const back = daysBack(day, today)
+  return back < 0 ? t.forDay(date) : back === 0 ? `${t.today}, ${date}` : back === 1 ? `${t.yesterday}, ${date}` : date
 }
 
 type Props = {
@@ -187,7 +185,7 @@ export default function CrewChat(props: Props) {
           ) : count === 0 ? (
             <p className="crw__empty">{t.chatEmpty}</p>
           ) : (
-            <Bubbles {...{ t, lang, active, tasks, chat, newFrom: newFrom ?? 0, today: dayOf(now()) }} data={state.chat} waiting={state.waiting} onTask={onList} onZoom={show} />
+            <Bubbles {...{ t, lang, active, tasks, chat, newFrom: newFrom ?? 0 }} data={state.chat} waiting={state.waiting} onTask={onList} onZoom={show} />
           )}
           {!state.chat && state.waiting.map((m) => <Waiting key={m.id} m={m} t={t} lang={lang} chat={chat} onZoom={show} />)}
         </div>
@@ -255,55 +253,79 @@ type BubblesProps = {
   tasks: ReturnType<typeof readTasks>
   chat: ChatStore
   newFrom: number
-  today: string
   data: CheckChat
   waiting: readonly WaitingMessage[]
   onTask: (id: string) => void
   onZoom: (url: string, was?: string) => void
 }
 
-function Bubbles({ t, lang, active, tasks, chat, newFrom, today, data, waiting, onTask, onZoom }: BubblesProps) {
-  const { messages, reads } = data
-  const firstNew = messages.find((m) => m.fromOwner && m.at > newFrom)?.id
+function Bubbles({ t, lang, active, tasks, chat, newFrom, data, waiting, onTask, onZoom }: BubblesProps) {
+  const { reads } = data
+  const today = active.day
+  const [all, setAll] = useState(false)
+  const top = useRef<HTMLButtonElement>(null)
+  const isNew = (m: CheckChatMessage) => m.fromOwner && m.at > newFrom
+  const { list, earlier } = openOn(data.messages, today, isNew)
+  const messages = all ? list : list.slice(earlier)
+  // A message for a later day stands last, and what is being sent now goes above it.
+  const later = messages.findIndex((m) => m.day > today)
+  const firstNew = messages.find(isNew)?.id
   const lastMine = messages.findLast((m) => m.mine)
   const readers = lastMine ? reads.filter((r) => !r.me && r.seenTo >= lastMine.at).sort((a, b) => Number(b.owner) - Number(a.owner)) : []
+  const showEarlier = () => {
+    const log = top.current?.closest<HTMLElement>(".crw__log")
+    unfold(log, () => flushSync(() => setAll(true)), calm())
+  }
+  const row = (m: CheckChatMessage, n: number) => {
+    const before = messages[n - 1]
+    const after = messages[n + 1]
+    const newDay = !before || before.day !== m.day
+    const gap = newDay || m.at - before.at > GAP_MS
+    const starts = gap || m.id === firstNew || before.by !== m.by || before.mine !== m.mine
+    const ends = !after || after.by !== m.by || after.mine !== m.mine || after.at - m.at > GAP_MS || after.id === firstNew || after.day !== m.day
+    return (
+      <div key={m.id} className="crw__mg">
+        {newDay && <DayHead>{dayName(m.day, today, t, lang)}</DayHead>}
+        {gap && <p className="crw__day">{sentAt(m, lang === "es" ? "es-US" : "en-US")}</p>}
+        {m.id === firstNew && <p className="crw__newline">{t.fresh}</p>}
+        <div className={`crw__bw${m.mine ? " me" : ""}`} data-at={m.mine ? undefined : m.at}>
+          {!m.mine && (ends ? <Avatar name={m.by} tone={m.fromOwner ? "owner" : "crew"} /> : <span className="crw__av blank" />)}
+          <div className="in">
+            {!m.mine && starts && <span className="nm">{m.by}</span>}
+            <Bubble m={m} {...{ t, lang, active, tasks, chat, onTask, onZoom }} />
+          </div>
+        </div>
+        {m === lastMine && waiting.length === 0 && (
+          <p className="crw__st">{readers.length > 0 ? t.readBy(readers.map((r) => firstName(r.by)).join(", ")) : t.sent}</p>
+        )}
+      </div>
+    )
+  }
+  const rows = messages.map(row)
+  const split = later === -1 ? rows.length : later
   return (
     <>
-      {messages.map((m, n) => {
-        const before = messages[n - 1]
-        const after = messages[n + 1]
-        const day = dayOf(m.at)
-        const newDay = !before || dayOf(before.at) !== day
-        const gap = newDay || m.at - before.at > GAP_MS
-        const starts = gap || m.id === firstNew || before.by !== m.by || before.mine !== m.mine
-        const ends = !after || after.by !== m.by || after.mine !== m.mine || after.at - m.at > GAP_MS || after.id === firstNew || dayOf(after.at) !== day
-        return (
-          <div key={m.id} className="crw__mg">
-            {gap && (
-              <p className="crw__day">
-                <b>{dayName(day, today, t, lang)}</b> {timeOf(m.at)}
-              </p>
-            )}
-            {m.id === firstNew && <p className="crw__newline">{t.fresh}</p>}
-            <div className={`crw__bw${m.mine ? " me" : ""}`} data-at={m.mine ? undefined : m.at}>
-              {!m.mine && (ends ? <Avatar name={m.by} tone={m.fromOwner ? "owner" : "crew"} /> : <span className="crw__av blank" />)}
-              <div className="in">
-                {!m.mine && starts && <span className="nm">{m.by}</span>}
-                <Bubble m={m} {...{ t, lang, active, tasks, chat, onTask, onZoom }} />
-              </div>
-            </div>
-            {m === lastMine && waiting.length === 0 && (
-              <p className="crw__st">{readers.length > 0 ? t.readBy(readers.map((r) => firstName(r.by)).join(", ")) : t.sent}</p>
-            )}
-          </div>
-        )
-      })}
+      {earlier > 0 && !all && (
+        <button ref={top} type="button" className="crw__earlier" onClick={showEarlier}>
+          {t.earlier} ({earlier})
+        </button>
+      )}
+      {rows.slice(0, split)}
+      {messages.length === 0 && (
+        <>
+          <DayHead>{dayName(today, today, t, lang)}</DayHead>
+          {waiting.length === 0 && <p className="crw__none">{t.chatEmptyToday}</p>}
+        </>
+      )}
       {waiting.map((m) => (
         <Waiting key={m.id} m={m} t={t} lang={lang} chat={chat} onZoom={onZoom} />
       ))}
+      {rows.slice(split)}
     </>
   )
 }
+
+const DayHead = ({ children }: { children: string }) => <h3 className="crw__dayh">{children}</h3>
 
 function Bubble({
   m,

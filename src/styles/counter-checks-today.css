@@ -152,7 +152,11 @@
 .cks-m[data-me][data-new] { transform-origin: 100% 100% }
 @keyframes cks-rise { from { opacity: 0; transform: translateY(26px) scale(.86) } }
 .cks-m__day { align-self: center; margin: 12px 0 6px; font-size: 13px; color: var(--ct-ink-2) }
-.cks-m__day b { color: var(--ct-ink) }
+.cks-m__head { align-self: center; margin: 16px 0 0; font: inherit; font-size: 14px; font-weight: 700; text-align: center }
+.cks-m__head + .cks-m__day { margin-top: 1px }
+.cks-none { margin: 4px auto 10px; color: var(--ct-ink-2) }
+.cks-earlier { flex: none; align-self: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--ct-line); border-radius: 22px; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--ct-ink); cursor: pointer }
+.cks-earlier:active { scale: .97 }
 .cks-m__by { margin: 6px 0 2px 50px; font-size: 13px; color: var(--ct-ink-2) }
 .cks-m[data-me] .cks-m__by { margin: 6px 13px 2px }
 .cks-m__row { display: flex; align-items: flex-start; gap: 8px; max-width: min(84%, 560px); min-width: 0 }
