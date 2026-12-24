@@ -1,3 +1,4 @@
+import { deliveryCadence } from "@/lib/counter/delivery-cadence"
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"
 import {
@@ -100,7 +101,7 @@ interface VendorRow {
   /** Invoices in the range whose goods do not tie to the printed subtotal. */
   broken: number
   inReview: number
-  /** Median days between consecutive deliveries. Null under two deliveries. */
+  /** Usual days between two delivery days at one store (`deliveryCadence`). Null under two. */
   cadence: number | null
   /** Percent change in this vendor's own basket median, first week to last. */
   trend: number | null
@@ -135,6 +136,7 @@ async function loadVendors(input: VendorsInput): Promise<VendorData> {
       },
       select: {
         id: true,
+        storeId: true,
         vendorName: true,
         invoiceDate: true,
         totalAmount: true,
@@ -165,6 +167,7 @@ async function loadVendors(input: VendorsInput): Promise<VendorData> {
       /** Every raw `vendorName` that folded in, and how many invoices wore it. */
       spellings: Map<string, number>
       dates: Date[]
+      deliveries: Array<{ storeId: string | null; date: Date }>
       spend: number
       invoices: number
       broken: number
@@ -176,11 +179,14 @@ async function loadVendors(input: VendorsInput): Promise<VendorData> {
     const key = vendorMatchKey(inv.vendorName)
     const acc =
       folded.get(key) ??
-      { spellings: new Map<string, number>(), dates: [], spend: 0, invoices: 0, broken: 0, inReview: 0 }
+      { spellings: new Map<string, number>(), dates: [], deliveries: [], spend: 0, invoices: 0, broken: 0, inReview: 0 }
     acc.spellings.set(inv.vendorName, (acc.spellings.get(inv.vendorName) ?? 0) + 1)
     acc.invoices += 1
     acc.spend += inv.totalAmount
-    if (inv.invoiceDate) acc.dates.push(inv.invoiceDate)
+    if (inv.invoiceDate) {
+      acc.dates.push(inv.invoiceDate)
+      acc.deliveries.push({ storeId: inv.storeId, date: inv.invoiceDate })
+    }
     if (inv.status === "REVIEW") acc.inReview += 1
 
     // The Invoices page's own check: `tieOut`, one definition for every page
@@ -197,18 +203,6 @@ async function loadVendors(input: VendorsInput): Promise<VendorData> {
   // page reads too. One figure, one function (CLAUDE.md's shared-figure rule).
   const { weekly: indexed, trend: trendOfVendor } = foldBasketTrends(weekly)
 
-  const medianGap = (dates: Date[]): number | null => {
-    if (dates.length < 2) return null
-    const sorted = [...dates].sort((a, b) => a.getTime() - b.getTime())
-    const gaps: number[] = []
-    for (let i = 1; i < sorted.length; i++) {
-      gaps.push((sorted[i].getTime() - sorted[i - 1].getTime()) / 86_400_000)
-    }
-    gaps.sort((a, b) => a - b)
-    const mid = Math.floor(gaps.length / 2)
-    return gaps.length % 2 === 0 ? (gaps[mid - 1] + gaps[mid]) / 2 : gaps[mid]
-  }
-
   const vendors: VendorRow[] = [...folded.values()]
     .map((a) => {
       const name = displayName(a.spellings)
@@ -219,7 +213,7 @@ async function loadVendors(input: VendorsInput): Promise<VendorData> {
         spend: a.spend,
         broken: a.broken,
         inReview: a.inReview,
-        cadence: medianGap(a.dates),
+        cadence: deliveryCadence(a.deliveries),
         // `vendor-basket.ts` folds its weeks on the DISPLAY normalizer, so
         // this reads by display name. A vendor merged here only by casing can
         // therefore carry its basket weeks under its other casing and read as

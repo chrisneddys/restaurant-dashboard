@@ -11,6 +11,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { TodayData, TodaySections, CellView } from "@/lib/counter/adapters/checks"
 import { ChecksHead, Glyph, Legend, OutcomeLine, type Outcome } from "./checks-ui"
 import { useUrlParam } from "@/components/counter/keep/use-url-param"
+import { ClosedDayOffers, ClosedDaysAhead } from "./closed-days-ui"
 import { actMarks, useAct } from "@/components/counter/ui"
 
 /**
@@ -44,6 +45,9 @@ export function ChecksTodayClient({ sections }: { sections: SectionSources<Today
       </Section>
       <Section bare title="Missed checks" data={sections.today} pending={pending}>
         {(d) => <Missed data={d} />}
+      </Section>
+      <Section bare title="Days the store looks closed" data={sections.today} pending={pending}>
+        {(d) => <ClosedDayOffers days={d.closedDays} />}
       </Section>
       <Section title="Today" meta={(d) => d.dayLabel} data={sections.today} pending={pending} pad={false}>
         {(d) => <Stores data={d} />}
@@ -266,6 +270,9 @@ function Stores({ data }: { data: TodayData }) {
             </div>
           )}
         </div>
+      </div>
+      <div className="ck-closedfold">
+        <ClosedDaysAhead days={data.closedDays} />
       </div>
       <div style={{ padding: "12px 14px", borderTop: "1px solid var(--line)" }}>
         <Legend />

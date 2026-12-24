@@ -22,7 +22,7 @@ import { putInvoicePdf, type InvoicePdfUpload } from "@/lib/blob"
 import { sendGraphMail } from "@/lib/graph-mail"
 import { buildPriceAlertEmail, type PriceHike } from "@/lib/price-alert-email"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
-import { invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
+import { anyVendorIdentityKey, invoiceIdentityKey, loadInvoiceIdentities } from "@/lib/invoice-identity"
 import { matchNewLineItems } from "@/lib/ingredient-matching"
 import { autoResolveUnmatchedLines } from "@/lib/ingredient-auto-match"
 import { runMatcherAgent } from "@/lib/matcher-run"
@@ -1248,7 +1248,11 @@ async function runSync(
       inv.dateFromEmail ? { ...inv, invoiceDate: null } : inv
     )
     const unitKey = pdfKey(inv.emailMessageId, inv.emailAttachmentIndex)
-    const duplicate = Boolean(identity && seenIdentities.has(identity))
+    // Only a date printed on the bill can prove it is the same one.
+    const anyVendor = inv.dateFromEmail || inv.status === "REJECTED" ? null : anyVendorIdentityKey(inv)
+    const duplicate = Boolean(
+      (identity && seenIdentities.has(identity)) || (anyVendor && seenIdentities.has(anyVendor))
+    )
     if (duplicate) {
       logger.warn(
         `[invoice-sync] setting aside ${inv.vendorName} #${inv.invoiceNumber} ` +
@@ -1333,6 +1337,7 @@ async function runSync(
         // lines must not reach ingredient matching, costs or price alerts.
         if (inv.status !== "REJECTED") createdInvoiceIds.push(created.id)
         if (identity) seenIdentities.add(identity)
+        if (anyVendor) seenIdentities.add(anyVendor)
         const dateless = invoiceIdentityKey({ ...inv, invoiceDate: null })
         if (dateless) seenIdentities.add(dateless)
         counts.created++

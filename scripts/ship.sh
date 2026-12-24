@@ -11,7 +11,8 @@ set -euo pipefail
 git fetch --quiet origin main
 git fetch --quiet origin release 2>/dev/null || { echo "There is no release branch on GitHub yet. See CLAUDE.md, \"Going live\"." >&2; exit 1; }
 
-main=$(git rev-parse origin/main)
+# A caller that checked one exact commit passes it, so a later merge is not taken along.
+main=$(git rev-parse --verify "${SHIP_SHA:-origin/main}^{commit}")
 live=$(git rev-parse origin/release)
 if [ "$main" = "$live" ]; then
   echo "Nothing to ship: release is already at main ($(git rev-parse --short "$main"))."

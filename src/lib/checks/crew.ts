@@ -271,7 +271,10 @@ export async function loadCrewView(store: CrewStore, now: Date, opts: CrewViewOp
             opensAt: windowBounds(today, upcomingTemplate).opens.getTime(),
           }
         : null,
-    closedToday: (grid?.preOpen ?? false) || (grid?.closedDays.includes(today) ?? false),
+    // A day marked closed ahead must not hide last night's check, which is
+    // still open past midnight and belongs to the day before.
+    closedToday:
+      ((grid?.preOpen ?? false) || (grid?.closedDays.includes(today) ?? false)) && !openNow.some((o) => o.day < today),
     practice,
     practiceSince: grid?.pausedSince ? grid.pausedSince.getTime() : null,
     serverNow: now.getTime(),

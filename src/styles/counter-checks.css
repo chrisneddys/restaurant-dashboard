@@ -261,6 +261,13 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-sum h3{margin:0;font-family:var(--display);font-size:var(--t-lg)}
 .ck-sumgrid{display:grid;gap:6px;align-items:center;font-size:var(--t-cap)}
 .ck-sumgrid > span:first-child{font-weight:600}
+/* Days a store is shut, set ahead. */
+.ck-closed{display:grid;gap:12px}
+.ck-closed__form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.ck-closed__form label{display:grid;gap:4px;flex:1 1 150px;max-width:260px;min-width:0}
+.ck-closedfold{padding:0 14px 12px}
+.ct-phone .ck-closed__form label{max-width:none}
+.ct-phone .ck-closed :is(.btn,.ck-link,.ck-input),.ct-phone .ck-sum .btn{min-height:44px}
 .ck-stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
 .ck-store{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);align-content:start}
 .ck-store--off{background:var(--sunk)}

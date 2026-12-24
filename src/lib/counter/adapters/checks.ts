@@ -17,6 +17,8 @@ import {
   CHECK_LABEL,
   clockLabel,
   dayLabel,
+  dayToDb,
+  dbToDay,
   durationLabel,
   minutesLabel,
   windowOverrides,
@@ -29,6 +31,7 @@ import {
   WINDOW_SELECT,
   type CheckKindName,
 } from "@/lib/checks/time"
+import { byDay, SCHEDULE_MARGIN_DAYS, unscheduledDays } from "@/lib/checks/closed-days"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -186,7 +189,9 @@ function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
       break
     }
   }
-  if (sub) {
+  // The record the app wrote by itself, on a day the owner then marked closed.
+  const moot = cell.status === "closed" && Boolean(sub?.autoClosed)
+  if (sub && !moot) {
     meta = sub.autoClosed
       ? `Closed itself ${clockLabel(sub.submittedAt)}${sub.missed.length > 0 ? ` · ${sub.missed.length} missed` : ""}`
       : `${clockLabel(sub.submittedAt)} · ${sub.crewName}`
@@ -231,7 +236,7 @@ function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
     total: cell.total,
     people: cell.people,
     autoClosed: Boolean(sub?.autoClosed),
-    missed: sub?.missed ?? [],
+    missed: moot ? [] : (sub?.missed ?? []),
     problem: cell.status === "missed" || cell.status === "partial" || cell.status === "late",
     counted: countsToward(cell.status) !== null,
     burst: burstLine(cell),
@@ -319,6 +324,12 @@ function missedPreview(missed: Array<{ item: string }>): string | null {
 
 // ─── Today ──────────────────────────────────────────────────────────────────
 
+/** One day, "Fri Dec 25", and the stores it holds for: "Glendale and Van Nuys". */
+export type ClosedDayRow = { day: string; label: string; names: string; storeIds: string[] }
+
+/** How many days ahead the schedule is checked for a day nobody works. */
+const OFFER_DAYS = 7
+
 export type TodayData = {
   day: string
   dayLabel: string
@@ -345,6 +356,17 @@ export type TodayData = {
     delta: number | null
     deltaLabel: string
   }
+  /** Days a store is shut, set ahead: what is marked, and days the schedule suggests. */
+  closedDays: {
+    /** Coming days marked closed, after today. */
+    set: ClosedDayRow[]
+    /** Days with nobody on the posted schedule and not marked yet, a week ahead. */
+    offers: ClosedDayRow[]
+    stores: StoreOption[]
+    /** The first and last day the form takes. */
+    min: string
+    max: string
+  }
   /** Missed checks yesterday and today, folded into one summary. */
   missed: {
     count: number
@@ -364,7 +386,10 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
       classify(async () => {
         const today = todayLA(now)
         // Eight days back: yesterday is compared with the same night a week before.
-        const grid = await loadCheckGrid({ accountId: opts.accountId, fromDay: addDays(today, -8), toDay: today, now })
+        const [grid, ahead] = await Promise.all([
+          loadCheckGrid({ accountId: opts.accountId, fromDay: addDays(today, -8), toDay: today, now }),
+          loadDaysAhead(opts.accountId, today),
+        ])
         // Keep Needs you in step with what this page is about to show.
         await recordCheckAlerts({ accountId: opts.accountId, now, days: 2, grid }).catch(() => undefined)
 
@@ -417,6 +442,7 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
           columns,
           plain: todayPlain(grid, today, now),
           missed,
+          closedDays: closedDaysView(grid, ahead, today),
           stores: grid.map((s) => ({
             id: s.id,
             name: s.name,
@@ -447,6 +473,58 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; now?: D
       }, { retryAction: "checks.today", isEmpty: (d) => d.stores.length === 0, emptyReason: "no_stores" }),
       "checks.today",
     ),
+  }
+}
+
+/** Closures from today on, and which store-days have anyone on the posted schedule. */
+async function loadDaysAhead(accountId: string, today: string) {
+  const [closures, shifts] = await Promise.all([
+    prisma.checkClosure.findMany({
+      where: { businessDate: { gte: dayToDb(today) }, store: { accountId } },
+      select: { storeId: true, businessDate: true },
+      orderBy: { businessDate: "asc" },
+    }),
+    prisma.harriShift.groupBy({
+      by: ["storeId", "date"],
+      where: {
+        store: { accountId },
+        date: { gte: dayToDb(addDays(today, -SCHEDULE_MARGIN_DAYS)), lte: dayToDb(addDays(today, OFFER_DAYS + SCHEDULE_MARGIN_DAYS)) },
+      },
+    }),
+  ])
+  return {
+    closed: closures.map((c) => ({ storeId: c.storeId, day: dbToDay(c.businessDate) })),
+    scheduled: shifts.map((s) => ({ storeId: s.storeId, day: dbToDay(s.date) })),
+  }
+}
+
+function closedDaysView(
+  grid: GridStore[],
+  ahead: Awaited<ReturnType<typeof loadDaysAhead>>,
+  today: string,
+): TodayData["closedDays"] {
+  // A store not open yet has no checks to close.
+  const stores = grid.filter((s) => !s.preOpen).map((s) => ({ id: s.id, name: shortStoreName(s.name) }))
+  const view = (rows: Array<{ day: string; id: string; name: string }>): ClosedDayRow[] =>
+    byDay(rows).map((d) => ({
+      day: d.day,
+      label: dayLabel(d.day),
+      names: andList(d.stores.map((s) => s.name)),
+      storeIds: d.stores.map((s) => s.id),
+    }))
+  const isClosed = (id: string, day: string) => ahead.closed.some((c) => c.storeId === id && c.day === day)
+  return {
+    set: view(stores.flatMap((s) => ahead.closed.filter((c) => c.storeId === s.id && c.day > today).map((c) => ({ day: c.day, ...s })))),
+    offers: view(
+      stores.flatMap((s) =>
+        unscheduledDays(new Set(ahead.scheduled.filter((x) => x.storeId === s.id).map((x) => x.day)), today, addDays(today, OFFER_DAYS))
+          .filter((day) => !isClosed(s.id, day))
+          .map((day) => ({ day, ...s })),
+      ),
+    ),
+    stores,
+    min: today,
+    max: addDays(today, 365),
   }
 }
 

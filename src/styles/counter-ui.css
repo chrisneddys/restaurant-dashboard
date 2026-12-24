@@ -264,6 +264,8 @@ a.cu-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cu-weeks__bars button[aria-pressed="true"] .cu-weeks__lbl{color:var(--ink);font-weight:500;border-top:2px solid var(--ink)}
 @container (max-width:520px){
   .cu-weeks__bars{height:120px;gap:3px}
+  /* "Nov 23" takes two lines in every column or in none, or the bars stop starting from one line. */
+  .cu-weeks__lbl>span{display:block;width:min-content;margin-inline:auto}
   .cu-weeks__top-n{font-size:var(--t-micro)}
 }
 /* A 320px phone: eight columns of 31px, so "$94.3k" closes up a little rather than lose its last digit. */

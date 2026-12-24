@@ -15,6 +15,7 @@ describe("one store's day", () => {
 
   it("leaves days the store was closed out of the count", () => {
     expect(checksWords([check({ status: "closed" })])).toBeNull()
+    expect(checkNeeds([check({ status: "closed" })])).toEqual([])
     expect(checksWords([check({ kind: "MORNING", status: "on_time", missed: [] }), check({})])).toEqual({ done: 1, of: 2, words: "Morning done, night missed 1 task" })
   })
 

@@ -325,7 +325,7 @@ export async function loadCheckGrid(opts: {
             enabled: t.enabled,
             // A store that isn't open yet has nothing to miss.
             closed: preOpen || closedDays.includes(day),
-            submission: sub && rec ? { lateMinutes: sub.lateMinutes, done: rec.done, total: rec.total } : null,
+            submission: sub && rec ? { lateMinutes: sub.lateMinutes, done: rec.done, total: rec.total, autoClosed: sub.autoClosed } : null,
             now: opts.now,
             since: t.createdAt,
             pauses: storePauses,

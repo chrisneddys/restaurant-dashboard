@@ -7,6 +7,7 @@ import {
   addDays,
   CHECK_LABEL,
   dayLabel,
+  dayToDb,
   dueAtFor,
   laInstant,
   clockLabel,
@@ -55,6 +56,11 @@ export function storeDayAlert(store: string, day: string, problems: Problem[]) {
   }
 }
 
+/** Why the app itself cleared a day's alert. Only these are ever undone by the app. */
+export const CLOSED_DAY_NOTE = "Store closed that day"
+export const SORTED_NOTE = "Nothing was missed that day after all"
+const APP_NOTES: readonly string[] = [CLOSED_DAY_NOTE, SORTED_NOTE]
+
 type PendingAlert = {
   dedupeKey: string
   storeId: string
@@ -93,14 +99,18 @@ export async function recordCheckAlerts(opts: {
   // alerts that already exist are read in one query below rather than one
   // findUnique per store per day.
   const pending: PendingAlert[] = []
+  const storeIds: string[] = []
   for (const account of accounts) {
     const grid =
       opts.grid && opts.accountId === account.id
         ? opts.grid.map((s) => ({ ...s, cells: s.cells.filter((c) => c.day >= fromDay && c.day <= toDay) }))
         : await loadCheckGrid({ accountId: account.id, fromDay, toDay, now: opts.now })
     for (const store of grid) {
+      storeIds.push(store.id)
       const byDay = new Map<string, Problem[]>()
       for (const cell of store.cells) {
+        // Nothing is owed on a day marked closed, even if crew sent one late.
+        if (store.closedDays.includes(cell.day)) continue
         if (cell.status !== "missed" && cell.status !== "partial" && cell.status !== "late") continue
         const tpl = store.templates.find((t) => t.kind === cell.kind)
         if (!tpl) continue
@@ -148,12 +158,29 @@ export async function recordCheckAlerts(opts: {
       }
     }
   }
-  if (pending.length === 0) return { created: 0 }
+  if (storeIds.length === 0) return { created: 0 }
 
+  // The alerts for these problems, and any still open for a day in range that
+  // no longer has one (its hours were fixed and crew finished it), in one read.
+  const pendingKeys = pending.map((p) => p.dedupeKey)
   const existing = await prisma.alert.findMany({
-    where: { dedupeKey: { in: pending.map((p) => p.dedupeKey) } },
-    select: { id: true, dedupeKey: true, status: true, title: true, metadata: true },
+    where: {
+      OR: [
+        { dedupeKey: { in: pendingKeys } },
+        {
+          storeId: { in: storeIds },
+          source: "STORE_CHECK",
+          status: "OPEN",
+          // Not the "forgot my PIN" alerts, which share the source.
+          dedupeKey: { startsWith: "STORE_CHECK:" },
+          occurredOn: { gte: dayToDb(fromDay), lte: dayToDb(toDay) },
+        },
+      ],
+    },
+    select: { id: true, dedupeKey: true, status: true, title: true, metadata: true, explanation: true },
   })
+  const wrong = new Set(pendingKeys)
+  const sorted = existing.filter((e) => e.status === "OPEN" && !wrong.has(e.dedupeKey ?? ""))
   const byKey = new Map(existing.map((e) => [e.dedupeKey, e]))
 
   const toCreate: PendingAlert[] = []
@@ -167,16 +194,29 @@ export async function recordCheckAlerts(opts: {
     const before = ((exists.metadata as { checks?: unknown[] } | null)?.checks ?? []).length
     if (exists.status === "OPEN" && exists.title !== p.alert.title) {
       updates.push(prisma.alert.update({ where: { id: exists.id }, data: { ...p.alert, metadata: p.metadata } }))
-    } else if (exists.status !== "OPEN" && p.problems.length > before) {
+    } else if (
+      exists.status !== "OPEN" &&
+      (p.problems.length > before || (exists.status === "DISMISSED" && APP_NOTES.includes(exists.explanation ?? "")))
+    ) {
       // A check that went wrong after the owner dealt with this day's
-      // alert is news: reopen it, naming everything.
+      // alert is news: reopen it, naming everything. So is one the app
+      // cleared itself (a day marked closed, then reopened).
       updates.push(
         prisma.alert.update({
           where: { id: exists.id },
-          data: { ...p.alert, metadata: p.metadata, status: "OPEN", acknowledgedAt: null, detectedAt: new Date() },
+          data: { ...p.alert, metadata: p.metadata, status: "OPEN", explanation: null, acknowledgedAt: null, detectedAt: new Date() },
         }),
       )
     }
+  }
+
+  if (sorted.length > 0) {
+    updates.push(
+      prisma.alert.updateMany({
+        where: { id: { in: sorted.map((e) => e.id) }, status: "OPEN" },
+        data: { status: "DISMISSED", explanation: SORTED_NOTE },
+      }),
+    )
   }
 
   let created = 0
