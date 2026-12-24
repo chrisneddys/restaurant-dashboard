@@ -161,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_NAME: Otter Daily Sync
-          ISSUE_TITLE: "[Auto] Otter Daily Sync failing"
+          ISSUE_TITLE: "[Auto] Otter Daily Sync failing (store ${{ matrix.storeId }})"
           ISSUE_LABEL: cron-failure
           LOG_FILE: logs/otter-sync-${{ matrix.storeId }}.log
           FAILED_EXIT_CODE: ${{ steps.cron.outputs.status }}
@@ -171,7 +171,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_NAME: Otter Daily Sync
-          ISSUE_TITLE: "[Auto] Otter Daily Sync failing"
+          ISSUE_TITLE: "[Auto] Otter Daily Sync failing (store ${{ matrix.storeId }})"
           ISSUE_LABEL: cron-failure
         run: bash .github/scripts/report-workflow-recovery.sh
 

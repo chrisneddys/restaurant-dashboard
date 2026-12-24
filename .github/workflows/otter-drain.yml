@@ -120,7 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_NAME: Otter Order-Details Drain
-          ISSUE_TITLE: "[Auto] Otter Order-Details Drain failing"
+          ISSUE_TITLE: "[Auto] Otter Order-Details Drain failing (store ${{ matrix.storeId }})"
           ISSUE_LABEL: cron-failure
           LOG_FILE: logs/otter-drain-${{ matrix.storeId }}.log
           FAILED_EXIT_CODE: ${{ steps.cron.outputs.status }}
@@ -130,6 +130,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_NAME: Otter Order-Details Drain
-          ISSUE_TITLE: "[Auto] Otter Order-Details Drain failing"
+          ISSUE_TITLE: "[Auto] Otter Order-Details Drain failing (store ${{ matrix.storeId }})"
           ISSUE_LABEL: cron-failure
         run: bash .github/scripts/report-workflow-recovery.sh
