@@ -8,6 +8,7 @@ import { PAGE_TITLE_ID } from "./page-head"
 import { Topbar } from "./topbar"
 import { AskPill } from "./ask-pill"
 import { MTabs } from "./m-tabs"
+import { useUnreadChats, type UnreadCount } from "@/lib/counter/unread-chats"
 import { PageChromeContext, type PageChrome } from "./page-chrome"
 import { CounterTransitionContext, type CounterTransition } from "./counter-transition"
 import { useKeepPlace } from "./use-keep-place"
@@ -118,6 +119,7 @@ export function AppShell({
   user,
   sync,
   needsYou,
+  unread,
   today,
   children,
 }: {
@@ -126,10 +128,13 @@ export function AppShell({
   sync?: { state: SyncState; at?: Date; now: Date }
   /** Open alerts, for the count on "Needs you" (R3). */
   needsYou?: number
+  /** Crew messages this owner has not opened, for the count on Store checks. */
+  unread?: UnreadCount
   today?: Date
   children: ReactNode
 }) {
   const pathname = usePathname()
+  const unreadChats = useUnreadChats(unread)
   useKeepPlace(false)
   const searchParams = useSearchParams()
   const revealKey = revealKeyFor(pathname, searchParams)
@@ -267,6 +272,7 @@ export function AppShell({
         onSelectStore={onSelectStore}
         user={user}
         needsYou={needsYou}
+        unreadChats={unread && unreadChats}
       />
 
       <div className="app">
@@ -347,7 +353,7 @@ export function AppShell({
        * width only (counter-components.css (repairs)), where it replaces the rail strip.
        */}
       <div className="ct-deskbar">
-        <MTabs />
+        <MTabs unread={unread} />
       </div>
     </div>
   )

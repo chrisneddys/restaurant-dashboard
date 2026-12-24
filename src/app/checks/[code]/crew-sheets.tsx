@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer"
 import type { CrewMarkState } from "@/lib/checks/crew"
-import type { Tx } from "./crew-check-client"
+import type { Lang, Tx } from "./crew-strings"
+import { Avatar, Icon, LangToggle } from "./crew-bits"
 import { toJpeg } from "./jpeg"
 
 /**
- * The crew page's small sheets (the ⋯ menu, the photo check, a done task, a
- * note) as ui-sdk Drawers, the same slide-up sheet as the how-to: crew can
+ * The crew page's small sheets (the ⋯ menu, the camera, a done task or step,
+ * a note, the page menu) as ui-sdk Drawers, the same slide-up sheet as the how-to: crew can
  * drag one down to close it, and every pop-up on the page moves the same way.
  *
  * Its own module so the page loads it with next/dynamic: the drawer stays out
@@ -28,6 +29,7 @@ function CrewDrawer({
   title,
   onClosed,
   dismissible = true,
+  camera = false,
   children,
 }: {
   label: string
@@ -36,6 +38,8 @@ function CrewDrawer({
   onClosed: () => void
   /** False while a photo uploads: drag, Escape and a tap outside do nothing. */
   dismissible?: boolean
+  /** Fills the screen on a dark ground, for the camera and the photo it took. */
+  camera?: boolean
   children: (close: (then?: () => void) => void) => ReactNode
 }) {
   const [open, setOpen] = useState(true)
@@ -56,10 +60,10 @@ function CrewDrawer({
         onClosed()
       }}
     >
-      <DrawerBackdrop className="ckb__howdim" />
-      <DrawerContent className="ckb__howsheet" aria-label={label}>
-        <div className="ckb__grip" aria-hidden />
-        <div className="ckb__sheetbody">
+      <DrawerBackdrop className="crw__dim" />
+      <DrawerContent className={`crw__sheet${camera ? " cam" : ""}`} aria-label={label}>
+        {!camera && <div className="crw__grip" aria-hidden />}
+        <div className="crw__sheetbody">
           {title !== undefined && <DrawerTitle>{title}</DrawerTitle>}
           {children(close)}
         </div>
@@ -68,22 +72,14 @@ function CrewDrawer({
   )
 }
 
-function CameraIcon() {
-  return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-      <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
-      <circle cx="12" cy="13" r="4" />
-    </svg>
-  )
-}
-
-/** The ⋯ on a task not done yet: finish it with a note, or take its photo. */
+/** The ⋯ on a task not done yet: take its photo, finish it with a note, or write to the owner about it. */
 export function TaskMenu({
   t,
   title,
   photo,
   onNote,
   onPhoto,
+  onTell,
   onClosed,
 }: {
   t: Tx
@@ -92,32 +88,86 @@ export function TaskMenu({
   /** Runs once the menu has slid away, so the note sheet rises on its own. */
   onNote: () => void
   onPhoto: () => void
+  /** Opens the conversation with this task attached. */
+  onTell: () => void
   onClosed: () => void
 }) {
   return (
     <CrewDrawer label={title} title={title} onClosed={onClosed}>
       {(close) => (
-        <>
+        <div className="crw__menu">
           {photo && (
             <button
               type="button"
-              className="ckc__btn"
               onClick={() => {
                 onPhoto()
                 close()
               }}
             >
-              <CameraIcon /> {t.takePhoto}
+              <Icon name="camera" /> {t.takePhoto}
             </button>
           )}
-          <button type="button" className={`ckc__btn${photo ? " ckc__btn--light" : ""}`} onClick={() => close(onNote)}>
-            {t.doneWithNote}
+          <button type="button" onClick={() => close(onNote)}>
+            <Icon name="bang" />
+            <span>
+              {t.doneWithNote}
+              <small>{t.doneWithNoteHelp}</small>
+            </span>
           </button>
-          <p className="ckc__dim" style={{ margin: 0, fontSize: 13 }}>
-            {t.flagHelp}
-          </p>
-          <button type="button" className="ckc__btn ckc__btn--ghost" onClick={() => close()}>
-            {t.cancel}
+          <button type="button" onClick={() => close(onTell)}>
+            <Icon name="message" />
+            <span>
+              {t.tellOwner}
+              <small>{t.tellOwnerHelp}</small>
+            </span>
+          </button>
+        </div>
+      )}
+    </CrewDrawer>
+  )
+}
+
+/** Who is on this check, the language, the other crew pages, and signing out. */
+export function PageMenu({
+  t,
+  lang,
+  setLang,
+  hi,
+  lines,
+  code,
+  onSignOut,
+  onClosed,
+}: {
+  t: Tx
+  lang: Lang
+  setLang: (l: Lang) => void
+  hi: string
+  lines: string
+  code: string
+  onSignOut: () => void
+  onClosed: () => void
+}) {
+  const base = `/checks/${encodeURIComponent(code)}`
+  return (
+    <CrewDrawer label={t.menu} title={t.hi(hi)} onClosed={onClosed}>
+      {(close) => (
+        <>
+          {lines && <p className="crw__mut">{lines}</p>}
+          <div className="crw__menu">
+            <div>
+              <span>{t.language}</span>
+              <LangToggle lang={lang} setLang={setLang} />
+            </div>
+            {/* In a new tab: this one is signed in. */}
+            <a href={`${base}/how`} target="_blank" rel="noreferrer">
+              <Icon name="how" /> {t.howPage}
+            </a>
+            <a href={`${base}/inventory`} target="_blank" rel="noreferrer">
+              <Icon name="done" /> {t.countPage}
+            </a>
+          </div>
+          <button type="button" className="crw__btn q" onClick={() => close(onSignOut)}>
+            {t.notYou}
           </button>
         </>
       )}
@@ -125,71 +175,70 @@ export function TaskMenu({
   )
 }
 
+/** The photo just taken, before it is used. */
 export function PhotoSheet({
   t,
   title,
+  use,
   url,
-  error,
   onUse,
   onRetake,
   onClosed,
 }: {
   t: Tx
   title: string
+  /** What the yellow button says: mark the task done, or put it on a message. */
+  use: string
   url: string
-  error: string
-  /** Sends the photo; true once it is saved or queued. */
-  onUse: () => Promise<boolean>
+  /** Kept on the phone first, so the sheet never waits for the upload. */
+  onUse: () => void
   /** Opens the camera again for the same task. */
   onRetake: () => void
   onClosed: () => void
 }) {
-  const [busy, setBusy] = useState(false)
   return (
-    <CrewDrawer label={t.photoTitle} onClosed={onClosed} dismissible={!busy}>
+    <CrewDrawer camera label={t.photoTitle} title={t.photoTitle} onClosed={onClosed}>
       {(close) => (
         <>
-          <span className="ck-mono">{t.photoTitle}</span>
-          <DrawerTitle>{title}</DrawerTitle>
-          <img className="ckb__preview" src={url} alt="" />
-          <div className="ckc__err" role="alert">
-            {busy ? t.uploading : error}
+          <img className="crw__view" src={url} alt={title} />
+          <div className="crw__camacts">
+            <button
+              type="button"
+              className="b"
+              onClick={() => {
+                onRetake()
+                close()
+              }}
+            >
+              {t.retake}
+            </button>
+            <button
+              type="button"
+              className="crw__btn"
+              onClick={() => {
+                onUse()
+                close()
+              }}
+            >
+              {use}
+            </button>
           </div>
-          <button
-            type="button"
-            className="ckc__btn"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true)
-              const ok = await onUse()
-              setBusy(false)
-              if (ok) close()
-            }}
-          >
-            {busy ? t.uploading : t.photoUse}
-          </button>
-          <button
-            type="button"
-            className="ckc__btn ckc__btn--ghost"
-            disabled={busy}
-            onClick={() => {
-              onRetake()
-              close()
-            }}
-          >
-            {t.retake}
-          </button>
         </>
       )}
     </CrewDrawer>
   )
 }
 
+/**
+ * A done task, or a ticked step: who did it, and undo as a second, deliberate
+ * tap, so nobody clears a coworker's tick by accident.
+ */
 export function DoneSheet({
   t,
   title,
   mark,
   mine,
+  thumb,
   onUndo,
   onPhoto,
   onClosed,
@@ -198,43 +247,48 @@ export function DoneSheet({
   title: string
   mark: CrewMarkState
   mine: boolean
+  /** The photo, when it was taken on this phone just now. */
+  thumb?: string
   onUndo: () => void
   /** A photo task finished with a note: the photo can still be added. */
   onPhoto?: () => void
   onClosed: () => void
 }) {
   return (
-    <CrewDrawer label={t.doneSheetTitle} title={t.doneSheetTitle} onClosed={onClosed}>
+    <CrewDrawer label={title} title={title} onClosed={onClosed}>
       {(close) => (
         <>
-          <b>{title}</b>
-          <p className="ckc__dim" style={{ margin: 0, fontSize: 14 }}>
-            {mine ? t.doneByYou(mark.at) : t.doneByAt(mark.by, mark.at)}
-            {mark.hasPhoto ? ` ${t.withPhoto}` : ""}
-          </p>
+          <div className="crw__did">
+            <Avatar name={mark.by} tone={mine ? "me" : "crew"} />
+            <span>
+              <b>{mine ? t.youDidThis : t.didThis(mark.by)}</b>
+              <small>{mark.at}</small>
+            </span>
+          </div>
+          {thumb && <img className="crw__shot" src={thumb} alt={t.photo} />}
           {mark.note && (
-            <p className="ckc__dim" style={{ margin: 0, fontSize: 13 }}>
-              {t.needsAttention} · {mark.note}
+            <p className="crw__mut">
+              {t.needsAttention}: {mark.note}
             </p>
           )}
-          <button type="button" className="ckc__btn" onClick={() => close()}>
-            ✓ {t.keepDone}
+          <button type="button" className="crw__btn" onClick={() => close()}>
+            {t.keepDone}
           </button>
           {onPhoto && (
             <button
               type="button"
-              className="ckc__btn ckc__btn--light"
+              className="crw__btn q"
               onClick={() => {
                 onPhoto()
                 close()
               }}
             >
-              <CameraIcon /> {t.addPhoto}
+              <Icon name="camera" /> {t.addPhoto}
             </button>
           )}
           <button
             type="button"
-            className="ckc__btn ckc__btn--ghost"
+            className="crw__btn q"
             onClick={() => {
               onUndo()
               close()
@@ -242,71 +296,48 @@ export function DoneSheet({
           >
             {mine ? t.undoMine : t.undoTheirs(mark.by)}
           </button>
-          <p className="ckc__dim" style={{ margin: 0, fontSize: 12.5 }}>
-            {t.undoWarn}
-          </p>
         </>
       )}
     </CrewDrawer>
   )
 }
 
-export function FlagSheet({
-  t,
-  current,
-  onSave,
-  onRemove,
-  onClosed,
-}: {
-  t: Tx
-  current: string
-  onSave: (note: string) => void
-  onRemove: () => void
-  onClosed: () => void
-}) {
-  const [note, setNote] = useState(current)
+export function FlagSheet({ t, onSave, onClosed }: { t: Tx; onSave: (note: string) => void; onClosed: () => void }) {
+  const [why, setWhy] = useState("")
+  const [words, setWords] = useState("")
+  const note = [why, words.trim()].filter(Boolean).join(": ")
   return (
     <CrewDrawer label={t.flagTitle} title={t.flagTitle} onClosed={onClosed}>
       {(close) => (
         <>
-          <p className="ckc__dim" style={{ margin: 0, fontSize: 13 }}>
-            {t.flagHelp}
-          </p>
-          <div className="ckc__chips">
+          <p className="crw__mut">{t.flagHelp}</p>
+          <div className="crw__quick">
             {t.flagChips.map((c) => (
-              <button key={c} type="button" onClick={() => setNote(c)}>
+              <button key={c} type="button" aria-pressed={why === c} onClick={() => setWhy(why === c ? "" : c)}>
                 {c}
               </button>
             ))}
           </div>
-          <textarea value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} aria-label={t.flagTitle} />
+          <textarea
+            className="crw__field"
+            rows={2}
+            value={words}
+            maxLength={160}
+            placeholder={t.flagWords}
+            aria-label={t.flagWords}
+            onChange={(e) => setWords(e.target.value)}
+          />
           <button
             type="button"
-            className="ckc__btn"
-            disabled={!note.trim()}
+            className="crw__btn"
+            disabled={!note}
             onClick={() => {
-              onSave(note.trim())
+              onSave(note)
               close()
             }}
           >
             {t.saveFlag}
           </button>
-          {current ? (
-            <button
-              type="button"
-              className="ckc__btn ckc__btn--ghost"
-              onClick={() => {
-                onRemove()
-                close()
-              }}
-            >
-              {t.removeFlag}
-            </button>
-          ) : (
-            <button type="button" className="ckc__btn ckc__btn--ghost" onClick={() => close()}>
-              {t.cancel}
-            </button>
-          )}
         </>
       )}
     </CrewDrawer>
@@ -378,56 +409,63 @@ export function CameraSheet({
     state === "starting" ? t.cameraStarting : state === "blocked" ? t.cameraBlocked : state === "none" ? t.cameraNone : ""
 
   return (
-    <CrewDrawer label={t.cameraTitle} onClosed={onClosed} dismissible={!busy}>
+    <CrewDrawer camera label={t.cameraTitle} title={title} onClosed={onClosed} dismissible={!busy}>
       {(close) => (
         <>
-          <span className="ck-mono">{t.cameraTitle}</span>
-          <DrawerTitle>{title}</DrawerTitle>
-          <video ref={video} className="ckb__preview ckb__preview--live" playsInline muted autoPlay />
-          <div className="ckc__err" role="alert">
-            {message}
+          <div className="crw__view">
+            <video ref={video} playsInline muted autoPlay />
+            {message && (
+              <p role="alert">
+                {state !== "starting" && <Icon name="camera" size={44} />}
+                {message}
+              </p>
+            )}
           </div>
-          {state === "blocked" || state === "none" ? (
+          <div className="crw__camacts">
             <button
               type="button"
-              className="ckc__btn"
+              className="b"
+              disabled={busy}
               onClick={() => {
-                setState("starting")
-                setAttempt((n) => n + 1)
-              }}
-            >
-              {t.tryAgain}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="ckc__btn"
-              disabled={state !== "live" || busy}
-              onClick={async () => {
-                const v = video.current
-                if (!v || !v.videoWidth) return
-                setBusy(true)
-                const blob = await toJpeg(v, v.videoWidth, v.videoHeight)
-                setBusy(false)
-                if (!blob) return
                 stop()
-                close(() => onShot(blob))
+                close()
               }}
             >
-              <CameraIcon /> {t.shutter}
+              {t.cancel}
             </button>
-          )}
-          <button
-            type="button"
-            className="ckc__btn ckc__btn--ghost"
-            disabled={busy}
-            onClick={() => {
-              stop()
-              close()
-            }}
-          >
-            {t.cancel}
-          </button>
+            {state === "blocked" || state === "none" ? (
+              <button
+                type="button"
+                className="crw__btn"
+                onClick={() => {
+                  setState("starting")
+                  setAttempt((n) => n + 1)
+                }}
+              >
+                {t.tryAgain}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="shut"
+                  aria-label={t.shutter}
+                  disabled={state !== "live" || busy}
+                  onClick={async () => {
+                    const v = video.current
+                    if (!v || !v.videoWidth) return
+                    setBusy(true)
+                    const blob = await toJpeg(v, v.videoWidth, v.videoHeight)
+                    setBusy(false)
+                    if (!blob) return
+                    stop()
+                    close(() => onShot(blob))
+                  }}
+                />
+                <span className="b" />
+              </>
+            )}
+          </div>
         </>
       )}
     </CrewDrawer>

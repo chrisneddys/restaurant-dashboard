@@ -99,6 +99,7 @@ function RailLink({
   item,
   active,
   badge,
+  badgeLabel,
   scope,
   onChoose,
   onSettle,
@@ -106,6 +107,8 @@ function RailLink({
   item: NavItem
   active: boolean
   badge?: number
+  /** The count in words, for a screen reader. */
+  badgeLabel?: (n: number) => string
   /** `scopeQuery(...)` of the current URL — see `Rail`'s `scope`. */
   scope: string
   onChoose: (id: NavItem["id"]) => void
@@ -135,7 +138,7 @@ function RailLink({
       {/* The prototype prints the shortcut on Ask alone, and ours is real:
           AskSurface listens for ⌘K from anywhere (note 46). */}
       {item.id === "ask" ? <span className="kb">⌘K</span> : null}
-      {badge !== undefined ? <NeedsYouBadge count={badge} /> : null}
+      {badge !== undefined ? <NeedsYouBadge count={badge} label={badgeLabel} fresh={item.id === "checks"} /> : null}
       <RailLinkPending onSettle={settleThis} />
     </IntentLink>
   )
@@ -167,13 +170,24 @@ function RailPages({ id, pathname, scope }: { id: NavItem["id"]; pathname: strin
   )
 }
 
+const newMessages = (n: number) => `${n} new ${n === 1 ? "message" : "messages"} from crew`
+
 /**
- * The count on "Needs you". Renders only above zero. A rise after first
+ * The count on "Needs you", and of new crew messages on Store checks. Renders only above zero. A rise after first
  * paint lands the number and rings the bell (`is-rising` on the badge; the
  * sheet reaches the icon through the link); a fall just re-renders, and a
  * fall to zero fades out before the element goes.
  */
-function NeedsYouBadge({ count }: { count: number }) {
+function NeedsYouBadge({
+  count,
+  label: labelFor = (n) => `${n} open across all stores`,
+  fresh = false,
+}: {
+  count: number
+  label?: (n: number) => string
+  /** Crew messages: drawn in the red the count has on the page it opens. */
+  fresh?: boolean
+}) {
   const reduced = useReducedMotion()
   const prev = useRef<number | null>(null)
   const [rising, setRising] = useState(false)
@@ -211,14 +225,14 @@ function NeedsYouBadge({ count }: { count: number }) {
   }, [count, reduced])
 
   if (shown <= 0) return null
-  const cls = ["badge", rising ? "is-rising" : null, leaving ? "is-leaving" : null]
+  const cls = ["badge", fresh ? "ct-count" : null, rising ? "is-rising" : null, leaving ? "is-leaving" : null]
     .filter(Boolean)
     .join(" ")
   // The count is every open alert across ALL of the account's stores
   // (`getShellStatus`), whichever store the page is filtered to — so a
   // one-store queue can read empty beside a "22". Say so, rather than let the
   // number pass for this store's.
-  const label = `${shown} open across all stores`
+  const label = labelFor(shown)
   return (
     <span className={cls} aria-label={label} title={label}>
       {shown}
@@ -233,6 +247,7 @@ export function Rail({
   onSelectStore,
   user,
   needsYou,
+  unreadChats,
   scope = "",
 }: {
   pathname: string
@@ -242,6 +257,8 @@ export function Rail({
   user?: RailUser
   /** Open alerts, from the layout. Undefined renders no badge at all. */
   needsYou?: number
+  /** Crew messages this owner has not opened, on Store checks. */
+  unreadChats?: number
   /**
    * The reader's current window and store as a query string
    * (`scopeQuery(params)` in `url-state.ts`), appended to every destination so
@@ -355,7 +372,8 @@ export function Rail({
                     scope={scope}
                     item={item}
                     active={item.id === currentId}
-                    badge={item.id === "needs-you" ? needsYou : undefined}
+                    badge={item.id === "needs-you" ? needsYou : item.id === "checks" ? unreadChats : undefined}
+                    badgeLabel={item.id === "checks" ? newMessages : undefined}
                     onChoose={setChosen}
                     onSettle={settle}
                   />

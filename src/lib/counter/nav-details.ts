@@ -8,7 +8,7 @@ export const NAV_DETAIL: Record<NavId, string> = {
   overview: "How every store is doing",
   ask: "Questions, answered from your records",
   "needs-you": "What needs a look, and since when",
-  checks: "Today, history, checklists, crew and PINs",
+  checks: "Today, messages, history, checklists, crew and PINs",
   shop: "Merch orders, products, pickup",
   decisions: "What to decide for the next seven days",
   orders: "Every order, by where it came from",

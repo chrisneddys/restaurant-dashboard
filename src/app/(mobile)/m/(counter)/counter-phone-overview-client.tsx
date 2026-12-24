@@ -1,5 +1,7 @@
 "use client"
 
+import { CrewWroteLine } from "@/app/dashboard/(counter)/overview-crew-line"
+import type { CrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import type { PhoneOverviewSections } from "@/lib/counter/adapters/overview"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
@@ -107,12 +109,15 @@ import type { SwitchableStore } from "@/components/counter"
 export function CounterPhoneOverviewClient({
   params: paramsString,
   stores,
+  crew,
   today,
   sections,
 }: {
   /** The query string as PLAIN TEXT — a `URLSearchParams` loses its prototype crossing the RSC boundary. */
   params: string
   stores: SwitchableStore[]
+  /** Crew messages not opened yet. */
+  crew: CrewWrote
   today: Date
   sections: SectionSources<PhoneOverviewSections>
 }) {
@@ -266,6 +271,7 @@ return (
           in the same order (mock https://claude.ai/artifact/8ZrnRsGAYWc2WV6tg6wb5D).
           What the phone said before sits in named tabs beside it (DESIGN.md "Page layout"). */}
       <MoneyPage>
+      <CrewWroteLine crew={crew} />
       <PageTabs
         label="Overview views"
         tabs={[

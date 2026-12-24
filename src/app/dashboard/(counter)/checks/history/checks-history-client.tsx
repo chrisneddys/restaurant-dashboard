@@ -7,7 +7,8 @@ import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/
 import { Answer } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { HistoryData, HistorySections } from "@/lib/counter/adapters/checks"
-import { ChecksHead, Glyph, Legend } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
+import { Glyph, Legend } from "../checks-ui"
 
 /**
  * Store checks — History. One row per store and check, by day. Clicking a square
