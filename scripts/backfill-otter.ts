@@ -81,7 +81,22 @@ export function parseArgs(): {
   return { days, dailyOnly, storeIdFilter, includeRatings }
 }
 
-export type StoreOutcome = { name: string; daily: number; chunkFailures: number }
+export type StoreOutcome = {
+  name: string
+  daily: number
+  chunkFailures: number
+  /** What a chunk that did not throw still could not fetch or save (`result.problems`). */
+  problems?: string[]
+}
+
+/**
+ * Ratings never decide whether a sync worked: they are a side read, off on the
+ * scheduled runs, and no sales figure uses them. Their problems stay on the
+ * JobRun, which reads "Partly worked".
+ */
+export function blockingProblems(problems: readonly string[]): string[] {
+  return problems.filter((p) => !p.startsWith("ratings"))
+}
 
 /**
  * Decide whether a backfill run should exit 0. A chunk that throws is caught
@@ -89,6 +104,11 @@ export type StoreOutcome = { name: string; daily: number; chunkFailures: number 
  * still a failure, and must say so through its exit code. Returning 0 here was
  * what let `includeRatings is not defined` kill every scheduled sync for 24h
  * while the workflow stayed green and no incident issue opened.
+ *
+ * A chunk that did not throw but says it could not fetch or save something
+ * (a menu day that failed, an answer cut at its row cap, rows the database
+ * refused) is a failure too (#454): it used to exit 0, so nothing retried it
+ * and the recovery step closed any open incident.
  *
  * Deliberately NOT a failure: a store that wrote 0 rows without throwing.
  * This script cannot tell an outage from a store that legitimately has no
@@ -103,9 +123,10 @@ export function summarizeBackfill(outcomes: StoreOutcome[]): {
   ok: boolean
   problems: string[]
 } {
-  const problems = outcomes
-    .filter((o) => o.chunkFailures > 0)
-    .map((o) => `${o.name}: ${o.chunkFailures} chunk(s) failed`)
+  const problems = outcomes.flatMap((o) => [
+    ...(o.chunkFailures > 0 ? [`${o.name}: ${o.chunkFailures} chunk(s) failed`] : []),
+    ...blockingProblems(o.problems ?? []).map((p) => `${o.name}: ${p}`),
+  ])
   return { ok: problems.length === 0, problems }
 }
 
@@ -188,6 +209,7 @@ async function main() {
     modifiers: number
     modifiersFailed: number
     chunkFailures: number
+    problems: string[]
   }
   const totalsByStore = new Map<string, ChunkTotals>()
   for (const sid of storeGroups.keys()) {
@@ -201,6 +223,7 @@ async function main() {
       modifiers: 0,
       modifiersFailed: 0,
       chunkFailures: 0,
+      problems: [],
     })
   }
 
@@ -244,6 +267,7 @@ async function main() {
         t.itemsFailed += result.items.failed
         t.modifiers += result.modifiers.synced
         t.modifiersFailed += result.modifiers.failed
+        t.problems.push(...result.problems)
         console.log(
           `  ${name}: daily=${result.daily.synced} cat=${result.categories.synced} items=${result.items.synced} mods=${result.modifiers.synced}` +
             (result.daily.failed +
@@ -297,6 +321,7 @@ async function main() {
       name: storeGroups.get(sid)?.name ?? sid,
       daily: t.daily,
       chunkFailures: t.chunkFailures,
+      problems: t.problems,
     })),
   )
 
