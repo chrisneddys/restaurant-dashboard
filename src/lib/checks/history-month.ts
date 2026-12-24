@@ -71,7 +71,7 @@ async function readMonth(accountId: string, ids: string[], month: string) {
   const to = addDays(`${addMonths(month, 1)}-01`, -1)
   const range = { gte: dayToDb(from), lte: dayToDb(to) }
   const inScope = (t: Prisma.Sql) => Prisma.sql`${t}."storeId" IN (${Prisma.join(ids)}) AND ${t}."businessDate" BETWEEN ${from}::date AND ${to}::date AND st."accountId" = ${accountId}`
-  const [templates, closures, pauses, records, unsent] = await Promise.all([
+  const [templates, closures, pauses, records, unsent, extras] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: ids }, store: { accountId } },
       select: {
@@ -114,8 +114,13 @@ async function readMonth(accountId: string, ids: string[], month: string) {
         ORDER BY m."storeId", m."businessDate", m."kind", m."itemId", m."at" DESC, m."id" DESC
       ) t
       GROUP BY 1, 2, 3`,
+    // Tasks the owner added for one day (messages.ts) are on that day's list too.
+    prisma.checkMessage.findMany({
+      where: { storeId: { in: ids }, businessDate: range, extra: true, deletedAt: null, store: { accountId } },
+      select: { storeId: true, kind: true, businessDate: true },
+    }),
   ])
-  return { templates, closures, pauses, records, unsent }
+  return { templates, closures, pauses, records, unsent, extras }
 }
 
 function build(stores: Array<{ id: string; lifecycleStage: string }>, r: Reads, month: string, today: string, now: Date) {
@@ -156,7 +161,7 @@ function build(stores: Array<{ id: string; lifecycleStage: string }>, r: Reads, 
           if (ago >= 0 && ago <= AUTO_CLOSE_LOOKBACK_MS) p.candidates.push({ kind, day, window: t, templateId: t.id })
         }
         const done = rec ? rec.done : (ticked ?? 0)
-        const total = rec ? rec.total : t.sections.reduce((n, x) => n + x._count.items, 0)
+        const total = rec ? rec.total : t.sections.reduce((n, x) => n + x._count.items, 0) + r.extras.filter((x) => key(x.storeId, x.kind, dbToDay(x.businessDate)) === key(p.store.id, kind, day)).length
         cells.push({
           s, day, kind, done, total,
           ...cellWords(status, { rec, done, total, opened: rec ? rec.opened : ticked !== undefined, preOpen: p.preOpen, opens: b.opens, closes: b.closes }),

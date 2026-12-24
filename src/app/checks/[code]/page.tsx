@@ -25,15 +25,17 @@ export default async function Page({ params }: { params: Promise<{ code: string 
   const store = await findStoreByCode(code)
   if (!store) {
     return (
-      <main className="ct-root ckc ckb">
-        <div className="ckc__col">
-          <header className="ckb__band">
+      <main className="ct-root crwpg">
+        <div className="crw__col">
+          <header className="crw__top">
             <img src="/checks-logo.png" alt="Chris N Eddy's" />
           </header>
-          <div style={{ display: "grid", gap: 10, textAlign: "center", marginTop: 24 }}>
-            <h1>This link isn&apos;t in use</h1>
-            <p className="ckc__dim">Ask your manager for the store&apos;s current link or poster.</p>
-            <p className="ckc__dim">Este enlace ya no funciona. Pide a tu gerente el enlace o el cartel nuevo.</p>
+          <div className="crw__pad crw__forgot">
+            <h1 className="crw__disp">This link isn&apos;t in use</h1>
+            <p className="crw__lead">Ask your manager for the store&apos;s current link or poster.</p>
+            <p className="crw__lead" lang="es">
+              Este enlace ya no funciona. Pide a tu gerente el enlace o el cartel nuevo.
+            </p>
           </div>
         </div>
       </main>

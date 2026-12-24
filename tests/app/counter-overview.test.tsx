@@ -68,6 +68,7 @@ const base = {
    */
   sync: { state: "synced" as const, at: "2026-08-25T06:45:00.000Z" },
   needsYou: 3,
+  crew: { count: 0, at: 1, latest: null },
 }
 
 const sections: OverviewSections = {

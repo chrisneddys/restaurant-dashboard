@@ -83,6 +83,11 @@ const NO_WINDOW_ROUTES: readonly RegExp[] = [
   /^\/dashboard\/count(\/.*)?$/,
   /^\/m\/count(\/.*)?$/,
   /*
+   * STORE CHECKS TODAY ON A PHONE. The page has its own seven days to tap, and
+   * read no range, so the bar's date chip beside them changed nothing.
+   */
+  /^\/m\/checks\/?$/,
+  /*
    * Menu items reads the last 30 days unless told otherwise, so its page draws
    * its own picker; the top bar's read "yesterday" beside it.
    * Its New screen always looks back 30 days and reads no range.

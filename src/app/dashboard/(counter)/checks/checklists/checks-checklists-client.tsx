@@ -6,7 +6,7 @@ import { Section, useCounterTransition, usePageChrome } from "@/components/count
 import { useOnPhone } from "@/components/counter/shell/use-surface"
 import type { ChecklistsSections } from "@/lib/counter/adapters/checks-checklists"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 import { Editor } from "./editor"
 import { EditorSkeleton } from "./skeleton"
 

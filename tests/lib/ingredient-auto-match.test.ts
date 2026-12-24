@@ -655,6 +655,7 @@ describe("sub-threshold suggestions (Task 13 pre-fill source)", () => {
       where: {
         accountId: SCOPE.accountId,
         groupKey: buildGroupKey("Sysco", "CONT FOAM HNGD WHT"),
+        sku: null,
         status: "SUGGESTED",
       },
     })

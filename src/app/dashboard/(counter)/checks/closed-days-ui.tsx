@@ -3,7 +3,7 @@
 import { useId, useState } from "react"
 import { setStoresClosed } from "@/lib/counter/actions/checks"
 import type { TodayData } from "@/lib/counter/adapters/checks"
-import { actMarks, Fold, useAct } from "@/components/counter/ui"
+import { actMarks, useAct } from "@/components/counter/ui"
 import { OutcomeLine, type Outcome } from "./checks-ui"
 
 /**
@@ -68,8 +68,8 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
   if (days.stores.length === 0) return null
   const set = days.set
   return (
-    <Fold summary={set.length > 0 ? `Closed days coming up: ${set.map((s) => s.label).join(", ")}` : "Closing for a holiday? Set the day ahead"}>
-      <div className="ck-closed">
+    <div className="ck-closed">
+        <p className="ck-meta">Closing for a holiday? Set the day ahead and its checks won&apos;t count as missed.</p>
         {set.map((s) => (
           <div key={s.day} className="ck-spread">
             <span>
@@ -140,6 +140,5 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
         </div>
         <OutcomeLine outcome={outcome} />
       </div>
-    </Fold>
   )
 }

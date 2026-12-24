@@ -2,7 +2,7 @@
 
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
-import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-head"
 import { HistorySkeleton } from "@/app/dashboard/(counter)/checks/history/skeleton"
 
 /** Store checks, History while it loads: the same outline the page fills in. */

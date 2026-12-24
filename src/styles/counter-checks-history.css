@@ -153,8 +153,8 @@
 .ckh-wall h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin:0 0 10px;font-size:var(--ct-t-mid);font-weight:600}
 .ckh-wall h3 span{font-size:var(--ct-t-body);font-weight:400;color:var(--ct-ink-2)}
 .ckh-wall section:nth-child(n+4){content-visibility:auto;contain-intrinsic-size:auto none auto 220px}
-.ckh-row{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding:3px}
-.ckh-row>*{flex:none;width:216px;padding:0;border:0;border-radius:14px;background:none;color:inherit;font:inherit;text-align:left;scroll-snap-align:start}
+.ckh-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:3px}
+.ckh-row>*{min-width:0;padding:0;border:0;border-radius:14px;background:none;color:inherit;font:inherit;text-align:left}
 .ckh-row>button{cursor:zoom-in;transition:transform var(--ct-dur-spring) var(--ct-ease-spring)}
 .ckh-row>button:active{transform:scale(var(--ct-press));transition-duration:0s}
 .ckh-row img{display:block;width:100%;aspect-ratio:3/2;border-radius:14px;background:var(--ct-sunk);object-fit:cover}
@@ -229,8 +229,8 @@
 .ct-phone .ckh-replay{--nm:84px}
 .ct-phone .ckh-wall h3{display:block}
 .ct-phone .ckh-wall h3 span{display:block}
-.ct-phone .ckh-row{margin-inline:-16px;padding-inline:16px;scroll-padding:16px}
-.ct-phone .ckh-row>*{width:190px}
+.ct-phone .ckh-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:3px 0}
+.ckh-older{min-height:44px;padding:0;border:0;background:none;color:var(--ct-ink);font:inherit;font-size:var(--ct-t-body);font-weight:600;text-decoration:underline;text-decoration-color:var(--ct-line-strong);text-underline-offset:4px;cursor:pointer}
 .ct-phone .ckh-photos{grid-template-columns:minmax(0,1fr)}
 .ct-phone .ckh-big .ckh-verdict,.ct-phone .ckh-big .ckh-ask,.ct-phone .ckh-big__nav{width:100%}
 .ct-phone .ckh-big__nav .cu-btn{flex:1}
@@ -239,3 +239,10 @@
 .ct-phone .ckh-sk-split{display:block;height:auto}
 .ct-phone .ckh-sk-pane,.ct-phone .ckh-sk--find{display:none}
 .ct-phone .ckh-sk--tabs{width:100%;height:52px;border-radius:26px}
+
+/* The conversation (styles of its own in counter-checks-today.css): the log scrolls, the box to write in stays. */
+.ckh-chat{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.ckh-chat>*{flex:1;min-height:0;min-width:0}
+.ckh-chat :is(button,textarea,input){font-family:inherit;color:inherit}
+.ckh-chat :is(button,textarea,input):focus-visible{outline:2px solid var(--ct-ink);outline-offset:2px}
+.ckk-over:has(.ckh-chat){height:100%;min-height:0}

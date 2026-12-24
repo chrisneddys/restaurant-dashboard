@@ -2,7 +2,7 @@
 
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 import { EditorSkeleton } from "./skeleton"
 
 /** The editor's own outline while the route loads: the same head and boxes the page draws. */

@@ -1,3 +1,4 @@
+import type { OwnerCheckChat } from "./message-types"
 import { addDays, CHECK_LABEL, weekdayOf, type CheckKindName } from "./time"
 
 /**
@@ -46,6 +47,9 @@ export type HistoryMonth = {
   /** When it was read, so an older copy never replaces a newer one. */
   asOf: number
 }
+
+/** The conversations, and the check a message written on one of them now is for. */
+export type HistoryChats = { chats: OwnerCheckChat[]; to: { day: string; label: string }; asOf: number }
 
 export type HistoryNote = {
   /** The tick the note is on. */

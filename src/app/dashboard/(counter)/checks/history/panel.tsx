@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import dynamic from "next/dynamic"
 import { LoadingBlock, useSurfaceHref } from "@/components/counter"
+import { useOnPhone } from "@/components/counter/shell/use-surface"
 import { IntentLink } from "@/components/counter/shell/intent-link"
 import { Button, ButtonLink, Tabs } from "@/components/counter/ui"
 import {
@@ -17,9 +18,10 @@ import { PanelSkeleton } from "./skeleton"
 import type { Reviewer } from "./use-review"
 
 const Replay = dynamic(() => import("./replay").then((m) => m.Replay), { loading: () => <LoadingBlock /> })
+const Messages = dynamic(() => import("./messages").then((m) => m.Messages), { loading: () => <LoadingBlock /> })
 
 /** One check, opened: how it went, then its tabs. Beside the list on the desk, full screen on a phone. */
-export function CheckPanel({ m, cell, siblings, detail, failed, retry, tab, onTab, onPick, onReach, onStep, stepReach, mark, review, onPhoto }: {
+export function CheckPanel({ m, cell, siblings, detail, failed, retry, tab, onTab, onPick, onReach, onStep, stepReach, mark, review, onPhoto, onFind }: {
   m: HistoryMonth
   cell: HistoryCell
   /** The day's checks, for the strip on the desk. Empty on a phone. */
@@ -38,13 +40,16 @@ export function CheckPanel({ m, cell, siblings, detail, failed, retry, tab, onTa
   mark: string | null
   review: Reviewer
   onPhoto: (photoId: string) => void
+  /** A task named in a message, on its own day. */
+  onFind: (itemId: string, day: string) => void
 }) {
   const href = useSurfaceHref()
   const pick = pickOf(m, cell)
   const loaded = (draw: (d: CheckDetail) => ReactNode) => (failed ? <TryAgain onRetry={retry}>This check did not load.</TryAgain> : detail ? draw(detail) : <PanelSkeleton />)
-  // One line per tab. Messages goes in here when it is ready.
+  const sheet = useOnPhone()
   const tabs: Array<{ key: string; label: string; content: ReactNode }> = [
-    { key: "tasks", label: "Tasks", content: loaded((d) => <TasksTab m={m} cell={cell} d={d} mark={mark} />) },
+    { key: "tasks", label: "Tasks", content: loaded((d) => <TasksTab m={m} cell={cell} d={d} mark={mark} onWrite={() => onTab("messages")} />) },
+    { key: "messages", label: "Messages", content: <Messages account={m.stores[0].id} today={m.today} storeId={pick.storeId} store={storeOf(m, cell)} kind={cell.kind} day={cell.day} sheet={sheet} onFind={onFind} onTasks={() => onTab("tasks")} /> },
     { key: "photos", label: "Photos", content: loaded((d) => <PhotosTab d={d} opened={!cell.unopened} review={review} onOpen={onPhoto} />) },
     { key: "replay", label: "Replay", content: loaded((d) => <Replay key={pickKey(d)} d={d} total={cell.total} />) },
   ]
@@ -92,7 +97,7 @@ export function CheckPanel({ m, cell, siblings, detail, failed, retry, tab, onTa
           <div className="ckh-tabs">
             <Tabs items={tabs} active={on.key} onSelect={onTab} label="What to see" />
           </div>
-          <div className="ckk-scroll ckk-swap" key={`${pickKey(pick)}${on.key}`}>
+          <div className={on.key === "messages" ? "ckh-chat" : "ckk-scroll ckk-swap"} key={`${pickKey(pick)}${on.key}`}>
             {on.content}
           </div>
         </>
@@ -117,7 +122,7 @@ export function CheckPanel({ m, cell, siblings, detail, failed, retry, tab, onTa
 /** Tasks shown before "Show all" on a check where nothing was done. */
 const TOP_MISSED = 4
 
-function TasksTab({ m, cell, d, mark }: { m: HistoryMonth; cell: HistoryCell; d: CheckDetail; mark: string | null }) {
+function TasksTab({ m, cell, d, mark, onWrite }: { m: HistoryMonth; cell: HistoryCell; d: CheckDetail; mark: string | null; onWrite: () => void }) {
   const href = useSurfaceHref()
   const [all, setAll] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -125,7 +130,7 @@ function TasksTab({ m, cell, d, mark }: { m: HistoryMonth; cell: HistoryCell; d:
     if (mark) root.current?.querySelector('[data-mark="1"]')?.scrollIntoView({ block: "center" })
   }, [mark])
   const nothing = cell.done === 0
-  const short = nothing && !all && !d.notDone.some((t) => t.item === mark) && d.notDone.length > TOP_MISSED
+  const short = nothing && !all && !d.notDone.some((t) => mark !== null && (t.item === mark || t.itemId === mark)) && d.notDone.length > TOP_MISSED
   const task = (t: { item: string; itemId: string | null }) => (
     <IntentLink className="lk-name" href={href(checkTaskHref({ storeId: d.storeId, kind: d.kind, item: t.itemId ?? t.item, day: d.day }))}>
       {t.item}
@@ -164,7 +169,7 @@ function TasksTab({ m, cell, d, mark }: { m: HistoryMonth; cell: HistoryCell; d:
           </h4>
           <ul className="ckh-tasks">
             {(short ? d.notDone.slice(0, TOP_MISSED) : d.notDone).map((t, i) => (
-              <li key={`${t.itemId ?? t.item}${i}`} data-mark={t.item === mark ? 1 : undefined}>
+              <li key={`${t.itemId ?? t.item}${i}`} data-mark={mark && (t.item === mark || t.itemId === mark) ? 1 : undefined}>
                 <span className="ckh-c is-no">
                   <Icon name="x" size={12} />
                 </span>
@@ -183,6 +188,9 @@ function TasksTab({ m, cell, d, mark }: { m: HistoryMonth; cell: HistoryCell; d:
               <Button onClick={() => setAll(true)}>Show all {d.notDone.length}</Button>
             </div>
           )}
+          <div className="ckh-more">
+            <Button onClick={onWrite}>Message the crew</Button>
+          </div>
         </>
       )}
       {d.notDone.length === 0 && d.sections.length === 0 && <p className="ckh-none">{nothing ? "Nothing was ticked, and no task list was saved for this check." : "No task list was saved for this check."}</p>}
@@ -196,7 +204,7 @@ function TasksTab({ m, cell, d, mark }: { m: HistoryMonth; cell: HistoryCell; d:
           </h4>
           <ul className="ckh-tasks">
             {s.done.map((t, i) => (
-              <li key={`${t.itemId ?? t.item}${i}`} data-mark={t.item === mark ? 1 : undefined}>
+              <li key={`${t.itemId ?? t.item}${i}`} data-mark={mark && (t.item === mark || t.itemId === mark) ? 1 : undefined}>
                 <span className="ckh-c">
                   <Icon name="ok" size={12} />
                 </span>

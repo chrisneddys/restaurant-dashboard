@@ -15,7 +15,7 @@ import { addDays, CHECK_KINDS, todayLA, windowPhase, type CheckKindName, type Ch
  *   - the database: the store's name and stage, its checklists (template
  *     rows, every section and task row), and every mark, record, start and
  *     closure for the days the view covers (yesterday and today), plus the
- *     pauses the grid reads. Rows are hashed whole (`row::text`), so an
+ *     pauses the grid reads, the recent messages and who has read them. Rows are hashed whole (`row::text`), so an
  *     owner's edit to any column (a record's content, a mark's review)
  *     changes it, as does a deleted row.
  *   - the clock: the business day, and where `now` sits in each check's
@@ -88,6 +88,9 @@ async function fingerprintRow(storeWhere: Prisma.Sql, fromDay: string, toDay: st
            WHERE x."storeId" = st.id AND x."businessDate" BETWEEN ${fromDay}::date AND ${toDay}::date)),
         concat('c:', (SELECT string_agg(x::text, '|' ORDER BY x.id) FROM "CheckClosure" x
            WHERE x."storeId" = st.id AND x."businessDate" BETWEEN ${fromDay}::date AND ${toDay}::date)),
+        concat('g:', (SELECT string_agg(x::text, '|' ORDER BY x.id) FROM "CheckMessage" x
+           WHERE x."storeId" = st.id AND (x."businessDate" >= ${fromDay}::date OR x."createdAt" >= ${fromDay}::date))),
+        concat('r:', (SELECT string_agg(x::text, '|' ORDER BY x.id) FROM "CheckMessageRead" x WHERE x."storeId" = st.id)),
         concat('p:', (SELECT string_agg(x::text, '|' ORDER BY x.id) FROM "CheckPause" x
            WHERE x."storeId" = st.id AND (x."resumedAt" IS NULL OR x."resumedAt" >= ${fromDay}::timestamp)))
       )) AS db

@@ -10,11 +10,14 @@ import type { BigPhoto } from "./photo-viewer"
 import { useRemote } from "./remote"
 
 const TOP = 6
+/** Nights shown per task before "Show all": one line on a desk, three on a phone. */
+const NIGHTS = 6
 
 /** The same task's photo night after night, so a dirty one stands out. */
 export function PhotoWall({ m, store, onOpen }: { m: HistoryMonth; store: string | null; onOpen: (p: BigPhoto) => void }) {
   const photos = useRemote<PhotoMonth>(photosKey(m.stores[0].id, m.month))
   const [all, setAll] = useState(false)
+  const [nights, setNights] = useState<Record<string, boolean>>({})
   if (photos.failed) return <TryAgain onRetry={photos.retry}>The photos did not load.</TryAgain>
   if (!photos.data) return <WallSkeleton />
   const rows = wallRows(m, photos.data, store)
@@ -30,7 +33,7 @@ export function PhotoWall({ m, store, onOpen }: { m: HistoryMonth; store: string
             </span>
           </h3>
           <div className="ckh-row">
-            {shots.map(({ day, photo }) =>
+            {shots.slice(0, nights[row.itemId + row.storeId] ? shots.length : NIGHTS).map(({ day, photo }) =>
               photo === null || photo.gone ? (
                 <div key={day} className={photo ? "ckh-no" : "ckh-no is-bad"}>
                   <span>{photo ? "Deleted to save space" : "No photo"}</span>
@@ -53,6 +56,11 @@ export function PhotoWall({ m, store, onOpen }: { m: HistoryMonth; store: string
               ),
             )}
           </div>
+          {shots.length > NIGHTS && !nights[row.itemId + row.storeId] && (
+            <button type="button" className="ckh-older" onClick={() => setNights({ ...nights, [row.itemId + row.storeId]: true })}>
+              Show all {shots.length} nights
+            </button>
+          )}
         </section>
       ))}
       {!all && rows.length > TOP && (

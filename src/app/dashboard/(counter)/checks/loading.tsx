@@ -1,18 +1,16 @@
 "use client"
 
 import { Section } from "@/components/counter"
-import { ChecksHead } from "./checks-ui"
+import { ChecksHead } from "./checks-head"
+import { BoardSkeleton } from "./today/skeleton"
 import { loading } from "@/lib/counter/section-data"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/** Mirrors the real page: its head, then the board's shape. */
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="Loading" />
-      <Section bare title="Store checks, made plain" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Today" data={loading()}>
+      <ChecksHead />
+      <Section bare title="Store checks" data={loading()} placeholder={<BoardSkeleton />}>
         {() => null}
       </Section>
     </>

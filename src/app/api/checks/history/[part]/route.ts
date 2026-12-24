@@ -11,7 +11,7 @@ const no = (error: string, status: number) => NextResponse.json({ error }, { sta
 /**
  * The pieces of Store checks > History the page asks for as someone moves
  * around it: `check` (one check in full), `month` (another month's calendar),
- * `photos` and `search` (a month of each). Owners of the account only; the
+ * `photos` and `search` (a month of each), `chats` (the conversations). Owners of the account only; the
  * page keeps what it got, so nothing here is asked for twice in a sitting.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ part: string }> }) {
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const { part } = await params
   try {
-    const found = await loadHistoryPart(part, new URL(request.url).searchParams, session.user.accountId)
+    const found = await loadHistoryPart(part, new URL(request.url).searchParams, session.user)
     return found ? NextResponse.json(found, { headers: NO_STORE }) : no("Not found", 404)
   } catch (err) {
     logger.error("[checks-history] read failed", err)

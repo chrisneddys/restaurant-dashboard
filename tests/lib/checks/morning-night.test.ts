@@ -94,7 +94,7 @@ const active = (): ActiveCheck => ({
   ],
   marks: [],
   people: [],
-  practice: false,
+  practice: false, chat: { fresh: 0, mark: "" },
 })
 
 const mark = (over: Partial<MarkRow>): MarkRow => ({

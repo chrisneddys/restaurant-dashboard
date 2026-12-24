@@ -5,9 +5,11 @@
 //      margin, no name veto, the price per unit within 40% of the item's
 //      usual) is linked when a second signal agrees: the auto-match ladder's
 //      own suggestion named the same item, or the word agreement alone is
-//      very high (SURE_SCORE). "Held" and "question" look-alikes are left
-//      for a person: a held one is a likely misread pack, a question one has
-//      no comparable price or would link another vendor's lines by name.
+//      very high (SURE_SCORE), or both names state the same "A x B" size.
+//      "Held" and "question" look-alikes are left for a person: a held one is
+//      a likely misread pack, a question one has no comparable price or would
+//      link another vendor's lines by name. Of those, only the lines the
+//      Matcher found safe by themselves (`safeLineIds`) are linked.
 //   2. Create. A product that looks like none of the owner's items (its best
 //      word agreement with ANY item, vetoed ones included, under NEW_MAX) and
 //      has a readable product name becomes a new item, named as the invoice
@@ -159,11 +161,12 @@ export async function runMatcherAgent(input: {
   // 1. Link the sure look-alikes.
   const links: ResolvedGroup[] = []
   for (const c of proposals.candidates) {
-    if (c.status !== "link") {
+    const safe = c.status === "link" ? c.group.lines : c.group.lines.filter((l) => c.safeLineIds.includes(l.id))
+    if (safe.length === 0) {
       result.leftForYou++
       continue
     }
-    if (!(c.suggested || c.score >= SURE_SCORE)) {
+    if (!(c.suggested || c.sizeAgrees || c.score >= SURE_SCORE)) {
       result.leftForYou++
       continue
     }
@@ -171,7 +174,12 @@ export async function runMatcherAgent(input: {
       result.leftForYou++
       continue
     }
-    links.push(...toResolved(c.group, c.itemId, "auto-matcher", c.score))
+    const partial = safe.length < c.group.lines.length
+    if (partial) result.leftForYou++
+    const parts = toResolved({ ...c.group, lines: safe }, c.itemId, "auto-matcher", c.score)
+    // A learned code links every later bill with no price check, the misread
+    // ones left here included. Until all its bills agree, each is judged alone.
+    links.push(...(partial ? parts.map((p) => ({ ...p, learn: false })) : parts))
   }
 
   // 2. New products: create once per name, reusing an item of that exact name.

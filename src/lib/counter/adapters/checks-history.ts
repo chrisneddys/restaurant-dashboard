@@ -1,8 +1,10 @@
+import { getAccountStores } from "@/lib/account-stores"
 import { parseIsoDay } from "@/lib/counter/date-range"
 import { loadCheckDetail } from "@/lib/checks/history-check"
+import { loadOwnerChats, nextCheckDay, writesToLabel } from "@/lib/checks/messages"
 import { loadHistoryMonth } from "@/lib/checks/history-month"
 import { loadNotesToFix, loadPhotoMonth, loadSearchMonth } from "@/lib/checks/history-more"
-import { findCell, hasDetail, isMonth, monthOf, resolvePick, type CheckDetail, type HistoryAsk, type HistoryMonth, type HistoryNote } from "@/lib/checks/history-view"
+import { findCell, hasDetail, isMonth, monthOf, resolvePick, type CheckDetail, type HistoryAsk, type HistoryChats, type HistoryMonth, type HistoryNote } from "@/lib/checks/history-view"
 import { todayLA, type CheckKindName } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { classify, guardSection, type StreamedSections } from "./types"
@@ -56,13 +58,26 @@ export function getChecksHistoryPageSectionPromises(opts: { accountId: string; q
 }
 
 /** One piece of History, for the page's own small route. Null when there is no such thing on this account. */
-export async function loadHistoryPart(part: string, q: URLSearchParams, accountId: string, now = new Date()): Promise<object | null> {
+export async function loadHistoryPart(part: string, q: URLSearchParams, user: { id: string; accountId: string }, now = new Date()): Promise<object | null> {
+  const { accountId } = user
   if (part === "check") {
     const storeId = q.get("store")
     const day = q.get("day")
     const kind = q.get("kind")
     if (!storeId || !day || !parseIsoDay(day) || (kind !== "MORNING" && kind !== "EVENING")) return null
     return loadCheckDetail({ accountId, storeId, day, kind: kind satisfies CheckKindName, now, missed: q.get("missed") === "1" })
+  }
+  if (part === "chats") {
+    const storeId = q.get("store")
+    const kind = q.get("kind")
+    const stores = await getAccountStores(accountId)
+    if (!stores.some((s) => s.id === storeId) || !storeId || (kind !== "MORNING" && kind !== "EVENING")) return null
+    // Every conversation, not only this one: the menu's count of unread messages is all of them.
+    const [chats, day] = await Promise.all([
+      loadOwnerChats({ accountId, userId: user.id, storeIds: stores.map((s) => s.id), now }),
+      nextCheckDay({ id: storeId, accountId }, kind, now),
+    ])
+    return { chats, to: { day, label: writesToLabel(kind, day, todayLA(now)) }, asOf: now.getTime() } satisfies HistoryChats
   }
   const month = q.get("month")
   if (!isMonth(month)) return null

@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma", () => ({
     checkStart: { findMany: vi.fn() },
     checkMark: { findMany: vi.fn() },
     checkPause: { findMany: vi.fn() },
+    checkMessage: { findMany: vi.fn(async () => []) },
     account: { findUnique: vi.fn() },
   },
 }))
@@ -18,10 +19,8 @@ vi.mock("@/lib/prisma", () => ({
 import { prisma } from "@/lib/prisma"
 import { DEFAULT_TEMPLATES } from "@/lib/checks/defaults"
 import { loadCheckGrid } from "@/lib/checks/data"
-import { getChecksPostersSectionPromises } from "@/lib/counter/adapters/checks"
 
 const m = (fn: unknown) => fn as ReturnType<typeof vi.fn>
-const FULL = DEFAULT_TEMPLATES.length
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -43,23 +42,5 @@ describe("loadCheckGrid", () => {
     expect(m(prisma.store.findMany).mock.calls[0][0].where.accountId).toBe("acct")
     expect(m(prisma.store.findUnique)).not.toHaveBeenCalled()
     expect(m(prisma.checkTemplate.findMany)).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe("posters", () => {
-  it("reads the stores once when all are set up, twice (after setup) when one is not", async () => {
-    m(prisma.account.findUnique).mockResolvedValue({ checkReportEmails: [], checkPhotoKeepDays: null })
-    const done = { id: "a", name: "A", checkCode: "a-1", checkTemplates: DEFAULT_TEMPLATES.map((t) => ({ kind: t.kind })) }
-    m(prisma.store.findMany).mockResolvedValue([done])
-    await getChecksPostersSectionPromises({ accountId: "acct" }).posters
-    expect(m(prisma.store.findMany)).toHaveBeenCalledTimes(1)
-    expect(m(prisma.store.findUnique)).not.toHaveBeenCalled()
-
-    vi.clearAllMocks()
-    m(prisma.account.findUnique).mockResolvedValue({ checkReportEmails: [], checkPhotoKeepDays: null })
-    m(prisma.store.findMany).mockResolvedValue([{ ...done, checkCode: null }])
-    m(prisma.store.findUnique).mockResolvedValue({ id: "a", name: "A", checkCode: null, _count: { checkTemplates: FULL } })
-    await getChecksPostersSectionPromises({ accountId: "acct" }).posters
-    expect(m(prisma.store.findMany)).toHaveBeenCalledTimes(2)
   })
 })

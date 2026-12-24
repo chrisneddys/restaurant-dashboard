@@ -15,6 +15,8 @@ export const searchKey = (account: string, month: string) => part("search", { mo
 export const notesKey = (account: string) => part("notes", { for: account })
 export const checkKey = (account: string, p: Pick) => part("check", { store: p.storeId, day: p.day, kind: p.kind, for: account })
 
+export const chatsKey = (account: string, storeId: string, kind: string) => part("chats", { store: storeId, kind, for: account })
+
 /** Told that nothing was done, the route reads the schedule at the same time. */
 export const checkExtra = (c: HistoryCell | null) => (c?.word === "Missed" ? "&missed=1" : "")
 

@@ -3,6 +3,8 @@
 import { signOutToLogin } from "@/components/counter/shell/sign-out"
 import { useEffect, useState, useTransition } from "react"
 import { Logo, MHead, MList, Note, Section, ThemeRow, useCounterTransition, type MListRow } from "@/components/counter"
+import { Count } from "@/components/counter/ui"
+import { useUnreadChats } from "@/lib/counter/unread-chats"
 import { PhoneFind } from "./phone-find"
 import { navById, type NavId } from "@/lib/counter/nav"
 import { NAV_DETAIL } from "@/lib/counter/nav-details"
@@ -105,6 +107,12 @@ export function CounterPhoneMoreClient({
   sections: SectionSources<SettingsSections>
 }) {
   const { pending } = useCounterTransition()
+  // The bar's own count, said again on the row it leads to.
+  const unread = useUnreadChats(undefined)
+  const shown = (rows: MListRow[]) =>
+    rows
+      .filter((row) => role === "DEVELOPER" || !DEVELOPER_ONLY_KEYS.has(row.key))
+      .map((row) => (row.key === "checks" && unread > 0 ? { ...row, value: <Count n={unread} /> } : row))
 
   return (
     <>
@@ -140,7 +148,7 @@ export function CounterPhoneMoreClient({
       <PhoneFind>
         {MORE_GROUPS.map((g) => (
           <Section key={g.title} title={g.title} data={sections.account} pending={pending}>
-            {() => <MList rows={role === "DEVELOPER" ? g.rows : g.rows.filter((row) => !DEVELOPER_ONLY_KEYS.has(row.key))} />}
+            {() => <MList rows={shown(g.rows)} />}
           </Section>
         ))}
       </PhoneFind>

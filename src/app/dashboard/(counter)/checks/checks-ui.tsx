@@ -1,29 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { ModalDialog } from "@/components/counter/modal-dialog"
-import { useRouter } from "next/navigation"
-import { shortStoreName } from "@/lib/checks/names"
-import { PageHead, SubNav, useSurfaceHref } from "@/components/counter"
-import { CHECKS_TABS } from "@/lib/counter/nav"
 import type { CellStatus } from "@/lib/checks/status"
-import { hasUnsavedEdits, LEAVE_MESSAGE } from "@/components/counter/keep/use-leave-guard"
 
 /**
- * Pieces shared by the five Store checks tabs: the page head with its tabs,
- * the status glyph, the photo lightbox, a store picker and the outcome line
- * an action leaves behind.
+ * Pieces shared by the five Store checks tabs: the status glyph,
+ * the photo lightbox and the outcome line an action leaves behind. The page
+ * head is in `checks-head.tsx`, on its own, so a page that needs only that does
+ * not download the rest.
  */
-
-export function ChecksHead({ sub, children }: { sub: string; children?: ReactNode }) {
-  const href = useSurfaceHref()
-  return (
-    <PageHead title="Store checks" sub={sub}>
-      <SubNav items={CHECKS_TABS.map((t) => ({ ...t, href: href(t.href) }))} label="Store checks" />
-      {children}
-    </PageHead>
-  )
-}
 
 const GLYPH: Record<CellStatus, { cls: string; mark: ReactNode; label: string }> = {
   on_time: { cls: "ck-gl--ok", mark: "✓", label: "On time" },
@@ -80,23 +66,6 @@ export function Glyph({
   )
 }
 
-export function Legend() {
-  return (
-    <div className="ck-legend">
-      {(["on_time", "late", "partial", "missed", "closed", "paused"] as const).map((s) => (
-        <span key={s}>
-          <Glyph status={s} small />
-          {GLYPH[s].label}
-        </span>
-      ))}
-      <span>
-        <Glyph status="on_time" small flagged title="On time, with an item flagged" />
-        Red dot: crew flagged an item
-      </span>
-    </div>
-  )
-}
-
 type PhotoRef = { id: string; section: string }
 
 /**
@@ -139,55 +108,6 @@ export function Lightbox({ photo, caption, onClose, src }: { photo: PhotoRef; ca
         </figcaption>
       </figure>
     </ModalDialog>
-  )
-}
-
-/** Store chips that move the page to `?store=<id>`. */
-export function StorePicker({
-  stores,
-  current,
-  path,
-  allLabel,
-  extra,
-}: {
-  stores: Array<{ id: string; name: string }>
-  current: string | null
-  path: string
-  allLabel?: string
-  extra?: string
-}) {
-  const router = useRouter()
-  const target = useSurfaceHref()(path)
-  const go = (id: string | null) => {
-    // Switching store reloads the page's data; ask first over unsaved edits.
-    if (hasUnsavedEdits() && !window.confirm(LEAVE_MESSAGE)) return
-    const q = new URLSearchParams(extra ?? "")
-    if (id) q.set("store", id)
-    else q.delete("store")
-    const qs = q.toString()
-    router.push(qs ? `${target}?${qs}` : target)
-  }
-  // On a phone the pills scroll sideways: bring the picked store into view.
-  const row = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = row.current
-    const picked = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (!el || !picked || el.scrollWidth <= el.clientWidth) return
-    el.scrollLeft += picked.getBoundingClientRect().left - el.getBoundingClientRect().left - 40
-  }, [current])
-  return (
-    <div ref={row} className="seg" role="group" aria-label="Store">
-      {allLabel && (
-        <button type="button" aria-pressed={current === null} onClick={() => go(null)}>
-          {allLabel}
-        </button>
-      )}
-      {stores.map((s) => (
-        <button key={s.id} type="button" aria-pressed={current === s.id} onClick={() => go(s.id)}>
-          {shortStoreName(s.name)}
-        </button>
-      ))}
-    </div>
   )
 }
 

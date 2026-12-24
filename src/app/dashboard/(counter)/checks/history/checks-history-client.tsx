@@ -16,7 +16,7 @@ import {
   type CheckDetail, type FixRow, type HistoryCell, type HistoryMonth, type HistoryNote, type Pick, type SearchMonth,
 } from "@/lib/checks/history-view"
 import { minutesLabel } from "@/lib/checks/time"
-import { ChecksHead } from "../checks-ui"
+import { ChecksHead } from "../checks-head"
 import { Icon, SearchBox, Split, useSay } from "../kit"
 import { Calendar, MonthHead } from "./calendar"
 import { checkExtra, checkKey, monthKey, notesKey, photosKey, reachCheck, searchKey } from "./keys"
@@ -213,6 +213,10 @@ function History({ data }: { data: HistoryPageData }) {
         stepReach={(dir) => reach(near(dir))}
         mark={mark}
         review={review}
+        onFind={(itemId, day) => {
+          show({ storeId: m.stores[cell.s].id, day, kind: cell.kind }, { tab: "tasks" })
+          setMark(itemId)
+        }}
         onPhoto={(id) => {
           const p = detail.data?.photos.find((x) => x.id === id)
           const old = detail.data?.oldPhotos.find((x) => x.id === id)

@@ -1,5 +1,7 @@
 "use client"
 
+import { CrewWroteLine } from "./overview-crew-line"
+import type { CrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import { useCallback, useMemo } from "react"
@@ -203,6 +205,7 @@ function salesLabel(range: DateRange): string {
 export function CounterOverviewClient({
   params: paramsString,
   stores,
+  crew,
   today,
   sections,
   sync,
@@ -222,6 +225,8 @@ export function CounterOverviewClient({
    */
   params: string
   stores: SwitchableStore[]
+  /** Crew messages not opened yet. */
+  crew: CrewWrote
   today: Date
   sections: OverviewClientSections
   /**
@@ -411,6 +416,7 @@ export function CounterOverviewClient({
           groups. Every figure is the P&L's own. What the page said before
           is split into named tabs (DESIGN.md "Page layout"), not one fold:
           Trends, Stores, and Alerts & feeds. */}
+      <CrewWroteLine crew={crew} />
       <PageTabs
         label="Overview views"
         tabs={[

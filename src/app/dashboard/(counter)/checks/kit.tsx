@@ -4,7 +4,7 @@ import "@/styles/counter-checks-kit.css"
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { useOnPhone } from "@/components/counter/shell/use-surface"
-import { PhoneView } from "./checks-plain-ui"
+import { PhoneView } from "./phone-view"
 
 /**
  * The pieces every rebuilt Store checks page shares (History, Checks report,
