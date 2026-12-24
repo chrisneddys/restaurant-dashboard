@@ -72,7 +72,7 @@ export function WeekBars({
               className={`cu-weeks__bar${w.partial ? " is-part" : ""}`}
               style={{ "--i": i } as CSSProperties}
             />
-            <span className="cu-weeks__lbl">{w.label}</span>
+            <span className="cu-weeks__lbl"><span>{w.label}</span></span>
           </button>
         ))}
       </div>

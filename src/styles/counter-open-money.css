@@ -49,6 +49,8 @@
   .mny .cu-big__vs { max-width: 32ch }
 }
 .mny .cu-big__sub { white-space: nowrap }
+/* On a phone the words beside the figure may wrap: a wide range's "$245,637 in sales" ran off the screen. */
+.ct-phone .mny .cu-big__sub { white-space: normal }
 
 /* ---- Leftover inner padding from the old boxes ---- */
 .mny .cu-needs > summary, .mny .cu-needs__g { padding-inline: 0 }
