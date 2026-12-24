@@ -63,7 +63,7 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
     }),
     prisma.ingredientMatchDecision.findMany({
       where: { accountId, status: "SUGGESTED", canonicalIngredient: { accountId } },
-      select: { groupKey: true, canonicalIngredientId: true, confidence: true, layer: true },
+      select: { groupKey: true, sku: true, canonicalIngredientId: true, confidence: true, layer: true },
     }),
   ])
 
@@ -84,7 +84,7 @@ export async function loadMatcherInputs(accountId: string, today: Date): Promise
     items,
     linked,
     unlinked,
-    suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
+    suggestions: suggestions.map((s) => ({ groupKey: s.groupKey, sku: s.sku, canonicalIngredientId: s.canonicalIngredientId, score: s.confidence, layer: s.layer })),
     volumeSince,
     conflict: namesConflict,
   })
