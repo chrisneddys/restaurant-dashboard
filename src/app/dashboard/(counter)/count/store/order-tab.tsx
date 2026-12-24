@@ -20,10 +20,12 @@ import {
 import { qtyWords } from "@/lib/counter/inventory-plain"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
 import { Button, ButtonLink, Status } from "@/components/counter/ui"
+import { CrewSaid } from "../crew-said"
+import type { SupplyRow } from "@/lib/checks/supply-words"
 import { FigureSkeleton, Icon, Photo, Rise, useInv } from "../inventory-ui"
 import { useTabOpened } from "./lazy"
 
-type OrderData = { board: OrderBoard; overIds: string[]; overNames: string[] }
+type OrderData = { board: OrderBoard; overIds: string[]; overNames: string[]; supplies: SupplyRow[] }
 
 /**
  * To order, on one store's screen: the store's draft order, a card per
@@ -61,7 +63,12 @@ export function OrderTab({ storeId }: { storeId: string }) {
   }
   const store = got.data.board.stores.find((s) => s.id === storeId)
   if (!store) return <p className="ih-lede">That store is not on this account.</p>
-  return <OneStore key={store.id} board={got.data.board} store={leaveOff(store, got.data.overIds)} overNames={got.data.overNames} />
+  return (
+    <>
+      <CrewSaid rows={got.data.supplies} oneStore />
+      <OneStore key={store.id} board={got.data.board} store={leaveOff(store, got.data.overIds)} overNames={got.data.overNames} />
+    </>
+  )
 }
 
 /** The store's draft without the items tagged Over-ordered, and without a vendor left with nothing on it. */

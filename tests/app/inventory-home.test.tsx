@@ -32,9 +32,11 @@ vi.mock("@/lib/counter/actions/count", () => moves)
 const between = vi.hoisted(() => ({ recordMove: vi.fn(), undoMove: vi.fn(), dismissMoveHint: vi.fn() }))
 // Moves between stores: the real module reaches the database client as it loads.
 vi.mock("@/lib/counter/actions/inventory-moves", () => between)
+const alerts = vi.hoisted(() => ({ closeAlertRow: vi.fn() }))
+vi.mock("@/lib/counter/actions/alert", () => alerts)
 
 import { StoreBarStores } from "@/components/counter"
-import { loading, ready, type SectionData } from "@/lib/counter/section-data"
+import { empty, loading, ready, type SectionData } from "@/lib/counter/section-data"
 import type { PlainWeek } from "@/lib/counter/adapters/inventory-plain"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 import { StoreClient } from "@/app/dashboard/(counter)/count/store/store-client"
@@ -64,12 +66,12 @@ beforeEach(() => {
   actions.openItem.mockResolvedValue({ ok: true, data: px.itemDetail() })
   actions.openPastWeeks.mockResolvedValue({ ok: true, data: px.pastWeeks() })
   actions.openSheet.mockResolvedValue({ ok: true, data: px.sheet() })
-  actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), overIds: ["i_fries"], overNames: ["Fries"] } })
+  actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), overIds: ["i_fries"], overNames: ["Fries"], supplies: [] } })
 })
 afterEach(cleanup)
 
 describe("home", () => {
-  const home = (over = {}) => draw("/dashboard/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), week: ready(hx.weekBoard()), ...over }} />)
+  const home = (over = {}) => draw("/dashboard/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: empty("all_clear"), week: ready(hx.weekBoard()), ...over }} />)
 
   it("is a card per store in its own colour, each opening that store, with no tabs and no store bar", () => {
     home()
@@ -138,7 +140,7 @@ describe("home", () => {
   })
 
   it("while loading shows a card per store by name, each holding its space", () => {
-    draw("/dashboard/count", "", <HomeClient sections={{ cards: loading(), week: loading() }} />)
+    draw("/dashboard/count", "", <HomeClient sections={{ cards: loading(), supplies: loading(), week: loading() }} />)
     expect([...document.querySelectorAll(".ip-store--loading .cu-store__name")].map((t) => t.textContent)).toEqual(["Glendale", "Hollywood", "Van Nuys"])
     expect(document.querySelectorAll(".ip-first")).toHaveLength(1)
   })
@@ -499,5 +501,31 @@ describe("past weeks", () => {
       ["Burger buns", "2 cases + 4 loose buns", "100 buns", "120 buns", "▼ 20"],
       ["Lettuce", "3 heads", "—", "—", "—"],
     ])
+  })
+})
+
+describe("what crew wrote they need", () => {
+  const home = (rows: ReturnType<typeof px.crewSupplies>) =>
+    draw("/dashboard/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(rows), week: ready(hx.weekBoard()) }} />)
+
+  it("names the thing, the store, the words and who wrote them", () => {
+    home(px.crewSupplies())
+    expect(text()).toContain("Crew say you need")
+    expect(text()).toContain("out at Van Nuys")
+    expect(text()).toContain("ya no hay lechuga")
+    expect(hrefOf("Lettuce")).toBe("/dashboard/count/item/i_lettuce?store=s_vn")
+  })
+
+  it("Ordered closes the alert and the row goes; a failed save brings it back and says so", async () => {
+    home(px.crewSupplies())
+    alerts.closeAlertRow.mockResolvedValueOnce({ ok: false, error: "not_found" })
+    fireEvent.click(screen.getByRole("button", { name: "Lettuce at Van Nuys: ordered" }))
+    await waitFor(() => expect(text()).toContain("That did not save"))
+    expect(await screen.findByRole("link", { name: "Lettuce" })).toBeTruthy()
+    alerts.closeAlertRow.mockResolvedValueOnce({ ok: true })
+    fireEvent.click(screen.getByRole("button", { name: "Lettuce at Van Nuys: ordered" }))
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Lettuce" })).toBeNull())
+    expect(alerts.closeAlertRow).toHaveBeenLastCalledWith(["al_1"], "acknowledge", "Ordered")
+    expect(text()).toContain("Dish soap")
   })
 })

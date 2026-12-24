@@ -80,4 +80,13 @@ describe("buildAlertsPlain", () => {
     expect(p.statuses).toEqual([{ tone: "good", text: "Nothing open" }])
     expect(p.groups).toEqual([])
   })
+
+  it("sends what crew are low on to Inventory, apart from other ingredient alerts", () => {
+    const openRows = [
+      { target: "INGREDIENT", source: "STORE_CHECK", severity: "WATCH" },
+      { target: "INGREDIENT", source: "ANOMALY_EVENT", severity: "WATCH" },
+    ]
+    const p = buildAlertsPlain(alerts({ openRows, serious: [], counts: { open: 2, critical: 0 } }))
+    expect(p.groups.map((g) => [g.key, g.action.href])).toEqual([["crew-supplies", "/dashboard/count"], ["INGREDIENT", "/dashboard/ingredients"]])
+  })
 })
