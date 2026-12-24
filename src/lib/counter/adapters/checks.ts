@@ -189,7 +189,9 @@ function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
       break
     }
   }
-  if (sub) {
+  // The record the app wrote by itself, on a day the owner then marked closed.
+  const moot = cell.status === "closed" && Boolean(sub?.autoClosed)
+  if (sub && !moot) {
     meta = sub.autoClosed
       ? `Closed itself ${clockLabel(sub.submittedAt)}${sub.missed.length > 0 ? ` · ${sub.missed.length} missed` : ""}`
       : `${clockLabel(sub.submittedAt)} · ${sub.crewName}`
@@ -234,7 +236,7 @@ function cellView(store: GridStore, cell: GridCell, now: Date): CellView {
     total: cell.total,
     people: cell.people,
     autoClosed: Boolean(sub?.autoClosed),
-    missed: sub?.missed ?? [],
+    missed: moot ? [] : (sub?.missed ?? []),
     problem: cell.status === "missed" || cell.status === "partial" || cell.status === "late",
     counted: countsToward(cell.status) !== null,
     burst: burstLine(cell),

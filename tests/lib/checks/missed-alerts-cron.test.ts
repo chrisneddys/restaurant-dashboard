@@ -142,8 +142,9 @@ describe("checkAlertAccountsDue", () => {
 
 describe("recordCheckAlerts — one read, bulk writes", () => {
   const cell = (day: string, kind: "MORNING" | "EVENING", status: string) => ({ day, kind, status, submission: null })
-  const store = (id: string, cells: unknown[]) => ({
+  const store = (id: string, cells: unknown[], closedDays: string[] = []) => ({
     id,
+    closedDays,
     name: `Store ${id}`,
     templates: [
       { kind: "MORNING", ...MORNING },
@@ -248,6 +249,13 @@ describe("recordCheckAlerts — one read, bulk writes", () => {
     const call = db.alert.updateMany.mock.calls[0][0]
     expect(call.where.id).toEqual({ in: ["gone"] })
     expect(call.data).toMatchObject({ status: "DISMISSED", explanation: SORTED_NOTE })
+  })
+
+  it("raises nothing for a day marked closed, even one crew sent late", async () => {
+    loadCheckGrid.mockResolvedValue([store("s1", [cell("2026-11-20", "MORNING", "late")], ["2026-11-20"])])
+    await recordCheckAlerts({ accountId: "a1", now: new Date("2026-11-21T12:00Z") })
+    expect(db.alert.createMany).not.toHaveBeenCalled()
+    expect(db.$transaction).not.toHaveBeenCalled()
   })
 
   it("reopens an alert the app cleared itself, never one the owner dismissed", async () => {

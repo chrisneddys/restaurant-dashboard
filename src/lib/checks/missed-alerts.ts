@@ -109,6 +109,8 @@ export async function recordCheckAlerts(opts: {
       storeIds.push(store.id)
       const byDay = new Map<string, Problem[]>()
       for (const cell of store.cells) {
+        // Nothing is owed on a day marked closed, even if crew sent one late.
+        if (store.closedDays.includes(cell.day)) continue
         if (cell.status !== "missed" && cell.status !== "partial" && cell.status !== "late") continue
         const tpl = store.templates.find((t) => t.kind === cell.kind)
         if (!tpl) continue

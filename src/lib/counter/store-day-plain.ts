@@ -63,6 +63,8 @@ const checkName = (c: DayCheck) => `${CHECK_LABEL[c.kind].en} check`
 
 export function checkNeeds(checks: readonly DayCheck[]): NeedRow[] {
   return checks.flatMap((c): NeedRow[] => {
+    // Nothing is owed on a day marked closed, though its auto-closed record stays.
+    if (c.status === "closed") return []
     const name = checkName(c)
     const open = { key: `check:${c.kind}`, lead: "Missed", href: checkDayHref(c) }
     if (c.status === "missed" && !c.sent) return [{ ...open, title: `Nobody did the ${name.toLowerCase()}`, sub: `${c.total} tasks on the list` }]
