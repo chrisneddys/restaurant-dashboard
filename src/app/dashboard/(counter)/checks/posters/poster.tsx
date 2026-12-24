@@ -1,7 +1,7 @@
 import { shortStoreName } from "@/lib/checks/names"
-import type { PosterData } from "@/lib/counter/adapters/checks"
+import type { LinksData } from "@/lib/counter/adapters/checks-links"
 
-export type PosterStore = PosterData["stores"][number]
+export type PosterStore = LinksData["stores"][number]
 
 /**
  * The step-by-step the crew follow, English over Spanish. One wording for

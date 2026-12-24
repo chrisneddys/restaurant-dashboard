@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import type { ChecklistsData, EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks"
+import type { ChecklistsData, EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 import { copyChecklistToOtherStores, removeChecklistSection, saveChecklist } from "@/lib/counter/actions/checks"
 import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
@@ -11,47 +11,50 @@ import {
   blankItem,
   blankSection,
   cannotRemove,
+  findItem,
+  insertItem,
   isNew,
   missing,
   moveItem,
   moveSection,
+  moveToSection,
   patchItem,
   patchSection,
+  pasteTasks,
+  plural,
   removeItem,
   toPayload,
+  unpaste,
 } from "./draft"
 
 /** How long a removed task takes to slide out before it leaves the list. */
-const LEAVE_MS = 220
+const LEAVE_MS = 200
+
+type Say = { say: (text: string, undo?: () => void) => void; fail: (text: string) => void }
 
 /**
- * The editor's state: one draft per check, saved by itself (see autosave.ts),
- * the picked check and task, and every edit the page makes, each one a
+ * The editor's state: one draft per list, every store's at once, saved by
+ * themselves (see autosave.ts), and every edit the page makes, each one a
  * stable function so the rows it is handed to are not drawn again when
- * another row changes.
+ * another row changes. `current` is the list on screen; moving to another
+ * sends what the last one still held.
  */
-export function useChecklistEditor(data: ChecklistsData) {
-  const storeId = data.store.id
-  const [drafts, setDrafts] = useState<Record<string, EditorTemplate>>(() =>
-    Object.fromEntries(data.templates.map((t) => [t.kind, t])),
-  )
-  const [kind, setKind] = useState<string>(data.templates[0]?.kind ?? "MORNING")
+export function useChecklistEditor(data: ChecklistsData, current: string, { say, fail }: Say, firstOpen: string | null = null) {
+  const [drafts, setDrafts] = useState<Record<string, EditorTemplate>>(() => Object.fromEntries(data.lists.map((t) => [t.key, t])))
   const [status, setStatus] = useState<Record<string, SaveStatus>>({})
   const [dirty, setDirty] = useState(false)
-  /** The task open in the column (desk) or sheet (phone), by id. */
-  const [selected, setSelected] = useState<string | null>(null)
+  /** The task open in place, by id. */
+  const [selected, setSelected] = useState<string | null>(firstOpen)
   /** Saved id -> the id the row was first drawn with, so a row keeps its key (and focus) when its saved id arrives. */
   const [rowKeys, setRowKeys] = useState<ReadonlyMap<string, string>>(() => new Map())
   /** Tasks sliding out. */
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set())
-  /** A refused Remove section, shown under that section. */
-  const [sectionNote, setSectionNote] = useState<{ id: string; text: string } | null>(null)
   const reduced = useReducedMotion()
 
   const [saver] = useState(() =>
     createAutosave({
-      drafts: data.templates,
-      send: (d, knownIds) => saveChecklist({ ...toPayload(storeId, d), knownIds }),
+      drafts: data.lists,
+      send: (d, knownIds) => saveChecklist({ ...toPayload(d), knownIds }),
       validate: missing,
       onDraft: (k, d) => setDrafts((p) => ({ ...p, [k]: d })),
       onStatus: (k, s, isDirty) => {
@@ -85,34 +88,23 @@ export function useChecklistEditor(data: ChecklistsData) {
       saver.flush()
     }
   }, [saver])
+  // Another list picked: the one left behind saves now, not after its quiet moment.
+  useEffect(() => () => saver.flush(current), [saver, current])
 
-  const edit = useCallback(
-    (fn: (t: EditorTemplate) => EditorTemplate) => saver.edit(kind, fn(saver.draft(kind))),
-    [saver, kind],
-  )
-
-  const pickKind = useCallback((k: string) => {
-    setKind(k)
-    setSelected(null)
-    setSectionNote(null)
-  }, [])
-
+  const edit = useCallback((fn: (t: EditorTemplate) => EditorTemplate) => saver.edit(current, fn(saver.draft(current))), [saver, current])
   const onSelect = useCallback((id: string | null) => setSelected(id), [])
 
   const onItemChange = useCallback(
     (id: string, patch: Partial<EditorItem>) => {
-      // By id in whichever check holds it now: a photo can finish uploading
-      // after the owner switched check, or after the task got its saved id.
+      // By id in whichever list holds it now: a photo can finish uploading
+      // after the owner moved to another list, or after the task got its saved id.
       const real = saver.resolve(id)
-      for (const { kind: k } of data.templates) {
-        const d = saver.draft(k)
-        if (d.sections.some((s) => s.items.some((i) => i.id === real))) {
-          saver.edit(k, patchItem(d, real, patch))
-          return
-        }
+      for (const { key } of data.lists) {
+        const d = saver.draft(key)
+        if (findItem(d, real)) return saver.edit(key, patchItem(d, real, patch))
       }
     },
-    [saver, data.templates],
+    [saver, data.lists],
   )
 
   const onRemoveItem = useCallback(
@@ -122,23 +114,25 @@ export function useChecklistEditor(data: ChecklistsData) {
       const go = () => {
         // Its first save may have answered while it slid out: use the id it has now.
         const now = saver.resolve(real)
-        setLeaving((l) => {
-          const n = new Set(l)
-          n.delete(real)
-          return n
-        })
-        edit((t) => removeItem(t, now))
+        setLeaving((l) => new Set([...l].filter((x) => x !== real)))
+        const at = findItem(saver.draft(current), now)
+        if (!at) return
+        saver.edit(current, removeItem(saver.draft(current), now))
+        say(`Removed ${at.item.en.trim() || "the task"}`, () =>
+          saver.edit(current, insertItem(saver.draft(current), saver.resolve(at.section.id), at.index, { ...at.item, id: saver.resolve(at.item.id) })),
+        )
       }
       if (reduced) return go()
       setLeaving((l) => new Set(l).add(real))
       window.setTimeout(go, LEAVE_MS)
     },
-    [saver, edit, reduced],
+    [saver, current, reduced, say],
   )
 
   const onAddItem = useCallback((sectionId: string, en: string) => edit((t) => addItem(t, saver.resolve(sectionId), blankItem(en))), [edit, saver])
   const onMoveItem = useCallback((sectionId: string, from: number, to: number) => edit((t) => moveItem(t, saver.resolve(sectionId), from, to)), [edit, saver])
   const onMoveSection = useCallback((from: number, to: number) => edit((t) => moveSection(t, from, to)), [edit])
+  const onMoveTo = useCallback((itemId: string, sectionId: string) => edit((t) => moveToSection(t, saver.resolve(itemId), saver.resolve(sectionId))), [edit, saver])
   const onSectionChange = useCallback(
     (sectionId: string, patch: Partial<EditorSection>) => edit((t) => patchSection(t, saver.resolve(sectionId), patch)),
     [edit, saver],
@@ -150,46 +144,42 @@ export function useChecklistEditor(data: ChecklistsData) {
   }, [edit])
 
   /**
-   * Remove section. A saved section on a check with nothing else waiting is
+   * Remove section. A saved section on a list with nothing else waiting is
    * removed on its own (removeChecklistSection); with other edits waiting the
    * list is saved as shown, without it. Checked first with the server's
-   * rules, so a refusal never leaves the draft without the section.
+   * rules, so a refusal never leaves the draft without the section. Undo puts
+   * it back with its tasks, which keep their ids (and tonight's ticks).
    */
   const onRemoveSection = useCallback(
     async (sectionId: string) => {
-      const k = kind
+      const k = current
       const id = saver.resolve(sectionId)
       const t = saver.draft(k)
-      const why = cannotRemove(t, id)
-      if (why) {
-        setSectionNote({ id, text: why })
-        return
-      }
-      setSectionNote(null)
       const at = t.sections.findIndex((s) => s.id === id)
       const section = t.sections[at]
+      if (!section) return
+      const why = cannotRemove(t, id)
+      if (why) return fail(why)
       const without = (d: EditorTemplate) => ({ ...d, sections: d.sections.filter((s) => s.id !== id) })
-      if (selected && section?.items.some((i) => i.id === selected)) setSelected(null)
-      if (isNew(id)) {
-        saver.edit(k, without(saver.draft(k)))
-        return
+      const putBack = (d: EditorTemplate): EditorTemplate => {
+        if (d.sections.some((s) => s.id === saver.resolve(id))) return d
+        const sections = d.sections.slice()
+        sections.splice(Math.min(at, sections.length), 0, { ...section, items: section.items.map((i) => ({ ...i, id: saver.resolve(i.id) })) })
+        return { ...d, sections }
       }
+      setSelected((s) => (s && section.items.some((i) => i.id === s) ? null : s))
+      say(`Removed ${section.nameEn.trim() || "the section"}`, () => saver.edit(k, putBack(saver.draft(k))))
+      if (isNew(id)) return saver.edit(k, without(saver.draft(k)))
       const r = await saver.exclusive(k, async () => {
         saver.replace(k, without(saver.draft(k)))
         let res: Awaited<ReturnType<typeof removeChecklistSection>>
         try {
-          res = await removeChecklistSection({ storeId, kind: k, sectionId: id })
+          res = await removeChecklistSection({ storeId: t.storeId, kind: t.kind, sectionId: id })
         } catch {
           res = { ok: false, error: "No connection, so the section wasn't removed. Try again." }
         }
-        if (!res.ok) {
-          // Put it back where it was before anything else can save: an edit
-          // made while this ran is sent next, and must go with the section in it.
-          const d = saver.draft(k)
-          const sections = d.sections.slice()
-          sections.splice(Math.min(at, sections.length), 0, section)
-          saver.replace(k, { ...d, sections })
-        }
+        // Refused: it goes back where it was before anything else can save.
+        if (!res.ok) saver.replace(k, putBack(saver.draft(k)))
         return res
       })
       if (r === null) {
@@ -197,51 +187,113 @@ export function useChecklistEditor(data: ChecklistsData) {
         saver.flush(k)
         return
       }
-      if (r.ok) saver.report(k, true)
-      else saver.report(k, false, r.error)
+      // Removed, or refused and put back: either way nothing here is unsaved.
+      saver.report(k, true)
+      if (!r.ok) fail(r.error)
     },
-    [kind, saver, selected, storeId],
+    [current, saver, say, fail],
   )
 
-  /** Copy waits for this check's changes to save, then copies what is saved. */
+  /** A whole check on or off at its store: shown at once, put back with the reason if it can't be saved. */
+  const onToggle = useCallback(
+    async (key: string) => {
+      const flip = (to: boolean) => saver.edit(key, { ...saver.draft(key), enabled: to })
+      const save = async (to: boolean) => {
+        flip(to)
+        if (await saver.settle(key)) return
+        // Turned the other way again while this was saving: that one speaks for itself.
+        if (saver.draft(key).enabled !== to) return
+        const s = saver.status(key)
+        flip(!to)
+        fail(s.kind === "error" || s.kind === "invalid" ? s.error : "Couldn't save. Try again.")
+      }
+      const d = saver.draft(key)
+      const to = !d.enabled
+      say(`${d.storeName} ${d.label} is ${to ? "on" : "off"}`, () => void save(!to))
+      await save(to)
+    },
+    [saver, say, fail],
+  )
+
+  const onPasteTasks = useCallback(
+    (text: string, sectionId: string) => {
+      const p = pasteTasks(saver.draft(current), text, saver.resolve(sectionId))
+      if (p.problem || p.added.length === 0) return
+      saver.edit(current, p.next)
+      say(`Added ${plural(p.added.length, "task")}`, () =>
+        saver.edit(current, unpaste(saver.draft(current), new Set(p.added.map(saver.resolve)), new Set(p.sections.map(saver.resolve)))),
+      )
+    },
+    [saver, current, say],
+  )
+
+  /**
+   * Copy to other stores: waits for this list's changes to save, copies what
+   * is saved, then shows each store's new list here (they are all open at
+   * once). Undo saves the lists those stores had.
+   */
   const copyTo = useCallback(
-    async (toStoreIds: string[]) => {
-      const ok = await saver.settle(kind)
-      if (!ok) return { ok: false as const, error: "Your latest changes haven't saved, so there is nothing new to copy yet. Fix what the page shows, then copy." }
-      return copyChecklistToOtherStores({ storeId, kind, toStoreIds })
+    async (toStoreIds: string[]): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const targets = data.lists.filter((l) => l.kind === saver.draft(current).kind && toStoreIds.includes(l.storeId)).map((l) => l.key)
+      const [saved] = await Promise.all([saver.settle(current), ...targets.map((k) => saver.settle(k))])
+      if (!saved) return { ok: false, error: "Your latest changes haven't saved, so there is nothing new to copy yet. Fix what the page shows, then copy." }
+      const src = saver.draft(current)
+      let r: Awaited<ReturnType<typeof copyChecklistToOtherStores>>
+      try {
+        r = await copyChecklistToOtherStores({ storeId: src.storeId, kind: src.kind, toStoreIds })
+      } catch {
+        return { ok: false, error: "No connection, so we can't tell if it copied. Reload the page to see each store's list." }
+      }
+      const had: EditorTemplate[] = []
+      for (const c of r.copied ?? []) {
+        const key = targets.find((k) => saver.draft(k).storeId === c.storeId)
+        if (!key) continue
+        const old = saver.draft(key)
+        had.push(old)
+        saver.load(key, {
+          ...src,
+          key,
+          storeId: old.storeId,
+          storeName: old.storeName,
+          enabled: old.enabled,
+          sections: (r.sections ?? []).map((s, si) => ({ ...s, id: c.saved[si].id, items: s.items.map((i, ii) => ({ ...i, id: c.saved[si].items[ii] })) })),
+        })
+      }
+      if (had.length > 0) {
+        say(`Copied to ${had.length === 1 ? had[0].storeName : plural(had.length, "store")}`, () => {
+          for (const old of had) {
+            saver.edit(old.key, { ...old, enabled: saver.draft(old.key).enabled })
+            saver.flush(old.key)
+          }
+        })
+      }
+      return r.ok ? { ok: true } : { ok: false, error: r.error }
     },
-    [saver, kind, storeId],
+    [saver, current, data.lists, say],
   )
 
-  const retry = useCallback(() => void saver.retry(kind), [saver, kind])
-  const editKind = useCallback((k: string, fn: (t: EditorTemplate) => EditorTemplate) => saver.edit(k, fn(saver.draft(k))), [saver])
+  const retry = useCallback(() => void saver.retry(current), [saver, current])
 
   return {
     drafts,
-    kind,
-    template: drafts[kind] as EditorTemplate | undefined,
-    status: status[kind] ?? ({ kind: "idle" } as SaveStatus),
-    dirty,
+    status,
     selected,
     rowKeys,
     leaving,
-    sectionNote,
-    pickKind,
     onSelect,
     edit,
-    /** Hours tab and check switch: an edit to one named check. */
-    editKind,
     onItemChange,
     onRemoveItem,
     onAddItem,
     onMoveItem,
     onMoveSection,
+    onMoveTo,
     onSectionChange,
     onAddSection,
     onRemoveSection,
+    onToggle,
+    onPasteTasks,
     copyTo,
     retry,
   }
 }
-
-export type ChecklistEditor = ReturnType<typeof useChecklistEditor>

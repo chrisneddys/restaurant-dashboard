@@ -27,8 +27,6 @@
  * already declared. */
 @import "../styles/counter-components.css";
 @import "../styles/counter-checks.css";
-@import "../styles/counter-checks-task.css";
-@import "../styles/counter-checklists.css";
 @import "../styles/crew-checks.css";
 @import "../styles/crew-count.css";
 @import "../styles/counter-shop.css";

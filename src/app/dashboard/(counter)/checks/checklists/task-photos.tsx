@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { MAX_HELP_PHOTOS, ownerHelpPhotoUrl } from "@/lib/checks/help"
 import { shrinkPhoto } from "@/lib/checks/shrink-photo"
+import { Icon } from "../kit"
 
 /**
  * Photos that show how: the owner's reference photos for a task (up to
@@ -10,7 +11,7 @@ import { shrinkPhoto } from "@/lib/checks/shrink-photo"
  * shrunk in the browser and uploaded straight away (the panel's one server
  * call); the stored key joins the task through `onPhotos`, and saves with it.
  */
-export function TaskPhotos({ photos, onPhotos }: { photos: string[]; onPhotos: (next: string[]) => void }) {
+export function TaskPhotos({ photos, onPhotos, say }: { photos: string[]; onPhotos: (next: string[]) => void; say: (text: string, undo?: () => void) => void }) {
   const [uploading, setUploading] = useState(0)
   const [error, setError] = useState("")
   // Keys added since the panel opened: only those rise in, not the ones it opened with.
@@ -55,31 +56,42 @@ export function TaskPhotos({ photos, onPhotos }: { photos: string[]; onPhotos: (
     onPhotos(p)
   }
 
+  const remove = (key: string, at: number) => {
+    onPhotos(photos.filter((k) => k !== key))
+    say("Photo removed", () => {
+      const now = latest.current
+      if (!now.includes(key)) onPhotos([...now.slice(0, at), key, ...now.slice(at)].slice(0, MAX_HELP_PHOTOS))
+    })
+  }
+
   return (
-    <div className="ckt-part">
-      <b className="ckt-part__title">
-        Photos that show how <span className="ckt-mono">{photos.length} of {MAX_HELP_PHOTOS}</span>
-      </b>
-      <div className="ckt-photos">
+    <div className="cle-photos">
+      <b>How-to photos</b>
+      <p className="cle-meta">Crew open these to see how it should look. They are not proof: a photo task still needs crew to take their own.</p>
+      <div className="cle-pics">
         {photos.map((key, i) => (
-          <figure key={key} className={`ckt-photo${added.has(key) ? " is-new" : ""}`}>
+          <figure key={key} className={`cle-pic${added.has(key) ? " ckk-in" : ""}`}>
+            {/* The owner's own upload behind a signed-in route, already shrunk. */}
             <img src={ownerHelpPhotoUrl(key)} alt={`How-to photo ${i + 1}`} loading="lazy" decoding="async" />
-            <span className="ckt-photo__n">{i + 1}</span>
-            <span className="ckt-photo__tools">
-              <button type="button" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                ‹
+            <figcaption>
+              {i > 0 && (
+                <button type="button" aria-label={`Move photo ${i + 1} earlier`} onClick={() => move(i, i - 1)}>
+                  <Icon name="left" size={18} />
+                </button>
+              )}
+              {i < photos.length - 1 && (
+                <button type="button" aria-label={`Move photo ${i + 1} later`} onClick={() => move(i, i + 1)}>
+                  <Icon name="right" size={18} />
+                </button>
+              )}
+              <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => remove(key, i)}>
+                <Icon name="x" size={18} />
               </button>
-              <button type="button" aria-label={`Move photo ${i + 1} later`} disabled={i === photos.length - 1} onClick={() => move(i, i + 1)}>
-                ›
-              </button>
-              <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter((k) => k !== key))}>
-                ×
-              </button>
-            </span>
+            </figcaption>
           </figure>
         ))}
         {(room > 0 || uploading > 0) && (
-          <label className="ckt-photo ckt-photo--add" aria-disabled={uploading > 0}>
+          <label className="cle-pic cle-pic--add" aria-disabled={uploading > 0}>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -92,16 +104,13 @@ export function TaskPhotos({ photos, onPhotos }: { photos: string[]; onPhotos: (
                 if (files.length) void add(files)
               }}
             />
-            {uploading > 0 ? "Uploading…" : "+ Add"}
+            <Icon name="cam" size={24} />
+            {uploading > 0 ? "Uploading" : "Add a photo"}
           </label>
         )}
       </div>
-      <p className="ckt-meta">
-        Optional. Crew open these from the task to see how it should look; photo 1 shows first. They are not proof: a Photo required task
-        still needs crew to take their own.
-      </p>
       {error && (
-        <p className="ckt-err" role="alert">
+        <p className="cle-bad" role="alert">
           {error}
         </p>
       )}

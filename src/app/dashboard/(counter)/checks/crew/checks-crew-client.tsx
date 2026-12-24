@@ -1,441 +1,390 @@
 "use client"
 
-import { shortDay } from "@/lib/counter/when"
-import { shortStoreName } from "@/lib/checks/names"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
-import { IntentLink } from "@/components/counter/shell/intent-link"
-import { personHref } from "@/lib/counter/links"
-import {
-  addCrewMember,
-  emailCrewPin,
-  setCrewActive,
-  setCrewCanCount,
-  syncStoreCrew,
-  updateCrewMember,
-  type ActionResult,
-} from "@/lib/counter/actions/checks"
+import "@/styles/counter-checks-crew.css"
+
+import { useLayoutEffect, useOptimistic, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Section, usePageChrome } from "@/components/counter"
+import { useUrlParam } from "@/components/counter/keep/use-url-param"
+import { useOnPhone } from "@/components/counter/shell/use-surface"
+import { Answer, Button, Tabs, useAct } from "@/components/counter/ui"
+import { getLatestFromHarri } from "@/lib/counter/actions/checks-crew"
+import type { CrewPageData, CrewPageSections } from "@/lib/counter/adapters/checks-crew"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { CrewData, CrewRow, CrewSections } from "@/lib/counter/adapters/checks"
-import { countTextBody, formatUsPhone, howToTextBody, pinTextBody, smsHref } from "@/lib/checks/text"
-import { ChecksHead, OutcomeLine, StorePicker, type Outcome } from "../checks-ui"
-import { actMarks, Answer, MoreText, menuKeys, menuTrigger, useAct } from "@/components/counter/ui"
+import { agoWords, findPeople, fullName, isOn, isStuck, listWords, patchPeople, type CrewPerson } from "@/lib/checks/crew-people"
+import { ChecksHead } from "../checks-ui"
+import { Face, Icon, PickRow, SearchBox, Split, useSay } from "../kit"
+import { AddPane } from "./add-pane"
+import { CrewIcon, type Save } from "./crew-bits"
+import { CrewSkeleton } from "./crew-skeleton"
+import { PersonPane } from "./person-pane"
 
 /**
- * Store checks — Crew & PINs. Crew come in from Harri with a PIN already
- * assigned; an owner can change a PIN, add someone by hand, switch someone
- * off, and email or text a PIN. PINs are hidden until asked for, one row at a
- * time. "Text" opens Messages on the owner's own phone with the PIN message
- * filled in; nothing is sent until they press send there.
- *
- * One open row per person with one button (text the PIN, or what is missing
- * first); everything else sits behind the row's ⋯ menu.
+ * Store checks, Crew & PINs. Everyone at every store in one list, with the
+ * picked person beside it: their PIN (hidden until asked for), a text or an
+ * email that sends it, their details, what they can do, and the last 14 days.
+ * Store tabs, the search and the picked person never go back to the server.
  */
-export function ChecksCrewClient({ sections }: { sections: SectionSources<CrewSections> }) {
+export function ChecksCrewClient({ sections }: { sections: SectionSources<CrewPageSections> }) {
   usePageChrome({ leaf: "Crew & PINs" })
-  const { pending } = useCounterTransition()
   return (
     <>
-      <ChecksHead sub="Who can sign a check, and their PINs · owners only" />
-      <Section bare title="Crew & PINs" data={sections.crew} pending={pending}>
-        {(d) => <Crew key={d.store.id} data={d} />}
+      <ChecksHead sub="" />
+      <Section bare keep title="Crew & PINs" data={sections.crew} placeholder={<CrewSkeleton />}>
+        {(d) => <Crew data={d} />}
       </Section>
     </>
   )
 }
 
-function ago(iso: string | null): string {
-  if (!iso) return "never"
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
-  if (min < 60) return `${Math.max(1, min)} min ago`
-  if (min < 48 * 60) return `${Math.round(min / 60)} hr ago`
-  return `${Math.round(min / 1440)} days ago`
-}
+/** The rows shown before "Show all". */
+const TOP = 8
 
-function useAction() {
-  const { act, stateOf, busy } = useAct()
-  const [outcome, setOutcome] = useState<Outcome>(null)
-  /** `key` names the button, so only the tapped one shows working, then a tick. */
-  const run = (fn: () => Promise<ActionResult>, after?: () => void, key = "run") =>
-    act(key, async () => {
-      const r = await fn()
-      setOutcome(r.ok ? (r.message ? { ok: true, text: r.message } : null) : { ok: false, text: r.error })
-      // No router.refresh(): every crew action revalidates the /dashboard/checks and /m/checks layouts.
-      if (r.ok) after?.()
-      return r
-    })
-  const marks = (key = "run") => actMarks(stateOf(key))
-  return { busy, outcome, run, marks, setOutcome }
-}
-
-/** No way to send this person their PIN: no phone and no email. */
-const unreachable = (c: CrewRow) => c.active && !c.phone && !c.email
-
-function sayCrew(data: CrewData): ReactNode {
-  const active = data.crew.filter((c) => c.active)
-  const stuck = active.filter(unreachable)
+function sayCrew(people: CrewPerson[], storeName: string | undefined): ReactNode {
+  const on = people.filter(isOn)
+  const stuck = on.filter(isStuck)
+  const names = stuck.map((p) => p.firstName)
   return (
     <>
       <b>
-        {active.length} {active.length === 1 ? "person" : "people"} can sign in at {shortStoreName(data.store.name)}.
-      </b>
+        {on.length} {on.length === 1 ? "person" : "people"} can sign in{storeName ? ` at ${storeName}` : ""}.
+      </b>{" "}
       {stuck.length === 0
-        ? null
+        ? on.length > 0 && "Everyone has a phone or email for their PIN."
         : stuck.length === 1
-          ? ` ${stuck[0].name} has no phone or email, so there is no way to send a PIN.`
-          : ` ${stuck.length} have no phone or email, so there is no way to send their PINs.`}
+          ? `${names[0]} has no phone or email, so there is no way to send a PIN.`
+          : `${stuck.length > 3 ? `${stuck.length} of them` : listWords(names)} have no phone or email, so there is no way to send their PINs.`}
     </>
   )
 }
 
-const TOP = 8
+function Crew({ data }: { data: CrewPageData }) {
+  const phone = useOnPhone()
+  const [people, mark] = useOptimistic(data.people, patchPeople)
+  const [storeParam, setStoreParam] = useUrlParam("store")
+  const [personId, setPersonId] = useUrlParam("person")
+  const [search, setSearch] = useState("")
+  const [all, setAll] = useState(false)
+  const [pins, setPins] = useState(false)
+  /** The name to start with while someone is being added; null when nobody is. */
+  const [adding, setAdding] = useState<string | null>(null)
+  /** Someone just added, found by their PIN when the new list arrives. */
+  const [added, setAdded] = useState<{ storeId: string; pin: string } | null>(null)
+  const { act, stateOf } = useAct()
+  const { say, fail, bar } = useSay()
 
-function Crew({ data }: { data: CrewData }) {
-  const { busy, outcome, run, marks } = useAction()
-  const [showAll, setShowAll] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const [everyone, setEveryone] = useState(false)
-  // Whoever is missing something first, whoever is switched off last.
-  const rank = (c: CrewRow) => (unreachable(c) ? 0 : c.active ? 1 : 2)
-  const crew = [...data.crew].sort((a, b) => rank(a) - rank(b))
-  const shown = everyone ? crew : crew.slice(0, TOP)
+  const store = data.stores.find((s) => s.id === storeParam)
+  const storeId = store?.id ?? ""
+  const list = findPeople(people, storeId, search)
+  const working = list.filter(isOn)
+  // People who are switched off wait behind "Show all", unless they are searched for.
+  const shown = all || search.trim() ? list : working.length > 0 ? working.slice(0, TOP) : list.slice(0, TOP)
+  const justAdded = added ? people.find((p) => p.spots.some((s) => s.storeId === added.storeId && s.pin === added.pin)) : undefined
+  const asked = justAdded ?? people.find((p) => p.spots.some((s) => s.crewId === personId))
+  const picked = asked ?? (phone ? undefined : (shown[0] ?? findPeople(people, storeId, "")[0]))
 
-  return (
-    <div className="crw">
-      <div className="ck-spread">
-        <StorePicker stores={data.stores} current={data.store.id} path="/dashboard/checks/crew" />
-        <button type="button" className={adding ? "btn" : "btn btn--primary"} onClick={() => setAdding((v) => !v)}>
-          {adding ? "Cancel" : "Add crew member"}
-        </button>
-      </div>
-      {adding && <AddForm storeId={data.store.id} onDone={() => setAdding(false)} />}
-      <Answer>{sayCrew(data)}</Answer>
-      <div className="ck-spread">
-        {/* The minutes can tick over between the server's render and the browser's. */}
-        <span className="ck-meta" suppressHydrationWarning>
-          <MoreText>
-            {data.harriLinked ? `Harri roster from ${ago(data.harriSyncedAt)}` : "This store isn't linked to Harri"}
-            {data.emailReady ? "" : ". PIN emails are off until the dashboard has an email sender, so text the PIN or read it here."}
-          </MoreText>
-        </span>
-        <span className="ck-row">
-          <OutcomeLine outcome={outcome} />
-          <button {...marks()} type="button" className="btn" disabled={busy} onClick={() => run(() => syncStoreCrew({ storeId: data.store.id }))}>
-            Sync from Harri
-          </button>
-          <button type="button" className="btn" onClick={() => setShowAll((v) => !v)}>
-            {showAll ? "Hide all PINs" : "Show all PINs"}
-          </button>
-        </span>
-      </div>
-      {crew.length === 0 ? (
-        <p className="ck-meta">Nobody here yet. Sync from Harri, or add someone by hand.</p>
-      ) : (
-        <ul className="crw-list">
-          {shown.map((c) => (
-            <CrewLine
-              key={c.id}
-              c={c}
-              showAll={showAll}
-              emailReady={data.emailReady}
-              storeName={shortStoreName(data.store.name)}
-              checkLink={data.checkLink}
-            />
-          ))}
-        </ul>
-      )}
-      {crew.length > shown.length && (
-        <button type="button" className="btn crw-all" onClick={() => setEveryone(true)}>
-          Show all {crew.length}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function initials(name: string): string {
-  const parts = name.split(/\s+/).filter(Boolean)
-  return (parts.slice(0, 2).map((p) => p[0]).join("") || "?").toUpperCase()
-}
-
-function CrewLine({
-  c,
-  showAll,
-  emailReady,
-  storeName,
-  checkLink,
-}: {
-  c: CrewRow
-  showAll: boolean
-  emailReady: boolean
-  storeName: string
-  checkLink: string
-}) {
-  const href = useSurfaceHref()
-  const [show, setShow] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const { busy, outcome, run, marks } = useAction()
-  const visible = show || showAll
-
-  if (editing) {
-    return (
-      <li>
-        <CrewForm
-          initial={{ ...c, phone: c.phone ? formatUsPhone(c.phone) : "" }}
-          submitLabel="Save"
-          onCancel={() => setEditing(false)}
-          onSubmit={(v) => updateCrewMember({ crewId: c.id, ...v })}
-          onDone={() => setEditing(false)}
-        />
-      </li>
+  const save: Save = (key, work, o = {}) => {
+    let own: string | undefined
+    act(
+      key,
+      async () => {
+        const r = await work()
+        if (r.ok && o.ownWords) own = r.message
+        return r
+      },
+      {
+        optimistic: o.patch ? () => mark(o.patch!) : undefined,
+        onDone: () => {
+          o.onDone?.()
+          if (o.said) say(own ?? o.said, o.undo)
+        },
+        onFailed: (error) => {
+          o.onFailed?.()
+          fail(error === "network" ? "That didn’t save. Check your connection and try again." : error)
+        },
+      },
     )
   }
 
-  const phone = c.phone
-  const textPin =
-    c.active && c.pin && phone ? smsHref(phone, pinTextBody({ firstName: c.firstName, storeName, pin: c.pin, link: checkLink })) : null
-  const canEmail = Boolean(c.active && c.email && emailReady)
-  const emailWord = c.pinEmailedAt ? "Email the PIN again" : "Email the PIN"
-  const email = () => run(() => emailCrewPin({ crewId: c.id }), undefined, "email")
-  const contact = [phone ? formatUsPhone(phone) : null, c.email].filter(Boolean).join(" · ")
-  const emailed = !c.email
-    ? c.source === "HARRI"
-      ? "No email in Harri"
-      : "No email"
-    : c.pinEmailedAt
-      ? `PIN emailed ${shortDay(new Date(c.pinEmailedAt))}`
-      : "PIN not emailed"
-
-  return (
-    <li className={`crw-row${c.active ? "" : " crw-row--off"}`}>
-      <span className="crw-av" aria-hidden>
-        {initials(c.name)}
-      </span>
-      <div className="crw-who">
-        <b>
-          <IntentLink className="lk-name" href={href(personHref(c.id))}>
-            {c.name}
-          </IntentLink>
-        </b>
-        {contact ? <span>{contact}</span> : <span className={c.active ? "ck-tone-bad" : undefined}>No phone or email</span>}
-      </div>
-      <div className="crw-facts">
-        <span>Last check: {c.lastCheck ?? "never"}</span>
-        <span>
-          {c.source === "HARRI" ? "From Harri" : "Added by you"} · {emailed}
-          {c.active && c.canCount ? " · does inventory" : ""}
-        </span>
-      </div>
-      <div className="crw-pin">
-        {c.active && c.pin ? (
-          <>
-            <span className="ck-pin">{visible ? c.pin : "••••"}</span>
-            {!showAll && (
-              <button type="button" className="ck-link" onClick={() => setShow((v) => !v)} aria-label={`${show ? "Hide" : "Show"} ${c.name}'s PIN`}>
-                {show ? "Hide" : "Show"}
-              </button>
-            )}
-          </>
-        ) : (
-          <span className="ck-meta">{c.inactiveReason ?? "Off"} · PIN off</span>
-        )}
-      </div>
-      <div className="crw-act">
-        {!c.active ? (
-          <button
-            {...marks("active")}
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => run(() => setCrewActive({ crewId: c.id, active: true }), undefined, "active")}
-          >
-            Turn on
-          </button>
-        ) : textPin ? (
-          <a className="btn" href={textPin} title="Opens Messages with the PIN and link filled in. You press send.">
-            Text PIN
-          </a>
-        ) : canEmail ? (
-          <button {...marks("email")} type="button" className="btn" disabled={busy} onClick={email}>
-            Email PIN
-          </button>
-        ) : (
-          <button type="button" className="btn" onClick={() => setEditing(true)}>
-            Add phone
-          </button>
-        )}
-        <RowMenu label={`More for ${c.name}`}>
-          {(item) => (
-            <>
-              {item("Edit", () => setEditing(true))}
-              {canEmail && textPin ? item(emailWord, email) : null}
-              {c.active && phone && checkLink
-                ? item(
-                    "Text how-to",
-                    smsHref(phone, howToTextBody({ firstName: c.firstName, storeName, link: checkLink })),
-                    "Opens Messages with a link to the how-to guide (it saves as a PDF) and the check link. No PIN in it.",
-                  )
-                : null}
-              {c.active && c.pin
-                ? item(
-                    c.canCount ? "Stop inventory" : "Allow inventory",
-                    () => run(() => setCrewCanCount({ crewId: c.id, canCount: !c.canCount }), undefined, "count"),
-                    c.canCount ? "Their PIN stops opening inventory." : "Their PIN will open the inventory link.",
-                  )
-                : null}
-              {c.active && c.pin && c.canCount && phone && checkLink
-                ? item(
-                    "Text inventory link",
-                    smsHref(phone, countTextBody({ firstName: c.firstName, storeName, pin: c.pin, link: checkLink })),
-                    "Opens Messages with the inventory link and their PIN filled in. You press send.",
-                  )
-                : null}
-              {c.active ? item("Turn off", () => run(() => setCrewActive({ crewId: c.id, active: false }), undefined, "active"), "Their PIN stops working.", true) : null}
-            </>
-          )}
-        </RowMenu>
-      </div>
-      {outcome && (
-        <div className="crw-said">
-          <OutcomeLine outcome={outcome} />
-        </div>
-      )}
-    </li>
-  )
-}
-
-/** One menu line: a link (it opens Messages) or a press. */
-type MenuItem = (label: string, does: string | (() => void), title?: string, danger?: boolean) => ReactNode
-
-/** The ⋯ at the end of a row. Same menu keys and look as Admin › People. */
-function RowMenu({ label, children }: { label: string; children: (item: MenuItem) => ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const menuId = useId()
-  const triggerId = useId()
-  const wrap = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener("mousedown", away)
-    return () => document.removeEventListener("mousedown", away)
-  }, [open])
-  const shut = () => {
-    document.getElementById(triggerId)?.focus()
-    setOpen(false)
+  const pick = (id: string) => {
+    setAdding(null)
+    setAdded(null)
+    setPersonId(id)
   }
-  const item: MenuItem = (words, does, title, danger) =>
-    typeof does === "string" ? (
-      <a role="menuitem" tabIndex={-1} href={does} title={title} onClick={shut}>
-        {words}
-      </a>
-    ) : (
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        title={title}
-        className={danger ? "is-danger" : undefined}
-        onClick={() => {
-          shut()
-          does()
-        }}
-      >
-        {words}
-      </button>
-    )
-  return (
-    <div className="crw-menuwrap" ref={wrap}>
-      <button type="button" id={triggerId} className="pp-kebab" aria-label={label} aria-controls={menuId} {...menuTrigger({ open, setOpen, menuId })}>
-        ⋯
-      </button>
-      {open && (
-        <div id={menuId} className="pp-menu crw-menu" role="menu" aria-label={label} onKeyDown={(e) => menuKeys(e, { close: () => setOpen(false), triggerId })}>
-          {children(item)}
-        </div>
-      )}
-    </div>
+  const pickStore = (id: string) => {
+    setStoreParam(id)
+    // The open person stays open only if they work at the store just picked.
+    if (id && asked && !asked.spots.some((s) => s.storeId === id)) pick("")
+  }
+  const startAdding = (name = "") => {
+    setSearch("")
+    setAdded(null)
+    setAdding(name)
+  }
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0
+    if (!step || phone || !(e.target instanceof HTMLElement) || !e.target.classList.contains("ckk-row")) return
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(".ckk-row")]
+    const next = rows[rows.indexOf(e.target) + step]
+    if (!next) return
+    e.preventDefault()
+    next.focus()
+    next.click()
+  }
+
+  const open = phone && (adding !== null || Boolean(asked))
+  const find = <SearchBox value={search} onChange={setSearch} placeholder="Find someone" />
+  const tabs = data.stores.length > 1 && (
+    <Tabs label="Store" active={storeId} onSelect={pickStore} items={[{ key: "", label: "All" }, ...data.stores.map((s) => ({ key: s.id, label: s.name }))]} />
   )
-}
+  const harri = <HarriButton data={data} storeId={storeId} onTrouble={fail} />
 
-type CrewValues = { firstName: string; lastName: string; email: string; phone: string; pin: string }
-
-function AddForm({ storeId, onDone }: { storeId: string; onDone: () => void }) {
-  return (
-    <CrewForm
-      initial={{ firstName: "", lastName: "", email: "", phone: "", pin: "" }}
-      submitLabel="Add"
-      pinHint="Leave empty to pick one"
-      onCancel={onDone}
-      onSubmit={(v) => addCrewMember({ storeId, ...v })}
-      onDone={onDone}
+  const rows = (
+    <PeopleRows
+      list={list}
+      shown={shown}
+      storeId={storeId}
+      pins={pins}
+      search={search.trim()}
+      current={phone || adding !== null ? undefined : picked?.id}
+      onPins={() => setPins((v) => !v)}
+      onAll={() => setAll(true)}
+      onPick={(p) => pick((p.spots.find((s) => s.storeId === storeId) ?? p.spots[0]).crewId)}
+      onAdd={startAdding}
+      onKeyDown={move}
     />
   )
+
+  return (
+    <div className="cwc">
+      <div className="cwc-top">
+        <Answer>{sayCrew(findPeople(people, storeId, ""), store?.name)}</Answer>
+        {!phone && find}
+      </div>
+      {phone ? (
+        <>
+          <div className="cwc-find">
+            {find}
+            <Button variant="primary" className="cwc-plus" aria-label="Add someone" onClick={() => startAdding()}>
+              <Icon name="plus" />
+            </Button>
+          </div>
+          {tabs}
+          {harri}
+        </>
+      ) : (
+        <div className="cwc-bar">
+          {tabs}
+          <span className="cwc-bar__gap" />
+          {harri}
+          <Button variant="primary" onClick={() => startAdding()}>
+            <Icon name="plus" />
+            Add someone
+          </Button>
+        </div>
+      )}
+      <Split
+        narrow
+        open={open}
+        title="Crew & PINs"
+        onClose={() => {
+          setAdding(null)
+          setAdded(null)
+          setPersonId("")
+        }}
+        list={rows}
+      >
+        {adding !== null ? (
+          <AddPane
+            stores={data.stores}
+            store={storeId}
+            people={people}
+            startName={adding}
+            save={save}
+            state={stateOf("add")}
+            onAdded={(who) => {
+              setAdding(null)
+              setAdded(who)
+              setAll(true)
+            }}
+            onClose={phone ? undefined : () => setAdding(null)}
+          />
+        ) : picked ? (
+          <PersonPane
+            key={picked.id}
+            person={picked}
+            people={people}
+            store={storeId}
+            days={data.days}
+            emailReady={data.emailReady}
+            fresh={picked === justAdded}
+            save={save}
+            stateOf={stateOf}
+          />
+        ) : (
+          <p className="cwc-none">Nobody here yet. Get the latest from Harri, or add someone.</p>
+        )}
+        {/* On a phone the open person covers the page, so the bar has to be inside it. */}
+        {open && bar}
+      </Split>
+      {!open && bar}
+    </div>
+  )
 }
 
-function CrewForm({
-  initial,
-  submitLabel,
-  pinHint,
-  onSubmit,
-  onCancel,
-  onDone,
+function PeopleRows({
+  list,
+  shown,
+  storeId,
+  pins,
+  search,
+  current,
+  onPins,
+  onAll,
+  onPick,
+  onAdd,
+  onKeyDown,
 }: {
-  initial: { firstName: string; lastName: string; email: string; phone: string; pin: string | null }
-  submitLabel: string
-  pinHint?: string
-  onSubmit: (v: CrewValues) => Promise<ActionResult>
-  onCancel: () => void
-  onDone: () => void
+  list: CrewPerson[]
+  shown: CrewPerson[]
+  storeId: string
+  pins: boolean
+  search: string
+  current: string | undefined
+  onPins: () => void
+  onAll: () => void
+  onPick: (p: CrewPerson) => void
+  onAdd: (name: string) => void
+  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void
 }) {
-  const [v, setV] = useState<CrewValues>({
-    firstName: initial.firstName,
-    lastName: initial.lastName,
-    email: initial.email,
-    phone: initial.phone,
-    pin: initial.pin ?? "",
-  })
-  const { busy, outcome, run, marks } = useAction()
-  const set = (k: keyof CrewValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setV((x) => ({ ...x, [k]: k === "pin" ? e.target.value.replace(/\D/g, "").slice(0, 4) : e.target.value }))
+  const box = useGlide(shown.map((p) => p.id).join())
+  const under = (p: CrewPerson): ReactNode => {
+    if (isStuck(p)) return <span className="ckk-bad">No phone or email</span>
+    if (!isOn(p)) return "Switched off"
+    if (p.isNew) return <span className="ckk-good">New from Harri</span>
+    const last = p.last ?? (p.longAgo ? "No checks this year" : "No checks yet")
+    return storeId ? last : `${listWords(p.spots.map((s) => s.store))} · ${last}`
+  }
+  const pinOf = (p: CrewPerson) =>
+    p.spots
+      .filter((s) => s.pin && (!storeId || s.storeId === storeId))
+      .map((s) => s.pin)
+      .join(" / ")
   return (
-    <form
-      className="ck-crewform"
-      onSubmit={(e) => {
-        e.preventDefault()
-        run(() => onSubmit(v), onDone)
-      }}
-    >
-      <label className="ck-field">
-        <span className="ck-mono">First name</span>
-        <input className="ck-input" value={v.firstName} onChange={set("firstName")} required autoFocus />
-      </label>
-      <label className="ck-field">
-        <span className="ck-mono">Last name</span>
-        <input className="ck-input" value={v.lastName} onChange={set("lastName")} />
-      </label>
-      <label className="ck-field">
-        <span className="ck-mono">Email</span>
-        <input className="ck-input" type="email" value={v.email} onChange={set("email")} />
-      </label>
-      <label className="ck-field">
-        <span className="ck-mono">Mobile</span>
-        <input className="ck-input" type="tel" inputMode="tel" autoComplete="off" value={v.phone} onChange={set("phone")} />
-      </label>
-      <label className="ck-field">
-        <span className="ck-mono">PIN{pinHint ? ` · ${pinHint}` : ""}</span>
-        <input className="ck-input ck-pin" inputMode="numeric" pattern="\d{4}" value={v.pin} onChange={set("pin")} />
-      </label>
-      <span className="ck-row">
-        <button {...marks()} type="submit" className="btn btn--primary" disabled={busy}>
-          {submitLabel}
-        </button>
-        <button type="button" className="btn btn--quiet" onClick={onCancel}>
-          Cancel
-        </button>
-        <OutcomeLine outcome={outcome} />
+    <div className="cwc-list" ref={box} onKeyDown={onKeyDown}>
+      <div className="cwc-list__top">
+        <b>
+          {list.length} {list.length === 1 ? "person" : "people"}
+        </b>
+        <Button variant="quiet" className="cwc-quiet" aria-pressed={pins} onClick={onPins}>
+          <CrewIcon name="eye" />
+          {pins ? "Hide PINs" : "Show PINs"}
+        </Button>
+      </div>
+      {shown.map((p, i) => (
+        <div key={p.id} data-glide={p.id} className={isOn(p) ? undefined : "is-off"}>
+          <PickRow
+            index={i}
+            lead={<Face name={fullName(p)} />}
+            title={fullName(p)}
+            sub={under(p)}
+            end={pins && pinOf(p) ? <span className="cwc-lp ckk-in">{pinOf(p)}</span> : undefined}
+            current={p.id === current}
+            onClick={() => onPick(p)}
+          />
+        </div>
+      ))}
+      {list.length > shown.length && (
+        <Button className="cwc-all" onClick={onAll}>
+          Show all {list.length}
+        </Button>
+      )}
+      {list.length === 0 && (
+        <>
+          <p className="cwc-none">{search ? `Nobody matches “${search}”.` : "Nobody here yet. Get the latest from Harri, or add someone."}</p>
+          {search && (
+            <Button className="cwc-all" onClick={() => onAdd(search[0].toUpperCase() + search.slice(1))}>
+              <Icon name="plus" />
+              Add {search}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Rows slide to their new place when a tab, a search or a save changes the order. Transform only. */
+function useGlide(order: string) {
+  const box = useRef<HTMLDivElement>(null)
+  const was = useRef<Map<string, number>>(new Map())
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const css = getComputedStyle(el)
+    // The same token as every other move: 0 when the owner asked for less motion.
+    const duration = parseFloat(css.getPropertyValue("--ct-dur-spring")) || 0
+    const now = new Map<string, number>()
+    for (const row of el.querySelectorAll<HTMLElement>("[data-glide]")) {
+      const id = row.dataset.glide!
+      const top = row.offsetTop
+      now.set(id, top)
+      const from = was.current.get(id)
+      if (duration > 0 && from !== undefined && from !== top && typeof row.animate === "function") {
+        row.animate([{ transform: `translateY(${from - top}px)` }, { transform: "none" }], { duration, easing: css.getPropertyValue("--ct-ease") || "ease-out" })
+      }
+    }
+    was.current = now
+  }, [order])
+  return box
+}
+
+type SyncState = { busy: string } | { news: string; every: boolean } | null
+
+/** Asks Harri store by store, then says who is new and who is gone. */
+function HarriButton({ data, storeId, onTrouble }: { data: CrewPageData; storeId: string; onTrouble: (text: string) => void }) {
+  const [sync, setSync] = useState<SyncState>(null)
+  const linked = data.harri.filter((h) => h.linked)
+  const nameOf = (id: string) => data.stores.find((s) => s.id === id)?.name ?? "the store"
+  const notLinked = data.harri.filter((h) => !h.linked && (!storeId || h.storeId === storeId)).map((h) => nameOf(h.storeId))
+
+  const run = async () => {
+    const news: string[] = []
+    const trouble: string[] = []
+    const silent: string[] = []
+    for (const h of linked) {
+      setSync({ busy: nameOf(h.storeId) })
+      const r = await getLatestFromHarri({ storeId: h.storeId }).catch(() => ({ ok: false as const, error: "no answer" }))
+      if (!r.ok) {
+        silent.push(nameOf(h.storeId))
+        continue
+      }
+      const some = (names: string[]) => (names.length > 3 ? `${names.length} people` : listWords(names))
+      const are = (names: string[]) => (names.length === 1 ? "is" : "are")
+      if (r.added.length) news.push(`${some(r.added)} ${are(r.added)} new at ${r.store}`)
+      if (r.gone.length) news.push(`${some(r.gone)} ${are(r.gone)} gone from ${r.store}`)
+      if (r.note) trouble.push(`${r.store}: ${r.note}`)
+    }
+    if (silent.length) trouble.push(`${listWords(silent)} didn’t update. Try again.`)
+    if (trouble.length) onTrouble(trouble.join(" "))
+    setSync(silent.length === linked.length ? null : { news: news.length ? `${news.join(". ")}.` : "Nobody new, nobody gone", every: trouble.length === 0 })
+  }
+
+  if (linked.length === 0) return <p className="cwc-harri is-off">{data.stores.length > 1 ? "Your stores aren’t" : "This store isn’t"} linked to Harri</p>
+  // The store that has waited longest speaks for all of them.
+  const times = linked.filter((h) => !storeId || h.storeId === storeId).map((h) => h.checkedMinAgo)
+  const oldest = times.includes(null) ? null : Math.max(...times.map((t) => t ?? 0))
+  const busy = sync !== null && "busy" in sync
+  const done = sync !== null && "news" in sync
+  const last = notLinked.length > 0 ? `${listWords(notLinked)} ${notLinked.length === 1 ? "isn’t" : "aren’t"} linked to Harri` : oldest === null ? "Not checked yet" : `Last checked ${agoWords(oldest)}`
+  return (
+    <button type="button" className="cwc-harri" aria-busy={busy || undefined} disabled={busy} onClick={run}>
+      <span className={`cwc-harri__i${done ? " is-done" : ""}`} key={busy ? "busy" : done ? "done" : "idle"}>
+        {busy ? <i className="cwc-spin" aria-hidden /> : done ? <Icon name="ok" /> : <CrewIcon name="sync" />}
       </span>
-    </form>
+      <span aria-live="polite">
+        <b>{busy ? "Checking Harri" : done ? (sync.every ? "Harri is up to date" : "Heard back from Harri") : "Get the latest from Harri"}</b>
+        <small>{busy ? `Looking at ${sync.busy}` : done ? sync.news : last}</small>
+      </span>
+    </button>
   )
 }

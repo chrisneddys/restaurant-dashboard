@@ -3,13 +3,14 @@
 import { Section } from "@/components/counter"
 import { loading } from "@/lib/counter/section-data"
 import { ChecksHead } from "../checks-ui"
+import { HistorySkeleton } from "./skeleton"
 
-/** Store checks' loading boundary: the tabs stay put while the panel loads. */
+/** Store checks, History while it loads: the same outline the page fills in. */
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="Loading" />
-      <Section bare title="History" data={loading()}>
+      <ChecksHead sub="Every check, any day" />
+      <Section bare title="History" data={loading()} placeholder={<HistorySkeleton />}>
         {() => null}
       </Section>
     </>

@@ -1,0 +1,288 @@
+/* src/styles/crew-inventory.css
+ *
+ * The crew phone's inventory (/checks/<code>/inventory) and the parts the
+ * how-to page shares with it (crew-how.css): the crew look the owner approved
+ * on 2026-12-24. Warm paper, Bricolage heads, DM Sans, one yellow button. It
+ * is the same look as the crew check page. Class prefix `cki-`; loaded by
+ * those two pages only. The owner's own count keeps crew-count.css.
+ *
+ * Colours are Counter's tokens, plus the brand yellow. The drawn boxes and
+ * bags carry their own colours in unit-art.tsx: they are pictures.
+ *
+ * Motion is transform and opacity on --ct-dur-*, which are zero when the
+ * phone asks for less motion; what script runs asks the same (motion.ts).
+ */
+.cki {
+  color-scheme: light dark;
+  --yel: var(--ct-brand-yellow); --onyel: var(--ct-brand-ink); --ring: var(--ct-line);
+  --in: max(16px, env(safe-area-inset-left, 0px));
+  --below: max(16px, env(safe-area-inset-bottom, 0px));
+  position: fixed; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.4;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent }
+@media (prefers-color-scheme: dark) { .cki { --sunk: var(--ct-line); --line: var(--ct-line-strong); --ring: var(--ct-line-strong) } }
+.cki, .cki * { box-sizing: border-box; min-width: 0 }
+.cki :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; list-style: none }
+.cki :is(button, input) { font: inherit; color: inherit }
+.cki button { border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation;
+  transition: transform var(--ct-dur-spring) var(--ct-ease-spring), background-color var(--ct-dur-quick) var(--ct-ease), color var(--ct-dur-quick) var(--ct-ease) }
+.cki button:not(:disabled):active { transform: scale(.96); transition-duration: var(--ct-dur-tap) }
+.cki button:disabled { cursor: default }
+.cki :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+.cki h1:focus { outline: 0 }
+.cki svg { display: block }
+
+.cki-scr { position: absolute; inset: 0; width: 100%; max-width: 480px; margin-inline: auto; display: flex; flex-direction: column; background: var(--paper); padding-top: env(safe-area-inset-top, 0px) }
+.cki-scr[data-in="r"] { animation: cki-r var(--ct-dur-rise) var(--ct-ease) }
+.cki-scr[data-in="l"] { animation: cki-l var(--ct-dur-rise) var(--ct-ease) }
+.cki-scr[data-in="u"] { animation: cki-u var(--ct-dur-spring) var(--ct-ease) }
+.cki-body { flex: 1; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 var(--in) calc(100px + var(--below)); position: relative }
+.cki-body.one { padding-bottom: calc(88px + var(--below)) }
+.cki-body.two { padding-bottom: calc(152px + var(--below)) }
+.cki-body h2 { font-size: 15px; font-weight: 700; padding: 18px 0 4px }
+.cki-disp { font-family: var(--display); font-weight: 700; font-size: 33px; line-height: 1.06; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere }
+.cki-disp.sm { font-size: 30px }
+.cki-lead { font-size: 16px; line-height: 1.45; color: var(--ink-2) }
+.cki-disp + .cki-lead { margin-top: 8px }
+.cki-note { font-size: 13.5px; color: var(--ink-2); padding-top: 16px }
+.cki-err { font-weight: 600; font-size: 15px; line-height: 1.35; color: var(--bad); text-align: center }
+
+.cki-top { flex: none; padding: 16px var(--in) 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.cki-logo { height: 32px; width: auto }
+.cki-back { min-height: 44px; min-width: 44px; padding-right: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; text-align: left }
+.cki .cki-back { padding-right: 10px }
+.cki-back svg { width: 20px; flex: none }
+.cki-lang { position: relative; flex: none; display: flex; border-radius: 25px; background: var(--sunk); padding: 3px }
+.cki-lang::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: 44px; border-radius: 22px; background: var(--surface); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cki-lang[data-on="es"]::before { transform: translateX(44px) }
+.cki-lang button { position: relative; width: 44px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ink-2) }
+.cki-lang [aria-pressed="true"] { color: var(--ink) }
+.cki .cki-big { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 56px; padding: 8px 20px; border-radius: 28px; font-weight: 700; font-size: 17px; line-height: 1.2; background: var(--yel); color: var(--onyel); text-align: center }
+.cki .cki-big.q { background: var(--paper); border: 1px solid var(--line-strong); color: var(--ink); font-weight: 600 }
+.cki .cki-big:disabled { background: var(--sunk); color: var(--ink-2) }
+.cki .cki-big[data-arm] { background: var(--warn-wash); border-color: var(--warn); color: var(--ink) }
+.cki [data-arm="wait"], .cki [data-wait] { opacity: .55 }
+.cki-body > .cki-big { margin-top: 16px }
+.cki .cki-chip { min-height: 44px; padding: 8px 16px; border-radius: 22px; border: 1px solid var(--line-strong); font-size: 14.5px; font-weight: 600; line-height: 1.25; justify-self: start; text-align: left }
+
+/* PIN: the same round pad as the crew checks. */
+.cki-body.pin { text-align: center; padding-top: 18px; padding-bottom: 24px }
+.cki-where { font-size: 15px; color: var(--ink-2); margin-bottom: 12px }
+.cki-where b { color: var(--ink) }
+.cki-body.pin .cki-lead { font-size: 15px }
+.cki-dots { display: flex; gap: 16px; justify-content: center; margin: 24px 0 10px }
+.cki-dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong) }
+.cki-dots i[data-on] { background: var(--ink); border-color: var(--ink); animation: cki-pop var(--ct-dur-rise) var(--ct-ease) }
+.cki-dots[data-busy] i { animation: cki-breathe 900ms calc(var(--ct-dur-step) * 3) ease-in-out infinite alternate }
+.cki-body.pin .cki-err { min-height: 42px }
+.cki-pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 22px; justify-content: center; margin-top: 12px }
+.cki-pad button { width: 76px; height: 76px; border-radius: 50%; background: var(--sunk); font-size: 29px; font-weight: 500; display: grid; place-items: center }
+.cki-pad .t { background: none }
+.cki-pad .t svg { width: 28px }
+.cki-pad button:active, .cki-keys button:active, .cki .cki-rb:active { background: var(--yel); color: var(--onyel) }
+.cki-stores { display: grid; gap: 10px; margin: 20px 0 14px }
+
+/* The rooms. */
+.cki-lh { flex: none; padding: 14px var(--in) 8px; display: grid; gap: 10px; z-index: 2; background: var(--paper) }
+.cki-lh1 { display: flex; align-items: center; gap: 12px }
+.cki-lh1 h1 { flex: 1 }
+.cki-week { line-height: 1.35; color: var(--ink-2) }
+.cki-week b { color: var(--ink) }
+.cki-ring { position: relative; flex: none; display: grid; place-items: center }
+.cki-ring > svg { position: absolute; inset: 0; transform: rotate(-90deg) }
+.cki-ring circle { fill: none; stroke: var(--ring); stroke-width: 5 }
+.cki-ring .v { stroke: var(--good); stroke-linecap: round; transition: stroke-dashoffset var(--ct-dur-grow) var(--ct-ease) }
+.cki-ring b { font-size: 14px }
+.cki-ring i { font-style: normal; font-weight: 500; color: var(--ink-2) }
+.cki-tabs { position: relative; display: flex; padding: 4px; border-radius: 24px; background: var(--sunk) }
+.cki-tabs .th { position: absolute; top: 0; left: 0; border-radius: 20px; background: var(--surface); box-shadow: 0 1px 3px var(--scrim); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.cki-tabs button { position: relative; flex: 1 1 auto; min-height: 50px; padding: 0 5px; font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--ink-2) }
+.cki-tabs small { display: block; font-size: 13px; font-weight: 500 }
+.cki-tabs [aria-pressed="true"] { color: var(--ink) }
+.cki-tabs [data-done] small { color: var(--good); font-weight: 700 }
+/* Five or six rooms: two lines of three, none off the side. */
+.cki-tabs[data-many] { display: grid; grid-template-columns: repeat(3, 1fr) }
+.cki-ban { display: flex; gap: 10px; align-items: center; padding: 11px 14px; border-radius: 18px; margin-bottom: 8px; font-weight: 600; font-size: 14.5px; line-height: 1.35; animation: cki-rise var(--ct-dur-rise) var(--ct-ease) }
+.cki h1 + .cki-ban { margin-top: 10px }
+.cki-ban > svg { flex: none; width: 20px }
+.cki-ban > span { flex: 1 }
+.cki-ban button { flex: none; min-width: 44px; min-height: 44px; margin: -8px -6px; font-weight: 700; color: var(--ink) }
+.cki-ban[data-tone="warn"] { background: var(--ct-signal-wash); color: var(--ct-signal-ink) }
+.cki-ban[data-tone="good"] { background: var(--good-wash); color: var(--good) }
+.cki-ban[data-tone="bad"] { background: var(--bad-wash); color: var(--bad) }
+.cki-row { position: relative; border-bottom: 1px solid var(--line) }
+.cki-row button { width: 100%; display: flex; align-items: center; gap: 13px; min-height: 72px; padding: 8px 0; text-align: left }
+.cki .cki-row button:active { transform: scale(.985) }
+.cki-pic { flex: none; width: 56px; height: 56px; border-radius: 14px; overflow: hidden; background: var(--sunk); display: grid; place-items: center }
+.cki-pic img { width: 100%; height: 100%; object-fit: cover }
+.cki-pic svg { width: 62%; height: 62% }
+.cki-rowt { flex: 1; display: grid; gap: 1px; font-size: 13.5px; font-weight: 500; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere }
+.cki-rowt b { font-size: 17px; font-weight: 600; line-height: 1.28; color: var(--ink) }
+.cki-rowt i, .cki-hero i { font-style: normal; font-size: 13px; color: var(--ink-2) }
+.cki-rowt .good { color: var(--good) }
+.cki-rowt .warn { color: var(--ct-signal-ink); font-weight: 600 }
+.cki-rowt .bad { color: var(--bad); font-weight: 600 }
+.cki-box { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2) }
+.cki-box svg { width: 20px }
+.cki-row[data-done] .cki-box { background: var(--good); color: var(--surface) }
+.cki-row[data-done] .cki-box svg { width: 18px }
+.cki-row[data-mark] .cki-box { animation: cki-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+.cki-row[data-mark][data-done] .cki-box path { stroke-dasharray: 24; animation: cki-draw var(--ct-dur-rise) 60ms var(--ct-ease) backwards }
+.cki-row[data-mark]::after { content: ""; position: absolute; inset: 1px -8px; border-radius: 18px; border: 3px solid var(--yel); opacity: 0; pointer-events: none; animation: cki-pulse var(--ct-dur-pulse) 160ms var(--ct-ease) }
+.cki-rise { animation: cki-rise var(--ct-dur-rise) var(--ct-ease) backwards }
+
+/* The bar under the thumb. */
+.cki-scr:has(.cki-fb)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 96px; background: linear-gradient(transparent, var(--paper) 45%); pointer-events: none; z-index: 4 }
+.cki-fb { position: absolute; left: 12px; right: 12px; bottom: var(--below); min-height: 66px; border-radius: 33px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 24px -12px var(--scrim); display: flex; gap: 8px; padding: 7px; z-index: 5 }
+.cki-fb .n { flex: 1; border-radius: 26px; background: var(--yel); color: var(--onyel); font-weight: 700; font-size: 16.5px; line-height: 1.2; padding: 4px 14px; overflow: hidden }
+.cki-fb .n b { display: block; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; text-wrap: balance }
+.cki-fb .n small { display: block; font-size: 13px; font-weight: 500 }
+.cki-fb .n:disabled { background: var(--sunk); color: var(--ink-2) }
+.cki-fb .n[data-arm] { box-shadow: inset 0 0 0 3px var(--bad) }
+.cki-fb .ms { flex: none; width: 66px; border-radius: 26px; display: grid; justify-items: center; align-content: center; font-size: 13px; font-weight: 600; line-height: 1.2 }
+.cki-fb .ms svg { width: 23px; height: 23px }
+.cki-ft, .cki-foot { display: grid; gap: 8px; padding: 12px var(--in) var(--below) }
+.cki-ft { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: linear-gradient(transparent, var(--paper) 14px) }
+
+/* One item. */
+.cki-ith { flex: none; padding: 8px 10px 6px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; font-weight: 600; position: relative; z-index: 3; background: var(--paper) }
+.cki-ith > span:not(.cki-lang) { color: var(--ink-2); text-align: center }
+.cki-ith > :first-child { justify-self: start }
+.cki-ith > :last-child { justify-self: end }
+.cki .cki-icb { min-width: 48px; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px }
+.cki-icb svg { width: 20px }
+.cki-pbar { position: relative; height: 5px; border-radius: 9px; background: var(--ring); margin: 0 var(--in); overflow: hidden; flex: none }
+.cki-pbar i { position: absolute; inset: 0; border-radius: 9px; background: var(--good); transform-origin: 0 50%; transition: transform var(--ct-dur-spring) var(--ct-ease) }
+.cki-last { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 var(--in); font-size: 14px; font-weight: 600; color: var(--good); animation: cki-rise var(--ct-dur-rise) var(--ct-ease) }
+.cki-last[data-off] { color: var(--ct-signal-ink) }
+.cki-last svg { width: 17px; flex: none }
+.cki-last span { flex: 1; overflow-wrap: anywhere }
+.cki .cki-last button { min-height: 44px; min-width: 56px; padding: 0 10px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
+.cki-itw { flex: 1; position: relative; overflow: hidden }
+.cki-it { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; padding: 8px var(--in) calc(92px + var(--below)); display: flex; flex-direction: column; gap: 12px }
+.cki-it[data-pad] { padding-bottom: 390px }
+.cki-itw[data-dir="next"] > .cki-it:not(.cki-ghost) { animation: cki-next var(--ct-dur-leave) var(--ct-ease) }
+.cki-itw[data-dir="back"] > .cki-it:not(.cki-ghost) { animation: cki-prev var(--ct-dur-leave) var(--ct-ease) }
+.cki-ghost { pointer-events: none }
+.cki-ghost * { animation: none !important }
+.cki-hero { position: relative; z-index: 2; display: flex; gap: 16px; align-items: center; flex: none }
+.cki-pic[data-big] { width: 146px; height: 146px; border-radius: 26px; transform-origin: 0 0 }
+.cki-hero > div { flex: 1 }
+.cki-hero h1 { font-size: 27px }
+.cki-hero p { color: var(--ink-2); margin-top: 7px; line-height: 1.35 }
+.cki-hero i { display: block; margin-top: 4px }
+.cki-say { font-size: 16px; flex: none; overflow-wrap: anywhere }
+.cki-say.mid { text-align: center }
+.cki-say.bad { font-size: 15px; color: var(--bad) }
+.cki-shelf { flex: none; position: relative; height: 112px; padding: 10px 8px 0; border-radius: 20px 20px 6px 6px; background: var(--sunk); border-bottom: 8px solid var(--ct-src-crew); display: flex; justify-content: center; gap: 14px; overflow: hidden }
+.cki-shelf p { position: absolute; inset: 0 16px; display: grid; place-content: center; text-align: center; color: var(--ink-2); font-weight: 500; transition: opacity var(--ct-dur-quick) }
+.cki-shelf p[data-off] { opacity: 0 }
+.cki-grp { flex: none; display: grid; grid-template-rows: repeat(3, 30px); gap: 2px 3px; grid-auto-flow: column; align-content: end }
+.cki-grp:empty { display: none }
+.cki-grp .old { opacity: .42 }
+.cki-grp .new { animation: cki-drop var(--ct-dur-spring) var(--ct-ease-spring) backwards }
+.cki-part { position: relative; display: block; height: 30px }
+.cki-part svg { position: absolute; inset: 0 }
+.cki-part svg:first-child { opacity: .25 }
+.cki-grp b { grid-row: 2 / 4; align-self: end; font-size: 15px; line-height: 30px; padding-left: 4px; white-space: nowrap }
+.cki-steps { display: grid; gap: 8px; flex: none; animation: cki-rise var(--ct-dur-rise) var(--ct-ease) }
+.cki-st { display: flex; align-items: center; gap: 8px; min-height: 66px; padding: 5px 7px 5px 16px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); scroll-margin: 16px 0 390px; transition: background-color var(--ct-dur-quick) }
+.cki-st[data-on] { background: var(--ct-signal-wash); border-color: var(--yel) }
+.cki-st > b { flex: 1; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere }
+.cki-st small { display: block; font-size: 13px; font-weight: 500; color: var(--ink-2); margin-top: 2px }
+.cki .cki-rb { flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center }
+.cki-rb svg { width: 26px; height: 26px }
+.cki .cki-num { flex: none; min-width: 66px; height: 56px; border-radius: 16px; font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1 }
+.cki-num[data-long] { font-size: 25px }
+.cki .cki-num[data-zero] { color: var(--ink-2); font-weight: 500 }
+.cki-num span { display: inline-block }
+.cki-fr { display: flex; align-items: center; gap: 7px; padding: 7px 0 2px 16px; font-weight: 600; font-size: 14.5px }
+.cki-fr span { flex: 1; line-height: 1.25 }
+.cki .cki-fr button { flex: none; min-width: 52px; min-height: 46px; border-radius: 23px; border: 1px solid var(--line-strong); background: var(--surface); font-size: 18px }
+.cki .cki-fr [aria-pressed="true"], .cki .cki-chips [aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink) }
+.cki-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none }
+.cki .cki-two button { min-height: 50px; border-radius: 25px; border: 1px solid var(--line-strong); font-weight: 600; font-size: 15px; padding: 4px 8px; line-height: 1.2 }
+.cki .cki-two [data-arm] { background: var(--warn-wash); color: var(--ink); border-color: var(--warn) }
+.cki-opt { flex: none; width: 100% }
+.cki .cki-opt { display: flex; align-items: center; gap: 14px; min-height: 74px; padding: 10px 16px; text-align: left; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); font-size: 18px; font-weight: 600; line-height: 1.25 }
+.cki-opt small { display: block; font-size: 14.5px; font-weight: 400; color: var(--ink-2); margin-top: 2px }
+.cki-opt svg { width: 26px; flex: none }
+.cki-why p { font-weight: 600; margin-bottom: 8px }
+.cki-chips { display: flex; flex-wrap: wrap; gap: 8px }
+.cki .cki-chips button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line-strong); font-weight: 600 }
+
+/* The number pad and the "you didn't save" sheet. */
+.cki-tapout, .cki-dim { position: fixed; inset: 0; z-index: 8 }
+.cki .cki-tapout, .cki .cki-tapout:active { width: 100%; transform: none }
+.cki-dim { background: var(--scrim); animation: cki-fade var(--ct-dur-quick) }
+.cki-pads, .cki-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--surface); border-radius: 26px 26px 0 0; box-shadow: 0 -12px 30px -14px var(--scrim); padding: 12px var(--in) max(18px, env(safe-area-inset-bottom, 0px)); animation: cki-up var(--ct-dur-spring) var(--ct-ease) }
+.cki-sheet { display: grid; gap: 10px; padding-top: 20px }
+.cki-sheet p { font-size: 19px; font-weight: 700; line-height: 1.3; padding-bottom: 6px }
+.cki-padh { display: flex; align-items: center; gap: 10px; padding: 0 0 8px 6px; min-height: 52px }
+.cki-padh b { flex: 1; font-size: 19px; line-height: 1.2; animation: cki-r var(--ct-dur-quick) var(--ct-ease) }
+.cki-padh output { font-size: 36px; font-weight: 700; letter-spacing: -.03em; line-height: 1 }
+.cki .cki-padh button { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center }
+.cki-padh svg { width: 27px }
+.cki-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.cki .cki-keys button { height: 58px; border-radius: 20px; background: var(--sunk); font-size: 26px; font-weight: 600 }
+.cki .cki-keys .t { background: none }
+.cki .cki-keys .ok { background: var(--yel); color: var(--onyel); font-size: 16px; font-weight: 700; line-height: 1.15; padding: 0 6px; overflow-wrap: anywhere }
+.cki-find { flex: none; padding: 4px var(--in) 10px }
+.cki-find input { width: 100%; min-height: 56px; border-radius: 18px; border: 1px solid var(--line-strong); background: var(--surface); padding: 0 18px; font-size: 19px; user-select: text; -webkit-user-select: text; appearance: none; -webkit-appearance: none }
+
+/* Sent. */
+.cki-done { flex: 1; overflow: hidden auto; display: grid; align-content: safe center; justify-items: center; text-align: center; gap: 12px; padding: 16px 22px }
+.cki-done .cki-ring b { color: var(--good) }
+.cki-done .cki-ring b svg { width: 64px; height: 64px }
+.cki-done .cki-ring .v { animation: cki-fill var(--ct-dur-grow) var(--ct-ease) backwards }
+.cki-done .cki-ring b path { stroke-dasharray: 60; animation: cki-draw60 var(--ct-dur-grow) 320ms var(--ct-ease) backwards }
+.cki-done dl { width: 100%; margin-top: 10px; text-align: left }
+.cki-done dl div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0 }
+.cki-done dt { color: var(--ink-2) }
+.cki-done dd { font-weight: 600; text-align: right }
+.cki-toast { position: fixed; left: 16px; right: 16px; bottom: calc(82px + var(--below)); z-index: 30; margin: auto; width: fit-content; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 24px; background: var(--ink); color: var(--paper); font-weight: 600; line-height: 1.3; opacity: 0; pointer-events: none; transform: translateY(16px); transition: opacity var(--ct-dur-rise) var(--ct-ease), transform var(--ct-dur-leave) var(--ct-ease) }
+.cki-toast[data-on] { opacity: 1; transform: none }
+.cki-toast:empty { visibility: hidden }
+
+@media (max-width: 345px) {
+  .cki-lh1 { gap: 8px }
+  .cki-disp { font-size: 29px }
+  .cki-disp.sm { font-size: 25px }
+  .cki-hero { gap: 12px }
+  .cki-hero h1 { font-size: 23px }
+  .cki .cki-pic[data-big] { width: 112px; height: 112px }
+  .cki-st { gap: 4px; padding-left: 12px }
+  .cki-st > b { font-size: 16.5px }
+  .cki .cki-num { min-width: 58px }
+  .cki-fr { padding-left: 12px; gap: 5px }
+  .cki .cki-fr button { min-width: 46px }
+}
+@media (max-height: 760px) {
+  .cki-pic[data-big] { width: 112px; height: 112px }
+  .cki-it { gap: 9px }
+  .cki-pad { grid-template-columns: repeat(3, 66px); gap: 10px 24px }
+  .cki .cki-pad button { width: 66px; height: 66px }
+  .cki-dots { margin-top: 16px }
+}
+@media (max-height: 640px) {
+  .cki-pic[data-big] { width: 84px; height: 84px }
+  .cki .cki-keys button { height: 48px }
+  .cki-shelf { height: 104px; padding-top: 2px }
+}
+@media (min-height: 785px) and (min-width: 346px) { .cki-pic[data-big] { width: 164px; height: 164px } .cki-hero h1 { font-size: 28px } }
+
+@keyframes cki-r { from { opacity: 0; transform: translateX(48px) } }
+@keyframes cki-l { from { opacity: 0; transform: translateX(-48px) } }
+@keyframes cki-u { from { opacity: 0; transform: translateY(60px) } }
+@keyframes cki-up { from { transform: translateY(100%) } }
+@keyframes cki-next { from { transform: translateX(100%) } }
+@keyframes cki-prev { from { transform: translateX(-100%) } }
+@keyframes cki-rise { from { opacity: 0; transform: translateY(8px) } }
+@keyframes cki-fade { from { opacity: 0 } }
+@keyframes cki-pop { from { opacity: .4; transform: scale(.8) } }
+@keyframes cki-breathe { to { opacity: .4 } }
+@keyframes cki-drop { from { opacity: 0; transform: translateY(-54px) rotate(-6deg) } }
+@keyframes cki-draw { from { stroke-dashoffset: 24 } }
+@keyframes cki-draw60 { from { stroke-dashoffset: 60 } }
+@keyframes cki-fill { from { stroke-dashoffset: 100 } }
+@keyframes cki-pulse { 0% { opacity: 0; transform: scale(1.03) } 25%, 60% { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .cki *, .cki *::before, .cki *::after { animation: none !important; transition: none !important } }

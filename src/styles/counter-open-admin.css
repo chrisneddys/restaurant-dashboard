@@ -13,7 +13,7 @@
 .ct-phone .pagehead .phactions:has(nav.seg) { justify-content: flex-start; min-width: 100% }
 
 /* ---- Pills that hold a store or a range ---- */
-.ck-spread > .seg > *, .ckl-bar .seg > * { flex: none; white-space: nowrap }
+.ck-spread > .seg > * { flex: none; white-space: nowrap }
 .ck-spread > .cu-tabs { flex: 1 1 200px; width: auto; min-width: 0 }
 .ck-spread > * { min-width: 0 }
 .ck-spread > .btn { flex: none }
@@ -271,31 +271,6 @@
 .ck-rep__phead { padding: 0 0 8px }
 .ct-phone .ck-rep__wkrow { gap: 6px }
 
-/* Checklists */
-.ckl { gap: 26px }
-.ckl-cards { gap: 0 }
-.ckl-card { padding: 4px 28px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-card:first-child { padding-left: 0; border-left: 0 }
-.ckl-card[data-picked] { border-color: var(--line); box-shadow: none }
-.ckl-card__name { font-size: var(--t-lg); letter-spacing: -.02em; color: var(--ink-3) }
-.ckl-card[data-picked] .ckl-card__name::after { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 0 3px 9px; border-radius: 50%; background: var(--ct-ai) }
-.ckl-list { gap: 30px }
-.ckl-sec { border: 0; border-radius: 0; background: none }
-.ckl-sec__head { padding: 0 0 8px }
-.ckl-quiet.ckl-sec__en { margin-left: -6px }
-.ckl-sec__note { padding: 8px 0 }
-.ckl-row { min-height: 54px; padding: 0 }
-.ckl-chip { border: 0; border-radius: 999px; background: var(--sunk); padding: 4px 10px }
-.ckl-chip--lang, .ckl-chip--nolang { background: none }
-.ckl-side { padding: 0 0 0 30px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-addsec { border: 0; border-radius: 999px; background: var(--sunk); color: var(--ink) }
-.ckl-box { padding: 0 0 26px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none }
-.ckl-hours { gap: 28px }
-.ckl-mark { border-radius: 12px; box-shadow: none; background: var(--sunk) }
-@media (max-width: 1100px) { .ckl-side { padding: 0; border-left: 0 } }
-.ckl[data-phone] .ckl-card { padding: 4px 14px }
-.ckl[data-phone] .ckl-card:first-child { padding-left: 0 }
-.ckl[data-phone] .ckl-card:last-child { padding-right: 0 }
 
 /* ---- People ---- */
 .pp { grid-template-columns: minmax(0, 1fr); gap: 28px }

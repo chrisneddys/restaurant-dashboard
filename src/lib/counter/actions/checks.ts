@@ -59,6 +59,10 @@ const ChecklistInput = z.object({
   thanksgivingOff: z.boolean().optional(),
   thanksgivingOpensMin: z.number().int().min(0).max(1439).nullable().optional(),
   thanksgivingDueMin: z.number().int().min(1).max(MAX_MIN).nullable().optional(),
+  /** Christmas Day: the same three choices. */
+  christmasOff: z.boolean().optional(),
+  christmasOpensMin: z.number().int().min(0).max(1439).nullable().optional(),
+  christmasDueMin: z.number().int().min(1).max(MAX_MIN).nullable().optional(),
   /** Saved row ids this editor has been shown. Given: a row is deleted only if it is one of these (see planChecklistWrites). */
   knownIds: z.array(z.string().max(40)).max(4000).optional(),
   sections: z
@@ -115,6 +119,17 @@ function fail(err: unknown): ActionResult {
   return { ok: false, error: "Couldn't save. Try again." }
 }
 
+/** What is wrong with one holiday's own hours, in the owner's words, or null. */
+function holidayProblem(name: string, opensMin: number | null | undefined, dueMin: number | null | undefined, usualOpens: number): string | null {
+  if ((opensMin === undefined) !== (dueMin === undefined)) return `Send both ${name} times, or neither`
+  if (dueMin == null) return null
+  const opens = opensMin ?? usualOpens
+  if (opens >= 1440) return `${name} hours have to open before midnight`
+  if (dueMin <= opens) return `${name} hours have to close after they open`
+  if (dueMin - opens >= 1440) return `${name} hours have to be shorter than a day`
+  return null
+}
+
 /** The saved rows' ids, in the order sent, so the editor can swap its temporary ids for real ones. */
 type SavedChecklistIds = Array<{ id: string; items: string[] }>
 
@@ -136,15 +151,10 @@ export async function saveChecklist(
         return { ok: false, error: "The whole check, from when crew can see it to when Submit closes, has to be shorter than a day" }
       }
     }
-    if ((input.thanksgivingOpensMin === undefined) !== (input.thanksgivingDueMin === undefined)) {
-      return { ok: false, error: "Send both Thanksgiving times, or neither" }
-    }
-    if (input.thanksgivingDueMin != null) {
-      const opens = input.thanksgivingOpensMin ?? input.opensAtMin
-      if (opens >= 1440) return { ok: false, error: "Thanksgiving hours have to open before midnight" }
-      if (input.thanksgivingDueMin <= opens) return { ok: false, error: "Thanksgiving hours have to close after they open" }
-      if (input.thanksgivingDueMin - opens >= 1440) return { ok: false, error: "Thanksgiving hours have to be shorter than a day" }
-    }
+    const holidayError =
+      holidayProblem("Thanksgiving", input.thanksgivingOpensMin, input.thanksgivingDueMin, input.opensAtMin) ??
+      holidayProblem("Christmas", input.christmasOpensMin, input.christmasDueMin, input.opensAtMin)
+    if (holidayError) return { ok: false, error: holidayError }
     await requireOwnerStore(input.storeId)
     // A how-to photo must be one this account uploaded, never a key typed in.
     const helpKeys = input.sections.flatMap((s) => s.items.flatMap((i) => i.helpPhotos))
@@ -201,6 +211,9 @@ export async function saveChecklist(
       thanksgivingOff: input.thanksgivingOff,
       thanksgivingOpensMin: input.thanksgivingDueMin === null ? null : input.thanksgivingOpensMin,
       thanksgivingDueMin: input.thanksgivingDueMin,
+      christmasOff: input.christmasOff,
+      christmasOpensMin: input.christmasDueMin === null ? null : input.christmasOpensMin,
+      christmasDueMin: input.christmasDueMin,
     }, input.sections, input.knownIds ? new Set(input.knownIds) : undefined)
 
     const saved: SavedChecklistIds = []
@@ -211,14 +224,15 @@ export async function saveChecklist(
       for (const s of plan.sections) saved.push({ id: s.id!, items: s.items.map((i) => i.id!) })
       return { ok: true, message: "Saved. Crew see the new list straight away.", saved }
     }
+    // Tasks an Undo is putting back keep the id they had (their ticks today
+    // hang on it), unless a row holds that id again.
+    const back = plan.sections.flatMap((s) => s.items.flatMap((i) => (i.was ? [i.was] : [])))
+    const taken = new Set(back.length === 0 ? [] : (await prisma.checkItem.findMany({ where: { id: { in: back } }, select: { id: true } })).map((r) => r.id))
     await prisma.$transaction(async (tx) => {
       saved.length = 0
       if (plan.hours) await tx.checkTemplate.update({ where: { id: tpl.id }, data: plan.hours })
       if (plan.removedItems > 0) {
         await tx.checkItem.deleteMany({ where: { section: { templateId: tpl.id }, id: { in: plan.removeItems } } })
-      }
-      if (plan.removedSections > 0) {
-        await tx.checkSection.deleteMany({ where: { templateId: tpl.id, id: { in: plan.removeSections } } })
       }
       for (const s of plan.sections) {
         const sectionId = s.id
@@ -230,10 +244,14 @@ export async function saveChecklist(
             ? (i.data
                 ? (await tx.checkItem.update({ where: { id: i.id }, data: i.moved ? { ...i.data, sectionId } : i.data, select: { id: true } })).id
                 : i.id)
-            : (await tx.checkItem.create({ data: { ...i.data!, sectionId }, select: { id: true } })).id
+            : (await tx.checkItem.create({ data: { ...i.data!, sectionId, ...(i.was && !taken.has(i.was) ? { id: i.was } : {}) }, select: { id: true } })).id
           items.push(itemId)
         }
         saved.push({ id: sectionId, items })
+      }
+      // Last: a task moved out of a section that is going must have left it first (tasks go with their section).
+      if (plan.removedSections > 0) {
+        await tx.checkSection.deleteMany({ where: { templateId: tpl.id, id: { in: plan.removeSections } } })
       }
       // Only changed rows are written now, but a first save or a pasted list
       // can still be one query per task over Neon; the 5 s default is too tight.
@@ -297,12 +315,26 @@ export async function removeChecklistSection(input: { storeId: string; kind: str
   }
 }
 
+/** What one store's list became: the ids of its new rows, in the source's order. */
+type CopiedList = { storeId: string; saved: SavedChecklistIds }
+/** The list as it was copied, for the editor to show at those stores. */
+type CopiedSections = Array<{
+  nameEn: string
+  nameEs: string
+  enabled: boolean
+  items: Array<{ en: string; es: string; photoRequired: boolean; helpEn: string; helpEs: string; helpPhotos: string[]; helpTicks: boolean }>
+}>
+
 /**
  * Copies one store's checklist (window and items) onto other stores: every
  * other active store in the account, or only `toStoreIds` when given (ids
- * outside the account are ignored, never written).
+ * outside the account are ignored, never written). `copied` names the stores
+ * that got it, also when a later one failed, so the open editor (which holds
+ * every store's list) shows and saves what each store has now.
  */
-export async function copyChecklistToOtherStores(input: { storeId: string; kind: string; toStoreIds?: string[] }): Promise<ActionResult> {
+export async function copyChecklistToOtherStores(input: { storeId: string; kind: string; toStoreIds?: string[] }): Promise<ActionResult & { copied?: CopiedList[]; sections?: CopiedSections }> {
+  const copied: CopiedList[] = []
+  let sections: CopiedSections = []
   try {
     const kind = KIND.parse(input.kind)
     const only = input.toStoreIds === undefined ? undefined : z.array(z.string().min(1).max(40)).max(50).parse(input.toStoreIds)
@@ -317,22 +349,22 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
       where: { accountId: source.store.accountId, isActive: true, id: only ? { in: only.filter((id) => id !== input.storeId) } : { not: input.storeId } },
       select: { id: true },
     })
+    sections = source.sections.map((s) => ({
+      nameEn: s.nameEn,
+      nameEs: s.nameEs ?? "",
+      enabled: s.enabled,
+      items: s.items.map((i) => ({
+        en: i.textEn,
+        es: i.textEs ?? "",
+        photoRequired: i.photoRequired,
+        // The photos stay where they are; every store in the account may show them.
+        helpEn: i.helpEn ?? "",
+        helpEs: i.helpEs ?? "",
+        helpPhotos: i.helpPhotos,
+        helpTicks: i.helpTicks,
+      })),
+    }))
     for (const t of targets) {
-      const sections = source.sections.map((s) => ({
-        nameEn: s.nameEn,
-        nameEs: s.nameEs ?? "",
-        enabled: s.enabled,
-        items: s.items.map((i) => ({
-          en: i.textEn,
-          es: i.textEs ?? "",
-          photoRequired: i.photoRequired,
-          // The photos stay where they are; every store in the account may show them.
-          helpEn: i.helpEn ?? "",
-          helpEs: i.helpEs ?? "",
-          helpPhotos: i.helpPhotos,
-          helpTicks: i.helpTicks,
-        })),
-      }))
       const existing = await prisma.checkTemplate.findUnique({
         where: { storeId_kind: { storeId: t.id, kind } },
         select: { id: true, enabled: true },
@@ -353,16 +385,20 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
         thanksgivingOff: source.thanksgivingOff,
         thanksgivingOpensMin: source.thanksgivingOpensMin,
         thanksgivingDueMin: source.thanksgivingDueMin,
+        christmasOff: source.christmasOff,
+        christmasOpensMin: source.christmasOpensMin,
+        christmasDueMin: source.christmasDueMin,
         // Copying a list never switches the check on or off at another store.
         enabled: existing ? existing.enabled : source.enabled,
         sections,
       })
-      if (!r.ok) return r
+      if (!r.ok) return { ok: false, error: r.error, copied, sections }
+      if ("saved" in r) copied.push({ storeId: t.id, saved: r.saved })
     }
     await revalidateChecks()
-    return { ok: true, message: `Copied to ${targets.length} other store${targets.length === 1 ? "" : "s"}.` }
+    return { ok: true, message: `Copied to ${targets.length} other store${targets.length === 1 ? "" : "s"}.`, copied, sections }
   } catch (err) {
-    return fail(err)
+    return { ...fail(err), copied, sections }
   }
 }
 

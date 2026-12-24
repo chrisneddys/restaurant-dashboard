@@ -1,18 +1,16 @@
 "use client"
 
 import { Section } from "@/components/counter"
-import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-ui"
 import { loading } from "@/lib/counter/section-data"
+import { ChecksHead } from "@/app/dashboard/(counter)/checks/checks-ui"
+import { LinksSkeleton } from "@/app/dashboard/(counter)/checks/posters/links-skeleton"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/** Store checks' loading boundary: the tabs stay put while the posters load. */
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="Loading" />
-      <Section title="Links & QR posters" data={loading()}>
-        {() => null}
-      </Section>
-      <Section title="Check emails" data={loading()}>
+      <ChecksHead sub="" />
+      <Section bare title="Links & email" data={loading()} placeholder={<LinksSkeleton />}>
         {() => null}
       </Section>
     </>

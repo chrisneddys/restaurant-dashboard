@@ -46,16 +46,16 @@ export function Split({
         {list}
         {open && (
           <PhoneView title={title} onBack={onClose}>
-            <div className="cks-over">{children}</div>
+            <div className="ckk-over">{children}</div>
           </PhoneView>
         )}
       </>
     )
   }
   return (
-    <div className={`cks-split${narrow ? " cks-split--narrow" : ""}`}>
-      <div className="cks-split__list">{list}</div>
-      <section className="cks-split__pane" aria-label={title}>
+    <div className={`ckk-split${narrow ? " ckk-split--narrow" : ""}`}>
+      <div className="ckk-split__list">{list}</div>
+      <section className="ckk-split__pane" aria-label={title}>
         {children}
       </section>
     </div>
@@ -82,13 +82,13 @@ export function PickRow({
   onClick: () => void
 }) {
   return (
-    <button type="button" className="cks-row" aria-current={current || undefined} style={{ "--i": Math.min(index, 8) } as CSSProperties} onClick={onClick}>
+    <button type="button" className="ckk-row" aria-current={current || undefined} style={{ "--i": Math.min(index, 8) } as CSSProperties} onClick={onClick}>
       {lead}
-      <span className="cks-row__x">
+      <span className="ckk-row__x">
         <b>{title}</b>
         {sub ? <small>{sub}</small> : null}
       </span>
-      {end ? <span className="cks-row__e">{end}</span> : null}
+      {end ? <span className="ckk-row__e">{end}</span> : null}
     </button>
   )
 }
@@ -96,7 +96,7 @@ export function PickRow({
 /** A setting that is on or off, the whole line is the target. */
 export function SwitchRow({ on, title, hint, disabled, onToggle }: { on: boolean; title: string; hint?: string; disabled?: boolean; onToggle: () => void }) {
   return (
-    <button type="button" role="switch" className="cks-sw" aria-checked={on} disabled={disabled} onClick={onToggle}>
+    <button type="button" role="switch" className="ckk-sw" aria-checked={on} disabled={disabled} onClick={onToggle}>
       <span>
         <b>{title}</b>
         {hint ? <small>{hint}</small> : null}
@@ -108,7 +108,7 @@ export function SwitchRow({ on, title, hint, disabled, onToggle }: { on: boolean
 
 export function SearchBox({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean }) {
   return (
-    <label className="cks-find">
+    <label className="ckk-find">
       <Icon name="find" />
       <input type="search" autoComplete="off" value={value} placeholder={placeholder} aria-label={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
       {value !== "" && (
@@ -127,7 +127,7 @@ const ROUND = 2 * Math.PI * R
 export function Ring({ done, total, tone, size = 38 }: { done: number; total: number; tone?: "bad" | "warn"; size?: number }) {
   const full = total > 0 && done >= total
   return (
-    <span className={`cks-ring${tone ? ` is-${tone}` : full ? " is-good" : ""}`} style={{ width: size, height: size }} role="img" aria-label={`${done} of ${total} done`}>
+    <span className={`ckk-ring${tone ? ` is-${tone}` : full ? " is-good" : ""}`} style={{ width: size, height: size }} role="img" aria-label={`${done} of ${total} done`}>
       <svg viewBox="0 0 44 44" aria-hidden>
         <circle cx="22" cy="22" r={R} />
         {done > 0 && <circle className="v" cx="22" cy="22" r={R} strokeDasharray={ROUND} strokeDashoffset={ROUND * (1 - Math.min(1, done / Math.max(1, total)))} />}
@@ -143,7 +143,7 @@ export function Face({ name, size = 36 }: { name: string; size?: number }) {
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 997
   return (
-    <span className={`cks-face cks-face--${(h % 4) + 1}`} style={{ width: size, height: size }} aria-hidden>
+    <span className={`ckk-face ckk-face--${(h % 4) + 1}`} style={{ width: size, height: size }} aria-hidden>
       {letters}
     </span>
   )
@@ -168,7 +168,7 @@ export function useSay(): { say: (text: string, undo?: () => void) => void; fail
     say: (text, undo) => put({ text, undo }),
     fail: (text) => put({ text, bad: true }),
     bar: said ? (
-      <div key={said.id} className={`cks-say${said.bad ? " is-bad" : ""}`} role={said.bad ? "alert" : "status"}>
+      <div key={said.id} className={`ckk-say${said.bad ? " is-bad" : ""}`} role={said.bad ? "alert" : "status"}>
         {!said.bad && <Icon name="ok" />}
         <span>{said.text}</span>
         {said.undo && (
@@ -207,7 +207,7 @@ export type IconName = keyof typeof PATHS
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
-    <svg className="cks-i" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "ok" || name === "more" || name === "pause" ? 3.2 : 2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg className="ckk-i" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "ok" || name === "more" || name === "pause" ? 3.2 : 2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={PATHS[name]} />
     </svg>
   )

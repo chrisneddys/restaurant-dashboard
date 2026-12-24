@@ -9,7 +9,7 @@ import { EditorSkeleton } from "@/app/dashboard/(counter)/checks/checklists/skel
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="What crew see, and when" />
+      <ChecksHead sub="" />
       <Section title="Checklists" bare data={loading()} placeholder={<EditorSkeleton phone />}>
         {() => null}
       </Section>
