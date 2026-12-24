@@ -84,7 +84,7 @@ vi.mock("@/lib/counter/actions/inventory-plain", async () => {
     openSheet: async () => ({ ok: true, data: px.sheet() }),
     openOrder: async () => {
       const board = hx.orderBoard(plain.order === "empty" ? "nothing" : "mixed")
-      return { ok: true, data: { board: { ...board, stores: board.stores.filter((st) => st.id === "s_hw") }, overIds: ["i_fries"], overNames: ["Fries"] } }
+      return { ok: true, data: { board: { ...board, stores: board.stores.filter((st) => st.id === "s_hw") }, overIds: ["i_fries"], overNames: ["Fries"], supplies: px.crewSupplies() } }
     },
   }
 })
@@ -172,11 +172,11 @@ vi.setConfig({ testTimeout: 30_000 })
 describe("every Inventory screen, rendered", () => {
   const D = "/dashboard/count"
   const screens: Array<[string, () => string[]]> = [
-    ["Home · three stores, one never finished", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), week: ready(hx.weekBoard()) }} />)],
-    ["Home · everything in", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), week: ready(hx.weekBoard("all done")) }} />)],
-    ["Home · nothing started", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), week: ready(hx.weekBoard("none started")) }} />)],
-    ["Home · Sunday, late", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), week: ready(hx.weekBoard("sunday")) }} />)],
-    ["Home · loading", () => onPhone("/m/count", "", <HomeClient sections={{ cards: loading(), week: loading() }} />)],
+    ["Home · three stores, one never finished", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard()) }} />)],
+    ["Home · everything in", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("all done")) }} />)],
+    ["Home · nothing started", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("none started")) }} />)],
+    ["Home · Sunday, late", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("sunday")) }} />)],
+    ["Home · loading", () => onPhone("/m/count", "", <HomeClient sections={{ cards: loading(), supplies: loading(), week: loading() }} />)],
     ["One store · How it adds up", () => onDesk(`${D}/store/s_hw`, "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek()) }} />)],
     ["One store · How it adds up, on a phone", () => onPhone("/m/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek()) }} />)],
     ["One store · nothing to add up yet", () => onPhone("/m/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready({ ...px.storeHead(), week: null, older: null }), week: ready(null) }} />)],

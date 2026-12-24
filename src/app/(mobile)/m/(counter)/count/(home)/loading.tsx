@@ -10,5 +10,5 @@ import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
  * holding the space its figures will take, then the Do first line.
  */
 export default function Loading() {
-  return <HomeClient sections={{ cards: loading(), week: loading() }} />
+  return <HomeClient sections={{ cards: loading(), supplies: loading(), week: loading() }} />
 }

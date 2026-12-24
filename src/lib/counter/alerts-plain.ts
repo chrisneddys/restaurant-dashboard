@@ -1,4 +1,5 @@
 import { alertGroupWords, countByTarget } from "@/lib/counter/alert-groups"
+import { isSupplyAlert, SUPPLIES_HREF, supplyCountSay } from "@/lib/checks/supply-words"
 import { count } from "@/lib/counter/format"
 import { timeRecordsGroup, type TimeRecordsNeed } from "@/lib/counter/time-records"
 
@@ -45,7 +46,7 @@ export interface AlertsPlain {
 
 export interface AlertsPlainInput {
   /** Open alerts as loaded (the inbox loads at most 100, most serious first). */
-  openRows: ReadonlyArray<{ target: string; severity: string }>
+  openRows: ReadonlyArray<{ target: string; severity: string; source?: string }>
   /** The serious open alerts, folded the way the list folds repeats. */
   serious: ReadonlyArray<{ id: string; title: string; body: string | null; run: string | null }>
   /** Every open alert and every serious one, counted by the database. */
@@ -80,7 +81,14 @@ export function buildAlertsPlain(input: AlertsPlainInput): AlertsPlain {
   const note = partial
     ? `Counted from the ${count(input.openRows.length)} most serious of ${count(open)} open alerts.`
     : null
-  const alertGroups = countByTarget(others).map(([target, n]) => {
+  // Low on something, in crew's words, is its own group with its own page. Out
+  // and missing are serious, so they are already listed by name.
+  const low = others.filter(isSupplyAlert).length
+  const supplies: AlertsPlainGroup[] = low
+    ? [{ key: "crew-supplies", what: supplyCountSay(low), why: note, action: { label: "See what's needed", href: SUPPLIES_HREF } }]
+    : []
+  const plainOthers = others.filter((a) => !isSupplyAlert(a))
+  const alertGroups = countByTarget(plainOthers).map(([target, n]) => {
     const g = alertGroupWords(target)
     return { key: target, what: `${count(n)} ${n === 1 ? g.one : g.many}`, why: note, action: g.fix }
   })
@@ -88,8 +96,8 @@ export function buildAlertsPlain(input: AlertsPlainInput): AlertsPlain {
   // open count above, so they are said on their own line and in a status.
   const time = input.timeRecords ? timeRecordsGroup(input.timeRecords) : null
   const groups: AlertsPlainGroup[] = time
-    ? [{ key: "time-records", what: time.what, why: time.why, action: time.action }, ...alertGroups]
-    : alertGroups
+    ? [{ key: "time-records", what: time.what, why: time.why, action: time.action }, ...supplies, ...alertGroups]
+    : [...supplies, ...alertGroups]
 
   const parts: string[] = []
   if (open === 0) {
@@ -110,7 +118,7 @@ export function buildAlertsPlain(input: AlertsPlainInput): AlertsPlain {
     } else {
       parts.push(open === 1 ? "It is not serious." : "None of them look serious.")
     }
-    const top = countByTarget(others)[0]
+    const top = countByTarget(plainOthers)[0]
     if (top && rest > 1) {
       const what = alertGroups[0].what
       parts.push(top[1] * 2 > others.length ? `Most of the rest are ${what}.` : `The biggest group is ${what}.`)

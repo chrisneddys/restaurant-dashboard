@@ -125,3 +125,9 @@ export function sheet(): Sheet {
     ],
   }
 }
+
+/** Two things crew wrote they need: one on the inventory list, one not. */
+export const crewSupplies = (): import("@/lib/checks/supply-words").SupplyRow[] => [
+  { alertId: "al_1", storeId: "s_vn", store: "Van Nuys", ingredientId: "i_lettuce", name: "Lettuce", rawName: "packer lettuce boston hydroponic", hasPhoto: false, level: "out", by: "Jose R.", quote: "ya no hay lechuga", when: "Thu Dec 24, 3:12 pm" },
+  { alertId: "al_2", storeId: "s_hw", store: "Hollywood", ingredientId: null, name: "Dish soap", rawName: "Dish soap", hasPhoto: false, level: "low", by: "Ana M.", quote: "almost out of dish soap", when: "Thu Dec 24, 1:40 pm" },
+]

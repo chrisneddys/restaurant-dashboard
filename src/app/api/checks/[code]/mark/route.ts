@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limit"
 import { isProductPhotoContentType, putCheckPhoto, putCheckPhotoThumb } from "@/lib/blob"
@@ -7,6 +7,7 @@ import { crewFromPass, markDecision } from "@/lib/checks/marks"
 import { dayToDb } from "@/lib/checks/time"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { looksLikeImage, MAX_PHOTO_BYTES, MAX_THUMB_BYTES } from "@/lib/checks/photo"
+import { noteSupplyFromCrew } from "@/lib/checks/supply-note"
 import { readStepMarkId, stepMarkId, tickSteps } from "@/lib/checks/help"
 
 /**
@@ -124,7 +125,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
-  await prisma.checkMark.create({
+  const mark = await prisma.checkMark.create({
     data: {
       storeId: store.id,
       kind: active.kind,
@@ -142,8 +143,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       photoType: photo?.type ?? null,
       photoSize: photo?.size ?? null,
     },
+    select: { id: true },
   })
   await bumpChecksGen()
+  // "We're out of gloves" in a note goes on the dashboard. Never from practice, and after the response: crew never wait on it.
+  if (note && !active.practice) {
+    after(() => noteSupplyFromCrew({ store, crewName: crew.name, text: note, task: item.en, kind: active.kind, sourceId: `mark:${mark.id}` }))
+  }
 
   // The form after this tick, with its version, so this phone's next refresh
   // finds nothing new. Setup already ran in the load above.

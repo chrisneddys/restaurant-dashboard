@@ -10,6 +10,7 @@ import { doFirst, type WeekBoard } from "@/lib/counter/inventory-home"
 import { STATUS_WORDS, usdWords, whoWords } from "@/lib/counter/inventory-plain"
 import { PAST_COUNTS_HREF } from "@/lib/counter/nav"
 import { addsUpOf, homeHead, weekStatus } from "./home-words"
+import { CrewSaid } from "./crew-said"
 import { HOME, Photo, Rise, Screen, StorePicks, StoreSquare, useInv } from "./inventory-ui"
 
 /**
@@ -23,12 +24,12 @@ import { HOME, Photo, Rise, Screen, StorePicks, StoreSquare, useInv } from "./in
  * colour as a small square by its name): its status in words, three figures
  * (add up, missing a lot, over-ordered), up to three items to look at, who
  * took the inventory, and a button that opens the store's own screen. Under
- * the cards the Do first card, then starting an inventory, Sizes and list
+ * the cards what crew wrote they need (only when they did), the Do first card, then starting an inventory, Sizes and list
  * and Past inventories.
  *
  * Page layout (DESIGN.md "Page layout"): the answer, the cards, one card and
- * one row of links. One all-stores load (the cards) and this week's board
- * (Do first). One client for the desk and the phone.
+ * one row of links. One all-stores load (the cards), this week's board (Do
+ * first) and one small read (what crew need). One client for the desk and the phone.
  */
 export function HomeClient({ sections }: { sections: SectionSources<PlainHomeSections> }) {
   const { pending } = useCounterTransition()
@@ -47,6 +48,9 @@ export function HomeClient({ sections }: { sections: SectionSources<PlainHomeSec
     >
       <Section title="Your stores" bare pending={pending} data={sections.cards} placeholder={<HomeLoading />}>
         {(d) => (d ? <Home cards={d.stores} /> : null)}
+      </Section>
+      <Section title="Crew say you need" bare quietWhenEmpty data={sections.supplies} placeholder={null}>
+        {(rows) => <CrewSaid rows={rows} />}
       </Section>
       <Section title="Do first" bare pending={pending} quietWhenEmpty data={sections.week} placeholder={<FirstLoading />}>
         {(d) => (d ? <First board={d} /> : null)}
