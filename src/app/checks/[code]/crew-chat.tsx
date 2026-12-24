@@ -19,6 +19,8 @@ import { Avatar, firstName, Icon, LangToggle, localText, type readTasks } from "
 
 /** A pause this long gets the time written above what comes next. */
 const GAP_MS = 60 * 60_000
+/** Not read and older than this folds away like the rest: someone new would open on weeks of it. */
+const NEW_FOR_DAYS = 7
 
 /** "Today, Thu Dec 24". A message for a day still to come says so. */
 function dayName(day: string, today: string, t: Tx, lang: Lang): string {
@@ -120,7 +122,8 @@ export default function CrewChat(props: Props) {
     if (!placed.current) {
       placed.current = true
       const line = el.querySelector<HTMLElement>(".crw__newline")
-      el.scrollTop = line ? line.offsetTop - 12 : el.scrollHeight
+      // From its day heading, when it is the first of a day.
+      el.scrollTop = line ? line.closest<HTMLElement>(".crw__mg")!.offsetTop - 4 : el.scrollHeight
       return
     }
     const mine = lastWaiting !== undefined && lastWaiting !== sent.current
@@ -265,7 +268,7 @@ function Bubbles({ t, lang, active, tasks, chat, newFrom, data, waiting, onTask,
   const [all, setAll] = useState(false)
   const top = useRef<HTMLButtonElement>(null)
   const isNew = (m: CheckChatMessage) => m.fromOwner && m.at > newFrom
-  const { list, earlier } = openOn(data.messages, today, isNew)
+  const { list, earlier } = openOn(data.messages, today, (m) => isNew(m) && daysBack(m.day, today) <= NEW_FOR_DAYS)
   const messages = all ? list : list.slice(earlier)
   // A message for a later day stands last, and what is being sent now goes above it.
   const later = messages.findIndex((m) => m.day > today)

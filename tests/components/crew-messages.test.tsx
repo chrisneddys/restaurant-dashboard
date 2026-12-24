@@ -206,7 +206,7 @@ describe("the crew conversation", () => {
   })
 
   it("shows an unread message from an earlier day, and all after it", async () => {
-    answer = { ...chat(), messages: [said("old", { day: "2026-01-01", at: now - 5 * 86_400_000, text: "Missed words", item: null })] }
+    answer = { ...chat(), messages: [said("old", { day: "2026-12-22", at: now - 2 * 86_400_000, text: "Missed words", item: null })] }
     await signIn(view(1))
     await waitFor(() => expect(document.querySelector(".crw__log")?.textContent).toContain("Missed words"))
     expect(screen.queryByRole("button", { name: /Earlier messages/ })).toBeNull()
