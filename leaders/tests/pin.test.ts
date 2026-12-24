@@ -3,19 +3,19 @@ import { MAX_AGE, makeToken, pinOk, tokenOk } from "../src/lib/pin"
 
 beforeEach(() => {
   process.env.LEADERS_SECRET = "test-secret-0123456789"
-  process.env.LEADERS_PIN = "1001"
+  process.env.LEADERS_PIN = "4242"
 })
 
 describe("PIN", () => {
   it("accepts only the right PIN", () => {
-    expect(pinOk("1001")).toBe(true)
-    expect(pinOk(" 1001 ")).toBe(true)
-    expect(pinOk("1002")).toBe(false)
+    expect(pinOk("4242")).toBe(true)
+    expect(pinOk(" 4242 ")).toBe(true)
+    expect(pinOk("9999")).toBe(false)
     expect(pinOk("")).toBe(false)
   })
   it("refuses everything when no PIN is set", () => {
     delete process.env.LEADERS_PIN
-    expect(pinOk("1001")).toBe(false)
+    expect(pinOk("4242")).toBe(false)
   })
 })
 
