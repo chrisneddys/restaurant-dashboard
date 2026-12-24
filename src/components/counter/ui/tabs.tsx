@@ -1,9 +1,10 @@
 "use client"
 
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 
-type TabItem = { key: string; label: string; href?: string }
+/** `badge` sits after the label, e.g. how many are new. */
+type TabItem = { key: string; label: string; href?: string; badge?: ReactNode }
 
 /**
  * A segmented switch: links when each tab is a route, buttons when it is
@@ -70,6 +71,7 @@ export function Tabs({
               aria-current={t.key === active ? "page" : undefined}
             >
               {t.label}
+              {t.badge}
             </Link>
           ) : (
             <button
@@ -80,6 +82,7 @@ export function Tabs({
               onClick={() => onSelect?.(t.key)}
             >
               {t.label}
+              {t.badge}
             </button>
           ),
         )}

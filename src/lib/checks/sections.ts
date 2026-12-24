@@ -1,12 +1,11 @@
 import { prisma } from "@/lib/prisma"
 import type { CrewSection } from "./crew"
 import { crewHelp } from "./help"
+import { extraSectionName } from "./message-types"
 import { dayToDb, type CheckKindName } from "./time"
 
-/** The section the owner's extra tasks for one day are on. */
+/** The section the owner's extra tasks for one day are on (named in message-types.ts). */
 export const EXTRA_SECTION_ID = "extra"
-export const extraSectionName = (kind: CheckKindName) =>
-  kind === "EVENING" ? { en: "Tonight only", es: "Solo esta noche" } : { en: "Today only", es: "Solo hoy" }
 
 /**
  * A check's list as it stands now: sections in order, each with its tasks,

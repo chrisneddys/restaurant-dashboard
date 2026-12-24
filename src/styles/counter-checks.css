@@ -265,27 +265,15 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ck-closed{display:grid;gap:12px}
 .ck-closed__form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .ck-closed__form label{display:grid;gap:4px;flex:1 1 150px;max-width:260px;min-width:0}
-.ck-closedfold{padding:0 14px 12px}
 .ct-phone .ck-closed__form label{max-width:none}
 .ct-phone .ck-closed :is(.btn,.ck-link,.ck-input),.ct-phone .ck-sum .btn{min-height:44px}
-.ck-stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
 .ck-store{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);align-content:start}
-.ck-store--off{background:var(--sunk)}
 .ck-pause{display:grid;gap:8px;padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--warn);border-left-width:4px;background:var(--warn-wash)}
 .ck-pause b{font-size:var(--t-body)}
 .ck-store h3{margin:0;font-family:var(--display);font-size:var(--t-lg)}
-.ck-storehead{display:grid;gap:2px}
-.ck-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ck-tile{display:grid;gap:3px;padding:10px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--paper);text-align:left;font:inherit;color:var(--ink);cursor:pointer;min-height:44px}
 .ck-tile[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
 .ck-tile b{font-size:var(--t-body)}
-.ck-tile--ok{background:var(--good-wash);border-color:var(--good)}
-.ck-tile--miss{background:var(--bad-wash);border-color:var(--bad)}
-.ck-tile--open{background:var(--signal-wash);border-color:var(--signal-line)}
-.ck-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.ck-week > div{display:grid;justify-items:center;gap:3px}
-.ck-week .ck-gl{width:20px;height:20px;font-size:10px}
-.ck-week .pair{display:flex;gap:2px}
 .ck-log{display:grid;font-size:var(--t-cap)}
 .ck-log > div{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .ck-log time{font-size:var(--t-cap);color:var(--ink-2)}
@@ -500,10 +488,6 @@ button.ck-gl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 }
 
 /* ── Owner phone pages (/m/checks/...) ─────────────────────────────── */
-.ckp-stores{display:grid;gap:12px;padding:12px}
-.ckp-week .ck-gl{width:22px;height:22px;font-size:10px;border-radius:5px}
-.ckp-week .pair{gap:2px}
-.ckp-week > div{gap:4px}
 .ckp-more>summary{list-style:none;cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px;font-size:var(--t-cap);color:var(--ink-2);font-weight:600}
 .ckp-more>summary::-webkit-details-marker{display:none}
 .ckp-more>summary::before{content:"›";display:inline-block;transition:transform .15s;color:var(--ink-3)}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { CrewCheckClient, T } from "@/app/checks/[code]/crew-check-client"
 import type { CrewView } from "@/lib/checks/crew"
 
@@ -60,6 +60,7 @@ beforeEach(() => {
   )
   vi.stubGlobal("fetch", fetchMock)
   Element.prototype.scrollIntoView = scrollIntoView
+  window.scrollTo = vi.fn() as typeof window.scrollTo
   scrollIntoView.mockReset()
 })
 afterEach(() => {
@@ -79,19 +80,27 @@ async function openList() {
   return screen.getByRole("button", { name: T.en.menu })
 }
 
+/** One section shows at a time, so the kitchen's task is behind its tab. */
+async function openKitchen() {
+  await openList()
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Kitchen closing/ }))
+  })
+}
+
 describe("tickable steps inside a task", () => {
   it("opens the steps from the task and sends each step as its own tick", async () => {
-    await openList()
+    await openKitchen()
     const task = screen.getByRole("button", { name: /^Set up kitchen/ })
-    expect(task.textContent).toContain("2 steps · 1 done")
-    expect(task.textContent).toContain("Show the 2 steps")
+    expect(task.textContent).toContain("1 of 2 steps")
+    expect(task.getAttribute("aria-expanded")).toBe("false")
     await act(async () => {
       fireEvent.click(task)
     })
     const group = screen.getByRole("group", { name: "Set up kitchen" })
     expect(within(group).getByText("Turn on")).toBeTruthy()
     const grill = within(group).getByRole("button", { name: /main grill/ })
-    expect(grill.querySelector(".ckb__temp")?.textContent).toBe("375°")
+    expect(grill.querySelector(".crw__temp")?.textContent).toBe("375°")
     expect(within(group).getByRole("button", { name: /hood/ }).getAttribute("aria-pressed")).toBe("true")
     // The task itself was not ticked by opening it.
     expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/mark"))).toBe(false)
@@ -114,7 +123,7 @@ describe("tickable steps inside a task", () => {
           ? new Response(JSON.stringify({ ok: true, view: after }), { status: 200 })
           : new Response(JSON.stringify({ unchanged: true }), { status: 200 }),
     )
-    await openList()
+    await openKitchen()
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /^Set up kitchen/ }))
     })
@@ -126,6 +135,28 @@ describe("tickable steps inside a task", () => {
     })
     const sent = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/mark")).map((c) => ((c[1] as RequestInit).body as FormData).get("itemId"))
     expect(sent).toEqual(["c#0", "c"])
+  })
+
+  it("never clears a ticked step on one tap: undo is a second tap in the sheet", async () => {
+    await openKitchen()
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Set up kitchen/ }))
+    })
+    const marks = () =>
+      fetchMock.mock.calls
+        .filter((c) => String(c[0]).endsWith("/mark"))
+        .map((c) => (c[1] as RequestInit).body as FormData)
+        .map((f) => [f.get("itemId"), f.get("done"), f.get("seen")])
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("group", { name: "Set up kitchen" })).getByRole("button", { name: /hood/ }))
+    })
+    expect(marks()).toEqual([])
+    // Ana ticked it, so the sheet says so, and only this button takes it back.
+    const undo = await waitFor(() => screen.getByRole("button", { name: T.en.undoTheirs("Ana") }))
+    await act(async () => {
+      fireEvent.click(undo)
+    })
+    await waitFor(() => expect(marks()).toEqual([["c#1", "0", "m1"]]))
   })
 })
 
@@ -161,7 +192,7 @@ describe("a tick the server could not take (#460)", () => {
       answers(a, a)
       await openList()
       await tapDoor()
-      expect(screen.getByRole("button", { name: /^✓Lock the front door/ }).getAttribute("aria-pressed")).toBe("true")
+      expect(screen.getByRole("button", { name: /^Lock the front door/ }).getAttribute("aria-pressed")).toBe("true")
       expect(screen.queryByText(a.error)).toBeNull()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(12_000)
@@ -176,7 +207,7 @@ describe("a tick the server could not take (#460)", () => {
     const key = "checks.queue.glendale-abc123.EVENING.2026-12-02.Ana Ruiz"
     localStorage.setItem(key, JSON.stringify([{ itemId: "b", done: true }]))
     await openList()
-    expect(screen.getByText(/1 tick from Ana Ruiz not sent yet/)).toBeTruthy()
+    expect(screen.getByText(T.en.leftBy(1, "Ana Ruiz"))).toBeTruthy()
     await tapDoor()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000)

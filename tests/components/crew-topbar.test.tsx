@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { CrewCheckClient, T } from "@/app/checks/[code]/crew-check-client"
 import type { CrewView } from "@/lib/checks/crew"
 
 /**
- * The checklist's top bar (2026-12-03): one line with the check's name,
- * progress and time left, so the tasks get the screen. Sign out, the close
- * time, EN/ES and "Jump to" a section live in a dropdown that opens over the
- * list and closes on Escape, a tap outside, or a choice.
+ * The list's head (2026-12-24): the check's name, the time left and the count,
+ * a tab per section, and one Next button that becomes Submit. Sign out, the
+ * close time and EN/ES live in a sheet behind the avatars.
  */
 
 const now = Date.now()
@@ -60,14 +59,15 @@ beforeEach(() => {
   )
   vi.stubGlobal("fetch", fetchMock)
   Element.prototype.scrollIntoView = scrollIntoView
+  window.scrollTo = vi.fn() as typeof window.scrollTo
   scrollIntoView.mockReset()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function openList() {
-  render(<CrewCheckClient code="glendale-abc123" initial={view()} />)
+async function openList(initial = view()) {
+  render(<CrewCheckClient code="glendale-abc123" initial={initial} />)
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /Night/ }))
   })
@@ -79,107 +79,104 @@ async function openList() {
   return screen.getByRole("button", { name: T.en.menu })
 }
 
-describe("checklist top bar", () => {
-  it("shows the name, progress and time left on one bar, with the menu closed", async () => {
-    const menu = await openList()
-    expect(menu.getAttribute("aria-expanded")).toBe("false")
-    expect(screen.getByText(T.en.doneOf(1, 3))).toBeTruthy()
+async function openMenu() {
+  const button = await openList()
+  await act(async () => {
+    fireEvent.click(button)
+  })
+  return { button, menu: await waitFor(() => screen.getByRole("dialog")) }
+}
+const click = (name: RegExp | string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }))
+  })
+
+describe("the list's head", () => {
+  it("shows the name, the count and the time left, with the menu closed", async () => {
+    await openList()
+    expect(screen.getByRole("heading", { name: "Night" })).toBeTruthy()
+    expect(screen.getByRole("status", { name: T.en.doneOf(1, 3) }).textContent).toBe("1/3")
     expect(screen.getByRole("timer").textContent).toMatch(/left$/)
     expect(screen.queryByText(T.en.notYou)).toBeNull()
-    expect(document.getElementById("ckb-menu")).toBeNull()
   })
 
-  it("opens a menu with sign out, the close time, language and every section's count", async () => {
-    const menuBtn = await openList()
-    await act(async () => {
-      fireEvent.click(menuBtn)
-    })
-    expect(menuBtn.getAttribute("aria-expanded")).toBe("true")
-    const menu = document.getElementById("ckb-menu")!
-    expect(menuBtn.getAttribute("aria-controls")).toBe("ckb-menu")
-    expect(within(menu).getByText(T.en.hi("Mia"))).toBeTruthy()
-    expect(within(menu).getByRole("button", { name: T.en.notYou })).toBeTruthy()
-    expect(within(menu).getByText(/^Closes by itself at /)).toBeTruthy()
-    expect(within(menu).getByText(T.en.alsoOn("Ana"))).toBeTruthy()
-    const jumps = within(menu).getAllByRole("button", { name: /closing/ })
-    expect(jumps.map((b) => b.textContent)).toEqual(["Front of house closing1 / 2", "Kitchen closing0 / 1"])
-  })
-
-  it("closes on Escape and gives focus back to the menu button", async () => {
-    const menuBtn = await openList()
-    await act(async () => {
-      fireEvent.click(menuBtn)
-    })
-    await act(async () => {
-      fireEvent.keyDown(document, { key: "Escape" })
-    })
-    expect(menuBtn.getAttribute("aria-expanded")).toBe("false")
-    expect(document.getElementById("ckb-menu")).toBeNull()
-    expect(document.activeElement).toBe(menuBtn)
-  })
-
-  it("closes on a tap outside the bar, but not on a tap inside the menu", async () => {
-    const menuBtn = await openList()
-    await act(async () => {
-      fireEvent.click(menuBtn)
-    })
-    await act(async () => {
-      fireEvent.pointerDown(document.getElementById("ckb-menu")!)
-    })
-    expect(document.getElementById("ckb-menu")).not.toBeNull()
-    await act(async () => {
-      fireEvent.pointerDown(screen.getByRole("button", { name: "Mop the floors" }))
-    })
-    expect(document.getElementById("ckb-menu")).toBeNull()
-    expect(menuBtn.getAttribute("aria-expanded")).toBe("false")
-  })
-
-  it("jumps to a section: closes the menu, opens a folded section and scrolls its heading into view", async () => {
-    const menuBtn = await openList()
-    const kitchen = screen.getByRole("button", { name: /^Kitchen closing/ })
-    await act(async () => {
-      fireEvent.click(kitchen)
-    })
-    expect(kitchen.getAttribute("aria-expanded")).toBe("false")
+  it("shows one section at a time, with what is left on each tab", async () => {
+    await openList()
+    const foh = screen.getByRole("button", { name: T.en.sectionTab("Front of house closing", 1) })
+    expect(foh.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Turn off the TVs" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Mop the floors" })).toBeNull()
-    await act(async () => {
-      fireEvent.click(menuBtn)
-    })
-    await act(async () => {
-      fireEvent.click(within(document.getElementById("ckb-menu")!).getByRole("button", { name: /^Kitchen closing/ }))
-      await new Promise((r) => requestAnimationFrame(() => r(null)))
-    })
-    expect(document.getElementById("ckb-menu")).toBeNull()
-    expect(kitchen.getAttribute("aria-expanded")).toBe("true")
+    await click(T.en.sectionTab("Kitchen closing", 1))
     expect(screen.getByRole("button", { name: "Mop the floors" })).toBeTruthy()
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("ckb-sec-kit"))
-    expect(document.activeElement).toBe(kitchen)
+    expect(screen.queryByRole("button", { name: "Turn off the TVs" })).toBeNull()
   })
 
-  it("switches the list to Spanish from the menu and keeps the menu open", async () => {
-    const menuBtn = await openList()
+  it("walks the open tasks with Next, across sections, and never submits while one is open", async () => {
+    await openList()
+    expect(screen.queryByRole("button", { name: T.en.submitCheck("Night") })).toBeNull()
+    await click(/^Next/)
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Turn off the TVs" }))
+    await click(/^Next/)
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mop the floors" }))
+    expect(screen.getByRole("button", { name: /^Kitchen closing/ }).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  it("turns Next into Submit once everything is ticked", async () => {
+    const v = view()
+    for (const id of ["b", "c"]) v.active!.marks.push({ itemId: id, done: true, note: null, by: "Ana", at: "10:05 pm", hasPhoto: false, markId: id })
+    await openList(v)
+    expect(screen.queryByRole("button", { name: /^Next/ })).toBeNull()
+    expect((screen.getByRole("button", { name: T.en.submitCheck("Night") }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("shows only what is left, from every section, in the last 15 minutes", async () => {
+    const v = view()
+    v.active!.dueAt = v.active!.closesAt = Date.now() + 10 * 60_000
+    await openList(v)
+    expect(screen.getByText(T.en.closingSoon)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Turn off the TVs" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mop the floors" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Lock the front door/ })).toBeNull()
+    // This person's own tick stays, so a slip can be undone.
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    await click("Mop the floors")
+    expect(screen.getByRole("button", { name: /^Mop the floors/ }).getAttribute("aria-pressed")).toBe("true")
+  })
+})
+
+describe("the menu", () => {
+  it("holds sign out, who else is on it, the close time and the language", async () => {
+    const { menu } = await openMenu()
+    expect(menu.textContent).toContain(T.en.hi("Mia"))
+    expect(menu.textContent).toContain(T.en.alsoOn("Ana"))
+    expect(menu.textContent).toMatch(/Closes by itself at /)
+    expect(within(menu).getByRole("button", { name: T.en.notYou })).toBeTruthy()
+  })
+
+  it("closes on Escape", async () => {
+    const { menu } = await openMenu()
     await act(async () => {
-      fireEvent.click(menuBtn)
+      fireEvent.keyDown(menu, { key: "Escape" })
     })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  it("switches the page to Spanish and stays open", async () => {
+    const { menu } = await openMenu()
     await act(async () => {
-      fireEvent.click(within(document.getElementById("ckb-menu")!).getByRole("button", { name: "ES" }))
+      fireEvent.click(within(menu).getByRole("button", { name: "ES" }))
     })
-    expect(screen.getByText(T.es.doneOf(1, 3))).toBeTruthy()
-    expect(screen.getByRole("button", { name: T.es.menu }).getAttribute("aria-expanded")).toBe("true")
-    expect(within(document.getElementById("ckb-menu")!).getByText(T.es.jumpTo)).toBeTruthy()
+    expect(menu.textContent).toContain(T.es.notYou)
+    expect(document.querySelector(".crw__of")!.parentElement!.getAttribute("aria-label")).toBe(T.es.doneOf(1, 3))
     expect(localStorage.getItem("checks.lang")).toBe("es")
   })
 
-  it("signs out from the menu", async () => {
-    const menuBtn = await openList()
+  it("signs out", async () => {
+    const { menu } = await openMenu()
     await act(async () => {
-      fireEvent.click(menuBtn)
+      fireEvent.click(within(menu).getByRole("button", { name: T.en.notYou }))
     })
-    await act(async () => {
-      fireEvent.click(within(document.getElementById("ckb-menu")!).getByRole("button", { name: T.en.notYou }))
-    })
-    expect(screen.queryByRole("button", { name: T.en.menu })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("button", { name: T.en.menu })).toBeNull())
     expect(screen.getByRole("button", { name: /Night/ })).toBeTruthy()
   })
 })

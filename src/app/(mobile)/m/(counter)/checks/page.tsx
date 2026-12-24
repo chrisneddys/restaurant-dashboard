@@ -2,11 +2,11 @@ import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
 import { getChecksTodaySectionPromises } from "@/lib/counter/adapters/checks"
-import { ChecksTodayPhone } from "./checks-today-phone"
+import { ChecksTodayClient } from "@/app/dashboard/(counter)/checks/checks-today-client"
 
 export const dynamic = "force-dynamic"
 
-/** Store checks on a phone — Today: every store by its Morning and Night check, missed ones summed up first. Same adapter as the desk page, laid out for a phone. */
+/** Store checks on a phone — Today: the desk page's board, a check opening over the whole screen. */
 export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
@@ -17,7 +17,7 @@ export default async function Page() {
 
   return (
     <>
-      <ChecksTodayPhone sections={sections} />
+      <ChecksTodayClient sections={sections} phone />
       <span hidden data-perf-ready="/m/checks" />
     </>
   )

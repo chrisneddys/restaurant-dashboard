@@ -21,12 +21,14 @@ test.beforeEach(async () => {
   await clearCrewMarks(storeId)
 })
 
-const plainTask = (page: Page) => page.locator('button.ckc__row:not(.cam)[aria-pressed="false"]').first()
-const photoTask = (page: Page) => page.locator("button.ckc__row.cam").first()
+// One section shows at a time; both kinds of task are on the first.
+const openTask = (page: Page) => page.locator('.crw__row .m[aria-pressed="false"]')
+const plainTask = (page: Page) => openTask(page).filter({ hasNotText: "Needs a photo" }).first()
+const photoTask = (page: Page) => openTask(page).filter({ hasText: "Needs a photo" }).first()
 
 async function signIn(page: Page, pin = CREW_PIN) {
   await page.goto(`/checks/${CREW_CODE}`)
-  await page.locator('button.ckb__card[data-live="true"]').click()
+  await page.locator('.crw__check[data-live="true"]').click()
   for (const d of pin) await page.getByRole("button", { name: d, exact: true }).click()
 }
 
@@ -36,7 +38,7 @@ async function takePhoto(page: Page) {
   const shutter = page.getByRole("button", { name: "Take photo", exact: true })
   await expect(shutter).toBeEnabled()
   await shutter.click()
-  await page.getByRole("button", { name: "Looks good, mark done" }).click()
+  await page.getByRole("button", { name: "Use photo, mark done" }).click()
 }
 
 test("a wrong PIN is refused and the right one opens the list", async ({ page }) => {
@@ -44,12 +46,12 @@ test("a wrong PIN is refused and the right one opens the list", async ({ page })
   await expect(page.getByRole("alert").filter({ hasText: "isn't set up" })).toBeVisible()
   await expect(page.getByText(`Hi ${CREW_NAME}`)).toHaveCount(0)
   // The keypad clears itself after a wrong PIN; the real one opens the list.
-  await expect(page.locator(".ckc__dots.shake")).toHaveCount(0)
-  await expect(page.getByRole("status")).toHaveAttribute("aria-label", "0 of 4 digits entered")
+  await expect(page.locator(".crw__dots.err")).toHaveCount(0)
+  await expect(page.getByRole("status", { name: /digits entered/ })).toHaveAttribute("aria-label", "0 of 4 digits entered")
   for (const d of CREW_PIN) await page.getByRole("button", { name: d, exact: true }).click()
-  // The greeting lives in the list's top-bar menu.
+  // The greeting lives in the sheet behind the avatars.
   await page.getByRole("button", { name: "Menu", exact: true }).click()
-  await expect(page.locator("#ckb-menu").getByText(`Hi ${CREW_NAME}`)).toBeVisible()
+  await expect(page.getByRole("dialog").getByText(`Hi ${CREW_NAME}`)).toBeVisible()
 })
 
 test("a tick is saved and still there after a reload", async ({ page }) => {
@@ -61,14 +63,14 @@ test("a tick is saved and still there after a reload", async ({ page }) => {
   await saved
 
   await signIn(page)
-  await expect(page.locator("button.ckc__row", { hasText: text }).first()).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator(".crw__row .m", { hasText: text }).first()).toHaveAttribute("aria-pressed", "true")
 })
 
 test("a tick with no signal is kept on the phone and sent when the signal is back", async ({ page, context }) => {
   await signIn(page)
   await context.setOffline(true)
   await plainTask(page).click()
-  await expect(page.getByText(/No signal\. 1 tick kept on this phone/)).toBeVisible()
+  await expect(page.getByText("1 on this phone")).toBeVisible()
 
   const sent = page.waitForResponse((r) => r.url().includes(`/api/checks/${CREW_CODE}/mark`) && r.ok())
   await context.setOffline(false)
@@ -93,7 +95,7 @@ test("a photo taken with no signal survives a reload and is sent with its tick",
   await signIn(page)
   await context.setOffline(true)
   await takePhoto(page)
-  await expect(page.getByText(/No signal\. 1 tick kept on this phone/)).toBeVisible()
+  await expect(page.getByText("1 on this phone")).toBeVisible()
   expect(photoPosts).toHaveLength(0)
 
   // The phone drops the tab and crew open the link again. Uploads stay blocked
@@ -101,7 +103,7 @@ test("a photo taken with no signal survives a reload and is sent with its tick",
   // phone's storage, not from the old page's memory.
   await context.setOffline(false)
   await signIn(page)
-  await expect(page.getByText(/1 tick kept on this phone/)).toBeVisible()
+  await expect(page.getByText("1 on this phone")).toBeVisible()
   expect(photoPosts).toHaveLength(0)
   signal = true
   await page.evaluate(() => window.dispatchEvent(new Event("online")))

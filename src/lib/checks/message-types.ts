@@ -63,3 +63,7 @@ export function isMessageId(id: string): boolean {
 export function messageText(m: Pick<CheckChatMessage, "text" | "lang" | "translation">, lang: "en" | "es"): { text: string; translated: boolean } {
   return m.lang && m.lang !== lang && m.translation ? { text: m.translation, translated: true } : { text: m.text, translated: false }
 }
+
+/** The section the owner's extra tasks for one day are on, named here so a page can show one before the server answers. */
+export const extraSectionName = (kind: CheckKindName) =>
+  kind === "EVENING" ? { en: "Tonight only", es: "Solo esta noche" } : { en: "Today only", es: "Solo hoy" }

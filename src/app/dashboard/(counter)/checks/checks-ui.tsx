@@ -15,7 +15,7 @@ import { hasUnsavedEdits, LEAVE_MESSAGE } from "@/components/counter/keep/use-le
  * an action leaves behind.
  */
 
-export function ChecksHead({ sub, children }: { sub: string; children?: ReactNode }) {
+export function ChecksHead({ sub, children }: { sub?: string; children?: ReactNode }) {
   const href = useSurfaceHref()
   return (
     <PageHead title="Store checks" sub={sub}>

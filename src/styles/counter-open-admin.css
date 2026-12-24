@@ -181,24 +181,18 @@
 
 /* ---- Store checks ---- */
 .ck-plain { padding: 0; gap: 14px }
-.ck-stores, .ckp-stores, .ckp-hist, .ck-hist { padding: 0 }
+.ckp-hist, .ck-hist { padding: 0 }
 .ck-history { display: grid; gap: 28px }
 .ck-history__key { display: grid; gap: 8px; margin-top: 18px }
 .ck-hgrid { gap: 7px }
 .ck-alert { border: 0 }
 .ck-sum { padding: 0; border: 0; border-radius: 0; background: none }
-.ck-stores { gap: 34px 0; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) }
 /* Today: the stores side by side, the picked check in full under them. */
 .ck-split:has(> .ck-stores) { grid-template-columns: minmax(0, 1fr); gap: 30px }
 .ck-split:has(> .ck-stores) .ck-drawer { max-width: 820px; order: 0; padding: 26px 0 0; border: 0; border-top: 1px solid var(--line) }
-.ck-store, .ck-store--off { gap: 14px; padding: 2px 28px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ck-stores > .ck-store:first-child { padding-left: 0; border-left: 0 }
+.ck-store { gap: 14px; padding: 2px 28px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
 .ck-store h3 { font-size: var(--t-lg); letter-spacing: -.02em }
-.ck-pair { gap: 10px }
 .ck-tile { gap: 4px; padding: 13px 15px; border: 0; border-radius: 16px; background: var(--sunk); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
-.ck-tile--ok { background: var(--good-wash) }
-.ck-tile--miss { background: var(--bad-wash) }
-.ck-tile--open { background: var(--signal-wash) }
 .ck-tile:active, .ckp-row:active, .ck-hgrid button.ck-gl:active { transform: scale(var(--ct-press)) }
 .ck-tile[aria-pressed="true"] { outline-color: var(--ink) }
 .ck-pause { border: 0; border-radius: 16px; padding: 13px 15px }
@@ -225,10 +219,7 @@
 .ck-wide__col:last-child { padding-right: 0 }
 @media (max-width: 1100px) { .ck-wide__col { padding: 20px 0 } }
 @media (max-width: 760px) {
-  .ck-stores { grid-template-columns: minmax(0, 1fr) }
-  .ck-stores > .ck-store, .ckp-stores > .ck-store { padding: 24px 0 0; border-left: 0; border-top: 1px solid var(--line) }
-  .ck-stores > .ck-store:first-child, .ckp-stores > .ck-store:first-child { padding-top: 0; border-top: 0 }
-  .ckp-stores, .ckp-hist { gap: 26px }
+  .ckp-hist { gap: 26px }
 }
 .ckp-day { border: 0; border-radius: 0; background: none; overflow: visible }
 .ckp-day__head { padding: 0 0 8px; background: none; border-bottom: 1px solid var(--line) }

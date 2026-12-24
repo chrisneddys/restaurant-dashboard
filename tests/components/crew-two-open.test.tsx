@@ -59,6 +59,7 @@ beforeEach(() => {
   })
   vi.stubGlobal("fetch", fetchMock)
   Element.prototype.scrollIntoView = vi.fn()
+  window.scrollTo = vi.fn() as typeof window.scrollTo
 })
 afterEach(() => {
   vi.unstubAllGlobals()
