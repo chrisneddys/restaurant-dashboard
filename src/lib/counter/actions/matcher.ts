@@ -3,9 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { acceptClusterMatch } from "@/lib/counter/actions/ingredient-match"
 import { getAuthScope } from "@/lib/auth-scope"
-import { prisma } from "@/lib/prisma"
-import { vendorMatchKey } from "@/lib/vendor-normalize"
-import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
+import { withdrawAutoLink } from "@/lib/withdraw-auto-link"
 
 /** The most lines one click sends: a look-alike is a handful of spellings and stores. */
 const MAX_LINES = 50
@@ -64,42 +62,8 @@ export async function undoAutoLink(input: {
   if (!scope) return { ok: false, error: "Sign in again." }
   const { accountId } = scope
 
-  const d = await prisma.ingredientMatchDecision.findFirst({
-    where: { id: input.decisionId, accountId, status: "APPLIED" },
-    select: { id: true, sku: true, vendorName: true, productName: true, canonicalIngredientId: true, linkedLineItemIds: true },
-  })
-  if (!d) return { ok: false, error: "That link is already undone." }
-
-  let unlinked = 0
-  await prisma.$transaction(async (tx) => {
-    const res = await tx.invoiceLineItem.updateMany({
-      where: { id: { in: d.linkedLineItemIds }, canonicalIngredientId: d.canonicalIngredientId, invoice: { accountId } },
-      data: { canonicalIngredientId: null, matchSource: null, matchedAt: null },
-    })
-    unlinked = res.count
-    if (d.sku) {
-      await tx.ingredientSkuMatch.deleteMany({
-        where: { accountId, vendorKey: vendorMatchKey(d.vendorName), sku: d.sku, canonicalIngredientId: d.canonicalIngredientId },
-      })
-    } else {
-      // Only the stores this decision's own lines were billed to: the same
-      // name taught by hand at another store is not this decision's to forget.
-      const stores = await tx.invoiceLineItem.findMany({
-        where: { id: { in: d.linkedLineItemIds }, invoice: { accountId } },
-        select: { invoice: { select: { storeId: true } } },
-      })
-      const storeIds = [...new Set(stores.map((l) => l.invoice.storeId).filter((id): id is string => id !== null))]
-      await tx.ingredientAlias.deleteMany({
-        where: { rawName: d.productName, canonicalIngredientId: d.canonicalIngredientId, storeId: { in: storeIds }, store: { accountId } },
-      })
-    }
-    await tx.ingredientMatchDecision.update({ where: { id: d.id }, data: { status: "UNDONE" } })
-  })
-  try {
-    await recomputeCanonicalCost(d.canonicalIngredientId)
-  } catch (e) {
-    console.warn("[matcher] cost re-derive after undo failed:", e)
-  }
+  const unlinked = await withdrawAutoLink(accountId, input.decisionId)
+  if (unlinked === null) return { ok: false, error: "That link is already undone." }
   revalidatePath("/dashboard/admin/monitoring/agents/matcher")
   revalidatePath("/m/monitoring/agents/matcher")
   return { ok: true, unlinked }

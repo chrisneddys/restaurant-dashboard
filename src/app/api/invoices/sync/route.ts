@@ -524,7 +524,7 @@ async function runIngredientMatching(
       const run = await runMatcherAgent({ accountId, ownerId: userId })
       logger.info(
         `[invoice-sync] matcher: linked ${run.linkedProducts} products (${run.linkedLines} lines), ` +
-        `created ${run.createdItems} items (${run.createdLines} lines), ${run.leftForYou} left for the owner, ` +
+        `created ${run.createdItems} items (${run.createdLines} lines), took back ${run.withdrawnProducts}, ${run.leftForYou} left for the owner, ` +
         `${run.statements.length} statement(s) saved as invoices, ${run.failed} failed`
       )
     }

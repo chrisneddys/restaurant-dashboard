@@ -6,10 +6,10 @@ import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
 import { bustTags } from "@/lib/cache/cached"
 import { plainName } from "@/lib/counter/plain-names"
-import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { buildGroupKey } from "@/lib/ingredient-auto-match-core"
 import { REFUSED } from "@/lib/ingredient-refusals"
 import { prisma } from "@/lib/prisma"
+import { recostAfterUnlink } from "@/lib/withdraw-auto-link"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 
 type Failed = { ok: false; error: string }
@@ -26,21 +26,6 @@ export async function openIngredientPicker(): Promise<{ ok: true; items: Array<{
   if (!accountId) return SIGNED_OUT
   const rows = await prisma.canonicalIngredient.findMany({ where: { accountId }, select: { id: true, name: true } })
   return { ok: true, items: rows.map((r) => ({ id: r.id, name: plainName(r.name) })).sort((a, b) => a.name.localeCompare(b.name)) }
-}
-
-/**
- * The old item's cost once the line is gone. If that line was its only bill,
- * the price on file came from another product: it is cleared, so recipes say
- * the cost is missing and not a wrong one. A typed or locked price stays.
- */
-async function recost(accountId: string, itemId: string): Promise<void> {
-  const r = await recomputeCanonicalCost(itemId)
-  if (r.status !== "unchanged" || r.reason !== "no-match") return
-  if (await prisma.invoiceLineItem.findFirst({ where: { canonicalIngredientId: itemId, invoice: { accountId } }, select: { id: true } })) return
-  await prisma.canonicalIngredient.updateMany({
-    where: { id: itemId, accountId, costLocked: false, costSource: "invoice" },
-    data: { costPerRecipeUnit: null, costUpdatedAt: new Date() },
-  })
 }
 
 /**
@@ -131,7 +116,7 @@ export async function changeLineIngredient(input: { lineId: string; itemId: stri
       failed = "The old link is off, but the new one didn't save. Try again."
     }
   }
-  if (was !== null) await recost(accountId, was).catch((err) => console.warn("[invoice line] cost after change failed", err))
+  if (was !== null) await recostAfterUnlink(accountId, was).catch((err) => console.warn("[invoice line] cost after change failed", err))
   await bustTags(["invoices", `account:${accountId}`])
   for (const path of ["/dashboard/invoices", "/m/invoices"]) revalidatePath(path, "layout")
   for (const path of ["/dashboard/ingredients", "/m/ingredients"]) revalidatePath(path, "layout")
