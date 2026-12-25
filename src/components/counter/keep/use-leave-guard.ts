@@ -24,6 +24,16 @@ export function hasUnsavedEdits() {
 
 export const LEAVE_MESSAGE = "You have changes that aren't saved. Leave without saving?"
 
+/**
+ * The same question for a button that calls the router itself, which the click
+ * listener below cannot see. True when nothing is unsaved, or the person said
+ * to go. Only for a move that leaves the page: a date or store change on the
+ * same page keeps what was typed, so it asks nothing.
+ */
+export function confirmLeave(message = LEAVE_MESSAGE): boolean {
+  return guarding === 0 || window.confirm(message)
+}
+
 export function useLeaveGuard(dirty: boolean, message = LEAVE_MESSAGE) {
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty

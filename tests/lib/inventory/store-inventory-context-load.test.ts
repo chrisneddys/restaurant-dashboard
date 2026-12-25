@@ -34,11 +34,13 @@ describe("loadStoreInventoryContext sales cutoff", () => {
       countLine("beef", "2026-09-01"),
     ] as never)
     const ctx = await loadStoreInventoryContext({ storeId: "s1", accountId: "a1", asOf })
-    expect(ctx.salesCutoff).toEqual(at("2026-10-20"))
+    // No later than the count's day (it was finished before the 4 am turnover, so 10-19).
+    const from = new Date("2026-10-19T00:00:00.000Z")
+    expect(ctx.salesCutoff).toEqual(from)
     const recent = vi.mocked(prisma.otterMenuItem.findMany).mock.calls[0][0] as { where: { date: unknown } }
-    expect(recent.where.date).toEqual({ gt: at("2026-10-20"), lte: asOf })
+    expect(recent.where.date).toEqual({ gt: from, lte: asOf })
     const before = vi.mocked(prisma.otterMenuItem.groupBy).mock.calls[0][0] as unknown as { where: { date: unknown } }
-    expect(before.where.date).toEqual({ lte: at("2026-10-20") })
+    expect(before.where.date).toEqual({ lte: from })
   })
 
   it("starts at the lookback when every last count is newer", async () => {

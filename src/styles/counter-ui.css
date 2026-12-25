@@ -51,6 +51,7 @@ a.cu-status:focus-visible,button.cu-status:focus-visible{outline:2px solid var(-
 .cu-btn--quiet{background:none;border-color:transparent;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;padding:0 6px}
 @media (hover:hover){.cu-btn--quiet:hover{background:none;border-color:transparent;color:var(--ink)}}
 @media (pointer:coarse){.cu-btn{min-height:44px}}
+.ct-phone :is(.cu-btn,.btn){min-height:44px}
 /* Every block that answers to its own width (container-type) must also say how
    wide it is. A query container has no width of its own content, so inside a
    flex row or an auto grid track it shrinks to 0 and its buttons spill off the

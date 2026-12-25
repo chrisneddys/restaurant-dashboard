@@ -12,7 +12,7 @@ vi.mock("@/lib/ingredient-cost", () => ({ recomputeCanonicalCost: vi.fn(async ()
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoice: { findFirst: vi.fn(), update: vi.fn((a: unknown) => ({ op: "invoice.update", a })) },
-    invoiceLineItem: { update: vi.fn() },
+    invoiceLineItem: { update: vi.fn(), findMany: vi.fn(async () => [{ canonicalIngredientId: "ci_1", invoice: { status: "APPROVED" } }]) },
     $executeRaw: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ op: "raw", strings, values })),
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
@@ -20,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 
 import { getSession } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
+import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { setInvoiceIsReturn } from "@/app/actions/invoice-actions"
 
 const m = (f: unknown) => f as ReturnType<typeof vi.fn>
@@ -33,7 +34,6 @@ beforeEach(() => {
     totalAmount: 100,
     subtotal: 90,
     taxAmount: 10,
-    lineItems: Array.from({ length: 40 }, (_, i) => ({ canonicalIngredientId: i % 2 ? "ci_1" : null })),
   })
 })
 
@@ -48,6 +48,7 @@ describe("setInvoiceIsReturn", () => {
     const ops = m(prisma.$transaction).mock.calls[0][0] as Array<{ op: string }>
     expect(ops.map((o) => o.op)).toEqual(["invoice.update", "raw"])
     expect(m(prisma.invoice.findFirst).mock.calls[0][0].where).toEqual({ id: "inv_1", accountId: "acct_A" })
+    expect(recomputeCanonicalCost).toHaveBeenCalledWith("ci_1")
   })
 
   it("writes nothing when the flag already matches", async () => {

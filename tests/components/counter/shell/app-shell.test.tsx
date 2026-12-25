@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 
 /*
  * `AppShell` reads the URL itself now — it is mounted by
@@ -12,14 +12,17 @@ import { render, screen, within } from "@testing-library/react"
  * per-test `shell()` below drives.
  */
 let PATHNAME = "/dashboard"
+const push = vi.fn()
 vi.mock("next/navigation", () => ({
   usePathname: () => PATHNAME,
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: () => {} }),
+  useRouter: () => ({ push }),
 }))
 
 import { AppShell, EntryItem } from "@/components/counter/shell/app-shell"
 import { PageHead } from "@/components/counter/shell/page-head"
+import { usePageChrome } from "@/components/counter/shell/page-chrome"
+import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 function setReducedMotion(matches: boolean) {
   vi.stubGlobal("matchMedia", () => ({
@@ -159,5 +162,45 @@ describe("AppShell", () => {
     const { container } = render(<EntryItem index={3}><p>a</p></EntryItem>)
     const item = container.querySelector("[data-entry-item]") as HTMLElement
     expect(item.style.animationName).toBe("")
+  })
+})
+
+describe("picking a store with something unsaved", () => {
+  function Form({ storeId }: { storeId?: string }) {
+    usePageChrome(storeId ? { storeId, storeName: "Hollywood" } : {})
+    useLeaveGuard(true)
+    return <p>half-typed form</p>
+  }
+  function pickGlendale(container: HTMLElement) {
+    fireEvent.click(container.querySelector("aside.rail .rail__store button, aside.rail button.rail__store") as HTMLElement)
+    fireEvent.click(screen.getAllByText("Glendale").at(-1) as HTMLElement)
+  }
+  const confirm = vi.fn(() => false)
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+    vi.stubGlobal("confirm", confirm)
+    push.mockClear()
+    confirm.mockClear()
+    confirm.mockReturnValue(false)
+  })
+
+  it("asks first on a store's own page, and stays when told to", () => {
+    PATHNAME = "/dashboard/stores/hollywood"
+    const { container } = render(<AppShell stores={stores}><Form storeId="hollywood" /></AppShell>)
+    pickGlendale(container)
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(push).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    pickGlendale(container)
+    expect(push).toHaveBeenCalledOnce()
+  })
+
+  it("does not ask where the page stays and only its figures change", () => {
+    PATHNAME = "/dashboard/menu"
+    const { container } = render(<AppShell stores={stores}><Form /></AppShell>)
+    pickGlendale(container)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledOnce()
   })
 })

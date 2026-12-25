@@ -11,6 +11,7 @@ import { MTabs } from "./m-tabs"
 import { useUnreadChats, type UnreadCount } from "@/lib/counter/unread-chats"
 import { PageChromeContext, type PageChrome } from "./page-chrome"
 import { CounterTransitionContext, type CounterTransition } from "./counter-transition"
+import { confirmLeave } from "../keep/use-leave-guard"
 import { useKeepPlace } from "./use-keep-place"
 import type { SyncState } from "./sync-chip"
 import type { SwitchableStore } from "./store-switcher"
@@ -199,8 +200,15 @@ export function AppShell({
    * decision lives now that both order islands no longer write it out.
    */
   const onSelectStore = useCallback(
-    (id: string | null) => push({ storeId: id }, storeScopeHref(pathname)),
-    [push, pathname],
+    (id: string | null) => {
+      const href = storeScopeHref(pathname)
+      // A record's page goes to its list, a store's page to the other store's
+      // ("All stores" stays on it).
+      const leaves = href !== pathname || (page.storeId !== undefined && id !== null && id !== page.storeId)
+      if (leaves && !confirmLeave()) return
+      push({ storeId: id }, href)
+    },
+    [push, pathname, page.storeId],
   )
   const selectedStoreId = page.storeId !== undefined ? page.storeId : storeId
   const storeName =

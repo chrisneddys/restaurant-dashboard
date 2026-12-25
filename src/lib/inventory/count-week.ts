@@ -46,6 +46,11 @@ export function countDay(at: Date): string {
   return businessDay(new Date(at.getTime() - TURNOVER_MIN * MIN_MS))
 }
 
+/** `countDay` as bills and daily sales are dated: midnight UTC of that day. */
+export function countDayStamp(at: Date): Date {
+  return new Date(`${countDay(at)}T00:00:00.000Z`)
+}
+
 /** The instant this count week began. */
 export function countWeekStart(now: Date): Date {
   const day = countDay(now)
@@ -143,10 +148,13 @@ export function countTargetWeek(
 
 /**
  * Which week an open count is filed to, from its `countedAt`: the week before
- * when it carries that week's filing stamp, else this week.
+ * when it carries that week's filing stamp or was opened before the turnover
+ * (Sunday night's count still open on Monday, which the finish files to the
+ * week it was started in), else this week. "No, this is for this week" stamps
+ * it with a time in this week, so that answer reads back as this week.
  */
 export function filedWeekOf(countedAt: Date, now: Date): CountWeekPick {
-  return isFiledStamp(countedAt) && countedAt < countWeekStart(now) ? "previous" : "current"
+  return countedAt < countWeekStart(now) ? "previous" : "current"
 }
 
 /** What the count screens say about the week, before the first item. Pure, sent to the browser. */

@@ -814,6 +814,8 @@ export function CounterStoreFileClient({
   const surface = useSurfaceHref()
 
   usePageChrome({
+    storeId,
+    storeName: title,
     leaf: title,
     askSuggestions: [
       "What is missing from this store's file?",
@@ -842,7 +844,9 @@ export function CounterStoreFileClient({
         {(h) => <StoreFileTop data={h} />}
       </Section>
 
-      <Section bare title="Your inputs" data={sections.editable} pending={pending}>
+      {/* `keep`: pausing checks, adding a cost, a new date or the save itself all
+          bring a new promise, and none of them may throw away what is typed. */}
+      <Section keep bare title="Your inputs" data={sections.editable} pending={pending}>
         {(e) => (
           <StoreFileForm
             data={e}

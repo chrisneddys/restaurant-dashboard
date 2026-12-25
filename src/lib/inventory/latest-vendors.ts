@@ -12,9 +12,8 @@ import { normalizeVendorName } from "@/lib/vendor-normalize"
  * keep the first per ingredient (135); run-out had already moved to this
  * query. One function now, so the two cannot pick different vendors.
  *
- * `DESC NULLS FIRST` is the order the old Prisma read used
- * (`orderBy: { invoice: { invoiceDate: "desc" } }`, Postgres's default for a
- * descending sort), so the row kept per ingredient is the same row.
+ * A bill that was set aside is not a delivery, so it never decides the vendor,
+ * and a bill with no date is used only when the item has no dated one.
  *
  * Scoped by the invoice's account AND its store's account. Run-out filtered on
  * the first and draft orders on the second; they agree on every invoice today,
@@ -47,8 +46,9 @@ function readOne(accountId: string, storeId: string): Promise<VendorRow[]> {
     WHERE i."storeId" = ${storeId}
       AND i."accountId" = ${accountId}
       AND s."accountId" = ${accountId}
+      AND i."status" <> 'REJECTED'
       AND l."canonicalIngredientId" IS NOT NULL
-    ORDER BY l."canonicalIngredientId", i."invoiceDate" DESC NULLS FIRST`
+    ORDER BY l."canonicalIngredientId", i."invoiceDate" DESC NULLS LAST`
 }
 
 /**
@@ -65,6 +65,7 @@ function readMany(accountId: string, storeIds: string[]): Promise<VendorRow[]> {
     WHERE i."storeId" IN (${Prisma.join(storeIds)})
       AND i."accountId" = ${accountId}
       AND s."accountId" = ${accountId}
+      AND i."status" <> 'REJECTED'
       AND l."canonicalIngredientId" IS NOT NULL
-    ORDER BY i."storeId", l."canonicalIngredientId", i."invoiceDate" DESC NULLS FIRST`)
+    ORDER BY i."storeId", l."canonicalIngredientId", i."invoiceDate" DESC NULLS LAST`)
 }

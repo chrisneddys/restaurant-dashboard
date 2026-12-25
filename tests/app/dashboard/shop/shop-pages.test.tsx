@@ -137,7 +137,7 @@ describe("Orders", () => {
 
 describe("Products", () => {
   it("saves a stock count in the row and only the changed fields in the editor", async () => {
-    render(
+    const page = (priceCents: number) => (
       <ShopProductsClient
         sections={{
           products: ready({
@@ -153,7 +153,7 @@ describe("Products", () => {
               displayName2: "Tee",
               eyebrow: "",
               description: "Soft.",
-              priceCents: 3200,
+              priceCents,
               perOrderLimit: 4,
               sku: null,
               stock: stockView({ mode: "quantity", quantity: 2 }),
@@ -164,14 +164,18 @@ describe("Products", () => {
             },
           }),
         }}
-      />,
+      />
     )
+    const { rerender } = render(page(3200))
     const stock = screen.getByLabelText("In stock")
     fireEvent.change(stock, { target: { value: "12" } })
     fireEvent.click(within(stock.closest("form")!).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(actions.setShopProductStock).toHaveBeenCalledWith({ productId: "p1", count: 12 }))
 
     fireEvent.change(screen.getByLabelText("Price, $"), { target: { value: "34.50" } })
+    // Until it is saved, the button would act on the old text and price.
+    const off = screen.getByRole("button", { name: "Take it off the shop" }) as HTMLButtonElement
+    expect(off.disabled).toBe(true)
     fireEvent.click(screen.getAllByRole("button", { name: "Save" }).at(-1)!)
     await waitFor(() =>
       expect(actions.saveShopProduct).toHaveBeenCalledWith({
@@ -184,6 +188,11 @@ describe("Products", () => {
         perOrderLimit: undefined,
       }),
     )
+    await waitFor(() => expect(off.disabled).toBe(false))
+    // A price changed somewhere else shows in the untouched box.
+    rerender(page(3600))
+    await waitFor(() => expect((screen.getByLabelText("Price, $") as HTMLInputElement).value).toBe("36.00"))
+    expect(off.disabled).toBe(false)
     fireEvent.click(screen.getByRole("button", { name: "Take it off the shop" }))
     await waitFor(() => expect(actions.setShopProductStatus).toHaveBeenCalledWith({ productId: "p1", status: "draft" }))
   })

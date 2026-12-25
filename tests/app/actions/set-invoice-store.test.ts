@@ -8,13 +8,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("next-auth", () => ({ getServerSession: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
 vi.mock("@/lib/cache/cached", () => ({ bustTags: vi.fn(), cached: (f: unknown) => f, stableKey: () => "" }))
+vi.mock("@/lib/ingredient-cost", () => ({ recomputeCanonicalCost: vi.fn(async () => ({ status: "updated" })) }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoice: { findFirst: vi.fn(), updateMany: vi.fn() },
     store: { findFirst: vi.fn() },
+    invoiceLineItem: { findMany: vi.fn(async () => [{ canonicalIngredientId: "beef", invoice: { status: "APPROVED" } }]) },
   },
 }))
 
+import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { getServerSession } from "next-auth"
 import { prisma } from "@/lib/prisma"
 import { setInvoiceStore } from "@/app/actions/invoice-actions"
@@ -47,6 +50,8 @@ describe("setInvoiceStore", () => {
     const write = m(prisma.invoice.updateMany).mock.calls[0][0]
     expect(write.where).toEqual({ id: "inv_1", accountId: "acct_ours", status: "REVIEW" })
     expect(write.data).toMatchObject({ storeId: "store_g", status: "APPROVED" })
+    // The items on it take their price from it now.
+    expect(recomputeCanonicalCost).toHaveBeenCalledWith("beef")
   })
 
   it("refuses another account's store, other holds, a gap, and a lost race", async () => {

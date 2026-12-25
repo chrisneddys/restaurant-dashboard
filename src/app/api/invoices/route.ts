@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
-import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import type { InvoiceStatus } from "@/generated/prisma/client"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
-import { bustTags } from "@/lib/cache/cached"
-import { refreshBriefsAfterSync } from "@/lib/chat/brief/after-sync"
 
 const invoiceStatusValues = ["PENDING", "MATCHED", "REVIEW", "APPROVED", "REJECTED"] as const
 
@@ -77,56 +75,4 @@ export async function GET(request: NextRequest) {
     page,
     totalPages: Math.ceil(total / limit),
   })
-}
-
-export async function PATCH(request: NextRequest) {
-  const limited = await rateLimit(request, RATE_LIMIT_TIERS.moderate)
-  if (limited) return limited
-
-  const session = await getServerSession(authOptions)
-  if (!session?.user || !hasOwnerAccess(session.user.role)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
-  const body = await request.json()
-  const { invoiceIds, status, storeId } = body as {
-    invoiceIds: string[]
-    status: InvoiceStatus
-    storeId?: string
-  }
-
-  if (!invoiceIds?.length || !status) {
-    return NextResponse.json({ error: "invoiceIds and status are required" }, { status: 400 })
-  }
-
-  if (!invoiceStatusValues.includes(status)) {
-    return NextResponse.json({ error: "Invalid invoice status" }, { status: 400 })
-  }
-
-  if (storeId !== undefined) {
-    const store = await prisma.store.findFirst({
-      where: { id: storeId, accountId: session.user.accountId },
-      select: { id: true },
-    })
-    if (!store) {
-      return NextResponse.json({ error: "Store not found" }, { status: 404 })
-    }
-  }
-
-  const updated = await prisma.invoice.updateMany({
-    where: {
-      id: { in: invoiceIds },
-      accountId: session.user.accountId,
-    },
-    data: {
-      status,
-      ...(storeId !== undefined ? { storeId } : {}),
-      ...(status === "MATCHED" || status === "APPROVED" ? { matchedAt: new Date() } : {}),
-    },
-  })
-
-  await bustTags(["invoices", `account:${session.user.accountId}`])
-  // The chat answers "latest invoice" from its brief: rebuild it now.
-  refreshBriefsAfterSync({ accountId: session.user.accountId })
-  return NextResponse.json({ updated: updated.count })
 }

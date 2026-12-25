@@ -109,7 +109,7 @@ function CostForm({ cost }: { cost: IngredientCost }) {
         costLocked: nextLocked,
       })
       if (!result.ok) {
-        setError("That didn't save. Try again.")
+        setError(result.refused ? result.error : "That didn't save. Try again.")
         return
       }
       setLocked(nextLocked)

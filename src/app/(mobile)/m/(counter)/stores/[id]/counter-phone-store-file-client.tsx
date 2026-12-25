@@ -7,6 +7,7 @@ import {
   Section,
   SubNav,
   useCounterTransition,
+  usePageChrome,
 } from "@/components/counter"
 import { storesViewTabs } from "@/lib/counter/nav"
 import type { SectionSources } from "@/lib/counter/adapters/types"
@@ -27,6 +28,8 @@ export function CounterPhoneStoreFileClient({
   title: string
   storeId: string
 }) {
+  // The bar at the top names this store, whatever `?store=` says.
+  usePageChrome({ storeId, storeName: title })
   const { pending } = useCounterTransition()
 
   return (

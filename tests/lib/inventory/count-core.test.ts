@@ -411,6 +411,17 @@ describe("the week a finish files to", () => {
     expect(countedAt).toEqual(stamp)
   })
 
+  it("keeps the counter's \"No, this is for this week\" on that same count", async () => {
+    // Started Sunday 10 pm; on Monday 9 am the counter picked this week, which moves `countedAt`.
+    const picked = { countedAt: new Date("2026-12-14T17:00:00Z"), startedAt: new Date("2026-12-14T06:00:00Z") }
+    const later = new Date("2026-12-14T17:30:00Z")
+    expect((await finish(picked, later, new Date("2026-12-14T17:35:00Z"))).countedAt).toEqual(later)
+    vi.clearAllMocks()
+    // Every item was saved on Sunday night: still this week's.
+    const sunday = new Date("2026-12-14T07:00:00Z")
+    expect((await finish(picked, sunday, new Date("2026-12-14T17:35:00Z"))).countedAt).toEqual(picked.countedAt)
+  })
+
   it("but not when that week already has its inventory, nor after the late window", async () => {
     const lastItem = new Date("2026-12-14T13:30:00Z")
     const started = { countedAt: new Date("2026-12-14T06:00:00Z"), startedAt: new Date("2026-12-14T06:00:00Z") }

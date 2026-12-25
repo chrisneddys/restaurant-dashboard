@@ -1,5 +1,6 @@
 import {
   canonicalizeUnit,
+  convert,
   resolveYieldQuantity,
   unitsCompatibleWith,
 } from "@/lib/unit-conversion"
@@ -222,6 +223,53 @@ export async function validateRecipeShape(
         )
       }
     }
+  }
+}
+
+/** Whether a recipe line in `from` can be costed against a price per `to`, as the recipe walk decides it. */
+function lineReaches(from: string, to: string): boolean {
+  return from.trim().toLowerCase() === to.trim().toLowerCase() || convert(1, from, to) !== null
+}
+
+/**
+ * Refuse a unit change on an ingredient that would silently zero recipe lines
+ * using it: a line in ounces cannot be costed against a price per bottle, and
+ * would go to $0.00 with nothing said. Only lines the unit on file CAN cost
+ * and the new one (or none) cannot are held against the change, so an ingredient whose
+ * unit is already wrong can still be put right.
+ */
+export async function assertIngredientUnitChangeSafe(
+  ingredient: { id: string; name: string; recipeUnit: string | null },
+  nextUnit: string | null,
+  accountId: string,
+  db: IngredientUseDb,
+): Promise<void> {
+  const was = ingredient.recipeUnit
+  const next = nextUnit?.trim() || null
+  if (!was?.trim() || (next && lineReaches(was, next))) return
+  const lines = await db.recipeIngredient.findMany({
+    where: { canonicalIngredientId: ingredient.id, recipe: { accountId } },
+    select: { unit: true, recipe: { select: { itemName: true } } },
+  })
+  const broken = lines.filter((l) => lineReaches(l.unit, was) && !(next && lineReaches(l.unit, next)))
+  if (broken.length === 0) return
+  const names = [...new Set(broken.map((l) => l.recipe.itemName))]
+  const shown = names.slice(0, 3).map((n) => `“${n}”`).join(", ")
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : ""
+  fail(
+    `${shown}${more} ${names.length === 1 ? "uses" : "use"} ${ingredient.name} in ` +
+      `${[...new Set(broken.map((l) => l.unit))].join(", ")}, which can't be worked out ${next ? `from a price per ${next}` : "without a unit"}, ` +
+      `so it would cost $0 there. Keep the price per ${was}, or change ${names.length === 1 ? "that recipe" : "those recipes"} first.`,
+  )
+}
+
+/** The read `assertIngredientUnitChangeSafe` needs. */
+export type IngredientUseDb = {
+  recipeIngredient: {
+    findMany: (args: {
+      where: { canonicalIngredientId: string; recipe: { accountId: string } }
+      select: { unit: true; recipe: { select: { itemName: true } } }
+    }) => Promise<Array<{ unit: string; recipe: { itemName: string } }>>
   }
 }
 

@@ -356,6 +356,11 @@ function applyOrderBy<T>(
     const [name, v] = entries[0]
     if (v === "asc" || v === "desc") return [(r: T) => field(r, name), v]
     const inner = Object.entries(v as Record<string, unknown>)
+    // `{ sort: "desc", nulls: "last" }`: no line here has an undated bill, so the sort alone decides.
+    const spec = inner[0]?.[1] as { sort?: unknown; nulls?: unknown } | undefined
+    if (inner.length === 1 && spec?.nulls === "last" && (spec.sort === "asc" || spec.sort === "desc")) {
+      return [(r: T) => field(r, inner[0][0], name), spec.sort]
+    }
     if (inner.length !== 1 || (inner[0][1] !== "asc" && inner[0][1] !== "desc")) {
       throw new Error("fake: unsupported orderBy")
     }
@@ -458,7 +463,7 @@ export function makeFakePrisma(db: FakeDb) {
             assertKeys(w.invoice, ["status", "storeId", "accountId"], "invoiceLineItem.invoice")
             if (w.canonicalIngredientId !== null) throw new Error("fake: expected canonicalIngredientId: null")
             const first = Array.isArray(args.orderBy) ? args.orderBy[0] : args.orderBy
-            if (JSON.stringify(first) !== JSON.stringify({ invoice: { invoiceDate: "desc" } })) {
+            if (JSON.stringify(first) !== JSON.stringify({ invoice: { invoiceDate: { sort: "desc", nulls: "last" } } })) {
               throw new Error("fake: unexpected orderBy")
             }
             const rows = db.lines.filter((l) => {

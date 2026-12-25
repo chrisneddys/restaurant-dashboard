@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "./anchor-line"
+import { countDayStamp } from "./count-week"
 import { walkRecipeForIngredient } from "./recipe-walk"
 import { deliveryMisread, sumDeliveries, unitsSold } from "./usage-math"
 
@@ -69,13 +70,17 @@ export async function computeRunningOnHand(input: {
   const baseAt: Date | null = lastCount?.stockCount?.countedAt ?? null
 
   const sinceFilter = baseAt ?? new Date(0)
+  // Bills and daily sales carry a day, not a time: the days after the count's
+  // own, up to the day `asOf` is in (see `last-count.ts`).
+  const after = baseAt ? countDayStamp(baseAt) : new Date(0)
+  const upTo = countDayStamp(asOf)
 
   const deliveryLines = await prisma.invoiceLineItem.findMany({
     where: {
       canonicalIngredientId: input.ingredientId,
       invoice: {
         storeId: input.storeId,
-        invoiceDate: { gte: sinceFilter, lte: asOf },
+        invoiceDate: { gt: after, lte: upTo },
         // Set aside by the owner or the sync: not a delivery, as in `purchases.ts`.
         status: { not: "REJECTED" },
       },
@@ -92,7 +97,7 @@ export async function computeRunningOnHand(input: {
   const sales = await prisma.otterMenuItem.findMany({
     where: {
       storeId: input.storeId,
-      date: { gt: sinceFilter, lte: asOf },
+      date: { gt: after, lte: upTo },
     },
     select: {
       itemName: true,

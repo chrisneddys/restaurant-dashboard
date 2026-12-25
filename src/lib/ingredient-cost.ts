@@ -89,7 +89,7 @@ export async function deriveCanonicalCost(canonicalId: string): Promise<DeriveRe
     canonical.costSource === "manual" && canonical.costPerRecipeUnit != null
       ? typedPriceDay(canonical.costUpdatedAt)
       : null
-  // An undated bill sorts first and can't be said to come after a typed price.
+  // An undated bill can't be said to come after a typed price.
   const lines = fetched.filter(
     (l) => isLinePriceable(l.invoice, l.lineNumber) && (!typedDay || l.invoice.invoiceDate != null),
   )

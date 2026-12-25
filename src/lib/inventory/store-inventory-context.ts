@@ -4,6 +4,8 @@ import { batchedStoreRows } from "@/lib/counter/store-batch"
 import { WINDOW_MS } from "@/lib/counter/day-batch"
 import { Prisma } from "@/generated/prisma/client"
 import { anchorLineWhere, UNCONVERTED_UNIT } from "./anchor-line"
+import { countDayStamp } from "./count-week"
+import { countMark, lastCounts, rowsAfter, salesFloorOf, type LastCount } from "./last-count"
 import {
   loadRecipeGraph,
   walkRecipeForIngredientSync,
@@ -70,7 +72,7 @@ export interface StoreInventoryContext {
   salesCutoff?: Date
   salesBefore?: SoldItem[]
   /** Latest COMPLETED count per ingredient. */
-  lastCountByIngredient: Map<string, { qtyInRecipeUnit: number; countedAt: Date }>
+  lastCountByIngredient: Map<string, LastCount>
   /** Matched invoice lines at or before `asOf`, grouped by ingredient. */
   deliveriesByIngredient: Map<string, Array<DeliveryLine & { invoiceDate: Date }>>
   /** Adjustments at or before `asOf`, grouped by ingredient. */
@@ -132,7 +134,8 @@ const storeRowParts = cache((accountId: string, storeId: string) => {
         stockCountId: true,
         canonicalIngredientId: true,
         qtyInRecipeUnit: true,
-        stockCount: { select: { countedAt: true, storeId: true } },
+        updatedAt: true,
+        stockCount: { select: { countedAt: true, completedAt: true, storeId: true } },
       },
       orderBy: { stockCount: { countedAt: "desc" } },
     }),
@@ -141,7 +144,8 @@ const storeRowParts = cache((accountId: string, storeId: string) => {
       stockCountId: r.stockCountId,
       canonicalIngredientId: r.canonicalIngredientId,
       qtyInRecipeUnit: r.qtyInRecipeUnit,
-      stockCount: { countedAt: r.stockCount.countedAt },
+      updatedAt: r.updatedAt,
+      stockCount: { countedAt: r.stockCount.countedAt, completedAt: r.stockCount.completedAt },
     })),
   )
   const deliveryLines = shared(accountId, storeId, "invoice-lines", (r) => r.invoice.storeId ?? "", (ids: string[]) =>
@@ -331,8 +335,8 @@ const accountColumn = Prisma.raw('"accountId"')
  * Several contexts' sales in two reads, each context a row `k` of a
  * `VALUES` list (its account, store, `asOf` and floor). Its cutoff is worked
  * out in the read exactly as `loadStoreInventoryContext` works it out from
- * the count lines: the floor, or the oldest of the store's per-ingredient
- * last counts when that is older. Those are the lines `loadStoreRows` reads
+ * the count lines: the floor, or the day of the oldest of the store's
+ * per-ingredient last counts (`salesFloorOf`) when that is older. Those are the lines `loadStoreRows` reads
  * (finished counts of the store, in the account, `anchorLineWhere`), cut to
  * `countedAt <= asOf` as the context cuts them; a line's last count is the
  * newest count it is on. Then, per context:
@@ -357,7 +361,7 @@ export async function readSalesCut(asks: OpenSalesAsk[]): Promise<CutSales[]> {
     cut AS (
       SELECT a.k, a.acct, a.store_id, a.as_of,
         LEAST(a.floor, (
-          SELECT MIN(x.last_at) FROM (
+          SELECT date_trunc('day', MIN(x.last_at) - interval '12 hours') FROM (
             SELECT MAX(c."countedAt") AS last_at
             FROM "StockCountLine" l
             JOIN "StockCount" c ON c."id" = l."stockCountId"
@@ -448,7 +452,8 @@ export async function loadStoreInventoryContext(input: {
     for (const line of lines) {
       if (!line.canonicalIngredientId || seen.has(line.canonicalIngredientId)) continue
       seen.add(line.canonicalIngredientId)
-      if (line.stockCount.countedAt < cutoff) cutoff = line.stockCount.countedAt
+      const from = salesFloorOf(line.stockCount.countedAt)
+      if (from < cutoff) cutoff = from
     }
     if (early) {
       const got = await early
@@ -473,20 +478,7 @@ export async function loadStoreInventoryContext(input: {
       rowsRead.adjustments.then((adjs) => adjs.filter((a) => a.occurredAt <= asOf)),
     ])
 
-  // countLines arrives newest-first, so the first row per ingredient wins —
-  // the same row `findFirst` + `orderBy countedAt desc` would have returned.
-  const lastCountByIngredient = new Map<
-    string,
-    { qtyInRecipeUnit: number; countedAt: Date }
-  >()
-  for (const line of countLines) {
-    if (!line.canonicalIngredientId) continue
-    if (lastCountByIngredient.has(line.canonicalIngredientId)) continue
-    lastCountByIngredient.set(line.canonicalIngredientId, {
-      qtyInRecipeUnit: line.qtyInRecipeUnit,
-      countedAt: line.stockCount.countedAt,
-    })
-  }
+  const lastCountByIngredient = lastCounts(countLines)
 
   const deliveriesByIngredient = new Map<
     string,
@@ -534,12 +526,13 @@ export async function loadStoreInventoryContext(input: {
 }
 
 /**
- * Sales dated after `since`. A `since` before the cutoff (only an ingredient
+ * Sales dated after `since`, up to the day `asOf` is in. A `since` before the cutoff (only an ingredient
  * with no count: its start is the epoch) also takes the per-item sums of
  * everything up to the cutoff, which is every sale it would have read.
  */
 function salesAfter(ctx: StoreInventoryContext, since: Date): SoldItem[] {
-  const recent = ctx.sales.filter((s) => s.date > since)
+  const upTo = countDayStamp(ctx.asOf)
+  const recent = ctx.sales.filter((s) => s.date > since && s.date <= upTo)
   if (!ctx.salesCutoff || since >= ctx.salesCutoff) return recent
   if (since.getTime() > 0) {
     // Not reachable from the readers here: the cutoff is the oldest start.
@@ -573,11 +566,12 @@ export function runningOnHandFromContext(
   const lastCount = ctx.lastCountByIngredient.get(ingredient.id)
   const baseQty = lastCount?.qtyInRecipeUnit ?? 0
   const baseAt = lastCount?.countedAt ?? null
-  const sinceFilter = baseAt ?? new Date(0)
+  const since = rowsAfter(lastCount)
+  const upTo = countDayStamp(ctx.asOf)
 
   const { deliveriesQty, partial } = sumDeliveries(
     (ctx.deliveriesByIngredient.get(ingredient.id) ?? []).filter(
-      (l) => l.invoiceDate >= sinceFilter,
+      (l) => l.invoiceDate > since && l.invoiceDate <= upTo,
     ),
     recipeUnit,
     {
@@ -589,7 +583,7 @@ export function runningOnHandFromContext(
   )
 
   const depletionQty = sumDepletion(
-    salesAfter(ctx, sinceFilter),
+    salesAfter(ctx, since),
     ctx.recipeByItemName,
     (recipeId) =>
       walkRecipeForIngredientSync(
@@ -601,7 +595,7 @@ export function runningOnHandFromContext(
   )
 
   const adjustmentsQty = (ctx.adjustmentsByIngredient.get(ingredient.id) ?? [])
-    .filter((a) => a.occurredAt > sinceFilter)
+    .filter((a) => !lastCount || a.occurredAt > countMark(lastCount))
     .reduce((sum, a) => sum + a.qty, 0)
 
   return {
@@ -626,7 +620,8 @@ export function dailyDepletionRateFromContext(
   ingredient: ContextIngredient,
 ): DailyDepletionRateResult {
   const recipeUnit = ingredient.recipeUnit ?? ""
-  const lastCountAt = ctx.lastCountByIngredient.get(ingredient.id)?.countedAt ?? null
+  const lastCount = ctx.lastCountByIngredient.get(ingredient.id)
+  const lastCountAt = lastCount ? countMark(lastCount) : null
   const { windowStart, windowDays } = depletionWindow(
     ctx.asOf,
     lastCountAt,
@@ -634,7 +629,8 @@ export function dailyDepletionRateFromContext(
   )
 
   const depletionQty = sumDepletion(
-    salesAfter(ctx, windowStart),
+    // A window that starts at the count takes the days after the count's own.
+    salesAfter(ctx, lastCount && windowStart === lastCountAt ? rowsAfter(lastCount) : windowStart),
     ctx.recipeByItemName,
     (recipeId) =>
       walkRecipeForIngredientSync(

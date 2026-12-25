@@ -2,6 +2,7 @@ import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
+import { lastCounts } from "@/lib/inventory/last-count"
 import {
   loadStoreInventoryContext,
   loadStoreRows,
@@ -406,7 +407,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
             },
           },
           orderBy: { stockCount: { countedAt: "desc" } },
-          select: { canonicalIngredientId: true, qtyInRecipeUnit: true, stockCount: { select: { countedAt: true } } },
+          select: { stockCountId: true, canonicalIngredientId: true, qtyInRecipeUnit: true, updatedAt: true, stockCount: { select: { countedAt: true, completedAt: true } } },
         })
       : Promise.resolve(null),
     flowRead,
@@ -416,11 +417,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
   // are then rolled forward by the same `runningOnHandFromContext`.
   let ctx = liveCtx
   if (olderCounts) {
-    const base = new Map<string, { qtyInRecipeUnit: number; countedAt: Date }>()
-    for (const l of olderCounts) {
-      if (!base.has(l.canonicalIngredientId)) base.set(l.canonicalIngredientId, { qtyInRecipeUnit: l.qtyInRecipeUnit, countedAt: l.stockCount.countedAt })
-    }
-    ctx = { ...liveCtx, lastCountByIngredient: base }
+    ctx = { ...liveCtx, lastCountByIngredient: lastCounts(olderCounts) }
   }
   // The window starts on the store's own (LA) business day. When sales for
   // today are already in, on hand has had them taken off, so counting today's

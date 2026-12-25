@@ -7,6 +7,7 @@ import { bustTags } from "@/lib/cache/cached"
 import { getAuthScope } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import { typedCostError } from "@/lib/cost-input"
+import { assertIngredientUnitChangeSafe } from "@/lib/recipe-validation"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
 import { moveTransfersToIngredient } from "@/lib/inventory/transfer-merge"
 
@@ -53,9 +54,12 @@ export async function updateCanonicalCost(input: {
 
   const existing = await prisma.canonicalIngredient.findFirst({
     where: { id: input.canonicalIngredientId, accountId },
-    select: { id: true, recipeUnit: true, costPerRecipeUnit: true, costSource: true },
+    select: { id: true, name: true, recipeUnit: true, costPerRecipeUnit: true, costSource: true },
   })
   if (!existing) throw new Error("Canonical ingredient not found")
+  if (input.recipeUnit !== undefined) {
+    await assertIngredientUnitChangeSafe(existing, input.recipeUnit, accountId, prisma)
+  }
 
   const data: {
     recipeUnit?: string | null
