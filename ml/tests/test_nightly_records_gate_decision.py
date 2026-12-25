@@ -1,173 +1,202 @@
-"""The promotion decision is persisted whether it promoted or rejected.
+"""What each target's nightly run serves, and what it writes down about it.
 
 Gate 2 of the operator check counts MlTrainingRun rows whose errorMessage
-mentions the seasonal-naive gate. `run_nightly` used to write that reason only
-when the gate REJECTED, so a window in which every model was promoted — the
-healthy outcome — left every errorMessage NULL and was indistinguishable from
-a window in which the gate never ran at all.
-
-That is what the 2026-09 failure was. Gate 2 read `REVENUE 7/8` and
-`BUSY_HOURS 8/8` through August, then `0/8` on every target from 09-14, and
-reported the check as FAILED daily for the rest of the month. Nothing had
-broken in the gate; the runs had simply stopped being rejected.
+mentions the seasonal-naive comparison. `run_nightly` once wrote it only when
+the comparison was lost, so a healthy window read exactly like one in which it
+never ran, and the check failed daily for the second half of September 2026.
+Every REVENUE and BUSY_HOURS run must therefore record it, whatever it served.
 """
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import datetime as dt
+from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
+import pandas as pd
 import pytest
 
+from ml import run_nightly as rn
 
-class _Result:
-    """Stand-in for a TrainResult, carrying only what the close path reads."""
-
-    def __init__(self, harri_coverage: float = 1.0):
-        self.mape = 0.09
-        self.mae = 120.0
-        self.sample_size = 300
-        self.flavor = "weather-events"
-        self.harri_coverage = harri_coverage
+TODAY = dt.date(2026, 8, 17)
+DAYS = pd.date_range("2026-07-06", "2026-08-16", freq="D")
+HISTORY = pd.DataFrame({
+    "date": DAYS, "revenue": 1000.0 + 50 * np.sin(np.arange(len(DAYS))),
+})
 
 
-def _revenue_patches(gate: str, reason: str):
-    return [
-        patch("ml.run_nightly._open_run", return_value="run-1"),
-        patch("ml.run_nightly._set_run_model_version"),
-        patch("ml.run_nightly.train_revenue", return_value=_Result()),
-        patch(
-            "ml.run_nightly._select_result",
-            return_value=(_Result(), gate, reason),
-        ),
-        patch("ml.run_nightly.load_horizon_widths", return_value={}),
-        patch("ml.run_nightly.forecast_revenue", return_value=[]),
-        patch("ml.run_nightly._write_revenue_forecasts", return_value=0),
+@pytest.fixture
+def nightly(monkeypatch):
+    """The nightly with the database replaced by one made-up store."""
+    for cached in (rn._history, rn._shared_shape, rn._store_pattern):
+        cached.cache_clear()
+    runs = SimpleNamespace(
+        closed=None, rows={}, versions=[], model=None, history=HISTORY, shut=frozenset()
+    )
+    monkeypatch.setattr(rn, "_store_today", lambda: TODAY)
+    monkeypatch.setattr(rn, "load_daily_revenue", lambda store_id: runs.history)
+    monkeypatch.setattr(rn, "load_account_store_ids", lambda store_id: (store_id,))
+    monkeypatch.setattr(rn, "load_closed_days", lambda store_id, today: runs.shut)
+    monkeypatch.setattr(rn, "_open_run", lambda target, scope, version: "run-1")
+    monkeypatch.setattr(
+        rn, "_set_run_model", lambda run_id, version, kind: setattr(runs, "model", kind)
+    )
+    monkeypatch.setattr(rn, "_close_run", lambda run_id, **kw: setattr(runs, "closed", kw))
+
+    def write(kind):
+        def _write(*args):
+            runs.versions.append(args[-2])
+            runs.rows.setdefault(kind, []).extend(args[-1])
+            return len(args[-1])
+        return _write
+
+    monkeypatch.setattr(rn, "_write_revenue_forecasts", write("revenue"))
+    monkeypatch.setattr(rn, "_write_menu_item_forecasts", write("items"))
+    monkeypatch.setattr(rn, "_write_hourly_order_forecasts", write("hours"))
+    yield runs
+    for cached in (rn._history, rn._shared_shape, rn._store_pattern):
+        cached.cache_clear()
+
+
+VERSION = "xgboost-abc1234-20260817-1100"
+
+
+def test_revenue_serves_the_pattern_and_records_the_comparison(nightly):
+    result = rn.run_revenue_for_store("store-a", VERSION)
+
+    assert result["ok"] and result["rows_written"] == 14
+    assert nightly.closed["status"] == "SUCCEEDED"
+    assert "vs seasonal-naive 0." in nightly.closed["error"]
+    assert "history too short" in nightly.closed["error"]
+    # The monitoring page reads the date out of this string.
+    assert set(nightly.versions) == {"recent-pattern-abc1234-20260817-1100"}
+
+
+def test_short_history_is_recorded_as_waiting(nightly):
+    nightly.history = HISTORY.tail(20)
+    assert rn.run_revenue_for_store("store-a", VERSION)["reason"] == "insufficient_history"
+    assert nightly.closed["error"] == "insufficient_history"
+    assert not nightly.rows
+
+
+@pytest.mark.parametrize("theirs, wins", [(0.094, True), (0.096, False)])
+def test_the_challenger_must_win_by_the_margin(nightly, theirs, wins):
+    with patch.object(rn, "CHALLENGER_MIN_DAYS", 30), \
+         patch.object(rn.recent_pattern, "challenger_wapes", return_value=(0.10, theirs)):
+        won, note = rn._challenger_wins("store-a")
+    assert won is wins
+    assert "xgboost 0.09" in note
+
+
+def test_a_winning_challenger_is_served_and_still_shut_on_closed_days(nightly):
+    shut = dt.date(2026, 8, 19)
+    nightly.shut = frozenset({shut})
+    trained = SimpleNamespace(mape=0.08, mae=90.0, sample_size=300, flavor="baseline")
+    rows = [
+        rn.recent_pattern.RevenueForecastRow(TODAY + dt.timedelta(days=i), i + 1, 900.0, 800.0, 990.0)
+        for i in range(14)
     ]
+    # A reason that never says "naive", as `select_with_gate` can give.
+    with patch.object(rn, "_challenger_wins", return_value=(True, "xgboost closer")), \
+         patch.object(rn, "train_revenue", return_value=trained), \
+         patch.object(rn, "_select_result", return_value=(trained, "enriched_skipped", "none")), \
+         patch.object(rn, "load_horizon_widths", return_value={}), \
+         patch.object(rn, "forecast_revenue", return_value=rows):
+        assert rn.run_revenue_for_store("store-a", VERSION)["ok"]
+
+    assert nightly.model == rn.MODEL_TYPE
+    assert "seasonal-naive" in nightly.closed["error"]
+    zero = [r.forecast_date for r in nightly.rows["revenue"] if r.predicted_revenue == 0]
+    assert zero == [shut]
 
 
-def _run_revenue(gate: str, reason: str) -> MagicMock:
-    from ml.run_nightly import run_revenue_for_store
-
-    with patch("ml.run_nightly._close_run") as close:
-        patches = _revenue_patches(gate, reason)
-        for p in patches:
-            p.start()
-        try:
-            run_revenue_for_store("store-holly", "xgboost-abc-1")
-        finally:
-            for p in patches:
-                p.stop()
-    return close
+def test_a_winner_that_cannot_be_served_falls_back_to_the_pattern(nightly):
+    with patch.object(rn, "_challenger_wins", return_value=(True, "xgboost closer")), \
+         patch.object(rn, "train_revenue", side_effect=RuntimeError("no weather")):
+        result = rn.run_revenue_for_store("store-a", VERSION)
+    assert result["ok"] and result["rows_written"] == 14
+    assert nightly.model == rn.PATTERN_MODEL_TYPE
+    assert "serving xgboost failed" in nightly.closed["error"]
 
 
-PROMOTED_REASON = (
-    "enriched beats baseline-XGB 0.1010 (+8.2%) and seasonal-naive "
-    "0.1400 (+33.7%)"
-)
-REJECTED_REASON = "vs seasonal-naive +1.2% (threshold 5%)"
+def test_a_broken_challenger_does_not_cost_the_store_its_forecast(nightly):
+    with patch.object(rn, "_challenger_wins", side_effect=RuntimeError("boom")):
+        result = rn.run_revenue_for_store("store-a", VERSION)
+    assert result["ok"] and result["rows_written"] == 14
+    assert "xgboost failed" in nightly.closed["error"]
 
 
-def test_a_promoted_revenue_run_records_the_seasonal_naive_decision():
-    close = _run_revenue("promoted", PROMOTED_REASON)
-
-    close.assert_called_once()
-    error = close.call_args.kwargs["error"]
-    assert error is not None, "a promoted run used to record nothing at all"
-    assert "seasonal-naive" in error
-    assert close.call_args.kwargs["status"] == "SUCCEEDED"
+def _hourly() -> pd.DataFrame:
+    return pd.DataFrame([
+        {"date": d, "hour": h, "orders": 5.0 if 11 <= h <= 21 else 0.0}
+        for d in DAYS for h in range(24)
+    ])
 
 
-def test_a_rejected_revenue_run_still_records_its_reason():
-    close = _run_revenue("gate_rejected", REJECTED_REASON)
-
-    error = close.call_args.kwargs["error"]
-    assert "gate_rejected" in error
-    # Gate 2 matches either label; this is the pre-fix one.
-    assert "seasonal-naive" in error
+def test_busy_hours_records_the_comparison(nightly):
+    with patch.object(rn, "load_hourly_orders", return_value=_hourly()):
+        result = rn.run_busy_hours_for_store("store-a", VERSION)
+    assert result["ok"] and result["rows_written"] == 14 * 24
+    assert "seasonal-naive" in nightly.closed["error"]
 
 
-@pytest.mark.parametrize("gate", ["promoted", "gate_rejected"])
-def test_the_recorded_decision_is_what_gate2_greps_for(gate):
-    """Gate 2's SQL is `errorMessage ILIKE '%seasonal-naive%' OR '%vs naive%'`.
-    Whatever is written has to satisfy one of those or the gate is blind."""
-    reason = PROMOTED_REASON if gate == "promoted" else REJECTED_REASON
-    error = _run_revenue(gate, reason).call_args.kwargs["error"].lower()
-
-    assert "seasonal-naive" in error or "vs naive" in error
+def _run_items(sold):
+    with patch.object(rn, "load_top_items", return_value=["Fries", "Slider"]), \
+         patch.object(rn, "load_item_quantities", return_value=sold):
+        return rn.run_menu_items_for_store("store-a", VERSION)
 
 
-def _run_busy_hours(gate: str, reason: str, harri_coverage: float) -> MagicMock:
-    from ml.run_nightly import run_busy_hours_for_store
-
-    with patch("ml.run_nightly._close_run") as close:
-        patches = [
-            patch("ml.run_nightly._open_run", return_value="run-2"),
-            patch("ml.run_nightly._set_run_model_version"),
-            patch(
-                "ml.run_nightly.train_hourly_orders",
-                return_value=_Result(harri_coverage=harri_coverage),
-            ),
-            patch(
-                "ml.run_nightly._select_result",
-                return_value=(_Result(harri_coverage=harri_coverage), gate, reason),
-            ),
-            patch("ml.run_nightly.forecast_hourly_orders", return_value=[]),
-            patch("ml.run_nightly._write_hourly_order_forecasts", return_value=0),
-        ]
-        for p in patches:
-            p.start()
-        try:
-            run_busy_hours_for_store("store-holly", "xgboost-abc-1")
-        finally:
-            for p in patches:
-                p.stop()
-    return close
+def test_items_are_forecast_and_a_new_one_only_waits(nightly):
+    result = _run_items({
+        "Fries": pd.Series(30.0, index=DAYS),
+        "Slider": pd.Series(9.0, index=DAYS[-3:]),
+    })
+    assert (result["ok"], result["items_forecast"], result["items_too_new"]) == (True, 1, 1)
+    assert result["rows_written"] == 7
+    assert nightly.closed["error"] is None
 
 
-def test_a_promoted_busy_hours_run_records_the_decision_too():
-    error = _run_busy_hours("promoted", PROMOTED_REASON, 1.0).call_args.kwargs["error"]
-
-    assert "seasonal-naive" in error
-
-
-def test_busy_hours_keeps_the_harri_warning_alongside_the_decision():
-    """The low-coverage warning and the gate decision share one field, so
-    adding the second must not drop the first."""
-    error = _run_busy_hours("promoted", PROMOTED_REASON, 0.4).call_args.kwargs["error"]
-
-    assert "low_harri_coverage:0.40" in error
-    assert "seasonal-naive" in error
+def test_every_item_too_new_reads_as_insufficient_history(nightly):
+    result = _run_items({"Fries": pd.Series(9.0, index=DAYS[-3:])})
+    assert (result["reason"], result["failed_count"]) == ("insufficient_history", 2)
+    # Gate 1 matches this text to say "not enough history yet".
+    assert nightly.closed["error"].startswith("insufficient_history")
 
 
-# `select_with_gate` does not always mention the baseline by name. Two of its
-# reasons contain neither token Gate 2 greps for:
-#
-#   enriched_skipped -> "enriched model returned None (insufficient signal
-#                        coverage or history)"
-#   promoted/kept    -> "fallback (WAPE undefined for holdout); legacy gate ..."
-#
-# The first fires whenever external-signal coverage drops below 0.6, so a
-# degraded weather feed was enough to make a healthy run look like one that
-# never evaluated the gate.
-UNTAGGED_REASONS = [
-    "enriched model returned None (insufficient signal coverage or history)",
-    "fallback (WAPE undefined for holdout); legacy gate kept baseline",
-]
+def test_items_that_raise_are_a_failure_not_a_wait(nightly):
+    with patch.object(rn.recent_pattern, "forecast_item", side_effect=RuntimeError("boom")):
+        assert _run_items({})["reason"] == "all_items_failed"
 
 
-@pytest.mark.parametrize("reason", UNTAGGED_REASONS)
-def test_a_decision_whose_reason_never_says_naive_is_still_findable(reason):
-    gate = "enriched_skipped" if "returned None" in reason else "promoted"
-    error = _run_revenue(gate, reason).call_args.kwargs["error"].lower()
+def test_one_night_reads_each_store_once(nightly):
+    with patch.object(rn, "load_daily_revenue", return_value=HISTORY) as load, \
+         patch.object(rn, "load_account_store_ids", return_value=("a", "b")), \
+         patch.object(rn, "load_hourly_orders", return_value=_hourly()):
+        for store in ("a", "b"):
+            assert rn.run_revenue_for_store(store, VERSION)["ok"]
+            assert rn.run_busy_hours_for_store(store, VERSION)["ok"]
+    assert load.call_count == 2
 
-    # Gate 2's SQL is `errorMessage ILIKE '%seasonal-naive%' OR '%vs naive%'`.
-    assert "seasonal-naive" in error or "vs naive" in error
-    # And the reason itself is not lost to the tag.
-    assert reason.lower() in error
+
+def test_a_store_borrows_only_from_its_own_account():
+    from ml.features import revenue
+
+    with patch.object(revenue, "connect") as connect:
+        cur = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cur.fetchall.return_value = [("a",), ("b",)]
+        assert revenue.load_account_store_ids("a") == ("a", "b")
+        sql, params = cur.execute.call_args.args
+    assert 'me."accountId" = s."accountId"' in sql
+    assert params == ("a",)
 
 
-@pytest.mark.parametrize("reason", UNTAGGED_REASONS)
-def test_busy_hours_tags_those_reasons_too(reason):
-    gate = "enriched_skipped" if "returned None" in reason else "promoted"
-    error = _run_busy_hours(gate, reason, 1.0).call_args.kwargs["error"].lower()
+def test_only_closures_ahead_are_read():
+    from ml.features import closed_days
 
-    assert "seasonal-naive" in error or "vs naive" in error
+    with patch.object(closed_days, "connect") as connect:
+        cur = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cur.fetchall.return_value = [(dt.date(2026, 12, 25),)]
+        assert closed_days.load_closed_days("a", TODAY) == {dt.date(2026, 12, 25)}
+        sql, params = cur.execute.call_args.args
+    assert '"businessDate" >= %s' in sql
+    assert params == ("a", TODAY)

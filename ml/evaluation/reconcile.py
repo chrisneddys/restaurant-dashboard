@@ -14,7 +14,7 @@ all 20 most recent days understated, up to -$4,974 on 2026-08-17, and
 every accuracy metric downstream was measured against that.
 
 Do NOT filter on `"reconciledAt" IS NULL`:
-the MinTrace hierarchical writer (ml/reconciliation/reconcile.py) stamps
+the MinTrace writer (removed 2026-12-24) stamped
 `reconciledAt` on every horizon row nightly as the dashboard's
 reconciledRevenue freshness marker, which would starve these rows of
 actuals forever.

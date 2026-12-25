@@ -18,7 +18,8 @@ ml/
 │   ├── interval.py     actual vs that day's own P10/P90 (preferred)
 │   └── zscore.py       pooled 28-day z (fallback, no forecast yet)
 ├── models/
-│   └── revenue.py      XGBoost trainer + 14-day forecaster
+│   ├── recent_pattern.py  the forecast served for sales, hours and items
+│   └── revenue.py      XGBoost sales model, served only where it is closer
 ├── run_nightly.py      orchestrator (one MlTrainingRun per (target, store))
 ├── requirements.txt    pinned deps for reproducible CI runs
 └── README.md
@@ -38,10 +39,36 @@ The script prints one JSON-ish dict per store. It writes:
 
 - `MlTrainingRun` rows with mape / mae / sampleSize per (target, store)
 - `ForecastDailyRevenue` rows for the next 14 days (one row per day per store)
+- `ForecastHourlyOrders` rows for the next 14 days (24 per day per store)
+- `ForecastMenuItem` rows for the next 7 days (top 30 items per store)
+
+## How a forecast is made
+
+`ml/models/recent_pattern.py`: the store's usual day lately, times how that
+weekday usually runs, times what past holidays did. Orders per hour split that
+day by when orders come in. A store needs 28 ordinary open days in the last six
+weeks, an item 14; until then the run closes as `insufficient_history` and the night does not fail.
+
+- A new store leans on the week of its account's longest-running store, and
+  every store uses holidays measured at all of the account's stores.
+- A day marked closed on Store checks (`CheckClosure`) is predicted at zero.
+  Only days ahead are read; a mark made today shows after the next nightly.
+  Short days (closing at 6 pm) are not known to it.
+- Ranges come from replaying the method on the last 28 days, by how far ahead.
+- Every night the XGBoost sales model is scored against it on the last eight
+  weeks, at stores with 240 days of sales, and is served only where its miss
+  is at least 5% smaller. The result is in `MlTrainingRun.errorMessage`.
+
+Until 2026-12-24 hours and items had XGBoost models of their own and a MinTrace
+pass rewrote every figure to add up. All three lost to this on the same days
+(figures in the module docstring), so they are gone. `reconciledRevenue` and
+`reconciledQty` are no longer written, and the dashboard falls back to
+`predictedRevenue` and `predictedQty`.
 
 ## CI
 
-`.github/workflows/ml-nightly.yml` runs on cron `0 6 * * *` UTC (02:00 ET).
+`.github/workflows/ml-nightly.yml` runs at 11:00 UTC (3 AM Pacific), dispatched by
+`sync-ticker.yml`.
 Sets `DATABASE_URL` from the `DATABASE_URL` repo secret. Logs go to the
 workflow artifact `ml-nightly-log-<run_id>` for 14 days.
 
@@ -77,7 +104,7 @@ the loaders to simulate a cutoff.
 
 ## Prediction intervals
 
-`p10`/`p90` come from conformalized quantile regression (`ml/evaluation/cqr.py`)
+This section is about the XGBoost sales model. `p10`/`p90` come from conformalized quantile regression (`ml/evaluation/cqr.py`)
 — the conditional 10th and 90th quantiles fit directly, then conformalised, so
 the band varies by day and may be asymmetric. Set
 `ml.run_nightly.REVENUE_INTERVAL_METHOD = "conformal"` to revert to the
@@ -149,28 +176,6 @@ only manual flip is `pre_open → warming_up`, done by ops when the store
 physically opens. See `docs/superpowers/specs/2026-05-17-ml-phase1-weeks5-12-design.md`
 §1 for the full design and `docs/superpowers/plans/2026-05-17-ml-phase1-w5-onboarding.md`
 for the implementation log.
-
-## Hierarchical reconciliation (W6-8)
-
-The nightly pipeline writes reconciled point estimates back to the existing
-forecast tables (`reconciledRevenue` / `reconciledP10` / `reconciledP90` /
-`reconciledQty`) using Nixtla `MinTrace(method='mint_shrink')` — falls back
-to `ols` automatically when historical actuals are too sparse for the
-shrinkage covariance estimator. The dashboard reads reconciled values by
-default; flip `ML_USE_RECONCILED=false` in Vercel to revert to unreconciled
-reads (reconciliation continues to write columns; only the read path
-changes — full rollback in seconds, no redeploy).
-
-Health is tracked in `MlReconciliationDaily` (one row per store-day, pre/post
-discrepancy percentiles). The gate
-`python -m ml.evaluation.reconciliation_gate_check` exits 0 if
-`postPctDiscrepancyMedian ≤ 15%` for the trailing 7 days.
-
-When GLN/VNYS reach `ready` (post-W5), the multi-store hierarchy
-(`ml/reconciliation/hierarchy.py::build_multi_store_hierarchy`) replaces the
-single-store builder in `run_hierarchical_reconciliation_for_store`. The
-chain-sum invariant is pinned at
-`ml/tests/test_hierarchy.py::test_multi_store_minTrace_preserves_chain_sum`.
 
 ## Growth opportunities + quality panel (W9-12)
 

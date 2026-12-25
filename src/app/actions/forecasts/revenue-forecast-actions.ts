@@ -102,7 +102,7 @@ export async function getRevenueForecast(input: {
   // Forecast rows and the latest training run are independent — fetch in parallel.
   const fromDay = startOfDay(asOf)
   const toDay = startOfDay(horizonEnd)
-  const [rows, lastRun, storeRow] = await Promise.all([
+  const [rows, missByStore, storeRow] = await Promise.all([
     // Shared with every other store set and window asked for in this render
     // (Week ahead reads all stores and then each store; Decisions' labor and
     // food-cost forecasts read the same rows for their own weeks): one read,
@@ -113,7 +113,7 @@ export async function getRevenueForecast(input: {
       storeIds,
       range: daysFromTo(fromDay, toDay),
     }),
-    latestRevenueTrainingRun(),
+    recentMissByStore(user.accountId),
     storeOpenedAtPromise,
   ])
 
@@ -202,15 +202,16 @@ export async function getRevenueForecast(input: {
         )
       : null
 
-  // MAPE is account-wide (single mlTrainingRun row, no per-store split). Show
-  // it for both single-store and aggregate views.
+  // Each store's forecast has its own track record; a view of several stores
+  // shows their average.
+  const misses = storeIds.flatMap((id) => missByStore.get(id) ?? [])
   return {
     ok: true,
     data: {
       storeId: storeIdOut,
       storeName,
       generatedAt,
-      recentMape: lastRun?.mape ?? null,
+      recentMape: misses.length ? misses.reduce((a, b) => a + b, 0) / misses.length : null,
       days,
       forecastStoreIds: [...new Set(latestPerStoreDate.map((r) => r.storeId))],
       openedAt: storeRow?.openedAt ?? null,
@@ -218,14 +219,32 @@ export async function getRevenueForecast(input: {
   }
 }
 
+/** A store whose last good run is older than this has no recent track record. */
+const RECENT_RUN_DAYS = 14
+
 /**
- * The newest successful revenue training run, read once per render: Week
- * ahead asks for a forecast per store and each asked for this same row.
+ * How far off each of the account's stores ran lately, from its newest
+ * successful revenue run. Read once per render: Week ahead asks for a forecast
+ * per store and each needs one of these.
  */
-const latestRevenueTrainingRun = cache(() =>
-  prisma.mlTrainingRun.findFirst({
-    where: { target: "REVENUE", status: "SUCCEEDED", mape: { not: null } },
+const recentMissByStore = cache(async (accountId: string) => {
+  const stores = await getAccountStoreRows(accountId)
+  const since = new Date()
+  since.setDate(since.getDate() - RECENT_RUN_DAYS)
+  const runs = await prisma.mlTrainingRun.findMany({
+    where: {
+      target: "REVENUE",
+      status: "SUCCEEDED",
+      mape: { not: null },
+      scope: { in: stores.map((s) => s.id) },
+      startedAt: { gte: since },
+    },
     orderBy: { startedAt: "desc" },
-    select: { mape: true },
-  }),
-)
+    select: { scope: true, mape: true },
+  })
+  const newest = new Map<string, number>()
+  for (const run of runs) {
+    if (run.scope && run.mape != null && !newest.has(run.scope)) newest.set(run.scope, run.mape)
+  }
+  return newest
+})

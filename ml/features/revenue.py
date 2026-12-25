@@ -207,6 +207,24 @@ def list_active_store_ids() -> list[str]:
             return [row[0] for row in cur.fetchall()]
 
 
+def load_account_store_ids(store_id: str) -> tuple[str, ...]:
+    """The active stores of the account this store belongs to, itself included.
+
+    The account is the tenancy boundary: a store borrows its week and its
+    holidays from its owner's other stores, never from anyone else's.
+    """
+    sql = '''
+        SELECT s.id FROM "Store" s
+        JOIN "Store" me ON me."accountId" = s."accountId"
+        WHERE me.id = %s AND (s."isActive" = true OR s.id = me.id)
+        ORDER BY s.id
+    '''
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, (store_id,))
+            return tuple(row[0] for row in cur.fetchall())
+
+
 def list_stores_by_stage(*, stages: tuple[str, ...]) -> list[str]:
     """Active store IDs filtered by `Store.lifecycleStage`.
 

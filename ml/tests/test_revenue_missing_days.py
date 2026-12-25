@@ -107,3 +107,14 @@ def test_a_nan_target_never_reaches_the_fitting_set():
 
     for name, part in (("train", train_df), ("calib", calib_df), ("holdout", holdout_df)):
         assert not part["revenue"].isna().any(), f"NaN target survived into {name}"
+
+
+def test_training_survives_an_unobserved_day_in_the_last_months(monkeypatch):
+    """A holiday closure leaves a NaN; the final refit used to choke on it."""
+    from ml.models import revenue
+
+    dates = pd.date_range("2025-06-01", periods=300, freq="D")
+    values = 5000.0 + 300.0 * np.sin(np.arange(300))
+    values[270] = np.nan
+    history = pd.DataFrame({"date": dates, "revenue": values})
+    assert revenue.train("store-test", history=history) is not None
