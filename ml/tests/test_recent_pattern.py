@@ -34,6 +34,7 @@ def _store(history, *, prior=WEEK, effects=None, closed=()):
 HISTORY = _history("2026-07-06", 42)
 LAST = dt.date(2026, 8, 16)
 TODAY = dt.date(2026, 8, 17)
+REPORTED = frozenset(HISTORY["date"])
 
 
 def test_four_weeks_are_enough_and_fewer_are_not():
@@ -89,7 +90,7 @@ def test_a_closed_day_is_zero_everywhere():
     assert row.attribution["groups"][-1]["label"] == "Store closed"
 
     sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"]))
-    _, items = rp.forecast_item(store, sold, today=TODAY, horizon_days=7)
+    _, items = rp.forecast_item(store, sold, reported=REPORTED, today=TODAY, horizon_days=7)
     assert [r.predicted_qty == 0 for r in items] == [r.forecast_date == closed for r in items]
 
     _, hours = rp.forecast_hours(store, _hourly(HISTORY), today=TODAY, horizon_days=14)
@@ -167,24 +168,44 @@ def test_an_item_counts_open_days_it_did_not_sell_as_zero():
     store = _store(HISTORY)
     days = pd.DatetimeIndex(HISTORY["date"])
     every_other = pd.Series(10.0, index=days[::2])
-    accuracy, rows = rp.forecast_item(store, every_other, today=TODAY, horizon_days=7)
+    accuracy, rows = rp.forecast_item(store, every_other, reported=REPORTED, today=TODAY, horizon_days=7)
     assert accuracy is not None
     assert np.mean([r.predicted_qty for r in rows]) == pytest.approx(5.0, rel=0.25)
     assert all(0 <= r.p10 <= r.predicted_qty <= r.p90 for r in rows)
+
+
+def test_a_day_the_menu_did_not_sync_is_not_a_day_without_sales():
+    store = _store(HISTORY)
+    days = pd.DatetimeIndex(HISTORY["date"])
+    sold = pd.Series(20.0, index=days)
+    late = sold.iloc[:-1]
+    whole, partial = (
+        rp.forecast_item(store, s, reported=frozenset(s.index), today=TODAY, horizon_days=7)[1]
+        for s in (sold, late)
+    )
+    assert partial[0].predicted_qty == pytest.approx(whole[0].predicted_qty, rel=0.03)
+
+
+def test_an_item_that_stopped_selling_is_dropped():
+    store = _store(HISTORY)
+    sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"])[:14])
+    assert rp.forecast_item(
+        store, sold, reported=REPORTED, today=TODAY, horizon_days=7
+    ) == (None, [])
 
 
 def test_an_item_new_on_the_menu_waits_two_weeks():
     store = _store(HISTORY)
     days = pd.DatetimeIndex(HISTORY["date"])
     assert rp.forecast_item(
-        store, pd.Series(10.0, index=days[-13:]), today=TODAY, horizon_days=7
+        store, pd.Series(10.0, index=days[-13:]), reported=REPORTED, today=TODAY, horizon_days=7
     ) == (None, [])
     accuracy, rows = rp.forecast_item(
-        store, pd.Series(10.0, index=days[-14:]), today=TODAY, horizon_days=7
+        store, pd.Series(10.0, index=days[-14:]), reported=REPORTED, today=TODAY, horizon_days=7
     )
     assert accuracy is not None and len(rows) == 7
     assert rp.forecast_item(
-        store, pd.Series(dtype=float), today=TODAY, horizon_days=7
+        store, pd.Series(dtype=float), reported=REPORTED, today=TODAY, horizon_days=7
     ) == (None, [])
 
 

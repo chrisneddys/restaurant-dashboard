@@ -243,12 +243,29 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
                         AND ok.target = "MlTrainingRun".target
                         AND ok.status = 'SUCCEEDED'
                   )
+            ),
+            -- Nothing to grade yet: the pair's first forecast ever was made
+            -- after the graded day, or the store was shut that day.
+            ungraded AS (
+                SELECT scope AS "storeId", target
+                FROM "MlTrainingRun"
+                WHERE status = 'SUCCEEDED'
+                GROUP BY scope, target
+                HAVING MIN("startedAt")::date > %s
+                UNION
+                SELECT c."storeId", t.target
+                FROM "CheckClosure" c
+                CROSS JOIN (VALUES ('REVENUE'::"MlTarget"),
+                                   ('BUSY_HOURS'::"MlTarget"),
+                                   ('MENU_ITEM'::"MlTarget")) AS t(target)
+                WHERE c."businessDate" = %s
             )
             SELECT s.id AS "storeId", s.name, t.target,
                    COUNT(e.id) AS rows_today,
                    (tr."storeId" IS NOT NULL) AS is_trainable,
                    s."lifecycleStage"::text AS stage,
-                   (th."storeId" IS NOT NULL) AS is_thin
+                   (th."storeId" IS NOT NULL) AS is_thin,
+                   (ug."storeId" IS NOT NULL) AS is_ungraded
             FROM "Store" s
             CROSS JOIN (VALUES ('REVENUE'::"MlTarget"),
                                ('BUSY_HOURS'::"MlTarget"),
@@ -260,11 +277,16 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
               ON tr."storeId" = s.id AND tr.target = t.target
             LEFT JOIN thin th
               ON th."storeId" = s.id AND th.target = t.target
+            LEFT JOIN ungraded ug
+              ON ug."storeId" = s.id AND ug.target = t.target
             WHERE s."isActive" = true
-            GROUP BY 1, 2, 3, tr."storeId", s."lifecycleStage", th."storeId"
+            GROUP BY 1, 2, 3, tr."storeId", s."lifecycleStage", th."storeId", ug."storeId"
             ORDER BY 2, 3
             ''',
-            (train_cutoff, target_date, train_cutoff, target_date, window_end),
+            (
+                train_cutoff, target_date, train_cutoff, target_date,
+                window_end, window_end, window_end,
+            ),
         )
         rows = cur.fetchall()
 
@@ -275,7 +297,7 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
     missing = []
     untrained = []
     skipped = 0
-    for _, name, target, count, is_trainable, stage, is_thin in rows:
+    for _, name, target, count, is_trainable, stage, is_thin, is_ungraded in rows:
         if not is_trainable:
             if is_thin:
                 # The job ran and said there was not enough history to fit on.
@@ -307,6 +329,10 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
                     f"  {name:<24} {target:<11} not trained (stage `{stage}`)"
                 )
                 skipped += 1
+        elif count == 0 and is_ungraded:
+            lines.append(
+                f"  {name:<24} {target:<11} nothing to grade (new forecast, or shut that day)"
+            )
         else:
             lines.append(f"  {name:<24} {target:<11} {count} rows")
             if count == 0:

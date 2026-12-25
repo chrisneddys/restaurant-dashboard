@@ -366,25 +366,34 @@ def _count_range(predicted: float, width: float) -> tuple[float, float]:
 
 
 def forecast_item(
-    store: StorePattern, sold: pd.Series, *, today: dt.date, horizon_days: int
+    store: StorePattern,
+    sold: pd.Series,
+    *,
+    reported: Collection[pd.Timestamp],
+    today: dt.date,
+    horizon_days: int,
 ) -> tuple[Optional[Accuracy], list[ItemForecastRow]]:
     """One menu item. `sold` is quantity per day, only on days it sold.
 
     A day the store was open and the item did not sell is a real zero, from the
-    item's first day on the menu; a day the store was shut is not a day.
+    item's first day on the menu; a day the store was shut, or one missing from
+    `reported` (days with any item sales at all), is not a day.
     """
     last = pd.Timestamp(store.last_observed)
     if not sold.empty:
         sold = sold[(sold.index <= last) & (sold > 0)]
     if sold.empty:
         return None, []
-    days = store.ordinary.index[store.ordinary.index >= sold.index.min()]
+    days = store.ordinary.index[
+        (store.ordinary.index >= sold.index.min()) & store.ordinary.index.isin(list(reported))
+    ]
     quantity = sold.reindex(days).fillna(0.0)
     pattern = fit(quantity, last, store.pattern.weekday, MIN_ITEM_DAYS)
     accuracy = _score(
         quantity, store.pattern.weekday, MIN_ITEM_DAYS, counts=True, max_horizon=horizon_days
     )
-    if pattern is None or accuracy is None:
+    # No sales at all in the scored weeks leaves nothing to measure a miss by.
+    if pattern is None or accuracy is None or not np.isfinite(accuracy.wape):
         return None, []
     rows = []
     for day, h in target_days(store.last_observed, today, horizon_days):

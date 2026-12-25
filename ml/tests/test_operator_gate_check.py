@@ -6,12 +6,18 @@ only the small pure helpers that format/threshold the results.
 
 from __future__ import annotations
 
+from datetime import date
+from unittest.mock import MagicMock
+
+import pytest
+
 from ml.evaluation.operator_gate_check import (
     _COVERAGE_ACCEPT_HIGH,
     _COVERAGE_ACCEPT_LOW,
     _COVERAGE_TARGET_HIGH,
     _COVERAGE_TARGET_LOW,
     _WINDOW_DAYS,
+    gate1_eval_rows_today,
 )
 
 
@@ -43,6 +49,11 @@ def test_observation_window_is_seven_days():
 # The rule these tests pin: a store is only band-checked once the CURRENT model
 # generation has produced enough reconciled observations to support the check.
 # ---------------------------------------------------------------------------
+
+from datetime import date
+from unittest.mock import MagicMock
+
+import pytest
 
 from ml.evaluation.operator_gate_check import (  # noqa: E402
     _COVERAGE_MIN_SAMPLE,
@@ -136,7 +147,7 @@ def test_gate1_thin_exemption_requires_a_pair_that_never_trained():
 
     conn = MagicMock()
     cur = conn.cursor.return_value.__enter__.return_value
-    cur.fetchall.return_value = [("Hollywood", "Hollywood", "MENU_ITEM", 0, False, "ready", False)]
+    cur.fetchall.return_value = [("Hollywood", "Hollywood", "MENU_ITEM", 0, False, "ready", False, False)]
 
     ok, _ = gate1_eval_rows_today(conn, date(2026, 11, 17))
 
@@ -144,3 +155,17 @@ def test_gate1_thin_exemption_requires_a_pair_that_never_trained():
     assert "NOT EXISTS" in sql and "ok.status = 'SUCCEEDED'" in sql
     # Not thin (the query excluded it), so a ready store with no success fails.
     assert ok is False
+
+
+@pytest.mark.parametrize("ungraded, passed", [(True, True), (False, False)])
+def test_gate1_excuses_a_pair_with_nothing_to_grade(ungraded, passed):
+    """A first-ever forecast, or a store shut on the graded day, has no rows."""
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchall.return_value = [
+        ("gln", "Glendale", "REVENUE", 0, True, "ready", False, ungraded)
+    ]
+    ok, _ = gate1_eval_rows_today(conn, date(2026, 12, 26))
+    assert ok is passed
+    sql, params = cur.execute.call_args.args
+    assert sql.replace("%%", "").count("%s") == len(params)

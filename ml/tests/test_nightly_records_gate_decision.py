@@ -110,6 +110,15 @@ def test_a_winning_challenger_is_served_and_still_shut_on_closed_days(nightly):
     assert zero == [shut]
 
 
+def test_a_winner_that_cannot_be_served_falls_back_to_the_pattern(nightly):
+    with patch.object(rn, "_challenger_wins", return_value=(True, "xgboost closer")), \
+         patch.object(rn, "train_revenue", side_effect=RuntimeError("no weather")):
+        result = rn.run_revenue_for_store("store-a", VERSION)
+    assert result["ok"] and result["rows_written"] == 14
+    assert nightly.model == rn.PATTERN_MODEL_TYPE
+    assert "serving xgboost failed" in nightly.closed["error"]
+
+
 def test_a_broken_challenger_does_not_cost_the_store_its_forecast(nightly):
     with patch.object(rn, "_challenger_wins", side_effect=RuntimeError("boom")):
         result = rn.run_revenue_for_store("store-a", VERSION)

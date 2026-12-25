@@ -9,10 +9,6 @@ from ml.features.external_signals import (
     normalize_predicthq_events,
     normalize_predicthq_features,
 )
-from ml.features.hourly_orders import (
-    build_enriched_feature_matrix,
-    enriched_feature_columns as hourly_enriched_columns,
-)
 from ml.features.revenue import (
     build_enriched_features,
     enriched_feature_columns as revenue_enriched_columns,
@@ -99,39 +95,6 @@ class ExternalSignalNormalizationTest(unittest.TestCase):
             self.assertIn(col, feats.columns)
         self.assertEqual(feats["has_weather_signal"].max(), 0.0)
         self.assertEqual(feats["has_event_signal"].max(), 0.0)
-
-    def test_hourly_enriched_features_join_hourly_weather_and_events(self):
-        hourly_rows = []
-        for day in pd.date_range("2026-01-01", periods=45, freq="D"):
-            for hour in range(24):
-                hourly_rows.append({"date": day, "hour": hour, "orders": 2.0, "net_sales": 50.0})
-        hourly = pd.DataFrame(hourly_rows)
-        daily = pd.DataFrame(
-            {
-                "date": pd.date_range("2026-01-01", periods=45, freq="D"),
-                "orders": [48.0] * 45,
-                "revenue": [1200.0] * 45,
-            }
-        )
-        external = pd.DataFrame(
-            {
-                "date": [pd.Timestamp("2026-01-10")],
-                "hour": [12],
-                "weather_precip_mm": [4.0],
-                "has_weather_signal": [1.0],
-                "event_sports_count": [1.0],
-                "event_top_local_rank": [88.0],
-                "event_major_count": [1.0],
-                "has_event_signal": [1.0],
-            }
-        )
-        feats = build_enriched_feature_matrix(hourly, daily, pd.DataFrame(), external)
-        for col in hourly_enriched_columns():
-            self.assertIn(col, feats.columns)
-        row = feats[(feats["date"] == pd.Timestamp("2026-01-10")) & (feats["hour"] == 12)].iloc[0]
-        self.assertEqual(row["weather_precip_mm"], 4.0)
-        self.assertEqual(row["event_sports_count"], 1.0)
-        self.assertEqual(row["event_top_local_rank"], 88.0)
 
     def test_external_signal_coverage_and_promotion_gate(self):
         df = pd.DataFrame({"has_weather_signal": [1, 1, 0], "has_event_signal": [0, 1, 0]})

@@ -335,7 +335,11 @@ def run_revenue_for_store(store_id: str, model_version: str) -> dict:
             # The contest is a bonus. Losing it must not cost the store its forecast.
             challenger, contest = False, f"xgboost failed: {type(exc).__name__}: {exc}"
         if challenger:
-            return _serve_xgboost_revenue(store_id, run_id, model_version, store, contest)
+            try:
+                return _serve_xgboost_revenue(store_id, run_id, model_version, store, contest)
+            except Exception as exc:  # pylint: disable=broad-except
+                contest = f"{contest}; serving xgboost failed: {type(exc).__name__}: {exc}"
+                _set_run_model(run_id, pattern_version, PATTERN_MODEL_TYPE)
 
         written = _write_revenue_forecasts(
             store_id, pattern_version, store.revenue_rows(_store_today(), REVENUE_HORIZON_DAYS)
@@ -480,6 +484,8 @@ def run_menu_items_for_store(store_id: str, model_version: str) -> dict:
     except Exception as exc:  # pylint: disable=broad-except
         return fail(str(exc), f"{type(exc).__name__}: {exc}")
 
+    # A day none of the best sellers sold is a menu sync that has not landed.
+    reported = frozenset().union(*(quantity.index for quantity in sold.values()))
     written = 0
     scored: list[tuple[float, recent_pattern.Accuracy]] = []
     short_history_items: list[str] = []
@@ -488,7 +494,11 @@ def run_menu_items_for_store(store_id: str, model_version: str) -> dict:
         try:
             quantity = sold.get(item_name, pd.Series(dtype=float))
             accuracy, rows = recent_pattern.forecast_item(
-                store, quantity, today=_store_today(), horizon_days=MENU_ITEM_HORIZON_DAYS
+                store,
+                quantity,
+                reported=reported,
+                today=_store_today(),
+                horizon_days=MENU_ITEM_HORIZON_DAYS,
             )
             if accuracy is None:
                 short_history_items.append(item_name)

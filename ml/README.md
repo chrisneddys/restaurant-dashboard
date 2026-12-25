@@ -46,8 +46,8 @@ The script prints one JSON-ish dict per store. It writes:
 
 `ml/models/recent_pattern.py`: the store's usual day lately, times how that
 weekday usually runs, times what past holidays did. Orders per hour split that
-day by when orders come in. A store needs 28 open days, an item 14; until then
-the run closes as `insufficient_history` and the night does not fail.
+day by when orders come in. A store needs 28 ordinary open days in the last six
+weeks, an item 14; until then the run closes as `insufficient_history` and the night does not fail.
 
 - A new store leans on the week of its account's longest-running store, and
   every store uses holidays measured at all of the account's stores.
