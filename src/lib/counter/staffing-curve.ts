@@ -10,6 +10,8 @@ import { toQueryBounds } from "@/lib/counter/date-range"
 import { hourWords } from "@/lib/counter/elapsed-compare"
 import { serviceDayOrder } from "@/lib/counter/service-profile"
 import { newestGenerationPerHour } from "@/lib/counter/forecast-generation"
+import { updateHourRows } from "@/lib/counter/today-forecast"
+import { readTodaySoFar } from "@/lib/counter/adapters/today-forecast-read"
 
 /**
  * How many people the published schedule puts on the floor each hour,
@@ -341,7 +343,7 @@ interface ForecastRow {
 const GAP_DAYS_AHEAD = 28
 
 /** The saved results' shape; bump with any change to what they hold. */
-const SAVED_SHAPE = 2
+const SAVED_SHAPE = 3
 
 interface ShiftRow {
   date: Date
@@ -359,8 +361,11 @@ interface SharedRows {
  * The newest generation of every forecast hour of these stores, on `day`
  * (`"on"`) or from `day` on (`"from"`); see "The forecast read" above. Joined
  * to `Store` on the account as well as filtered to the account's stores.
+ *
+ * Today's hours come back moved by the orders so far (`today-forecast.ts`).
+ * Their saved results follow: the hourly Otter sync bumps today's counter.
  */
-function readNewestForecasts(
+async function readNewestForecasts(
   accountId: string,
   storeIds: string[],
   day: string,
@@ -370,7 +375,9 @@ function readNewestForecasts(
     span === "on"
       ? Prisma.sql`f."forecastDate" = ${day}::date`
       : Prisma.sql`f."forecastDate" >= ${day}::date`
-  return prisma.$queryRaw<ForecastRow[]>(Prisma.sql`
+  const today = todayInLA()
+  const hasToday = span === "on" ? day === today : day <= today
+  const stored = prisma.$queryRaw<ForecastRow[]>(Prisma.sql`
     SELECT DISTINCT ON (f."storeId", f."forecastDate", f."hourBucket")
       f."storeId", f."forecastDate", f."hourBucket", f."predictedOrders", f."generatedAt"
     FROM "ForecastHourlyOrders" f
@@ -380,6 +387,9 @@ function readNewestForecasts(
       AND ${dayFilter}
     ORDER BY f."storeId", f."forecastDate", f."hourBucket", f."generatedAt" DESC
   `)
+  if (!hasToday) return stored
+  const [rows, soFar] = await Promise.all([stored, readTodaySoFar(accountId)])
+  return updateHourRows(rows, soFar)
 }
 
 interface RequestReads {

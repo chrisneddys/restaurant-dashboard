@@ -14,7 +14,7 @@ import { startOfDayLocal as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 // p10/p90 spread on each input.
 
 import { readForecastRows } from "@/lib/inventory/forecast-depletion"
-import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
+import { daysFromTo, readNightlyRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { loadItemMappings } from "@/lib/inventory/store-inventory-context"
 import { computeRecipeCost } from "@/lib/recipe-cost"
 import { batchRecipeCosts } from "@/lib/recipe-cost-batch"
@@ -92,7 +92,10 @@ export async function getFoodCostForecast(input: {
     // The same whole-day forecast rows the revenue and labor forecasts read
     // for their own windows (Decisions asks for all three): one read, cut
     // back to this week. See @/lib/counter/adapters/decisions-forecast-reads.
-    readRevenueForecastDays({
+    // The nightly's own figure for today, not the one moved by the orders so
+    // far: the items below are the nightly's too, and a percentage needs both
+    // from the same forecast.
+    readNightlyRevenueForecastDays({
       accountId: user.accountId,
       storeIds,
       range: daysFromTo(dayStart, dayEnd),

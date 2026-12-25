@@ -1,6 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
+import { businessDay } from "@/lib/counter/business-date"
+import { updateRevenueRow, type MorningFigure } from "@/lib/counter/today-forecast"
+import { readTodaySoFar } from "@/lib/counter/adapters/today-forecast-read"
 import { batchedDayRows, dayStart, utcDay, type DayRange } from "@/lib/counter/day-batch"
 
 /**
@@ -84,7 +87,10 @@ const REVENUE_DAY_SELECT = {
   reconciliationMethod: true,
 } satisfies Prisma.ForecastDailyRevenueSelect
 
-export type RevenueDayRow = Prisma.ForecastDailyRevenueGetPayload<{ select: typeof REVENUE_DAY_SELECT }>
+type StoredRevenueDay = Prisma.ForecastDailyRevenueGetPayload<{ select: typeof REVENUE_DAY_SELECT }>
+
+/** A stored row. `updated` is there on today's once the orders so far have moved it. */
+export type RevenueDayRow = StoredRevenueDay & { updated?: MorningFigure }
 
 /**
  * The stores' whole-day revenue forecast rows (`hourBucket` 0) on `range`,
@@ -94,16 +100,20 @@ export type RevenueDayRow = Prisma.ForecastDailyRevenueGetPayload<{ select: type
  * `decisions.ts`). That strip's span (this week, or last week for the plan)
  * overlaps the fortnight ahead the revenue forecast reads, so the two are one
  * read of the joined span instead of one each.
+ *
+ * As the nightly wrote them. Only a figure set against another of the
+ * nightly's own (food cost against the items forecast) wants these; anything
+ * that shows today's sales wants `readRevenueForecastDays`.
  */
-export function readRevenueForecastDays(input: {
+export function readNightlyRevenueForecastDays(input: {
   accountId: string
   storeIds: string[]
   range: DayRange
-}): Promise<RevenueDayRow[]> {
+}): Promise<StoredRevenueDay[]> {
   return storesAndDays({
     name: "forecast-revenue-days",
     ...input,
-    dayOf: (r: RevenueDayRow) => utcDay(r.forecastDate),
+    dayOf: (r: StoredRevenueDay) => utcDay(r.forecastDate),
     load: (ids, r) =>
       prisma.forecastDailyRevenue.findMany({
         where: {
@@ -115,6 +125,22 @@ export function readRevenueForecastDays(input: {
         select: REVENUE_DAY_SELECT,
       }),
   })
+}
+
+/**
+ * `readNightlyRevenueForecastDays` with today's rows moved by the orders so
+ * far (`today-forecast.ts`), so every caller shows the same figure for today.
+ */
+export async function readRevenueForecastDays(input: {
+  accountId: string
+  storeIds: string[]
+  range: DayRange
+}): Promise<RevenueDayRow[]> {
+  const today = businessDay(new Date())
+  const stored = readNightlyRevenueForecastDays(input)
+  if (today < input.range.first || today > input.range.last) return stored
+  const [rows, soFar] = await Promise.all([stored, readTodaySoFar(input.accountId)])
+  return rows.map((r) => updateRevenueRow(r, soFar))
 }
 
 const WEATHER_HOUR_SELECT = {

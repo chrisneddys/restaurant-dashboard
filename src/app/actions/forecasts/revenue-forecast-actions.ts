@@ -19,6 +19,7 @@ import {
 } from "@/lib/dashboard/model-call"
 import { getCachedSession, resolveStoreContext } from "./_shared"
 import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
+import { withOrdersSoFar, type MorningFigure } from "@/lib/counter/today-forecast"
 
 export interface RevenueForecastDay {
   date: Date
@@ -36,6 +37,8 @@ export interface RevenueForecastDay {
    *  on rows written before 2026-08-19, whenever the booster declined, and
    *  whenever the stored payload does not parse. */
   attribution: Attribution | null
+  /** Set on today once the orders so far have moved the figure; see `today-forecast.ts`. */
+  updated?: MorningFigure
 }
 
 export interface RevenueForecastData {
@@ -139,6 +142,10 @@ export async function getRevenueForecast(input: {
       generatedAt: Date
       forecastSource: "native" | "transfer"
       attributions: Attribution[]
+      /** The day as the nightly had it, all stores. */
+      morning: number
+      shut: number
+      updatedAt: string | null
     }
   >()
   for (const r of latestPerStoreDate) {
@@ -165,11 +172,17 @@ export async function getRevenueForecast(input: {
         generatedAt: r.generatedAt,
         forecastSource: r.forecastSource,
         attributions: attribution ? [attribution] : [],
+        morning: r.updated?.morning ?? pr,
+        shut: r.updated?.shut ?? 0,
+        updatedAt: r.updated?.at ?? null,
       })
     } else {
       cur.predictedRevenue += pr
       cur.p10 += p10
       cur.p90 += p90
+      cur.morning += r.updated?.morning ?? pr
+      cur.shut += r.updated?.shut ?? 0
+      cur.updatedAt ??= r.updated?.at ?? null
       if (r.generatedAt > cur.generatedAt) {
         cur.generatedAt = r.generatedAt
         cur.modelVersion = r.modelVersion
@@ -183,7 +196,8 @@ export async function getRevenueForecast(input: {
 
   const days: RevenueForecastDay[] = Array.from(aggByDate.values())
     .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((r) => ({
+    .map((r) => ({ r, updated: r.updatedAt === null ? undefined : { at: r.updatedAt, morning: r.morning, shut: r.shut } }))
+    .map(({ r, updated }) => ({
       date: r.date,
       predictedRevenue: r.predictedRevenue,
       p10: r.p10,
@@ -191,7 +205,8 @@ export async function getRevenueForecast(input: {
       modelVersion: r.modelVersion,
       generatedAt: r.generatedAt,
       forecastSource: r.forecastSource,
-      attribution: mergeAttributions(r.attributions),
+      attribution: withOrdersSoFar(mergeAttributions(r.attributions), r.predictedRevenue, updated),
+      ...(updated ? { updated } : {}),
     }))
 
   const generatedAt =

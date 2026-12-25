@@ -1,4 +1,5 @@
-import { hourWord } from "@/lib/counter/when"
+import { clock, hourWord } from "@/lib/counter/when"
+import type { MorningFigure } from "@/lib/counter/today-forecast"
 import { count, money, moneyCompact } from "@/lib/counter/format"
 import { parseDayKey, weekDayKeys, weekLabel } from "@/lib/counter/week-window"
 
@@ -40,6 +41,8 @@ export interface PlanSalesDayInput {
    * not, so `attribution` was withheld rather than shown as a partial story.
    */
   partialWhy?: boolean
+  /** Today only, once the orders so far have moved the forecast. */
+  updated?: MorningFigure
 }
 
 export type PlanLaborStatus = "short" | "level" | "heavy" | "unscheduled" | "unknown"
@@ -277,7 +280,18 @@ export function weatherWords(phrase: string | null, highC: number | null): strin
 }
 
 /** "Likely between $7,800 and $10,300" */
-export const likelyRangeWords = (low: number, high: number) => `Likely between ${money(low)} and ${money(high)}`
+export const likelyRangeWords = (low: number, high: number) =>
+  money(low) === money(high) ? `Likely ${money(low)}` : `Likely between ${money(low)} and ${money(high)}`
+
+/** "Updated at 3:59 pm from the orders so far. This morning it was $4,100." */
+export const updatedWords = (u: MorningFigure, oneStore: boolean) =>
+  `Updated at ${clock(new Date(u.at))} from the orders so far. This morning it was ${money(u.morning)}.${
+    u.shut === 0
+      ? ""
+      : oneStore
+        ? " Orders have stopped, so it is counted as closed for the day."
+        : ` Orders have stopped at ${u.shut === 1 ? "one store" : `${u.shut} stores`}, counted as closed for the day.`
+  }`
 
 /** "Forecast in its likely range on 24 of the last 30 days" */
 export const accuracyWords = (inside: number, sample: number) =>
@@ -573,6 +587,10 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
         }
       } else {
         whyNote = "The forecast has not written its reasons for this day yet."
+      }
+      if (k === input.asOf && s?.updated) {
+        const moved = updatedWords(s.updated, input.storeId !== null)
+        whyNote = why ? moved : `${moved} ${whyNote}`
       }
       const range =
         !sold && s?.forecast != null && s.p10 !== null && s.p90 !== null

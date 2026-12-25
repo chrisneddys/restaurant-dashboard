@@ -15,9 +15,10 @@ import {
  * /dashboard/decisions is server-rendered, so a naive implementation would buy
  * a completion on every page load — including every refresh after committing a
  * decision. `DecisionVerdict` keys the sentence on (scope, date) alongside the
- * hash of the facts it was written from, which bounds narration to one call per
- * scope per day, and re-costs only when a figure the page actually displays has
- * moved.
+ * hash of the facts it was written from, so it re-costs only when a figure the
+ * page actually displays has moved: once a day, and again after an hourly sync
+ * that moved today's forecast, so the sentence never quotes this morning's
+ * figure beside the updated one.
  *
  * Every failure path here degrades to the deterministic sentence rather than
  * propagating. A cache that cannot be read is a cost problem, never a reason
@@ -84,7 +85,7 @@ export async function getVerdictLine(input: {
    * day (and every load after a figure moved) waited on the model. Now the page
    * gets the deterministic sentence at once and the completion is bought after
    * the response is sent (`after`), stored under the same key, and shown on the
-   * next load. One call per scope per day, as before.
+   * next load.
    */
   after(async () => {
     try {

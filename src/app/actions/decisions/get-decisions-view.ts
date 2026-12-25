@@ -61,6 +61,8 @@ import {
   type DecisionOutcome,
   type FrozenDay,
 } from "@/lib/decisions/decision-outcome"
+import { updateHourRows, withOrdersSoFar, type MorningFigure } from "@/lib/counter/today-forecast"
+import { readTodaySoFar } from "@/lib/counter/adapters/today-forecast-read"
 import { bucketShiftHours } from "@/lib/harri-schedule"
 import {
   stripJargon,
@@ -110,6 +112,8 @@ export interface DecisionDay {
    * Null until the nightly has written a waterfall for the day.
    */
   attribution: Attribution | null
+  /** Today only, once the orders so far have moved the forecast. */
+  updated?: MorningFigure
   hasAnomaly: boolean
   anomalyHint: string | null
   weatherTone: "clear" | "rain" | "heat" | "cold" | "heavy_rain" | null
@@ -314,13 +318,14 @@ export async function getDecisionsView(input: {
     weatherRows,
     eventRows,
     shiftRows,
-    hourlyForecastRows,
+    storedHourlyRows,
     ordersHistoryRows,
     splhHistoryRows,
     attributionRows,
     decisionRows,
     actualsRows,
     evaluationRows,
+    soFar,
   ] = await Promise.all([
     // The business day, not the server clock's: on a UTC server the evening
     // in Los Angeles is already tomorrow, and today's forecast fell out of
@@ -492,7 +497,10 @@ export async function getDecisionsView(input: {
         sampleSize: true,
       },
     }).catch(() => []),
+    readTodaySoFar(accountId),
   ])
+  // Today as it is going, not as it looked at 3 AM.
+  const hourlyForecastRows = updateHourRows(storedHourlyRows, soFar)
 
   const revenueData = revenueResult && revenueResult.ok ? revenueResult.data : null
   const laborData =
@@ -633,7 +641,11 @@ export async function getDecisionsView(input: {
       }),
       ordersPerLaborHour,
     )
-    const attribution = mergeAttributions(attributionByDate.get(key) ?? [])
+    const attribution = withOrdersSoFar(
+      mergeAttributions(attributionByDate.get(key) ?? []),
+      d.predictedRevenue,
+      d.updated,
+    )
     const labor = computeLaborLane({
       forecastRevenue: d.predictedRevenue,
       scheduledHours: shifts.hours,
@@ -655,6 +667,7 @@ export async function getDecisionsView(input: {
       labor,
       hourly,
       attribution,
+      ...(d.updated ? { updated: d.updated } : {}),
       hasAnomaly: !!anom,
       anomalyHint: anom,
       weatherTone: weather.tone,

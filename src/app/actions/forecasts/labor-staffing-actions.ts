@@ -21,6 +21,8 @@ import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { updateHourRows } from "@/lib/counter/today-forecast"
+import { readTodaySoFar } from "@/lib/counter/adapters/today-forecast-read"
 import { daysFromTo, readRevenueForecastDays, readWeatherDays } from "@/lib/counter/adapters/decisions-forecast-reads"
 import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 import { getCachedSession, resolveStoreContext } from "./_shared"
@@ -138,13 +140,14 @@ export async function getLaborStaffingForecast(input: {
   horizonEnd.setUTCDate(horizonEnd.getUTCDate() + horizonDays)
 
   const [
-    hourlyForecastRows,
+    storedHourlyRows,
     revenueRows,
     hourlyRows,
     dailyRows,
     harriLaborRows,
     weatherRows,
     eventRows,
+    soFar,
   ] = await Promise.all([
     prisma.forecastHourlyOrders.findMany({
       where: {
@@ -205,7 +208,10 @@ export async function getLaborStaffingForecast(input: {
       range: daysFromTo(today, horizonEnd),
     }),
     loadEventSignalRows(storeIds, today, horizonEnd),
+    readTodaySoFar(user.accountId),
   ])
+  // Today as it is going, not as it looked at 3 AM.
+  const hourlyForecastRows = updateHourRows(storedHourlyRows, soFar)
 
   if (hourlyForecastRows.length === 0 && (hourlyRows.length === 0 || dailyRows.length === 0)) {
     return { ok: false, error: "insufficient_history" }
