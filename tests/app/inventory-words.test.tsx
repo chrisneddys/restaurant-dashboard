@@ -75,6 +75,7 @@ vi.mock("@/lib/auth-scope", () => ({
 }))
 /** What a store's screen opens lazily, from fixtures. The real actions' refusals are read further down. */
 const plain = vi.hoisted(() => ({ order: "mixed" as "mixed" | "empty" }))
+vi.mock("@/lib/counter/actions/sent-orders", () => ({ markOrderSent: vi.fn(), undoOrderSent: vi.fn() }))
 vi.mock("@/lib/counter/actions/inventory-plain", async () => {
   const px = await import("./fixtures/inventory-plain")
   const hx = await import("./fixtures/inventory-home")
@@ -84,7 +85,10 @@ vi.mock("@/lib/counter/actions/inventory-plain", async () => {
     openSheet: async () => ({ ok: true, data: px.sheet() }),
     openOrder: async () => {
       const board = hx.orderBoard(plain.order === "empty" ? "nothing" : "mixed")
-      return { ok: true, data: { board: { ...board, stores: board.stores.filter((st) => st.id === "s_hw") }, overIds: ["i_fries"], overNames: ["Fries"], supplies: px.crewSupplies() } }
+      return { ok: true, data: { board: { ...board, stores: board.stores.filter((st) => st.id === "s_hw") }, offIds: ["i_fries"], overNames: ["Fries"], sent: [
+        { id: "o1", storeId: "s_hw", vendor: "Sysco", state: "billed", sent: "Mon, Nov 30", items: [{ id: "i_cups", name: "20 oz cups" }], bills: [{ id: "inv1", day: "Wed, Dec 2" }], differs: ["20 oz cups: ordered 2 cases, the bill has 1."] },
+        { id: "o2", storeId: "s_hw", vendor: "KEVIDKO", state: "late", sent: "Tue, Dec 1", items: [{ id: "i_box", name: "6x6 boxes" }], bills: [], differs: [] },
+      ], offList: ["Forks", "Napkins"], supplies: px.crewSupplies() } }
     },
   }
 })

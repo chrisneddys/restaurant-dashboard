@@ -38,6 +38,7 @@ vi.mock("@/lib/prisma", () => {
     stockTransfer: { updateMany: vi.fn() },
     stockTransferDismissal: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
   }
+  prisma.$executeRaw = vi.fn(async () => 0)
   prisma.$transaction = vi.fn(async (arg: unknown) =>
     typeof arg === "function"
       ? (arg as (tx: unknown) => Promise<unknown>)(prisma)
@@ -160,6 +161,13 @@ describe("mergeCanonicalIngredients", () => {
     expect(prisma.canonicalIngredient.delete).toHaveBeenCalledWith({
       where: { id: "source" },
     })
+  })
+
+  it("moves the item in orders already sent, on this account only", async () => {
+    await mergeCanonicalIngredients({ sourceId: "source", targetId: "target" })
+    const [sql, ...values] = vi.mocked(prisma.$executeRaw).mock.calls[0] as unknown as [TemplateStringsArray, ...string[]]
+    expect(sql.join("?")).toContain('UPDATE "SentOrder"')
+    expect(values).toEqual(["source", "target", "acct-A", "%source%"])
   })
 
   it("rejects merging an ingredient into itself", async () => {

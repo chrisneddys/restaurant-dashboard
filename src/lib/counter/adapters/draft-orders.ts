@@ -104,6 +104,8 @@ export type DraftRow = {
   cases: number | null
   /** What the order is stepped in: the case, or the shown unit with no case size. */
   buy: Pick<DisplayUnit, "one" | "noun">
+  /** One `buy` in recipe units. */
+  per: number
   /** What the order brings in, in `unit`. */
   orderQty: number
   /** What one case (or, with no case size, one `unit`) costs. Null with no price. */
@@ -570,6 +572,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
         hasPhoto: ing.photoBlobPathname != null,
         cases: line.cases,
         buy: box ? { one: box.one, noun: box.noun } : { one: shown.one, noun: shown.noun },
+        per: perCase ?? shown.per,
         orderQty,
         eachDollars: ing.costPerRecipeUnit != null ? (perCase ?? shown.per) * ing.costPerRecipeUnit : null,
         ...extra,

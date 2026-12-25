@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
-import { openOrder, type Loaded } from "@/lib/counter/actions/inventory-plain"
+import { openOrder, type Loaded, type OrderLoad } from "@/lib/counter/actions/inventory-plain"
 import {
   daysLeftSay,
   daysLeftShare,
@@ -20,14 +20,13 @@ import {
 import { NO_VENDOR } from "@/lib/counter/draft-orders"
 import { qtyWords } from "@/lib/counter/inventory-plain"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
+import { markOrderSent } from "@/lib/counter/actions/sent-orders"
 import { saveVendorDays } from "@/lib/counter/actions/vendor-days"
 import { Button, ButtonLink, Status, useAct } from "@/components/counter/ui"
 import { CrewSaid } from "../crew-said"
-import type { SupplyRow } from "@/lib/checks/supply-words"
+import { SentOrders } from "./sent-orders"
 import { FigureSkeleton, Icon, Photo, Rise, useInv } from "../inventory-ui"
 import { useTabOpened } from "./lazy"
-
-type OrderData = { board: OrderBoard; overIds: string[]; overNames: string[]; supplies: SupplyRow[] }
 
 /**
  * To order, on one store's screen: the store's draft order, a card per
@@ -42,7 +41,7 @@ type OrderData = { board: OrderBoard; overIds: string[]; overNames: string[]; su
  */
 export function OrderTab({ storeId }: { storeId: string }) {
   const opened = useTabOpened("order")
-  const [got, setGot] = useState<Loaded<OrderData> | null>(null)
+  const [got, setGot] = useState<Loaded<OrderLoad> | null>(null)
   const [tries, setTries] = useState(0)
   /** Bumped with each list that lands, so an open days box closes on it. */
   const [list, setList] = useState(0)
@@ -71,18 +70,21 @@ export function OrderTab({ storeId }: { storeId: string }) {
   }
   const store = got.data.board.stores.find((s) => s.id === storeId)
   if (!store) return <p className="ih-lede">That store is not on this account.</p>
+  const reload = () => setTries((n) => n + 1)
   return (
     <>
       <CrewSaid rows={got.data.supplies} oneStore />
-      <OneStore key={store.id} list={list} onDays={() => setTries((n) => n + 1)} board={got.data.board} store={leaveOff(store, got.data.overIds)} overNames={got.data.overNames} />
+      <SentOrders key={`sent:${list}`} sent={got.data.sent} onChange={reload} />
+      <OneStore key={store.id} list={list} onChange={reload} board={got.data.board} store={leaveOff(store, got.data.offIds)} overNames={got.data.overNames} onWay={got.data.sent.some((s) => s.state === "way")} />
+      <OffList names={got.data.offList} />
     </>
   )
 }
 
-/** The store's draft without the items tagged Over-ordered, and without a vendor left with nothing on it. */
-export function leaveOff(store: OrderStore, overIds: ReadonlyArray<string>): OrderStore {
-  if (overIds.length === 0) return store
-  const off = new Set(overIds)
+/** The store's draft without the items tagged Over-ordered or already on the way, and without a vendor left with nothing on it. */
+export function leaveOff(store: OrderStore, offIds: ReadonlyArray<string>): OrderStore {
+  if (offIds.length === 0) return store
+  const off = new Set(offIds)
   const vendors = store.vendors.map((v) => ({ ...v, rows: v.rows.filter((r) => !off.has(r.id)) })).filter((v) => v.rows.length > 0)
   return { ...store, vendors, lines: vendors.reduce((n, v) => n + v.rows.length, 0) }
 }
@@ -110,6 +112,31 @@ function OverLine({ names }: { names: string[] }) {
     <p className="ih-body ip-leftoff">
       {names.length === 1 ? "1 item tagged Over-ordered is" : `${names.length} items tagged Over-ordered are`} left off this list until {names.length === 1 ? "it runs" : "they run"} low: {listWords(names)}.
     </p>
+  )
+}
+
+/** Items recipes use that nothing counts, so this list cannot say when they run low. */
+function OffList({ names }: { names: string[] }) {
+  const to = useInv()
+  if (names.length === 0) return null
+  return (
+    <p className="ih-body ip-leftoff">
+      {names.length === 1 ? "1 item your recipes use is" : `${names.length} items your recipes use are`} not on your inventory list, so check {names.length === 1 ? "it" : "them"} yourself: {listWords(names)}. <Link href={to("/dashboard/count/setup")}>Add to the list</Link>
+    </p>
+  )
+}
+
+/** The order went out, by text or email: kept, so it is not asked for again and its bill can be checked. */
+function MarkSent({ storeId, v, of, onSent }: { storeId: string; v: DraftVendor; of: (r: DraftRow) => number; onSent: () => void }) {
+  const { act, stateOf, error } = useAct()
+  const lines = v.rows.flatMap((r) => (of(r) > 0 ? [{ id: r.id, qty: of(r) }] : []))
+  return (
+    <div className="ih-lead">
+      <Button state={stateOf("sent")} doneLabel="Saved" disabled={lines.length === 0} aria-label={`I sent the ${v.vendor} order`} onClick={() => act("sent", () => markOrderSent({ storeId, vendor: v.vendor, lines }), { done: "Saved", onDone: onSent })}>
+        I sent this order
+      </Button>
+      {error ? <span className="ih-status" data-tone="bad" role="alert">{error === "network" ? "That didn't save. Try again." : error}</span> : null}
+    </div>
   )
 }
 
@@ -142,16 +169,16 @@ function VendorDays({ v, onSaved }: { v: DraftVendor; onSaved: () => void }) {
   )
 }
 
-function OneStore({ board, store, overNames, list, onDays }: { board: OrderBoard; store: OrderStore; overNames: string[]; list: number; onDays: () => void }) {
+function OneStore({ board, store, overNames, onWay, list, onChange }: { board: OrderBoard; store: OrderStore; overNames: string[]; onWay: boolean; list: number; onChange: () => void }) {
   const to = useInv()
   const rows = store.vendors.flatMap((v) => v.rows)
   /** Only the amounts changed by hand; the rest follow the list. */
   const [qty, setQty] = useState<Record<string, number>>({})
-  const daysSaved = (v: DraftVendor) => {
-    // New days are a new draft for this vendor. The other vendors' amounts stay.
+  const redrafted = (v: DraftVendor) => {
+    // New days are a new draft for this vendor, and a sent order leaves the list. The other vendors' amounts stay.
     setQty((q) => Object.fromEntries(Object.entries(q).filter(([id]) => !v.rows.some((r) => r.id === id))))
     setCopied(null)
-    onDays()
+    onChange()
   }
   const [copied, setCopied] = useState<{ vendor: string; ok: boolean } | null>(null)
   const of = (r: DraftRow) => qty[r.id] ?? startQty(r)
@@ -198,7 +225,7 @@ function OneStore({ board, store, overNames, list, onDays }: { board: OrderBoard
         ) : (
           <div className="ih-empty">
             {unsized ? null : <span className="ih-empty__tick"><Icon name="tick" /></span>}
-            <span className="ih-lg">{unsized ? `Nothing to order at ${store.name}` : `${store.name} has enough of everything`}</span>
+            <span className="ih-lg">{onWay ? `Nothing else to order at ${store.name}` : unsized ? `Nothing to order at ${store.name}` : `${store.name} has enough of everything`}</span>
             <span className="ih-body">{unsized ?? "Nothing to order right now."}</span>
           </div>
         )}
@@ -235,7 +262,7 @@ function OneStore({ board, store, overNames, list, onDays }: { board: OrderBoard
               <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-body">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
               <Status tone={when.urgent ? "bad" : "warn"}>{when.words}</Status>
             </div>
-            {v.vendor === NO_VENDOR ? null : <VendorDays key={list} v={v} onSaved={() => daysSaved(v)} />}
+            {v.vendor === NO_VENDOR ? null : <VendorDays key={list} v={v} onSaved={() => redrafted(v)} />}
             <div className="ih-rows">
               {v.rows.map((r, i) => {
                 const say = daysLeftSay(r.daysLeft)
@@ -264,6 +291,7 @@ function OneStore({ board, store, overNames, list, onDays }: { board: OrderBoard
                 )
               })}
             </div>
+            {v.vendor === NO_VENDOR ? null : <MarkSent key={`sent:${list}`} storeId={store.id} v={v} of={of} onSent={() => redrafted(v)} />}
           </Rise>
         )
       })}

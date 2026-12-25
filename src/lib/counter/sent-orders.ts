@@ -1,0 +1,128 @@
+import { listWords } from "@/lib/counter/bought-vs-sold-words"
+import { qtyWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
+import { weekdayDay } from "@/lib/counter/when"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
+
+/**
+ * Orders marked as sent on To order, and the bill that came for each. Words
+ * and arithmetic only; `adapters/sent-orders.ts` loads the rows.
+ *
+ * An order is on the way until its bill arrives. Its items stay off To order
+ * that long, or until it is `LATE_DAYS` past the vendor's delivery time, when
+ * nothing says it is still coming.
+ */
+export type SentLine = { id: string; name: string; qty: number; buy: Pick<DisplayUnit, "one" | "noun">; per: number }
+export type SentOrder = { id: string; storeId: string; vendor: string; /** LA day, YYYY-MM-DD. */ day: string; leadDays: number; lines: SentLine[] }
+/** One bill. `got`: each linked item's amount in recipe units, null when a line of it can't be read. */
+export type SentBill = { id: string; storeId: string; vendor: string; day: string; got: Map<string, { name: string; qty: number | null }>; unlinked: number }
+
+export type SentView = {
+  id: string
+  storeId: string
+  vendor: string
+  /** "way": no bill yet. "late": none, and it should have come. "billed": here is what came. */
+  state: "way" | "late" | "billed"
+  sent: string
+  items: Array<{ id: string; name: string }>
+  bills: Array<{ id: string; day: string }>
+  /** What the bill has different, a sentence each. Empty when it all matches. */
+  differs: string[]
+}
+
+export const LATE_DAYS = 3
+/** A bill later than this is for another order. */
+const BILL_WITHIN_DAYS = 14
+/** A bill in weights ("21.4 lb" for a 20 lb case) is the case that was asked for. */
+const CLOSE = 0.1
+
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * Each order's bills: the first day after it that this vendor billed the
+ * store for something on it. A bill of the day it was sent can be the order
+ * before, so it needs half of the items. A bill answers one order, the oldest.
+ */
+export function billsOf(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray<SentBill>): Map<string, SentBill[]> {
+  const taken = new Set<string>()
+  const out = new Map<string, SentBill[]>()
+  for (const o of [...orders].sort((a, b) => a.day.localeCompare(b.day))) {
+    const key = vendorMatchKey(o.vendor)
+    const last = addDays(o.day, BILL_WITHIN_DAYS)
+    const mine = bills.filter((b) => {
+      if (taken.has(b.id) || b.storeId !== o.storeId || b.day < o.day || b.day > last || vendorMatchKey(b.vendor) !== key) return false
+      const hits = o.lines.filter((l) => b.got.has(l.id)).length
+      return b.day === o.day ? hits * 2 >= o.lines.length : hits > 0
+    })
+    const first = mine.map((b) => b.day).sort()[0]
+    const came = mine.filter((b) => b.day === first)
+    for (const b of came) taken.add(b.id)
+    out.set(o.id, came)
+  }
+  return out
+}
+
+/** What the bill has different from the order, a sentence each. */
+export function differences(order: SentOrder, bills: ReadonlyArray<SentBill>): string[] {
+  const missing: string[] = []
+  const unsure: string[] = []
+  const amounts: string[] = []
+  for (const l of order.lines) {
+    const found = bills.flatMap((b) => (b.got.has(l.id) ? [b.got.get(l.id)!.qty] : []))
+    if (found.length === 0) {
+      missing.push(l.name)
+      continue
+    }
+    if (found.some((q) => q === null) || !(l.per > 0)) {
+      unsure.push(l.name)
+      continue
+    }
+    const got = found.reduce<number>((t, q) => t + q!, 0) / l.per
+    if (Math.abs(got - l.qty) <= l.qty * CLOSE) continue
+    const shown = Math.round(got * 10) / 10
+    amounts.push(`${l.name}: ordered ${qtyWords(l.qty, l.buy)}, the bill has ${shown}.`)
+  }
+  const asked = new Set(order.lines.map((l) => l.id))
+  const extra = new Map<string, string>()
+  for (const b of bills) for (const [id, g] of b.got) if (!asked.has(id)) extra.set(id, g.name)
+  const unlinked = bills.reduce((t, b) => t + b.unlinked, 0)
+  const lines = `${unlinked} ${unlinked === 1 ? "line on it is" : "lines on it are"} not linked to an item yet`
+  return [
+    ...(missing.length ? [`Not on the bill: ${listWords(missing)}${unlinked ? `. But ${lines}, so check the bill` : ""}.`] : []),
+    ...amounts,
+    ...(extra.size ? [`On the bill, not on your order: ${listWords([...extra.values()])}.`] : []),
+    ...(unsure.length ? [`Can't compare the amount: ${listWords(unsure)}.`] : []),
+    ...(!missing.length && unlinked ? [`${lines[0]!.toUpperCase()}${lines.slice(1)}.`] : []),
+  ]
+}
+
+/** Newest first. `today` is the LA day. */
+export function sentViews(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray<SentBill>, today: string): SentView[] {
+  const came = billsOf(orders, bills)
+  return [...orders]
+    .sort((a, b) => b.day.localeCompare(a.day))
+    .map((o) => {
+      const mine = came.get(o.id) ?? []
+      return {
+        id: o.id,
+        storeId: o.storeId,
+        vendor: o.vendor,
+        state: mine.length ? "billed" : today > addDays(o.day, Math.ceil(o.leadDays) + LATE_DAYS) ? "late" : "way",
+        sent: weekdayDay(o.day),
+        items: o.lines.map((l) => ({ id: l.id, name: l.name })),
+        bills: mine.map((b) => ({ id: b.id, day: weekdayDay(b.day) })),
+        differs: mine.length ? differences(o, mine) : [],
+      }
+    })
+}
+
+/** Per store, each item on an order whose bill has not come: who from, and the day it was sent. */
+export function onTheWay(views: ReadonlyArray<SentView>): Map<string, Map<string, { vendor: string; sent: string }>> {
+  const out = new Map<string, Map<string, { vendor: string; sent: string }>>()
+  for (const v of views) {
+    if (v.state !== "way") continue
+    const at = out.get(v.storeId) ?? new Map<string, { vendor: string; sent: string }>()
+    for (const i of v.items) at.set(i.id, { vendor: v.vendor, sent: v.sent })
+    out.set(v.storeId, at)
+  }
+  return out
+}
