@@ -76,6 +76,15 @@ describe("withdrawAutoLink", () => {
     })
   })
 
+  it("keeps the price while another bill, one not set aside, still carries the item", async () => {
+    db.invoiceLineItem.findMany.mockResolvedValue([])
+    db.invoiceLineItem.findFirst.mockResolvedValue({ id: "in-review" })
+    vi.mocked(recomputeCanonicalCost).mockResolvedValue({ status: "unchanged", reason: "no-match" } as never)
+    await withdrawAutoLink("acct", "d1")
+    expect(db.invoiceLineItem.findFirst.mock.calls[0][0].where.invoice).toEqual({ accountId: "acct", status: { not: "REJECTED" } })
+    expect(db.canonicalIngredient.updateMany).not.toHaveBeenCalled()
+  })
+
   it("does nothing for a link that is not live on this account", async () => {
     db.ingredientMatchDecision.findFirst.mockResolvedValue(null)
     expect(await withdrawAutoLink("acct", "d1")).toBeNull()

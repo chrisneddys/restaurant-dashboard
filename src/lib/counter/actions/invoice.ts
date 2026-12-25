@@ -16,6 +16,8 @@ import {
 function revalidateInvoices() {
   revalidatePath("/dashboard/invoices", "layout")
   revalidatePath("/m/invoices", "layout")
+  // A decided bill re-prices the items on it, and the plates made from them.
+  for (const path of ["/dashboard/ingredients", "/dashboard/recipes", "/dashboard/menu/catalog"]) revalidatePath(path)
 }
 
 /**

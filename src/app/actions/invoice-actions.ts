@@ -8,7 +8,8 @@ import { prisma } from "@/lib/prisma"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { bustTags, cached, stableKey } from "@/lib/cache/cached"
-import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
+import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
+import { approvedBillDate } from "@/lib/invoice-approve-date"
 import type { InvoiceKpis } from "@/types/invoice"
 import { logger } from "@/lib/logger"
 import { tieOut } from "@/lib/invoice-charges"
@@ -171,11 +172,6 @@ export async function setInvoiceIsReturn(
       totalAmount: true,
       subtotal: true,
       taxAmount: true,
-      lineItems: {
-        select: {
-          canonicalIngredientId: true,
-        },
-      },
     },
   })
   if (!invoice) return { ok: false, reason: "not-found" }
@@ -207,20 +203,7 @@ export async function setInvoiceIsReturn(
   // Re-derive canonical cost for any matched ingredient touched by this
   // invoice — toggling the sign can change which line is "most recent" or
   // make a previously-skipped line eligible.
-  const canonicalIds = Array.from(
-    new Set(
-      invoice.lineItems
-        .map((li) => li.canonicalIngredientId)
-        .filter((id): id is string => id !== null),
-    ),
-  )
-  for (const id of canonicalIds) {
-    try {
-      await recomputeCanonicalCost(id)
-    } catch (err) {
-      logger.error(`recomputeCanonicalCost(${id}) failed after isReturn toggle:`, err)
-    }
-  }
+  await recostInvoiceItems(accountId, invoice.id)
 
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.
@@ -276,7 +259,7 @@ export async function setInvoiceReviewDecision(
 
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, accountId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, invoiceDate: true, emailReceivedAt: true },
   })
   if (!invoice) return { ok: false, reason: "not-found" }
   if (invoice.status === decision) return { ok: true, status: invoice.status }
@@ -285,10 +268,11 @@ export async function setInvoiceReviewDecision(
     where: { id: invoice.id },
     data: {
       status: decision,
-      ...(decision === "APPROVED" ? { matchedAt: new Date() } : {}),
+      ...(decision === "APPROVED" ? { matchedAt: new Date(), ...approvedBillDate(invoice) } : {}),
     },
     select: { status: true },
   })
+  await recostInvoiceItems(accountId, invoice.id)
 
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.
@@ -323,6 +307,8 @@ export async function setInvoiceStore(
         id: true,
         status: true,
         reviewReasons: true,
+        invoiceDate: true,
+        emailReceivedAt: true,
         subtotal: true,
         taxAmount: true,
         totalAmount: true,
@@ -348,9 +334,10 @@ export async function setInvoiceStore(
   // between the read and this write is not silently turned into an approval.
   const moved = await prisma.invoice.updateMany({
     where: { id: invoice.id, accountId, status: "REVIEW" },
-    data: { storeId: store.id, status: "APPROVED", matchedAt: new Date() },
+    data: { storeId: store.id, status: "APPROVED", matchedAt: new Date(), ...approvedBillDate(invoice) },
   })
   if (moved.count === 0) return { ok: false, reason: "not-in-review" }
+  await recostInvoiceItems(accountId, invoice.id)
 
   await bustTags(["invoices", `account:${accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.

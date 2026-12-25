@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
+import { approvedBillDate } from "@/lib/invoice-approve-date"
+import { recostInvoiceItems } from "@/lib/withdraw-auto-link"
 import { prisma } from "@/lib/prisma"
 import type { InvoiceStatus } from "@/generated/prisma/client"
 import { rateLimit, RATE_LIMIT_TIERS } from "@/lib/rate-limit"
@@ -116,9 +118,10 @@ export async function PATCH(
     data: {
       ...(status ? { status } : {}),
       ...(storeId !== undefined ? { storeId } : {}),
-      ...(status === "MATCHED" || status === "APPROVED" ? { matchedAt: new Date() } : {}),
+      ...(status === "MATCHED" || status === "APPROVED" ? { matchedAt: new Date(), ...approvedBillDate(invoice) } : {}),
     },
   })
+  if (status && status !== invoice.status) await recostInvoiceItems(session.user.accountId, id)
 
   await bustTags(["invoices", `account:${session.user.accountId}`])
   // The chat answers "latest invoice" from its brief: rebuild it now.

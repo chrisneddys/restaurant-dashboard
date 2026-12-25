@@ -233,7 +233,8 @@ describe("row order is not load-bearing", () => {
     expect(SKU_MATCH_ORDER).toEqual([{ confirmedAt: "desc" }, { id: "desc" }])
     expect(ALIAS_ORDER).toEqual([{ createdAt: "desc" }, { id: "desc" }])
     expect(INVOICE_LINE_ORDER).toEqual([
-      { invoice: { invoiceDate: "desc" } },
+      // Last, not Postgres's default first: a bill with no date is never the newest.
+      { invoice: { invoiceDate: { sort: "desc", nulls: "last" } } },
       { invoice: { createdAt: "desc" } },
       { invoice: { id: "desc" } },
       { lineNumber: "asc" },
