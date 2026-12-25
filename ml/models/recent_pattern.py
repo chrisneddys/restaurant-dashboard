@@ -18,8 +18,8 @@ Why this and not the XGBoost models it replaced (2026-12-24):
 
 Average miss as a share of the actual total, one to seven days ahead, on the
 same days: the first version (2026-12-24) and this one (2026-12-25). Settings
-were chosen on days to Nov 29; the sales range window alone was settled after
-seeing December.
+were chosen on days to Nov 29. Two choices were settled after seeing December:
+how wide the sales ranges are, and keeping slow days in the usual level.
 
                            to Nov 29           Nov 30 to Dec 23
     sales     Hollywood    8.7% ->  8.3%        6.0% ->  6.1%
@@ -28,8 +28,8 @@ seeing December.
     hours     Hollywood   24.0% -> 21.9%       23.7% -> 21.4%
               Van Nuys    34.9% -> 33.3%       26.1% -> 25.2%
               Glendale     none -> 38.7%       33.8% -> 32.6%
-    items     Hollywood   27.9% -> 24.5%       25.4% -> 24.7%
-              Van Nuys    44.0% -> 38.1%       27.4% -> 26.3%
+    items     Hollywood   27.9% -> 24.0%       25.4% -> 24.7%
+              Van Nuys    44.0% -> 36.9%       27.4% -> 26.3%
               Glendale     none -> 33.9%       32.8% -> 31.1%
 
 Tried on the same days and left out, because none beat this: weather, paydays,
@@ -47,7 +47,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
-from typing import Collection, Iterable, Mapping, Optional
+from typing import Callable, Collection, Iterable, Mapping, Optional
 
 import numpy as np
 import pandas as pd
@@ -104,6 +104,9 @@ QUIET_DAYS = 2
 #: much evidence (log likelihood ratio over the usual spread of its counts).
 STOP_RATIO = 0.5
 STOP_EVIDENCE = 8.0
+#: ...over at least this many days, so that one sold-out or half-synced day is
+#: never taken for the end of an item.
+STOP_DAYS = 2
 #: Variance of an item's daily count over its mean, and how that grows with it.
 ITEM_SPREAD = 1.6
 ITEM_SPREAD_GROWTH = 0.06
@@ -169,7 +172,12 @@ def _series(df: pd.DataFrame, value_col: str) -> pd.Series:
 
 
 def ordinary_days(revenue: pd.Series) -> pd.Series:
-    """The days that say what a normal day is: observed, open, not a holiday."""
+    """The days that say what a normal day is: observed, open, not a holiday.
+
+    The slow days after a holiday stay in, though they are also learned as an
+    effect. Leaving them out made no difference to Nov 29 and was worse in
+    December (sales 7.5% -> 8.0%): trade stayed slower for a while after them.
+    """
     ordinary = np.array([classify_holiday(d.date()) is None for d in revenue.index], dtype=bool)
     return revenue[(revenue > 0).to_numpy() & ordinary]
 
@@ -322,12 +330,14 @@ def _score(
     max_horizon: int,
     prior_weight: float = WEEKDAY_PRIOR_WEIGHT,
     range_days: int = SCORE_DAYS,
+    prepare: Optional[Callable[[pd.Series, np.ndarray], pd.Series]] = None,
 ) -> Optional[Accuracy]:
     """Replay the method on the latest days, each from the days before it.
 
     Accuracy is read off the last `SCORE_DAYS`, ranges off the last `range_days`.
     Sales carry the last miss forward here as they do live; counts are scored
-    on their own pattern.
+    on their own pattern. `prepare` sees only the days before each replayed
+    night, as it would have then.
     """
     if ordinary.empty:
         return None
@@ -339,7 +349,10 @@ def _score(
         for h in range(1, max_horizon + 1):
             origin = day - pd.Timedelta(days=h)
             if origin not in fits:
-                pattern = fit(ordinary, origin, prior, MIN_REPLAY_DAYS, prior_weight)
+                known = ordinary[ordinary.index <= origin]
+                if prepare is not None:
+                    known = prepare(known, prior)
+                pattern = fit(known, origin, prior, MIN_REPLAY_DAYS, prior_weight)
                 fits[origin] = pattern and (
                     pattern, 0.0 if counts else last_miss(ordinary, pattern, origin)
                 )
@@ -476,37 +489,47 @@ def _count_range(predicted: float, width: float) -> tuple[float, float]:
 
 def _stem(name: str) -> str:
     """The name without its bracketed notes. "(20 oz cup)" is another product."""
-    return re.sub(r"\s*\((?!\d+ oz).*?\)", "", name).strip().lower()
+    return re.sub(r"\s*\((?!\d+\s*oz).*?\)", "", name, flags=re.I).strip().lower()
 
 
-def join_renamed(sold: Mapping[str, pd.Series]) -> dict[str, pd.Series]:
+def join_renamed(
+    sold: Mapping[str, pd.Series]
+) -> tuple[dict[str, pd.Series], frozenset[str]]:
     """Give an item that replaced one of the same name that one's history.
 
     The words outside the brackets match, and the old name all but stopped when
     the new one started. A best seller was renamed like this in November 2026:
     read as two items, the old name kept being predicted for weeks and the new
     one had no forecast.
+
+    Returns every item's sales, and the names that were replaced. One old name
+    that two new ones could have replaced goes to neither.
     """
     sold = {name: s[s > 0].sort_index() for name, s in sold.items()}
     sold = {name: s for name, s in sold.items() if not s.empty}
     if not sold:
-        return {}
+        return {}, frozenset()
     newest = max(s.index[-1] for s in sold.values())
     oldest = min(s.index[0] for s in sold.values())
-    out = dict(sold)
+    heirs: dict[str, list[str]] = {}
     for name, own in sold.items():
         first = own.index[0]
         if first == oldest or first <= newest - pd.Timedelta(days=WINDOW_DAYS):
             continue
         for other, theirs in sold.items():
-            if other == name or _stem(other) != _stem(name):
+            if other == name or not _stem(name) or _stem(other) != _stem(name):
                 continue
             days = pd.Timedelta(days=14)
             before = theirs[(theirs.index < first) & (theirs.index >= first - days)].sum() / 14
-            left = theirs[theirs.index > first].sum() / max((newest - first).days, 1)
+            left = theirs[theirs.index >= first].sum() / ((newest - first).days + 1)
             if before > 0 and left < 0.2 * before:
-                out[name] = out[name].add(theirs, fill_value=0.0)
-    return out
+                heirs.setdefault(other, []).append(name)
+    out, replaced = dict(sold), set()
+    for old, names in heirs.items():
+        if len(names) == 1:
+            out[names[0]] = out[names[0]].add(sold[old], fill_value=0.0)
+            replaced.add(old)
+    return out, frozenset(replaced)
 
 
 def scale_after_stop(quantity: pd.Series, shape: np.ndarray) -> pd.Series:
@@ -524,7 +547,7 @@ def scale_after_stop(quantity: pd.Series, shape: np.ndarray) -> pd.Series:
         return quantity
     spread = ITEM_SPREAD + ITEM_SPREAD_GROWTH * sold[-1] / n
     best, cut, ratio = STOP_EVIDENCE, 0, 1.0
-    for k in range(1, min(n - 6, 29)):
+    for k in range(STOP_DAYS, min(n - 6, 29)):
         now = sold[k - 1] / usual[k - 1]
         before = (sold[-1] - sold[k - 1]) / (usual[-1] - usual[k - 1])
         if before <= 0 or now >= STOP_RATIO * before:
@@ -534,8 +557,7 @@ def scale_after_stop(quantity: pd.Series, shape: np.ndarray) -> pd.Series:
         if now > 0:
             evidence += sold[k - 1] * np.log(now / both)
         if evidence / spread > best:
-            # The new rate leans on the old by a third of a day, so one empty
-            # day never reads as gone for good.
+            # The new rate leans on the old by a third of a day.
             best, cut = evidence / spread, k
             ratio = (sold[k - 1] + 0.3 * before) / (usual[k - 1] + 0.3) / before
     if not cut:
@@ -566,7 +588,9 @@ def forecast_items(
     usual range of the others.
     """
     last = pd.Timestamp(store.last_observed)
-    joined = join_renamed({name: s[s.index <= last] for name, s in sold.items() if len(s)})
+    joined, replaced = join_renamed(
+        {name: s[s.index <= last] for name, s in sold.items() if len(s)}
+    )
     reported = sorted(set().union(*(s.index for s in joined.values())))
     open_days = store.ordinary.index[store.ordinary.index.isin(reported)]
 
@@ -578,15 +602,15 @@ def forecast_items(
         days = open_days[open_days >= own.index[0]]
         if days.empty:
             continue
-        quantity = scale_after_stop(own.reindex(days).fillna(0.0), store.pattern.weekday)
-        pattern = fit(quantity, last, store.pattern.weekday, 1, ITEM_WEEKDAY_PRIOR_WEIGHT)
+        quantity = own.reindex(days).fillna(0.0)
+        pattern = fit(scale_after_stop(quantity, store.pattern.weekday), last, store.pattern.weekday, 1, ITEM_WEEKDAY_PRIOR_WEIGHT)
         if pattern is None:
             continue
         accuracy = None
         if len(quantity) >= MIN_ITEM_DAYS:
             accuracy = _score(
                 quantity, store.pattern.weekday, counts=True, max_horizon=horizon_days,
-                prior_weight=ITEM_WEEKDAY_PRIOR_WEIGHT,
+                prior_weight=ITEM_WEEKDAY_PRIOR_WEIGHT, prepare=scale_after_stop,
             )
             # No sales at all in the scored weeks leaves nothing to judge by.
             if accuracy is not None and not np.isfinite(accuracy.wape):
@@ -602,7 +626,8 @@ def forecast_items(
     for name, (pattern, accuracy) in fitted.items():
         rows = []
         for day, h in target_days(store.last_observed, today, horizon_days):
-            predicted = pattern.on(day) * store.factor(day, h)
+            # A replaced name still gets rows: zeros, over last night's forecast.
+            predicted = 0.0 if name in replaced else pattern.on(day) * store.factor(day, h)
             p10, p90 = _count_range(predicted, (accuracy or usual).width(h))
             rows.append(ItemForecastRow(day, predicted, p10, p90))
         out[name] = accuracy, rows

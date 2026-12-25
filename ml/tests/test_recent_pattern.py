@@ -196,9 +196,27 @@ def test_an_item_that_stopped_selling_is_predicted_at_almost_nothing():
     assert all(r.predicted_qty < 3 for r in rows)
 
 
+@pytest.mark.parametrize("usual", [20.0, 60.0, 200.0])
+def test_one_sold_out_day_is_not_a_stop(usual):
+    q = pd.Series(usual, index=DAYS)
+    q.iloc[-1] = 0.0
+    assert rp.scale_after_stop(q, FLAT) is q
+    q.iloc[-2] = 0.0
+    assert rp.scale_after_stop(q, FLAT) is not q
+
+
+def test_a_stopped_item_is_scored_on_what_it_really_sold():
+    """The replay may not know about the drop before it happened."""
+    q = pd.Series(20.0, index=DAYS)
+    q.iloc[-10:] = 5.0
+    accuracy, _ = _item(_store(HISTORY), q, staple=STAPLE)
+    steady, _ = _item(_store(HISTORY), pd.Series(5.0, index=DAYS), staple=STAPLE)
+    assert accuracy.wape > steady.wape + 0.15
+
+
 def test_an_ordinary_quiet_day_is_not_a_stop():
     q = pd.Series(20.0, index=DAYS)
-    q.iloc[-1] = 8.0
+    q.iloc[-3:] = 14.0
     assert rp.scale_after_stop(q, FLAT) is q
     # Nor is a rise.
     q.iloc[-6:] = 60.0
@@ -218,22 +236,41 @@ def test_an_item_is_forecast_from_its_first_day_and_scored_from_its_fourteenth()
 def test_a_renamed_item_carries_on_from_its_old_name():
     old, new = pd.Series(20.0, index=DAYS[:-5]), pd.Series(20.0, index=DAYS[-5:])
     sold = {"Melt (Classic)": old, "Melt (Your Way)": new, "Staple": STAPLE}
-    joined = rp.join_renamed(sold)["Melt (Your Way)"]
-    assert list(joined.index) == list(DAYS)
-    accuracy, rows = _item(_store(HISTORY), new, "Melt (Your Way)", **{"Melt (Classic)": old})
+    joined, replaced = rp.join_renamed(sold)
+    assert list(joined["Melt (Your Way)"].index) == list(DAYS)
+    assert replaced == {"Melt (Classic)"}
+    out = rp.forecast_items(
+        _store(HISTORY), sold, names=list(sold), today=TODAY, horizon_days=7)
+    accuracy, rows = out["Melt (Your Way)"]
     assert accuracy is not None
     assert np.mean([r.predicted_qty for r in rows]) == pytest.approx(20.0, rel=0.1)
+    # The old name is not predicted a second time beside it.
+    assert [r.predicted_qty for r in out["Melt (Classic)"][1]] == [0.0] * 7
 
 
-@pytest.mark.parametrize("old_name, old", [
-    ("Fry (Classic)", pd.Series(20.0, index=DAYS)),  # still sold beside it
-    ("Melt (Classic)", pd.Series(20.0, index=DAYS)),
-    ("Melt (20 oz cup)", pd.Series(20.0, index=DAYS[:-5])),  # another size
+@pytest.mark.parametrize("old_name, old, since", [
+    ("Fry (Classic)", pd.Series(20.0, index=DAYS[:-5]), 5),  # another item
+    ("Melt (Classic)", pd.Series(20.0, index=DAYS), 5),  # still sold beside it
+    ("Melt (Classic)", pd.Series(20.0, index=DAYS), 1),  # and on its first day
+    ("Melt (20 oz cup)", pd.Series(20.0, index=DAYS[:-5]), 5),  # another size
+    ("Melt (20OZ)", pd.Series(20.0, index=DAYS[:-5]), 5),
 ])
-def test_a_new_item_does_not_take_another_ones_history(old_name, old):
-    new = pd.Series(20.0, index=DAYS[-5:])
-    joined = rp.join_renamed({old_name: old, "Melt (Your Way)": new, "Staple": STAPLE})
-    assert len(joined["Melt (Your Way)"]) == 5
+def test_a_new_item_does_not_take_another_ones_history(old_name, old, since):
+    new = pd.Series(20.0, index=DAYS[-since:])
+    joined, replaced = rp.join_renamed(
+        {old_name: old, "Melt (Your Way)": new, "Staple": STAPLE})
+    assert len(joined["Melt (Your Way)"]) == since
+    assert not replaced
+
+
+def test_an_item_split_in_two_is_not_counted_twice():
+    new = pd.Series(10.0, index=DAYS[-5:])
+    joined, replaced = rp.join_renamed({
+        "Melt": pd.Series(20.0, index=DAYS[:-5]), "Melt (A)": new, "Melt (B)": new,
+        "Staple": STAPLE,
+    })
+    assert len(joined["Melt (A)"]) == len(joined["Melt (B)"]) == 5
+    assert not replaced
 
 
 def test_yesterdays_surprise_fades_by_half_each_day():
@@ -296,6 +333,26 @@ def test_hours_follow_the_day_and_its_shape():
     assert by_key[(saturday, 18)].predicted_orders == pytest.approx(100 * 1.3 * 0.45, rel=0.02)
     assert by_key[(saturday, 4)].predicted_orders == 0
     assert all(0 <= r.p10 <= r.predicted_orders <= r.p90 for r in rows)
+
+
+def test_the_replay_carries_the_miss_forward_as_the_forecast_does():
+    """Sales that drift slowly: carrying the last miss has to score closer."""
+    history = _history("2026-06-01", 84)
+    drift = np.repeat(np.array([1.0, 1.25, 0.8, 1.2, 0.85, 1.25, 0.8]), 12)
+    history["revenue"] *= drift
+    with_carry = _store(history).accuracy.wape
+
+    def flat(known):
+        days = pd.date_range(known["date"].iloc[-1] + pd.Timedelta(days=1), periods=7)
+        return {d.date(): 1000 * WEEK[d.weekday()] for d in days}
+
+    cutoffs = list(history["date"].iloc[60:77])
+    ours = rp.challenger_wapes(history, prior=WEEK, predict=flat, cutoffs=cutoffs)[0]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(rp, "CARRY", 0.0)
+        assert with_carry < _store(history).accuracy.wape - 0.005
+        assert ours < rp.challenger_wapes(
+            history, prior=WEEK, predict=flat, cutoffs=cutoffs)[0] - 0.005
 
 
 def test_a_night_hour_belongs_to_its_own_weekday():
