@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const h = vi.hoisted(() => ({
   session: null as null | { user: { id: string; accountId: string; role: string } },
   board: null as unknown,
-  sentOrder: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+  sentOrder: { findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/auth-scope", () => ({ getSession: async () => h.session }))
@@ -19,7 +19,7 @@ const input = { storeId: "s1", vendor: "Sysco", lines: [{ id: "cups", qty: 2 }] 
 beforeEach(() => {
   vi.clearAllMocks()
   h.session = { user: { id: "u1", accountId: "acct", role: "OWNER" } }
-  h.sentOrder.findFirst.mockResolvedValue(null)
+  h.sentOrder.findMany.mockResolvedValue([])
   loadBoard.mockResolvedValue({ stores: [{ id: "s1", vendors: [{ vendor: "Sysco", rows: [{ id: "cups", name: "20 oz cups", buy: { one: "case", noun: "cases" }, per: 720 }] }] }] })
 })
 
@@ -40,9 +40,15 @@ describe("markOrderSent", () => {
     expect((await markOrderSent({ ...input, lines: [{ id: "other", qty: 1 }] })).ok).toBe(false)
     loadBoard.mockResolvedValue(null)
     expect((await markOrderSent(input)).ok).toBe(false)
-    h.sentOrder.findFirst.mockResolvedValue({ id: "o1" })
+    h.sentOrder.findMany.mockResolvedValue([{ lines: [{ id: "cups", qty: 2 }] }])
     expect(await markOrderSent(input)).toEqual({ ok: true })
     expect(h.sentOrder.create).not.toHaveBeenCalled()
+  })
+
+  it("keeps a second, different order sent right after the first", async () => {
+    h.sentOrder.findMany.mockResolvedValue([{ lines: [{ id: "cups", qty: 1 }] }])
+    await markOrderSent(input)
+    expect(h.sentOrder.create).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -12,9 +12,9 @@ import { vendorMatchKey } from "@/lib/vendor-normalize"
  * nothing says it is still coming.
  */
 export type SentLine = { id: string; name: string; qty: number; buy: Pick<DisplayUnit, "one" | "noun">; per: number }
-export type SentOrder = { id: string; storeId: string; vendor: string; /** LA day, YYYY-MM-DD. */ day: string; leadDays: number; lines: SentLine[] }
+export type SentOrder = { id: string; storeId: string; vendor: string; /** LA day, YYYY-MM-DD. */ day: string; /** When, in ms. */ at: number; leadDays: number; lines: SentLine[] }
 /** One bill. `got`: each linked item's amount in recipe units, null when a line of it can't be read. */
-export type SentBill = { id: string; storeId: string; vendor: string; day: string; got: Map<string, { name: string; qty: number | null }>; unlinked: number }
+export type SentBill = { id: string; storeId: string; vendor: string; day: string; /** When it reached us, in ms. */ at: number; got: Map<string, { name: string; qty: number | null }>; unlinked: number }
 
 export type SentView = {
   id: string
@@ -37,21 +37,38 @@ const CLOSE = 0.1
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
+/** The last day an order can still be said to be on the way. */
+const dueDay = (o: SentOrder) => addDays(o.day, Math.ceil(o.leadDays) + LATE_DAYS)
+
+/** One line per item: merging two items can leave an order with the same one twice. */
+export function oneLineEach(lines: ReadonlyArray<SentLine>): SentLine[] {
+  const out = new Map<string, SentLine>()
+  for (const l of lines) {
+    const had = out.get(l.id)
+    out.set(l.id, had ? { ...had, qty: had.qty + (had.per > 0 ? (l.qty * l.per) / had.per : l.qty) } : l)
+  }
+  return [...out.values()]
+}
+
 /**
  * Each order's bills: the first day after it that this vendor billed the
  * store for something on it. A bill of the day it was sent can be the order
- * before, so it needs half of the items. A bill answers one order, the oldest.
+ * before, so it must have come in after and have half of the items. A bill
+ * answers one order, the oldest, but an order that was late when the vendor
+ * was sent another one waits no more: the bill is for the new one.
  */
 export function billsOf(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray<SentBill>): Map<string, SentBill[]> {
   const taken = new Set<string>()
   const out = new Map<string, SentBill[]>()
-  for (const o of [...orders].sort((a, b) => a.day.localeCompare(b.day))) {
+  const oldest = [...orders].sort((a, b) => a.at - b.at)
+  for (const o of oldest) {
     const key = vendorMatchKey(o.vendor)
-    const last = addDays(o.day, BILL_WITHIN_DAYS)
+    const again = oldest.find((n) => n.storeId === o.storeId && vendorMatchKey(n.vendor) === key && n.day > dueDay(o))
+    const last = [addDays(o.day, BILL_WITHIN_DAYS), ...(again ? [addDays(again.day, -1)] : [])].sort()[0]!
     const mine = bills.filter((b) => {
       if (taken.has(b.id) || b.storeId !== o.storeId || b.day < o.day || b.day > last || vendorMatchKey(b.vendor) !== key) return false
       const hits = o.lines.filter((l) => b.got.has(l.id)).length
-      return b.day === o.day ? hits * 2 >= o.lines.length : hits > 0
+      return b.day === o.day ? b.at > o.at && hits * 2 >= o.lines.length : hits > 0
     })
     const first = mine.map((b) => b.day).sort()[0]
     const came = mine.filter((b) => b.day === first)
@@ -99,14 +116,14 @@ export function differences(order: SentOrder, bills: ReadonlyArray<SentBill>): s
 export function sentViews(orders: ReadonlyArray<SentOrder>, bills: ReadonlyArray<SentBill>, today: string): SentView[] {
   const came = billsOf(orders, bills)
   return [...orders]
-    .sort((a, b) => b.day.localeCompare(a.day))
+    .sort((a, b) => b.at - a.at)
     .map((o) => {
       const mine = came.get(o.id) ?? []
       return {
         id: o.id,
         storeId: o.storeId,
         vendor: o.vendor,
-        state: mine.length ? "billed" : today > addDays(o.day, Math.ceil(o.leadDays) + LATE_DAYS) ? "late" : "way",
+        state: mine.length ? "billed" : today > dueDay(o) ? "late" : "way",
         sent: weekdayDay(o.day),
         items: o.lines.map((l) => ({ id: l.id, name: l.name })),
         bills: mine.map((b) => ({ id: b.id, day: weekdayDay(b.day) })),

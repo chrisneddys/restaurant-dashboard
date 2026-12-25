@@ -1,15 +1,16 @@
 // Orders marked as sent: which bill answers which order, and what it has different.
 import { describe, expect, it } from "vitest"
-import { onTheWay, sentViews, type SentBill, type SentOrder } from "@/lib/counter/sent-orders"
+import { onTheWay, oneLineEach, sentViews, type SentBill, type SentOrder } from "@/lib/counter/sent-orders"
 
 const cs = { one: "case", noun: "cases" }
 const order = (over: Partial<SentOrder> = {}): SentOrder => ({
   id: "o1", storeId: "s1", vendor: "Sysco", day: "2026-12-07", leadDays: 2,
   lines: [{ id: "cups", name: "20 oz cups", qty: 2, buy: cs, per: 720 }, { id: "fries", name: "Fries", qty: 3, buy: cs, per: 27 }],
+  at: Date.parse(`${over.day ?? "2026-12-07"}T18:00:00Z`),
   ...over,
 })
 const bill = (day: string, got: Record<string, number | null>, over: Partial<SentBill> = {}): SentBill => ({
-  id: `b-${day}`, storeId: "s1", vendor: "Sysco", day, got: new Map(Object.entries(got).map(([id, qty]) => [id, { name: id, qty }])), unlinked: 0, ...over,
+  id: `b-${day}`, storeId: "s1", vendor: "Sysco", day, got: new Map(Object.entries(got).map(([id, qty]) => [id, { name: id, qty }])), at: Date.parse(`${day}T22:00:00Z`), unlinked: 0, ...over,
 })
 const one = (bills: SentBill[], today = "2026-12-09", o = order()) => sentViews([o], bills, today)[0]!
 
@@ -43,6 +44,18 @@ describe("sentViews", () => {
     const three = order({ lines: ["a", "b", "c"].map((id) => ({ id, name: id, qty: 1, buy: cs, per: 1 })) })
     expect(one([bill("2026-12-07", { a: 1 })], "2026-12-08", three).state).toBe("way")
     expect(one([bill("2026-12-07", { a: 1, b: 1 })], "2026-12-08", three).state).toBe("billed")
+    // Today's delivery, billed this morning, is the order before.
+    expect(one([bill("2026-12-07", { a: 1, b: 1 }, { at: Date.parse("2026-12-07T14:00:00Z") })], "2026-12-08", three).state).toBe("way")
+  })
+
+  it("gives the bill to the reorder when the first order was already late", () => {
+    const v = sentViews([order({ day: "2026-12-01" }), order({ id: "again", day: "2026-12-08" })], [bill("2026-12-10", { cups: 1440, fries: 81 })], "2026-12-10")
+    expect(v.map((x) => [x.id, x.state])).toEqual([["again", "billed"], ["o1", "late"]])
+  })
+
+  it("adds up an item that is on the order twice after a merge", () => {
+    const l = { id: "a", name: "A", buy: cs }
+    expect(oneLineEach([{ ...l, qty: 2, per: 10 }, { ...l, qty: 4, per: 5 }])).toEqual([{ ...l, qty: 4, per: 10 }])
   })
 
   it("gives one bill to one order, the oldest, and adds up bills of the same day", () => {

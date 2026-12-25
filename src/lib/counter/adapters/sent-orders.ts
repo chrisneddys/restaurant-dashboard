@@ -3,7 +3,7 @@ import { DEFAULT_FALLBACK_LEAD_DAYS } from "@/lib/inventory/vendor-lead-time"
 import { saved } from "@/lib/counter/adapters/inventory-home"
 import { loadBills } from "@/lib/counter/adapters/bought-vs-sold"
 import { plainName } from "@/lib/counter/plain-names"
-import { onTheWay, sentViews, type SentBill, type SentLine, type SentOrder, type SentView } from "@/lib/counter/sent-orders"
+import { onTheWay, oneLineEach, sentViews, type SentBill, type SentLine, type SentOrder, type SentView } from "@/lib/counter/sent-orders"
 import { prisma } from "@/lib/prisma"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 
@@ -26,12 +26,12 @@ async function load(accountId: string): Promise<SentView[]> {
   })
   if (rows.length === 0) return []
   const from = new Date(`${laDay(rows[0]!.sentAt)}T00:00:00Z`)
-  const linesOf = (r: (typeof rows)[number]) => r.lines as unknown as SentLine[]
+  const linesOf = (r: (typeof rows)[number]) => oneLineEach(r.lines as unknown as SentLine[])
   const [invoices, leads] = await Promise.all([
     prisma.invoice.findMany({
-      where: { accountId, storeId: { in: [...new Set(rows.map((r) => r.storeId))] }, invoiceDate: { gte: from }, status: { not: "REJECTED" } },
+      where: { accountId, storeId: { in: [...new Set(rows.map((r) => r.storeId))] }, invoiceDate: { gte: from }, status: { not: "REJECTED" }, isReturn: false },
       select: {
-        id: true, storeId: true, vendorName: true, invoiceDate: true,
+        id: true, emailReceivedAt: true, createdAt: true, storeId: true, vendorName: true, invoiceDate: true,
         lineItems: { select: { canonicalIngredientId: true, canonicalIngredient: { select: { id: true, name: true, recipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true } } } },
       },
     }),
@@ -55,11 +55,11 @@ async function load(accountId: string): Promise<SentView[]> {
       const qty = before === undefined ? a.qty : before.qty === null || a.qty === null ? null : before.qty + a.qty
       got.set(a.ingredientId, { name: plainName(items.get(a.ingredientId)!.name), qty })
     }
-    return { id: i.id, storeId: i.storeId!, vendor: i.vendorName, day: i.invoiceDate!.toISOString().slice(0, 10), got, unlinked: i.lineItems.filter((l) => !l.canonicalIngredientId).length }
+    return { id: i.id, storeId: i.storeId!, vendor: i.vendorName, day: i.invoiceDate!.toISOString().slice(0, 10), at: (i.emailReceivedAt ?? i.createdAt).getTime(), got, unlinked: i.lineItems.filter((l) => !l.canonicalIngredientId).length }
   })
   const leadOf = new Map(leads.map((l) => [vendorMatchKey(l.vendorNameNormalized), l.medianLeadDays]))
   const orders: SentOrder[] = rows.map((r) => ({
-    id: r.id, storeId: r.storeId, vendor: normalizeVendorName(r.vendorName), day: laDay(r.sentAt),
+    id: r.id, storeId: r.storeId, vendor: normalizeVendorName(r.vendorName), day: laDay(r.sentAt), at: r.sentAt.getTime(),
     leadDays: leadOf.get(vendorMatchKey(r.vendorName)) ?? DEFAULT_FALLBACK_LEAD_DAYS, lines: linesOf(r),
   }))
   return sentViews(orders, bills, laDay(now))

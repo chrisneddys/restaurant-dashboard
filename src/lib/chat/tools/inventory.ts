@@ -127,7 +127,7 @@ export async function loadInventoryStatus(
     const picked = items
       .filter((l) => words.every((w) => w.some((v) => l.name.toLowerCase().includes(v))))
       .filter((l) =>
-        q.only === "order_now" ? needsOrderNow(l.state) : q.only === "order_soon" ? l.state === "order_soon" : true,
+        q.only === "order_now" ? needsOrderNow(l.state) && !l.onTheWay : q.only === "order_soon" ? l.state === "order_soon" : true,
       )
       .sort(
         (a, b) =>
@@ -147,7 +147,7 @@ export async function loadInventoryStatus(
         counted: l.typed,
         amount: l.amount,
         state: l.state === "order_soon" ? (l.when ?? l.stateText) : l.stateText,
-        orderNow: needsOrderNow(l.state),
+        orderNow: needsOrderNow(l.state) && !l.onTheWay,
         orderSoon: l.state === "order_soon",
         order: l.order,
         runsOut: l.runsOut,

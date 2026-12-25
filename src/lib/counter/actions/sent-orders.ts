@@ -43,12 +43,13 @@ export async function markOrderSent(raw: z.input<typeof SentInput>): Promise<Res
   const [board, same] = await Promise.all([
     // Only the account's own stores have a board, so another account's store stops here.
     saved(`order:${input.storeId}`, accountId, () => loadStoreOrderBoard(accountId, input.storeId)),
-    prisma.sentOrder.findFirst({
+    prisma.sentOrder.findMany({
       where: { accountId, storeId: input.storeId, vendorName: input.vendor, createdByUserId: userId, undoneAt: null, sentAt: { gte: new Date(Date.now() - SAME_ORDER_MS) } },
-      select: { id: true },
+      select: { lines: true },
     }),
   ])
-  if (same) return { ok: true }
+  const asked = (ls: ReadonlyArray<{ id: string; qty: number }>) => ls.map((l) => `${l.id}:${l.qty}`).sort().join()
+  if (same.some((o) => asked(o.lines as unknown as SentLine[]) === asked(input.lines))) return { ok: true }
   const rows = new Map((board?.stores.find((s) => s.id === input.storeId)?.vendors.find((v) => v.vendor === input.vendor)?.rows ?? []).map((r) => [r.id, r]))
   if (input.lines.some((l) => !rows.has(l.id))) return CHANGED
   const lines: SentLine[] = input.lines.map((l) => {
