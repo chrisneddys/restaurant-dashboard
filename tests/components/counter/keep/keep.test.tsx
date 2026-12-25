@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
 
 import { useUrlParam, useUrlFlag } from "@/components/counter/keep/use-url-param"
 import { useDraft, readDraft, writeDraft } from "@/components/counter/keep/use-draft"
-import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
+import { confirmLeave, useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 beforeEach(() => {
   search = ""
@@ -107,6 +107,22 @@ describe("useLeaveGuard", () => {
     rerender({ d: false })
     expect(clickLink("/dashboard/menu")).toBe(false)
     expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe("confirmLeave", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("asks only while something is unsaved, and answers what the person picked", () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal("confirm", confirm)
+    const { rerender } = renderHook(({ d }) => useLeaveGuard(d), { initialProps: { d: false } })
+    expect(confirmLeave()).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    rerender({ d: true })
+    expect(confirmLeave()).toBe(false)
+    confirm.mockReturnValue(true)
+    expect(confirmLeave()).toBe(true)
   })
 })
 

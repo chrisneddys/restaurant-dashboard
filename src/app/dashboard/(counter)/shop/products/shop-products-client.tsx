@@ -8,7 +8,7 @@ import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { ProductEdit, ProductLine, ProductsData, ProductsSections, StockView } from "@/lib/counter/adapters/shop"
 import { OutcomeLine, ShopHead, useShopAction } from "../shop-ui"
 import { Status, Tabs, type StatusTone } from "@/components/counter/ui"
-import { useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
+import { confirmLeave, useLeaveGuard } from "@/components/counter/keep/use-leave-guard"
 
 /**
  * Shop — Products. One open row per product: a big photo, the name and
@@ -23,7 +23,8 @@ export function ShopProductsClient({ sections }: { sections: SectionSources<Prod
   return (
     <>
       <ShopHead sub="What's for sale on chrisneddys.com" />
-      <Section bare title="Products" data={sections.products} pending={pending}>
+      {/* `keep`: a stock save beside the open product must not wipe its form. */}
+      <Section keep bare title="Products" data={sections.products} pending={pending}>
         {(d) => <Products data={d} />}
       </Section>
     </>
@@ -35,6 +36,7 @@ function useGo() {
   const router = useRouter()
   const { startTransition } = useCounterTransition()
   return (q: Record<string, string | null>) => {
+    if (!confirmLeave()) return
     const sp = new URLSearchParams(window.location.search)
     for (const [k, v] of Object.entries(q)) {
       if (v === null) sp.delete(k)
@@ -73,7 +75,7 @@ function Products({ data }: { data: ProductsData }) {
           ))}
         </div>
         {data.selected && (
-          <Editor key={`${data.selected.id}-${data.selected.stage}-${data.selected.priceCents}`} p={data.selected} onClose={() => go({ product: null })} />
+          <Editor key={data.selected.id} p={data.selected} onClose={() => go({ product: null })} />
         )}
       </div>
     </div>
@@ -258,12 +260,13 @@ function Editor({ p, onClose }: { p: ProductEdit; onClose: () => void }) {
             key={m.to}
             type="button"
             className={`btn${m.primary ? " btn--primary" : " btn--quiet"}`}
-            disabled={status.busy}
+            disabled={status.busy || dirty}
             onClick={() => status.run(() => setShopProductStatus({ productId: p.id, status: m.to }))}
           >
             {m.label}
           </button>
         ))}
+        {dirty && <span className="ck-meta">Save your changes first.</span>}
         <OutcomeLine outcome={status.outcome} />
       </div>
 

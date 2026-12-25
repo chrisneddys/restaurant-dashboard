@@ -8,6 +8,7 @@ import { MTop, type MTopProps } from "./m-top"
 import { MDateSheet } from "./m-date-sheet"
 import { PageChromeContext, type PageChrome } from "./page-chrome"
 import { CounterTransitionContext, type CounterTransition } from "./counter-transition"
+import { confirmLeave } from "../keep/use-leave-guard"
 import { useKeepPlace } from "./use-keep-place"
 import type { SwitchableStore } from "./store-switcher"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
@@ -144,6 +145,7 @@ export function PhoneShell({
       // `data-askabout=""` is the bare opener — Ask with nothing asked yet,
       // which is a real state `/m/ask` draws rather than a dead click.
       const question = askEl.getAttribute("data-askabout") ?? ""
+      if (!confirmLeave()) return
       startTransition(() => {
         router.push(
           askHref({ question, params, origin: askAddress(pathname, params), route: ASK_PHONE_ROUTE }),
@@ -162,8 +164,13 @@ export function PhoneShell({
   )
 
   const onSelectStore = useCallback(
-    (id: string | null) => push({ storeId: id }, storeScopeHref(pathname)),
-    [push, pathname],
+    (id: string | null) => {
+      const href = storeScopeHref(pathname)
+      // A record's page goes to its list, a store's page to the other store's.
+      if ((href !== pathname || page.storeId !== undefined) && !confirmLeave()) return
+      push({ storeId: id }, href)
+    },
+    [push, pathname, page.storeId],
   )
   const selectedStoreId = page.storeId !== undefined ? page.storeId : storeId
 

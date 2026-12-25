@@ -137,7 +137,7 @@ describe("Orders", () => {
 
 describe("Products", () => {
   it("saves a stock count in the row and only the changed fields in the editor", async () => {
-    render(
+    const page = (priceCents: number) => (
       <ShopProductsClient
         sections={{
           products: ready({
@@ -153,7 +153,7 @@ describe("Products", () => {
               displayName2: "Tee",
               eyebrow: "",
               description: "Soft.",
-              priceCents: 3200,
+              priceCents,
               perOrderLimit: 4,
               sku: null,
               stock: stockView({ mode: "quantity", quantity: 2 }),
@@ -164,8 +164,9 @@ describe("Products", () => {
             },
           }),
         }}
-      />,
+      />
     )
+    const { rerender } = render(page(3200))
     const stock = screen.getByLabelText("In stock")
     fireEvent.change(stock, { target: { value: "12" } })
     fireEvent.click(within(stock.closest("form")!).getByRole("button", { name: "Save" }))
@@ -184,6 +185,11 @@ describe("Products", () => {
         perOrderLimit: undefined,
       }),
     )
+    // Until the save is back, the button would act on the old text and price.
+    const off = screen.getByRole("button", { name: "Take it off the shop" }) as HTMLButtonElement
+    expect(off.disabled).toBe(true)
+    rerender(page(3450))
+    await waitFor(() => expect(off.disabled).toBe(false))
     fireEvent.click(screen.getByRole("button", { name: "Take it off the shop" }))
     await waitFor(() => expect(actions.setShopProductStatus).toHaveBeenCalledWith({ productId: "p1", status: "draft" }))
   })

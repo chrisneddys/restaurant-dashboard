@@ -121,8 +121,8 @@ const RecipePlainView = dynamic(() => import("./recipe-plain-ui").then((m) => m.
  * lines to tag them, and the cost panel is a third sibling that now has to
  * read the draft too.
  *
- * So the draft lives here, keyed on the SERVER's line array by identity. That
- * key is not decoration: a refreshed loader hands down a new `builder.lines`,
+ * So the draft lives here, keyed on what the SERVER's recipe says (`baseOf`).
+ * That key is not decoration: once the saved recipe reads differently
  * the key stops matching, and a draft belonging to a version of the recipe
  * that no longer exists cannot be mistaken for one that does. A successful
  * save ALSO drops the draft by hand (`clearDraft`), because the key governs
@@ -154,8 +154,8 @@ const COST_DEBOUNCE_MS = 400
 type FieldValues = Record<BuilderField["key"], string>
 
 type Draft = {
-  /** The loader's own line array, by identity. See the docblock. */
-  base: BuilderLine[]
+  /** What the saved recipe said when the draft was started (`baseOf`). See the docblock. */
+  base: string
   lines: BuilderLine[]
   fields: FieldValues
 }
@@ -165,6 +165,15 @@ const fieldsOf = (b: RecipeBuilder): FieldValues =>
     acc[f.key] = f.value
     return acc
   }, {} as FieldValues)
+
+/**
+ * The saved recipe a draft was started from, by what it says: its lines and
+ * its header, not their costs. Changing the dates or the store loads the same
+ * recipe again as new objects, and the draft must survive that; a recipe that
+ * was changed and saved somewhere else reads differently, and it must not.
+ */
+const baseOf = (b: RecipeBuilder): string =>
+  JSON.stringify([b.lines.map((l) => [l.kind, l.refId, l.quantity, l.unit]), b.fields.map((f) => [f.key, f.value])])
 
 /** "" means the owner cleared it, which is a real value — null, not unset. */
 const moneyOrNull = (raw: string): number | null => {
@@ -230,32 +239,31 @@ export function CounterRecipeClient({
   const { pending, startTransition } = useCounterTransition()
 
   /*
-   * The draft, keyed on the server's own line array by identity. See the
-   * docblock: `base` is what the loader last handed down, so a `router.refresh()`
-   * after a save replaces it and the draft falls away on its own rather than
-   * being cleared by hand from three places.
+   * The draft, keyed on what the saved recipe says (`baseOf`). See the
+   * docblock: a date or store change reloads the same recipe and keeps it; a
+   * save drops it by hand (`clearDraft`).
    */
   const [draft, setDraft] = useState<Draft | null>(null)
   const draftOf = useCallback(
     (b: RecipeBuilder): Draft =>
-      draft && draft.base === b.lines
+      draft && draft.base === baseOf(b)
         ? draft
-        : { base: b.lines, lines: b.lines, fields: fieldsOf(b) },
+        : { base: baseOf(b), lines: b.lines, fields: fieldsOf(b) },
     [draft],
   )
   const editLines = useCallback(
     (b: RecipeBuilder, fn: (prev: BuilderLine[]) => BuilderLine[]) =>
       setDraft((d) => {
-        const from = d && d.base === b.lines ? d : { base: b.lines, lines: b.lines, fields: fieldsOf(b) }
-        return { ...from, base: b.lines, lines: fn(from.lines) }
+        const from = d && d.base === baseOf(b) ? d : { base: baseOf(b), lines: b.lines, fields: fieldsOf(b) }
+        return { ...from, base: baseOf(b), lines: fn(from.lines) }
       }),
     [],
   )
   /*
    * Drop the draft outright.
    *
-   * The identity key alone is not enough after a SAVE. `router.refresh()`
-   * hands down a new `builder.lines`, so `draftOf` stops returning the draft
+   * The key alone is not enough after a SAVE. The refreshed page hands down
+   * the recipe as saved, so `draftOf` stops returning the draft
    * — but the `draft` STATE still holds the old object, the live-cost effect
    * still sees it, and the cost panel goes on reporting "unsaved" over a
    * figure that was superseded, with each row's extended cost read out of a
@@ -268,8 +276,8 @@ export function CounterRecipeClient({
   const editField = useCallback(
     (b: RecipeBuilder, key: BuilderField["key"], value: string) =>
       setDraft((d) => {
-        const from = d && d.base === b.lines ? d : { base: b.lines, lines: b.lines, fields: fieldsOf(b) }
-        return { ...from, base: b.lines, fields: { ...from.fields, [key]: value } }
+        const from = d && d.base === baseOf(b) ? d : { base: baseOf(b), lines: b.lines, fields: fieldsOf(b) }
+        return { ...from, base: baseOf(b), fields: { ...from.fields, [key]: value } }
       }),
     [],
   )
