@@ -47,6 +47,9 @@ vi.mock("@/lib/prisma", () => ({
 const upserts = () => raw.filter((r) => r.sql.includes(`INSERT INTO "OtterHourlySummary"`))
 const deletes = () => raw.filter((r) => r.sql.includes(`DELETE FROM "OtterHourlySummary"`))
 
+const bumpDays = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/cache/closed-range", () => ({ bumpDays }))
+
 import { prisma } from "@/lib/prisma"
 import { queryMetrics } from "@/lib/otter"
 import { todayInLA } from "@/lib/dashboard-utils"
@@ -116,6 +119,14 @@ describe("runHourlySync — single-transaction, change-only write", () => {
 
     expect(result.bucketsWritten).toBe(2)
     expect(result.bucketsChanged).toBe(0)
+  })
+
+  it("retires today's saved views even when no order came in, and not after a backfill", async () => {
+    vi.mocked(queryMetrics).mockResolvedValue([] as never)
+    await runHourlySync({ triggeredBy: "manual", anchorDate: "2026-11-01" })
+    expect(bumpDays).not.toHaveBeenCalled()
+    await runHourlySync({ triggeredBy: "manual" })
+    expect(bumpDays).toHaveBeenCalledWith([todayInLA()])
   })
 
   it("counts upserted and deleted buckets as changed", async () => {

@@ -53,13 +53,23 @@ describe("asOfForTool from JobRun", () => {
     expect(await asOfForTool("getHourlyTrend")).toBe("2026-11-18T00:00:00.000Z")
   })
 
-  it.each(["searchInvoices", "getCogsByItem", "getRevenueForecast", "getAlerts"])(
+  it.each(["searchInvoices", "getCogsByItem", "getMenuItemForecast", "getAlerts"])(
     "%s keeps the table read",
     async (tool) => {
       queryRaw.mockResolvedValue([{ max: new Date("2026-11-17T00:00:00Z") }])
       const { asOfForTool } = await load()
       expect(await asOfForTool(tool)).toBe("2026-11-17T00:00:00.000Z")
       expect(findFirst).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(["getRevenueForecast", "getCashPositionForecast"])(
+    "%s's stamp moves with the hourly orders, which move today's figure",
+    async (tool) => {
+      findFirst.mockResolvedValue({ completedAt: new Date("2026-11-20T22:00:00Z") })
+      queryRaw.mockResolvedValue([{ max: new Date("2026-11-20T11:00:00Z") }])
+      const { maxAsOfForTools } = await load()
+      expect(await maxAsOfForTools([tool])).toBe("2026-11-20T22:00:00.000Z")
     },
   )
 

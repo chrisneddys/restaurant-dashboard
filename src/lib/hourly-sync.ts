@@ -17,6 +17,7 @@ import { laDateMinusDays } from "@/lib/hourly-orders"
 import { recentSuccessSkip, withJobRun, type RecentSuccessSkip } from "@/lib/monitoring/job-run"
 import { computeOrderNetSales } from "@/lib/hourly-sync-helpers"
 import { shouldSyncStore } from "@/lib/store-lifecycle"
+import { bumpDays } from "@/lib/cache/closed-range"
 
 interface HourlySyncResult {
   storesProcessed: number
@@ -87,7 +88,7 @@ export async function runHourlySync(
   opts?: HourlySyncOpts & { skipIfRecentSuccess?: boolean },
 ): Promise<HourlySyncResult | RecentSuccessSkip> {
   const triggeredBy = opts?.triggeredBy ?? "manual"
-  return withJobRun(
+  const result = await withJobRun(
     "otter.hourly.sync",
     {
       triggeredBy,
@@ -108,6 +109,15 @@ export async function runHourlySync(
       return result
     }
   )
+  /*
+   * Today's forecast is worked out from these orders AND from when they were
+   * read (`today-forecast-read.ts`), and that time is only on record now. So
+   * the day's saved views are retired here as well: after a sync that found
+   * nothing new, which is how a store that has closed looks, and after one
+   * whose orders a page read before the run was marked done.
+   */
+  if (!("skipped" in result) && opts?.anchorDate === undefined) await bumpDays([todayInLA()])
+  return result
 }
 
 async function runHourlySyncInner(opts?: HourlySyncOpts): Promise<HourlySyncResult> {

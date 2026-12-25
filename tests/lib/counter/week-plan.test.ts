@@ -335,3 +335,26 @@ describe("the Forecast tab's week total", () => {
     expect(weekSales(plan)).toEqual({ value: "$71,200", text: "last week not counted yet", tone: "is-flat" })
   })
 })
+
+describe("today, moved by the orders so far", () => {
+  const withUpdate = (shut: number, storeId: string | null, attribution: { base: number; groups: Array<{ label: string; value: number }> } | null = null) => {
+    const input = base({ storeId })
+    const sales = input.sales.map((s) =>
+      s.key === ASOF ? { ...s, attribution, updated: { at: "2026-11-19T23:59:00.000Z", morning: 9000, shut } } : s,
+    )
+    return buildWeekPlan({ ...input, sales }).weeks.this.days.find((d) => d.key === ASOF)!.detail
+  }
+
+  it("says when, and what it was this morning", () => {
+    expect(withUpdate(0, null).whyNote).toContain(
+      "Updated at 3:59 pm from the orders so far. This morning it was $9,000.",
+    )
+    const why = { base: 9000, groups: [{ label: "Orders so far today", value: 1000 }] }
+    expect(withUpdate(0, null, why).whyNote).toBe("Updated at 3:59 pm from the orders so far. This morning it was $9,000.")
+  })
+
+  it("says when a store is counted as closed", () => {
+    expect(withUpdate(1, "hw").whyNote).toContain("it is counted as closed for the day")
+    expect(withUpdate(2, null).whyNote).toContain("stopped at 2 stores")
+  })
+})

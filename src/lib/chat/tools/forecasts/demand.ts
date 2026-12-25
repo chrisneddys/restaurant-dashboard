@@ -11,6 +11,8 @@ import { z } from "zod"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { resolveStoreIds, storeIdsSchema, ymd } from "../_shared"
 import type { ChatTool } from "../types"
+import { updateRevenueRow, withOrdersSoFar } from "@/lib/counter/today-forecast"
+import { readTodaySoFar } from "@/lib/counter/adapters/today-forecast-read"
 import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 
 const DAY_MS = 86_400_000
@@ -62,6 +64,9 @@ type RevenueForecastChatRow = {
    * real forecast but a weaker one, and the answer should say so.
    */
   forecastSource: string
+  /** Today only, once the orders so far have moved the figure: when, and what it was at 3 AM. */
+  updatedFromOrdersAt?: string
+  forecastThisMorning?: number
   /**
    * Present only when `includeDrivers` was set. Null when the row predates
    * attribution (before 2026-08-19) or the booster declined to produce one --
@@ -107,7 +112,7 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
     const today = businessQueryDate(new Date())
     const horizonEnd = new Date(today.getTime() + horizon * DAY_MS)
 
-    const rows = await ctx.prisma.forecastDailyRevenue.findMany({
+    const stored = ctx.prisma.forecastDailyRevenue.findMany({
       where: {
         storeId: { in: storeIds },
         hourBucket: 0,
@@ -134,6 +139,9 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
         ...(args.includeDrivers ? { attribution: true } : {}),
       },
     })
+    // Today moved by the orders so far, as Week ahead shows it.
+    const [found, soFar] = await Promise.all([stored, readTodaySoFar(ctx.accountId)])
+    const rows = found.map((r) => updateRevenueRow(r, soFar))
 
     // Latest generation per (storeId, forecastDate)
     const latest = new Map<string, (typeof rows)[number]>()
@@ -159,10 +167,13 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
         modelVersion: r.modelVersion,
         generatedAt: r.generatedAt.toISOString(),
         forecastSource: r.forecastSource,
+        ...(r.updated ? { updatedFromOrdersAt: r.updated.at, forecastThisMorning: r.updated.morning } : {}),
         ...(args.includeDrivers
           ? {
-              drivers: readDrivers(
-                (r as { attribution?: unknown }).attribution ?? null,
+              drivers: withOrdersSoFar(
+                readDrivers((r as { attribution?: unknown }).attribution ?? null),
+                figure.revenue,
+                r.updated,
               ),
             }
           : {}),

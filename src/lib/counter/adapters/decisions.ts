@@ -26,7 +26,7 @@ import {
   weekStartUTC,
 } from "@/lib/counter/week-window"
 import { count, hours as hoursWords, money, pct } from "@/lib/counter/format"
-import { hourWord } from "@/lib/counter/when"
+import { clock, hourWord } from "@/lib/counter/when"
 import { coverSay } from "@/lib/counter/days-left"
 import {
   accuracyWords,
@@ -1189,7 +1189,7 @@ function buildDayDetail(
     meta:
       day.p10 === null || day.p90 === null
         ? `forecast ${money(day.predictedRevenue)} · no likely range yet`
-        : `forecast ${money(day.predictedRevenue)}`,
+        : `forecast ${money(day.predictedRevenue)}${day.updated ? ` · updated ${clock(new Date(day.updated.at))}` : ""}`,
     rows,
     moves: movesFor(day),
     attribution: day.attribution,
@@ -1744,6 +1744,7 @@ function buildPlanFrom(
       event: d.majorEventCount > 0 ? d.topEventTitle : null,
       attribution: whyCovered(d.date) ? d.attribution : null,
       partialWhy: d.attribution !== null && !whyCovered(d.date),
+      ...(d.updated ? { updated: d.updated } : {}),
     })),
   ]
 

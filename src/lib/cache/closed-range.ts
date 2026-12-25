@@ -587,8 +587,9 @@ export const DECISIONS_TTL = 60 * 60
  * it, that load would be served for up to `DECISIONS_TTL` after the deploy.
  *
  * 1: the first saved Decisions loads.
+ * 2: today is moved by the orders so far, and carries `updated`.
  */
-export const DECISIONS_SHAPE = 1
+export const DECISIONS_SHAPE = 2
 
 /** A saved Decisions load's Redis key (before the environment namespace `cached` adds). */
 export const savedDecisionsKey = (load: string, scope: string, version: string) =>
