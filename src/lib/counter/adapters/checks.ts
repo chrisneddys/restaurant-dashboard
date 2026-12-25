@@ -24,6 +24,7 @@ import {
   windowBounds,
   type CheckKindName,
 } from "@/lib/checks/time"
+import { loadShifts, onShiftFor, type ShiftRow } from "@/lib/checks/on-shift"
 import { byDay, SCHEDULE_MARGIN_DAYS, unscheduledDays } from "@/lib/checks/closed-days"
 import { classify, guardSection, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -78,6 +79,8 @@ export type CellView = {
   autoClosed: boolean
   /** Tasks nobody ticked before it closed, in list order. */
   missed: Array<{ section: string; item: string }>
+  /** Who was on the posted schedule while it was open, when it was missed or came up short. */
+  onShift: string[]
   /** Went wrong: missed, some tasks missed, or late. Worked out here so pages never read `status`. */
   problem: boolean
   /** Counts toward the record (sent, closed or missed), so it is in a day's total. */
@@ -120,7 +123,7 @@ export type CellView = {
   }>
 }
 
-function cellView(store: GridStore, cell: GridCell, now: Date, plan: TaskSection[] | null = null): CellView {
+function cellView(store: GridStore, cell: GridCell, now: Date, plan: TaskSection[] | null = null, shifts: readonly ShiftRow[] = []): CellView {
   const tpl = store.templates.find((t) => t.kind === cell.kind)!
   const b = windowBounds(cell.day, tpl)
   const sub = cell.submission
@@ -199,6 +202,7 @@ function cellView(store: GridStore, cell: GridCell, now: Date, plan: TaskSection
   }
   const sent = cell.status === "on_time" || cell.status === "late"
   const short = cell.status === "partial" || (cell.status === "missed" && Boolean(sub))
+  const wrong = cell.status === "partial" || cell.status === "missed"
   const live = cell.status === "open"
   const tile: CellView["tile"] = {
     tone: sent ? "ok" : cell.status === "missed" || cell.status === "partial" ? "miss" : live ? "open" : null,
@@ -238,6 +242,7 @@ function cellView(store: GridStore, cell: GridCell, now: Date, plan: TaskSection
     people: cell.people,
     autoClosed: Boolean(sub?.autoClosed),
     missed: moot ? [] : (sub?.missed ?? []),
+    onShift: wrong ? onShiftFor(shifts, store.id, cell.day, tpl) : [],
     problem: cell.status === "missed" || cell.status === "partial" || cell.status === "late",
     counted: countsToward(cell.status) !== null,
     burst: burstLine(cell),
@@ -395,11 +400,12 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; userId:
         const today = todayLA(now)
         // Eight days back: yesterday is compared with the same night a week before.
         const storeIds = (await getAccountStores(opts.accountId)).map((s) => s.id)
-        const [grid, ahead, chats, lists] = await Promise.all([
+        const [grid, ahead, chats, lists, shifts] = await Promise.all([
           loadCheckGrid({ accountId: opts.accountId, fromDay: addDays(today, -8), toDay: today, now }),
           loadDaysAhead(opts.accountId, today),
           loadOwnerChats({ accountId: opts.accountId, userId: opts.userId, storeIds, now }),
           loadLists(opts.accountId, storeIds),
+          loadShifts(opts.accountId, addDays(today, -6), addDays(today, 1)),
         ])
         // Keep Needs you in step with what this page is about to show.
         await recordCheckAlerts({ accountId: opts.accountId, now, days: 2, grid }).catch(() => undefined)
@@ -462,7 +468,7 @@ export function getChecksTodaySectionPromises(opts: { accountId: string; userId:
               cells: CHECK_KINDS.map((kind) => {
                 const c = s.cells.find((x) => x.day === day && x.kind === kind)
                 // Last night's check is still being ticked after midnight.
-                return c ? cellView(s, c, now, day === today || c.status === "open" ? planFor(s.id, c) : null) : null
+                return c ? cellView(s, c, now, day === today || c.status === "open" ? planFor(s.id, c) : null, shifts) : null
               }),
             }))
             return {

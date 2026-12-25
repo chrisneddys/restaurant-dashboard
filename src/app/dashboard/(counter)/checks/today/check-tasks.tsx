@@ -51,6 +51,7 @@ export function CheckTasks({ picked, today, chats, jump }: { picked: Picked; tod
     <div className="cks-tasks" ref={box}>
       {store.paused && <PausedNote storeId={store.id} since={store.paused} />}
       {!cell.live && cell.tile.tone === "miss" && cell.done === 0 && <p className="cks-empty">Nobody opened this check, so nothing was ticked.</p>}
+      {cell.onShift.length > 0 && <p className="cks-empty">On the schedule then: {cell.onShift.join(", ")}.</p>}
       {sections.length === 0 && <p className="cks-empty">{cell.tile.tone === null ? `${cell.label}.` : "No task list was saved for this check."}</p>}
       {sections.map((s) => (
         <section key={s.section}>

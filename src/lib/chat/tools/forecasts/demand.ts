@@ -7,6 +7,7 @@
 //   - keeps the latest generation per (storeId, target, date)
 //   - returns plain rows the model can rewrite into prose
 
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
 import { z } from "zod"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { resolveStoreIds, storeIdsSchema, ymd } from "../_shared"
@@ -140,8 +141,8 @@ export const getRevenueForecast: ChatTool<typeof revenueParams, RevenueForecastC
       },
     })
     // Today moved by the orders so far, as Week ahead shows it.
-    const [found, soFar] = await Promise.all([stored, readTodaySoFar(ctx.accountId)])
-    const rows = found.map((r) => updateRevenueRow(r, soFar))
+    const [found, soFar, closed] = await Promise.all([stored, readTodaySoFar(ctx.accountId), readClosedAhead(ctx.accountId)])
+    const rows = withoutClosedDays(found.map((r) => updateRevenueRow(r, soFar)), closed)
 
     // Latest generation per (storeId, forecastDate)
     const latest = new Map<string, (typeof rows)[number]>()
@@ -221,7 +222,7 @@ export const getMenuItemForecast: ChatTool<typeof menuItemParams, MenuItemForeca
     const today = businessQueryDate(new Date())
     const horizonEnd = new Date(today.getTime() + horizon * DAY_MS)
 
-    const rows = await ctx.prisma.forecastMenuItem.findMany({
+    const stored = ctx.prisma.forecastMenuItem.findMany({
       where: {
         storeId: { in: storeIds },
         forecastDate: { gte: today, lt: horizonEnd },
@@ -242,6 +243,8 @@ export const getMenuItemForecast: ChatTool<typeof menuItemParams, MenuItemForeca
         generatedAt: true,
       },
     })
+    const [found, closed] = await Promise.all([stored, readClosedAhead(ctx.accountId)])
+    const rows = withoutClosedDays(found, closed)
 
     // Latest generation per (storeId, sku, date)
     const latest = new Map<string, (typeof rows)[number]>()

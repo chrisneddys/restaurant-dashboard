@@ -1,3 +1,4 @@
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
 import { cache } from "react"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -309,6 +310,7 @@ interface ForecastRow {
  * | `HarriShift` | `/api/cron/harri` (`runHarriScheduleSync` inside `withScopedWrites`) | day counters of every ISO week of its labour and schedule windows, which end at most 21 days past today (LA) |
  * | `HarriShift` | Store checks' `syncStoreCrew`, `scripts/backfill-harri-schedule.ts` (the same sync, unscoped) | the global generation (Prisma hook; `HarriShift` is a figure model) |
  * | `ForecastHourlyOrders` (`predictedOrders`, `generatedAt`) | `ml.run_nightly` (raw `INSERT`, no hook) | the Decisions counter: `ml-nightly.yml` POSTs `/api/cron/alerts-ingest` after the pipeline, and that route bumps it before anything else |
+ * | `CheckClosure` (days ahead marked closed) | Store checks' `setStoresClosed` | the Decisions counter (Prisma hook; `CheckClosure` is a Decisions model) |
  * | `ForecastHourlyOrders` (`actualOrders`, `errorPct`) | `ml/evaluation/reconcile.py`, `scripts/backfill-reconciliation.ts` | nothing needed: not read here |
  *
  * So the version is `closedRangeVersion` over the days read (global
@@ -387,9 +389,13 @@ async function readNewestForecasts(
       AND ${dayFilter}
     ORDER BY f."storeId", f."forecastDate", f."hourBucket", f."generatedAt" DESC
   `)
-  if (!hasToday) return stored
-  const [rows, soFar] = await Promise.all([stored, readTodaySoFar(accountId)])
-  return updateHourRows(rows, soFar)
+  if (day < today && span === "on") return stored
+  const [rows, soFar, closed] = await Promise.all([
+    stored,
+    hasToday ? readTodaySoFar(accountId) : null,
+    readClosedAhead(accountId),
+  ])
+  return withoutClosedDays(updateHourRows(rows, soFar), closed)
 }
 
 interface RequestReads {

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
+import { deleteCheckPhoto } from "@/lib/blob"
+import { logger } from "@/lib/logger"
 import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
 import { dayToDb, todayLA } from "@/lib/checks/time"
@@ -66,7 +68,7 @@ export async function saveWriteUp(raw: z.input<typeof Input>): Promise<Result<{ 
       loadAccountCrew(owner.accountId),
       input.id === null
         ? null
-        : prisma.writeUp.findFirst({ where: { id: input.id, accountId: owner.accountId }, select: { signedAt: true, attachments: true } }),
+        : prisma.writeUp.findFirst({ where: { id: input.id, accountId: owner.accountId }, select: { signedAt: true, attachments: true, photoKey: true } }),
     ])
     const who = crew.find((c) => c.id === input.crewMemberId)
     if (!who) return { ok: false, error: "Pick who this is about" }
@@ -104,6 +106,7 @@ export async function saveWriteUp(raw: z.input<typeof Input>): Promise<Result<{ 
       // Signed on a phone while this was open: the lock wins.
       const { count } = await prisma.writeUp.updateMany({ where: { id, accountId: owner.accountId, signedAt: null }, data })
       if (count === 0) return { ok: false, error: "It was just signed, so it can't be changed." }
+      if (existing && existing.photoKey !== input.photoKey) await dropPhoto(owner.accountId, existing.photoKey)
     }
     revalidateWriteUps()
     return { ok: true, id }
@@ -135,11 +138,20 @@ export async function signWriteUp(raw: z.input<typeof SignInput>): Promise<Resul
   }
 }
 
+/** Its picture goes with it. The record is already gone, so a storage hiccup is logged, not shown. */
+async function dropPhoto(accountId: string, key: string | null) {
+  if (key === null || !isWriteUpPhotoKey(accountId, key)) return
+  await deleteCheckPhoto(key).catch((err) => logger.error("[write-ups.photo] could not delete a photo", err))
+}
+
 export async function deleteWriteUp(id: string): Promise<Result> {
   try {
     const owner = await requireOwner()
-    const { count } = await prisma.writeUp.deleteMany({ where: { id: z.string().min(1).max(40).parse(id), accountId: owner.accountId } })
+    const where = { id: z.string().min(1).max(40).parse(id), accountId: owner.accountId }
+    const row = await prisma.writeUp.findFirst({ where, select: { photoKey: true } })
+    const { count } = await prisma.writeUp.deleteMany({ where })
     if (count === 0) return { ok: false, error: GONE }
+    await dropPhoto(owner.accountId, row?.photoKey ?? null)
     revalidateWriteUps()
     return { ok: true }
   } catch (err) {

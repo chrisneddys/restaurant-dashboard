@@ -28,6 +28,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // Imports @/lib/prisma at load, which throws without DATABASE_URL (CI).
+vi.mock("@/lib/counter/adapters/checks-need", () => ({ loadChecksNeeds: vi.fn(async () => []) }))
 vi.mock("@/lib/counter/labor-leaks", () => ({ loadTimeRecordsNeed: vi.fn(async () => null), loadLeakLedger: vi.fn() }))
 vi.mock("@/app/actions/store/crud-actions", () => ({ getStores: vi.fn() }))
 vi.mock("@/app/actions/store/pnl-actions", () => ({ getAllStoresPnL: vi.fn() }))

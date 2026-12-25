@@ -5,6 +5,7 @@ import { findStoreByCode, loadCrewView } from "@/lib/checks/crew"
 import { crewFromPass, loadMarkRows, snapshotForm } from "@/lib/checks/marks"
 import { sendCheckReport } from "@/lib/checks/report"
 import { isUniqueViolation } from "@/lib/checks/setup"
+import { checkThumbKey, deleteCheckObjects } from "@/lib/blob"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { clockLabel, dayToDb, lateMinutes, WINDOW_SELECT } from "@/lib/checks/time"
 import { logger } from "@/lib/logger"
@@ -65,15 +66,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Practice while the owner trains crew: the form was checked exactly as a
     // real submit would be, then nothing is saved and nobody is emailed. The
     // ticks are cleared so the next trainee starts on an empty list.
+    const practice = { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), at: { gte: since }, store: { accountId: store.accountId } }
+    const shots = await prisma.checkMark.findMany({ where: { ...practice, photoKey: { not: null } }, select: { photoKey: true } })
     await prisma.$transaction([
-      prisma.checkMark.deleteMany({
-        where: { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), at: { gte: since }, store: { accountId: store.accountId } },
-      }),
+      prisma.checkMark.deleteMany({ where: practice }),
       prisma.checkStart.deleteMany({
         where: { storeId: store.id, kind: active.kind, businessDate: dayToDb(active.day), startedAt: { gte: since }, store: { accountId: store.accountId } },
       }),
     ])
     await bumpChecksGen()
+    // The practice photos go with their ticks: nothing would ever show or delete them again.
+    if (shots.length > 0) after(() => deleteCheckObjects(shots.flatMap((s) => [s.photoKey!, checkThumbKey(s.photoKey!)])))
     return NextResponse.json({
       ok: true,
       receipt: {
