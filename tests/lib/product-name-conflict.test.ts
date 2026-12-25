@@ -34,6 +34,12 @@ const LIDS_THE_SAME: Array<[string, string]> = [
   ["SOLEX 98MM FLAT STRAW SLOT LID FOR 12-24 OZ CLEAR CUPS", "flat straw-slot lids"],
   ["CONTAINER FOAM HINGED LID WHITE", "container foam hinged white 9x6.5x2.5"],
   ["CUP WITH LID CLEAR", "cup clear"],
+  ["UNIVERSAL 4 CUP CARRIER HEAVY DUTY KRAFT", "tray pulp 4-cup carrier 8-32 oz"],
+  ["LID FLAT STRAW-SLOT CLEAR", "lid flat clear"],
+  ["BLACK TRASH BAG", "can liner black roll"],
+  ["Syrup Coke Classic 5x1 Bag In Box", "syrup coca cola classic"],
+  ["NAPKIN DISPENSER WHITE 500/BAG", "napkin dispenser white"],
+  ["STRAWBERRY SYRUP", "syrup strawberry"],
 ]
 
 const DIFFERENT: Array<[string, string]> = [
@@ -54,6 +60,17 @@ const DIFFERENT: Array<[string, string]> = [
   ["GLOVE NITRILE SMALL", "glove nitrile large"],
   // 16 oz cups were linked to the burrito bowl's lid on 2026-12-23.
   ["Erthpls Cup RPET 16 OZ", "erthpls lid plastic clear dome for burrito"],
+  ["Erthpls Cup Plastic RPET Clear 16 OZ", "erthpls lid plastic clear dome for burrito"],
+  ["Erthpls Cup Plastic RPET Clear 16 OZ", "greeno cup pet 20 oz c&d pet"],
+  // Everything else a drink or a tray comes with, against each other.
+  ["STRAW JUMBO CLEAR PLASTIC", "lid plastic clear dome"],
+  ["STRAW PLASTIC CLEAR WRAPPED", "cup plastic clear"],
+  ["CUTLERY FORK BLACK PLASTIC", "cutlery knife black plastic"],
+  ["BAG CLEAR PLASTIC", "cup clear plastic"],
+  ["DISPENSER NAPKIN WHITE", "dispenser towel white"],
+  ["4 CUP CARRIER PULP", "cup pulp"],
+  // Ketchup packets were linked to the dispenser pouches on 2026-12-19.
+  ["HEINZ KETCHUP PACKETS", "ketchup vol-pack heinz"],
 ]
 
 describe("namesConflict", () => {

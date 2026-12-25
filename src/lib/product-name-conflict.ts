@@ -5,7 +5,8 @@
 // the adjudicator and the Matcher's word overlap decide that. It only says
 // "these cannot both be true of one product": a 9x6 container against a
 // 9x9x3 one, a 20 oz cup against a 12 oz one, halal beef against plain beef,
-// a foam box against a sugarcane one, diet syrup against regular.
+// a foam box against a sugarcane one, a cup against a lid, diet syrup against
+// regular.
 //
 // Every rule fires only when BOTH names commit to a value of the same kind,
 // except the qualifiers (halal, diet, zero ...) which fire when one name
@@ -138,6 +139,42 @@ const EXCLUSIVE: RegExp[][] = [
   [/\bsmall\b|\bsm\b/i, /\bmedium\b|\bmed\b|\bmd\b/i, /\blarge\b|\blg\b|\blrg\b/i, /\bx-?large\b|\bxl\b/i],
 ]
 
+/**
+ * What the thing itself is. A cup, its lid and its straw come from one vendor
+ * line and share every other word ("erthpls", "clear", "plastic"), so words
+ * alone pair them. Same rule as above: both names must say a kind, and share
+ * none. Boxes, bowls and trays are left out: vendors use those words for one
+ * another.
+ */
+const KINDS: RegExp[] = [
+  /\blids?\b/i,
+  /\bcups?\b/i,
+  /\bstraws?\b/i,
+  /\bforks?\b/i,
+  /\bknife\b|\bknives\b/i,
+  /\bspoons?\b/i,
+  /\bnapkins?\b/i,
+  /\btowels?\b/i,
+  /\bgloves?\b/i,
+  /\bcarriers?\b/i,
+  /\bbags?\b|\bliners?\b/i,
+  // Ketchup by the packet against ketchup by the dispenser pouch.
+  /\bpackets?\b/i,
+  /\bvol-?\s?pa(?:c?k|c)s?\b/i,
+]
+
+/** Words that name a kind but describe something else: a slot, a hot-cup carrier, a syrup box. */
+const NOT_THE_KIND =
+  /\bstraw[\s-]*slots?\b|\bslots?\s+for\s+straws?\b|\b\d+[\s-]*cups?(?=\s+(?:\w+\s+)?(?:carriers?|trays?)\b)|\bbags?[\s-]+in[\s-]+(?:a[\s-]+)?box\b|\b\d+\s*(?:\/|per\s+)\s*bags?\b/gi
+
+function differentKinds(a: string, b: string): boolean {
+  const [ka, kb] = [a, b].map((n) => {
+    const s = n.replace(LID_FEATURE, " ").replace(NOT_THE_KIND, " ")
+    return KINDS.filter((k) => k.test(s))
+  })
+  return ka.length > 0 && kb.length > 0 && !ka.some((k) => kb.includes(k))
+}
+
 /** Qualifiers that make a different product when only one name carries them. */
 const QUALIFIERS: RegExp[] = [/\bhalal\b/i, /\bdiet\b/i, /\bzero\b/i, /\borganic\b/i, /\bdecaf\b/i]
 
@@ -165,7 +202,7 @@ export function sizesAgree(a: string, b: string): boolean {
 }
 
 export function namesConflict(a: string, b: string): boolean {
-  if (lidAgainstVessel(a, b)) return true
+  if (lidAgainstVessel(a, b) || differentKinds(a, b)) return true
 
   const ra = ratio(a)
   const rb = ratio(b)

@@ -13,12 +13,14 @@ vi.mock("@/lib/prisma", () => ({
 }))
 vi.mock("@/lib/matcher-load", () => ({ loadMatcherInputs: vi.fn() }))
 vi.mock("@/lib/ingredient-auto-match-persist", () => ({ persistResolvedGroups: vi.fn() }))
+vi.mock("@/lib/withdraw-auto-link", () => ({ withdrawAutoLink: vi.fn() }))
 vi.mock("@/lib/ingredient-embedding-sync", () => ({ syncCanonicalEmbedding: vi.fn() }))
 
 import { prisma } from "@/lib/prisma"
 import { loadMatcherInputs } from "@/lib/matcher-load"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
-import { runMatcherAgent, readableProductName, NEW_MAX, SURE_SCORE } from "@/lib/matcher-run"
+import { withdrawAutoLink } from "@/lib/withdraw-auto-link"
+import { MAX_WITHDRAWN_PER_RUN, runMatcherAgent, readableProductName, NEW_MAX, SURE_SCORE } from "@/lib/matcher-run"
 import type { Candidate, LineGroup, MatcherLine } from "@/lib/counter/matcher"
 import type { ResolvedGroup } from "@/lib/ingredient-auto-match-core"
 
@@ -89,6 +91,36 @@ beforeEach(() => {
 })
 
 const persisted = () => (vi.mocked(persistResolvedGroups).mock.calls[0]?.[0].resolved ?? []) as ResolvedGroup[]
+
+describe("runMatcherAgent looking back at its own links", () => {
+  const decision = (id: string, productName: string, item: string) => ({ id, productName, canonicalIngredient: { name: item } })
+  const live = (rows: unknown[]) =>
+    vi.mocked(prisma.ingredientMatchDecision.findMany).mockImplementation((async (q: { where: { status: string } }) =>
+      q.where.status === "APPLIED" ? rows : []) as never)
+
+  it("takes back a cup it linked to a lid, and leaves a right link", async () => {
+    inputs([], [])
+    live([
+      decision("cup", "Erthpls Cup Plastic RPET Clear 16 OZ", "erthpls lid plastic clear dome for burrito"),
+      decision("gloves", "LARGE SOFT BLACK NITRILE GLOVES", "gloves nitrile black"),
+    ])
+    vi.mocked(withdrawAutoLink).mockResolvedValue(1)
+    const r = await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(vi.mocked(withdrawAutoLink).mock.calls).toEqual([["acct", "cup"]])
+    expect(r.withdrawnProducts).toBe(1)
+    expect(prisma.ingredientMatchDecision.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { accountId: "acct", status: "APPLIED", layer: { in: ["auto-matcher", "auto-vector", "auto-llm"] } } }),
+    )
+  })
+
+  it("changes nothing when too many look wrong at once", async () => {
+    inputs([], [])
+    live(Array.from({ length: MAX_WITHDRAWN_PER_RUN + 1 }, (_, i) => decision(`d${i}`, "CUP CLEAR", "lid clear")))
+    const r = await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(withdrawAutoLink).not.toHaveBeenCalled()
+    expect(r.withdrawnProducts).toBe(0)
+  })
+})
 
 describe("runMatcherAgent", () => {
   it("links a look-alike only with a second signal, never a held or question one", async () => {
