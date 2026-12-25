@@ -293,6 +293,10 @@ describe("scheduleGap (L-R8)", () => {
     expect(gap.find((g) => g.date === "2026-09-03")?.forecastOrders).toBe(341)
   })
 
+  it("asks for no schedule on a day marked closed, which expects nothing", () => {
+    expect(scheduleGap({ scheduledDates: new Set(), forecastRows: [genDay("2026-09-01", 0)] })).toEqual([])
+  })
+
   it("a day with full forecast coverage and no gap returns empty", () => {
     expect(scheduleGap({ scheduledDates: new Set(["2026-08-27"]), forecastRows: [genDay("2026-08-27", 345)] })).toEqual([])
   })

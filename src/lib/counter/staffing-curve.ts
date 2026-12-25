@@ -1,4 +1,4 @@
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { cache } from "react"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -345,7 +345,7 @@ interface ForecastRow {
 const GAP_DAYS_AHEAD = 28
 
 /** The saved results' shape; bump with any change to what they hold. */
-const SAVED_SHAPE = 3
+const SAVED_SHAPE = 4
 
 interface ShiftRow {
   date: Date
@@ -625,7 +625,8 @@ export function scheduleGap(input: {
   }
 
   return Array.from(ordersByDate.entries())
-    .filter(([date]) => !input.scheduledDates.has(date))
+    // A day expecting nothing is one marked closed: it needs no schedule.
+    .filter(([date, orders]) => orders > 0 && !input.scheduledDates.has(date))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, forecastOrders]) => ({ date, forecastOrders }))
 }

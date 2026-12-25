@@ -1,4 +1,4 @@
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"

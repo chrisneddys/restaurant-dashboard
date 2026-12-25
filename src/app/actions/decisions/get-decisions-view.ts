@@ -1,7 +1,7 @@
 // Server-only, not a server action: nothing in the browser calls these, so
 // they are plain functions and cannot be invoked from outside the server.
 // Browser saves go through `src/lib/counter/actions/`.
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import "server-only"
 import { getSession } from "@/lib/auth-scope"
 import { ymdUTC as ymd } from "@/lib/date-utils"
@@ -607,7 +607,7 @@ export async function getDecisionsView(input: {
   // Newest generation per (store, date); rows arrive newest-first.
   const attributionByDate = new Map<string, Attribution[]>()
   const seenStoreDate = new Set<string>()
-  for (const row of attributionRows) {
+  for (const row of withoutClosedDays(attributionRows, closed)) {
     const key = ymd(row.forecastDate)
     const dedupe = `${row.storeId}|${key}`
     if (seenStoreDate.has(dedupe)) continue

@@ -7,7 +7,7 @@
 //   - keeps the latest generation per (storeId, target, date)
 //   - returns plain rows the model can rewrite into prose
 
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { z } from "zod"
 import { businessQueryDate } from "@/lib/counter/business-date"
 import { resolveStoreIds, storeIdsSchema, ymd } from "../_shared"

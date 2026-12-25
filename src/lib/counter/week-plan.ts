@@ -308,6 +308,7 @@ export function defaultWeekFor(asOf: string): PlanWeekKey {
 /** One store's day, in words. */
 function staffWord(d: PlanStoreDayInput | undefined): { tone: PlanTone; text: string } {
   if (d === undefined || d.forecast === null) return { tone: "wait", text: "No forecast" }
+  if (shutDay(d)) return { tone: "wait", text: "Closed" }
   switch (d.status) {
     case "short":
       return { tone: "bad", text: `Short ${hrs(Math.abs(d.gap ?? 0))} h` }
@@ -641,6 +642,8 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
             hoursNotes.push({ tone: "wait", text: `${st.name} didn't load.` })
           } else if (d === undefined || d.forecast === null) {
             hoursNotes.push({ tone: "wait", text: `${st.name} has no forecast for this day.` })
+          } else if (shutDay(d)) {
+            hoursNotes.push({ tone: "wait", text: `${st.name} is closed.` })
           } else if (d.status === "unscheduled") {
             hoursNotes.push({ tone: "warn", text: `${st.name} has no schedule in Harri, so it is not counted.` })
           } else if (d.status === "unknown") {

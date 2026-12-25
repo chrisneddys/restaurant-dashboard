@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const m = vi.hoisted(() => ({ session: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn(), crew: vi.fn() }))
+const m = vi.hoisted(() => ({ session: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn(), crew: vi.fn(), count: vi.fn(), drop: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({ prisma: { writeUp: { create: m.create, updateMany: m.updateMany, deleteMany: m.deleteMany, findFirst: m.findFirst } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: { writeUp: { create: m.create, updateMany: m.updateMany, deleteMany: m.deleteMany, findFirst: m.findFirst, count: m.count } } }))
+vi.mock("@/lib/blob", () => ({ deleteCheckPhoto: m.drop }))
 vi.mock("@/lib/auth", () => ({ hasOwnerAccess: (r: string) => r === "OWNER" || r === "DEVELOPER" }))
 vi.mock("@/lib/auth-scope", () => ({ getSession: m.session }))
 vi.mock("@/lib/counter/adapters/person-read", () => ({ loadAccountCrew: m.crew, resolvePerson: vi.fn() }))
@@ -20,6 +21,8 @@ describe("write-up actions", () => {
     m.create.mockResolvedValue({ id: "w1" })
     m.updateMany.mockResolvedValue({ count: 1 })
     m.deleteMany.mockResolvedValue({ count: 1 })
+    m.count.mockResolvedValue(0)
+    m.drop.mockResolvedValue(undefined)
   })
 
   it("refuses anyone who is not an owner, on every action", async () => {
@@ -42,5 +45,15 @@ describe("write-up actions", () => {
     expect(m.updateMany.mock.calls[0][0].where).toEqual({ id: "w1", accountId: "acc", signedAt: null, updatedAt: new Date("2026-12-01T10:00:00.000Z") })
     await deleteWriteUp("w1")
     expect(m.deleteMany.mock.calls[0][0].where).toEqual({ id: "w1", accountId: "acc" })
+  })
+
+  it("deletes the picture with the write-up, unless another one shows it", async () => {
+    const photoKey = "write-ups/acc/11111111-1111-4111-8111-111111111111.jpg"
+    m.findFirst.mockResolvedValue({ photoKey })
+    await deleteWriteUp("w1")
+    expect(m.drop).toHaveBeenCalledExactlyOnceWith(photoKey)
+    m.count.mockResolvedValue(1)
+    await deleteWriteUp("w2")
+    expect(m.drop).toHaveBeenCalledTimes(1)
   })
 })

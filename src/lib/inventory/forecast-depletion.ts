@@ -1,4 +1,4 @@
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"

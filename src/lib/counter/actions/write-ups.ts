@@ -104,9 +104,9 @@ export async function saveWriteUp(raw: z.input<typeof Input>): Promise<Result<{ 
       id = (await prisma.writeUp.create({ data: { ...data, accountId: owner.accountId, reportedBy: owner.name }, select: { id: true } })).id
     } else {
       // Signed on a phone while this was open: the lock wins.
-      const { count } = await prisma.writeUp.updateMany({ where: { id, accountId: owner.accountId, signedAt: null }, data })
-      if (count === 0) return { ok: false, error: "It was just signed, so it can't be changed." }
-      if (existing && existing.photoKey !== input.photoKey) await dropPhoto(owner.accountId, existing.photoKey)
+      const { count } = await prisma.writeUp.updateMany({ where: { id, accountId: owner.accountId, signedAt: null, photoKey: existing!.photoKey }, data })
+      if (count === 0) return { ok: false, error: "It was just signed or changed somewhere else. Close this and open it again." }
+      if (existing!.photoKey !== input.photoKey) await dropPhoto(owner.accountId, existing!.photoKey)
     }
     revalidateWriteUps()
     return { ok: true, id }
@@ -141,6 +141,8 @@ export async function signWriteUp(raw: z.input<typeof SignInput>): Promise<Resul
 /** Its picture goes with it. The record is already gone, so a storage hiccup is logged, not shown. */
 async function dropPhoto(accountId: string, key: string | null) {
   if (key === null || !isWriteUpPhotoKey(accountId, key)) return
+  // A save sent twice leaves two write-ups with one picture: it stays for the other.
+  if ((await prisma.writeUp.count({ where: { accountId, photoKey: key } })) > 0) return
   await deleteCheckPhoto(key).catch((err) => logger.error("[write-ups.photo] could not delete a photo", err))
 }
 

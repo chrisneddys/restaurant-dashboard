@@ -1,7 +1,7 @@
 // Server-only, not a server action: nothing in the browser calls these, so
 // they are plain functions and cannot be invoked from outside the server.
 // Browser saves go through `src/lib/counter/actions/`.
-import { readClosedAhead, withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import "server-only"
 import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 // Hourly labor optimization. Prefer the nightly BUSY_HOURS ML forecast

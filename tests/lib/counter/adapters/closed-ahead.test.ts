@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
-import { withoutClosedDays } from "@/lib/counter/closed-ahead"
+import { withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { onShiftFor } from "@/lib/checks/on-shift"
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`)

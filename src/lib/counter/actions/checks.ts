@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
+import { checkThumbKey, deleteCheckObjects } from "@/lib/blob"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { hasOwnerAccess } from "@/lib/auth"
@@ -473,12 +474,16 @@ export async function setChecksPaused(input: { storeId: string; paused: boolean 
     if (input.paused) {
       if (!open) await prisma.checkPause.create({ data: { storeId: input.storeId } })
     } else if (open) {
+      const practice = { storeId: input.storeId, at: { gte: open.pausedAt } }
+      const shots = await prisma.checkMark.findMany({ where: { ...practice, photoKey: { not: null } }, select: { photoKey: true } })
       await prisma.$transaction([
         // Every open pause, in case a double click opened two.
         prisma.checkPause.updateMany({ where: { storeId: input.storeId, resumedAt: null }, data: { resumedAt: new Date() } }),
-        prisma.checkMark.deleteMany({ where: { storeId: input.storeId, at: { gte: open.pausedAt } } }),
+        prisma.checkMark.deleteMany({ where: practice }),
         prisma.checkStart.deleteMany({ where: { storeId: input.storeId, startedAt: { gte: open.pausedAt } } }),
       ])
+      // Practice photos go with their ticks: nothing would find them again.
+      if (shots.length > 0) after(() => deleteCheckObjects(shots.flatMap((s) => [s.photoKey!, checkThumbKey(s.photoKey!)])))
     }
     await revalidateChecks()
     revalidatePath("/dashboard/stores", "layout")
