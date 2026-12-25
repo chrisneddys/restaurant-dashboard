@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/counter/actions/alert", () => ({}))
+
 import { clearQuestion } from "@/lib/counter/use-clear-alerts"
 
 describe("clearQuestion", () => {
