@@ -280,23 +280,17 @@ const addOnsOf = (rows: SoldAddOnRow[]): SoldAddOnRow[] =>
     uses: Number(r.uses),
   }))
 
-/** One call's two reads, as `loadSoldRows` always made them. Exported for the test. */
-export async function readSoldAlone(ask: SoldAsk): Promise<SoldRows> {
-  const { accountId, storeIds, bounds: boundDates } = ask
-  const seg = Prisma.sql`width_bucket(o."referenceTimeLocal", ARRAY[${Prisma.join(boundDates)}]::timestamp[]) - 1`
-  const inSpan = Prisma.sql`o."storeId" = ANY(${storeIds})
-      AND o."referenceTimeLocal" >= ${boundDates[0]}::timestamp
-      AND o."referenceTimeLocal" < ${boundDates[boundDates.length - 1]}::timestamp`
-  const ownStore = Prisma.sql`JOIN "Store" st ON st."id" = o."storeId" AND st.${accountColumn} = ${accountId}`
-  const [items, addOns] = await Promise.all([
-    prisma.$queryRaw<SoldItemRow[]>`
-      SELECT o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS name, SUM(i."quantity")::float AS qty
-      FROM "OtterOrder" o
-      ${ownStore}
-      JOIN "OtterOrderItem" i ON i."orderId" = o."id"
-      WHERE ${inSpan}
-      GROUP BY 1, 2, 3, 4`,
-    prisma.$queryRaw<SoldAddOnRow[]>`
+const askSql = ({ accountId, storeIds, bounds }: SoldAsk) => ({
+  seg: Prisma.sql`width_bucket(o."referenceTimeLocal", ARRAY[${Prisma.join(bounds)}]::timestamp[]) - 1`,
+  inSpan: Prisma.sql`o."storeId" = ANY(${storeIds})
+      AND o."referenceTimeLocal" >= ${bounds[0]}::timestamp
+      AND o."referenceTimeLocal" < ${bounds[bounds.length - 1]}::timestamp`,
+  ownStore: Prisma.sql`JOIN "Store" st ON st."id" = o."storeId" AND st.${accountColumn} = ${accountId}`,
+})
+
+function readAddOns(ask: SoldAsk): Promise<SoldAddOnRow[]> {
+  const { seg, inSpan, ownStore } = askSql(ask)
+  return prisma.$queryRaw<SoldAddOnRow[]>`
       SELECT o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS "parentName",
              s."skuId" AS "skuId", s."name" AS name, s."subHeader" AS "subHeader",
              SUM(s."quantity" * i."quantity")::float AS uses
@@ -305,9 +299,31 @@ export async function readSoldAlone(ask: SoldAsk): Promise<SoldRows> {
       JOIN "OtterOrderItem" i ON i."orderId" = o."id"
       JOIN "OtterOrderSubItem" s ON s."orderItemId" = i."id"
       WHERE ${inSpan}
-      GROUP BY 1, 2, 3, 4, 5, 6, 7`,
+      GROUP BY 1, 2, 3, 4, 5, 6, 7`.then(addOnsOf)
+}
+
+/** One call's two reads, as `loadSoldRows` always made them. Exported for the test. */
+export async function readSoldAlone(ask: SoldAsk): Promise<SoldRows> {
+  const { seg, inSpan, ownStore } = askSql(ask)
+  const [items, addOns] = await Promise.all([
+    prisma.$queryRaw<SoldItemRow[]>`
+      SELECT o."storeId" AS "storeId", ${seg} AS seg, ${canceled} AS canceled, i."name" AS name, SUM(i."quantity")::float AS qty
+      FROM "OtterOrder" o
+      ${ownStore}
+      JOIN "OtterOrderItem" i ON i."orderId" = o."id"
+      WHERE ${inSpan}
+      GROUP BY 1, 2, 3, 4`,
+    readAddOns(ask),
   ])
-  return { items: itemsOf(items), addOns: addOnsOf(addOns) }
+  return { items: itemsOf(items), addOns }
+}
+
+/**
+ * Only the add-ons of `loadSoldRows`, over one stretch from `from` (in) to
+ * `to` (out): for Product usage, which has the items from the daily costs.
+ */
+export function loadAddOnRows(opts: { accountId: string; storeIds: string[]; from: Date; to: Date }): Promise<SoldAddOnRow[]> {
+  return readAddOns({ accountId: opts.accountId, storeIds: opts.storeIds, bounds: [businessWallClock(opts.from), businessWallClock(opts.to)] })
 }
 
 /**

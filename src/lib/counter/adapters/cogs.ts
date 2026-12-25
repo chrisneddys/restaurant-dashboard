@@ -10,8 +10,7 @@ import {
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
 import { moveInShownUnit, priceChangeWords } from "@/lib/counter/shown-unit"
 import { counterToday } from "@/lib/counter/today"
-import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
-import type { AdjustmentTotals } from "@/lib/counter/waste-reasons"
+import { loadLatestMissing, type LatestMissing } from "@/lib/counter/adapters/inventory-plain"
 import { isOperational } from "@/lib/store-lifecycle"
 import { buildPeriods, COGS_CODE, TOTAL_SALES_CODE } from "@/lib/pnl"
 import {
@@ -147,12 +146,13 @@ import type { DeltaTone, FigureProps, MListRow, TagTone, Tone } from "@/componen
  *
  * ## C-R3 / C-R5 / C-R6 — what else is dropped, and what is re-aimed
  *
- * **Waste is logged waste.** It was dropped while `InventoryAdjustment` was
- * empty. The Count & waste log and Inventory's "Adjust on hand" write it now,
- * so the strip carries "Waste logged" — `loadLoggedAdjustments`, the figure
- * Product usage and the count report read, grouped by the one reason
- * taxonomy (`@/lib/counter/waste-reasons`). The desk strip is FOUR cells on
- * the group route (the prototype's four) and five on the store route.
+ * **Missing food has waste's place.** Nobody logs waste any more (the owner's
+ * choice: what an inventory finds missing is the waste estimate), so a waste
+ * cell only ever said $0. The strip carries what the latest inventories found
+ * missing instead: Inventory's own total (`loadLatestMissing`), named by its
+ * inventory because it is not the picked dates'. It sits beside food cost, not
+ * in it. The desk strip is FOUR cells on the group route and five on the store
+ * route.
  *
  * **The donut draws MENU categories and is titled for what it shows.**
  * `DailyCogsItem.category` holds menu categories (On The Side, NFL Promo,
@@ -665,7 +665,7 @@ function buildVerdict(
  * The prototype writes four: Food cost, Theoretical, Waste, Unposted
  * invoices. Theoretical is not a second measure (C-R4), so "Against plan"
  * takes its slot, because it is the one comparison this schema actually
- * publishes. Waste is the waste the log recorded in the range.
+ * publishes. Waste's cell is what the latest inventories found missing.
  *
  * EVERY qualifier goes in the DELTA slot with an explicit tone, and that is
  * not decoration: `.strip .d` with no tone class is `var(--good)`, so a delta
@@ -678,7 +678,7 @@ function buildStrip(
   w: CogsWindow,
   invoices: UnpostedInvoices | null,
   store: boolean,
-  waste: AdjustmentTotals | null = null,
+  missing: LatestMissing | null = null,
 ): StripCell[] {
   const cells: StripCell[] = [
     {
@@ -716,24 +716,16 @@ function buildStrip(
     deltaTone: w.againstPlan !== null && w.againstPlan > ON_PLAN_WITHIN_PTS ? "is-down" : "is-flat",
   })
 
-  // The waste the Count & waste log and "Adjust on hand" wrote in the range,
-  // valued by the one reason taxonomy (`@/lib/counter/waste-reasons`) — the
-  // waste CLASS only, so theft and stock sent back are named, not added. It
-  // sits beside food cost rather than inside it: food cost here is recipes at
-  // invoice prices, and logged waste is part of why actual cost runs above it.
-  if (waste !== null) {
-    const elsewhere = waste.dollars.shrink + waste.dollars.return
+  // What the latest inventories found missing. Beside food cost rather than
+  // inside it: food cost here is recipes at invoice prices, and food that went
+  // missing is part of why the real cost runs above it. No inventory pair, or
+  // nothing priced, is no cell: an unknown, never $0.
+  if (missing !== null) {
     cells.push({
-      label: "Thrown out",
-      value: money(waste.dollars.waste),
-      delta:
-        waste.entries.waste === 0
-          ? "nothing logged"
-          : `${count(waste.entries.waste)} ${waste.entries.waste === 1 ? "entry" : "entries"}` +
-            (elsewhere > 0
-              ? ` · theft ${money(waste.dollars.shrink)} · sent back ${money(waste.dollars.return)}`
-              : ""),
-      deltaTone: "is-flat",
+      label: "Missing at the last inventory",
+      value: money(missing.dollars),
+      delta: `${missing.say}, not in food cost`,
+      deltaTone: missing.dollars > 0 ? "is-down" : "is-flat",
     })
   }
 
@@ -755,9 +747,9 @@ function buildHeadline(input: {
   window: CogsWindow
   invoices: UnpostedInvoices | null
   store: boolean
-  waste?: AdjustmentTotals | null
+  missing?: LatestMissing | null
 }): CogsHeadline {
-  const { window: w, invoices, store, waste = null } = input
+  const { window: w, invoices, store, missing = null } = input
 
   return {
     figure: {
@@ -767,7 +759,7 @@ function buildHeadline(input: {
       detailTone: "is-flat",
     },
     verdict: buildVerdict(w, invoices),
-    cells: buildStrip(w, invoices, store, waste),
+    cells: buildStrip(w, invoices, store, missing),
     // Two, and fixed: neither of these cells can be withheld by a loader
     // failing, so the phone's strip has the same two figures on every
     // request. Slicing `cells` by position would hand it the invoice backlog
@@ -1387,19 +1379,9 @@ function loadEverything(input: CogsSectionsInput) {
     }),
   )
 
-  const { startDate, endDate } = toQueryBounds(range)
-  const wasteP = classify(
-    () =>
-      loadLoggedAdjustments({
-        accountId,
-        storeIds: storeId ? [storeId] : null,
-        from: startDate,
-        to: endDate,
-      }),
-    { retryAction: "retryCogs" },
-  )
+  const missingP = classify(() => loadLatestMissing(accountId, storeId ?? null), { retryAction: "retryCogs" })
 
-  return { scopeP, cogsP, invoicesP, movedP, wasteP }
+  return { scopeP, cogsP, invoicesP, movedP, missingP }
 }
 
 /** The cost data a section needs, or the reasoned refusal that replaces it. */
@@ -1415,7 +1397,7 @@ function cogsSection<T>(
 function headlineSection(
   cogsSd: SectionData<CogsData>,
   invoiceSd: SectionData<UnpostedInvoices>,
-  wasteSd: SectionData<AdjustmentTotals>,
+  missingSd: SectionData<LatestMissing | null>,
   store: boolean,
 ): SectionData<CogsHeadline> {
   return cogsSection(cogsSd, NO_COGS_OWED, (d) =>
@@ -1425,8 +1407,8 @@ function headlineSection(
       // shorter and the verdict one clause shorter — never a zero, which
       // would read as "nothing is waiting".
       invoices: dataOf(invoiceSd),
-      // Same rule: a waste figure that failed to load is no cell, not $0.
-      waste: dataOf(wasteSd),
+      // Same rule: a missing figure that failed to load is no cell, not $0.
+      missing: dataOf(missingSd),
       store,
     }),
   )
@@ -1500,7 +1482,7 @@ export function getCogsSectionPromises(
 ): StreamedSections<CogsSections> {
   const { range } = input
   const granularity = granularityFor(range)
-  const { scopeP, cogsP, invoicesP, movedP, wasteP } = loadEverything(input)
+  const { scopeP, cogsP, invoicesP, movedP, missingP } = loadEverything(input)
 
   return {
     plain: guardSection(
@@ -1511,8 +1493,8 @@ export function getCogsSectionPromises(
     ),
 
     headline: guardSection(
-      Promise.all([cogsP, invoicesP, wasteP]).then(([cogsSd, invoiceSd, wasteSd]) =>
-        headlineSection(cogsSd, invoiceSd, wasteSd, false),
+      Promise.all([cogsP, invoicesP, missingP]).then(([cogsSd, invoiceSd, missingSd]) =>
+        headlineSection(cogsSd, invoiceSd, missingSd, false),
       ),
       "retryCogs",
     ),
@@ -1580,7 +1562,7 @@ export function getStoreCogsSectionPromises(
 ): StreamedSections<StoreCogsSections> {
   const { range } = input
   const granularity = granularityFor(range)
-  const { scopeP, cogsP, invoicesP, movedP, wasteP } = loadEverything(input)
+  const { scopeP, cogsP, invoicesP, movedP, missingP } = loadEverything(input)
 
   return {
     plain: guardSection(
@@ -1591,8 +1573,8 @@ export function getStoreCogsSectionPromises(
     ),
 
     headline: guardSection(
-      Promise.all([cogsP, invoicesP, wasteP]).then(([cogsSd, invoiceSd, wasteSd]) =>
-        headlineSection(cogsSd, invoiceSd, wasteSd, true),
+      Promise.all([cogsP, invoicesP, missingP]).then(([cogsSd, invoiceSd, missingSd]) =>
+        headlineSection(cogsSd, invoiceSd, missingSd, true),
       ),
       "retryCogs",
     ),

@@ -28,6 +28,7 @@ import {
   type ItemRow,
   type LatestGap,
 } from "./count"
+import { loadOverOrdered } from "./inventory-plain"
 import { STALE_COUNT_DAYS, loadStoreDraft, type StoreDraft } from "./draft-orders"
 
 /**
@@ -408,6 +409,19 @@ export function buildShelfLines(input: {
   })
 }
 
+/**
+ * The lines with the items To order leaves off as Over-ordered
+ * (`loadOverOrdered`) no longer asking to be ordered: they say so instead. A
+ * line that is out stays out, and is ordered whatever its tag says.
+ */
+export function leaveOffOver(lines: ShelfLine[], over: ReadonlySet<string>): ShelfLine[] {
+  return lines.map((l) =>
+    over.has(l.ingredientId) && (l.state === "order_now" || l.state === "order_soon")
+      ? { ...l, state: "ok", stateText: "Over-ordered", order: null, when: null, note: "Left off To order: more was left than the last inventory week sold" }
+      : l,
+  )
+}
+
 /** The account's active stores, once per request. */
 export const loadStores = cache(async (accountId: string) =>
   // The request's one store read (`@/lib/account-stores`), active ones, by name.
@@ -450,9 +464,10 @@ export async function loadStoresLines(accountId: string, storeIds: ReadonlyArray
   if (storeIds.length === 0) return []
   const now = new Date()
   const finished = { storeId: { in: [...storeIds] }, store: { accountId }, status: "COMPLETED" as const }
-  const [drafts, items, scan] = await Promise.all([
+  const [drafts, items, overBy, scan] = await Promise.all([
     Promise.all(storeIds.map((storeId) => loadStoreDraft(accountId, storeId, coverDays))),
     loadItems(accountId),
+    loadOverOrdered(accountId),
     prisma.stockCountLine.findMany({
       where: { stockCount: finished },
       orderBy: { stockCount: { countedAt: "desc" } },
@@ -497,7 +512,8 @@ export async function loadStoresLines(accountId: string, storeIds: ReadonlyArray
       if (latestId.get(l.canonicalIngredientId) === l.id) latest.set(l.canonicalIngredientId, line)
       else if (previousId.get(l.canonicalIngredientId) === l.id) previous.set(l.canonicalIngredientId, line)
     }
-    const lines = buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft })
+    const over = new Set((overBy.get(storeIds[i]!) ?? []).map((o) => o.id))
+    const lines = leaveOffOver(buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft }), over)
     return {
       latest,
       lines,

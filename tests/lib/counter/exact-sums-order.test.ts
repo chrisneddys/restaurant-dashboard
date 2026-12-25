@@ -41,8 +41,11 @@ vi.mock("@/lib/counter/item-discounts", async (orig) => ({
   getItemDiscounts: vi.fn(),
 }))
 vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
-vi.mock("@/lib/counter/logged-waste", () => ({
-  loadLoggedAdjustments: vi.fn(async () => ({ dollars: 0, byClass: {}, count: 0 })),
+// No add-ons here: what they use has its own test (product-usage-add-ons).
+vi.mock("@/lib/canonical-cost-batch", () => ({ batchCanonicalCosts: vi.fn(async () => new Map()) }))
+vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
+  loadUseInputs: vi.fn(async () => ({ items: [], book: {}, itemRecipe: () => undefined, addOnRecipe: () => undefined })),
+  loadAddOnRows: vi.fn(async () => []),
 }))
 
 import { prisma } from "@/lib/prisma"

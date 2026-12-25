@@ -872,7 +872,7 @@ export const PAGES: FidelityPage[] = [
     report: true,
     // MEASURED. Desk 15 of 15, phone 9 of 9 — landmark for landmark, 0 extra.
     // The strip's cell-count allowances were removed when "Waste logged"
-    // landed: the group desk strip is the prototype's four cells again
+    // (now "Missing at the last inventory") landed: the group desk strip is the prototype's four cells again
     // (Theoretical stays dropped, C-R4; "Against plan" took its place, C-R9).
     status: "counter",
     baseline: { desktop: 15, mobile: 9 },

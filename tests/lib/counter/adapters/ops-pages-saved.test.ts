@@ -85,6 +85,12 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn(), getAccountStoreRows: vi.fn() }))
 vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
 
+// No add-ons here: what they use has its own test (product-usage-add-ons).
+vi.mock("@/lib/canonical-cost-batch", () => ({ batchCanonicalCosts: vi.fn(async () => new Map()) }))
+vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
+  loadUseInputs: vi.fn(async () => ({ items: [], book: {}, itemRecipe: () => undefined, addOnRecipe: () => undefined })),
+  loadAddOnRows: vi.fn(async () => []),
+}))
 import { prisma } from "@/lib/prisma"
 import { getAccountStoreRows, getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
@@ -254,7 +260,6 @@ describe("Product usage, saved", () => {
     const miss = json(await load())
     expect(miss).toEqual(bare)
     expect(savedKeys(`counter:usage:v${USAGE_SHAPE}:figures:`)).toHaveLength(1)
-    expect(savedKeys(`counter:usage:v${USAGE_SHAPE}:logged:`)).toHaveLength(1)
     resetCalls()
     const hit = json(await load())
     expect(queries()).toBe(0)
@@ -299,17 +304,14 @@ describe("Product usage, saved", () => {
     expect(figures.filter((k) => k.includes("acct_2"))).toHaveLength(1)
     expect(figures.filter((k) => k.includes("stores=[glen,holly]"))).toHaveLength(3)
     expect(figures.filter((k) => k.includes("2026-08-11"))).toHaveLength(1)
-    expect(savedKeys(`counter:usage:v${USAGE_SHAPE}:logged:`)).toHaveLength(4)
   })
 
-  it("a write to a figure model reloads both halves", async () => {
+  it("a write to a figure model reloads the figures", async () => {
     await load()
     resetCalls()
     await bumpClosedGeneration()
     await load()
     expect(batchRecipeCosts).toHaveBeenCalledTimes(1)
-    const raw = asMock(prisma.$queryRaw).mock.calls.map((c) => (c[0] as string[]).join("?"))
-    expect(raw.some((t) => t.includes('"InventoryAdjustment"'))).toBe(true)
   })
 
   it("a COGS sweep of a day in the range reloads the figures; a day outside does not", async () => {
@@ -321,17 +323,6 @@ describe("Product usage, saved", () => {
     await bumpDays(["2026-08-20"])
     await load()
     expect(batchRecipeCosts).toHaveBeenCalledTimes(1)
-  })
-
-  it("a waste entry (the inventory counter) reloads the logged half only", async () => {
-    await load()
-    resetCalls()
-    await bumpInventoryGeneration()
-    await load()
-    expect(batchRecipeCosts).not.toHaveBeenCalled()
-    const raw = asMock(prisma.$queryRaw).mock.calls.map((c) => (c[0] as string[]).join("?"))
-    expect(raw).toHaveLength(1)
-    expect(raw[0]).toContain('"InventoryAdjustment"')
   })
 })
 

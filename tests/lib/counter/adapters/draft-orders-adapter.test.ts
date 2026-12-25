@@ -191,9 +191,9 @@ describe("loadStoreDraft · what the shelf views read", () => {
     const d = await loadStoreDraft("acct_ours", "store_a", 4)
     expect(d.skip).toBe(false)
     expect(d.countsBefore).toBeNull()
-    expect(d.reads.get("ci_fries")).toEqual({ onHand: 60, countedAt: NEWEST, vendor: null })
+    expect(d.reads.get("ci_fries")).toEqual({ onHand: 60, countedAt: NEWEST, vendor: null, perDay: null })
     // Nothing on the menu uses bags: no stock row, but its on hand is still read.
-    expect(d.reads.get("ci_bags")).toEqual({ onHand: 500, countedAt: NEWEST, vendor: null })
+    expect(d.reads.get("ci_bags")).toEqual({ onHand: 500, countedAt: NEWEST, vendor: null, perDay: null })
     expect(d.stock.map((r) => r.id)).toEqual(["ci_fries"])
   })
 
@@ -212,8 +212,8 @@ describe("loadStoreDraft · what the shelf views read", () => {
     expect(stockCount.countedAt.lt).toBe(d.countsBefore)
     expect(Date.now() - d.countsBefore!.getTime()).toBeGreaterThanOrEqual(7 * DAY_MS)
     // Fries rolls forward from the older 90, and says so; bags has no count from before, so it reads nothing.
-    expect(d.reads.get("ci_fries")).toEqual({ onHand: 90, countedAt: BEFORE, vendor: null })
-    expect(d.reads.get("ci_bags")).toEqual({ onHand: null, countedAt: null, vendor: null })
+    expect(d.reads.get("ci_fries")).toEqual({ onHand: 90, countedAt: BEFORE, vendor: null, perDay: null })
+    expect(d.reads.get("ci_bags")).toEqual({ onHand: null, countedAt: null, vendor: null, perDay: null })
     expect(d.stock[0].counted).toBe("Inventory done 9 days ago")
     expect(d.stock[0].stale).toBe(true)
   })

@@ -102,6 +102,7 @@ function base(over: Partial<WeekPlanInput> = {}): WeekPlanInput {
         key: "fries",
         name: "Fries",
         store: "Hollywood",
+        out: false,
         outLabel: "Sat close",
         qty: "3 cases",
         href: "/dashboard/inventory",

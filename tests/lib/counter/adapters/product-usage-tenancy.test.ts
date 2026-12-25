@@ -16,6 +16,11 @@ vi.mock("@/lib/prisma", () => ({
 }))
 vi.mock("@/lib/account-stores", () => ({ getScopedStores: vi.fn() }))
 vi.mock("@/lib/recipe-cost", () => ({ batchRecipeCosts: vi.fn() }))
+// No add-ons here: what they use has its own test (product-usage-add-ons).
+vi.mock("@/lib/counter/adapters/bought-vs-sold", () => ({
+  loadUseInputs: vi.fn(async () => ({ items: [], book: {}, itemRecipe: () => undefined, addOnRecipe: () => undefined })),
+  loadAddOnRows: vi.fn(async () => []),
+}))
 
 import { prisma } from "@/lib/prisma"
 import { getScopedStores } from "@/lib/account-stores"

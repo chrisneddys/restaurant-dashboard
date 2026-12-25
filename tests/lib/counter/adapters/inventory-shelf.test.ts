@@ -41,8 +41,13 @@ vi.mock("@/lib/counter/adapters/draft-orders", () => ({
   loadStoreDraft: h.loadStoreDraft,
 }))
 
+// The over-ordered rule is the latest week board's, with its own tests.
+const over = vi.hoisted(() => ({ by: new Map<string, Array<{ id: string; name: string }>>() }))
+vi.mock("@/lib/counter/adapters/inventory-plain", () => ({ loadOverOrdered: async () => over.by }))
+
 import {
   buildShelfLines,
+  leaveOffOver,
   loadStoreLines,
   loadStores,
   pickShelfView,
@@ -94,7 +99,7 @@ function draftRow(id: string, when: string, order: string): DraftRow {
 }
 
 function read(onHand: number | null, over: Partial<DraftRead> = {}): DraftRead {
-  return { onHand, countedAt: onHand === null ? null : LAST, vendor: null, ...over }
+  return { onHand, countedAt: onHand === null ? null : LAST, vendor: null, perDay: null, ...over }
 }
 
 type Draft = Pick<StoreDraft, "stock" | "vendors" | "reads">
@@ -542,5 +547,28 @@ describe("lastCountsSay — which stores have a count to trust, on All stores", 
   })
   it("says only what is true when every store is counted", () => {
     expect(lastCountsSay([{ name: "Van Nuys", lastCount: at("Nov 12", false) }])).toBe("Recent inventory: Van Nuys (Nov 12).")
+  })
+})
+
+describe("items tagged Over-ordered", () => {
+  const lines = build(
+    [item("beef"), item("buns"), item("fries")],
+    [counted("beef", 30, [1]), counted("buns", 0, [0]), counted("fries", 30, [1])],
+    draft({
+      stock: [stockRow("beef", "now"), stockRow("buns", "unknown"), stockRow("fries", "now")],
+      vendors: [{ vendor: "Sysco", lead: "", dollars: 0, unpriced: 0, rows: [draftRow("beef", "Order today", "3 cases"), draftRow("fries", "Order today", "2 cases")] }],
+      reads: new Map([["beef", read(30)], ["buns", read(0)], ["fries", read(30)]]),
+    }),
+  )
+
+  it("are not asked for, as on To order, and say why", () => {
+    const got = leaveOffOver(lines, new Set(["beef"]))
+    expect(got.find((l) => l.ingredientId === "beef")).toMatchObject({ state: "ok", stateText: "Over-ordered", order: null, when: null })
+    expect(got.find((l) => l.ingredientId === "fries")).toMatchObject({ state: "order_now", order: "2 cases" })
+    expect(toOrderNow(got)).toBe(toOrderNow(lines) - 1)
+  })
+
+  it("are still ordered once they are out", () => {
+    expect(leaveOffOver(lines, new Set(["buns"])).find((l) => l.ingredientId === "buns")?.state).toBe("out")
   })
 })

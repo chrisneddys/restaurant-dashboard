@@ -303,6 +303,8 @@ const FIGURE_MODELS: ReadonlySet<string> = new Set([
   "IngredientSkuMatch",
   "IngredientAlias",
   "DailyCogsItem",
+  // Product usage reads add-ons for the items on the inventory list.
+  "CountItem",
   "HarriBrand",
   "HarriDailyLabor",
   "HarriPositionDaily",

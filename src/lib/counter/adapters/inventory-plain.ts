@@ -380,6 +380,46 @@ export const loadLatestBoard = cache(async (accountId: string): Promise<LatestBo
   return latestBoardOf(base, (id) => flows.get(id)?.[0])
 })
 
+/**
+ * THE rule for items left off an order (the owner's ask, 2026-12-17): tagged
+ * Over-ordered on the store's latest inventory week, so there is more on the
+ * shelf than the week sold. Per store id. To order, the one-item page, Ask
+ * and Week ahead all read this, from the home's saved board. An item that is
+ * out now is ordered whatever its tag says: each caller keeps those.
+ */
+export async function loadOverOrdered(accountId: string): Promise<Map<string, Array<{ id: string; name: string }>>> {
+  const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))
+  return new Map(
+    (board?.stores ?? []).map((s) => [
+      s.store.id,
+      (s.week?.rows ?? []).filter((r) => r.figs.tag === "over").map((r) => ({ id: r.id, name: r.name })),
+    ]),
+  )
+}
+
+/** What the latest inventories found missing, and which ones: "14–20 Dec", or "3 stores". */
+export type LatestMissing = { dollars: number; say: string }
+
+/**
+ * Every priced item's missing dollars at a store's latest inventory week, or
+ * at every store's added up: the total Inventory and the weekly email print
+ * (`tallyOf`). Null when no store asked has a week with a price in it.
+ */
+export async function loadLatestMissing(accountId: string, storeId: string | null): Promise<LatestMissing | null> {
+  const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))
+  const weeks = (board?.stores ?? []).flatMap((s) =>
+    (storeId === null || s.store.id === storeId) && s.week && s.week.tally.allMissingDollars !== null
+      ? [{ store: s.store.name, label: s.week.label, dollars: s.week.tally.allMissingDollars }]
+      : [],
+  )
+  if (weeks.length === 0) return null
+  const dollars = weeks.reduce((t, w) => t + w.dollars, 0)
+  const labels = new Set(weeks.map((w) => w.label))
+  const when = labels.size === 1 ? weeks[0]!.label : "each store's latest week"
+  const who = storeId !== null ? "" : weeks.length === 1 ? `${weeks[0]!.store}, ` : `${weeks.length} stores, `
+  return { dollars, say: `${who}${when}` }
+}
+
 /** What every Inventory made plain read starts from: the stores, their finished inventories and the list. */
 type Base = { stores: PlainStore[]; finished: PlainCount[]; list: ListItem[] }
 
