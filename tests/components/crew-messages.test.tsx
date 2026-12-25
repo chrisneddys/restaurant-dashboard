@@ -184,6 +184,34 @@ describe("the crew conversation", () => {
     expect(Object.keys(localStorage).some((k) => k.startsWith("checks.messages."))).toBe(false)
   })
 
+  it("opens on today: read messages from earlier days fold away, one for a later day says so", async () => {
+    answer = {
+      ...chat(now - 60_000),
+      messages: [
+        said("old", { day: "2026-01-01", at: now - 5 * 86_400_000, text: "Old words", item: null }),
+        said("new", { at: now, text: "New words", item: null }),
+        said("next", { day: "2099-01-02", at: now - 30_000, text: "Next words", item: null }),
+      ],
+    }
+    await signIn(view(1))
+    const log = () => document.querySelector(".crw__log")!.textContent!
+    await waitFor(() => expect(log()).toContain("New words"))
+    expect(log()).not.toContain("Old words")
+    expect(log().indexOf("Next words")).toBeGreaterThan(log().indexOf(T.en.forDay("Fri Jan 2")))
+    expect(log().indexOf("New words")).toBeLessThan(log().indexOf("Next words"))
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `${T.en.earlier} (1)` }))
+    })
+    expect(log()).toContain("Old words")
+  })
+
+  it("shows an unread message from an earlier day, and all after it", async () => {
+    answer = { ...chat(), messages: [said("old", { day: "2026-12-22", at: now - 2 * 86_400_000, text: "Missed words", item: null })] }
+    await signIn(view(1))
+    await waitFor(() => expect(document.querySelector(".crw__log")?.textContent).toContain("Missed words"))
+    expect(screen.queryByRole("button", { name: /Earlier messages/ })).toBeNull()
+  })
+
   it("still sends what waits after the check closes under it", async () => {
     await signIn(view(1))
     await waitFor(() => screen.getByRole("textbox"))

@@ -20,6 +20,7 @@ import { computeRecipeCost } from "@/lib/recipe-cost"
 import { batchRecipeCosts } from "@/lib/recipe-cost-batch"
 import {
   defaultForecastPreference,
+  forecastRevenueOf,
   isReconciledStale,
   type ForecastSourcePreference,
 } from "@/lib/forecasts/reconciliation-prefs"
@@ -127,17 +128,10 @@ export async function getFoodCostForecast(input: {
   for (const r of latestRevenuePerStoreDate.values()) {
     const k = ymd(r.forecastDate as Date)
     const cur = revenueByDate.get(k)
-    const useReconciled =
-      prefer === "reconciled"
-      && r.reconciledRevenue != null
-      && !isReconciledStale(r.reconciledAt)
-    const pr = useReconciled
-      ? (r.reconciledRevenue ?? 0)
-      : (r.predictedRevenue ?? 0)
-    const rawP10 = useReconciled ? r.reconciledP10 : r.p10
-    const rawP90 = useReconciled ? r.reconciledP90 : r.p90
-    const p10 = rawP10 ?? pr
-    const p90 = rawP90 ?? pr
+    const figure = forecastRevenueOf(r, prefer)
+    const pr = figure.revenue ?? 0
+    const p10 = figure.p10 ?? pr
+    const p90 = figure.p90 ?? pr
     if (!cur) {
       revenueByDate.set(k, {
         predictedRevenue: pr,

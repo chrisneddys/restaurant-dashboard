@@ -111,6 +111,10 @@ export const DISCOUNTS_CODE = "4110"
 export const REFUNDS_CODE = "4120"
 /** Sales tax collected — a memo row, outside every total. See `GL_ROWS`. */
 export const TAX_MEMO_CODE = "4100"
+/** Cash taken out of the tills (negative), cash put in, and tips: memo rows, outside every total. */
+export const TILL_OUT_MEMO_CODE = "TILL_OUT"
+export const TILL_IN_MEMO_CODE = "TILL_IN"
+export const TIPS_MEMO_CODE = "TIPS"
 /** Gross sales before discounts and refunds: the channel lines plus service charges. */
 export const GROSS_SALES_CODE = "GROSS_SALES"
 
@@ -290,6 +294,10 @@ export type OtterSummaryRow = {
   tpServiceCharges: number | null
   /** Signed: refunds and adjustments arrive NEGATIVE. Optional so older callers still type-check. */
   tpRefundsAdjustments?: number | null
+  /** Register memo figures, in no total: cash put into and taken out of the till (out is NEGATIVE), and card tips. */
+  tillPaidIn?: number | null
+  tillPaidOut?: number | null
+  fpTips?: number | null
 }
 
 /** The shared first-party list (`@/lib/first-party-platforms`): their figures are the `fp*` columns. */
@@ -518,6 +526,10 @@ interface ComputedPnL {
   refunds: number[]
   /** Sales tax collected. Memo only — in no total. */
   taxCollected: number[]
+  /** Register memos, in no total. `tillPaidOut` is signed negative. */
+  tillPaidOut: number[]
+  tillPaidIn: number[]
+  tips: number[]
   uberCommission: number[] // already negative
   doordashCommission: number[] // already negative
   grubhubCommission: number[] // already negative
@@ -594,6 +606,11 @@ export function computeStorePnL(input: {
   const discounts = perPeriodSalesValues.map((v) => v[13])
   const refunds = perPeriodSalesValues.map((v) => v[14])
   const tax = bucketed.map((rows) => taxCollected(rows))
+  const sumOf = (pick: (r: OtterSummaryRow) => number | null | undefined) =>
+    bucketed.map((rows) => rows.reduce((t, r) => t + (pick(r) ?? 0), 0))
+  const tillPaidOut = sumOf((r) => r.tillPaidOut)
+  const tillPaidIn = sumOf((r) => r.tillPaidIn)
+  const tips = sumOf((r) => r.fpTips)
 
   const glRow = (rowIdx: number): PnLRow => {
     const meta = GL_ROWS[rowIdx]
@@ -631,6 +648,13 @@ export function computeStorePnL(input: {
     percents: tax.map((v, i) => pctOfSales(v, totalSales[i])),
     isMemo: true,
   })
+  for (const [code, label, values] of [
+    [TILL_OUT_MEMO_CODE, "Cash taken out of the tills (not in any total)", tillPaidOut],
+    [TILL_IN_MEMO_CODE, "Cash put into the tills (not in any total)", tillPaidIn],
+    [TIPS_MEMO_CODE, "Tips (not in sales)", tips],
+  ] as const) {
+    rows.push({ code, label, values, percents: values.map((v, i) => pctOfSales(v, totalSales[i])), isMemo: true })
+  }
 
   const commission: PeriodCommission[] =
     input.commission && input.commission.length === periods.length
@@ -864,6 +888,9 @@ export function computeStorePnL(input: {
     discounts,
     refunds,
     taxCollected: tax,
+    tillPaidOut,
+    tillPaidIn,
+    tips,
     uberCommission,
     doordashCommission,
     grubhubCommission,

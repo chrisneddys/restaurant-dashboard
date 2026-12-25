@@ -7,11 +7,13 @@ import { isUniqueViolation } from "./setup"
 import {
   addDays,
   CHECK_KINDS,
+  CHECK_LABEL,
   dayToDb,
   dbToDay,
   offOn,
   todayLA,
   visibleDay,
+  weekdayOf,
   WINDOW_SELECT,
   windowPhase,
   type CheckKindName,
@@ -216,6 +218,15 @@ export async function nextCheckDay(store: Store, kind: CheckKindName, now: Date)
     prisma.checkClosure.findMany({ where: { ...where, businessDate: { gte: from } }, select: { businessDate: true } }),
   ])
   return tpl ? checkDayFor(tpl, new Set([...sent, ...closed].map((r) => dbToDay(r.businessDate))), now) : today
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+/** The day `nextCheckDay` found, said as the page says it: "tonight's Night check", "Saturday's Night check". */
+export function writesToLabel(kind: CheckKindName, day: string, today: string): string {
+  // A day already past is last night's Night check, still open after midnight.
+  const when = day <= today ? (kind === "EVENING" ? "tonight's" : "today's") : day === addDays(today, 1) ? "tomorrow's" : `${WEEKDAYS[weekdayOf(day)]}'s`
+  return `${when} ${CHECK_LABEL[kind].en} check`
 }
 
 /** `nextCheckDay` for a caller that already holds the hours and the days sent or closed. */

@@ -66,23 +66,6 @@ export function Glyph({
   )
 }
 
-export function Legend() {
-  return (
-    <div className="ck-legend">
-      {(["on_time", "late", "partial", "missed", "closed", "paused"] as const).map((s) => (
-        <span key={s}>
-          <Glyph status={s} small />
-          {GLYPH[s].label}
-        </span>
-      ))}
-      <span>
-        <Glyph status="on_time" small flagged title="On time, with an item flagged" />
-        Red dot: crew flagged an item
-      </span>
-    </div>
-  )
-}
-
 type PhotoRef = { id: string; section: string }
 
 /**

@@ -2,8 +2,9 @@
 
 import { memo, useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type KeyboardEvent } from "react"
 import { Grip } from "@/components/counter/ui/grip"
-import { useDragReorder } from "@/components/counter/motion/use-drag-reorder"
-import { useReducedMotion } from "@/components/counter/motion/use-reduced-motion"
+import { Tabs } from "@/components/counter/ui/tabs"
+import { Icon } from "../kit"
+import { useDragList, useGlide } from "./motion"
 import { alignSpanish, parsePastedList, stepCounts, type StepRow } from "@/lib/checks/step-editor"
 import type { Field, StepsAction, StepsState } from "./task-steps-model"
 import { GrowText, tempsIn } from "./task-ui"
@@ -14,6 +15,8 @@ import { GrowText, tempsIn } from "./task-ui"
  * past a heading lands in that group. Enter starts the next step (splitting
  * at the caret), Backspace on an empty step removes it.
  *
+ * Removing one says so with Undo.
+ *
  * Each row only re-renders when its own words, place or language change, so
  * typing in one step never redraws the others.
  */
@@ -22,16 +25,20 @@ export function StepsEditor({
   dispatch,
   ticks,
   onPaste,
+  onRemoved,
 }: {
   state: StepsState
   dispatch: Dispatch<StepsAction>
   /** Crew tick each step (Break into steps); off, these are how-to steps crew read. */
   ticks: boolean
   onPaste: () => void
+  /** A step or group just went: say so, with its Undo. */
+  onRemoved: (row: StepRow, at: number) => void
 }) {
   const [lang, setLang] = useState<Field>("en")
   const host = useRef<HTMLDivElement>(null)
-  const { rows, esRaw, focus, moved } = state
+  const { rows, esRaw, focus } = state
+  useGlide(host, "data-g")
   const counts = stepCounts(rows)
 
   // Focus follows an add or a remove, to the row it names.
@@ -39,7 +46,8 @@ export function StepsEditor({
     if (!focus) return
     const el = host.current?.querySelector<HTMLTextAreaElement>(`[data-row="${focus.id}"] textarea[data-field="${focus.field}"]`)
     if (!el) return
-    el.focus()
+    el.focus({ preventScroll: true })
+    el.scrollIntoView?.({ block: "nearest" })
     const at = focus.at === "end" ? el.value.length : 0
     el.setSelectionRange(at, at)
   }, [focus])
@@ -51,28 +59,28 @@ export function StepsEditor({
   const canAlign = mismatch && alignSpanish(rows, esRaw) !== null
 
   return (
-    <div className="ckt-steps" ref={host}>
-      <div className="ckt-steps__head">
-        <b>{ticks ? "Steps" : "How-to steps"}</b>
-        <span className="ckt-mono">
-          {counts.steps} {counts.steps === 1 ? "step" : "steps"}
-          {counts.groups > 0 ? ` · ${counts.groups} ${counts.groups === 1 ? "group" : "groups"}` : ""}
-        </span>
-        <span className="ckt-seg" role="group" aria-label="Language to edit">
-          <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-            EN
-          </button>
-          <button type="button" aria-pressed={lang === "es"} onClick={() => setLang("es")}>
-            ES{!mismatch && counts.noSpanish > 0 && counts.steps + counts.groups > 0 ? ` · ${counts.noSpanish} to do` : ""}
-          </button>
-        </span>
+    <div className="cle-steps" ref={host}>
+      <div className="cle-steps__head">
+        <b>
+          {counts.steps} {ticks ? (counts.steps === 1 ? "step" : "steps") : counts.steps === 1 ? "how-to step" : "how-to steps"}
+          {counts.groups > 0 ? ` in ${counts.groups} ${counts.groups === 1 ? "group" : "groups"}` : ""}
+        </b>
+        <Tabs
+          label="Language of the steps"
+          active={lang}
+          onSelect={(k) => setLang(k as Field)}
+          items={[
+            { key: "en", label: "English" },
+            { key: "es", label: !mismatch && counts.noSpanish > 0 && counts.steps + counts.groups > 0 ? `Spanish, ${counts.noSpanish} to add` : "Spanish" },
+          ]}
+        />
       </div>
       {!ticks && rows.length > 0 && (
-        <p className="ckt-meta">Crew read these from the task. Turn on Break into steps to have them tick each one.</p>
+        <p className="cle-meta">Crew read these from the task. Turn on Break into steps to have them tick each one.</p>
       )}
 
       {mismatch && (
-        <div className="ckt-warn" role="status">
+        <div className="cle-warn" role="status">
           <b>Spanish steps don&apos;t match, fix them here.</b>
           <span>
             Crew reading Spanish see the English list until the Spanish has one line for each English line, with headings in the same
@@ -80,18 +88,18 @@ export function StepsEditor({
           </span>
           {lang === "es" ? (
             <>
-              <label className="ckt-label">
+              <label className="cle-f">
                 <span>Spanish, one line per English line. Start a heading with #.</span>
-                <GrowText value={esRaw} onChange={(e) => dispatch({ type: "esRaw", value: e.target.value })} className="ckt-grow--raw" />
+                <GrowText value={esRaw} onChange={(e) => dispatch({ type: "esRaw", value: e.target.value })} className="cle-grow--raw" />
               </label>
               {canAlign && (
-                <button type="button" className="ckt-link" onClick={() => dispatch({ type: "align" })}>
+                <button type="button" className="cle-link" onClick={() => dispatch({ type: "align" })}>
                   Match them up by order
                 </button>
               )}
             </>
           ) : (
-            <button type="button" className="ckt-link" onClick={() => setLang("es")}>
+            <button type="button" className="cle-link" onClick={() => setLang("es")}>
               Fix the Spanish
             </button>
           )}
@@ -99,7 +107,7 @@ export function StepsEditor({
       )}
 
       {!(mismatch && lang === "es") && rows.length > 0 && (
-        <div className="ckt-rows" role="list" aria-label={ticks ? "Steps" : "How-to steps"}>
+        <div className="cle-ul" role="list" aria-label={ticks ? "Steps" : "How-to steps"}>
           {rows.map((r, i) => (
             <StepRowView
               key={r.id}
@@ -107,21 +115,21 @@ export function StepsEditor({
               index={i}
               name={names[i]}
               lang={lang}
-              settled={moved === r.id}
               dispatch={dispatch}
+              onRemoved={onRemoved}
             />
           ))}
         </div>
       )}
 
-      <div className="ckt-steps__add">
-        <button type="button" className="ckt-btn" onClick={() => dispatch({ type: "addStep" })}>
-          + Add step
+      <div className="cle-rowb">
+        <button type="button" className="cle-link" onClick={() => dispatch({ type: "addStep" })}>
+          <Icon name="plus" size={18} /> Add a step
         </button>
-        <button type="button" className="ckt-btn" onClick={() => dispatch({ type: "addGroup" })}>
-          + Add a group
+        <button type="button" className="cle-link" onClick={() => dispatch({ type: "addGroup" })}>
+          Add a group
         </button>
-        <button type="button" className="ckt-btn" onClick={onPaste}>
+        <button type="button" className="cle-link" onClick={onPaste}>
           Paste a list
         </button>
       </div>
@@ -129,35 +137,30 @@ export function StepsEditor({
   )
 }
 
-const LEAVE_MS = 160
-
 const StepRowView = memo(function StepRowView({
   row,
   index,
   name,
   lang,
-  settled,
   dispatch,
+  onRemoved,
 }: {
   row: StepRow
   index: number
   /** "Step 3", "Group 2": what a screen reader calls this row. */
   name: string
   lang: Field
-  settled: boolean
   dispatch: Dispatch<StepsAction>
+  onRemoved: (row: StepRow, at: number) => void
 }) {
-  const { grip } = useDragReorder()
-  const reduced = useReducedMotion()
-  const [leaving, setLeaving] = useState(false)
+  const { grip } = useDragList()
   const group = row.kind === "group"
   const value = row[lang]
   const temps = group ? [] : tempsIn(row.en)
 
   const remove = () => {
-    if (reduced) return dispatch({ type: "remove", id: row.id, field: lang })
-    setLeaving(true)
-    window.setTimeout(() => dispatch({ type: "remove", id: row.id, field: lang }), LEAVE_MS)
+    dispatch({ type: "remove", id: row.id, field: lang })
+    if (row.en.trim() || row.es.trim()) onRemoved(row, index)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -180,13 +183,11 @@ const StepRowView = memo(function StepRowView({
     dispatch({ type: "pasteAt", id: row.id, rows: parsePastedList(text) })
   }
 
-  const cls = `ckt-row${group ? " ckt-row--group" : ""}${row.id.startsWith("n") ? " is-new" : ""}${settled ? " is-settled" : ""}${leaving ? " is-leaving" : ""}`
   return (
-    <div className={cls} role="listitem" data-reorder-row="" data-row={row.id}>
+    <div className={`cle-s${group ? " cle-s--group" : ""}${row.id.startsWith("n") ? " ckk-in" : ""}`} role="listitem" data-reorder-row="" data-row={row.id} data-g={row.id}>
       <Grip label={name.toLowerCase()} {...grip(index, (from, to) => dispatch({ type: "move", from, to }))} />
-      {!group && <span className="ckt-row__box" aria-hidden />}
-      <span className="ckt-row__words">
-        {lang === "es" && <span className="ckt-row__en">{row.en || "No English yet"}</span>}
+      <span className="cle-s__words">
+        {lang === "es" && <span className="cle-s__en">{row.en || "No English yet"}</span>}
         <GrowText
           value={value}
           data-field={lang}
@@ -197,9 +198,9 @@ const StepRowView = memo(function StepRowView({
           onPaste={onPaste}
         />
         {temps.length > 0 && (
-          <span className="ckt-row__temps" title="Crew see temperatures in a yellow tag">
+          <span className="cle-s__temps" title="Crew see temperatures in a yellow tag">
             {temps.map((t, n) => (
-              <b key={n} className="ckt-temp">
+              <b key={n} className="cle-temp">
                 {t}
               </b>
             ))}
@@ -207,12 +208,12 @@ const StepRowView = memo(function StepRowView({
         )}
       </span>
       {group && (
-        <button type="button" className="ckt-row__add" aria-label={`Add a step to ${row.en || name.toLowerCase()}`} onClick={() => dispatch({ type: "addStep", group: row.id })}>
-          + Step
+        <button type="button" className="cle-link" aria-label={`Add a step to ${row.en || name.toLowerCase()}`} onClick={() => dispatch({ type: "addStep", group: row.id })}>
+          Add step
         </button>
       )}
-      <button type="button" className="ckt-x" aria-label={`Remove ${name.toLowerCase()}`} onClick={remove}>
-        ×
+      <button type="button" className="cle-x" aria-label={`Remove ${name.toLowerCase()}`} onClick={remove}>
+        <Icon name="x" size={18} />
       </button>
     </div>
   )

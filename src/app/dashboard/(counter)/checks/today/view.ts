@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { extraSectionName, messageText, type CheckChatMessage, type OwnerCheckChat } from "@/lib/checks/message-types"
+import { dayDate, daysBack, extraSectionName, messageText, type CheckChatMessage, type OwnerCheckChat } from "@/lib/checks/message-types"
 import { shortStoreName } from "@/lib/checks/names"
 import type { CellView, TaskLine, TaskSection, TodayData } from "@/lib/counter/adapters/checks"
 
@@ -142,14 +142,11 @@ export function headWords(cell: CellView, n: { done: number; total: number }): s
 const LA = "America/Los_Angeles"
 /** "5:41 pm" in LA. */
 export const clock = (at: number) => new Date(at).toLocaleTimeString("en-US", { timeZone: LA, hour: "numeric", minute: "2-digit" }).toLowerCase()
-export const dayIn = (at: number) => new Date(at).toLocaleDateString("en-CA", { timeZone: LA })
 
-/** "Today", "Yesterday", "Sunday", then "Dec 12". */
-export function dayWord(day: string, today: string): string {
-  const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
-  if (back <= 0) return "Today"
-  if (back === 1) return "Yesterday"
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", back < 7 ? { timeZone: "UTC", weekday: "long" } : { timeZone: "UTC", month: "short", day: "numeric" })
+/** "Today, Thu Dec 24" over a day's messages. One still to come says it is for later. */
+export function dayHead(day: string, today: string): string {
+  const back = daysBack(day, today)
+  return `${back < 0 ? "For " : back === 0 ? "Today, " : back === 1 ? "Yesterday, " : ""}${dayDate(day)}`
 }
 
 /** A message in one line, for the list. */

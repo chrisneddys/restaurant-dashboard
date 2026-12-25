@@ -1,38 +1,16 @@
-import type { EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks"
+import type { EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 import { tickSteps } from "@/lib/checks/help"
+import { parsePastedList } from "@/lib/checks/step-editor"
+import { hoursProblem } from "./hours-model"
 
 /**
- * The Checklists editor's draft, as plain functions: times, the immutable
+ * The Checklists editor's draft, as plain functions: the immutable
  * edits (only the section and task that changed get a new object, so a row
  * that did not change is not drawn again), what is missing before a save,
  * and the save payload.
  */
 
-export type Kind = "MORNING" | "EVENING"
-
-const pad2 = (n: number) => String(n).padStart(2, "0")
-export const toTime = (min: number) => `${pad2(Math.floor((min % 1440) / 60))}:${pad2(min % 60)}`
-export const fromTime = (v: string) => {
-  const [h, m] = v.split(":").map(Number)
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 0
-}
-/** A due clock time is the first one after the open time, past midnight if need be. */
-export const afterOpen = (clock: number, opens: number) => {
-  const d = clock + (opens >= 1440 ? 1440 : 0)
-  return d <= opens ? d + 1440 : d
-}
-/** The same, but the open time itself is allowed (Submit may open with the list). */
-export const atOrAfter = (clock: number, ref: number) => {
-  const d = clock + (ref >= 1440 ? 1440 : 0)
-  return d < ref ? d + 1440 : d
-}
-export const label12 = (min: number) => {
-  const m = ((min % 1440) + 1440) % 1440
-  const h = Math.floor(m / 60)
-  return `${h % 12 === 0 ? 12 : h % 12}:${pad2(m % 60)} ${h < 12 ? "am" : "pm"}`
-}
-/** Monday first, with each day's index into `dueByWeekday` (Sunday = 0). */
-export const WEEK: Array<[string, number]> = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]]
+type Kind = "MORNING" | "EVENING"
 
 export const isNew = (id: string) => id.startsWith("new-")
 let tmpId = 0
@@ -63,6 +41,29 @@ export function addItem(t: EditorTemplate, sectionId: string, item: EditorItem):
   return { ...t, sections: t.sections.map((s) => (s.id === sectionId ? { ...s, items: [...s.items, item] } : s)) }
 }
 
+/** The section and place a task is in, or null. */
+export function findItem(t: EditorTemplate, itemId: string): { section: EditorSection; index: number; item: EditorItem } | null {
+  for (const section of t.sections) {
+    const index = section.items.findIndex((i) => i.id === itemId)
+    if (index >= 0) return { section, index, item: section.items[index] }
+  }
+  return null
+}
+
+/** Puts a task (back) into a section at a place; into the last section when that one is gone. */
+export function insertItem(t: EditorTemplate, sectionId: string, index: number, item: EditorItem): EditorTemplate {
+  const at = t.sections.findIndex((s) => s.id === sectionId)
+  const to = at >= 0 ? at : t.sections.length - 1
+  return { ...t, sections: t.sections.map((s, i) => (i === to ? { ...s, items: [...s.items.slice(0, index), item, ...s.items.slice(index)] } : s)) }
+}
+
+/** Moves a task to the end of another section. */
+export function moveToSection(t: EditorTemplate, itemId: string, sectionId: string): EditorTemplate {
+  const at = findItem(t, itemId)
+  if (!at || at.section.id === sectionId || !t.sections.some((s) => s.id === sectionId)) return t
+  return addItem(removeItem(t, itemId), sectionId, at.item)
+}
+
 const move = <T,>(list: T[], from: number, to: number): T[] => {
   const next = list.slice()
   next.splice(to, 0, ...next.splice(from, 1))
@@ -75,6 +76,62 @@ export function moveItem(t: EditorTemplate, sectionId: string, from: number, to:
 
 export function moveSection(t: EditorTemplate, from: number, to: number): EditorTemplate {
   return { ...t, sections: move(t.sections, from, to) }
+}
+
+/** The save's own limits. */
+const MAX_SECTIONS = 8
+const MAX_TASKS = 40
+
+export type PastedTasks = {
+  next: EditorTemplate
+  /** The new tasks' ids, and the sections made for them, for Undo. */
+  added: string[]
+  sections: string[]
+  /** Why it can't go in as pasted, or null. */
+  problem: string | null
+}
+
+/**
+ * A pasted list as tasks: one line, one task. A line ending in a colon names a
+ * section: the lines under it go there, into the section already called that
+ * or a new one. Lines before any name go to `sectionId`.
+ */
+export function pasteTasks(t: EditorTemplate, text: string, sectionId: string): PastedTasks {
+  const sections = t.sections.map((s) => ({ ...s, items: [...s.items] }))
+  const made: string[] = []
+  const added: string[] = []
+  let into = sections.find((s) => s.id === sectionId) ?? sections[0]
+  for (const r of parsePastedList(text)) {
+    if (r.kind === "group") {
+      const same = sections.find((s) => s.nameEn.trim().toLowerCase() === r.en.toLowerCase())
+      into = same ?? { ...blankSection(), nameEn: r.en, nameEs: r.es }
+      if (!same) {
+        sections.push(into)
+        made.push(into.id)
+      }
+      continue
+    }
+    const item = { ...blankItem(r.en), es: r.es }
+    into?.items.push(item)
+    added.push(item.id)
+  }
+  const full = sections.find((s) => s.items.length > MAX_TASKS)
+  const problem = full
+    ? `${full.nameEn || "That section"} would have ${full.items.length} tasks. A section holds up to ${MAX_TASKS}.`
+    : sections.length > MAX_SECTIONS
+      ? `That makes ${sections.length} sections. A check holds up to ${MAX_SECTIONS}.`
+      : null
+  return { next: { ...t, sections }, added, sections: made, problem }
+}
+
+/** Takes out what one paste put in: its tasks, and the sections made for it that hold nothing else. */
+export function unpaste(t: EditorTemplate, added: ReadonlySet<string>, sections: ReadonlySet<string>): EditorTemplate {
+  return {
+    ...t,
+    sections: t.sections
+      .map((s) => (s.items.some((i) => added.has(i.id)) ? { ...s, items: s.items.filter((i) => !added.has(i.id)) } : s))
+      .filter((s) => !(sections.has(s.id) && s.items.length === 0)),
+  }
 }
 
 // ─── Saved ids ──────────────────────────────────────────────────────────────
@@ -122,7 +179,7 @@ export function withSavedIds(now: EditorTemplate, ids: Map<string, string>): Edi
 export function missing(t: EditorTemplate): string | null {
   if (t.sections.some((s) => !s.nameEn.trim())) return "A section has no name yet. Name it and it saves."
   if (t.sections.some((s) => s.items.some((i) => !i.en.trim()))) return "A task has no name yet. Name it and it saves."
-  return null
+  return hoursProblem(t)
 }
 
 /**
@@ -140,55 +197,26 @@ export function cannotRemove(t: EditorTemplate, sectionId: string): string | nul
 
 // ─── Summaries ──────────────────────────────────────────────────────────────
 
-/** Steps crew tick, when the task is broken into steps; 0 otherwise. */
-export function stepCount(i: EditorItem): number {
-  if (!i.helpTicks) return 0
+/** How many steps the task has, ticked by crew or only read. */
+export function stepLines(i: EditorItem): number {
   return tickSteps(i.helpEn.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)).length
 }
 
-export function counts(t: EditorTemplate): { tasks: number; photos: number; steps: number; off: number } {
-  let tasks = 0
-  let photos = 0
-  let steps = 0
-  let off = 0
-  for (const s of t.sections) {
-    if (!s.enabled) {
-      off++
-      continue
-    }
-    tasks += s.items.length
-    for (const i of s.items) {
-      if (i.photoRequired) photos++
-      steps += stepCount(i)
-    }
-  }
-  return { tasks, photos, steps, off }
+/** What crew get from this list: hidden sections count for nothing. */
+export function counts(t: EditorTemplate): { tasks: number } {
+  return { tasks: t.sections.reduce((n, s) => n + (s.enabled ? s.items.length : 0), 0) }
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-/** The check card's line: "Opens 9:00 am · submit 4:30 – 6:30 pm · 7 tasks · 2 photos". */
-export function cardLine(t: EditorTemplate, short = false): string {
-  if (!t.enabled) return "Switched off at this store"
-  const c = counts(t)
-  if (short) return `${label12(t.opensAtMin)} · ${plural(c.tasks, "task")}`
-  return [
-    `Opens ${label12(t.opensAtMin)}`,
-    `submit ${label12(t.submitFromMin)} – ${label12(t.dueAtMin)}`,
-    plural(c.tasks, "task"),
-    c.photos ? plural(c.photos, "photo") : "no photos",
-    ...(c.off ? [`${plural(c.off, "section")} off`] : []),
-  ].join(" · ")
-}
 
 export { plural }
 
 // ─── Payload ────────────────────────────────────────────────────────────────
 
 /** What `saveChecklist` takes for this draft. Temporary ids go as none. */
-export function toPayload(storeId: string, t: EditorTemplate) {
+export function toPayload(t: EditorTemplate) {
   return {
-    storeId,
+    storeId: t.storeId,
     kind: t.kind as Kind,
     opensAtMin: t.opensAtMin,
     submitFromMin: t.submitFromMin,
@@ -199,6 +227,9 @@ export function toPayload(storeId: string, t: EditorTemplate) {
     thanksgivingOff: t.thanksgivingOff,
     thanksgivingOpensMin: t.thanksgivingOpensMin,
     thanksgivingDueMin: t.thanksgivingDueMin,
+    christmasOff: t.christmasOff,
+    christmasOpensMin: t.christmasOpensMin,
+    christmasDueMin: t.christmasDueMin,
     sections: t.sections.map((s) => ({
       id: isNew(s.id) ? undefined : s.id,
       nameEn: s.nameEn,

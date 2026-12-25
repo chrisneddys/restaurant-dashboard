@@ -11,6 +11,7 @@ import {
 import { isLinePriceable, PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
 import { canonicalizeUnit } from "@/lib/unit-conversion"
 import { logger } from "@/lib/logger"
+import { typedPriceDay } from "@/lib/typed-price"
 import { linkLineItems, type LineLink } from "@/lib/ingredient-matching"
 
 /**
@@ -380,90 +381,14 @@ export function newestAliasByStoreAndName<A extends { storeId: string; rawName: 
   return out
 }
 
-/**
- * Resolve the unit cost of a canonical ingredient.
- *
- * Primary path: direct FK (InvoiceLineItem.canonicalIngredientId). Picks the
- * most recent invoice line *across any vendor* — whoever we last bought from
- * wins. This is what gives the recipe builder "most recent purchase" pricing.
- *
- * Fallback: legacy alias-based string match, used only for canonicals that
- * have no FK'd line items yet (pre-migration data). Drop this fallback once
- * the review queue is empty.
- *
- * - If `asOf` is undefined, returns the latest price (builder mode).
- * - If `asOf` is set, returns the most recent price on or before that date
- *   (P&L / period-matched mode).
- *
- * Returns `null` when no matching invoice line item exists.
- */
-export async function getCanonicalIngredientCost(
+/** The price this item's own linked bills give, on or before `asOf`. Null when none reads. */
+async function costFromBills(
   canonicalIngredientId: string,
-  asOf?: Date,
-  options?: { storeId?: string }
+  canonical: { recipeUnit: string | null } | null,
+  yieldFactor: number,
+  asOf: Date | undefined,
+  storeId: string | undefined,
 ): Promise<CanonicalIngredientCost | null> {
-  const storeId = options?.storeId
-  // Load canonical metadata once — we need `recipeUnit` for both branches
-  // to normalize invoice costs into cost-per-recipe-unit.
-  const canonical = await prisma.canonicalIngredient.findUnique({
-    where: { id: canonicalIngredientId },
-    select: {
-      recipeUnit: true,
-      costPerRecipeUnit: true,
-      costSource: true,
-      costUpdatedAt: true,
-      yieldFactor: true,
-    },
-  })
-  const yieldFactor = canonical?.yieldFactor ?? 1
-
-  // Manual prices are authoritative per-recipe-unit ($/each, $/oz, …) and
-  // intentionally override both dated and store-scoped invoice lookup. We do
-  // not store manual price history, but falling through to raw invoice data can
-  // be far worse: a $36/EA case can otherwise masquerade as $36 per pickle.
-  const useCanonical =
-    canonical?.costPerRecipeUnit != null &&
-    canonical.recipeUnit &&
-    (canonical.costSource === "manual" || (!storeId && asOf === undefined))
-  if (useCanonical) {
-    // The canonical's costPerRecipeUnit is authoritative for the price, but its
-    // `costUpdatedAt` lags behind invoice arrivals (locked canonicals, same-value
-    // recomputes, and derivation failures all skip the write). Always pull
-    // vendor / SKU / invoice date from the actual most-recent matched line so
-    // the UI reflects the latest invoice even when the stored cost didn't move.
-    const latest = await prisma.invoiceLineItem.findFirst({
-      where: {
-        canonicalIngredientId,
-        quantity: { not: 0 },
-        invoice: {
-          status: { in: [...PRICED_INVOICE_STATUSES] },
-          ...(asOf ? { invoiceDate: { lte: asOf } } : {}),
-        },
-      },
-      orderBy: INVOICE_LINE_ORDER,
-      select: {
-        id: true,
-        invoiceId: true,
-        sku: true,
-        productName: true,
-        invoice: { select: { invoiceDate: true, vendorName: true } },
-      },
-    })
-    return {
-      unitCost: canonical!.costPerRecipeUnit!,
-      unit: canonical!.recipeUnit!,
-      source: canonical!.costSource === "invoice" ? "invoice" : "manual",
-      asOfDate:
-        latest?.invoice.invoiceDate ?? canonical!.costUpdatedAt ?? new Date(),
-      sourceInvoiceId: latest?.invoiceId ?? null,
-      sourceLineItemId: latest?.id ?? null,
-      sourceVendor: latest?.invoice.vendorName ?? null,
-      sourceSku: latest?.sku ?? null,
-      sourceProductName: latest?.productName ?? null,
-      yieldFactor,
-    }
-  }
-
   // Period-matched mode: find the most recent invoice line on-or-before asOf.
   // When `storeId` is set, prefer this store's own purchase first so per-store
   // COGS reflects this store's actual vendor pricing. If no store-scoped match
@@ -588,6 +513,110 @@ export async function getCanonicalIngredientCost(
       }
     }
   }
+
+  return null
+}
+
+/**
+ * Resolve the unit cost of a canonical ingredient.
+ *
+ * Primary path: direct FK (InvoiceLineItem.canonicalIngredientId). Picks the
+ * most recent invoice line *across any vendor* — whoever we last bought from
+ * wins. This is what gives the recipe builder "most recent purchase" pricing.
+ *
+ * Fallback: legacy alias-based string match, used only for canonicals that
+ * have no FK'd line items yet (pre-migration data). Drop this fallback once
+ * the review queue is empty.
+ *
+ * - If `asOf` is undefined, returns the latest price (builder mode).
+ * - If `asOf` is set, returns the most recent price on or before that date
+ *   (P&L / period-matched mode).
+ *
+ * Returns `null` when no matching invoice line item exists.
+ */
+export async function getCanonicalIngredientCost(
+  canonicalIngredientId: string,
+  asOf?: Date,
+  options?: { storeId?: string }
+): Promise<CanonicalIngredientCost | null> {
+  const storeId = options?.storeId
+  // Load canonical metadata once — we need `recipeUnit` for both branches
+  // to normalize invoice costs into cost-per-recipe-unit.
+  const canonical = await prisma.canonicalIngredient.findUnique({
+    where: { id: canonicalIngredientId },
+    select: {
+      recipeUnit: true,
+      costPerRecipeUnit: true,
+      costSource: true,
+      costUpdatedAt: true,
+      yieldFactor: true,
+    },
+  })
+  const yieldFactor = canonical?.yieldFactor ?? 1
+
+  // Manual prices are authoritative per-recipe-unit ($/each, $/oz, …) from the
+  // day they were typed, over both dated and store-scoped invoice lookup. A day
+  // BEFORE that keeps the price its own bills give, so typing a price today no
+  // longer rewrites past food cost. Only a bill that reads in the recipe unit
+  // counts there (a $36/EA case must never masquerade as $36 per pickle); with
+  // none, the typed price is the best there is.
+  const typedDay = canonical?.costSource === "manual" ? typedPriceDay(canonical.costUpdatedAt) : null
+  if (
+    asOf &&
+    typedDay &&
+    canonical?.recipeUnit &&
+    canonical.costPerRecipeUnit != null &&
+    asOf.toISOString().slice(0, 10) < typedDay
+  ) {
+    const billed = await costFromBills(canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
+    if (billed && billed.unit === canonical.recipeUnit) return billed
+  }
+
+  const useCanonical =
+    canonical?.costPerRecipeUnit != null &&
+    canonical.recipeUnit &&
+    (canonical.costSource === "manual" || (!storeId && asOf === undefined))
+  if (useCanonical) {
+    // The canonical's costPerRecipeUnit is authoritative for the price, but its
+    // `costUpdatedAt` lags behind invoice arrivals (locked canonicals, same-value
+    // recomputes, and derivation failures all skip the write). Always pull
+    // vendor / SKU / invoice date from the actual most-recent matched line so
+    // the UI reflects the latest invoice even when the stored cost didn't move.
+    const latest = await prisma.invoiceLineItem.findFirst({
+      where: {
+        canonicalIngredientId,
+        quantity: { not: 0 },
+        invoice: {
+          status: { in: [...PRICED_INVOICE_STATUSES] },
+          ...(asOf ? { invoiceDate: { lte: asOf } } : {}),
+        },
+      },
+      orderBy: INVOICE_LINE_ORDER,
+      select: {
+        id: true,
+        invoiceId: true,
+        sku: true,
+        productName: true,
+        invoice: { select: { invoiceDate: true, vendorName: true } },
+      },
+    })
+    return {
+      unitCost: canonical!.costPerRecipeUnit!,
+      unit: canonical!.recipeUnit!,
+      source: canonical!.costSource === "invoice" ? "invoice" : "manual",
+      asOfDate:
+        latest?.invoice.invoiceDate ?? canonical!.costUpdatedAt ?? new Date(),
+      sourceInvoiceId: latest?.invoiceId ?? null,
+      sourceLineItemId: latest?.id ?? null,
+      sourceVendor: latest?.invoice.vendorName ?? null,
+      sourceSku: latest?.sku ?? null,
+      sourceProductName: latest?.productName ?? null,
+      yieldFactor,
+    }
+  }
+
+  const billed = await costFromBills(canonicalIngredientId, canonical, yieldFactor, asOf, storeId)
+  if (billed) return billed
 
   // Fallback: alias-based lookup for canonicals not yet FK-matched.
   const aliases = await prisma.ingredientAlias.findMany({

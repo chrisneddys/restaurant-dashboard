@@ -9,6 +9,7 @@ import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 //
 //   inflow_per_day  = predicted_revenue × (1 − blended_commission_rate)
 //   outflow_per_day = Σ Invoice.dueDate matches  +  pro-rated monthly fixed costs
+//                     +  hourly pay a store like that weekday usually costs
 //   cumulative      = Σ (inflow − outflow) up to that day
 //
 // `blended_commission_rate` is a rate against TOTAL revenue, because that is
@@ -44,10 +45,23 @@ import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 //     have no successfully trained forecast at all; with `?? 0` their whole
 //     horizon read as fixed costs and payables against nothing coming in,
 //     and the briefing announced a cash crisis that was a training failure.
+//   - A STORE with no forecast anywhere in the horizon is left out whole: its
+//     rent, bills and pay go with its missing sales, and it is named in
+//     `leftOutStores`. Until 2026-12-24 Glendale's rent and bills were charged
+//     against the other two stores' sales.
+//   - Pay comes from Harri through `loadLaborCost`, payroll tax included, as on
+//     the P&L. A store with Harri readings is charged those and not its monthly
+//     labor budget; a store with neither is named in `payMissingStores`. No
+//     store had a budget on file on 2026-12-24, so the forecast carried no pay
+//     at all, about $2,600 a day for the two stores it covered.
 
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { getAccountStores } from "@/lib/account-stores"
+import { daysFromTo, readRevenueForecastDays } from "@/lib/counter/adapters/decisions-forecast-reads"
+import { newestGenerationPerDay } from "@/lib/counter/forecast-generation"
+import { loadLaborCost, type StoreLaborCost } from "@/lib/counter/labor-cost"
+import { forecastRevenueOf } from "@/lib/forecasts/reconciliation-prefs"
 import { monthlyCostForDays } from "@/lib/pnl"
 import {
   COMMISSION_MIX_DAYS,
@@ -71,6 +85,8 @@ export interface CashPositionDay {
   estimatedNetInflow: number | null
   scheduledPayables: number
   proRatedFixedCosts: number
+  /** Hourly pay with payroll tax, at what this weekday has been costing. */
+  expectedPay: number
   netCashFlow: number | null
   /** Null once any earlier day in the horizon was unforecast. */
   cumulativeNet: number | null
@@ -83,6 +99,12 @@ export interface CashPositionData {
   blendedCommissionRate: number
   /** Daily fixed-cost allocation, prorated over the average month. */
   proRatedFixedDaily: number
+  /** Stores with no sales forecast: none of their sales, bills, rent or pay is in here. */
+  leftOutStores: string[]
+  /** Stores counted with no pay, because there is neither a Harri reading nor a labor budget. */
+  payMissingStores: string[]
+  /** Pay over the horizon, payroll tax included. Labor budgets are in the fixed costs instead. */
+  totalExpectedPay: number
   /** Days in the horizon with no revenue forecast at all. */
   unforecastDays: number
   /** Sum of all invoices with due dates in the horizon, regardless of day. */
@@ -98,6 +120,36 @@ type GetCashPositionResult =
   | { ok: true; data: CashPositionData }
   | { ok: false; error: "store_not_in_account" }
 
+/** Trailing days the pay is averaged over: four of each weekday. */
+const PAY_DAYS = 28
+/** Fewer readings than this is not a pattern to project from. */
+const PAY_MIN_READINGS = 7
+
+/**
+ * What a store's pay usually costs on each weekday (0 = Sunday), or null when
+ * Harri has too few days. A weekday with no reading takes the store's average.
+ */
+function payByWeekday(labor: StoreLaborCost | undefined): number[] | null {
+  const days = Object.entries(labor?.byDay ?? {})
+  if (days.length < PAY_MIN_READINGS) return null
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
+  const all = mean(days.map(([, d]) => d.amount))
+  return Array.from({ length: 7 }, (_, weekday) => {
+    const same = days
+      .filter(([day]) => new Date(`${day}T00:00:00.000Z`).getUTCDay() === weekday)
+      .map(([, d]) => d.amount)
+    return same.length > 0 ? mean(same) : all
+  })
+}
+
+interface CashStore extends CommissionRateStore {
+  name: string
+  fixedMonthlyLabor: number | null
+  fixedMonthlyRent: number | null
+  fixedMonthlyTowels: number | null
+  fixedMonthlyCleaning: number | null
+}
+
 export async function getCashPositionForecast(input: {
   storeId?: string
   horizonDays?: number
@@ -107,11 +159,8 @@ export async function getCashPositionForecast(input: {
   const user = session?.user ?? null
   if (!user) return null
 
-  let storeIds: string[]
   let storeName: string | null = null
-  let proRatedFixedDaily = 0
-  /** The stores whose commission rates weight the blend. */
-  let rateStores: CommissionRateStore[] = []
+  let allStores: CashStore[]
 
   if (input.storeId) {
     const store = await prisma.store.findUnique({
@@ -131,44 +180,15 @@ export async function getCashPositionForecast(input: {
     if (!store || store.accountId !== user.accountId) {
       return { ok: false, error: "store_not_in_account" }
     }
-    storeIds = [store.id]
     storeName = store.name
-    rateStores = [store]
-    // `monthlyCostForDays(x, 1)`, not `x / 30`. The rest of the app prorates a
-    // monthly fixed cost over the AVERAGE month, 365.25/12 ≈ 30.4375 days, and
-    // a second divisor here made the daily rent on this page 1.5% higher than
-    // the same rent on the P&L.
-    proRatedFixedDaily =
-      monthlyCostForDays(
-        (store.fixedMonthlyLabor ?? 0) +
-          (store.fixedMonthlyRent ?? 0) +
-          (store.fixedMonthlyTowels ?? 0) +
-          (store.fixedMonthlyCleaning ?? 0),
-        1,
-      ) ?? 0
+    allStores = [store]
   } else {
-    // Whole rows from the one store query a request makes — all seven columns
-    // this used to select are on them. See `@/lib/account-stores`.
-    const stores = await getAccountStores(user.accountId)
-    storeIds = stores.map((s) => s.id)
+    // Whole rows from the one store query a request makes — every column
+    // read here is on them. See `@/lib/account-stores`.
+    allStores = await getAccountStores(user.accountId)
     storeName = "All stores"
-    if (stores.length > 0) {
-      rateStores = stores
-      proRatedFixedDaily =
-        monthlyCostForDays(
-          stores.reduce(
-            (s, st) =>
-              s +
-              (st.fixedMonthlyLabor ?? 0) +
-              (st.fixedMonthlyRent ?? 0) +
-              (st.fixedMonthlyTowels ?? 0) +
-              (st.fixedMonthlyCleaning ?? 0),
-            0,
-          ),
-          1,
-        ) ?? 0
-    }
   }
+  const allStoreIds = allStores.map((s) => s.id)
 
   const horizonDays = input.horizonDays ?? 14
   const asOf = input.asOf ?? new Date()
@@ -179,29 +199,22 @@ export async function getCashPositionForecast(input: {
   const mixStart = new Date(today)
   mixStart.setUTCDate(mixStart.getUTCDate() - COMMISSION_MIX_DAYS)
 
-  const [revenueRows, payableInvoiceGroups, mixRows] = await Promise.all([
-    prisma.$queryRaw<Array<{ forecastDate: Date; predictedRevenue: number | null }>>(
-      Prisma.sql`
-        SELECT
-          latest."forecastDate",
-          SUM(latest."predictedRevenue")::double precision AS "predictedRevenue"
-        FROM (
-          SELECT DISTINCT ON ("storeId", "forecastDate")
-            "storeId",
-            "forecastDate",
-            "predictedRevenue"
-          FROM "ForecastDailyRevenue"
-          WHERE "storeId" IN (${Prisma.join(storeIds)})
-            AND "hourBucket" = 0
-            AND "forecastDate" >= ${today}
-            AND "forecastDate" < ${horizonEnd}
-          ORDER BY "storeId", "forecastDate", "generatedAt" DESC
-        ) latest
-        GROUP BY latest."forecastDate"
-      `,
-    ),
+  // Ends the day before yesterday: UTC's yesterday is still being worked in
+  // Los Angeles after 4pm, and a half day would drag its weekday down.
+  const payEnd = new Date(today)
+  payEnd.setUTCDate(payEnd.getUTCDate() - 2)
+  const payStart = new Date(payEnd)
+  payStart.setUTCDate(payStart.getUTCDate() - (PAY_DAYS - 1))
+
+  const [revenueRows, payableInvoiceGroups, mixRows, labor] = await Promise.all([
+    // The rows Week ahead reads, so both say the same sales for a day.
+    readRevenueForecastDays({
+      accountId: user.accountId,
+      storeIds: allStoreIds,
+      range: daysFromTo(today, horizonEnd),
+    }),
     prisma.invoice.groupBy({
-      by: ["dueDate"],
+      by: ["dueDate", "storeId"],
       where: {
         accountId: user.accountId,
         ...(input.storeId ? { storeId: input.storeId } : {}),
@@ -221,37 +234,74 @@ export async function getCashPositionForecast(input: {
           "platform",
           SUM(COALESCE("fpNetSales", 0) + COALESCE("tpNetSales", 0))::double precision AS "net"
         FROM "OtterDailySummary"
-        WHERE "storeId" IN (${Prisma.join(storeIds)})
+        WHERE "storeId" IN (${Prisma.join(allStoreIds)})
           AND "date" >= ${mixStart}
           AND "date" < ${today}
         GROUP BY "storeId", "platform"
       `,
     ),
+    loadLaborCost({
+      accountId: user.accountId,
+      storeIds: allStoreIds,
+      startDate: payStart,
+      endDate: payEnd,
+    }),
   ])
+
+  // One figure per store and day, the same pick every other forecast reader makes.
+  const revenueByStoreDate = new Map<string, number>()
+  const forecastStores = new Set<string>()
+  for (const r of newestGenerationPerDay(revenueRows)) {
+    revenueByStoreDate.set(`${r.storeId}|${ymd(r.forecastDate)}`, forecastRevenueOf(r).revenue)
+    forecastStores.add(r.storeId)
+  }
+
+  // With no forecast for any store there is nothing to leave a store out of:
+  // every day is unforecast, and says so.
+  const stores = forecastStores.size > 0 ? allStores.filter((s) => forecastStores.has(s.id)) : allStores
+  const storeIds = new Set(stores.map((s) => s.id))
+  const leftOutStores = allStores.filter((s) => !storeIds.has(s.id)).map((s) => s.name)
+  const leftOutIds = new Set(allStoreIds.filter((id) => !storeIds.has(id)))
+
+  const payOf = new Map(stores.map((s) => [s.id, payByWeekday(labor.stores[s.id])]))
+  const payMissingStores = stores
+    .filter((s) => payOf.get(s.id) == null && !((s.fixedMonthlyLabor ?? 0) > 0))
+    .map((s) => s.name)
+  // `monthlyCostForDays(x, 1)`, not `x / 30`. The rest of the app prorates a
+  // monthly fixed cost over the AVERAGE month, 365.25/12 ≈ 30.4375 days, and
+  // a second divisor here made the daily rent on this page 1.5% higher than
+  // the same rent on the P&L.
+  const proRatedFixedDaily =
+    monthlyCostForDays(
+      stores.reduce(
+        (sum, st) =>
+          sum +
+          // Harri's pay replaces the budget; both would charge it twice.
+          (payOf.get(st.id) ? 0 : (st.fixedMonthlyLabor ?? 0)) +
+          (st.fixedMonthlyRent ?? 0) +
+          (st.fixedMonthlyTowels ?? 0) +
+          (st.fixedMonthlyCleaning ?? 0),
+        0,
+      ),
+      1,
+    ) ?? 0
 
   const blendedCommissionRate =
     weightedCommissionRate(
-      rateStores,
-      mixRows.map((r) => ({
+      stores,
+      mixRows.filter((r) => storeIds.has(r.storeId)).map((r) => ({
         storeId: r.storeId,
         platform: r.platform,
         net: r.net ?? 0,
       })),
     ) ?? FALLBACK_BLENDED_RATE
 
-  const revenueByDate = new Map<string, number>()
-  for (const r of revenueRows) {
-    const key = ymd(r.forecastDate as Date)
-    revenueByDate.set(
-      key,
-      (revenueByDate.get(key) ?? 0) + (r.predictedRevenue ?? 0),
-    )
-  }
-
   // Bucket invoice payables by due date
   const payablesByDate = new Map<string, number>()
   for (const inv of payableInvoiceGroups) {
     if (!inv.dueDate) continue
+    // A bill with no store is the account's own and stays in.
+    if (inv.storeId && leftOutIds.has(inv.storeId)) continue
     const key = ymd(inv.dueDate as Date)
     payablesByDate.set(
       key,
@@ -265,13 +315,21 @@ export async function getCashPositionForecast(input: {
   let cumulative: number | null = 0
   let totalInflow = 0
   let totalPayables = 0
+  let totalExpectedPay = 0
   let unforecastDays = 0
 
   for (let offset = 0; offset < horizonDays; offset++) {
     const dayDate = new Date(today)
     dayDate.setUTCDate(dayDate.getUTCDate() + offset)
     const key = ymd(dayDate)
-    const predictedRevenue = revenueByDate.get(key) ?? null
+    // Known only when every store counted has a figure: one store's sales
+    // against two stores' costs is not a day.
+    const sales = stores.map((s) => revenueByStoreDate.get(`${s.id}|${key}`) ?? null)
+    const predictedRevenue =
+      sales.length === 0 || sales.some((v) => v === null) ? null : sales.reduce<number>((a, v) => a + (v ?? 0), 0)
+    const weekday = dayDate.getUTCDay()
+    const pay = stores.reduce((a, s) => a + (payOf.get(s.id)?.[weekday] ?? 0), 0)
+    totalExpectedPay += pay
     const scheduled = payablesByDate.get(key) ?? 0
     const fixed = proRatedFixedDaily
     totalPayables += scheduled
@@ -288,6 +346,7 @@ export async function getCashPositionForecast(input: {
         estimatedNetInflow: null,
         scheduledPayables: scheduled,
         proRatedFixedCosts: fixed,
+        expectedPay: pay,
         netCashFlow: null,
         cumulativeNet: null,
       })
@@ -295,7 +354,7 @@ export async function getCashPositionForecast(input: {
     }
 
     const netInflow = predictedRevenue * (1 - blendedCommissionRate)
-    const net = netInflow - scheduled - fixed
+    const net = netInflow - scheduled - fixed - pay
     if (cumulative !== null) cumulative += net
     totalInflow += netInflow
     days.push({
@@ -304,6 +363,7 @@ export async function getCashPositionForecast(input: {
       estimatedNetInflow: netInflow,
       scheduledPayables: scheduled,
       proRatedFixedCosts: fixed,
+      expectedPay: pay,
       netCashFlow: net,
       cumulativeNet: cumulative,
     })
@@ -317,6 +377,9 @@ export async function getCashPositionForecast(input: {
       horizonDays,
       blendedCommissionRate,
       proRatedFixedDaily,
+      leftOutStores,
+      payMissingStores,
+      totalExpectedPay,
       unforecastDays,
       totalScheduledPayables: totalPayables,
       totalEstimatedInflow: totalInflow,

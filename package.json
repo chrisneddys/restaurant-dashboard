@@ -30,7 +30,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "bench:chat": "tsx --conditions=react-server scripts/bench-chat.ts",
-    "lint:hooks": "eslint src --max-warnings 47",
+    "lint:hooks": "eslint src --max-warnings 36",
     "test": "vitest run",
     "ship": "bash scripts/ship.sh",
     "shot": "tsx scripts/shot-page.ts",

@@ -1,17 +1,12 @@
-"use client"
-
-import { Section } from "@/components/counter"
-import { loading } from "@/lib/counter/section-data"
 import { ChecksHead } from "../checks-head"
+import { ReportSkeleton } from "./report-skeleton"
 
-/** Store checks' loading boundary: the tabs stay put while the panel loads. */
+/** The tabs stay put and the report's outline holds its place while it loads. */
 export default function Loading() {
   return (
     <>
-      <ChecksHead sub="Loading" />
-      <Section bare title="Report" data={loading()}>
-        {() => null}
-      </Section>
+      <ChecksHead sub="What the checks say" />
+      <ReportSkeleton />
     </>
   )
 }

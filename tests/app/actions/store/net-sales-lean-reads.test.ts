@@ -204,7 +204,7 @@ describe("getNetSalesByPeriod through Redis", () => {
     const calls = jsonRedis()
     await statement()
     await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
-    const pnl = calls.find((c) => c.key.startsWith("pnl9:"))!
+    const pnl = calls.find((c) => c.key.startsWith("pnl10:"))!
     const net = calls.find((c) => c.key.startsWith("pnlnet1:"))!
     expect(net.key).toContain("account:acct-A")
     expect(net.key).toContain("ids=[s1,s2]")

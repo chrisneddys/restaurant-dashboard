@@ -36,6 +36,15 @@ export async function countCrewFromPass(store: CrewStore, token: string): Promis
   return { id: crew.id, name: shortName(crew.firstName, crew.lastName), firstName: crew.firstName }
 }
 
+/** Whether crew do the inventory at this store: it has a list, and someone here is switched on for it. Two reads, side by side. */
+export async function crewDoesInventory(store: CrewStore): Promise<boolean> {
+  const [who, item] = await Promise.all([
+    prisma.crewMember.findFirst({ where: { storeId: store.id, active: true, canCount: true, store: { accountId: store.accountId } }, select: { id: true } }),
+    prisma.countItem.findFirst({ where: { accountId: store.accountId, active: true }, select: { id: true } }),
+  ])
+  return Boolean(who && item)
+}
+
 const DAY_MS = 86_400_000
 
 /** The blind count list for a store, with whatever is already saved on its open count. */

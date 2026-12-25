@@ -60,6 +60,7 @@ function cash(floor: number): CashPositionData {
     estimatedNetInflow: 4000,
     scheduledPayables: 0,
     proRatedFixedCosts: 500,
+    expectedPay: 0,
     netCashFlow: cumulativeNet,
     cumulativeNet,
   })
@@ -69,6 +70,9 @@ function cash(floor: number): CashPositionData {
     horizonDays: 3,
     blendedCommissionRate: 0.13,
     proRatedFixedDaily: 500,
+    leftOutStores: [],
+    payMissingStores: [],
+    totalExpectedPay: 0,
     unforecastDays: 0,
     totalScheduledPayables: 0,
     totalEstimatedInflow: 12000,

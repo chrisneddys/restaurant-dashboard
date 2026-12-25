@@ -1,18 +1,25 @@
 "use client"
 
+import "@/styles/counter-checks-links.css"
+
 import localFont from "next/font/local"
-import { shortStoreName } from "@/lib/checks/names"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useOptimistic, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Section, useCounterTransition, usePageChrome } from "@/components/counter"
-import { rotateCheckLink, saveCheckPhotoKeepDays, saveCheckReportEmails } from "@/lib/counter/actions/checks"
-import { DEFAULT_PHOTO_KEEP_DAYS, MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
+import { Section, usePageChrome } from "@/components/counter"
+import { useUrlParam } from "@/components/counter/keep/use-url-param"
+import { useOnPhone } from "@/components/counter/shell/use-surface"
+import { Answer, Button, useAct } from "@/components/counter/ui"
+import type { LinksData, LinksSections } from "@/lib/counter/adapters/checks-links"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { PostersSections } from "@/lib/counter/adapters/checks"
+import { shortStoreName } from "@/lib/checks/names"
 import { ChecksHead } from "../checks-head"
-import { OutcomeLine, type Outcome } from "../checks-ui"
+import { Icon, PickRow, Split, useSay } from "../kit"
+import { EmailPane } from "./email-pane"
+import { LinksIcon, type LinksSave } from "./links-bits"
+import { LinksSkeleton } from "./links-skeleton"
+import { keptWords, PhotoPane } from "./photo-pane"
 import { Poster, type PosterStore } from "./poster"
-import { actMarks, useAct } from "@/components/counter/ui"
+import { AllPosters, StorePane } from "./store-pane"
 
 /**
  * The poster wears the restaurant's display face, as the crew page does
@@ -27,47 +34,152 @@ const bowlby = localFont({
 })
 
 /**
- * Store checks — QR posters. One US Letter poster per store, with the
- * crew's steps in English and Spanish. The QR carries the logo in its
- * middle; error correction H is what lets a code read with its centre
- * covered, and the logo is held to half the width (tested: past about 60%
- * it stops reading).
+ * Store checks, Links & email. A row per store with its poster, then who gets
+ * the check emails and how long photos stay; the picked one opens beside the
+ * list. The posters are US Letter sheets; the QR carries the logo in its
+ * middle (error correction H, logo held to half the width: past about 60% it
+ * stops reading).
  */
-export function ChecksPostersClient({ sections }: { sections: SectionSources<PostersSections> }) {
+export function ChecksPostersClient({ sections }: { sections: SectionSources<LinksSections> }) {
   usePageChrome({ leaf: "Links & email" })
-  const { pending } = useCounterTransition()
-  // The stores being printed right now: one, or every store at once.
-  const [printing, setPrinting] = useState<string[] | null>(null)
   return (
     <>
-      <ChecksHead sub="Text crew the link, print the poster, and choose who gets each check by email" />
-      <Section title="Links & QR posters" meta={(d) => `${d.stores.length} stores`} data={sections.posters} pending={pending}>
-        {(d) => (
-          <>
-            <div className="ck-row" style={{ marginBottom: 14 }}>
-              <button type="button" className="btn btn--primary" onClick={() => setPrinting(d.stores.map((s) => s.id))}>
-                Print all {d.stores.length} posters
-              </button>
-              <span className="ck-meta">US Letter, one store per page. Turn on “Background graphics” if the red band prints white.</span>
-            </div>
-            <div className="ck-posters">
-              {d.stores.map((s) => (
-                <PosterCard key={s.id} store={s} onPrint={() => setPrinting([s.id])} />
-              ))}
-            </div>
-            {printing && (
-              <PrintSheets stores={d.stores.filter((s) => printing.includes(s.id))} onDone={() => setPrinting(null)} />
-            )}
-          </>
-        )}
-      </Section>
-      <Section title="Check emails" data={sections.posters} pending={pending}>
-        {(d) => <ReportEmails emails={d.reportEmails} ready={d.emailReady} />}
-      </Section>
-      <Section title="Check photos" data={sections.posters} pending={pending}>
-        {(d) => <PhotoKeep days={d.photoKeepDays} />}
+      <ChecksHead sub="" />
+      <Section bare keep title="Links & email" data={sections.links} placeholder={<LinksSkeleton />}>
+        {(d) => <Links data={d} />}
       </Section>
     </>
+  )
+}
+
+type Settings = { emails: string[]; keepDays: number | null }
+
+function Links({ data }: { data: LinksData }) {
+  const phone = useOnPhone()
+  const { stores } = data
+  const [asked, setAsked] = useUrlParam("show")
+  // The stores being printed right now: one, or every store at once.
+  const [printing, setPrinting] = useState<string[] | null>(null)
+  /** Stores given a new link since the page opened: their printed posters are out of date. */
+  const [renewed, setRenewed] = useState<string[]>([])
+  const [now, change] = useOptimistic<Settings, Partial<Settings>>({ emails: data.reportEmails, keepDays: data.photoKeepDays }, (s, x) => ({ ...s, ...x }))
+  const { act, stateOf } = useAct()
+  const { say, fail, bar } = useSay()
+
+  const known = asked === "all" || asked === "emails" || asked === "photos" || stores.some((s) => s.id === asked)
+  const at = known ? asked : phone ? "" : stores[0].id
+  const store = stores.find((s) => s.id === at)
+  const open = phone && at !== ""
+
+  const save: LinksSave = (key, work, o = {}) =>
+    act(key, work, {
+      optimistic: o.optimistic,
+      onDone: () => {
+        o.onDone?.()
+        if (o.said) say(o.said, o.undo)
+      },
+      onFailed: (error) => fail(error === "network" ? "That didn’t save. Check your connection and try again." : error),
+    })
+  const step = (by: 1 | -1) => setAsked(stores[(stores.findIndex((s) => s.id === at) + by + stores.length) % stores.length].id)
+  const current = (id: string) => !phone && at === id
+  const getters = now.emails.length
+
+  return (
+    <div className={`ckl ${bowlby.variable}`}>
+      <div className="ckl-top">
+        <Answer>
+          <b>Crew scan the poster or open the link, then type their PIN.</b> Each store has its own.
+        </Answer>
+        <Button aria-pressed={current("all")} onClick={() => setAsked("all")}>
+          <LinksIcon name="print" />
+          {stores.length > 1 ? `Print all ${stores.length} posters` : "Print the poster"}
+        </Button>
+      </div>
+      <Split
+        narrow
+        open={open}
+        title="Links & email"
+        onClose={() => setAsked("")}
+        list={
+          <>
+            <h3 className="ckk-h">Posters and links</h3>
+            {stores.map((s, i) => (
+              <PickRow
+                key={s.id}
+                index={i}
+                lead={
+                  <span className="ckl-thumb" aria-hidden>
+                    <Poster store={s} />
+                  </span>
+                }
+                title={shortStoreName(s.name)}
+                sub={renewed.includes(s.id) ? <span className="ckk-good">New link. Print it again</span> : "Poster and link"}
+                current={current(s.id)}
+                onClick={() => setAsked(s.id)}
+              />
+            ))}
+            <h3 className="ckk-h">For every store</h3>
+            <PickRow
+              index={stores.length}
+              lead={
+                <span className="ckl-lead">
+                  <Icon name="mail" size={22} />
+                </span>
+              }
+              title="Check emails"
+              sub={
+                getters === 0 ? (
+                  <span className="ckk-bad">Nobody gets them</span>
+                ) : !data.emailReady ? (
+                  <span className="ckk-warn">Email is not switched on yet</span>
+                ) : (
+                  `${getters} ${getters === 1 ? "person gets" : "people get"} them`
+                )
+              }
+              current={current("emails")}
+              onClick={() => setAsked("emails")}
+            />
+            <PickRow
+              index={stores.length + 1}
+              lead={
+                <span className="ckl-lead">
+                  <Icon name="cam" size={22} />
+                </span>
+              }
+              title="Photo storage"
+              sub={keptWords(now.keepDays)}
+              current={current("photos")}
+              onClick={() => setAsked("photos")}
+            />
+          </>
+        }
+      >
+        {store ? (
+          <StorePane
+            key={store.id}
+            store={store}
+            renewed={renewed.includes(store.id)}
+            printing={printing?.includes(store.id) ?? false}
+            save={save}
+            rotating={stateOf("rotate")}
+            onPrint={() => setPrinting([store.id])}
+            onRenewed={() => setRenewed((r) => [...r, store.id])}
+            onStep={phone || stores.length < 2 ? undefined : step}
+            onTrouble={fail}
+          />
+        ) : at === "all" ? (
+          <AllPosters stores={stores} printing={printing !== null} onPrint={() => setPrinting(stores.map((s) => s.id))} onPick={setAsked} />
+        ) : at === "emails" ? (
+          <EmailPane emails={now.emails} ready={data.emailReady} example={data.example} save={save} show={(emails) => change({ emails })} />
+        ) : at === "photos" ? (
+          <PhotoPane days={now.keepDays} today={data.today} save={save} saving={stateOf("photos")} show={(keepDays) => change({ keepDays })} />
+        ) : null}
+        {/* On a phone the open pane covers the page, so the bar has to be inside it. */}
+        {open && bar}
+      </Split>
+      {!open && bar}
+      {printing && <PrintSheets stores={stores.filter((s) => printing.includes(s.id))} onDone={() => setPrinting(null)} />}
+    </div>
   )
 }
 
@@ -100,168 +212,5 @@ function PrintSheets({ stores, onDone }: { stores: PosterStore[]; onDone: () => 
       ))}
     </div>,
     document.body,
-  )
-}
-
-function PosterCard({ store, onPrint }: { store: PosterStore; onPrint: () => void }) {
-  const [confirm, setConfirm] = useState(false)
-  const [outcome, setOutcome] = useState<Outcome>(null)
-  const { act, stateOf, doneOf, busy } = useAct()
-
-  const copy = () =>
-    act(
-      "copy",
-      async () => {
-        try {
-          await navigator.clipboard.writeText(store.link)
-          setOutcome(null)
-          return { ok: true }
-        } catch {
-          setOutcome({ ok: false, text: "Couldn't copy. Select the link below instead." })
-          return { ok: false, error: "copy" }
-        }
-      },
-      { done: "Copied" },
-    )
-  const message = `${shortStoreName(store.name)} store checks. Open this, enter your PIN, and tick your tasks: ${store.link}`
-  // A phone opens Messages with the text filled in; the owner picks who.
-  const smsHref = `sms:?&body=${encodeURIComponent(message)}`
-  const share = async () => {
-    try {
-      await navigator.share({ title: `${shortStoreName(store.name)} store checks`, text: message })
-    } catch {
-      // Dismissed, or not supported: the other buttons still work.
-    }
-  }
-  const rotate = () =>
-    act("rotate", async () => {
-      const r = await rotateCheckLink({ storeId: store.id })
-      setConfirm(false)
-      setOutcome(r.ok ? { ok: true, text: r.message ?? "New link made" } : { ok: false, text: r.error })
-      return r
-    })
-
-  return (
-    <div className="ck-poster-card">
-      <Poster store={store} className={bowlby.variable} />
-      <div className="ck-row">
-        <button type="button" className="btn" onClick={onPrint}>
-          Print poster
-        </button>
-        <button {...actMarks(stateOf("copy"))} type="button" className="btn" onClick={copy}>
-          {doneOf("copy") ? `✓ ${doneOf("copy")}` : "Copy link"}
-        </button>
-        <a className="btn" href={smsHref}>
-          Text to crew
-        </a>
-        {typeof navigator !== "undefined" && "share" in navigator && (
-          <button type="button" className="btn" onClick={share}>
-            Share…
-          </button>
-        )}
-        {!confirm ? (
-          <button type="button" className="btn btn--quiet" onClick={() => setConfirm(true)}>
-            New link…
-          </button>
-        ) : (
-          <>
-            <button {...actMarks(stateOf("rotate"))} type="button" className="btn" disabled={busy} onClick={rotate}>
-              Yes, stop the old poster
-            </button>
-            <button type="button" className="btn btn--quiet" onClick={() => setConfirm(false)}>
-              Keep it
-            </button>
-          </>
-        )}
-      </div>
-      {confirm && (
-        <span className="ck-meta">
-          A new link stops every {shortStoreName(store.name)} poster already printed. Use it if a poster was shared outside the store.
-        </span>
-      )}
-      <OutcomeLine outcome={outcome} />
-      <span className="ck-url">{store.link}</span>
-    </div>
-  )
-}
-
-function ReportEmails({ emails, ready }: { emails: string[]; ready: boolean }) {
-  const [text, setText] = useState(emails.join(", "))
-  const [outcome, setOutcome] = useState<Outcome>(null)
-  const { act, stateOf, busy } = useAct()
-  const save = () =>
-    act("save", async () => {
-      const list = text.split(/[\s,;]+/).filter(Boolean)
-      const r = await saveCheckReportEmails({ emails: list })
-      setOutcome(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error })
-      return r
-    })
-  return (
-    <div style={{ display: "grid", gap: 10, maxWidth: 640 }}>
-      <span className="ck-meta">
-        Every submitted Morning and Night check is emailed here: who sent it, every task with its time and who did it,
-        notes, and a link to the photos.
-      </span>
-      <label className="ck-field">
-        <span className="ck-mono">Send to (comma between addresses)</span>
-        <input className="ck-input" type="text" inputMode="email" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <div className="ck-row">
-        <button {...actMarks(stateOf("save"))} type="button" className="btn" disabled={busy || text === emails.join(", ")} onClick={save}>
-          Save
-        </button>
-        <OutcomeLine outcome={outcome} />
-      </div>
-      {!ready && (
-        <span className="ck-meta ck-tone-warn">
-          Email isn&apos;t switched on for the dashboard yet, so nothing is sent. Whoever looks after the dashboard needs to
-          add the email sender.
-        </span>
-      )}
-    </div>
-  )
-}
-
-/** How long crew photos stay in storage before the nightly cleanup deletes them. */
-function PhotoKeep({ days }: { days: number | null }) {
-  const [text, setText] = useState(days === null ? "" : String(days))
-  const [outcome, setOutcome] = useState<Outcome>(null)
-  const { act, stateOf, busy } = useAct()
-  const saved = days === null ? "" : String(days)
-  const save = () =>
-    act("save", async () => {
-      const t = text.trim()
-      const r = await saveCheckPhotoKeepDays({ days: t === "" ? null : Number(t) })
-      setOutcome(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error })
-      return r
-    })
-  return (
-    <div style={{ display: "grid", gap: 10, maxWidth: 640 }}>
-      <span className="ck-meta">
-        {days === null
-          ? "Every crew photo is kept forever right now. Set a number of days to delete older ones each night and keep photo storage small."
-          : `Crew photos older than ${days} days are deleted each night to save storage. The check, its ticks and notes stay; the photo shows as removed.`}
-      </span>
-      <label className="ck-field">
-        <span className="ck-mono">Keep photos for (days, empty keeps forever)</span>
-        <input
-          className="ck-input"
-          type="number"
-          inputMode="numeric"
-          min={MIN_PHOTO_KEEP_DAYS}
-          max={MAX_PHOTO_KEEP_DAYS}
-          placeholder={String(DEFAULT_PHOTO_KEEP_DAYS)}
-          style={{ maxWidth: 120 }}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <div className="ck-row">
-        <button {...actMarks(stateOf("save"))} type="button" className="btn" disabled={busy || text.trim() === saved} onClick={save}>
-          Save
-        </button>
-        <OutcomeLine outcome={outcome} />
-      </div>
-    </div>
   )
 }

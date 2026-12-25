@@ -1,19 +1,24 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText } from "@/lib/checks/message-types"
+import { flushSync } from "react-dom"
+import { MAX_EXTRA_TASK_CHARS, MAX_MESSAGE_CHARS, messageText, openOn, sentAt } from "@/lib/checks/message-types"
+import { unfold } from "@/lib/checks/unfold"
 import type { TaskLine } from "@/lib/counter/adapters/checks"
 import { Lightbox } from "../checks-ui"
 import { Icon } from "./icons"
 import { MenuWords, RoundMenu } from "./menu"
 import type { ChatLine, Chats, LiveChat } from "./use-chats"
-import { clock, dayIn, dayWord, taskSections, type Picked } from "./view"
+import { clock, dayHead, taskSections, type Picked, type Store } from "./view"
 
 /**
  * The conversation of one store's check, the way Messages on a phone reads:
  * ours on the right, crew on the left, the task a message is about as a card
  * inside its bubble. Loaded on its own, after the page is up.
  */
+/** All the conversation reads of the picked check, so History can show it for a day that is not on Today. */
+type ChatOf = Omit<Picked, "cell" | "store"> & { store: Pick<Store, "id" | "week" | "writesTo"> }
+
 export function CheckChat({
   picked,
   today,
@@ -22,7 +27,7 @@ export function CheckChat({
   onFind,
   onTasks,
 }: {
-  picked: Picked
+  picked: ChatOf
   today: string
   chats: Chats
   /** On a phone the composer's menu comes up from the foot of the screen. */
@@ -64,13 +69,22 @@ const drafts = new Map<string, string>()
 /** Minutes of quiet after which the time is said again. */
 const GAP_MS = 60 * 60_000
 
-function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: string; chat: LiveChat; chats: Chats; onFind: (itemId: string, day: string) => void }) {
+function Log({ picked, today, chat, chats, onFind }: { picked: ChatOf; today: string; chat: LiveChat; chats: Chats; onFind: (itemId: string, day: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   // The ones here when it opened are simply there; only a new one rises.
   const [atOpen] = useState(() => new Set(chat.messages.map((m) => m.id)))
   const [asking, setAsking] = useState<string | null>(null)
   const [photo, setPhoto] = useState<{ src: string; by: string } | null>(null)
+  /** Crew's messages not opened yet when this opened: they show whatever their day. */
+  const [unread] = useState(() => new Set(chat.unread > 0 ? chat.messages.filter((m) => !m.fromOwner).slice(-chat.unread).map((m) => m.id) : []))
+  const [all, setAll] = useState(false)
+  // Past midnight the night check still going is yesterday's: that is "today" here.
+  const writes = picked.store.writesTo[picked.index]?.day ?? today
+  const now = writes < today ? writes : today
+  const day = picked.day < now ? picked.day : now
+  const { list, earlier } = openOn(chat.messages, day, (m) => unread.has(m.id) || !atOpen.has(m.id))
+  const messages = all ? list : list.slice(earlier)
   const count = chat.messages.length
   const own = chat.messages.at(-1)?.mine ?? false
 
@@ -78,6 +92,15 @@ function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: st
     const el = box.current
     if (el && (pinned.current || own)) el.scrollTop = el.scrollHeight
   }, [count, own])
+  // A past day opens on that day, not on what was said since.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || day === now) return
+    const head = el.querySelector<HTMLElement>(`[data-day="${day}"]`)
+    if (!head) return
+    el.scrollTop += head.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  }, [day, now])
   // The keyboard or a longer message takes height from the log: stay at the end.
   useEffect(() => {
     const el = box.current
@@ -89,7 +112,7 @@ function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: st
     return () => ro.disconnect()
   }, [])
 
-  const lastMine = chat.messages.findLastIndex((m) => m.fromOwner)
+  const lastMine = messages.findLastIndex((m) => m.fromOwner)
   const tasks = new Map(
     picked.store.week.flatMap((w) => {
       const c = w.cells[picked.index]
@@ -113,23 +136,38 @@ function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: st
           No messages yet. Crew see what you write the next time they open {picked.name} · {picked.label}.
         </p>
       )}
-      {chat.messages.map((m, i) => {
-        const before = chat.messages[i - 1]
-        const day = dayIn(m.at)
-        const newDay = !before || dayIn(before.at) !== day
+      {earlier > 0 && !all && (
+        <button
+          type="button"
+          className="cks-earlier"
+          onClick={() => unfold(box.current, () => flushSync(() => setAll(true)), window.matchMedia("(prefers-reduced-motion: reduce)").matches)}
+        >
+          Earlier messages ({earlier})
+        </button>
+      )}
+      {count > 0 && messages.length === 0 && (
+        <>
+          <h4 className="cks-m__head">{dayHead(day, now)}</h4>
+          <p className="cks-none">{day === now ? "No messages yet today." : "No messages that day."}</p>
+        </>
+      )}
+      {messages.map((m, i) => {
+        const before = messages[i - 1]
+        const newDay = !before || before.day !== m.day
         const pause = newDay || m.at - before.at > GAP_MS
         const first = pause || before.by !== m.by || before.fromOwner !== m.fromOwner
-        const next = chat.messages[i + 1]
-        const tail = !next || next.by !== m.by || next.fromOwner !== m.fromOwner || next.at - m.at > GAP_MS
+        const next = messages[i + 1]
+        const tail = !next || next.by !== m.by || next.fromOwner !== m.fromOwner || next.day !== m.day || next.at - m.at > GAP_MS
         const itemId = m.item?.id ?? (m.extra ? m.id : null)
         const at = itemId ? tasks.get(`${m.day}:${itemId}`) : undefined
         return (
           <div key={m.id} className="cks-m" data-me={m.fromOwner || undefined} data-tail={tail || undefined} data-new={!atOpen.has(m.id) || undefined}>
-            {pause && (
-              <span className="cks-m__day">
-                {newDay && <b>{dayWord(day, today)}</b>} {clock(m.at)}
-              </span>
+            {newDay && (
+              <h4 className="cks-m__head" data-day={m.day}>
+                {dayHead(m.day, now)}
+              </h4>
             )}
+            {pause && <span className="cks-m__day">{sentAt(m)}</span>}
             {first && !m.mine && <span className="cks-m__by">{m.by}</span>}
             <div className="cks-m__row">
               {!m.fromOwner && (
@@ -194,7 +232,7 @@ function Log({ picked, today, chat, chats, onFind }: { picked: Picked; today: st
 const toneOf = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 3
 
 /** Under our last message: who has read it, else when they will. */
-function sentWords(m: ChatLine, chat: LiveChat, picked: Picked): string {
+function sentWords(m: ChatLine, chat: LiveChat, picked: ChatOf): string {
   if (m.state === "sending") return "Sending"
   const read = chat.reads.filter((r) => !r.owner && r.seenTo >= m.at)
   if (read.length > 0) return `Read by ${read.map((r) => `${r.by} ${clock(r.readAt)}`).join(", ")}`
@@ -321,7 +359,7 @@ function Composer({
   sheet,
   onTasks,
 }: {
-  picked: Picked
+  picked: ChatOf
   chats: Chats
   sheet: boolean
   onTasks: () => void

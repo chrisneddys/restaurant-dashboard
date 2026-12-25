@@ -26,6 +26,10 @@ type DefaultTemplate = {
   thanksgivingOff: boolean
   thanksgivingOpensMin: number | null
   thanksgivingDueMin: number | null
+  /** Christmas Day: the usual hours until the owner says otherwise. */
+  christmasOff: boolean
+  christmasOpensMin: number | null
+  christmasDueMin: number | null
   sections: DefaultSection[]
 }
 
@@ -45,6 +49,9 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
     thanksgivingOff: true,
     thanksgivingOpensMin: null,
     thanksgivingDueMin: null,
+    christmasOff: false,
+    christmasOpensMin: null,
+    christmasDueMin: null,
     sections: [
       {
         nameEn: "Morning tasks",
@@ -72,6 +79,9 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplate[] = [
     thanksgivingOff: false,
     thanksgivingOpensMin: 17 * H,
     thanksgivingDueMin: 18 * H,
+    christmasOff: false,
+    christmasOpensMin: null,
+    christmasDueMin: null,
     sections: [
       {
         nameEn: "Kitchen",

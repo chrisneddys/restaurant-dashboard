@@ -194,3 +194,42 @@ describe("getCanonicalIngredientCost — a newer line that will not convert", ()
     expect(result?.unitCost).toBeCloseTo(124.68, 2)
   })
 })
+
+describe("getCanonicalIngredientCost — a price typed by hand", () => {
+  // Typed Dec 22, 6 pm in LA, which is already Dec 23 in UTC.
+  const typed = {
+    recipeUnit: "lb",
+    costPerRecipeUnit: 9,
+    costSource: "manual",
+    costUpdatedAt: new Date("2026-12-23T02:00:00Z"),
+  }
+  const day = (d: string) => new Date(`${d}T00:00:00Z`)
+  beforeEach(() => {
+    vi.mocked(prisma.canonicalIngredient.findUnique).mockResolvedValue(typed as never)
+    vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.invoiceLineItem.findFirst).mockResolvedValue(null as never)
+  })
+  const perPound = { ...line(5, "2026-12-01"), unitSizeUom: "lb" }
+
+  it("prices the days before it off their own bills", async () => {
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([perPound] as never)
+    const r = await getCanonicalIngredientCost(CANONICAL_ID, day("2026-12-21"), { storeId: "s1" })
+    expect(r).toMatchObject({ unitCost: 5, unit: "lb", source: "invoice" })
+  })
+
+  it("holds from the LA day it was typed", async () => {
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([perPound] as never)
+    for (const d of ["2026-12-22", "2026-12-23"]) {
+      const r = await getCanonicalIngredientCost(CANONICAL_ID, day(d), { storeId: "s1" })
+      expect(r).toMatchObject({ unitCost: 9, source: "manual" })
+    }
+    expect((await getCanonicalIngredientCost(CANONICAL_ID))?.unitCost).toBe(9)
+  })
+
+  it("stays the price of an earlier day when no bill reads in the recipe unit", async () => {
+    // A $36 case must never become $36 a pound.
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([{ ...line(36, "2026-12-01"), unit: "CS" }] as never)
+    const r = await getCanonicalIngredientCost(CANONICAL_ID, day("2026-12-21"), { storeId: "s1" })
+    expect(r).toMatchObject({ unitCost: 9, source: "manual" })
+  })
+})
