@@ -68,6 +68,7 @@ vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
 vi.mock("@/app/actions/alerts/inbox-actions", () => ({ getAlertInbox: vi.fn() }))
 vi.mock("@/app/actions/ratings/ratings-actions", () => ({ getRatingsSummary: vi.fn() }))
 vi.mock("@/lib/counter/labor-leaks", () => ({ loadTimeRecordsNeed: vi.fn() }))
+vi.mock("@/lib/counter/adapters/screens", () => ({ loadScreens: vi.fn() }))
 
 import { getAlertInbox } from "@/app/actions/alerts/inbox-actions"
 import { getRatingsSummary } from "@/app/actions/ratings/ratings-actions"
@@ -324,5 +325,21 @@ describe("savedTimeRecordsNeed", () => {
     await savedTimeRecordsNeed({ accountId: ACCOUNT, storeId: "holly", today })
     await savedTimeRecordsNeed({ accountId: ACCOUNT, storeId: null, today })
     expect(loadTimeRecordsNeed).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("screen warnings", () => {
+  const w = (key: string, kind: "off" | "prices", storeId: string, since: string) => ({ key, kind, storeId, screenId: "tv", what: key, why: "", since })
+  const today = new Date("2026-12-24T20:00:00Z")
+
+  it("narrows to one store and lets a price change go after 30 days, never a dark TV", async () => {
+    const { savedScreenWarnings } = await import("@/lib/counter/adapters/overview-reads")
+    const { loadScreens } = await import("@/lib/counter/adapters/screens")
+    vi.mocked(loadScreens).mockResolvedValue({
+      warnings: [w("off", "off", "gl", "2026-10-01T00:00:00.000Z"), w("new", "prices", "gl", "2026-12-20"), w("old", "prices", "gl", "2026-11-01"), w("other", "prices", "hw", "2026-12-20")],
+    } as never)
+    const keys = async (storeId: string | null) => (await savedScreenWarnings({ accountId: "acc-screens", storeId, today })).map((x) => x.key)
+    expect(await keys("gl")).toEqual(["off", "new"])
+    expect(await keys(null)).toEqual(["off", "new", "other"])
   })
 })
