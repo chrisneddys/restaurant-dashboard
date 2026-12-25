@@ -549,6 +549,9 @@ async function countedAtOf(tx: Pick<Prisma.TransactionClient, "stockCountLine">,
  *   late window, with that week never counted at the store: that week's, by
  *   its filing stamp. Sunday night's count that ran past 4:00 am Monday is
  *   Sunday's week's, not a second count for this one.
+ * - The same count after the counter said "No, this is for this week"
+ *   (`fileCount` moved its `countedAt` past the turnover, which nothing else
+ *   does): this week's, even when every item was saved on Sunday night.
  * - Otherwise the time of its last item.
  */
 async function finishStamp(
@@ -561,6 +564,9 @@ async function finishStamp(
     return last < lateWindowEnd(countWeekOf(row.countedAt)) ? row.countedAt : last
   }
   const started = row?.startedAt instanceof Date ? row.startedAt : null
+  if (started && row?.countedAt instanceof Date && countWeekStart(row.countedAt) > countWeekStart(started)) {
+    return last > row.countedAt ? last : row.countedAt
+  }
   if (!started || !inLateWindow(last)) return last
   const previous = countWeekOf(new Date(countWeekStart(last).getTime() - 1))
   if (countWeekStart(started).getTime() !== previous.start.getTime()) return last

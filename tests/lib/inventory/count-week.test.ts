@@ -139,6 +139,8 @@ describe("the filing stamp", () => {
     const now = new Date("2026-12-14T18:13:00Z")
     expect(filedWeekOf(new Date("2026-12-14T11:59:00Z"), now)).toBe("previous")
     expect(filedWeekOf(new Date("2026-12-14T18:00:00Z"), now)).toBe("current")
+    // Opened Sunday 10 pm and still open: it goes to the week it was started in.
+    expect(filedWeekOf(new Date("2026-12-14T06:00:00Z"), now)).toBe("previous")
   })
 })
 
