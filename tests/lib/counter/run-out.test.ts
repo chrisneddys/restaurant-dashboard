@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   over: [] as string[],
   forecast: new Map<string, { totalQty: number; meanPerDay: number; partial: boolean; days: Array<{ qty: number }> }>(),
   findMany: vi.fn(),
+  ahead: 7,
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: { canonicalIngredient: { findMany: h.findMany }, vendorLeadTime: { findMany: vi.fn(async () => []) } } }))
 vi.mock("@/lib/account-stores", () => ({ getAccountStoreRows: vi.fn(async () => []) }))
@@ -23,21 +24,23 @@ vi.mock("@/lib/counter/adapters/inventory-home", () => ({
 vi.mock("@/lib/counter/adapters/inventory-plain", () => ({ loadOverOrdered: vi.fn(async () => new Map([["s1", h.over.map((id) => ({ id, name: id }))]])) }))
 vi.mock("@/lib/inventory/forecast-depletion", async (orig) => ({
   ...(await orig<object>()),
-  readForecastRows: vi.fn(async () => []),
+  readForecastRows: vi.fn(async () => Array.from({ length: h.ahead }, (_, d) => ({ storeId: "s1", forecastDate: new Date(Date.UTC(2026, 11, 21 + d)) }))),
   computeForecastShapedDepletion: vi.fn(async () => h.forecast),
 }))
 
-import { loadRunOut, runOutSeries, weekShape } from "@/lib/counter/run-out"
+import { loadRunOut, runOutSeries, todayLeft, weekShape } from "@/lib/counter/run-out"
 
 const at = new Date("2026-12-20T20:00:00Z")
 const read = (onHand: number | null, perDay: number | null) => ({ onHand, perDay, countedAt: at, vendor: "Sysco" })
-const run = () => loadRunOut({ accountId: "acct", storeIds: ["s1"], asOf: new Date("2026-12-21T00:00:00Z") })
+const asOf = new Date("2026-12-21T00:00:00Z")
+// 6am in LA: the whole day is still to sell.
+const run = (now = new Date("2026-12-21T14:00:00Z")) => loadRunOut({ accountId: "acct", storeIds: ["s1"], asOf, now })
 
 beforeEach(() => {
   h.reads = new Map([["tomato", read(20, 10)], ["beef", read(100, 10)], ["cups", read(500, null)]])
   h.out = []
   h.over = []
-  h.forecast = new Map([["beef", { totalQty: 70, meanPerDay: 5, partial: false, days: Array.from({ length: 14 }, () => ({ qty: 5 })) }]])
+  h.forecast = new Map([["beef", { totalQty: 35, meanPerDay: 2.5, partial: false, days: Array.from({ length: 14 }, (_, d) => ({ qty: d < 7 ? 5 : 0 })) }]])
   h.findMany.mockResolvedValue(["tomato", "beef", "cups"].map((id) => ({ id, name: id, recipeUnit: "each" })))
 })
 
@@ -46,6 +49,19 @@ describe("loadRunOut", () => {
     const r = await run()
     expect(r.rows.map((x) => [x.name, x.forecastCoverDays])).toEqual([["Tomatoes", 2], ["Beef", 10]])
     expect(h.findMany.mock.calls[0][0].where).toEqual({ accountId: "acct" })
+  })
+
+  it("does not read the days past the forecast's last one as closed", async () => {
+    h.reads.set("beef", read(75, 10))
+    expect((await run()).rows.find((x) => x.name === "Beef")!.forecastCoverDays).toBeCloseTo(7.5)
+  })
+
+  it("only takes what is left of today, since today's sales are already off", async () => {
+    h.reads.set("tomato", read(8, 10))
+    // 5pm: half the day's trade left, 5 today and 3 of tomorrow's 10.
+    const row = (await run(new Date("2026-12-22T01:00:00Z"))).rows[0]!
+    expect(row.forecastCoverDays).toBeCloseTo(0.8)
+    expect(row.outLabel).toBe("Tuesday at open")
   })
 
   it("puts an item that is already out first, to order now", async () => {
@@ -70,15 +86,27 @@ describe("loadRunOut", () => {
 })
 
 describe("runOutSeries", () => {
-  it("keeps the real rate on an average open day and nothing on a closed one", () => {
-    expect(runOutSeries(20, [0, 5, 15], [])).toEqual([0, 10, 30])
+  it("adds up to the real rate over the week, with nothing on a closed day", () => {
+    expect(runOutSeries(20, [0, 5, 15, 0], [], 4)).toEqual({ perDay: 20, series: [0, 20, 60, 0] })
+  })
+  it("repeats the same weekday past the forecast, or an average day", () => {
+    const s = runOutSeries(10, [0, 5, 10, 5, 5, 5, 5, 0, 0], [], 7)!.series
+    expect(s[7]).toBe(0)
+    expect(s[8]).toBeCloseTo(s[1]!)
+    expect(runOutSeries(10, [5, 15, 0], [], 2)!.series).toEqual([5, 15, 10])
   })
   it("spreads an add-on by the store's week, or evenly with no forecast", () => {
-    expect(runOutSeries(10, null, weekShape([[0, 5, 15], [0, 1, 3]]))).toEqual([0, 5, 15])
-    expect(runOutSeries(10, null, [])!.slice(0, 2)).toEqual([10, 10])
+    expect(runOutSeries(10, null, weekShape([[0, 5, 15, 0], [0, 1, 3, 0]], 4), 4)!.series).toEqual([0, 10, 30, 0])
+    expect(runOutSeries(10, null, [], 0)!.series.slice(0, 2)).toEqual([10, 10])
   })
   it("falls back to the forecast, and is null when neither is known", () => {
-    expect(runOutSeries(null, [1, 2], [])).toEqual([1, 2])
-    expect(runOutSeries(null, null, [1, 1])).toBeNull()
+    expect(runOutSeries(null, [1, 3], [], 2)).toEqual({ perDay: 2, series: [1, 3] })
+    expect(runOutSeries(null, null, [1, 1], 2)).toBeNull()
   })
+})
+
+it("todayLeft is the share of the trading day to come, and all of any other day", () => {
+  expect(todayLeft(asOf, new Date("2026-12-21T14:00:00Z"))).toBe(1)
+  expect(todayLeft(asOf, new Date("2026-12-22T01:00:00Z"))).toBe(0.5)
+  expect(todayLeft(asOf, new Date("2026-12-22T14:00:00Z"))).toBe(1)
 })

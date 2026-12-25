@@ -17,6 +17,7 @@ import { loadOrderBoard } from "@/lib/counter/adapters/inventory-home"
 import { loadOverOrdered } from "@/lib/counter/adapters/inventory-plain"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { shortStoreName } from "@/lib/checks/names"
+import { businessWallClock } from "@/lib/counter/business-date"
 import { plainName } from "@/lib/counter/plain-names"
 import { amountWords } from "@/lib/counter/shown-unit"
 import type { DisplayUnit } from "@/lib/counter/inventory-plain"
@@ -40,7 +41,10 @@ import type { Tone } from "@/components/counter"
  *
  * How fast it goes is the same flow's rate a day, spread over the coming days
  * the way the forecast says they will sell (`runOutSeries`). An item the flow
- * cannot rate uses the forecast's own recipe demand.
+ * cannot rate uses the forecast's own recipe demand. On hand already has
+ * today's sales off it, so today only takes what is left of its trade
+ * (`todayLeft`). The forecast is written about a week ahead; days past its
+ * last one repeat the same weekday.
  *
  * An item already out is the first row, not a missing one. One that works out
  * below zero is listed only where To order lists it: at a store whose
@@ -68,6 +72,8 @@ const RUN_OUT_HORIZON_DAYS = 14
 /** How many rows the desk draws, and how far that stretches when more have to be ordered now. */
 const RUN_OUT_SHOWN = 4
 const RUN_OUT_SHOWN_MAX = 8
+/** The hour the stores start selling, for how much of today is left. */
+const TRADE_STARTS = 10
 /** The bar's full span, in days. A row with more cover than this fills it. */
 const RUN_OUT_SCALE_DAYS = 7
 
@@ -118,7 +124,10 @@ interface RunOutInput {
   accountId: string
   /** Already resolved. See the file note. */
   storeIds: string[]
+  /** The business day the week starts on, as a UTC midnight. */
   asOf: Date
+  /** The moment on hand is read at: how much of today is still to sell. Now when left out. */
+  now?: Date
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -219,6 +228,8 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
     ),
   )
   const forecastLookup = new Map(forecastByStore)
+  const forecastByDay = await forecastRows
+  const leftToday = todayLeft(input.asOf, input.now ?? new Date())
 
   const rows: RunOutRow[] = []
   let partial = false
@@ -226,7 +237,8 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   for (const [i, storeId] of input.storeIds.entries()) {
     const { reads } = drafts[i]!
     const forecast = forecastLookup.get(storeId)
-    const week = weekShape([...(forecast?.values() ?? [])].map((f) => f.days.map((d) => d.qty)))
+    const covered = coveredDays(input.asOf, forecastByDay.filter((r) => r.storeId === storeId))
+    const week = weekShape([...(forecast?.values() ?? [])].map((f) => f.days.map((d) => d.qty)), covered)
     const left = new Set((overBy.get(storeId) ?? []).map((o) => o.id))
     const outNow = new Set(
       (board?.stores.find((s) => s.id === storeId)?.vendors ?? []).flatMap((v) => v.rows.filter((r) => r.out).map((r) => r.id)),
@@ -247,18 +259,22 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
       const shaped = forecast?.get(ing.id)
       const days = shaped && shaped.totalQty > 0 ? shaped.days.map((d) => d.qty) : null
-      const series = runOutSeries(read.perDay, days, week)
-      if (!series) continue
+      const ahead = runOutSeries(read.perDay, days, week, covered)
+      if (!ahead) continue
       if (shaped?.partial) partial = true
-      const perDay = read.perDay ?? shaped!.meanPerDay
+      const perDay = ahead.perDay
+      const series = [ahead.series[0]! * leftToday, ...ahead.series.slice(1)]
 
       const vendorRaw = read.vendor
       const leadDays =
         (vendorRaw ? leadByVendor.get(normalizeVendorName(vendorRaw)) : undefined)
         ?? DEFAULT_FALLBACK_LEAD_DAYS
 
-      const cover = out ? { coverDays: 0, beyondHorizon: false } : coverDaysFromSeries(onHand, series, perDay)
-      if (cover.coverDays === null) continue
+      const crossed = out ? { coverDays: 0, beyondHorizon: false } : coverDaysFromSeries(onHand, series, perDay)
+      if (crossed.coverDays === null) continue
+      // The crossing in days from now, today being only what is left of it.
+      const into = crossed.coverDays
+      const cover = { coverDays: into < 1 ? into * leftToday : into - (1 - leftToday), beyondHorizon: crossed.beyondHorizon }
 
       // The SAME thresholds the inventory dashboard applies, fed the rate the
       // forecast-shaped cover implies rather than the trailing mean.
@@ -291,11 +307,11 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
         safetyDays: reco.safetyDays,
         reorderLineDays: leadDays + reco.safetyDays,
         status: reco.status,
-        outLabel: out ? "Out now" : outLabel(input.asOf, cover.coverDays),
+        outLabel: out ? "Out now" : outLabel(input.asOf, into < 1 ? 1 - leftToday + into * leftToday : into),
         out,
         tag: out ? "Order now" : tagFor(reco.status, input.asOf, reco.reorderBy),
         tagTone: out ? "bad" : toneFor(reco.status),
-        qty: owedQty(series, onHand, leadDays, reco.safetyDays, packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })),
+        qty: owedQty(series, leftToday, onHand, leadDays, reco.safetyDays, packOf({ id: ing.id, name: ing.name, recipeUnit: ing.recipeUnit ?? "" })),
         href: `/dashboard/count/item/${encodeURIComponent(ing.id)}?store=${encodeURIComponent(storeId)}`,
       })
     }
@@ -319,23 +335,47 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 }
 
 /**
- * How the coming days share the week, 1 being an average day the store is
- * open: the mean of the items' own forecast days. Used for an item only
- * add-ons use (tomatoes), which the menu item forecast cannot see. A day
- * nothing is forecast to sell is a closed day and takes nothing.
+ * How much of `asOf`'s trade is still to come at `now`, 0 to 1. Orders are
+ * dated by the clock's own day and come in evenly from about 10am to
+ * midnight, so it is the share of those hours left. 1 for any other day.
  */
-export function weekShape(series: ReadonlyArray<ReadonlyArray<number>>): number[] {
-  const shapes = series.map(shapeOf).filter((s) => s !== null)
+export function todayLeft(asOf: Date, now: Date): number {
+  const wall = businessWallClock(now)
+  if (wall.toISOString().slice(0, 10) !== asOf.toISOString().slice(0, 10)) return 1
+  const hour = wall.getUTCHours() + wall.getUTCMinutes() / 60
+  return Math.min(1, (24 - hour) / (24 - TRADE_STARTS))
+}
+
+/** How many days from `asOf` the forecast reaches: to its last dated row, closed days (written as 0) included. */
+function coveredDays(asOf: Date, rows: ReadonlyArray<{ forecastDate: Date }>): number {
+  const start = Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate())
+  return rows.reduce((n, r) => Math.max(n, Math.min(RUN_OUT_HORIZON_DAYS, Math.round((r.forecastDate.getTime() - start) / MS_PER_DAY) + 1)), 0)
+}
+
+/**
+ * How the coming days share the week, 1 being an average day: the mean of the
+ * items' own forecast days. Used for an item only add-ons use (tomatoes),
+ * which the menu item forecast cannot see.
+ */
+export function weekShape(series: ReadonlyArray<ReadonlyArray<number>>, covered: number): number[] {
+  const shapes = series.map((s) => shapeOf(s, covered)?.shape).filter((s) => s !== undefined)
   if (shapes.length === 0) return []
   return shapes[0]!.map((_, d) => shapes.reduce((t, s) => t + (s[d] ?? 0), 0) / shapes.length)
 }
 
-/** One item's days over its mean selling day. Null when it is not forecast to sell. */
-function shapeOf(days: ReadonlyArray<number>): number[] | null {
-  const open = days.filter((q) => q > 0)
-  if (open.length === 0) return null
-  const mean = open.reduce((t, q) => t + q, 0) / open.length
-  return days.map((q) => Math.max(0, q) / mean)
+/**
+ * One item's days over its mean day. Only the `covered` days are the
+ * forecast's: a zero there is a closed day, while a day past them has simply
+ * not been forecast yet and repeats the same weekday, or an average day. The
+ * mean counts closed days, as the rate a day does. Null when it is not
+ * forecast to sell.
+ */
+function shapeOf(days: ReadonlyArray<number>, covered: number): { mean: number; shape: number[] } | null {
+  const known = days.slice(0, covered).map((q) => Math.max(0, q))
+  const total = known.reduce((t, q) => t + q, 0)
+  if (!(total > 0)) return null
+  const mean = total / known.length
+  return { mean, shape: days.map((_, d) => (known[d] ?? known[d - 7] ?? mean) / mean) }
 }
 
 /**
@@ -344,10 +384,17 @@ function shapeOf(days: ReadonlyArray<number>): number[] | null {
  * will sell, its own days first, else the store's (`week`), else flat. With
  * no rate, the forecast's own demand. Null when neither is known.
  */
-export function runOutSeries(perDay: number | null, days: ReadonlyArray<number> | null, week: ReadonlyArray<number>): number[] | null {
-  if (perDay === null || !(perDay > 0)) return days && days.some((q) => q > 0) ? [...days] : null
-  const shape = (days && shapeOf(days)) ?? (week.length > 0 ? [...week] : Array.from({ length: RUN_OUT_HORIZON_DAYS }, () => 1))
-  return shape.map((w) => w * perDay)
+export function runOutSeries(
+  perDay: number | null,
+  days: ReadonlyArray<number> | null,
+  week: ReadonlyArray<number>,
+  covered: number,
+): { perDay: number; series: number[] } | null {
+  const own = days && shapeOf(days, covered)
+  const rate = perDay !== null && perDay > 0 ? perDay : own?.mean
+  if (rate === undefined) return null
+  const shape = own?.shape ?? (week.length > 0 ? week : Array.from({ length: RUN_OUT_HORIZON_DAYS }, () => 1))
+  return { perDay: rate, series: shape.map((w) => w * rate) }
 }
 
 function round1(v: number): string {
@@ -401,6 +448,7 @@ function toneFor(status: ReorderStatus): Tone {
  */
 function owedQty(
   series: number[],
+  leftToday: number,
   onHand: number,
   leadDays: number,
   safetyDays: number,
@@ -409,6 +457,8 @@ function owedQty(
   const through = Math.ceil(leadDays + safetyDays)
   let need = 0
   for (let i = 0; i < Math.min(through, series.length); i++) need += series[i]
+  // Today is part gone, so the same number of days reaches into one more.
+  need += (series[through] ?? 0) * (1 - leftToday)
   const owed = need - onHand
   if (owed <= 0) return ""
   // Bought by the box, so said by the whole box; else by the whole unit.

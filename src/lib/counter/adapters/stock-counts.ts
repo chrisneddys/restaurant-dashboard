@@ -510,9 +510,7 @@ function sessionsOf(d: Data): CountsSessions {
       d.sessions.length === 0
         ? `No inventory has ever been started on ${d.scope}.`
         : `Short and over show up once an inventory can be compared with the one before it` +
-          (d.linesWithEstimate === 0
-            ? `; none can yet. `
-            : `: ${count(d.linesWithEstimate)} of ${count(d.lines.length)} items can. `) +
+          `. Open one to see it. ` +
           `Value is what was entered at the last price we paid.` +
           (d.sessions.some((x) => x.unpriced > 0)
             ? ` Items with no price are left out, so the real total is higher.`
@@ -543,8 +541,7 @@ function varianceOf(d: Data): CountsVariance {
   return {
     lead: has
       ? `Short or over is what was entered against what should have been there: the last ` +
-        `finished inventory, plus deliveries since, minus what sales used, minus logged waste. ` +
-        `${count(d.linesWithEstimate)} of ${count(d.lines.length)} items have that figure.`
+        `finished inventory, plus deliveries since, minus what sales used. Open an inventory to see its own.`
       : `Short or over is what was entered against what should have been there, worked out ` +
         `from the last finished inventory. ` +
         (completed === 0

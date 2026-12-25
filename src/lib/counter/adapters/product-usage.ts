@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma"
 import { savedRangeRead } from "@/lib/counter/adapters/saved-range-read"
 import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
-import { batchRecipeCosts } from "@/lib/recipe-cost"
+import { batchCanonicalCosts } from "@/lib/canonical-cost-batch"
+import { batchRecipeCosts, computeIngredientLineCost } from "@/lib/recipe-cost"
 import { purchaseLineFilterSql, type PurchaseScope } from "@/lib/counter/purchases"
 import { count, money, pct, plural } from "@/lib/counter/format"
 import { plainName } from "@/lib/counter/plain-names"
@@ -18,7 +19,7 @@ import {
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { bucketKey, expectedUse } from "@/lib/counter/bought-vs-sold"
 import { businessDayStartInstant } from "@/lib/counter/business-date"
-import { loadSoldRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
+import { loadAddOnRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
 import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter"
 
 /**
@@ -200,6 +201,8 @@ export const USAGE_SHAPE = 3
  *   CanonicalIngredient,        costs `batchRecipeCosts` reads are themselves
  *   IngredientSkuMatch, ...     saved under the generation
  *                               (`batchCanonicalCosts`) -> generation
+ *   CountItem                   the inventory list, which names the items
+ *                               add-ons are read for -> generation
  *   Store                       store settings -> generation
  *
  * It holds nothing the owner edits on this page. TTL: ten minutes for a range
@@ -269,7 +272,7 @@ function purchaseTextByDay(scope: PurchaseScope) {
  * (`cogs-materializer`); only the rows by ingredient lacked them.
  *
  * It is Inventory's own reading of the same orders (`expectedUse`, add-ons
- * only), priced at each item's cost. Ordered by id, so sums do not depend on
+ * only), priced as a recipe line is: today's cost, trim in. Ordered by id, so sums do not depend on
  * the order rows arrive in.
  */
 async function loadAddOnDollars(
@@ -280,16 +283,26 @@ async function loadAddOnDollars(
 ): Promise<Array<[string, { name: string; dollars: number }]>> {
   if (storeIds.length === 0) return []
   const dayAfter = new Date(endDate.getTime() + 86_400_000)
-  const [use, sold] = await Promise.all([
+  const [use, addOns, costs] = await Promise.all([
     loadUseInputs(accountId),
-    loadSoldRows({ accountId, storeIds, marks: [businessDayStartInstant(startDate), businessDayStartInstant(dayAfter)] }),
+    loadAddOnRows({ accountId, storeIds, from: businessDayStartInstant(startDate), to: businessDayStartInstant(dayAfter) }),
+    batchCanonicalCosts(accountId),
   ])
-  const { use: byStore } = expectedUse({ items: [], addOns: sold.addOns, book: use.book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe })
+  const { use: byStore } = expectedUse({ items: [], addOns, book: use.book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe })
   const out: Array<[string, { name: string; dollars: number }]> = []
   for (const item of use.items) {
-    if (item.cost === null) continue
+    const cost = costs.get(item.ingredientId)
+    if (!cost) continue
     const qty = [...storeIds].sort().reduce((t, id) => t + (byStore.get(bucketKey(id, 0))?.get(item.ingredientId) ?? 0), 0)
-    if (qty !== 0) out.push([item.ingredientId, { name: item.rawName, dollars: qty * item.cost }])
+    if (qty === 0) continue
+    const { lineCost } = computeIngredientLineCost({
+      ingredientQuantity: qty,
+      ingredientUnit: item.unit,
+      costUnitCost: cost.unitCost,
+      costUnit: cost.unit,
+      yieldFactor: cost.yieldFactor,
+    })
+    if (lineCost !== 0) out.push([item.ingredientId, { name: item.rawName, dollars: lineCost }])
   }
   return out.sort(([a], [b]) => (a < b ? -1 : 1))
 }
