@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
     ingredientSkuMatch: { upsert: vi.fn(), findMany: vi.fn() },
     canonicalIngredient: { create: vi.fn(), findFirst: vi.fn() },
     ingredientAlias: { upsert: vi.fn() },
+    ingredientMatchDecision: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
   },
 }))
 vi.mock("@/lib/auth-scope", () => ({
@@ -49,6 +50,16 @@ beforeEach(() => {
 })
 
 describe("confirmSkuMatch vendor identity", () => {
+  it("ends the earlier \"not this item\" for that product", async () => {
+    vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([] as never)
+    vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValueOnce([
+      { id: "d1", vendorName: "Vitco Foodservice", sku: "15726", productName: "HOUSE SAUCE", canonicalIngredientId: "canon-bulk" },
+      { id: "d2", vendorName: "Vitco Foodservice", sku: "99", productName: "CUPS", canonicalIngredientId: "canon-bulk" },
+    ] as never)
+    await confirmSkuMatch({ lineItemId: "li-clicked", canonicalIngredientId: "canon-bulk" })
+    expect(prisma.ingredientMatchDecision.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["d1"] }, accountId: "acct-A" }, data: { status: "LIFTED" } })
+  })
+
   it("keys the learned match on vendorMatchKey and stores the display name", async () => {
     vi.mocked(prisma.invoiceLineItem.findMany).mockResolvedValue([] as never)
 

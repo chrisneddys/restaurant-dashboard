@@ -1,5 +1,7 @@
 "use client"
 
+import dynamic from "next/dynamic"
+import { useState } from "react"
 import {
   Kv,
   MoneyLines,
@@ -312,9 +314,7 @@ export function CounterInvoiceClient({
                 >
                   {(l) => (
                     <>
-                      <div className="stk-printed">
-                        <Table columns={LINE_COLUMNS} rows={l.rows.map(withBillNotes)} />
-                      </div>
+                      <LinesTable lines={l} vendor={vendor} />
                       <div className="stk-under">
                         <MoneyLines rows={l.money} />
                         <Note>{l.note}</Note>
@@ -352,6 +352,42 @@ export function CounterInvoiceClient({
       />
 
     </>
+  )
+}
+
+const ChangeIngredient = dynamic(() => import("./change-ingredient").then((m) => m.ChangeIngredient), { ssr: false })
+
+/** The lines, each with a way to say its ingredient is wrong. */
+function LinesTable({ lines, vendor }: { lines: InvoiceLines; vendor: string }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const line = open === null ? undefined : lines.linkable[open]
+  const withChange = (row: Row): Row => {
+    const own = lines.linkable[row.key ?? ""]
+    if (!own) return row
+    return {
+      ...row,
+      cells: {
+        ...row.cells,
+        matched: {
+          v: (
+            <>
+              {own.item ?? "Not linked"}
+              <br />
+              <button type="button" className="iv-change" aria-label={`${own.item ? "Wrong ingredient? Change it" : "Link it"}: ${own.billed}`} onClick={() => setOpen(row.key ?? null)}>
+                {own.item ? "Wrong? Change it" : "Link it"}
+              </button>
+            </>
+          ),
+          ...(own.item ? {} : { cls: "hot" }),
+        },
+      },
+    }
+  }
+  return (
+    <div className="stk-printed">
+      <Table columns={LINE_COLUMNS} rows={lines.rows.map(withBillNotes).map(withChange)} />
+      {line ? <ChangeIngredient {...line} vendor={vendor} onClose={() => setOpen(null)} /> : null}
+    </div>
   )
 }
 

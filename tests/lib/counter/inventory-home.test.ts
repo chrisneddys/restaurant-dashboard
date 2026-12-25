@@ -187,9 +187,9 @@ describe("whether a store's order list can be trusted", () => {
 
   it("gives a vendor no day to order by: today, or how long its first line lasts", () => {
     const row = (urgent: boolean, daysLeft: number | null) => ({ urgent, daysLeft }) as never
-    expect(vendorWhen({ vendor: "Sysco", lead: "", rows: [row(true, 0), row(false, 3.5)], dollars: 0, unpriced: 0 })).toEqual({ words: "Order today", urgent: true })
-    expect(vendorWhen({ vendor: "IFS", lead: "", rows: [row(false, 5.9), row(false, 9)], dollars: 0, unpriced: 0 })).toEqual({ words: "5 days left", urgent: false })
-    expect(vendorWhen({ vendor: "IFS", lead: "", rows: [row(false, 5.9)], dollars: 0, unpriced: 0 }).words).not.toMatch(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Dec|by)\b/)
+    expect(vendorWhen({ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, rows: [row(true, 0), row(false, 3.5)], dollars: 0, unpriced: 0 })).toEqual({ words: "Order today", urgent: true })
+    expect(vendorWhen({ vendor: "IFS", lead: "", leadDays: 3, leadSet: false, rows: [row(false, 5.9), row(false, 9)], dollars: 0, unpriced: 0 })).toEqual({ words: "5 days left", urgent: false })
+    expect(vendorWhen({ vendor: "IFS", lead: "", leadDays: 3, leadSet: false, rows: [row(false, 5.9)], dollars: 0, unpriced: 0 }).words).not.toMatch(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Dec|by)\b/)
   })
 })
 

@@ -25,6 +25,7 @@
 
 import { prisma } from "@/lib/prisma"
 import { loadMatcherInputs } from "@/lib/matcher-load"
+import { refusalsOf } from "@/lib/ingredient-refusals"
 import { isFeeLine, nameTokens, type LineGroup as MatcherGroup } from "@/lib/counter/matcher"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
@@ -144,17 +145,21 @@ export async function runMatcherAgent(input: {
 
   // A person's Undo is a standing "no": never relink that group to that item,
   // and never make a new item for a group a person has undone at all.
-  let undone: Array<{ groupKey: string; canonicalIngredientId: string }> = []
+  let undone: Array<{ groupKey: string; vendorName: string; sku: string | null; productName: string; canonicalIngredientId: string }> = []
   try {
     undone = await prisma.ingredientMatchDecision.findMany({
       where: { accountId, status: "UNDONE" },
-      select: { groupKey: true, canonicalIngredientId: true },
+      select: { groupKey: true, vendorName: true, sku: true, productName: true, canonicalIngredientId: true },
     })
   } catch (e) {
     console.warn("[matcher-run] could not read undone links; linking nothing this run:", e)
     return result
   }
   const undonePairs = new Set(undone.map((d) => `${d.groupKey}\u0000${d.canonicalIngredientId}`))
+  // The key holds one exact wording; this also knows other spellings and the item number.
+  const refusedLine = refusalsOf(undone)
+  const refused = (g: MatcherGroup, itemId: string) =>
+    g.spellings.some((productName) => refusedLine({ vendorName: g.vendor, sku: g.sku, productName }, itemId))
   const undoneGroups = new Set(undone.map((d) => d.groupKey))
   const keysOf = (g: MatcherGroup) => (g.ladderKeys.length > 0 ? g.ladderKeys : [g.key])
 
@@ -170,7 +175,7 @@ export async function runMatcherAgent(input: {
       result.leftForYou++
       continue
     }
-    if (keysOf(c.group).some((k) => undonePairs.has(`${k}\u0000${c.itemId}`))) {
+    if (keysOf(c.group).some((k) => undonePairs.has(`${k}\u0000${c.itemId}`)) || refused(c.group, c.itemId)) {
       result.leftForYou++
       continue
     }
@@ -202,7 +207,7 @@ export async function runMatcherAgent(input: {
     if (madeTokens.some((m) => shared(m) >= 2) && !itemByName.has(newItemName(g.name))) continue
     if (g.lines.some((l) => isFeeLine(l)) || !readableProductName(g.name)) continue
     if (!(g.spend > 0)) continue
-    if (keysOf(g).some((k) => undoneGroups.has(k))) continue
+    if (keysOf(g).some((k) => undoneGroups.has(k)) || undone.some((d) => refused(g, d.canonicalIngredientId))) continue
     const name = newItemName(g.name)
     let id = itemByName.get(name)
     if (!id) {

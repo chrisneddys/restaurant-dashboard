@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react"
 import { IntentLink as Link } from "@/components/counter/shell/intent-link"
 import type { DraftRow, DraftVendor } from "@/lib/counter/adapters/draft-orders"
 import { openOrder, type Loaded } from "@/lib/counter/actions/inventory-plain"
@@ -17,9 +17,11 @@ import {
   type OrderBoard,
   type OrderStore,
 } from "@/lib/counter/inventory-home"
+import { NO_VENDOR } from "@/lib/counter/draft-orders"
 import { qtyWords } from "@/lib/counter/inventory-plain"
 import { listWords } from "@/lib/counter/bought-vs-sold-words"
-import { Button, ButtonLink, Status } from "@/components/counter/ui"
+import { saveVendorDays } from "@/lib/counter/actions/vendor-days"
+import { Button, ButtonLink, Status, useAct } from "@/components/counter/ui"
 import { CrewSaid } from "../crew-said"
 import type { SupplyRow } from "@/lib/checks/supply-words"
 import { FigureSkeleton, Icon, Photo, Rise, useInv } from "../inventory-ui"
@@ -42,11 +44,17 @@ export function OrderTab({ storeId }: { storeId: string }) {
   const opened = useTabOpened("order")
   const [got, setGot] = useState<Loaded<OrderData> | null>(null)
   const [tries, setTries] = useState(0)
+  /** Bumped with each list that lands, so an open days box closes on it. */
+  const [list, setList] = useState(0)
   useEffect(() => {
     if (!opened) return
     let live = true
     openOrder({ storeId }).then(
-      (r) => live && setGot(r),
+      (r) => {
+        if (!live) return
+        setGot(r)
+        setList((n) => n + 1)
+      },
       () => live && setGot({ ok: false, error: "This did not load. Try again." }),
     )
     return () => {
@@ -66,7 +74,7 @@ export function OrderTab({ storeId }: { storeId: string }) {
   return (
     <>
       <CrewSaid rows={got.data.supplies} oneStore />
-      <OneStore key={store.id} board={got.data.board} store={leaveOff(store, got.data.overIds)} overNames={got.data.overNames} />
+      <OneStore key={store.id} list={list} onDays={() => setTries((n) => n + 1)} board={got.data.board} store={leaveOff(store, got.data.overIds)} overNames={got.data.overNames} />
     </>
   )
 }
@@ -100,15 +108,51 @@ function OverLine({ names }: { names: string[] }) {
   if (names.length === 0) return null
   return (
     <p className="ih-body ip-leftoff">
-      {names.length === 1 ? "1 item tagged Over-ordered is" : `${names.length} items tagged Over-ordered are`} left off this list: {listWords(names)}.
+      {names.length === 1 ? "1 item tagged Over-ordered is" : `${names.length} items tagged Over-ordered are`} left off this list until {names.length === 1 ? "it runs" : "they run"} low: {listWords(names)}.
     </p>
   )
 }
 
-function OneStore({ board, store, overNames }: { board: OrderBoard; store: OrderStore; overNames: string[] }) {
+/** How long the vendor takes, and a place to change it: it decides when to order and how much. */
+function VendorDays({ v, onSaved }: { v: DraftVendor; onSaved: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [days, setDays] = useState(String(v.leadDays))
+  const { act, stateOf, busy, error } = useAct()
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    act("days", () => saveVendorDays({ vendor: v.vendor, days: days.trim() === "" ? NaN : Number(days) }), { done: "Saved", onDone: onSaved })
+  }
+  if (!open) {
+    return (
+      <p className="ih-lead ih-cap">
+        {v.lead}. <Button variant="quiet" aria-label={`Change how long ${v.vendor} takes`} onClick={() => setOpen(true)}>Change</Button>
+      </p>
+    )
+  }
+  return (
+    <form className="ih-lead" onSubmit={save}>
+      <label className="ih-cap">
+        Days from ordering to arriving
+        <input type="number" inputMode="numeric" min={0} max={30} step={1} value={days} autoFocus onChange={(e) => setDays(e.target.value)} />
+      </label>
+      <Button type="submit" state={stateOf("days")} doneLabel="Saved">Save</Button>
+      <Button variant="quiet" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+      {error ? <span className="ih-status" data-tone="bad" role="alert">{error === "network" ? "That didn't save. Try again." : error}</span> : null}
+    </form>
+  )
+}
+
+function OneStore({ board, store, overNames, list, onDays }: { board: OrderBoard; store: OrderStore; overNames: string[]; list: number; onDays: () => void }) {
   const to = useInv()
   const rows = store.vendors.flatMap((v) => v.rows)
-  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(rows.map((r) => [r.id, startQty(r)])))
+  /** Only the amounts changed by hand; the rest follow the list. */
+  const [qty, setQty] = useState<Record<string, number>>({})
+  const daysSaved = (v: DraftVendor) => {
+    // New days are a new draft for this vendor. The other vendors' amounts stay.
+    setQty((q) => Object.fromEntries(Object.entries(q).filter(([id]) => !v.rows.some((r) => r.id === id))))
+    setCopied(null)
+    onDays()
+  }
   const [copied, setCopied] = useState<{ vendor: string; ok: boolean } | null>(null)
   const of = (r: DraftRow) => qty[r.id] ?? startQty(r)
   const step = (r: DraftRow, d: number) => setQty((q) => ({ ...q, [r.id]: Math.max(0, (q[r.id] ?? startQty(r)) + d) }))
@@ -191,6 +235,7 @@ function OneStore({ board, store, overNames }: { board: OrderBoard; store: Order
               <span className="ih-vhead__name"><b>{v.vendor}</b>{d !== null ? <span className="ih-body">&nbsp;·&nbsp;{usd(d)}</span> : null}</span>
               <Status tone={when.urgent ? "bad" : "warn"}>{when.words}</Status>
             </div>
+            {v.vendor === NO_VENDOR ? null : <VendorDays key={list} v={v} onSaved={() => daysSaved(v)} />}
             <div className="ih-rows">
               {v.rows.map((r, i) => {
                 const say = daysLeftSay(r.daysLeft)

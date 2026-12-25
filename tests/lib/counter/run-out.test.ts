@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   reads: new Map<string, { onHand: number | null; countedAt: Date | null; vendor: string | null; perDay: number | null }>(),
   out: [] as string[],
   over: [] as string[],
+  low: [] as string[],
   forecast: new Map<string, { totalQty: number; meanPerDay: number; partial: boolean; days: Array<{ qty: number }> }>(),
   findMany: vi.fn(),
   ahead: 7,
@@ -19,7 +20,7 @@ vi.mock("@/lib/counter/adapters/shown-units", () => ({
 }))
 vi.mock("@/lib/counter/adapters/draft-orders", () => ({ loadStoreDraft: vi.fn(async () => ({ reads: h.reads })) }))
 vi.mock("@/lib/counter/adapters/inventory-home", () => ({
-  loadOrderBoard: vi.fn(async () => ({ stores: [{ id: "s1", vendors: [{ rows: h.out.map((id) => ({ id, out: true })) }] }] })),
+  loadOrderBoard: vi.fn(async () => ({ stores: [{ id: "s1", vendors: [{ rows: [...h.out.map((id) => ({ id, out: true, urgent: true })), ...h.low.map((id) => ({ id, urgent: true }))] }] }] })),
 }))
 vi.mock("@/lib/counter/adapters/inventory-plain", () => ({ loadOverOrdered: vi.fn(async () => new Map([["s1", h.over.map((id) => ({ id, name: id }))]])) }))
 vi.mock("@/lib/inventory/forecast-depletion", async (orig) => ({
@@ -40,6 +41,7 @@ beforeEach(() => {
   h.reads = new Map([["tomato", read(20, 10)], ["beef", read(100, 10)], ["cups", read(500, null)]])
   h.out = []
   h.over = []
+  h.low = []
   h.forecast = new Map([["beef", { totalQty: 35, meanPerDay: 2.5, partial: false, days: Array.from({ length: 14 }, (_, d) => ({ qty: d < 7 ? 5 : 0 })) }]])
   h.findMany.mockResolvedValue(["tomato", "beef", "cups"].map((id) => ({ id, name: id, recipeUnit: "each" })))
 })
@@ -83,6 +85,12 @@ describe("loadRunOut", () => {
     h.reads.set("tomato", read(0, 10))
     expect((await run()).rows.map((x) => x.name)).toEqual(["Tomatoes"])
   })
+})
+
+it("brings an over-ordered item back once To order says it runs low", async () => {
+  h.over = ["beef", "tomato"]
+  h.low = ["tomato"]
+  expect((await run()).rows.map((x) => x.name)).toEqual(["Tomatoes"])
 })
 
 describe("runOutSeries", () => {

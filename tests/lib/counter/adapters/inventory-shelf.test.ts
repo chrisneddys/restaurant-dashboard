@@ -154,7 +154,7 @@ describe("buildShelfLines", () => {
   it("carries the draft order's amount, vendor and days for a line to order today", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft({
       stock: [stockRow("fries", "now")],
-      vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("fries", "Order today", "3 cases")], dollars: 0, unpriced: 0 }],
+      vendors: [{ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, rows: [draftRow("fries", "Order today", "3 cases")], dollars: 0, unpriced: 0 }],
       reads: new Map([["fries", read(40, { vendor: "Sysco" })]]),
     }))
     expect(line).toMatchObject({
@@ -166,7 +166,7 @@ describe("buildShelfLines", () => {
   it("says order soon, never the draft's order-by day, which comes from an assumed delivery time", () => {
     const [line] = build([item("fries")], [counted("fries", 60, [2])], draft({
       stock: [stockRow("fries", "soon")],
-      vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("fries", "Order by Thu Nov 19", "2 cases")], dollars: 0, unpriced: 0 }],
+      vendors: [{ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, rows: [draftRow("fries", "Order by Thu Nov 19", "2 cases")], dollars: 0, unpriced: 0 }],
     }))
     expect(line).toMatchObject({ state: "order_soon", stateText: "Order soon" })
   })
@@ -198,7 +198,7 @@ describe("buildShelfLines", () => {
       [counted("fries", 60, [2]), counted("buns", 30, [1], { countedAt: OLDER })],
       draft({
         stock: [stockRow("buns", "now")],
-        vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("buns", "Order today", "2 cases")], dollars: 0, unpriced: 0 }],
+        vendors: [{ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, rows: [draftRow("buns", "Order today", "2 cases")], dollars: 0, unpriced: 0 }],
         reads: new Map([["fries", read(60)], ["buns", read(4, { countedAt: OLDER })]]),
       }),
     )
@@ -225,7 +225,7 @@ describe("buildShelfLines", () => {
       [counted("lettuce", 30, [1, 3], { nativeUnit: "partial" })],
       draft({
         stock: [stockRow("lettuce", "now")],
-        vendors: [{ vendor: "Sysco", lead: "", rows: [draftRow("lettuce", "Order today", "4 cases")], dollars: 0, unpriced: 0 }],
+        vendors: [{ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, rows: [draftRow("lettuce", "Order today", "4 cases")], dollars: 0, unpriced: 0 }],
         reads: new Map([["lettuce", read(12, { countedAt: OLDER, vendor: "Sysco" })]]),
       }),
     )
@@ -555,8 +555,8 @@ describe("items tagged Over-ordered", () => {
     [item("beef"), item("buns"), item("fries")],
     [counted("beef", 30, [1]), counted("buns", 0, [0]), counted("fries", 30, [1])],
     draft({
-      stock: [stockRow("beef", "now"), stockRow("buns", "unknown"), stockRow("fries", "now")],
-      vendors: [{ vendor: "Sysco", lead: "", dollars: 0, unpriced: 0, rows: [draftRow("beef", "Order today", "3 cases"), draftRow("fries", "Order today", "2 cases")] }],
+      stock: [stockRow("beef", "soon"), stockRow("buns", "unknown"), stockRow("fries", "now")],
+      vendors: [{ vendor: "Sysco", lead: "", leadDays: 3, leadSet: false, dollars: 0, unpriced: 0, rows: [draftRow("beef", "Order by Thu Nov 19", "3 cases"), draftRow("fries", "Order today", "2 cases")] }],
       reads: new Map([["beef", read(30)], ["buns", read(0)], ["fries", read(30)]]),
     }),
   )
@@ -565,10 +565,11 @@ describe("items tagged Over-ordered", () => {
     const got = leaveOffOver(lines, new Set(["beef"]))
     expect(got.find((l) => l.ingredientId === "beef")).toMatchObject({ state: "ok", stateText: "Over-ordered", order: null, when: null })
     expect(got.find((l) => l.ingredientId === "fries")).toMatchObject({ state: "order_now", order: "2 cases" })
-    expect(toOrderNow(got)).toBe(toOrderNow(lines) - 1)
+    expect(toOrderNow(got)).toBe(toOrderNow(lines))
   })
 
-  it("are still ordered once they are out", () => {
+  it("are still ordered once they run low or are out", () => {
+    expect(leaveOffOver(lines, new Set(["fries"])).find((l) => l.ingredientId === "fries")?.state).toBe("order_now")
     expect(leaveOffOver(lines, new Set(["buns"])).find((l) => l.ingredientId === "buns")?.state).toBe("out")
   })
 })

@@ -31,6 +31,8 @@ type VendorLeadTimeChatRow = {
   vendorName: string
   medianLeadDays: number
   sampleSize: number
+  /** Where the days came from. A vendor not listed has none typed: ordering uses 3 days. */
+  setBy: "typed by the owner" | "worked out from bills"
   lastComputedAt: string
 }
 
@@ -46,7 +48,8 @@ export const listVendorLeadTimes: ChatTool<
     const rows = await ctx.prisma.vendorLeadTime.findMany({
       where: {
         accountId: ctx.accountId,
-        sampleSize: { gte: args.minSampleSize ?? 3 },
+        // 0 is a figure the owner typed on To order: always worth saying.
+        OR: [{ sampleSize: 0 }, { sampleSize: { gte: args.minSampleSize ?? 3 } }],
       },
       select: {
         vendorNameNormalized: true,
@@ -72,6 +75,7 @@ export const listVendorLeadTimes: ChatTool<
       vendorName: r.vendorNameNormalized,
       medianLeadDays: r.medianLeadDays,
       sampleSize: r.sampleSize,
+      setBy: r.sampleSize === 0 ? "typed by the owner" as const : "worked out from bills" as const,
       lastComputedAt: r.lastComputedAt.toISOString(),
     }))
   },

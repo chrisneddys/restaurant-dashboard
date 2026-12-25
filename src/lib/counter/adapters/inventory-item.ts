@@ -20,7 +20,7 @@ import {
 import { classify, guardSection, type StreamedSections } from "./types"
 import { shortStoreName } from "@/lib/checks/names"
 import { countWeekStart } from "@/lib/inventory/count-week"
-import { daySay, orderDoubt, rowBox, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
+import { runningLow, daySay, orderDoubt, rowBox, type FlowBox, type MissingRow } from "@/lib/counter/inventory-home"
 import { kitchenBox } from "@/lib/counter/bought-vs-sold"
 import { loadLatestFlows, loadOrderBoard } from "./inventory-home"
 import { loadOverOrdered } from "./inventory-plain"
@@ -206,14 +206,14 @@ export function getInventoryItemSectionPromises(opts: {
           const onBoard = board?.stores.find((s) => s.id === store.id) ?? null
           const vendor = onBoard?.vendors.find((v) => v.rows.some((r) => r.id === ingredientId)) ?? null
           const orderRow = vendor?.rows.find((r) => r.id === ingredientId) ?? null
-          // To order leaves it off, unless it is out now: the same rule, from the same read.
-          const over = orderRow !== null && !orderRow.out && (overBy.get(store.id) ?? []).some((o) => o.id === ingredientId)
+          // To order leaves it off until it runs low: the same rule, from the same read.
+          const over = orderRow !== null && !runningLow(orderRow) && (overBy.get(store.id) ?? []).some((o) => o.id === ingredientId)
           const order = vendor && orderRow && !over
             ? { amount: orderRow.order, vendor: vendor.vendor, out: orderRow.out === true }
             : null
           const orderWhy = order || !onBoard || !board
             ? null
-            : over ? "Not on To order: it is tagged Over-ordered, more was left than the last inventory week sold."
+            : over ? "Not on To order: it is tagged Over-ordered, more was left than the last inventory week sold. It comes back when it runs low."
             : orderDoubt(board, onBoard)
               ? onBoard.open ? `Can't tell until ${store.name}'s inventory is finished.` : `Can't tell yet: ${store.name}'s last finished inventory is too old or too short.`
               : onBoard.unsized.includes(plainName(ing.name)) ? "Not on To order: a box on the inventory has no size, so there is no amount to order from."

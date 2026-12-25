@@ -26,6 +26,7 @@ const actions = vi.hoisted(() => ({
   openOrder: vi.fn(),
 }))
 vi.mock("@/lib/counter/actions/inventory-plain", () => actions)
+vi.mock("@/lib/counter/actions/vendor-days", () => ({ saveVendorDays: vi.fn() }))
 const moves = vi.hoisted(() => ({ loadMoveWeeks: vi.fn(), moveCountToWeek: vi.fn() }))
 // The real module reaches the database client as it loads, and CI has no DATABASE_URL: only the two moves are used here.
 vi.mock("@/lib/counter/actions/count", () => moves)
@@ -424,7 +425,7 @@ describe("to order, on a store's screen", () => {
 
   it("leaves the over-ordered items off and says which", async () => {
     order()
-    await waitFor(() => expect(text()).toContain("1 item tagged Over-ordered is left off this list: Fries."))
+    await waitFor(() => expect(text()).toContain("1 item tagged Over-ordered is left off this list until it runs low: Fries."))
     expect(actions.openOrder).toHaveBeenCalledWith({ storeId: "s_hw" })
     expect(screen.queryByRole("button", { name: "One more Fries" })).toBeNull()
     expect(screen.getByRole("button", { name: "One more 20 oz cups" })).toBeTruthy()

@@ -6,6 +6,7 @@ import { getAuthScope } from "@/lib/auth-scope"
 import { prisma } from "@/lib/prisma"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 import { conversionForNewLink } from "@/lib/sku-conversion"
+import { liftRefusal } from "@/lib/ingredient-refusals"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
 import { revalidatePath } from "next/cache"
@@ -70,6 +71,9 @@ export async function confirmSkuMatch(input: {
   })
   if (!target) throw new Error("Ingredient not found")
   const targetCanonicalId: string = canonicalId
+  // Only once the link is learned: a failed save must not end the earlier "no".
+  const linked = () =>
+    liftRefusal(prisma, accountId, { vendorName: li.invoice.vendorName, sku: li.sku, productName: li.productName }, targetCanonicalId)
 
   if (li.sku) {
     const vendorKey = vendorMatchKey(li.invoice.vendorName)
@@ -103,6 +107,7 @@ export async function confirmSkuMatch(input: {
         confirmedBy: ownerId,
       },
     })
+    await linked()
 
     // Backfill every past line for this (vendor, sku) — across every spelling
     // the vendor uses, not just the one on the invoice that was clicked.
@@ -165,10 +170,12 @@ export async function confirmSkuMatch(input: {
       toUnit: li.unit ?? "unit",
     },
   })
+  await linked()
 
   const backfill = await prisma.invoiceLineItem.updateMany({
     where: {
-      productName: li.productName,
+      // As a new bill reads it: the name in any case.
+      productName: { equals: li.productName, mode: "insensitive" },
       canonicalIngredientId: null,
       invoice: { accountId, storeId: li.invoice.storeId },
     },

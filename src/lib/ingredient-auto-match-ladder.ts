@@ -34,6 +34,7 @@
 // group. Neither throws out of this function — failures are counted and
 // returned, never discarded silently.
 
+import { refusalsOf } from "@/lib/ingredient-refusals"
 import { prisma } from "@/lib/prisma"
 import { embedBatch, toVectorLiteral } from "@/lib/chat/embeddings"
 import { adjudicate, MAX_CASES_PER_REQUEST, type AdjudicatorCase } from "@/lib/ingredient-match-llm"
@@ -91,11 +92,14 @@ export async function runLadder(input: {
   // group with ANY undo history reach L3 (checked once, before L3).
   const undone = await prisma.ingredientMatchDecision.findMany({
     where: { accountId, status: "UNDONE" },
-    select: { groupKey: true, canonicalIngredientId: true },
+    select: { groupKey: true, vendorName: true, sku: true, productName: true, canonicalIngredientId: true },
   })
   const suppressed = new Set(undone.map((d) => suppressionKey(d.groupKey, d.canonicalIngredientId)))
-  const isSuppressed = (groupKey: string, canonicalIngredientId: string) =>
-    suppressed.has(suppressionKey(groupKey, canonicalIngredientId))
+  // The key holds the exact wording; `refused` also knows the vendor's other
+  // spellings and the item number, so the next bill's wording is covered.
+  const refused = refusalsOf(undone)
+  const isSuppressed = (g: LineGroup, canonicalIngredientId: string) =>
+    suppressed.has(suppressionKey(g.groupKey, canonicalIngredientId)) || refused(g, canonicalIngredientId)
   const groupKeysWithUndoHistory = new Set(undone.map((d) => d.groupKey))
 
   // ---- L1: cross-scope exact name --------------------------------------
@@ -137,7 +141,7 @@ export async function runLadder(input: {
     const normalizedName = g.productName.trim().toLowerCase()
     const match = resolveExactMatch(normalizedName, canonicalByName, aliasByName)
     const canonicalId = match && "canonicalIngredientId" in match ? match.canonicalIngredientId : null
-    if (canonicalId && !isSuppressed(g.groupKey, canonicalId)) {
+    if (canonicalId && !isSuppressed(g, canonicalId)) {
       resolved.push({
         group: g,
         canonicalIngredientId: canonicalId,
@@ -219,7 +223,7 @@ export async function runLadder(input: {
               name: r.name,
               score: Number(r.score),
             }))
-            .filter((c) => !isSuppressed(g.groupKey, c.canonicalIngredientId))
+            .filter((c) => !isSuppressed(g, c.canonicalIngredientId))
 
           const classification = classifyCandidates(candidates)
           // A pick whose name contradicts the line (9x6 against 9x9x3,

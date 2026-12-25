@@ -10,11 +10,12 @@ import {
   coverDaysFromSeries,
   readForecastRows,
 } from "@/lib/inventory/forecast-depletion"
-import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { loadPacks } from "@/lib/counter/adapters/shown-units"
 import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { loadOrderBoard } from "@/lib/counter/adapters/inventory-home"
 import { loadOverOrdered } from "@/lib/counter/adapters/inventory-plain"
+import { runningLow } from "@/lib/counter/inventory-home"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { shortStoreName } from "@/lib/checks/names"
 import { businessWallClock } from "@/lib/counter/business-date"
@@ -49,7 +50,7 @@ import type { Tone } from "@/components/counter"
  * An item already out is the first row, not a missing one. One that works out
  * below zero is listed only where To order lists it: at a store whose
  * inventory is this week's and whole. Items left off To order as Over-ordered
- * are left off here too (`loadOverOrdered`).
+ * are left off here too, until they run low (`loadOverOrdered`).
  *
  * ## The thresholds still belong to `computeReorderRecommendation`
  *
@@ -209,7 +210,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
   const storeNames = new Map(storeRows.map((r) => [r.id, shortStoreName(r.name)]))
   const leadByVendor = new Map(
-    leadTimeRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]),
+    leadTimeRows.map((r) => [vendorMatchKey(r.vendorNameNormalized), r.medianLeadDays]),
   )
   const ingredientIds = ingredients.map((i) => i.id)
 
@@ -240,9 +241,9 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
     const covered = coveredDays(input.asOf, forecastByDay.filter((r) => r.storeId === storeId))
     const week = weekShape([...(forecast?.values() ?? [])].map((f) => f.days.map((d) => d.qty)), covered)
     const left = new Set((overBy.get(storeId) ?? []).map((o) => o.id))
-    const outNow = new Set(
-      (board?.stores.find((s) => s.id === storeId)?.vendors ?? []).flatMap((v) => v.rows.filter((r) => r.out).map((r) => r.id)),
-    )
+    const listed = (board?.stores.find((s) => s.id === storeId)?.vendors ?? []).flatMap((v) => v.rows)
+    const outNow = new Set(listed.filter((r) => r.out).map((r) => r.id))
+    const low = new Set(listed.filter(runningLow).map((r) => r.id))
 
     for (const ing of ingredients) {
       const read = reads.get(ing.id)
@@ -255,7 +256,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
       if (read.onHand < 0 && !outNow.has(ing.id)) continue
       const onHand = Math.max(0, read.onHand)
       const out = onHand === 0
-      if (left.has(ing.id) && !out) continue
+      if (left.has(ing.id) && !out && !low.has(ing.id)) continue
 
       const shaped = forecast?.get(ing.id)
       const days = shaped && shaped.totalQty > 0 ? shaped.days.map((d) => d.qty) : null
@@ -267,7 +268,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
 
       const vendorRaw = read.vendor
       const leadDays =
-        (vendorRaw ? leadByVendor.get(normalizeVendorName(vendorRaw)) : undefined)
+        (vendorRaw ? leadByVendor.get(vendorMatchKey(vendorRaw)) : undefined)
         ?? DEFAULT_FALLBACK_LEAD_DAYS
 
       const crossed = out ? { coverDays: 0, beyondHorizon: false } : coverDaysFromSeries(onHand, series, perDay)

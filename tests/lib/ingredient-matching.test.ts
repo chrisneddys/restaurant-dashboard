@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   ingredientSkuMatch: { findMany: vi.fn() },
   ingredientAlias: { findMany: vi.fn() },
   invoiceLineItem: { groupBy: vi.fn(), update: vi.fn() },
+  ingredientMatchDecision: { findMany: vi.fn(async (): Promise<unknown[]> => []) },
   $executeRaw: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
@@ -63,6 +64,37 @@ describe("matchNewLineItems name fallback", () => {
         }),
       })
     )
+  })
+
+  it("never brings back a link a person undid, by name or by item number", async () => {
+    db.invoice.findMany.mockResolvedValue(
+      invoiceWith([
+        { id: "li_code", sku: "16OZ", productName: "Cup" },
+        { id: "li_other", sku: "20OZ", productName: "Cup" },
+        { id: "li_plain", sku: null, productName: "Beef" },
+      ])
+    )
+    db.ingredientAlias.findMany.mockResolvedValue([
+      { storeId: "store_1", rawName: "Cup", canonicalIngredientId: "ci_lid" },
+    ])
+    db.invoiceLineItem.groupBy.mockResolvedValue([{ productName: "Beef", canonicalIngredientId: "ci_pork", unit: "CS", sku: null }])
+    db.ingredientMatchDecision.findMany.mockResolvedValueOnce([
+      { vendorName: "BRAND NEW VENDOR", sku: "16OZ", productName: "Cup", canonicalIngredientId: "ci_lid" },
+      { vendorName: "Brand New Vendor", sku: null, productName: "Beef", canonicalIngredientId: "ci_pork" },
+    ])
+    const res = await matchNewLineItems("acc_1", ["inv_1"])
+    // Only the other code under the same words still links.
+    expect(res).toMatchObject({ matchedByAlias: 1, matchedByName: 0, unmatched: 2 })
+    expect(rawValues().slice(1, 4)).toEqual(["li_other", "ci_lid", "alias"])
+    expect(db.ingredientMatchDecision.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: "acc_1", status: "UNDONE" } }))
+  })
+
+  it("keeps a name taught by hand at one store when another store refused it", async () => {
+    db.invoice.findMany.mockResolvedValue(invoiceWith([{ id: "li_1", sku: null, productName: "Beef" }]))
+    db.ingredientAlias.findMany.mockResolvedValue([{ storeId: "store_1", rawName: "beef", canonicalIngredientId: "ci_beef" }])
+    db.invoiceLineItem.groupBy.mockResolvedValue([])
+    db.ingredientMatchDecision.findMany.mockResolvedValueOnce([{ vendorName: "Brand New Vendor", sku: null, productName: "Beef", canonicalIngredientId: "ci_beef" }])
+    expect((await matchNewLineItems("acc_1", ["inv_1"])).matchedByAlias).toBe(1)
   })
 
   it("leaves a line billed in a different unit for review", async () => {

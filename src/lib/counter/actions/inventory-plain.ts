@@ -9,7 +9,7 @@ import {
 } from "@/lib/counter/adapters/inventory-plain"
 import { loadCrewSupplies } from "@/lib/counter/adapters/crew-supplies"
 import type { SupplyRow } from "@/lib/checks/supply-words"
-import type { OrderBoard } from "@/lib/counter/inventory-home"
+import { runningLow, type OrderBoard } from "@/lib/counter/inventory-home"
 
 /**
  * What Inventory made plain loads only when it is opened (docs/query-rules.md
@@ -74,9 +74,8 @@ export async function openOrder(input: { storeId: string }): Promise<Loaded<{ bo
       loadCrewSupplies(accountId, input.storeId),
     ])
     if (!board) return null
-    // Out now is ordered whatever its tag says.
-    const outNow = new Set(board.stores.flatMap((s) => (s.id === input.storeId ? s.vendors.flatMap((v) => v.rows.filter((r) => r.out).map((r) => r.id)) : [])))
-    const over = (overBy.get(input.storeId) ?? []).filter((r) => !outNow.has(r.id))
+    const low = new Set(board.stores.flatMap((s) => (s.id === input.storeId ? s.vendors.flatMap((v) => v.rows.filter(runningLow).map((r) => r.id)) : [])))
+    const over = (overBy.get(input.storeId) ?? []).filter((r) => !low.has(r.id))
     return { board, overIds: over.map((r) => r.id), overNames: over.map((r) => r.name), supplies }
   })
 }

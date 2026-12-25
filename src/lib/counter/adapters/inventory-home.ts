@@ -259,7 +259,7 @@ async function orderBoardOf(accountId: string, shops: Shop[]): Promise<OrderBoar
 function withOut(vendors: ReadonlyArray<DraftVendor>, out: StoreDraft["outRows"]): DraftVendor[] {
   const byKey = new Map(vendors.map((v) => [normalizeVendorName(v.vendor), { ...v, rows: [...v.rows] }]))
   for (const o of out) {
-    const g = byKey.get(o.vendorKey) ?? { vendor: o.vendor, lead: o.lead, rows: [], dollars: 0, unpriced: 0 }
+    const g = byKey.get(o.vendorKey) ?? { vendor: o.vendor, lead: o.lead, leadDays: o.leadDays, leadSet: o.leadSet, rows: [], dollars: 0, unpriced: 0 }
     g.rows.push(o.row)
     if (o.row.dollars !== null) g.dollars += o.row.dollars
     else g.unpriced++
