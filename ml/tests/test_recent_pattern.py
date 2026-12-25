@@ -34,12 +34,19 @@ def _store(history, *, prior=WEEK, effects=None, closed=()):
 HISTORY = _history("2026-07-06", 42)
 LAST = dt.date(2026, 8, 16)
 TODAY = dt.date(2026, 8, 17)
-REPORTED = frozenset(HISTORY["date"])
 
 
-def test_four_weeks_are_enough_and_fewer_are_not():
-    assert rp.fit_store(_history("2026-07-06", 27), prior=FLAT, effects={}) is None
-    assert rp.fit_store(_history("2026-07-06", 28), prior=FLAT, effects={}) is not None
+def _item(store, sold, name="Fries", **rest):
+    """One item's (accuracy, rows). `rest` is what else the menu sold."""
+    return rp.forecast_items(
+        store, {name: sold, **rest}, names=[name], today=TODAY, horizon_days=7
+    ).get(name, (None, []))
+
+
+def test_ten_days_are_enough_and_fewer_are_not():
+    assert rp.fit_store(_history("2026-07-06", 9), prior=FLAT, effects={}) is None
+    young = _store(_history("2026-07-06", 10))
+    assert len(young.revenue_rows(dt.date(2026, 7, 16), 14)) == 14
 
 
 def test_empty_history_is_waiting_not_a_crash():
@@ -90,7 +97,7 @@ def test_a_closed_day_is_zero_everywhere():
     assert row.attribution["groups"][-1]["label"] == "Store closed"
 
     sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"]))
-    _, items = rp.forecast_item(store, sold, reported=REPORTED, today=TODAY, horizon_days=7)
+    _, items = _item(store, sold)
     assert [r.predicted_qty == 0 for r in items] == [r.forecast_date == closed for r in items]
 
     _, hours = rp.forecast_hours(store, _hourly(HISTORY), today=TODAY, horizon_days=14)
@@ -164,11 +171,13 @@ def test_ranges_never_narrow_with_distance():
     assert widths[0] > 0
 
 
+DAYS = pd.DatetimeIndex(HISTORY["date"])
+#: Something that sells daily, so every day counts as reported.
+STAPLE = pd.Series(50.0, index=DAYS)
+
+
 def test_an_item_counts_open_days_it_did_not_sell_as_zero():
-    store = _store(HISTORY)
-    days = pd.DatetimeIndex(HISTORY["date"])
-    every_other = pd.Series(10.0, index=days[::2])
-    accuracy, rows = rp.forecast_item(store, every_other, reported=REPORTED, today=TODAY, horizon_days=7)
+    accuracy, rows = _item(_store(HISTORY), pd.Series(10.0, index=DAYS[::2]), staple=STAPLE)
     assert accuracy is not None
     assert np.mean([r.predicted_qty for r in rows]) == pytest.approx(5.0, rel=0.25)
     assert all(0 <= r.p10 <= r.predicted_qty <= r.p90 for r in rows)
@@ -176,37 +185,132 @@ def test_an_item_counts_open_days_it_did_not_sell_as_zero():
 
 def test_a_day_the_menu_did_not_sync_is_not_a_day_without_sales():
     store = _store(HISTORY)
-    days = pd.DatetimeIndex(HISTORY["date"])
-    sold = pd.Series(20.0, index=days)
-    late = sold.iloc[:-1]
-    whole, partial = (
-        rp.forecast_item(store, s, reported=frozenset(s.index), today=TODAY, horizon_days=7)[1]
-        for s in (sold, late)
-    )
+    sold = pd.Series(20.0, index=DAYS)
+    whole, partial = (_item(store, s)[1] for s in (sold, sold.iloc[:-1]))
     assert partial[0].predicted_qty == pytest.approx(whole[0].predicted_qty, rel=0.03)
 
 
-def test_an_item_that_stopped_selling_is_dropped():
-    store = _store(HISTORY)
-    sold = pd.Series(20.0, index=pd.DatetimeIndex(HISTORY["date"])[:14])
-    assert rp.forecast_item(
-        store, sold, reported=REPORTED, today=TODAY, horizon_days=7
-    ) == (None, [])
+def test_an_item_that_stopped_selling_is_predicted_at_almost_nothing():
+    """Gone four days: the plain level would still say 13 of its usual 20."""
+    _, rows = _item(_store(HISTORY), pd.Series(20.0, index=DAYS[:-4]), staple=STAPLE)
+    assert all(r.predicted_qty < 3 for r in rows)
 
 
-def test_an_item_new_on_the_menu_waits_two_weeks():
+@pytest.mark.parametrize("usual", [20.0, 60.0, 200.0])
+def test_one_sold_out_day_is_not_a_stop(usual):
+    q = pd.Series(usual, index=DAYS)
+    q.iloc[-1] = 0.0
+    assert rp.scale_after_stop(q, FLAT) is q
+    q.iloc[-2] = 0.0
+    assert rp.scale_after_stop(q, FLAT) is not q
+
+
+def test_a_stopped_item_is_scored_on_what_it_really_sold():
+    """The replay may not know about the drop before it happened."""
+    q = pd.Series(20.0, index=DAYS)
+    q.iloc[-10:] = 5.0
+    accuracy, _ = _item(_store(HISTORY), q, staple=STAPLE)
+    steady, _ = _item(_store(HISTORY), pd.Series(5.0, index=DAYS), staple=STAPLE)
+    assert accuracy.wape > steady.wape + 0.15
+
+
+def test_an_ordinary_quiet_day_is_not_a_stop():
+    q = pd.Series(20.0, index=DAYS)
+    q.iloc[-3:] = 14.0
+    assert rp.scale_after_stop(q, FLAT) is q
+    # Nor is a rise.
+    q.iloc[-6:] = 60.0
+    assert rp.scale_after_stop(q, FLAT) is q
+
+
+def test_an_item_is_forecast_from_its_first_day_and_scored_from_its_fourteenth():
     store = _store(HISTORY)
-    days = pd.DatetimeIndex(HISTORY["date"])
-    assert rp.forecast_item(
-        store, pd.Series(10.0, index=days[-13:]), reported=REPORTED, today=TODAY, horizon_days=7
-    ) == (None, [])
-    accuracy, rows = rp.forecast_item(
-        store, pd.Series(10.0, index=days[-14:]), reported=REPORTED, today=TODAY, horizon_days=7
-    )
-    assert accuracy is not None and len(rows) == 7
-    assert rp.forecast_item(
-        store, pd.Series(dtype=float), reported=REPORTED, today=TODAY, horizon_days=7
-    ) == (None, [])
+    new, rows = _item(store, pd.Series(10.0, index=DAYS[-1:]), staple=STAPLE)
+    assert new is None and len(rows) == 7
+    assert all(r.p10 < r.predicted_qty < r.p90 for r in rows)
+    assert _item(store, pd.Series(10.0, index=DAYS[-13:]), staple=STAPLE)[0] is None
+    assert _item(store, pd.Series(10.0, index=DAYS[-14:]), staple=STAPLE)[0] is not None
+    assert _item(store, pd.Series(dtype=float), staple=STAPLE) == (None, [])
+
+
+def test_a_renamed_item_carries_on_from_its_old_name():
+    old, new = pd.Series(20.0, index=DAYS[:-5]), pd.Series(20.0, index=DAYS[-5:])
+    sold = {"Melt (Classic)": old, "Melt (Your Way)": new, "Staple": STAPLE}
+    joined, replaced = rp.join_renamed(sold)
+    assert list(joined["Melt (Your Way)"].index) == list(DAYS)
+    assert replaced == {"Melt (Classic)"}
+    out = rp.forecast_items(
+        _store(HISTORY), sold, names=list(sold), today=TODAY, horizon_days=7)
+    accuracy, rows = out["Melt (Your Way)"]
+    assert accuracy is not None
+    assert np.mean([r.predicted_qty for r in rows]) == pytest.approx(20.0, rel=0.1)
+    # The old name is not predicted a second time beside it.
+    assert [r.predicted_qty for r in out["Melt (Classic)"][1]] == [0.0] * 7
+
+
+@pytest.mark.parametrize("old_name, old, since", [
+    ("Fry (Classic)", pd.Series(20.0, index=DAYS[:-5]), 5),  # another item
+    ("Melt (Classic)", pd.Series(20.0, index=DAYS), 5),  # still sold beside it
+    ("Melt (Classic)", pd.Series(20.0, index=DAYS), 1),  # and on its first day
+    ("Melt (20 oz cup)", pd.Series(20.0, index=DAYS[:-5]), 5),  # another size
+    ("Melt (20OZ)", pd.Series(20.0, index=DAYS[:-5]), 5),
+])
+def test_a_new_item_does_not_take_another_ones_history(old_name, old, since):
+    new = pd.Series(20.0, index=DAYS[-since:])
+    joined, replaced = rp.join_renamed(
+        {old_name: old, "Melt (Your Way)": new, "Staple": STAPLE})
+    assert len(joined["Melt (Your Way)"]) == since
+    assert not replaced
+
+
+def test_an_item_split_in_two_is_not_counted_twice():
+    new = pd.Series(10.0, index=DAYS[-5:])
+    joined, replaced = rp.join_renamed({
+        "Melt": pd.Series(20.0, index=DAYS[:-5]), "Melt (A)": new, "Melt (B)": new,
+        "Staple": STAPLE,
+    })
+    assert len(joined["Melt (A)"]) == len(joined["Melt (B)"]) == 5
+    assert not replaced
+
+
+def test_yesterdays_surprise_fades_by_half_each_day():
+    history = _history("2026-07-06", 42)
+    history.loc[41, "revenue"] *= 1.2
+    store = _store(history)
+    assert 0.1 < store.miss < 0.2
+    for r in store.revenue_rows(TODAY, 14):
+        plain = store.pattern.on(r.forecast_date)
+        assert r.predicted_revenue / plain - 1 == pytest.approx(store.miss * 0.5**r.horizon)
+        assert (r.attribution["base"] + sum(g["value"] for g in r.attribution["groups"])
+                == pytest.approx(r.predicted_revenue, abs=0.02))
+    # Hours and items move with it.
+    _, hours = rp.forecast_hours(store, _hourly(HISTORY), today=TODAY, horizon_days=14)
+    calm = rp.forecast_hours(_store(HISTORY), _hourly(HISTORY), today=TODAY, horizon_days=14)[1]
+    assert hours[12].predicted_orders / calm[12].predicted_orders == pytest.approx(
+        1 + store.miss / 2, rel=0.01)
+
+
+def test_a_surprise_on_a_holiday_or_an_unseen_day_is_not_carried():
+    labor_day = _history("2026-07-28", 42)
+    assert labor_day["date"].iloc[-1] == pd.Timestamp("2026-09-07")
+    labor_day.loc[41, "revenue"] *= 1.5
+    assert _store(labor_day).miss == 0.0
+    shut = _history("2026-07-06", 42)
+    shut.loc[41, "revenue"] = 0.0
+    assert _store(shut).miss == 0.0
+
+
+def test_the_two_days_after_christmas_are_learned_together_with_thanksgivings():
+    history = _history("2025-10-01", 100)
+    after = history["date"].isin(pd.to_datetime(["2025-11-28", "2025-12-26"]))
+    history.loc[after, "revenue"] *= 0.7
+    effects = rp.holiday_effects({"a": history}, WEEK)
+    assert effects == {"1_after_holiday": pytest.approx(1 - 0.3 * 2 / 3, abs=0.02)}
+    rows = _store(
+        _history("2026-11-13", 42), effects=effects
+    ).revenue_rows(dt.date(2026, 12, 25), 3)
+    assert rows[1].predicted_revenue < 0.85 * 1000 * WEEK[5]
+    assert rows[2].predicted_revenue == pytest.approx(1000 * WEEK[6], rel=0.01)
 
 
 def _hourly(history: pd.DataFrame, orders: float = 100.0) -> pd.DataFrame:
@@ -231,10 +335,41 @@ def test_hours_follow_the_day_and_its_shape():
     assert all(0 <= r.p10 <= r.predicted_orders <= r.p90 for r in rows)
 
 
+def test_the_replay_carries_the_miss_forward_as_the_forecast_does():
+    """Sales that drift slowly: carrying the last miss has to score closer."""
+    history = _history("2026-06-01", 84)
+    drift = np.repeat(np.array([1.0, 1.25, 0.8, 1.2, 0.85, 1.25, 0.8]), 12)
+    history["revenue"] *= drift
+    with_carry = _store(history).accuracy.wape
+
+    def flat(known):
+        days = pd.date_range(known["date"].iloc[-1] + pd.Timedelta(days=1), periods=7)
+        return {d.date(): 1000 * WEEK[d.weekday()] for d in days}
+
+    cutoffs = list(history["date"].iloc[60:77])
+    ours = rp.challenger_wapes(history, prior=WEEK, predict=flat, cutoffs=cutoffs)[0]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(rp, "CARRY", 0.0)
+        assert with_carry < _store(history).accuracy.wape - 0.005
+        assert ours < rp.challenger_wapes(
+            history, prior=WEEK, predict=flat, cutoffs=cutoffs)[0] - 0.005
+
+
+def test_a_night_hour_belongs_to_its_own_weekday():
+    """Open past midnight on Saturday only: no orders at 1 AM on a Tuesday."""
+    hourly = _hourly(HISTORY)
+    late = (hourly["hour"] == 1) & (hourly["date"].dt.weekday == 5)
+    hourly.loc[late, "orders"] = 20.0
+    _, rows = rp.forecast_hours(_store(HISTORY), hourly, today=TODAY, horizon_days=7)
+    at_one = {r.forecast_date.weekday(): r.predicted_orders for r in rows if r.hour_bucket == 1}
+    assert at_one.pop(5) == pytest.approx(20.0, rel=0.1)
+    assert set(at_one.values()) == {0.0}
+
+
 def test_hours_without_enough_days_wait():
     store = _store(HISTORY)
     assert rp.forecast_hours(
-        store, _hourly(HISTORY.tail(27)), today=TODAY, horizon_days=14
+        store, _hourly(HISTORY.tail(9)), today=TODAY, horizon_days=14
     ) == (None, [])
 
 

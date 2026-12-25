@@ -73,7 +73,7 @@ def test_revenue_serves_the_pattern_and_records_the_comparison(nightly):
 
 
 def test_short_history_is_recorded_as_waiting(nightly):
-    nightly.history = HISTORY.tail(20)
+    nightly.history = HISTORY.tail(9)
     assert rn.run_revenue_for_store("store-a", VERSION)["reason"] == "insufficient_history"
     assert nightly.closed["error"] == "insufficient_history"
     assert not nightly.rows
@@ -146,26 +146,35 @@ def _run_items(sold):
         return rn.run_menu_items_for_store("store-a", VERSION)
 
 
-def test_items_are_forecast_and_a_new_one_only_waits(nightly):
+def test_a_new_item_is_forecast_but_does_not_count_in_the_score(nightly):
     result = _run_items({
         "Fries": pd.Series(30.0, index=DAYS),
         "Slider": pd.Series(9.0, index=DAYS[-3:]),
+        # On the menu and not a best seller: read, never forecast.
+        "Shake": pd.Series(1.0, index=DAYS),
     })
-    assert (result["ok"], result["items_forecast"], result["items_too_new"]) == (True, 1, 1)
-    assert result["rows_written"] == 7
+    assert (result["ok"], result["items_forecast"], result["items_unscored"]) == (True, 2, 1)
+    assert result["rows_written"] == 14
     assert nightly.closed["error"] is None
 
 
-def test_every_item_too_new_reads_as_insufficient_history(nightly):
+def test_a_menu_with_nothing_to_score_yet_still_succeeds(nightly):
     result = _run_items({"Fries": pd.Series(9.0, index=DAYS[-3:])})
-    assert (result["reason"], result["failed_count"]) == ("insufficient_history", 2)
+    assert result["ok"] and result["avg_mape"] is None
+    assert nightly.closed["status"] == "SUCCEEDED"
+    assert nightly.closed["mape"] is None
+
+
+def test_no_item_to_forecast_reads_as_waiting(nightly):
+    assert _run_items({})["reason"] == "insufficient_history"
     # Gate 1 matches this text to say "not enough history yet".
     assert nightly.closed["error"].startswith("insufficient_history")
 
 
-def test_items_that_raise_are_a_failure_not_a_wait(nightly):
-    with patch.object(rn.recent_pattern, "forecast_item", side_effect=RuntimeError("boom")):
-        assert _run_items({})["reason"] == "all_items_failed"
+def test_items_that_cannot_be_written_are_a_failure_not_a_wait(nightly):
+    with patch.object(rn, "_write_menu_item_forecasts", side_effect=RuntimeError("boom")):
+        result = _run_items({"Fries": pd.Series(30.0, index=DAYS)})
+    assert result["reason"] == "all_items_failed"
 
 
 def test_one_night_reads_each_store_once(nightly):
