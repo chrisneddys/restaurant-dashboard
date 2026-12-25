@@ -38,6 +38,7 @@ import {
   type ContextIngredient,
   type StoreInventoryContext,
 } from "@/lib/inventory/store-inventory-context"
+import { isFiledStamp } from "@/lib/inventory/count-week"
 import {
   applyRecountUpdate,
   deriveConfidenceLevel,
@@ -183,6 +184,7 @@ async function planCalibrationUpdates(
           canonicalIngredientId: true,
           qtyInRecipeUnit: true,
           estimatedQtyAtCount: true,
+          updatedAt: true,
         },
       },
     },
@@ -196,10 +198,14 @@ async function planCalibrationUpdates(
   if (linesWithEstimate.length === 0) return null
 
   const ids = linesWithEstimate.map((l) => l.canonicalIngredientId)
+  const lastLineAt = count.lines.reduce<Date | null>((at, l) => (l.updatedAt && (!at || l.updatedAt > at) ? l.updatedAt : at), null)
+  const asOf = isFiledStamp(count.countedAt) && lastLineAt && lastLineAt > count.countedAt ? lastLineAt : count.countedAt
   const [ctx, ingredientRows, priorRows] = await Promise.all([
     // `asOf` is the count's own moment, so the anchor is the count BEFORE it:
     // this one is still IN_PROGRESS and the context reads COMPLETED ones.
-    loadStoreInventoryContext({ storeId: count.storeId, accountId, asOf: count.countedAt }),
+    // One filed to the week before is read as of its last item instead: the
+    // days between belong to the stretch it closes (`flowMarks`).
+    loadStoreInventoryContext({ storeId: count.storeId, accountId, asOf }),
     prisma.canonicalIngredient.findMany({
       where: { id: { in: ids }, accountId },
       select: {

@@ -241,7 +241,9 @@ vi.mock("@/lib/prisma", () => ({
             if (c.countedAt.getTime() > a.asOf.getTime() || l.nativeUnit === "partial") continue
             last.set(l.canonicalIngredientId, Math.max(last.get(l.canonicalIngredientId) ?? -Infinity, c.countedAt.getTime()))
           }
-          return new Date(Math.min(a.floor.getTime(), ...last.values()))
+          // date_trunc('day', MIN(last_at) - interval '12 hours')
+          const oldest = Math.min(...last.values())
+          return new Date(Math.min(a.floor.getTime(), Math.floor((oldest - 43_200_000) / 86_400_000) * 86_400_000))
         }
         const mine = (a: (typeof asksIn)[number]) => sales.filter((r) => r.storeId === a.store && accountOf(r.storeId) === a.acct)
         if (sql.includes("LEFT JOIN LATERAL")) {

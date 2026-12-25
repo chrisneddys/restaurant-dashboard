@@ -164,7 +164,7 @@ describe("runningOnHandFromContext", () => {
     const result = runningOnHandFromContext(
       ctx({
         deliveriesByIngredient: new Map([
-          ["beef", [{ quantity: 3, unit: "crate", invoiceDate: ASOF }]],
+          ["beef", [{ quantity: 3, unit: "crate", invoiceDate: new Date("2026-08-17T00:00:00.000Z") }]],
         ]),
       }),
       INGREDIENT,
@@ -252,6 +252,45 @@ describe("usage-math helpers", () => {
   })
 })
 
+describe("a count finished on Sunday evening", () => {
+  // Monday's rows are dated midnight UTC Monday, before a 10 pm Sunday count.
+  const row = (d: string, n: number) => ({ date: new Date(`${d}T00:00:00.000Z`), itemName: "Burger", fpQuantitySold: n, tpQuantitySold: 0 })
+  const week = (last: { countedAt: string; doneAt?: string }) =>
+    ctx({
+      asOf: new Date("2026-12-16T18:00:00.000Z"), // Wed 10 am
+      lastCountByIngredient: new Map([
+        ["beef", { qtyInRecipeUnit: 100, countedAt: new Date(last.countedAt), ...(last.doneAt ? { doneAt: new Date(last.doneAt) } : {}) }],
+      ]),
+      deliveriesByIngredient: new Map([
+        ["beef", [
+          { quantity: 7, unit: "oz", invoiceDate: new Date("2026-12-13T00:00:00.000Z") }, // Sunday: on the counted shelf
+          { quantity: 500, unit: "oz", invoiceDate: new Date("2026-12-14T00:00:00.000Z") },
+        ]],
+      ]),
+      sales: [row("2026-12-13", 9), row("2026-12-14", 100), row("2026-12-15", 10)],
+    })
+  const onHand = (last: { countedAt: string; doneAt?: string }) => runningOnHandFromContext(week(last), INGREDIENT).onHand
+
+  it("takes in all of Monday, whatever the hour of the count", () => {
+    const want = 100 + 500 - 220
+    expect(onHand({ countedAt: "2026-12-13T23:00:00Z" })).toBe(want) // 3 pm
+    expect(onHand({ countedAt: "2026-12-14T06:00:00Z" })).toBe(want) // 10 pm
+    expect(onHand({ countedAt: "2026-12-14T10:49:00Z" })).toBe(want) // 2:49 am Monday
+    expect(dailyDepletionRateFromContext(week({ countedAt: "2026-12-14T06:00:00Z" }), INGREDIENT).depletionQty).toBe(220)
+  })
+
+  it("starts one filed to last week from the day it was really done", () => {
+    const stamp = "2026-12-14T11:59:00Z"
+    expect(onHand({ countedAt: stamp, doneAt: "2026-12-14T18:13:00Z" })).toBe(100 - 20) // Monday morning
+    expect(onHand({ countedAt: stamp, doneAt: "2026-12-14T07:00:00Z" })).toBe(380) // Sunday night
+  })
+
+  it("leaves Monday out of a reading as of Sunday night", () => {
+    const c = { ...week({ countedAt: "2026-12-07T06:00:00Z" }), asOf: new Date("2026-12-14T06:00:00.000Z") }
+    expect(runningOnHandFromContext(c, INGREDIENT)).toMatchObject({ deliveriesQty: 7, depletionQty: 18 })
+  })
+})
+
 describe("sales split at the cutoff", () => {
   // loadStoreInventoryContext reads sales day by day only after the oldest
   // last count (or the lookback), and sums everything older per item. Every
@@ -263,13 +302,14 @@ describe("sales split at the cutoff", () => {
     tpQuantitySold: tp,
   })
   const all = [day("2026-06-01", 4, 1), day("2026-07-20", 2), day("2026-08-01", 3, 2), day("2026-08-12", 5), day("2026-08-15", 1, 1)]
-  const cutoff = new Date("2026-08-01T12:00:00.000Z")
+  const countedAt = new Date("2026-08-01T19:00:00.000Z")
+  const cutoff = new Date("2026-08-01T00:00:00.000Z") // the count's own day
   const split = {
     sales: all.filter((s) => s.date > cutoff),
     salesCutoff: cutoff,
     salesBefore: [{ itemName: "Burger", fpQuantitySold: 4 + 2 + 3, tpQuantitySold: 1 + 2 }],
   }
-  const counted = new Map([["beef", { qtyInRecipeUnit: 100, countedAt: cutoff }]])
+  const counted = new Map([["beef", { qtyInRecipeUnit: 100, countedAt }]])
 
   it("gives an ingredient that was never counted every sale ever", () => {
     const full = runningOnHandFromContext(ctx({ sales: all }), INGREDIENT)
