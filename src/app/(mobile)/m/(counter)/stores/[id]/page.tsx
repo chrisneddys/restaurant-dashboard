@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth"
 import { notFound, redirect } from "next/navigation"
 import { authOptions } from "@/lib/auth"
-import { readCounterParams } from "@/lib/counter/url-state"
+import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
 import {
   getStoreFileName,
   getStoreFileSectionPromises,
@@ -37,6 +37,14 @@ export default async function Page({
   const qs = new URLSearchParams()
   for (const [key, value] of Object.entries(sp)) {
     if (typeof value === "string") qs.set(key, value)
+  }
+
+  // The page is one store's, by its path: a store picked in the bar opens that
+  // store's file, so the bar and the numbers never name two different stores.
+  const pickedStoreId = qs.get("store")
+  if (pickedStoreId && pickedStoreId !== id) {
+    const rest = writeCounterParams(qs, { storeId: null }).toString()
+    redirect(`/m/stores/${encodeURIComponent(pickedStoreId)}${rest ? `?${rest}` : ""}`)
   }
   const counterParams = readCounterParams(qs, counterToday())
 
