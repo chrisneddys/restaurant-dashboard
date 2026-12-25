@@ -46,15 +46,25 @@ The script prints one JSON-ish dict per store. It writes:
 
 `ml/models/recent_pattern.py`: the store's usual day lately, times how that
 weekday usually runs, times what past holidays did. Orders per hour split that
-day by when orders come in. A store needs 28 ordinary open days in the last six
-weeks, an item 14; until then the run closes as `insufficient_history` and the night does not fail.
+day by when orders come in. A store needs 10 ordinary open days in the last six
+weeks; until then the run closes as `insufficient_history` and the night does
+not fail. An item is forecast from its first day and scored from its 14th.
 
+- If yesterday ran over or under its usual, tomorrow keeps half of that, the
+  day after a quarter, and so on (sales, hours and items alike).
+- The two days after Thanksgiving and Christmas are learned like a holiday.
+- Before 10 AM an hour follows its own weekday only: some nights the shop
+  trades past midnight and some it does not.
+- A renamed item carries on from its old name when the words outside the
+  brackets match and the old name stopped as the new one began. An item whose
+  sales suddenly at least halve is judged on the days since.
 - A new store leans on the week of its account's longest-running store, and
   every store uses holidays measured at all of the account's stores.
 - A day marked closed on Store checks (`CheckClosure`) is predicted at zero.
   Only days ahead are read; a mark made today shows after the next nightly.
   Short days (closing at 6 pm) are not known to it.
-- Ranges come from replaying the method on the last 28 days, by how far ahead.
+- Ranges come from replaying the method on past days, by how far ahead: 56 for
+  sales, 28 for hours and items.
 - Every night the XGBoost sales model is scored against it on the last eight
   weeks, at stores with 240 days of sales, and is served only where its miss
   is at least 5% smaller. The result is in `MlTrainingRun.errorMessage`.

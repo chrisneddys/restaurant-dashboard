@@ -35,12 +35,11 @@ def load_top_items(store_id: str, top_n: int = 30, lookback_days: int = 90) -> l
             return [row[0] for row in cur.fetchall()]
 
 
-def load_item_quantities(
-    store_id: str, item_names: list[str], lookback_days: int = 120
-) -> dict[str, pd.Series]:
-    """Quantity sold per day (FP + 3P) for each item, on the days it sold.
+def load_item_quantities(store_id: str, lookback_days: int = 120) -> dict[str, pd.Series]:
+    """Quantity sold per day (FP + 3P) for every item on the menu, on the days it sold.
 
-    One query for the whole list. A day an item is missing from is a zero only
+    The whole menu, because an item that was renamed carries on from a name
+    that may have left the best sellers. A day an item is missing from is a zero only
     if the store was open, which the caller knows and this does not.
     """
     sql = """
@@ -48,14 +47,13 @@ def load_item_quantities(
                SUM(COALESCE("fpQuantitySold", 0) + COALESCE("tpQuantitySold", 0)) AS qty
         FROM "OtterMenuItem"
         WHERE "storeId" = %s
-          AND "itemName" = ANY(%s)
           AND "isModifier" = false
           AND date >= (CURRENT_DATE - %s::int)
         GROUP BY "itemName", date
         ORDER BY "itemName", date
     """
     with connect() as conn:
-        df = pd.read_sql_query(sql, conn, params=(store_id, item_names, lookback_days))
+        df = pd.read_sql_query(sql, conn, params=(store_id, lookback_days))
     return {
         item: pd.Series(rows["qty"].to_numpy(dtype=float), index=pd.DatetimeIndex(rows["date"]))
         for item, rows in df.groupby("item")

@@ -73,7 +73,8 @@ _WINDOW_DAYS = 7
 # a real drop in coverage without false positives during bootstrap.
 _COVERAGE_MIN_SAMPLE = 14
 #: First nightly run whose ranges come from `ml.models.recent_pattern`, which
-#: measures them on its own last four weeks (merged 2026-12-24).
+#: measures them on its own latest weeks (first 2026-12-24, sales re-sized to
+#: eight weeks before the next run).
 #:
 #: Gate 3 judges what the ranges being made NOW cover. Every range since August
 #: stayed in its average, over 900 of them made under the old widen-only rule,
@@ -302,7 +303,7 @@ def gate1_eval_rows_today(conn, target_date: date) -> tuple[bool, str]:
             if is_thin:
                 # The job ran and said there was not enough history to fit on.
                 # A store under `recent_pattern.MIN_OPEN_DAYS` open days has no
-                # forecast, so a new one produces a month of these;
+                # forecast, so a new one produces ten days of these;
                 # failing on them would light the gate red nightly for that
                 # whole period — the guaranteed-to-fail noise the skip exists
                 # to avoid. The same shape hits MENU_ITEM at a ready store

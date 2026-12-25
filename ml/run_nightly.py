@@ -146,7 +146,7 @@ def _shared_shape(store_ids: tuple[str, ...]) -> tuple:
 
 @functools.lru_cache(maxsize=None)
 def _store_pattern(store_id: str) -> StorePattern | None:
-    """The fit behind all three of a store's forecasts, or None under 28 days."""
+    """The fit behind all three of a store's forecasts, or None in its first days."""
     prior, effects = _shared_shape(load_account_store_ids(store_id))
     return recent_pattern.fit_store(
         _history(store_id),
@@ -480,56 +480,48 @@ def run_menu_items_for_store(store_id: str, model_version: str) -> dict:
             # A store that opened recently. The error text is what
             # operator_gate_check's Gate 1 reads as "not enough history yet".
             return fail("insufficient_history", "insufficient_history")
-        sold = load_item_quantities(store_id, items)
+        sold = load_item_quantities(store_id)
+        forecasts = recent_pattern.forecast_items(
+            store,
+            sold,
+            names=items,
+            today=_store_today(),
+            horizon_days=MENU_ITEM_HORIZON_DAYS,
+        )
     except Exception as exc:  # pylint: disable=broad-except
         return fail(str(exc), f"{type(exc).__name__}: {exc}")
 
-    # A day none of the best sellers sold is a menu sync that has not landed.
-    reported = frozenset().union(*(quantity.index for quantity in sold.values()))
     written = 0
     scored: list[tuple[float, recent_pattern.Accuracy]] = []
-    short_history_items: list[str] = []
     failed_items: list[str] = []
-    for item_name in items:
+    for item_name, (accuracy, rows) in forecasts.items():
         try:
-            quantity = sold.get(item_name, pd.Series(dtype=float))
-            accuracy, rows = recent_pattern.forecast_item(
-                store,
-                quantity,
-                reported=reported,
-                today=_store_today(),
-                horizon_days=MENU_ITEM_HORIZON_DAYS,
-            )
-            if accuracy is None:
-                short_history_items.append(item_name)
-                continue
             written += _write_menu_item_forecasts(store_id, item_name, model_version, rows)
-            scored.append((float(quantity.tail(recent_pattern.SCORE_DAYS).sum()), accuracy))
+            if accuracy is not None:
+                volume = float(sold[item_name].tail(recent_pattern.SCORE_DAYS).sum())
+                scored.append((volume, accuracy))
         except Exception as exc:  # pylint: disable=broad-except
             failed_items.append(item_name)
             print(f"menu_item {store_id}/{item_name} failed: {exc}")
 
-    if not scored:
-        if not failed_items:
-            return fail(
-                "insufficient_history",
-                f"insufficient_history ({len(items)} items under "
-                f"{recent_pattern.MIN_ITEM_DAYS} days)",
-                failed_count=len(items),
-            )
+    if not forecasts:
+        # `operator_gate_check` reads this as waiting, not broken.
+        return fail("insufficient_history", "insufficient_history", failed_count=len(items))
+    if len(failed_items) == len(forecasts):
         return fail(
             "all_items_failed", f"all_items_failed ({len(failed_items)})",
             failed_count=len(failed_items),
         )
 
     # Weighted by how much each item sells, so a side that sells twice a day
-    # does not speak as loudly as the burger.
-    volume = sum(v for v, _ in scored)
-    wape = sum(v * a.wape for v, a in scored) / volume
+    # does not speak as loudly as the burger. None while every item is under
+    # two weeks old: they are forecast, but there is nothing to score yet.
+    total = sum(v for v, _ in scored)
+    wape = sum(v * a.wape for v, a in scored) / total if scored else None
     _close_run(
         run_id,
         mape=wape,
-        mae=sum(a.mae for _, a in scored) / len(scored),
+        mae=sum(a.mae for _, a in scored) / len(scored) if scored else None,
         sample_size=store.open_days,
         status="SUCCEEDED",
         error=f"{len(failed_items)} items failed" if failed_items else None,
@@ -537,8 +529,8 @@ def run_menu_items_for_store(store_id: str, model_version: str) -> dict:
     return {
         "store_id": store_id,
         "ok": True,
-        "items_forecast": len(scored),
-        "items_too_new": len(short_history_items),
+        "items_forecast": len(forecasts) - len(failed_items),
+        "items_unscored": len(forecasts) - len(failed_items) - len(scored),
         "items_failed": len(failed_items),
         "rows_written": written,
         "avg_mape": wape,
