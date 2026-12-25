@@ -7,8 +7,10 @@ import {
   loadItemDetail, loadOverOrdered, loadPastWeeks, loadSheet,
   type ItemDetail, type PastWeek, type Sheet,
 } from "@/lib/counter/adapters/inventory-plain"
+import { loadOffList, loadSentOrders } from "@/lib/counter/adapters/sent-orders"
 import { loadCrewSupplies } from "@/lib/counter/adapters/crew-supplies"
 import type { SupplyRow } from "@/lib/checks/supply-words"
+import { onTheWay, type SentView } from "@/lib/counter/sent-orders"
 import { runningLow, type OrderBoard } from "@/lib/counter/inventory-home"
 
 /**
@@ -65,17 +67,36 @@ export async function openSheet(input: { storeId: string; countId: string }): Pr
   return run(input.storeId, (accountId) => loadSheet(accountId, input.storeId, input.countId))
 }
 
-/** To order: the store's draft, the items left off it because they look over-ordered, and what crew wrote they need. */
-export async function openOrder(input: { storeId: string }): Promise<Loaded<{ board: OrderBoard; overIds: string[]; overNames: string[]; supplies: SupplyRow[] }>> {
+export type OrderLoad = {
+  board: OrderBoard
+  /** Every item left off the draft: over-ordered, or on an order already sent. */
+  offIds: string[]
+  overNames: string[]
+  sent: SentView[]
+  /** Items recipes use that are not on the inventory list. */
+  offList: string[]
+  supplies: SupplyRow[]
+}
+
+/** To order: the store's draft, what is left off it and why, the orders sent, and what crew wrote they need. */
+export async function openOrder(input: { storeId: string }): Promise<Loaded<OrderLoad>> {
   return run(input.storeId, async (accountId) => {
-    const [board, overBy, supplies] = await Promise.all([
+    const [board, overBy, supplies, allSent, offList] = await Promise.all([
       saved(`order:${input.storeId}`, accountId, () => loadStoreOrderBoard(accountId, input.storeId)),
       loadOverOrdered(accountId),
       loadCrewSupplies(accountId, input.storeId),
+      loadSentOrders(accountId),
+      loadOffList(accountId, input.storeId),
     ])
     if (!board) return null
     const low = new Set(board.stores.flatMap((s) => (s.id === input.storeId ? s.vendors.flatMap((v) => v.rows.filter(runningLow).map((r) => r.id)) : [])))
     const over = (overBy.get(input.storeId) ?? []).filter((r) => !low.has(r.id))
-    return { board, overIds: over.map((r) => r.id), overNames: over.map((r) => r.name), supplies }
+    const sent = allSent.filter((s) => s.storeId === input.storeId)
+    const way = onTheWay(sent).get(input.storeId) ?? new Map<string, unknown>()
+    return {
+      board, sent, offList, supplies,
+      offIds: [...new Set([...over.map((r) => r.id), ...way.keys()])],
+      overNames: over.filter((r) => !way.has(r.id)).map((r) => r.name),
+    }
   })
 }

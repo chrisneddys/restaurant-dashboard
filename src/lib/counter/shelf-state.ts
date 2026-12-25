@@ -106,10 +106,10 @@ export function needsOrderNow(state: ShelfState): boolean {
 
 /**
  * "N to order now": items, not stops. An item counted at two stops (beef in
- * the walk-in and on the line) is ordered once.
+ * the walk-in and on the line) is ordered once, and one on the way is ordered.
  */
-export function toOrderNow(lines: ReadonlyArray<{ ingredientId: string; state: ShelfState }>): number {
-  return new Set(lines.filter((l) => needsOrderNow(l.state)).map((l) => l.ingredientId)).size
+export function toOrderNow(lines: ReadonlyArray<{ ingredientId: string; state: ShelfState; onTheWay?: true }>): number {
+  return new Set(lines.filter((l) => needsOrderNow(l.state) && !l.onTheWay).map((l) => l.ingredientId)).size
 }
 
 export function stateCounts(lines: ReadonlyArray<{ state: ShelfState }>): Record<ShelfState, number> {

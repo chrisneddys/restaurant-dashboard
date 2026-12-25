@@ -10,11 +10,13 @@ import {
   coverDaysFromSeries,
   readForecastRows,
 } from "@/lib/inventory/forecast-depletion"
+import { DEFAULT_FALLBACK_LEAD_DAYS } from "@/lib/inventory/vendor-lead-time"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
 import { loadPacks } from "@/lib/counter/adapters/shown-units"
 import { loadStoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { loadOrderBoard } from "@/lib/counter/adapters/inventory-home"
 import { loadOverOrdered } from "@/lib/counter/adapters/inventory-plain"
+import { loadOnTheWay } from "@/lib/counter/adapters/sent-orders"
 import { runningLow } from "@/lib/counter/inventory-home"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
 import { shortStoreName } from "@/lib/checks/names"
@@ -67,7 +69,6 @@ import type { Tone } from "@/components/counter"
  * own store context and never reads the session.
  */
 
-const DEFAULT_FALLBACK_LEAD_DAYS = 3
 /** How far the forecast can shape demand. Past this the tail is extrapolated. */
 const RUN_OUT_HORIZON_DAYS = 14
 /** How many rows the desk draws, and how far that stretches when more have to be ordered now. */
@@ -167,7 +168,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
   // instead of after them, and the forecast is worked out from what they
   // read (`known`), so its own ingredient and link reads are not made again.
   const forecastRows = readRunOutForecastRows(input.accountId, input.storeIds, input.asOf)
-  const [packOf, ingredients, leadTimeRows, storeRows, mappingsByStore, drafts, board, overBy] = await Promise.all([
+  const [packOf, ingredients, leadTimeRows, storeRows, mappingsByStore, drafts, board, overBy, wayBy] = await Promise.all([
     loadPacks(input.accountId),
     prisma.canonicalIngredient.findMany({
       where: { accountId: input.accountId },
@@ -203,6 +204,7 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
     Promise.all(input.storeIds.map((storeId) => loadStoreDraft(input.accountId, storeId, DEFAULT_COVER_DAYS))),
     loadOrderBoard(input.accountId),
     loadOverOrdered(input.accountId),
+    loadOnTheWay(input.accountId),
     // Awaited by the forecasts below; here only so a failure is not left unhandled.
     forecastRows.then(() => null),
   ])
@@ -245,7 +247,11 @@ export async function loadRunOut(input: RunOutInput): Promise<RunOut> {
     const outNow = new Set(listed.filter((r) => r.out).map((r) => r.id))
     const low = new Set(listed.filter(runningLow).map((r) => r.id))
 
+    const way = wayBy.get(storeId)
+
     for (const ing of ingredients) {
+      // An order for it is on the way: there is nothing left to do about it.
+      if (way?.has(ing.id)) continue
       const read = reads.get(ing.id)
       // An ingredient nobody has ever counted has no anchored on-hand, and a
       // cover figure taken from a zero base is a stockout this page would

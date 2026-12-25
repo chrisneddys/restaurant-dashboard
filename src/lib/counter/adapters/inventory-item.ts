@@ -24,6 +24,7 @@ import { runningLow, daySay, orderDoubt, rowBox, type FlowBox, type MissingRow }
 import { kitchenBox } from "@/lib/counter/bought-vs-sold"
 import { loadLatestFlows, loadOrderBoard } from "./inventory-home"
 import { loadOverOrdered } from "./inventory-plain"
+import { loadOnTheWay } from "./sent-orders"
 import type { SectionData } from "@/lib/counter/section-data"
 
 /**
@@ -196,23 +197,26 @@ export function getInventoryItemSectionPromises(opts: {
           const i = stores.findIndex((s) => s.id === view)
           const store = stores[i]
           const lines = reads[i].lines.filter((l) => l.ingredientId === ingredientId)
-          const [draft, pair, ordering, board, overBy] = await Promise.all([
+          const [draft, pair, ordering, board, overBy, wayBy] = await Promise.all([
             loadStoreDraft(accountId, store.id, DEFAULT_COVER_DAYS),
             own.pair,
             own.ordering,
             own.board,
             loadOverOrdered(accountId),
+            loadOnTheWay(accountId),
           ])
           const onBoard = board?.stores.find((s) => s.id === store.id) ?? null
           const vendor = onBoard?.vendors.find((v) => v.rows.some((r) => r.id === ingredientId)) ?? null
           const orderRow = vendor?.rows.find((r) => r.id === ingredientId) ?? null
           // To order leaves it off until it runs low: the same rule, from the same read.
           const over = orderRow !== null && !runningLow(orderRow) && (overBy.get(store.id) ?? []).some((o) => o.id === ingredientId)
-          const order = vendor && orderRow && !over
+          const way = wayBy.get(store.id)?.get(ingredientId)
+          const order = vendor && orderRow && !over && !way
             ? { amount: orderRow.order, vendor: vendor.vendor, out: orderRow.out === true }
             : null
           const orderWhy = order || !onBoard || !board
             ? null
+            : way ? `Not on To order: ordered from ${way.vendor} ${way.sent}, on the way.`
             : over ? "Not on To order: it is tagged Over-ordered, more was left than the last inventory week sold. It comes back when it runs low."
             : orderDoubt(board, onBoard)
               ? onBoard.open ? `Can't tell until ${store.name}'s inventory is finished.` : `Can't tell yet: ${store.name}'s last finished inventory is too old or too short.`

@@ -202,6 +202,9 @@ export async function mergeCanonicalIngredients(input: {
       data: { canonicalIngredientId: input.targetId },
     })
 
+    // Orders sent hold the item's id in their lines.
+    await tx.$executeRaw`UPDATE "SentOrder" SET "lines" = replace("lines"::text, ${input.sourceId}, ${input.targetId})::jsonb WHERE "accountId" = ${accountId} AND "lines"::text LIKE ${`%${input.sourceId}%`}`
+
     // Moves between stores (`onDelete: Restrict`) and the "Did this move?"
     // No answers, target winning on the answer's unique key.
     await moveTransfersToIngredient(tx, input.sourceId, input.targetId)

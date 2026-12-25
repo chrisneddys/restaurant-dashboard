@@ -462,7 +462,7 @@ function readBillRows(accountId: string, ingredientIds: string[], from: Date, to
  * which bills are bought is `boughtIn`'s rule: a rejected one is said by name,
  * a waiting one is bought and makes the figure rough. One read.
  */
-export async function loadBills(opts: { accountId: string; items: ReadonlyArray<ItemInfo>; packs: Packs; from: Date; to: Date | null }): Promise<BillLine[]> {
+export async function loadBills(opts: { accountId: string; items: ReadonlyArray<Pick<ItemInfo, "ingredientId" | "unit">>; packs: Packs; from: Date; to: Date | null }): Promise<BillLine[]> {
   const { accountId, items, packs } = opts
   if (items.length === 0) return []
   const units = new Map(items.map((i) => [i.ingredientId, i.unit]))

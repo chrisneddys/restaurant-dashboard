@@ -427,6 +427,7 @@ const INVENTORY_MODELS: ReadonlySet<string> = new Set([
   "CrewMember",
   "StockTransfer",
   "StockTransferDismissal",
+  "SentOrder",
 ])
 
 /** Ten minutes. The backstop for "now" moving, not the invalidation. */
@@ -455,8 +456,10 @@ export const INVENTORY_TTL = 10 * 60
  *    bags and boxes, and To order's quantities in them too.
  * 6: To order's box comes from Sizes & list and carries both its words (`buy`).
  * 7: To order's vendors carry their delivery days.
+ * 8: To order's lines carry the size of the box they are bought in (`per`),
+ *    and the orders marked as sent are saved too.
  */
-export const INVENTORY_BOARD_SHAPE = 7
+export const INVENTORY_BOARD_SHAPE = 8
 
 /** A saved board's Redis key (before the environment namespace `cached` adds). */
 export const savedBoardKey = (board: string, accountId: string, version: string) =>

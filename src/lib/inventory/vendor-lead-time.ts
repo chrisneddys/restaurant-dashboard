@@ -46,7 +46,7 @@ export function computeMedianLeadDaysFromInvoices(
   return { sampleSize: deltas.length, medianLeadDays: median }
 }
 
-const DEFAULT_FALLBACK_LEAD_DAYS = 3
+export const DEFAULT_FALLBACK_LEAD_DAYS = 3
 const MIN_TRUSTED_SAMPLE_SIZE = 3
 
 interface RecomputeLeadTimesResult {

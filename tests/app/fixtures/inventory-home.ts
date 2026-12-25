@@ -38,7 +38,7 @@ export function weekBoard(kind: "mixed" | "all done" | "none started" | "sunday"
 const row = (id: string, name: string, over: Partial<DraftRow> = {}): DraftRow => ({
   id, name, rawName: name.toLowerCase(), hasPhoto: false, unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true,
   order: "6 cases", caseNote: "1 case = 27 each", needCaseSize: false, how: "Use 300 each over 5 days", dollars: 168, partial: false,
-  counted: "Inventory done today", stale: false, cases: 6, buy: { one: "case", noun: "cases" }, orderQty: 162, eachDollars: 28, daysLeft: 0.4, ...over,
+  counted: "Inventory done today", stale: false, cases: 6, buy: { one: "case", noun: "cases" }, orderQty: 162, per: 27, eachDollars: 28, daysLeft: 0.4, ...over,
 })
 
 const vendor = (name: string, rows: DraftRow[]): DraftVendor => ({

@@ -29,6 +29,7 @@ import {
   type LatestGap,
 } from "./count"
 import { loadOverOrdered } from "./inventory-plain"
+import { loadOnTheWay } from "./sent-orders"
 import { STALE_COUNT_DAYS, loadStoreDraft, type StoreDraft } from "./draft-orders"
 
 /**
@@ -86,6 +87,8 @@ export type ShelfLine = {
   notValuedWhy: "size" | "price" | "boxes" | null
   /** On hand rolled forward from the count reads below zero. */
   belowZero: boolean
+  /** On an order already sent, whose bill has not come: not to be ordered again. */
+  onTheWay?: true
   /** The day of the count these numbers are from, when it is older than the store's last one: "Tue, Nov 3". */
   from: string | null
   /** Days until it runs out, for the bar. Null when nothing uses it or it can't be read. */
@@ -422,6 +425,19 @@ export function leaveOffOver(lines: ShelfLine[], over: ReadonlySet<string>): She
   )
 }
 
+/** The lines on an order already sent no longer asking to be ordered. One that is out still says so. */
+export function leaveOffSent(lines: ShelfLine[], way: ReadonlyMap<string, { vendor: string; sent: string }>): ShelfLine[] {
+  return lines.map((l) => {
+    const sent = way.get(l.ingredientId)
+    if (!sent) return l
+    const asks = l.state === "order_now" || l.state === "order_soon"
+    return {
+      ...l, onTheWay: true, order: null, when: null, note: `Ordered from ${sent.vendor} ${sent.sent}, on the way`,
+      ...(asks ? { state: "ok" as const, stateText: "On the way" } : {}),
+    }
+  })
+}
+
 /** The account's active stores, once per request. */
 export const loadStores = cache(async (accountId: string) =>
   // The request's one store read (`@/lib/account-stores`), active ones, by name.
@@ -464,10 +480,11 @@ export async function loadStoresLines(accountId: string, storeIds: ReadonlyArray
   if (storeIds.length === 0) return []
   const now = new Date()
   const finished = { storeId: { in: [...storeIds] }, store: { accountId }, status: "COMPLETED" as const }
-  const [drafts, items, overBy, scan] = await Promise.all([
+  const [drafts, items, overBy, wayBy, scan] = await Promise.all([
     Promise.all(storeIds.map((storeId) => loadStoreDraft(accountId, storeId, coverDays))),
     loadItems(accountId),
     loadOverOrdered(accountId),
+    loadOnTheWay(accountId),
     prisma.stockCountLine.findMany({
       where: { stockCount: finished },
       orderBy: { stockCount: { countedAt: "desc" } },
@@ -513,7 +530,10 @@ export async function loadStoresLines(accountId: string, storeIds: ReadonlyArray
       else if (previousId.get(l.canonicalIngredientId) === l.id) previous.set(l.canonicalIngredientId, line)
     }
     const over = new Set((overBy.get(storeIds[i]!) ?? []).map((o) => o.id))
-    const lines = leaveOffOver(buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft }), over)
+    const lines = leaveOffSent(
+      leaveOffOver(buildShelfLines({ items, latest, previous, lastCountAt, skip: draft.skip, draft }), over),
+      wayBy.get(storeIds[i]!) ?? new Map(),
+    )
     return {
       latest,
       lines,

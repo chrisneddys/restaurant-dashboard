@@ -26,6 +26,8 @@ const actions = vi.hoisted(() => ({
   openOrder: vi.fn(),
 }))
 vi.mock("@/lib/counter/actions/inventory-plain", () => actions)
+const sentActions = vi.hoisted(() => ({ markOrderSent: vi.fn(), undoOrderSent: vi.fn() }))
+vi.mock("@/lib/counter/actions/sent-orders", () => sentActions)
 vi.mock("@/lib/counter/actions/vendor-days", () => ({ saveVendorDays: vi.fn() }))
 const moves = vi.hoisted(() => ({ loadMoveWeeks: vi.fn(), moveCountToWeek: vi.fn() }))
 // The real module reaches the database client as it loads, and CI has no DATABASE_URL: only the two moves are used here.
@@ -63,11 +65,11 @@ function hollywoodOrder() {
 }
 
 beforeEach(() => {
-  for (const f of Object.values(actions)) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(sentActions)]) f.mockReset()
   actions.openItem.mockResolvedValue({ ok: true, data: px.itemDetail() })
   actions.openPastWeeks.mockResolvedValue({ ok: true, data: px.pastWeeks() })
   actions.openSheet.mockResolvedValue({ ok: true, data: px.sheet() })
-  actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), overIds: ["i_fries"], overNames: ["Fries"], supplies: [] } })
+  actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), offIds: ["i_fries"], overNames: ["Fries"], sent: [], offList: [], supplies: [] } })
 })
 afterEach(cleanup)
 
@@ -440,6 +442,39 @@ describe("to order, on a store's screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /Copy Sysco order/ }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Sysco order for Hollywood\n- 40 lb Fry oil"))
     await waitFor(() => expect(text()).toContain("Copied the Sysco order."))
+  })
+
+  it("names the recipe items that are not on the inventory list", async () => {
+    actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), offIds: [], overNames: [], sent: [], offList: ["Forks", "Napkins"], supplies: [] } })
+    order()
+    await waitFor(() => expect(text()).toContain("2 items your recipes use are not on your inventory list, so check them yourself: Forks and Napkins."))
+    expect(hrefOf("Add to the list")).toContain("/dashboard/count/setup")
+  })
+
+  it("keeps an order marked as sent, with the amounts on the screen, and reads the list again", async () => {
+    sentActions.markOrderSent.mockResolvedValue({ ok: true })
+    order()
+    await waitFor(() => screen.getByRole("button", { name: "One less 20 oz cups" }))
+    fireEvent.click(screen.getByRole("button", { name: "One less 20 oz cups" }))
+    fireEvent.click(screen.getByRole("button", { name: "I sent the Sysco order" }))
+    await waitFor(() => expect(sentActions.markOrderSent).toHaveBeenCalledWith({ storeId: "s_hw", vendor: "Sysco", lines: [{ id: "i_oil", qty: 40 }] }))
+    await waitFor(() => expect(actions.openOrder).toHaveBeenCalledTimes(2))
+  })
+
+  it("shows the orders sent and what their bills have different", async () => {
+    sentActions.undoOrderSent.mockResolvedValue({ ok: true })
+    const view = (over: object) => ({ id: "o", storeId: "s_hw", vendor: "Sysco", state: "way", sent: "Mon, Dec 7", items: [{ id: "i_cups", name: "20 oz cups" }], bills: [], differs: [], ...over })
+    actions.openOrder.mockResolvedValue({ ok: true, data: { board: hollywoodOrder(), offIds: ["i_cups"], overNames: [], offList: [], supplies: [], sent: [
+      view({}),
+      view({ id: "o2", vendor: "KEVIDKO", state: "billed", sent: "Tue, Dec 1", bills: [{ id: "inv9", day: "Thu, Dec 3" }], differs: ["Not on the bill: Forks."] }),
+    ] } })
+    order()
+    await waitFor(() => expect(text()).toContain("On the way"))
+    expect(text()).toContain("Not on the bill: Forks.")
+    expect(hrefOf("Open the bill of Thu, Dec 3")).toContain("/dashboard/invoices/inv9")
+    expect(screen.queryByRole("button", { name: "One more 20 oz cups" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Undo the Sysco order of Mon, Dec 7" }))
+    await waitFor(() => expect(sentActions.undoOrderSent).toHaveBeenCalledWith({ id: "o" }))
   })
 
   it("drops a vendor left with nothing once the over-ordered items are off", () => {

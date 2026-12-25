@@ -60,6 +60,7 @@ model Account {
   pnlNarrativeEmbeddings        PnlNarrativeEmbedding[]
   invites                       Invite[]
   vendorLeadTimes               VendorLeadTime[]
+  sentOrders         SentOrder[]
   countItems                    CountItem[]
   alertPreferences              AlertPreference[]
   recipeMappingProposals        RecipeMappingProposal[]
@@ -138,6 +139,7 @@ model User {
   invitesUsed                    Invite[]                 @relation("InvitesUsed")
   stockCountsCreated             StockCount[]             @relation("StockCountsCreated")
   inventoryAdjustments           InventoryAdjustment[]    @relation("InventoryAdjustmentsCreated")
+  sentOrders                     SentOrder[]              @relation("SentOrdersCreated")
   stockTransfersCreated          StockTransfer[]          @relation("StockTransfersCreated")
   stockTransferDismissalsCreated StockTransferDismissal[] @relation("StockTransferDismissalsCreated")
 
@@ -246,6 +248,7 @@ model Store {
   inventoryAdjustments  InventoryAdjustment[]
   stockTransfersOut     StockTransfer[]          @relation("StockTransfersOut")
   stockTransfersIn      StockTransfer[]          @relation("StockTransfersIn")
+  sentOrders            SentOrder[]
   transferDismissalsOut StockTransferDismissal[] @relation("StockTransferDismissalsOut")
   transferDismissalsIn  StockTransferDismissal[] @relation("StockTransferDismissalsIn")
   modelStates           IngredientModelState[]
@@ -1610,6 +1613,28 @@ model StockTransfer {
 
   @@index([fromStoreId, occurredAt])
   @@index([toStoreId, occurredAt])
+}
+
+/// An order the owner marked as sent on To order. `lines` is what was asked
+/// for: [{ id, name, qty, buy: { one, noun }, per }], `qty` in the box it is
+/// bought in and `per` its size in recipe units. Its bill is found by vendor,
+/// store and day when read (`src/lib/counter/sent-orders.ts`), never stored.
+model SentOrder {
+  id              String    @id @default(cuid())
+  accountId       String
+  storeId         String
+  vendorName      String
+  lines           Json
+  sentAt          DateTime  @default(now())
+  createdByUserId String
+  /// Marked as sent by mistake: kept, and read by nothing.
+  undoneAt        DateTime?
+
+  account       Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  store         Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdByUser User    @relation("SentOrdersCreated", fields: [createdByUserId], references: [id])
+
+  @@index([accountId, sentAt])
 }
 
 /// A "Did this move?" question answered No: the app stops asking it for that
