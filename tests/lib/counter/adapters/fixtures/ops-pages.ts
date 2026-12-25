@@ -86,15 +86,6 @@ export function installUsage(prisma: AnyMock, batchRecipeCosts: AnyMock) {
   )
   prisma.$queryRaw.mockImplementation(async (q: unknown) => {
     const t = sqlText(q)
-    if (t.includes('"InventoryAdjustment"')) {
-      return [
-        { reason: "DROPPED", qty: 3.5, cost: 1.25 },
-        { reason: "EXPIRY", qty: 2, cost: 4.1 },
-        { reason: "THEFT", qty: 1, cost: 9.99 },
-        { reason: "SUPPLIER_RETURN", qty: 6, cost: 0.5 },
-        { reason: "OTHER", qty: -2, cost: null },
-      ]
-    }
     if (t.includes('d."recipeId" AS rid')) {
       return [
         { rid: "r_combo", units: "212.000000000000" },

@@ -3,10 +3,6 @@ import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { anchorLineWhere } from "@/lib/inventory/anchor-line"
 import {
-  loadStoreInventoryContext,
-  runningOnHandFromContext,
-} from "@/lib/inventory/store-inventory-context"
-import {
   COUNT_AREAS,
   areaLabel,
   normalizeArea,
@@ -28,7 +24,8 @@ import { REASON_CLASS_LABEL, isThrownOut, reasonClass, sumAdjustments, type Valu
 import { summarizeWaste, type WasteReasonBar, type WasteSummary } from "@/lib/counter/waste-picture"
 import { gapCantTell, gapChange, gapCoverage, gapHeadline, gapTotals, type GapChange, type GapCoverage, type GapHeadline } from "@/lib/counter/gap-picture"
 import { classify, guardSection, type StreamedSections } from "./types"
-import { newestFinishedCounts } from "./inventory-home-counts"
+import { newestFinishedCounts, withFlowAt } from "./inventory-home-counts"
+import { loadItemFlows } from "./item-flow"
 import type { SectionData } from "@/lib/counter/section-data"
 import { weekCounts, weekDoneView, weekTargetOf } from "@/lib/inventory/count-core"
 import type { CountWeekView } from "@/lib/inventory/count-week"
@@ -37,9 +34,8 @@ import type { CountWeekView } from "@/lib/inventory/count-week"
  * Count & waste — the weekly count walk, the waste log, the report and the
  * setup. Every query is scoped by `accountId`: store-owned rows through
  * `store: { accountId }`, count items and ingredients directly. The shelf
- * arithmetic lives in `count-layers.ts`; the "should have" figure is
- * `runningOnHandFromContext`, the same function the on-hand model calibrates
- * against, so the report and the model read one number.
+ * arithmetic lives in `count-layers.ts`; the "should have" figure is the item
+ * flow's (`loadItemFlows`), the one Inventory shows.
  */
 
 const DAY_MS = 86_400_000
@@ -478,6 +474,9 @@ export type GapRow = {
   unit: string
   last: number
   delivered: number
+  /** Carried in from other stores less carried out to them. */
+  moved: number
+  /** Sold through the recipes and add-ons, with measured trim. */
   used: number
   waste: number
   should: number
@@ -508,7 +507,7 @@ export type GapRow = {
   theftDollars: number
   returnDollars: number
   otherDollars: number
-  /** Some deliveries could not be turned into this unit (no case size yet). */
+  /** What was delivered rests on a bill not checked yet, so `should` may change. */
   partial: boolean
 }
 
@@ -675,8 +674,8 @@ async function loadReport(opts: {
       where: { storeId: store.id, store: { accountId }, status: "COMPLETED" },
       orderBy: { countedAt: "desc" },
       take: 12,
-      select: { id: true, countedAt: true },
-    }),
+      select: { id: true, countedAt: true, completedAt: true, lines: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 } },
+    }).then((rows) => withFlowAt(rows.map((r) => ({ id: r.id, countedAt: r.countedAt, completedAt: r.completedAt, lastLineAt: r.lines?.[0]?.updatedAt ?? null })))),
     countItems(accountId),
   ])
   const ingredientIds = [...new Set(items.map((i) => i.canonicalIngredientId))]
@@ -751,31 +750,20 @@ type GapPart = Pick<
 async function loadGap(
   accountId: string,
   storeId: string,
-  cur: { id: string; countedAt: Date },
-  prev: { countedAt: Date },
+  cur: CountMoment,
+  prev: CountMoment,
 ): Promise<GapPart> {
-    // "Should have" at the moment of this count, anchored on the one
-    // before it: the context's latest COMPLETED count at or before
-    // `asOf` is `prev`, because `asOf` sits just before `cur`.
-    const asOf = new Date(cur.countedAt.getTime() - 1)
-    const [ctx, lines, ings, waste, items] = await Promise.all([
-      loadStoreInventoryContext({ storeId: storeId, accountId: accountId, asOf }),
-      // Only lines that are the whole shelf. A line saved with a box that has
-      // no size (`partial`) holds just the part that could be converted: read
-      // as the count, the unsized boxes would be reported as missing.
-      prisma.stockCountLine.findMany({
-        where: { stockCountId: cur.id, stockCount: { storeId, store: { accountId } }, ...anchorLineWhere },
-        select: { canonicalIngredientId: true, qtyInRecipeUnit: true },
-      }),
-      prisma.canonicalIngredient.findMany({
-        where: { accountId: accountId, stockCountLines: { some: { stockCountId: cur.id, ...anchorLineWhere } } },
-        select: { id: true, name: true, recipeUnit: true, costPerRecipeUnit: true, caseUnit: true, recipeUnitsPerCase: true, innerPackUnit: true, innerPacksPerCase: true },
-      }),
-      // EVERY reason, over the window the "should have" walk subtracts —
-      // after the previous count, up to `asOf`. The rows and the totals
+    // Every figure is the item flow between the two counts (`loadItemFlows`),
+    // cut where Inventory cuts it, so an item is missing here what Inventory,
+    // the weekly email and the one-item page say is missing. It leaves out a
+    // line saved with a box that has no size: that holds only the part that
+    // could be converted, and would read the unsized boxes as missing.
+    const [flows, waste, items] = await Promise.all([
+      loadItemFlows({ accountId, storeId, from: { countId: prev.id, at: prev.flowAt }, to: { countId: cur.id, at: cur.flowAt } }),
+      // EVERY reason, over the flow's own window. The rows and the totals
       // are both `sumAdjustments` over these, so they add up.
       prisma.inventoryAdjustment.findMany({
-        where: { storeId: storeId, store: { accountId: accountId }, occurredAt: { gt: prev.countedAt, lte: asOf } },
+        where: { storeId: storeId, store: { accountId: accountId }, occurredAt: { gte: prev.flowAt, lt: cur.flowAt } },
         select: { canonicalIngredientId: true, reason: true, qty: true, canonicalIngredient: { select: { costPerRecipeUnit: true } } },
       }),
       countItems(accountId),
@@ -788,48 +776,44 @@ async function loadGap(
       adjBy.set(a.canonicalIngredientId, list)
     }
     const onRows = new Set<string>()
-    const counted = new Map(lines.map((l) => [l.canonicalIngredientId, l.qtyInRecipeUnit]))
     const rows: GapRow[] = []
-    for (const ing of ings) {
-      if (!ing.recipeUnit) continue
-      const r = runningOnHandFromContext(ctx, ing)
-      // Only items counted both times have a starting point.
-      if (!r.baseAt || r.baseAt.getTime() !== prev.countedAt.getTime()) continue
-      // No whole line on this count (a box with no size): nothing to compare.
-      const got = counted.get(ing.id)
-      if (got === undefined) continue
-      onRows.add(ing.id)
-      const missing = r.onHand - got
-      const logged = adjBy.get(ing.id) ?? []
+    for (const [id, ing] of new Map(items.map((i) => [i.canonicalIngredientId, i.canonicalIngredient]))) {
+      const f = flows.get(id)
+      // Counted whole both times, with what came in and what sold known: anything else can't be compared.
+      if (!f || !ing.recipeUnit || f.start === null || f.cameIn === null || f.end === null || f.sold === null || f.short === null) continue
+      onRows.add(id)
+      const should = f.end + f.short
+      const logged = adjBy.get(id) ?? []
       const adj = sumAdjustments(logged)
       const thrown = logged.filter((e) => isThrownOut(e.reason))
       // Said in the unit the item is shown in; dollars are worked out first.
-      const shown = unitsFor(ing.id)?.shown ?? shownUnit({ name: ing.name, recipeUnit: ing.recipeUnit, layers: [] })
+      const shown = unitsFor(id)?.shown ?? shownUnit({ name: ing.name, recipeUnit: ing.recipeUnit, layers: [] })
       const k = shown.per
       rows.push({
-        ingredientId: ing.id,
+        ingredientId: id,
         name: plainName(ing.name),
         rawName: ing.name,
         unit: shown.noun,
-        last: r.baseQty / k,
-        delivered: r.deliveriesQty / k,
-        used: r.depletionQty / k,
+        last: f.start / k,
+        delivered: f.cameIn / k,
+        moved: (f.movedIn - f.movedOut) / k,
+        used: (f.sold + (f.trim.state === "measured" ? (f.trim.qty ?? 0) : 0)) / k,
         waste: adj.qty.waste / k,
         thrown: thrown.reduce((t, e) => t + e.qty, 0) / k,
         thrownDollars: thrown.reduce((t, e) => t + e.qty * (e.cost ?? 0), 0),
         theft: adj.qty.shrink / k,
         returned: adj.qty.return / k,
         other: adj.qty.other / k,
-        should: r.onHand / k,
-        counted: got / k,
-        missing: missing / k,
-        missingDollars: ing.costPerRecipeUnit != null ? missing * ing.costPerRecipeUnit : null,
-        untold: gapCantTell({ should: r.onHand }),
+        should: should / k,
+        counted: f.end / k,
+        missing: f.short / k,
+        missingDollars: f.shortDollars,
+        untold: gapCantTell({ should }),
         wasteDollars: adj.dollars.waste,
         theftDollars: adj.dollars.shrink,
         returnDollars: adj.dollars.return,
         otherDollars: adj.dollars.other,
-        partial: r.partial,
+        partial: f.rough,
       })
     }
     rows.sort((a, b) => (b.missingDollars ?? 0) - (a.missingDollars ?? 0))

@@ -72,6 +72,8 @@ export interface PlanRunOutInput {
   name: string
   store: string | null
   outLabel: string
+  /** Nothing left on the shelf now. */
+  out: boolean
   qty: string
   href: string
   tag: string
@@ -317,6 +319,9 @@ function orderDays(r: PlanRunOutInput, asOf: string): { orderBy: string; out: st
   }
 }
 
+/** "Runs out Friday at close", or "Out now" when it is gone. */
+export const outSay = (r: { out: boolean; outLabel: string }) => (r.out ? "Out now" : `Runs out ${r.outLabel}`)
+
 const needsOrder = (r: PlanRunOutInput) => r.tagTone === "bad" || /^order/i.test(r.tag)
 
 function toneOf(t: string): PlanTone {
@@ -411,7 +416,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
       key: `order-${r.key}`,
       kind: "Order",
       what: `Order ${r.name}${store ? ` · ${store}` : ""}`,
-      why: `Runs out ${r.outLabel}${by ? `. Order ${by}` : ""}${r.qty ? ` · bring in ${r.qty}` : ""}`,
+      why: `${outSay(r)}${by ? `. Order ${by}` : ""}${r.qty ? ` · bring in ${r.qty}` : ""}`,
       due: days?.orderBy ?? null,
       action: { label: "Order", href: r.href },
       bad: r.tagTone === "bad",
@@ -822,7 +827,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     if (firstOrder && key === "this") {
       const row = shelfRows.find((r) => `order-${r.key}` === firstOrder.key)!
       const store = storeOfRow(row)
-      say(`${row.name}${store ? ` at ${store}` : ""} runs out ${row.outLabel}`, true)
+      say(`${row.name}${store ? ` at ${store}` : ""} ${row.out ? "is out now" : `runs out ${row.outLabel}`}`, true)
       say(
         firstOrder.due
           ? ` unless you order ${firstOrder.due <= input.asOf ? "today" : `by ${weekdayOf(firstOrder.due)}`}.`
@@ -907,7 +912,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     return {
       key: r.key,
       what: `${r.name}${store ? ` · ${store}` : ""}`,
-      why: `Runs out ${r.outLabel}${needsOrder(r) && r.qty ? ` · bring in ${r.qty}` : ""}`,
+      why: `${outSay(r)}${needsOrder(r) && r.qty ? ` · bring in ${r.qty}` : ""}`,
       tone: toneOf(r.tagTone),
       tag: r.tag,
     }

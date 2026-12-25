@@ -103,8 +103,7 @@ export const WASTE_LOG_REASONS = pick(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "
  * (Dropped, Went bad, Burnt, Remake, Other) plus Damaged from "Adjust on
  * hand". Theft and "sent back" are never in it: they are shown apart.
  *
- * This is wider than the `waste` CLASS above by "Other": Product usage and
- * COGS still print the class, under their own "Waste logged" label.
+ * This is wider than the `waste` CLASS above by "Other".
  */
 const THROWN_OUT_REASONS = pick(["DROPPED", "EXPIRY", "BURNT", "REMAKE", "DAMAGE", "OTHER"] as const)
 

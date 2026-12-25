@@ -24,6 +24,8 @@ import { typedWords, type DisplayUnit } from "@/lib/counter/inventory-plain"
 import { plainUnits } from "@/lib/counter/bill-units"
 import { amountWords, priceWords, shelfWords, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
 import { countItems, unitsOf } from "./count"
+import { loadFinished, mark } from "./inventory-plain"
+import { loadItemFlows } from "./item-flow"
 import { countWeekOf } from "@/lib/inventory/count-week"
 
 
@@ -38,6 +40,10 @@ import { countWeekOf } from "@/lib/inventory/count-week"
  * `P.counts` is built on variance: its strip ends in `Shrink · 1.2% · ▲ 0.3
  * pts`, its table carries `Short`, `Over` and `$ variance`, and its second
  * section is a variance-by-session chart.
+ *
+ * One FINISHED inventory's "Short or over" is Inventory's own figure, from the
+ * item flow (`loadExpected`). What follows is the older estimate saved on each
+ * line: it trains the calibration and shows while an inventory is open.
  *
  * A variance needs an EXPECTED quantity to subtract the counted one from.
  * `StockCountLine.estimatedQtyAtCount` is the column for it, and until
@@ -843,12 +849,13 @@ async function loadSession(
   if (!session) return null
   // `loadCounts` flattens every line in the account; re-narrow to this one by
   // the ids the session actually holds.
-  const [own, items] = await Promise.all([
+  const [own, items, expected] = await Promise.all([
     prisma.stockCountLine.findMany({
       where: { stockCountId: countId },
       select: { id: true, breakdown: true },
     }),
     countItems(accountId),
+    loadExpected(accountId, session),
   ])
   const boxesOf = new Map(own.map((l) => [l.id, l.breakdown]))
   const itemById = new Map(items.map((it) => [it.id, it]))
@@ -875,7 +882,32 @@ async function loadSession(
     if (u && l.nativeUnit && l.unit && l.nativeUnit.toLowerCase() === l.unit.toLowerCase()) return amountWords(l.nativeQty, u.use)
     return plainUnits(`${count(l.nativeQty)} ${l.nativeUnit ?? ""}`.trim())
   }
-  return { session, lines: all.lines.filter((l) => boxesOf.has(l.id)), data: all, typed, units }
+  const lines = all.lines
+    .filter((l) => boxesOf.has(l.id))
+    .map((l) => (expected ? { ...l, estimate: (l.ingredientId ? expected.get(l.ingredientId) : undefined) ?? null } : l))
+  return { session, lines, data: all, typed, units }
+}
+
+/**
+ * What a finished inventory should have found: the item flow from the store's
+ * finished inventory before it, Inventory's own figure, so Short or over here
+ * is what Inventory says is missing. An item the flow can't tell (not on both,
+ * a bill or a recipe that won't convert, or below zero) is left out. Null for
+ * one that is not finished: its lines keep what was worked out as they were typed.
+ */
+async function loadExpected(accountId: string, session: Session): Promise<Map<string, number> | null> {
+  if (session.status !== "COMPLETED") return null
+  // Newest first, so the one before is the next along.
+  const mine = (await loadFinished(accountId)).filter((c) => c.storeId === session.storeId)
+  const at = mine.findIndex((c) => c.id === session.id)
+  // Older than the inventories the flow reads back over.
+  if (at < 0) return null
+  const before = mine[at + 1]
+  if (!before) return new Map()
+  const flows = await loadItemFlows({ accountId, storeId: session.storeId, from: mark(before), to: mark(mine[at]!) })
+  const out = new Map<string, number>()
+  for (const [id, f] of flows) if (f.end !== null && f.short !== null && f.end + f.short >= 0) out.set(id, f.end + f.short)
+  return out
 }
 
 export async function getCountSessionName(

@@ -152,6 +152,8 @@ export type DraftRead = {
   countedAt: Date | null
   /** The vendor on its most recent invoice at this store. */
   vendor: string | null
+  /** Recipe units a day from what sold, add-ons and trim in. Null when the flow can't rate it. */
+  perDay: number | null
 }
 
 /** One store's draft, plus the per-ingredient reading the shelf views are built on. */
@@ -469,6 +471,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
       onHand: oh && oh.baseAt !== null ? oh.onHand : null,
       countedAt: oh?.baseAt ?? null,
       vendor: vendorRaw,
+      perDay: f?.ratePerDay ?? null,
     })
     rows.push({
       ing,

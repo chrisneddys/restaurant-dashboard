@@ -37,6 +37,7 @@ import {
   type PlanStoreDayInput,
   type PlanStoreInput,
   type WeekPlan,
+  outSay,
 } from "@/lib/counter/week-plan"
 import { mergeAttributions, type Attribution } from "@/lib/decisions/attribution"
 import { parseAttribution } from "@/lib/decisions/attribution"
@@ -1471,7 +1472,7 @@ function buildPhoneRunOut(runOut: RunOut): PhoneRunOut {
     items: urgent.map((r) => ({
       key: r.key,
       title: r.name,
-      detail: `Runs out ${r.outLabel}${r.qty ? ` · bring in ${r.qty}` : ""}`,
+      detail: `${outSay(r)}${r.qty ? ` · bring in ${r.qty}` : ""}`,
       value:
         r.forecastCoverDays === null ? "—" : coverSay(r.forecastCoverDays, r.extrapolated),
       note: r.tag,
@@ -1921,7 +1922,7 @@ export function getDecisionsSectionPromises(
   const runOutLoad = lazy(() => (async () => {
     const resolved = await resolveStoreContext(input.storeId, input.accountId)
     if (!resolved.ok) return null
-    return savedDecisions(`runOut:${businessDayKey}`, scope, () => loadRunOut({
+    return savedDecisions(`runOut2:${businessDayKey}`, scope, () => loadRunOut({
       accountId: input.accountId,
       storeIds: resolved.ctx.storeIds,
       asOf: runOutAsOf,

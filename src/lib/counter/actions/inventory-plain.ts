@@ -4,7 +4,7 @@ import { hasOwnerAccess } from "@/lib/auth"
 import { getSession, requireOwnerStore } from "@/lib/auth-scope"
 import { loadStoreOrderBoard, saved } from "@/lib/counter/adapters/inventory-home"
 import {
-  loadItemDetail, loadLatestBoard, loadPastWeeks, loadSheet,
+  loadItemDetail, loadOverOrdered, loadPastWeeks, loadSheet,
   type ItemDetail, type PastWeek, type Sheet,
 } from "@/lib/counter/adapters/inventory-plain"
 import { loadCrewSupplies } from "@/lib/counter/adapters/crew-supplies"
@@ -68,13 +68,15 @@ export async function openSheet(input: { storeId: string; countId: string }): Pr
 /** To order: the store's draft, the items left off it because they look over-ordered, and what crew wrote they need. */
 export async function openOrder(input: { storeId: string }): Promise<Loaded<{ board: OrderBoard; overIds: string[]; overNames: string[]; supplies: SupplyRow[] }>> {
   return run(input.storeId, async (accountId) => {
-    const [board, latest, supplies] = await Promise.all([
+    const [board, overBy, supplies] = await Promise.all([
       saved(`order:${input.storeId}`, accountId, () => loadStoreOrderBoard(accountId, input.storeId)),
-      saved("plain-latest", accountId, () => loadLatestBoard(accountId)),
+      loadOverOrdered(accountId),
       loadCrewSupplies(accountId, input.storeId),
     ])
     if (!board) return null
-    const over = latest?.stores.find((s) => s.store.id === input.storeId)?.week?.rows.filter((r) => r.figs.tag === "over") ?? []
+    // Out now is ordered whatever its tag says.
+    const outNow = new Set(board.stores.flatMap((s) => (s.id === input.storeId ? s.vendors.flatMap((v) => v.rows.filter((r) => r.out).map((r) => r.id)) : [])))
+    const over = (overBy.get(input.storeId) ?? []).filter((r) => !outNow.has(r.id))
     return { board, overIds: over.map((r) => r.id), overNames: over.map((r) => r.name), supplies }
   })
 }

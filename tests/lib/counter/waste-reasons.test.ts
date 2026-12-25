@@ -18,16 +18,12 @@ vi.mock("@/lib/prisma", () => ({
     stockCountLine: { findMany: vi.fn() },
     canonicalIngredient: { findMany: vi.fn() },
     inventoryAdjustment: { findMany: vi.fn() },
-    $queryRaw: vi.fn(),
   },
 }))
-vi.mock("@/lib/inventory/store-inventory-context", () => ({
-  loadStoreInventoryContext: vi.fn(),
-  runningOnHandFromContext: vi.fn(),
-}))
+vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadItemFlows: vi.fn() }))
 
 import { prisma } from "@/lib/prisma"
-import { runningOnHandFromContext } from "@/lib/inventory/store-inventory-context"
+import { loadItemFlows } from "@/lib/counter/adapters/item-flow"
 import { InventoryAdjustmentReason } from "@/generated/prisma/enums"
 import {
   ADJUSTMENT_REASONS,
@@ -39,7 +35,6 @@ import {
   sumAdjustments,
 } from "@/lib/counter/waste-reasons"
 import { WASTE_REASONS } from "@/lib/counter/count-layers"
-import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
 import { getCountReportSectionPromises, reportTotals, type GapRow } from "@/lib/counter/adapters/count"
 import { hasData } from "@/lib/counter/section-data"
 
@@ -107,23 +102,14 @@ describe("the reason taxonomy", () => {
     expect(t.dollars).toEqual({ waste: 9, shrink: 4, return: 10, other: 0 })
     expect(t.entries).toEqual({ waste: 2, shrink: 1, return: 1, other: 1 })
   })
-
-  it("scopes the logged-waste figure to the account through Store", async () => {
-    asMock(prisma.$queryRaw).mockResolvedValue([{ reason: "BURNT", qty: 2, cost: 5 }])
-    const t = await loadLoggedAdjustments({
-      accountId: "acct_ours",
-      storeIds: null,
-      from: new Date(0),
-      to: new Date(),
-    })
-    expect(t.dollars.waste).toBe(10)
-    const call = asMock(prisma.$queryRaw).mock.calls[0]
-    expect((call[0] as TemplateStringsArray).join(" ")).toContain(`s."accountId" =`)
-    expect(call.slice(1)).toContain("acct_ours")
-  })
 })
 
 /* ── The count report adds up ─────────────────────────────────────────── */
+
+/** An item's flow between the two counts, as `loadItemFlows` gives it. */
+const flow = (over: object) => ({
+  start: 0, cameIn: 0, end: 0, sold: 0, trim: { state: "not_measured" }, movedIn: 0, movedOut: 0, short: 0, shortDollars: 0, rough: false, ...over,
+})
 
 const PREV = new Date("2026-10-20T15:00:00Z")
 const CUR = new Date("2026-10-27T15:00:00Z")
@@ -135,16 +121,11 @@ beforeEach(() => {
     { id: "sc_cur", countedAt: CUR },
     { id: "sc_prev", countedAt: PREV },
   ])
-  asMock(prisma.countItem.findMany).mockResolvedValue([])
+  asMock(prisma.countItem.findMany).mockResolvedValue([
+    { id: "i1", area: "walk_in", layers: [], canonicalIngredientId: "ci_beef", canonicalIngredient: { name: "beef", recipeUnit: "lb", costPerRecipeUnit: 5 } },
+    { id: "i2", area: "dry", layers: [], canonicalIngredientId: "ci_buns", canonicalIngredient: { name: "buns", recipeUnit: "each", costPerRecipeUnit: 0.5 } },
+  ])
   asMock(prisma.invoiceLineItem.findMany).mockResolvedValue([])
-  asMock(prisma.stockCountLine.findMany).mockResolvedValue([
-    { canonicalIngredientId: "ci_beef", qtyInRecipeUnit: 80 },
-    { canonicalIngredientId: "ci_buns", qtyInRecipeUnit: 60 },
-  ])
-  asMock(prisma.canonicalIngredient.findMany).mockResolvedValue([
-    { id: "ci_beef", name: "beef", recipeUnit: "lb", costPerRecipeUnit: 5 },
-    { id: "ci_buns", name: "buns", recipeUnit: "each", costPerRecipeUnit: 0.5 },
-  ])
   const at = new Date("2026-10-24T12:00:00Z")
   asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([
     { canonicalIngredientId: "ci_beef", reason: "DROPPED", qty: 2, occurredAt: at, canonicalIngredient: { costPerRecipeUnit: 5 } },
@@ -154,12 +135,11 @@ beforeEach(() => {
     // Logged against an item not counted both times: on no row.
     { canonicalIngredientId: "ci_fries", reason: "BURNT", qty: 1, occurredAt: at, canonicalIngredient: { costPerRecipeUnit: 2 } },
   ])
-  // beef: should 90, counted 80 → 10 lb short. buns: should 50, counted 60 → 10 extra.
-  asMock(runningOnHandFromContext).mockImplementation((_ctx: unknown, ing: { id: string }) =>
-    ing.id === "ci_beef"
-      ? { baseAt: PREV, baseQty: 100, deliveriesQty: 20, depletionQty: 25, adjustmentsQty: 5, onHand: 90, partial: false }
-      : { baseAt: PREV, baseQty: 50, deliveriesQty: 24, depletionQty: 10, adjustmentsQty: 14, onHand: 50, partial: false },
-  )
+  // beef: should 90, counted 80 → 10 lb short, 5 lb of it carried in. buns: should 50, counted 60 → 10 extra.
+  asMock(loadItemFlows).mockResolvedValue(new Map([
+    ["ci_beef", flow({ start: 100, cameIn: 15, movedIn: 5, sold: 25, end: 80, short: 10, shortDollars: 50 })],
+    ["ci_buns", flow({ start: 50, cameIn: 24, sold: 10, end: 60, short: -10, shortDollars: -5 })],
+  ]))
 })
 
 async function report() {
@@ -181,7 +161,7 @@ describe("count report · rows add up to the totals", () => {
     expect(buns.waste).toBe(4)
     expect(buns.returned).toBe(10)
     for (const r of d.rows) {
-      expect(r.last + r.delivered - r.used - r.waste - r.theft - r.returned - r.other).toBeCloseTo(r.should)
+      expect(r.last + r.delivered + r.moved - r.used - r.waste - r.theft - r.returned - r.other).toBeCloseTo(r.should)
     }
   })
 
@@ -218,12 +198,11 @@ describe("count report · rows add up to the totals", () => {
     expect(t.extraUnpriced).toBe(1)
   })
 
-  it("reads every reason over the window the should-have walk subtracts", async () => {
+  it("reads every reason over the flow's own window", async () => {
     await report()
     const where = asMock(prisma.inventoryAdjustment.findMany).mock.calls[0][0].where
     expect(where.reason).toBeUndefined()
     expect(where.store).toEqual({ accountId: "acct_ours" })
-    expect(where.occurredAt.gt).toEqual(PREV)
-    expect(where.occurredAt.lte.getTime()).toBe(CUR.getTime() - 1)
+    expect(where.occurredAt).toEqual({ gte: PREV, lt: CUR })
   })
 })

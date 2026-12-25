@@ -13,8 +13,8 @@ import {
  * what was counted, in dollars) and the last seven days of the waste log.
  *
  * Read through the Count & waste page's own adapter, so the "missing $" the
- * chat quotes is the number on the report screen — it is
- * `runningOnHandFromContext`, the same "should have" the on-hand model uses.
+ * chat quotes is Inventory's own: both are the item flow between the store's
+ * last two inventories (`loadItemFlows`).
  * The report needs two completed counts; until a store has them the tool says
  * so rather than inventing a gap. Both dollar figures are `gapTotals`, the
  * one function Not accounted for and the one-item page read too: an item
@@ -57,10 +57,11 @@ type CountWasteResult = {
        * `cantTell: true` and no shouldHave, missing or dollars.
        */
       itemsLeftOut: number
-      wasteDollars: number
-      theftDollars: number
-      returnDollars: number
-      otherDollars: number
+      /**
+       * What was logged off by hand. Null when nothing was, which is usual: the
+       * crew no longer logs waste, and what is missing is the waste estimate.
+       */
+      logged: { wasteDollars: number; theftDollars: number; returnDollars: number; otherDollars: number } | null
       /** Logged entries on items not counted both times; not on any row. */
       offReportEntries: number
       offReportDollars: number
@@ -70,8 +71,11 @@ type CountWasteResult = {
         unit: string
         lastCount: number
         delivered: number
+        /** Carried in from other stores, less carried out to them. */
+        movedIn: number
         used: number
-        wasted: number
+        /** Logged as thrown out. Absent when nobody logged any: that is not "no waste". */
+        wasted?: number
         /** Null when `cantTell`: a negative expected amount is never quoted. */
         shouldHave: number | null
         counted: number
@@ -79,13 +83,13 @@ type CountWasteResult = {
         missingDollars: number | null
         /** More was used than the app knows came in: in neither figure, no amount or dollars to quote. */
         cantTell: boolean
-        /** Some deliveries could not be converted (no case size yet), so shouldHave may be low. */
+        /** Deliveries rest on a bill not checked yet, so shouldHave may change. */
         partial: boolean
       }>
     } | null
     /** Completed counts on file, up to the 12 the report looks back over. */
     completedCounts: number
-    /** The waste log, last 7 days, newest first. */
+    /** The waste log, last 7 days, newest first. Null when nothing was logged: never read that as $0 of waste. */
     wasteLastWeek: {
       /** Priced entries only; see unpricedEntries. */
       dollars: number
@@ -104,8 +108,9 @@ function item(r: GapRow) {
     unit: r.unit,
     lastCount: round1(r.last),
     delivered: round1(r.delivered),
+    movedIn: round1(r.moved),
     used: round1(r.used),
-    wasted: round1(r.waste),
+    ...(r.waste > 0 ? { wasted: round1(r.waste) } : {}),
     shouldHave: r.untold ? null : round1(r.should),
     counted: round1(r.counted),
     missing: r.untold ? null : round1(r.missing),
@@ -152,10 +157,9 @@ export const getCountAndWaste: ChatTool<typeof params, CountWasteResult> = {
                   extraDollars: round2(r.extraDollars),
                   itemsCompared: r.rows.length - r.leftOut,
                   itemsLeftOut: r.leftOut,
-                  wasteDollars: round2(r.wasteDollars),
-                  theftDollars: round2(r.theftDollars),
-                  returnDollars: round2(r.returnDollars),
-                  otherDollars: round2(r.otherDollars),
+                  logged: r.wasteDollars + r.theftDollars + r.returnDollars + r.otherDollars > 0
+                    ? { wasteDollars: round2(r.wasteDollars), theftDollars: round2(r.theftDollars), returnDollars: round2(r.returnDollars), otherDollars: round2(r.otherDollars) }
+                    : null,
                   offReportEntries: r.offReportEntries,
                   offReportDollars: round2(r.offReportDollars),
                   // The rows the figures cover first (worst first), then the left-out ones.
@@ -163,7 +167,7 @@ export const getCountAndWaste: ChatTool<typeof params, CountWasteResult> = {
                 }
               : null,
           completedCounts: r?.counts.length ?? 0,
-          wasteLastWeek: w
+          wasteLastWeek: w && w.recent.length > 0
             ? {
                 dollars: round2(w.week.dollars ?? 0),
                 unpricedEntries: w.recent.filter((e) => e.dollars === null).length,

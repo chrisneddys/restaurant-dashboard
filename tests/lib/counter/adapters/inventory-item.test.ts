@@ -41,6 +41,9 @@ vi.mock("@/lib/inventory/store-inventory-context", () => ({
   loadStoreRows: vi.fn(async () => ({ mappings: [], countLines: [], deliveryLines: [], adjustments: [] })),
 }))
 
+const over = vi.hoisted(() => ({ by: new Map<string, Array<{ id: string; name: string }>>() }))
+vi.mock("@/lib/counter/adapters/inventory-plain", () => ({ loadOverOrdered: async () => over.by }))
+
 import { getInventoryItemSectionPromises, type ItemView } from "@/lib/counter/adapters/inventory-item"
 import type { StockRow, StoreDraft } from "@/lib/counter/adapters/draft-orders"
 import { DEFAULT_COVER_DAYS } from "@/lib/counter/draft-orders"
@@ -160,8 +163,8 @@ beforeEach(() => {
 
   h.loadStoreDraft.mockImplementation(async (_acct: string, storeId: string) =>
     storeId === "store_a"
-      ? emptyDraft({ stock: [stockRow("fries")], reads: new Map([["fries", { onHand: 72, countedAt: LAST, vendor: "Sysco" }], ["beef", { onHand: null, countedAt: null, vendor: null }]]) })
-      : emptyDraft({ reads: new Map([["fries", { onHand: 60, countedAt: LAST, vendor: null }]]) }),
+      ? emptyDraft({ stock: [stockRow("fries")], reads: new Map([["fries", { onHand: 72, countedAt: LAST, vendor: "Sysco", perDay: null }], ["beef", { onHand: null, countedAt: null, vendor: null, perDay: null }]]) })
+      : emptyDraft({ reads: new Map([["fries", { onHand: 60, countedAt: LAST, vendor: null, perDay: null }]]) }),
   )
   h.loadCtx.mockImplementation(async (o: { storeId: string }) => ({ storeId: o.storeId }))
   h.running.mockImplementation(() => ({ baseAt: null, baseQty: 0, deliveriesQty: 0, depletionQty: 0, adjustmentsQty: 0, onHand: 0, partial: false }))
@@ -357,5 +360,15 @@ describe("whose item it is", () => {
     h.answers.set("store.findMany", () => [])
     const s = await getInventoryItemSectionPromises({ accountId: "acct_ours", ingredientId: "fries" }).item
     expect(s.status).toBe("empty")
+  })
+})
+
+describe("an item tagged Over-ordered", () => {
+  it("is not on To order here either, and says why", async () => {
+    over.by = new Map([["store_a", [{ id: "fries", name: "Fries" }]]])
+    const one = (await item("fries", "store_a")).one
+    over.by = new Map()
+    expect(one?.order).toBeNull()
+    expect(one?.lines.some((l) => l.state === "order_now" || l.state === "order_soon")).toBe(false)
   })
 })

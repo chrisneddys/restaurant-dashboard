@@ -201,7 +201,7 @@ describe("To order · on hand from the item flow", () => {
     h.rate.mockImplementation((_ctx: unknown, i: { id: string }) => ({ ratePerDay: i.id === "beef" ? 3 : 0 }))
     const d = await draft()
     expect(d.notCountedIds).toContain("beef")
-    expect(d.reads.get("beef")).toEqual({ onHand: null, countedAt: null, vendor: null })
+    expect(d.reads.get("beef")).toEqual({ onHand: null, countedAt: null, vendor: null, perDay: null })
     const row = d.stock.find((r) => r.id === "beef")!
     expect(row).toMatchObject({ onHand: "—", status: "unknown", counted: "Never on an inventory" })
     // The old engine reads it whole, rate included, as before.
@@ -265,7 +265,7 @@ describe("To order · on hand from the item flow", () => {
     expect(asMock(prisma.$queryRaw)).toHaveBeenCalledTimes(2)
     expect(asMock(prisma.stockCountLine.findMany)).not.toHaveBeenCalled()
     expect(h.storeRows).toHaveBeenCalledWith(ACCOUNT, HW)
-    expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null })
+    expect(d.reads.get("tomato")).toEqual({ onHand: 50, countedAt: LATEST, vendor: null, perDay: expect.closeTo(1.86, 1) })
     const row = d.stock.find((r) => r.id === "tomato")!
     const rate = (10 + 10 * (1 / 0.77 - 1)) / 7
     expect(row.daysLeft).toBeCloseTo(50 / rate, 6)

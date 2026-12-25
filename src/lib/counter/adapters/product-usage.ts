@@ -1,8 +1,5 @@
-import { cache } from "react"
 import { prisma } from "@/lib/prisma"
-import { cached, stableKey } from "@/lib/cache/cached"
-import { inventoryVersion } from "@/lib/cache/closed-range"
-import { savedRangeRead, savedRangeTtl } from "@/lib/counter/adapters/saved-range-read"
+import { savedRangeRead } from "@/lib/counter/adapters/saved-range-read"
 import { sumDecimalText } from "@/lib/exact-sum"
 import { getScopedStores } from "@/lib/account-stores"
 import { batchRecipeCosts } from "@/lib/recipe-cost"
@@ -19,8 +16,9 @@ import {
   type StreamedSections,
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
-import { loadLoggedAdjustments } from "@/lib/counter/logged-waste"
-import type { AdjustmentTotals } from "@/lib/counter/waste-reasons"
+import { bucketKey, expectedUse } from "@/lib/counter/bought-vs-sold"
+import { businessDayStartInstant } from "@/lib/counter/business-date"
+import { loadSoldRows, loadUseInputs } from "@/lib/counter/adapters/bought-vs-sold"
 import type { FigureProps, MListRow, QueueItem, Row } from "@/components/counter"
 
 /**
@@ -124,8 +122,6 @@ interface UsageData {
   rows: VarianceRow[]
   /** Daily theoretical and purchased, for the chart. */
   series: Array<{ day: string; theoretical: number; purchased: number }>
-  /** Logged stock adjustments in the range, by reason class — `@/lib/counter/logged-waste`. */
-  logged: AdjustmentTotals
   rangeLabel: string
 }
 
@@ -174,26 +170,23 @@ function leafCosts(
   return out
 }
 
-/** Everything but the logged adjustments and the label: the figures saved under the range's version. */
-type UsageFigures = Omit<UsageData, "logged" | "rangeLabel">
+/** Everything but the label: the figures saved under the range's version. */
+type UsageFigures = Omit<UsageData, "rangeLabel">
 
 /**
  * The shape of the saved loads. Bump it with any change to what
- * `UsageFigures` or the saved `AdjustmentTotals` hold or mean, so a deploy
+ * `UsageFigures` holds or means, so a deploy
  * never hands new code a payload old code saved.
  *
  * 1: the first saved Product usage loads.
  * 2: purchased dollars summed as exact decimals; theoretical leaves UNMAPPED
  *    rows out (the statement's rule).
+ * 3: add-ons are in each ingredient's theoretical.
  */
-export const USAGE_SHAPE = 2
-
-/** The saved logged-adjustments key (before the environment namespace `cached` adds). */
-export const usageLoggedKey = (scope: string, version: string) =>
-  `counter:usage:v${USAGE_SHAPE}:logged:${scope}:${version}`
+export const USAGE_SHAPE = 3
 
 /*
- * ## Saved, in two halves keyed on what moves each
+ * ## Saved
  *
  * The figures (`UsageFigures`) are saved with `savedRangeRead` under the
  * range's version: the global generation plus the day counters.
@@ -209,45 +202,13 @@ export const usageLoggedKey = (scope: string, version: string) =>
  *                               (`batchCanonicalCosts`) -> generation
  *   Store                       store settings -> generation
  *
- * The logged waste (`InventoryAdjustment`, valued at the canonical's booked
- * cost) is written by the waste log and "Adjust on hand", which bump the
- * inventory counter, not the generation. So it is saved apart, under
- * `inventoryVersion()` (that counter, the generation and the LA date), and a
- * waste entry reloads only this small half.
- *
- * Neither half holds anything the owner edits on this page. TTL: ten minutes
- * for a range that includes today, six hours for a past one.
+ * It holds nothing the owner edits on this page. TTL: ten minutes for a range
+ * that includes today, six hours for a past one.
  */
-const loggedVersionThisRequest = cache(async (): Promise<string | null> => {
-  try {
-    return await inventoryVersion()
-  } catch (err) {
-    console.error("[cache] product usage logged version read failed", err)
-    return null
-  }
-})
-
-async function savedLogged(
-  accountId: string,
-  storeIds: string[] | null,
-  from: Date,
-  to: Date,
-): Promise<AdjustmentTotals> {
-  const read = () => loadLoggedAdjustments({ accountId, storeIds, from, to })
-  const version = await loggedVersionThisRequest()
-  if (version === null) return read()
-  const scope = stableKey({
-    accountId,
-    stores: storeIds === null ? null : [...storeIds].sort(),
-    from: from.toISOString(),
-    to: to.toISOString(),
-  })
-  return cached(usageLoggedKey(scope, version), savedRangeTtl({ from, to }), [], read)
-}
 
 /**
  * Exported for tests (`tests/lib/counter/exact-sums-order.test.ts`). Saved
- * (see above); without Redis each half simply reads.
+ * (see above); without Redis it simply reads.
  */
 export async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const { accountId, storeId, range } = input
@@ -256,26 +217,20 @@ export async function loadUsage(input: ProductUsageInput): Promise<UsageData> {
   const stores = await getScopedStores(accountId, storeId ?? null)
   const storeIds = stores.map((s) => s.id)
 
-  const [figures, logged] = await Promise.all([
-    savedRangeRead(
-      `usage:v${USAGE_SHAPE}:figures`,
-      {
-        accountId,
-        storeId: storeId ?? null,
-        stores: [...storeIds].sort(),
-        from: startDate.toISOString(),
-        to: endDate.toISOString(),
-      },
-      { from: startDate, to: endDate },
-      () => readUsageFigures(accountId, storeId, storeIds, startDate, endDate),
-    ),
-    // What the waste log and "Adjust on hand" wrote in the range, grouped by
-    // the one reason taxonomy. Its own figure beside the variance — it
-    // explains part of the gap but is not subtracted from it.
-    savedLogged(accountId, storeId ? storeIds : null, startDate, endDate),
-  ])
+  const figures = await savedRangeRead(
+    `usage:v${USAGE_SHAPE}:figures`,
+    {
+      accountId,
+      storeId: storeId ?? null,
+      stores: [...storeIds].sort(),
+      from: startDate.toISOString(),
+      to: endDate.toISOString(),
+    },
+    { from: startDate, to: endDate },
+    () => readUsageFigures(accountId, storeId, storeIds, startDate, endDate),
+  )
 
-  return { ...figures, logged, rangeLabel: rangeLabel(range, "custom") }
+  return { ...figures, rangeLabel: rangeLabel(range, "custom") }
 }
 
 /*
@@ -304,6 +259,39 @@ function purchaseTextByDay(scope: PurchaseScope) {
     FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
     WHERE ${purchaseLineFilterSql(scope)} AND i."invoiceDate" IS NOT NULL
     GROUP BY 1 ORDER BY 1`
+}
+
+/**
+ * What add-ons used of each listed ingredient, in dollars: "Add Tomato" puts
+ * one in, "No Onion" takes it back out, a halal swap moves the beef. Lettuce,
+ * tomato and onion are in no burger's own recipe, so without this they read
+ * as bought and never used. The daily cost total already has the add-ons in
+ * (`cogs-materializer`); only the rows by ingredient lacked them.
+ *
+ * It is Inventory's own reading of the same orders (`expectedUse`, add-ons
+ * only), priced at each item's cost. Ordered by id, so sums do not depend on
+ * the order rows arrive in.
+ */
+async function loadAddOnDollars(
+  accountId: string,
+  storeIds: string[],
+  startDate: Date,
+  endDate: Date,
+): Promise<Array<[string, { name: string; dollars: number }]>> {
+  if (storeIds.length === 0) return []
+  const dayAfter = new Date(endDate.getTime() + 86_400_000)
+  const [use, sold] = await Promise.all([
+    loadUseInputs(accountId),
+    loadSoldRows({ accountId, storeIds, marks: [businessDayStartInstant(startDate), businessDayStartInstant(dayAfter)] }),
+  ])
+  const { use: byStore } = expectedUse({ items: [], addOns: sold.addOns, book: use.book, itemRecipe: use.itemRecipe, addOnRecipe: use.addOnRecipe })
+  const out: Array<[string, { name: string; dollars: number }]> = []
+  for (const item of use.items) {
+    if (item.cost === null) continue
+    const qty = [...storeIds].sort().reduce((t, id) => t + (byStore.get(bucketKey(id, 0))?.get(item.ingredientId) ?? 0), 0)
+    if (qty !== 0) out.push([item.ingredientId, { name: item.rawName, dollars: qty * item.cost }])
+  }
+  return out.sort(([a], [b]) => (a < b ? -1 : 1))
 }
 
 async function readUsageFigures(
@@ -356,7 +344,7 @@ async function readUsageFigures(
     return new Map(named.map((n) => [n.id, n.name]))
   })
 
-  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, namesById] =
+  const [costs, sold, purchasedByIngredient, dailyTheoretical, dailyPurchased, namesById, addOns] =
     await Promise.all([
       batchRecipeCosts(accountId),
       storeIds.length === 0
@@ -382,6 +370,7 @@ async function readUsageFigures(
             GROUP BY 1 ORDER BY 1`,
       purchaseTextByDay(purchases),
       namesP,
+      loadAddOnDollars(accountId, storeIds, startDate, endDate),
     ])
 
   const memo = new Map<string, Map<string, { name: string; dollars: number }>>()
@@ -396,6 +385,13 @@ async function readUsageFigures(
       entry.dollars += dollars
       theoreticalBy.set(id, entry)
     }
+  }
+
+  for (const [id, a] of addOns) {
+    attributed += a.dollars
+    const entry = theoreticalBy.get(id) ?? { name: a.name, dollars: 0 }
+    entry.dollars += a.dollars
+    theoreticalBy.set(id, entry)
   }
 
   const purchasedBy = new Map(purchasedByIngredient.map((p) => [p.cid, Number(p.spend)]))
@@ -453,15 +449,11 @@ const noIngredientWords = (d: UsageData): string =>
 /**
  * The strip.
  *
- * `Waste logged · $520 · 1.2% of COGS` is the prototype's fourth. It has a
- * source now — the Count & waste log and Inventory's "Adjust on hand" both
- * write `InventoryAdjustment` — and it is valued by `loadLoggedAdjustments`,
- * the same grouping the count report and COGS read, so "waste" here is the
- * waste CLASS only (dropped, went bad, burnt, remade, damaged); theft and
- * stock sent back are named in its delta, not added in. The variance is
- * unchanged by it: logged waste explains part of a gap, it does not close it.
+ * The prototype's fourth cell was waste logged. Nobody logs waste any more
+ * (the owner's choice), so it only ever said $0; the coverage cell has its
+ * place.
  *
- * The cell beside it is the figure this page most owes the reader: how much of the
+ * That cell is the figure this page most owes the reader: how much of the
  * theoretical cost the table below can actually attribute to a named
  * ingredient. It is **80.7%** here, and the missing fifth is recipes costed by
  * a recipe-level override — no ingredient lines under them to divide — plus
@@ -482,21 +474,6 @@ function headlineOf(d: UsageData): UsageHeadline {
         : "no recipe cost to compare",
     deltaTone: variance > 0 ? "is-down" : "is-flat",
   }
-  const { dollars } = d.logged
-  const wasteCell: FigureProps = {
-    label: "Waste logged",
-    value: money(dollars.waste),
-    delta:
-      d.theoretical > 0 && dollars.waste > 0
-        ? `${pct((dollars.waste / d.theoretical) * 100, { scaled: true })} of what recipes say` +
-          (dollars.shrink + dollars.return > 0
-            ? ` · theft ${money(dollars.shrink)} · sent back ${money(dollars.return)}`
-            : "")
-        : dollars.shrink + dollars.return > 0
-          ? `theft ${money(dollars.shrink)} · sent back ${money(dollars.return)}`
-          : `nothing logged over ${d.rangeLabel}`,
-    deltaTone: "is-flat",
-  }
   const coverageCell: FigureProps = {
     label: "Tied to an ingredient",
     value: coverage === null ? "—" : pct(coverage, { scaled: true }),
@@ -512,16 +489,10 @@ function headlineOf(d: UsageData): UsageHeadline {
   return {
     cells: [
       {
-        // The desk strip is the prototype's four cells, so "Attributed" rides
-        // on this cell's delta here rather than taking a fifth; the phone
-        // keeps it as a cell.
         label: "Recipes say you used",
         value: money(d.theoretical),
-        delta:
-          coverage === null || coverage >= 99.95
-            ? "from your recipes and what you sold"
-            : noIngredientWords(d),
-        deltaTone: coverage !== null && coverage < 95 ? "is-down" : "is-flat",
+        delta: "from your recipes and what you sold",
+        deltaTone: "is-flat",
       },
       {
         label: "You bought",
@@ -530,7 +501,7 @@ function headlineOf(d: UsageData): UsageHeadline {
         deltaTone: "is-flat",
       },
       varianceCell,
-      wasteCell,
+      coverageCell,
     ],
     phoneCells: [varianceCell, coverageCell],
   }

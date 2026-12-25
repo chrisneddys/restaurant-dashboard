@@ -30,16 +30,13 @@ vi.mock("@/lib/prisma", () => ({
     inventoryAdjustment: { findMany: vi.fn() },
   },
 }))
-vi.mock("@/lib/inventory/store-inventory-context", () => ({
-  loadStoreInventoryContext: vi.fn(),
-  runningOnHandFromContext: vi.fn(),
-}))
+vi.mock("@/lib/counter/adapters/item-flow", () => ({ loadItemFlows: vi.fn() }))
 // The owner-scope check is its own test's; here the store is the account's.
 vi.mock("@/lib/account-stores", () => ({ getAccountStores: async () => [{ id: "s_hw", name: "Hollywood", isActive: true }] }))
 vi.mock("@/lib/chat/tools/_shared", () => ({ resolveStoreIds: async (_ctx: unknown, ids: string[]) => ids }))
 
 import { prisma } from "@/lib/prisma"
-import { runningOnHandFromContext } from "@/lib/inventory/store-inventory-context"
+import { loadItemFlows } from "@/lib/counter/adapters/item-flow"
 import { StoreBarStores } from "@/components/counter"
 import { ready } from "@/lib/counter/section-data"
 import { ItemClient } from "@/app/dashboard/(counter)/count/item/[id]/item-client"
@@ -99,14 +96,13 @@ describe("the Ask tool's figures for Hollywood", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     asMock(prisma.stockCount.findMany).mockResolvedValue([{ id: "sc_cur", countedAt: CUR }, { id: "sc_prev", countedAt: PREV }])
-    asMock(prisma.countItem.findMany).mockResolvedValue([])
+    asMock(prisma.countItem.findMany).mockResolvedValue(ings.map(({ id, ...canonicalIngredient }) => ({ id: `i_${id}`, area: "dry", layers: [], canonicalIngredientId: id, canonicalIngredient })))
     asMock(prisma.invoiceLineItem.findMany).mockResolvedValue([])
     asMock(prisma.inventoryAdjustment.findMany).mockResolvedValue([])
-    asMock(prisma.stockCountLine.findMany).mockResolvedValue(Object.entries(counted).map(([id, q]) => ({ canonicalIngredientId: id, qtyInRecipeUnit: q, nativeUnit: "each" })))
-    asMock(prisma.canonicalIngredient.findMany).mockResolvedValue(ings)
-    asMock(runningOnHandFromContext).mockImplementation((_c: unknown, ing: { id: string }) => ({
-      baseAt: PREV, baseQty: 0, deliveriesQty: 0, depletionQty: 0, adjustmentsQty: 0, onHand: onHand[ing.id], partial: false,
-    }))
+    asMock(loadItemFlows).mockResolvedValue(new Map(ings.map(({ id, costPerRecipeUnit }) => {
+      const short = onHand[id] - counted[id]
+      return [id, { start: 0, cameIn: 0, sold: 0, end: counted[id], trim: { state: "not_measured" }, movedIn: 0, movedOut: 0, short, shortDollars: short * costPerRecipeUnit, rough: false }]
+    })))
   })
 
   async function ask() {

@@ -70,7 +70,7 @@ import type { CogsSections, MovedSection, ItemsSection } from "@/lib/counter/ada
  *    theoretical cost, so a cell reading it beside the food cost would be the
  *    same number twice. "Against plan" takes its place: it is the only extra
  *    figure this schema publishes a reference for (`Store.targetCogsPct`).
- *    "Waste logged" reads the waste log (`loadLoggedAdjustments`). `Strip`
+ *    "Missing at the last inventory" is Inventory's own total. `Strip`
  *    sizes itself from `cells.length`, so the store route's extra cell is a
  *    wider strip, not a box reading "—".
  *
