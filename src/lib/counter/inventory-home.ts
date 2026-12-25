@@ -187,6 +187,13 @@ export type OrderStore = {
 
 export type OrderBoard = { list: number; today: string; stores: OrderStore[] }
 
+/**
+ * Ordered whatever its tag says: out, or down to the last days a delivery
+ * takes. An item tagged Over-ordered is left off only until then (the owner's
+ * ask, 2026-12-24). To order, the item page and Week ahead all read this.
+ */
+export const runningLow = (r: Pick<DraftVendor["rows"][number], "out" | "urgent">): boolean => r.out === true || r.urgent
+
 /** Past this many days, an inventory is too old to order from without saying so. */
 const ORDER_STALE_DAYS = 7
 

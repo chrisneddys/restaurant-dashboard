@@ -365,7 +365,7 @@ describe("autoResolveUnmatchedLines", () => {
     ] as never)
     const groupKey = buildGroupKey("Sysco", "Kosher Salt")
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
-      { groupKey, canonicalIngredientId: "canon-1" },
+      { groupKey, vendorName: "Another Vendor", sku: null, productName: "Another product", canonicalIngredientId: "canon-1" },
     ] as never)
     // Falls through to L2 with an empty pantry (no embedding candidates); L3
     // is skipped by the "any undo history" rule (8c covers that rule
@@ -389,7 +389,7 @@ describe("autoResolveUnmatchedLines", () => {
     ] as never)
     const groupKey = buildGroupKey("Sysco", "Vitco Frying Oil 35lb")
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
-      { groupKey, canonicalIngredientId: "canon-1" },
+      { groupKey, vendorName: "Another Vendor", sku: null, productName: "Another product", canonicalIngredientId: "canon-1" },
     ] as never)
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([
       { canonicalIngredientId: "canon-1", name: "Frying Oil Shortening", score: 0.9 },
@@ -399,6 +399,19 @@ describe("autoResolveUnmatchedLines", () => {
 
     expect(result.autoVector).toBe(0)
     expect(result.leftForReview).toBe(1)
+    expect(txMocks.invoiceLineItem.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("8d. a pair undone by item number stays undone when the next bill words it another way", async () => {
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
+      invoiceWith({ lineItems: [{ id: "li-1", sku: "SKU1", productName: "Kosher Salt" }] }),
+    ] as never)
+    vi.mocked(prisma.canonicalIngredient.findMany).mockResolvedValue([{ id: "canon-1", name: "Kosher Salt" }] as never)
+    vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
+      { groupKey: "another wording", vendorName: "SYSCO", sku: "SKU1", productName: "SALT KOSHER BOX", canonicalIngredientId: "canon-1" },
+    ] as never)
+    const result = await autoResolveUnmatchedLines(SCOPE, ["inv-1"])
+    expect(result.autoExact).toBe(0)
     expect(txMocks.invoiceLineItem.updateMany).not.toHaveBeenCalled()
   })
 
@@ -413,7 +426,7 @@ describe("autoResolveUnmatchedLines", () => {
     ] as never)
     const groupKey = buildGroupKey("Sysco", "Grnd Beef Fine 73/27")
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
-      { groupKey, canonicalIngredientId: "canon-99" },
+      { groupKey, vendorName: "Another Vendor", sku: null, productName: "Another product", canonicalIngredientId: "canon-99" },
     ] as never)
     vi.mocked(prisma.$queryRawUnsafe).mockResolvedValue([
       { canonicalIngredientId: "canon-1", name: "Ground Beef 73/27", score: 0.6 },
@@ -704,7 +717,7 @@ describe("sub-threshold suggestions (Task 13 pre-fill source)", () => {
   it("21. a suppressed candidate is never suggested either — undo means no, at every rung", async () => {
     const groupKey = buildGroupKey("Sysco", "CONT FOAM HNGD WHT")
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
-      { groupKey, canonicalIngredientId: "canon-1" },
+      { groupKey, vendorName: "Another Vendor", sku: null, productName: "Another product", canonicalIngredientId: "canon-1" },
     ] as never)
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([
       invoiceWith({ lineItems: [{ id: "li-1", productName: "CONT FOAM HNGD WHT" }] }),

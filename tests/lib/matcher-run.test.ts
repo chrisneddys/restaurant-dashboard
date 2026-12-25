@@ -180,8 +180,8 @@ describe("runMatcherAgent", () => {
     const n = group("n", "MOP HEAD LOOP END SYNTHETIC BLUE", { bestScore: 0 })
     inputs([candidate(g, { suggested: true })], [n])
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockResolvedValue([
-      { groupKey: g.ladderKeys[0], canonicalIngredientId: "item-1" },
-      { groupKey: n.ladderKeys[0], canonicalIngredientId: "whatever" },
+      { groupKey: g.ladderKeys[0], vendorName: "V", sku: null, productName: "x", canonicalIngredientId: "item-1" },
+      { groupKey: "another wording", vendorName: n.vendor, sku: n.sku, productName: n.name, canonicalIngredientId: "whatever" },
     ] as never)
     await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
     expect(persistResolvedGroups).not.toHaveBeenCalled()

@@ -384,8 +384,8 @@ export const loadLatestBoard = cache(async (accountId: string): Promise<LatestBo
  * THE rule for items left off an order (the owner's ask, 2026-12-17): tagged
  * Over-ordered on the store's latest inventory week, so there is more on the
  * shelf than the week sold. Per store id. To order, the one-item page, Ask
- * and Week ahead all read this, from the home's saved board. An item that is
- * out now is ordered whatever its tag says: each caller keeps those.
+ * and Week ahead all read this, from the home's saved board. An item running
+ * low is ordered whatever its tag says (`runningLow`): each caller keeps those.
  */
 export async function loadOverOrdered(accountId: string): Promise<Map<string, Array<{ id: string; name: string }>>> {
   const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))

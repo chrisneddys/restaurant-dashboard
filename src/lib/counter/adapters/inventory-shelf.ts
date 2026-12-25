@@ -412,11 +412,11 @@ export function buildShelfLines(input: {
 /**
  * The lines with the items To order leaves off as Over-ordered
  * (`loadOverOrdered`) no longer asking to be ordered: they say so instead. A
- * line that is out stays out, and is ordered whatever its tag says.
+ * line that is out or to order now stays: it is running low (`runningLow`).
  */
 export function leaveOffOver(lines: ShelfLine[], over: ReadonlySet<string>): ShelfLine[] {
   return lines.map((l) =>
-    over.has(l.ingredientId) && (l.state === "order_now" || l.state === "order_soon")
+    over.has(l.ingredientId) && l.state === "order_soon"
       ? { ...l, state: "ok", stateText: "Over-ordered", order: null, when: null, note: "Left off To order: more was left than the last inventory week sold" }
       : l,
   )

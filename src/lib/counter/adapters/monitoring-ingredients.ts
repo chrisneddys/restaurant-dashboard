@@ -249,7 +249,7 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
     // a status, so the undone rows summed over the status groups are exactly
     // the account's undone rows (what a separate `count` read used to say).
     prisma.$queryRaw<Array<{ status: string; n: bigint; undone: bigint }>>`
-      SELECT status, COUNT(*) n, COUNT(*) FILTER (WHERE "undoneAt" IS NOT NULL) undone
+      SELECT status, COUNT(*) n, COUNT(*) FILTER (WHERE "undoneAt" IS NOT NULL AND layer <> 'by-hand') undone
         FROM "IngredientMatchDecision"
        WHERE "accountId" = ${accountId} GROUP BY 1`,
     loadCatalogue(accountId),
@@ -287,6 +287,7 @@ async function loadAudit(accountId: string): Promise<IngredientAuditData> {
 
 /** `auto-vector` / `suggest-llm` are internal names; the rung is what reads. */
 function rungLabel(layer: string): string {
+  if (layer === "by-hand") return "by hand"
   if (layer.endsWith("exact")) return "exact alias"
   if (layer.endsWith("vector")) return "embedding"
   if (layer.endsWith("llm")) return "the model"

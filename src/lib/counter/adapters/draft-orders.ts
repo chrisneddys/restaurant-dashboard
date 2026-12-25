@@ -11,8 +11,8 @@ import {
 import type { RunningOnHandResult } from "@/lib/inventory/running-on-hand"
 import { computeForecastShapedDepletion, readForecastRows } from "@/lib/inventory/forecast-depletion"
 import { loadLatestVendors } from "@/lib/inventory/latest-vendors"
-import { normalizeVendorName } from "@/lib/vendor-normalize"
-import { daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-orders"
+import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
+import { NO_VENDOR, daysUntilOut, draftLine, type DraftLine } from "@/lib/counter/draft-orders"
 import { countedAgo } from "@/lib/counter/counted-ago"
 import { fmtQty } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
@@ -121,6 +121,10 @@ export type DraftRow = {
 export type DraftVendor = {
   vendor: string
   lead: string
+  /** How many days a delivery takes: what the owner typed, or the usual guess. */
+  leadDays: number
+  /** False while `leadDays` is the guess. */
+  leadSet: boolean
   rows: DraftRow[]
   dollars: number
   unpriced: number
@@ -173,7 +177,7 @@ export type StoreDraft = {
    * list is the caller's call (To order does, for a store whose inventory is
    * this week's and whole).
    */
-  outRows: Array<{ vendor: string; vendorKey: string; lead: string; row: DraftRow }>
+  outRows: Array<{ vendor: string; vendorKey: string; lead: string; leadDays: number; leadSet: boolean; row: DraftRow }>
   stock: StockRow[]
   reads: Map<string, DraftRead>
   /** "Skip this week's count" is on for this store. */
@@ -257,7 +261,7 @@ type IngredientRead = {
   series: number[]
   tailRate: number
   vendorRaw: string | null
-  /** The vendor's measured delivery time; undefined when there are too few invoices. */
+  /** The vendor's delivery days as the owner typed them; undefined until then. */
   measured: number | undefined
   /** The count rolled forward. Null only when nothing uses the item and it has no count. */
   oh: OnHandRead | null
@@ -435,7 +439,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
     },
   })
 
-  const leadByVendor = new Map(leadRows.map((r) => [r.vendorNameNormalized, r.medianLeadDays]))
+  const leadByVendor = new Map(leadRows.map((r) => [vendorMatchKey(r.vendorNameNormalized), r.medianLeadDays]))
   const vendorOf = new Map<string, string>()
   for (const l of vendorLines) {
     if (l.canonicalIngredientId && !vendorOf.has(l.canonicalIngredientId)) vendorOf.set(l.canonicalIngredientId, l.vendorName)
@@ -479,7 +483,7 @@ const loadDraftInputs = cache(async (accountId: string, storeId: string): Promis
       series,
       tailRate,
       vendorRaw,
-      measured: vendorRaw ? leadByVendor.get(normalizeVendorName(vendorRaw)) : undefined,
+      measured: vendorRaw ? leadByVendor.get(vendorMatchKey(vendorRaw)) : undefined,
       oh,
     })
   }
@@ -538,7 +542,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     const counted = countedLabel(oh.baseAt, asOf)
     const stale = asOf.getTime() - oh.baseAt.getTime() > STALE_COUNT_DAYS * DAY_MS
     const leadDays = measured ?? FALLBACK_LEAD_DAYS
-    const lead = measured != null ? `Arrives in about ${q(measured)} days` : `Delivery time not measured yet, ${FALLBACK_LEAD_DAYS} days used`
+    const lead = measured != null ? `Takes ${q(measured)} ${measured === 1 ? "day" : "days"} to arrive` : `Delivery time not set, ${FALLBACK_LEAD_DAYS} days used`
     const box = orderBox(ing, pack)
     const perCase = box?.per ?? null
     const basis =
@@ -580,9 +584,9 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       const empty = draftLine({ onHand: 0, series, tailRate, leadDays, coverDays, recipeUnitsPerCase: perCase, asOf })
       if (empty.orderQty > 0) {
         outRows.push({
-          vendor: vendorRaw ?? "No invoice at this store yet",
+          vendor: vendorRaw ?? NO_VENDOR,
           vendorKey: vendorRaw ? normalizeVendorName(vendorRaw) : "",
-          lead,
+          lead, leadDays, leadSet: measured != null,
           row: rowOf(empty, oh.onHand, {
             when: "Order today",
             urgent: true,
@@ -640,8 +644,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
     let g = groups.get(key)
     if (!g) {
       g = {
-        vendor: vendorRaw ?? "No invoice at this store yet",
-        lead,
+        vendor: vendorRaw ?? NO_VENDOR,
+        lead, leadDays, leadSet: measured != null,
         rows: [],
         dollars: 0,
         unpriced: 0,

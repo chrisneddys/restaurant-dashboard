@@ -42,7 +42,7 @@ const row = (id: string, name: string, over: Partial<DraftRow> = {}): DraftRow =
 })
 
 const vendor = (name: string, rows: DraftRow[]): DraftVendor => ({
-  vendor: name, lead: "Arrives in about 2 days", rows, dollars: rows.reduce((t, r) => t + (r.dollars ?? 0), 0), unpriced: rows.filter((r) => r.dollars === null).length,
+  vendor: name, lead: "Arrives in about 2 days", leadDays: 3, leadSet: false, rows, dollars: rows.reduce((t, r) => t + (r.dollars ?? 0), 0), unpriced: rows.filter((r) => r.dollars === null).length,
 })
 
 export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {

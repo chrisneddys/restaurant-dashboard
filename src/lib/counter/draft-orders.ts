@@ -24,6 +24,8 @@ import { computeReorderRecommendation, type ReorderStatus } from "@/lib/inventor
  */
 
 export const DEFAULT_COVER_DAYS = 4
+/** Where the vendor goes for an item no bill at this store names. */
+export const NO_VENDOR = "No invoice at this store yet"
 
 /**
  * Expected use over `days` (may be fractional) from today: the daily series

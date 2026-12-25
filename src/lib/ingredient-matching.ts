@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { vendorMatchKey } from "@/lib/vendor-normalize"
+import { loadRefusals } from "@/lib/ingredient-refusals"
 import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 
 type MatchResult = {
@@ -23,6 +24,10 @@ type MatchResult = {
  *      under the new key, but "Syrup Coca Cola Zero Sugar" is still the
  *      ingredient it was. A name seen on two ingredients proves nothing and
  *      is left for review.
+ *
+ * 2 and 3 never give a line an item a person has said it is not
+ * (`loadRefusals`). 1 does not ask: undoing a link forgets its code, so a
+ * code that is known was taught since.
  *
  * Leaves `canonicalIngredientId` null when neither path hits — those land in
  * the "Needs review" queue at /dashboard/ingredients.
@@ -75,10 +80,13 @@ export async function matchNewLineItems(
     }
   }
 
-  const nameIndex = await loadUniqueProductNames(
-    accountId,
-    invoices.flatMap((i) => i.lineItems.map((li) => li.productName))
-  )
+  const [nameIndex, refused] = await Promise.all([
+    loadUniqueProductNames(
+      accountId,
+      invoices.flatMap((i) => i.lineItems.map((li) => li.productName))
+    ),
+    loadRefusals(accountId),
+  ])
 
   let matchedBySku = 0
   let matchedByAlias = 0
@@ -99,8 +107,11 @@ export async function matchNewLineItems(
         if (canonicalId) source = "sku"
       }
       if (!canonicalId && inv.storeId) {
-        canonicalId = aliasIndex.get(`${inv.storeId}::${li.productName.toLowerCase()}`)
-        if (canonicalId) source = "alias"
+        const named = aliasIndex.get(`${inv.storeId}::${li.productName.toLowerCase()}`)
+        if (named && !refused({ ...li, vendorName: inv.vendorName }, named, true)) {
+          canonicalId = named
+          source = "alias"
+        }
       }
       if (!canonicalId) {
         const known = nameIndex.get(productNameKey(li.productName))
@@ -109,7 +120,7 @@ export async function matchNewLineItems(
         const otherCode = known && li.sku && [...known.skus].some((s) => s !== li.sku && skuIndex.has(`${vendor}::${s}`))
         // Nor when this vendor bills the same words under another code: KEVIDKO
         // prints one name on its 6x6, 9x6 and 9x9 boxes.
-        if (known && !otherCode && (!li.unit || known.units.size === 0 || known.units.has(li.unit.toUpperCase()))) {
+        if (known && !otherCode && !refused({ ...li, vendorName: inv.vendorName }, known.canonicalId) && (!li.unit || known.units.size === 0 || known.units.has(li.unit.toUpperCase()))) {
           canonicalId = known.canonicalId
           source = "name"
         }

@@ -132,6 +132,8 @@ export interface InvoiceReasons {
 
 export interface InvoiceLines {
   rows: Row[]
+  /** By row key: the line a person can link to another ingredient. Fees are not in it. */
+  linkable: Record<string, { lineId: string; billed: string; item: string | null }>
   phoneRows: MListRow[]
   money: MoneyLine[]
   meta: string
@@ -179,6 +181,7 @@ interface InvoiceInput {
 /* -- loading ---------------------------------------------------------- */
 
 interface LineRow {
+  id: string
   lineNumber: number
   sku: string | null
   productName: string
@@ -381,6 +384,7 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
       store: { select: { name: true } },
       lineItems: {
         select: {
+          id: true,
           lineNumber: true,
           sku: true,
           productName: true,
@@ -432,6 +436,7 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
     lines: inv.lineItems.map((l) => {
       const item = l.canonicalIngredient
       return {
+        id: l.id,
         lineNumber: l.lineNumber,
         sku: l.sku,
         productName: l.productName,
@@ -843,7 +848,7 @@ function linesOf(d: Loaded): InvoiceLines {
 
   return {
     rows: shown.map((l) => ({
-      key: `${l.lineNumber}`,
+      key: l.id,
       cells: {
         n: count(l.lineNumber),
         product: flagged.has(l.lineNumber)
@@ -864,6 +869,9 @@ function linesOf(d: Loaded): InvoiceLines {
             : l.matchedTo,
       },
     })),
+    linkable: Object.fromEntries(
+      shown.filter((l) => !l.isCharge).map((l) => [l.id, { lineId: l.id, billed: l.productName, item: l.matchedTo }]),
+    ),
     phoneRows: d.lines
       .filter((l) => flagged.has(l.lineNumber) || (!l.isCharge && l.matchedTo === null))
       .slice(0, PHONE_ROWS)

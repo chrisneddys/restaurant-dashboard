@@ -108,6 +108,9 @@ img.ih-img{object-fit:cover}
 .ih-vhead__name b{font-size:var(--t-mid);font-weight:600}
 .ih-vhead__name .ih-body{white-space:nowrap}
 .ih-vhead .cu-status{flex:none;margin-left:auto}
+.ih-lead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;padding:6px 12px}
+.ih-lead label{display:flex;align-items:center;gap:8px}
+.ih-lead input{inline-size:64px;min-height:44px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
 .ih-orow{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 12px;min-height:60px}
 .ih-orow__go{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:12px;border-radius:var(--r)}
 .ih-orow__go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
