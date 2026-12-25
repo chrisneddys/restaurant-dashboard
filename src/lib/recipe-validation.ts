@@ -235,7 +235,7 @@ function lineReaches(from: string, to: string): boolean {
  * Refuse a unit change on an ingredient that would silently zero recipe lines
  * using it: a line in ounces cannot be costed against a price per bottle, and
  * would go to $0.00 with nothing said. Only lines the unit on file CAN cost
- * and the new one cannot are held against the change, so an ingredient whose
+ * and the new one (or none) cannot are held against the change, so an ingredient whose
  * unit is already wrong can still be put right.
  */
 export async function assertIngredientUnitChangeSafe(
@@ -245,19 +245,20 @@ export async function assertIngredientUnitChangeSafe(
   db: IngredientUseDb,
 ): Promise<void> {
   const was = ingredient.recipeUnit
-  if (!was?.trim() || !nextUnit?.trim() || lineReaches(was, nextUnit)) return
+  const next = nextUnit?.trim() || null
+  if (!was?.trim() || (next && lineReaches(was, next))) return
   const lines = await db.recipeIngredient.findMany({
     where: { canonicalIngredientId: ingredient.id, recipe: { accountId } },
     select: { unit: true, recipe: { select: { itemName: true } } },
   })
-  const broken = lines.filter((l) => lineReaches(l.unit, was) && !lineReaches(l.unit, nextUnit))
+  const broken = lines.filter((l) => lineReaches(l.unit, was) && !(next && lineReaches(l.unit, next)))
   if (broken.length === 0) return
   const names = [...new Set(broken.map((l) => l.recipe.itemName))]
   const shown = names.slice(0, 3).map((n) => `“${n}”`).join(", ")
   const more = names.length > 3 ? ` and ${names.length - 3} more` : ""
   fail(
     `${shown}${more} ${names.length === 1 ? "uses" : "use"} ${ingredient.name} in ` +
-      `${[...new Set(broken.map((l) => l.unit))].join(", ")}, which can't be worked out from a price per ${nextUnit}, ` +
+      `${[...new Set(broken.map((l) => l.unit))].join(", ")}, which can't be worked out ${next ? `from a price per ${next}` : "without a unit"}, ` +
       `so it would cost $0 there. Keep the price per ${was}, or change ${names.length === 1 ? "that recipe" : "those recipes"} first.`,
   )
 }

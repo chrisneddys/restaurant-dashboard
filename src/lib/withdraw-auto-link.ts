@@ -10,11 +10,15 @@ import { vendorMatchKey } from "@/lib/vendor-normalize"
  * came from a bill the owner refused or from another product: it is cleared,
  * so recipes say the cost is missing and not a wrong one. A bill waiting for a
  * look keeps the price until it is decided. A typed or locked price stays.
+ *
+ * `refused`: the bill was just set aside. The bills that still count either
+ * priced nothing or do not convert, so the price cannot be theirs: it goes,
+ * whatever other bills carry the item.
  */
-export async function recostAfterUnlink(accountId: string, itemId: string): Promise<void> {
+export async function recostAfterUnlink(accountId: string, itemId: string, { refused = false } = {}): Promise<void> {
   const r = await recomputeCanonicalCost(itemId)
-  if (r.status !== "unchanged" || r.reason !== "no-match") return
-  if (await prisma.invoiceLineItem.findFirst({ where: { canonicalIngredientId: itemId, invoice: { accountId, status: { not: "REJECTED" } } }, select: { id: true } })) return
+  if (r.status !== "unchanged" || !(r.reason === "no-match" || (refused && r.reason === "no-derive"))) return
+  if (!refused && await prisma.invoiceLineItem.findFirst({ where: { canonicalIngredientId: itemId, invoice: { accountId, status: { not: "REJECTED" } } }, select: { id: true } })) return
   await prisma.canonicalIngredient.updateMany({
     where: { id: itemId, accountId, costLocked: false, costSource: "invoice" },
     data: { costPerRecipeUnit: null, costUpdatedAt: new Date() },
@@ -35,13 +39,14 @@ export async function recostInvoiceItems(accountId: string, invoiceId: string): 
   const lines = await prisma.invoiceLineItem.findMany({
     where: { invoiceId, invoice: { accountId }, canonicalIngredientId: { not: null } },
     distinct: ["canonicalIngredientId"],
-    select: { canonicalIngredientId: true },
+    select: { canonicalIngredientId: true, invoice: { select: { status: true } } },
   })
+  const refused = lines[0]?.invoice.status === "REJECTED"
   const ids = [...new Set(lines.map((l) => l.canonicalIngredientId).filter((id): id is string => id !== null))]
   for (let i = 0; i < ids.length; i += RECOST_AT_ONCE) {
     await Promise.all(
       ids.slice(i, i + RECOST_AT_ONCE).map((id) =>
-        recostAfterUnlink(accountId, id).catch((err) => logger.error("[invoice-cost] an item's price was not updated after its bill changed", err)),
+        recostAfterUnlink(accountId, id, { refused }).catch((err) => logger.error("[invoice-cost] an item's price was not updated after its bill changed", err)),
       ),
     )
   }

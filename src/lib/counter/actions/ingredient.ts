@@ -1,6 +1,7 @@
 "use server"
 
 import { updateCanonicalCost } from "@/app/actions/canonical-ingredient-actions"
+import { RecipeValidationError } from "@/lib/recipe-validation"
 
 /**
  * The Counter layer's write path for one canonical ingredient — same shape as
@@ -23,7 +24,7 @@ export async function saveIngredientCost(input: {
   costPerRecipeUnit: number | null
   recipeUnit: string | null
   costLocked: boolean
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string; refused?: boolean }> {
   try {
     await updateCanonicalCost({
       canonicalIngredientId: input.ingredientId,
@@ -36,6 +37,8 @@ export async function saveIngredientCost(input: {
     })
     return { ok: true }
   } catch (err) {
+    // A refusal is written for the owner (it names the recipes): the form shows it.
+    if (err instanceof RecipeValidationError) return { ok: false, error: err.message, refused: true }
     return { ok: false, error: err instanceof Error ? err.message : "save failed" }
   }
 }

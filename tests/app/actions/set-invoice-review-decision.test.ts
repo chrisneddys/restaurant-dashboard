@@ -26,7 +26,10 @@ const bill = (over: object = {}) => ({ id: "inv", status: "REVIEW", invoiceDate:
 beforeEach(() => {
   vi.clearAllMocks()
   m(prisma.invoice.findFirst).mockResolvedValue(bill())
-  m(prisma.invoiceLineItem.findMany).mockResolvedValue([{ canonicalIngredientId: "beef" }, { canonicalIngredientId: "buns" }])
+  m(prisma.invoiceLineItem.findMany).mockImplementation(async () => {
+    const status = m(prisma.invoice.update).mock.calls.at(-1)?.[0].data.status
+    return ["beef", "buns"].map((canonicalIngredientId) => ({ canonicalIngredientId, invoice: { status } }))
+  })
   m(recomputeCanonicalCost).mockResolvedValue({ status: "updated" })
 })
 
@@ -47,6 +50,16 @@ describe("setInvoiceReviewDecision", () => {
       where: { id: "beef", accountId: "acct_A", costLocked: false, costSource: "invoice" },
       data: { costPerRecipeUnit: null },
     })
+  })
+
+  it.each(["no-match", "no-derive"])("clears a refused bill's price though another bill carries the item (%s)", async (reason) => {
+    m(recomputeCanonicalCost).mockResolvedValue({ status: "unchanged", reason })
+    m(prisma.invoiceLineItem.findFirst).mockResolvedValue({ id: "in-review" })
+    await setInvoiceReviewDecision("inv", "REJECTED")
+    expect(prisma.canonicalIngredient.updateMany).toHaveBeenCalledTimes(2)
+    m(prisma.canonicalIngredient.updateMany).mockClear()
+    await setInvoiceReviewDecision("inv", "APPROVED")
+    expect(prisma.canonicalIngredient.updateMany).not.toHaveBeenCalled()
   })
 
   it("still answers when one item's price could not be worked out", async () => {

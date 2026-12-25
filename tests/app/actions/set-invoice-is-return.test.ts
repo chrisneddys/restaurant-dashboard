@@ -12,7 +12,7 @@ vi.mock("@/lib/ingredient-cost", () => ({ recomputeCanonicalCost: vi.fn(async ()
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoice: { findFirst: vi.fn(), update: vi.fn((a: unknown) => ({ op: "invoice.update", a })) },
-    invoiceLineItem: { update: vi.fn(), findMany: vi.fn(async () => [{ canonicalIngredientId: "ci_1" }]) },
+    invoiceLineItem: { update: vi.fn(), findMany: vi.fn(async () => [{ canonicalIngredientId: "ci_1", invoice: { status: "APPROVED" } }]) },
     $executeRaw: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ op: "raw", strings, values })),
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },

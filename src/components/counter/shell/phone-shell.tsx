@@ -166,8 +166,10 @@ export function PhoneShell({
   const onSelectStore = useCallback(
     (id: string | null) => {
       const href = storeScopeHref(pathname)
-      // A record's page goes to its list, a store's page to the other store's.
-      if ((href !== pathname || page.storeId !== undefined) && !confirmLeave()) return
+      // A record's page goes to its list, a store's page to the other store's
+      // ("All stores" stays on it).
+      const leaves = href !== pathname || (page.storeId !== undefined && id !== null && id !== page.storeId)
+      if (leaves && !confirmLeave()) return
       push({ storeId: id }, href)
     },
     [push, pathname, page.storeId],

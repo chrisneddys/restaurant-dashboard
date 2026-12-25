@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoice: { findFirst: vi.fn(), updateMany: vi.fn() },
     store: { findFirst: vi.fn() },
-    invoiceLineItem: { findMany: vi.fn(async () => [{ canonicalIngredientId: "beef" }]) },
+    invoiceLineItem: { findMany: vi.fn(async () => [{ canonicalIngredientId: "beef", invoice: { status: "APPROVED" } }]) },
   },
 }))
 

@@ -357,6 +357,7 @@ describe("assertIngredientUnitChangeSafe", () => {
   it("refuses a unit the recipes' own cannot reach, and names them", async () => {
     await expect(check("oz", "bottle", ["oz"])).rejects.toThrow(/Dish 1.*Fryer oil in oz.*per bottle/)
     await expect(check("oz", "each", ["oz", "lb"])).rejects.toThrow(/Dish 1.*Dish 2/)
+    await expect(check("oz", null, ["oz"])).rejects.toThrow(/Dish 1.*without a unit/)
   })
 
   it("lets a change through that costs no line its price", async () => {
@@ -364,6 +365,6 @@ describe("assertIngredientUnitChangeSafe", () => {
     await check("oz", "each", []) // no recipe uses it
     await check("each", "oz", ["oz"]) // puts a wrong unit right
     await check(null, "each", ["oz"])
-    await check("oz", null, ["oz"])
+    await check("oz", null, [])
   })
 })

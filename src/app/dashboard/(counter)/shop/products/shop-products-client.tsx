@@ -134,18 +134,21 @@ function RunBar({ s }: { s: Extract<StockView, { mode: "edition" }> }) {
 
 /** A count is set in the row; an edition's numbers and an uncounted item only say where they stand. */
 function Stock({ productId, stock }: { productId: string; stock: StockView }) {
-  const [value, setValue] = useState(stock.mode === "quantity" ? String(stock.count) : "")
+  // Only what was typed: with `keep` the row outlives a reload, and an untouched
+  // box must follow the count, or Save would put sold stock back.
+  const [typed, setTyped] = useState<string | null>(null)
   const { busy, outcome, run } = useShopAction()
   if (stock.mode === "edition") return <RunBar s={stock} />
   if (stock.mode === "untracked") return <span className="ck-meta">{stock.label}</span>
+  const value = typed ?? String(stock.count)
   const n = Number(value)
-  const changed = value !== "" && Number.isInteger(n) && n >= 0 && n !== stock.count
+  const changed = typed !== null && value !== "" && Number.isInteger(n) && n >= 0 && n !== stock.count
   return (
     <form
       className="sh-stock"
       onSubmit={(e) => {
         e.preventDefault()
-        if (changed) run(() => setShopProductStock({ productId, count: n }))
+        if (changed) run(() => setShopProductStock({ productId, count: n }), () => setTyped(null))
       }}
     >
       <input
@@ -153,7 +156,7 @@ function Stock({ productId, stock }: { productId: string; stock: StockView }) {
         inputMode="numeric"
         aria-label="In stock"
         value={value}
-        onChange={(e) => setValue(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 6))}
       />
       {changed && (
         <button aria-busy={busy || undefined} type="submit" className="btn" disabled={busy}>
@@ -201,17 +204,20 @@ function dollars(cents: number): string {
 }
 
 function Editor({ p, onClose }: { p: ProductEdit; onClose: () => void }) {
-  const [v, setV] = useState({
+  const saved = {
     displayName1: p.displayName1,
     displayName2: p.displayName2,
     eyebrow: p.eyebrow,
     description: p.description,
     price: dollars(p.priceCents),
     perOrderLimit: String(p.perOrderLimit),
-  })
+  }
+  // Only the boxes that were typed in: the rest follow what is saved.
+  const [typed, setTyped] = useState<Partial<typeof saved>>({})
+  const v = { ...saved, ...typed }
   const save = useShopAction()
   const status = useShopAction()
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV((x) => ({ ...x, [k]: e.target.value }))
+  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setTyped((x) => ({ ...x, [k]: e.target.value }))
 
   const priceCents = Math.round(Number(v.price) * 100)
   const limit = Number(v.perOrderLimit)
@@ -275,7 +281,7 @@ function Editor({ p, onClose }: { p: ProductEdit; onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (badPrice) return
-          save.run(() => saveShopProduct({ productId: p.id, ...diff }))
+          save.run(() => saveShopProduct({ productId: p.id, ...diff }), () => setTyped({}))
         }}
       >
         <label className="ck-field">
