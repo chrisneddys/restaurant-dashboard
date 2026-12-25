@@ -51,6 +51,7 @@ vi.mock("@/lib/counter/adapters/overview-reads", async () => {
     savedAlertInbox: ({ storeId }: { storeId: string | null }) => getAlertInbox({ storeId }),
     savedRatingsSummary: ({ storeId }: { storeId: string | null }) => getRatingsSummary({ storeId }),
     savedTimeRecordsNeed: (input: Parameters<typeof loadTimeRecordsNeed>[0]) => loadTimeRecordsNeed(input),
+    savedScreenWarnings: async () => [],
   }
 })
 

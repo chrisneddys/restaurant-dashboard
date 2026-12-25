@@ -14,9 +14,11 @@ import { TIME_RECORDS_DAYS, type TimeRecordsNeed } from "@/lib/counter/time-reco
 import { businessCalendarDate } from "@/lib/counter/business-date"
 import { toQueryBounds } from "@/lib/counter/date-range"
 import { SAVED_OPEN_TTL, savedRangeRead } from "@/lib/counter/adapters/saved-range-read"
+import { loadScreens, type ScreenWarning } from "@/lib/counter/adapters/screens"
+import { screenNeedsTag } from "@/lib/counter/screen-watch-tag"
 
 /**
- * Three of the Overview's reads that ran on EVERY look, saved in Redis under a
+ * Four of the Overview's reads that ran on EVERY look, saved in Redis under a
  * version their writers move. Each returns exactly what the live function
  * returns; a hit runs no query.
  *
@@ -76,6 +78,12 @@ import { SAVED_OPEN_TTL, savedRangeRead } from "@/lib/counter/adapters/saved-ran
  * `date` is set on insert only, so an UPDATE of an older alert's timing that a
  * later day's fetch returns lands on a day the scoped sync may not bump. The
  * payload is counts and store names; no person's name is saved.
+ *
+ * ## Menu boards (`loadScreens`): the Screens page's own warnings
+ *
+ * Whether a TV is on lives in Redis and Pusher, which no counter follows, so
+ * this one is kept five minutes and no longer. A picture change on the Screens
+ * page clears it by tag (`screenNeedsTag`).
  *
  * ## The session
  *
@@ -230,4 +238,39 @@ export async function savedTimeRecordsNeed(input: {
     async () => ({ need: await loadTimeRecordsNeed(input) }),
   )
   return saved.need
+}
+
+/* ── Menu boards ──────────────────────────────────────────────────────── */
+
+const SCREEN_NEEDS_TTL = 5 * 60
+/** The money figures share this section, so a slow TV check is left out rather than waited for. */
+const SCREEN_NEEDS_WAIT_MS = 1500
+/**
+ * How long a price change stays on Overview. A picture may never have shown
+ * that price, and only the owner can tell; the Screens page keeps saying it
+ * until the picture is changed.
+ */
+const PRICE_CHANGE_DAYS = 30
+
+/** The Screens page's warnings for every store, or one. */
+export async function savedScreenWarnings(input: {
+  accountId: string
+  storeId: string | null
+  today: Date
+}): Promise<ScreenWarning[]> {
+  const read = cached<ScreenWarning[]>(
+    `counter:overview:v${OVERVIEW_READS_SHAPE}:screens:${input.accountId}`,
+    SCREEN_NEEDS_TTL,
+    [screenNeedsTag(input.accountId)],
+    async () => (await loadScreens(input.accountId)).warnings,
+  )
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<ScreenWarning[]>((resolve) => {
+    timer = setTimeout(() => resolve([]), SCREEN_NEEDS_WAIT_MS)
+  })
+  const all = await Promise.race([read, late]).finally(() => clearTimeout(timer))
+  const oldest = ymd(new Date(input.today.getTime() - PRICE_CHANGE_DAYS * 86_400_000))
+  return all.filter(
+    (w) => (input.storeId === null || w.storeId === input.storeId) && (w.kind === "off" || w.since >= oldest),
+  )
 }

@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { withScopedWrites } from "@/lib/cache/closed-range"
+import { bustTags } from "@/lib/cache/cached"
+import { screenNeedsTag } from "@/lib/counter/screen-watch-tag"
 import { hasOwnerAccess } from "@/lib/auth"
 import { getSession } from "@/lib/auth-scope"
 import { checkThumbKey, deleteScreenMedia, screenFhdKey } from "@/lib/blob"
@@ -40,6 +42,8 @@ async function owner(): Promise<{ accountId: string; userId: string | null }> {
 
 /** The pages show the change, and every TV in the account hears of it now rather than at its next check. */
 async function refresh(accountId: string) {
+  // Overview's saved screen warnings: a new picture clears its price warning at once.
+  await bustTags([screenNeedsTag(accountId)])
   revalidatePath("/dashboard/screens")
   revalidatePath("/m/screens")
   await pingAccountTvs(accountId)
@@ -54,6 +58,7 @@ async function refresh(accountId: string) {
  */
 async function refreshOne(accountId: string, tokenHash: string | null | undefined) {
   if (!tokenHash) return refresh(accountId)
+  await bustTags([screenNeedsTag(accountId)])
   revalidatePath("/dashboard/screens")
   revalidatePath("/m/screens")
   await pingTvs([tokenHash])
@@ -186,6 +191,7 @@ export async function removeScreen(screenId: string): Promise<ScreensResult> {
       prisma.screen.delete({ where: { id: screen.id }, select: { id: true } }),
       prisma.screenPlaylist.deleteMany({ where: { id: { in: lists }, accountId, screens: { none: {} }, times: { none: {} } } }),
     ])
+    await bustTags([screenNeedsTag(accountId)])
     revalidatePath("/dashboard/screens")
     revalidatePath("/m/screens")
     // The row is gone, so an account-wide ping would miss it: tell this TV by name, and it goes back to its code.

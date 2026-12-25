@@ -3,7 +3,7 @@
 import { createContext, startTransition, useContext, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHead, Section, usePageChrome } from "@/components/counter"
-import { Answer, BigNumber, Button, ButtonRow, PageTabs, Status, useAct, type StatusTone } from "@/components/counter/ui"
+import { Answer, BigNumber, Button, ButtonRow, NeedsYou, PageTabs, Status, useAct, type StatusTone } from "@/components/counter/ui"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { MediaRow, ScreenRow, ScreensData, ScreensSections, SlideRow } from "@/lib/counter/adapters/screens"
 import { deleteMedia, identifyScreens, setPictures } from "@/lib/counter/actions/screens"
@@ -234,6 +234,9 @@ function Body({ data: saved }: { data: ScreensData }) {
     })
   }
 
+  // A TV that is off is already said in the sentence; a price change is not visible anywhere else.
+  const priceWarnings = data.warnings.filter((w) => w.kind === "prices" && inView.some((s) => s.id === w.screenId))
+
   let sentence: string
   if (inView.length === 0) sentence = "No TVs yet. Open the app on a TV and tap Add a TV."
   else if (off.length) sentence = `${off.map(fullName).slice(0, 2).join(" and ")}${off.length > 2 ? ` and ${off.length - 2} more` : ""} ${off.length === 1 ? "is" : "are"} off. Check power, then Wi-Fi.`
@@ -258,6 +261,15 @@ function Body({ data: saved }: { data: ScreensData }) {
           <Button variant="primary" onClick={() => setAdding(true)}>Add a TV</Button>
         </ButtonRow>
       </div>
+
+      <NeedsYou
+        groups={priceWarnings.map((w) => ({
+          key: w.key,
+          what: w.what,
+          why: w.why,
+          action: <Button onClick={() => setOpenId(w.screenId)}>Change the picture</Button>,
+        }))}
+      />
 
       <div className="sc-board">
         <div className="sc-stores">

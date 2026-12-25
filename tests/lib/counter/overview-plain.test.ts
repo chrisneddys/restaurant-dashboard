@@ -143,4 +143,13 @@ describe("buildOverviewPlain", () => {
     expect(o.needs.some((n) => n.key === "alerts-INGREDIENT")).toBe(false)
     expect(o.needs.some((n) => n.key === "alerts-PRICE")).toBe(true)
   })
+
+  it("names one screen warning, and folds several of a kind into one line", () => {
+    const off = (n: number) => ({ key: `off:${n}`, kind: "off" as const, what: `TV ${n} is off`, why: "Check power." })
+    const one = buildOverviewPlain(input({ screens: [off(1)] })).needs.find((n) => n.key === "screens-off")
+    expect(one).toMatchObject({ what: "TV 1 is off", why: "Check power.", action: { href: "/dashboard/screens" } })
+    const many = buildOverviewPlain(input({ screens: [off(1), off(2), off(3)] })).needs.filter((n) => n.key.startsWith("screens-"))
+    expect(many).toHaveLength(1)
+    expect(many[0]).toMatchObject({ what: "3 TVs are off while the store is open", why: "TV 1 is off. TV 2 is off. And 1 more." })
+  })
 })

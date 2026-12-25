@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/account-stores", () => ({ getAccountStores: async () => [{ id: "st1", name: "Main St" }] }))
 vi.mock("@/lib/screens/tv-cache", () => ({ seenAt: async () => new Map(), forgetTvs: vi.fn() }))
-vi.mock("@/lib/screens/push", () => ({ liveTvs: async () => null, pingTvs, pingAccountTvs: vi.fn() }))
+vi.mock("@/lib/screens/push", () => ({ liveTvs: async () => null, pushConfig: () => null, pingTvs, pingAccountTvs: vi.fn() }))
 
 import { loadScreens } from "@/lib/counter/adapters/screens"
 import { identifyScreen, updateTvNow } from "@/lib/counter/actions/screens"

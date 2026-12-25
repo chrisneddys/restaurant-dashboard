@@ -31,6 +31,7 @@ import { loadLaborWeek, type LaborDay } from "@/lib/counter/labor-week"
 import {
   savedAlertInbox,
   savedRatingsSummary,
+  savedScreenWarnings,
   savedTimeRecordsNeed,
 } from "@/lib/counter/adapters/overview-reads"
 import { splhLead, type SplhLead } from "@/lib/counter/splh-lead"
@@ -1419,6 +1420,12 @@ export function getOverviewSectionPromises(
     savedTimeRecordsNeed({ accountId, storeId, today }).catch(() => null),
   )
 
+  // A menu board dark while its store sells, or showing a picture older than a
+  // price change. Same rule: a failed read leaves the group out.
+  const screenWarningsP = lazy(() =>
+    savedScreenWarnings({ accountId, storeId, today }).catch(() => []),
+  )
+
   const ratingsP = lazy(() => classify(
     async () => {
       // Saved under the global generation for ten minutes (`./overview-reads`).
@@ -1737,8 +1744,8 @@ export function getOverviewSectionPromises(
     channels: lazy(() => guardSection(channelsP, "retryChannels")),
 
     plain: lazy(() => guardSection(
-      Promise.all([pnlPlainP(), storeFilesP, perStoreMixP, queueP, timeRecordsP]).then(
-        ([pnlSd, storeFilesSd, perStoreMixSd, queueSd, timeRecords]) =>
+      Promise.all([pnlPlainP(), storeFilesP, perStoreMixP, queueP, timeRecordsP, screenWarningsP]).then(
+        ([pnlSd, storeFilesSd, perStoreMixSd, queueSd, timeRecords, screens]) =>
           mapReady(pnlSd, (pnl) => {
             const files = dataOf(storeFilesSd) ?? []
             const mix = dataOf(perStoreMixSd)
@@ -1762,6 +1769,7 @@ export function getOverviewSectionPromises(
                   ? { rows: alertRows, open: storeId === null ? inbox.counts.open : alertRows.length }
                   : null,
               timeRecords,
+              screens,
             })
           }),
       ),

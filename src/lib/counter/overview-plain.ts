@@ -108,6 +108,8 @@ export interface OverviewPlainInput {
    * there are none or the read failed.
    */
   timeRecords?: TimeRecordsNeed | null
+  /** Menu boards that are dark, or whose picture is older than a price change (the Screens page's own warnings). */
+  screens?: ReadonlyArray<{ key: string; kind: "prices" | "off"; what: string; why: string }>
 }
 
 /** Things crew need that Overview names before "and N more". */
@@ -235,6 +237,18 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
   if (input.timeRecords) {
     const g = timeRecordsGroup(input.timeRecords)
     needs.push({ key: "time-records", tone: "warn", what: g.what, why: g.why, action: g.action })
+  }
+  // Customers are looking at these now. One line each kind, so a store with many TVs is not a list.
+  for (const kind of ["off", "prices"] as const) {
+    const of = (input.screens ?? []).filter((w) => w.kind === kind)
+    if (of.length === 0) continue
+    needs.push({
+      key: `screens-${kind}`,
+      tone: "warn",
+      what: of.length === 1 ? of[0].what : kind === "off" ? `${of.length} TVs are off while the store is open` : `${of.length} menu pictures are older than a price change`,
+      why: of.length === 1 ? of[0].why : `${of.slice(0, 2).map((w) => w.what).join(". ")}.${of.length > 2 ? ` And ${of.length - 2} more.` : ""}`,
+      action: { label: "Open Screens", href: "/dashboard/screens" },
+    })
   }
   if (input.alerts === null) {
     // Never an empty Needs you that reads as all clear.

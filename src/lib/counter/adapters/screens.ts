@@ -2,9 +2,14 @@ import { shortStoreName } from "@/lib/checks/names"
 import { getAccountStores } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
 import { seenAt } from "@/lib/screens/tv-cache"
-import { liveTvs } from "@/lib/screens/push"
+import { liveTvs, pushConfig } from "@/lib/screens/push"
 import { activeTime, compareVersions, screenMediaUrl, screenState, storeOffsetMinutes, tvVersions, PLAYER_VERSION, type ScreenState } from "@/lib/screens/core"
 import { tvTag } from "@/lib/screens/events"
+import { loadRegisterFacts } from "@/lib/counter/adapters/screen-register"
+import { priceChangesSince, sellingNow, type PriceChange, type RegisterFacts } from "@/lib/counter/screen-watch"
+import { money, plural } from "@/lib/counter/format"
+import { shortDay } from "@/lib/counter/when"
+import { logger } from "@/lib/logger"
 import { classify, guardSection, lazy, type StreamedSections } from "./types"
 import type { SectionData } from "@/lib/counter/section-data"
 
@@ -59,7 +64,25 @@ export type MediaRow = {
   screens: number
 }
 
+/**
+ * Something wrong on a menu board that nobody would see from here: a menu
+ * price that changed after the picture went up, or a TV dark while its store
+ * is selling. Worded here once; the Screens page and Overview both show it.
+ */
+export type ScreenWarning = {
+  key: string
+  kind: "prices" | "off"
+  storeId: string
+  /** The TV to open to fix it. */
+  screenId: string
+  what: string
+  why: string
+  /** The store day of the newest price change, or the TV's last check-in. */
+  since: string
+}
+
 export type ScreensData = {
+  warnings: ScreenWarning[]
   stores: { id: string; name: string }[]
   screens: ScreenRow[]
   media: MediaRow[]
@@ -98,7 +121,7 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
     prisma.screenMedia.findMany({
       where: { accountId },
       orderBy: { createdAt: "desc" },
-      select: { id: true, name: true, storeId: true, blobKey: true, width: true, height: true },
+      select: { id: true, name: true, storeId: true, blobKey: true, width: true, height: true, createdAt: true },
     }),
     // The TVs tab's history: a TV records one when its app or player moves (data.ts), so this stays small.
     prisma.screenEvent.findMany({
@@ -136,18 +159,36 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
   // failing that it checked in lately. A TV with a socket writes no check-in
   // time (see savedContentFor), so the socket is read first.
   const hashes = screens.map((s) => s.tokenHash)
-  const [seen, live] = await Promise.all([seenAt(hashes), liveTvs(hashes)])
   const now = new Date()
+  const wallClock = (at: Date) => new Date(at.getTime() + storeOffsetMinutes(at) * 60_000)
+  const local = wallClock(now)
+  const uploadedAt = new Map(media.map((m) => [m.id, m.createdAt]))
+  const shownUploads = slideRows.flatMap((r) => uploadedAt.get(r.mediaId)?.getTime() ?? [])
+  const [seen, live, register] = await Promise.all([
+    seenAt(hashes),
+    liveTvs(hashes),
+    loadRegisterFacts({
+      accountId,
+      storeIds: [...new Set(screens.map((s) => s.storeId))],
+      oldestUpload: shownUploads.length ? wallClock(new Date(Math.min(...shownUploads))) : null,
+      localNow: local,
+    }).catch((err): RegisterFacts => {
+      // The TVs and pictures still load; only the two warnings are left out.
+      logger.error("[screens.watch] register read failed", err)
+      return { prices: [], pricesFrom: null, hours: [] }
+    }),
+  ])
   const lastSeen = (s: { tokenHash: string; lastSeenAt: Date | null }) => {
     if (live?.has(s.tokenHash)) return now
     const r = seen.get(s.tokenHash)
     return r && (!s.lastSeenAt || r > s.lastSeenAt) ? r : s.lastSeenAt
   }
 
-  const local = new Date(now.getTime() + storeOffsetMinutes(now) * 60_000)
   const day = local.getUTCDay()
   const minute = local.getUTCHours() * 60 + local.getUTCMinutes()
   const used = new Map<string, number>()
+  const names = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
+  const storeName = (id: string) => names.get(id) ?? "Store"
   const rows = screens.map((s): ScreenRow => {
     const slides = slidesFor(s.playlistId)
     const times = s.times.map((t) => ({ id: t.id, name: t.name, days: t.days, start: t.startMinute, end: t.endMinute, slides: slidesFor(t.playlistId) }))
@@ -166,10 +207,16 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       history: historyOf.get(tvTag(s.tokenHash)) ?? [],
     }
   })
+  const warnings = [
+    // Pusher is on but did not answer: a TV on its socket writes no check-in, so nothing can be called dark.
+    ...(live === null && pushConfig() ? [] : offWarnings(rows, register, local, now, storeName)),
+    ...priceWarnings(rows, register, new Map(media.map((m) => [m.id, wallClock(m.createdAt).toISOString().slice(0, 10)])), storeName),
+  ]
   const apps = rows.map((r) => r.app).filter((a): a is string => a !== null)
 
   return {
     stores: stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
+    warnings,
     // Left, Middle, Right, the way they hang; anything else after, oldest first.
     screens: rows.sort((a, b) => spotOrder(a.name) - spotOrder(b.name)),
     latest: { player: PLAYER_VERSION, app: apps.length ? apps.reduce((a, b) => (compareVersions(a, b) >= 0 ? a : b)) : null },
@@ -183,6 +230,68 @@ export async function loadScreens(accountId: string): Promise<ScreensData> {
       screens: used.get(m.id) ?? 0,
     })),
   }
+}
+
+/**
+ * Not heard from for this long before it is said, so a restart is not. A TV on
+ * Pusher's socket writes no check-in while it is on, so its last one can be
+ * hours old: that is why the warning never says when it went off.
+ */
+const OFF_FOR_MS = 20 * 60_000
+/** Items named in one warning before "and N more". */
+const ITEMS_NAMED = 3
+
+function offWarnings(rows: ScreenRow[], register: RegisterFacts, local: Date, now: Date, storeName: (id: string) => string): ScreenWarning[] {
+  const today = local.toISOString().slice(0, 10)
+  return rows.flatMap((s): ScreenWarning[] => {
+    if (s.state !== "off" || !s.lastSeenAt) return []
+    const last = new Date(s.lastSeenAt)
+    if (now.getTime() - last.getTime() < OFF_FOR_MS) return []
+    if (!sellingNow(register.hours, s.storeId, today, local.getUTCHours())) return []
+    return [{
+      key: `off:${s.id}`,
+      kind: "off",
+      storeId: s.storeId,
+      screenId: s.id,
+      what: `${storeName(s.storeId)}, ${s.name} TV is off while the store is open`,
+      why: "Check power, then Wi-Fi.",
+      since: s.lastSeenAt,
+    }]
+  })
+}
+
+/** One warning per store and picture, however many of its TVs show it. */
+function priceWarnings(rows: ScreenRow[], register: RegisterFacts, uploadedOn: Map<string, string>, storeName: (id: string) => string): ScreenWarning[] {
+  const shown = new Map<string, { storeId: string; mediaId: string; tvs: ScreenRow[] }>()
+  for (const s of rows) {
+    for (const mediaId of new Set([s.slides, ...s.times.map((t) => t.slides)].flat().map((x) => x.mediaId))) {
+      const key = `${s.storeId}:${mediaId}`
+      const e = shown.get(key) ?? { storeId: s.storeId, mediaId, tvs: [] }
+      e.tvs.push(s)
+      shown.set(key, e)
+    }
+  }
+  return [...shown].flatMap(([key, { storeId, mediaId, tvs }]): ScreenWarning[] => {
+    const day = uploadedOn.get(mediaId)
+    const from = day && register.pricesFrom && day < register.pricesFrom ? register.pricesFrom : day
+    const changes = from ? priceChangesSince(register.prices, storeId, from) : []
+    if (!day || changes.length === 0) return []
+    return [{
+      key: `prices:${key}`,
+      kind: "prices",
+      storeId,
+      screenId: tvs[0].id,
+      what: `${storeName(storeId)}, ${tvs.map((t) => t.name).join(" and ")}: ${plural(changes.length, "menu price")} changed since the picture went up`,
+      why: `${changeWords(changes)}. The picture is from ${shortDay(day)}. If it shows an old price, put up a new one.`,
+      since: changes[0].since,
+    }]
+  })
+}
+
+function changeWords(changes: PriceChange[]): string {
+  const said = changes.slice(0, ITEMS_NAMED).map((c) => `${c.item} was ${money(c.was, { cents: true })}, now ${money(c.now, { cents: true })}`)
+  const more = changes.length - ITEMS_NAMED
+  return said.join("; ") + (more > 0 ? `; and ${more} more` : "")
 }
 
 function pick(v: { app: string | null; player: string | null }) {
