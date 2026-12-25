@@ -560,14 +560,19 @@ export function typedWords(parts: ReadonlyArray<{ label: string; qty: number }>,
         return `${n} ${loose[1].toLowerCase()} ${what}`
       }
       const label = nounOfLabel(p.label)
-      return `${n} ${p.qty === 1 ? singular(label) : plural(singular(label))}`
+      // "Loose" and "Opened" on their own say how it was found, not what it is.
+      if (/^(loose|opened|open)$/.test(label)) return `${n} ${label}`
+      // "Trays of patties": the trays are counted, the patties are not.
+      const [, box, rest = ""] = /^(.+?)(\s+of\s.+)?$/.exec(label) ?? [null, label]
+      return `${n} ${p.qty === 1 ? singular(box) : plural(singular(box))}${rest}`
     })
   return said.length ? said.join(" + ") : "none"
 }
 
-/** "box" → "boxes", "bottle" → "bottles", "lb" → "lb". The other way round from `singular`. */
+/** "box" → "boxes", "patty" → "patties", "bottle" → "bottles", "lb" → "lb". The other way round from `singular`. */
 export function plural(one: string): string {
   if (canonicalizeUnit(one) !== null || one === "count") return one
   if (/(?:x|ch|sh|s)$/.test(one)) return `${one}es`
+  if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`
   return `${one}s`
 }
