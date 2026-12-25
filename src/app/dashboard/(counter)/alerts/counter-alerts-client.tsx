@@ -566,7 +566,7 @@ export function CounterAlertsClient({
                     {(rows) => (
                       <>
                         {segment === "muted" ? null : (
-                          <ClearAll rows={rows} />
+                          <ClearAll rows={rows} storeId={counterParams.storeId} />
                         )}
                         <Table
                           columns={COLUMNS}
@@ -638,7 +638,7 @@ export function CounterAlertsClient({
  * seconds after. Hidden on Muted, whose rows come from mute rules the server's
  * clear does not apply. See `useClearAlerts`.
  */
-function ClearAll({ rows }: { rows: AlertsRow[] }) {
+function ClearAll({ rows, storeId }: { rows: AlertsRow[]; storeId: string | null }) {
   const open = rows.filter((r) => r.closable)
   // Exactly the alerts behind the open rows on screen: what the confirm
   // counts is what the server clears.
@@ -660,7 +660,7 @@ function ClearAll({ rows }: { rows: AlertsRow[] }) {
         </button>
       ) : state.step === "confirm" ? (
         <>
-          <span>{clearQuestion(total, critical)}</span>
+          <span>{clearQuestion(total, critical, storeId)}</span>
           <button className="btn btn--primary" type="button" onClick={confirm}>
             Yes, clear
           </button>

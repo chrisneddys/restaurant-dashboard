@@ -81,7 +81,8 @@ export function useClearAlerts(scope: ClearAlertsScope) {
   return { state, ask, cancel, confirm, undo }
 }
 
-/** "Clear 12?" or "Clear 12, including 3 critical?" */
-export function clearQuestion(total: number, critical: number): string {
-  return critical > 0 ? `Clear ${total}, including ${critical} serious?` : `Clear ${total}?`
+/** "Clear 12 at this store?" or "Clear 12 at every store, including 3 serious?" */
+export function clearQuestion(total: number, critical: number, storeId: string | null): string {
+  const where = storeId === null ? "at every store" : "at this store"
+  return critical > 0 ? `Clear ${total} ${where}, including ${critical} serious?` : `Clear ${total} ${where}?`
 }

@@ -194,7 +194,7 @@ function PhoneClearAll({
         </button>
       ) : state.step === "confirm" ? (
         <>
-          <p className="msub">{clearQuestion(total, critical)}</p>
+          <p className="msub">{clearQuestion(total, critical, storeId)}</p>
           <button className="mbtn mbtn--primary" type="button" onClick={confirm}>
             Yes, clear
           </button>
@@ -250,6 +250,12 @@ export function CounterPhoneAlertsClient({
   // The same key the desk inbox uses. See `listRow`.
   const selectedAlert = params.get("alert")
   const router = useRouter()
+  // Opening or closing one alert keeps the picked store and filters: without
+  // them the next "Clear all" cleared every store.
+  const alertHref = (id: string | null) => {
+    const qs = writeCounterParams(params, { alert: id }).toString()
+    return qs ? `/m/alerts?${qs}` : "/m/alerts"
+  }
 
   return (
     /*
@@ -293,8 +299,7 @@ export function CounterPhoneAlertsClient({
                     <AlertsPlainView
                       p={p}
                       onOpen={(id) => {
-                        const qs = writeCounterParams(params, { alert: id }).toString()
-                        router.push(qs ? `/m/alerts?${qs}` : "/m/alerts", { scroll: false })
+                        router.push(alertHref(id), { scroll: false })
                       }}
                     />
                   )}
@@ -310,13 +315,13 @@ export function CounterPhoneAlertsClient({
                 <Section title="Open" meta={(l) => l.meta} data={sections.phoneOpen} pending={pending}>
                   {(l) => (
                     <>
-                      <MList rows={l.rows.map(listRow)} />
+                      <MList rows={l.rows.map((r) => listRow(r, alertHref))} />
                       {(() => {
                         const picked = l.rows.find((r) => r.closable && r.id === selectedAlert)
                         return picked ? (
                           <PhoneAlertDecision
                             alert={picked}
-                            onDone={() => router.push("/m/alerts", { scroll: false })}
+                            onDone={() => router.push(alertHref(null), { scroll: false })}
                           />
                         ) : null
                       })()}
@@ -346,7 +351,7 @@ export function CounterPhoneAlertsClient({
                   data={sections.phoneClosed}
                   pending={pending}
                 >
-                  {(l) => <MList rows={l.rows.map(listRow)} />}
+                  {(l) => <MList rows={l.rows.map((r) => listRow(r, alertHref))} />}
                 </Section>
               </>
             ),
@@ -376,7 +381,7 @@ export function CounterPhoneAlertsClient({
  * alert — and giving it an "Info" pill would file it as the mildest of five
  * alerts rather than as the absence of any.
  */
-function listRow(r: PhoneAlertRow): MListRow {
+function listRow(r: PhoneAlertRow, hrefOf: (id: string) => string): MListRow {
   return {
     key: r.key,
     title: r.title,
@@ -388,10 +393,11 @@ function listRow(r: PhoneAlertRow): MListRow {
      * `P.alerts.phone()` gives every open row a `go:`; ours have been inert
      * since the page was built, because the prototype's destination was a
      * page this product did not have. `?alert=` is one it does have — the
-     * same key the desk inbox selects with — so the row now opens the
+     * same key the desk inbox selects with, beside the store and filters the
+     * page already carries — so the row now opens the
      * decision below it, and a link copied from either surface means the
      * same thing on the other.
      */
-    href: r.closable ? `/m/alerts?alert=${encodeURIComponent(r.id)}` : undefined,
+    href: r.closable ? hrefOf(r.id) : undefined,
   }
 }
