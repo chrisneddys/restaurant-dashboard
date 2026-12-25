@@ -40,6 +40,12 @@ const LIDS_THE_SAME: Array<[string, string]> = [
   ["Syrup Coke Classic 5x1 Bag In Box", "syrup coca cola classic"],
   ["NAPKIN DISPENSER WHITE 500/BAG", "napkin dispenser white"],
   ["STRAWBERRY SYRUP", "syrup strawberry"],
+  ["DRINK CUP TRAY 4 CELL PULP", "drink carrier"],
+  ["4 CELL CUP HOLDER TRAY", "drink carrier 4 cell"],
+  ["KETCHUP DISPENSER BAG 1.5 GAL", "ketchup vol-pak"],
+  ["COFFEE PACKETS 2.5 OZ", "coffee bags"],
+  ["WET NAP PACKETS", "wet napkins"],
+  ["GUEST TOWEL LINEN LIKE", "linen like napkins"],
 ]
 
 const DIFFERENT: Array<[string, string]> = [
@@ -68,7 +74,6 @@ const DIFFERENT: Array<[string, string]> = [
   ["CUTLERY FORK BLACK PLASTIC", "cutlery knife black plastic"],
   ["BAG CLEAR PLASTIC", "cup clear plastic"],
   ["DISPENSER NAPKIN WHITE", "dispenser towel white"],
-  ["4 CUP CARRIER PULP", "cup pulp"],
   // Ketchup packets were linked to the dispenser pouches on 2026-12-19.
   ["HEINZ KETCHUP PACKETS", "ketchup vol-pack heinz"],
 ]

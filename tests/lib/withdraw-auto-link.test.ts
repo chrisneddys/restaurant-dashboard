@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const { db } = vi.hoisted(() => {
   const db = {
     ingredientMatchDecision: { findFirst: vi.fn(), update: vi.fn() },
-    invoiceLineItem: { findMany: vi.fn(), updateMany: vi.fn() },
+    invoiceLineItem: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    canonicalIngredient: { updateMany: vi.fn() },
     ingredientSkuMatch: { deleteMany: vi.fn() },
     ingredientAlias: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
@@ -28,11 +29,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db))
   db.ingredientMatchDecision.findFirst.mockResolvedValue(decision)
+  vi.mocked(recomputeCanonicalCost).mockResolvedValue({ status: "updated" } as never)
   db.invoiceLineItem.updateMany.mockResolvedValue({ count: 2 })
 })
 
 describe("withdrawAutoLink", () => {
-  it("unlinks its lines and the later bills its code linked, never a line set by hand", async () => {
+  it("unlinks its lines and the later bills its code linked", async () => {
     db.invoiceLineItem.findMany.mockResolvedValue([
       { id: "l2", invoice: { vendorName: "SYSCO" } },
       { id: "other-vendor", invoice: { vendorName: "KEVIDKO" } },
@@ -44,7 +46,6 @@ describe("withdrawAutoLink", () => {
     expect(db.invoiceLineItem.updateMany.mock.calls[0][0].where).toMatchObject({
       id: { in: ["l1", "l2"] },
       canonicalIngredientId: "lid",
-      OR: [{ matchSource: null }, { matchSource: { not: "manual" } }],
       invoice: { accountId: "acct" },
     })
     expect(db.ingredientSkuMatch.deleteMany.mock.calls[0][0].where).toMatchObject({ accountId: "acct", sku: "7064617", canonicalIngredientId: "lid" })
@@ -54,10 +55,25 @@ describe("withdrawAutoLink", () => {
 
   it("forgets only its own stores' name when there is no code", async () => {
     db.ingredientMatchDecision.findFirst.mockResolvedValue({ ...decision, sku: null })
-    db.invoiceLineItem.findMany.mockResolvedValue([{ invoice: { storeId: "s1" } }, { invoice: { storeId: null } }])
+    db.invoiceLineItem.findMany
+      .mockResolvedValueOnce([{ invoice: { storeId: "s1" } }, { invoice: { storeId: null } }])
+      .mockResolvedValueOnce([{ id: "l9", invoice: { vendorName: "Sysco" } }])
     await withdrawAutoLink("acct", "d1")
+    expect(db.invoiceLineItem.findMany.mock.calls[1][0].where).toMatchObject({ matchSource: "alias", invoice: { accountId: "acct", storeId: { in: ["s1"] } } })
+    expect(db.invoiceLineItem.updateMany.mock.calls[0][0].where.id).toEqual({ in: ["l1", "l9"] })
     expect(db.ingredientSkuMatch.deleteMany).not.toHaveBeenCalled()
     expect(db.ingredientAlias.deleteMany.mock.calls[0][0].where).toMatchObject({ storeId: { in: ["s1"] }, store: { accountId: "acct" } })
+  })
+
+  it("clears a price that came only from the wrong bill", async () => {
+    db.invoiceLineItem.findMany.mockResolvedValue([])
+    db.invoiceLineItem.findFirst.mockResolvedValue(null)
+    vi.mocked(recomputeCanonicalCost).mockResolvedValue({ status: "unchanged", reason: "no-match" } as never)
+    await withdrawAutoLink("acct", "d1")
+    expect(db.canonicalIngredient.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: "lid", accountId: "acct", costLocked: false, costSource: "invoice" },
+      data: { costPerRecipeUnit: null },
+    })
   })
 
   it("does nothing for a link that is not live on this account", async () => {

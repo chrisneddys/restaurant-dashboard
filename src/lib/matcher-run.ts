@@ -2,8 +2,8 @@
 // page would otherwise wait for a click on.
 //
 //   0. Look back. The Matcher's own earlier links are read against today's
-//      name rules, and one they now refuse (a cup linked to a lid) is taken
-//      back, with the vendor code it taught, before that code links the next
+//      name rules, and one that joins two kinds of thing (a cup linked to a
+//      lid) is taken back, with the vendor code it taught, before that code links the next
 //      bill. A link a person made or confirmed is never touched.
 //   1. Link. A look-alike the page marks "link" (names agree with a clear
 //      margin, no name veto, the price per unit within 40% of the item's
@@ -32,11 +32,12 @@ import { loadMatcherInputs } from "@/lib/matcher-load"
 import { refusalsOf } from "@/lib/ingredient-refusals"
 import { isFeeLine, nameTokens, type LineGroup as MatcherGroup } from "@/lib/counter/matcher"
 import { withdrawAutoLink } from "@/lib/withdraw-auto-link"
-import { namesConflict } from "@/lib/product-name-conflict"
+import { differentKinds } from "@/lib/product-name-conflict"
+import { logger } from "@/lib/logger"
 import { persistResolvedGroups } from "@/lib/ingredient-auto-match-persist"
 import { syncCanonicalEmbedding } from "@/lib/ingredient-embedding-sync"
 import { buildGroupKey, type ResolvedGroup } from "@/lib/ingredient-auto-match-core"
-import { normalizeVendorName } from "@/lib/vendor-normalize"
+import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 
 /** Word agreement high enough to link on its own (the page's bar is 0.6). */
 export const SURE_SCORE = 0.8
@@ -48,7 +49,7 @@ export const MIN_SHELF = 20
 /** The most new items one run makes; the rest wait for the next sync. */
 export const MAX_NEW_PER_RUN = 10
 
-/** The most of its own links one run takes back: more than this is a bad rule, not bad links. */
+/** The most products whose own links one run takes back: more than this is a bad rule, not bad links. */
 export const MAX_WITHDRAWN_PER_RUN = 5
 /** The automatic layers that judged a pair by its name. `auto-new` made its own item, `auto-exact` is the same name. */
 const JUDGED_LAYERS = ["auto-matcher", "auto-vector", "auto-llm"]
@@ -71,22 +72,45 @@ export function newItemName(name: string): string {
 }
 
 /**
- * Take back the automatic links whose two names today's rules call different
- * products. Never throws; past the limit it changes nothing and says so.
+ * Take back the automatic links whose two names are different kinds of thing,
+ * a cup on a lid. Only that rule: a size or colour an owner chose to merge
+ * into one item is their call. Only links with a vendor code, because the code
+ * says whether a person has since confirmed it: `confirmedAt` later than every
+ * automatic link of that code is a person's yes. Never throws; past the limit
+ * it changes nothing and says so.
  */
 async function withdrawWrongLinks(accountId: string): Promise<number> {
   let withdrawn = 0
   try {
     const live = await prisma.ingredientMatchDecision.findMany({
-      where: { accountId, status: "APPLIED", layer: { in: JUDGED_LAYERS } },
-      select: { id: true, productName: true, canonicalIngredient: { select: { name: true } } },
+      where: { accountId, status: "APPLIED", sku: { not: null }, layer: { in: JUDGED_LAYERS } },
+      select: { id: true, vendorName: true, sku: true, productName: true, canonicalIngredientId: true, createdAt: true, canonicalIngredient: { select: { name: true } } },
     })
-    const wrong = live.filter((d) => namesConflict(d.productName, d.canonicalIngredient.name))
-    if (wrong.length > MAX_WITHDRAWN_PER_RUN) {
-      console.warn(`[matcher-run] ${wrong.length} links look wrong at once; leaving them all for a person`)
+    const wrong = live.filter((d) => differentKinds(d.productName, d.canonicalIngredient.name))
+    if (wrong.length === 0) return 0
+    const taught = await prisma.ingredientSkuMatch.findMany({
+      where: { accountId, sku: { in: wrong.map((d) => d.sku as string) } },
+      select: { vendorKey: true, sku: true, canonicalIngredientId: true, confirmedAt: true },
+    })
+    const codeOf = (vendorKey: string, sku: string | null, itemId: string) => `${vendorKey}\u0000${sku}\u0000${itemId}`
+    const codeOfLink = (d: (typeof live)[number]) => codeOf(vendorMatchKey(d.vendorName), d.sku, d.canonicalIngredientId)
+    const lastAuto = new Map<string, number>()
+    for (const d of live) lastAuto.set(codeOfLink(d), Math.max(lastAuto.get(codeOfLink(d)) ?? 0, d.createdAt.getTime()))
+    const byPerson = new Set(
+      taught
+        .map((t) => ({ code: codeOf(t.vendorKey, t.sku, t.canonicalIngredientId), at: t.confirmedAt.getTime() }))
+        .filter((t) => t.at > (lastAuto.get(t.code) ?? Infinity))
+        .map((t) => t.code),
+    )
+    const toTake = wrong.filter((d) => !byPerson.has(codeOfLink(d)))
+    const products = new Set(toTake.map(codeOfLink))
+    if (products.size > MAX_WITHDRAWN_PER_RUN) {
+      logger.error("[matcher-run] too many earlier links look wrong at once; leaving them all for a person")
       return 0
     }
-    for (const d of wrong) if ((await withdrawAutoLink(accountId, d.id)) !== null) withdrawn++
+    const done = new Set<string>()
+    for (const d of toTake) if ((await withdrawAutoLink(accountId, d.id)) !== null) done.add(codeOfLink(d))
+    withdrawn = done.size
   } catch (e) {
     console.warn("[matcher-run] could not check the earlier links:", e)
   }

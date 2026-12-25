@@ -8,6 +8,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     ingredientMatchDecision: { findMany: vi.fn() },
     canonicalIngredient: { create: vi.fn() },
+    ingredientSkuMatch: { findMany: vi.fn() },
     invoice: { findMany: vi.fn() },
   },
 }))
@@ -93,7 +94,15 @@ beforeEach(() => {
 const persisted = () => (vi.mocked(persistResolvedGroups).mock.calls[0]?.[0].resolved ?? []) as ResolvedGroup[]
 
 describe("runMatcherAgent looking back at its own links", () => {
-  const decision = (id: string, productName: string, item: string) => ({ id, productName, canonicalIngredient: { name: item } })
+  const at = new Date("2026-12-23T14:01:46.760Z")
+  const decision = (id: string, productName: string, item: string) => ({
+    id, sku: id, vendorName: "Sysco", productName, canonicalIngredientId: `${id}-item`, createdAt: at, canonicalIngredient: { name: item },
+  })
+  const taught = (id: string, confirmedAt: string) =>
+    vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([
+      { vendorKey: "sysco", sku: id, canonicalIngredientId: `${id}-item`, confirmedAt: new Date(confirmedAt) },
+    ] as never)
+  beforeEach(() => void vi.mocked(prisma.ingredientSkuMatch.findMany).mockResolvedValue([] as never))
   const live = (rows: unknown[]) =>
     vi.mocked(prisma.ingredientMatchDecision.findMany).mockImplementation((async (q: { where: { status: string } }) =>
       q.where.status === "APPLIED" ? rows : []) as never)
@@ -104,13 +113,24 @@ describe("runMatcherAgent looking back at its own links", () => {
       decision("cup", "Erthpls Cup Plastic RPET Clear 16 OZ", "erthpls lid plastic clear dome for burrito"),
       decision("gloves", "LARGE SOFT BLACK NITRILE GLOVES", "gloves nitrile black"),
     ])
+    // The code it taught itself, written a moment before the decision.
+    taught("cup", "2026-12-23T14:01:46.692Z")
     vi.mocked(withdrawAutoLink).mockResolvedValue(1)
     const r = await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
     expect(vi.mocked(withdrawAutoLink).mock.calls).toEqual([["acct", "cup"]])
     expect(r.withdrawnProducts).toBe(1)
     expect(prisma.ingredientMatchDecision.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { accountId: "acct", status: "APPLIED", layer: { in: ["auto-matcher", "auto-vector", "auto-llm"] } } }),
+      expect.objectContaining({ where: { accountId: "acct", status: "APPLIED", sku: { not: null }, layer: { in: ["auto-matcher", "auto-vector", "auto-llm"] } } }),
     )
+  })
+
+  it("leaves a link a person confirmed since, and a size the owner merged", async () => {
+    inputs([], [])
+    live([decision("cup", "CUP CLEAR", "lid clear"), decision("size", "GLOVE NITRILE SMALL", "glove nitrile large")])
+    taught("cup", "2026-12-24T09:00:00Z")
+    const r = await runMatcherAgent({ accountId: "acct", ownerId: "owner" })
+    expect(withdrawAutoLink).not.toHaveBeenCalled()
+    expect(r.withdrawnProducts).toBe(0)
   })
 
   it("changes nothing when too many look wrong at once", async () => {

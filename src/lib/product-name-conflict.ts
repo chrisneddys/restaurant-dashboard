@@ -158,19 +158,26 @@ const KINDS: RegExp[] = [
   /\bgloves?\b/i,
   /\bcarriers?\b/i,
   /\bbags?\b|\bliners?\b/i,
-  // Ketchup by the packet against ketchup by the dispenser pouch.
-  /\bpackets?\b/i,
-  /\bvol-?\s?pa(?:c?k|c)s?\b/i,
 ]
 
-/** Words that name a kind but describe something else: a slot, a hot-cup carrier, a syrup box. */
-const NOT_THE_KIND =
-  /\bstraw[\s-]*slots?\b|\bslots?\s+for\s+straws?\b|\b\d+[\s-]*cups?(?=\s+(?:\w+\s+)?(?:carriers?|trays?)\b)|\bbags?[\s-]+in[\s-]+(?:a[\s-]+)?box\b|\b\d+\s*(?:\/|per\s+)\s*bags?\b/gi
+/** Ketchup by the packet against ketchup by the dispenser pouch: only against each other. */
+const PACKET = /\bpackets?\b/i
+const VOL_PAK = /\bvol-?\s?pa(?:c?k|c)s?\b/i
+/** What carries cups: its "cup" is what it holds. "Holder", "tray" and "carrier" are one thing. */
+const CARRIES = /\bcarriers?\b|\bholders?\b|\btrays?\b/i
 
-function differentKinds(a: string, b: string): boolean {
+/** Words that name a kind but describe something else: a straw slot, a syrup box, a pack count, a paper hand towel sold as a napkin. */
+const NOT_THE_KIND =
+  /\bstraw[\s-]*slots?\b|\bslots?\s+for\s+straws?\b|\bbags?[\s-]+in[\s-]+(?:a[\s-]+)?box\b|\b\d+\s*(?:\/|per\s+)\s*bags?\b|\bguest\s+towels?\b|\bdispenser\s+(?:bags?|pouch\w*)\b/gi
+
+/** The two names are different kinds of thing (a cup and its lid), whatever else they share. */
+export function differentKinds(a: string, b: string): boolean {
+  if (lidAgainstVessel(a, b)) return true
+  if ((PACKET.test(a) && VOL_PAK.test(b)) || (VOL_PAK.test(a) && PACKET.test(b))) return true
   const [ka, kb] = [a, b].map((n) => {
     const s = n.replace(LID_FEATURE, " ").replace(NOT_THE_KIND, " ")
-    return KINDS.filter((k) => k.test(s))
+    const kinds = KINDS.filter((k) => k.test(s))
+    return CARRIES.test(s) ? kinds.filter((k) => !k.test("cup")) : kinds
   })
   return ka.length > 0 && kb.length > 0 && !ka.some((k) => kb.includes(k))
 }
@@ -202,7 +209,7 @@ export function sizesAgree(a: string, b: string): boolean {
 }
 
 export function namesConflict(a: string, b: string): boolean {
-  if (lidAgainstVessel(a, b) || differentKinds(a, b)) return true
+  if (differentKinds(a, b)) return true
 
   const ra = ratio(a)
   const rb = ratio(b)
