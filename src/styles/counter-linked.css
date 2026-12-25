@@ -126,5 +126,12 @@ textarea.lk-input { min-height: 140px; resize: vertical; field-sizing: content }
   .lk-name:hover { text-decoration-color: currentColor }
 }
 
+/* On the phone a name is one short line of text: the area that takes the tap
+   is 44px tall around it, what is drawn stays the same. */
+.ct-phone .lk-name { position: relative }
+.ct-phone .lk-name::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%) }
+/* A second link under the name (who ticked the task) stays on top of that area. */
+.ct-phone .ckh-tasks .ckh-by { position: relative; z-index: 1 }
+
 /* Search on the phone's More page. */
 .lk-find { display: grid; gap: 28px }
