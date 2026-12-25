@@ -12,7 +12,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     store: { findUnique: vi.fn(), findMany: vi.fn() },
     forecastDailyRevenue: { findMany: vi.fn() },
-    mlTrainingRun: { findFirst: vi.fn() },
+    mlTrainingRun: { findMany: vi.fn() },
   },
 }))
 
@@ -26,7 +26,7 @@ const sessionWith = (overrides: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(prisma.mlTrainingRun.findFirst).mockResolvedValue(null as never)
+  vi.mocked(prisma.mlTrainingRun.findMany).mockResolvedValue([] as never)
 })
 
 describe("getRevenueForecast", () => {
@@ -113,21 +113,31 @@ describe("getRevenueForecast", () => {
     expect(result.data.generatedAt?.toISOString()).toBe(newGen.toISOString())
   })
 
-  it("attaches recentMape from the most recent SUCCEEDED MlTrainingRun for REVENUE", async () => {
+  it.each([
+    ["s1", 0.07],
+    ["s2", 0.13],
+    [undefined, 0.1], // both stores: their average
+  ])("says how far off this store's own forecast ran (%s)", async (storeId, expected) => {
     vi.mocked(getServerSession).mockResolvedValue(sessionWith() as never)
     vi.mocked(prisma.store.findMany).mockResolvedValue([
       { id: "s1", name: "Store 1", accountId: "acct-A", isActive: true },
+      { id: "s2", name: "Store 2", accountId: "acct-A", isActive: true },
     ] as never)
     vi.mocked(prisma.forecastDailyRevenue.findMany).mockResolvedValue([] as never)
-    vi.mocked(prisma.mlTrainingRun.findFirst).mockResolvedValue({ mape: 0.083 } as never)
+    vi.mocked(prisma.mlTrainingRun.findMany).mockResolvedValue([
+      { scope: "s2", mape: 0.13 },
+      { scope: "s1", mape: 0.07 },
+      { scope: "s1", mape: 0.4 }, // an older run
+    ] as never)
 
-    const result = await getRevenueForecast({ storeId: "s1" })
+    const result = await getRevenueForecast({ storeId })
     if (!result || !result.ok) throw new Error("expected ok result")
-    expect(result.data.recentMape).toBe(0.083)
-    expect(prisma.mlTrainingRun.findFirst).toHaveBeenCalledWith({
-      where: { target: "REVENUE", status: "SUCCEEDED", mape: { not: null } },
-      orderBy: { startedAt: "desc" },
-      select: { mape: true },
+    expect(result.data.recentMape).toBeCloseTo(expected)
+    // Only this account's stores: a run belongs to whoever owns its store.
+    expect(vi.mocked(prisma.mlTrainingRun.findMany).mock.calls[0][0]?.where).toMatchObject({
+      target: "REVENUE",
+      status: "SUCCEEDED",
+      scope: { in: ["s1", "s2"] },
     })
   })
 
