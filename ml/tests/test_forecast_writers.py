@@ -24,8 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ml import run_nightly
-from ml.models.hourly_orders import ForecastRow as HourlyForecastRow
-from ml.models.menu_item import ForecastRow as MenuItemForecastRow
+from ml.models.recent_pattern import HourForecastRow, ItemForecastRow
 from ml.models.revenue import ForecastRow as RevenueForecastRow
 
 
@@ -107,11 +106,11 @@ def test_revenue_writer_accepts_row_without_attribution():
 
 
 def test_menu_item_writer_survives_real_forecast_row():
-    """The exact production failure: ml.models.menu_item.ForecastRow has no
+    """The exact production failure: the item row has no
     `attribution` field, so reading one raised AttributeError for all 30 items."""
     conn_cm, cur = _mk_conn()
     rows = [
-        MenuItemForecastRow(
+        ItemForecastRow(
             forecast_date=dt.date(2026, 8, 22),
             predicted_qty=42.0,
             p10=30.0,
@@ -136,7 +135,7 @@ def test_hourly_orders_writer_survives_real_forecast_row():
     """Same defect on the BUSY_HOURS path, which failed as a whole target."""
     conn_cm, cur = _mk_conn()
     rows = [
-        HourlyForecastRow(
+        HourForecastRow(
             forecast_date=dt.date(2026, 8, 22),
             hour_bucket=18,
             predicted_orders=31.0,

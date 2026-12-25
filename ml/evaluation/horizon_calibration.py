@@ -377,6 +377,9 @@ def load_horizon_widths(
         WHERE "storeId" = %s
           AND "hourBucket" = 0
           AND "actualRevenue" IS NOT NULL
+          -- These widths are for the XGBoost model; the recent pattern
+          -- measures its own.
+          AND "modelVersion" LIKE 'xgboost-%%'
           AND "generatedAt" >= (CURRENT_DATE - %s::int)
           AND "generatedAt" >= %s::date
           AND COALESCE("horizonDay",

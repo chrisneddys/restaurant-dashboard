@@ -271,28 +271,6 @@ def load_daily_external_signals(
     return fill_event_daily_defaults(fill_weather_daily_defaults(out)).sort_values("date").reset_index(drop=True)
 
 
-def load_hourly_external_signals(
-    store_id: str,
-    start_date: dt.date | None = None,
-    end_date: dt.date | None = None,
-) -> pd.DataFrame:
-    weather = _load_hourly_weather(store_id, start_date, end_date)
-    events = _load_daily_events(store_id, start_date, end_date)
-    if weather.empty and events.empty:
-        return pd.DataFrame(columns=["date", "hour", *WEATHER_HOURLY_COLUMNS, *EVENT_DAILY_COLUMNS])
-    if weather.empty:
-        dates = events["date"].drop_duplicates()
-        grid = pd.MultiIndex.from_product([dates, range(24)], names=["date", "hour"]).to_frame(index=False)
-        out = grid.merge(events, on="date", how="left")
-        out = fill_weather_hourly_defaults(out)
-    else:
-        out = weather
-        if not events.empty:
-            out = out.merge(events, on="date", how="left")
-        out = fill_event_daily_defaults(out)
-    return fill_event_daily_defaults(fill_weather_hourly_defaults(out)).sort_values(["date", "hour"]).reset_index(drop=True)
-
-
 #: Which marker column proves each family arrived, and which feature columns
 #: that family owns. Used to gate and to strip families that never landed.
 SIGNAL_FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -412,10 +390,6 @@ def fill_event_daily_defaults(df: pd.DataFrame) -> pd.DataFrame:
 
 def daily_signal_feature_columns() -> list[str]:
     return [*WEATHER_DAILY_COLUMNS, *EVENT_DAILY_COLUMNS]
-
-
-def hourly_signal_feature_columns() -> list[str]:
-    return [*WEATHER_HOURLY_COLUMNS, *EVENT_DAILY_COLUMNS]
 
 
 def _load_hourly_weather(store_id: str, start_date: dt.date | None, end_date: dt.date | None) -> pd.DataFrame:

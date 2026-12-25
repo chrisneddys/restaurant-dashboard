@@ -70,6 +70,7 @@ def _store_row(
         is_trainable,
         stage,
         is_thin,
+        False,
     )
 
 
@@ -89,7 +90,7 @@ def test_gate1_passes_target_date_into_window_end_and_train_cutoff():
     sql, params = conn.cursor_obj.calls[0]
     # Params order: the trainable CTE's window, then the thin CTE's (the same
     # one), then windowEnd.
-    train_cutoff, td, thin_cutoff, thin_td, window_end = params
+    train_cutoff, td, thin_cutoff, thin_td, first_after, closed_on, window_end = params
     assert train_cutoff == target - timedelta(days=ogc._WINDOW_DAYS)
     assert td == target
     assert (thin_cutoff, thin_td) == (train_cutoff, td)

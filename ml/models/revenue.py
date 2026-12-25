@@ -273,7 +273,7 @@ def train(
         # `mape` above is untouched: it scores the pre-refit model on a holdout
         # it never saw, and `_select_result` needs that to choose baseline vs
         # enriched honestly.
-        deploy_df = feats.dropna(subset=cols)
+        deploy_df = feats.dropna(subset=[*cols, "revenue"])
         base.fit(deploy_df[cols], deploy_df["revenue"])
 
     return TrainResult(
