@@ -29,11 +29,12 @@ type Who = { pass: string; firstName: string }
 type OtherStore = { code: string; name: string }
 type SignIn = { pass?: string; firstName?: string; view?: CrewCountView; otherStores?: OtherStore[] }
 
-async function post<R>(code: string, path: string, body: unknown): Promise<{ status: number; again: boolean; body: R & { error?: string } }> {
+async function post<R>(code: string, path: string, body: unknown, keepalive = false): Promise<{ status: number; again: boolean; body: R & { error?: string } }> {
   const res = await fetch(`/api/checks/${encodeURIComponent(code)}/count/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    keepalive,
   })
   return { status: res.status, again: res.status === 429 || res.status >= 500, body: await res.json().catch(() => ({})) }
 }
@@ -95,7 +96,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         return { ok: true, countId: r.body.countId }
       },
       finish: async (countId) => {
-        const r = await post<{ closed?: boolean; weekDone?: boolean }>(code, "finish", { pass, countId })
+        const r = await post<{ closed?: boolean; weekDone?: boolean }>(code, "finish", { pass, countId }, true)
         if (r.status === 401) return { ok: false, error: "", signedOut: true }
         if (r.status !== 200) {
           return {
@@ -210,6 +211,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         firstName={who.firstName}
         initial={opened}
         api={api}
+        sendsAlone
         onLang={pickLang}
         onSignedOut={() => {
           pin.current = ""

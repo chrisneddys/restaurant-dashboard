@@ -33,10 +33,11 @@ export async function openWeek(input: { week: string }): Promise<Loaded<WeekStor
   return run("a week", async (accountId) => (isWeekStartDay(input.week) ? loadWeekStores(accountId, input.week) : null))
 }
 
-/** A store's inventory as it stands right now. */
-export async function openLive(input: { storeId: string }): Promise<Loaded<LiveView>> {
+/** A store's inventory for one week as it stands right now. */
+export async function openLive(input: { storeId: string; week: string }): Promise<Loaded<LiveView>> {
   return run("an open inventory", async (accountId) => {
+    if (!isWeekStartDay(input.week)) return null
     await requireOwnerStore(input.storeId)
-    return loadLive(accountId, input.storeId)
+    return loadLive(accountId, input.storeId, input.week)
   })
 }

@@ -3,7 +3,7 @@
 import { Section, useCounterTransition } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { WalkSections } from "@/lib/counter/adapters/count"
-import { CountHead } from "@/app/dashboard/(counter)/count/count-ui"
+import { InvHead } from "@/app/dashboard/(counter)/count/kit/inv-head"
 import { OwnerCount } from "@/app/dashboard/(counter)/count/owner-count"
 
 /** The weekly count on a phone, at /m/count/walk: the same walk as the desk, under the same Inventory tabs. */
@@ -11,7 +11,7 @@ export function PhoneCountClient({ sections }: { sections: SectionSources<WalkSe
   const { pending } = useCounterTransition()
   return (
     <>
-      <CountHead title="Inventory" />
+      <InvHead />
       <Section keep bare title="Inventory" data={sections.walk} pending={pending}>
         {(d) =>
           d ? <OwnerCount key={d.store.id} data={d} base="/m/count" /> : null

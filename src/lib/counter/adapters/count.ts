@@ -16,7 +16,7 @@ import {
 } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
 import { shelfWords, shownUnit, recipeUnitWords } from "@/lib/counter/shown-unit"
-import type { DisplayUnit } from "@/lib/counter/inventory-plain"
+import { storeAccent, type DisplayUnit } from "@/lib/counter/inventory-plain"
 import { clock, shortDay, weekdayDay } from "@/lib/counter/when"
 import { shortStoreName } from "@/lib/checks/names"
 import { normalizeVendorName } from "@/lib/vendor-normalize"
@@ -133,6 +133,7 @@ export type WalkItem = {
 export type StoreCard = {
   id: string
   name: string
+  accent: string
   /** Items saved on this store's open count, or null when none is open. */
   inProgress: number | null
   lastFinished: string | null
@@ -219,9 +220,9 @@ export function getCountWalkSectionPromises(opts: { accountId: string; storeId?:
         return {
           stores,
           picked: stores.some((s) => s.id === opts.storeId) || stores.length === 1,
-          storeCards: stores.map((s) => {
+          storeCards: stores.map((s, i) => {
             const at = lastAllBy.get(s.id)
-            return { id: s.id, name: s.name, inProgress: openBy.get(s.id) ?? null, lastFinished: at ? dayLabel(at) : null }
+            return { id: s.id, name: s.name, accent: storeAccent(i), inProgress: openBy.get(s.id) ?? null, lastFinished: at ? dayLabel(at) : null }
           }),
           store,
           count: open ? { id: open.id, started: open.startedAt.toISOString() } : null,

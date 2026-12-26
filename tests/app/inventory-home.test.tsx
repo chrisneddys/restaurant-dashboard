@@ -306,6 +306,8 @@ describe("a week with nothing to add up", () => {
     weeks.openLive.mockResolvedValue({ ok: true, data: px.live("in") })
     draw("week=2026-12-14&store=s_gl")
     await waitFor(() => expect(nav.refresh).toHaveBeenCalled())
+    // Asked for the week on screen, so last week's being in never reads as this week's.
+    expect(weeks.openLive).toHaveBeenCalledWith({ storeId: "s_gl", week: "2026-12-14" })
   })
 
   it("not started: until when it can be sent, and no crew link for a store whose crew have no page", async () => {

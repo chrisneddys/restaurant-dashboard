@@ -7,7 +7,7 @@ import type { CountText } from "@/components/count-flow/text"
 import { Hold, MOST, Moved, useKeys } from "./keypad"
 import { useLeave, type Leave, type LeaveRef } from "./leave"
 import { buzz, growFrom, shake } from "./motion"
-import { flavorOf, isDone, type Done, type Stop } from "./stops"
+import { flavorOf, type Done, type Stop } from "./stops"
 import { ItemPic } from "./unit-art"
 import type { CrewText } from "./words"
 
@@ -34,7 +34,11 @@ export function SyrupScreen({ t, x, stop, done, leaveRef, photoFrom, onSave, onL
   onSave: (values: Done, then?: Leave) => void
   onLeave: (to: Leave) => void
 }) {
-  const [start] = useState(() => stop.items.map((i) => done[i.id]?.[0] ?? 0))
+  // The rows as they opened: the list can be read again under a number being typed.
+  const [items] = useState(stop.items)
+  const [start] = useState(() => items.map((i) => done[i.id]?.[0] ?? 0))
+  /** Rows somebody pressed something on. A 0 on any other row is only how it opened. */
+  const [touched, setTouched] = useState<readonly number[]>([])
   const [typed, setTyped] = useState(start)
   const [error, setError] = useState("")
   const zero = useConfirm()
@@ -48,27 +52,26 @@ export function SyrupScreen({ t, x, stop, done, leaveRef, photoFrom, onSave, onL
     setError("")
     zero.off()
     buzz(6)
+    setTouched((was) => (was.includes(k) ? was : [...was, k]))
     setTyped((w) => w.map((n, i) => (i === k ? Math.min(MOST, Math.max(0, change(n))) : n)))
   }
   const save = (then?: Leave) => {
-    // Nothing on the rack is possible, and an untouched screen is not it: that takes a second tap.
-    if (!typed.some(Boolean) && !isDone(stop, done) && !zero.ok()) {
-      setError(x.syrupNone)
+    const untouched = items.filter((i, k) => !done[i.id] && !touched.includes(k))
+    // None left is possible, and a row nobody touched is not it: that takes a second tap, on their names.
+    // On the way out nobody is asked: those rows stay not done.
+    if (!then && untouched.length && !zero.ok()) {
+      setError(untouched.length === items.length ? x.syrupNone : x.syrupLeft(untouched.map((i) => flavorOf(i, t))))
       return shake(rows.current)
     }
     onSave(
-      Object.fromEntries(
-        stop.items
-          .map((i, k) => [i.id, i.boxes.map((_, b) => (b ? (done[i.id]?.[b] ?? 0) : typed[k]))] as const)
-          .filter(([id], k) => !done[id] || typed[k] !== start[k]),
-      ),
+      Object.fromEntries(items.flatMap((i, k) => ((done[i.id] ? typed[k] !== start[k] : !then || touched.includes(k)) ? [[i.id, [typed[k]]]] : []))),
       then,
     )
   }
   const { asking, sheet } = useLeave({
     t, leaveRef, onLeave,
     dirty: typed.some((n, i) => n !== start[i]),
-    typed: stop.items.flatMap((i, k) => (typed[k] !== start[k] ? [`${flavorOf(i, t)} ${sayNumber(typed[k])}`] : [])).join(", "),
+    typed: items.flatMap((i, k) => (typed[k] !== start[k] ? [`${flavorOf(i, t)} ${sayNumber(typed[k])}`] : [])).join(", "),
     onSave: save,
   })
   useKeys(!asking, (key) => key === "ok" && save())
@@ -78,14 +81,14 @@ export function SyrupScreen({ t, x, stop, done, leaveRef, photoFrom, onSave, onL
       <div className="cki-itw">
         <div className="cki-it">
           <div className="cki-hero">
-            <ItemPic item={stop.items.find((i) => i.photo) ?? stop.items[0]} big picRef={pic} />
+            <ItemPic item={items.find((i) => i.photo) ?? items[0]} big picRef={pic} />
             <div>
               <h1 ref={heading} tabIndex={-1} className="cki-disp">{x.syrups}</h1>
               <p>{x.syrupHelp}</p>
             </div>
           </div>
           <div className="cki-steps sy" ref={rows} onMouseDown={(e) => e.preventDefault()}>
-            {stop.items.map((i, k) => {
+            {items.map((i, k) => {
               const name = flavorOf(i, t)
               return (
                 <div key={i.id} className="cki-st" role="group" aria-label={name}>

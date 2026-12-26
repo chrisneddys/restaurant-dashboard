@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client"
 import { bustTags } from "@/lib/cache/cached"
+import { getRedis, redisWithin } from "@/lib/cache/redis"
 import { alertsCacheTag } from "@/lib/alerts/cache-tag"
 import { layersFor } from "@/lib/counter/count-layers"
 import { plainName } from "@/lib/counter/plain-names"
@@ -20,11 +21,26 @@ function numbersOf(breakdown: unknown, itemId: string): number[] | null {
   return Array.isArray(v) && v.every((n) => typeof n === "number") ? v : null
 }
 
+/** Longer than an inventory can stay open. */
+const FAR_ONCE_S = 10 * 86_400
+
+/** Takes an item's one answer on an inventory. False when it was given before, and with no Redis to know. */
+async function firstAsk(countId: string, itemId: string): Promise<boolean> {
+  try {
+    const redis = getRedis()
+    return redis ? (await redisWithin(redis.set(`count-far:${countId}:${itemId}`, 1, { nx: true, ex: FAR_ONCE_S }))) === "OK" : false
+  } catch {
+    return false
+  }
+}
+
 /**
  * Whether what is saved for an item on the open count is far from last time.
  * The answer is one word, "less" or "more": the count stays blind. It is read
  * from the saved number and never from one sent in, so finding out takes a
- * save. Three reads, side by side.
+ * save, and it is answered once per inventory and item, "not far" included:
+ * saving again and again to see where the word changes would find the number.
+ * Three reads, side by side.
  */
 export async function farOnCount(store: CrewStore, countId: string, itemId: string, now = new Date()): Promise<Far | null> {
   const ours = { storeId: store.id, store: { accountId: store.accountId } }
@@ -40,7 +56,8 @@ export async function farOnCount(store: CrewStore, countId: string, itemId: stri
   ])
   const unit = item?.canonicalIngredient.recipeUnit
   const saved = numbersOf(line?.breakdown, itemId)
-  return item && unit && saved ? farFromLast(layersFor(item.layers, unit), saved, numbersOf(last?.breakdown, itemId)) : null
+  if (!item || !unit || !saved || !(await firstAsk(countId, itemId))) return null
+  return farFromLast(layersFor(item.layers, unit), saved, numbersOf(last?.breakdown, itemId))
 }
 
 /**

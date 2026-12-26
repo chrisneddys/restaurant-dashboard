@@ -10,7 +10,7 @@ import type { CrewText } from "./words"
 export const MOST = 9999
 const PARTS = [0, 0.5, 0.25, 0.75]
 
-/** The number being typed, and how the next key lands on it: `fresh` replaces it, `point` is what was typed after a "." on a computer. */
+/** The number being typed, and how the next key lands on it: `fresh` replaces it, `point` is what was typed after a ".". */
 export type Entry = { n: number; fresh: boolean; point: string | null }
 
 /** One key on a number. "half" goes round ½, ¼, ¾ and off. Pure. */
@@ -41,13 +41,17 @@ export function pressKey({ n, fresh, point }: Entry, key: string): Entry {
  * The number pad, always there under the item, so nothing slides over the
  * boxes and the last key is always in the same place: the next box, then Save.
  */
-export function Keypad({ t, x, ok, ask, none, onKey, onOk, onNone, onSkip }: {
+export function Keypad({ t, x, ok, ask, half, halves, none, onKey, onOk, onNone, onSkip }: {
   t: CountText
   x: CrewText
   /** What the tall key says: "Next: bags", "Save". */
   ok: string
   /** The tall key is asking to be pressed again. */
   ask?: string
+  /** The box being typed in may be said in ¼, ½ and ¾ (Items & sizes, "Let them say"). */
+  half: boolean
+  /** Some box of this item may: "." then sits beside 0 for every box, so no key moves from box to box. */
+  halves: boolean
   /** None left: whether it is asking to be tapped again. Left out where it is not offered, with Skip. */
   none?: "off" | "wait" | "ready"
   onKey: (key: string) => void
@@ -56,6 +60,9 @@ export function Keypad({ t, x, ok, ask, none, onKey, onOk, onNone, onSkip }: {
   onSkip: () => void
 }) {
   const digit = (k: string) => <button key={k} type="button" onClick={() => onKey(k)}>{k}</button>
+  const point = <button type="button" className="t p" aria-label={x.point} onClick={() => onKey(".")}>.</button>
+  const noneKey = none && <button type="button" className="t s" data-arm={none === "off" ? undefined : none} onClick={onNone}>{none === "off" ? t.noneBtn : t.noneAgain}</button>
+  const skipKey = none && <button type="button" className="t s" onClick={onSkip}>{t.skip}</button>
   return (
     // The mouse never takes the focus here, so Enter stays "next" after a click on a key.
     <div className="cki-dock" onMouseDown={(e) => e.preventDefault()}>
@@ -63,12 +70,19 @@ export function Keypad({ t, x, ok, ask, none, onKey, onOk, onNone, onSkip }: {
         {["1", "2", "3"].map(digit)}
         <button type="button" className="t" aria-label={t.del} onClick={() => onKey("del")}><Ico name="del" /></button>
         {["4", "5", "6"].map(digit)}
-        <button type="button" className="t" aria-label={x.part} onClick={() => onKey("half")}>½ ¼ ¾</button>
+        {half ? <button type="button" className="t" aria-label={x.part} onClick={() => onKey("half")}>½ ¼ ¾</button> : halves ? <span /> : point}
         {["7", "8", "9"].map(digit)}
         <button type="button" className="ok" data-arm={ask} onClick={onOk}><span key={ok}>{ok}</span></button>
-        {none ? <button type="button" className="t s" data-arm={none === "off" ? undefined : none} onClick={onNone}>{none === "off" ? t.noneBtn : t.noneAgain}</button> : <span />}
-        {digit("0")}
-        {none ? <button type="button" className="t s" onClick={onSkip}>{t.skip}</button> : <span />}
+        {halves && none ? (
+          // Four in the room of three. Asking "Tap again" takes the "." 's room, and 0 and Skip stay where they are.
+          <div className="four">{noneKey}{none === "off" && point}{digit("0")}{skipKey}</div>
+        ) : (
+          <>
+            {noneKey ?? (halves ? point : <span />)}
+            {digit("0")}
+            {skipKey ?? <span />}
+          </>
+        )}
       </div>
     </div>
   )

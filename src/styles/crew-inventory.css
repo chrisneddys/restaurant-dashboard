@@ -225,6 +225,10 @@
 .cki .cki-kp button { height: 58px; border-radius: 18px; background: var(--sunk); font-size: 26px; font-weight: 600 }
 .cki .cki-kp .t { background: none; border: 1px solid var(--line); font-size: 17px }
 .cki .cki-kp .s { font-size: 15px; line-height: 1.15; padding: 0 4px }
+.cki .cki-kp .p { font-size: 30px }
+.cki-kp .four { grid-column: 1 / 4; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px }
+.cki .cki-kp .four .s { font-size: 14px; padding: 0 2px }
+.cki .cki-kp .four .s[data-arm] { grid-column: span 2; font-size: 13px }
 .cki-kp .t svg { width: 26px; margin: auto }
 .cki .cki-kp .ok { grid-row: 3 / 5; grid-column: 4; height: auto; background: var(--yel); color: var(--onyel); font-size: 17px; font-weight: 700; line-height: 1.2; padding: 0 6px; overflow-wrap: anywhere; hyphens: auto }
 .cki .cki-kp .ok span { display: block; animation: cki-soft var(--ct-dur-quick) var(--ct-ease) }

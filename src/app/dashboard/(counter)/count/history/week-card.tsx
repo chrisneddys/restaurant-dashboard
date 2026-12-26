@@ -42,7 +42,7 @@ export function InventoryCard({ board, week, store, part, onPart, onBack, onMove
   if (!cell || cell.kind === "none" || cell.kind === "open") {
     return (
       <CardView {...head} title={store.name} sub={`Week ending ${week.endLong}`}>
-        {cell?.kind === "open" ? <LiveInventory store={store} /> : <NotCounted store={store} week={week} />}
+        {cell?.kind === "open" ? <LiveInventory store={store} week={week.key} /> : <NotCounted store={store} week={week} />}
       </CardView>
     )
   }

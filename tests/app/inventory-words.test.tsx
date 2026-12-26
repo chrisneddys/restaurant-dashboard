@@ -505,7 +505,7 @@ describe("every string in the section's source", () => {
       "const b = `${n} not counted`",
       'const href = "/dashboard/count/items"',
       'retryAction: "count.shelf",',
-      'import x from "./count-ui"',
+      'import x from "./store-pick"',
       "<Status>Old count</Status>",
       "  Counted within 5% of the numbers.</p>",
       "if (counted > 1 && counted < 9) {}",

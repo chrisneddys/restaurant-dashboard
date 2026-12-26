@@ -8,7 +8,7 @@ import type { CrewText } from "./words"
 
 /** What the inventory does behind its screens: sending, pictures, and going by itself. */
 
-/** Everything done and nobody touching it: it goes by itself. Every store once stopped with only Send left to tap (2026-12-06). */
+/** Everything done and nobody touching it for this long: it goes by itself. Every store once stopped with only Send left to tap (2026-12-06). */
 const SEND_ALONE_MS = 60_000
 
 const pictures = new Map<string, HTMLImageElement>()
@@ -78,23 +78,43 @@ export function usePictures(items: CrewCountItem[], next: CrewCountItem[] | unde
   }, [items])
 }
 
-/** Every item done: what is left is one tap, and a phone put down there must not lose the week. */
+/**
+ * Every item done and the last look open: what is left is one tap, and a
+ * phone put down there must not lose the week. Nobody touching it for a
+ * minute, looking at it or not, sends it, once the server has been read again
+ * (`CountSync.sendAlone`). Closing the page sends it then: nothing on the
+ * server would later. Only looking away sends nothing.
+ */
 export function useSendAlone(sync: CountSync, ready: boolean) {
   useEffect(() => {
     if (!ready) return
-    let id = 0
-    const again = () => {
-      window.clearTimeout(id)
-      id = window.setTimeout(() => sync.finish(), SEND_ALONE_MS)
+    let timer = 0
+    let touch = 0
+    const arm = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const at = touch
+        sync.sendAlone(() => at === touch, SEND_ALONE_MS)
+        // Not sent this time (no signal, someone still changing it): asked again in a minute.
+        arm()
+      }, SEND_ALONE_MS)
     }
-    const away = () => document.visibilityState === "hidden" && sync.finish()
-    again()
-    window.addEventListener("pointerdown", again)
-    document.addEventListener("visibilitychange", away)
+    const again = () => {
+      touch += 1
+      arm()
+    }
+    const bye = () => sync.sendLeaving()
+    arm()
+    const touches = ["pointerdown", "keydown", "wheel"] as const
+    for (const e of touches) window.addEventListener(e, again, { passive: true })
+    document.addEventListener("visibilitychange", again)
+    window.addEventListener("pagehide", bye)
     return () => {
-      window.clearTimeout(id)
-      window.removeEventListener("pointerdown", again)
-      document.removeEventListener("visibilitychange", away)
+      touch = -1
+      window.clearTimeout(timer)
+      for (const e of touches) window.removeEventListener(e, again)
+      document.removeEventListener("visibilitychange", again)
+      window.removeEventListener("pagehide", bye)
     }
   }, [ready, sync])
 }

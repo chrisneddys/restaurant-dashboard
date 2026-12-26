@@ -42,7 +42,7 @@ export function NamesMore({ item, placeIds, onGone }: { item: SetupItem; placeId
   const part = (i: number) => {
     const was = item.layers.map((l) => Boolean(l.quarters))
     const next = was.map((q, j) => (j === i ? !q : q))
-    run(() => setCountItemDetails({ id: item.id, quarters: next }), next[i] ? "They can enter ¼, ½ or ¾ of one" : "They enter whole ones only", {
+    run(() => setCountItemDetails({ id: item.id, quarters: next }), next[i] ? "They can enter ¼, ½ or ¾ of one" : "No ¼ ½ ¾ key for that one now", {
       patch: { layers: item.layers.map((l, j) => ({ ...l, quarters: next[j] })) },
       undo: () => setCountItemDetails({ id: item.id, quarters: was }),
     })

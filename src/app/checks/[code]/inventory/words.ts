@@ -8,6 +8,8 @@ import type { CountText, Lang } from "@/components/count-flow/text"
  */
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`)
 const articulos = (n: number) => (n === 1 ? "1 artículo" : `${n} artículos`)
+/** "Coke", "Coke and Sprite", "Coke, Sprite and Fanta". */
+const listed = (names: string[], and: string) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ${and} ${names[names.length - 1]}` : (names[0] ?? ""))
 
 export const CREW_TEXT = {
   en: {
@@ -20,8 +22,10 @@ export const CREW_TEXT = {
     flavors: (n: number) => `${n} flavors`,
     syrupHelp: "Count the boxes, even open ones",
     syrupNone: "Enter the boxes, or press Save again if there are none.",
+    syrupLeft: (names: string[]) => `${listed(names, "and")}: none left? Press Save again.`,
     half: "Half a box",
     part: "Part of one",
+    point: "Point",
     addIt: "Add it",
     farLess: "A lot less than last time.",
     farMore: "A lot more than last time.",
@@ -94,8 +98,10 @@ export const CREW_TEXT = {
     flavors: (n: number) => `${n} sabores`,
     syrupHelp: "Cuenta las cajas, también las abiertas",
     syrupNone: "Anota las cajas, o toca Guardar otra vez si no hay.",
+    syrupLeft: (names: string[]) => `${listed(names, "y")}: ¿no queda? Toca Guardar otra vez.`,
     half: "Media caja",
     part: "Una parte",
+    point: "Punto",
     addIt: "Sumar",
     farLess: "Mucho menos que la última vez.",
     farMore: "Mucho más que la última vez.",

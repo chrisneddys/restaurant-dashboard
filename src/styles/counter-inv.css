@@ -148,4 +148,7 @@ button.inv-i { cursor: pointer }
   .inv-b:not([data-go]):not([aria-pressed="true"]):hover { background: var(--ct-sunk) }
   button.inv-i:hover .inv-x > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px }
 }
+/* Which store, before counting. */
+.inv-pick { display: grid; max-width: 620px }
+.inv-pick .inv-r { text-decoration: none; color: inherit }
 @media (prefers-reduced-motion: reduce) { .inv-in, .inv-say, .inv-sp i, .inv-col i { animation: none } }

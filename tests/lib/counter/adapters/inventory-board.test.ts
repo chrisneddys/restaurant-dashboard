@@ -48,7 +48,7 @@ vi.mock("@/lib/counter/adapters/inventory-home", () => ({
 
 import { loadInventoryBoard } from "@/lib/counter/adapters/inventory-board"
 import { loadStoreHistory } from "@/lib/counter/adapters/inventory-plain"
-import { loadThisWeek, loadWeekStores } from "@/lib/counter/adapters/this-week"
+import { loadLive, loadThisWeek, loadWeekStores } from "@/lib/counter/adapters/this-week"
 
 const DAY = 86_400_000
 /** A Thursday noon in Los Angeles: last week can no longer be sent in. */
@@ -167,5 +167,25 @@ describe("this week", () => {
       const c = later.weeks.find((w) => w.key === "2026-11-30")!.cells[id]
       expect(c.kind === "done" && c.tally).toEqual(later.rows[id].tally)
     }
+  })
+})
+
+describe("loadLive: one store, one week", () => {
+  /** Monday noon in Los Angeles: last week can still be sent in. */
+  const MONDAY = new Date("2026-12-14T20:00:00Z")
+  const last = "2026-12-07"
+  const now = "2026-12-14"
+
+  it("last week is in and this week is not started: each week says its own", async () => {
+    db.finished = [count("h0", "s1", sunday(0))]
+    expect((await loadLive("acc", "s1", now, MONDAY))?.state).toBe("none")
+    expect((await loadLive("acc", "s1", last, MONDAY))?.state).toBe("in")
+  })
+
+  it("an inventory being entered shows under the week it is for, and not under the other", async () => {
+    db.finished = [count("h0", "s1", sunday(0))]
+    db.open = [open({ countedAt: MONDAY, startedAt: MONDAY })]
+    expect((await loadLive("acc", "s1", now, MONDAY))?.state).toBe("open")
+    expect((await loadLive("acc", "s1", last, MONDAY))?.state).toBe("in")
   })
 })

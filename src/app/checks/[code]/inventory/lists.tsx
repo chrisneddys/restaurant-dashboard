@@ -145,11 +145,13 @@ export function FindScreen({ stops, onBack, ...l }: ListProps & { stops: Stop[];
 const SHORT = 5
 
 /** The last look: what is missing, then what is done, and Send always in reach. Sending with items missing takes a second tap. */
-export function ReviewScreen({ stops, notes, lang, onBack, onSend, ...l }: ListProps & {
+export function ReviewScreen({ stops, notes, lang, sendsAlone, onBack, onSend, ...l }: ListProps & {
   stops: Stop[]
   notes: ReactNode
   /** The language switch, where there is one. */
   lang: ReactNode
+  /** Left here with everything done, it goes by itself: said under the list. */
+  sendsAlone: boolean
   onBack: () => void
   onSend: () => void
 }) {
@@ -184,7 +186,7 @@ export function ReviewScreen({ stops, notes, lang, onBack, onSend, ...l }: ListP
             {shown.length < full.length && <button type="button" className="cki-big q" onClick={() => setAll(true)}>{x.showAll(count(full))}</button>}
           </>
         )}
-        <p className="cki-note">{t.lockNote}{!left.length && !s.finishing && !Object.keys(s.kept).length ? ` ${x.sendsAlone}` : ""}</p>
+        <p className="cki-note">{t.lockNote}{sendsAlone && !left.length && !s.finishing && !Object.keys(s.kept).length ? ` ${x.sendsAlone}` : ""}</p>
       </Scroll>
       <div className="cki-ft">
         {s.finishing ? (

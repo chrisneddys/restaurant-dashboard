@@ -53,7 +53,7 @@ export function StoreCard(p: CardProps) {
 
   if (cell.kind === "none") return <CardView {...head} at={at} sub={ending}><NotCounted store={store} week={week} /></CardView>
   if (cell.kind === "open") {
-    return <CardView {...head} at={at} sub={ending} end={cell.countId ? `${cell.done} of ${cell.total}` : undefined}><LiveInventory store={store} /></CardView>
+    return <CardView {...head} at={at} sub={ending} end={cell.countId ? `${cell.done} of ${cell.total}` : undefined}><LiveInventory store={store} week={week.key} /></CardView>
   }
 
   const tab = view.tab === "counted" || view.tab === "moves" ? view.tab : "up"

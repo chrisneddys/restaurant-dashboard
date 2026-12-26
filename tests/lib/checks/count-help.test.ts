@@ -6,6 +6,8 @@ const db = vi.hoisted(() => ({
   alert: { findFirst: vi.fn(), updateMany: vi.fn(), createMany: vi.fn() },
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
+const redis = vi.hoisted(() => ({ client: null as null | { set: ReturnType<typeof vi.fn> } }))
+vi.mock("@/lib/cache/redis", () => ({ getRedis: () => redis.client, redisWithin: (p: unknown) => p }))
 vi.mock("@/lib/cache/cached", () => ({ bustTags: vi.fn() }))
 
 import { farFromLast } from "@/lib/checks/count-far"
@@ -19,7 +21,11 @@ const layers = [
   { label: "Bags", qty: 4, of: "lb", per: 4, quarters: false },
 ]
 const store = { id: "s1", name: "Glendale", accountId: "acc1" } as CrewStore
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  const kept = new Set<string>()
+  redis.client = { set: vi.fn(async (key: string) => (kept.has(key) ? null : (kept.add(key), "OK"))) }
+})
 
 describe("far from last time", () => {
   it("speaks up for a slip, and not for an ordinary week", () => {
@@ -32,6 +38,23 @@ describe("far from last time", () => {
     expect(farFromLast(layers, [0, 0], [8, 0])).toBeNull()
     expect(farFromLast(layers, [9, 0], null)).toBeNull()
     expect(farFromLast(layers, [9, 0], [1])).toBeNull()
+  })
+  const far = (now: number[]) => {
+    db.countItem.findFirst.mockResolvedValue({ layers: [{ label: "Cases", qty: 24, of: "lb" }], canonicalIngredient: { recipeUnit: "lb" } })
+    db.stockCountLine.findFirst.mockResolvedValueOnce({ breakdown: { i1: now } }).mockResolvedValueOnce({ breakdown: { i1: [2] } })
+    return farOnCount(store, "c1", "i1")
+  }
+  it("answers once per inventory and item, so saving again finds nothing out", async () => {
+    // "Not far" is an answer too.
+    expect(await far([3])).toBeNull()
+    expect(await far([20])).toBeNull()
+    expect(redis.client!.set).toHaveBeenCalledWith("count-far:c1:i1", 1, { nx: true, ex: 864_000 })
+  })
+  it("says nothing with no Redis to remember it, or one that fails", async () => {
+    redis.client = null
+    expect(await far([20])).toBeNull()
+    redis.client = { set: vi.fn().mockRejectedValue(new Error("down")) }
+    expect(await far([20])).toBeNull()
   })
   it("answers crew with one word, read from what they saved, inside their own account", async () => {
     db.countItem.findFirst.mockResolvedValue({ layers: [{ label: "Cases", qty: 24, of: "lb" }], canonicalIngredient: { recipeUnit: "lb" } })

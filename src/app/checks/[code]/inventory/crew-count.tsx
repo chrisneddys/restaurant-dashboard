@@ -12,7 +12,7 @@ import { FindScreen, PlaceRows, PlaceTabs, ReviewScreen, Rows, Scroll, farWords,
 import { DoneScreen, HomeScreen, PlaceDoneScreen } from "./moments"
 import { buzz, slideAway } from "./motion"
 import { Back, Banner, Ico, LangSwitch, Ring } from "./parts"
-import { isDone, nextStop, placeWord, placesOf, stopLine, stopName, stopsOf, type PlaceState, type Stop } from "./stops"
+import { SYRUPS, isDone, nextStop, placeWord, placesOf, stopLine, stopName, stopsOf, type PlaceState, type Stop } from "./stops"
 import { SyrupScreen } from "./syrup-screen"
 import { useCount, usePictures, useSendAlone } from "./use-count"
 import { CREW_TEXT, clock, dayAfter, type CrewText } from "./words"
@@ -34,6 +34,8 @@ type Screen =
   | { k: "review" }
   | { k: "pick" }
 
+const onSyrups = (s: Screen) => s.k === "item" && s.id === SYRUPS
+
 /** A second tap meant for the screen before is dropped, on the keys that save only: digits, − and + answer at once. */
 const SETTLE_MS = 350
 
@@ -54,6 +56,8 @@ type CrewCountProps = {
   onSignedOut: () => void
   /** "Change store", for someone who enters several. `busy` while this store still has items to send. */
   storeButton?: (busy: boolean) => ReactNode
+  /** A finished inventory left on its last look goes by itself. The crew's; the owner sends with a tap, only. */
+  sendsAlone?: boolean
   /** Which screen it opens on. Crew start at home, the owner in the list, "Finish it" at the last look. */
   start?: "home" | "list" | "review"
   /** The way out, for a screen that has a page to go back to. */
@@ -67,7 +71,7 @@ type CrewCountProps = {
   placeRef?: RefObject<((p: Place) => void) | null>
 }
 
-export function CrewCount({ code, storeName, lang, t, firstName, initial, api, onLang, onSignedOut, storeButton, start = "home", leave, after, whenEmpty, onProgress, placeRef }: CrewCountProps) {
+export function CrewCount({ code, storeName, lang, t, firstName, initial, api, onLang, onSignedOut, storeButton, sendsAlone = false, start = "home", leave, after, whenEmpty, onProgress, placeRef }: CrewCountProps) {
   const x: CrewText = CREW_TEXT[lang]
   const { sync, toast, say, far, setFar } = useCount({ code, initial, api, x, onSignedOut })
   const s = useSyncExternalStore(sync.subscribe, sync.get, sync.get)
@@ -79,12 +83,13 @@ export function CrewCount({ code, storeName, lang, t, firstName, initial, api, o
   const queued = s.finishing && s.offline
   // A sent item is changed with a reason and a refused one is looked at by itself, so the syrups come apart for both.
   const apart = sent || Object.keys(s.kept).length > 0
-  const stops = useMemo(() => stopsOf(items, apart), [items, apart])
+  const [screen, setScreen] = useState<Screen>({ k: start })
+  // Not under someone's fingers, though: the syrups stay together for as long as their screen is open.
+  const stops = useMemo(() => stopsOf(items, apart && !onSyrups(screen)), [items, apart, screen])
   const places = useMemo(() => placesOf(stops, done), [stops, done])
   const total = items.length
   const left = items.filter((i) => !done[i.id]).length
 
-  const [screen, setScreen] = useState<Screen>({ k: start })
   const [room, setRoom] = useState<Place>(() => (nextStop(stops, done, null) ?? stops[0])?.place ?? "freezer")
   const [skipped, setSkipped] = useState<string[]>([])
   const [mark, setMark] = useState<string | null>(null)
@@ -176,7 +181,8 @@ export function CrewCount({ code, storeName, lang, t, firstName, initial, api, o
     for (const [id, v] of Object.entries(values)) sync.put(id, v)
     buzz(12)
     if (then === "find") return setScreen({ k: "find", back: { k: "list" } })
-    if (then === "list") return toList()
+    // Sent by someone else while this was open: what became of these numbers is said on the list.
+    if (then === "list" || sent) return toList()
     if (then === "back" || (from === "review" && !wasOpen)) return goBack(from)
     const open = stops.filter((q) => q.id !== stop.id && !isDone(q, done))
     if (open.length && wasOpen && !open.some((q) => q.place === stop.place)) {
@@ -210,7 +216,7 @@ export function CrewCount({ code, storeName, lang, t, firstName, initial, api, o
     if (key === "ok") root.current?.querySelector<HTMLButtonElement>("[data-main]")?.click()
   })
 
-  useSendAlone(sync, screen.k === "review" && !sent && !s.finishing && !s.finishError && left === 0 && total > 0 && !Object.keys(s.kept).length)
+  useSendAlone(sync, sendsAlone && screen.k === "review" && !sent && !s.finishing && !s.finishError && left === 0 && total > 0 && !Object.keys(s.kept).length)
 
   const langSwitch = <LangSwitch lang={lang} label={t.language} onPick={onLang} />
   const out = leave && <Back onClick={leave.go}>{leave.label}</Back>
@@ -343,7 +349,7 @@ export function CrewCount({ code, storeName, lang, t, firstName, initial, api, o
     )
   } else if (screen.k === "find") {
     enter = "u"
-    body = <FindScreen {...lists("list")} stops={stops} onBack={() => setScreen(screen.back)} />
+    body = <FindScreen {...lists("list")} stops={stops} onBack={() => setScreen(apart && onSyrups(screen.back) ? { k: "list" } : screen.back)} />
   } else if (screen.k === "place" && left > 0 && !sent) {
     enter = "u"
     const just = stops.find((q) => q.id === screen.item)
@@ -394,7 +400,7 @@ export function CrewCount({ code, storeName, lang, t, firstName, initial, api, o
     body = (
       <ReviewScreen
         {...lists("review")}
-        stops={stops} notes={notes} lang={langSwitch}
+        stops={stops} notes={notes} lang={langSwitch} sendsAlone={sendsAlone}
         onBack={toList}
         onSend={() => {
           buzz(20)

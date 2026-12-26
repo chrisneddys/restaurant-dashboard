@@ -7,20 +7,22 @@ import { sayValues, type CrewText } from "./words"
 
 /**
  * What the inventory stops at: one item, or every soda syrup at once. The
- * syrups stand in one rack and are entered in half boxes, so they share a
- * screen; each is still its own item, saved by itself.
+ * syrups stand in one rack and are entered in half boxes, so the ones
+ * in that one box share a screen; each is still its own item, saved by itself.
  */
 export type Stop = { id: string; place: Place; items: CrewCountItem[] }
 export type Done = Record<string, number[]>
 
-const SYRUPS = "syrups"
-const isSyrup = (i: CrewCountItem) => /\bsyrup\b/i.test(i.name) && placeOf(i) === "drinks"
+export const SYRUPS = "syrups"
+/** One row holds one number, so a syrup with a second box size gets the item screen, where each size is asked for. */
+const isSyrup = (i: CrewCountItem) => i.boxes.length === 1 && /\bsyrup\b/i.test(i.name) && placeOf(i) === "drinks"
 
 /** The stops in walk order, place by place. `apart` keeps the syrups as items of their own. */
 export function stopsOf(items: CrewCountItem[], apart = false): Stop[] {
-  const syrups = apart ? [] : items.filter(isSyrup)
+  const single = apart ? [] : items.filter(isSyrup)
   // One screen has one row each, so they have to come in the same box.
-  const together = syrups.length > 1 && syrups.every((i) => i.boxes[0]?.label === syrups[0].boxes[0]?.label)
+  const syrups = single.filter((i) => i.boxes[0].label === single[0].boxes[0].label)
+  const together = syrups.length > 1
   // Their one screen comes where the first of them stands on the owner's list.
   const all: Stop[] = items.flatMap((i): Stop[] => {
     if (!together || !syrups.includes(i)) return [{ id: i.id, place: placeOf(i), items: [i] }]

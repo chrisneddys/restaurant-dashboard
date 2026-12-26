@@ -222,7 +222,8 @@ export function ItemScreen({
             <div className="cki-steps" key={`${mode}${why}`} ref={steps} onMouseDown={(e) => e.preventDefault()}>
               {item.boxes.map((_, i) => {
                 const label = cap(unit(i))
-                const say = sayNumber(typed[i] ?? 0)
+                // While a "." is being typed it is shown as typed: "1." and "1.2", not 1 and 1.2 of a sudden.
+                const say = pad.box === i && pad.point !== null ? `${Math.floor(typed[i] ?? 0)}.${pad.point}` : sayNumber(typed[i] ?? 0)
                 return (
                   <div key={i} className="cki-st" data-on={pad.box === i || undefined}>
                     <b>{label}</b>
@@ -247,6 +248,8 @@ export function ItemScreen({
         <Keypad
           t={t} x={x}
           ok={!lastBox ? x.next + unit(pad.box + 1) : mode === "change" ? t.saveChange : adding ? x.addIt : t.save}
+          half={item.boxes[pad.box]?.quarters ?? false}
+          halves={item.boxes.some((b) => b.quarters)}
           {...(bigAsk.state === "off" ? {} : { ask: bigAsk.state })}
           {...(mode === "entry" ? { none: noneAsk.state } : {})}
           onKey={press} onOk={onOk} onNone={none} onSkip={() => leave("skip")}

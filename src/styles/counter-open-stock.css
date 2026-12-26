@@ -203,7 +203,6 @@ a.stk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .ct-phone .ih > .ih-sbar a[aria-current="true"] { background: var(--sunk); box-shadow: none }
 @container ih (min-width: 52rem) { .ih-cols2 { gap: 56px } .ih-cols2 > * { gap: 26px } }
 
-.cw-pick__store { border-radius: 0; border: 0; border-bottom: 1px solid var(--line); padding-inline: 0; background: none }
 
 
 @keyframes stk-in { from { opacity: 0; transform: translateY(6px) } }

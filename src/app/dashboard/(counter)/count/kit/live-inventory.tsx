@@ -21,26 +21,26 @@ const AGAIN_MS = 60_000
 
 type LiveStore = PlainStore & { crewLink?: string | null }
 
-const ask = (storeId: string) => openLive({ storeId }).catch((): Loaded<LiveView> => ({ ok: false, error: FAILED }))
+const ask = (storeId: string, week: string) => openLive({ storeId, week }).catch((): Loaded<LiveView> => ({ ok: false, error: FAILED }))
 
 /** A store's inventory while it can still be sent in: how far along each place is and what was just entered, or not started. */
-export function LiveInventory({ store }: { store: LiveStore }) {
-  return <Live key={store.id} store={store} />
+export function LiveInventory({ store, week }: { store: LiveStore; week: string }) {
+  return <Live key={`${store.id}/${week}`} store={store} week={week} />
 }
 
-function Live({ store }: { store: LiveStore }) {
+function Live({ store, week }: { store: LiveStore; week: string }) {
   const [got, setGot] = useState<Loaded<LiveView> | null>(null)
   const [asking, setAsking] = useState(false)
   const router = useRouter()
   const to = useInv()
   // A figure on screen is not taken away because the next read failed.
   const keep = useCallback((r: Loaded<LiveView>) => setGot((was) => (!r.ok && was?.ok ? was : r)), [])
-  const read = useCallback(() => ask(store.id).then(keep), [store.id, keep])
+  const read = useCallback(() => ask(store.id, week).then(keep), [store.id, week, keep])
   useEffect(() => {
     let here = true
-    void ask(store.id).then((r) => { if (here) keep(r) })
+    void ask(store.id, week).then((r) => { if (here) keep(r) })
     return () => { here = false }
-  }, [store.id, keep])
+  }, [store.id, week, keep])
   const state = got?.ok ? got.data.state : null
   useEffect(() => {
     if (state !== "open") return

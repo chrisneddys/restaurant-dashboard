@@ -5,6 +5,7 @@ import { CrewCount } from "@/app/checks/[code]/inventory/crew-count"
 import { CREW_TEXT } from "@/app/checks/[code]/inventory/words"
 import type { CrewCountApi } from "@/app/checks/[code]/inventory/count-sync"
 import { HowClient } from "@/app/checks/[code]/how/how-client"
+import type { CrewCountView } from "@/lib/checks/count-view"
 import { COUNT_TEXT, type Lang } from "@/components/count-flow/text"
 import { ITEMS, pretend, readable } from "../components/count-flow-kit"
 
@@ -19,8 +20,8 @@ const tap = async (name: string | RegExp) => {
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-function open(p = pretend(), lang: Lang = "en") {
-  render(<CrewCount code="gl" storeName="Glendale" lang={lang} t={COUNT_TEXT[lang]} firstName="Jose" initial={p.view()} api={p.api as unknown as CrewCountApi} onLang={vi.fn()} onSignedOut={vi.fn()} />)
+function open(p = pretend(), lang: Lang = "en", alone = true) {
+  render(<CrewCount code="gl" storeName="Glendale" lang={lang} t={COUNT_TEXT[lang]} firstName="Jose" initial={p.view()} api={p.api as unknown as CrewCountApi} onLang={vi.fn()} onSignedOut={vi.fn()} sendsAlone={alone} />)
   return p
 }
 
@@ -62,15 +63,35 @@ describe("the crew phone's inventory", () => {
     expect(title()).toBe("Ground beef")
   })
 
-  it("goes round ½, ¼ and ¾ on one key", async () => {
+  it("goes round ½, ¼ and ¾ on one key, only where the owner lets them", async () => {
     const p = open()
-    await start()
+    await tap("Fridge: 2 left")
+    await tap(/^Ground beef/)
     await key("2")
     await tap("Part of one")
     await tap("Part of one")
-    await key("Next: bags")
+    await key("Next: trays of patties")
     await key("Save")
-    expect(p.state.saved.fries).toEqual([2.25, 0])
+    expect(p.state.saved.beef).toEqual([2.25, 0])
+    // Lettuce is not entered in parts.
+    expect(title()).toBe("Lettuce")
+    expect(screen.queryByRole("button", { name: "Part of one" })).toBeNull()
+  })
+
+  it("has a point on the pad, with and without the parts key", async () => {
+    const p = open()
+    await start()
+    await key("1")
+    await tap("Point")
+    expect(screen.getByRole("button", { name: /^Cases: 1\./ }).textContent).toBe("1.")
+    for (const k of ["2", "Next: bags", "Save"]) await key(k)
+    expect(p.state.saved.fries).toEqual([1.2, 0])
+    await tap("All items")
+    await tap(/^Fridge/)
+    await tap(/^Ground beef/)
+    expect(screen.getByRole("button", { name: "Part of one" })).toBeTruthy()
+    for (const k of ["3", "Point", "4", "Next: trays of patties", "Save"]) await key(k)
+    expect(p.state.saved.beef).toEqual([3.4, 0])
   })
 
   it("does not save an untouched item, and Skip leaves it not done", async () => {
@@ -170,15 +191,79 @@ describe("the crew phone's inventory", () => {
     expect(title()).toBe("Inventory sent")
   })
 
-  it("sends a finished inventory by itself when the phone is put away", async () => {
-    const p = open(pretend({ saved: all() }))
-    await tap(/^Continue inventory$/)
-    await tap(/^Check and send/)
-    const was = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
-    fireEvent(document, new Event("visibilitychange"))
-    was.mockRestore()
-    await wait(20)
-    expect(p.state.sent).toBe(true)
+  describe("sending by itself", () => {
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const atLastLook = async (p = pretend({ saved: all() }), alone = true) => {
+      open(p, "en", alone)
+      await tap(/^Continue inventory$/)
+      await tap(/^Check and send/)
+      await wait(10)
+      vi.useFakeTimers()
+      // The minute starts again on a touch, on this clock.
+      fireEvent.pointerDown(document.body)
+      return p
+    }
+    afterEach(() => vi.useRealTimers())
+
+    it("goes a minute after the last touch, once the server is read again", async () => {
+      const p = await atLastLook()
+      const reads = p.api.refresh.mock.calls.length
+      await pass(50_000)
+      fireEvent.pointerDown(document.body)
+      await pass(50_000)
+      expect(p.state.sent).toBe(false)
+      await pass(11_000)
+      expect(p.api.refresh.mock.calls.length).toBeGreaterThan(reads)
+      expect(p.state.sent).toBe(true)
+    })
+
+    it("does not go the moment the phone is looked away from", async () => {
+      const p = await atLastLook()
+      fireEvent(document, new Event("visibilitychange"))
+      await pass(59_000)
+      expect(p.api.finish).not.toHaveBeenCalled()
+      await pass(2_000)
+      expect(p.state.sent).toBe(true)
+    })
+
+    it("waits while another phone is changing it, and with one taken back sends nothing", async () => {
+      const p = await atLastLook()
+      p.othersSave("beef", [4, 4])
+      await pass(61_000)
+      expect(p.api.finish).not.toHaveBeenCalled()
+      await pass(61_000)
+      expect(p.state.sent).toBe(true)
+      cleanup()
+      vi.useRealTimers()
+      const q = await atLastLook()
+      delete q.state.saved.beef
+      await pass(200_000)
+      expect(q.api.finish).not.toHaveBeenCalled()
+    })
+
+    it("sends nothing with no signal", async () => {
+      const p = await atLastLook()
+      p.api.refresh.mockRejectedValue(new Error("offline"))
+      await pass(200_000)
+      expect(p.api.finish).not.toHaveBeenCalled()
+    })
+
+    it("goes when the page is closed, and says so if it comes back", async () => {
+      const p = await atLastLook()
+      fireEvent(window, new Event("pagehide"))
+      expect(p.api.finish).toHaveBeenCalledTimes(1)
+      fireEvent(document, new Event("visibilitychange"))
+      await pass(100)
+      expect(title()).toBe("Inventory sent")
+    })
+
+    it("never for the owner", async () => {
+      const p = await atLastLook(undefined, false)
+      expect(screen.queryByText(/sends by itself/)).toBeNull()
+      fireEvent(window, new Event("pagehide"))
+      await pass(200_000)
+      expect(p.api.finish).not.toHaveBeenCalled()
+    })
   })
 
   it("names what is missing, and sends without it only on a second tap", async () => {
@@ -223,17 +308,73 @@ describe("the crew phone's inventory", () => {
     expect(title()).toBe("Lechuga")
   })
 
-  it("puts the soda syrups on one screen and saves each as its own item", async () => {
-    const p = pretend()
-    const view = p.view()
-    const more = { ...view.items[5], id: "sprite", name: "Sprite syrup" }
-    render(<CrewCount code="gl" storeName="Glendale" lang="en" t={COUNT_TEXT.en} firstName="" initial={{ ...view, items: [...view.items, more] }} api={p.api as unknown as CrewCountApi} onLang={vi.fn()} onSignedOut={vi.fn()} />)
-    await tap("Drinks: 3 left")
-    await tap(/^Syrup boxes/)
-    await tap("Half a box, Coke")
-    fireEvent.click(screen.getByRole("button", { name: "One more, Sprite" }))
-    await key("Save")
-    expect(p.state.saved).toMatchObject({ syrup: [0.5], sprite: [1] })
+  describe("the soda syrups", () => {
+    /** Coke, Sprite and Fanta in boxes, and one that also comes opened. */
+    const syrups = () => {
+      const p = pretend()
+      const add = (v: CrewCountView): CrewCountView => {
+        const one = (id: string, name: string, boxes = v.items[5].boxes) => ({ ...v.items[5], id, name, boxes, values: p.state.saved[id] ?? null })
+        const two = [...v.items[5].boxes, { label: "Bags", holds: null, quarters: false }]
+        return { ...v, items: [...v.items, one("sprite", "Sprite syrup"), one("fanta", "Fanta syrup"), one("pibb", "Pibb syrup", two)] }
+      }
+      const api = { ...(p.api as unknown as CrewCountApi), refresh: async () => add(p.view()) }
+      render(<CrewCount code="gl" storeName="Glendale" lang="en" t={COUNT_TEXT.en} firstName="" initial={add(p.view())} api={api} onLang={vi.fn()} onSignedOut={vi.fn()} />)
+      return p
+    }
+    const openThem = async () => {
+      await tap("Drinks: 5 left")
+      await tap(/^Syrup boxes/)
+    }
+
+    it("share a screen, each saved as its own item, and one with two sizes stands by itself", async () => {
+      const p = syrups()
+      await tap("Drinks: 5 left")
+      expect(screen.getByText("Pibb syrup")).toBeTruthy()
+      await tap(/^Syrup boxes/)
+      expect(screen.queryByRole("button", { name: "One more, Pibb" })).toBeNull()
+      for (const k of ["Half a box, Coke", "One more, Sprite", "One more, Fanta", "Save"]) await key(k)
+      expect(p.state.saved).toMatchObject({ syrup: [0.5], sprite: [1], fanta: [1] })
+    })
+
+    it("asks by name before a row nobody touched is saved as none", async () => {
+      const p = syrups()
+      await openThem()
+      await key("One more, Coke")
+      await key("Save")
+      expect(screen.getByRole("alert").textContent).toBe("Sprite and Fanta: none left? Press Save again.")
+      expect(p.api.save).not.toHaveBeenCalled()
+      // A 0 somebody set is an answer.
+      for (const k of ["One more, Sprite", "One less, Sprite", "Save"]) await key(k)
+      expect(screen.getByRole("alert").textContent).toBe("Fanta: none left? Press Save again.")
+      await readable()
+      await key("Save")
+      expect(p.state.saved).toMatchObject({ syrup: [1], sprite: [0], fanta: [0] })
+    })
+
+    it("leaves untouched rows not done when saved on the way out", async () => {
+      const p = syrups()
+      await openThem()
+      await key("One more, Coke")
+      await tap("All items")
+      await readable()
+      await tap("Save it")
+      expect(p.state.saved).toEqual({ syrup: [1] })
+      expect(screen.getByText("1 of 3")).toBeTruthy()
+    })
+
+    it("keeps what is typed when the inventory is sent from another phone", async () => {
+      const p = syrups()
+      p.state.countId = "count1"
+      await openThem()
+      await key("One more, Coke")
+      p.state.sent = true
+      fireEvent(document, new Event("visibilitychange"))
+      await wait(20)
+      expect(screen.getByRole("group", { name: "Coke" }).querySelector("output")!.textContent).toBe("1")
+      for (const k of ["One more, Sprite", "One more, Fanta", "Save"]) await key(k)
+      await wait(20)
+      expect(document.body.textContent).toContain("3 items on this phone were not in it")
+    })
   })
 
   it("has every word in both languages", () => {

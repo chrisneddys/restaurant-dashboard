@@ -2,7 +2,7 @@ import { countItems } from "@/lib/counter/adapters/count"
 import { addDays, dayLabel } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
 import { lookFirst, openingOf, type LiveView, type ThisWeek, type WeekStores } from "@/lib/counter/this-week"
-import { countWeekOf, inLateWindow } from "@/lib/inventory/count-week"
+import { countWeekOf } from "@/lib/inventory/count-week"
 import { PLACES, placeOf } from "@/lib/inventory/places"
 import { prisma } from "@/lib/prisma"
 import { historyReads, loadInventoryBoard, loadOpenCounts, openWeekKey, type Reads } from "./inventory-board"
@@ -78,8 +78,8 @@ export async function loadThisWeek(accountId: string, pick: OpenAt, now = new Da
 /** Rows under "Just counted". */
 const RECENT = 8
 
-/** One store's inventory as it is being entered: three reads, never saved. Null when the store is not the account's. */
-export async function loadLive(accountId: string, storeId: string, now = new Date()): Promise<LiveView | null> {
+/** One store's inventory for the week starting on `weekKey`, as it is being entered: three reads, never saved. An inventory open for another week is not this one's. */
+export async function loadLive(accountId: string, storeId: string, weekKey: string, now = new Date()): Promise<LiveView | null> {
   const [items, open, finished] = await Promise.all([
     countItems(accountId),
     loadOpenCounts(accountId, now, storeId),
@@ -93,9 +93,8 @@ export async function loadLive(accountId: string, storeId: string, now = new Dat
   const previous = countWeekOf(new Date(current.start.getTime() - 1))
   const has = (key: string) => finished.some((c) => countWeekOf(c.countedAt).startDay === key)
   const did = { previous: has(previous.startDay), current: has(current.startDay) }
-  const count = open[0] ?? null
-  const key = count ? openWeekKey(count, now, did) : inLateWindow(now) && !did.previous ? previous.startDay : current.startDay
-  const week = key === previous.startDay ? previous : current
+  const count = open[0] && openWeekKey(open[0], now, did) === weekKey ? open[0] : null
+  const week = weekKey === previous.startDay ? previous : current
   const list = listOf(items)
   const byId = new Map(list.map((i) => [i.id, i]))
   const lines = new Map((count?.lines ?? []).map((l) => [l.canonicalIngredientId, l]))
@@ -108,7 +107,7 @@ export async function loadLive(accountId: string, storeId: string, now = new Dat
   }
   const stops = items.filter((i) => byId.has(i.canonicalIngredientId)).map((i) => ({ place: placeOf({ area: i.area, name: i.canonicalIngredient.name }), done: stopDone(i) }))
   return {
-    state: count ? "open" : did.current || (inLateWindow(now) && did.previous) ? "in" : "none",
+    state: count ? "open" : has(weekKey) ? "in" : "none",
     by: count?.by ?? null,
     startedAt: count?.startedAt.toISOString() ?? null,
     done: [...lines.keys()].filter((id) => byId.has(id)).length,
