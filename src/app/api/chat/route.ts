@@ -64,6 +64,7 @@ import { answerAsText } from "@/lib/chat/return"
 import {
   ownerErrorMessage,
   recordUnfinishedTurn,
+  unfinishedContent,
   unfinishedKindOf,
   type StepUsage,
   type UnfinishedKind,
@@ -1360,29 +1361,38 @@ export async function POST(req: Request) {
         reasoningEffort: CHAT_FAST_REASONING_EFFORT,
       })
 
-      if (decision.kind === "escalate") {
+      /** The fast attempt gave no answer: book what it cost and let the tool loop answer. */
+      const escalate = async (attempt: { reason: string; decisionMs: number; usage: Promise<FastUsage> }) => {
         let fastCost = 0
-        const fastUsagePromise = decision.usage.then((u) => {
+        const fastUsagePromise = attempt.usage.then((u) => {
           fastCost = computeCostUsd(CHAT_FAST_MODEL, u.inputTokens, u.outputTokens, u.cachedTokens)
           return u
         })
         // The attempt is billed; it is recorded on its own row so the spend
         // cap and the usage page see it.
-        runAfter(() => recordFastUsage(fastUsagePromise, Math.round(decision.decisionMs), ownerId))
+        runAfter(() => recordFastUsage(fastUsagePromise, Math.round(attempt.decisionMs), ownerId))
         logger.info(
           `[chat] ownerId=${ownerId} convId=${conversationId} fast lane escalated ` +
-            `why=${JSON.stringify(decision.reason)} decisionMs=${decision.decisionMs} briefWaitMs=${briefWaitMs}`,
+            `why=${JSON.stringify(attempt.reason)} decisionMs=${attempt.decisionMs} briefWaitMs=${briefWaitMs}`,
         )
         const { result, uiOptions } = await startToolLoop({
           lane: "escalated",
-          escalation: decision.reason,
+          escalation: attempt.reason,
           fastCostUsd: () => fastCost,
         })
         writer.merge(sayTimeouts(result.toUIMessageStream(uiOptions), req.signal))
+      }
+
+      if (decision.kind === "escalate") {
+        await escalate(decision)
         return
       }
 
       const r = await decision.emit(writer)
+      if (r.nothingShown) {
+        await escalate({ reason: "failed: broke before the answer began", decisionMs: r.totalMs, usage: Promise.resolve(r.usage) })
+        return
+      }
       const totalMs = Math.round(performance.now() - t0)
       const firstTokenMs = r.firstTokenMs === null ? null : Math.round(laneStartMs + r.firstTokenMs)
       const firstPartMs = r.firstPartMs === null ? null : Math.round(laneStartMs + r.firstPartMs)
@@ -1425,7 +1435,12 @@ export async function POST(req: Request) {
        * verdict and figures, so the answer is never stored empty and dropped.
        */
       const text = answerAsText(r.filed, r.prose)
-      const stored = r.prose.trim() ? r.prose : text
+      // One that broke or ran out of room keeps the unfinished note, as the
+      // tool loop's does: reopened, it says so, and the model is told too.
+      const broke = r.outcome === "error" || (r.outcome === "ok" && r.finishReason === "length")
+      const words = r.prose.trim() ? r.prose : text
+      const stored =
+        r.outcome === "stopped" ? unfinishedContent(words, "STOPPED") : broke ? unfinishedContent(words, "ERROR") : words
       // Saved before the stream closes: a queued follow-up is sent the moment it
       // does, and reads this answer back as history.
       const saving = (async () => {

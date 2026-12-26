@@ -101,6 +101,12 @@ export interface FastLaneResult {
   outcome: "ok" | "stopped" | "error"
   /** The parts written, as `{ toolName, input, output }`, for persistence. */
   toolCalls: Array<{ toolName: string; input: unknown; output: unknown }>
+  /**
+   * True when the call broke before its verdict and figures were whole, so
+   * NOTHING was written to the reader: the caller runs the tool loop instead
+   * of settling on an empty answer.
+   */
+  nothingShown: boolean
 }
 
 export type FastLaneDecision =
@@ -324,7 +330,11 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
     }
   }
   /** The provider's usage, or an estimate when it never came (stopped, timed out, failed). */
-  const usageOrEstimate = async (): Promise<FastUsage> => (await finalUsage()) ?? estimateUsage(promptChars, outputChars)
+  const usageOrEstimate = async (): Promise<FastUsage> => {
+    const told = await finalUsage()
+    // A stream that broke settles with zeros. No call reads zero tokens in.
+    return told && told.inputTokens > 0 ? told : estimateUsage(promptChars, outputChars)
+  }
 
   // ── The decision ──────────────────────────────────────────────────────
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -442,6 +452,27 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
     } catch {
       /* truncated or invalid — keep the last partial */
     }
+    // Broken before the head was whole: write nothing, so the caller can still
+    // answer from the tool loop. A half-written verdict is not a figure.
+    const nothingShown = !filed && !headDone() && !input.abortSignal?.aborted
+    if (nothingShown) {
+      const usage = await usageOrEstimate()
+      input.abortSignal?.removeEventListener("abort", onOuterAbort)
+      return {
+        filed: {},
+        prose: "",
+        show: null,
+        usage,
+        finishReason: failure ? "error" : "length",
+        firstTokenMs,
+        firstPartMs: null,
+        totalMs: since(),
+        unchecked: [],
+        outcome: "error",
+        toolCalls: [],
+        nothingShown,
+      }
+    }
     if (!filed) writeHead()
     if (typeof last.prose === "string") writeProse(last.prose)
     if (textId !== null) writer.write({ type: "text-end", id: textId })
@@ -491,6 +522,7 @@ export async function runFastLane(input: FastLaneInput): Promise<FastLaneDecisio
       unchecked: check.unchecked,
       outcome,
       toolCalls,
+      nothingShown: false,
     }
   }
 
