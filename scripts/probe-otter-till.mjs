@@ -49,11 +49,18 @@ async function ask(metric, extra) {
 }
 const P = "enriched_till_report_"
 if ((await ask(`${P}paid_in`)) !== 200) process.exit(1)
-const heads = ["end", "ending", "close", "closing", "closed", "final", "actual", "counted", "count", "declared", "reported", "expected", "calculated", "current", "total", "net", "remaining", "actual_end", "actual_closing", "expected_end", "expected_closing", "expected_close", "actual_close", "reconciled", "cash"]
-const tails = ["balance", "cash", "amount", "cash_balance"]
-const ends = heads.flatMap((h) => tails.map((t) => `${h}_${t}`))
-const gaps = ["difference", "diff", "balance_difference", "balance_diff", "cash_difference", "discrepancy", "balance_discrepancy", "cash_discrepancy", "variance", "balance_variance", "cash_variance", "over_under", "overage", "shortage", "overage_shortage", "cash_over_short", "short_over", "delta", "balance_delta", "balance", "expected", "actual", "leftover", "cash_tips", "cash_drop", "deposit", "cash_deposit", "no_sale"]
 quiet = true
-for (const k of new Set([...ends, ...gaps])) await ask(P + k)
-for (const g of ["till_status", "till_open_time", "till_close_time", "till_opened_at", "till_closed_at", "till_start_time", "till_end_time", "till_session_id", "till_open_date", "till_close_date", "till_employee", "till_user", "till_closed_by", "till_opened_by", "till_device", "till_state"]) await ask(`${P}paid_in`, g)
+// Same family as start_balance: who said it, then end or close, then balance.
+const said = ["actual", "expected", "reported", "counted", "declared", "calculated", "entered", "final", "cash", "drawer", "till", "computed", "theoretical", "system", "real", "manual", "adjusted"]
+const when = ["end", "ending", "close", "closing", "drawer", "till"]
+const keys = [
+  ...said.flatMap((x) => when.map((w) => `${x}_${w}_balance`)),
+  ...["entered", "drawer", "till", "computed", "stop", "finish", "finished", "last", "theoretical", "adjusted", "leftover", "over_short", "unreconciled", "reconcile", "reconciliation", "measured", "verified", "submitted", "confirmed", "physical", "on_hand"].map((x) => `${x}_balance`),
+  ...["balance_end", "balance_close", "balance_actual", "balance_expected", "balance_over_short", "end_balance_difference", "end_balance_diff", "expected_actual_difference", "actual_expected_difference", "difference_amount", "expected_difference", "cash_over", "cash_short", "over", "short", "cash_on_hand", "cash_in_drawer", "cash_counted", "cash_total", "cash_payments", "cash_collected", "net_sales", "gross_sales", "tips", "total_sales", "payouts", "pay_in", "pay_out", "count"],
+]
+for (const k of new Set(keys)) await ask(P + k)
+// Or it may be a detail of the drawer, asked for the way till_name is.
+for (const g of ["start_balance", "end_balance", "ending_balance", "actual_balance", "expected_balance", "closing_balance", "close_balance", "difference", "end_time", "start_time", "ended_at", "started_at", "closed_at", "opened_at", "till_number", "till_type", "till_report_id", "till_session", "till", "status"]) await ask(`${P}paid_in`, g)
+// Or without "enriched".
+for (const k of ["start_balance", "end_balance", "ending_balance", "actual_balance", "expected_balance", "closing_balance", "close_balance", "difference", "paid_in"]) for (const pre of ["till_report_", "till_", "pos_till_report_", "cash_management_"]) await ask(pre + k)
 console.log(`asked: ${asked}, not found: ${missing}`)
