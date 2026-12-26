@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const db = vi.hoisted(() => ({
   checkMark: { findMany: vi.fn() },
   checkMessage: { findMany: vi.fn(async () => []) },
+  checkRepeat: { findMany: vi.fn(async () => []) },
   checkSubmission: { create: vi.fn() },
   checkTemplate: { findUnique: vi.fn() },
 }))

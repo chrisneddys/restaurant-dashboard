@@ -20,6 +20,7 @@ const db = vi.hoisted(() => ({
   checkMark: { findMany: vi.fn() },
   checkPause: { findMany: vi.fn() },
   checkMessage: { findMany: vi.fn(async () => []) },
+  checkRepeat: { findMany: vi.fn(async () => []) },
   checkMessageRead: { findMany: vi.fn(async () => []) },
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))

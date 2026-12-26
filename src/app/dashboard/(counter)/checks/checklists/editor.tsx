@@ -20,6 +20,7 @@ const loadTasks = () => import("./task-list")
 const loadMenu = () => import("./row-menu")
 const TaskList = dynamic(() => loadTasks().then((m) => m.TaskList), { loading: () => <LoadingBlock /> })
 const RowMenu = dynamic(() => loadMenu().then((m) => m.RowMenu), { ssr: false })
+const RepeatList = dynamic(() => import("./repeat-list").then((m) => m.RepeatList), { loading: () => <LoadingBlock /> })
 const loadHours = () => import("./hours-tab")
 const loadCrew = () => import("./crew-view")
 const HoursTab = dynamic(() => loadHours().then((m) => m.HoursTab), { loading: () => <LoadingBlock /> })
@@ -202,6 +203,7 @@ export function Editor({ data, phone }: { data: ChecklistsData; phone: boolean }
             onTry={tryTask}
             say={say}
           />
+          <RepeatList template={t} repeats={data.repeats.filter((r) => r.storeId === t.storeId && r.kind === t.kind)} today={data.today} phone={phone} say={say} />
         </div>
         {tab === "hours" && (
           <div key={`${key}h`} className="ckk-in">

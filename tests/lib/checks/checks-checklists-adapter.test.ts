@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/account-stores", () => ({ getAccountStores: vi.fn() }))
 vi.mock("@/lib/checks/setup", () => ({ ensureCheckSetup: vi.fn() }))
-vi.mock("@/lib/prisma", () => ({ prisma: { checkTemplate: { findMany: vi.fn() }, checkSection: { findMany: vi.fn() }, checkItem: { findMany: vi.fn() } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: { checkTemplate: { findMany: vi.fn() }, checkSection: { findMany: vi.fn() }, checkItem: { findMany: vi.fn() }, checkRepeat: { findMany: vi.fn(async () => []) } } }))
 
 import { getAccountStores } from "@/lib/account-stores"
 import { ensureCheckSetup } from "@/lib/checks/setup"
@@ -29,7 +29,7 @@ describe("loadChecklists", () => {
     expect(d?.lists.map((l) => l.key)).toEqual(["st-night", "st-morning"])
     expect(d?.lists[0].sections[0].items[0]).toMatchObject({ id: "i", en: "Lock", es: "" })
     expect(getAccountStores).toHaveBeenCalledWith("acc")
-    for (const m of [prisma.checkTemplate, prisma.checkSection, prisma.checkItem]) {
+    for (const m of [prisma.checkTemplate, prisma.checkSection, prisma.checkItem, prisma.checkRepeat]) {
       expect(m.findMany).toHaveBeenCalledTimes(1)
       expect(JSON.stringify(mock(m.findMany).mock.calls[0][0].where)).toContain('"accountId":"acc"')
     }

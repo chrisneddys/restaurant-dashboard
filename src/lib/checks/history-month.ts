@@ -6,6 +6,8 @@ import { DEFAULT_TEMPLATES } from "./defaults"
 import { STEP_MARK } from "./help"
 import { addMonths, monthOf, type HistoryCell, type HistoryMonth } from "./history-view"
 import { shortStoreName } from "./names"
+import { isDue } from "./repeats"
+import { loadRepeats } from "./repeats-read"
 import { ensureCheckSetup } from "./setup"
 import { cellStatus, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, clockLabel, dayToDb, dbToDay, durationLabel, todayLA, windowBounds, WINDOW_SELECT, type CheckKindName } from "./time"
@@ -71,7 +73,7 @@ async function readMonth(accountId: string, ids: string[], month: string) {
   const to = addDays(`${addMonths(month, 1)}-01`, -1)
   const range = { gte: dayToDb(from), lte: dayToDb(to) }
   const inScope = (t: Prisma.Sql) => Prisma.sql`${t}."storeId" IN (${Prisma.join(ids)}) AND ${t}."businessDate" BETWEEN ${from}::date AND ${to}::date AND st."accountId" = ${accountId}`
-  const [templates, closures, pauses, records, unsent, extras] = await Promise.all([
+  const [templates, closures, pauses, records, unsent, extras, repeats] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: ids }, store: { accountId } },
       select: {
@@ -119,8 +121,9 @@ async function readMonth(accountId: string, ids: string[], month: string) {
       where: { storeId: { in: ids }, businessDate: range, extra: true, deletedAt: null, store: { accountId } },
       select: { storeId: true, kind: true, businessDate: true },
     }),
+    loadRepeats({ accountId, storeIds: ids, fromDay: from, toDay: to }),
   ])
-  return { templates, closures, pauses, records, unsent, extras }
+  return { templates, closures, pauses, records, unsent, extras, repeats }
 }
 
 function build(stores: Array<{ id: string; lifecycleStage: string }>, r: Reads, month: string, today: string, now: Date) {
@@ -161,7 +164,11 @@ function build(stores: Array<{ id: string; lifecycleStage: string }>, r: Reads, 
           if (ago >= 0 && ago <= AUTO_CLOSE_LOOKBACK_MS) p.candidates.push({ kind, day, window: t, templateId: t.id })
         }
         const done = rec ? rec.done : (ticked ?? 0)
-        const total = rec ? rec.total : t.sections.reduce((n, x) => n + x._count.items, 0) + r.extras.filter((x) => key(x.storeId, x.kind, dbToDay(x.businessDate)) === key(p.store.id, kind, day)).length
+        const total = rec
+          ? rec.total
+          : t.sections.reduce((n, x) => n + x._count.items, 0) +
+            r.extras.filter((x) => key(x.storeId, x.kind, dbToDay(x.businessDate)) === key(p.store.id, kind, day)).length +
+            r.repeats.filter((x) => x.storeId === p.store.id && x.kind === kind && isDue(x, day)).length
         cells.push({
           s, day, kind, done, total,
           ...cellWords(status, { rec, done, total, opened: rec ? rec.opened : ticked !== undefined, preOpen: p.preOpen, opens: b.opens, closes: b.closes }),

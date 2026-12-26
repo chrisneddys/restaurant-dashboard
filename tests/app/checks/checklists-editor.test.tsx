@@ -11,6 +11,7 @@ import { listKey } from "@/lib/checks/list-key"
 import type { ChecklistsData, EditorItem, EditorSection, EditorTemplate } from "@/lib/counter/adapters/checks-checklists"
 
 
+vi.mock("@/styles/counter-checks-repeat.css", () => ({}))
 vi.mock("@/styles/counter-checks-kit.css", () => ({}))
 vi.mock("@/styles/counter-checklists.css", () => ({}))
 const saveChecklist = vi.fn()
@@ -75,6 +76,7 @@ const sec = (id: string, nameEn: string, items: EditorItem[]): EditorSection => 
 
 const data = (): ChecklistsData => ({
   today: "2026-12-24",
+  repeats: [],
   stores: [
     { id: "g", name: "Glendale" },
     { id: "h", name: "Hollywood" },

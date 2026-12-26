@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: vi.fn(),
     checkMessage: { findMany: vi.fn(async () => []) },
+    checkRepeat: { findMany: vi.fn(async () => []) },
     checkTemplate: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkSection: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     checkItem: { deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
@@ -121,5 +122,18 @@ describe("a check switched off", () => {
   it("can be saved with every section off", async () => {
     const r = await saveChecklist({ ...base, enabled: false, sections: [{ ...kitchen, enabled: false }, sink] })
     expect(r.ok).toBe(true)
+  })
+})
+
+describe("loadSections with a repeating task", () => {
+  it("adds it on its days only, in the day's own section", async () => {
+    asMock(prisma.checkTemplate.findUnique).mockResolvedValue({ sections: [] })
+    asMock(prisma.checkRepeat.findMany).mockResolvedValue([
+      { id: "r1", storeId: "st_1", kind: "EVENING", text: "Clean hood", lang: "en", translation: "Limpiar campana", photoRequired: true, weekdays: [2], monthDay: null, startsOn: new Date("2026-12-26T00:00:00Z"), endsOn: null },
+    ])
+    expect(await loadSections("st_1", "EVENING", "2026-12-28")).toEqual([])
+    expect(await loadSections("st_1", "EVENING", "2026-12-29")).toMatchObject([
+      { id: "extra", en: "Tonight only", items: [{ id: "r1", en: "Clean hood", es: "Limpiar campana", photoRequired: true }] },
+    ])
   })
 })

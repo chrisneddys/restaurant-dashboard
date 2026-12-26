@@ -27,6 +27,9 @@ export const harriPersonHref = (userId: number) => personHref(`harri-${userId}`)
 export const checkTaskHref = (t: { storeId: string; kind: string; item: string; day?: string }) =>
   `/dashboard/checks/task${q({ store: t.storeId, kind: t.kind, item: t.item, day: t.day })}`
 
+/** One check's list, to change it. */
+export const checklistHref = (c: { storeId: string; kind: string }) => `/dashboard/checks/checklists${q({ store: c.storeId, kind: c.kind })}`
+
 /** One check on one day, opened on the History page. */
 export const checkDayHref = (c: { storeId: string; day: string; kind?: string }) =>
   `/dashboard/checks/history${q({ store: c.storeId, day: c.day, kind: c.kind })}`

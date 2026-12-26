@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const refresh = vi.fn()
+vi.mock("@/styles/counter-checks-repeat.css", () => ({}))
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react")
   let last = new URLSearchParams()
@@ -23,7 +24,8 @@ vi.mock("next/dynamic", async () => {
   const { createElement } = await import("react")
   return { default: () => (props: object) => (lazy.chat && "chats" in props ? createElement(lazy.chat, props) : null) }
 })
-vi.mock("@/lib/counter/actions/checks", () => ({ setChecksPaused: vi.fn(), setStoreClosed: vi.fn(), reviewCheckPhotos: vi.fn(), reviewCheckPhoto: vi.fn() }))
+const addCheckRepeat = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/counter/actions/checks", () => ({ addCheckRepeat, setChecksPaused: vi.fn(), setStoreClosed: vi.fn(), reviewCheckPhotos: vi.fn(), reviewCheckPhoto: vi.fn() }))
 
 import { ChecksBoard } from "@/app/dashboard/(counter)/checks/today/checks-board"
 import { CheckChat } from "@/app/dashboard/(counter)/checks/today/check-chat"
@@ -147,6 +149,29 @@ describe("Store checks Today", () => {
     await waitFor(() => expect(posts).toHaveLength(2))
     expect(posts[0]).toBe(posts[1])
     expect(within(screen.getByRole("log")).getAllByText("Nice work")).toHaveLength(1)
+  })
+
+  it("puts a repeating task on the days picked, not in the conversation, and keeps the words when it fails", async () => {
+    window.history.replaceState(null, "", "/dashboard/checks?check=st_1~2026-12-24~EVENING&tab=messages")
+    render(<ChecksBoard data={data()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Add a task or photo" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /Extra task/ }))
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Deep clean shake machine" } })
+    fireEvent.click(screen.getByRole("radio", { name: "Certain days" }))
+    // It starts on the day of the check it would go to: a Thursday.
+    expect(screen.getByRole("button", { name: "Thu" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Tue" }))
+    addCheckRepeat.mockResolvedValueOnce({ ok: false, error: "Couldn't save. Try again." })
+    const send = () => act(async () => void fireEvent.submit(screen.getByRole("textbox").closest("form")!))
+    await send()
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't save")
+    addCheckRepeat.mockResolvedValueOnce({ ok: true, first: "2026-12-24" })
+    await send()
+    expect(screen.getByRole("status").textContent).toContain("Added. Every Tue and Thu, starting Thu Dec 24.")
+    const [a, b] = addCheckRepeat.mock.calls.map(([x]) => x)
+    expect(b).toMatchObject({ storeId: "st_1", kind: "EVENING", text: "Deep clean shake machine", weekdays: [4, 2], monthDay: null, everyStore: false })
+    expect(b.id).toBe(a.id)
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("")
   })
 
   it("shows a comment on its task", async () => {

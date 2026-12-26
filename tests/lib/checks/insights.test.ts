@@ -73,6 +73,7 @@ function store(cells: GridCell[]): GridStore {
     pausedSince: null,
     templates: [{ id: "t1", kind: "EVENING", enabled: true, createdAt: at("2026-10-01T00:00:00Z"), itemCount: 3, ...NIGHT }],
     closedDays: [],
+    repeats: [],
     cells,
   }
 }

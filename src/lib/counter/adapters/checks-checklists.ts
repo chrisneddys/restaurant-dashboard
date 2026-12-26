@@ -2,6 +2,8 @@ import { getAccountStores } from "@/lib/account-stores"
 import { DEFAULT_TEMPLATES } from "@/lib/checks/defaults"
 import { listKey } from "@/lib/checks/list-key"
 import { shortStoreName } from "@/lib/checks/names"
+import type { RepeatDays } from "@/lib/checks/repeats"
+import { loadRepeats } from "@/lib/checks/repeats-read"
 import { ensureCheckSetup } from "@/lib/checks/setup"
 import { CHECK_KINDS, CHECK_LABEL, todayLA, WINDOW_SELECT, type CheckKindName } from "@/lib/checks/time"
 import type { SectionData } from "@/lib/counter/section-data"
@@ -12,8 +14,8 @@ import { classify, guardSection, type StreamedSections } from "./types"
  * Store checks › Checklists: every store's Night and Morning list at once, so
  * the page moves between them in the browser with no trip to the server.
  *
- * One round of reads: the stores, the checks, their sections and their tasks
- * go out together (four flat queries, each filtered by `accountId`) and are
+ * One round of reads: the stores, the checks, their sections, their tasks and
+ * the repeating tasks go out together (flat queries, each filtered by `accountId`) and are
  * put together here, instead of Prisma's one-after-another includes.
  */
 
@@ -67,12 +69,15 @@ export type EditorTemplate = HolidayFields & {
   enabled: boolean
   sections: EditorSection[]
 }
+export type EditorRepeat = RepeatDays & { id: string; storeId: string; kind: CheckKindName; en: string; photoRequired: boolean }
 export type ChecklistsData = {
   /** The business day now, "YYYY-MM-DD", for the holidays' dates. */
   today: string
   stores: Array<{ id: string; name: string }>
   /** Each store's lists, Night first. */
   lists: EditorTemplate[]
+  /** Tasks on certain days only, oldest first. They save on their own, not with a list. */
+  repeats: EditorRepeat[]
 }
 export type ChecklistsSections = { checklists: SectionData<ChecklistsData> }
 
@@ -92,7 +97,8 @@ export async function loadChecklists(accountId: string, now: Date): Promise<Chec
         select: { id: true, sectionId: true, textEn: true, textEs: true, photoRequired: true, helpEn: true, helpEs: true, helpPhotos: true, helpTicks: true },
       }),
     ])
-  const [stores, first] = await Promise.all([getAccountStores(accountId), readTemplates()])
+  const today = todayLA(now)
+  const [stores, first, repeats] = await Promise.all([getAccountStores(accountId), readTemplates(), loadRepeats({ accountId, fromDay: today })])
   if (stores.length === 0) return null
 
   // Only a store still short of its code or a list is set up (and the lists
@@ -108,7 +114,9 @@ export async function loadChecklists(accountId: string, now: Date): Promise<Chec
   const itemsOf = groupBy(items, (i) => i.sectionId)
   const sectionsOf = groupBy(sections, (s) => s.templateId)
   return {
-    today: todayLA(now),
+    today,
+    // One stopped from tomorrow on is still on today's list, but there is nothing left to change.
+    repeats: repeats.filter((r) => r.endsOn === null).map(({ id, storeId, kind, en, photoRequired, weekdays, monthDay }) => ({ id, storeId, kind, en, photoRequired, weekdays, monthDay })),
     stores: stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
     lists: stores.flatMap((store) =>
       // Night first: the list owners change most.

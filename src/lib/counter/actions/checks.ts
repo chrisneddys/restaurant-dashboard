@@ -1,12 +1,15 @@
 "use server"
 
+import { createHash } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { checkThumbKey, deleteCheckObjects } from "@/lib/blob"
 import { z } from "zod"
+import { logger } from "@/lib/logger"
 import { prisma } from "@/lib/prisma"
 import { hasOwnerAccess } from "@/lib/auth"
 import { requireOwnerStore, getSession } from "@/lib/auth-scope"
+import { getAccountStores } from "@/lib/account-stores"
 import { checkLink } from "@/lib/checks/crew"
 import { sendPinEmail } from "@/lib/checks/email"
 import { normalizeUsPhone } from "@/lib/checks/text"
@@ -25,7 +28,9 @@ import { reopenAfterHoursChange } from "@/lib/checks/close"
 import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
-import { newMessageId } from "@/lib/checks/message-types"
+import { isMessageId, MAX_EXTRA_TASK_CHARS, newMessageId } from "@/lib/checks/message-types"
+import { isDue, nextDue } from "@/lib/checks/repeats"
+import { translateCheckMessage } from "@/lib/checks/translate-message"
 import { nextCheckDay, saveCheckMessage } from "@/lib/checks/messages"
 import { isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
 import { planChecklistWrites, TEMPLATE_HOURS_SELECT } from "@/lib/checks/checklist-diff"
@@ -403,6 +408,145 @@ export async function copyChecklistToOtherStores(input: { storeId: string; kind:
     return { ok: true, message: `Copied to ${targets.length} other store${targets.length === 1 ? "" : "s"}.`, copied, sections }
   } catch (err) {
     return { ...fail(err), copied, sections }
+  }
+}
+
+const RepeatFields = {
+  text: text(MAX_EXTRA_TASK_CHARS, "A task").min(1, "Say what needs doing"),
+  photoRequired: z.boolean(),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).transform((d) => [...new Set(d)].sort()),
+  monthDay: z.number().int().min(1).max(31).nullable(),
+}
+/** Certain weekdays, or one day a month: never both, never neither. */
+const oneRule = (r: { weekdays: number[]; monthDay: number | null }) => (r.monthDay === null) === r.weekdays.length > 0
+const NewRepeat = z
+  .object({ ...RepeatFields, id: z.string().refine(isMessageId, "Bad request"), kind: KIND, storeId: z.string().min(1), everyStore: z.boolean().default(false) })
+  .refine(oneRule, "Pick at least one day")
+const RepeatChange = z.object({ ...RepeatFields, id: z.string().min(1).max(40) }).refine(oneRule, "Pick at least one day")
+
+/** Crew read it in their language; the slow part, so it runs after the answer. */
+function translateRepeats(ids: string[], words: string, userId: string) {
+  after(async () => {
+    try {
+      const r = await translateCheckMessage(words, userId)
+      if (!r) return
+      // Only while it still says these words: a later change has its own translation.
+      await prisma.checkRepeat.updateMany({ where: { id: { in: ids }, text: words }, data: r })
+      await revalidateChecks()
+    } catch (err) {
+      logger.error("[checks.repeats] translation failed", err)
+    }
+  })
+}
+
+/**
+ * A task that is on a check's list on certain days only, at one store or
+ * (`everyStore`) at every open one (each gets its own copy, changed on its own). It starts with the
+ * check crew are on or open next. Sent twice with the same id, it is saved once.
+ * `first` is the first day it is on the list at the first store.
+ */
+export async function addCheckRepeat(raw: z.input<typeof NewRepeat>): Promise<{ ok: true; first: string | null } | { ok: false; error: string }> {
+  try {
+    const r = NewRepeat.parse(raw)
+    const session = await getSession()
+    if (!session) throw new Error("Unauthorized")
+    await requireOwnerStore(r.storeId)
+    // A store not open yet has nobody to do it.
+    const others = r.everyStore ? (await getAccountStores(session.user.accountId)).filter((s) => s.id !== r.storeId && s.lifecycleStage !== "pre_open") : []
+    const storeIds = [r.storeId, ...others.map((s) => s.id)]
+    const now = new Date()
+    const starts = await Promise.all(storeIds.map((id) => nextCheckDay({ id, accountId: session.user.accountId }, r.kind, now)))
+    const rows = storeIds.map((storeId, i) => ({
+      id: i === 0 ? r.id : `m${createHash("sha256").update(`${r.id}:${storeId}`).digest("hex").slice(0, 24)}`,
+      storeId,
+      kind: r.kind,
+      text: r.text,
+      photoRequired: r.photoRequired,
+      weekdays: r.weekdays,
+      monthDay: r.monthDay,
+      startsOn: dayToDb(starts[i]),
+      userId: session.user.id,
+    }))
+    const { count } = await prisma.checkRepeat.createMany({ data: rows, skipDuplicates: true })
+    // Sent again after a lost answer, perhaps with the words or days fixed: the last send wins.
+    if (count < rows.length) {
+      await prisma.checkRepeat.updateMany({
+        where: { id: { in: rows.map((x) => x.id) }, userId: session.user.id, endsOn: null, store: { accountId: session.user.accountId } },
+        data: { text: r.text, lang: null, translation: null, photoRequired: r.photoRequired, weekdays: r.weekdays, monthDay: r.monthDay },
+      })
+    }
+    await revalidateChecks()
+    translateRepeats(rows.map((x) => x.id), r.text, session.user.id)
+    return { ok: true, first: nextDue({ weekdays: r.weekdays, monthDay: r.monthDay, startsOn: starts[0], endsOn: null }, starts[0]) }
+  } catch (err) {
+    const f = fail(err)
+    return { ok: false, error: f.ok ? "" : f.error }
+  }
+}
+
+/** One repeating task of the caller's account, with the check day crew are on or open next. */
+async function ownRepeat(id: string, now: Date) {
+  const session = await getSession()
+  if (!session) throw new Error("Unauthorized")
+  const accountId = session.user.accountId
+  const row = await prisma.checkRepeat.findFirst({
+    where: { id, store: { accountId } },
+    select: { id: true, storeId: true, kind: true, text: true, lang: true, translation: true, endsOn: true },
+  })
+  if (!row) throw new Error("Store not found")
+  await requireOwnerStore(row.storeId)
+  const day = await nextCheckDay({ id: row.storeId, accountId }, row.kind as "MORNING" | "EVENING", now)
+  // Done on that check already: it stays on that day's list, so the tick and its photo stay on the record.
+  const mark = await prisma.checkMark.findFirst({
+    where: { itemId: row.id, businessDate: dayToDb(day), store: { accountId } },
+    orderBy: [{ at: "desc" }, { id: "desc" }],
+    select: { done: true },
+  })
+  return { row, user: session.user, day, ticked: mark?.done === true }
+}
+
+/** Changes its words, its days or its photo, from the list crew are on now. Checks already sent keep what crew saw. */
+export async function changeCheckRepeat(raw: z.input<typeof RepeatChange>): Promise<ActionResult> {
+  try {
+    const { id, ...r } = RepeatChange.parse(raw)
+    const { row, user, day, ticked } = await ownRepeat(id, new Date())
+    if (row.endsOn) return { ok: false, error: "This task was already stopped. Refresh the page." }
+    // The form shows Spanish words in English. Left as shown, the owner's own words stay.
+    const shown = row.lang === "es" ? (row.translation ?? row.text) : row.text
+    const reworded = r.text !== shown
+    const words = reworded ? { text: r.text, lang: null, translation: null } : { text: row.text, lang: row.lang, translation: row.translation }
+    const rule = { photoRequired: r.photoRequired, weekdays: r.weekdays, monthDay: r.monthDay }
+    let saved = row.id
+    if (ticked && !isDue({ ...rule, startsOn: day, endsOn: null }, day)) {
+      // Done today, but the new days leave today out: the old rule ends after today and the new one follows it.
+      const next = dayToDb(addDays(day, 1))
+      saved = newMessageId()
+      await prisma.$transaction([
+        prisma.checkRepeat.update({ where: { id: row.id }, data: { endsOn: next } }),
+        prisma.checkRepeat.create({ data: { id: saved, storeId: row.storeId, kind: row.kind, ...words, ...rule, startsOn: next, userId: user.id } }),
+      ])
+    } else {
+      await prisma.checkRepeat.update({ where: { id: row.id }, data: { ...words, ...rule } })
+    }
+    await revalidateChecks()
+    if (reworded) translateRepeats([saved], r.text, user.id)
+    return { ok: true }
+  } catch (err) {
+    return fail(err)
+  }
+}
+
+/** Takes it off the list from the check crew are on now, or from the next one when they already did it. The row stays, so past days still know it. */
+export async function stopCheckRepeat(input: { id: string }): Promise<ActionResult> {
+  try {
+    const { row, day, ticked } = await ownRepeat(input.id, new Date())
+    if (!row.endsOn) {
+      await prisma.checkRepeat.update({ where: { id: row.id }, data: { endsOn: dayToDb(ticked ? addDays(day, 1) : day) } })
+      await revalidateChecks()
+    }
+    return { ok: true }
+  } catch (err) {
+    return fail(err)
   }
 }
 

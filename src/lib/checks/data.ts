@@ -3,6 +3,8 @@ import { cellStatus, type CellStatus, type PauseSpan } from "./status"
 import { addDays, CHECK_KINDS, dayToDb, dbToDay, windowBounds, WINDOW_SELECT, type CheckKindName, type CheckWindow } from "./time"
 import { getAccountStores } from "@/lib/account-stores"
 import { DEFAULT_TEMPLATES } from "./defaults"
+import { isDue } from "./repeats"
+import { loadRepeats, type RepeatTask } from "./repeats-read"
 import { ensureCheckSetup } from "./setup"
 import { AUTO_CLOSE_LOOKBACK_MS, autoCloseChecks, type AutoCloseCandidate } from "./close"
 import { isStepMark } from "./help"
@@ -93,6 +95,8 @@ export type GridStore = {
   pausedSince: Date | null
   templates: GridTemplate[]
   closedDays: string[]
+  /** Tasks on certain days only; `isDue` says which. */
+  repeats: RepeatTask[]
   cells: GridCell[]
 }
 
@@ -183,7 +187,7 @@ export async function loadCheckGrid(opts: {
 
   const storeIds = stores.map((s) => s.id)
   const range = { gte: dayToDb(opts.fromDay), lte: dayToDb(opts.toDay) }
-  let [templates, submissions, closures, starts, marks, pauses, extras] = await Promise.all([
+  let [templates, submissions, closures, starts, marks, pauses, extras, repeats] = await Promise.all([
     prisma.checkTemplate.findMany({
       where: { storeId: { in: storeIds }, store: { accountId: opts.accountId } },
       select: {
@@ -235,6 +239,8 @@ export async function loadCheckGrid(opts: {
       where: { storeId: { in: storeIds }, businessDate: range, extra: true, deletedAt: null, store: { accountId: opts.accountId } },
       select: { storeId: true, kind: true, businessDate: true },
     }),
+    // And the repeating ones, on the days they fall on.
+    loadRepeats({ accountId: opts.accountId, storeIds, fromDay: opts.fromDay, toDay: opts.toDay }),
   ])
 
   // Setup runs after the reads, and only for a store still short of its code or
@@ -327,7 +333,9 @@ export async function loadCheckGrid(opts: {
           done: rec ? rec.done : done,
           total: rec
             ? rec.total
-            : t.itemCount + extras.filter((x) => x.storeId === store.id && x.kind === t.kind && dbToDay(x.businessDate) === day).length,
+            : t.itemCount +
+              extras.filter((x) => x.storeId === store.id && x.kind === t.kind && dbToDay(x.businessDate) === day).length +
+              repeats.filter((x) => x.storeId === store.id && x.kind === t.kind && isDue(x, day)).length,
           people,
           status: cellStatus({
             day,
@@ -363,7 +371,7 @@ export async function loadCheckGrid(opts: {
         })
       }
     }
-    return { id: store.id, name: store.name, preOpen, pausedSince, templates: tpls, closedDays, cells }
+    return { id: store.id, name: store.name, preOpen, pausedSince, templates: tpls, closedDays, repeats: repeats.filter((r) => r.storeId === store.id), cells }
   })
 
   if (opts.autoClose === false) return out
