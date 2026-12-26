@@ -28,6 +28,8 @@ const draw = (search = "", items = true) => {
   window.history.replaceState(null, "", `/dashboard/count/setup${search ? `?${search}` : ""}`)
   return render(<SetupClient sections={{ setup: ready(fx.setup(items)) }} />)
 }
+/** The two tabs behind the first are fetched when opened. */
+const pressLater = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }, { timeout: 5000 }))
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
 
 beforeEach(() => {
@@ -71,7 +73,7 @@ describe("Items & sizes", () => {
 
   it("moves an item to another place, and Undo puts it back where it stood", async () => {
     draw("item=ci1&tab=more")
-    press("Dry shelf")
+    await pressLater("Dry shelf")
     await waitFor(() => expect(list.setCountItemDetails).toHaveBeenCalledWith({ id: "ci1", area: "dry" }))
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
     await waitFor(() => expect(list.orderCountItems).toHaveBeenCalledWith(["ci1"]))
@@ -80,14 +82,14 @@ describe("Items & sizes", () => {
 
   it("takes an item off the list, and Undo brings the same one back", async () => {
     draw("item=ci1&tab=more")
-    press("Take it off the list")
+    await pressLater("Take it off the list")
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
     await waitFor(() => expect(list.restoreCountItem).toHaveBeenCalledWith("ci1"))
   })
 
-  it("shows the crew's own words in Spanish, and says which it has none for", () => {
+  it("shows the crew's own words in Spanish, and says which it has none for", async () => {
     draw("item=ci1&tab=crew")
-    press("Español")
+    await pressLater("Español")
     const phone = document.querySelector<HTMLElement>(".ini-phone")!
     expect(within(phone).getByText("Cajas")).toBeTruthy()
     expect(within(phone).getByText("Rollos")).toBeTruthy()
