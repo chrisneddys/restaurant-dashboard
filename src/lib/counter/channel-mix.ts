@@ -140,6 +140,7 @@ interface SummaryRow {
   fpTaxCollected: number | null
   tpTaxCollected: number | null
   tpRefundsAdjustments: number | null
+  fpLostRevenue: number | null
 }
 
 type StoreRates = StoreCommissionRates & { id: string }
@@ -309,7 +310,7 @@ function queryChannelRows(
   endDate: Date,
 ): Promise<SummaryRow[]> {
   return savedRangeRead(
-    "chanrows:v1",
+    "chanrows:v2",
     {
       account: accountId,
       ids: [...storeIds].sort(),
@@ -341,7 +342,8 @@ function queryChannelRowsUncached(
       SUM(COALESCE("tpServiceCharges", 0))::double precision     AS "tpServiceCharges",
       SUM(COALESCE("fpTaxCollected", 0))::double precision       AS "fpTaxCollected",
       SUM(COALESCE("tpTaxCollected", 0))::double precision       AS "tpTaxCollected",
-      SUM(COALESCE("tpRefundsAdjustments", 0))::double precision AS "tpRefundsAdjustments"
+      SUM(COALESCE("tpRefundsAdjustments", 0))::double precision AS "tpRefundsAdjustments",
+      SUM(COALESCE("fpLostRevenue", 0))::double precision        AS "fpLostRevenue"
     FROM "OtterDailySummary"
     WHERE "storeId" IN (${Prisma.join(storeIds)})
       AND "date" >= ${startDate}

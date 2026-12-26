@@ -573,8 +573,9 @@ function ledgerOf(data: MenuEngineeringData): LedgerSection {
  * 3: the food cost is the statement's database-summed food line
  *    (`loadDailyFoodCost` in pnl-actions), exact and order-independent; a v2
  *    load added the rows in JS and can differ in its last bits.
+ * 4: sales leave out cancelled website and refunded register orders.
  */
-export const MENU_PROFIT_SHAPE = 3
+export const MENU_PROFIT_SHAPE = 4
 
 export interface MenuProfitLoad {
   me: MenuEngineeringData

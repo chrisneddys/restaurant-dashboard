@@ -1,6 +1,6 @@
 "use client"
 
-import { stageWord } from "@/lib/counter/words"
+import { KEPT, stageWord } from "@/lib/counter/words"
 import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { Caret } from "./caret"
 import { Spark } from "./spark"
@@ -111,14 +111,15 @@ export interface TradingStore {
   /** `null` when no labour hours were posted for the range. Same rule as `ticket`. */
   salesPerHour: number | null
   /**
-   * What the store kept after marketplace commission.
+   * What the store kept after every cost on file: the P&L's bottom line for it.
    *
-   * `null` when no channel on it publishes a rate — unknown fees, not fees of
-   * zero — and in that case the fourth figure is ABSENT rather than dashed:
-   * three figures is a complete row, and a fourth reading "—" beside three
-   * real ones is the shape note 33 is about.
+   * `null` when there is no P&L for the store, and in that case the fourth
+   * figure is ABSENT rather than dashed: three figures is a complete row, and
+   * a fourth reading "—" beside three real ones is the shape note 33 is about.
    */
   kept?: number | null
+  /** An input is missing, so `kept` is an upper bound and the label says so. */
+  keptAtMost?: boolean
   /** What opens underneath — the channel breakdown for this store. */
   panel: ReactNode
 }
@@ -265,7 +266,7 @@ function TradingBody({ store }: { store: TradingStore }) {
         </div>
         {store.kept == null ? null : (
           <div>
-            <dt>Kept</dt>
+            <dt>{store.keptAtMost ? `${KEPT} (at most)` : KEPT}</dt>
             <dd>{money(store.kept)}</dd>
           </div>
         )}

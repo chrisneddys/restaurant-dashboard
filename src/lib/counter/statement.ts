@@ -89,8 +89,8 @@ export function granularityFor(range: DateRange): Granularity {
 /**
  * The cascade an owner reads, top to bottom.
  *
- * The five costs and the sixth line agree by construction:
- * `gross − commissions − cogs − labour − occupancy − otherOperating` IS
+ * The costs and the last line agree by construction:
+ * `gross − commissions − cardFees − cogs − labour − occupancy − otherOperating` IS
  * `bottomLine`, because `computeStorePnL` subtracts exactly those and
  * `otherOperating` is what is left of `fixedCosts` once labour and rent are
  * taken out of it. Do not re-derive `bottomLine` here from the parts — the
@@ -115,6 +115,8 @@ export interface StatementLines {
   tillPaidOut?: number
   tillPaidIn?: number
   tips?: number
+  /** Card processing fees on register and website sales, as a POSITIVE cost. */
+  cardFees?: number
   /** Net-sales less net-after-commissions, as a POSITIVE cost. */
   commissions: number
   /** What `commissions` is made of: recorded vs estimated, and orders no rate covers. */
@@ -239,6 +241,7 @@ function linesFrom(k: RollupLines): StatementLines {
     tillPaidOut: Math.abs(k.tillPaidOut ?? 0),
     tillPaidIn: k.tillPaidIn ?? 0,
     tips: k.tips ?? 0,
+    cardFees: k.cardFees ?? 0,
     commissions: k.grossSales - k.netAfterCommissions,
     commission: k.commission ?? NO_COMMISSION,
     cogsValue: k.cogsValue,
@@ -562,6 +565,7 @@ export async function loadComparisonStatement(input: {
     tillPaidOut: total((p) => p.tillPaidOut ?? 0),
     tillPaidIn: total((p) => p.tillPaidIn ?? 0),
     tips: total((p) => p.tips ?? 0),
+    cardFees: total((p) => p.cardFees ?? 0),
     commissions: total((p) => p.commissions),
     commission: addCommission(parts.map((p) => p.commission)),
     cogsValue,

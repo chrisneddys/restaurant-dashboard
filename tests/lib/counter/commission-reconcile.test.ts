@@ -122,6 +122,7 @@ describe("summary rows into slices", () => {
     fpServiceCharges: null,
     tpServiceCharges: null,
     tpRefundsAdjustments: null,
+    fpLostRevenue: null,
     tpOrderCount: 0,
     ...over,
   })

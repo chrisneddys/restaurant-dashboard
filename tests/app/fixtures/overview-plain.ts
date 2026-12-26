@@ -2,7 +2,7 @@ import type { OverviewPlain } from "@/lib/counter/overview-plain"
 
 /** One store's Overview made plain, shared by the desk and phone tests. */
 export const OVERVIEW_PLAIN: OverviewPlain = {
-  sentence: "Hollywood sold $7,468, up $298 (4.2%) on the week before, and kept $1,900 after app fees, food, labor and rent.",
+  sentence: "Hollywood sold $7,468, up $298 (4.2%) on the week before, and kept $1,900 after app and card fees, food, labor and rent.",
   sales: 7468,
   salesVs: { amount: 298, pct: 0.0416, label: "the week before" },
   compareNote: null,

@@ -47,6 +47,7 @@ export async function netSalesOn(
       fpServiceCharges: true,
       tpServiceCharges: true,
       tpRefundsAdjustments: true,
+      fpLostRevenue: true,
       fpTaxCollected: true,
       tpTaxCollected: true,
     },

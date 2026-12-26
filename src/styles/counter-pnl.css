@@ -20,11 +20,12 @@
 
 .pl-dollar{display:flex;height:30px;border-radius:var(--r-sm);overflow:hidden;gap:2px}
 .pl-c-fees{background:var(--ct-pl-fees)}
+.pl-c-card{background:var(--ct-pl-card)}
 .pl-c-food{background:var(--ct-pl-food)}
 .pl-c-labor{background:var(--ct-pl-labor)}
 .pl-c-fixed{background:var(--ct-pl-fixed)}
 .pl-c-kept{background:var(--good)}
-.pl-legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:12px}
+.pl-legend{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:12px}
 .pl-lg{display:flex;flex-direction:column;gap:1px;min-width:0}
 .pl-lg__k{display:flex;gap:6px;align-items:center;font-size:var(--t-cap);color:var(--ink-2)}
 .pl-lg__k i{width:10px;height:10px;border-radius:2px;flex:none}

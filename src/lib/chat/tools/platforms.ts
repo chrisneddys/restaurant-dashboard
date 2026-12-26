@@ -50,6 +50,7 @@ export const getPlatformBreakdown: ChatTool<
         fpDiscounts: true,
         tpDiscounts: true,
         tpRefundsAdjustments: true,
+        fpLostRevenue: true,
         fpOrderCount: true,
         tpOrderCount: true,
       },

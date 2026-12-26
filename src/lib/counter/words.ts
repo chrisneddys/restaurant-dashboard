@@ -7,12 +7,14 @@
  * it on every screen, so words only some pages need are in `page-words.ts`.
  */
 
-/** After discounts and refunds, before sales tax. */
+/** After discounts, refunds and cancelled orders, before sales tax. */
 export const SALES = "Sales"
 /** Sales less every cost on file. Was also "Estimated profit", "Bottom line" and "EBITDA". */
 export const KEPT = "Kept"
 /** What Uber Eats, DoorDash and Grubhub take. Was also "Marketplace fees", "Commission" and "3P". */
 export const APP_FEES = "App fees"
+/** What the card processor kept on register and website card sales. */
+export const CARD_FEES = "Card fees"
 /** What the food in sold dishes cost. Was also "COGS" and "Cost of goods". */
 export const FOOD_COST = "Food cost"
 /** Prime cost. */

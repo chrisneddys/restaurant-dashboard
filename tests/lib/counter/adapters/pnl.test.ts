@@ -529,10 +529,11 @@ describe("the cascade", () => {
     expect(end).toBeCloseTo(BOTTOM, 6)
   })
 
-  it("is the statement's six lines, in the statement's order", async () => {
+  it("is the statement's lines, in the statement's order", async () => {
     const s = await load()
     expect(must(s.cascade, "cascade").cuts.map((c) => c.name)).toEqual([
       "App fees",
+      "Card fees",
       "Food",
       "Labor",
       "Rent",

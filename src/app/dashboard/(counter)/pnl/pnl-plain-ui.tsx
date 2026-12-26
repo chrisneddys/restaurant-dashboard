@@ -160,7 +160,7 @@ export function PlainTodos({ p }: { p: PnlPlain }) {
   )
 }
 
-/** Where each dollar went: one bar, five slices, each with how it was worked out. */
+/** Where each dollar went: one bar, one slice a line, each with how it was worked out. */
 export function PlainDollar({ p }: { p: PnlPlain }) {
   if (p.sales <= 0) return <p className="pl-nodays">No sales in this range.</p>
   return (

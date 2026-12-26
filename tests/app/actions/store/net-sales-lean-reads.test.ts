@@ -204,8 +204,8 @@ describe("getNetSalesByPeriod through Redis", () => {
     const calls = jsonRedis()
     await statement()
     await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
-    const pnl = calls.find((c) => c.key.startsWith("pnl10:"))!
-    const net = calls.find((c) => c.key.startsWith("pnlnet1:"))!
+    const pnl = calls.find((c) => c.key.startsWith("pnl11:"))!
+    const net = calls.find((c) => c.key.startsWith("pnlnet2:"))!
     expect(net.key).toContain("account:acct-A")
     expect(net.key).toContain("ids=[s1,s2]")
     expect(net.ttl).toBe(pnl.ttl)
@@ -215,7 +215,7 @@ describe("getNetSalesByPeriod through Redis", () => {
     vi.mocked(prisma.store.findMany).mockResolvedValue([store("s1", "A")] as never)
     const before = calls.length
     await getNetSalesByPeriod({ startDate, endDate, granularity: "daily" })
-    const again = calls.slice(before).find((c) => c.key.startsWith("pnlnet1:"))!
+    const again = calls.slice(before).find((c) => c.key.startsWith("pnlnet2:"))!
     expect(again.key).toContain("ids=[s1]")
     expect(again.key).not.toBe(net.key)
   })

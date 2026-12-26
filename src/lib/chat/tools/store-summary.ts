@@ -58,6 +58,7 @@ export const getStoreBreakdown: ChatTool<typeof breakdownParams, StoreBreakdownR
         fpDiscounts: true,
         tpDiscounts: true,
         tpRefundsAdjustments: true,
+        fpLostRevenue: true,
         fpOrderCount: true,
         tpOrderCount: true,
       },
