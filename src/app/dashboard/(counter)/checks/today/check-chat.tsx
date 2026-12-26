@@ -399,7 +399,7 @@ function Composer({
     drafts.set(key, t)
   }
   const repeating = extra && repeat !== null
-  const ready = repeating ? text.trim() !== "" && daysPicked(repeat) && !saving : text.trim() !== "" || (photo !== null && !extra)
+  const ready = !saving && (repeating ? text.trim() !== "" && daysPicked(repeat) : text.trim() !== "" || (photo !== null && !extra))
   const clear = () => {
     type("")
     setExtra(false)
@@ -458,7 +458,7 @@ function Composer({
           <button type="button" aria-pressed={photoRequired} onClick={() => setPhotoRequired((p) => !p)}>
             {photoRequired ? "No photo" : "Ask for a photo"}
           </button>
-          <button type="button" aria-label="Not an extra task" onClick={() => (setExtra(false), setRepeat(null))}>
+          <button type="button" aria-label="Not an extra task" disabled={saving} onClick={() => (setExtra(false), setRepeat(null), (repeatId.current = null))}>
             <Icon name="cross" />
           </button>
         </div>
@@ -560,6 +560,7 @@ function Composer({
           }}
         />
         <textarea
+          readOnly={saving}
           ref={field}
           className="cks-field"
           rows={1}

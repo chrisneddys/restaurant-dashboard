@@ -29,7 +29,7 @@ import { loadCheckGrid, type SubmissionContent } from "@/lib/checks/data"
 import { MAX_PHOTO_KEEP_DAYS, MIN_PHOTO_KEEP_DAYS } from "@/lib/checks/photo-keep"
 import { bumpChecksGen } from "@/lib/checks/state-gate"
 import { isMessageId, MAX_EXTRA_TASK_CHARS, newMessageId } from "@/lib/checks/message-types"
-import { nextDue } from "@/lib/checks/repeats"
+import { isDue, nextDue } from "@/lib/checks/repeats"
 import { translateCheckMessage } from "@/lib/checks/translate-message"
 import { nextCheckDay, saveCheckMessage } from "@/lib/checks/messages"
 import { isHelpPhotoKey, MAX_HELP_CHARS, MAX_HELP_PHOTOS } from "@/lib/checks/help"
@@ -467,7 +467,14 @@ export async function addCheckRepeat(raw: z.input<typeof NewRepeat>): Promise<{ 
       startsOn: dayToDb(starts[i]),
       userId: session.user.id,
     }))
-    await prisma.checkRepeat.createMany({ data: rows, skipDuplicates: true })
+    const { count } = await prisma.checkRepeat.createMany({ data: rows, skipDuplicates: true })
+    // Sent again after a lost answer, perhaps with the words or days fixed: the last send wins.
+    if (count < rows.length) {
+      await prisma.checkRepeat.updateMany({
+        where: { id: { in: rows.map((x) => x.id) }, userId: session.user.id, endsOn: null, store: { accountId: session.user.accountId } },
+        data: { text: r.text, lang: null, translation: null, photoRequired: r.photoRequired, weekdays: r.weekdays, monthDay: r.monthDay },
+      })
+    }
     await revalidateChecks()
     translateRepeats(rows.map((x) => x.id), r.text, session.user.id)
     return { ok: true, first: nextDue({ weekdays: r.weekdays, monthDay: r.monthDay, startsOn: starts[0], endsOn: null }, starts[0]) }
@@ -477,41 +484,66 @@ export async function addCheckRepeat(raw: z.input<typeof NewRepeat>): Promise<{ 
   }
 }
 
-/** One repeating task of the caller's account, or "Store not found". */
-async function ownRepeat(id: string) {
+/** One repeating task of the caller's account, with the check day crew are on or open next. */
+async function ownRepeat(id: string, now: Date) {
   const session = await getSession()
   if (!session) throw new Error("Unauthorized")
+  const accountId = session.user.accountId
   const row = await prisma.checkRepeat.findFirst({
-    where: { id, store: { accountId: session.user.accountId } },
-    select: { id: true, storeId: true, kind: true, text: true },
+    where: { id, store: { accountId } },
+    select: { id: true, storeId: true, kind: true, text: true, lang: true, translation: true, endsOn: true },
   })
   if (!row) throw new Error("Store not found")
   await requireOwnerStore(row.storeId)
-  return { row, user: session.user }
+  const day = await nextCheckDay({ id: row.storeId, accountId }, row.kind as "MORNING" | "EVENING", now)
+  // Done on that check already: it stays on that day's list, so the tick and its photo stay on the record.
+  const mark = await prisma.checkMark.findFirst({
+    where: { itemId: row.id, businessDate: dayToDb(day), store: { accountId } },
+    orderBy: [{ at: "desc" }, { id: "desc" }],
+    select: { done: true },
+  })
+  return { row, user: session.user, day, ticked: mark?.done === true }
 }
 
 /** Changes its words, its days or its photo, from the list crew are on now. Checks already sent keep what crew saw. */
 export async function changeCheckRepeat(raw: z.input<typeof RepeatChange>): Promise<ActionResult> {
   try {
     const { id, ...r } = RepeatChange.parse(raw)
-    const { row, user } = await ownRepeat(id)
-    const reworded = r.text !== row.text
-    await prisma.checkRepeat.update({ where: { id: row.id }, data: { ...r, ...(reworded ? { lang: null, translation: null } : {}) } })
+    const { row, user, day, ticked } = await ownRepeat(id, new Date())
+    if (row.endsOn) return { ok: false, error: "This task was already stopped. Refresh the page." }
+    // The form shows Spanish words in English. Left as shown, the owner's own words stay.
+    const shown = row.lang === "es" ? (row.translation ?? row.text) : row.text
+    const reworded = r.text !== shown
+    const words = reworded ? { text: r.text, lang: null, translation: null } : { text: row.text, lang: row.lang, translation: row.translation }
+    const rule = { photoRequired: r.photoRequired, weekdays: r.weekdays, monthDay: r.monthDay }
+    let saved = row.id
+    if (ticked && !isDue({ ...rule, startsOn: day, endsOn: null }, day)) {
+      // Done today, but the new days leave today out: the old rule ends after today and the new one follows it.
+      const next = dayToDb(addDays(day, 1))
+      saved = newMessageId()
+      await prisma.$transaction([
+        prisma.checkRepeat.update({ where: { id: row.id }, data: { endsOn: next } }),
+        prisma.checkRepeat.create({ data: { id: saved, storeId: row.storeId, kind: row.kind, ...words, ...rule, startsOn: next, userId: user.id } }),
+      ])
+    } else {
+      await prisma.checkRepeat.update({ where: { id: row.id }, data: { ...words, ...rule } })
+    }
     await revalidateChecks()
-    if (reworded) translateRepeats([row.id], r.text, user.id)
+    if (reworded) translateRepeats([saved], r.text, user.id)
     return { ok: true }
   } catch (err) {
     return fail(err)
   }
 }
 
-/** Takes it off the list from the check crew are on now. The row stays, so past days still know it. */
+/** Takes it off the list from the check crew are on now, or from the next one when they already did it. The row stays, so past days still know it. */
 export async function stopCheckRepeat(input: { id: string }): Promise<ActionResult> {
   try {
-    const { row, user } = await ownRepeat(input.id)
-    const day = await nextCheckDay({ id: row.storeId, accountId: user.accountId }, row.kind as "MORNING" | "EVENING", new Date())
-    await prisma.checkRepeat.update({ where: { id: row.id }, data: { endsOn: dayToDb(day) } })
-    await revalidateChecks()
+    const { row, day, ticked } = await ownRepeat(input.id, new Date())
+    if (!row.endsOn) {
+      await prisma.checkRepeat.update({ where: { id: row.id }, data: { endsOn: dayToDb(ticked ? addDays(day, 1) : day) } })
+      await revalidateChecks()
+    }
     return { ok: true }
   } catch (err) {
     return fail(err)

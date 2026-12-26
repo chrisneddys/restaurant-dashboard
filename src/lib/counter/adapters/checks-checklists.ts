@@ -115,7 +115,8 @@ export async function loadChecklists(accountId: string, now: Date): Promise<Chec
   const sectionsOf = groupBy(sections, (s) => s.templateId)
   return {
     today,
-    repeats: repeats.map(({ id, storeId, kind, en, photoRequired, weekdays, monthDay }) => ({ id, storeId, kind, en, photoRequired, weekdays, monthDay })),
+    // One stopped from tomorrow on is still on today's list, but there is nothing left to change.
+    repeats: repeats.filter((r) => r.endsOn === null).map(({ id, storeId, kind, en, photoRequired, weekdays, monthDay }) => ({ id, storeId, kind, en, photoRequired, weekdays, monthDay })),
     stores: stores.map((s) => ({ id: s.id, name: shortStoreName(s.name) })),
     lists: stores.flatMap((store) =>
       // Night first: the list owners change most.
