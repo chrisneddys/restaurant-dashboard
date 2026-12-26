@@ -1,0 +1,22 @@
+# Temporary, branch only: asks Otter which cash drawer figures it will send.
+# Read-only, no database. The log is public, so it prints field names, statuses
+# and row counts, never an amount. Deleted before this branch is merged.
+name: Otter till probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-2lbtq1]
+    paths: [scripts/probe-otter-till.mjs]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node scripts/probe-otter-till.mjs
+        env:
+          OTTER_JWT: ${{ secrets.OTTER_JWT }}
