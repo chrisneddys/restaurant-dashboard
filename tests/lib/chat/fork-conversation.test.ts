@@ -111,4 +111,26 @@ describe("forkConversation", () => {
     )
     expect(wroteToSource).toBe(false)
   })
+
+  it("carries each answer's verdict and figures, but not the lookups behind them", async () => {
+    const filed = { verdict: "Sales were $8,210.", figures: [{ value: "$8,210", label: "Sales" }] }
+    findUnique.mockResolvedValue({
+      ...SOURCE,
+      messages: [
+        SOURCE.messages[0],
+        {
+          ...SOURCE.messages[1],
+          toolCalls: [
+            { id: "t1", toolName: "getDailySales", args: {}, result: { rows: [] }, durationMs: 40 },
+            { id: "t2", toolName: "fileReturn", args: filed, result: filed, durationMs: 1 },
+          ],
+        },
+      ],
+    })
+    await forkConversation(prisma, "owner-1", "acct-1", "conv-1", "m2")
+    expect(messageCreate.mock.calls[0][0].data.toolCalls).toBeUndefined()
+    expect(messageCreate.mock.calls[1][0].data.toolCalls).toEqual({
+      create: [{ toolName: "fileReturn", args: filed, result: filed, durationMs: 1 }],
+    })
+  })
 })

@@ -142,11 +142,15 @@ export async function createConversation(
  * the owner can take a different direction from a given answer without losing
  * the thread they already have.
  *
- * Everything after the chosen turn is dropped — that is the branch. Tool calls
- * are deliberately NOT copied: they are provenance for a call that happened in
- * the source thread at a particular moment, and re-attributing them to a
- * conversation where that call never ran would make the branch's history claim
- * something untrue. The copied text is what the model needs for context.
+ * Everything after the chosen turn is dropped — that is the branch. The data
+ * lookups are deliberately NOT copied: they are provenance for a call that
+ * happened in the source thread at a particular moment, and re-attributing
+ * them to a conversation where that call never ran would make the branch's
+ * history claim something untrue.
+ *
+ * The filed return IS copied. It is not a lookup but half of the answer: the
+ * verdict and the big figures live only there (the text is the paragraph
+ * under them), for the reader and for `getRecentHistory` alike.
  */
 export async function forkConversation(
   prisma: PrismaClient,
@@ -172,11 +176,24 @@ export async function forkConversation(
   // creates in parallel would let them land out of order within the same
   // millisecond, scrambling the branch's history.
   for (const m of source.messages.slice(0, cut + 1)) {
+    const filed = m.toolCalls.filter((t) => t.toolName === "fileReturn")
     await prisma.message.create({
       data: {
         conversationId: branch.id,
         role: m.role,
         content: m.content,
+        ...(filed.length > 0
+          ? {
+              toolCalls: {
+                create: filed.map((t) => ({
+                  toolName: t.toolName,
+                  args: t.args as Prisma.InputJsonValue,
+                  result: t.result as Prisma.InputJsonValue,
+                  durationMs: t.durationMs,
+                })),
+              },
+            }
+          : {}),
       },
       select: { id: true },
     })
