@@ -11,10 +11,10 @@ import { INVENTORY_BACK } from "@/lib/counter/nav"
 /**
  * The head of a page that hangs off Inventory: the same "‹ Title" head the
  * Inventory screens draw (`Screen` in inventory-ui), a back arrow to
- * Inventory's home and the page's own name, with its one-line caption under
- * it. No store bar: these pages are not scoped by the store chips.
+ * Inventory's home and the page's own name, with a one-line caption under
+ * it if it needs one. No store bar: these pages are not scoped by the store chips.
  */
-export function CountHead({ title, sub, children }: { title: string; sub: string; children?: ReactNode }) {
+export function CountHead({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   const href = useSurfaceHref()
   // The picked store rides back to Inventory's home with the reader.
   const store = useSearchParams().get("store")
@@ -30,7 +30,7 @@ export function CountHead({ title, sub, children }: { title: string; sub: string
         <h2 id={PAGE_TITLE_ID} className="ih-title">{title}</h2>
         {children}
       </header>
-      <p className="ih-lede">{sub}</p>
+      {sub && <p className="ih-lede">{sub}</p>}
     </div>
   )
 }

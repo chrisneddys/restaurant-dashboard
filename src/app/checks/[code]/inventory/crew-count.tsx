@@ -1,56 +1,48 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
-import { useConfirm } from "@/components/count-flow/confirm"
-import { findItems } from "@/components/count-flow/find"
-import { roomsOf } from "@/components/count-flow/list"
-import { nameOf } from "@/components/count-flow/numbers"
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react"
+import type { CrewCountView } from "@/lib/checks/count-view"
+import type { Place } from "@/lib/inventory/places"
 import { sayDay, sayRefusal, type CountText, type Lang } from "@/components/count-flow/text"
-import { CountSync, shownValues, type CrewCountApi, type SyncState } from "./count-sync"
-import { ItemScreen, type Leave } from "./item-screen"
-import { buzz, glide, slideAway } from "./motion"
-import { Back, Banner, Ico, ItemRow, LangSwitch, Ring, type RowState } from "./parts"
-import { CREW_TEXT, clock, dayAfter, sayValues, type CrewText } from "./words"
+import { shownValues, type CrewCountApi } from "./count-sync"
+import { ItemScreen } from "./item-screen"
+import { useKeys } from "./keypad"
+import type { Leave } from "./leave"
+import { FindScreen, PlaceRows, PlaceTabs, ReviewScreen, Rows, Scroll, farWords, type ListProps } from "./lists"
+import { DoneScreen, HomeScreen, PlaceDoneScreen } from "./moments"
+import { buzz, slideAway } from "./motion"
+import { Back, Banner, Ico, LangSwitch, Ring } from "./parts"
+import { isDone, nextStop, placeWord, placesOf, stopLine, stopName, stopsOf, type PlaceState, type Stop } from "./stops"
+import { SyrupScreen } from "./syrup-screen"
+import { useCount, usePictures, useSendAlone } from "./use-count"
+import { CREW_TEXT, clock, dayAfter, type CrewText } from "./words"
 
 /**
- * The crew phone's inventory after the PIN: the rooms, one item at a time, a
- * last look, sent. The same count and the same rules as the owner's
- * (`CountFlow`), in the crew's own look. Nothing on these screens waits for
- * the network: every tap is answered from this phone, and `CountSync` sends.
+ * Taking inventory: the start, the places, one item at a time, a last look,
+ * sent. Crew open it on their phone with a PIN and the owner inside the
+ * dashboard; the screens are the same, and who is asking is only which `api`
+ * they are given. Nothing here waits for the network: every tap is answered
+ * from this phone, and `CountSync` sends.
  */
 type From = "list" | "review" | "pick"
 type Screen =
+  | { k: "home" }
   | { k: "list" }
   | { k: "item"; id: string; rev: number; from: From; dir: "open" | "next" | "back" }
   | { k: "find"; back: Screen }
+  | { k: "place"; id: Place; item: string }
   | { k: "review" }
   | { k: "pick" }
 
-/** Done items listed on the last look before "Show all". */
-const SHORT = 5
-/** A second tap meant for the screen before is dropped, on the big buttons only: − and + answer at once. */
+/** A second tap meant for the screen before is dropped, on the keys that save only: digits, − and + answer at once. */
 const SETTLE_MS = 350
 
-const pictures = new Map<string, HTMLImageElement>()
-/** Fetched and held, so the next item's picture is there with it, signal or not. */
-function preload(src: string | null | undefined) {
-  if (!src || pictures.has(src) || typeof Image === "undefined") return
-  const img = new Image()
-  img.src = src
-  pictures.set(src, img)
-}
 
-/** The next item to do after this one: down the list, then from its top; items skipped this round wait for the last look. Pure. */
-export function nextItem(items: CrewCountItem[], done: Record<string, number[]>, after: string | null, skipped: readonly string[] = []): CrewCountItem | null {
-  const at = items.findIndex((i) => i.id === after)
-  const open = (i: CrewCountItem) => i.id !== after && !done[i.id] && !skipped.includes(i.id)
-  return items.slice(at + 1).find(open) ?? items.find(open) ?? null
-}
+/** `endDay` is the week it is for; null once it is sent. */
+export type Progress = { places: PlaceState[]; endDay: string | null }
 
-export function CrewCount({
-  code, storeName, lang, t, firstName, initial, api, onLang, onSignedOut, storeButton,
-}: {
+type CrewCountProps = {
+  /** What this store's unsent numbers are kept under on this device. */
   code: string
   storeName: string
   lang: Lang
@@ -60,281 +52,350 @@ export function CrewCount({
   api: CrewCountApi
   onLang: (l: Lang) => void
   onSignedOut: () => void
-  /** "Change store", for someone who counts at several. `busy` while this store still has items to send. */
+  /** "Change store", for someone who enters several. `busy` while this store still has items to send. */
   storeButton?: (busy: boolean) => ReactNode
-}) {
-  const x: CrewText = CREW_TEXT[lang]
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null)
-  const say = (text: string) => setToast((was) => ({ text, n: (was?.n ?? 0) + 1 }))
-  useEffect(() => {
-    if (!toast) return
-    const id = window.setTimeout(() => setToast(null), 2600)
-    return () => window.clearTimeout(id)
-  }, [toast])
+  /** Which screen it opens on. Crew start at home, the owner in the list, "Finish it" at the last look. */
+  start?: "home" | "list" | "review"
+  /** The way out, for a screen that has a page to go back to. */
+  leave?: { label: string; go: () => void }
+  /** What is said, and offered, once it is sent. Left out: thanks, and that the manager can see it. */
+  after?: { line: string; links: ReactNode }
+  /** Under "nothing on the list yet". */
+  whenEmpty?: ReactNode
+  /** How far along it is, for the page round these screens, and how that page opens a place. */
+  onProgress?: (now: Progress) => void
+  placeRef?: RefObject<((p: Place) => void) | null>
+}
 
-  // The worker lives as long as this screen; what it says goes through the newest words and handlers.
-  const [sync] = useState(() => new CountSync(code, initial, api, phoneStore()))
-  useEffect(() => sync.listen({ onBack: (n, sent) => say(sent ? x.backSent : x.backItems(n)), onSignedOut }))
-  useEffect(() => {
-    const on = () => sync.signal(true)
-    const off = () => sync.signal(false)
-    const seen = () => document.visibilityState === "visible" && sync.refresh()
-    window.addEventListener("online", on)
-    window.addEventListener("offline", off)
-    document.addEventListener("visibilitychange", seen)
-    sync.start()
-    return () => {
-      sync.stop()
-      window.removeEventListener("online", on)
-      window.removeEventListener("offline", off)
-      document.removeEventListener("visibilitychange", seen)
-    }
-  }, [sync])
+export function CrewCount({ code, storeName, lang, t, firstName, initial, api, onLang, onSignedOut, storeButton, start = "home", leave, after, whenEmpty, onProgress, placeRef }: CrewCountProps) {
+  const x: CrewText = CREW_TEXT[lang]
+  const { sync, toast, say, far, setFar } = useCount({ code, initial, api, x, onSignedOut })
   const s = useSyncExternalStore(sync.subscribe, sync.get, sync.get)
 
   const { items, weekDone, week } = s.view
   const done = useMemo(() => shownValues(s), [s])
-  const [screen, setScreen] = useState<Screen>({ k: "list" })
-  const [room, setRoom] = useState(() => (items.find((i) => !done[i.id]) ?? items[0])?.area ?? "")
+  const sent = Boolean(weekDone) || Boolean(s.sentAt && s.countId)
+  const canChange = Boolean(weekDone?.countId)
+  const queued = s.finishing && s.offline
+  // A sent item is changed with a reason and a refused one is looked at by itself, so the syrups come apart for both.
+  const apart = sent || Object.keys(s.kept).length > 0
+  const stops = useMemo(() => stopsOf(items, apart), [items, apart])
+  const places = useMemo(() => placesOf(stops, done), [stops, done])
+  const total = items.length
+  const left = items.filter((i) => !done[i.id]).length
+
+  const [screen, setScreen] = useState<Screen>({ k: start })
+  const [room, setRoom] = useState<Place>(() => (nextStop(stops, done, null) ?? stops[0])?.place ?? "freezer")
   const [skipped, setSkipped] = useState<string[]>([])
   const [mark, setMark] = useState<string | null>(null)
   const [last, setLast] = useState<string | null>(null)
   const [before, setBefore] = useState<Record<string, number[] | null>>({})
+  const [asked, setAsked] = useState<string[]>([])
   const [photoFrom, setPhotoFrom] = useState<DOMRect | null>(null)
   const [seenSent, setSeenSent] = useState(0)
   const leaveItem = useRef<((to: Leave) => void) | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const changedAt = useRef(0)
 
-  const sent = Boolean(weekDone) || Boolean(s.sentAt && s.countId)
-  const canChange = Boolean(weekDone?.countId)
-  const queued = s.finishing && s.offline
-  const left = items.filter((i) => !done[i.id])
-  const upNext = nextItem(items, done, screen.k === "item" ? screen.id : null, skipped)
-
-  useEffect(() => preload(upNext?.photo), [upNext])
-  // Every picture, once the first screen is up: the walk-in has no signal.
-  useEffect(() => {
-    const id = window.setTimeout(() => items.forEach((i) => preload(i.photo)), 1200)
-    return () => window.clearTimeout(id)
-  }, [items])
-
-  const rowOf = (i: CrewCountItem): RowState => ({
-    values: done[i.id],
-    waiting: Boolean(s.pending[i.id]) && s.offline,
-    kept: s.kept[i.id],
-    ...(sent && i.changed ? { was: i.sent ?? null } : {}),
-  })
+  const upNext = nextStop(stops, done, screen.k === "item" ? screen.id : null, skipped)
+  usePictures(items, upNext?.items)
 
   // ---------------------------------------------------------------- going places
 
   useLayoutEffect(() => {
     changedAt.current = performance.now()
   }, [screen])
-  const go = setScreen
-  const openItem = (id: string, dir: "open" | "next" | "back", from: From, pic: DOMRect | null = null) => {
-    const item = items.find((i) => i.id === id)
-    if (!item || (sent && !canChange)) return
+  const openStop = (stop: Stop, dir: "open" | "next" | "back", from: From, pic: DOMRect | null = null) => {
+    if (sent && !canChange) return
     if (screen.k === "item") slideAway(stage.current, dir === "back" ? "back" : "next")
     setPhotoFrom(pic)
-    setRoom(item.area)
+    setRoom(stop.place)
     if (dir === "open") setLast(null)
-    go({ k: "item", id, rev: screen.k === "item" ? screen.rev + 1 : 0, from, dir })
+    setScreen({ k: "item", id: stop.id, rev: screen.k === "item" ? screen.rev + 1 : 0, from, dir })
   }
-  const toList = () => {
-    setMark(screen.k === "item" ? screen.id : null)
+  const openId = (from: From) => (id: string, pic: DOMRect | null) => {
+    const stop = stops.find((q) => q.id === id)
+    if (stop) openStop(stop, "open", from, pic)
+  }
+  /** Leaves the round: the next one starts from the top, with the server read again. */
+  const rest = (k: "list" | "review", at: string | null) => {
+    setMark(at)
     setLast(null)
     setSkipped([])
     sync.refresh()
-    go({ k: "list" })
+    setScreen({ k })
   }
-  /** `back` lands on the row just left; arriving with the last item done starts at the top, where the notes are. */
-  const toReview = (back = false) => {
-    setMark(back && screen.k === "item" ? screen.id : null)
-    setLast(null)
-    setSkipped([])
-    sync.refresh()
-    go({ k: "review" })
-  }
+  const here = screen.k === "item" ? screen.id : null
+  const toList = () => rest("list", here)
+  /** Arriving with the last item done starts at the top, where the notes are. */
+  const toReview = () => rest("review", null)
   const goBack = (from: From) => {
-    if (from === "review") return toReview(true)
-    if (from === "pick") {
-      setMark(screen.k === "item" ? screen.id : null)
-      return go({ k: "pick" })
-    }
-    toList()
+    if (from !== "pick") return rest(from, here)
+    setMark(here)
+    setScreen({ k: "pick" })
   }
   const onward = (id: string, skip: readonly string[], from: From) => {
-    const n = nextItem(items, done, id, skip)
-    if (n) openItem(n.id, "next", from)
+    const n = nextStop(stops, done, id, skip)
+    if (n) openStop(n, "next", from)
     else toReview()
   }
+  const openPlace = (p: Place) => {
+    setRoom(p)
+    setMark(null)
+    if (screen.k === "item") leaveItem.current?.("list")
+    else setScreen({ k: "list" })
+  }
+  useEffect(() => {
+    if (!placeRef) return
+    placeRef.current = openPlace
+    return () => {
+      placeRef.current = null
+    }
+  })
+  const tell = useEffectEvent((now: Progress) => onProgress?.(now))
+  const endDay = sent ? null : (week?.endDay ?? null)
+  useEffect(() => tell({ places, endDay }), [places, endDay])
 
-  /** Puts an item back to what it held before this phone last saved it, "not done" included, and opens it. */
-  const undo = (id: string) => {
-    if (!(id in before)) return
-    sync.put(id, before[id])
-    setBefore(({ [id]: _gone, ...rest }) => rest)
+  /** Puts a stop back to what it held before this phone last saved it, "not done" included, and opens it. */
+  const undo = (stop: Stop) => {
+    const mine = stop.items.map((i) => i.id).filter((id) => id in before)
+    if (!mine.length) return
+    for (const id of mine) sync.put(id, before[id])
+    const without = <T,>(from: Record<string, T>) => Object.fromEntries(Object.entries(from).filter(([id]) => !mine.includes(id)))
+    setBefore(without)
+    setFar(without)
     setLast(null)
-    openItem(id, "back", screen.k === "item" ? screen.from : "list")
+    openStop(stop, "back", screen.k === "item" ? screen.from : "list")
   }
 
-  if (items.length === 0) {
+  const save = (stop: Stop, values: Record<string, number[]>, from: From, then?: Leave) => {
+    const wasOpen = !isDone(stop, done)
+    setBefore((b) => ({ ...b, ...Object.fromEntries(Object.keys(values).map((id) => [id, done[id] ?? null])) }))
+    setFar((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !(id in values))))
+    for (const [id, v] of Object.entries(values)) sync.put(id, v)
+    buzz(12)
+    if (then === "find") return setScreen({ k: "find", back: { k: "list" } })
+    if (then === "list") return toList()
+    if (then === "back" || (from === "review" && !wasOpen)) return goBack(from)
+    const open = stops.filter((q) => q.id !== stop.id && !isDone(q, done))
+    if (open.length && wasOpen && !open.some((q) => q.place === stop.place)) {
+      buzz([20, 60, 20])
+      setLast(null)
+      return setScreen({ k: "place", id: stop.place, item: stop.id })
+    }
+    onward(stop.id, skipped, from)
+    if (open.some((q) => !skipped.includes(q.id))) setLast(stop.id)
+  }
+
+  const askMore = async (stop: Stop) => {
+    const [item] = stop.items
+    if (!api.ask || asked.includes(item.id)) return
+    setAsked((a) => [...a, item.id])
+    const ok = await api.ask(item.id).catch(() => false)
+    say(ok ? x.askedSay : x.askFailed)
+    if (!ok) setAsked((a) => a.filter((id) => id !== item.id))
+  }
+
+  /** Only for one item, just saved as none left. */
+  const askButton = (stop: Stop) => {
+    const [item, more] = stop.items
+    if (!api.ask || more || !done[item.id] || done[item.id].some(Boolean)) return null
+    const did = asked.includes(item.id)
+    return <button type="button" disabled={did} onClick={() => void askMore(stop)}>{did ? x.asked : x.askMore}</button>
+  }
+
+  // Enter on a computer presses the screen's own yellow button. Never Send.
+  useKeys(screen.k === "home" || screen.k === "place" || screen.k === "review", (key) => {
+    if (key === "ok") root.current?.querySelector<HTMLButtonElement>("[data-main]")?.click()
+  })
+
+  useSendAlone(sync, screen.k === "review" && !sent && !s.finishing && !s.finishError && left === 0 && total > 0 && !Object.keys(s.kept).length)
+
+  const langSwitch = <LangSwitch lang={lang} label={t.language} onPick={onLang} />
+  const out = leave && <Back onClick={leave.go}>{leave.label}</Back>
+  if (total === 0) {
     return (
-      <div className="cki-scr">
-        <div className="cki-top"><span className="cki-disp sm">{t.title}</span><LangSwitch lang={lang} label={t.language} onPick={onLang} /></div>
-        <div className="cki-body"><p className="cki-lead">{t.empty}</p>{storeButton?.(false)}</div>
+      <div className="cki-fit">
+        <div className="cki-scr">
+          <div className="cki-top">{out ?? <span className="cki-disp sm">{t.title}</span>}{langSwitch}</div>
+          <div className="cki-body"><p className="cki-lead">{after ? t.emptyOwner : t.empty}</p>{whenEmpty}{storeButton?.(false)}</div>
+        </div>
       </div>
     )
   }
 
-  // ---------------------------------------------------------------- banners
+  // ---------------------------------------------------------------- what more than one screen says
 
   const keptAll = Object.values(s.kept)
   const keptMoved = keptAll.filter((k) => k.why !== "closed").length
   const keptClosed = keptAll.length - keptMoved
+  const okay = <button type="button" onClick={() => sync.dismiss()}>{x.ok}</button>
   const notes = (
     <>
-      {s.offline && !queued && <Banner tone="warn" icon="off">{x.noSignal}</Banner>}
-      {queued && <Banner tone="warn" icon="off">{x.noSignalSend}</Banner>}
-      {s.closedByOther && <Banner tone="warn" icon="alert" action={<button type="button" onClick={() => sync.dismiss()}>{x.ok}</button>}>{keptClosed ? x.closedKept(keptClosed) : x.closedByOther}</Banner>}
+      {s.offline && <Banner tone="warn" icon="off">{queued ? x.noSignalSend : x.noSignal}</Banner>}
+      {s.closedByOther && <Banner tone="warn" icon="alert" action={okay}>{keptClosed ? x.closedKept(keptClosed) : x.closedByOther}</Banner>}
       {keptMoved > 0 && <Banner tone="bad" icon="alert">{x.movedKept(keptMoved)}</Banner>}
-      {s.oldWeek && <Banner tone="warn" icon="alert" action={<button type="button" onClick={() => sync.dismiss()}>{x.ok}</button>}>{x.oldWeek(sayDay(t, s.oldWeek, s.oldWeek))}</Banner>}
+      {s.oldWeek && <Banner tone="warn" icon="alert" action={okay}>{x.oldWeek(sayDay(t, s.oldWeek, s.oldWeek))}</Banner>}
+      {weekDone && !s.closedByOther && screen.k !== "pick" && <Banner tone="good" icon="tick">{x.weekIn(weekDone.by, sayDay(t, weekDone.date, weekDone.day))}</Banner>}
     </>
   )
+  const forWeek = week && !sent ? sayDay(t, week.endDay, week.endDay) : ""
+  const weekMore = (
+    <>
+      {forWeek && week?.late && <p className="cki-week">{t.weekLate}</p>}
+      {week?.switchTo && !sent && (
+        <button type="button" className="cki-chip" onClick={() => sync.pickWeek(week.switchTo!.week)}>
+          {week.switchTo.week === "current" ? t.weekThis : t.weekLast(sayDay(t, week.switchTo.endDay, week.switchTo.endDay))}
+        </button>
+      )}
+      {s.weekError && <p className="cki-err" role="alert">{sayRefusal(t, s.weekError)}</p>}
+      {storeButton?.(Object.keys(s.pending).length > 0)}
+    </>
+  )
+  const lists = (from: From): ListProps => ({ t, x, s, done, sent, far, mark, onOpen: openId(from) })
+  const oddOf = (stop: Stop | undefined) => stop?.items.map((i) => far[i.id]).find(Boolean)
 
   // ---------------------------------------------------------------- screens
 
   let body: ReactNode
   let enter: "l" | "r" | "u" = "l"
+  const stop = screen.k === "item" ? stops.find((q) => q.id === screen.id) : undefined
 
-  if (screen.k === "item" && items.some((i) => i.id === screen.id)) {
-    const item = items.find((i) => i.id === screen.id)!
+  if (screen.k === "item" && stop) {
     const { from } = screen
-    const lastItem = last && last !== item.id ? items.find((i) => i.id === last) : null
-    const following = nextItem(items, done, item.id, skipped)
+    const before1 = last && last !== stop.id && !sent ? stops.find((q) => q.id === last) : undefined
+    const odd = oddOf(before1)
+    const following = nextStop(stops, done, stop.id, skipped)
+    const [item] = stop.items
+    const shared = { t, x, leaveRef: leaveItem, photoFrom }
+    const onLeave = (to: Leave) => {
+      if (to === "back") return goBack(from)
+      if (to === "find") return setScreen({ k: "find", back: screen })
+      if (to === "list") return rest("list", null)
+      const skip = [...skipped, stop.id]
+      setSkipped(skip)
+      setLast(null)
+      onward(stop.id, skip, from)
+    }
     enter = "r"
     body = (
       <>
         <div className="cki-ith">
           <Back onClick={() => leaveItem.current?.("back")}>{sent ? t.close : from === "review" ? x.check : t.back}</Back>
-          <span>{sent ? x.changing : x.of(items.indexOf(item) + 1, items.length)}</span>
+          <span>{sent ? x.changing : x.left(left)}</span>
           {sent ? <span /> : <button type="button" className="cki-icb" onClick={() => leaveItem.current?.("find")}><Ico name="find" />{t.find}</button>}
         </div>
-        <div className="cki-pbar" role="progressbar" aria-label={t.progress(items.length - left.length, items.length)} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={items.length - left.length}>
-          <i style={{ transform: `scaleX(${(items.length - left.length) / items.length})` }} />
+        <div className="cki-pbar" role="progressbar" aria-label={t.progress(total - left, total)} aria-valuemin={0} aria-valuemax={total} aria-valuenow={total - left}>
+          <i style={{ transform: `scaleX(${(total - left) / total})` }} />
         </div>
-        {lastItem && done[lastItem.id] && !sent && (
-          <div className="cki-last" data-off={s.offline || undefined}>
-            <Ico name={s.offline ? "phone" : "tick"} />
-            <span role="status">{nameOf(lastItem, t).main}: {sayValues(lastItem, done[lastItem.id], t)}</span>
-            <button type="button" onClick={() => undo(lastItem.id)}>{t.undo}</button>
+        {before1 && isDone(before1, done) && (
+          <div className="cki-last" data-off={s.offline || odd ? "" : undefined} key={before1.id}>
+            <Ico name={odd ? "alert" : s.offline ? "phone" : "tick"} />
+            <span role="status">{stopName(before1, t, x).main}: {stopLine(before1, done, t, x)}{odd && <small>{farWords(odd, x)} {x.farAsk}</small>}</span>
+            {askButton(before1)}
+            <button type="button" onClick={() => undo(before1)}>{t.undo}</button>
           </div>
         )}
         <div
-          className="cki-itw"
+          className="cki-stage"
           data-dir={screen.dir}
           ref={stage}
           onClickCapture={(e) => {
             if (!e.isTrusted || performance.now() - changedAt.current > SETTLE_MS) return
-            if (e.target instanceof Element && e.target.closest(".cki-fb, .cki-two")) {
+            if (e.target instanceof Element && e.target.closest(".cki-fb, .cki-kp .ok, .cki-kp .s")) {
               e.stopPropagation()
               e.preventDefault()
             }
           }}
         >
-          <ItemScreen
-            key={`${item.id}:${screen.rev}`}
-            t={t}
-            x={x}
-            item={item}
-            room={t.rooms[item.area] ?? item.areaLabel}
-            saved={done[item.id] ?? null}
-            kept={s.kept[item.id] && { ...s.kept[item.id], error: s.kept[item.id].error && sayRefusal(t, s.kept[item.id].error ?? "") }}
-            {...(item.id in before && done[item.id] ? { before: before[item.id] } : {})}
-            sent={sent}
-            nextName={following ? nameOf(following, t).main : null}
-            last={left.length <= 1 && !done[item.id]}
-            leaveRef={leaveItem}
-            photoFrom={photoFrom}
-            onSave={(values, then) => {
-              const was = done[item.id] ?? null
-              setBefore((b) => ({ ...b, [item.id]: was }))
-              sync.put(item.id, values)
-              buzz(12)
-              if (then === "find") return go({ k: "find", back: { k: "list" } })
-              if (then === "back" || (from === "review" && was)) return goBack(from)
-              const rest = left.filter((i) => i.id !== item.id)
-              // Every item done: it goes by itself. Crew who reached the end were once left with a
-              // button still to press, and every store stopped there (2026-12-06).
-              if (!rest.length && !was && !Object.keys(s.kept).some((id) => id !== item.id)) sync.finish()
-              onward(item.id, skipped, from)
-              if (rest.some((i) => !skipped.includes(i.id))) setLast(item.id)
-            }}
-            onChange={(values, why) => {
-              sync.put(item.id, values, why)
-              buzz(12)
-              say(x.changeSaved)
-              goBack(from)
-            }}
-            onNext={() => onward(item.id, skipped, from)}
-            onPutBack={() => undo(item.id)}
-            onDropKept={() => {
-              sync.dropKept(item.id)
-              goBack(from)
-            }}
-            onLeave={(to) => {
-              if (to === "back") return goBack(from)
-              if (to === "find") return go({ k: "find", back: screen })
-              const skip = [...skipped, item.id]
-              setSkipped(skip)
-              setLast(null)
-              onward(item.id, skip, from)
-            }}
-          />
+          {stop.items.length > 1 ? (
+            <SyrupScreen key={`${stop.id}:${screen.rev}`} {...shared} stop={stop} done={done} onSave={(v, then) => save(stop, v, from, then)} onLeave={onLeave} />
+          ) : (
+            <ItemScreen
+              key={`${stop.id}:${screen.rev}`}
+              {...shared}
+              item={item}
+              place={placeWord(stop.place, t)}
+              saved={done[item.id] ?? null}
+              kept={s.kept[item.id] && { ...s.kept[item.id], error: s.kept[item.id].error && sayRefusal(t, s.kept[item.id].error ?? "") }}
+              {...(item.id in before && done[item.id] ? { before: before[item.id] } : {})}
+              sent={sent}
+              nextName={following ? stopName(following, t, x).main : null}
+              onSave={(v, then) => save(stop, { [item.id]: v }, from, then)}
+              onChange={(v, why) => {
+                sync.put(item.id, v, why)
+                buzz(12)
+                say(x.changeSaved)
+                goBack(from)
+              }}
+              onNext={() => onward(stop.id, skipped, from)}
+              onPutBack={() => undo(stop)}
+              onDropKept={() => {
+                sync.dropKept(item.id)
+                goBack(from)
+              }}
+              onLeave={onLeave}
+            />
+          )}
         </div>
       </>
     )
   } else if (screen.k === "find") {
     enter = "u"
-    body = <FindScreen t={t} x={x} items={items} rowOf={rowOf} onBack={() => go(screen.back)} onOpen={(id, pic) => openItem(id, "open", "list", pic)} />
+    body = <FindScreen {...lists("list")} stops={stops} onBack={() => setScreen(screen.back)} />
+  } else if (screen.k === "place" && left > 0 && !sent) {
+    enter = "u"
+    const just = stops.find((q) => q.id === screen.item)
+    const odd = oddOf(just)
+    const ask = just && askButton(just)
+    body = (
+      <PlaceDoneScreen
+        t={t} x={x} places={places} place={places.find((p) => p.id === screen.id) ?? places[0]} stops={stops} done={done} total={total} count={total - left} top={langSwitch}
+        note={just && (odd || ask) && (
+          <Banner tone={odd ? "warn" : "good"} icon={odd ? "alert" : "tick"} action={ask ?? <button type="button" onClick={() => undo(just)}>{t.undo}</button>}>
+            {stopName(just, t, x).main}: {stopLine(just, done, t, x)}.{odd && ` ${farWords(odd, x)} ${x.farAsk}`}
+          </Banner>
+        )}
+        onList={() => rest("list", null)}
+        onNext={(n) => openStop(n, "open", "list")}
+      />
+    )
   } else if (screen.k === "review" && ((s.sentAt && s.sentAt.at !== seenSent) || queued)) {
     enter = "u"
-    const endDay = s.sentAt?.endDay ?? week?.endDay
-    const opens = endDay ? dayAfter(endDay) : null
+    const ended = s.sentAt?.endDay ?? week?.endDay
+    const opens = ended ? dayAfter(ended) : null
     const at = s.sentAt?.at
-    const leaveDone = (to: Screen) => {
+    const go = (to: "list" | "pick") => {
       if (at) setSeenSent(at)
       setMark(null)
-      setRoom(items[0].area)
-      go(to)
+      setRoom(stops[0].place)
+      setScreen({ k: to })
     }
     body = (
-      <>
-        <div className="cki-done">
-          <Ring n={1} of={1} size={132}><Ico name={queued ? "phone" : "tick"} /></Ring>
-          <h1 className="cki-disp">{queued ? x.queuedTitle : t.done}</h1>
-          <p className="cki-lead">{queued ? x.queuedSub : x.thanks(firstName)}</p>
-          <dl>
-            <div><dt>{x.store}</dt><dd>{storeName}</dd></div>
-            {at && !queued ? <div><dt>{x.sent}</dt><dd>{clock(at)}</dd></div> : null}
-            <div><dt>{x.items}</dt><dd>{x.of(queued ? items.length - left.length : (s.sentAt?.items ?? 0), items.length)}</dd></div>
-            {opens && <div><dt>{x.nextInv}</dt><dd>{sent || queued ? sayDay(t, opens, opens) : x.openNow}</dd></div>}
-          </dl>
-        </div>
-        <div className="cki-foot">
-          <button type="button" className="cki-big" onClick={() => leaveDone({ k: "list" })}>{t.doneBtn}</button>
-          {canChange && !queued && <button type="button" className="cki-big q" onClick={() => leaveDone({ k: "pick" })}>{t.changeItem}</button>}
-        </div>
-      </>
+      <DoneScreen
+        queued={queued}
+        title={queued ? x.queuedTitle : t.done}
+        line={queued ? x.queuedSub : (after?.line ?? x.thanks(firstName))}
+        facts={[
+          [x.store, storeName],
+          ...(at && !queued ? [[x.sent, clock(at)] as [string, string]] : []),
+          [x.items, x.of(queued ? total - left : (s.sentAt?.items ?? 0), total)],
+          ...(opens ? [[x.nextInv, sent || queued ? sayDay(t, opens, opens) : x.openNow] as [string, string]] : []),
+        ]}
+      >
+        {!queued && after?.links}
+        {(!after || leave || queued) && <button type="button" className={after && !queued ? "cki-big q" : "cki-big"} onClick={() => (leave && !queued ? leave.go() : go("list"))}>{t.doneBtn}</button>}
+        {canChange && !queued && <button type="button" className="cki-big q" onClick={() => go("pick")}>{t.changeItem}</button>}
+      </DoneScreen>
     )
   } else if (screen.k === "review" && !sent) {
     enter = "r"
     body = (
       <ReviewScreen
-        t={t} x={x} lang={lang} onLang={onLang} s={s} notes={notes} items={items} left={left} mark={mark} rowOf={rowOf}
+        {...lists("review")}
+        stops={stops} notes={notes} lang={langSwitch}
         onBack={toList}
-        onOpen={(id, pic) => openItem(id, "open", "review", pic)}
         onSend={() => {
           buzz(20)
           sync.finish()
@@ -345,55 +406,53 @@ export function CrewCount({
     enter = "r"
     body = (
       <>
-        <div className="cki-top"><Back onClick={toList}>{t.close}</Back><LangSwitch lang={lang} label={t.language} onPick={onLang} /></div>
+        <div className="cki-top"><Back onClick={toList}>{t.close}</Back>{langSwitch}</div>
         <Scroll mark={mark}>
           <h1 className="cki-disp">{t.whichItem}</h1>
           <p className="cki-lead">{x.whichHelp}</p>
           {notes}
-          <ul>{items.map((i, n) => <ItemRow key={i.id} t={t} x={x} item={i} row={rowOf(i)} n={n} mark={mark === i.id} onOpen={(pic) => openItem(i.id, "open", "pick", pic)} />)}</ul>
+          <Rows {...lists("pick")} stops={stops} />
         </Scroll>
       </>
     )
+  } else if (screen.k === "home") {
+    body = (
+      <HomeScreen
+        t={t} x={x} store={storeName} firstName={sent ? "" : firstName} total={total} done={total - left} places={places} stops={stops} top={langSwitch} notes={notes}
+        week={{ line: forWeek && x.forWeek(forWeek), more: weekMore }}
+        action={sent && canChange ? { label: t.changeItem, go: () => setScreen({ k: "pick" }) } : { label: sent ? x.seeList : left < total ? t.resume : t.start, go: () => setScreen({ k: "list" }) }}
+        onPick={openPlace}
+      />
+    )
   } else {
-    const rooms = roomsOf(items, done)
-    const here = rooms.some((r) => r.area === room) ? room : (rooms[0]?.area ?? "")
-    const n = left.find((i) => i.area === here) ?? left[0]
+    const at = places.some((p) => p.id === room) ? room : places[0].id
+    const n = nextStop(stops.filter((q) => q.place === at), done, null) ?? nextStop(stops, done, null)
     body = (
       <>
         <div className="cki-lh">
+          {out && <div className="cki-out">{out}</div>}
           <div className="cki-lh1">
             <h1 className="cki-disp sm">{t.title}</h1>
-            <LangSwitch lang={lang} label={t.language} onPick={onLang} />
-            <Ring n={items.length - left.length} of={items.length} size={54}><span aria-label={t.progress(items.length - left.length, items.length)}>{items.length - left.length}<i>/{items.length}</i></span></Ring>
+            {langSwitch}
+            <Ring n={total - left} of={total} size={54}><span aria-label={t.progress(total - left, total)}>{total - left}<i>/{total}</i></span></Ring>
           </div>
-          <p className="cki-week"><b>{storeName}</b>. {week && !sent && <>{x.weekFor}{sayDay(t, week.endDay, week.endDay)}.{week.late && <> {t.weekLate}</>}</>}</p>
-          {week?.switchTo && !sent && (
-            <button type="button" className="cki-chip" onClick={() => sync.pickWeek(week.switchTo!.week)}>
-              {week.switchTo.week === "current" ? t.weekThis : t.weekLast(sayDay(t, week.switchTo.endDay, week.switchTo.endDay))}
-            </button>
-          )}
-          {s.weekError && <p className="cki-err" role="alert">{sayRefusal(t, s.weekError)}</p>}
-          {storeButton?.(Object.keys(s.pending).length > 0)}
-          {rooms.length > 1 && <Rooms t={t} x={x} rooms={rooms} here={here} onPick={(area) => { setMark(null); setRoom(area) }} />}
+          <p className="cki-week"><b>{storeName}</b>. {forWeek && <>{x.weekFor}{forWeek}.</>}</p>
+          {weekMore}
+          {places.length > 1 && <PlaceTabs t={t} x={x} places={places} here={at} onPick={(p) => { setMark(null); setRoom(p) }} />}
         </div>
-        <Scroll mark={mark} at={here}>
+        <Scroll mark={mark} at={at}>
           {notes}
-          {weekDone && !s.closedByOther && <Banner tone="good" icon="tick">{x.weekIn(weekDone.by, sayDay(t, weekDone.date, weekDone.day))}</Banner>}
-          <RoomRows key={here} order={rooms.findIndex((r) => r.area === here)}>
-            {items.filter((i) => i.area === here).map((i, k) => (
-              <ItemRow key={i.id} t={t} x={x} item={i} row={rowOf(i)} n={k} mark={mark === i.id} onOpen={(pic) => openItem(i.id, "open", "list", pic)} />
-            ))}
-          </RoomRows>
-          {!sent && left.length > 0 && left.length < items.length && <button type="button" className="cki-big q" onClick={() => toReview()}>{x.checkSend}</button>}
+          <PlaceRows order={places.findIndex((p) => p.id === at)}><Rows key={at} {...lists("list")} stops={stops.filter((q) => q.place === at)} /></PlaceRows>
+          {!sent && left > 0 && <button type="button" className="cki-big q" onClick={toReview}>{x.checkSend}</button>}
         </Scroll>
         <div className="cki-fb">
-          <button type="button" className="ms" onClick={() => go({ k: "find", back: { k: "list" } })}><Ico name="find" />{t.find}</button>
+          <button type="button" className="ms" onClick={() => setScreen({ k: "find", back: { k: "list" } })}><Ico name="find" />{t.find}</button>
           {sent ? (
-            <button type="button" className="n" disabled={!canChange} onClick={() => go({ k: "pick" })}>{t.changeItem}</button>
+            <button type="button" className="n" disabled={!canChange} onClick={() => setScreen({ k: "pick" })}>{t.changeItem}</button>
           ) : n ? (
-            <button type="button" className="n" onClick={() => openItem(n.id, "open", "list")}><b>{x.next}{nameOf(n, t).main}</b><small>{x.leftInAll(left.length)}</small></button>
+            <button type="button" className="n" onClick={() => openStop(n, "open", "list")}><b>{x.next}{stopName(n, t, x).main}</b><small>{x.leftInAll(left)}</small></button>
           ) : (
-            <button type="button" className="n" onClick={() => toReview()}><b>{x.checkSend}</b><small>{x.everyDone}</small></button>
+            <button type="button" className="n" onClick={toReview}><b>{x.checkSend}</b><small>{x.everyDone}</small></button>
           )}
         </div>
       </>
@@ -401,170 +460,9 @@ export function CrewCount({
   }
 
   return (
-    <>
+    <div className="cki-fit" ref={root}>
       <div className="cki-scr" key={screen.k === "review" && queued ? "queued" : screen.k} data-in={enter}>{body}</div>
       <div className="cki-toast" data-on={toast ? "" : undefined} role="status" aria-live="polite">{toast?.text}</div>
-    </>
-  )
-}
-
-function phoneStore(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage
-  } catch {
-    return null
-  }
-}
-
-/** The part of a screen that scrolls. Coming back from an item lands on its row; `at` changing starts at the top. */
-function Scroll({ mark, at, className = "", children }: { mark: string | null; at?: string; className?: string; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const row = mark ? box.current?.querySelector("[data-mark]") : null
-    if (row) row.scrollIntoView?.({ block: "center" })
-    else if (box.current) box.current.scrollTop = 0
-    // Only when the screen or the room changes, never as rows update under a finger.
-    // `mark` is set in the same tap that changes the screen.
-  }, [mark, at])
-  return <div className={`cki-body ${className}`} ref={box}>{children}</div>
-}
-
-/** A room's rows, coming in from the side its tab is on. */
-let lastOrder = 0
-function RoomRows({ order, children }: { order: number; children: ReactNode }) {
-  const box = useRef<HTMLUListElement>(null)
-  useLayoutEffect(() => {
-    if (order !== lastOrder) glide(box.current, [{ transform: `translateX(${order > lastOrder ? 44 : -44}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], 220)
-    lastOrder = order
-  }, [order])
-  return <ul ref={box}>{children}</ul>
-}
-
-/** A tab per room, with how many are left in it. The white thumb glides to the open one. */
-function Rooms({ t, x, rooms, here, onPick }: { t: CountText; x: CrewText; rooms: ReturnType<typeof roomsOf>; here: string; onPick: (area: string) => void }) {
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const place = () => {
-      const on = box.current?.querySelector<HTMLElement>("[aria-pressed=true]")
-      const thumb = box.current?.querySelector<HTMLElement>(".th")
-      if (!on || !thumb) return
-      thumb.style.width = `${on.offsetWidth}px`
-      thumb.style.height = `${on.offsetHeight}px`
-      thumb.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`
-    }
-    place()
-    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place)
-    if (box.current) watch?.observe(box.current)
-    return () => watch?.disconnect()
-  })
-  return (
-    <div className="cki-tabs" data-many={rooms.length > 4 || undefined} role="group" aria-label={t.roomsLabel} ref={box}>
-      <span className="th" />
-      {rooms.map((r) => {
-        const n = r.total - r.done
-        return (
-          <button key={r.area} type="button" aria-pressed={r.area === here} data-done={n ? undefined : ""} onClick={() => onPick(r.area)}>
-            {t.rooms[r.area] ?? r.label}
-            <small>{n ? x.left(n) : x.done}</small>
-          </button>
-        )
-      })}
     </div>
-  )
-}
-
-function FindScreen({ t, x, items, rowOf, onBack, onOpen }: {
-  t: CountText
-  x: CrewText
-  items: CrewCountItem[]
-  rowOf: (i: CrewCountItem) => RowState
-  onBack: () => void
-  onOpen: (id: string, pic: DOMRect | null) => void
-}) {
-  const [typed, setTyped] = useState("")
-  const hits = findItems(items, typed)
-  return (
-    <>
-      <div className="cki-ith"><Back onClick={onBack}>{t.close}</Back><span>{t.findTitle}</span><span /></div>
-      <div className="cki-find">
-        <input
-          type="search" autoFocus autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
-          aria-label={t.findTitle} placeholder={t.findBox} value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onBack()}
-        />
-      </div>
-      <div className="cki-body" aria-live="polite">
-        {!typed.trim() ? <p className="cki-lead">{x.findHint}</p> : hits.length === 0 ? <p className="cki-lead">{t.findNone}</p> : (
-          <ul>{hits.map(({ item }, n) => <ItemRow key={item.id} t={t} x={x} item={item} row={rowOf(item)} n={n} onOpen={(pic) => onOpen(item.id, pic)} />)}</ul>
-        )}
-      </div>
-    </>
-  )
-}
-
-/** The last look: what is missing, then what is done, and Send always in reach. Sending with items missing takes a second tap. */
-function ReviewScreen({ t, x, lang, onLang, s, notes, items, left, mark, rowOf, onBack, onOpen, onSend }: {
-  t: CountText
-  x: CrewText
-  lang: Lang
-  onLang: (l: Lang) => void
-  s: SyncState
-  notes: ReactNode
-  items: CrewCountItem[]
-  left: CrewCountItem[]
-  mark: string | null
-  rowOf: (i: CrewCountItem) => RowState
-  onBack: () => void
-  onOpen: (id: string, pic: DOMRect | null) => void
-  onSend: () => void
-}) {
-  const anyway = useConfirm()
-  const missing = left.map((i) => i.id)
-  const done = items.filter((i) => !missing.includes(i.id))
-  const [all, setAll] = useState(() => done.findIndex((i) => i.id === mark) >= SHORT)
-  const shown = all ? done : done.slice(0, SHORT)
-  const row = (i: CrewCountItem, n: number) => <ItemRow key={i.id} t={t} x={x} item={i} row={rowOf(i)} n={n} mark={mark === i.id} onOpen={(pic) => onOpen(i.id, pic)} />
-  return (
-    <>
-      <div className="cki-ith"><Back onClick={onBack}>{t.back}</Back><span /><LangSwitch lang={lang} label={t.language} onPick={onLang} /></div>
-      <Scroll mark={mark} className={left.length ? "two" : "one"}>
-        <h1 className="cki-disp">{t.checkTitle}</h1>
-        {notes}
-        {s.finishError && <Banner tone="bad" icon="alert">{sayRefusal(t, s.finishError)}</Banner>}
-        {left.length > 0 ? (
-          <>
-            <h2>{t.notCountedTap(left.length)}</h2>
-            <ul>{left.map(row)}</ul>
-          </>
-        ) : (
-          <Banner tone="good" icon="tick">{t.allIn}</Banner>
-        )}
-        {done.length > 0 && (
-          <>
-            <h2>{t.countedTap(done.length)}</h2>
-            <ul>{shown.map(row)}</ul>
-            {shown.length < done.length && <button type="button" className="cki-big q" onClick={() => setAll(true)}>{x.showAll(done.length)}</button>}
-          </>
-        )}
-        <p className="cki-note">{t.lockNote}</p>
-      </Scroll>
-      <div className="cki-ft">
-        {s.finishing ? (
-          <button type="button" className="cki-big" disabled aria-live="polite">{t.sending}</button>
-        ) : left.length > 0 ? (
-          <>
-            <button type="button" className="cki-big" onClick={() => onOpen(left[0].id, null)}>{t.goBack}</button>
-            {done.length > 0 && (
-              <button type="button" className="cki-big q" data-arm={anyway.state === "off" ? undefined : anyway.state} onClick={() => anyway.ok() && onSend()}>
-                {anyway.state === "off" ? t.finishAnyway : t.finishAgain(left.length)}
-              </button>
-            )}
-          </>
-        ) : (
-          <button type="button" className="cki-big" onClick={onSend}>{t.finish}</button>
-        )}
-      </div>
-    </>
   )
 }

@@ -1,3 +1,4 @@
+import type { Far } from "@/lib/checks/count-far"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import type { ChangeWhy } from "@/lib/inventory/count-changes"
 import type { CountWeekPick } from "@/lib/inventory/count-week"
@@ -65,7 +66,12 @@ export type SyncState = {
 
 type Stored = { v: 1; endDay: string | null; countId: string | null; pick: CountWeekPick | null; pending: Record<string, Pending>; kept: Record<string, Kept>; finishing: boolean }
 type Box = Pick<Storage, "getItem" | "setItem" | "removeItem">
-type Hooks = { onSignedOut: () => void; onBack: (items: number, sent: boolean) => void }
+type Hooks = {
+  onSignedOut: () => void
+  onBack: (items: number, sent: boolean) => void
+  /** An item entered for the first time is on the server. */
+  onFirst: (item: string, values: number[], countId: string) => void
+}
 
 const keyFor = (code: string) => `inventory.${code}`
 
@@ -115,11 +121,15 @@ async function answered<T>(call: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-/** The crew routes, with "the server is having trouble, try again" told apart from a refusal. */
+/** The calls the screens need, from the crew routes or the owner's actions, with "the server is having trouble, try again" told apart from a refusal. */
 export type CrewCountApi = Omit<CountApi, "save" | "change" | "finish"> & {
   save: (i: Parameters<CountApi["save"]>[0]) => Promise<CountSaveResult & { again?: boolean }>
   change: (i: Parameters<NonNullable<CountApi["change"]>>[0]) => Promise<CountSaveLike & { again?: boolean }>
   finish: (countId: string) => Promise<Awaited<ReturnType<CountApi["finish"]>> & { again?: boolean }>
+  /** Whether what was just saved is far from last time: one word, never an amount. */
+  far?: (countId: string, item: string, values: number[]) => Promise<Far | null>
+  /** Tells the owner more of an item is needed. False when that did not go through. Left out for the owner. */
+  ask?: (item: string) => Promise<boolean>
 }
 
 export class CountSync {
@@ -213,6 +223,9 @@ export class CountSync {
 
   start() {
     this.live = true
+    // The owner's page knows a sent week only by who and when: what was sent, and what can be changed on it, is asked for.
+    const { weekDone } = this.state.view
+    if (weekDone && !weekDone.countId) this.wantRefresh = true
     void this.run()
   }
   stop() {
@@ -405,6 +418,7 @@ export class CountSync {
         ? { view: { ...view, items: view.items.map((i) => (i.id === item ? { ...i, changed: true, sent: i.changed ? (i.sent ?? null) : p.was } : i)) } }
         : {}),
     })
+    if (mine && p.kind === "save" && p.was === null && p.values && this.state.countId) this.hooks.onFirst?.(item, p.values, this.state.countId)
   }
 
   private turnedDown(item: string, p: Pending, why: Kept["why"], error?: string) {

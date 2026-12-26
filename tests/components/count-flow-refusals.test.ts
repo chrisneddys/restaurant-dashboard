@@ -36,9 +36,10 @@ describe("what the server refuses with", () => {
 
   it("is what the routes and the saves answer with: none writes its refusal in place", () => {
     const files = [
-      ...["save", "finish", "change", "state", "pin"].map((r) => `src/app/api/checks/[code]/count/${r}/route.ts`),
+      ...["save", "finish", "change", "state", "pin", "far", "ask"].map((r) => `src/app/api/checks/[code]/count/${r}/route.ts`),
       "src/lib/inventory/count-core.ts",
       "src/app/checks/[code]/inventory/crew-count-client.tsx",
+      "src/app/dashboard/(counter)/count/owner-api.ts",
     ]
     for (const f of files) {
       const src = readFileSync(f, "utf8")
@@ -50,9 +51,8 @@ describe("what the server refuses with", () => {
 
 describe("the day an inventory was sent", () => {
   it("is said in the page's language", () => {
-    expect(sayDay(COUNT_TEXT.en, "2026-12-06", "Sun Dec 6")).toBe("Sun Dec 6")
-    expect(sayDay(COUNT_TEXT.es, "2026-12-06", "Sun Dec 6")).toBe("domingo 6 de diciembre")
-    expect(COUNT_TEXT.es.weekDoneBy("Levon", sayDay(COUNT_TEXT.es, "2026-12-06", "Sun Dec 6"))).toBe("Lo hizo Levon el domingo 6 de diciembre.")
+    expect(sayDay(COUNT_TEXT.en, "2026-12-06", "Sun Dec 6")).toBe("Sunday, Dec 6")
+    expect(sayDay(COUNT_TEXT.es, "2026-12-06", "Sun Dec 6")).toBe("domingo 6 de dic")
   })
 
   it("falls back to the label it was sent when there is no date", () => {

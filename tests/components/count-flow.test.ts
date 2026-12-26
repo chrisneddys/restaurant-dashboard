@@ -1,31 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { cleanTyped, parseTyped, sayQuarters, splitQuarters, unitWord } from "@/components/count-flow/count-flow"
-import { addValues, sameValues, sayNumber } from "@/components/count-flow/numbers"
+import { pickedWeek } from "@/components/count-flow/api"
+import { addValues, sameValues, sayNumber, sayQuarters, splitQuarters, unitWord } from "@/components/count-flow/numbers"
 
 /**
  * What a typed count becomes. A slip here is stock that was on the shelf
  * saved as zero, or a tray counted twice, with nothing on screen to show it.
  */
-
-describe("cleanTyped", () => {
-  it("takes one decimal point and reads a comma as one", () => {
-    expect(cleanTyped("2.5")).toBe("2.5")
-    expect(cleanTyped("2,5")).toBe("2.5")
-    expect(cleanTyped("2..5")).toBe("2.5")
-    expect(cleanTyped("1,5,3")).toBe("1.53")
-    expect(cleanTyped("12 cases")).toBe("12")
-    expect(cleanTyped("-4")).toBe("4")
-  })
-
-  it("keeps the point one key at a time, the way a phone types: 1, then ., then 5 is 1.5, never 15", () => {
-    let box = ""
-    for (const key of ["1", ".", "5"]) box = cleanTyped(box + key)
-    expect(box).toBe("1.5")
-    box = ""
-    for (const key of ["2", ",", "5"]) box = cleanTyped(box + key)
-    expect(box).toBe("2.5")
-  })
-})
 
 describe("unitWord and sayQuarters", () => {
   it("says one of something in the singular", () => {
@@ -63,25 +43,6 @@ describe("unitWord and sayQuarters", () => {
   })
 })
 
-describe("parseTyped", () => {
-  it("reads an empty box as nothing typed, never as zero", () => {
-    expect(parseTyped("")).toBeNull()
-    expect(parseTyped("  ")).toBeNull()
-    expect(parseTyped(undefined)).toBeNull()
-    expect(parseTyped("0")).toBe(0)
-  })
-
-  it("reads numbers, and flags anything else instead of saving zero", () => {
-    expect(parseTyped("12")).toBe(12)
-    expect(parseTyped("2.5")).toBe(2.5)
-    expect(parseTyped(".5")).toBe(0.5)
-    expect(parseTyped("3.")).toBe(3)
-    expect(parseTyped(".")).toBeNaN()
-    expect(parseTyped("2..5")).toBeNaN()
-    expect(parseTyped("1,000")).toBeNaN()
-  })
-})
-
 describe("splitQuarters", () => {
   it("puts a saved number back as a whole part and a quarter", () => {
     expect(splitQuarters(0)).toEqual({ whole: 0, frac: 0 })
@@ -110,5 +71,17 @@ describe("adding what was found to what was counted", () => {
     expect(sameValues([2, 4], [2, 5])).toBe(false)
     expect(sameValues([0, 0], null)).toBe(false)
     expect(sameValues(null, undefined)).toBe(true)
+  })
+})
+
+describe("pickedWeek", () => {
+  it("swaps to the other week only when that is the pick", () => {
+    const quiet = { endDay: "2026-12-20", late: false, switchTo: null }
+    const late = { endDay: "2026-12-13", late: true, switchTo: { week: "current" as const, endDay: "2026-12-20" } }
+    expect(pickedWeek(late, null)).toBe(late)
+    expect(pickedWeek(late, "previous")).toBe(late)
+    expect(pickedWeek(late, "current")).toEqual({ endDay: "2026-12-20", late: false, switchTo: { week: "previous", endDay: "2026-12-13" } })
+    expect(pickedWeek(quiet, "previous")).toBe(quiet)
+    expect(pickedWeek(null, "current")).toBeNull()
   })
 })

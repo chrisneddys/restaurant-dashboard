@@ -1,0 +1,54 @@
+/* The crew's PIN screen (pin-pad.tsx), one look for the store check and the
+ * inventory. Counter's tokens only, so it follows the theme of the page it is
+ * on. Two classes on most rules: both pages reset `button` and headings with a
+ * class and a tag, and this has to win whichever stylesheet loads last.
+ *
+ * The pad is docked at the bottom and the words take what is left, so the
+ * whole screen fits from 320x568 up. If the phone's text is set very large it
+ * scrolls rather than cuts off. */
+.cpin { position: fixed; inset: 0; overflow: hidden auto; overscroll-behavior: contain; display: flex; background: var(--paper); color: var(--ink); font-size: 16px; line-height: 1.4; user-select: none; -webkit-user-select: none }
+.cpin__col { width: 100%; max-width: 420px; min-height: 100%; height: max-content; margin-inline: auto; display: flex; flex-direction: column }
+.cpin__top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: max(16px, env(safe-area-inset-top, 0px)) 16px 6px }
+.cpin__top img { height: 32px; width: auto }
+.cpin__top .cpin__back { min-width: 44px; min-height: 44px; padding-right: 12px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600 }
+.cpin__back svg { width: 20px }
+
+.cpin__say { flex: 1; padding: 26px 22px 12px; display: flex; flex-direction: column; align-items: center; text-align: center }
+.cpin .cpin__where { margin-bottom: 10px; font-size: 15px; color: var(--ink-2) }
+.cpin__where b { color: var(--ink) }
+.cpin .cpin__say h1 { font-family: var(--display); font-weight: 700; font-size: 33px; line-height: 1.04; letter-spacing: -.035em }
+.cpin .cpin__help { margin-top: 10px; color: var(--ink-2); text-wrap: balance }
+.cpin__dots { display: flex; gap: 18px; margin: 22px 0 14px }
+.cpin__dots i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); transition: background-color var(--ct-dur-quick) var(--ct-ease) }
+.cpin__dots i[data-on] { background: var(--ink); box-shadow: none; animation: cpin-pop var(--ct-dur-spring) var(--ct-ease-spring) }
+.cpin__dots[data-state="ok"] i { background: var(--good) }
+.cpin__dots[data-state="refused"] { animation: cpin-shake var(--ct-dur-spring) var(--ct-ease) }
+.cpin__dots[data-state="refused"] i { box-shadow: inset 0 0 0 2px var(--bad) }
+.cpin .cpin__msg { min-height: 22px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--bad); text-wrap: balance }
+.cpin .cpin__msg[data-busy] { color: var(--ink-2) }
+
+.cpin__keys { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 24px max(34px, env(safe-area-inset-bottom, 0px)) }
+.cpin .cpin__keys button { height: 58px; border-radius: 20px; display: grid; place-items: center; background: var(--sunk); font-size: 26px; font-weight: 600; line-height: 1.15 }
+.cpin .cpin__keys button:active { background: var(--ct-ai); color: var(--ct-on-ai) }
+.cpin .cpin__keys .cpin__t { background: none; font-size: 15px; text-align: center }
+.cpin__t svg { width: 28px }
+
+/* A short phone: the keys keep their size, the space around them gives. */
+@media (max-height: 700px) {
+  .cpin__say { padding-top: 8px; padding-bottom: 6px }
+  .cpin .cpin__help { margin-top: 6px }
+  .cpin__dots { margin: 16px 0 10px }
+  .cpin__keys { padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)) }
+}
+@media (max-height: 600px) {
+  .cpin__top { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: 2px }
+  .cpin .cpin__where { margin-bottom: 4px }
+  .cpin .cpin__say h1 { font-size: 28px }
+}
+/* A tablet or a computer: the pad stays by the dots, not at the foot of a tall screen. */
+@media (min-width: 600px) and (min-height: 760px) {
+  .cpin__col { min-height: 720px; margin-block: auto }
+}
+
+@keyframes cpin-pop { from { transform: scale(1.6) } }
+@keyframes cpin-shake { 20%, 60% { transform: translateX(-8px) } 40%, 80% { transform: translateX(8px) } }

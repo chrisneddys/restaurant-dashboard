@@ -3,7 +3,7 @@ import type { CountWeekView } from "@/lib/inventory/count-week"
 import { plainName } from "@/lib/counter/plain-names"
 
 /**
- * What the count screens (`CountFlow`) are given for one store: each item's
+ * What the count screens (`CrewCount`) are given for one store: each item's
  * name, picture and the boxes to fill in. Pure, so the crew routes build it on
  * the server and the owner's page builds it in the browser from the walk it
  * already loaded, and both show an item the same way.
@@ -91,12 +91,16 @@ export type CrewCountView = {
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100)
 
+/** A box is named for many of it, "Cases", and the screens say "1 case" themselves; Sizes & list takes "Case" as well. */
+const many = (label: string) =>
+  label.trim().replace(/^(case|bag|pack|box|tray|sleeve|jar|chub|head|bottle|jug|can|tub|roll|stick|bucket|carton|bundle)$/i, (w) => (/x$/i.test(w) ? `${w}es` : `${w}s`))
+
 /** The boxes to fill in for one item: one per layer, biggest first. */
 export function countBoxes(layers: Layer[]): CrewCountBox[] {
   const labels = new Set(layers.map((l) => l.label.trim().toLowerCase()))
   return layers.map((l) => ({
-    label: l.label,
-    holds: !l.unsized && labels.has(l.of.trim().toLowerCase()) ? `${fmt(l.qty)} ${l.of}` : null,
+    label: many(l.label),
+    holds: !l.unsized && labels.has(l.of.trim().toLowerCase()) ? `${fmt(l.qty)} ${many(l.of)}` : null,
     quarters: Boolean(l.quarters),
   }))
 }

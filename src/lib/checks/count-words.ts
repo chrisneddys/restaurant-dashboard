@@ -63,6 +63,8 @@ const UNITS: Record<string, [one: string, many: string]> = {
   "bottles": ["Botella", "Botellas"],
   "cans": ["Lata", "Latas"],
   "packs": ["Paquete", "Paquetes"],
+  "opened": ["Abierto", "Abiertos"],
+  "loose": ["Suelto", "Sueltos"],
   "rolls": ["Rollo", "Rollos"],
   "packages": ["Paquete", "Paquetes"],
   "pieces": ["Pieza", "Piezas"],

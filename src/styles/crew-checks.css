@@ -88,7 +88,7 @@
 
 /* ═══ The check itself ═══════════════════════════════════════════════════
    Warm paper, like the dashboard. Crew tap with wet or gloved hands: rows are
-   at least 60px, keys 76, everything else 44. Nothing here is wider than the
+   at least 60px, PIN keys 58, everything else 44. Nothing here is wider than the
    screen from 320px up; long words wrap, and tabs go to a second line.
 
    Motion moves only transform and opacity (the rings slide their length).
@@ -159,7 +159,7 @@
 .crw__ban.warn { background: var(--warn-wash); color: var(--warn) }
 .crw__ban.good { background: var(--good-wash); color: var(--good) }
 
-/* the store page, the PIN, sent */
+/* the store page, "Forgot?", sent (the PIN pad is components/crew-pin) */
 .crw__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 66px; padding: max(14px, env(safe-area-inset-top, 0px)) 16px 4px }
 .crw__top img { height: 32px; width: auto }
 .crwpg .crw__back { min-height: 44px; min-width: 44px; padding-right: 10px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; margin-left: -4px }
@@ -173,25 +173,6 @@
 .crw__check .go { transform: scaleX(-1); color: var(--ink-2) }
 .crwpg .crw__check:active:not([disabled]) { transform: scale(.985) }
 .crw__newm { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-top: 4px }
-.crw__pin { text-align: center; padding-top: 16px }
-.crw__pin > .crw__mut { margin-top: 8px }
-.crw__dots { display: flex; gap: 16px; justify-content: center; margin: 24px 0 10px }
-.crw__dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); transition: background-color var(--ct-dur-quick) var(--ct-ease), border-color var(--ct-dur-quick) var(--ct-ease) }
-.crw__dots i.f { background: var(--ink); border-color: var(--ink); animation: crw-pop var(--ct-dur-rise) var(--ct-ease) }
-.crw__dots.ok i { background: var(--good); border-color: var(--good) }
-.crw__dots.err { animation: crw-shake var(--ct-dur-spring) var(--ct-ease) }
-.crw__keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 22px; justify-content: center; margin-top: 18px }
-.crwpg .crw__keys button { width: 76px; height: 76px; border-radius: 50%; background: var(--sunk); font-size: 29px; font-weight: 500; user-select: none; -webkit-user-select: none }
-.crwpg .crw__keys button:active { background: var(--ct-ai); color: var(--ct-on-ai) }
-.crwpg .crw__keys button.x { background: none; font-size: 15px; line-height: 1.2; font-weight: 600; width: calc(100% + 16px); margin-inline: -8px; border-radius: 20px }
-.crwpg .crw__keys button.x:active { background: var(--sunk); color: var(--ink) }
-/* A short phone (iPhone SE in Safari): the whole pad fits, "Forgot?" and 0 included. */
-@media (max-height: 700px) {
-  .crw__pin { padding-top: 0 }
-  .crw__dots { margin: 14px 0 4px }
-  .crw__keys { gap: 8px 26px; margin-top: 6px; grid-template-columns: repeat(3, 68px) }
-  .crwpg .crw__keys button { width: 68px; height: 68px }
-}
 .crw__forgot { display: flex; flex-direction: column; gap: 14px; padding-top: 16px }
 .crw__forgot label { display: grid; gap: 6px; font-weight: 600 }
 .crw__forgot .crw__lead { margin-top: 10px }
@@ -404,6 +385,5 @@
 @keyframes crw-pop { from { transform: scale(.6) } }
 @keyframes crw-bub { from { opacity: 0; transform: translateY(14px) scale(.82) } }
 @keyframes crw-draw { from { stroke-dashoffset: 24 } }
-@keyframes crw-shake { 20%, 60% { transform: translateX(-9px) } 40%, 80% { transform: translateX(9px) } }
 @keyframes crw-pulse { 0% { opacity: 0; transform: scale(1.03) } 25%, 60% { opacity: 1; transform: none } 100% { opacity: 0 } }
 @keyframes crw-burst { from { opacity: 1; transform: translateY(-58px) scale(.5) } to { opacity: 0; transform: translateY(-128px) scale(1) } }

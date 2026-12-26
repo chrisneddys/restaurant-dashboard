@@ -8,8 +8,8 @@ import { loading } from "@/lib/counter/section-data"
 export default function Loading() {
   return (
     <>
-      <CountHead title="Count" sub="Loading" />
-      <Section bare title="Count" data={loading()}>
+      <CountHead title="Inventory" />
+      <Section bare title="Inventory" data={loading()}>
         {() => null}
       </Section>
     </>

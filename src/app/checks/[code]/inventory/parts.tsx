@@ -1,12 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import type { CrewCountItem } from "@/lib/checks/count-view"
 import type { CountText, Lang } from "@/components/count-flow/text"
-import { nameOf } from "@/components/count-flow/numbers"
-import { ItemPic } from "./unit-art"
-import { sayValues, type CrewText } from "./words"
-import type { Kept } from "./count-sync"
 
 const ICONS = {
   tick: ["M5 12.5l4.5 4.5L19 7.5", 3],
@@ -73,42 +68,3 @@ export function Banner({ tone, icon, children, action }: { tone: "warn" | "good"
   )
 }
 
-export type RowState = {
-  values: number[] | undefined
-  /** On this phone, not on the server yet. */
-  waiting?: boolean
-  kept?: Kept
-  /** Changed after it was sent: the numbers as sent (null: not entered then). */
-  was?: number[] | null
-}
-
-/** One item on a list: its picture, its name, what is entered for it. */
-export function ItemRow({ t, x, item, row, n = 0, mark = false, onOpen }: {
-  t: CountText
-  x: CrewText
-  item: CrewCountItem
-  row: RowState
-  n?: number
-  /** The item just worked on: it is pointed out once. */
-  mark?: boolean
-  onOpen: (pic: DOMRect | null) => void
-}) {
-  const name = nameOf(item, t)
-  const { values, waiting, kept, was } = row
-  return (
-    <li className="cki-row cki-rise" data-done={values ? "" : undefined} data-mark={mark || undefined} style={{ animationDelay: `calc(var(--ct-dur-step) * ${Math.min(n, 7)})` }}>
-      <button type="button" onClick={(e) => onOpen(e.currentTarget.querySelector(".cki-pic")?.getBoundingClientRect() ?? null)}>
-        <ItemPic item={item} />
-        <span className="cki-rowt">
-          <b>{name.main}</b>
-          {name.sub && <i lang="en">{name.sub}</i>}
-          <span className={waiting ? "warn" : values ? "good" : ""}>{values ? sayValues(item, values, t) : t.notYet}</span>
-          {waiting && <span className="warn">{x.onPhone}</span>}
-          {kept && <span className="bad">{x.notSent(sayValues(item, kept.values, t))}</span>}
-          {was !== undefined && <span>{x.changedWas}{was ? sayValues(item, was, t) : t.notEntered}</span>}
-        </span>
-        <span className="cki-box"><Ico name={values ? "tick" : "go"} /></span>
-      </button>
-    </li>
-  )
-}

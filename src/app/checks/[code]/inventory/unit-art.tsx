@@ -9,7 +9,7 @@ import type { CrewCountItem } from "@/lib/checks/count-view"
  * the number does. A picture of the unit, not of the item, so every item the
  * owner lists has one, photo or not.
  */
-type Kind = "box" | "bag" | "pack" | "head" | "sleeve" | "chub" | "bottle" | "jug" | "tub" | "tray" | "stick" | "loose"
+type Kind = "box" | "bag" | "pack" | "head" | "sleeve" | "chub" | "bottle" | "jug" | "jar" | "tub" | "tray" | "stick" | "loose"
 
 /** Each drawing's width in a 30-high row, and its shapes. */
 const ART: Record<Kind, [width: number, art: ReactNode]> = {
@@ -18,11 +18,12 @@ const ART: Record<Kind, [width: number, art: ReactNode]> = {
   pack: [28, <><rect x="1" y="11" width="26" height="18" rx="3" fill="#fdb515" /><rect x="1" y="11" width="26" height="6" rx="3" fill="#ffd36a" /><path d="M14 11v18" stroke="#c98a00" strokeWidth="2" /></>],
   head: [27, <><circle cx="13.5" cy="17" r="12" fill="#6aa83c" /><path d="M13.5 6c-5 5-6 14-2 22M13.5 8c5 4 7 11 4 19M4 14c4 0 7 3 8 8" stroke="#d3eaa6" strokeWidth="1.8" fill="none" /></>],
   sleeve: [16, <><rect x="1.5" y="2" width="13" height="27" rx="4" fill="#fff" stroke="#b5aaa0" /><path d="M2 8h12M2 13h12M2 18h12M2 23h12" stroke="#cfc5bb" /></>],
-  chub: [34, <><rect x="4" y="12" width="26" height="17" rx="8" fill="#c8423a" /><path d="M4 17l-3-3v13l3-3zM30 17l3-3v13l-3-3z" fill="#b9b2ab" /><rect x="12" y="16" width="11" height="9" rx="1.5" fill="#f6ead2" /></>],
+  chub: [14, <><rect x="1.5" y="3" width="11" height="24" rx="5" fill="#c2473f" /><rect x="4" y="1" width="6" height="3" rx="1" fill="#cfc5bb" /><rect x="4" y="26" width="6" height="3" rx="1" fill="#cfc5bb" /><rect x="1.5" y="11" width="11" height="8" fill="#fff3ec" /></>],
   bottle: [15, <><path d="M5 3h5v7c3 2 3.5 4 3.5 7v10a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V17c0-3 .5-5 3.5-7z" fill="#3f8f57" /><rect x="4.5" y="1" width="6" height="3" rx="1" fill="#b9b2ab" /><rect x="1.5" y="17" width="12" height="6" fill="#f6ead2" /></>],
   jug: [24, <><path d="M8 4h7v4c5 1 7 3 7 7v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V15c0-4 2-6 6-7z" fill="#eebc2d" /><rect x="7.5" y="1" width="8" height="4" rx="1" fill="#b9281f" /><rect x="5" y="16" width="14" height="8" rx="1" fill="#fff3cf" /></>],
   tub: [29, <><path d="M3 9h23l-2 18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#a9bd58" /><rect x="1" y="5" width="27" height="5" rx="2" fill="#f7f4ee" stroke="#b5aaa0" /><path d="M8 17h13" stroke="#f0f4d5" strokeWidth="3" /></>],
-  tray: [36, <><path d="M1 18h34l-3 9a3 3 0 0 1-3 2H7a3 3 0 0 1-3-2z" fill="#b9b2ab" /><path d="M1 18h34" stroke="#8f877f" strokeWidth="2.5" /><path d="M7 17a5 5 0 0 1 10 0zM19 17a5 5 0 0 1 10 0z" fill="#d6a566" /></>],
+  jar: [20, <><rect x="2" y="6" width="16" height="23" rx="4" fill="#efc945" /><rect x="3" y="1" width="14" height="5" rx="1.5" fill="#b9281f" /><rect x="2" y="13" width="16" height="8" fill="#fff6d8" /></>],
+  tray: [33, <><path d="M1 20h31l-3 9H4z" fill="#b5aaa0" /><circle cx="8" cy="15" r="5" fill="#c2473f" /><circle cx="16.5" cy="15" r="5" fill="#d2574c" /><circle cx="25" cy="15" r="5" fill="#c2473f" /><rect x="1" y="18" width="31" height="4" rx="2" fill="#cfc5bb" /></>],
   stick: [30, <><rect x="1" y="17" width="28" height="12" rx="2" fill="#ffe08a" /><path d="M1 19a2 2 0 0 1 2-2h11v12H3a2 2 0 0 1-2-2z" fill="#fff" /><path d="M14 17v12" stroke="#d9b94e" /></>],
   loose: [30, <><path d="M4 12h22l3 17H1z" fill="#8f877f" /><rect x="3" y="7" width="24" height="5" rx="2" fill="#b9b2ab" /><circle cx="15" cy="20.5" r="5.5" fill="#fff" /><path d="M15 20.5l2.5-3" stroke="#c22a1d" strokeWidth="1.6" strokeLinecap="round" /></>],
 }
@@ -31,14 +32,15 @@ const KINDS: Array<[RegExp, Kind]> = [
   [/case|box|crate|pallet/, "box"],
   [/bag/, "bag"],
   [/head/, "head"],
-  [/sleeve/, "sleeve"],
+  [/sleeve|carton/, "sleeve"],
   [/chub|roll|tube/, "chub"],
   [/bottle|\bcans?\b/, "bottle"],
   [/jug|gallon/, "jug"],
-  [/tub|bucket|jar|\bpans?\b|bin|container/, "tub"],
+  [/jar/, "jar"],
+  [/tub|bucket|\bpans?\b|bin|container/, "tub"],
   [/tray/, "tray"],
   [/stick/, "stick"],
-  [/pack|carton|bundle|stack|loa[fv]|dozen/, "pack"],
+  [/pack|bundle|stack|loa[fv]|dozen/, "pack"],
 ]
 
 /** Which drawing a box label gets, by the noun it counts: "Trays of patties" is a tray. */

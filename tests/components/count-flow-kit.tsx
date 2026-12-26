@@ -7,7 +7,7 @@ import { vi } from "vitest"
 import { act } from "@testing-library/react"
 import { CONFIRM_MS } from "@/components/count-flow/confirm"
 import type { CrewCountItem, CrewCountView } from "@/lib/checks/count-view"
-import type { CountApi } from "@/components/count-flow/count-flow"
+import type { CountApi } from "@/components/count-flow/api"
 
 const box = (label: string, holds: string | null = null, quarters = false) => ({ label, holds, quarters })
 const item = (id: string, name: string, area: string, areaLabel: string, boxes: CrewCountItem["boxes"]): CrewCountItem => ({

@@ -20,12 +20,12 @@ type ConfirmState = "off" | "wait" | "ready"
  * through: sending with items missing, saving zero over a number, saving a
  * very big number, and the "you typed this and didn't save" question. None
  * of them changes the screen, so the guard for taps that follow a screen
- * change (`SETTLE_MS` in `count-flow.tsx`) never saw them, and a fast double
+ * change (`SETTLE_MS` in `crew-count.tsx`) never saw them, and a fast double
  * tap answered a question nobody had read.
  *
  * `ok()` is the button's tap: the first one asks and answers false, any tap
  * in the next `CONFIRM_MS` is dropped, and a tap after that answers true.
- * `state` is for the button to show which of the three it is in (`armedClass`),
+ * `state` is for the button to show which of the three it is in (`data-arm`),
  * so the wait can be seen and the confirming button does not look like the
  * one that was tapped first.
  */
@@ -75,9 +75,4 @@ export function useConfirm(): {
     return ready()
   }
   return { state, ok, ask, ready, off }
-}
-
-/** The classes a button wears while its confirmation is asked: dimmed while it cannot be answered yet, marked once it can. */
-export function armedClass(state: ConfirmState): string {
-  return state === "off" ? "" : state === "wait" ? " ckn__armed ckn__wait" : " ckn__armed"
 }

@@ -6,7 +6,7 @@ import { crewHelpPhotoUrl } from "@/lib/checks/help"
 import { shortStoreName } from "@/lib/checks/names"
 import { ChatStore } from "./chat-store"
 import { makeClock } from "./crew-clock"
-import { Icon, LangToggle } from "./crew-bits"
+import { LangToggle } from "./crew-bits"
 import { Done, type Receipt } from "./crew-done"
 import { Home } from "./crew-home"
 import { Pin, type Who } from "./crew-pin"
@@ -18,7 +18,7 @@ export { T }
 
 /**
  * The crew flow, one job per screen: store page -> PIN -> shared checklist ->
- * done. Built for wet or gloved hands: rows 60px tall, keys 64px and up, and
+ * done. Built for wet or gloved hands: rows 60px tall, PIN keys 58px, and
  * the bottom button always says what is next.
  *
  * The checklist is one shared form per check per day. Every tap is saved on
@@ -221,15 +221,9 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
   return (
     <main className="ct-root crwpg" lang={lang}>
       <div className="crw__col">
-        {(at === "home" || at === "pin") && (
+        {at === "home" && (
           <header className="crw__top">
-            {at === "pin" && active ? (
-              <button type="button" className="crw__back" onClick={() => setScreen("home")}>
-                <Icon name="back" size={20} /> {active.label[lang]}
-              </button>
-            ) : (
-              <img src="/checks-logo.png" alt="Chris N Eddy's" />
-            )}
+            <img src="/checks-logo.png" alt="Chris N Eddy's" />
             <LangToggle lang={lang} setLang={setLang} />
           </header>
         )}
@@ -246,7 +240,17 @@ export function CrewCheckClient({ code, initial }: { code: string; initial: Crew
             }}
           />
         )}
-        {at === "pin" && active && <Pin key={active.kind} code={code} t={t} lang={lang} kind={active.kind} onOk={(w) => signIn(active, w)} />}
+        {at === "pin" && active && (
+          <Pin
+            key={active.kind}
+            {...{ code, t, lang }}
+            kind={active.kind}
+            what={active.label[lang]}
+            store={shortStoreName(view.store.name)}
+            onBack={() => setScreen("home")}
+            onOk={(w) => signIn(active, w)}
+          />
+        )}
         {at === "work" && active && who && (
           <CrewWork
             key={`${active.kind}.${active.day}.${who.pass}`}

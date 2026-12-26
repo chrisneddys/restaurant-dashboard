@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import "@/styles/crew-inventory.css"
+import type { Far } from "@/lib/checks/count-far"
 import type { CrewCountView } from "@/lib/checks/count-view"
 import type { CountWeekView } from "@/lib/inventory/count-week"
+import { PinPad, type PinAnswer } from "@/components/crew-pin/pin-pad"
 import { COUNT_TEXT, sayRefusal, type CountText, type Lang } from "@/components/count-flow/text"
 import { REFUSALS } from "@/lib/inventory/count-refusals"
 import { waitingOnPhone, type CrewCountApi } from "./count-sync"
 import { CrewCount } from "./crew-count"
 import { pickLang, readLang, subscribeLang } from "./crew-lang"
-import { buzz, glide } from "./motion"
-import { Ico, LangSwitch } from "./parts"
+import { LangSwitch } from "./parts"
 import { CREW_TEXT } from "./words"
 
 /**
@@ -26,7 +27,7 @@ import { CREW_TEXT } from "./words"
 
 type Who = { pass: string; firstName: string }
 type OtherStore = { code: string; name: string }
-type PinAnswer = { pass?: string; firstName?: string; view?: CrewCountView; otherStores?: OtherStore[] }
+type SignIn = { pass?: string; firstName?: string; view?: CrewCountView; otherStores?: OtherStore[] }
 
 async function post<R>(code: string, path: string, body: unknown): Promise<{ status: number; again: boolean; body: R & { error?: string } }> {
   const res = await fetch(`/api/checks/${encodeURIComponent(code)}/count/${path}`, {
@@ -127,6 +128,8 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
         }
         return { ok: true, week: r.body.week }
       },
+      far: async (countId, countItemId) => (await post<{ far?: Far | null }>(code, "far", { pass, countId, countItemId })).body.far ?? null,
+      ask: async (countItemId) => (await post(code, "ask", { pass, countItemId })).status === 200,
     }),
     [code, pass],
   )
@@ -146,7 +149,7 @@ export function CrewCountClient({ code: linkCode, storeName: linkStore }: { code
     switching.current = true
     setSwitchError("")
     try {
-      const r = await post<PinAnswer>(to.code, "pin", { pin: pin.current })
+      const r = await post<SignIn>(to.code, "pin", { pin: pin.current })
       if (r.status !== 200 || !r.body.pass || !r.body.view) return setSwitchError(r.status === 401 ? t.pinWrong : r.body.error ? sayRefusal(t, r.body.error) : t.offline)
       setAt({ code: to.code, storeName: to.name })
       signedIn({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin.current)
@@ -243,78 +246,34 @@ function Pin({ code, storeName, lang, t, notice, onLang, onOk }: {
   onLang: (l: Lang) => void
   onOk: (w: Who, v: CrewCountView, others: OtherStore[], pin: string) => void
 }) {
-  const [digits, setDigits] = useState("")
   const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  const dots = useRef<HTMLDivElement>(null)
   // Items this phone entered with no signal and has not sent yet.
   const waiting = useSyncExternalStore(never, () => onPhone(code), () => 0)
 
-  const submit = async (pin: string) => {
-    setBusy(true)
-    setError("")
+  const ask = async (pin: string): Promise<PinAnswer> => {
     try {
-      const r = await post<PinAnswer>(code, "pin", { pin })
-      if (r.status !== 200 || !r.body.pass || !r.body.view) {
-        // A PIN that doesn't open the count is said in the person's language.
-        setError(r.status === 401 ? t.pinWrong : sayRefusal(t, r.body.error ?? REFUSALS.tryAgain))
-        glide(dots.current, [0, -8, 8, -8, 8, 0].map((x) => ({ transform: `translateX(${x}px)` })), 320)
-        buzz([20, 40, 20])
-        setDigits("")
-        return
-      }
-      onOk({ pass: r.body.pass, firstName: r.body.firstName ?? "" }, r.body.view, r.body.otherStores ?? [], pin)
+      const { status, body } = await post<SignIn>(code, "pin", { pin })
+      const { pass, view } = body
+      if (status === 200 && pass && view) return () => onOk({ pass, firstName: body.firstName ?? "" }, view, body.otherStores ?? [], pin)
+      // A PIN that doesn't open the count is said in the person's language.
+      setError(status === 401 ? t.pinWrong : sayRefusal(t, body.error ?? REFUSALS.tryAgain))
+      return "refused"
     } catch {
       setError(t.offline)
-      setDigits("")
-    } finally {
-      setBusy(false)
+      return "offline"
     }
   }
-
-  // The fourth digit sends the PIN, from the handler and never from a state
-  // updater: React may run an updater twice, and that would be two requests.
-  const press = (d: string) => {
-    if (busy || digits.length >= 4) return
-    setError("")
-    buzz(6)
-    const nextDigits = digits + d
-    setDigits(nextDigits)
-    if (nextDigits.length === 4) void submit(nextDigits)
-  }
-  const erase = () => {
-    if (!busy) setDigits((c) => c.slice(0, -1))
-  }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) press(e.key)
-      else if (e.key === "Backspace") erase()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  })
 
   return (
-    <div className="cki-scr">
-      <div className="cki-top"><img className="cki-logo" src="/checks-logo.png" alt="Chris N Eddy's" /><LangSwitch lang={lang} label={t.language} onPick={onLang} /></div>
-      <div className="cki-body pin">
-        <p className="cki-where"><b>{t.title}</b> · {storeName}</p>
-        <h1 className="cki-disp">{t.enterPin}</h1>
-        <p className="cki-lead">{waiting ? CREW_TEXT[lang].waiting(waiting) : t.pinHelp}</p>
-        <div className="cki-dots" ref={dots} data-busy={busy || undefined} aria-label={t.digitsIn(digits.length)} role="status">
-          {[0, 1, 2, 3].map((i) => <i key={i} data-on={i < digits.length || undefined} />)}
-        </div>
-        <p className="cki-err" role="alert">{busy ? t.checking : error || notice}</p>
-        <div className="cki-pad">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-            <button key={d} type="button" onClick={() => press(d)}>{d}</button>
-          ))}
-          <span />
-          <button type="button" onClick={() => press("0")}>0</button>
-          <button type="button" className="t" onClick={erase} aria-label={t.del}><Ico name="del" /></button>
-        </div>
-      </div>
-    </div>
+    <PinPad
+      lang={lang}
+      langSwitch={<LangSwitch lang={lang} label={t.language} onPick={onLang} />}
+      what={t.title}
+      store={storeName}
+      help={waiting ? CREW_TEXT[lang].waiting(waiting) : t.pinHelp}
+      message={error || notice}
+      onType={() => setError("")}
+      onPin={ask}
+    />
   )
 }

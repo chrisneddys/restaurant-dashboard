@@ -1,3 +1,4 @@
+import "@/components/crew-pin/pin-pad.css"
 import "@/styles/crew-inventory.css"
 import { shortStoreName } from "@/lib/checks/names"
 import type { Metadata, Viewport } from "next"

@@ -11,7 +11,7 @@ export function StorePick({ cards, base }: { cards: WalkData["storeCards"]; base
     <div className="cw">
       <div className="cw__top">
         <h2 className="cw__h">Which store&rsquo;s inventory?</h2>
-        <p className="cw__sub">Pick the store you&apos;re standing in. It opens on the first item to enter.</p>
+        <p className="cw__sub">Pick the store you&rsquo;re standing in. Each item saves as you go.</p>
       </div>
       <div className="cw-pick">
         {cards.map((c) => (
