@@ -22,6 +22,7 @@ import {
 } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { money, pct, plural } from "@/lib/counter/format"
 import { APP_FEES } from "@/lib/counter/words"
 import { dayCount, rangeSubtitle, rangeLabel } from "@/lib/counter/date-range"
@@ -152,7 +153,7 @@ export function CounterAnalyticsClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const nextParams = writeCounterParams(params, next)
+      const nextParams = writeCounterParams(liveParams(params), next)
       const qs = nextParams.toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })

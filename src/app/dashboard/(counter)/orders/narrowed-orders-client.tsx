@@ -11,6 +11,7 @@ import { rangeSubtitle } from "@/lib/counter/date-range"
 import { hourSpan } from "@/lib/counter/day-orders"
 import { count } from "@/lib/counter/format"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { Capped, MoneyPage, OpenRow, OpenRows } from "@/app/dashboard/(counter)/money-ui"
 import { Block, Chip, RecordHead } from "@/app/dashboard/(counter)/record-ui"
 
@@ -39,7 +40,7 @@ export function NarrowedOrdersClient({
   const by = c.narrow ?? { hour: null, discounted: false, item: null }
 
   const push = (next: Parameters<typeof writeCounterParams>[1]) => {
-    const qs = writeCounterParams(params, next).toString()
+    const qs = writeCounterParams(liveParams(params), next).toString()
     startTransition(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }))
   }
   const narrow = (next: Partial<typeof by>) => push({ narrow: { ...by, ...next } })

@@ -352,7 +352,7 @@ describe("Counter Overview", () => {
       a.getAttribute("href"),
     )
     expect(hrefs).toEqual([
-      "/dashboard/pnl/hollywood",
+      "/dashboard/pnl?store=hollywood",
       "/dashboard/stores/hollywood",
       "/dashboard/stores/glendale",
     ])

@@ -126,7 +126,7 @@ describe("getOpenAnomalies (chat tool)", () => {
         detectedAt,
       },
     ])
-    const ctx = makeCtx({ anomalyEvent: { findMany } } as never)
+    const ctx = makeCtx({ anomalyEvent: { findMany }, alert: { findMany: vi.fn().mockResolvedValue([]) } } as never)
     const result = await getOpenAnomalies.execute(
       { storeIds: ["s1"], limit: 10, sinceDays: 14 },
       ctx,
@@ -144,7 +144,6 @@ describe("getOpenAnomalies (chat tool)", () => {
           storeId: { in: ["s1"] },
           status: "OPEN",
         }),
-        take: 10,
       }),
     )
   })

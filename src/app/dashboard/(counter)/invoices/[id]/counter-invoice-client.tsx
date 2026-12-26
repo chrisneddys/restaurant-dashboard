@@ -1,6 +1,8 @@
 "use client"
 
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import dynamic from "next/dynamic"
+import Link from "next/link"
 import { useState } from "react"
 import {
   Kv,
@@ -18,8 +20,9 @@ import {
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { InvoiceCheck, InvoiceHead, InvoiceLines, InvoiceSections } from "@/lib/counter/adapters/invoice"
 import { markInvoiceReturn, resolveInvoiceReview } from "@/lib/counter/actions/invoice"
-import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonRow, Status, useAct } from "@/components/counter/ui"
+import { Answer, BigNumber, BigNumbers, PageTabs, Button, ButtonLink, ButtonRow, Status, useAct } from "@/components/counter/ui"
 import { InvoiceGlyph, type InvoiceGlyphKind } from "../invoices-ui"
+import { itemHref, vendorHref } from "@/lib/counter/links"
 import { invoiceStanding } from "@/lib/counter/page-words"
 
 /**
@@ -227,11 +230,14 @@ export function CounterInvoiceClient({
   usePageChrome({ leaf: title, askSuggestions: ASK_SUGGESTIONS })
 
   const { pending } = useCounterTransition()
+  const href = useScopedHref()
 
   return (
     <>
 
-      <PageHead title={`${vendor} · ${title}`} sub="One invoice, checked against its PDF" />
+      <PageHead title={`${vendor} · ${title}`} sub="One invoice, checked against its PDF">
+        <ButtonLink href={href(vendorHref(vendor))}>Everything from {vendor}</ButtonLink>
+      </PageHead>
 
       <PageTabs
         label="Invoice views"
@@ -359,6 +365,7 @@ const ChangeIngredient = dynamic(() => import("./change-ingredient").then((m) =>
 
 /** The lines, each with a way to say its ingredient is wrong. */
 function LinesTable({ lines, vendor }: { lines: InvoiceLines; vendor: string }) {
+  const href = useScopedHref()
   const [open, setOpen] = useState<string | null>(null)
   const line = open === null ? undefined : lines.linkable[open]
   const withChange = (row: Row): Row => {
@@ -371,7 +378,7 @@ function LinesTable({ lines, vendor }: { lines: InvoiceLines; vendor: string }) 
         matched: {
           v: (
             <>
-              {own.item ?? "Not linked"}
+              {own.item && own.itemId ? <Link className="ct-namelink" href={href(itemHref(own.itemId))}>{own.item}</Link> : (own.item ?? "Not linked")}
               <br />
               <button type="button" className="iv-change" aria-label={`${own.item ? "Wrong ingredient? Change it" : "Link it"}: ${own.billed}`} onClick={() => setOpen(row.key ?? null)}>
                 {own.item ? "Wrong? Change it" : "Link it"}

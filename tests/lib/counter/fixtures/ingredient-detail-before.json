@@ -134,6 +134,7 @@
           "rows": [
             {
               "key": "li_3",
+              "href": "/dashboard/invoices/inv_3",
               "cells": {
                 "date": "Aug 24",
                 "vendor": "Premier Meats & Crystal Bay",
@@ -144,6 +145,7 @@
             },
             {
               "key": "li_2",
+              "href": "/dashboard/invoices/inv_2",
               "cells": {
                 "date": "Aug 20",
                 "vendor": "Premier Meats & Crystal Bay",
@@ -154,6 +156,7 @@
             },
             {
               "key": "li_1",
+              "href": "/dashboard/invoices/inv_1",
               "cells": {
                 "date": "Dec 30, 2025",
                 "vendor": "Restaurant Depot",
@@ -169,18 +172,21 @@
           "phoneRows": [
             {
               "key": "li_3",
+              "href": "/dashboard/invoices/inv_3",
               "title": "Aug 24",
               "detail": "Premier Meats & Crystal Bay · 2 cases",
               "value": "80 lb"
             },
             {
               "key": "li_2",
+              "href": "/dashboard/invoices/inv_2",
               "title": "Aug 20",
               "detail": "Premier Meats & Crystal Bay · -1 cases",
               "value": "-40 lb"
             },
             {
               "key": "li_1",
+              "href": "/dashboard/invoices/inv_1",
               "title": "Dec 30, 2025",
               "detail": "Restaurant Depot · 3 bag",
               "value": "—"
@@ -494,6 +500,7 @@
           "rows": [
             {
               "key": "li_3",
+              "href": "/dashboard/invoices/inv_3",
               "cells": {
                 "date": "Aug 24",
                 "vendor": "Premier Meats & Crystal Bay",
@@ -504,6 +511,7 @@
             },
             {
               "key": "li_2",
+              "href": "/dashboard/invoices/inv_2",
               "cells": {
                 "date": "Aug 20",
                 "vendor": "Premier Meats & Crystal Bay",
@@ -514,6 +522,7 @@
             },
             {
               "key": "li_1",
+              "href": "/dashboard/invoices/inv_1",
               "cells": {
                 "date": "Dec 30, 2025",
                 "vendor": "Restaurant Depot",
@@ -529,18 +538,21 @@
           "phoneRows": [
             {
               "key": "li_3",
+              "href": "/dashboard/invoices/inv_3",
               "title": "Aug 24",
               "detail": "Premier Meats & Crystal Bay · 2 cases",
               "value": "80 lb"
             },
             {
               "key": "li_2",
+              "href": "/dashboard/invoices/inv_2",
               "title": "Aug 20",
               "detail": "Premier Meats & Crystal Bay · -1 cases",
               "value": "-40 lb"
             },
             {
               "key": "li_1",
+              "href": "/dashboard/invoices/inv_1",
               "title": "Dec 30, 2025",
               "detail": "Restaurant Depot · 3 bag",
               "value": "—"

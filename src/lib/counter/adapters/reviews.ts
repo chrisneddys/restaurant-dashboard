@@ -3,12 +3,11 @@ import { clockLabel, dayLabel, todayLA } from "@/lib/checks/time"
 import { platformLabel } from "@/lib/counter/channels"
 import { orderHref, storeDayHref } from "@/lib/counter/links"
 import type { SectionData } from "@/lib/counter/section-data"
-import { countReasons, isLow, reviewsSentence, type ReasonCount } from "@/lib/ratings/review-plain"
+import { countReasons, isLow, REVIEW_DAYS, reviewsSentence, type ReasonCount } from "@/lib/ratings/review-plain"
 import { loadReviews, matchReviewOrders, type Review } from "@/lib/ratings/reviews-load"
 
 /** Reviews from the last 30 days: the ones to read, all of them, and each store beside the others. */
 
-export const REVIEW_DAYS = 30
 /** Rows "Everything" carries. The counts above it are over all of them. */
 const LATEST = 60
 

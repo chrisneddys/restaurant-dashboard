@@ -12,7 +12,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     otterDailySummary: { groupBy: vi.fn() },
-    anomalyEvent: { count: vi.fn() },
+    anomalyEvent: { findMany: vi.fn() },
+    alert: { findMany: vi.fn() },
     forecastDailyRevenue: { findFirst: vi.fn() },
   },
 }))
@@ -28,7 +29,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   asMock(getAccountStores).mockResolvedValue([{ id: "holly", name: "Hollywood" }])
   asMock(prisma.otterDailySummary.groupBy).mockResolvedValue([])
-  asMock(prisma.anomalyEvent.count).mockResolvedValue(0)
+  asMock(prisma.anomalyEvent.findMany).mockResolvedValue([])
+  asMock(prisma.alert.findMany).mockResolvedValue([])
   asMock(prisma.forecastDailyRevenue.findFirst).mockResolvedValue(null)
 })
 
@@ -41,7 +43,7 @@ describe("situation snapshot · business days", () => {
       gte: new Date("2026-10-13T00:00:00.000Z"),
       lt: new Date("2026-10-20T00:00:00.000Z"),
     })
-    expect(asMock(prisma.anomalyEvent.count).mock.calls[0][0].where.occurredOn).toEqual({
+    expect(asMock(prisma.anomalyEvent.findMany).mock.calls[0][0].where.occurredOn).toEqual({
       gte: new Date("2026-10-13T00:00:00.000Z"),
     })
     expect(text).toContain("2026-10-13 → 2026-10-20")

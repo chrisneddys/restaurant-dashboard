@@ -14,6 +14,10 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+// Which spellings share a code is its own read, with its own test (linked-add-ons.test.ts).
+vi.mock("@/lib/counter/adapters/linked-add-ons", () => ({
+  linkedAddOnNames: async (mapped: Array<{ otterSubItemName: string }>) => mapped.map((m) => m.otterSubItemName),
+}))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     otterMenuItem: { findMany: vi.fn(), groupBy: vi.fn() },

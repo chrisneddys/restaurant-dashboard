@@ -1,5 +1,6 @@
 "use client"
 
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import { CrewWroteLine } from "./overview-crew-line"
 import type { CrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
@@ -37,6 +38,7 @@ import {
 import { PageTabs } from "@/components/counter/ui"
 import { OverviewHero, OverviewNeeds, OverviewStatuses, OverviewStores } from "./overview-plain-ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import {
   COMPARISONS,
   dayCount,
@@ -241,6 +243,7 @@ export function CounterOverviewClient({
   needsYou: number
 }) {
   const router = useRouter()
+  const scoped = useScopedHref()
   const pathname = usePathname()
   const params = useMemo(() => new URLSearchParams(paramsString), [paramsString])
   const counterParams = useMemo(() => readCounterParams(params, today), [params, today])
@@ -255,7 +258,7 @@ export function CounterOverviewClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const nextParams = writeCounterParams(params, next)
+      const nextParams = writeCounterParams(liveParams(params), next)
       const qs = nextParams.toString()
       // push, not replace: note 19's "a range that only changes the label is
       // a lie" cuts the other way too — a range change is a real navigation
@@ -330,7 +333,7 @@ export function CounterOverviewClient({
           }
           actions={
             <>
-              <Link className="btn" href={`/dashboard/pnl/${c.id}`}>
+              <Link className="btn" href={scoped(`/dashboard/pnl?store=${encodeURIComponent(c.id)}`)}>
                 Open this store&rsquo;s P&amp;L
               </Link>
               <Link className="btn" href={`/dashboard/stores/${c.id}`}>
@@ -358,7 +361,7 @@ export function CounterOverviewClient({
           title: e.title,
           body: e.body,
           act: e.actLabel,
-          onAct: () => router.push(e.href as string),
+          onAct: () => router.push(scoped(e.href as string)),
         }
       : { key: e.key, tone: e.tone, lead: e.lead, unit: e.unit, title: e.title, body: e.body }
 
@@ -570,7 +573,7 @@ export function CounterOverviewClient({
                     <>
                       <Chart {...spec} fmt={(v) => money(v)} />
                       <div className="btnrow">
-                        <Link className="btn btn--quiet" href="/dashboard/analytics">
+                        <Link className="btn btn--quiet" href={scoped("/dashboard/analytics")}>
                           Where it came from
                         </Link>
                       </div>

@@ -1,9 +1,12 @@
 import { prisma } from "@/lib/prisma"
 import { shortStoreName } from "@/lib/checks/names"
-import { money, plural } from "@/lib/counter/format"
+import { count, money, plural } from "@/lib/counter/format"
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
 import { priceWords } from "@/lib/counter/shown-unit"
-import { invoiceHref, itemHref, orderHref, personHref, vendorHref } from "@/lib/counter/links"
+import { invoiceHref, itemHref, orderHref, personHref, recipeHref, vendorHref } from "@/lib/counter/links"
+import { DISH_DAYS, recentDishHref } from "@/lib/counter/dish-link"
+import { plainName } from "@/lib/counter/plain-names"
+import { businessQueryDate } from "@/lib/counter/business-date"
 import { normalizeVendorName, vendorMatchKey } from "@/lib/vendor-normalize"
 
 /**
@@ -20,12 +23,28 @@ export const FIND_MIN = 2
 const FIND_MAX = 60
 const VENDORS = 3
 const ROWS = 5
+/** A dish is something the registers sold in this many days. */
 
 const day = (d: Date | null) =>
   d === null ? "No date" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
 
 /** What is searched for: one space between words, a leading "#" off, and short enough to be a name. */
 export const cleanQuery = (raw: string): string => raw.replace(/\s+/g, " ").trim().replace(/^#/, "").slice(0, FIND_MAX)
+
+/** The ones whose name on screen starts with the words first, then the rest, by name. */
+function named<T>(rows: T[], q: string, names: (row: T) => string[]): T[] {
+  const want = q.toLowerCase()
+  const at = (row: T) => {
+    const hits = names(row).map((n) => n.toLowerCase().indexOf(want)).filter((i) => i >= 0)
+    return hits.length === 0 ? null : Math.min(...hits) === 0 ? 0 : 1
+  }
+  return rows
+    .map((row) => ({ row, at: at(row), name: names(row)[0] }))
+    .filter((x) => x.at !== null)
+    .sort((a, b) => a.at! - b.at! || a.name.localeCompare(b.name))
+    .slice(0, ROWS)
+    .map((x) => x.row)
+}
 
 export async function findRecords(accountId: string, raw: string): Promise<FoundGroup[]> {
   const q = cleanQuery(raw)
@@ -35,7 +54,7 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
   // A ticket is looked up by its printed code, which always carries a digit or is all capitals and digits.
   const ticket = q.length >= 4 && /\d/.test(q) && /^[\w-]+$/.test(q)
 
-  const [vendors, invoices, items, people, orders, unitOf] = await Promise.all([
+  const [vendors, invoices, ingredients, dishes, recipes, people, orders, unitOf] = await Promise.all([
     prisma.invoice.groupBy({
       by: ["vendorName"],
       where: { accountId, vendorName: has, status: { not: "REJECTED" } },
@@ -50,11 +69,31 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
       orderBy: [{ invoiceDate: { sort: "desc", nulls: "last" } }, { id: "desc" }],
       take: ROWS,
     }),
+    // Every page calls an ingredient by its plain name ("Fries"), which is worked
+    // out from the invoice's words and stored nowhere, so the database cannot
+    // search it. The whole list is about a hundred short rows.
     prisma.canonicalIngredient.findMany({
-      where: { accountId, name: has },
+      where: { accountId },
       select: { id: true, name: true, category: true, recipeUnit: true, costPerRecipeUnit: true },
-      orderBy: { name: "asc" },
-      take: ROWS,
+      take: 1000,
+    }),
+    prisma.otterMenuItem.groupBy({
+      by: ["itemName"],
+      where: {
+        store: { accountId },
+        isModifier: false,
+        itemName: has,
+        date: { gte: new Date(businessQueryDate(new Date()).getTime() - DISH_DAYS * 86_400_000) },
+      },
+      _sum: { fpQuantitySold: true, tpQuantitySold: true },
+      orderBy: { itemName: "asc" },
+      take: 60,
+    }),
+    prisma.recipe.findMany({
+      where: { accountId, itemName: has },
+      select: { id: true, itemName: true, category: true },
+      orderBy: { itemName: "asc" },
+      take: 60,
     }),
     prisma.crewMember.findMany({
       where: {
@@ -81,6 +120,8 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
       : [],
     loadShownUnits(accountId),
   ])
+
+  const items = named(ingredients, q, (i) => [plainName(i.name), i.name])
 
   // One vendor is written several ways; its page is found by the folded name.
   const byVendor = new Map<string, { name: string; n: number; last: Date | null }>()
@@ -130,10 +171,33 @@ export async function findRecords(accountId: string, raw: string): Promise<Found
       title: "Items you buy",
       rows: items.map((i) => ({
         key: `item:${i.id}`,
-        title: i.name,
-        sub: i.category ?? "Ingredient",
+        title: plainName(i.name),
+        sub: plainName(i.name).toLowerCase() === i.name.toLowerCase() ? (i.category ?? "Ingredient") : `On the bill: ${i.name}`,
         end: i.costPerRecipeUnit !== null && i.recipeUnit ? priceWords(i.costPerRecipeUnit, unitOf({ id: i.id, name: i.name, recipeUnit: i.recipeUnit })) : "No price yet",
         href: itemHref(i.id),
+      })),
+    },
+    {
+      title: "On the menu",
+      rows: named(dishes, q, (d) => [d.itemName]).map((d) => {
+        const sold = (d._sum.fpQuantitySold ?? 0) + (d._sum.tpQuantitySold ?? 0)
+        return {
+          key: `dish:${d.itemName}`,
+          title: d.itemName,
+          sub: `${count(sold)} sold in the last ${DISH_DAYS} days`,
+          end: "",
+          href: recentDishHref(d.itemName),
+        }
+      }),
+    },
+    {
+      title: "Recipes",
+      rows: named(recipes, q, (r) => [r.itemName]).map((r) => ({
+        key: `recipe:${r.id}`,
+        title: r.itemName,
+        sub: r.category || "Recipe",
+        end: "",
+        href: recipeHref(r.id),
       })),
     },
     {

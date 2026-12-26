@@ -742,7 +742,7 @@ describe("buildNeedsYou", () => {
     // a worklist item telling a reader to fix something, with no way to go and
     // fix it.
     expect(items[0].act).toBe("Link the add-on")
-    expect(items[0].href).toBe("/dashboard/ingredients")
+    expect(items[0].href).toBe("/dashboard/menu/add-ons")
     expect(items[0].onAct).toBeUndefined()
   })
 
@@ -1214,7 +1214,7 @@ describe("where an unmapped line sends you", () => {
    * for both would be a button that lands the reader somewhere they cannot do
    * the thing it just named.
    */
-  it("sends a modifier to ingredients and an item to the catalogue", () => {
+  it("sends a modifier to the Add-ons page and an item to the catalogue", () => {
     const o = order({
       items: [
         {
@@ -1237,7 +1237,7 @@ describe("where an unmapped line sends you", () => {
     expect(byKey.get("SKU-UNKNOWN")?.act).toBe("Give it a recipe")
     expect(byKey.get("SKU-UNKNOWN")?.href).toBe("/dashboard/menu/catalog")
     expect(byKey.get("SKU-ONION")?.act).toBe("Link the add-on")
-    expect(byKey.get("SKU-ONION")?.href).toBe("/dashboard/ingredients")
+    expect(byKey.get("SKU-ONION")?.href).toBe("/dashboard/menu/add-ons")
   })
 })
 

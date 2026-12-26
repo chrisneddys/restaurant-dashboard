@@ -70,6 +70,10 @@ vi.mock("@/lib/monitoring/cache-stats", () => ({
   prefixOf: (k: string) => k.split(":")[0],
 }))
 vi.mock("@/lib/monitoring/errors", () => ({ recordError: async () => {} }))
+// Which spellings share a code is its own read, with its own test (linked-add-ons.test.ts).
+vi.mock("@/lib/counter/adapters/linked-add-ons", () => ({
+  linkedAddOnNames: async (mapped: Array<{ otterSubItemName: string }>) => mapped.map((m) => m.otterSubItemName),
+}))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     store: { findMany: vi.fn() },
@@ -350,8 +354,8 @@ describe("the Menu hub, saved", () => {
     expect(queryCount()).toBe(plainQueries)
     expect(miss).toEqual(plain)
     // Three payloads: the range's counts, the comparison, the topping board.
-    expect(MENU_HUB_SHAPE).toBe(2)
-    const saved = [...redisStore.keys()].filter((k) => k.includes("counter:menuhub:v2:"))
+    expect(MENU_HUB_SHAPE).toBe(3)
+    const saved = [...redisStore.keys()].filter((k) => k.includes("counter:menuhub:v3:"))
     expect(saved.map((k) => k.split(":")[3]).sort()).toEqual(["addons", "before", "counts"])
     for (const k of saved) {
       expect(k).toContain("acct-A")

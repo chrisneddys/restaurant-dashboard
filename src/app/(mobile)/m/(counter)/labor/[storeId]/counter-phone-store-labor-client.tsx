@@ -15,6 +15,7 @@ import {
 } from "@/components/counter"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 
@@ -103,7 +104,7 @@ export function CounterPhoneStoreLaborClient({
   /** A week bar or a store card: the same params the date sheet and the store picker write. */
   const go = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false }))
     },
     [params, pathname, router, startTransition],

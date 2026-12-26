@@ -8,6 +8,8 @@
 
 /** One or two stars. The same line the Overview tile and the chat draw. */
 export const LOW_STARS = 2
+/** How far back the Reviews page, and what counts as waiting, look. */
+export const REVIEW_DAYS = 30
 export const isLow = (r: { rating: number }): boolean => r.rating <= LOW_STARS
 
 export type ReviewReason = "missing" | "food" | "late" | "wrong"

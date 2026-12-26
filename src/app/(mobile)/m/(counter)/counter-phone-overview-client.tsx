@@ -1,5 +1,6 @@
 "use client"
 
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import { CrewWroteLine } from "@/app/dashboard/(counter)/overview-crew-line"
 import type { CrewWrote } from "@/lib/counter/adapters/unread-chats"
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
@@ -26,6 +27,7 @@ import {
 } from "@/components/counter/ask"
 import { PageTabs } from "@/components/counter/ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import {
   OverviewHero,
   OverviewNeeds,
@@ -134,13 +136,14 @@ export function CounterPhoneOverviewClient({
    */
   const { pending, startTransition } = useCounterTransition()
   const router = useRouter()
+  const scoped = useScopedHref()
   const pathname = usePathname()
 
   /* The week bars and the store cards pick a week or a store: the same three
      parameters the shell's own date sheet and store picker write. */
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })
@@ -227,7 +230,7 @@ export function CounterPhoneOverviewClient({
           }
           actions={
             <>
-            <Link className="btn" href={`/m/pnl/${c.id}`}>
+            <Link className="btn" href={scoped(`/dashboard/pnl?store=${encodeURIComponent(c.id)}`)}>
               Open this store&rsquo;s P&amp;L
             </Link>
             <Link className="btn" href={`/m/stores/${c.id}`}>
@@ -247,7 +250,7 @@ const toListRow = (e: QueueEntry): MListRow => ({
   detail: e.body,
   value: e.lead,
   note: e.unit,
-  href: e.href,
+  href: e.href ? scoped(e.href) : undefined,
 })
 
 return (

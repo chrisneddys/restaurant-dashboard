@@ -17,6 +17,7 @@ import {
 import { PageTabs } from "@/components/counter/ui"
 import { storeViewTabs } from "@/lib/counter/nav"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { dayCount, rangeLabel } from "@/lib/counter/date-range"
 import type { PnlStatement } from "@/lib/counter/adapters/pnl"
 import type { StoreFixedSections } from "@/lib/counter/adapters/pnl-store"
@@ -108,7 +109,7 @@ export function CounterPhonePnlClient({
   /** A week bar or a store card: the same params the date sheet and store picker write. */
   const go = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => router.push(qs ? `/m/pnl?${qs}` : "/m/pnl", { scroll: false }))
     },
     [params, router, startTransition],

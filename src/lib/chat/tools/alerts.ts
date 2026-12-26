@@ -13,12 +13,9 @@ type AlertSeverity = $Enums.AlertSeverity
 /**
  * The alert inbox, as the assistant can read it.
  *
- * `getOpenAnomalies` already exposes the z-score detector, but the detector is
- * one of five sources that write an `Alert` (`ANOMALY_EVENT`, `PRICE_DELTA`,
- * `HARRI_VARIANCE`, `QUANTITY_SPIKE`, `NEW_PRODUCT`). Asking the assistant
- * "what needs my attention?" reached only the first, so a price hike or a
- * labour variance sitting at the top of the owner's inbox was invisible to the
- * one surface they asked in prose. This reads the inbox itself.
+ * `getOpenAnomalies` already exposes the z-score detector, but the inbox
+ * also holds what Store checks raises (`STORE_CHECK`: missed checks, PINs,
+ * things crew are out of). Nothing writes the other sources in the enum. This reads the inbox itself.
  *
  * Read-only on purpose. Acknowledging or dismissing an alert is a decision
  * with a record attached, and the chat does not take those; it reports.
@@ -135,7 +132,7 @@ function atOrAbove(floor: AlertSeverity): AlertSeverity[] {
 export const getAlerts: ChatTool<typeof params, AlertsChatResult> = {
   name: "getAlerts",
   description:
-    "Returns the alert inbox: everything the detectors have raised that the owner has not dealt with. Covers all five sources (anomaly events, ingredient price deltas, labour variance against Harri, quantity spikes, new products on an invoice), which is wider than getOpenAnomalies. Use for 'what needs my attention?', 'anything wrong?', 'what's critical?', 'have there been any price alerts?'. Also reports whether alert delivery is muted by the account's preferences, so an empty inbox can be explained.",
+    "Returns the alert inbox: everything the detectors have raised that the owner has not dealt with. Holds unusual sales days and menu items, missed or late store checks, crew PIN problems and things crew say they are out of, which is wider than getOpenAnomalies. Ingredient price rises and labour are not in it: use their own lookups. Use for 'what needs my attention?', 'anything wrong?', 'what's critical?', 'did we miss any checks?'. Also reports whether alert delivery is muted by the account's preferences, so an empty inbox can be explained.",
   parameters: params,
   async execute(args, ctx) {
     const storeIds = await resolveStoreIds(ctx, args.storeIds)

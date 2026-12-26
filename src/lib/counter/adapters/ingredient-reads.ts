@@ -137,7 +137,7 @@ export const WEEKS = 8
 export const DELIVERIES = 8
 
 /** The saved catalog's name in its key. Bump with any change to `IngredientCatalog`. */
-export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v3"
+export const INGREDIENT_CATALOG_LOAD = "ingredient-catalog:v4"
 
 export interface SkuRow {
   vendor: string
@@ -160,6 +160,7 @@ export interface SkuRow {
 /** One invoice line, as an arrival rather than as a price. */
 export interface DeliveryLineRow {
   id: string
+  invoiceId: string
   date: Date
   vendor: string
   quantity: number
@@ -250,8 +251,8 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
     // natural negative sign (schema comment on `Invoice.isReturn`), so
     // leaving it in nets it out of the total rather than overstating what
     // arrived; it shows on the list as a negative row, and the note names it.
-    prisma.$queryRaw<Array<{ id: string; d: Date; vendor: string; qty: number; unit: string | null; price: number; ext: number; status: string }>>`
-        SELECT li.id AS id, i.status::text AS status, li."unitPrice"::float AS price, i."invoiceDate" AS d, i."vendorName" AS vendor,
+    prisma.$queryRaw<Array<{ id: string; inv: string; d: Date; vendor: string; qty: number; unit: string | null; price: number; ext: number; status: string }>>`
+        SELECT li.id AS id, i.id AS inv, i.status::text AS status, li."unitPrice"::float AS price, i."invoiceDate" AS d, i."vendorName" AS vendor,
                li.quantity::float AS qty, li.unit AS unit,
                li."extendedPrice"::float AS ext
         FROM "InvoiceLineItem" li JOIN "Invoice" i ON i.id = li."invoiceId"
@@ -285,6 +286,7 @@ async function readCatalog(accountId: string, ingredientId: string, asOf: Date):
     })),
     deliveries: deliveries.map((l) => ({
       id: l.id,
+      invoiceId: l.inv,
       date: l.d,
       vendor: normalizeVendorName(l.vendor),
       quantity: l.qty,

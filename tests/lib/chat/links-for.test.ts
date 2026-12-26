@@ -54,6 +54,12 @@ describe("linksFor", () => {
     })
   })
 
+  it("opens a found dish on dates it sold in, and a found recipe", () => {
+    const [dish, recipe] = run("findRecord", {}, { records: [{ recordKind: "dish", id: "Single Slider", title: "Single Slider" }, { recordKind: "recipe", id: "r1", title: "House Sauce" }] })
+    expect(dish.href).toMatch(/^\/dashboard\/menu\/catalog\/single-slider\?range=custom&from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/)
+    expect(recipe).toMatchObject({ kind: "recipe", href: "/dashboard/recipes/r1" })
+  })
+
   it("reads a store's name off a queryData row", () => {
     expect(rowHref({ store: "Chris N Eddy's - Glendale", day: "2026-12-20" }, today, stores)).toBe("/dashboard/stores/gl/day?date=2026-12-20")
   })

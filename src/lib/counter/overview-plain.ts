@@ -1,6 +1,7 @@
 import type { PnlPlain, PlainWeek } from "@/lib/counter/pnl-plain"
 import { money, pct, plural } from "@/lib/counter/format"
 import { alertGroupWords, countByTarget } from "@/lib/counter/alert-groups"
+import { alertCause } from "@/lib/counter/alert-cause"
 import { isSupplyAlert, SUPPLIES_HREF, supplyCountSay } from "@/lib/checks/supply-words"
 import { timeRecordsGroup, type TimeRecordsNeed } from "@/lib/counter/time-records"
 
@@ -92,6 +93,9 @@ export interface OverviewAlert {
   storeId: string
   source?: string
   title?: string
+  targetId?: string | null
+  occurredOn?: Date
+  metadata?: unknown
 }
 
 export interface OverviewPlainInput {
@@ -264,6 +268,11 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
     }
     const groups = countByTarget(input.alerts.rows.filter((a) => !isSupplyAlert(a)))
     const partial = input.alerts.open > input.alerts.rows.length
+    const rows = input.alerts.rows
+    const causeOf = (target: string) => {
+      const a = rows.find((r) => r.target === target && !isSupplyAlert(r))
+      return a?.occurredOn ? alertCause({ ...a, occurredOn: a.occurredOn }) : null
+    }
     groups.forEach(([target, n]) => {
       const g = alertGroupWords(target)
       needs.push({
@@ -274,7 +283,8 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
         why: partial
           ? `Counted from the ${input.alerts!.rows.length} most serious of ${input.alerts!.open} open alerts.`
           : null,
-        action: { label: g.label, href: "/dashboard/alerts" },
+        // One alert opens the thing itself; several open their own list.
+        action: (n === 1 ? causeOf(target) : null) ?? { label: g.label, href: alertsListHref(target) },
       })
     })
   }
@@ -294,6 +304,10 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
     needs,
   }
 }
+
+/** The Alerts tab, narrowed to the kind the group counts. */
+const alertsListHref = (target: string) =>
+  `/dashboard/alerts?tab=alerts&src=${target === "STORE_CHECK" ? "STORE_CHECK" : "ANOMALY_EVENT"}`
 
 function listNames(names: string[]): string {
   if (names.length <= 1) return names.join("")

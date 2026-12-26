@@ -133,7 +133,7 @@ export interface InvoiceReasons {
 export interface InvoiceLines {
   rows: Row[]
   /** By row key: the line a person can link to another ingredient. Fees are not in it. */
-  linkable: Record<string, { lineId: string; billed: string; item: string | null }>
+  linkable: Record<string, { lineId: string; billed: string; item: string | null; itemId: string | null }>
   phoneRows: MListRow[]
   money: MoneyLine[]
   meta: string
@@ -192,6 +192,7 @@ interface LineRow {
   /** Said as a person would, with what the bill prints when that differs. */
   words: ReturnType<typeof billLineWords>
   matchedTo: string | null
+  matchedId: string | null
   matchSource: string | null
   isCharge: boolean
 }
@@ -450,6 +451,7 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
           item?.recipeUnit ? packOf({ id: item.id, name: item.name, recipeUnit: item.recipeUnit }) : null,
         ),
         matchedTo: item ? plainName(item.name) : null,
+        matchedId: item?.id ?? null,
         matchSource: l.matchSource,
         // A fee is never an ingredient, whichever side of the subtotal it sits.
         isCharge: isFeeRow(l),
@@ -870,7 +872,7 @@ function linesOf(d: Loaded): InvoiceLines {
       },
     })),
     linkable: Object.fromEntries(
-      shown.filter((l) => !l.isCharge).map((l) => [l.id, { lineId: l.id, billed: l.productName, item: l.matchedTo }]),
+      shown.filter((l) => !l.isCharge).map((l) => [l.id, { lineId: l.id, billed: l.productName, item: l.matchedTo, itemId: l.matchedId }]),
     ),
     phoneRows: d.lines
       .filter((l) => flagged.has(l.lineNumber) || (!l.isCharge && l.matchedTo === null))

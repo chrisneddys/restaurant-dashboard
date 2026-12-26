@@ -1,6 +1,6 @@
 "use client"
 
-import { useSurfaceHref } from "@/components/counter"
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import {
   Answer,
   Freshness,
@@ -37,7 +37,7 @@ function StatusList({ items }: { items: Array<{ tone: PlainTone; text: string }>
 }
 
 export function OrdersPlainView({ p }: { p: OrdersPlain }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   return (
     <div className="cu-stack">
       <Card label="Orders in a sentence">

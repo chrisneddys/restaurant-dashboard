@@ -20,6 +20,7 @@ import { Fold, PageTabs } from "@/components/counter/ui"
 import { INGREDIENT_TABS } from "@/lib/counter/nav"
 import { ingredientPhoto } from "@/lib/counter/ingredient-photos"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { rangeLabel } from "@/lib/counter/date-range"
 import type { SectionSources } from "@/lib/counter/adapters/types"
 import type { IngredientsSections } from "@/lib/counter/adapters/ingredients"
@@ -100,7 +101,7 @@ export function CounterIngredientsClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })

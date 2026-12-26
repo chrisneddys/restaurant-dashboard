@@ -27,6 +27,7 @@ import {
 } from "@/components/counter"
 import { PageTabs } from "@/components/counter/ui"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import {
   costDraftRecipe,
   markRecipeConfirmed,
@@ -329,7 +330,7 @@ export function CounterRecipeClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })

@@ -20,6 +20,7 @@ import {
   type SwitchableStore,
 } from "@/components/counter"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import { dataOf } from "@/lib/counter/section-data"
 import { PageTabs } from "@/components/counter/ui"
 import { ItemPlainView } from "./item-plain-ui"
@@ -172,7 +173,7 @@ export function CounterMenuItemClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const qs = writeCounterParams(params, next).toString()
+      const qs = writeCounterParams(liveParams(params), next).toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
       })

@@ -1,6 +1,6 @@
 "use client"
 
-import { useSurfaceHref } from "@/components/counter"
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import {
   Answer,
   BigNumber,
@@ -32,7 +32,7 @@ const COLUMNS: RowsColumn<MenuPlainRank>[] = [
 const columnsFor = (rows: MenuPlainRank[]) => (rows.some((r) => r.note) ? COLUMNS : COLUMNS.filter((c) => c.key !== "note"))
 
 export function MenuPlainView({ p }: { p: MenuPlain }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   return (
     <div className="cu-stack">
       <Card label="The menu in a sentence">

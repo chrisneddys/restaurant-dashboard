@@ -709,12 +709,16 @@ export async function getDecisionsView(input: {
     ),
   }))
 
-  // Revenue actually taken, keyed by day, for the counterfactual comparison.
-  const actualByDate = new Map<string, number>()
+  // Revenue actually taken, per store and day, for the counterfactual
+  // comparison: a decision froze ONE store's forecast, so it is held against
+  // that store's sales even when the page shows every store.
+  const actualByStore = new Map<string, Map<string, number>>()
   for (const row of actualsRows) {
     const key = ymd(row.date)
     const taken = (row._sum.fpNetSales ?? 0) + (row._sum.tpNetSales ?? 0)
-    actualByDate.set(key, (actualByDate.get(key) ?? 0) + taken)
+    const own = actualByStore.get(row.storeId) ?? new Map<string, number>()
+    own.set(key, (own.get(key) ?? 0) + taken)
+    actualByStore.set(row.storeId, own)
   }
 
   const decisions: DecisionRecord[] = decisionRows.map((d) => ({
@@ -731,7 +735,7 @@ export async function getDecisionsView(input: {
     // that moment was captured.
     outcome:
       d.state === "COMMITTED"
-        ? computeDecisionOutcome(parseFrozen(d.frozenForecast), actualByDate)
+        ? computeDecisionOutcome(parseFrozen(d.frozenForecast), actualByStore.get(d.storeId) ?? new Map())
         : null,
   }))
 

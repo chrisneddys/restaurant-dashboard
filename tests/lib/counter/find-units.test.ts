@@ -7,6 +7,8 @@ vi.mock("@/lib/prisma", () => ({
     crewMember: { findMany: none },
     otterOrder: { findMany: none },
     countItem: { findMany: none },
+    otterMenuItem: { groupBy: none },
+    recipe: { findMany: none },
     canonicalIngredient: {
       findMany: async () => [{ id: "c", name: "Coke Mexican", category: "Drinks", recipeUnit: "ml", costPerRecipeUnit: 39.43 / 12000 }],
     },

@@ -1,3 +1,4 @@
+import { recentDishHref } from "@/lib/counter/dish-link"
 import { shortStoreName } from "@/lib/checks/names"
 import { CHECK_LABEL, type CheckKindName } from "@/lib/checks/time"
 import {
@@ -105,6 +106,8 @@ const FOUND: Record<string, { kind: AnswerLinkKind; href: (id: string) => string
   item: { kind: "item", href: itemHref },
   person: { kind: "person", href: personHref },
   order: { kind: "order", href: orderHref },
+  dish: { kind: "menu", href: recentDishHref },
+  recipe: { kind: "recipe", href: recipeHref },
 }
 
 /** What the rows above this one already said. */

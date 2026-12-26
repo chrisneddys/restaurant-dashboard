@@ -183,8 +183,9 @@ def write_anomalies(store_id: str, anomalies: list[Anomaly]) -> int:
     with connect() as conn:
         with conn.cursor() as cur:
             for a in anomalies:
-                # Don't re-insert if we've already flagged this exact event
-                # within the last day (happens if the workflow re-runs).
+                # One row per event, ever. The nightly rescores the last 30
+                # days, so a "within the last day" check wrote the same odd
+                # day again every night.
                 cur.execute(
                     """
                     SELECT 1 FROM "AnomalyEvent"
@@ -192,7 +193,6 @@ def write_anomalies(store_id: str, anomalies: list[Anomaly]) -> int:
                       AND target = %s::"AnomalyTarget"
                       AND ("targetId" IS NOT DISTINCT FROM %s)
                       AND "occurredOn" = %s
-                      AND "detectedAt" >= NOW() - INTERVAL '1 day'
                     LIMIT 1
                     """,
                     (store_id, a.target, a.target_id, a.occurred_on),

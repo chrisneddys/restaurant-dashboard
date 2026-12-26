@@ -15,6 +15,10 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
+// Which spellings share a code is its own read, with its own test (linked-add-ons.test.ts).
+vi.mock("@/lib/counter/adapters/linked-add-ons", () => ({
+  linkedAddOnNames: async (mapped: Array<{ otterSubItemName: string }>) => mapped.map((m) => m.otterSubItemName),
+}))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     otterMenuItem: { findMany: vi.fn() },
@@ -221,12 +225,9 @@ function setup() {
   ] as never)
   vi.mocked(prisma.otterItemMapping.findFirst).mockImplementation((async (args: { where: { otterItemName: string } }) =>
     args.where.otterItemName === BURGER ? { recipeId: "r1" } : null) as never)
-  vi.mocked(prisma.otterSubItemMapping.findMany).mockImplementation((async (args: {
-    where: { otterSubItemName: { in: string[] } }
-  }) =>
-    args.where.otterSubItemName.in
-      .filter((n) => MAPPED_MODS.has(n))
-      .map((n) => ({ otterSubItemName: n }))) as never)
+  vi.mocked(prisma.otterSubItemMapping.findMany).mockResolvedValue(
+    [...MAPPED_MODS].map((n) => ({ otterSubItemName: n, skuId: n })) as never,
+  )
   vi.mocked(prisma.otterOrder.count).mockResolvedValue(0 as never)
   vi.mocked(prisma.recipe.findMany).mockResolvedValue([
     { id: "r1", itemName: "Burger recipe" },

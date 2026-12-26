@@ -1,7 +1,8 @@
 "use client"
 
+import { useScopedHref } from "@/components/counter/shell/use-scoped-href"
 import { Fragment, useState, type CSSProperties } from "react"
-import { useOnPhone, useSurfaceHref } from "@/components/counter"
+import { useOnPhone } from "@/components/counter"
 import {
   Answer,
   Freshness,
@@ -133,7 +134,7 @@ export function PlainStatuses({ p }: { p: PnlPlain }) {
 
 /** "Needs you" body: at most three groups, one button each. */
 export function PlainTodos({ p }: { p: PnlPlain }) {
-  const href = useSurfaceHref()
+  const href = useScopedHref()
   if (p.todos.length === 0) {
     return <p className="pl-nodays">Every cost behind this number is on file.</p>
   }

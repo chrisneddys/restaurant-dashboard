@@ -3,6 +3,7 @@
 import { MoneyPage } from "@/app/dashboard/(counter)/money-ui"
 import { PageTabs } from "@/components/counter/ui"
 import { AlertsPlainView } from "./alerts-plain-ui"
+import { CauseLink } from "./cause-link"
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, useLayoutEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -25,6 +26,7 @@ import {
 import { ALERT_TABS } from "@/lib/counter/nav"
 import { alertSeverityLabel, alertSeverityTone, ALERT_SEGMENTS, type AlertSegment } from "@/lib/counter/alert-filters"
 import { readCounterParams, writeCounterParams } from "@/lib/counter/url-state"
+import { liveParams } from "@/lib/counter/live-params"
 import type {
   AlertsFilters,
   AlertStripCell,
@@ -261,12 +263,16 @@ function AlertDecision({
             >
               {alert.ids.length > 1 ? `Dismiss all ${alert.ids.length}` : "Dismiss"}
             </button>
+            <CauseLink cause={alert.cause} className="btn" />
           </div>
         </>
       ) : (
-        <Note bare>
-          This alert is already closed.
-        </Note>
+        <>
+          <Note bare>This alert is already closed.</Note>
+          <div className="btnrow" style={{ marginTop: 9 }}>
+            <CauseLink cause={alert.cause} className="btn" />
+          </div>
+        </>
       )}
 
       {failed ? <Note tight>That did not save.</Note> : null}
@@ -357,7 +363,7 @@ export function CounterAlertsClient({
 
   const push = useCallback(
     (next: Parameters<typeof writeCounterParams>[1]) => {
-      const nextParams = writeCounterParams(params, next)
+      const nextParams = writeCounterParams(liveParams(params), next)
       const qs = nextParams.toString()
       startTransition(() => {
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false })

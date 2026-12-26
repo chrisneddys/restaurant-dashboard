@@ -150,7 +150,10 @@ const sections = (over: Partial<OrdersSections> = {}): OrdersSections => ({
 /** The old page, now in the tabs after Summary. */
 const folded = (c: HTMLElement) => pastSummary(main(c))
 
-beforeEach(() => push.mockClear())
+beforeEach(() => {
+  push.mockClear()
+  window.history.replaceState(null, "", "/")
+})
 afterEach(() => vi.useRealTimers())
 
 describe("the orders desk composition", () => {
@@ -362,6 +365,7 @@ describe("the filters, which live in the URL", () => {
   })
 
   it("clears both keys at once, and keeps the range that is not a filter", () => {
+    window.history.replaceState(null, "", "/dashboard/orders?range=d7&channels=doordash&q=4821")
     const { container } = render(
       <CounterOrdersClient
         {...base}
@@ -401,6 +405,7 @@ describe("the filters, which live in the URL", () => {
    * action — and firing on them. These two are the reader-visible symptoms.
    */
   it("does not let a settling draft put back the filter Clear just removed", () => {
+    window.history.replaceState(null, "", "/dashboard/orders?range=d7&channels=doordash&q=burger")
     vi.useFakeTimers()
     const { container } = render(
       <CounterOrdersClient

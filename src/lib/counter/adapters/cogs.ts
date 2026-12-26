@@ -30,6 +30,7 @@ import {
   type UnpostedInvoices,
 } from "@/lib/counter/cogs"
 import { count, delta, deltaSign, money, moneyCompact, pct, plural, points, unitCost } from "@/lib/counter/format"
+import { itemHref, menuItemHref, pageAtHref } from "@/lib/counter/links"
 import { plainName } from "@/lib/counter/plain-names"
 import {
   COUNTER_WEEK_STARTS_ON,
@@ -249,6 +250,8 @@ export interface PlanSection {
 /** One row of "What moved". Pre-formatted; an ingredient with no priced history is not in the list at all. */
 export interface MovedRow {
   key: string
+  /** The ingredient or dish the row names. */
+  href: string
   ingredient: string
   /** The trailing 120-day median normalized price per recipe unit — `PriceMove.baseline`. */
   then: string
@@ -286,6 +289,8 @@ export interface CategoriesSection {
 /** One row of the group page's item table, ranked by what it loses against plan. */
 export interface ItemRow {
   key: string
+  /** The ingredient or dish the row names. */
+  href: string
   item: string
   /** This item's cost over ITS OWN menu revenue — never the statement's Total Sales. */
   foodPct: string
@@ -307,6 +312,8 @@ export interface ItemsSection {
 /** One row of the store page's worst-margin table. Ranked by the item's own food cost, highest first. */
 export interface WorstRow {
   key: string
+  /** The ingredient or dish the row names. */
+  href: string
   item: string
   foodPct: string
   units: string
@@ -356,6 +363,10 @@ interface CogsSectionsInput {
    */
   accountId: string
 }
+
+/** A dish opens on the store and dates it was listed for; on its own default day it may not have sold. */
+const dishHrefFor = ({ range, storeId }: CogsSectionsInput) => (name: string) =>
+  pageAtHref(menuItemHref(name), { storeId, from: isoDay(range.start), to: isoDay(range.end) })
 
 /* ── Constants ────────────────────────────────────────────────────────── */
 
@@ -1049,6 +1060,7 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
 
   const view: MovedRow[] = shown.map(({ row, now, then, change }) => ({
     key: row.id,
+    href: itemHref(row.id),
     ingredient: plainName(row.name),
     then: unitCost(then),
     now: `${unitCost(now)} a ${row.recipeUnit}`,
@@ -1063,6 +1075,7 @@ export function buildMoved(rows: PriceMove[]): MovedSection {
 
   const phoneRows: MListRow[] = shown.slice(0, PHONE_ROWS).map(({ row, now, then, change }) => ({
     key: row.id,
+    href: itemHref(row.id),
     title: plainName(row.name),
     detail: priceChangeWords(then, now, row.recipeUnit),
     value: delta(change, { scaled: true }),
@@ -1179,13 +1192,14 @@ function buildCategories(w: CogsWindow): CategoriesSection {
  * section resolves `all_clear` rather than rendering an empty table: an empty
  * worklist is good news and has to read as good news (note 23).
  */
-function buildItems(items: CogsItem[], plan: number): ItemsSection {
+function buildItems(items: CogsItem[], plan: number, dishHref: (name: string) => string): ItemsSection {
   const ranked = rankByLoss(items, plan)
   const shown = ranked.slice(0, TABLE_ROWS)
   const lostTotal = ranked.reduce((t, i) => t + (i.lost ?? 0), 0)
 
   const rows: ItemRow[] = shown.map((i) => ({
     key: i.itemName,
+    href: dishHref(i.itemName),
     item: i.itemName,
     foodPct: pct(i.foodPct, { scaled: true }),
     sold: count(Math.round(i.units)),
@@ -1201,6 +1215,7 @@ function buildItems(items: CogsItem[], plan: number): ItemsSection {
 
   const phoneRows: MListRow[] = shown.slice(0, PHONE_ROWS).map((i) => ({
     key: i.itemName,
+    href: dishHref(i.itemName),
     title: i.itemName,
     detail: `${pct(i.foodPct, { scaled: true })} · ${count(Math.round(i.units))} sold`,
     value: money(i.lost),
@@ -1230,7 +1245,7 @@ function buildItems(items: CogsItem[], plan: number): ItemsSection {
  * An item inside plan gets an em-dash in the Lost column, never "$0" — it did
  * not lose nothing measurable, it did not lose.
  */
-function buildWorst(items: CogsItem[], plan: number | null): WorstSection {
+function buildWorst(items: CogsItem[], plan: number | null, dishHref: (name: string) => string): WorstSection {
   const ranked = items
     .filter((i): i is CogsItem & { foodPct: number } => i.foodPct !== null)
     .sort((a, b) => b.foodPct - a.foodPct)
@@ -1243,6 +1258,7 @@ function buildWorst(items: CogsItem[], plan: number | null): WorstSection {
     const lost = lostOf(i)
     return {
       key: i.itemName,
+      href: dishHref(i.itemName),
       item: i.itemName,
       foodPct: pct(i.foodPct, { scaled: true }),
       units: count(Math.round(i.units)),
@@ -1255,6 +1271,7 @@ function buildWorst(items: CogsItem[], plan: number | null): WorstSection {
     const lost = lostOf(i)
     return {
       key: i.itemName,
+      href: dishHref(i.itemName),
       title: i.itemName,
       detail: `${count(Math.round(i.units))} sold`,
       value: pct(i.foodPct, { scaled: true }),
@@ -1538,7 +1555,7 @@ export function getCogsSectionPromises(
           // WORKLIST, which is good news and has to read as good news.
           return rankByLoss(d.items, plan).length === 0
             ? empty<ItemsSection>("all_clear")
-            : ready(buildItems(d.items, plan))
+            : ready(buildItems(d.items, plan, dishHrefFor(input)))
         }),
       ),
       "retryCogs",
@@ -1597,7 +1614,7 @@ export function getStoreCogsSectionPromises(
                 "No dish sold in these dates has a food cost, so there is nothing " +
                   "to rank.",
               )
-            : ready(buildWorst(d.items, d.window.plan)),
+            : ready(buildWorst(d.items, d.window.plan, dishHrefFor(input))),
         ),
       ),
       "retryCogs",

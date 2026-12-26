@@ -11,6 +11,9 @@
  */
 export const ANOMALY_RELEVANCE_DAYS = 30
 
+/** Why the app itself closed an alert nobody answered in time. */
+export const AGED_OUT_NOTE = `Closed by itself after ${ANOMALY_RELEVANCE_DAYS} days`
+
 export function anomalyHorizon(now: Date = new Date()): Date {
   const d = new Date(now)
   d.setUTCDate(d.getUTCDate() - ANOMALY_RELEVANCE_DAYS)
