@@ -1337,6 +1337,7 @@ export function getAnalyticsSectionPromises(
       classify(() => loadCashView({ range, storeId, accountId }), {
         retryAction: "retryStatement",
         isEmpty: (v) => v.stores.length === 0,
+        emptyReason: "pre_open",
       }),
       "retryStatement",
     ),
@@ -1520,6 +1521,7 @@ export function getStoreAnalyticsSectionPromises(
       classify(() => loadCashView({ range, storeId, accountId }), {
         retryAction: "retryStatement",
         isEmpty: (v) => v.stores.length === 0,
+        emptyReason: "pre_open",
       }),
       "retryStatement",
     ),

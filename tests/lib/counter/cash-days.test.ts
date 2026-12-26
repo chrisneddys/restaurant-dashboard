@@ -7,7 +7,7 @@ const stores = [
 ]
 const row = (storeId: string, day: string, x: Partial<CashRow> = {}): CashRow => ({ storeId, day, net: 100, lost: 0, tax: 10, paidIn: 0, paidOut: 0, ...x })
 const view = (rows: CashRow[], over: Partial<Parameters<typeof buildCashView>[0]> = {}) =>
-  buildCashView({ stores, rows, closed: new Set(), end: "2026-03-18", today: "2026-03-18", ...over })
+  buildCashView({ stores, rows, sent: new Set(rows.map((r) => `${r.storeId}|${r.day}`)), closed: new Set(), end: "2026-03-18", today: "2026-03-18", ...over })
 const last = (v: ReturnType<typeof view>) => v.weeks[v.weeks.length - 1]
 
 describe("cash that should be there", () => {
@@ -55,13 +55,22 @@ describe("cash that should be there", () => {
     expect(days.map((d) => d.note)).toEqual(["No drawer", "Closed", "So far", null, null, null, null])
     expect(days[0].sum?.total).toBe(110)
     expect(noDrawer).toBe(1)
-    expect(last(view([])).byStore.a.days[0]).toMatchObject({ note: "No cash", sum: null })
+  })
+
+  it("tells a day without cash from a day Otter has not sent, and says the week is short", () => {
+    const w = last(view([row("a", "2026-03-16")], { stores: [stores[0]], sent: new Set(["a|2026-03-16", "a|2026-03-17"]) }))
+    expect(w.byStore.a.days.slice(0, 3).map((d) => d.note)).toEqual([null, "No cash", "No data yet"])
+    // Today still filling in is not a gap.
+    expect(w.byStore.a.missing).toBe(0)
+    const gap = last(view([row("a", "2026-03-16")], { stores: [stores[0]] }))
+    expect(gap.byStore.a.missing).toBe(1)
+    expect(gap.sentence).toContain("1 store day is not in from Otter yet, so it is short.")
   })
 
   it("names a running week as so far, and an older one plainly", () => {
     expect(last(view([])).when).toBe("This week so far")
-    expect(last(view([])).sentence).toBe("in cash should be there for Monday, Mar 16 to Sunday, Mar 22, so far.")
+    expect(last(view([])).sentence).toContain("in cash should be there for Monday, Mar 16 to Sunday, Mar 22, so far.")
     expect(last(view([], { today: "2026-03-23" })).sentence).not.toContain("so far")
-    expect(last(view([], { end: "2026-02-04", stores: [stores[1]] })).sentence).toBe("in cash should be there at Hollywood for Monday, Feb 2 to Sunday, Feb 8.")
+    expect(last(view([], { end: "2026-02-04", stores: [stores[1]] })).sentence).toContain("in cash should be there at Hollywood for Monday, Feb 2 to Sunday, Feb 8.")
   })
 })

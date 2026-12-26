@@ -13,7 +13,7 @@ const row = (day: string, net: number) => ({ storeId: "a", day, net, lost: 0, ta
 const v = buildCashView({
   stores: [{ id: "a", name: "Glendale", tone: 0 }],
   rows: [row("2026-03-10", 40), row("2026-03-16", 100), row("2026-03-17", 60)],
-  closed: new Set(), end: "2026-03-18", today: "2026-03-18",
+  sent: new Set(), closed: new Set(), end: "2026-03-18", today: "2026-03-18",
 })
 
 it("opens on the week, then the pressed day, and falls back to the week where that day has no cash", () => {

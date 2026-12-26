@@ -54,16 +54,18 @@ export type CashDay = {
   weekday: string
   date: string
   label: string
-  /** Under the figure, or instead of it: "Today so far", "No drawer", "Closed", "No cash sales". */
+  /** Under the figure, or instead of it: "Today so far", "No drawer", "Closed", "No cash", "No data yet". */
   note: string | null
   noDrawer: boolean
+  /** A past day Otter sent nothing for: its week is short by it. */
+  missing: boolean
   /** Null when there is no figure to open: closed, still to come, or no cash. */
   sum: CashSum | null
   /** Its bar beside the other days of its week, 0 to 1. */
   bar: number
 }
 
-export type CashStoreWeek = { sum: CashSum; days: CashDay[]; noDrawer: number; bar: number }
+export type CashStoreWeek = { sum: CashSum; days: CashDay[]; noDrawer: number; missing: number; bar: number }
 
 export type CashWeek = {
   key: string
@@ -132,12 +134,14 @@ function sumOf(p: Parts): CashSum {
 export function buildCashView(input: {
   stores: { id: string; name: string; tone: number }[]
   rows: CashRow[]
+  /** `storeId|YYYY-MM-DD` with anything at all from Otter, cash or not. */
+  sent: ReadonlySet<string>
   /** `storeId|YYYY-MM-DD` a store was marked closed. */
   closed: ReadonlySet<string>
   end: string
   today: string
 }): CashView {
-  const { closed, today } = input
+  const { sent, closed, today } = input
   const stores = input.stores.map((s) => ({ ...s, name: shortStoreName(s.name) }))
   const byKey = new Map(input.rows.map((r) => [`${r.storeId}|${r.day}`, r]))
   const { from } = cashSpan(input.end)
@@ -153,10 +157,14 @@ export function buildCashView(input: {
       const days = Array.from({ length: 7 }, (_, d): CashDay => {
         const day = addDays(monday, d)
         const label = weekdayDay(day)
-        const base = { day, label, weekday: label.slice(0, 3), date: shortDay(day), noDrawer: false, sum: null, bar: 0 }
+        const base = { day, label, weekday: label.slice(0, 3), date: shortDay(day), noDrawer: false, missing: false, sum: null, bar: 0 }
         if (day > today) return { ...base, note: null }
         const row = byKey.get(`${s.id}|${day}`)
-        if (!row) return { ...base, note: closed.has(`${s.id}|${day}`) ? "Closed" : "No cash" }
+        if (!row) {
+          const key = `${s.id}|${day}`
+          const missing = !sent.has(key) && !closed.has(key)
+          return { ...base, missing: missing && day !== today, note: closed.has(key) ? "Closed" : missing ? "No data yet" : "No cash" }
+        }
         const p = partsOf(row)
         parts.push(p)
         const noDrawer = row.paidIn === null && row.paidOut === null
@@ -169,17 +177,19 @@ export function buildCashView(input: {
         sum,
         days: days.map((d) => ({ ...d, bar: Math.max(0, d.sum?.total ?? 0) / top })),
         noDrawer: days.filter((d) => d.noDrawer && d.day !== today).length,
+        missing: days.filter((d) => d.missing).length,
         bar: 0,
       }
     }
     const total = said(all / 100)
     const open = monday <= today && sunday >= today
+    const gaps = stores.reduce((n, s) => n + byStore[s.id].missing, 0)
     const where = stores.length === 1 ? ` at ${stores[0].name}` : ""
     return {
       key: monday,
       label: dayRange(monday, sunday),
       when: monday === thisMonday ? "This week so far" : monday === addDays(thisMonday, -7) ? "Last week" : null,
-      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.`,
+      sentence: `in cash should be there${where} for Monday, ${shortDay(monday)} to Sunday, ${shortDay(sunday)}${open ? ", so far" : ""}.${gaps > 0 ? ` ${plural(gaps, "store day")} ${gaps === 1 ? "is" : "are"} not in from Otter yet, so it is short.` : ""}`,
       total,
       byStore,
     }
@@ -191,6 +201,10 @@ export function buildCashView(input: {
   }
   return { stores, weeks }
 }
+
+/** "1 day is not in from Otter yet, so this week is short.", or null. */
+export const missingWords = (n: number): string | null =>
+  n > 0 ? `${plural(n, "day")} ${n === 1 ? "is" : "are"} not in from Otter yet, so this week is short.` : null
 
 /** "2 days with no drawer record", or null. */
 export const noDrawerWords = (n: number): string | null => (n > 0 ? `${plural(n, "day")} with no drawer record` : null)

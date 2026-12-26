@@ -5,7 +5,7 @@ import "@/styles/counter-cash.css"
 import { useState, type CSSProperties, type ReactNode } from "react"
 import { Split } from "@/app/dashboard/(counter)/checks/kit"
 import { BigNumber } from "@/components/counter/ui"
-import { noDrawerWords, type CashStoreWeek, type CashSum, type CashView, type CashWeek } from "@/lib/counter/cash-days"
+import { missingWords, noDrawerWords, type CashStoreWeek, type CashSum, type CashView, type CashWeek } from "@/lib/counter/cash-days"
 
 /**
  * The Cash tab, shared by the desk and the phone and by the group and store
@@ -77,6 +77,7 @@ function Cash({ v }: { v: CashView }) {
         </div>
         <div className="ckk-scroll csh-card ckk-swap" key={`${store.id}${week.key}${day?.day ?? ""}`}>
           <Sum sum={day?.sum ?? mine.sum} tone={store.tone} />
+          {!day && mine.missing > 0 ? <p className="csh-warn">{missingWords(mine.missing)}</p> : null}
           {day?.noDrawer && day.note !== "So far" ? (
             <p className="csh-warn">Otter has no drawer record for this day, so cash put in or taken out isn&apos;t known.</p>
           ) : !day && mine.noDrawer > 0 ? (
