@@ -9,8 +9,15 @@ import {
 } from "@/lib/counter/adapters/types"
 import { mapReady, type SectionData } from "@/lib/counter/section-data"
 import { reasonWords } from "@/lib/counter/invoice-reasons"
-import { BILL_ITEM_SELECT, billLineWords, billReading } from "@/lib/counter/bill-line"
+import { BILL_ITEM_SELECT, billLineWords, billPrice, billReading } from "@/lib/counter/bill-line"
+import { usualPriceWords } from "@/lib/counter/shown-unit"
+import { AROUND_DAYS, overchargesIn, type Overcharge } from "@/lib/counter/overcharge"
+import { loadPriceMoves } from "@/lib/counter/price-move"
+import { PRICED_INVOICE_STATUSES } from "@/lib/invoice-verify"
+import { counterToday } from "@/lib/counter/today"
+import { logger } from "@/lib/logger"
 import { loadPacks } from "@/lib/counter/adapters/shown-units"
+import { unitWord } from "@/lib/counter/bill-units"
 import { plainName } from "@/lib/counter/plain-names"
 import { invoiceStanding } from "@/lib/counter/page-words"
 import { clock, weekdayDay } from "@/lib/counter/when"
@@ -476,6 +483,33 @@ async function loadInvoice(input: InvoiceInput): Promise<Loaded | null> {
   }
 }
 
+/** This bill's lines that cost well above the same item on the bills around it, by line number. */
+type HighLines = ReadonlyMap<number, Overcharge>
+
+/**
+ * Read after the bill itself, and only by the two sections that say it, so the
+ * figures and the PDF never wait for it. A failure costs the note, not the page.
+ */
+async function loadHighLines(d: Loaded, accountId: string): Promise<HighLines> {
+  const ids = [...new Set(d.lines.flatMap((l) => (l.isCharge || l.matchedId === null ? [] : [l.matchedId])))]
+  // A bill still waiting for a decision prices nothing yet, so it has no reading to compare.
+  if (d.date === null || d.isReturn || ids.length === 0 || !PRICED_INVOICE_STATUSES.some((x) => x === d.status)) return new Map()
+  const today = counterToday()
+  const around = new Date(d.date.getTime() + (AROUND_DAYS + 1) * 86_400_000)
+  try {
+    const { moves } = await loadPriceMoves({ accountId, ingredientIds: ids, asOf: around < today ? around : today })
+    return new Map(
+      [...moves.values()]
+        .flatMap((m) => overchargesIn(m.readings))
+        .filter((o) => o.reading.bill.id === d.id)
+        .map((o) => [o.reading.bill.line, o]),
+    )
+  } catch (err) {
+    logger.error("[invoice] could not compare a bill with the usual prices", err)
+    return new Map()
+  }
+}
+
 /**
  * The line count the VENDOR states in its own email subject.
  *
@@ -756,7 +790,7 @@ function countsNote(d: Loaded): string {
 /** Reasons whose rule is about the money itself, not about a reading of it. */
 const MONEY_REASONS = new Set(["no_lines", "total_reconciliation", "line_math"])
 
-function checksOf(d: Loaded): InvoiceCheck[] {
+function checksOf(d: Loaded, high: HighLines): InvoiceCheck[] {
   const printed = d.reference
   const printedWord = d.referenceLabel
   const goodsLines = d.lines.filter((l) => !l.isCharge)
@@ -803,6 +837,20 @@ function checksOf(d: Loaded): InvoiceCheck[] {
         },
   ]
 
+  for (const l of d.lines) {
+    const o = high.get(l.lineNumber)
+    if (!o) continue
+    checks.push({
+      key: `high:${l.id}`,
+      tone: "warn",
+      title: `${l.matchedTo ?? plainName(l.productName)} cost more than on your other bills`,
+      body:
+        `${usualPriceWords(l.unitPrice, usualOnBill(l, o), unitWord(l.unit))} from ${d.vendor}. ` +
+        `That is ${money(o.extra)} more on this bill. ` +
+        (o.back ? "The next bill was back to normal, so it is worth asking them why." : "Worth asking them why."),
+    })
+  }
+
   d.reasons.forEach((r, i) => {
     // The tie-out row above already says this one, with today's numbers.
     if (r.kind === "total_reconciliation" || r.kind === "no_lines") return
@@ -816,21 +864,39 @@ function checksOf(d: Loaded): InvoiceCheck[] {
   return checks
 }
 
-function reasonsOf(d: Loaded): InvoiceReasons {
+/** The usual price in the unit this bill prints: the same share of its own price. */
+const usualOnBill = (l: LineRow, o: Overcharge) => (l.unitPrice * o.usual) / o.reading.cost
+
+function reasonsOf(d: Loaded, high: HighLines): InvoiceReasons {
   return {
-    checks: checksOf(d),
-    meta: d.reasons.length === 0 ? "nothing to check" : `${count(d.reasons.length)} to check`,
+    checks: checksOf(d, high),
+    meta:
+      d.reasons.length > 0
+        ? `${count(d.reasons.length)} to check`
+        : high.size > 0
+          ? "a price is higher than usual"
+          : "nothing to check",
     note:
       d.reasons.length > 0
         ? "These are the things we were not sure of when we read the bill."
         : d.gap !== null
           ? "Nothing else looked wrong, but the lines still don't match the bill."
+          : high.size > 0
+            ? "We read the bill fine. A higher price can be a mistake or a deal that lapsed."
           : "Nothing looked wrong. An older bill may have come in before some of these checks existed.",
   }
 }
 
+/** Small under the price: what the bill prints, and that it is higher than usual. */
+function priceNoteOf(l: LineRow, o: Overcharge | undefined): string {
+  const printed = l.words.printed?.price ?? ""
+  if (!o) return printed
+  const higher = `Higher than your other bills: usually ${billPrice(usualOnBill(l, o), l.unit)}`
+  return printed ? `${printed}. ${higher}` : higher
+}
+
 /** The extracted lines, and the arithmetic under them. */
-function linesOf(d: Loaded): InvoiceLines {
+function linesOf(d: Loaded, high: HighLines): InvoiceLines {
   const shown = d.lines.slice(0, LINE_ROWS)
   const flagged = new Set(d.reasons.flatMap((r) => r.lineNumbers ?? []))
   const unmatched = d.lines.filter((l) => !l.isCharge && l.matchedTo === null)
@@ -862,7 +928,7 @@ function linesOf(d: Loaded): InvoiceLines {
         price: l.words.price,
         // The bill's own figures, drawn small under those two.
         qtyNote: l.words.printed ? `${l.words.printed.qty} on the bill` : "",
-        priceNote: l.words.printed?.price ?? "",
+        priceNote: priceNoteOf(l, high.get(l.lineNumber)),
         ext: money(l.extendedPrice, { cents: true }),
         matched: l.isCharge
           ? "Delivery or fee"
@@ -998,11 +1064,20 @@ export function getInvoiceSectionPromises(
       "retryInvoice",
     )
 
+  const highP = dataP.then((sd) =>
+    sd.status === "ready" && sd.data ? loadHighLines(sd.data, input.accountId) : (new Map() as HighLines),
+  )
+  const withHigh = <T,>(f: (d: Loaded, high: HighLines) => T) =>
+    guardSection(
+      Promise.all([dataP, highP]).then(([sd, high]) => mapReady(sd, (d) => f(d as Loaded, high))),
+      "retryInvoice",
+    )
+
   return {
     head: s(headOf),
     document: s(documentOf),
-    reasons: s(reasonsOf),
-    lines: s(linesOf),
+    reasons: withHigh(reasonsOf),
+    lines: withHigh(linesOf),
     panels: s(panelsOf),
   }
 }

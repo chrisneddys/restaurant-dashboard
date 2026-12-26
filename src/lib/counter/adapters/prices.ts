@@ -1,7 +1,11 @@
+import { invoiceHref } from "@/lib/counter/links"
+import { overchargesIn } from "@/lib/counter/overcharge"
+import { shortDay } from "@/lib/counter/when"
+import { normalizeVendorName } from "@/lib/vendor-normalize"
 import { count, money, plural, pluralWord, roughPct, unitCost } from "@/lib/counter/format"
-import { loadPriceMoves, VOLUME_DAYS } from "@/lib/counter/price-move"
+import { loadPriceMoves, priceMoveWindows, VOLUME_DAYS } from "@/lib/counter/price-move"
 import { loadShownUnits } from "@/lib/counter/adapters/shown-units"
-import { monthlyWords, moveInShownUnit, priceChangeWords } from "@/lib/counter/shown-unit"
+import { monthlyWords, moveInShownUnit, priceChangeWords, usualPriceWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import { counterToday } from "@/lib/counter/today"
 import type { ChartSpec } from "@/lib/counter/chart-geometry"
@@ -98,8 +102,21 @@ interface Mover {
   history: Delivery[]
 }
 
+/** One bill line that charged well above the bills around it, and the next bill did not. */
+interface HighBill {
+  name: string
+  unit: string
+  vendor: string
+  bill: { id: string; number: string; line: number }
+  at: Date
+  cost: number
+  usual: number
+  extra: number
+}
+
 interface PriceData {
   movers: Mover[]
+  highBills: HighBill[]
   held: Mover[]
   /** Canonicals that could not be priced at all, and why. */
   unpriceable: number
@@ -122,7 +139,26 @@ export async function loadPrices(
     loadShownUnits(accountId),
   ])
 
-  const movers: Mover[] = [...set.moves.values()].map((raw) => moveInShownUnit(raw, unitOf(raw))).map((m) => ({
+  const moves = [...set.moves.values()].map((raw) => moveInShownUnit(raw, unitOf(raw)))
+  const since = priceMoveWindows(opts.asOf ?? counterToday()).volumeSince.getTime()
+  const highBills: HighBill[] = moves
+    .flatMap((m) =>
+      overchargesIn(m.readings)
+        .filter((o) => o.back && o.reading.at.getTime() >= since)
+        .map(({ reading, usual, extra }) => ({
+          name: m.name,
+          unit: m.recipeUnit,
+          vendor: normalizeVendorName(reading.vendor ?? ""),
+          bill: reading.bill,
+          at: reading.at,
+          cost: reading.cost,
+          usual,
+          extra,
+        })),
+    )
+    .sort((a, b) => b.extra - a.extra)
+
+  const movers: Mover[] = moves.map((m) => ({
     id: m.id,
     name: m.name,
     unit: m.recipeUnit,
@@ -145,6 +181,7 @@ export async function loadPrices(
   return {
     movers: movers.filter((m) => !m.spike),
     held: movers.filter((m) => m.spike),
+    highBills,
     unpriceable: set.unpriceable,
     totalCanonicals: set.totalCanonicals,
   }
@@ -318,7 +355,45 @@ function moversOf(d: PriceData): PriceMovers {
   }
 }
 
+export interface AskRow {
+  key: string
+  href: string
+  name: string
+  invoiceName: string
+  /** "Sysco, Dec 21, bill 145622584". */
+  where: string
+  /** "$47.25 a case, usually $28.00". */
+  price: string
+  pct: string
+  /** "$128". */
+  extra: string
+}
+
+export interface PriceAsks {
+  rows: AskRow[]
+  /** What they come to together. */
+  total: string
+}
+
+function asksOf(d: PriceData): PriceAsks {
+  return {
+    rows: d.highBills.map((h) => ({
+      key: `${h.bill.id}:${h.bill.line}`,
+      href: invoiceHref(h.bill.id),
+      name: plainName(h.name),
+      invoiceName: h.name,
+      where: `${h.vendor}, ${shortDay(h.at)}, bill ${h.bill.number}`,
+      price: usualPriceWords(h.cost, h.usual, h.unit),
+      pct: `▲ ${roughPct((h.cost - h.usual) / h.usual)}`,
+      extra: money(h.extra),
+    })),
+    total: money(d.highBills.reduce((t, h) => t + h.extra, 0)),
+  }
+}
+
 export interface PriceSections {
+  /** Bills worth asking the vendor about. */
+  asks: SectionData<PriceAsks>
   headline: SectionData<PriceHeadline>
   chart: SectionData<PriceChart>
   movers: SectionData<PriceMovers>
@@ -349,6 +424,7 @@ export function getPriceSectionPromises(accountId: string): StreamedSections<Pri
     headline: s(headlineOf),
     chart: s(chartOf),
     movers: s(moversOf),
+    asks: s(asksOf),
   }
 }
 

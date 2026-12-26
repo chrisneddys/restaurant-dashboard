@@ -117,6 +117,11 @@ export function priceChangeWords(from: number, to: number, one: string): string 
   return `${unitCost(from)} to ${unitCost(to)} a ${one}`
 }
 
+/** "$47.25 a case, usually $28.00": one bill's price beside what the item costs on the others. */
+export function usualPriceWords(price: number, usual: number, one: string): string {
+  return `${unitCost(price)}${one === "each" ? " each" : one === "" ? "" : ` a ${one}`}, usually ${unitCost(usual)}`
+}
+
 /** "Costs you $36 more a month" / "Saves you $412 a month"; null under a dollar. */
 export function monthlyWords(dollars: number): string | null {
   const d = Math.round(Math.abs(dollars))
