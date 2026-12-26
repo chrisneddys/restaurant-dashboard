@@ -1,0 +1,147 @@
+/* src/styles/counter-inv.css
+ *
+ * Inventory's pages (`.inv`), on Store checks Today's frame (`.cks`,
+ * counter-checks-today.css): the figure and sentence, the list, the card.
+ * Loaded by the count layouts only. Moves with transform and opacity only.
+ */
+.inv-pagehead { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; min-width: 0 }
+.inv-pagehead > .pagehead { flex: 1; min-width: 0 }
+.inv-in { animation: inv-in var(--ct-dur-rise) var(--ct-ease) backwards; animation-delay: calc(min(var(--d, 0), 8) * var(--ct-dur-step)) }
+@keyframes inv-in { from { opacity: 0; transform: translateY(8px) } }
+:is(.inv, .inv-view) :is([data-tone="bad"], .bad) { color: var(--ct-bad) }
+:is(.inv, .inv-view) :is(b, span, small)[data-tone="warn"], :is(.inv, .inv-view) .warn { color: var(--ct-warn) }
+:is(.inv, .inv-view) :is(b, span, small)[data-tone="good"], :is(.inv, .inv-view) .good { color: var(--ct-good) }
+:is(.inv, .inv-view) :is(b, span, small)[data-tone="mut"], :is(.inv, .inv-view) .mut { color: var(--ct-ink-2) }
+:is(.inv, .inv-view) :is(p, h3, h4) { margin: 0 }
+
+/* ---- the figure, the sentence, the bar ---- */
+.inv-tops { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
+.inv-lead { display: flex; align-items: center; gap: 18px; min-width: 0 }
+.inv-big { flex: none; font-size: 58px; line-height: 1; font-weight: 700; letter-spacing: -.045em; font-variant-numeric: tabular-nums; white-space: nowrap }
+.inv .cks-lead { max-width: 620px }
+.inv-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0 }
+.inv-bar .cu-tab { min-height: 44px }
+.inv .cks-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); gap: 22px }
+.inv .cks-two[data-layout="wide"] { grid-template-columns: minmax(280px, 352px) minmax(0, 1fr); gap: 18px }
+.inv .cks-days { gap: 0 }
+.inv .cks-days button { min-width: 62px }
+
+/* ---- buttons ---- */
+.inv-b { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--ct-line-strong); border-radius: 99px; background: var(--ct-surface); color: var(--ct-ink); font: 600 15px/1.1 var(--sans); text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform var(--ct-dur-spring) var(--ct-ease-spring), background-color var(--ct-dur-quick) var(--ct-ease) }
+.inv-b .cks-i { width: 18px; height: 18px }
+.inv-b:active { transform: scale(var(--ct-press)) }
+.inv-b[data-go] { border-color: var(--ct-accent); background: var(--ct-accent); color: var(--ct-surface) }
+.inv-b[data-quiet] { padding: 0 10px; border-color: transparent; background: none }
+.inv-b[aria-pressed="true"] { border-color: var(--ct-ink); background: var(--ct-ink); color: var(--ct-surface) }
+.inv-b:disabled { opacity: .45; cursor: default }
+.inv-b:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px }
+.inv-count { flex: none }
+.inv-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0 4px }
+.inv-acts[data-middle] { justify-content: center }
+
+/* ---- the list ---- */
+.inv-r { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 60px; padding: 8px 12px; border: 0; border-radius: 16px; background: none; text-align: left; cursor: pointer; transition: background-color var(--ct-dur-quick) var(--ct-ease) }
+.inv-r[aria-current] { background: var(--ct-sunk) }
+.inv-r:focus-visible { outline-offset: -2px !important }
+.inv-x { flex: 1; min-width: 0; line-height: 1.3 }
+.inv-x > b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere }
+.inv-x > small { display: block; font-size: 14px; color: var(--ct-ink-2); text-wrap: pretty }
+.inv-e { flex: none; max-width: 44%; line-height: 1.25; text-align: right; font-variant-numeric: tabular-nums }
+.inv-e > b { display: block; font-size: 16px; font-weight: 600 }
+.inv-e > small { display: block; font-size: 14px; color: var(--ct-ink-2) }
+:is(.inv-r, .inv-i) > .cks-i { width: 18px; height: 18px; color: var(--ct-ink-3) }
+.inv-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 0 4px; font-size: 15px; font-weight: 700 }
+.inv-hd span { font-size: 14px; font-weight: 500; color: var(--ct-ink-2) }
+.cks-list .inv-hd { margin: 0; padding-inline: 12px }
+.cks-list > .inv-hd:first-child, .inv-pane > .inv-hd:first-child { padding-top: 0 }
+.inv-st { flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: var(--ct-on-store); font-size: 13px; font-weight: 700 }
+.inv-sp { position: relative; display: block; height: 10px; margin-top: 8px; overflow: hidden; border-radius: 9px; background: var(--ct-sunk) }
+.inv-r[aria-current] .inv-sp { background: var(--ct-line) }
+.inv-sp[data-big] { height: 34px; margin: 8px 0; border-radius: 14px }
+.inv-sp i { position: absolute; inset: 0; transform-origin: left; background: var(--ct-ink-3); transition: transform var(--ct-dur-grow) var(--ct-ease); animation: inv-grow var(--ct-dur-grow) var(--ct-ease) backwards; animation-delay: calc(var(--d) * var(--ct-dur-step)) }
+@keyframes inv-grow { from { transform: scaleX(0) } }
+.inv-sp i[data-tone="bad"], .inv-sp i[data-tone="miss"] { background: var(--ct-bad) }
+.inv-sp i[data-tone="warn"] { background: var(--ct-signal) }
+.inv-sp i[data-tone="good"] { background: var(--ct-good) }
+.inv-sp i[data-tone="mut"] { background: var(--ct-line-strong) }
+.inv-sp i[data-tone="left"] { background: color-mix(in oklab, var(--ct-ink-3) 38%, var(--ct-surface)) }
+.inv-sp i[data-tone="moved"] { background: var(--ct-store-1) }
+
+/* ---- the card ---- */
+.inv-end { flex: none; font-size: 18px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums }
+.inv-pane { flex: 1; min-width: 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px 20px 24px }
+.inv-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 20px 14px; border-top: 1px solid var(--ct-line) }
+.inv-view .inv-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) }
+.inv-view .inv-pane { padding-inline: 16px }
+.inv-view .inv-end { font-size: 16px; padding-right: 8px }
+.inv-i { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 68px; padding: 9px 0; border: 0; border-bottom: 1px solid var(--ct-line); background: none; text-align: left }
+button.inv-i { cursor: pointer }
+.inv-i[data-fact] { min-height: 52px }
+.inv-i:last-child { border-bottom: 0 }
+.inv-i .ih-img { width: 48px; height: 48px; border-radius: 14px }
+.inv-c { display: flex; align-items: center; gap: 13px; min-height: 70px; padding: 12px 0; border-bottom: 1px solid var(--ct-line) }
+.inv-c__n { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ct-sunk); font-size: 15px; font-weight: 700 }
+.inv-c__n .cks-i { width: 16px; height: 16px }
+.inv-c__n[data-tone="ok"] { background: var(--ct-good-wash); color: var(--ct-good) }
+.inv-c__n[data-tone="hot"] { background: var(--ct-signal-wash); color: var(--ct-signal-ink) }
+.inv-c__b { flex: none; display: flex; flex-wrap: wrap; gap: 8px }
+.inv-step { flex: none; display: flex; align-items: center; gap: 4px }
+.inv-step button { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--ct-sunk); cursor: pointer; transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+.inv-step button:active { transform: scale(.92) }
+.inv-step button:disabled { opacity: .4; cursor: default }
+.inv-step b { min-width: 74px; font-size: 18px; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums }
+.inv-step small { display: block; font-size: 13px; font-weight: 400; color: var(--ct-ink-2) }
+.inv-mid { display: grid; align-content: center; justify-items: center; gap: 14px; min-height: min(100%, 320px); padding: 30px 10px; text-align: center; font-size: 18px; line-height: 1.45 }
+.inv-mid p { max-width: 36ch }
+.inv-mid__i { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--ct-sunk) }
+.inv-mid__i .cks-i { width: 32px; height: 32px }
+.inv-mid__i[data-tone="good"] { background: var(--ct-good-wash); color: var(--ct-good) }
+.inv-mid__i[data-tone="warn"] { background: var(--ct-signal-wash); color: var(--ct-signal-ink) }
+
+/* ---- columns ---- */
+.inv-cols { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px }
+.inv-cols > :is(button, div) { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; height: var(--h); padding: 26px 3px 7px; border: 0; border-radius: 16px; background: none; font-weight: 600 }
+.inv-cols > button { cursor: pointer }
+.inv-col { position: relative; flex: 1; width: 100%; max-width: 38px; min-height: 0; container-type: size; border-radius: 8px; background: var(--ct-sunk) }
+.inv-col i { position: absolute; inset: 0; border-radius: 8px; transform-origin: bottom; background: var(--ct-ink-3); transition: transform var(--ct-dur-grow) var(--ct-ease); animation: inv-growy var(--ct-dur-grow) var(--ct-ease) backwards; animation-delay: calc(var(--d) * var(--ct-dur-step)) }
+@keyframes inv-growy { from { transform: scaleY(0) } }
+.inv-col i[data-tone="bad"] { background: var(--ct-bad) }
+.inv-col b { position: absolute; bottom: 3px; left: -14px; right: -14px; font-size: 14px; line-height: 1.2; text-align: center; pointer-events: none; font-variant-numeric: tabular-nums; transition: transform var(--ct-dur-grow) var(--ct-ease) }
+.inv-col q { position: absolute; inset: 0; display: grid; place-items: center; quotes: none; font-size: 12px; color: var(--ct-ink-2); writing-mode: vertical-rl }
+.inv-cols small { font-size: 13px; line-height: 1.2; font-weight: 500; color: var(--ct-ink-2); text-align: center; white-space: nowrap }
+.inv-cols [aria-pressed="true"] small { font-weight: 700; color: var(--ct-ink) }
+.inv-cols__at { position: absolute; top: 0; left: 0; width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); height: var(--h); border-radius: 16px; box-shadow: inset 0 0 0 2.5px var(--ct-ink); pointer-events: none; transform: translateX(calc(var(--c) * (100% + 4px))); transition: transform var(--ct-dur-spring) var(--ct-ease-spring) }
+
+/* ---- search, and the answer to a press ---- */
+.inv-find { display: flex; align-items: center; gap: 10px; min-width: 0; height: 52px; padding: 0 18px; border: 1px solid var(--ct-line-strong); border-radius: 26px; background: var(--ct-surface); color: var(--ct-ink-2) }
+.inv-find input { flex: 1; min-width: 0; height: 48px; border: 0; outline: 0; background: none; font-size: 16px; color: var(--ct-ink) }
+.inv-find:focus-within { outline: 2px solid var(--ct-ink); outline-offset: 2px }
+.inv-find input::-webkit-search-cancel-button { display: none }
+.inv-say { position: fixed; inset: auto auto calc(96px + env(safe-area-inset-bottom, 0px)) 50%; z-index: 120; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); min-height: 52px; margin: 0; padding: 8px 20px; border: 0; border-radius: 26px; background: var(--ct-ink); color: var(--ct-surface); font: 600 15px/1.3 var(--sans); transform: translateX(-50%); animation: inv-say var(--ct-dur-spring) var(--ct-ease-spring) }
+.inv-say:has(button) { padding-right: 8px }
+.inv-say button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--ct-surface) 18%, transparent); color: inherit; font: inherit; cursor: pointer }
+@keyframes inv-say { from { opacity: 0; transform: translate(-50%, 30px) } }
+
+/* ---- a phone ---- */
+.inv[data-single] .inv-lead { display: block }
+.inv[data-single] .inv-big { display: block; margin-bottom: 4px; font-size: 46px }
+.inv[data-single] .cks-lead { font-size: 16.5px }
+.inv[data-single] .cks-days button { min-width: 0 }
+.inv[data-single] .inv-bar { display: grid; grid-template-columns: minmax(0, 1fr) }
+.inv[data-single] .inv-r { min-height: 66px; padding: 8px 0; border-radius: 0; border-bottom: 1px solid var(--ct-line) }
+.inv[data-single] .inv-r[aria-current] { background: none }
+.inv[data-single] .cks-list .inv-hd { padding-inline: 0; font-size: 18px }
+.inv-view .inv-acts .inv-b { flex: 1 1 auto }
+.inv-view .inv-c:has(.inv-c__b) { flex-wrap: wrap }
+.inv-view .inv-c__b { width: 100%; padding-left: 47px }
+@media (max-width: 760px) {
+  .inv-pagehead { flex-wrap: wrap }
+  .inv-count { flex: 1 1 100% }
+}
+@media (max-width: 1180px) { .inv .cks-two { gap: 16px } }
+@media (hover: hover) {
+  .inv:not([data-single]) .inv-r:not([aria-current]):hover, .inv-cols > button:hover { background: color-mix(in oklab, var(--ct-sunk) 55%, transparent) }
+  .inv-b:not([data-go]):not([aria-pressed="true"]):hover { background: var(--ct-sunk) }
+  button.inv-i:hover .inv-x > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px }
+}
+@media (prefers-reduced-motion: reduce) { .inv-in, .inv-say, .inv-sp i, .inv-col i { animation: none } }

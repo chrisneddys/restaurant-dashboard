@@ -149,7 +149,7 @@ export function hasWindow(pathname: string): boolean {
  * all and has its own back arrow, so it drops the top bar too (#377). The
  * inventory walk keeps the shell's bar.
  */
-const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|item\/[^/]+|store\/[^/]+))?\/?$/
+const STORE_BAR_ROUTES = /^\/m\/count(\/(setup|order|history|item\/[^/]+))?\/?$/
 
 export function hasStoreBar(pathname: string): boolean {
   return STORE_BAR_ROUTES.test(pathname)

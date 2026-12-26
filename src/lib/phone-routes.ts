@@ -16,15 +16,14 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   // page file for the measurement that retired it.
   "/dashboard/chat": "/m/ask",
   "/dashboard/cogs": "/m/cogs",
-  // Inventory: the home (a card per store), the count walk and "Sizes and
-  // list", the desk clients drawn in the phone shell. Each store's screen is
-  // a dynamic subroute below. The retired screens (Bought vs sold, Not
-  // accounted for, Waste, This week, To order and the older Shelf, Items and
-  // Count report) are not here: `src/proxy.ts` sends them to the store's
-  // screen, on the phone's own address, in one hop.
+  // Inventory's four pages and the count, the desk clients drawn in the phone
+  // shell. Every older address is not here: `src/proxy.ts` sends it to one of
+  // these, on the phone's own address, in one hop.
   "/dashboard/count": "/m/count",
   "/dashboard/count/walk": "/m/count/walk",
   "/dashboard/count/setup": "/m/count/setup",
+  "/dashboard/count/order": "/m/count/order",
+  "/dashboard/count/history": "/m/count/history",
   "/dashboard/decisions": "/m/decisions",
   "/dashboard/ingredients": "/m/ingredients",
   "/dashboard/invoices": "/m/invoices",
@@ -50,7 +49,7 @@ const DESKTOP_TO_MOBILE: Record<string, string> = {
   // and Ask each had. Found by the fidelity suite's own landing assertion:
   // the mobile projects asked for the desk path and stayed on it, which is a
   // phone user following a shared link onto the desktop page.
-  "/dashboard/operations/inventory/counts": "/m/operations/inventory/counts",
+  "/dashboard/operations/inventory/counts": "/m/count/history",
   "/dashboard/operations/packaging": "/m/operations/packaging",
   "/dashboard/operations/product-usage": "/m/operations/product-usage",
   "/dashboard/operations/vendors": "/m/operations/vendors",
@@ -157,8 +156,6 @@ const DYNAMIC_SUBROUTES: Array<[string, string]> = [
   // page, the desk client in the phone shell. The base has no page of its
   // own on either surface; the tabs under /dashboard/count are exact entries.
   ["/dashboard/count/item", "/m/count/item"],
-  // One store's inventory, /dashboard/count/store/<id> (layout C, 2026-12-17).
-  ["/dashboard/count/store", "/m/count/store"],
   ["/dashboard/invoices", "/m/invoices"],
   ["/dashboard/labor", "/m/labor"],
   // Carries /dashboard/menu/catalog/<item> to /m/menu/catalog/<item>. The

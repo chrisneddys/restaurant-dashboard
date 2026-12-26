@@ -229,22 +229,27 @@ export const CHECKS_TABS: readonly SubNavItem[] = [
 ] as const
 
 /**
- * Inventory has no sub-nav (layout C, owner-picked 2026-12-17).
- * `/dashboard/count` is a card per store, each opening that store's screen,
- * `/dashboard/count/store/<id>`, whose tabs are How it adds up, To order and
- * Past weeks.
+ * Inventory's four pages (the wireframe the owner approved 2026-12-26), laid
+ * out like Store checks. Counting itself is `INVENTORY_WALK_HREF`, the button
+ * beside them; one item's page and one past inventory line by line hang off
+ * the section with one way back, `INVENTORY_TABS`.
  *
- * Pages that hang off the section and are not on the list: the inventory
- * itself (`/dashboard/count/walk`), "Sizes and list" (`/dashboard/count/setup`),
- * one item's page, and every past inventory (`PAST_COUNTS_HREF`). They carry
- * one way back, `INVENTORY_TABS`.
- *
- * The screens before it (This week, To order, Waste, Bought vs sold, Not
- * accounted for) and the tabs before those forward to a store's screen, or
- * the home without a store (`src/proxy.ts`).
+ * Every older address (a store's own screen, Bought vs sold, Not accounted
+ * for, Waste, the past-inventories list) forwards to one of these
+ * (`src/proxy.ts`).
  */
-/** Every past inventory, open and finished, and each one line by line. Reached from Inventory's home. */
-export const PAST_COUNTS_HREF = "/dashboard/operations/inventory/counts"
+export const INVENTORY_PAGES: readonly SubNavItem[] = [
+  { label: "This week", href: "/dashboard/count" },
+  { label: "To order", href: "/dashboard/count/order" },
+  { label: "History", href: "/dashboard/count/history", also: ["/dashboard/operations/inventory/counts"] },
+  { label: "Items & sizes", href: "/dashboard/count/setup" },
+] as const
+
+/** Taking inventory. */
+export const INVENTORY_WALK_HREF = "/dashboard/count/walk"
+
+/** Every past inventory: the History page. */
+export const PAST_COUNTS_HREF = "/dashboard/count/history"
 
 /** The way back to Inventory's home, for the pages that hang off the section. One link, not a tab bar. */
 export const INVENTORY_BACK: SubNavItem = { label: "‹ Inventory", href: "/dashboard/count" }

@@ -29,9 +29,9 @@ const LEGACY_PATHS: Record<string, string> = {
   "/dashboard/operations/recipes": "/dashboard/recipes",
   // "Stock on hand" was a second rail item reading the same counts as
   // Inventory, minus the count list and the waste log. It folded into
-  // Inventory; its "Start a count" into Inventory's count walk. The
-  // past-counts pages under it (`/counts`, `/counts/<id>`) still render,
-  // reached from Inventory's home. A `?store=` carries over below.
+  // Inventory; its "Start a count" into Inventory's count walk. One past
+  // inventory (`/counts/<id>`) still renders, reached from History. A
+  // `?store=` carries over below.
   "/dashboard/operations/inventory": "/dashboard/count",
   "/dashboard/operations/inventory/count/new": "/dashboard/count/walk",
   "/m/operations/inventory": "/m/count",
@@ -40,22 +40,33 @@ const LEGACY_PATHS: Record<string, string> = {
 }
 
 /**
- * Inventory's retired screens (layout C, owner-picked 2026-12-17): Bought vs
- * sold, Not accounted for, Waste, This week and To order became one screen
- * per store, `/count/store/<id>` (To order is its `order` tab), and the older
- * Shelf, Items and Count report addresses that forwarded to them go there
- * too. A `?store=` opens that store's screen; without one, the home and its
- * store cards. The rest of the old query meant something on the old screen
- * only (a week, an item, a count, a log form), so it is not carried.
+ * Inventory's retired addresses. The owner-approved redesign of 2026-12-26
+ * has four pages, with the store as `?store=`: This week (`/count`), To order
+ * (`/count/order`), History (`/count/history`) and Items & sizes
+ * (`/count/setup`). A store's own screen (`/count/store/<id>`, whose tabs were
+ * `order` and `past`), the screens before it (Bought vs sold, Not accounted
+ * for, Waste, This week, To order, the older Shelf, Items and Count report)
+ * and the past-inventories list all go to the page that answers them now. An
+ * inventory's id in `?week=` rides along as `?inv=`, because the weekly email
+ * and old links name a week that way; nothing else of the old query is kept.
  */
 const RETIRED_INVENTORY = /^\/(dashboard|m)\/count\/(bought|missing|waste|week|orders|report|shelf|items)$/
+const STORE_INVENTORY = /^\/(dashboard|m)\/count\/store\/([^/]+)$/
+const PAST_INVENTORIES = /^\/(dashboard|m)\/operations\/inventory\/counts$/
 
 function retiredInventoryTarget(path: string, query?: URLSearchParams): string | null {
-  const m = RETIRED_INVENTORY.exec(path)
-  if (!m) return null
-  const store = query?.get("store")
-  if (!store) return `/${m[1]}/count`
-  return `/${m[1]}/count/store/${encodeURIComponent(store)}${m[2] === "orders" ? "?tab=order" : ""}`
+  const to = (surface: string, page: string, store?: string | null, inv?: string | null) => {
+    const q = new URLSearchParams({ ...(store ? { store } : {}), ...(inv ? { inv } : {}) }).toString()
+    return `/${surface}/count${page}${q ? `?${q}` : ""}`
+  }
+  const old = RETIRED_INVENTORY.exec(path)
+  if (old) return to(old[1], old[2] === "orders" ? "/order" : "", query?.get("store"))
+  const past = PAST_INVENTORIES.exec(path)
+  if (past) return to(past[1], "/history", query?.get("store"))
+  const store = STORE_INVENTORY.exec(path)
+  if (!store) return null
+  const tab = query?.get("tab")
+  return to(store[1], tab === "order" ? "/order" : tab === "past" ? "/history" : "", decodeURIComponent(store[2]), tab ? null : query?.get("week"))
 }
 
 /** Where a legacy path goes, or null if it is not one. */
