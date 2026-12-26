@@ -623,7 +623,7 @@ function headOf(d: Loaded): InvoiceHead {
       {
         label: "To check",
         value: count(d.reasons.length),
-        delta: d.reasons.length === 0 ? "nothing looked wrong" : "see What we checked",
+        delta: d.reasons.length === 0 ? "nothing looked misread" : "see What we checked",
         deltaTone: d.reasons.length > 0 ? "is-down" : "is-flat",
       },
       {
