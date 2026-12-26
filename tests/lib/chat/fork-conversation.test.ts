@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { forkConversation, ConversationAccessError } from "@/lib/chat/conversation"
+import { filedFrom, uncheckedFromCalls } from "@/lib/chat/stored-answer"
 
 const findUnique = vi.fn()
 const create = vi.fn()
@@ -110,5 +111,43 @@ describe("forkConversation", () => {
       (c) => c[0].data.conversationId === "conv-1",
     )
     expect(wroteToSource).toBe(false)
+  })
+
+  it("carries each answer's verdict and figures, but not the lookups behind them", async () => {
+    const filed = { department: "Sales", verdict: "Sales were $8,210.", figures: [{ value: "$8,210", label: "Sales" }] }
+    findUnique.mockResolvedValue({
+      ...SOURCE,
+      messages: [
+        SOURCE.messages[0],
+        {
+          ...SOURCE.messages[1],
+          toolCalls: [
+            { id: "t1", toolName: "getDailySales", args: {}, result: { rows: [{ netSales: 8210 }] }, durationMs: 40 },
+            { id: "t2", toolName: "fileReturn", args: filed, result: filed, durationMs: 1 },
+          ],
+        },
+      ],
+    })
+    await forkConversation(prisma, "owner-1", "acct-1", "conv-1", "m2")
+    expect(messageCreate.mock.calls[0][0].data.toolCalls).toBeUndefined()
+    expect(messageCreate.mock.calls[1][0].data.toolCalls).toEqual({
+      create: [{ toolName: "fileReturn", args: filed, result: { ...filed, checkedInOriginal: [] }, durationMs: 1 }],
+    })
+    // Reopened, the copy says what the original said: every number was looked up.
+    const copied = messageCreate.mock.calls[1][0].data.toolCalls.create
+    expect(uncheckedFromCalls(copied, filedFrom(copied), SOURCE.messages[1].content)).toEqual([])
+    expect(filedFrom(copied)).toEqual(filedFrom([{ toolName: "fileReturn", args: filed, result: filed }]))
+  })
+
+  it("keeps the warning on a number the original never looked up", async () => {
+    const filed = { department: "Sales", verdict: "Sales were $9,999.", figures: [{ value: "$9,999", label: "Sales" }] }
+    const toolCalls = [
+      { toolName: "getDailySales", args: {}, result: { rows: [{ netSales: 8210 }] }, durationMs: 40 },
+      { toolName: "fileReturn", args: filed, result: filed, durationMs: 1 },
+    ]
+    findUnique.mockResolvedValue({ ...SOURCE, messages: [SOURCE.messages[0], { ...SOURCE.messages[1], toolCalls }] })
+    await forkConversation(prisma, "owner-1", "acct-1", "conv-1", "m2")
+    const copied = messageCreate.mock.calls[1][0].data.toolCalls.create
+    expect(uncheckedFromCalls(copied, filedFrom(copied), "")).toEqual(["$9,999"])
   })
 })

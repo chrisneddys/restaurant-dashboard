@@ -3,6 +3,7 @@ import { cache } from "react"
 import { getStores } from "@/app/actions/store/crud-actions"
 import { getInvoiceSummary } from "@/app/actions/invoice-actions"
 import { getSplhSeries } from "@/app/actions/splh-actions"
+import { loadPartDay } from "@/lib/counter/adapters/elapsed-compare"
 import { getPnlSectionPromises } from "@/lib/counter/adapters/pnl"
 import { buildOverviewPlain, type OverviewPlain } from "@/lib/counter/overview-plain"
 import { logger } from "@/lib/logger"
@@ -64,7 +65,7 @@ import {
 } from "@/lib/counter/section-data"
 import {
   comparisonContext,
-  comparisonPhrase,
+  salesPhrase,
   type ComparisonContext,
 } from "@/lib/counter/comparison"
 import type {
@@ -1014,16 +1015,21 @@ function buildComparison(
 ): ComparisonRow[] {
   const rows: ComparisonRow[] = []
 
-  const thenSales = then.grossSales / cmp.divisor
+  // An unfinished last day is read hour for hour on both sides, or not at all:
+  // the full window beside a part day is a fall that did not happen.
+  const pair = cmp.partDay?.pair ?? null
+  const waits = Boolean(cmp.partDay) && pair === null
+  const nowSales = pair ? pair.current : now.grossSales
+  const thenSales = pair ? pair.prior : then.grossSales / cmp.divisor
   rows.push({
     key: "net",
-    figure: SALES,
-    now: money(now.grossSales),
-    then: money(thenSales),
+    figure: pair ? `${SALES}, up to the same time` : SALES,
+    now: money(nowSales),
+    then: waits ? DASH : money(thenSales),
     // `<= 0`: a comparison window below zero inverts the sign, so a rise
     // prints as a fall. Same guard as `comparisonPhrase` and the P&L's cell.
-    change: thenSales <= 0 ? DASH : delta((now.grossSales - thenSales) / thenSales),
-    bad: thenSales > 0 && now.grossSales < thenSales,
+    change: waits || thenSales <= 0 ? DASH : delta((nowSales - thenSales) / thenSales),
+    bad: !waits && thenSales > 0 && nowSales < thenSales,
   })
 
   // Same guard as the strip's, on each side: zero food over a range with
@@ -1501,11 +1507,15 @@ export function getOverviewSectionPromises(
     mapReadyTo(stmtSd, (s) => (s.storeNotFound ? empty<Statement>("no_match") : ready(s))),
   ))
 
-  const cmpP = lazy(() => cmpStmtP.then((cmpStmtSd) => {
+  const cmpP = lazy(() => Promise.all([
+    cmpStmtP,
+    loadPartDay({ range, storeId, accountId, now: today, comparisonId }),
+  ]).then(([cmpStmtSd, partDay]) => {
     const cmpStatement = dataOf(cmpStmtSd)
     return comparisonContext(
       comparisonId,
       cmpStatement && !cmpStatement.storeNotFound ? cmpStatement : null,
+      partDay,
     )
   }))
 
@@ -1537,7 +1547,7 @@ export function getOverviewSectionPromises(
    */
   const salesP = lazy(() => Promise.all([scopeP, cmpP, channelsP]).then(([scopeSd, cmp, channelsSd]) =>
     mapReady(scopeSd, (p): SalesReading => {
-      const reading = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
+      const reading = salesPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
       const mix = dataOf(channelsSd)
       const orders = mix ? mix.reduce((t, c) => t + c.orders, 0) : null
       const channelNet = mix ? mix.reduce((t, c) => t + c.net, 0) : null
@@ -1844,8 +1854,11 @@ function buildSalesChart(p: Statement, cmp: ComparisonContext, range: DateRange)
   // A dashed reference only means anything drawn against the same number of
   // buckets. `weekday` returns a window of four occurrences, not an equivalent
   // period, so it gets no line — its comparison is the headline's delta.
-  const aligned =
-    cmp.on && cmpValues && cmpValues.length === values.length ? cmpValues : null
+  // An unfinished last bucket gets no reference: a full day beside a part of
+  // one reads as a collapse. A range of only that day draws none at all.
+  const same = cmp.on && cmpValues && cmpValues.length === values.length ? cmpValues : null
+  const aligned: (number | null)[] | null =
+    same === null || !cmp.partDay ? same : same.length > 1 ? [...same.slice(0, -1), null] : null
   const short = dayCount(range) <= 14
 
   return {
@@ -1994,10 +2007,11 @@ function buildStoreCards(input: {
       series: row ? rowValues(row.rows, TOTAL_SALES_CODE) ?? [] : [],
       // `.stcard .d` and `.prow` print this one in `var(--ink-2)` with no tone
       // rule of their own, so a store card takes the words and not the class.
-      comparison: comparisonPhrase(
+      comparison: salesPhrase(
         grossSales,
         cmp,
         cmpStatement?.perStore.find((s) => s.storeId === f.id)?.grossSales ?? null,
+        f.id,
       ).text,
       orders,
       // Same rule as the strip and as `loadChannelMix` itself: no orders means

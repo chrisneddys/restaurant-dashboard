@@ -6,7 +6,8 @@
 
 import { z } from "zod"
 import { Prisma } from "@/generated/prisma/client"
-import { feeAmount, netOf, ticketOf } from "@/lib/counter/order-signs"
+import { orderFee, type OrderFee, type StoreCommissionRates } from "@/lib/counter/commission-core"
+import { ticketOf } from "@/lib/counter/order-signs"
 import {
   dateRangeSchema,
   parseDateRange,
@@ -14,6 +15,41 @@ import {
   storeIdsSchema,
 } from "./_shared"
 import type { ChatTool } from "./types"
+
+/*
+ * An app's fee arrives weeks after the order, so a stored 0 means "not in
+ * yet", never "free". The fee, and how it is known, come from `orderFee`, the
+ * rule the order pages print: recorded, estimated at the store's own rate, or
+ * not known at all, in which case neither the fee nor what is left has a figure.
+ */
+interface OrderFeeForChat {
+  /** What the marketplace took, as a positive amount. 0 on an in-house order; null when not known. */
+  marketplaceFee: number | null
+  /** "recorded" by the app, "estimated" at the store's own rate (say so), "unknown", or "none" (no app fee). */
+  marketplaceFeeStatus: OrderFee["kind"]
+  /** `ticket − marketplaceFee`: what the order left before food cost. Null when the fee is not known. */
+  netToRestaurant: number | null
+}
+
+function feeForChat(
+  order: Parameters<typeof orderFee>[0],
+  store: StoreCommissionRates | null | undefined,
+): OrderFeeForChat {
+  const fee = orderFee(order, store)
+  return {
+    marketplaceFee: fee.amount,
+    marketplaceFeeStatus: fee.kind,
+    netToRestaurant: fee.amount === null ? null : ticketOf(order) - fee.amount,
+  }
+}
+
+const STORE_RATES_SELECT = {
+  uberCommissionRate: true,
+  doordashCommissionRate: true,
+  uberPickupCommissionRate: true,
+  doordashPickupCommissionRate: true,
+  grubhubCommissionRate: true,
+} as const
 
 // ---------------------------------------------------------------------------
 // getOrderById
@@ -60,11 +96,11 @@ type OrderItemChatRow = {
  * answering it wrong.
  *
  * So the columns do not leave the tool. Every figure below is the one the
- * pages print, through `ticketOf` / `feeAmount` / `netOf`, and every deduction
+ * pages print, through `ticketOf` / `orderFee`, and every deduction
  * is a POSITIVE amount named as a deduction. A sign contract the model has to
  * apply correctly is weaker than a number that is already right.
  */
-type OrderDetailChatResult = {
+type OrderDetailChatResult = Partial<OrderFeeForChat> & {
   found: boolean
   /** The internal id, for the order's own page. */
   id?: string
@@ -83,12 +119,8 @@ type OrderDetailChatResult = {
   discountGiven?: number
   /** What the customer was charged: `subtotal − discountGiven`. THE ticket. */
   ticket?: number
-  /** What the marketplace took, as a positive amount. 0 on an in-house order. */
-  marketplaceFee?: number
-  /** `marketplaceFee / ticket`, 0..1. The rate this order was actually billed at. */
-  marketplaceFeeRate?: number
-  /** `ticket − marketplaceFee` — what the order left behind before food cost. */
-  netToRestaurant?: number
+  /** `marketplaceFee / ticket`, 0..1. Null when the fee is not known. */
+  marketplaceFeeRate?: number | null
   /** Collected and remitted by the platform. Never the restaurant's money. */
   tax?: number
   tip?: number
@@ -123,10 +155,13 @@ export const getOrderById: ChatTool<typeof orderByIdParams, OrderDetailChatResul
       take: 5,
       include: {
         items: { include: { subItems: true } },
+        store: { select: STORE_RATES_SELECT },
       },
     })
     const order = matches[0]
     if (!order) return { found: false }
+    const ticket = ticketOf(order)
+    const fee = feeForChat(order, order.store)
     return {
       found: true,
       id: order.id,
@@ -150,11 +185,9 @@ export const getOrderById: ChatTool<typeof orderByIdParams, OrderDetailChatResul
       subtotal: order.subtotal,
       // Positive, and named as what it is. The column is negative.
       discountGiven: -order.discount,
-      ticket: ticketOf(order),
-      marketplaceFee: feeAmount(order),
-      marketplaceFeeRate:
-        ticketOf(order) > 0 ? feeAmount(order) / ticketOf(order) : 0,
-      netToRestaurant: netOf(order),
+      ticket,
+      ...fee,
+      marketplaceFeeRate: fee.marketplaceFee === null ? null : ticket > 0 ? fee.marketplaceFee / ticket : 0,
       tax: order.tax,
       tip: order.tip,
       total: order.total,
@@ -202,7 +235,7 @@ const ordersByDayParams = z
   })
   .strict()
 
-type OrderListChatRow = {
+type OrderListChatRow = OrderFeeForChat & {
   id: string
   externalDisplayId: string | null
   storeId: string
@@ -215,10 +248,6 @@ type OrderListChatRow = {
   subtotal: number
   /** What the customer was charged. This, not `subtotal`, is the ticket. */
   ticket: number
-  /** What the marketplace took, as a positive amount. */
-  marketplaceFee: number
-  /** `ticket − marketplaceFee`. */
-  netToRestaurant: number
   itemCount: number
 }
 
@@ -261,6 +290,8 @@ export const listOrdersByDay: ChatTool<typeof ordersByDayParams, OrderListChatRo
         // defect as handing over the raw columns, one step quieter.
         discount: true,
         commission: true,
+        orderStatus: true,
+        store: { select: STORE_RATES_SELECT },
         _count: { select: { items: true } },
       },
     })
@@ -275,8 +306,7 @@ export const listOrdersByDay: ChatTool<typeof ordersByDayParams, OrderListChatRo
       total: o.total,
       subtotal: o.subtotal,
       ticket: ticketOf(o),
-      marketplaceFee: feeAmount(o),
-      netToRestaurant: netOf(o),
+      ...feeForChat(o, o.store),
       itemCount: o._count.items,
     }))
   },

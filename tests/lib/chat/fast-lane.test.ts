@@ -201,6 +201,51 @@ describe("fast lane", () => {
     expect(result!.usage.inputTokens).toBeGreaterThan(0)
   })
 
+  /** A model whose stream sends `text`, then fails. */
+  const breaksAfter = (text: string) =>
+    new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(c) {
+            c.enqueue({ type: "stream-start", warnings: [] } as never)
+            c.enqueue({ type: "text-start", id: "t" } as never)
+            for (let i = 0; i < text.length; i += 8) c.enqueue({ type: "text-delta", id: "t", delta: text.slice(i, i + 8) } as never)
+            c.enqueue({ type: "error", error: new Error("socket hang up") } as never)
+            c.close()
+          },
+        }),
+      }),
+    })
+
+  it("writes nothing when the call breaks before its verdict and figures are whole", async () => {
+    const decision = await runFastLane({
+      model: breaksAfter('{"lane":"answer","needMore":"","department":"Sales","verdict":"Hollywood led with $4,'),
+      brief: briefFixture(),
+      history: [],
+      question: "q",
+    })
+    if (decision.kind !== "answer") throw new Error("expected answer")
+    const wrote: unknown[] = []
+    const r = await decision.emit({ write: (c: unknown) => void wrote.push(c), merge: () => undefined, onError: undefined } as never)
+    expect(r.nothingShown).toBe(true)
+    expect(wrote).toEqual([])
+    expect(r.usage.inputTokens).toBeGreaterThan(0)
+  })
+
+  it("reports an answer that breaks in the middle of its paragraph as an error", async () => {
+    const whole = JSON.stringify(ANSWER)
+    const decision = await runFastLane({
+      model: breaksAfter(whole.slice(0, whole.indexOf('"prose"') + 40)),
+      brief: briefFixture(),
+      history: [],
+      question: "q",
+    })
+    if (decision.kind !== "answer") throw new Error("expected answer")
+    const r = await decision.emit({ write: () => undefined, merge: () => undefined, onError: undefined } as never)
+    expect(r).toMatchObject({ nothingShown: false, outcome: "error" })
+    expect(r.filed.verdict).toBe(ANSWER.verdict)
+  })
+
   it("shapes a fileReturn within the client's limits", () => {
     const filed = filedFromAnswer(
       {

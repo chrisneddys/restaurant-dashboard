@@ -232,6 +232,47 @@ describe("POST /api/chat — fast lane", () => {
     expect(Number(usage.inputTokens)).toBeGreaterThan(0)
   })
 
+  /** A fast call whose stream sends the first part of the answer, then fails. */
+  function brokenFastModel(until: string) {
+    const whole = JSON.stringify(ANSWER)
+    const text = whole.slice(0, whole.indexOf(until) + until.length)
+    return new MockLanguageModelV3({
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(c) {
+            for (const p of [
+              { type: "stream-start", warnings: [] },
+              { type: "text-start", id: "t" },
+              ...(text.match(/[\s\S]{1,8}/g) ?? []).map((delta) => ({ type: "text-delta", id: "t", delta })),
+              { type: "error", error: new Error("socket hang up") },
+            ])
+              c.enqueue(p as never)
+            c.close()
+          },
+        }),
+      }),
+    })
+  }
+
+  it("an answer that breaks in its paragraph is stored with the unfinished note", async () => {
+    models.push(brokenFastModel("Up $310 on"))
+    const body = await (await POST(req("How was yesterday?"))).text()
+    await settle()
+    expect(body).toContain('"cut":true')
+    const assistant = vi.mocked(appendMessage).mock.calls.find((c) => c[1].role === "assistant")!
+    expect(assistant[1].content).toMatch(/^Up \$310[\s\S]*\[This answer failed before it finished\.\]$/)
+  })
+
+  it("an answer that breaks before its figures goes to the tool loop, and the reader never sees the stump", async () => {
+    models.push(brokenFastModel("net sales were $8"), toolLoopModel("From the tools."))
+    const body = await (await POST(req("How was yesterday?"))).text()
+    await settle()
+    expect(body).toContain("From the tools.")
+    expect(body).not.toContain("Here is what the brief shows")
+    expect(modelIds).toHaveLength(2)
+    expect(aiUsageCreate.mock.calls).toHaveLength(2)
+  })
+
   it("waits about 300 ms for a brief that is not cached, then answers from the tool loop", async () => {
     getBusinessBrief.mockImplementation(
       () => new Promise((r) => setTimeout(() => r({ brief: briefFixture(), state: "built", waitedMs: 3000 }), 3000)),

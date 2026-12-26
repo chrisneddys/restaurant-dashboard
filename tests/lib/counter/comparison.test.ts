@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vitest"
 
-import { comparisonContext, comparisonPhrase } from "@/lib/counter/comparison"
+import { comparisonContext, comparisonPhrase, salesPhrase } from "@/lib/counter/comparison"
 import type { Statement } from "@/lib/counter/statement"
 
 /** Only `grossSales` is read by these tests; the rest of a `Statement` is irrelevant here. */
@@ -91,5 +91,37 @@ describe("comparisonPhrase", () => {
     expect(of("prev")).toBe("nothing in the prior period to compare")
     expect(of("weekday")).toBe("nothing in the same 4 weekdays to compare")
     expect(of("year")).toBe("nothing in the same days last year to compare")
+  })
+})
+
+describe("salesPhrase on a range whose last day is not over (#443)", () => {
+  const elapsed = {
+    state: "today" as const,
+    throughHour: 14,
+    label: "the same time last Friday",
+    against: "",
+    note: "",
+    current: 400,
+    prior: 380,
+    perStore: { hw: { current: 250, prior: 200 }, vn: { current: 150, prior: 180 } },
+  }
+
+  it("reads the hour-for-hour pair, never the part day against a whole one", () => {
+    const cmp = comparisonContext("prev", scope, elapsed)
+    // 400 so far against 2,000 for all of last Friday was "down 80%".
+    expect(salesPhrase(400, cmp, 2000).text).toBe("▲ 5.3% vs the same time last Friday")
+    expect(salesPhrase(150, cmp, 900, "vn").tone).toBe("is-down")
+  })
+
+  it("says why there is no percentage when nothing fair can be read", () => {
+    const waits = "today is not over, so no comparison yet"
+    expect(salesPhrase(400, comparisonContext("weekday", scope, elapsed), 8000)).toEqual({ text: waits, tone: "is-flat" })
+    expect(salesPhrase(400, comparisonContext("prev", scope, { ...elapsed, current: null, prior: null }), 2000).text).toBe(waits)
+    expect(salesPhrase(90, comparisonContext("prev", scope, elapsed), 300, "gl").text).toBe(waits)
+  })
+
+  it("is the plain comparison on a finished range", () => {
+    const cmp = comparisonContext("prev", scope, null)
+    expect(salesPhrase(1100, cmp, 1000)).toEqual(comparisonPhrase(1100, cmp, 1000))
   })
 })

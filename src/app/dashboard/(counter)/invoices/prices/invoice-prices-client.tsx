@@ -2,7 +2,7 @@
 
 import { Chart, Note, Section, useCounterTransition, usePageChrome, useSurfaceHref } from "@/components/counter"
 import type { SectionSources } from "@/lib/counter/adapters/types"
-import type { PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/adapters/prices"
+import type { PriceAsks, PriceHeadline, PriceMovers, PriceSections } from "@/lib/counter/adapters/prices"
 import { Answer, BigNumber, BigNumbers, Freshness, Status } from "@/components/counter/ui"
 import { InvoicesHead } from "../invoices-ui"
 import { Photo } from "../../count/photo"
@@ -25,6 +25,15 @@ export function InvoicePricesClient({ sections }: { sections: SectionSources<Pri
       <InvoicesHead title="Price changes" sub="All stores · each price against what you usually pay" />
       <Section bare title="The figures" data={sections.headline} pending={pending}>
         {(h) => <Head head={h} />}
+      </Section>
+      <Section
+        title="Worth asking the vendor about"
+        meta={(a) => (a.rows.length === 0 ? "last 30 days" : `${a.total} over the usual price · last 30 days`)}
+        data={sections.asks}
+        pending={pending}
+        askAbout="which bills charged more than usual"
+      >
+        {(a) => <Asks asks={a} />}
       </Section>
       <Section
         title="What moved, by what it costs you"
@@ -69,6 +78,32 @@ function Head({ head }: { head: PriceHeadline }) {
       </BigNumbers>
       <Freshness />
     </div>
+  )
+}
+
+/** One bill charged more and the next went back: the move above cannot show it, so the bill is named here. */
+function Asks({ asks }: { asks: PriceAsks }) {
+  const surface = useSurfaceHref()
+  if (asks.rows.length === 0) return <Note bare>No bill charged well above the usual price and then went back down.</Note>
+  return (
+    <>
+      <OpenRows
+        label="Bills that charged more than usual, biggest money first"
+        cap={5}
+        rows={asks.rows.map((r) => ({
+          key: r.key,
+          href: surface(r.href),
+          lead: <Photo rawName={r.invoiceName} name={r.name} />,
+          title: r.name,
+          sub: r.where,
+          mid: <span className="stk-was">{r.price}</span>,
+          status: <Status plain tone="warn">{r.pct}</Status>,
+          amount: r.extra,
+          amountSub: "over usual",
+        }))}
+      />
+      <Note>Later bills were back at the usual price. It may be a mistake or a deal that lapsed, so ask the vendor.</Note>
+    </>
   )
 }
 

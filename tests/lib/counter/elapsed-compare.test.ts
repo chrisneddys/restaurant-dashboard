@@ -164,3 +164,29 @@ describe("elapsedWithoutReads", () => {
     expect(elapsedWithoutReads(one(TUE), now)).toBeNull()
   })
 })
+
+describe("a range longer than the hourly sales go back", () => {
+  const now = new Date("2026-11-18T14:20:00-08:00")
+  // 60 days to the 18th; the prior window starts Jul 21.
+  const range = { start: new Date(2026, 8, 20), end: WED }
+  const daysFrom = (from: Date) => {
+    const out: HourlyRow[] = []
+    for (let d = new Date(from); d <= WED; d.setDate(d.getDate() + 1)) {
+      const key = `2026-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      out.push(...hours("h", key, 11, 13))
+    }
+    return out
+  }
+  const build = (from: Date) =>
+    buildElapsedCompare({ range, state: "today", now, rows: daysFrom(from), newestHourly: { day: "2026-11-18", hour: 13 } })
+
+  it("waits rather than read a half-covered window as growth", () => {
+    expect(build(new Date(2026, 7, 20))).toMatchObject({ current: null, prior: null })
+  })
+
+  it("compares when both windows are covered", () => {
+    const e = build(new Date(2026, 6, 1))
+    expect(e.current).toBeGreaterThan(0)
+    expect(e.prior! / e.current!).toBeGreaterThan(0.9)
+  })
+})

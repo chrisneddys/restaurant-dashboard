@@ -73,6 +73,7 @@ export default async function OrdersPage({
   // Suspense boundary by `Section`, so `Orders by hour` no longer waits on the
   // list query. Started before the store list so the two are concurrent.
   const sections = getOrdersSectionPromises({
+    accountId: session.user.accountId,
     range: counterParams.range,
     comparisonId: counterParams.comparisonId,
     storeId: counterParams.storeId,

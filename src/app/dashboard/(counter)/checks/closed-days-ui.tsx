@@ -14,6 +14,15 @@ import { OutcomeLine, type Outcome } from "./checks-ui"
 
 type Days = TodayData["closedDays"]
 
+/** The apps and the website keep selling on a day marked closed only here. */
+function CloseTheAppsToo() {
+  return (
+    <p className="ck-meta">
+      Also close this day in Uber Eats, DoorDash, Grubhub and Otter. The dashboard cannot do that for you.
+    </p>
+  )
+}
+
 /** "Nobody is on the schedule for Fri Dec 25": a question, never done without the owner's tap. */
 export function ClosedDayOffers({ days }: { days: Days }) {
   if (days.offers.length === 0) return null
@@ -23,6 +32,7 @@ export function ClosedDayOffers({ days }: { days: Days }) {
       {days.offers.map((o) => (
         <Offer key={`${o.day}-${o.storeIds.join()}`} offer={o} />
       ))}
+      <CloseTheAppsToo />
     </div>
   )
 }
@@ -70,6 +80,7 @@ export function ClosedDaysAhead({ days }: { days: Days }) {
   return (
     <div className="ck-closed">
         <p className="ck-meta">Closing for a holiday? Set the day ahead and its checks won&apos;t count as missed.</p>
+        <CloseTheAppsToo />
         {set.map((s) => (
           <div key={s.day} className="ck-spread">
             <span>

@@ -12,6 +12,9 @@ export default function InvoicePricesLoading() {
       <Section bare title="The figures" data={loading()}>
         {() => null}
       </Section>
+      <Section title="Worth asking the vendor about" data={loading()}>
+        {() => null}
+      </Section>
       <Section title="What moved, by what it costs you" data={loading()}>
         {() => null}
       </Section>

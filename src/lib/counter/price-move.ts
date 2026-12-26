@@ -102,6 +102,8 @@ export interface PricedReading {
   shape: number
   /** Who billed it, as the bill prints it. */
   vendor?: string
+  /** The bill it is on, and its line there. */
+  bill?: { id: string; number: string; line: number }
 }
 
 interface PriceMoveFigures {
@@ -225,7 +227,8 @@ export interface PriceLine {
   unitSizeUom: string | null
   unitPrice: number
   extendedPrice: number
-  invoice: { invoiceDate: Date | null; vendorName?: string }
+  lineNumber?: number
+  invoice: { invoiceDate: Date | null; vendorName?: string; id?: string; invoiceNumber?: string }
 }
 
 /**
@@ -250,6 +253,9 @@ export function pricedReadingOf(
     key: line.sku ?? line.productName.toLowerCase(),
     shape: (line.packSize ?? 1) * (line.unitSize ?? 1),
     ...(line.invoice.vendorName === undefined ? {} : { vendor: line.invoice.vendorName }),
+    ...(line.invoice.id === undefined || line.lineNumber === undefined
+      ? {}
+      : { bill: { id: line.invoice.id, number: line.invoice.invoiceNumber ?? "", line: line.lineNumber } }),
   }
 }
 
@@ -287,7 +293,7 @@ function revivePriceMoves(stored: StoredPriceMoves): PriceMoveSet {
 }
 
 /** The saved answer's name in its key. Bump with any change to `StoredPriceMoves` or `PriceMove`. */
-export const PRICE_MOVES_LOAD = "price-moves:v5"
+export const PRICE_MOVES_LOAD = "price-moves:v6"
 
 const priceMovesThisRequest = cache(() => new Map<string, Promise<StoredPriceMoves>>())
 
@@ -389,7 +395,7 @@ export async function loadPriceMovesUncached(input: PriceMoveInput): Promise<Pri
         unitSizeUom: true,
         unitPrice: true,
         extendedPrice: true,
-        invoice: { select: { invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
+        invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true, vendorName: true, status: true, reviewReasons: true } },
       },
     }),
   ])

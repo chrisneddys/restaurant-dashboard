@@ -43,7 +43,7 @@ export function unfinishedKindOf(error: unknown): Exclude<UnfinishedKind, "STOPP
 }
 
 /** The stored assistant message for a turn that did not finish: what was shown, then why it stopped. */
-function unfinishedContent(shown: string, kind: UnfinishedKind): string {
+export function unfinishedContent(shown: string, kind: UnfinishedKind): string {
   const note = UNFINISHED_NOTES[kind]
   return shown ? `${shown}\n\n${note}` : note
 }

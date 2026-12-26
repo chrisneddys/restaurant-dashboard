@@ -1,3 +1,4 @@
+import { loadOrdersCut, type OrdersCut } from "@/lib/counter/adapters/elapsed-compare"
 import {
   AFTER_APP_FEES,
   AVERAGE_ORDER,
@@ -34,6 +35,7 @@ import { count, money, pct, plural } from "@/lib/counter/format"
 import {
   comparisonContext,
   comparisonPhrase,
+  TODAY_WAITS,
   type ComparisonContext,
 } from "@/lib/counter/comparison"
 import {
@@ -238,6 +240,9 @@ interface OrdersSectionsInput {
   search?: string
   /** `"none"` prints no change on the strip rather than a row of em-dashes it calls a comparison. */
   comparisonId?: ComparisonId
+  accountId: string
+  /** The clock, for "is the last day over?". Now, when absent. */
+  now?: Date
   limit?: number
   cursor?: string | null
 }
@@ -565,9 +570,10 @@ export function buildOrdersStrip(
   const thenTicket =
     then && then.totals.orders > 0 ? then.totals.netSales / then.totals.orders : null
 
-  const orders = comparisonPhrase(now.totals.orders, cmp, then?.totals.orders ?? null)
-  const net = comparisonPhrase(now.totals.netSales, cmp, then?.totals.netSales ?? null)
-  const avg = comparisonPhrase(ticket ?? 0, cmp, thenTicket)
+  const waits = cmp.partDay ? { text: cmp.partDay.waits, tone: "is-flat" as const } : null
+  const orders = waits ?? comparisonPhrase(now.totals.orders, cmp, then?.totals.orders ?? null)
+  const net = waits ?? comparisonPhrase(now.totals.netSales, cmp, then?.totals.netSales ?? null)
+  const avg = waits ?? comparisonPhrase(ticket ?? 0, cmp, thenTicket)
 
   /*
    * The fee cell reads the ONE commission rule, the same the P&L's commission
@@ -1419,6 +1425,8 @@ export function buildNeedsYou(
 export async function loadComparisonOrders(
   filters: Parameters<typeof getOrdersList>[0],
   windows: DateRange[],
+  /** Stop each window's last day at this time (`HH:MM:SS`), as the range's own last day stops. */
+  endTime?: string,
 ): Promise<OrderListResponse> {
   const parts = await Promise.all(
     windows.map((w) =>
@@ -1426,6 +1434,7 @@ export async function loadComparisonOrders(
         ...filters,
         startDate: isoDay(w.start),
         endDate: isoDay(w.end),
+        ...(endTime ? { endTime } : {}),
         cursor: null,
         // One row is enough: every figure the comparison feeds comes off
         // `totals` and `totalCount`, which cover the whole matched range.
@@ -1491,6 +1500,12 @@ export function getOrdersSectionPromises(
   // wide for a single day — as one window, while `comparisonContext` divided
   // its orders and its net sales by four. See `comparisonWindows`.
   const cmpWindows = comparisonId === "none" ? null : comparisonWindows(range, comparisonId)
+  // Whether the range's last day is over. While it is not, the windows stop at
+  // the same time of day: a morning against whole days reads as a collapse.
+  const cutP: Promise<OrdersCut> =
+    cmpWindows === null
+      ? Promise.resolve({ kind: "whole" })
+      : loadOrdersCut({ range, storeId, accountId: input.accountId, now: input.now ?? new Date() })
 
   const filters = {
     storeId,
@@ -1510,9 +1525,30 @@ export function getOrdersSectionPromises(
   // its figures because the PRIOR period would not load would be a worse
   // page than one whose deltas simply read "no comparison set".
   const cmpP = classify<OrderListResponse | null>(
-    () => (cmpWindows === null ? Promise.resolve(null) : loadComparisonOrders(filters, cmpWindows)),
+    async () => {
+      const cut = await cutP
+      if (cmpWindows === null || cut.kind === "unknown") return null
+      if (cut.kind === "whole") return loadComparisonOrders(filters, cmpWindows)
+      return loadComparisonOrders(filters, comparisonWindows(cut.window, comparisonId) ?? cmpWindows, cut.time)
+    },
     { retryAction: "retryComparison" },
   )
+  // `comparisonContext` types its scope as a `Statement`, which is not what
+  // this page compares. Its label, short form and DIVISOR are the decisions
+  // worth reusing — they are the ones two pages must not answer differently —
+  // so the context is built with a null scope and `on` is restated here.
+  const cmpContext = (cmpList: OrderListResponse | null, cut: OrdersCut): ComparisonContext => {
+    const cmp = comparisonContext(comparisonId, null)
+    return {
+      ...cmp,
+      ...(cut.kind === "until" ? { label: `the same time, ${cmp.label.replace(/^the /, "")}` } : {}),
+      on: comparisonId !== "none" && cmpList !== null,
+      partDay:
+        cut.kind === "unknown"
+          ? { waits: cut.today ? TODAY_WAITS : "orders are still loading, so no comparison yet", pair: null }
+          : null,
+    }
+  }
 
   const hourlyP = classify(
       () =>
@@ -1539,12 +1575,9 @@ export function getOrdersSectionPromises(
 
   return {
     plain: guardSection(
-      Promise.all([listP, cmpP]).then(([listSd, cmpSd]) => {
+      Promise.all([listP, cmpP, cutP]).then(([listSd, cmpSd, cut]) => {
         const cmpList = dataOf(cmpSd)
-        const cmp: ComparisonContext = {
-          ...comparisonContext(comparisonId, null),
-          on: comparisonId !== "none" && cmpList !== null,
-        }
+        const cmp = cmpContext(cmpList, cut)
         return mapReady(listSd, (res) =>
           buildOrdersPlainFrom(res, cmpList, cmp, buildOrdersList(res, { search, channels, range }).rows),
         )
@@ -1555,17 +1588,9 @@ export function getOrdersSectionPromises(
     // The strip is the one section that waits on TWO loads, and it always did:
     // its deltas are this range read against the prior one.
     strip: guardSection(
-      Promise.all([listP, cmpP]).then(([listSd, cmpSd]) => {
+      Promise.all([listP, cmpP, cutP]).then(([listSd, cmpSd, cut]) => {
         const cmpList = dataOf(cmpSd)
-        // `comparisonContext` types its scope as a `Statement`, which is not
-        // what this page compares. Its label, short form and DIVISOR are the
-        // decisions worth reusing — they are the ones two pages must not
-        // answer differently — so the context is built with a null scope and
-        // only `on` is restated here.
-        const cmp: ComparisonContext = {
-          ...comparisonContext(comparisonId, null),
-          on: comparisonId !== "none" && cmpList !== null,
-        }
+        const cmp = cmpContext(cmpList, cut)
         return mapReady(listSd, (res) => buildOrdersStrip(res, cmpList, cmp))
       }),
       "retryOrders",

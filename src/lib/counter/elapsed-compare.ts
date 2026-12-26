@@ -36,6 +36,9 @@ const DAY_COMPLETE_THROUGH_HOUR = 3
 /** How many days back a range's last day can still be unsynced; older days are taken as complete without a read. */
 const INCOMPLETE_LOOKBACK_DAYS = 3
 
+/** How many days a window may open with no hourly sales (a closure) before its hourly figures count as not reaching it. */
+const HOURLY_GAP_DAYS = 7
+
 /** An LA wall-clock reading: business day key and hour 0-23. */
 export interface LaClock {
   day: string
@@ -214,12 +217,13 @@ export function buildElapsedCompare(input: ElapsedInput): ElapsedCompare {
   const sum = (w: DateRange, cutHour: number) => {
     const from = isoDay(w.start)
     const last = isoDay(w.end)
-    const total = { all: 0, rows: 0, byStore: new Map<string, number>() }
+    const total = { all: 0, rows: 0, first: null as string | null, byStore: new Map<string, number>() }
     for (const r of rows) {
       if (r.day < from || r.day > last) continue
       if (r.day === last && r.hour >= cutHour) continue
       total.all += r.netSales
       total.rows += 1
+      if (total.first === null || r.day < total.first) total.first = r.day
       total.byStore.set(r.storeId, (total.byStore.get(r.storeId) ?? 0) + r.netSales)
     }
     return total
@@ -227,6 +231,10 @@ export function buildElapsedCompare(input: ElapsedInput): ElapsedCompare {
   const now_ = sum(cur, through)
   const then = sum(prior, through)
   if (now_.rows === 0 || then.rows === 0) return waits()
+  // Hourly sales only go back so far. A window that begins well before them
+  // would be summed in part, and read as growth against a whole one.
+  const reaches = (w: DateRange, first: string | null) => first !== null && first <= isoDay(addDays(w.start, HOURLY_GAP_DAYS))
+  if (!reaches(cur, now_.first) || !reaches(prior, then.first)) return waits()
 
   const perStore: ElapsedCompare["perStore"] = {}
   for (const id of new Set([...now_.byStore.keys(), ...then.byStore.keys()])) {

@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest"
+import { overchargesIn } from "@/lib/counter/overcharge"
+import type { PricedReading } from "@/lib/counter/price-move"
+
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`)
+let n = 0
+const bill = (iso: string, cost: number, extra: Partial<PricedReading> = {}): PricedReading => {
+  n += 1
+  return { at: day(iso), cost, qty: 10, key: "7441436", shape: 27, vendor: "Sysco", bill: { id: `b${n}`, number: `${n}`, line: 1 }, ...extra }
+}
+const steady = (...days: string[]) => days.map((d) => bill(d, 28))
+
+describe("overchargesIn", () => {
+  it("finds the one high bill between normal ones, with the dollars", () => {
+    const high = bill("2026-12-21", 47, { qty: 6 })
+    const [o, ...rest] = overchargesIn([...steady("2026-12-03", "2026-12-08", "2026-12-14", "2026-12-18"), high, ...steady("2026-12-23")])
+    expect(rest).toEqual([])
+    expect(o).toMatchObject({ usual: 28, back: true })
+    expect(o.reading.bill).toEqual(high.bill)
+    expect(o.extra).toBeCloseTo(19 * 6)
+  })
+
+  it("finds both when two stores are billed high on one day", () => {
+    const out = overchargesIn([
+      ...steady("2026-12-03", "2026-12-08", "2026-12-14", "2026-12-18"),
+      bill("2026-12-21", 47),
+      bill("2026-12-21", 47),
+      ...steady("2026-12-23", "2026-12-26"),
+    ])
+    expect(out).toHaveLength(2)
+  })
+
+  it("says nothing yet about whether it came back when it is the newest bill", () => {
+    expect(overchargesIn([...steady("2026-12-03", "2026-12-08", "2026-12-14", "2026-12-18"), bill("2026-12-21", 47)])[0].back).toBe(false)
+  })
+
+  it("leaves out a price that moved and stayed, up or down", () => {
+    const up = [...steady("2026-11-10", "2026-11-14", "2026-11-18", "2026-11-22", "2026-11-26", "2026-11-30", "2026-12-04"), bill("2026-12-10", 40), bill("2026-12-14", 40), bill("2026-12-18", 40)]
+    expect(overchargesIn(up)).toEqual([])
+    const down = [bill("2026-11-20", 47), bill("2026-11-24", 47), ...steady("2026-11-28", "2026-12-02", "2026-12-06", "2026-12-10", "2026-12-14", "2026-12-18")]
+    expect(overchargesIn(down)).toEqual([])
+  })
+
+  it("leaves out produce, whose price is never the same twice", () => {
+    expect(overchargesIn([80, 112, 92, 86, 114, 70, 99, 85].map((c, i) => bill(`2026-12-${10 + i}`, c)))).toEqual([])
+  })
+
+  it("leaves out a misread case, small change, too few bills, and another vendor, code or case size", () => {
+    const four = steady("2026-12-03", "2026-12-08", "2026-12-14", "2026-12-23")
+    expect(overchargesIn([...four, bill("2026-12-18", 28 * 6)])).toEqual([])
+    expect(overchargesIn([...four, bill("2026-12-18", 40, { qty: 0.3 })])).toEqual([])
+    expect(overchargesIn([...four.slice(1), bill("2026-12-18", 47)])).toEqual([])
+    for (const other of [{ vendor: "Vitco" }, { key: "9" }, { shape: 30 }]) {
+      expect(overchargesIn([...four, bill("2026-12-18", 47, other)])).toEqual([])
+    }
+  })
+})
