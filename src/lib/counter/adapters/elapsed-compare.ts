@@ -140,6 +140,9 @@ export async function loadPartDay(input: {
   return loadOnce(range.start.getTime(), range.end.getTime(), storeId, accountId, now.getTime())
 }
 
+/** Runs looked through for one that was not a backfill. */
+const RECENT_RUNS = 20
+
 /** How far the stored ORDERS reach into the range's last day. */
 export type OrdersCut =
   /** The last day is whole: compare in full. */
@@ -166,15 +169,18 @@ export async function loadOrdersCut(input: {
   const last = isoDay(window.end)
   const today = last === isoDay(currentElapsedWindow({ start: now, end: now }, now).end)
   const run = await prisma.jobRun
-    .findFirst({
+    .findMany({
       where: {
         jobName: "otter.orders.sync",
         status: "SUCCESS",
         OR: [{ storeId: null }, { store: storeId ? { accountId, id: storeId } : { accountId } }],
       },
       orderBy: { startedAt: "desc" },
-      select: { startedAt: true },
+      take: RECENT_RUNS,
+      select: { startedAt: true, metadata: true },
     })
+    // A backfill of older days runs under the same name and says nothing about today.
+    .then((runs) => runs.find((r) => (r.metadata as { backfill?: unknown } | null)?.backfill !== true) ?? null)
     .catch(() => null)
   // With no run on file a past day is taken as whole, as before; today never is.
   if (!run) return today ? { kind: "unknown", today } : { kind: "whole" }

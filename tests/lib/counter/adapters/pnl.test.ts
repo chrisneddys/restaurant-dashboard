@@ -31,6 +31,7 @@ vi.mock("@/lib/counter/adapters/elapsed-compare", () => ({ loadPartDay: vi.fn(as
 
 import { getStores } from "@/app/actions/store/crud-actions"
 import { getAllStoresPnL } from "@/app/actions/store/pnl-actions"
+import { loadPartDay } from "@/lib/counter/adapters/elapsed-compare"
 import { loadChannelMix } from "@/lib/counter/channel-mix"
 import { loadStripTargets } from "@/lib/counter/targets"
 import { PRIME_CEILING_PCT } from "@/lib/counter/prime-cost"
@@ -659,6 +660,24 @@ describe("the statement table", () => {
     const s = await load({ comparisonId: "prev" })
     expect(lineOf(s, "gross")?.comparison).toBe("$152,400")
     expect(lineOf(s, "food")?.comparison).toBe("31.4%")
+  })
+
+  it("sets an unfinished last day against the same hours before it, never against a whole one", async () => {
+    const part = { state: "today", label: "the same time last Sunday", current: 90_000, prior: 100_000, perStore: {} }
+    vi.mocked(loadPartDay).mockResolvedValueOnce(part as never)
+    const s = await load({ comparisonId: "prev" })
+    expect(lineOf(s, "gross")).toMatchObject({
+      amount: "$152,400",
+      sub: "6,000 orders · compared at the same time last Sunday",
+      comparison: "$100,000",
+      change: "▼ 10.0%",
+      worth: "−$10,000",
+    })
+
+    vi.mocked(loadPartDay).mockResolvedValueOnce({ ...part, current: null, prior: null } as never)
+    const waiting = await load({ comparisonId: "prev" })
+    expect(lineOf(waiting, "gross")).toMatchObject({ comparison: "—", change: "—", worth: "—", loud: false })
+    expect(lineOf(waiting, "gross")?.sub).toContain("no comparison yet")
   })
 
   it("draws a cost line with the minus the drawing owns, not `money`'s brackets", async () => {

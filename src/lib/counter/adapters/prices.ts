@@ -102,7 +102,7 @@ interface Mover {
   history: Delivery[]
 }
 
-/** One bill line that charged well above the bills around it, and the next bill did not. */
+/** One bill line that charged well above the bills around it, when later bills did not. */
 interface HighBill {
   name: string
   unit: string

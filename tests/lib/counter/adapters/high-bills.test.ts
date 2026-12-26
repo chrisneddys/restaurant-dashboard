@@ -48,7 +48,7 @@ it("says it on the bill: the usual price in the bill's own unit, and the dollars
   if (reasons.status !== "ready") throw new Error(reasons.status)
   const check = reasons.data.checks.find((c) => c.key.startsWith("high:"))!
   expect(check.tone).toBe("warn")
-  expect(check.body).toBe("$40.00 a case, usually $20.00 from Sysco. That is $120 more on this bill. The next bill was back to normal, so it is worth asking them why.")
+  expect(check.body).toBe("$40.00 a case, usually $20.00 from Sysco. That is $120 more on this bill. Later bills were back to normal, so it is worth asking them why.")
   const lines = await s.lines
   if (lines.status !== "ready") throw new Error(lines.status)
   expect(lines.data.rows[0].cells.priceNote).toBe("Higher than your other bills: usually $20.00 a case")

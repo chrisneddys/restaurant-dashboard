@@ -847,7 +847,7 @@ function checksOf(d: Loaded, high: HighLines): InvoiceCheck[] {
       body:
         `${usualPriceWords(l.unitPrice, usualOnBill(l, o), unitWord(l.unit))} from ${d.vendor}. ` +
         `That is ${money(o.extra)} more on this bill. ` +
-        (o.back ? "The next bill was back to normal, so it is worth asking them why." : "Worth asking them why."),
+        (o.back ? "Later bills were back to normal, so it is worth asking them why." : "Worth asking them why."),
     })
   }
 

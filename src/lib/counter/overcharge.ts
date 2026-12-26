@@ -44,7 +44,7 @@ export interface Overcharge {
   usual: number
   /** Dollars above usual on this line. */
   extra: number
-  /** A later bill was back at the usual price; false while there is no later bill. */
+  /** Later bills were back at the usual price; false while there is no later bill. */
   back: boolean
 }
 

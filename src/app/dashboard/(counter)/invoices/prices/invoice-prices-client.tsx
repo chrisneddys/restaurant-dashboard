@@ -102,7 +102,7 @@ function Asks({ asks }: { asks: PriceAsks }) {
           amountSub: "over usual",
         }))}
       />
-      <Note>The next bill was back at the usual price. It may be a mistake or a deal that lapsed, so ask the vendor.</Note>
+      <Note>Later bills were back at the usual price. It may be a mistake or a deal that lapsed, so ask the vendor.</Note>
     </>
   )
 }

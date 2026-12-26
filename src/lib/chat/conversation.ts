@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client"
 import { answerAsText } from "./return"
+import { carryCheck, filedFrom, uncheckedFromCalls } from "./stored-answer"
 
 /**
  * Conversation persistence layer for the chat. Every read and write is
@@ -150,7 +151,9 @@ export async function createConversation(
  *
  * The filed return IS copied. It is not a lookup but half of the answer: the
  * verdict and the big figures live only there (the text is the paragraph
- * under them), for the reader and for `getRecentHistory` alike.
+ * under them), for the reader and for `getRecentHistory` alike. It carries
+ * what the original's own number check found, since the copy has no lookups
+ * to be checked against.
  */
 export async function forkConversation(
   prisma: PrismaClient,
@@ -177,6 +180,7 @@ export async function forkConversation(
   // millisecond, scrambling the branch's history.
   for (const m of source.messages.slice(0, cut + 1)) {
     const filed = m.toolCalls.filter((t) => t.toolName === "fileReturn")
+    const unchecked = filed.length > 0 ? uncheckedFromCalls(m.toolCalls, filedFrom(m.toolCalls), m.content) : []
     await prisma.message.create({
       data: {
         conversationId: branch.id,
@@ -188,7 +192,7 @@ export async function forkConversation(
                 create: filed.map((t) => ({
                   toolName: t.toolName,
                   args: t.args as Prisma.InputJsonValue,
-                  result: t.result as Prisma.InputJsonValue,
+                  result: carryCheck(t.result ?? t.args, unchecked) as Prisma.InputJsonValue,
                   durationMs: t.durationMs,
                 })),
               },

@@ -15,7 +15,7 @@ import {
 } from "@/lib/counter/statement"
 import {
   comparisonContext,
-  comparisonPhrase,
+  salesPhrase,
   type ComparisonContext,
 } from "@/lib/counter/comparison"
 import { PRIME_CEILING_PCT } from "@/lib/counter/prime-cost"
@@ -592,7 +592,7 @@ function buildStrip(
     })
   }
 
-  const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
+  const sales = salesPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   cells.push({
     label: SALES,
     value: money(p.grossSales),
@@ -972,7 +972,11 @@ function buildStatement(
 
   // A cost counted as nothing makes the last line an upper bound, and it says so.
   const causes = upperBoundCauses(p)
-  const thenGross = perPeriod(c?.grossSales, cmp)
+  // While the last day is unfinished a whole period is no fair base: sales are
+  // read hour for hour, as Overview reads them, or not compared at all.
+  const pair = cmp.on ? (cmp.partDay?.pair ?? null) : null
+  const nowGross = pair ? pair.current : p.grossSales
+  const thenGross = pair ? pair.prior : cmp.partDay ? null : perPeriod(c?.grossSales, cmp)
   // Derived here rather than lifted out of `comparisonPhrase`'s sentence: this
   // is a table cell, and a cell reading "no the prior period to compare" is
   // the sentence's words in the wrong place.
@@ -981,7 +985,7 @@ function buildStatement(
   // a fall. `comparisonPhrase` carries the same guard for the sentence version
   // of this figure; the cell version has to agree with it.
   const grossMove =
-    thenGross === null || thenGross <= 0 ? null : (p.grossSales - thenGross) / thenGross
+    thenGross === null || thenGross <= 0 ? null : (nowGross - thenGross) / thenGross
   /** A sales line ABOVE net sales: dollars, and its share of net sales. */
   const salesLine = (key: string, name: string, value: number, negative: boolean, sub?: string): StatementLine => ({
     key,
@@ -1003,7 +1007,10 @@ function buildStatement(
     {
       key: "gross",
       name: SALES,
-      sub: orders === null ? undefined : plural(orders, "order"),
+      sub:
+        [orders === null ? null : plural(orders, "order"), pair ? `compared at ${pair.label}` : cmp.on ? (cmp.partDay?.waits ?? null) : null]
+          .filter((x) => x !== null)
+          .join(" · ") || undefined,
       strong: true,
       amount: money(p.grossSales),
       // The denominator of every other row, so it is 100% by definition.
@@ -1012,11 +1019,11 @@ function buildStatement(
       // itself to move, and the prototype compares it the same way (line 5196).
       comparison: thenGross === null || !cmp.on ? DASH : money(thenGross),
       change: grossMove === null ? DASH : delta(grossMove),
-      loud: thenGross !== null && cmp.on && p.grossSales < thenGross,
+      loud: thenGross !== null && cmp.on && nowGross < thenGross,
       worth:
         thenGross === null || !cmp.on
           ? DASH
-          : `${p.grossSales >= thenGross ? "+" : "−"}${money(Math.abs(p.grossSales - thenGross))}`,
+          : `${nowGross >= thenGross ? "+" : "−"}${money(Math.abs(nowGross - thenGross))}`,
     },
     line("commissions", APP_FEES, p.commissions, sharePct(p.commissions, p), sharePct(c?.commissions, c), {
       negative: true,
@@ -1343,11 +1350,12 @@ export function getPnlSectionPromises(input: PnlSectionsInput): StreamedSections
     })
   }))
 
-  const cmpCtxP = lazy(() => cmpP.then((cmpSd) => {
+  const cmpCtxP = lazy(() => Promise.all([cmpP, elapsedP]).then(([cmpSd, elapsed]) => {
     const cmpStatement = dataOf(cmpSd)
     return comparisonContext(
       comparisonId,
       cmpStatement && !cmpStatement.storeNotFound ? cmpStatement : null,
+      elapsed,
     )
   }))
 
