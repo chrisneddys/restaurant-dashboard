@@ -14,7 +14,7 @@ const layers = (unit: string, ...rows: Array<[string, number, string, boolean?]>
 }
 const cheese = (perSleeve: number, sleeves = 6) => layers("each", ["Cases", sleeves, "Sleeves"], ["Sleeves", perSleeve, "each"])
 
-describe("an edit in Sizes & list reaches the copies", () => {
+describe("an edit in Items & sizes reaches the copies", () => {
   it("moves the stored case and a vendor link taught by the head", () => {
     const before = layers("leaf", ["Cases", 12, "Heads"], ["Heads", 19, "leaf"])
     const after = layers("leaf", ["Cases", 12, "Heads"], ["Heads", 20, "leaf"])

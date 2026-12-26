@@ -7,7 +7,7 @@ import { recomputeCanonicalCost } from "@/lib/ingredient-cost"
 import { prisma } from "@/lib/prisma"
 
 /**
- * Saves a Sizes & list edit (`listWrites`) and the older columns that keep a
+ * Saves a Items & sizes edit (`listWrites`) and the older columns that keep a
  * copy of it, all or nothing, then works the item's price out again from its
  * newest bill unless the owner typed the price. Saved past costs are not
  * touched. True when the price moved.

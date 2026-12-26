@@ -4,7 +4,7 @@ import { onTheWay, oneLineEach, sentViews, type SentBill, type SentOrder } from 
 
 const cs = { one: "case", noun: "cases" }
 const order = (over: Partial<SentOrder> = {}): SentOrder => ({
-  id: "o1", storeId: "s1", vendor: "Sysco", day: "2026-12-07", leadDays: 2,
+  id: "o1", storeId: "s1", vendor: "Sysco", day: "2026-12-07", leadDays: 2, leadSet: true,
   lines: [{ id: "cups", name: "20 oz cups", qty: 2, buy: cs, per: 720 }, { id: "fries", name: "Fries", qty: 3, buy: cs, per: 27 }],
   at: Date.parse(`${over.day ?? "2026-12-07"}T18:00:00Z`),
   ...over,

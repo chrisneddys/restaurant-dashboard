@@ -83,6 +83,12 @@ export type DraftRow = {
   /** "Order today" / "Order by Fri 14" / "Covered". */
   when: string
   urgent: boolean
+  /** Whole days until it has to be ordered: 0 today, 1 tomorrow. */
+  sendIn: number
+  /** The day `daysLeft` is measured from, YYYY-MM-DD: today, or tomorrow once today's sales are in. */
+  startDay: string
+  /** Days of use the order holds past `leadDays` and the days it should last, to be safe. */
+  spare: number
   /** "3 cases" or "40 oz" when the case size is unknown. */
   order: string
   /** "3 × 30 lb" — what a case is, when known. */
@@ -213,7 +219,7 @@ function q(n: number): string {
 }
 
 /**
- * The box an order rounds to: the one on Sizes & list, which the owner sets.
+ * The box an order rounds to: the one on Items & sizes, which the owner sets.
  * With no sized box there, the case size stored on the ingredient.
  */
 function orderBox(ing: Pick<DraftIngredient, "caseUnit" | "recipeUnitsPerCase">, pack: ReturnType<PackOf>): DisplayUnit | null {
@@ -231,12 +237,12 @@ function countedLabel(at: Date, asOf: Date): string {
   return `Inventory done ${countedAgo(at, asOf)}`
 }
 
-function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean } {
-  if (line.short <= 0) return { when: "Covered", urgent: false }
-  if (line.status === "urgent" || line.status === "reorder_now" || !line.orderBy) return { when: "Order today", urgent: true }
+function whenLabel(line: DraftLine, asOf: Date): { when: string; urgent: boolean; sendIn: number } {
+  if (line.short <= 0) return { when: "Covered", urgent: false, sendIn: 0 }
+  if (line.status === "urgent" || line.status === "reorder_now" || !line.orderBy) return { when: "Order today", urgent: true, sendIn: 0 }
   const days = Math.round((line.orderBy.getTime() - asOf.getTime()) / DAY_MS)
-  if (days <= 0) return { when: "Order today", urgent: true }
-  return { when: `Order by ${weekdayDay(line.orderBy)}`, urgent: false }
+  if (days <= 0) return { when: "Order today", urgent: true, sendIn: 0 }
+  return { when: `Order by ${weekdayDay(line.orderBy)}`, urgent: false, sendIn: days }
 }
 
 type DraftIngredient = {
@@ -548,7 +554,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       rateFrom === "forecast" ? "store's 14-day sales forecast × recipes"
       : rateFrom === "recent" ? "recent sales × recipes"
       : `last ${Math.round(rateFrom.flowDays)} days' sales × recipes, add-ons and trim in`
-    const rowOf = (line: ReturnType<typeof draftLine>, onHand: number, extra: Pick<DraftRow, "when" | "urgent" | "daysLeft" | "how"> & { out?: true }): DraftRow => {
+    const rowOf = (line: ReturnType<typeof draftLine>, onHand: number, extra: Pick<DraftRow, "when" | "urgent" | "sendIn" | "daysLeft" | "how"> & { out?: true }): DraftRow => {
       // With no case size the order is in the shown unit, and nobody sells part of a bottle.
       const orderQty = line.cases != null ? line.orderQty / shown.per : Math.ceil(line.orderQty / shown.per - 1e-9)
       return {
@@ -567,6 +573,8 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
         stale,
         rawName: ing.name,
         hasPhoto: ing.photoBlobPathname != null,
+        startDay: from.toISOString().slice(0, 10),
+        spare: line.safetyDays,
         cases: line.cases,
         buy: box ? { one: box.one, noun: box.noun } : { one: shown.one, noun: shown.noun },
         per: perCase ?? shown.per,
@@ -590,6 +598,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
           row: rowOf(empty, oh.onHand, {
             when: "Order today",
             urgent: true,
+            sendIn: 0,
             daysLeft: 0,
             how: `Works out below zero (${amt(oh.onHand)}), so worked out from an empty shelf: use ${amt(empty.need)} over ${q(empty.windowDays)} days`,
             out: true,
@@ -608,7 +617,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       recipeUnitsPerCase: perCase,
       asOf,
     })
-    const { when, urgent } = whenLabel(line, asOf)
+    const { when, urgent, sendIn } = whenLabel(line, asOf)
     const daysLeft = daysUntilOut(oh.onHand, series, tailRate)
     const ordering = line.orderQty > 0
     stock.push({
@@ -652,7 +661,7 @@ function draftFor(inputs: DraftInputs, coverDays: number): StoreDraft {
       }
       groups.set(key, g)
     }
-    const row = rowOf(line, oh.onHand, { when, urgent, daysLeft, how })
+    const row = rowOf(line, oh.onHand, { when, urgent, sendIn, daysLeft, how })
     g.rows.push(row)
     const dollars = row.dollars
     if (dollars != null) g.dollars += dollars

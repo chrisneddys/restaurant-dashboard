@@ -36,3 +36,17 @@ export function placeOf(item: { area: string; name: string }): Place {
   if (item.area !== "drinks" && DRINK.test(item.name) && !NOT_DRINK.test(item.name)) return "drinks"
   return BY_AREA[item.area] ?? "dry"
 }
+
+/** The area that is stored for an item kept in a place. */
+const AREA_OF = { freezer: "frozen", fridge: "fridge", dry: "dry", drinks: "drinks" } as const
+export type StoredPlace = keyof typeof AREA_OF
+
+export const areaOf = (place: StoredPlace): string => AREA_OF[place]
+
+/**
+ * The places an item can be moved to: those that read back as themselves once
+ * saved. A soda reads as a drink wherever it is put, so Drinks is all it gets.
+ */
+export function placesFor(name: string): StoredPlace[] {
+  return (Object.keys(AREA_OF) as StoredPlace[]).filter((p) => placeOf({ area: AREA_OF[p], name }) === p)
+}

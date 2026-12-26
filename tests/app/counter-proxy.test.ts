@@ -30,28 +30,34 @@ describe("Counter legacy redirects", () => {
     expect(url.pathname).toBe("/dashboard/count")
     expect(url.searchParams.get("store")).toBe("vannuys")
   })
-  it("sends Inventory's retired screens to the store's own screen, or the home with no store", () => {
-    // Layout C (2026-12-17): one screen per store. Only the store is carried, as a path.
+  it("sends Inventory's retired screens to This week, only the store kept", () => {
     for (const old of ["bought", "missing", "waste", "week", "report", "shelf", "items"]) {
       const there = redirect(`/dashboard/count/${old}?store=vannuys&week=c9&item=i_beef&log=1`)
-      expect(there.pathname).toBe("/dashboard/count/store/vannuys")
-      expect(Object.fromEntries(there.searchParams)).toEqual({})
+      expect(there.pathname).toBe("/dashboard/count")
+      expect(Object.fromEntries(there.searchParams)).toEqual({ store: "vannuys" })
       expect(redirect(`/dashboard/count/${old}`).pathname).toBe("/dashboard/count")
       expect(redirect(`/dashboard/count/${old}`).search).toBe("")
       // A phone on a phone address, and a phone on the old desk address: one hop to the phone's page.
-      expect(onPhone(`/m/count/${old}?store=x`).pathname).toBe("/m/count/store/x")
-      expect(onPhone(`/dashboard/count/${old}?store=x`).pathname).toBe("/m/count/store/x")
-      expect(onPhone(`/dashboard/count/${old}`).pathname).toBe("/m/count")
+      for (const at of ["/m/count", "/dashboard/count"]) {
+        expect(onPhone(`${at}/${old}?store=x`).pathname).toBe("/m/count")
+        expect(onPhone(`${at}/${old}?store=x`).search).toBe("?store=x")
+      }
     }
-    // To order is the store screen's `order` tab.
-    const order = redirect("/dashboard/count/orders?store=vannuys")
-    expect(order.pathname).toBe("/dashboard/count/store/vannuys")
-    expect(Object.fromEntries(order.searchParams)).toEqual({ tab: "order" })
-    expect(onPhone("/dashboard/count/orders?store=a b").pathname).toBe("/m/count/store/a%20b")
-    expect(onPhone("/dashboard/count/orders?store=a b").searchParams.get("tab")).toBe("order")
+    expect(redirect("/dashboard/count/orders?store=vannuys").pathname).toBe("/dashboard/count/order")
+    expect(onPhone("/dashboard/count/orders?store=a b").pathname).toBe("/m/count/order")
+    expect(onPhone("/dashboard/count/orders?store=a b").searchParams.get("store")).toBe("a b")
   })
-  it("leaves Inventory's home and a store's screen alone on the desk and maps each to the phone", () => {
-    for (const path of ["", "/store/s_hw", "/walk", "/setup", "/item/i_beef"]) {
+  it("sends a store's own screen, in the weekly emails already sent, to the page each tab became", () => {
+    const to = (u: URL) => u.pathname + u.search
+    expect(to(redirect("/dashboard/count/store/s_hw"))).toBe("/dashboard/count?store=s_hw")
+    expect(to(redirect("/dashboard/count/store/s_hw?week=c_hw_1"))).toBe("/dashboard/count?store=s_hw&inv=c_hw_1")
+    expect(to(redirect("/dashboard/count/store/s_hw?tab=order"))).toBe("/dashboard/count/order?store=s_hw")
+    expect(to(redirect("/dashboard/count/store/s_hw?tab=past&week=c1"))).toBe("/dashboard/count/history?store=s_hw")
+    expect(to(onPhone("/dashboard/count/store/s_hw?week=c_hw_1"))).toBe("/m/count?store=s_hw&inv=c_hw_1")
+    expect(to(onPhone("/m/count/store/s_hw"))).toBe("/m/count?store=s_hw")
+  })
+  it("leaves Inventory's pages alone on the desk and maps each to the phone", () => {
+    for (const path of ["", "/order", "/history", "/walk", "/setup", "/item/i_beef"]) {
       expect(redirect(`/dashboard/count${path}`)).toBeNull()
       expect(onPhone(`/dashboard/count${path}`).pathname).toBe(`/m/count${path}`)
     }
@@ -62,8 +68,11 @@ describe("Counter legacy redirects", () => {
     expect(onPhone("/m/operations/inventory").pathname).toBe("/m/count")
     expect(onPhone("/dashboard/operations/inventory").pathname).toBe("/m/count")
   })
-  it("leaves the past-counts pages where they are", () => {
-    expect(redirect("/dashboard/operations/inventory/counts")).toBeNull()
+  it("sends the past-inventories list to History with its store, and leaves one inventory where it is", () => {
+    expect(redirect("/dashboard/operations/inventory/counts").pathname).toBe("/dashboard/count/history")
+    expect(redirect("/dashboard/operations/inventory/counts?store=s1").search).toBe("?store=s1")
+    expect(onPhone("/m/operations/inventory/counts").pathname).toBe("/m/count/history")
+    expect(redirect("/dashboard/operations/inventory/counts/sc_1")).toBeNull()
   })
   it("also preserves filters on destinations without their own query", () => {
     expect(redirect("/dashboard/chat?range=d30").searchParams.get("range")).toBe("d30")

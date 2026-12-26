@@ -4,8 +4,8 @@
  * Inventory used to open on the inventory itself, and the store picker opened
  * it on the next item with `?walk=1`: that lives at `…/count/walk`, and both
  * pages send such a saved link on, store kept. Then it opened on the Summary
- * tab, with `?week=` and `?view=`; that screen is gone (layout C,
- * 2026-12-17), so those links show the home, a card per store.
+ * tab, with `?week=` and `?view=`; that screen is gone, so those links show
+ * This week.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ redirect: h.redirect }))
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => ({ user: { role: "OWNER", accountId: "acct_ours" } })) }))
 vi.mock("@/lib/auth", () => ({ authOptions: {}, hasOwnerAccess: () => true }))
-vi.mock("@/lib/counter/adapters/inventory-plain", () => ({ getInventoryPlainHomeSectionPromises: h.home }))
+vi.mock("@/lib/counter/adapters/this-week", () => ({ getThisWeekSectionPromises: h.home }))
 vi.mock("@/app/dashboard/(counter)/count/home-client", () => ({ HomeClient: () => null }))
 
 import DeskPage from "@/app/dashboard/(counter)/count/(home)/page"
@@ -46,16 +46,16 @@ describe.each([
     await expect(Page({ searchParams: Promise.resolve({ store: "a b&c", walk: "1" }) })).rejects.toThrow(`REDIRECT ${base}/walk?store=a+b%26c&walk=1`)
   })
 
-  it("shows the home for a link to the old Summary tab: that screen is gone", async () => {
-    await Page({ searchParams: Promise.resolve({ store: "store_a", week: "2026-11-23" } as { store: string }) })
-    await Page({ searchParams: Promise.resolve({ view: "stores" } as Record<string, string>) })
+  it("shows This week for a link to the old Summary tab: that screen is gone", async () => {
+    await Page({ searchParams: Promise.resolve({ store: "store_a", week: "2026-11-23" }) })
+    await Page({ searchParams: Promise.resolve({ view: "stores" }) })
     expect(h.redirect).not.toHaveBeenCalled()
   })
 
-  it("is the home, every store's card, for every other link, loaded for the account and nothing narrower", async () => {
-    await Page({ searchParams: Promise.resolve({ store: "store_a" }) })
+  it("is This week for every other link, loaded for the account, with what the link picks", async () => {
+    await Page({ searchParams: Promise.resolve({ store: "store_a", inv: "c1", week: ["a", "b"] }) })
     expect(h.redirect).not.toHaveBeenCalled()
-    // A picked store does not narrow the home: every card is one load; the account is the boundary.
-    expect(h.home).toHaveBeenCalledWith({ accountId: "acct_ours" })
+    // The account is the boundary; the store and the inventory only pick what is open. A repeated one is ignored.
+    expect(h.home).toHaveBeenCalledWith({ accountId: "acct_ours", week: null, store: "store_a", inv: "c1" })
   })
 })

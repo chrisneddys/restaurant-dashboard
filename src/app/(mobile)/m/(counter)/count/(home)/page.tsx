@@ -1,35 +1,34 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { authOptions, hasOwnerAccess } from "@/lib/auth"
-import { getInventoryPlainHomeSectionPromises } from "@/lib/counter/adapters/inventory-plain"
+import { getThisWeekSectionPromises } from "@/lib/counter/adapters/this-week"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
 
 export const dynamic = "force-dynamic"
 
 /**
- * Inventory on a phone — home (owner-picked layout C, 2026-12-17): a card per store,
- * each opening that store's own screen. Owners only. The inventory itself is
+ * Inventory, This week on a phone: the desk client, one thing at a time: what is missing for one week, a row per store
+ * and the picked store's card. Owners only. Taking inventory is
  * `/m/count/walk`.
  *
- * Old links land here:
- *  - `?walk=1`, sent on to the walk, from when the inventory lived at this address;
- *  - `?week=` and `?view=` (the old Summary tab) and `?store=` (the store
- *    bar's pick, carried from other sections) just show the home: every
- *    store's card is on it.
+ * `?week=` (the Monday it starts) and `?store=` pick what is open, `?inv=` (an
+ * inventory's id, from old links) names both, `?item=` and `?tab=` what the
+ * card shows. `?walk=1` is sent on to the walk, from when it lived here.
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string; walk?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
   if (!hasOwnerAccess(session.user.role)) redirect("/m/forbidden")
   const sp = await searchParams
-  const store: Record<string, string> = sp.store ? { store: sp.store } : {}
-  if (sp.walk === "1") redirect(`/m/count/walk?${new URLSearchParams({ ...store, walk: "1" })}`)
+  const one = (k: string) => (typeof sp[k] === "string" && sp[k] ? sp[k] : null)
+  const store = one("store")
+  if (sp.walk === "1") redirect(`/m/count/walk?${new URLSearchParams({ ...(store ? { store } : {}), walk: "1" })}`)
 
-  const sections = getInventoryPlainHomeSectionPromises({ accountId: session.user.accountId })
+  const sections = getThisWeekSectionPromises({ accountId: session.user.accountId, week: one("week"), store, inv: one("inv") })
 
   return (
     <>
-      <HomeClient sections={sections} />
+      <HomeClient phone sections={sections} />
       <span hidden data-perf-ready="/m/count" />
     </>
   )

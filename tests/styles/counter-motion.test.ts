@@ -38,7 +38,7 @@ describe("app-wide motion layer", () => {
   })
 
   it("animates only transform and opacity: no keyframe or transition moves height, size or spacing", () => {
-    for (const file of ["src/styles/counter-motion.css", "src/styles/counter-ui.css", "src/styles/counter-inventory-home.css", "src/styles/counter-inventory-plain.css", "src/styles/counter-checklists.css"]) {
+    for (const file of ["src/styles/counter-motion.css", "src/styles/counter-ui.css", "src/styles/counter-inventory-home.css", "src/styles/counter-checklists.css"]) {
       const css = read(file).replace(/\/\*[\s\S]*?\*\//g, "")
       for (const k of css.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^}]*\})*)\}/g)) {
         expect(k[1], `${file}: ${k[0].slice(0, 40)}`).not.toMatch(/(?:^|[{;])\s*(?:max-|min-)?(?:height|width|block-size|inline-size|padding[\w-]*|margin[\w-]*|border-width)\s*:/)
@@ -62,7 +62,7 @@ describe("hover only where there is a pointer that hovers", () => {
   it("every :hover rule in the Counter sheets sits inside @media (hover:hover)", () => {
     const sheets = readdirSync(join(process.cwd(), "src/styles")).filter((f) => f.startsWith("counter") && f.endsWith(".css"))
     for (const f of sheets) {
-      let css = read(`src/styles/${f}`).replace(/\/\*[\s\S]*?\*\//g, "")
+      let css = read(`src/styles/${f}`).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media\s*\(hover:\s*hover\)\s*\{/g, "@media (hover:hover){")
       // Cut out each @media (hover:hover){...} block, matching braces.
       for (let at = css.indexOf("@media (hover:hover){"); at !== -1; at = css.indexOf("@media (hover:hover){")) {
         let depth = 0

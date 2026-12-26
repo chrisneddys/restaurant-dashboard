@@ -91,7 +91,7 @@ export type CrewCountView = {
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100)
 
-/** A box is named for many of it, "Cases", and the screens say "1 case" themselves; Sizes & list takes "Case" as well. */
+/** A box is named for many of it, "Cases", and the screens say "1 case" themselves; Items & sizes takes "Case" as well. */
 const many = (label: string) =>
   label.trim().replace(/^(case|bag|pack|box|tray|sleeve|jar|chub|head|bottle|jug|can|tub|roll|stick|bucket|carton|bundle)$/i, (w) => (/x$/i.test(w) ? `${w}es` : `${w}s`))
 

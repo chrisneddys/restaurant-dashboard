@@ -195,15 +195,7 @@ a.stk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .ih-sheet__top .ih-lg { font-size: 24px }
 .ih-note, .ih-draw { background: none; padding-inline: 0 }
 .ih-flow-bar__track { border-radius: 999px }
-.ih-vhead { padding: 0 0 10px; border-color: var(--line); background: none }
-.ih-orow { padding-inline: 0 }
-.ih-step button { border-radius: 50%; border-color: var(--line) }
-.ip-past { overflow: visible; border: 0; border-radius: 0; background: none }
-.ip-past__row { padding: 16px 0; border-bottom: 1px solid var(--line) }
-.ip-past__row + .ip-past__row { border-top: 0 }
 .ih .cu-btn--quiet { padding-inline: 0 }
-.ih-orders { column-gap: 40px }
-.ih-orders .ih-card { border-top: 0 }
 .ih-sbar { border-radius: 999px; background: var(--sunk) }
 .ih-sbar a { border-radius: 999px }
 .ih-sbar a[aria-current="true"] { box-shadow: 0 1px 3px var(--scrim) }
@@ -211,53 +203,6 @@ a.stk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .ct-phone .ih > .ih-sbar a[aria-current="true"] { background: var(--sunk); box-shadow: none }
 @container ih (min-width: 52rem) { .ih-cols2 { gap: 56px } .ih-cols2 > * { gap: 26px } }
 
-.ih-seg { padding: 4px; border: 0; background: var(--sunk) }
-.ih-seg a { min-height: 34px }
-.ih-seg a[aria-current="page"] { box-shadow: 0 1px 3px var(--scrim) }
-.ih-sq { width: 10px; height: 10px; border-radius: 3px }
-.ip-where__name { font-size: 34px; letter-spacing: -.03em }
-.ip-where__name .ih-sq { width: 18px; height: 18px; border-radius: 5px }
-.ip-step__btn { border-radius: 50% }
-.ip-plain { gap: 18px }
-.ip-adds { gap: 18px }
-.ip-tiles { gap: 20px 0 }
-button.ip-tile { position: relative; padding: 4px 22px 12px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none }
-.ip-tiles > button.ip-tile:first-child { padding-left: 0; border-left: 0 }
-.ip-tile[aria-pressed="true"] { box-shadow: none }
-.ip-tile[aria-pressed="true"]::after { content: ""; position: absolute; left: 22px; bottom: 0; width: 34px; height: 4px; border-radius: 999px; background: var(--ct-ai) }
-.ip-tile:first-child[aria-pressed="true"]::after { left: 0 }
-@container ih (max-width: 40rem) {
-  .ih-seg a { min-height: 44px }
-  .ip-tiles > button.ip-tile:nth-child(odd) { padding-left: 0; border-left: 0 }
-  .ip-tile:nth-child(odd)[aria-pressed="true"]::after { left: 0 }
-}
-/* Moved is not missing: the two were the same red. */
-:is(.ip-bar, .ip-key) i[data-part="moved"] { background: var(--warn) }
-.ip-key i { height: 10px; width: 10px; border-radius: 3px }
-.ip-list { overflow: visible; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none }
-.ip-item { border-bottom: 1px solid var(--line) }
-.ip-item + .ip-item { border-top: 0 }
-.ip-item__btn { padding: 14px 0; transition: transform var(--ct-dur-tap) var(--ct-ease) }
-.ip-item__btn:active { transform: scale(var(--ct-press-row)) }
-.ip-item[data-open] > .ip-item__btn { background: none }
-.ip-item__name b { font-size: 16px; font-weight: 650 }
-.ip-open { padding: 4px 0 22px }
-.ip-bar { border-radius: 999px }
-.ip-box, .ip-box[data-k="missing"], .ip-other, .ip-hint__mini { padding-inline: 0; border: 0; background: none }
-.ip-box { min-width: 64px }
-.ip-box b { font-size: 24px; letter-spacing: -.02em }
-.ip-others { gap: 18px 32px }
-.ip-weeks__row { padding-inline: 0 }
-.ip-weeks__row[data-current] { background: none }
-.ip-hint > section { padding: 18px 0; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: none }
-
-/* ---- Sizes and list ---- */
-.cw-pad { padding: 0 0 14px }
-.cw-set { padding: 14px 0 }
-.cw-set__name b { font-size: 16px; font-weight: 650 }
-.cw-ed { padding: 16px 0 4px; background: none }
-.cw__input { border-radius: 999px; padding-inline: 16px; border-color: var(--line-strong) }
-.cw-area { padding: 26px 0 8px; border-bottom: 1px solid var(--line); font-size: var(--t-mid); font-weight: 650; letter-spacing: -.01em }
 .cw-pick__store { border-radius: 0; border: 0; border-bottom: 1px solid var(--line); padding-inline: 0; background: none }
 
 
@@ -299,10 +244,6 @@ button.ip-tile { position: relative; padding: 4px 22px 12px; border: 0; border-l
   & .do::after { content: ""; position: absolute; inset: -12px -8px }
 }
 
-/* Sizes and list: a row is its name and Edit. Moving and removing show once it is open. */
-.ct-phone .cw-set:not(:has(.cw-ed)) .cw-set__btns > :not([aria-expanded]) { display: none }
-.ct-phone .cw-set:has(.cw-ed) { grid-template-columns: minmax(0, 1fr) }
-.ct-phone .cw__input { font-size: 16px }
 /* Counting: the page's own width, and the store's name on one line. */
 .ct-phone .ckn--owner { max-width: none }
 .ct-phone .stk-store .ckn__switch { flex: none; white-space: nowrap }

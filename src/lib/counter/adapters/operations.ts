@@ -391,7 +391,7 @@ async function readOperations(
     {
       key: "counts",
       name: "Stock counts",
-      href: "/dashboard/operations/inventory/counts",
+      href: "/dashboard/count/history",
       open: countsOpen,
       openUnit: "to finish",
       worth: null,

@@ -58,6 +58,11 @@ function Unit({ kind, big = false, className, style }: { kind: Kind; big?: boole
   )
 }
 
+/** One of a box, drawn on its own: the owner's Items & sizes. */
+export function UnitPic({ label, className }: { label: string; className?: string }) {
+  return <Unit big kind={unitKind(label)} className={className} />
+}
+
 /** The item's picture: its photo, or its first box drawn when it has none (or the photo will not load). */
 export function ItemPic({ item, big = false, picRef }: { item: CrewCountItem; big?: boolean; picRef?: React.Ref<HTMLSpanElement> }) {
   const [broken, setBroken] = useState(false)

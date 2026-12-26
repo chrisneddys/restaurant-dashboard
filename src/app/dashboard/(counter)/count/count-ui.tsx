@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { PAGE_TITLE_ID, useSurfaceHref } from "@/components/counter"
 import { INVENTORY_BACK } from "@/lib/counter/nav"
 
-/** Pieces shared by the pages that hang off Inventory (the inventory walk, one item, sizes and list), desk and phone. */
+/** Pieces shared by the pages that hang off Inventory (the inventory walk, one item, items and sizes), desk and phone. */
 
 /**
  * The head of a page that hangs off Inventory: the same "‹ Title" head the

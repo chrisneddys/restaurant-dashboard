@@ -58,10 +58,13 @@ async function load(accountId: string): Promise<SentView[]> {
     return { id: i.id, storeId: i.storeId!, vendor: i.vendorName, day: i.invoiceDate!.toISOString().slice(0, 10), at: (i.emailReceivedAt ?? i.createdAt).getTime(), got, unlinked: i.lineItems.filter((l) => !l.canonicalIngredientId).length }
   })
   const leadOf = new Map(leads.map((l) => [vendorMatchKey(l.vendorNameNormalized), l.medianLeadDays]))
-  const orders: SentOrder[] = rows.map((r) => ({
-    id: r.id, storeId: r.storeId, vendor: normalizeVendorName(r.vendorName), day: laDay(r.sentAt), at: r.sentAt.getTime(),
-    leadDays: leadOf.get(vendorMatchKey(r.vendorName)) ?? DEFAULT_FALLBACK_LEAD_DAYS, lines: linesOf(r),
-  }))
+  const orders: SentOrder[] = rows.map((r) => {
+    const lead = leadOf.get(vendorMatchKey(r.vendorName))
+    return {
+      id: r.id, storeId: r.storeId, vendor: normalizeVendorName(r.vendorName), day: laDay(r.sentAt), at: r.sentAt.getTime(),
+      leadDays: lead ?? DEFAULT_FALLBACK_LEAD_DAYS, leadSet: lead !== undefined, lines: linesOf(r),
+    }
+  })
   return sentViews(orders, bills, laDay(now))
 }
 
@@ -78,18 +81,25 @@ export const loadOnTheWay = async (accountId: string) => onTheWay(await loadSent
 const STILL_BOUGHT_DAYS = 60
 
 /**
- * Items a recipe uses, still bought for this store, that are not on the
- * inventory list: nothing counts them, so To order cannot say when they run low.
+ * Items a recipe uses, still bought for a store, that are not on the
+ * inventory list: nothing counts them, so To order cannot say when they run
+ * low. By store id, one read for every store.
  */
-export async function loadOffList(accountId: string, storeId: string): Promise<string[]> {
+async function offLists(accountId: string): Promise<Record<string, string[]>> {
+  const invoice = { accountId, status: { not: "REJECTED" as const }, invoiceDate: { gte: new Date(Date.now() - STILL_BOUGHT_DAYS * DAY_MS) } }
   const rows = await prisma.canonicalIngredient.findMany({
     where: {
       accountId,
       recipeIngredients: { some: { recipe: { accountId } } },
       countItems: { none: { accountId, active: true } },
-      invoiceLineItems: { some: { invoice: { accountId, storeId, status: { not: "REJECTED" }, invoiceDate: { gte: new Date(Date.now() - STILL_BOUGHT_DAYS * DAY_MS) } } } },
+      invoiceLineItems: { some: { invoice } },
     },
-    select: { name: true },
+    select: { name: true, invoiceLineItems: { where: { invoice }, select: { invoice: { select: { storeId: true } } } } },
   })
-  return rows.map((r) => plainName(r.name)).sort((a, b) => a.localeCompare(b))
+  const by: Record<string, string[]> = {}
+  for (const r of rows) for (const id of new Set(r.invoiceLineItems.map((l) => l.invoice.storeId))) if (id) (by[id] ??= []).push(plainName(r.name))
+  for (const names of Object.values(by)) names.sort((a, b) => a.localeCompare(b))
+  return by
 }
+
+export const loadOffLists = async (accountId: string): Promise<Record<string, string[]>> => (await saved("off-list", accountId, () => offLists(accountId))) ?? {}

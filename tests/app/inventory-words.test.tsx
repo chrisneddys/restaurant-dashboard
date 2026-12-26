@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * The owner's word is "Inventory". Nothing he reads anywhere in the Inventory
- * section may say "count", "counted", "counts" or "recount", as a word or as
- * part of one (owner, 2026-12-06).
+ * section may call one "a count", "counts" or a "recount" (owner, 2026-12-06).
+ * The verb came back with the redesign the owner approved on 2026-12-26
+ * ("Count inventory", "Not counted"): see `VERB`.
  *
  * Three checks, because each catches what the others cannot:
  *  1. Every screen of the section is RENDERED in the real desk or phone shell
@@ -26,17 +27,21 @@
  *    monitoring page's route names).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { cleanup, render, waitFor } from "@testing-library/react"
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import type { ReactElement } from "react"
 import { stripComments } from "../../scripts/strip-comments"
 
-const nav = vi.hoisted(() => ({ search: "", path: "/dashboard/count" }))
+const nav = vi.hoisted(() => ({ search: "", path: "/dashboard/count", params: null as null | { of: string; q: URLSearchParams } }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => nav.path,
-  useSearchParams: () => new URLSearchParams(nav.search),
+  // One object per address, as the router's is.
+  useSearchParams: () => {
+    if (nav.params?.of !== nav.search) nav.params = { of: nav.search, q: new URLSearchParams(nav.search) }
+    return nav.params.q
+  },
   redirect: vi.fn(),
   notFound: vi.fn(),
 }))
@@ -74,39 +79,34 @@ vi.mock("@/lib/auth-scope", () => ({
   },
 }))
 /** What a store's screen opens lazily, from fixtures. The real actions' refusals are read further down. */
-const plain = vi.hoisted(() => ({ order: "mixed" as "mixed" | "empty" }))
-vi.mock("@/lib/counter/actions/sent-orders", () => ({ markOrderSent: vi.fn(), undoOrderSent: vi.fn() }))
 vi.mock("@/lib/counter/actions/inventory-plain", async () => {
   const px = await import("./fixtures/inventory-plain")
-  const hx = await import("./fixtures/inventory-home")
   return {
     openItem: async () => ({ ok: true, data: px.itemDetail() }),
-    openPastWeeks: async () => ({ ok: true, data: px.pastWeeks() }),
     openSheet: async () => ({ ok: true, data: px.sheet() }),
-    openOrder: async () => {
-      const board = hx.orderBoard(plain.order === "empty" ? "nothing" : "mixed")
-      return { ok: true, data: { board: { ...board, stores: board.stores.filter((st) => st.id === "s_hw") }, offIds: ["i_fries"], overNames: ["Fries"], sent: [
-        { id: "o1", storeId: "s_hw", vendor: "Sysco", state: "billed", sent: "Mon, Nov 30", items: [{ id: "i_cups", name: "20 oz cups" }], bills: [{ id: "inv1", day: "Wed, Dec 2" }], differs: ["20 oz cups: ordered 2 cases, the bill has 1."] },
-        { id: "o2", storeId: "s_hw", vendor: "KEVIDKO", state: "late", sent: "Tue, Dec 1", items: [{ id: "i_box", name: "6x6 boxes" }], bills: [], differs: [] },
-      ], offList: ["Forks", "Napkins"], supplies: px.crewSupplies() } }
-    },
   }
 })
+vi.mock("@/lib/counter/actions/this-week", async () => {
+  const px = await import("./fixtures/inventory-plain")
+  return { openWeek: async () => ({ ok: true, data: { s_hw: px.plainWeek() } }), openLive: async () => ({ ok: true, data: px.live(live.state) }) }
+})
+const live = vi.hoisted(() => ({ state: "open" as "open" | "none" }))
+vi.mock("@/styles/counter-inv-week.css", () => ({}))
+vi.mock("@/styles/counter-inv-items.css", () => ({}))
+vi.mock("@/styles/counter-checks-kit.css", () => ({}))
+vi.mock("@/styles/counter-inv-live.css", () => ({}))
 vi.mock("@/lib/inventory/store-inventory-context", () => ({ loadStoreInventoryContext: vi.fn(async () => ({})), runningOnHandFromContext: vi.fn(() => null) }))
 
 import { AppShell, MTabs, PhoneShell, StoreBarStores } from "@/components/counter"
 import { ready } from "@/lib/counter/section-data"
 import { INVENTORY_TABS } from "@/lib/counter/nav"
 import { awaitSections } from "@/lib/counter/adapters/types"
-import { getCountSessionSectionPromises, getStockCountsSectionPromises } from "@/lib/counter/adapters/stock-counts"
+import { getCountSessionSectionPromises } from "@/lib/counter/adapters/stock-counts"
 import * as actions from "@/lib/counter/actions/count"
 import { HomeClient } from "@/app/dashboard/(counter)/count/home-client"
-import { StoreClient } from "@/app/dashboard/(counter)/count/store/store-client"
 import { ItemClient } from "@/app/dashboard/(counter)/count/item/[id]/item-client"
 import { SetupClient } from "@/app/dashboard/(counter)/count/setup/setup-client"
-import { CounterCountsClient } from "@/app/dashboard/(counter)/operations/inventory/counts/counter-counts-client"
 import { CounterCountSessionClient } from "@/app/dashboard/(counter)/operations/inventory/counts/[id]/counter-count-session-client"
-import { CounterPhoneCountsClient } from "@/app/(mobile)/m/(counter)/operations/inventory/counts/counter-phone-counts-client"
 import { CounterPhoneCountSessionClient } from "@/app/(mobile)/m/(counter)/operations/inventory/counts/[id]/counter-phone-count-session-client"
 import { summaryView } from "./fixtures/summary-view"
 import * as fx from "./fixtures/inventory-screens"
@@ -116,8 +116,13 @@ import * as words from "@/lib/counter/inventory-home"
 import * as plainWords from "@/lib/counter/inventory-plain"
 import * as px from "./fixtures/inventory-plain"
 
-/** Words that contain "count" and are not it. */
-const ALLOWED_WORDS = ["discount", "discounts", "discounted", "account", "accounts", "accounted", "country", "countries", "counter"]
+/**
+ * Words that contain "count" and are not it, and the verb: the redesign the
+ * owner approved on 2026-12-26 says "Count inventory", "Not counted" and "is
+ * counting now". What stays out is the noun: an inventory is never "a count".
+ */
+const VERB = ["counted", "counting", "to count", "can count", "count inventory", "count it", "count the next one"]
+const ALLOWED_WORDS = [...VERB, "discount", "discounts", "discounted", "account", "accounts", "accounted", "country", "countries", "counter"]
 const ALLOWED = new RegExp(`\\b(?:${ALLOWED_WORDS.join("|")})\\b`, "gi")
 const offends = (text: string) => /count/i.test(text.replace(ALLOWED, ""))
 /** Where it says it: each hit with a few words either side, so a failure names the sentence. */
@@ -131,8 +136,12 @@ function hits(texts: string[]): string[] {
 /** Everything a person can read in a rendered tree: text, names, hints and what a field holds. */
 function saidIn(root: Element): string[] {
   const attrs = ["aria-label", "title", "alt", "placeholder", "data-label"]
+  // Piece by piece, so a word is not run into the one in the next element.
+  const pieces: string[] = []
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) pieces.push(walk.currentNode.textContent ?? "")
   return [
-    root.textContent ?? "",
+    pieces.join(" "),
     ...[...root.querySelectorAll("*")].flatMap((e) => [
       ...attrs.map((a) => e.getAttribute(a)),
       e instanceof HTMLInputElement && e.type !== "hidden" ? e.value : null,
@@ -164,6 +173,8 @@ function onPhone(path: string, search: string, page: ReactElement): string[] {
 }
 
 beforeEach(() => {
+  // jsdom has none: a wide window.
+  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never
   who.signedIn = true
   who.store = true
   for (const k of Object.keys(db.answers)) delete db.answers[k]
@@ -173,25 +184,22 @@ afterEach(cleanup)
 // Each case draws a whole shell; on a loaded machine the default five seconds is not always enough.
 vi.setConfig({ testTimeout: 30_000 })
 
+const D = "/dashboard/count"
+
 describe("every Inventory screen, rendered", () => {
-  const D = "/dashboard/count"
   const screens: Array<[string, () => string[]]> = [
-    ["Home · three stores, one never finished", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard()) }} />)],
-    ["Home · everything in", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("all done")) }} />)],
-    ["Home · nothing started", () => onDesk(D, "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("none started")) }} />)],
-    ["Home · Sunday, late", () => onPhone("/m/count", "", <HomeClient sections={{ cards: ready(px.homeCards()), supplies: ready(px.crewSupplies()), week: ready(hx.weekBoard("sunday")) }} />)],
-    ["Home · loading", () => onPhone("/m/count", "", <HomeClient sections={{ cards: loading(), supplies: loading(), week: loading() }} />)],
-    ["One store · How it adds up", () => onDesk(`${D}/store/s_hw`, "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek()) }} />)],
-    ["One store · How it adds up, on a phone", () => onPhone("/m/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek()) }} />)],
-    ["One store · nothing to add up yet", () => onPhone("/m/count/store/s_hw", "", <StoreClient storeId="s_hw" sections={{ head: ready({ ...px.storeHead(), week: null, older: null }), week: ready(null) }} />)],
-    ["One store · loading", () => onDesk(`${D}/store/s_hw`, "", <StoreClient storeId="s_hw" sections={{ head: loading(), week: loading() }} />)],
+    ["This week", () => onDesk(D, "", <HomeClient sections={{ week: ready(px.thisWeek()) }} />)],
+    ["This week, on a phone", () => onPhone("/m/count", "", <HomeClient phone sections={{ week: ready(px.thisWeek()) }} />)],
+    ["This week · a store not counted", () => onDesk(D, "store=s_gl", <HomeClient sections={{ week: ready(px.thisWeek()) }} />)],
+    ["This week · a first inventory", () => onDesk(D, "store=s_vn", <HomeClient sections={{ week: ready(px.thisWeek()) }} />)],
+    ["This week · loading", () => onPhone("/m/count", "", <HomeClient phone sections={{ week: loading() }} />)],
     ["One item · at a store", () => onDesk(`${D}/item/i_beef`, "store=s_hw", <ItemClient sections={{ item: ready(fx.item("one")) }} />)],
     ["One item · not on an inventory there", () => onPhone("/m/count/item/i_beef", "store=s_gl", <ItemClient sections={{ item: ready(fx.item("blank")) }} />)],
     ["One item · more used than the app knows came in", () => onPhone("/m/count/item/i_cups", "store=s_hw", <ItemClient sections={{ item: ready(fx.item("untold")) }} />)],
     ["One item · every store", () => onDesk(`${D}/item/i_beef`, "", <ItemClient sections={{ item: ready(fx.item("all")) }} />)],
     ["One item · not on the list", () => onDesk(`${D}/item/i_gone`, "", <ItemClient sections={{ item: ready(fx.item("gone")) }} />)],
-    ["Sizes and list", () => onDesk(`${D}/setup`, "", <SetupClient sections={{ setup: ready(fx.setup(true)) }} />)],
-    ["Sizes and list · empty, on a phone", () => onPhone("/m/count/setup", "", <SetupClient sections={{ setup: ready(fx.setup(false)) }} />)],
+    ["Items & sizes", () => onDesk(`${D}/setup`, "", <SetupClient sections={{ setup: ready(fx.setup(true)) }} />)],
+    ["Items & sizes · empty, on a phone", () => onPhone("/m/count/setup", "", <SetupClient sections={{ setup: ready(fx.setup(false)) }} />)],
   ]
   it.each(screens)("%s", (_name, draw) => {
     const said = draw()
@@ -203,28 +211,16 @@ describe("every Inventory screen, rendered", () => {
   })
 
   it.each([
-    ["an item opened in place", "", async () => {
-      fireEvent.click(document.querySelector(".ip-item__btn")!)
-      await waitFor(() => expect(document.querySelector(".ip-weeks")).not.toBeNull())
-    }],
-    ["To order, items left off", "tab=order", () => waitFor(() => expect(document.body.textContent).toContain("left off this list"))],
-    ["To order, nothing to order", "tab=order", () => {
-      plain.order = "empty"
-      return waitFor(() => expect(document.body.textContent).toContain("has enough of everything"))
-    }],
-    ["Past weeks, a sheet open", "tab=past", async () => {
-      const btn = await waitFor(() => {
-        const b = document.querySelector<HTMLButtonElement>(".ip-past__btns button")
-        if (!b) throw new Error("not yet")
-        return b
-      })
-      fireEvent.click(btn)
-      await waitFor(() => expect(document.querySelector(".ip-sheet__table")).not.toBeNull())
-    }],
-  ] as const)("One store · %s", async (_name, search, open) => {
-    plain.order = _name === "To order, nothing to order" ? "empty" : "mixed"
-    onDesk("/dashboard/count/store/s_hw", search, <StoreClient storeId="s_hw" sections={{ head: ready(px.storeHead()), week: ready(px.plainWeek()) }} />)
-    await open()
+    ["an item opened", "item=i_buns&store=s_hw", "open", "Missing each week"],
+    ["an item over-ordered", "item=i_fries&store=s_hw", "open", "It is left off the next order"],
+    ["as counted", "tab=counted&store=s_hw", "open", "2 cases + 4 loose buns"],
+    ["moves", "tab=moves&store=s_hw", "open", "Nothing was moved to or from Hollywood."],
+    ["being entered", "week=2026-12-14&store=s_gl", "open", "Get the latest"],
+    ["not started", "week=2026-12-14&store=s_hw", "none", "Hollywood has not started."],
+  ] as const)("This week · %s", async (_name, search, state, shows) => {
+    live.state = state
+    onDesk(D, search, <HomeClient sections={{ week: ready(px.thisWeek()) }} />)
+    await waitFor(() => expect(document.body.textContent).toContain(shows))
     const said = saidIn(document.body)
     expect(said.join(" ").length).toBeGreaterThan(400)
     expect(hits(said)).toEqual([])
@@ -307,40 +303,6 @@ describe("past inventories, from the real adapter over a mocked database", () =>
     db.answers["canonicalIngredient.findMany"] = [{ id: "ci_l2", name: "ground beef", category: "Protein", recipeUnit: "lb", caseUnit: "CS", recipeUnitsPerCase: 80, innerPackUnit: null, innerPacksPerCase: null }]
   }
 
-  it.each(Object.keys(histories))("the list · %s", async (name) => {
-    seed(histories[name])
-    const sections = await awaitSections(getStockCountsSectionPromises({ accountId: "acct", storeId: null, range }))
-    const desk = onDesk("/dashboard/operations/inventory/counts", "", <CounterCountsClient params="" stores={stores} today={today} sections={sections as never} />)
-    cleanup()
-    const phone = onPhone("/m/operations/inventory/counts", "", <CounterPhoneCountsClient sections={sections} />)
-    expect(desk.join(" ").length).toBeGreaterThan(600)
-    expect(hits([...desk, ...phone])).toEqual([])
-  })
-
-  it("has the Inventory head: one ‹ back to Inventory beside the title, plain section names, no date control (#395)", async () => {
-    seed(histories["one finished, one open, one abandoned"])
-    const sections = await awaitSections(getStockCountsSectionPromises({ accountId: "acct", storeId: null, range }))
-    const back = () => [...document.querySelectorAll("a")].filter((a) => /inventory|operations/i.test(`${a.textContent} ${a.getAttribute("aria-label") ?? ""}`)).map((a) => a.getAttribute("href"))
-    const desk = onDesk("/dashboard/operations/inventory/counts", "", <CounterCountsClient params="" stores={stores} today={today} sections={sections as never} />)
-    expect(back()).toContain("/dashboard/count")
-    expect(desk.join(" ")).not.toMatch(/Sessions|Variance/)
-    expect(document.querySelector(".ih-back")).not.toBeNull()
-    cleanup()
-    const phone = onPhone("/m/operations/inventory/counts", "", <CounterPhoneCountsClient sections={sections} />)
-    expect(back().filter((h) => h === "/m/operations")).toEqual([])
-    expect(back()).toContain("/m/count")
-    expect(phone.join(" ")).not.toMatch(/Sessions|Variance/)
-  })
-
-  it("carries on an open inventory in the walk of its store, and one too old for the walk starts fresh", async () => {
-    const at = (days: number) => new Date(Date.now() - days * 86_400_000)
-    for (const [days, act] of [[2, "Carry on the inventory"], [20, "Start a new inventory"]] as const) {
-      seed([{ ...session("sc_open", "IN_PROGRESS", []), startedAt: at(days), storeId: "s_hw" } as never])
-      const sections = await awaitSections(getStockCountsSectionPromises({ accountId: "acct", storeId: null, range }))
-      expect(sections.progress).toMatchObject({ data: { act, href: "/dashboard/count/walk?store=s_hw" } })
-    }
-  })
-
   it("says each line in boxes, and prices it by the box it is bought in", async () => {
     const line = {
       id: "l_cheese", qtyInRecipeUnit: 963, nativeQty: 963, nativeUnit: "slice", estimatedQtyAtCount: null, createdAt: new Date("2026-11-28T06:00:00Z"),
@@ -388,7 +350,6 @@ describe("what the server actions answer when they refuse", () => {
     ["addCountItem", () => actions.addCountItem({ ingredientId: "i1", area: "fridge" })],
     ["saveCountItemSetup · bad input", () => actions.saveCountItemSetup({} as never)],
     ["saveCountItemSetup", () => actions.saveCountItemSetup({ id: "ci1", area: "fridge", layers: [{ label: "Cases", qty: 1, of: "lb" }] } as never)],
-    ["moveCountItem", () => actions.moveCountItem({ id: "ci1", dir: "up" })],
     ["removeCountItem", () => actions.removeCountItem("ci1")],
     ["addTopSpendItems", () => actions.addTopSpendItems()],
     ["setCountWeek", () => actions.setCountWeek("c1", "current") as Promise<Result>],
@@ -421,8 +382,8 @@ describe("what the server actions answer when they refuse", () => {
     who.signedIn = signedIn
     who.store = store
     const said = await Promise.all([
-      real.openItem({ storeId: "s_x", ingredientId: "i1", week: null }), real.openPastWeeks({ storeId: "s_x" }),
-      real.openSheet({ storeId: "s_x", countId: "c1" }), real.openOrder({ storeId: "s_x" }),
+      real.openItem({ storeId: "s_x", ingredientId: "i1", week: null }),
+      real.openSheet({ storeId: "s_x", countId: "c1" }),
     ])
     const errors = said.map((r) => (r.ok ? "" : r.error))
     expect(errors.every(Boolean)).toBe(true)
@@ -468,6 +429,11 @@ const SOURCES = [
   "src/lib/counter/inventory-plain.ts",
   "src/lib/counter/adapters/inventory-plain.ts",
   "src/lib/counter/actions/inventory-plain.ts",
+  "src/lib/counter/this-week.ts",
+  "src/lib/counter/adapters/this-week.ts",
+  "src/lib/counter/actions/this-week.ts",
+  "src/lib/counter/inventory-board.ts",
+  "src/lib/counter/adapters/inventory-board.ts",
   "src/lib/counter/inventory-moves.ts",
   "src/lib/counter/actions/inventory-moves.ts",
   "src/lib/counter/inventory-home.ts",
@@ -477,6 +443,8 @@ const SOURCES = [
   "src/lib/counter/adapters/count.ts",
   "src/lib/counter/adapters/stock-counts.ts",
   "src/lib/counter/adapters/draft-orders.ts",
+  "src/lib/counter/adapters/order-page.ts",
+  "src/lib/counter/order-page.ts",
   "src/lib/counter/draft-orders.ts",
   "src/lib/counter/shelf-state.ts",
   "src/lib/counter/gap-picture.ts",
@@ -492,6 +460,8 @@ const SOURCES = [
 function isCode(text: string): boolean {
   const t = text.trim()
   if (/^(?:\/|@\/|\.\.?\/|https?:)/.test(t)) return true
+  // Class names in a row: "inv-b inv-count".
+  if (t.split(/\s+/).every((w) => /^[a-z]+(?:-[\w-]+)+$/.test(w))) return true
   if (/\s/.test(t)) return false
   // One token. A word is prose when it is capitalised ("Counted", "Recount?")
   // or closes like a sentence ("counted."); a bare lowercase token is a key
@@ -552,8 +522,7 @@ describe("every string in the section's source", () => {
       "  return counted",
     ].join("\n")
     expect([...new Set(wordsIn(sample).filter(offends))]).toEqual([
-      "Needs two counts", "  not counted", "Counted", "a partial recount", "counted.", "Recount?", "Old count", "Counted within 5% of the numbers.",
-      "counted enough and are left off.", "More counted than the numbers say, often a delivery.",
+      "Needs two counts", "a partial recount", "Recount?", "Old count",
     ])
   })
 

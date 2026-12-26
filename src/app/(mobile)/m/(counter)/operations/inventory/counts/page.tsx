@@ -1,41 +1,18 @@
-import { getServerSession } from "next-auth"
-import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
-import { readCounterParams } from "@/lib/counter/url-state"
-import { getStockCountsSectionPromises } from "@/lib/counter/adapters/stock-counts"
-import { CounterPhoneCountsClient } from "./counter-phone-counts-client"
-import { counterToday } from "@/lib/counter/today"
+import { permanentRedirect } from "next/navigation"
+import { carryQuery } from "@/lib/counter/carry-query"
 
 export const dynamic = "force-dynamic"
 
-/** Stock counts, on a phone — `P.counts.phone()`. */
-export default async function MobileCountsPage({
+/**
+ * `/m/operations/inventory/counts`: a redirect shim onto Inventory's
+ * History, which holds every past inventory. `src/proxy.ts` redirects it
+ * before render; this is the fallback. One inventory (`counts/<id>`) still
+ * renders.
+ */
+export default async function MobilePastInventoriesRedirect({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const session = await getServerSession(authOptions)
-  if (!session) redirect("/login")
-
-  const sp = await searchParams
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(sp)) {
-    if (typeof value === "string") params.set(key, value)
-  }
-
-  const today = counterToday()
-  const counterParams = readCounterParams(params, today)
-
-  const sections = getStockCountsSectionPromises({
-    storeId: counterParams.storeId,
-    accountId: session.user.accountId,
-    range: counterParams.range,
-  })
-
-  return (
-    <>
-      <CounterPhoneCountsClient sections={sections} />
-      <span hidden data-perf-ready="/m/operations/inventory/counts" />
-    </>
-  )
+  permanentRedirect(`/m/count/history${carryQuery(await searchParams)}`)
 }

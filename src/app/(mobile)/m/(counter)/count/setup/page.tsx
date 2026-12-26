@@ -6,7 +6,7 @@ import { SetupClient } from "@/app/dashboard/(counter)/count/setup/setup-client"
 
 export const dynamic = "force-dynamic"
 
-/** Count & waste — Setup on a phone: the desk client, drawn in the phone shell. Owners only. */
+/** Inventory, Items & sizes on a phone: the desk client, one thing at a time. Owners only. */
 export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")
@@ -16,7 +16,7 @@ export default async function Page() {
 
   return (
     <>
-      <SetupClient sections={sections} />
+      <SetupClient phone sections={sections} />
       <span hidden data-perf-ready="/m/count/setup" />
     </>
   )

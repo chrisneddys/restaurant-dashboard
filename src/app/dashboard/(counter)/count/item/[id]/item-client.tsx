@@ -52,7 +52,7 @@ function Item({ data }: { data: ItemView }) {
           <p className="ih-mid">Not on the inventory list</p>
           <p className="ih-body">This item is not on your inventory list, or it was taken off it.</p>
         </div>
-        <ButtonRow><ButtonLink href={to(`${HOME}/setup`)}>Sizes and list</ButtonLink></ButtonRow>
+        <ButtonRow><ButtonLink href={to(`${HOME}/setup`)}>Items & sizes</ButtonLink></ButtonRow>
       </>
     )
   }
@@ -167,7 +167,7 @@ function OnOrder({ one }: { one: ItemOne }) {
     <Rise i={3} className="ih-card ih-pad">
       <div className="ih-headrow">
         <span className="ih-cap">On To order</span>
-        <ButtonLink variant="quiet" href={to(`${HOME}/store/${one.store.id}`, { store: null, tab: "order" })}>To order</ButtonLink>
+        <ButtonLink variant="quiet" href={to("/dashboard/count/order", { store: one.store.id })}>To order</ButtonLink>
       </div>
       {one.order ? (
         <p className="ih-mid">{one.order.amount} from {one.order.vendor}{one.order.out ? <span className="ih-body"> · out now by the numbers</span> : null}</p>

@@ -6,7 +6,7 @@ import { SetupClient } from "./setup-client"
 
 export const dynamic = "force-dynamic"
 
-/** Count & waste — Setup: what's on the count, where it lives, and how it comes in. Owners only. */
+/** Inventory, Items & sizes: what the crew enter, in what order, and how much each box holds. Owners only. */
 export default async function Page() {
   const session = await getServerSession(authOptions)
   if (!session) redirect("/login")

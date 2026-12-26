@@ -298,7 +298,7 @@ describe("buildShelfLines", () => {
     expect(shelfCoverage(lines)).toMatchObject({ counted: 2, valued: 0, notValued: 2, dollars: null })
   })
 
-  /* ── A size or a box edited in Sizes & list after the count ──────────── */
+  /* ── A size or a box edited in Items & sizes after the count ──────────── */
 
   it("shows the quantity the count saved, not the typed boxes at a size edited since", () => {
     // 2 cases of 30 lb were saved as 60 lb; the case was then edited to 60 lb.

@@ -1,5 +1,5 @@
 import type { PlainStore, PlainRow } from "@/lib/counter/adapters/inventory-plain"
-import type { DisplayUnit, PlainStatus, Tally, WhoDid } from "@/lib/counter/inventory-plain"
+import { missingDollars, type DisplayUnit, type PlainStatus, type Tally, type WhoDid } from "@/lib/counter/inventory-plain"
 
 /**
  * Every store's inventories by the week they are filed in, newest week last:
@@ -39,8 +39,11 @@ export type BoardItem = Pick<PlainRow, "id" | "name" | "rawName" | "hasPhoto"> &
   points: Record<string, BoardPoint[]>
 }
 
+/** A store as the board holds it, with its crew's own inventory address (null: crew have no page there). */
+export type BoardStore = PlainStore & { crewLink: string | null }
+
 export type InventoryBoard = {
-  stores: PlainStore[]
+  stores: BoardStore[]
   /** Oldest first, at most eight, the current week last. */
   weeks: BoardWeek[]
   items: BoardItem[]
@@ -57,7 +60,7 @@ export function latestJudged(board: Pick<InventoryBoard, "weeks">): BoardWeek | 
 export function weekTotals(week: BoardWeek, stores: ReadonlyArray<PlainStore>): { dollars: number | null; worst: PlainStore | null; judged: PlainStore[]; not: PlainStore[] } {
   const done = stores.flatMap((s) => {
     const c = week.cells[s.id]
-    return c?.kind === "done" ? [{ s, d: c.tally.allMissingDollars }] : []
+    return c?.kind === "done" ? [{ s, d: missingDollars(c.tally) }] : []
   })
   const priced = done.filter((x): x is { s: PlainStore; d: number } => x.d !== null)
   const worst = [...priced].sort((a, b) => b.d - a.d)[0]

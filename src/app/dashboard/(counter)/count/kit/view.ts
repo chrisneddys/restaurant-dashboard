@@ -30,7 +30,9 @@ export function useInvView<K extends string>(keys: readonly K[]): { view: Record
     }
     const to = url.pathname + url.search + url.hash
     if (push) window.history.pushState({ invOpen: true }, "", to)
-    else window.history.replaceState(window.history.state, "", to)
+    // Never the router's own state object: it takes that for its own write, misses the
+    // new address, and puts the old one back at the next save.
+    else window.history.replaceState((window.history.state as { invOpen?: boolean } | null)?.invOpen ? { invOpen: true } : {}, "", to)
   }, [])
   /** Closes a card opened with `push`; opened from a link there is no page behind it, so `patch` puts it there. */
   const back = useCallback((patch: Partial<Record<K, string | null>>) => {

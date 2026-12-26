@@ -87,6 +87,6 @@ describe("buildAlertsPlain", () => {
       { target: "INGREDIENT", source: "ANOMALY_EVENT", severity: "WATCH" },
     ]
     const p = buildAlertsPlain(alerts({ openRows, serious: [], counts: { open: 2, critical: 0 } }))
-    expect(p.groups.map((g) => [g.key, g.action.href])).toEqual([["crew-supplies", "/dashboard/count"], ["INGREDIENT", "/dashboard/ingredients"]])
+    expect(p.groups.map((g) => [g.key, g.action.href])).toEqual([["crew-supplies", "/dashboard/count/order?tab=ask"], ["INGREDIENT", "/dashboard/ingredients"]])
   })
 })

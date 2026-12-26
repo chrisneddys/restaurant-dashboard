@@ -6,42 +6,34 @@ import { layersFor, type Layer } from "@/lib/counter/count-layers"
 import { recipeUnitWords } from "@/lib/counter/shown-unit"
 import { plainName } from "@/lib/counter/plain-names"
 import {
-  barShares, calendarWeekLabel, displayUnit, inUnit, isLate, minutesTaken, plainItem, qtyWords, storeAccent, tallyOf, typedWords,
-  weekEndLabel, weekLabel, weekStartsBetween, worstFirst,
-  type DisplayUnit, type PlainFigures, type PlainStatus, type Tally, type UnitPick, type WhoDid,
+  barShares, displayUnit, inUnit, isLate, minutesTaken, plainItem, qtyWords, storeAccent, tallyOf, typedWords,
+  weekEndLabel, weekLabel, worstFirst,
+  type DisplayUnit, type PlainFigures, type Tally, type UnitPick, type WhoDid,
 } from "@/lib/counter/inventory-plain"
-import { countWeekOf, countWeekStart, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
+import { placeOf, type Place } from "@/lib/inventory/places"
+import { countWeekOf, doneAtOf, flowMarks } from "@/lib/inventory/count-week"
 import {
   hintKey, hintsFor, moveBoxesOf, moveHints, moveWords,
   type HintWeek, type MoveBoxes, type MoveHint, type PlainMove,
 } from "@/lib/counter/inventory-moves"
-import { dayLabel } from "@/lib/checks/time"
-import type { SectionData } from "@/lib/counter/section-data"
 import { countItems, type ItemRow } from "./count"
-import { loadCrewSupplies } from "./crew-supplies"
-import type { SupplyRow } from "@/lib/checks/supply-words"
-import { loadFlowRead, loadFlowWeeks, movesIn, type StoreMove, type WeekItemFlow } from "./item-flow"
-import { countedByNames, loadWeekBoard, saved } from "./inventory-home"
-import { classify, guardSection, type StreamedSections } from "./types"
-import type { WeekBoard } from "@/lib/counter/inventory-home"
+import { loadFlowWeeks, movesIn, type StoreMove, type WeekItemFlow } from "./item-flow"
+import { countedByNames, saved } from "./inventory-home"
 
 /**
- * Inventory made plain (owner-picked layout C, 2026-12-17): the home's store
- * cards, one store's screen, and what its parts open on a tap.
+ * What Inventory's pages share: the finished inventories, a store's week, its
+ * history, and what opens on a tap. This week is `adapters/this-week.ts` and
+ * the eight-week board `adapters/inventory-board.ts`, both built from here.
  *
  * Every figure is the item flow's (`loadFlowWeeks` over `itemFlow`, the one
  * function that owns short), put in the item's own unit and judged by
  * `counter/inventory-plain.ts`. Nothing is worked out a second time.
  *
  * The reads (docs/query-rules.md):
- *  - Home: ONE all-stores load of each store's latest week (`loadLatestBoard`):
- *    the stores, the finished inventories (one query, every store), the list,
- *    and one `loadFlowWeeks` over every store's last two inventories, which
- *    reads bills, orders, lines and adjustments once each for all of them.
- *  - A store's screen: the picked week and the one before it, in one
- *    `loadFlowWeeks` over three inventories: orders and bills once for the
- *    widest span, sliced into the two weeks. Its moves after the store's last
- *    inventory come from the same read (`loadFlowRead`).
+ *  - Every store's latest week (`loadLatestBoard`): the stores, the finished
+ *    inventories (one query, every store), the list, and one `loadFlowWeeks`
+ *    over every store's last two inventories, which reads bills, orders,
+ *    lines and adjustments once each for all of them.
  *  - On a tap only (`lib/counter/actions/inventory-plain.ts`): an item's week
  *    by week and the other stores (`loadItemDetail`: the stores, the finished
  *    inventories and the list once, ONE `loadFlowWeeks` for the store's last
@@ -55,10 +47,9 @@ import type { WeekBoard } from "@/lib/counter/inventory-home"
  *  - Moves between stores ride in the flow (`loadFlowWeeks` reads them once
  *    for the account and slices them by store and week): every figure here is
  *    after them, and each row carries its week's moves. A store's latest week
- *    also asks "Did this move?" (`moveHints`) from the home's saved board
+ *    also asks "Did this move?" (`moveHints`) from the saved board
  *    (`plain-latest`, every store's latest week) and the store's own week:
- *    it reads nothing for the other stores while that board is saved, and
- *    when it is not, builds it once for the home too. The questions answered
+ *    it reads nothing for the other stores while that board is saved. The questions answered
  *    No are one read beside it (`loadDismissed`).
  *  - Each is `cache()`d for the request and saved in Redis under the
  *    inventory version (`saved`), so a write anywhere in Inventory rebuilds it.
@@ -96,6 +87,8 @@ type ListItem = {
   trimNote: string | null
   /** What a loose one is called: "slices", for an item shown in sleeves. */
   use: DisplayUnit
+  /** Where it is kept, for a sheet grouped the way the crew walk it. An item in two places is under the first. */
+  place: Place
   /** CountItem id → its layers, for reading a line as it was typed. */
   layersBy: Map<string, Layer[]>
   /** The boxes a move between stores is entered in. Null when it has no sized box. */
@@ -235,7 +228,7 @@ export function finishedOf(
 }
 
 /** A store's finished inventories, oldest first, the last `HISTORY_WEEKS + 1` (eight weeks need nine). */
-function storeCounts(all: ReadonlyArray<PlainCount>, storeId: string): PlainCount[] {
+export function storeCounts(all: ReadonlyArray<PlainCount>, storeId: string): PlainCount[] {
   return all.filter((c) => c.storeId === storeId).slice(0, HISTORY_WEEKS + 1).reverse()
 }
 
@@ -262,6 +255,7 @@ export function listOf(rows: ReadonlyArray<ItemRow>): ListItem[] {
       name: plainName(ing.name),
       rawName: ing.name,
       hasPhoto: ing.photoBlobPathname != null,
+      place: placeOf({ area: row.area, name: ing.name }),
       cost: ing.costPerRecipeUnit,
       pick: displayUnit({ name: ing.name, recipeUnit: ing.recipeUnit!, layers: all }),
       use: recipeUnitWords({ name: ing.name, recipeUnit: ing.recipeUnit! }),
@@ -388,7 +382,14 @@ export const loadLatestBoard = cache(async (accountId: string): Promise<LatestBo
  * low is ordered whatever its tag says (`runningLow`): each caller keeps those.
  */
 export async function loadOverOrdered(accountId: string): Promise<Map<string, Array<{ id: string; name: string }>>> {
-  const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))
+  return overOrderedOf(await loadSavedLatest(accountId))
+}
+
+/** The latest board, saved: To order's page reads what is over-ordered and what was last left from the one read. */
+export const loadSavedLatest = (accountId: string) => saved("plain-latest", accountId, () => loadLatestBoard(accountId))
+
+/** The rule of `loadOverOrdered`, over a board already read. */
+export function overOrderedOf(board: LatestBoard | null): Map<string, Array<{ id: string; name: string }>> {
   return new Map(
     (board?.stores ?? []).map((s) => [
       s.store.id,
@@ -421,7 +422,13 @@ export async function loadLatestMissing(accountId: string, storeId: string | nul
 }
 
 /** What every Inventory made plain read starts from: the stores, their finished inventories and the list. */
-type Base = { stores: PlainStore[]; finished: PlainCount[]; list: ListItem[] }
+export type Base = { stores: PlainStore[]; finished: PlainCount[]; list: ListItem[] }
+
+/** The three reads every Inventory screen starts from, side by side. */
+export async function loadBase(accountId: string): Promise<Base> {
+  const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
+  return { stores, finished, list }
+}
 
 /** Each store's last two inventories, as flow asks: the latest week of every store with two. */
 function latestAsks(base: Base): Array<{ storeId: string; marks: ReturnType<typeof mark>[] }> {
@@ -432,7 +439,7 @@ function latestAsks(base: Base): Array<{ storeId: string; marks: ReturnType<type
 }
 
 /** The board from the base and each store's latest week's flow (`week`), whichever read it came from. Pure. */
-function latestBoardOf(base: Base, week: (storeId: string) => Map<string, WeekItemFlow> | undefined): LatestBoard {
+export function latestBoardOf(base: Base, week: (storeId: string) => Map<string, WeekItemFlow> | undefined): LatestBoard {
   return {
     list: base.list.length,
     stores: base.stores.map((store) => {
@@ -457,75 +464,9 @@ function latestBoardOf(base: Base, week: (storeId: string) => Map<string, WeekIt
   }
 }
 
-/** The home card's slim form: no rows, only the three to look at. */
-export type HomeCard = {
-  store: PlainStore
-  last: PlainCount | null
-  week: { countId: string; label: string; tally: Tally; look: Array<Pick<PlainRow, "id" | "name" | "rawName" | "hasPhoto"> & { tag: PlainStatus }> } | null
-}
-export type HomeCards = { list: number; stores: HomeCard[] }
-
-export function homeCardsOf(board: LatestBoard): HomeCards {
-  return {
-    list: board.list,
-    stores: board.stores.map(({ store, last, week }) => ({
-      store,
-      last,
-      week: week && {
-        countId: week.countId,
-        label: week.label,
-        tally: week.tally,
-        look: week.rows
-          .filter((r) => r.figs.tag === "missing" || r.figs.tag === "over")
-          .slice(0, 3)
-          .map((r) => ({ id: r.id, name: r.name, rawName: r.rawName, hasPhoto: r.hasPhoto, tag: r.figs.tag })),
-      },
-    })),
-  }
-}
-
 // ---------------------------------------------------------------------------
 // One store's screen
 // ---------------------------------------------------------------------------
-
-export type StoreHead = {
-  store: PlainStore
-  stores: PlainStore[]
-  /** The picked week's closing inventory, or null when the store has no week yet. */
-  week: { countId: string; label: string; who: WhoDid; latest: boolean } | null
-  /** The weeks the arrows step through, newest last. */
-  older: string | null
-  newer: string | null
-  /** The store's newest finished inventory, for a store with only one. */
-  last: PlainCount | null
-}
-
-/** The store, the stores to switch to and which week is open: no figure, so it is on screen first. */
-export const loadStoreHead = cache(async (accountId: string, storeId: string, weekId: string | null): Promise<StoreHead | null> => {
-  const [stores, finished] = await Promise.all([loadStores(accountId), loadFinished(accountId)])
-  const store = stores.find((s) => s.id === storeId)
-  if (!store) return null
-  const counts = storeCounts(finished, storeId)
-  const at = pickWeek(counts, weekId)
-  const last = counts.at(-1) ?? null
-  if (at < 1) return { store, stores, week: null, older: null, newer: null, last }
-  const end = counts[at]
-  return {
-    store,
-    stores,
-    week: { countId: end.id, label: weekLabel(counts[at - 1].at, end.at), who: end, latest: at === counts.length - 1 },
-    older: at >= 2 ? counts[at - 1].id : null,
-    newer: at < counts.length - 1 ? counts[at + 1].id : null,
-    last,
-  }
-})
-
-/** The index of the picked week's closing inventory (the newest when none or an unknown one is asked for); -1 with fewer than two. */
-function pickWeek(counts: ReadonlyArray<PlainCount>, weekId: string | null): number {
-  if (counts.length < 2) return -1
-  const i = weekId ? counts.findIndex((c) => c.id === weekId) : -1
-  return i >= 1 ? i : counts.length - 1
-}
 
 /**
  * The answered-No "Did this move?" questions for the account, from the
@@ -540,8 +481,6 @@ export const loadDismissed = cache(async (accountId: string): Promise<Set<string
   return new Set(rows.map((r) => hintKey(r.fromStoreId, r.toStoreId, r.canonicalIngredientId, r.weekKey)))
 })
 
-const NONE_DISMISSED: Promise<ReadonlySet<string>> = Promise.resolve(new Set())
-
 /** Every store's latest week as the "Did this move?" rule reads it. */
 function hintWeeks(latest: ReadonlyArray<{ store: PlainStore; week: LatestStretchRow["week"] }>): HintWeek[] {
   return latest.flatMap(({ store, week }) =>
@@ -553,64 +492,58 @@ function hintWeeks(latest: ReadonlyArray<{ store: PlainStore; week: LatestStretc
 const NO_END = new Date(8.64e15)
 
 /**
- * The picked week at one store and the week before it: one flow read over
- * three inventories, sliced, with the store's moves since its last inventory
- * from the same read. On the store's latest week, "Did this move?" from the
- * home's saved board (`plain-latest`) with this store's own week in it, and
- * the questions answered No read beside it: no read for any other store's
- * figures while that board is saved (the usual way in is from the home), and
- * the board built once, for the home as well, when it is not.
+ * One store's week and the week before it, from flows already read
+ * (`week`, `before`): the rows worst first, the tallies, who took it, the
+ * store's moves since its last inventory (`moves`) and, on its latest week,
+ * "Did this move?" from every store's latest week (`latest`, with this
+ * store's own rows as just built) less the questions answered No. `at` is the
+ * closing inventory's place in `storeCounts`. Pure.
  */
-export const loadStoreWeek = cache(async (accountId: string, storeId: string, weekId: string | null): Promise<PlainWeek | null> => {
-  const [stores, finished, list] = await Promise.all([loadStores(accountId), loadFinished(accountId), loadList(accountId)])
-  const store = stores.find((s) => s.id === storeId)
-  if (!store) return null
-  const counts = storeCounts(finished, storeId)
-  const at = pickWeek(counts, weekId)
-  if (at < 1) return null
-  const latest = at === counts.length - 1
-  const marks = counts.slice(Math.max(0, at - 2), at + 1)
-  // A question needs another store with a week of its own.
-  const ask = latest && latestAsks({ stores, finished, list }).some((a) => a.storeId !== storeId)
-  const [read, board, dismissed] = await Promise.all([
-    loadFlowRead({ accountId, asks: [{ storeId, marks: marks.map(mark) }] }),
-    ask ? saved("plain-latest", accountId, () => loadLatestBoard(accountId)) : null,
-    ask ? loadDismissed(accountId) : NONE_DISMISSED,
-  ])
-  const weeks = read.flows.get(storeId) ?? []
-  const week = weeks.at(-1)
-  const before = weeks.length > 1 ? weeks.at(-2) : undefined
-  const since = movesIn(read.moves, storeId, new Date(counts[counts.length - 1].flowAt), NO_END)
-  const rows = rowsOf(list, stores, week, before, since)
-  const end = counts[at]
+export function storeWeekOf(o: {
+  base: Base
+  storeId: string
+  at: number
+  week: Map<string, WeekItemFlow> | undefined
+  before: Map<string, WeekItemFlow> | undefined
+  moves: Parameters<typeof movesIn>[0]
+  latest: LatestBoard | null
+  dismissed: ReadonlySet<string>
+}): PlainWeek | null {
+  const { stores, finished, list } = o.base
+  const store = stores.find((s) => s.id === o.storeId)
+  const counts = storeCounts(finished, o.storeId)
+  const end = counts[o.at]
+  if (!store || !end || o.at < 1) return null
+  const latest = o.at === counts.length - 1
+  const since = movesIn(o.moves, o.storeId, new Date(counts[counts.length - 1].flowAt), NO_END)
+  const rows = rowsOf(list, stores, o.week, o.before, since)
   let hints: MoveHint[] = []
-  if (board) {
-    // This store's own week as just read; every other store's from the board.
-    const all = board.stores.map((s) => (s.store.id === storeId && s.week ? { ...s, week: { ...s.week, rows } } : s))
-    hints = hintsFor(moveHints({ weeks: hintWeeks(all), dismissed }), storeId)
+  if (latest && o.latest) {
+    const all = o.latest.stores.map((s) => (s.store.id === o.storeId && s.week ? { ...s, week: { ...s.week, rows } } : s))
+    hints = hintsFor(moveHints({ weeks: hintWeeks(all), dismissed: o.dismissed }), o.storeId)
   }
-  const own = finished.filter((c) => c.storeId === storeId).reverse()
+  const own = finished.filter((c) => c.storeId === o.storeId).reverse()
   return {
     store: store.name,
-    storeId,
+    storeId: o.storeId,
     latest,
     countId: end.id,
-    label: weekLabel(counts[at - 1].at, end.at),
-    lastLabel: at >= 2 ? weekLabel(counts[at - 2].at, counts[at - 1].at) : null,
+    label: weekLabel(counts[o.at - 1].at, end.at),
+    lastLabel: o.at >= 2 ? weekLabel(counts[o.at - 2].at, counts[o.at - 1].at) : null,
     endLabel: weekEndLabel(end.at),
     who: end,
     rows,
     tally: tallyOf(rows.map((r) => r.figs)),
-    before: before ? tallyOf(rows.flatMap((r) => (r.before ? [r.before] : []))) : null,
-    others: stores.filter((s) => s.id !== storeId),
+    before: o.before ? tallyOf(rows.flatMap((r) => (r.before ? [r.before] : []))) : null,
+    others: stores.filter((s) => s.id !== o.storeId),
     hints,
     plan: {
       own: own.map((c) => c.flowAt),
       end: own.findIndex((c) => c.id === end.id),
-      others: Object.fromEntries(stores.filter((s) => s.id !== storeId).map((s) => [s.id, finished.filter((c) => c.storeId === s.id).reverse().map((c) => c.flowAt)])),
+      others: Object.fromEntries(stores.filter((s) => s.id !== o.storeId).map((s) => [s.id, finished.filter((c) => c.storeId === s.id).reverse().map((c) => c.flowAt)])),
     },
   }
-})
+}
 
 /** The account's "Did this move?" questions, every store, from the home's board and the answered-No ones: for the weekly email. Pure. */
 export function boardHints(board: LatestBoard, dismissed: ReadonlySet<string>, now?: Date): MoveHint[] {
@@ -637,12 +570,12 @@ export async function loadStoreHistory(accountId: string, storeId: string): Prom
 }
 
 /** A store's history as a flow ask: every one of its last `HISTORY_WEEKS + 1` inventories. */
-function historyAsk(base: Base, storeId: string) {
+export function historyAsk(base: Base, storeId: string) {
   return { storeId, marks: storeCounts(base.finished, storeId).map(mark) }
 }
 
 /** The history from the base and the store's weeks' flows, oldest first as `loadFlowWeeks` gives them. Pure. */
-function historyOf(base: Base, storeId: string, weeks: ReadonlyArray<Map<string, WeekItemFlow>>): StoreHistory {
+export function historyOf(base: Base, storeId: string, weeks: ReadonlyArray<Map<string, WeekItemFlow>>): StoreHistory {
   const counts = storeCounts(base.finished, storeId)
   const out: HistoryWeek[] = weeks.map((w, i) => {
     const items: Record<string, PlainFigures> = {}
@@ -664,7 +597,7 @@ export type ItemDetail = {
 }
 
 /** Runs `load` once, on the first call, and hands every caller the same promise. */
-function once<T>(load: () => Promise<T>): () => Promise<T> {
+export function once<T>(load: () => Promise<T>): () => Promise<T> {
   let p: Promise<T> | null = null
   return () => (p ??= load())
 }
@@ -737,7 +670,7 @@ function typedLineRow(accountId: string, storeId: string, countId: string, ingre
   })
 }
 
-function asTyped(line: { breakdown: unknown; nativeQty: number | null; nativeUnit: string | null }, item: ListItem): string | null {
+export function asTyped(line: { breakdown?: unknown }, item: ListItem): string | null {
   const b = line.breakdown
   if (b && typeof b === "object" && !Array.isArray(b)) {
     // The same box in two places is one box: "2 cases" in the walk-in and "1 case" up front is 3 cases.
@@ -755,8 +688,25 @@ function asTyped(line: { breakdown: unknown; nativeQty: number | null; nativeUni
   return null
 }
 
-export type SheetRow = { id: string; name: string; typed: string; comesTo: string | null; before: string | null; change: string | null }
-export type Sheet = { who: WhoDid; rows: SheetRow[] }
+export type SheetRow = {
+  id: string
+  name: string
+  rawName: string
+  hasPhoto: boolean
+  place: Place
+  /** As it was entered: "2 cases + 4 loose buns". */
+  typed: string
+  /** The same in the item's own unit. Null with no unit or a partly read line. */
+  comesTo: string | null
+  /** The inventory before it, in the same unit. */
+  before: string | null
+  /** Whether the inventory before it has a line for the item, for saying why `before` is empty. */
+  hadBefore: boolean
+  /** "20 buns less", "1 case more", "Same". Null when either side can't be said in the unit. */
+  change: string | null
+}
+/** `first`: the store's first inventory on file, with none before it. */
+export type Sheet = { who: WhoDid; first: boolean; rows: SheetRow[] }
 
 /** One finished inventory exactly as typed, beside the one before it. Two reads of lines. */
 export async function loadSheet(accountId: string, storeId: string, countId: string): Promise<Sheet | null> {
@@ -783,80 +733,16 @@ export async function loadSheet(accountId: string, storeId: string, countId: str
     return [{
       id: item.id,
       name: item.name,
+      rawName: item.rawName,
+      hasPhoto: item.hasPhoto,
+      place: item.place,
       typed: asTyped(l, item) ?? (q !== null && unit ? qtyWords(q, unit) : "as one figure"),
       comesTo: q !== null && unit ? qtyWords(q, unit) : null,
       before: pq !== null && unit ? qtyWords(pq, unit) : null,
-      change: diff === null ? null : diff === 0 ? "same" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toLocaleString("en-US")}`,
+      hadBefore: p !== undefined,
+      change: diff === null || !unit ? null : diff === 0 ? "Same" : `${qtyWords(Math.abs(diff), unit)} ${diff > 0 ? "more" : "less"}`,
     }]
   })
-  return { who: counts[i], rows }
+  return { who: counts[i], first: prev === null, rows }
 }
 
-/** Past weeks: every inventory week of the store, newest first, the ones with none said so. */
-export type PastWeek =
-  | {
-      kind: "done"
-      countId: string
-      label: string
-      /** The Sunday the week it is filed in ends, as the owner reads it: "Sun Dec 13". */
-      weekEnding: string
-      who: WhoDid
-      tally: Pick<Tally, "missing" | "missingALotDollars">
-    }
-  | { kind: "none"; label: string }
-
-export async function loadPastWeeks(accountId: string, storeId: string): Promise<PastWeek[] | null> {
-  const history = await loadStoreHistory(accountId, storeId)
-  if (!history) return null
-  if (history.weeks.length === 0) return []
-  const oldest = new Date(history.weeks.at(-1)!.who.at)
-  const out: PastWeek[] = []
-  const used = new Set<string>()
-  for (const start of weekStartsBetween(oldest, new Date())) {
-    const end = start.getTime() + 7 * DAY_MS
-    const w = history.weeks.find((h) => !used.has(h.countId) && countWeekStart(new Date(h.who.at)).getTime() === start.getTime())
-    if (w) {
-      used.add(w.countId)
-      out.push({ kind: "done", countId: w.countId, label: w.label, weekEnding: dayLabel(countWeekOf(new Date(w.who.at)).endDay), who: w.who, tally: { missing: w.tally.missing, missingALotDollars: w.tally.missingALotDollars } })
-    } else if (end <= Date.now()) {
-      out.push({ kind: "none", label: calendarWeekLabel(start) })
-    }
-  }
-  return out
-}
-
-// ---------------------------------------------------------------------------
-// Sections
-// ---------------------------------------------------------------------------
-
-export type PlainHomeSections = { cards: SectionData<HomeCards | null>; supplies: SectionData<SupplyRow[]>; week: SectionData<WeekBoard | null> }
-export type PlainStoreSections = { head: SectionData<StoreHead | null>; week: SectionData<PlainWeek | null> }
-
-/** A section. `nullIsEmpty`: a null is "no stores"; otherwise a null is handed to the page, which says what is missing. */
-const section = <T>(name: string, load: () => Promise<T | null>, nullIsEmpty = true): Promise<SectionData<T | null>> =>
-  guardSection(classify(load, { retryAction: name, ...(nullIsEmpty ? { isEmpty: (d: T | null) => d === null, emptyReason: "no_stores" as const } : {}) }), name)
-
-/** Home: the store cards (one all-stores load) and the Do first line (this week's board). */
-export function getInventoryPlainHomeSectionPromises({ accountId }: { accountId: string }): StreamedSections<PlainHomeSections> {
-  return {
-    cards: section("inventory.cards", async () => {
-      const board = await saved("plain-latest", accountId, () => loadLatestBoard(accountId))
-      return board ? homeCardsOf(board) : null
-    }),
-    // Not saved with the boards: a flag shows the moment crew write it.
-    supplies: guardSection(
-      classify(() => loadCrewSupplies(accountId), { retryAction: "inventory.supplies", isEmpty: (d) => d.length === 0, emptyReason: "all_clear" }),
-      "inventory.supplies",
-    ),
-    week: section("inventory.week", () => saved("week", accountId, () => loadWeekBoard(accountId))),
-  }
-}
-
-/** One store's screen: the head at once, the week's figures streamed under it. */
-export function getInventoryStoreSectionPromises(opts: { accountId: string; storeId: string; week: string | null }): StreamedSections<PlainStoreSections> {
-  const { accountId, storeId, week } = opts
-  return {
-    head: section("inventory.store", () => loadStoreHead(accountId, storeId, week)),
-    week: section("inventory.store.week", () => saved(`plain-week:${storeId}:${week ?? "latest"}`, accountId, () => loadStoreWeek(accountId, storeId, week)), false),
-  }
-}

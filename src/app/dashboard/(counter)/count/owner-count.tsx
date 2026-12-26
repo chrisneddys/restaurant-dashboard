@@ -58,8 +58,8 @@ export function OwnerCount({ data, base }: { data: WalkData; base: "/dashboard/c
         line: t.doneOwner,
         links: (
           <>
-            <Link className="cki-big" href={href(`/dashboard/count/store/${storeId}?tab=order`)}>{t.toOrder}</Link>
-            <Link className="cki-big q" href={href(`/dashboard/count/store/${storeId}`)}>{t.addsUp}</Link>
+            <Link className="cki-big" href={href(`/dashboard/count/order?${new URLSearchParams({ store: storeId })}`)}>{t.toOrder}</Link>
+            <Link className="cki-big q" href={href(`/dashboard/count?${new URLSearchParams({ store: storeId })}`)}>{t.addsUp}</Link>
           </>
         ),
       }}

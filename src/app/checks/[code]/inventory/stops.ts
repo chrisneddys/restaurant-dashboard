@@ -21,9 +21,11 @@ export function stopsOf(items: CrewCountItem[], apart = false): Stop[] {
   const syrups = apart ? [] : items.filter(isSyrup)
   // One screen has one row each, so they have to come in the same box.
   const together = syrups.length > 1 && syrups.every((i) => i.boxes[0]?.label === syrups[0].boxes[0]?.label)
-  const alone = together ? items.filter((i) => !syrups.includes(i)) : items
-  const all: Stop[] = alone.map((i) => ({ id: i.id, place: placeOf(i), items: [i] }))
-  if (together) all.push({ id: SYRUPS, place: "drinks", items: syrups })
+  // Their one screen comes where the first of them stands on the owner's list.
+  const all: Stop[] = items.flatMap((i): Stop[] => {
+    if (!together || !syrups.includes(i)) return [{ id: i.id, place: placeOf(i), items: [i] }]
+    return i === syrups[0] ? [{ id: SYRUPS, place: "drinks", items: syrups }] : []
+  })
   return PLACES.flatMap((p) => all.filter((s) => s.place === p.id))
 }
 

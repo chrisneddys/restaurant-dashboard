@@ -1,17 +1,9 @@
 "use client"
 
-import { Section } from "@/components/counter"
-import { CountHead } from "../count-ui"
 import { loading } from "@/lib/counter/section-data"
+import { SetupClient } from "./setup-client"
 
-/** Mirrors the top of the real page: same sections, order and bare flags. */
+/** The page with nothing loaded yet: the same head, and the list and card holding their space. */
 export default function Loading() {
-  return (
-    <>
-      <CountHead title="Sizes & list" sub="Loading" />
-      <Section title="On the list" data={loading()}>
-        {() => null}
-      </Section>
-    </>
-  )
+  return <SetupClient sections={{ setup: loading() }} />
 }

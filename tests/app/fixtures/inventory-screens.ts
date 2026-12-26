@@ -7,7 +7,7 @@ import type { ItemView } from "@/lib/counter/adapters/inventory-item"
 
 /**
  * Fixture data for the Inventory pages that hang off the home list (one
- * item, sizes and list), for the word test
+ * item, items and sizes), for the word test
  * (`inventory-words.test.tsx`). The sentences an adapter writes are written
  * here the way the adapter writes them, each state at least once, so a screen
  * is drawn down its branches: a fresh inventory, an old one, none, a box with
@@ -90,10 +90,10 @@ export function setup(withItems: boolean): SetupData {
   return {
     items: withItems
       ? [
-          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", area: "fridge", unit: "lb", unitWord: "lb", units: ["lb", "oz"], cost: 3.76, said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
-          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", area: "frozen", unit: "each", unitWord: "each", units: ["each"], cost: null, said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
+          { id: "ci1", ingredientId: "i_beef", name: "ground beef fine grnd 73/27 creekstone", rawName: "ground beef fine grnd 73/27 creekstone", hasPhoto: false, place: "fridge", places: ["freezer", "fridge", "dry", "drinks"], area: "fridge", unit: "lb", unitWord: "lb", units: ["lb", "oz"], said: "bottles", layers: [{ label: "Cases", qty: 80, of: "lb", per: 80 }, { label: "Chubs", qty: 0, of: "lb", per: 0, unsized: true }] },
+          { id: "ci2", ingredientId: "i_rolls", name: "martins bread potato roll", rawName: "martins bread potato roll", hasPhoto: false, place: "freezer", places: ["freezer", "fridge", "dry", "drinks"], area: "frozen", unit: "each", unitWord: "each", units: ["each"], said: "bottles", layers: [{ label: "Cases", qty: 9, of: "Bags", per: 72 }, { label: "Bags", qty: 8, of: "each", per: 8 }] },
         ]
       : [],
-    options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", fullName: "lamb potato fry ss 1/4 stealth", spend: 4200 }, { id: "i_oil", name: "sysco reliable shortening fry", fullName: "sysco reliable shortening fry", spend: 900 }],
+    options: [{ id: "i_fries", name: "lamb potato fry ss 1/4 stealth", fullName: "lamb potato fry ss 1/4 stealth", spend: 4200, inRecipes: true, places: ["freezer", "fridge", "dry", "drinks"] }, { id: "i_oil", name: "sysco reliable shortening fry", fullName: "sysco reliable shortening fry", spend: 900, inRecipes: false, places: ["freezer", "fridge", "dry", "drinks"] }],
   }
 }

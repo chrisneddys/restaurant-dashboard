@@ -11,7 +11,9 @@ vi.mock("@/lib/auth-scope", () => ({ getSession: async () => h.session }))
 vi.mock("@/lib/auth", () => ({ hasOwnerAccess: (r: string) => r === "OWNER" }))
 vi.mock("@/lib/prisma", () => ({ prisma: { sentOrder: h.sentOrder } }))
 const loadBoard = vi.hoisted(() => vi.fn())
-vi.mock("@/lib/counter/adapters/inventory-home", () => ({ saved: (_k: string, _a: string, f: () => unknown) => f(), loadStoreOrderBoard: loadBoard }))
+/** What To order's page has saved: every store's draft, or null when it is not there any more. */
+const page = vi.hoisted(() => ({ saved: null as unknown }))
+vi.mock("@/lib/counter/adapters/inventory-home", () => ({ saved: async (k: string, _a: string, f: () => unknown) => (k === "order" ? page.saved : null) ?? f(), loadStoreOrderBoard: loadBoard }))
 
 import { markOrderSent, undoOrderSent } from "@/lib/counter/actions/sent-orders"
 
@@ -20,12 +22,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.session = { user: { id: "u1", accountId: "acct", role: "OWNER" } }
   h.sentOrder.findMany.mockResolvedValue([])
+  h.sentOrder.create.mockResolvedValue({ id: "o9" })
+  page.saved = null
   loadBoard.mockResolvedValue({ stores: [{ id: "s1", vendors: [{ vendor: "Sysco", rows: [{ id: "cups", name: "20 oz cups", buy: { one: "case", noun: "cases" }, per: 720 }] }] }] })
 })
 
 describe("markOrderSent", () => {
   it("keeps the order with the draft's own name and size", async () => {
-    expect(await markOrderSent(input)).toEqual({ ok: true })
+    expect(await markOrderSent(input)).toEqual({ ok: true, id: "o9" })
     expect(loadBoard).toHaveBeenCalledWith("acct", "s1")
     expect(h.sentOrder.create.mock.calls[0][0].data).toEqual({
       accountId: "acct", storeId: "s1", vendorName: "Sysco", createdByUserId: "u1",
@@ -40,13 +44,19 @@ describe("markOrderSent", () => {
     expect((await markOrderSent({ ...input, lines: [{ id: "other", qty: 1 }] })).ok).toBe(false)
     loadBoard.mockResolvedValue(null)
     expect((await markOrderSent(input)).ok).toBe(false)
-    h.sentOrder.findMany.mockResolvedValue([{ lines: [{ id: "cups", qty: 2 }] }])
-    expect(await markOrderSent(input)).toEqual({ ok: true })
+    h.sentOrder.findMany.mockResolvedValue([{ id: "o1", lines: [{ id: "cups", qty: 2 }] }])
+    expect(await markOrderSent(input)).toEqual({ ok: true, id: "o1" })
     expect(h.sentOrder.create).not.toHaveBeenCalled()
   })
 
+  it("checks against the list the page saved, without drafting the store again", async () => {
+    page.saved = { stores: [{ id: "s1", vendors: [{ vendor: "Sysco", rows: [{ id: "cups", name: "20 oz cups", buy: { one: "case", noun: "cases" }, per: 720 }] }] }] }
+    expect((await markOrderSent(input)).ok).toBe(true)
+    expect(loadBoard).not.toHaveBeenCalled()
+  })
+
   it("keeps a second, different order sent right after the first", async () => {
-    h.sentOrder.findMany.mockResolvedValue([{ lines: [{ id: "cups", qty: 1 }] }])
+    h.sentOrder.findMany.mockResolvedValue([{ id: "o1", lines: [{ id: "cups", qty: 1 }] }])
     await markOrderSent(input)
     expect(h.sentOrder.create).toHaveBeenCalledTimes(1)
   })

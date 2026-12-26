@@ -146,7 +146,7 @@ describe("buildOverviewPlain", () => {
     const supply = { target: "INGREDIENT", source: "STORE_CHECK", storeId: "glendale", title: "Lettuce: out at Glendale" }
     const price = { target: "PRICE", source: "PRICE_DELTA", storeId: "glendale", title: "Beef up" }
     const o = buildOverviewPlain(input({ alerts: { rows: [price, supply], open: 2 } }))
-    expect(o.needs[0]).toMatchObject({ key: "crew-supplies", what: "Crew say something is out, missing or running low", why: "Lettuce: out at Glendale.", action: { href: "/dashboard/count" } })
+    expect(o.needs[0]).toMatchObject({ key: "crew-supplies", what: "Crew say something is out, missing or running low", why: "Lettuce: out at Glendale.", action: { href: "/dashboard/count/order?tab=ask" } })
     expect(o.needs.some((n) => n.key === "alerts-INGREDIENT")).toBe(false)
     expect(o.needs.some((n) => n.key === "alerts-PRICE")).toBe(true)
   })

@@ -219,7 +219,7 @@ export function buildShelfLines(input: {
   }
   /**
    * The boxes, at today's sizes, still add up to the quantity the count saved.
-   * They stop doing so when a size or a box is edited in Sizes & list after
+   * They stop doing so when a size or a box is edited in Items & sizes after
    * the count (2 cases of 30 lb saved as 60; the case is now 60 lb), when a
    * stop is taken off the list, or when a box that had no size is given one.
    * The saved line is what the draft order rolls forward from, so the shelf

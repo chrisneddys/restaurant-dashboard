@@ -36,7 +36,7 @@ export function weekBoard(kind: "mixed" | "all done" | "none started" | "sunday"
 }
 
 const row = (id: string, name: string, over: Partial<DraftRow> = {}): DraftRow => ({
-  id, name, rawName: name.toLowerCase(), hasPhoto: false, unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true,
+  id, name, rawName: name.toLowerCase(), hasPhoto: false, unit: "each", onHand: "40 each", perDay: "60 each", basis: "recent sales × recipes", when: "Order today", urgent: true, sendIn: 0, startDay: "2026-12-07", spare: 1.5,
   order: "6 cases", caseNote: "1 case = 27 each", needCaseSize: false, how: "Use 300 each over 5 days", dollars: 168, partial: false,
   counted: "Inventory done today", stale: false, cases: 6, buy: { one: "case", noun: "cases" }, orderQty: 162, per: 27, eachDollars: 28, daysLeft: 0.4, ...over,
 })
@@ -56,10 +56,10 @@ export function orderBoard(kind: "mixed" | "nothing" = "mixed"): OrderBoard {
   }
   const sysco = vendor("Sysco", [
     row("i_cups", "20 oz cups", { daysLeft: 0, cases: 1, order: "1 case", dollars: 28 }),
-    row("i_fries", "Fries", { urgent: false, when: "Order by Thu Dec 10", daysLeft: 3.5 }),
+    row("i_fries", "Fries", { urgent: false, sendIn: 3, when: "Order by Thu Dec 10", daysLeft: 3.5 }),
     row("i_oil", "Fry oil", { dollars: null, eachDollars: null, cases: null, needCaseSize: true, order: "40 lb", unit: "lb", buy: { one: "lb", noun: "lb" }, orderQty: 40, daysLeft: null }),
   ])
-  const ifs = vendor("Individual FoodService", [row("i_water", "Water", { urgent: false, when: "Order by Wed Dec 9", daysLeft: 5.9, cases: 1, dollars: 8, eachDollars: 8 })])
+  const ifs = vendor("Individual FoodService", [row("i_water", "Water", { urgent: false, sendIn: 2, when: "Order by Wed Dec 9", daysLeft: 5.9, cases: 1, dollars: 8, eachDollars: 8 })])
   return {
     list: 29,
     today: "2026-12-07",

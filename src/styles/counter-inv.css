@@ -64,7 +64,7 @@
 .inv-sp i[data-tone="warn"] { background: var(--ct-signal) }
 .inv-sp i[data-tone="good"] { background: var(--ct-good) }
 .inv-sp i[data-tone="mut"] { background: var(--ct-line-strong) }
-.inv-sp i[data-tone="left"] { background: color-mix(in oklab, var(--ct-ink-3) 38%, var(--ct-surface)) }
+.inv-sp i[data-tone="left"] { background: var(--ct-line-strong) }
 .inv-sp i[data-tone="moved"] { background: var(--ct-store-1) }
 
 /* ---- the card ---- */
@@ -73,12 +73,14 @@
 .inv-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 20px 14px; border-top: 1px solid var(--ct-line) }
 .inv-view .inv-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) }
 .inv-view .inv-pane { padding-inline: 16px }
+/* Who, when and how long is not cut off: a phone has the height for it. */
+.inv-view .cks-head__t p { white-space: normal }
 .inv-view .inv-end { font-size: 16px; padding-right: 8px }
 .inv-i { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 68px; padding: 9px 0; border: 0; border-bottom: 1px solid var(--ct-line); background: none; text-align: left }
 button.inv-i { cursor: pointer }
 .inv-i[data-fact] { min-height: 52px }
 .inv-i:last-child { border-bottom: 0 }
-.inv-i .ih-img { width: 48px; height: 48px; border-radius: 14px }
+:is(.inv-i, .inv-r) .ih-img { width: 48px; height: 48px; border-radius: 14px }
 .inv-c { display: flex; align-items: center; gap: 13px; min-height: 70px; padding: 12px 0; border-bottom: 1px solid var(--ct-line) }
 .inv-c__n { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ct-sunk); font-size: 15px; font-weight: 700 }
 .inv-c__n .cks-i { width: 16px; height: 16px }
@@ -119,7 +121,7 @@ button.inv-i { cursor: pointer }
 .inv-find input::-webkit-search-cancel-button { display: none }
 .inv-say { position: fixed; inset: auto auto calc(96px + env(safe-area-inset-bottom, 0px)) 50%; z-index: 120; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); min-height: 52px; margin: 0; padding: 8px 20px; border: 0; border-radius: 26px; background: var(--ct-ink); color: var(--ct-surface); font: 600 15px/1.3 var(--sans); transform: translateX(-50%); animation: inv-say var(--ct-dur-spring) var(--ct-ease-spring) }
 .inv-say:has(button) { padding-right: 8px }
-.inv-say button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--ct-surface) 18%, transparent); color: inherit; font: inherit; cursor: pointer }
+.inv-say button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px var(--ct-ink-inverse-3); color: inherit; font: inherit; cursor: pointer }
 @keyframes inv-say { from { opacity: 0; transform: translate(-50%, 30px) } }
 
 /* ---- a phone ---- */
@@ -132,15 +134,17 @@ button.inv-i { cursor: pointer }
 .inv[data-single] .inv-r[aria-current] { background: none }
 .inv[data-single] .cks-list .inv-hd { padding-inline: 0; font-size: 18px }
 .inv-view .inv-acts .inv-b { flex: 1 1 auto }
+.inv-view .inv-acts > .inv-move { flex: 1 1 auto; display: grid }
 .inv-view .inv-c:has(.inv-c__b) { flex-wrap: wrap }
 .inv-view .inv-c__b { width: 100%; padding-left: 47px }
 @media (max-width: 760px) {
-  .inv-pagehead { flex-wrap: wrap }
-  .inv-count { flex: 1 1 100% }
+  .inv-pagehead { flex-wrap: wrap; row-gap: 20px }
+  /* The tabs' 44px tap area hangs below the head: keep clear of it. */
+  .inv-count { flex: 1 1 100%; margin-top: 12px }
 }
 @media (max-width: 1180px) { .inv .cks-two { gap: 16px } }
 @media (hover: hover) {
-  .inv:not([data-single]) .inv-r:not([aria-current]):hover, .inv-cols > button:hover { background: color-mix(in oklab, var(--ct-sunk) 55%, transparent) }
+  .inv:not([data-single]) .inv-r:not([aria-current]):hover, .inv-cols > button:hover { background: var(--ct-sunk) }
   .inv-b:not([data-go]):not([aria-pressed="true"]):hover { background: var(--ct-sunk) }
   button.inv-i:hover .inv-x > b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px }
 }

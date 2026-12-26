@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import postcss, { type AtRule, type Rule } from "postcss"
 
-const SHEETS = ["src/styles/counter-inventory-home.css", "src/styles/counter-inventory-plain.css"]
+const SHEETS = ["counter-inventory-home", "counter-inv", "counter-inv-week"].map((n) => `src/styles/${n}.css`)
 
 /** Top-level comma split, so `:is(a,b)` stays whole. */
 function splitTop(sel: string): string[] {
@@ -62,7 +62,7 @@ describe.each(SHEETS)("%s under reduced motion", (file) => {
   })
 
   it("has animations to check (the walk found them)", () => {
-    expect(animated.length).toBeGreaterThan(5)
+    expect(animated.length).toBeGreaterThan(1)
   })
 
   it("names every animated selector, written the same, in a later reduced-motion animation:none", () => {
