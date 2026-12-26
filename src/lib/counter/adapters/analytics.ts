@@ -1,3 +1,4 @@
+import { loadPartDay } from "@/lib/counter/adapters/elapsed-compare"
 import { getStores } from "@/app/actions/store/crud-actions"
 import { buildAnalyticsPlain, type AnalyticsPlain } from "@/lib/counter/analytics-plain"
 import { getMenuEngineering } from "@/app/actions/forecasts/menu-engineering-actions"
@@ -42,7 +43,7 @@ import { upperBoundCauses } from "@/lib/counter/pnl-plain"
 import { primeCost } from "@/lib/counter/prime-cost"
 import {
   comparisonContext,
-  comparisonPhrase,
+  salesPhrase,
   type ComparisonContext,
 } from "@/lib/counter/comparison"
 import { count, delta, money, pct, plural, points } from "@/lib/counter/format"
@@ -568,7 +569,7 @@ function buildStrip(
   commission: Drift,
   cmp: ComparisonContext,
 ): StripCell[] {
-  const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
+  const sales = salesPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   // The prototype's `R.mktPct()` (line 3491): the marketplace share bucket by
   // bucket is the house band's own share, inverted. One series, read off the
   // shares the chart below already draws, rather than a second computation of
@@ -687,7 +688,7 @@ function buildPhoneStrip(
   week: DayOfWeekProfile,
   cmp: ComparisonContext,
 ): StripCell[] {
-  const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
+  const sales = salesPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   const best = week.best === null ? null : week.readings[week.best]
 
   const cells: StripCell[] = [
@@ -970,7 +971,7 @@ export function buildStoreStrip(
   cmp: ComparisonContext,
   range: DateRange,
 ): Pick<StoreHeadline, "cells" | "phoneCells"> {
-  const sales = comparisonPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
+  const sales = salesPhrase(p.grossSales, cmp, cmp.scope?.grossSales ?? null)
   const netCell: StripCell = {
     label: SALES,
     value: money(p.grossSales),
@@ -1312,11 +1313,15 @@ export function getAnalyticsSectionPromises(
     }),
   )
 
-  const cmpCtxP = cmpP.then((cmpSd) => {
+  const cmpCtxP = Promise.all([
+    cmpP,
+    loadPartDay({ range, storeId, accountId, now: new Date(), comparisonId }),
+  ]).then(([cmpSd, partDay]) => {
     const cmpStatement = dataOf(cmpSd)
     return comparisonContext(
       comparisonId,
       cmpStatement && !cmpStatement.storeNotFound ? cmpStatement : null,
+      partDay,
     )
   })
 
@@ -1447,11 +1452,15 @@ export function getStoreAnalyticsSectionPromises(
     mapReady(scopeSd, (daily) => foldStatement(daily, range, granularity)),
   )
 
-  const cmpCtxP = cmpP.then((cmpSd) => {
+  const cmpCtxP = Promise.all([
+    cmpP,
+    loadPartDay({ range, storeId, accountId, now: new Date(), comparisonId }),
+  ]).then(([cmpSd, partDay]) => {
     const cmpStatement = dataOf(cmpSd)
     return comparisonContext(
       comparisonId,
       cmpStatement && !cmpStatement.storeNotFound ? cmpStatement : null,
+      partDay,
     )
   })
 
@@ -1594,7 +1603,9 @@ function mapBoth<A, B, C>(
  */
 function plainOf(daily: Statement, series: ChannelSeries, cmp: ComparisonContext, range: DateRange): AnalyticsPlain {
   const base = cmp.scope?.grossSales ?? null
-  const reading = cmp.on && base !== null && base > 0 ? comparisonPhrase(daily.grossSales, cmp, base) : null
+  // Nor while the last day is unfinished with nothing fair to set it against.
+  const fair = !cmp.partDay || (cmp.partDay.pair !== null && cmp.partDay.pair.prior > 0)
+  const reading = cmp.on && base !== null && base > 0 && fair ? salesPhrase(daily.grossSales, cmp, base) : null
   const week = weekdaysOf(daily, range)
   const best = week.best === null ? null : week.readings[week.best]
   return buildAnalyticsPlain({

@@ -85,6 +85,7 @@ export default async function MobileOrdersPage({
   // NOT AWAITED — one promise per section, each unwrapped inside its own
   // Suspense boundary by `Section`. See the desk page's note.
   const sections = getOrdersSectionPromises({
+    accountId: session.user.accountId,
     range: counterParams.range,
     comparisonId: counterParams.comparisonId,
     storeId: counterParams.storeId,

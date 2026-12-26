@@ -1,9 +1,12 @@
+import { cache } from "react"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { prisma } from "@/lib/prisma"
-import { toQueryBounds, type DateRange } from "@/lib/counter/date-range"
+import { businessWallClock } from "@/lib/counter/business-date"
+import { isoDay, toQueryBounds, type ComparisonId, type DateRange } from "@/lib/counter/date-range"
 import {
   buildElapsedCompare,
   currentElapsedWindow,
+  elapsedWithoutReads,
   lastDayState,
   mayBeIncomplete,
   priorElapsedWindow,
@@ -112,4 +115,72 @@ export async function loadElapsedCompare(input: {
     rows: early ?? (await readRows()),
     newestHourly,
   })
+}
+
+/** One read per request however many sections of a page ask (Overview asks twice). */
+const loadOnce = cache((start: number, end: number, storeId: string | null, accountId: string, nowMs: number) => {
+  const range = { start: new Date(start), end: new Date(end) }
+  const now = new Date(nowMs)
+  return loadElapsedCompare({ range, storeId, accountId, now }).catch(() => elapsedWithoutReads(range, now))
+})
+
+/**
+ * What a page's comparison needs to know about an unfinished last day. Never
+ * rejects, and reads nothing with no comparison set or on an older range.
+ */
+export async function loadPartDay(input: {
+  range: DateRange
+  storeId: string | null
+  accountId: string
+  now: Date
+  comparisonId: ComparisonId
+}): Promise<ElapsedCompare | null> {
+  const { range, storeId, accountId, now, comparisonId } = input
+  if (comparisonId === "none" || !mayBeIncomplete(range, now)) return null
+  return loadOnce(range.start.getTime(), range.end.getTime(), storeId, accountId, now.getTime())
+}
+
+/** How far the stored ORDERS reach into the range's last day. */
+export type OrdersCut =
+  /** The last day is whole: compare in full. */
+  | { kind: "whole" }
+  /** Orders are in up to `time` (`HH:MM:SS`, store clock) on the last day. */
+  | { kind: "until"; window: DateRange; time: string }
+  /** Nothing says how far they reach, so nothing fair can be compared. */
+  | { kind: "unknown"; today: boolean }
+
+/**
+ * The same rule for the Orders page, which counts orders rather than hourly
+ * sales: the comparison windows are cut at the time of the last good order
+ * sync, so an unfinished day meets the same part of the day before it.
+ */
+export async function loadOrdersCut(input: {
+  range: DateRange
+  storeId: string | null
+  accountId: string
+  now: Date
+}): Promise<OrdersCut> {
+  const { range, storeId, accountId, now } = input
+  if (!mayBeIncomplete(range, now)) return { kind: "whole" }
+  const window = currentElapsedWindow(range, now)
+  const last = isoDay(window.end)
+  const today = last === isoDay(currentElapsedWindow({ start: now, end: now }, now).end)
+  const run = await prisma.jobRun
+    .findFirst({
+      where: {
+        jobName: "otter.orders.sync",
+        status: "SUCCESS",
+        OR: [{ storeId: null }, { store: storeId ? { accountId, id: storeId } : { accountId } }],
+      },
+      orderBy: { startedAt: "desc" },
+      select: { startedAt: true },
+    })
+    .catch(() => null)
+  // With no run on file a past day is taken as whole, as before; today never is.
+  if (!run) return today ? { kind: "unknown", today } : { kind: "whole" }
+  // `referenceTimeLocal` holds the store's clock, so the cut is read off it too.
+  const [day, clock] = businessWallClock(run.startedAt).toISOString().split("T")
+  if (day > last) return { kind: "whole" }
+  if (day < last) return { kind: "unknown", today }
+  return { kind: "until", window, time: clock.slice(0, 8) }
 }

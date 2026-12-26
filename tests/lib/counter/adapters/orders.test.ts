@@ -430,6 +430,7 @@ describe("getOrdersSections — the channel filter reaching the action", () => {
     vi.mocked(getHourlyPatternsForRange).mockResolvedValue(null)
 
     await getOrdersSections({
+      accountId: "acct-1",
       range: { start: new Date(2026, 7, 21), end: new Date(2026, 7, 21) },
       storeId: null,
       channels: ["house"],

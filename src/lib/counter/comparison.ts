@@ -1,3 +1,4 @@
+import type { ElapsedCompare } from "@/lib/counter/elapsed-compare"
 import { COMPARISONS, type ComparisonId } from "@/lib/counter/date-range"
 import { delta, deltaSign } from "@/lib/counter/format"
 import type { Statement } from "@/lib/counter/statement"
@@ -50,11 +51,57 @@ export interface ComparisonContext {
   /** How many equivalent periods the comparison window holds. See the module note. */
   divisor: number
   on: boolean
+  /**
+   * Set while the range's last day is still trading or syncing: the full
+   * comparison window is no fair base for a part day, so sales are read hour
+   * for hour instead, or not at all. See `elapsed-compare.ts`.
+   */
+  partDay?: PartDay | null
+}
+
+export interface PartDay {
+  /** Printed where a percentage would be, when there is no fair one. */
+  waits: string
+  /** The hour-for-hour reading. Null when hourly sales are missing, or for a comparison other than "prev". */
+  pair: { label: string; current: number; prior: number; perStore: ElapsedCompare["perStore"] } | null
+}
+
+/** The part-day rule for one comparison. Hourly sales are read for the prior period only. */
+export function partDayOf(elapsed: ElapsedCompare | null, mode: ComparisonId): PartDay | null {
+  if (elapsed === null) return null
+  return {
+    waits: elapsed.state === "today" ? TODAY_WAITS : "the last day is still loading, so no comparison yet",
+    pair:
+      mode === "prev" && elapsed.current !== null && elapsed.prior !== null
+        ? { label: elapsed.label, current: elapsed.current, prior: elapsed.prior, perStore: elapsed.perStore }
+        : null,
+  }
+}
+
+export const TODAY_WAITS = "today is not over, so no comparison yet"
+
+/**
+ * A SALES figure's change: `comparisonPhrase` on a finished range, the
+ * hour-for-hour pair while the last day is unfinished. `storeId` reads one
+ * store's own pair.
+ */
+export function salesPhrase(
+  now: number,
+  cmp: ComparisonContext,
+  base: number | null,
+  storeId?: string,
+): ComparisonReading {
+  const part = cmp.partDay
+  if (!part || !cmp.on || base === null) return comparisonPhrase(now, cmp, base)
+  const pair = storeId === undefined ? part.pair : (part.pair?.perStore[storeId] ?? null)
+  if (part.pair === null || pair === null) return { text: part.waits, tone: "is-flat" }
+  return comparisonPhrase(pair.current, { ...cmp, label: part.pair.label, divisor: 1 }, pair.prior)
 }
 
 export function comparisonContext(
   mode: ComparisonId,
   scope: Statement | null,
+  elapsed: ElapsedCompare | null = null,
 ): ComparisonContext {
   const c = COMPARISONS.find((x) => x.id === mode) ?? COMPARISONS[COMPARISONS.length - 1]
   return {
@@ -63,6 +110,7 @@ export function comparisonContext(
     short: c.short.replace(/^vs /, ""),
     divisor: mode === "weekday" ? 4 : 1,
     on: mode !== "none" && scope !== null,
+    partDay: partDayOf(elapsed, mode),
   }
 }
 

@@ -56,6 +56,8 @@ type OrderListFilters = {
   platforms?: string[] | null
   startDate?: string | null
   endDate?: string | null
+  /** `HH:MM:SS` on `endDate` to stop at, for a comparison with an unfinished day. Whole day when absent. */
+  endTime?: string | null
   search?: string | null
   detailsOnly?: boolean
   limit?: number
@@ -224,7 +226,7 @@ function matchedWhere(filters: OrderListFilters, storeIds: string[]): Prisma.Sql
   }
   if (filters.detailsOnly) parts.push(Prisma.sql`o."detailsFetchedAt" IS NOT NULL`)
   if (filters.startDate) parts.push(Prisma.sql`o."referenceTimeLocal" >= ${new Date(filters.startDate + "T00:00:00")}`)
-  if (filters.endDate) parts.push(Prisma.sql`o."referenceTimeLocal" <= ${new Date(filters.endDate + "T23:59:59")}`)
+  if (filters.endDate) parts.push(Prisma.sql`o."referenceTimeLocal" <= ${new Date(`${filters.endDate}T${filters.endTime ?? "23:59:59"}`)}`)
   if (filters.search && filters.search.trim()) {
     const pattern = containsPattern(filters.search.trim())
     parts.push(
@@ -297,7 +299,7 @@ export async function getOrdersList(
   if (filters.startDate || filters.endDate) {
     const range: { gte?: Date; lte?: Date } = {}
     if (filters.startDate) range.gte = new Date(filters.startDate + "T00:00:00")
-    if (filters.endDate) range.lte = new Date(filters.endDate + "T23:59:59")
+    if (filters.endDate) range.lte = new Date(`${filters.endDate}T${filters.endTime ?? "23:59:59"}`)
     where.referenceTimeLocal = range
   }
   if (filters.search && filters.search.trim()) {

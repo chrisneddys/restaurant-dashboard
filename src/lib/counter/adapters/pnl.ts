@@ -54,8 +54,8 @@ import { APP_FEES, FOOD_AND_LABOR, KEPT, SALES } from "@/lib/counter/words"
 import { STORE_COST } from "@/lib/counter/page-words"
 import { OTHER_COSTS } from "@/lib/counter/store-costs-plain"
 import { buildPlain, PLAIN_MAX_DAYS, upperBoundCauses, type PnlPlain } from "@/lib/counter/pnl-plain"
-import { elapsedWithoutReads, mayBeIncomplete, type ElapsedCompare } from "@/lib/counter/elapsed-compare"
-import { loadElapsedCompare } from "@/lib/counter/adapters/elapsed-compare"
+import type { ElapsedCompare } from "@/lib/counter/elapsed-compare"
+import { loadPartDay } from "@/lib/counter/adapters/elapsed-compare"
 import type {
   CascadeCut,
   CascadeEnd,
@@ -1316,9 +1316,8 @@ export function getPnlSectionPromises(input: PnlSectionsInput): StreamedSections
    * part-day-against-a-whole-day reading for today: it drops the percent.
    */
   const elapsedP: Promise<ElapsedCompare | null> = lazy(() =>
-    mayBeIncomplete(range, today)
-      ? loadElapsedCompare({ range, storeId, accountId, now: today }).catch(() => elapsedWithoutReads(range, today))
-      : Promise.resolve(null),
+    // "prev": the plain section always reads the prior period, whatever the picker says.
+    loadPartDay({ range, storeId, accountId, now: today, comparisonId: "prev" }),
   )
 
   /*
