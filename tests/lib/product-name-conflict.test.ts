@@ -43,6 +43,8 @@ const LIDS_THE_SAME: Array<[string, string]> = [
   ["DRINK CUP TRAY 4 CELL PULP", "drink carrier"],
   ["4 CELL CUP HOLDER TRAY", "drink carrier 4 cell"],
   ["KETCHUP DISPENSER BAG 1.5 GAL", "ketchup vol-pak"],
+  ["HEINZ KETCHUP FANCY POUCH DISPENSER", "ketchup vol-pack heinz"],
+  ["Heinz Ketchup Fcy", "ketchup heinz 33% fancy"],
   ["COFFEE PACKETS 2.5 OZ", "coffee bags"],
   ["WET NAP PACKETS", "wet napkins"],
   ["GUEST TOWEL LINEN LIKE", "linen like napkins"],
@@ -76,6 +78,9 @@ const DIFFERENT: Array<[string, string]> = [
   ["DISPENSER NAPKIN WHITE", "dispenser towel white"],
   // Ketchup packets were linked to the dispenser pouches on 2026-12-19.
   ["HEINZ KETCHUP PACKETS", "ketchup vol-pack heinz"],
+  // A dispenser pouch was linked to the #10 can (#537).
+  ["HEINZ KETCHUP FANCY POUCH DISPENSER", "ketchup heinz 33% fancy"],
+  ["HEINZ KETCHUP FANCY POUCH DISPENSER", "ketchup packets foil"],
 ]
 
 describe("namesConflict", () => {

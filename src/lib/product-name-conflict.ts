@@ -163,6 +163,9 @@ const KINDS: RegExp[] = [
 /** Ketchup by the packet against ketchup by the dispenser pouch: only against each other. */
 const PACKET = /\bpackets?\b/i
 const VOL_PAK = /\bvol-?\s?pa(?:c?k|c)s?\b/i
+/** Ketchup in a pouch or bag for a dispenser, whichever way round a bill words it. */
+const DISPENSER_POUCH = /\bdispenser\s+(?:bags?|pouch(?:es)?)\b|\b(?:bags?|pouch(?:es)?)\s+dispensers?\b/i
+const KETCHUP = /\b(?:ketchup|catsup)\b/i
 /** What carries cups: its "cup" is what it holds. "Holder", "tray" and "carrier" are one thing. */
 const CARRIES = /\bcarriers?\b|\bholders?\b|\btrays?\b/i
 
@@ -170,9 +173,21 @@ const CARRIES = /\bcarriers?\b|\bholders?\b|\btrays?\b/i
 const NOT_THE_KIND =
   /\bstraw[\s-]*slots?\b|\bslots?\s+for\s+straws?\b|\bbags?[\s-]+in[\s-]+(?:a[\s-]+)?box\b|\b\d+\s*(?:\/|per\s+)\s*bags?\b|\bguest\s+towels?\b|\bdispenser\s+(?:bags?|pouch\w*)\b/gi
 
+/**
+ * Ketchup for a dispenser is its own item, apart from a can and from packets,
+ * so a link is refused when only one name says so. Ketchup only: other things
+ * are sold for dispensers without being a different product.
+ */
+function onlyOneForDispenser(a: string, b: string): boolean {
+  if (!KETCHUP.test(a) || !KETCHUP.test(b)) return false
+  const forDispenser = (n: string) => VOL_PAK.test(n) || DISPENSER_POUCH.test(n)
+  return forDispenser(a) !== forDispenser(b)
+}
+
 /** The two names are different kinds of thing (a cup and its lid), whatever else they share. */
 export function differentKinds(a: string, b: string): boolean {
   if (lidAgainstVessel(a, b)) return true
+  if (onlyOneForDispenser(a, b)) return true
   if ((PACKET.test(a) && VOL_PAK.test(b)) || (VOL_PAK.test(a) && PACKET.test(b))) return true
   const [ka, kb] = [a, b].map((n) => {
     const s = n.replace(LID_FEATURE, " ").replace(NOT_THE_KIND, " ")
