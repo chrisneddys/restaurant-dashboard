@@ -50,7 +50,7 @@ button.csh-c:active{transform:scale(var(--ct-press))}
 .csh-days button:disabled{cursor:default;color:var(--ct-ink-2)}
 .csh-days button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--ct-ink)}
 .csh-days small{font-size:var(--ct-t-body);font-weight:500;color:var(--ct-ink-2)}
-.csh-days__b{display:flex;align-items:flex-end;width:26px;height:84px;border-radius:6px;background:var(--ct-sunk);overflow:hidden}
+.csh-days__b{display:flex;align-items:flex-end;width:26px;height:58px;border-radius:6px;background:var(--ct-sunk);overflow:hidden}
 .csh-days__b i{display:block;width:100%;border-radius:6px 6px 0 0;background:var(--c)}
 .csh-weeks button{display:grid;grid-template-columns:132px minmax(0,1fr) 62px;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 8px;border:0;border-radius:12px;background:none;color:var(--ct-ink);font:inherit;font-size:var(--ct-t-mid);text-align:left;cursor:pointer}
 .csh-weeks button[aria-current=true]{background:var(--ct-sunk)}
