@@ -428,6 +428,8 @@ const INVENTORY_MODELS: ReadonlySet<string> = new Set([
   "StockTransfer",
   "StockTransferDismissal",
   "SentOrder",
+  // A day marked closed takes its sales out of To order and run-out.
+  "CheckClosure",
 ])
 
 /** Ten minutes. The backstop for "now" moving, not the invalidation. */
@@ -574,6 +576,7 @@ const DECISIONS_MODELS: ReadonlySet<string> = new Set([
   "MlForecastEvaluation",
   "MenuItemElasticity",
   "OperatorGateDailyVerdict",
+  "CheckClosure",
 ])
 
 /**

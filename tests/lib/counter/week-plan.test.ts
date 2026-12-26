@@ -358,3 +358,16 @@ describe("today, moved by the orders so far", () => {
     expect(withUpdate(2, null).whyNote).toContain("stopped at 2 stores")
   })
 })
+
+describe("a day marked closed", () => {
+  it("reads as closed, and never asks for a schedule", () => {
+    const day = "2026-11-26"
+    const input = base()
+    input.stores = [store("gl", "Glendale", NEXT.map((k) => (k === day ? fwd(k, { forecast: 0, scheduled: 0, needed: 0, status: "unscheduled", hourly: [] }) : fwd(k))))]
+    input.sales = NEXT.map((k) => ({ ...input.sales.at(-1)!, key: k, forecast: k === day ? 0 : 5000, p10: 0, p90: 6000 }))
+    const next = buildWeekPlan(input).weeks.next
+    const shut = next.days.find((d) => d.key === day)!
+    expect(shut.staffing.text).toBe("Closed")
+    expect(next.todos.some((t) => t.key.startsWith("post-"))).toBe(false)
+  })
+})

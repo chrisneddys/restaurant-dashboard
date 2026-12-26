@@ -1,3 +1,4 @@
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import type { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
@@ -101,16 +102,16 @@ export type RevenueDayRow = StoredRevenueDay & { updated?: MorningFigure }
  * overlaps the fortnight ahead the revenue forecast reads, so the two are one
  * read of the joined span instead of one each.
  *
- * As the nightly wrote them. Only a figure set against another of the
+ * As the nightly wrote them, less any day marked closed since. Only a figure set against another of the
  * nightly's own (food cost against the items forecast) wants these; anything
  * that shows today's sales wants `readRevenueForecastDays`.
  */
-export function readNightlyRevenueForecastDays(input: {
+export async function readNightlyRevenueForecastDays(input: {
   accountId: string
   storeIds: string[]
   range: DayRange
 }): Promise<StoredRevenueDay[]> {
-  return storesAndDays({
+  const rows = storesAndDays({
     name: "forecast-revenue-days",
     ...input,
     dayOf: (r: StoredRevenueDay) => utcDay(r.forecastDate),
@@ -125,6 +126,8 @@ export function readNightlyRevenueForecastDays(input: {
         select: REVENUE_DAY_SELECT,
       }),
   })
+  if (input.range.last < businessDay(new Date())) return rows
+  return withoutClosedDays(await rows, await readClosedAhead(input.accountId))
 }
 
 /**

@@ -1,6 +1,7 @@
 // Server-only, not a server action: nothing in the browser calls these, so
 // they are plain functions and cannot be invoked from outside the server.
 // Browser saves go through `src/lib/counter/actions/`.
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import "server-only"
 import { getSession } from "@/lib/auth-scope"
 import { ymdUTC as ymd } from "@/lib/date-utils"
@@ -326,6 +327,7 @@ export async function getDecisionsView(input: {
     actualsRows,
     evaluationRows,
     soFar,
+    closed,
   ] = await Promise.all([
     // The business day, not the server clock's: on a UTC server the evening
     // in Los Angeles is already tomorrow, and today's forecast fell out of
@@ -498,9 +500,10 @@ export async function getDecisionsView(input: {
       },
     }).catch(() => []),
     readTodaySoFar(accountId),
+    readClosedAhead(accountId),
   ])
   // Today as it is going, not as it looked at 3 AM.
-  const hourlyForecastRows = updateHourRows(storedHourlyRows, soFar)
+  const hourlyForecastRows = withoutClosedDays(updateHourRows(storedHourlyRows, soFar), closed)
 
   const revenueData = revenueResult && revenueResult.ok ? revenueResult.data : null
   const laborData =
@@ -604,7 +607,7 @@ export async function getDecisionsView(input: {
   // Newest generation per (store, date); rows arrive newest-first.
   const attributionByDate = new Map<string, Attribution[]>()
   const seenStoreDate = new Set<string>()
-  for (const row of attributionRows) {
+  for (const row of withoutClosedDays(attributionRows, closed)) {
     const key = ymd(row.forecastDate)
     const dedupe = `${row.storeId}|${key}`
     if (seenStoreDate.has(dedupe)) continue

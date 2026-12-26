@@ -1,6 +1,7 @@
 // Server-only, not a server action: nothing in the browser calls these, so
 // they are plain functions and cannot be invoked from outside the server.
 // Browser saves go through `src/lib/counter/actions/`.
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import "server-only"
 import { startOfDayUTC as startOfDay, ymdUTC as ymd } from "@/lib/date-utils"
 // Hourly labor optimization. Prefer the nightly BUSY_HOURS ML forecast
@@ -148,6 +149,7 @@ export async function getLaborStaffingForecast(input: {
     weatherRows,
     eventRows,
     soFar,
+    closed,
   ] = await Promise.all([
     prisma.forecastHourlyOrders.findMany({
       where: {
@@ -209,9 +211,10 @@ export async function getLaborStaffingForecast(input: {
     }),
     loadEventSignalRows(storeIds, today, horizonEnd),
     readTodaySoFar(user.accountId),
+    readClosedAhead(user.accountId),
   ])
   // Today as it is going, not as it looked at 3 AM.
-  const hourlyForecastRows = updateHourRows(storedHourlyRows, soFar)
+  const hourlyForecastRows = withoutClosedDays(updateHourRows(storedHourlyRows, soFar), closed)
 
   if (hourlyForecastRows.length === 0 && (hourlyRows.length === 0 || dailyRows.length === 0)) {
     return { ok: false, error: "insufficient_history" }
@@ -304,6 +307,9 @@ export async function getLaborStaffingForecast(input: {
     const fallbackPredictedOrders =
       predictedRevenue && meanAvgTicket > 0 ? predictedRevenue / meanAvgTicket : 0
 
+    // A forecast of nothing is a day marked closed: nobody is needed.
+    const shut = predictedRevenue === 0 && !mlHoursForDay.some((h) => (h?.predictedOrders ?? 0) > 0)
+
     const dayTotal = dayTotalByWeekday.get(weekday) ?? 0
     const hours: LaborStaffingHour[] = []
     let totalLaborHours = 0
@@ -318,7 +324,7 @@ export async function getLaborStaffingForecast(input: {
       predictedOrders += predictedHourlyOrders
       // Only staff hours that historically had any orders.
       const recommendedStaff =
-        predictedHourlyOrders > 0 || meanForBucket > 0
+        !shut && (predictedHourlyOrders > 0 || meanForBucket > 0)
           ? Math.max(MIN_STAFF, Math.ceil(predictedHourlyOrders / COVERS_PER_STAFF_HOUR))
           : 0
       hours.push({

@@ -37,7 +37,7 @@ const cell = (day: string, live: boolean, over: Partial<CellView> = {}): CellVie
   ({
     kind: "EVENING", day, status: live ? "open" : "on_time", label: live ? "Open" : "On time", live, overdue: false, problem: false,
     tile: { tone: live ? "now" : "ok" }, done: 1, total: 2, missed: [], meta: null, by: "Ana R", submittedAt: live ? null : "1:35 am", autoClosed: false,
-    dueLabel: "2:00 am", people: ["Ana R"], flags: [], photos: [], photosRemoved: 0, markPhotos: [], log: [], burst: null,
+    dueLabel: "2:00 am", people: ["Ana R"], flags: [], photos: [], photosRemoved: 0, markPhotos: [], log: [], burst: null, onShift: [],
     tasks: [{ section: "Kitchen", items: [line("i1", "Fryer oil filtered", true), line("i2", "Grills scraped", !live)] }],
     plan: live ? [{ section: "Kitchen", items: [line("i1", "Fryer oil filtered", true), line("i2", "Grills scraped")] }] : null,
     ...over,

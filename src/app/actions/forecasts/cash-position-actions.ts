@@ -328,7 +328,8 @@ export async function getCashPositionForecast(input: {
     const predictedRevenue =
       sales.length === 0 || sales.some((v) => v === null) ? null : sales.reduce<number>((a, v) => a + (v ?? 0), 0)
     const weekday = dayDate.getUTCDay()
-    const pay = stores.reduce((a, s) => a + (payOf.get(s.id)?.[weekday] ?? 0), 0)
+    // A store expecting nothing is marked closed that day: nobody is paid for it.
+    const pay = stores.reduce((a, s, i) => a + (sales[i] === 0 ? 0 : (payOf.get(s.id)?.[weekday] ?? 0)), 0)
     totalExpectedPay += pay
     const scheduled = payablesByDate.get(key) ?? 0
     const fixed = proRatedFixedDaily

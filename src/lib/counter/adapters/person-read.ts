@@ -104,7 +104,7 @@ export async function loadPersonActivity(opts: {
   const crewStores = [...new Set(person.crew.map((c) => c.storeId))]
   const userId = person.harriUserId
 
-  const [stores, shifts, alerts, marks, submissions] = await Promise.all([
+  const [stores, shifts, alerts, marks, submissions, closures] = await Promise.all([
     getAccountStores(accountId),
     userId === null
       ? []
@@ -133,6 +133,12 @@ export async function loadPersonActivity(opts: {
           where: { storeId: { in: crewStores }, businessDate: range, store: { accountId } },
           select: { storeId: true, kind: true, businessDate: true, content: true },
         }),
+    crewIds.length === 0
+      ? []
+      : prisma.checkClosure.findMany({
+          where: { storeId: { in: crewStores }, businessDate: range, store: { accountId } },
+          select: { storeId: true, businessDate: true },
+        }),
   ])
 
   const nameOf = new Map(stores.map((s) => [s.id, shortStoreName(s.name)]))
@@ -147,7 +153,10 @@ export async function loadPersonActivity(opts: {
     c.items.set(m.itemId, { done: m.done, note: Boolean(m.note) })
     checks.set(key, c)
   }
+  // Nothing was owed on a day marked closed, so nothing was missed.
+  const closed = new Set(closures.map((c) => `${c.storeId}:${dbToDay(c.businessDate)}`))
   for (const s of submissions) {
+    if (closed.has(`${s.storeId}:${dbToDay(s.businessDate)}`)) continue
     const c = checks.get(`${s.storeId}:${s.kind}:${dbToDay(s.businessDate)}`)
     if (c) c.missed = recordCounts(s.content).missed.map((t) => t.item)
   }

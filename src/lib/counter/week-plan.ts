@@ -308,6 +308,7 @@ export function defaultWeekFor(asOf: string): PlanWeekKey {
 /** One store's day, in words. */
 function staffWord(d: PlanStoreDayInput | undefined): { tone: PlanTone; text: string } {
   if (d === undefined || d.forecast === null) return { tone: "wait", text: "No forecast" }
+  if (shutDay(d)) return { tone: "wait", text: "Closed" }
   switch (d.status) {
     case "short":
       return { tone: "bad", text: `Short ${hrs(Math.abs(d.gap ?? 0))} h` }
@@ -319,6 +320,9 @@ function staffWord(d: PlanStoreDayInput | undefined): { tone: PlanTone; text: st
       return { tone: "good", text: "Covered" }
   }
 }
+
+/** A day ahead with a forecast of exactly nothing is one marked closed. */
+const shutDay = (d: PlanStoreDayInput) => d.forecast === 0
 
 const shortOf = (d: PlanStoreDayInput | undefined) =>
   d !== undefined && d.forecast !== null && d.status === "short" ? Math.abs(d.gap ?? 0) : 0
@@ -466,7 +470,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     for (const s of scoped) {
       const unposted = aheadKeys.filter((k) => {
         const d = storeDay(s, k)
-        return d !== undefined && d.forecast !== null && d.status === "unscheduled"
+        return d !== undefined && d.forecast !== null && !shutDay(d) && d.status === "unscheduled"
       })
       if (unposted.length > 0) {
         scheduleTodos.push({
@@ -516,13 +520,17 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
               : "forecast"
       const amount = s === undefined ? null : sold ? s.actual : s.forecast
       const storeDays = scoped.map((st) => ({ st, d: storeDay(st, k) }))
-      const withFc = storeDays.filter((x) => x.d !== undefined && x.d.forecast !== null)
+      const forecasted = storeDays.filter((x) => x.d !== undefined && x.d.forecast !== null)
+      const withFc = forecasted.filter((x) => sold || !shutDay(x.d!))
+      const shut = !sold && forecasted.length > 0 && withFc.length === 0
 
       // Staffing for the day across the scope, in words.
       let staffing: { tone: PlanTone; text: string }
       if (sold) {
         staffing =
           s?.actual != null ? { tone: "good", text: "Sold" } : { tone: "wait", text: "Not counted yet" }
+      } else if (shut) {
+        staffing = { tone: "wait", text: "Closed" }
       } else if (withFc.length === 0) {
         staffing = { tone: "wait", text: "No forecast" }
       } else {
@@ -560,6 +568,8 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
         }
       } else if (s?.forecast == null) {
         whyNote = "No forecast has been made for this day yet."
+      } else if (shut) {
+        whyNote = "Marked closed on Store checks, so nothing is expected."
       } else if (s.partialWhy) {
         whyNote = "The forecast wrote its reasons for only some stores this day. Pick one store to see them."
       } else if (s.attribution) {
@@ -632,6 +642,8 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
             hoursNotes.push({ tone: "wait", text: `${st.name} didn't load.` })
           } else if (d === undefined || d.forecast === null) {
             hoursNotes.push({ tone: "wait", text: `${st.name} has no forecast for this day.` })
+          } else if (shutDay(d)) {
+            hoursNotes.push({ tone: "wait", text: `${st.name} is closed.` })
           } else if (d.status === "unscheduled") {
             hoursNotes.push({ tone: "warn", text: `${st.name} has no schedule in Harri, so it is not counted.` })
           } else if (d.status === "unknown") {
@@ -744,7 +756,7 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
     for (const s of scoped) {
       for (const k of aheadKeys) {
         const d = storeDay(s, k)
-        if (d === undefined || d.forecast === null) continue
+        if (d === undefined || d.forecast === null || shutDay(d)) continue
         if (d.status === "unscheduled") {
           unpostedStores.add(s.name)
           continue
@@ -861,7 +873,8 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
         const v = d === undefined ? null : k < input.asOf ? d.actual : d.forecast
         return v === null ? a : (a ?? 0) + v
       }, null)
-      const ahead = aheadKeys.map((k) => storeDay(s, k)).filter((d) => d !== undefined && d.forecast !== null)
+      const forecasted = aheadKeys.map((k) => storeDay(s, k)).filter((d) => d !== undefined && d.forecast !== null)
+      const ahead = forecasted.filter((d) => !shutDay(d!))
       const posted = ahead.filter((d) => d!.status !== "unscheduled" && d!.status !== "unknown" && d!.needed !== null)
       const sh = ahead.reduce((a, d) => a + shortOf(d), 0)
       const unposted = ahead.some((d) => d!.status === "unscheduled")
@@ -879,6 +892,8 @@ export function buildWeekPlan(input: WeekPlanInput): WeekPlan {
       }).length
       const status: PlanStoreCard["status"] = s.failed
         ? { tone: "wait", label: "Didn't load" }
+        : forecasted.length > 0 && ahead.length === 0
+          ? { tone: "wait", label: "Closed" }
         : ahead.length === 0 && aheadKeys.length > 0
           ? { tone: "wait", label: "No forecast yet" }
           : sh > 0

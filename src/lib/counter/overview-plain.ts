@@ -108,6 +108,8 @@ export interface OverviewPlainInput {
    * there are none or the read failed.
    */
   timeRecords?: TimeRecordsNeed | null
+  /** What Store checks is waiting on (`loadChecksNeeds`). Null when the read failed. */
+  checks?: OverviewNeed[] | null
 }
 
 /** Things crew need that Overview names before "and N more". */
@@ -236,6 +238,7 @@ export function buildOverviewPlain(input: OverviewPlainInput): OverviewPlain {
     const g = timeRecordsGroup(input.timeRecords)
     needs.push({ key: "time-records", tone: "warn", what: g.what, why: g.why, action: g.action })
   }
+  needs.push(...(input.checks ?? []))
   if (input.alerts === null) {
     // Never an empty Needs you that reads as all clear.
     needs.push({

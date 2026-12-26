@@ -4,7 +4,9 @@ import { getInvoiceSummary } from "@/app/actions/invoice-actions"
 import { getSplhSeries } from "@/app/actions/splh-actions"
 import { getPnlSectionPromises } from "@/lib/counter/adapters/pnl"
 import { buildOverviewPlain, type OverviewPlain } from "@/lib/counter/overview-plain"
+import { logger } from "@/lib/logger"
 import { shortStoreName } from "@/lib/checks/names"
+import { loadChecksNeeds } from "@/lib/counter/adapters/checks-need"
 import type { InvoiceKpis } from "@/types/invoice"
 import type { LifecycleStage } from "@/generated/prisma/enums"
 import { isOperational } from "@/lib/store-lifecycle"
@@ -1419,6 +1421,15 @@ export function getOverviewSectionPromises(
     savedTimeRecordsNeed({ accountId, storeId, today }).catch(() => null),
   )
 
+  // Closed-day questions, paused checks and crew notes, never saved: an answer
+  // on Store checks has to take its line off here straight away.
+  const checksNeedsP = lazy(() =>
+    loadChecksNeeds({ accountId, storeId, now: new Date() }).catch((err) => {
+      logger.error("[overview.checks] store checks could not be read", err)
+      return null
+    }),
+  )
+
   const ratingsP = lazy(() => classify(
     async () => {
       // Saved under the global generation for ten minutes (`./overview-reads`).
@@ -1737,8 +1748,8 @@ export function getOverviewSectionPromises(
     channels: lazy(() => guardSection(channelsP, "retryChannels")),
 
     plain: lazy(() => guardSection(
-      Promise.all([pnlPlainP(), storeFilesP, perStoreMixP, queueP, timeRecordsP]).then(
-        ([pnlSd, storeFilesSd, perStoreMixSd, queueSd, timeRecords]) =>
+      Promise.all([pnlPlainP(), storeFilesP, perStoreMixP, queueP, timeRecordsP, checksNeedsP]).then(
+        ([pnlSd, storeFilesSd, perStoreMixSd, queueSd, timeRecords, checks]) =>
           mapReady(pnlSd, (pnl) => {
             const files = dataOf(storeFilesSd) ?? []
             const mix = dataOf(perStoreMixSd)
@@ -1762,6 +1773,7 @@ export function getOverviewSectionPromises(
                   ? { rows: alertRows, open: storeId === null ? inbox.counts.open : alertRows.length }
                   : null,
               timeRecords,
+              checks,
             })
           }),
       ),

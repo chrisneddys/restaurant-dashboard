@@ -1,3 +1,4 @@
+import { readClosedAhead, withoutClosedDays } from "@/lib/counter/adapters/closed-ahead"
 import { cache } from "react"
 import { prisma } from "@/lib/prisma"
 import { batchedStoreRows } from "@/lib/counter/store-batch"
@@ -263,7 +264,7 @@ const MENU_FORECAST_DAY_MS = 86_400_000
  * day, so `gte: start, lt: end` keeps exactly the UTC days
  * `[day(start), day(end) - 1]`; that is the range handed to the day batcher.
  */
-export function readForecastRows(
+export async function readForecastRows(
   accountId: string,
   storeIds: string[],
   start: Date,
@@ -272,8 +273,8 @@ export function readForecastRows(
   const first = start.toISOString().slice(0, 10)
   const endDay = Date.parse(`${end.toISOString().slice(0, 10)}T00:00:00.000Z`)
   const last = new Date(endDay - MENU_FORECAST_DAY_MS).toISOString().slice(0, 10)
-  if (first > last) return Promise.resolve([])
-  return batchedStoreRows({
+  if (first > last) return []
+  const rows = batchedStoreRows({
     group: `forecast-depletion|${accountId}|${first}|${last}`,
     storeIds,
     storeOf: (r) => r.storeId,
@@ -306,6 +307,7 @@ export function readForecastRows(
           }),
       }),
   })
+  return withoutClosedDays(await rows, await readClosedAhead(accountId))
 }
 
 /**
