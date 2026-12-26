@@ -192,7 +192,7 @@ describe("ingredients list · saved reads", () => {
     for (const k of keys) expect(k).toContain("acct_ours")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain("s=all")
     expect(keys.find((k) => k.includes("ingredients-main:v1"))).toContain(new Date(Date.UTC(2026, 7, 1)).toISOString())
-    expect(keys.find((k) => k.includes("ingredients-modifiers:v1"))).toContain("s=[store_a,store_b]")
+    expect(keys.find((k) => k.includes("ingredients-modifiers:v2"))).toContain("s=[store_a,store_b]")
     await render("store_a")
     expect(redis.saved()).toHaveLength(5)
     // Another range is another main payload and modifier read.

@@ -12,6 +12,7 @@ import {
 } from "@/lib/counter/commission-rate-input"
 import { hasOwnerAccess } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { copyRecipeLinks } from "@/lib/copy-recipe-links"
 import { getAccountStoreRows } from "@/lib/account-stores"
 import { z } from "zod"
 import { invalidateOwnerStoreCache } from "@/lib/chat/owner-scope"
@@ -65,14 +66,14 @@ export async function createStore(formData: FormData) {
       phone: formData.get("phone") || undefined,
     })
 
-    const store = await prisma.store.create({
-      data: {
-        ...validatedData,
-        ownerId: session.user.id,
-        accountId: session.user.accountId,
-        isActive: true,
-      },
-    })
+    const { id: ownerId, accountId } = session.user
+    const store = await prisma.$transaction(async (tx) => {
+      const created = await tx.store.create({
+        data: { ...validatedData, ownerId, accountId, isActive: true },
+      })
+      await copyRecipeLinks(tx, { accountId, storeId: created.id })
+      return created
+    }, { timeout: 20_000 })
 
     invalidateOwnerStoreCache(session.user.accountId)
     revalidatePath("/dashboard")

@@ -130,7 +130,8 @@ function formOf(d: NewStoreData): NewStoreForm {
       // the nightly model skips it until the stage is moved on.
       `A new store starts as "${stageWord("pre_open")}" and gets no forecast until you change the ` +
       `stage in its file. ${count(preOpen)} of ${count(d.stores.length)} ` +
-      `stores ${pluralWord(preOpen, "is", "are")} not open yet.`,
+      `stores ${pluralWord(preOpen, "is", "are")} not open yet. ` +
+      `Its dishes and add-ons start with the recipes your other stores use.`,
   }
 }
 
